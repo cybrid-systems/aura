@@ -81,7 +81,7 @@ static bool setup_macro_workspace(CompilerService& cs) {
 
 // ── Block 1: Issue #597 (11 ACs, Layer 1/2/3) ──
 // Original: tests/test_macro_reflect_self_evo_full_matrix_task6.cpp
-static void run_597() {
+static void run_l() {
     std::println("\n═══ Issue #597 macro+reflect+self-evo full matrix ═══");
 
     // ── Layer 1: E2E matrix + combined stats ──
@@ -401,7 +401,7 @@ static void run_597() {
 
 // ── Block 2: Issue #619 (8 ACs) ──
 // Original: tests/test_macro_reflect_self_evo_closed_loop_task6_followup.cpp
-static void run_619() {
+static void run_m() {
     std::println("\n═══ Issue #619 macro+reflect+self-evo follow-up closed loop ═══");
 
     auto followup_stats = [](CompilerService& cs) -> std::int64_t {
@@ -502,7 +502,7 @@ static void run_619() {
 
 // ── Block 3: Issue #635 (6 ACs) ──
 // Original: tests/test_macro_reflect_self_evo_commercial_closed_loop_635.cpp
-static void run_635() {
+static void run_n() {
     std::println("\n═══ Issue #635 macro+reflect+self-evo commercial closed loop ═══");
 
     auto commercial_stats = [](CompilerService& cs) -> std::int64_t {
@@ -584,8 +584,8 @@ static void run_635() {
 } // namespace aura_macro_reflect_batch
 
 int main() {
-    aura_macro_reflect_batch::run_597();
-    aura_macro_reflect_batch::run_619();
-    aura_macro_reflect_batch::run_635();
+    aura_macro_reflect_batch::run_l();
+    aura_macro_reflect_batch::run_m();
+    aura_macro_reflect_batch::run_n();
     return RUN_ALL_TESTS();
 }

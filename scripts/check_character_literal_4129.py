@@ -47,7 +47,7 @@ ACs:
        malformed literal fails the form instead of silently evaluating
        truncated arguments.
   AC6  tests/compiler/test_ir.cpp hosts #4129 AC1..AC10 in
-       test_character_literal_4129 (no tests/**/test_issue_4129.cpp, no
+       test_character_literal (no tests/**/test_issue_4129.cpp, no
        docs/design/4129-*); build.py wires this linter and
        scripts/coverage/root_check_allowlist.txt lists it.
 
@@ -190,7 +190,7 @@ def main() -> int:
         )
     )
     good = (
-        "bool test_character_literal_4129()" in test
+        "bool test_character_literal()" in test
         and acs
         and "=== Results: {} passed, {} failed" in test
         and no_test_file

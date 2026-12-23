@@ -205,7 +205,7 @@ void write_text(const char* path, std::string_view body) {
 }
 
 // Issue #4575. Appended here so #4322 / #4323 above stay as they were.
-void run_issue_4575() {
+void run_o() {
     using aura::compiler::security::kEffectExec;
     using aura::compiler::security::kEffectFfi;
     using aura::compiler::security::kEffectMacroSelfEvo;
@@ -1008,7 +1008,7 @@ int run_test_mutate_capability_force() {
         CHECK(n && is_int(*n) && as_int(*n) == 7, "4323 n cell is 7");
     }
 
-    run_issue_4575();
+    run_o();
 
     std::println("\n#2052 mutate capability force: {} passed, {} failed", g_passed, g_failed);
     return g_failed ? 1 : 0;

@@ -26,7 +26,7 @@
       "contains": [
         "ac4659_1_zero_drain_batch_floor_cleans_late_exit",
         "ac4659_2_budget_formula_floor",
-        "ac4659_3_drain_2000_window_unchanged",
+        "ac4659_3_drain_window_unchanged",
         "ac4659_4_single_join_one_shot_window_unchanged",
         "ac4659_6_source_cite"
       ]

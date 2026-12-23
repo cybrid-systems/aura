@@ -18,7 +18,7 @@
 //   Issue #4790 — reuse takes the slot shard lock; exhaustion is loud;
 //                 the file-mode reclaim is frame-conservative (documented)
 // Pattern: CHECK() + run_* AC blocks (test_env_lookup_batch precedent).
-// Source: cmake/AuraDomainTests.cmake · all_test_issue_targets.
+// Source: cmake/AuraDomainTests.cmake · all_domain_test_targets.
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -91,7 +91,7 @@ static std::string truncate_window(const std::string& src) {
 }
 
 // ── Issue #1360 — env_frames_ truncate / stable EnvId ──
-static void run_1360_envframe_stableid() {
+static void run_envframe_stableid() {
     std::println("\n=== Issue #1360: envframe stable-id truncate ===");
 
     {
@@ -240,7 +240,7 @@ static void run_1360_envframe_stableid() {
 }
 
 // ── Issue #1365 — bridge_epoch stamp + is_bridge_stale ──
-static void run_1365_bridge_epoch_strict() {
+static void run_bridge_epoch_strict() {
     std::println("\n=== Issue #1365: bridge epoch strict ===");
 
     CHECK(!Evaluator::is_bridge_stale(0, 0), "0 vs 0 not stale (tracking off)");
@@ -371,7 +371,7 @@ static void run_1365_bridge_epoch_strict() {
 }
 
 // ── Issue #1728 — commit_panic_checkpoint bumps bridge_epoch ──
-static void run_1728_commit_panic_bridge_epoch() {
+static void run_commit_panic_bridge_epoch() {
     std::println("\n=== Issue #1728: commit_panic bridge_epoch ===");
 
     {
@@ -433,7 +433,7 @@ static void run_1728_commit_panic_bridge_epoch() {
 }
 
 // ── Issue #1739 — truncate bumps bridge_epoch ──
-static void run_1739_truncate_env_bridge_epoch() {
+static void run_truncate_env_bridge_epoch() {
     std::println("\n=== Issue #1739: truncate_env bridge_epoch ===");
 
     {
@@ -508,7 +508,7 @@ static void run_1739_truncate_env_bridge_epoch() {
 }
 
 // ── Issue #1756 — resolve_env_frame_detailed statuses ──
-static void run_1756_resolve_env_frame_detailed() {
+static void run_resolve_env_frame_detailed() {
     std::println("\n=== Issue #1756: resolve_env_frame_detailed ===");
 
     {
@@ -583,7 +583,7 @@ static void run_1756_resolve_env_frame_detailed() {
 }
 
 // ── Issue #1948 — dual-epoch metrics + concurrent stress ──
-static void run_1948_envframe_truncate_guard() {
+static void run_envframe_truncate_guard() {
     std::println("\n=== Issue #1948: envframe truncate dual-epoch guard ===");
 
     {
@@ -648,7 +648,7 @@ static void run_1948_envframe_truncate_guard() {
 }
 
 // ── Issue #2017 — compact-env-frames → epoch notify + cache invalidate ──
-static void run_2017_compact_epoch_notify_cache_invalidate() {
+static void run_compact_epoch_notify_cache_invalidate() {
     using aura::compiler::hot_update_registry;
     std::println("\n=== Issue #2017: compact epoch notify + targeted cache invalidate ===");
 
@@ -893,8 +893,7 @@ static void ac2930_5_linter_and_no_design() {
           "AC6: no docs/design/2930-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_2930.cpp").empty(),
           "AC6: no invent test per #81967");
-    CHECK(t.find("run_1365_bridge_epoch_strict") != std::string::npos,
-          "AC6: #1365 suite preserved");
+    CHECK(t.find("run_bridge_epoch_strict") != std::string::npos, "AC6: #1365 suite preserved");
 }
 
 // ── Issue #3267: publish lock + paired live bridge-state ──
@@ -1022,7 +1021,7 @@ static void ac3267_5_source_and_linter() {
           "3267 AC5: no docs/design per #1655");
     CHECK(read_file("tests/compiler/test_issue_3267.cpp").empty(),
           "3267 AC5: no invent test per #81967");
-    CHECK(t.find("run_1365_bridge_epoch_strict") != std::string::npos, "3267 AC5: #1365 preserved");
+    CHECK(t.find("run_bridge_epoch_strict") != std::string::npos, "3267 AC5: #1365 preserved");
 }
 
 // ── Issue #3680: compact_env_frames dual-epoch bump owner-scoped (facade parity) ──
@@ -1034,7 +1033,7 @@ static void ac3267_5_source_and_linter() {
 // reemit/register owner TLS (CascadeEvalOwnerGuard shape) and freezes the
 // process clocks when the #3605 facade predicate predicts an owner-scoped
 // table bump; Soft/Off / single-eval keep the joint bump.
-static void run_3680_compact_owner_scope() {
+static void run_compact_owner_scope() {
     std::println("\n=== Issue #3680: compact dual-epoch bump owner-scoped ===");
 
     // AC4 + AC5 (source, always): facade untouched; no new epoch domain /
@@ -1160,7 +1159,7 @@ static void run_3680_compact_owner_scope() {
     }
 }
 
-static void run_4072_invalid_and_stale_capture() {
+static void run_invalid_and_stale_capture() {
     std::println("\n--- #4072: INVALID_VERSION lookup skip + stale materialize ---");
     using aura::compiler::Closure;
     using aura::compiler::INVALID_VERSION;
@@ -1230,7 +1229,7 @@ static void run_4072_invalid_and_stale_capture() {
     CHECK(read_file("tests/compiler/test_issue_4072.cpp").empty(), "4072: no test_issue file");
 }
 
-static void run_4099_behind_frame_not_washed() {
+static void run_behind_frame_not_washed() {
     std::println("\n--- #4099: behind EnvFrame is skipped, version_ stays ---");
     using aura::compiler::Closure;
     using aura::compiler::INVALID_VERSION;
@@ -1299,7 +1298,7 @@ static void run_4099_behind_frame_not_washed() {
     CHECK(read_file("tests/issues/test_issue_4099.cpp").empty(), "4099: no test_issue file");
 }
 
-static void run_4343_symid_index_lookup() {
+static void run_symid_index_lookup() {
     std::println("\n--- #4343: O(1) SymId index on Env (define-heavy top-level lookup) ---");
     using aura::compiler::Env;
     using aura::compiler::types::make_int;
@@ -1387,7 +1386,7 @@ static void run_4343_symid_index_lookup() {
 // ANOTHER frame's captures. Fix: env_gen-stamped snapshots + cache clear
 // in the same critical section as the env_generation_ bump (+ root frame
 // pin so top_'s parent chain survives a reclaim).
-static void run_4448_cap_snap_invalidation() {
+static void run_cap_snap_invalidation() {
     using aura::compiler::Env;
     using aura::compiler::types::make_int;
     std::println("\n=== Issue #4448: cap_snap_cache_ invalidation ===");
@@ -1539,7 +1538,7 @@ static void run_4448_cap_snap_invalidation() {
 // Discriminator: a second identical batch after a reclaim must REUSE the
 // first batch's slots. Pre-fix the cache keeps batch 1 alive and the arena
 // grows by the same amount again.
-static void run_4787_capture_frames_reclaimed() {
+static void run_capture_frames_reclaimed() {
     using aura::compiler::Env;
     using aura::compiler::types::make_closure;
     using aura::compiler::types::make_int;
@@ -1613,7 +1612,7 @@ static void run_4787_capture_frames_reclaimed() {
 // cap, the loop closure's capture frame holds the recursive loop closure
 // and is parented at that outer frame. materialize_call_env caches the
 // CapSnapshot for the loop frame.
-static void run_4790_named_let_call(Evaluator& ev, aura::ast::StringPool& pool, int i) {
+static void run_named_let_call(Evaluator& ev, aura::ast::StringPool& pool, int i) {
     using aura::compiler::Env;
     using aura::compiler::types::make_closure;
     using aura::compiler::types::make_int;
@@ -1654,7 +1653,7 @@ static void run_4790_named_let_call(Evaluator& ev, aura::ast::StringPool& pool, 
 // data race on bindings_ / bindings_symid_ / parent_id against that
 // reader; TSan reports it. The loop also asserts reuse actually happened
 // (a fresh batch after a reclaim does not grow the arena).
-static void run_4790_reuse_takes_shard_lock() {
+static void run_reuse_takes_shard_lock() {
     std::println("\n=== Issue #4790: the reuse path holds the slot's shard lock ===");
     aura::ast::StringPool pool;
     Evaluator ev;
@@ -1690,7 +1689,7 @@ static void run_4790_reuse_takes_shard_lock() {
     constexpr int kCallsPerRound = 8;
     for (int round = 0; round < kRounds; ++round) {
         for (int i = 0; i < kCallsPerRound; ++i)
-            run_4790_named_let_call(ev, pool, round * kCallsPerRound + i);
+            run_named_let_call(ev, pool, round * kCallsPerRound + i);
         // Freelists the round's dead capture frames; the next round
         // restamps those slots (the #4459 reuse path).
         const bool swept = ev.reclaim_tw_unreachable({}, {});
@@ -1714,7 +1713,7 @@ static void run_4790_reuse_takes_shard_lock() {
 // typed environment-arena failure instead. g_throw_on_exhaustion is the
 // test switch that turns the production fatal into a catchable throw so
 // the runner survives.
-static void run_4790_env_frame_exhaustion_is_loud() {
+static void run_env_frame_exhaustion_is_loud() {
     using aura::compiler::EnvFrameStore;
     std::println("\n=== Issue #4790: EnvFrame arena exhaustion is loud ===");
 
@@ -1773,14 +1772,14 @@ static void run_4790_env_frame_exhaustion_is_loud() {
 // the unmarked ones. This door pins both halves: file mode now reuses dead
 // frame slots, and the tree-walker sweep on the SAME evaluator still does
 // (#4787 stays green).
-static void run_4790_file_mode_reclaim_is_conservative() {
+static void run_file_mode_reclaim_is_conservative() {
     std::println("\n=== Issue #4790 / #5057: the file-mode reclaim recycles dead frames ===");
     aura::ast::StringPool pool;
     Evaluator ev;
 
     constexpr int kCalls = 32;
     for (int i = 0; i < kCalls; ++i)
-        run_4790_named_let_call(ev, pool, i);
+        run_named_let_call(ev, pool, i);
     const auto after_batch1 = ev.env_frames_size();
     CHECK(after_batch1 >= 2u * kCalls, "4790 AC3: batch 1 allocated capture frames");
 
@@ -1791,7 +1790,7 @@ static void run_4790_file_mode_reclaim_is_conservative() {
           "4790 AC3: the file-mode reclaim drops no frame (documented conservative)");
 
     for (int i = 0; i < kCalls; ++i)
-        run_4790_named_let_call(ev, pool, i);
+        run_named_let_call(ev, pool, i);
     const auto after_batch2 = ev.env_frames_size();
     std::println("4790 file-mode: batch1={} batch2={}", after_batch1, after_batch2);
     CHECK(after_batch2 - after_batch1 <= 8,
@@ -1801,13 +1800,13 @@ static void run_4790_file_mode_reclaim_is_conservative() {
     CHECK(swept, "4790 AC3: the tree-walker reclaim ran on the same evaluator");
     const auto before_batch3 = ev.env_frames_size();
     for (int i = 0; i < kCalls; ++i)
-        run_4790_named_let_call(ev, pool, i);
+        run_named_let_call(ev, pool, i);
     const auto after_batch3 = ev.env_frames_size();
     CHECK(after_batch3 - before_batch3 <= 8,
           "4790 AC3: the tree-walker reclaim still recycles the frames (#4787 green)");
 }
 
-static void run_6119_envframe_lookup_index() {
+static void run_envframe_lookup_index() {
     std::println("\n--- #6119: EnvFrame lazy flat hash index + per-hop single-shard lock ---");
     using aura::ast::SymId;
     using aura::compiler::Env;
@@ -1968,7 +1967,7 @@ static void run_6119_envframe_lookup_index() {
     }
 }
 
-static void run_6120_defuse_index_and_lazy_epoch() {
+static void run_defuse_index_and_lazy_epoch() {
     std::println("\n--- #6120: DefUseIndex O(N) build, >65535 SymRange, dirty-scope rebuild & lazy "
                  "epoch ---");
     std::string report;
@@ -2009,13 +2008,13 @@ static void run_6120_defuse_index_and_lazy_epoch() {
 } // namespace aura_envframe_epoch_batch
 
 int main() {
-    aura_envframe_epoch_batch::run_1360_envframe_stableid();
-    aura_envframe_epoch_batch::run_1365_bridge_epoch_strict();
-    aura_envframe_epoch_batch::run_1728_commit_panic_bridge_epoch();
-    aura_envframe_epoch_batch::run_1739_truncate_env_bridge_epoch();
-    aura_envframe_epoch_batch::run_1756_resolve_env_frame_detailed();
-    aura_envframe_epoch_batch::run_1948_envframe_truncate_guard();
-    aura_envframe_epoch_batch::run_2017_compact_epoch_notify_cache_invalidate();
+    aura_envframe_epoch_batch::run_envframe_stableid();
+    aura_envframe_epoch_batch::run_bridge_epoch_strict();
+    aura_envframe_epoch_batch::run_commit_panic_bridge_epoch();
+    aura_envframe_epoch_batch::run_truncate_env_bridge_epoch();
+    aura_envframe_epoch_batch::run_resolve_env_frame_detailed();
+    aura_envframe_epoch_batch::run_envframe_truncate_guard();
+    aura_envframe_epoch_batch::run_compact_epoch_notify_cache_invalidate();
     std::println("\n=== Issue #2930: bridge_epoch==0 residual fail-closed ===");
     aura_envframe_epoch_batch::ac2930_1_production_zero_treated_stale();
     aura_envframe_epoch_batch::ac2930_2_legacy_trust_fixtures();
@@ -2028,26 +2027,26 @@ int main() {
     aura_envframe_epoch_batch::ac3267_3_epoch_before_lock_comment();
     aura_envframe_epoch_batch::ac3267_4_legacy_trust_read_once();
     aura_envframe_epoch_batch::ac3267_5_source_and_linter();
-    aura_envframe_epoch_batch::run_3680_compact_owner_scope();
+    aura_envframe_epoch_batch::run_compact_owner_scope();
     std::println("\n=== Issue #4072: stale defuse frame is not a current capture ===");
-    aura_envframe_epoch_batch::run_4072_invalid_and_stale_capture();
+    aura_envframe_epoch_batch::run_invalid_and_stale_capture();
     std::println("\n=== Issue #4099: behind frame lookup does not wash version_ ===");
-    aura_envframe_epoch_batch::run_4099_behind_frame_not_washed();
+    aura_envframe_epoch_batch::run_behind_frame_not_washed();
     std::println("\n=== Issue #4343: O(1) SymId index on Env ===");
-    aura_envframe_epoch_batch::run_4343_symid_index_lookup();
+    aura_envframe_epoch_batch::run_symid_index_lookup();
     std::println("\n=== Issue #4448: cap_snap_cache_ invalidation ===");
-    aura_envframe_epoch_batch::run_4448_cap_snap_invalidation();
+    aura_envframe_epoch_batch::run_cap_snap_invalidation();
     std::println("\n=== Issue #4787: dead capture frames are reclaimed ===");
-    aura_envframe_epoch_batch::run_4787_capture_frames_reclaimed();
+    aura_envframe_epoch_batch::run_capture_frames_reclaimed();
     std::println("\n=== Issue #4790: reuse lock / loud exhaustion / file-mode frame rule ===");
-    aura_envframe_epoch_batch::run_4790_reuse_takes_shard_lock();
-    aura_envframe_epoch_batch::run_4790_env_frame_exhaustion_is_loud();
-    aura_envframe_epoch_batch::run_4790_file_mode_reclaim_is_conservative();
+    aura_envframe_epoch_batch::run_reuse_takes_shard_lock();
+    aura_envframe_epoch_batch::run_env_frame_exhaustion_is_loud();
+    aura_envframe_epoch_batch::run_file_mode_reclaim_is_conservative();
     std::println("\n=== Issue #6119: EnvFrame lazy flat hash index + per-hop lock ===");
-    aura_envframe_epoch_batch::run_6119_envframe_lookup_index();
+    aura_envframe_epoch_batch::run_envframe_lookup_index();
     std::println(
         "\n=== Issue #6120: DefUseIndex O(N) + >65535 + dirty-scope rebuild + lazy epoch ===");
-    aura_envframe_epoch_batch::run_6120_defuse_index_and_lazy_epoch();
+    aura_envframe_epoch_batch::run_defuse_index_and_lazy_epoch();
     if (::aura::test::g_failed)
         return 1;
     std::println(

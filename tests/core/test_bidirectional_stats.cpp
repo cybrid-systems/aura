@@ -104,7 +104,7 @@ bool hash_str_eq(aura::compiler::CompilerService& cs, std::string_view expr, std
 
 } // namespace test_bidirectional_stats_detail
 
-int aura_issue_1420_run() {
+int aura_test_run_b() {
     using namespace test_bidirectional_stats_detail;
     std::println("=== Issue #1420 AC3: (stats:get \"compile:bidirectional-stats\") primitive ===");
 
@@ -274,5 +274,5 @@ int aura_issue_1420_run() {
 }
 
 int main() {
-    return aura_issue_1420_run();
+    return aura_test_run_b();
 }

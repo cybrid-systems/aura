@@ -117,7 +117,7 @@ def main() -> int:
     for ac_fn in (
         "ac2671_soft_drift_observe",
         "ac2671_full_drift_reject",
-        "ac2671_2610_empty_cs_unchanged",
+        "ac2671_empty_cs_unchanged",
         "ac2671_schema_and_source",
     ):
         if ac_fn not in test_text:
@@ -126,7 +126,7 @@ def main() -> int:
         for ac_fn in (
             "ac2671_soft_drift_observe",
             "ac2671_full_drift_reject",
-            "ac2671_2610_empty_cs_unchanged",
+            "ac2671_empty_cs_unchanged",
             "ac2671_schema_and_source",
         ):
             if f"{ac_fn}()" not in test_text:

@@ -246,7 +246,7 @@ void ac5_query() {
 // level stats may be non-zero if earlier ACs pinned; only require
 // queryability (>= 0) and that no adopt site was required for a bare
 // eval of a let form in isolation of wire key presence.
-static void ac6_2337_wire_counter_initialized() {
+static void ac6_wire_counter_initialized() {
     std::println("\n--- AC6 (#2337): general_object_pin_mutate_wire_total queryable ---");
     CompilerService cs;
     (void)cs.eval("(let ((y 7)) y)");
@@ -258,7 +258,7 @@ static void ac6_2337_wire_counter_initialized() {
 
 // Issue #2337 AC7: schema-2337 + issue-2337 + general-object-pin-mutate-wired
 // sentinel are reachable via query:arena-live-compact-stats.
-static void ac7_2337_schema_sentinels() {
+static void ac7_schema_sentinels() {
     std::println("\n--- AC7 (#2337): schema-2337 + issue-2337 + mutate-wired sentinels ---");
     CompilerService cs;
     (void)cs.eval("(let ((z 11)) z)");
@@ -277,7 +277,7 @@ static void ac7_2337_schema_sentinels() {
 // The wire counter is process-level and bumps at the call site —
 // the unit test verifies the source location exists, not the
 // runtime bump (which requires a populated workspace).
-static void ac8_2337_source_cite() {
+static void ac8_source_cite() {
     std::println("\n--- AC8 (#2337): wire-up site source-cite ---");
     // Read the mutate file directly (source-cite is a static check).
     // Relative paths: cwd may be build/ or repo root under different runners.
@@ -430,9 +430,9 @@ int run_test_general_object_pin() {
     ac2_missing_pin_fail_closed();
     ac1_pin_or_remap_after_moving();
     ac5_query();
-    ac6_2337_wire_counter_initialized();
-    ac7_2337_schema_sentinels();
-    ac8_2337_source_cite();
+    ac6_wire_counter_initialized();
+    ac7_schema_sentinels();
+    ac8_source_cite();
     ac3022_ffi_handoff_inventory();
     ac3022_ffi_owned_blocks_reclaim();
     ac3022_pin_required_and_soak();

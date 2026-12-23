@@ -27,8 +27,8 @@
 #       lifecycle as the #3016/#3971 boundary mid/tenant TLS).
 # AC4 - the ACs extend the existing test family: ac4135_1..5 in
 #       tests/core/test_capability_single_use_consume.cpp wired into the
-#       dispatched run_test_inert_session_mid_3723 runner, and
-#       ac22_grant_node_join_after_wrap_4135 in
+#       dispatched run_test_inert_session_mid runner, and
+#       ac22_grant_node_join_after_wrap in
 #       tests/core/test_audit_replay_join.cpp wired into
 #       run_test_audit_replay_join (wrap keeps SE/WAL replay + node join).
 # AC5 - no tests/**/test_issue_4135.cpp (per #81934), no docs/design/4135-*
@@ -116,9 +116,9 @@ def main() -> int:
     if cap_test.count("ac4135_5_source_cite();") != 1:
         fails.append("AC4: ac4135_5 not wired exactly once into the dispatched runner")
     rj_test = _read("tests/core/test_audit_replay_join.cpp")
-    if "ac22_grant_node_join_after_wrap_4135" not in rj_test:
-        fails.append("AC4: test_audit_replay_join.cpp missing ac22_grant_node_join_after_wrap_4135")
-    if rj_test.count("ac22_grant_node_join_after_wrap_4135();") != 1:
+    if "ac22_grant_node_join_after_wrap" not in rj_test:
+        fails.append("AC4: test_audit_replay_join.cpp missing ac22_grant_node_join_after_wrap")
+    if rj_test.count("ac22_grant_node_join_after_wrap();") != 1:
         fails.append("AC4: ac22 not wired exactly once into run_test_audit_replay_join")
 
     # -- AC5: no new test file / design doc / node invent --

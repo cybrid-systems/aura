@@ -34,7 +34,7 @@ extern "C" std::size_t aura_evaluator_mutation_stack_depth_from_ptr(void*);
 extern "C" void aura_evaluator_test_push_mutation_checkpoint();
 extern "C" void aura_evaluator_test_pop_mutation_checkpoint();
 
-namespace aura_issue_588_detail {
+namespace aura_test_detail_u {
 
 using aura::compiler::CompilerService;
 using aura::serve::Fiber;
@@ -347,14 +347,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_588_detail
+} // namespace aura_test_detail_u
 
-int aura_issue_588_run() {
-    return aura_issue_588_detail::run_tests();
+int aura_test_run_r() {
+    return aura_test_detail_u::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_588_run();
+    return aura_test_run_r();
 }
 #endif

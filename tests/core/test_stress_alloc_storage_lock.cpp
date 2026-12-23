@@ -191,7 +191,7 @@ int aura_stress_alloc_storage_lock_run() {
 }
 
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     return aura_stress_alloc_storage_lock_run();
 }

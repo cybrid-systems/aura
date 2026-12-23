@@ -163,7 +163,7 @@ static void ac3_conflict_exports() {
           "optional failing constraint exported");
 }
 
-static void ac4_source_and_2028_lineage() {
+static void ac4_source_and_lineage() {
     std::println("\n--- AC4: source wiring + #2028 lineage ---");
     auto h = read_file("src/compiler/type_checker.ixx");
     auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -265,7 +265,7 @@ static void ac6_query_schema() {
 // AC4: query:type-incremental-fidelity-stats carries the schema-2277
 //     keys + sentinel (additive, no schema break).
 // AC5: src-aligned under tests/compiler/ (this file).
-static void ac7_issue_2277_escalate_and_schema() {
+static void ac7_escalate_and_schema() {
     std::println("\n--- AC1–AC4: Issue #2277 production-default TIMEOUT escalation ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save_active =
@@ -413,7 +413,7 @@ static void ac7_issue_2277_escalate_and_schema() {
 //        solver-snapshot-wired) reachable via
 //        query:type-incremental-fidelity-stats.
 //   AC5: No schema break — existing #2107 / #2277 keys still reachable.
-static void ac8_2308_solver_snapshot() {
+static void ac8_solver_snapshot() {
     std::println("\n--- AC8 (#2308): SolverSnapshot + query surface ---");
 
     // ── AC1: empty CS → SOLVED, empty repair_nodes, blame is empty ──
@@ -1739,7 +1739,7 @@ static void ac3169_4_additive_counter_only() {
           "3169 AC4: #2963 instance_repair_resolved_total preserved");
 }
 
-static void ac3169_5_existing_3003_2963_2913_preserved() {
+static void ac3169_5_existing_preserved() {
     std::println("\n--- #3169 AC5: #3003 / #2963 / #2913 paths preserved ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     // #3003 / #2277 escalation pipeline preserved.
@@ -4807,13 +4807,13 @@ int run_test_solve_delta_unresolved_export() {
     ac1_timeout_unresolved();
     ac2_solved_empty();
     ac3_conflict_exports();
-    ac4_source_and_2028_lineage();
+    ac4_source_and_lineage();
     ac5_affected_nodes_for_agents();
     ac6_query_schema();
     std::println("\n=== Issue #2277: production TIMEOUT escalation ===");
-    ac7_issue_2277_escalate_and_schema();
+    ac7_escalate_and_schema();
     std::println("\n=== Issue #2308: SolverSnapshot + query surface ===");
-    ac8_2308_solver_snapshot();
+    ac8_solver_snapshot();
     // Issue #2318: anti-starvation streak gate (consecutive truncated
     // delta solves → force one full solve). AC1-AC5 wiring.
     ac2318_streak_counter();
@@ -4923,7 +4923,7 @@ int run_test_solve_delta_unresolved_export() {
     ac3169_2_soft_zero_extra();
     ac3169_3_quiet_zero_extra();
     ac3169_4_additive_counter_only();
-    ac3169_5_existing_3003_2963_2913_preserved();
+    ac3169_5_existing_preserved();
     ac3169_6_source_and_linter();
     std::println("\n=== Issue #3757: partial-clear lockstep dirty + leftover re-unify ===");
     ac3757_1_production_clear_no_vacuous_solved();

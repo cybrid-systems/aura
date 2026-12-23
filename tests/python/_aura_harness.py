@@ -1,6 +1,6 @@
 """Shared helpers for Aura Python test/build scripts (#1961).
 
-Used by tests/run.py (primary CLI), run_issue_tests.py, fixture_check,
+Used by tests/run.py (primary CLI), run_bundle_tests.py, fixture_check,
 build.py-adjacent runners, and gate scripts.
 """
 
@@ -190,7 +190,7 @@ AFFECTED_DOC = (
 
 # Categories exposed by tests/run.py (and build.py suite names where shared).
 CATEGORIES: dict[str, str] = {
-    "issues": "C++ issue/domain/bundle binaries (tests/python/run_issue_tests.py)",
+    "issues": "C++ issue/domain/bundle binaries (tests/python/run_bundle_tests.py)",
     "issues-fast": "Same as issues with AURA_ISSUES_TIER=fast",
     "fixtures": "Validate tests/fixtures/*.json",
     "gradual": "Gradual typing guarantee scenarios",

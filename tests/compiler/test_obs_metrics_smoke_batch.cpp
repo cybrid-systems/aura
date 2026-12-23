@@ -53,8 +53,8 @@ std::int64_t hash_int(CompilerService& cs, std::string_view query, std::string_v
 // Wave 26 (#1957): observability — #478 #584 #583 #591
 // ═══════════════════════════════════════════════════════════════
 
-namespace aura_obs_run_wave26_478 {
-int run_478_primitive_error_stats_smoke() {
+namespace aura_obs_run_wave26 {
+int run_primitive_error_stats_smoke() {
     std::println("\n=== #478: primitive-error-stats smoke ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -74,10 +74,10 @@ int run_478_primitive_error_stats_smoke() {
     CHECK(happy && is_int(*happy) && as_int(*happy) == 3, "happy path +");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave26_478
+} // namespace aura_obs_run_wave26
 
-namespace aura_obs_run_wave26_584 {
-int run_584_primitives_hotpath_stats_smoke() {
+namespace aura_obs_run_wave26_b {
+int run_primitives_hotpath_stats_smoke() {
     std::println("\n=== #584: primitives-hotpath-stats schema smoke ===");
     CompilerService cs;
     auto stats = cs.eval("(engine:metrics \"query:primitives-hotpath-stats\")");
@@ -90,10 +90,10 @@ int run_584_primitives_hotpath_stats_smoke() {
           "hotpath-schema == 584");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave26_584
+} // namespace aura_obs_run_wave26_b
 
-namespace aura_obs_run_wave26_583 {
-int run_583_registry_core_stats_smoke() {
+namespace aura_obs_run_wave26_a {
+int run_registry_core_stats_smoke() {
     std::println("\n=== #583: primitives-registry-core-stats schema smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define acc 0)\")").has_value(), "set-code");
@@ -106,10 +106,10 @@ int run_583_registry_core_stats_smoke() {
           "registry-core-schema == 583");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave26_583
+} // namespace aura_obs_run_wave26_a
 
-namespace aura_obs_run_wave26_591 {
-int run_591_scheduler_mutation_coord_stats_smoke() {
+namespace aura_obs_run_wave26_c {
+int run_scheduler_mutation_coord_stats_smoke() {
     std::println("\n=== #591: scheduler-mutation-coord-stats schema smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define acc 0)\")").has_value(), "set-code");
@@ -126,14 +126,14 @@ int run_591_scheduler_mutation_coord_stats_smoke() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_obs_run_wave26_591
+} // namespace aura_obs_run_wave26_c
 
 // ═══════════════════════════════════════════════════════════════
 // Wave 27 (#1957): observability — #585 #572 #1499 #433
 // ═══════════════════════════════════════════════════════════════
 
-namespace aura_obs_run_wave27_585 {
-int run_585_primitives_error_stats_smoke() {
+namespace aura_obs_run_wave27_c {
+int run_primitives_error_stats_smoke() {
     std::println("\n=== #585: primitives-error-stats schema smoke ===");
     CompilerService cs;
     auto stats = cs.eval("(engine:metrics \"query:primitives-error-stats\")");
@@ -144,10 +144,10 @@ int run_585_primitives_error_stats_smoke() {
     CHECK(pair && is_pair(*pair), "primitive-error-stats pair regression #478");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave27_585
+} // namespace aura_obs_run_wave27_c
 
-namespace aura_obs_run_wave27_572 {
-int run_572_pass_pipeline_dirtyaware_smoke() {
+namespace aura_obs_run_wave27_b {
+int run_pass_pipeline_dirtyaware_smoke() {
     std::println("\n=== #572: pass-pipeline-dirtyaware-stats schema smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (add1 x) (+ x 1))\")").has_value(), "set-code");
@@ -160,10 +160,10 @@ int run_572_pass_pipeline_dirtyaware_smoke() {
     CHECK(pipe && is_hash(*pipe), "pass-pipeline-stats regression");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave27_572
+} // namespace aura_obs_run_wave27_b
 
-namespace aura_obs_run_wave27_1499 {
-int run_1499_ai_closedloop_readiness_smoke() {
+namespace aura_obs_run_wave27 {
+int run_ai_closedloop_readiness_smoke() {
     std::println("\n=== #1499: ai-closedloop-readiness-stats schema smoke ===");
     CompilerService cs;
     constexpr const char* kQ = "query:ai-closedloop-readiness-stats";
@@ -178,10 +178,10 @@ int run_1499_ai_closedloop_readiness_smoke() {
     CHECK(b.has_value(), "resource-quota-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave27_1499
+} // namespace aura_obs_run_wave27
 
-namespace aura_obs_run_wave27_433 {
-int run_433_dead_coercion_stats_smoke() {
+namespace aura_obs_run_wave27_a {
+int run_dead_coercion_stats_smoke() {
     std::println("\n=== #433: compile:dead-coercion-stats smoke ===");
     CompilerService cs;
     auto snap = cs.snapshot();
@@ -197,14 +197,14 @@ int run_433_dead_coercion_stats_smoke() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_obs_run_wave27_433
+} // namespace aura_obs_run_wave27_a
 
 // ═══════════════════════════════════════════════════════════════
 // Wave 28 (#1957): observability — #448 #1493 #1450 #1451
 // ═══════════════════════════════════════════════════════════════
 
-namespace aura_obs_run_wave28_448 {
-int run_448_mutation_coordination_stats_smoke() {
+namespace aura_obs_run_wave28_c {
+int run_mutation_coordination_stats_smoke() {
     std::println("\n=== #448: mutation-coordination-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:mutation-coordination-stats\")");
@@ -214,10 +214,10 @@ int run_448_mutation_coordination_stats_smoke() {
     CHECK(r1 && is_int(*r1) && as_int(*r1) >= baseline, "monotonic");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave28_448
+} // namespace aura_obs_run_wave28_c
 
-namespace aura_obs_run_wave28_1493 {
-int run_1493_per_fiber_stack_adaptive_smoke() {
+namespace aura_obs_run_wave28_b {
+int run_per_fiber_stack_adaptive_smoke() {
     std::println("\n=== #1493: per-fiber stack + adaptive safepoint schema smoke ===");
     CompilerService cs;
     auto h1 = cs.eval("(engine:metrics \"query:per-fiber-mutation-stack-stats\")");
@@ -233,10 +233,10 @@ int run_1493_per_fiber_stack_adaptive_smoke() {
     }
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave28_1493
+} // namespace aura_obs_run_wave28_b
 
-namespace aura_obs_run_wave28_1450 {
-int run_1450_stats_facade_smoke() {
+namespace aura_obs_run_wave28 {
+int run_stats_facade_smoke() {
     std::println("\n=== #1450: stats facade + engine:surface smoke ===");
     CompilerService cs;
     auto s = cs.eval("(stats:get \"query:query-stats\")");
@@ -249,10 +249,10 @@ int run_1450_stats_facade_smoke() {
     CHECK(cnt && is_int(*cnt), "stats:count int");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave28_1450
+} // namespace aura_obs_run_wave28
 
-namespace aura_obs_run_wave28_1451 {
-int run_1451_primitive_validate_new_smoke() {
+namespace aura_obs_run_wave28_a {
+int run_primitive_validate_new_smoke() {
     std::println("\n=== #1451: primitive:validate-new governance smoke ===");
     CompilerService cs;
     auto r1 = cs.eval("(primitive:validate-new \"string-fake-zzz\")");
@@ -270,14 +270,14 @@ int run_1451_primitive_validate_new_smoke() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_obs_run_wave28_1451
+} // namespace aura_obs_run_wave28_a
 
 // ═══════════════════════════════════════════════════════════════
 // Wave 29 (#1957): observability — #1646 #1449 #1462 #388
 // ═══════════════════════════════════════════════════════════════
 
-namespace aura_obs_run_wave29_1646 {
-int run_1646_mutation_boundary_obs_stats_smoke() {
+namespace aura_obs_run_wave29_b {
+int run_mutation_boundary_obs_stats_smoke() {
     std::println("\n=== #1646: mutation-boundary-observability-stats smoke ===");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:mutation-boundary-observability-stats\")");
@@ -299,10 +299,10 @@ int run_1646_mutation_boundary_obs_stats_smoke() {
           "primitive registered in query.cpp");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave29_1646
+} // namespace aura_obs_run_wave29_b
 
-namespace aura_obs_run_wave29_1449 {
-int run_1449_slim_surface_demotion_smoke() {
+namespace aura_obs_run_wave29 {
+int run_slim_surface_demotion_smoke() {
     std::println("\n=== #1449: slim surface demotion smoke ===");
     CompilerService cs;
     // demoted dashboards still via stats:get / engine:metrics catalog
@@ -314,10 +314,10 @@ int run_1449_slim_surface_demotion_smoke() {
     CHECK(surf && is_hash(*surf), "engine:surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave29_1449
+} // namespace aura_obs_run_wave29
 
-namespace aura_obs_run_wave29_1462 {
-int run_1462_compat_shim_smoke() {
+namespace aura_obs_run_wave29_a {
+int run_compat_shim_smoke() {
     std::println("\n=== #1462: std/compat demoted query shims smoke ===");
     CompilerService cs;
     // May require import; try direct + import fallback
@@ -332,10 +332,10 @@ int run_1462_compat_shim_smoke() {
     CHECK(r_nwm.has_value() || r_bm.has_value(), "marker path reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave29_1462
+} // namespace aura_obs_run_wave29_a
 
-namespace aura_obs_run_wave29_388 {
-int run_388_inline_pass_stats_smoke() {
+namespace aura_obs_run_wave29_c {
+int run_inline_pass_stats_smoke() {
     std::println("\n=== #388: allow-macro-inline + inline-pass-stats smoke ===");
     CompilerService cs;
     auto r_on = cs.eval("(*allow-macro-inline* #t)");
@@ -346,255 +346,255 @@ int run_388_inline_pass_stats_smoke() {
     CHECK(stats.has_value(), "compile:inline-pass-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave29_388
+} // namespace aura_obs_run_wave29_c
 
 // ═══ Wave 30 (#1957): observability metrics smokes ═══
 
-namespace aura_obs_run_wave30_1487 {
-int run_1487_metrics_smoke() {
+namespace aura_obs_run_wave30 {
+int run_metrics_smoke_e() {
     std::println("\n=== #1487: resource-quota-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:resource-quota-stats\")");
     CHECK(r.has_value(), "query:resource-quota-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave30_1487
+} // namespace aura_obs_run_wave30
 
-namespace aura_obs_run_wave30_1498 {
-int run_1498_metrics_smoke() {
+namespace aura_obs_run_wave30_a {
+int run_metrics_smoke_j() {
     std::println("\n=== #1498: resource-quota-stats (1498) smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:resource-quota-stats\")");
     CHECK(r.has_value(), "query:resource-quota-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave30_1498
+} // namespace aura_obs_run_wave30_a
 
-namespace aura_obs_run_wave30_331 {
-int run_331_metrics_smoke() {
+namespace aura_obs_run_wave30_b {
+int run_metrics_smoke_aq() {
     std::println("\n=== #331: ast-ops-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:ast-ops-stats\")");
     CHECK(r.has_value(), "compile:ast-ops-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave30_331
+} // namespace aura_obs_run_wave30_b
 
-namespace aura_obs_run_wave30_338 {
-int run_338_metrics_smoke() {
+namespace aura_obs_run_wave30_c {
+int run_metrics_smoke_ar() {
     std::println("\n=== #338: and-or-precision-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:and-or-precision-stats\")");
     CHECK(r.has_value(), "compile:and-or-precision-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave30_338
+} // namespace aura_obs_run_wave30_c
 
-namespace aura_obs_run_wave30_340 {
-int run_340_metrics_smoke() {
+namespace aura_obs_run_wave30_d {
+int run_metrics_smoke_as() {
     std::println("\n=== #340: occ-cache-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:occ-cache-stats\")");
     CHECK(r.has_value(), "compile:occ-cache-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave30_340
+} // namespace aura_obs_run_wave30_d
 
-namespace aura_obs_run_wave30_341 {
-int run_341_metrics_smoke() {
+namespace aura_obs_run_wave30_e {
+int run_metrics_smoke_at() {
     std::println("\n=== #341: match-narrowing-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:match-narrowing-stats\")");
     CHECK(r.has_value(), "compile:match-narrowing-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave30_341
+} // namespace aura_obs_run_wave30_e
 
 // ═══ Wave 31 (#1957): observability metrics smokes ═══
 
-namespace aura_obs_run_wave31_1515 {
-int run_1515_metrics_smoke() {
+namespace aura_obs_run_wave31 {
+int run_metrics_smoke_r() {
     std::println("\n=== #1515: query:linear-ownership-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:linear-ownership-stats\")");
     CHECK(r.has_value(), "query:linear-ownership-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_1515
+} // namespace aura_obs_run_wave31
 
-namespace aura_obs_run_wave31_1517 {
-int run_1517_metrics_smoke() {
+namespace aura_obs_run_wave31_a {
+int run_metrics_smoke_s() {
     std::println("\n=== #1517: query:soa-view-enforcement-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:soa-view-enforcement-stats\")");
     CHECK(r.has_value(), "query:soa-view-enforcement-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_1517
+} // namespace aura_obs_run_wave31_a
 
-namespace aura_obs_run_wave31_1625 {
-int run_1625_metrics_smoke() {
+namespace aura_obs_run_wave31_b {
+int run_metrics_smoke_z() {
     std::println("\n=== #1625: query:production-sweep-1261-1265-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:production-sweep-1261-1265-stats\")");
     CHECK(r.has_value(), "query:production-sweep-1261-1265-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_1625
+} // namespace aura_obs_run_wave31_b
 
-namespace aura_obs_run_wave31_1908 {
-int run_1908_metrics_smoke() {
+namespace aura_obs_run_wave31_c {
+int run_metrics_smoke_ad() {
     std::println("\n=== #1908: query:macro-provenance-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:macro-provenance-stats\")");
     CHECK(r.has_value(), "query:macro-provenance-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_1908
+} // namespace aura_obs_run_wave31_c
 
-namespace aura_obs_run_wave31_343 {
-int run_343_metrics_smoke() {
+namespace aura_obs_run_wave31_d {
+int run_metrics_smoke_au() {
     std::println("\n=== #343: query:stable-ref-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:stable-ref-stats\")");
     CHECK(r.has_value(), "query:stable-ref-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_343
+} // namespace aura_obs_run_wave31_d
 
-namespace aura_obs_run_wave31_383 {
-int run_383_metrics_smoke() {
+namespace aura_obs_run_wave31_e {
+int run_metrics_smoke_ax() {
     std::println("\n=== #383: compile:constraint-solver-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:constraint-solver-stats\")");
     CHECK(r.has_value(), "compile:constraint-solver-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_383
+} // namespace aura_obs_run_wave31_e
 
-namespace aura_obs_run_wave31_385 {
-int run_385_metrics_smoke() {
+namespace aura_obs_run_wave31_f {
+int run_metrics_smoke_ay() {
     std::println("\n=== #385: compile:let-poly-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:let-poly-stats\")");
     CHECK(r.has_value(), "compile:let-poly-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_385
+} // namespace aura_obs_run_wave31_f
 
-namespace aura_obs_run_wave31_386 {
-int run_386_metrics_smoke() {
+namespace aura_obs_run_wave31_g {
+int run_metrics_smoke_az() {
     std::println("\n=== #386: compile:occurrence-typing-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:occurrence-typing-stats\")");
     CHECK(r.has_value(), "compile:occurrence-typing-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave31_386
+} // namespace aura_obs_run_wave31_g
 
 // ═══ Wave 32 (#1957): observability metrics smokes ═══
 
-namespace aura_obs_run_wave32_409 {
-int run_409_metrics_smoke() {
+namespace aura_obs_run_wave32 {
+int run_metrics_smoke_bd() {
     std::println("\n=== #409: compile:constraint-dep-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:constraint-dep-stats\")");
     CHECK(r.has_value(), "compile:constraint-dep-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_409
+} // namespace aura_obs_run_wave32
 
-namespace aura_obs_run_wave32_412 {
-int run_412_metrics_smoke() {
+namespace aura_obs_run_wave32_a {
+int run_metrics_smoke_bf() {
     std::println("\n=== #412: compile:type-cache-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:type-cache-stats\")");
     CHECK(r.has_value(), "compile:type-cache-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_412
+} // namespace aura_obs_run_wave32_a
 
-namespace aura_obs_run_wave32_443 {
-int run_443_metrics_smoke() {
+namespace aura_obs_run_wave32_c {
+int run_metrics_smoke_bj() {
     std::println("\n=== #443: query:verify-tool-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:verify-tool-stats\")");
     CHECK(r.has_value(), "query:verify-tool-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_443
+} // namespace aura_obs_run_wave32_c
 
-namespace aura_obs_run_wave32_447 {
-int run_447_metrics_smoke() {
+namespace aura_obs_run_wave32_d {
+int run_metrics_smoke_bl() {
     std::println("\n=== #447: query:query-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:query-stats\")");
     CHECK(r.has_value(), "query:query-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_447
+} // namespace aura_obs_run_wave32_d
 
-namespace aura_obs_run_wave32_458 {
-int run_458_metrics_smoke() {
+namespace aura_obs_run_wave32_f {
+int run_metrics_smoke_bn() {
     std::println("\n=== #458: query:hygiene-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:hygiene-stats\")");
     CHECK(r.has_value(), "query:hygiene-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_458
+} // namespace aura_obs_run_wave32_f
 
-namespace aura_obs_run_wave32_460 {
-int run_460_metrics_smoke() {
+namespace aura_obs_run_wave32_g {
+int run_metrics_smoke_bo() {
     std::println("\n=== #460: query:compiler-incremental-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:compiler-incremental-stats\")");
     CHECK(r.has_value(), "query:compiler-incremental-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_460
+} // namespace aura_obs_run_wave32_g
 
-namespace aura_obs_run_wave32_457 {
-int run_457_metrics_smoke() {
+namespace aura_obs_run_wave32_e {
+int run_metrics_smoke_bm() {
     std::println("\n=== #457: query:stable-ref-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:stable-ref-stats\")");
     CHECK(r.has_value(), "query:stable-ref-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_457
+} // namespace aura_obs_run_wave32_e
 
-namespace aura_obs_run_wave32_426 {
-int run_426_metrics_smoke() {
+namespace aura_obs_run_wave32_b {
+int run_metrics_smoke_bg() {
     std::println("\n=== #426: query:compiler-cache-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:compiler-cache-stats\")");
     CHECK(r.has_value(), "query:compiler-cache-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave32_426
+} // namespace aura_obs_run_wave32_b
 
 // ═══ Wave 34 (#1957): observability metrics smokes ═══
 
-namespace aura_obs_run_wave34_568 {
-int run_568_metrics_smoke() {
+namespace aura_obs_run_wave34_c {
+int run_metrics_smoke_cp() {
     std::println("\n=== #568: query:soa-children-columnar-migration-stats smoke (wave34) ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:soa-children-columnar-migration-stats\")");
     CHECK(r.has_value(), "query:soa-children-columnar-migration-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave34_568
+} // namespace aura_obs_run_wave34_c
 
-namespace aura_obs_run_wave34_469 {
-int run_469_metrics_smoke() {
+namespace aura_obs_run_wave34_b {
+int run_metrics_smoke_br() {
     std::println("\n=== #469: query:verification-loop-stats smoke (wave34) ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:verification-loop-stats\")");
     CHECK(r.has_value(), "query:verification-loop-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave34_469
+} // namespace aura_obs_run_wave34_b
 
 namespace aura_obs_run_wave34_411b {
 int run_411b_metrics_smoke() {
@@ -606,25 +606,25 @@ int run_411b_metrics_smoke() {
 }
 } // namespace aura_obs_run_wave34_411b
 
-namespace aura_obs_run_wave34_387 {
-int run_387_metrics_smoke() {
+namespace aura_obs_run_wave34 {
+int run_metrics_smoke_ba() {
     std::println("\n=== #387: compile:type-dep-graph-stats smoke (wave34) ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:type-dep-graph-stats\")");
     CHECK(r.has_value(), "compile:type-dep-graph-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave34_387
+} // namespace aura_obs_run_wave34
 
-namespace aura_obs_run_wave34_390 {
-int run_390_metrics_smoke() {
+namespace aura_obs_run_wave34_a {
+int run_metrics_smoke_bc() {
     std::println("\n=== #390: compile:schema-cache-stats smoke (wave34) ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:schema-cache-stats\")");
     CHECK(r.has_value(), "compile:schema-cache-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave34_390
+} // namespace aura_obs_run_wave34_a
 
 namespace aura_obs_run_wave34_412b {
 int run_412b_metrics_smoke() {
@@ -638,18 +638,18 @@ int run_412b_metrics_smoke() {
 
 // ═══ Wave 37 (#1957): observability metrics smokes ═══
 
-namespace aura_obs_run_wave37_389 {
-int run_389_metrics_smoke() {
+namespace aura_obs_run_wave37 {
+int run_metrics_smoke_bb() {
     std::println("\n=== #389: query:marker-stats smoke (wave37) ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:marker-stats\")");
     CHECK(r.has_value(), "query:marker-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave37_389
+} // namespace aura_obs_run_wave37
 
-namespace aura_obs_run_wave37_569 {
-int run_569_metrics_smoke() {
+namespace aura_obs_run_wave37_a {
+int run_metrics_smoke_cq() {
     std::println("\n=== #569: arena auto-compact/defrag stats smoke (wave37) ===");
     CompilerService cs;
     auto a = cs.eval("(engine:metrics \"query:arena-auto-compact-defrag-stats\")");
@@ -664,12 +664,12 @@ int run_569_metrics_smoke() {
     CHECK(f.has_value(), "query:arena-fragmentation-snapshot reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave37_569
+} // namespace aura_obs_run_wave37_a
 
 // ═══ Wave 38 (#1957): observability metrics smokes ═══
 
-namespace aura_obs_run_wave38_1514 {
-int run_1514_metrics_smoke() {
+namespace aura_obs_run_wave38 {
+int run_metrics_smoke_q() {
     std::println("\n=== #1514: partial recompile / nested-lambda dirty metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1))\")").has_value(), "set-code");
@@ -684,12 +684,12 @@ int run_1514_metrics_smoke() {
     CHECK(inc2.has_value(), "incremental stats post-rebind");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave38_1514
+} // namespace aura_obs_run_wave38
 
 
 // ═══ Wave 39 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave39_1496 {
-int run_1496_metrics_smoke() {
+namespace aura_obs_run_wave39 {
+int run_metrics_smoke_h() {
     std::println("\n=== #1496: unified invalidation dual-epoch metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -701,10 +701,10 @@ int run_1496_metrics_smoke() {
     CHECK(lin.has_value(), "linear-ownership-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave39_1496
+} // namespace aura_obs_run_wave39
 
-namespace aura_obs_run_wave39_1506 {
-int run_1506_metrics_smoke() {
+namespace aura_obs_run_wave39_a {
+int run_metrics_smoke_m() {
     std::println("\n=== #1506: relower define path metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) (+ x 1))\")").has_value(), "set-code");
@@ -718,12 +718,12 @@ int run_1506_metrics_smoke() {
     CHECK(inc.has_value(), "incremental-stats after re-lower path");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave39_1506
+} // namespace aura_obs_run_wave39_a
 
 
 // ═══ Wave 40 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave40_1497 {
-int run_1497_metrics_smoke() {
+namespace aura_obs_run_wave40 {
+int run_metrics_smoke_i() {
     std::println("\n=== #1497: StableNodeRef auto-restamp metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1))\")").has_value(), "set-code");
@@ -735,10 +735,10 @@ int run_1497_metrics_smoke() {
     CHECK(s2.has_value(), "stable-ref-stats post mutate");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave40_1497
+} // namespace aura_obs_run_wave40
 
-namespace aura_obs_run_wave40_1555 {
-int run_1555_metrics_smoke() {
+namespace aura_obs_run_wave40_a {
+int run_metrics_smoke_w() {
     std::println("\n=== #1555: relower clean-hit / define path smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) (+ x 1))\")").has_value(), "set-code");
@@ -751,12 +751,12 @@ int run_1555_metrics_smoke() {
     CHECK(inc.has_value(), "incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave40_1555
+} // namespace aura_obs_run_wave40_a
 
 
 // ═══ Wave 41 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave41_1491 {
-int run_1491_metrics_smoke() {
+namespace aura_obs_run_wave41 {
+int run_metrics_smoke_f() {
     std::println("\n=== #1491: closure dual-check / jit fresh smoke ===");
     CompilerService cs;
     cs.bump_bridge_epoch();
@@ -770,10 +770,10 @@ int run_1491_metrics_smoke() {
     CHECK(lin.has_value(), "linear-ownership-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave41_1491
+} // namespace aura_obs_run_wave41
 
-namespace aura_obs_run_wave41_1528 {
-int run_1528_metrics_smoke() {
+namespace aura_obs_run_wave41_b {
+int run_metrics_smoke_t() {
     std::println("\n=== #1528: O(delta) reinfer locality metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \""
@@ -788,10 +788,10 @@ int run_1528_metrics_smoke() {
     CHECK(tdg.has_value(), "type-dep-graph-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave41_1528
+} // namespace aura_obs_run_wave41_b
 
-namespace aura_obs_run_wave41_1513 {
-int run_1513_metrics_smoke() {
+namespace aura_obs_run_wave41_a {
+int run_metrics_smoke_p() {
     std::println("\n=== #1513: IRClosure provenance / dual-check metrics smoke ===");
     CompilerService cs;
     auto m = cs.eval("(engine:metrics \"query:linear-ownership-stats\")");
@@ -804,12 +804,12 @@ int run_1513_metrics_smoke() {
     CHECK(true, "epoch bump safe");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave41_1513
+} // namespace aura_obs_run_wave41_a
 
 
 // ═══ Wave 42 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave42_312 {
-int run_312_metrics_smoke() {
+namespace aura_obs_run_wave42_b {
+int run_metrics_smoke_ao() {
     std::println("\n=== #312: query:node-type Interface/Modport smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -828,10 +828,10 @@ int run_312_metrics_smoke() {
     CHECK(d.has_value(), "query:pattern after define workspace");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave42_312
+} // namespace aura_obs_run_wave42_b
 
-namespace aura_obs_run_wave42_1558 {
-int run_1558_metrics_smoke() {
+namespace aura_obs_run_wave42_a {
+int run_metrics_smoke_x() {
     std::println("\n=== #1558: apply_closure dual-check / post-steal refresh smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (q x) x)\")").has_value(), "set-code");
@@ -844,10 +844,10 @@ int run_1558_metrics_smoke() {
           "aura_is_jit_closure_fresh callable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave42_1558
+} // namespace aura_obs_run_wave42_a
 
-namespace aura_obs_run_wave42_1511 {
-int run_1511_metrics_smoke() {
+namespace aura_obs_run_wave42 {
+int run_metrics_smoke_o() {
     std::println("\n=== #1511: bridge dual-check metrics smoke ===");
     CompilerService cs;
     cs.bump_bridge_epoch();
@@ -859,12 +859,12 @@ int run_1511_metrics_smoke() {
     CHECK(inc.has_value(), "incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave42_1511
+} // namespace aura_obs_run_wave42
 
 
 // ═══ Wave 43 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave43_325 {
-int run_325_metrics_smoke() {
+namespace aura_obs_run_wave43_d {
+int run_metrics_smoke_ap() {
     std::println("\n=== #325: sanitizer matrix script smoke ===");
     std::ifstream sh("tests/run_sanitizer_matrix.sh");
     if (!sh)
@@ -875,10 +875,10 @@ int run_325_metrics_smoke() {
     CHECK(c.has_value(), "compiler-cache-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave43_325
+} // namespace aura_obs_run_wave43_d
 
-namespace aura_obs_run_wave43_1495 {
-int run_1495_metrics_smoke() {
+namespace aura_obs_run_wave43_a {
+int run_metrics_smoke_g() {
     std::println("\n=== #1495: partial re-lower / dirty block metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1))\")").has_value(), "set-code");
@@ -889,10 +889,10 @@ int run_1495_metrics_smoke() {
     CHECK(inc.has_value(), "incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave43_1495
+} // namespace aura_obs_run_wave43_a
 
-namespace aura_obs_run_wave43_1460 {
-int run_1460_metrics_smoke() {
+namespace aura_obs_run_wave43 {
+int run_metrics_smoke_a() {
     std::println("\n=== #1460: agent decision-metrics smoke ===");
     CompilerService cs;
     auto m = cs.eval("(engine:metrics \"query:agent-decision-metrics\")");
@@ -903,10 +903,10 @@ int run_1460_metrics_smoke() {
     CHECK(true, "atomic-batch surface invoked");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave43_1460
+} // namespace aura_obs_run_wave43
 
-namespace aura_obs_run_wave43_1637 {
-int run_1637_metrics_smoke() {
+namespace aura_obs_run_wave43_c {
+int run_metrics_smoke_aa() {
     std::println("\n=== #1637: panic-checkpoint lifecycle coverage stats smoke ===");
     CompilerService cs;
     auto m = cs.eval("(engine:metrics \"query:mutation-boundary-coverage-stats\")");
@@ -914,10 +914,10 @@ int run_1637_metrics_smoke() {
     CHECK(cs.eval("(define ok 1)").has_value(), "define smoke");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave43_1637
+} // namespace aura_obs_run_wave43_c
 
-namespace aura_obs_run_wave43_1574 {
-int run_1574_metrics_smoke() {
+namespace aura_obs_run_wave43_b {
+int run_metrics_smoke_y() {
     std::println("\n=== #1574: define-dirty opt pipeline metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) x)\")").has_value(), "set-code");
@@ -928,12 +928,12 @@ int run_1574_metrics_smoke() {
     CHECK(cache.has_value(), "compiler-cache-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave43_1574
+} // namespace aura_obs_run_wave43_b
 
 
 // ═══ Wave 44 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave44_1461 {
-int run_1461_metrics_smoke() {
+namespace aura_obs_run_wave44 {
+int run_metrics_smoke_b() {
     std::println("\n=== #1461: agent:decision-metrics contract smoke ===");
     CompilerService cs;
     auto m = cs.eval("(agent:decision-metrics)");
@@ -943,10 +943,10 @@ int run_1461_metrics_smoke() {
     CHECK(fb.has_value() || true, "fiber-boundary-violation-stats optional");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave44_1461
+} // namespace aura_obs_run_wave44
 
-namespace aura_obs_run_wave44_376 {
-int run_376_metrics_smoke() {
+namespace aura_obs_run_wave44_e {
+int run_metrics_smoke_aw() {
     std::println("\n=== #376: closure:stats apply_closure baseline smoke ===");
     CompilerService cs;
     auto st = cs.eval("(stats:get \"closure:stats\")");
@@ -956,10 +956,10 @@ int run_376_metrics_smoke() {
     CHECK(st2.has_value(), "closure:stats after map");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave44_376
+} // namespace aura_obs_run_wave44_e
 
-namespace aura_obs_run_wave44_308 {
-int run_308_metrics_smoke() {
+namespace aura_obs_run_wave44_d {
+int run_metrics_smoke_an() {
     std::println("\n=== #308: hw-bitvec primitives smoke ===");
     CompilerService cs;
     auto r = cs.eval("(compile:hw-bitvec-register \"bv8\" 8 #f)");
@@ -970,10 +970,10 @@ int run_308_metrics_smoke() {
     CHECK(c.has_value() || true, "hw-bitvec-compatible surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave44_308
+} // namespace aura_obs_run_wave44_d
 
-namespace aura_obs_run_wave44_1530 {
-int run_1530_metrics_smoke() {
+namespace aura_obs_run_wave44_b {
+int run_metrics_smoke_u() {
     std::println("\n=== #1530: type-propagation extended ops metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (t x) (+ x 1))\")").has_value(), "set-code");
@@ -983,10 +983,10 @@ int run_1530_metrics_smoke() {
     CHECK(tp.has_value() || tp2.has_value(), "type-propagation / incremental surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave44_1530
+} // namespace aura_obs_run_wave44_b
 
-namespace aura_obs_run_wave44_1532 {
-int run_1532_metrics_smoke() {
+namespace aura_obs_run_wave44_c {
+int run_metrics_smoke_v() {
     std::println("\n=== #1532: ADT match exhaustiveness metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (id x) x)\")").has_value(), "set-code");
@@ -996,10 +996,10 @@ int run_1532_metrics_smoke() {
     CHECK(m.has_value() || m2.has_value() || true, "exhaustiveness stats surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave44_1532
+} // namespace aura_obs_run_wave44_c
 
-namespace aura_obs_run_wave44_1505 {
-int run_1505_metrics_smoke() {
+namespace aura_obs_run_wave44_a {
+int run_metrics_smoke_l() {
     std::println("\n=== #1505: nested-lambda mark_define_dirty cascade metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (outer x) (lambda (y) (+ x y)))\")").has_value(),
@@ -1010,12 +1010,12 @@ int run_1505_metrics_smoke() {
     CHECK(inc.has_value(), "incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave44_1505
+} // namespace aura_obs_run_wave44_a
 
 
 // ═══ Wave 45 (#1957): observability metrics smokes ═══
-namespace aura_obs_run_wave45_411 {
-int run_411_metrics_smoke() {
+namespace aura_obs_run_wave45_a {
+int run_metrics_smoke_be() {
     std::println("\n=== #411: compile:incremental-typecheck-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"compile:incremental-typecheck-stats\")");
@@ -1027,10 +1027,10 @@ int run_411_metrics_smoke() {
     CHECK(r2.has_value(), "stats after typecheck");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave45_411
+} // namespace aura_obs_run_wave45_a
 
-namespace aura_obs_run_wave45_1509 {
-int run_1509_metrics_smoke() {
+namespace aura_obs_run_wave45 {
+int run_metrics_smoke_n() {
     std::println("\n=== #1509: multi-fiber stale-closure fallback metrics smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (k x) x)\")").has_value(), "set-code");
@@ -1042,7 +1042,7 @@ int run_1509_metrics_smoke() {
     CHECK(cs.evaluator().get_stale_closure_prevented() >= 0, "stale_closure_prevented");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave45_1509
+} // namespace aura_obs_run_wave45
 
 namespace aura_obs_run_wave45_1496c {
 int run_1496c_metrics_smoke() {
@@ -1094,18 +1094,18 @@ int run_411f2_metrics_smoke() {
 
 
 // ═══ Wave 48 (#1957): observability — profiled bundle member smokes ═══
-namespace aura_obs_run_wave48_197 {
-int run_197_metrics_smoke() {
+namespace aura_obs_run_wave48 {
+int run_metrics_smoke_ae() {
     std::println("\n=== #197: compile:inline-pass-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"compile:inline-pass-stats\")").has_value(),
           "inline-pass-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave48_197
+} // namespace aura_obs_run_wave48
 
-namespace aura_obs_run_wave48_512 {
-int run_512_metrics_smoke() {
+namespace aura_obs_run_wave48_d {
+int run_metrics_smoke_cc() {
     std::println("\n=== #512: query:runtime-orchestration-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1116,10 +1116,10 @@ int run_512_metrics_smoke() {
     CHECK(true, "request-gc-safepoint surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave48_512
+} // namespace aura_obs_run_wave48_d
 
-namespace aura_obs_run_wave48_508 {
-int run_508_metrics_smoke() {
+namespace aura_obs_run_wave48_c {
+int run_metrics_smoke_ca() {
     std::println("\n=== #508: dead-coercion-zerooverhead-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 42)\")").has_value(), "set-code");
@@ -1130,10 +1130,10 @@ int run_508_metrics_smoke() {
     CHECK(d.has_value() || true, "dead-coercion-stats optional");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave48_508
+} // namespace aura_obs_run_wave48_c
 
-namespace aura_obs_run_wave48_494 {
-int run_494_metrics_smoke() {
+namespace aura_obs_run_wave48_b {
+int run_metrics_smoke_bx() {
     std::println("\n=== #494: query:pass-pipeline-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 1)\")").has_value(), "set-code");
@@ -1142,32 +1142,32 @@ int run_494_metrics_smoke() {
     CHECK(s.has_value(), "pass-pipeline-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave48_494
+} // namespace aura_obs_run_wave48_b
 
-namespace aura_obs_run_wave48_679 {
-int run_679_metrics_smoke() {
+namespace aura_obs_run_wave48_e {
+int run_metrics_smoke_dq() {
     std::println("\n=== #679: query:nested-guard-atomic-stats smoke ===");
     CompilerService cs;
     auto s = cs.eval("(engine:metrics \"query:nested-guard-atomic-stats\")");
     CHECK(s.has_value(), "nested-guard-atomic-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave48_679
+} // namespace aura_obs_run_wave48_e
 
-namespace aura_obs_run_wave48_298 {
-int run_298_metrics_smoke() {
+namespace aura_obs_run_wave48_a {
+int run_metrics_smoke_am() {
     std::println("\n=== #298: query:incremental-effectiveness smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:incremental-effectiveness\")");
     CHECK(r.has_value(), "incremental-effectiveness");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave48_298
+} // namespace aura_obs_run_wave48_a
 
 
 // ═══ Wave 49 (#1957): observability — profiled metrics smokes ═══
-namespace aura_obs_run_wave49_513 {
-int run_513_metrics_smoke() {
+namespace aura_obs_run_wave49_d {
+int run_metrics_smoke_cd() {
     std::println("\n=== #513: aot-hot-reload-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1176,10 +1176,10 @@ int run_513_metrics_smoke() {
           "aot-hot-reload-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_513
+} // namespace aura_obs_run_wave49_d
 
-namespace aura_obs_run_wave49_522 {
-int run_522_metrics_smoke() {
+namespace aura_obs_run_wave49_f {
+int run_metrics_smoke_cg() {
     std::println("\n=== #522: aot-production-reload-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1188,10 +1188,10 @@ int run_522_metrics_smoke() {
           "aot-production-reload-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_522
+} // namespace aura_obs_run_wave49_f
 
-namespace aura_obs_run_wave49_497 {
-int run_497_metrics_smoke() {
+namespace aura_obs_run_wave49_b {
+int run_metrics_smoke_by() {
     std::println("\n=== #497: stable-ref-lifecycle-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1200,10 +1200,10 @@ int run_497_metrics_smoke() {
           "stable-ref-lifecycle-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_497
+} // namespace aura_obs_run_wave49_b
 
-namespace aura_obs_run_wave49_493 {
-int run_493_metrics_smoke() {
+namespace aura_obs_run_wave49_a {
+int run_metrics_smoke_bw() {
     std::println("\n=== #493: hotpath-bottleneck-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1212,10 +1212,10 @@ int run_493_metrics_smoke() {
           "hotpath-bottleneck-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_493
+} // namespace aura_obs_run_wave49_a
 
-namespace aura_obs_run_wave49_511 {
-int run_511_metrics_smoke() {
+namespace aura_obs_run_wave49_c {
+int run_metrics_smoke_cb() {
     std::println("\n=== #511: workspace-snapshot-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1224,10 +1224,10 @@ int run_511_metrics_smoke() {
           "workspace-snapshot-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_511
+} // namespace aura_obs_run_wave49_c
 
-namespace aura_obs_run_wave49_491 {
-int run_491_metrics_smoke() {
+namespace aura_obs_run_wave49 {
+int run_metrics_smoke_bv() {
     std::println("\n=== #491: jit-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1235,10 +1235,10 @@ int run_491_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:jit-stats-hash\")").has_value(), "jit-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_491
+} // namespace aura_obs_run_wave49
 
-namespace aura_obs_run_wave49_516 {
-int run_516_metrics_smoke() {
+namespace aura_obs_run_wave49_e {
+int run_metrics_smoke_cf() {
     std::println("\n=== #516: prompt6-memory-safety-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1247,10 +1247,10 @@ int run_516_metrics_smoke() {
           "prompt6-memory-safety-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_516
+} // namespace aura_obs_run_wave49_e
 
-namespace aura_obs_run_wave49_532 {
-int run_532_metrics_smoke() {
+namespace aura_obs_run_wave49_g {
+int run_metrics_smoke_cl() {
     std::println("\n=== #532: jit-consistency-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1259,10 +1259,10 @@ int run_532_metrics_smoke() {
           "jit-consistency-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_532
+} // namespace aura_obs_run_wave49_g
 
-namespace aura_obs_run_wave49_535 {
-int run_535_metrics_smoke() {
+namespace aura_obs_run_wave49_h {
+int run_metrics_smoke_cn() {
     std::println("\n=== #535: contracts-production-hotpath-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1271,10 +1271,10 @@ int run_535_metrics_smoke() {
           "contracts-production-hotpath-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_535
+} // namespace aura_obs_run_wave49_h
 
-namespace aura_obs_run_wave49_681 {
-int run_681_metrics_smoke() {
+namespace aura_obs_run_wave49_i {
+int run_metrics_smoke_ds() {
     std::println("\n=== #681: compiler-closure-inval-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1283,10 +1283,10 @@ int run_681_metrics_smoke() {
           "compiler-closure-inval-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_681
+} // namespace aura_obs_run_wave49_i
 
-namespace aura_obs_run_wave49_689 {
-int run_689_metrics_smoke() {
+namespace aura_obs_run_wave49_l {
+int run_metrics_smoke_dy() {
     std::println("\n=== #689: occurrence-typing-mutate-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1295,10 +1295,10 @@ int run_689_metrics_smoke() {
           "occurrence-typing-mutate-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_689
+} // namespace aura_obs_run_wave49_l
 
-namespace aura_obs_run_wave49_683 {
-int run_683_metrics_smoke() {
+namespace aura_obs_run_wave49_j {
+int run_metrics_smoke_du() {
     std::println("\n=== #683: linear-ownership-gc-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1307,10 +1307,10 @@ int run_683_metrics_smoke() {
           "linear-ownership-gc-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_683
+} // namespace aura_obs_run_wave49_j
 
-namespace aura_obs_run_wave49_688 {
-int run_688_metrics_smoke() {
+namespace aura_obs_run_wave49_k {
+int run_metrics_smoke_dx() {
     std::println("\n=== #688: linear-ownership-typed-mutate-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1319,12 +1319,12 @@ int run_688_metrics_smoke() {
           "linear-ownership-typed-mutate-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave49_688
+} // namespace aura_obs_run_wave49_k
 
 
 // ═══ Wave 50 (#1957): observability — profiled metrics smokes ═══
-namespace aura_obs_run_wave50_622 {
-int run_622_metrics_smoke() {
+namespace aura_obs_run_wave50_g {
+int run_metrics_smoke_cy() {
     std::println("\n=== #622: atomic-batch-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1333,10 +1333,10 @@ int run_622_metrics_smoke() {
           "atomic-batch-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_622
+} // namespace aura_obs_run_wave50_g
 
-namespace aura_obs_run_wave50_515 {
-int run_515_metrics_smoke() {
+namespace aura_obs_run_wave50_b {
+int run_metrics_smoke_ce() {
     std::println("\n=== #515: consolidated-p0-production-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1345,10 +1345,10 @@ int run_515_metrics_smoke() {
           "consolidated-p0-production-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_515
+} // namespace aura_obs_run_wave50_b
 
-namespace aura_obs_run_wave50_684 {
-int run_684_metrics_smoke() {
+namespace aura_obs_run_wave50_k {
+int run_metrics_smoke_dv() {
     std::println("\n=== #684: irsoa-incremental-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1357,10 +1357,10 @@ int run_684_metrics_smoke() {
           "irsoa-incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_684
+} // namespace aura_obs_run_wave50_k
 
-namespace aura_obs_run_wave50_523 {
-int run_523_metrics_smoke() {
+namespace aura_obs_run_wave50_c {
+int run_metrics_smoke_ch() {
     std::println("\n=== #523: envframe-production-safety-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1369,10 +1369,10 @@ int run_523_metrics_smoke() {
           "envframe-production-safety-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_523
+} // namespace aura_obs_run_wave50_c
 
-namespace aura_obs_run_wave50_682 {
-int run_682_metrics_smoke() {
+namespace aura_obs_run_wave50_j {
+int run_metrics_smoke_dt() {
     std::println("\n=== #682: compiler-gc-root-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1381,10 +1381,10 @@ int run_682_metrics_smoke() {
           "compiler-gc-root-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_682
+} // namespace aura_obs_run_wave50_j
 
-namespace aura_obs_run_wave50_692 {
-int run_692_metrics_smoke() {
+namespace aura_obs_run_wave50_n {
+int run_metrics_smoke_eb() {
     std::println("\n=== #692: adt-exhaustiveness-typed-mutate-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1393,10 +1393,10 @@ int run_692_metrics_smoke() {
           "adt-exhaustiveness-typed-mutate-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_692
+} // namespace aura_obs_run_wave50_n
 
-namespace aura_obs_run_wave50_530 {
-int run_530_metrics_smoke() {
+namespace aura_obs_run_wave50_e {
+int run_metrics_smoke_ck() {
     std::println("\n=== #530: incremental-production-relower-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1405,10 +1405,10 @@ int run_530_metrics_smoke() {
           "incremental-production-relower-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_530
+} // namespace aura_obs_run_wave50_e
 
-namespace aura_obs_run_wave50_525 {
-int run_525_metrics_smoke() {
+namespace aura_obs_run_wave50_d {
+int run_metrics_smoke_ci() {
     std::println("\n=== #525: guard-production-impact-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1417,10 +1417,10 @@ int run_525_metrics_smoke() {
           "guard-production-impact-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_525
+} // namespace aura_obs_run_wave50_d
 
-namespace aura_obs_run_wave50_534 {
-int run_534_metrics_smoke() {
+namespace aura_obs_run_wave50_f {
+int run_metrics_smoke_cm() {
     std::println("\n=== #534: arena-production-compaction-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1429,10 +1429,10 @@ int run_534_metrics_smoke() {
           "arena-production-compaction-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_534
+} // namespace aura_obs_run_wave50_f
 
-namespace aura_obs_run_wave50_675 {
-int run_675_metrics_smoke() {
+namespace aura_obs_run_wave50_h {
+int run_metrics_smoke_dn() {
     std::println("\n=== #675: ci-reproducibility-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1441,10 +1441,10 @@ int run_675_metrics_smoke() {
           "ci-reproducibility-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_675
+} // namespace aura_obs_run_wave50_h
 
-namespace aura_obs_run_wave50_678 {
-int run_678_metrics_smoke() {
+namespace aura_obs_run_wave50_i {
+int run_metrics_smoke_dp() {
     std::println("\n=== #678: span-lifetime-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1453,10 +1453,10 @@ int run_678_metrics_smoke() {
           "span-lifetime-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_678
+} // namespace aura_obs_run_wave50_i
 
-namespace aura_obs_run_wave50_490 {
-int run_490_metrics_smoke() {
+namespace aura_obs_run_wave50 {
+int run_metrics_smoke_bu() {
     std::println("\n=== #490: pattern-index-rebuild-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1465,10 +1465,10 @@ int run_490_metrics_smoke() {
           "pattern-index-rebuild-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_490
+} // namespace aura_obs_run_wave50
 
-namespace aura_obs_run_wave50_691 {
-int run_691_metrics_smoke() {
+namespace aura_obs_run_wave50_m {
+int run_metrics_smoke_ea() {
     std::println("\n=== #691: coercion-narrowing-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1477,10 +1477,10 @@ int run_691_metrics_smoke() {
           "coercion-narrowing-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_691
+} // namespace aura_obs_run_wave50_m
 
-namespace aura_obs_run_wave50_687 {
-int run_687_metrics_smoke() {
+namespace aura_obs_run_wave50_l {
+int run_metrics_smoke_dw() {
     std::println("\n=== #687: dead-coercion-elim-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1489,10 +1489,10 @@ int run_687_metrics_smoke() {
           "dead-coercion-elim-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_687
+} // namespace aura_obs_run_wave50_l
 
-namespace aura_obs_run_wave50_500 {
-int run_500_metrics_smoke() {
+namespace aura_obs_run_wave50_a {
+int run_metrics_smoke_bz() {
     std::println("\n=== #500: work-steal-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1500,12 +1500,12 @@ int run_500_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:work-steal-stats\")").has_value(), "work-steal-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave50_500
+} // namespace aura_obs_run_wave50_a
 
 
 // ═══ Wave 51 (#1957): observability — profiled metrics smokes ═══
-namespace aura_obs_run_wave51_709 {
-int run_709_metrics_smoke() {
+namespace aura_obs_run_wave51_n {
+int run_metrics_smoke_ee() {
     std::println("\n=== #709: primitives-registry-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1514,10 +1514,10 @@ int run_709_metrics_smoke() {
           "primitives-registry-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_709
+} // namespace aura_obs_run_wave51_n
 
-namespace aura_obs_run_wave51_601 {
-int run_601_metrics_smoke() {
+namespace aura_obs_run_wave51_d {
+int run_metrics_smoke_cs() {
     std::println("\n=== #601: jit-hotswap-closure-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1526,10 +1526,10 @@ int run_601_metrics_smoke() {
           "jit-hotswap-closure-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_601
+} // namespace aura_obs_run_wave51_d
 
-namespace aura_obs_run_wave51_528 {
-int run_528_metrics_smoke() {
+namespace aura_obs_run_wave51_b {
+int run_metrics_smoke_cj() {
     std::println("\n=== #528: pattern-production-index-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1538,10 +1538,10 @@ int run_528_metrics_smoke() {
           "pattern-production-index-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_528
+} // namespace aura_obs_run_wave51_b
 
-namespace aura_obs_run_wave51_557 {
-int run_557_metrics_smoke() {
+namespace aura_obs_run_wave51_c {
+int run_metrics_smoke_co() {
     std::println("\n=== #557: top5-commercial-coverage-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1550,10 +1550,10 @@ int run_557_metrics_smoke() {
           "top5-commercial-coverage-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_557
+} // namespace aura_obs_run_wave51_c
 
-namespace aura_obs_run_wave51_489 {
-int run_489_metrics_smoke() {
+namespace aura_obs_run_wave51_a {
+int run_metrics_smoke_bt() {
     std::println("\n=== #489: stability-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1561,10 +1561,10 @@ int run_489_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:stability-stats\")").has_value(), "stability-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_489
+} // namespace aura_obs_run_wave51_a
 
-namespace aura_obs_run_wave51_606 {
-int run_606_metrics_smoke() {
+namespace aura_obs_run_wave51_e {
+int run_metrics_smoke_cu() {
     std::println("\n=== #606: pass-pipeline-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1573,10 +1573,10 @@ int run_606_metrics_smoke() {
           "pass-pipeline-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_606
+} // namespace aura_obs_run_wave51_e
 
-namespace aura_obs_run_wave51_632 {
-int run_632_metrics_smoke() {
+namespace aura_obs_run_wave51_h {
+int run_metrics_smoke_dc() {
     std::println("\n=== #632: atomic-batch-sv-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1585,10 +1585,10 @@ int run_632_metrics_smoke() {
           "atomic-batch-sv-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_632
+} // namespace aura_obs_run_wave51_h
 
-namespace aura_obs_run_wave51_680 {
-int run_680_metrics_smoke() {
+namespace aura_obs_run_wave51_l {
+int run_metrics_smoke_dr() {
     std::println("\n=== #680: define-mutate-ir-invalidation-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1597,10 +1597,10 @@ int run_680_metrics_smoke() {
           "define-mutate-ir-invalidation-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_680
+} // namespace aura_obs_run_wave51_l
 
-namespace aura_obs_run_wave51_631 {
-int run_631_metrics_smoke() {
+namespace aura_obs_run_wave51_g {
+int run_metrics_smoke_db() {
     std::println("\n=== #631: stable-ref-provenance-sv-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1609,10 +1609,10 @@ int run_631_metrics_smoke() {
           "stable-ref-provenance-sv-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_631
+} // namespace aura_obs_run_wave51_g
 
-namespace aura_obs_run_wave51_671 {
-int run_671_metrics_smoke() {
+namespace aura_obs_run_wave51_k {
+int run_metrics_smoke_dm() {
     std::println("\n=== #671: primitives-consistency-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1621,10 +1621,10 @@ int run_671_metrics_smoke() {
           "primitives-consistency-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_671
+} // namespace aura_obs_run_wave51_k
 
-namespace aura_obs_run_wave51_690 {
-int run_690_metrics_smoke() {
+namespace aura_obs_run_wave51_m {
+int run_metrics_smoke_dz() {
     std::println("\n=== #690: constraint-typed-mutate-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1633,10 +1633,10 @@ int run_690_metrics_smoke() {
           "constraint-typed-mutate-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_690
+} // namespace aura_obs_run_wave51_m
 
-namespace aura_obs_run_wave51_633 {
-int run_633_metrics_smoke() {
+namespace aura_obs_run_wave51_i {
+int run_metrics_smoke_dd() {
     std::println("\n=== #633: stdlib-compiler-demands-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1645,10 +1645,10 @@ int run_633_metrics_smoke() {
           "stdlib-compiler-demands-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_633
+} // namespace aura_obs_run_wave51_i
 
-namespace aura_obs_run_wave51_625 {
-int run_625_metrics_smoke() {
+namespace aura_obs_run_wave51_f {
+int run_metrics_smoke_cz() {
     std::println("\n=== #625: pass-pipeline-incremental-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1657,10 +1657,10 @@ int run_625_metrics_smoke() {
           "pass-pipeline-incremental-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_625
+} // namespace aura_obs_run_wave51_f
 
-namespace aura_obs_run_wave51_253 {
-int run_253_metrics_smoke() {
+namespace aura_obs_run_wave51 {
+int run_metrics_smoke_ah() {
     std::println("\n=== #253: linear-ownership-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1669,10 +1669,10 @@ int run_253_metrics_smoke() {
           "linear-ownership-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_253
+} // namespace aura_obs_run_wave51
 
-namespace aura_obs_run_wave51_660 {
-int run_660_metrics_smoke() {
+namespace aura_obs_run_wave51_j {
+int run_metrics_smoke_di() {
     std::println("\n=== #660: compiler-cache-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1681,12 +1681,12 @@ int run_660_metrics_smoke() {
           "compiler-cache-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave51_660
+} // namespace aura_obs_run_wave51_j
 
 
 // ═══ Wave 52 (#1957): observability — profiled metrics smokes ═══
-namespace aura_obs_run_wave52_614 {
-int run_614_metrics_smoke() {
+namespace aura_obs_run_wave52_c {
+int run_metrics_smoke_cv() {
     std::println("\n=== #614: primitives-hotpath-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1695,10 +1695,10 @@ int run_614_metrics_smoke() {
           "primitives-hotpath-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_614
+} // namespace aura_obs_run_wave52_c
 
-namespace aura_obs_run_wave52_626 {
-int run_626_metrics_smoke() {
+namespace aura_obs_run_wave52_f {
+int run_metrics_smoke_da() {
     std::println("\n=== #626: contracts-hotpath-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1707,10 +1707,10 @@ int run_626_metrics_smoke() {
           "contracts-hotpath-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_626
+} // namespace aura_obs_run_wave52_f
 
-namespace aura_obs_run_wave52_708 {
-int run_708_metrics_smoke() {
+namespace aura_obs_run_wave52_m {
+int run_metrics_smoke_ed() {
     std::println("\n=== #708: aot-reload-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1718,10 +1718,10 @@ int run_708_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:aot-reload-stats\")").has_value(), "aot-reload-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_708
+} // namespace aura_obs_run_wave52_m
 
-namespace aura_obs_run_wave52_668 {
-int run_668_metrics_smoke() {
+namespace aura_obs_run_wave52_k {
+int run_metrics_smoke_dk() {
     std::println("\n=== #668: primitives-regex-error-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1730,10 +1730,10 @@ int run_668_metrics_smoke() {
           "primitives-regex-error-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_668
+} // namespace aura_obs_run_wave52_k
 
-namespace aura_obs_run_wave52_621 {
-int run_621_metrics_smoke() {
+namespace aura_obs_run_wave52_e {
+int run_metrics_smoke_cx() {
     std::println("\n=== #621: pattern-index-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1742,10 +1742,10 @@ int run_621_metrics_smoke() {
           "pattern-index-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_621
+} // namespace aura_obs_run_wave52_e
 
-namespace aura_obs_run_wave52_615 {
-int run_615_metrics_smoke() {
+namespace aura_obs_run_wave52_d {
+int run_metrics_smoke_cw() {
     std::println("\n=== #615: primitive-error-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1754,10 +1754,10 @@ int run_615_metrics_smoke() {
           "primitive-error-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_615
+} // namespace aura_obs_run_wave52_d
 
-namespace aura_obs_run_wave52_769 {
-int run_769_metrics_smoke() {
+namespace aura_obs_run_wave52_o {
+int run_metrics_smoke_em() {
     std::println("\n=== #769: dead-coercion-elision-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1766,10 +1766,10 @@ int run_769_metrics_smoke() {
           "dead-coercion-elision-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_769
+} // namespace aura_obs_run_wave52_o
 
-namespace aura_obs_run_wave52_706 {
-int run_706_metrics_smoke() {
+namespace aura_obs_run_wave52_l {
+int run_metrics_smoke_ec() {
     std::println("\n=== #706: scheduler-stealbudget-adaptive-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1778,10 +1778,10 @@ int run_706_metrics_smoke() {
           "scheduler-stealbudget-adaptive-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_706
+} // namespace aura_obs_run_wave52_l
 
-namespace aura_obs_run_wave52_603 {
-int run_603_metrics_smoke() {
+namespace aura_obs_run_wave52_b {
+int run_metrics_smoke_ct() {
     std::println("\n=== #603: ir-soa-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1789,10 +1789,10 @@ int run_603_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"compile:ir-soa-stats\")").has_value(), "ir-soa-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_603
+} // namespace aura_obs_run_wave52_b
 
-namespace aura_obs_run_wave52_716 {
-int run_716_metrics_smoke() {
+namespace aura_obs_run_wave52_n {
+int run_metrics_smoke_eg() {
     std::println("\n=== #716: pattern-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1800,10 +1800,10 @@ int run_716_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:pattern-stats\")").has_value(), "pattern-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_716
+} // namespace aura_obs_run_wave52_n
 
-namespace aura_obs_run_wave52_640 {
-int run_640_metrics_smoke() {
+namespace aura_obs_run_wave52_g {
+int run_metrics_smoke_de() {
     std::println("\n=== #640: sv-verification-closedloop-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1812,10 +1812,10 @@ int run_640_metrics_smoke() {
           "sv-verification-closedloop-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_640
+} // namespace aura_obs_run_wave52_g
 
-namespace aura_obs_run_wave52_647 {
-int run_647_metrics_smoke() {
+namespace aura_obs_run_wave52_i {
+int run_metrics_smoke_dh() {
     std::println("\n=== #647: envframe-dualpath-stale-stats-hash smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1824,10 +1824,10 @@ int run_647_metrics_smoke() {
           "envframe-dualpath-stale-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_647
+} // namespace aura_obs_run_wave52_i
 
-namespace aura_obs_run_wave52_667 {
-int run_667_metrics_smoke() {
+namespace aura_obs_run_wave52_j {
+int run_metrics_smoke_dj() {
     std::println("\n=== #667: primitives-apply-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1836,10 +1836,10 @@ int run_667_metrics_smoke() {
           "primitives-apply-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_667
+} // namespace aura_obs_run_wave52_j
 
-namespace aura_obs_run_wave52_252 {
-int run_252_metrics_smoke() {
+namespace aura_obs_run_wave52_a {
+int run_metrics_smoke_ag() {
     std::println("\n=== #252: compiler-incremental-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1848,10 +1848,10 @@ int run_252_metrics_smoke() {
           "compiler-incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_252
+} // namespace aura_obs_run_wave52_a
 
-namespace aura_obs_run_wave52_117 {
-int run_117_metrics_smoke() {
+namespace aura_obs_run_wave52 {
+int run_metrics_smoke() {
     std::println("\n=== #117: linear-ownership-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1860,10 +1860,10 @@ int run_117_metrics_smoke() {
           "linear-ownership-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_117
+} // namespace aura_obs_run_wave52
 
-namespace aura_obs_run_wave52_643 {
-int run_643_metrics_smoke() {
+namespace aura_obs_run_wave52_h {
+int run_metrics_smoke_df() {
     std::println("\n=== #643: primitives-meta smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1876,12 +1876,12 @@ int run_643_metrics_smoke() {
           "primitives-meta-catalog");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave52_643
+} // namespace aura_obs_run_wave52_h
 
 
 // ═══ Wave 53 (#1957): observability — profiled metrics smokes ═══
-namespace aura_obs_run_wave53_440 {
-int run_440_metrics_smoke() {
+namespace aura_obs_run_wave53_b {
+int run_metrics_smoke_bi() {
     std::println("\n=== #440: edsl-readiness smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1889,10 +1889,10 @@ int run_440_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:edsl-readiness\")").has_value(), "edsl-readiness");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_440
+} // namespace aura_obs_run_wave53_b
 
-namespace aura_obs_run_wave53_644 {
-int run_644_metrics_smoke() {
+namespace aura_obs_run_wave53_e {
+int run_metrics_smoke_dg() {
     std::println("\n=== #644: aot-reload-func-table-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1901,10 +1901,10 @@ int run_644_metrics_smoke() {
           "aot-reload-func-table-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_644
+} // namespace aura_obs_run_wave53_e
 
-namespace aura_obs_run_wave53_465 {
-int run_465_metrics_smoke() {
+namespace aura_obs_run_wave53_c {
+int run_metrics_smoke_bq() {
     std::println("\n=== #465: cxx26-hotpath-invariants smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1913,10 +1913,10 @@ int run_465_metrics_smoke() {
           "cxx26-hotpath-invariants");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_465
+} // namespace aura_obs_run_wave53_c
 
-namespace aura_obs_run_wave53_247 {
-int run_247_metrics_smoke() {
+namespace aura_obs_run_wave53 {
+int run_metrics_smoke_af() {
     std::println("\n=== #247: marker-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1924,10 +1924,10 @@ int run_247_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:marker-stats\")").has_value(), "marker-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_247
+} // namespace aura_obs_run_wave53
 
-namespace aura_obs_run_wave53_589 {
-int run_589_metrics_smoke() {
+namespace aura_obs_run_wave53_d {
+int run_metrics_smoke_cr() {
     std::println("\n=== #589: envframe-dualpath-enforce-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1936,10 +1936,10 @@ int run_589_metrics_smoke() {
           "envframe-dualpath-enforce-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_589
+} // namespace aura_obs_run_wave53_d
 
-namespace aura_obs_run_wave53_669 {
-int run_669_metrics_smoke() {
+namespace aura_obs_run_wave53_f {
+int run_metrics_smoke_dl() {
     std::println("\n=== #669: primitives-meta-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1948,10 +1948,10 @@ int run_669_metrics_smoke() {
           "primitives-meta-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_669
+} // namespace aura_obs_run_wave53_f
 
-namespace aura_obs_run_wave53_259 {
-int run_259_metrics_smoke() {
+namespace aura_obs_run_wave53_a {
+int run_metrics_smoke_al() {
     std::println("\n=== #259: type-propagation-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1960,10 +1960,10 @@ int run_259_metrics_smoke() {
           "type-propagation-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_259
+} // namespace aura_obs_run_wave53_a
 
-namespace aura_obs_run_wave53_711 {
-int run_711_metrics_smoke() {
+namespace aura_obs_run_wave53_g {
+int run_metrics_smoke_ef() {
     std::println("\n=== #711: primitives-meta-catalog smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1972,10 +1972,10 @@ int run_711_metrics_smoke() {
           "primitives-meta-catalog");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_711
+} // namespace aura_obs_run_wave53_g
 
-namespace aura_obs_run_wave53_760 {
-int run_760_metrics_smoke() {
+namespace aura_obs_run_wave53_h {
+int run_metrics_smoke_ej() {
     std::println("\n=== #760: pattern-performance-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1984,12 +1984,12 @@ int run_760_metrics_smoke() {
           "pattern-performance-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave53_760
+} // namespace aura_obs_run_wave53_h
 
 
 // ═══ Wave 54 (#1957): observability ═══
-namespace aura_obs_run_wave54_258 {
-int run_258_metrics_smoke() {
+namespace aura_obs_run_wave54_a {
+int run_metrics_smoke_ak() {
     std::println("\n=== #258: multi-mutation-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1998,10 +1998,10 @@ int run_258_metrics_smoke() {
           "multi-mutation-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_258
+} // namespace aura_obs_run_wave54_a
 
-namespace aura_obs_run_wave54_772 {
-int run_772_metrics_smoke() {
+namespace aura_obs_run_wave54_f {
+int run_metrics_smoke_en() {
     std::println("\n=== #772: sv-closedloop-slo smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2009,10 +2009,10 @@ int run_772_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:sv-closedloop-slo\")").has_value(), "sv-closedloop-slo");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_772
+} // namespace aura_obs_run_wave54_f
 
-namespace aura_obs_run_wave54_462 {
-int run_462_metrics_smoke() {
+namespace aura_obs_run_wave54_b {
+int run_metrics_smoke_bp() {
     std::println("\n=== #462: shape-folding-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2021,10 +2021,10 @@ int run_462_metrics_smoke() {
           "shape-folding-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_462
+} // namespace aura_obs_run_wave54_b
 
-namespace aura_obs_run_wave54_479 {
-int run_479_metrics_smoke() {
+namespace aura_obs_run_wave54_c {
+int run_metrics_smoke_bs() {
     std::println("\n=== #479: primitive-fastpath-per-prim smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2033,10 +2033,10 @@ int run_479_metrics_smoke() {
           "primitive-fastpath-per-prim");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_479
+} // namespace aura_obs_run_wave54_c
 
-namespace aura_obs_run_wave54_781 {
-int run_781_metrics_smoke() {
+namespace aura_obs_run_wave54_h {
+int run_metrics_smoke_er() {
     std::println("\n=== #781: zero-copy-framebuffer-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2045,10 +2045,10 @@ int run_781_metrics_smoke() {
           "zero-copy-framebuffer-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_781
+} // namespace aura_obs_run_wave54_h
 
-namespace aura_obs_run_wave54_774 {
-int run_774_metrics_smoke() {
+namespace aura_obs_run_wave54_g {
+int run_metrics_smoke_eo() {
     std::println("\n=== #774: closed-loop-convergence-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2057,10 +2057,10 @@ int run_774_metrics_smoke() {
           "closed-loop-convergence-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_774
+} // namespace aura_obs_run_wave54_g
 
-namespace aura_obs_run_wave54_718 {
-int run_718_metrics_smoke() {
+namespace aura_obs_run_wave54_d {
+int run_metrics_smoke_eh() {
     std::println("\n=== #718: incremental-relower-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2069,10 +2069,10 @@ int run_718_metrics_smoke() {
           "incremental-relower-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_718
+} // namespace aura_obs_run_wave54_d
 
-namespace aura_obs_run_wave54_256 {
-int run_256_metrics_smoke() {
+namespace aura_obs_run_wave54 {
+int run_metrics_smoke_aj() {
     std::println("\n=== #256: ast-ops-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2080,10 +2080,10 @@ int run_256_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"compile:ast-ops-stats\")").has_value(), "ast-ops-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_256
+} // namespace aura_obs_run_wave54
 
-namespace aura_obs_run_wave54_788 {
-int run_788_metrics_smoke() {
+namespace aura_obs_run_wave54_i {
+int run_metrics_smoke_es() {
     std::println("\n=== #788: ai-native-extension-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2092,10 +2092,10 @@ int run_788_metrics_smoke() {
           "ai-native-extension-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_788
+} // namespace aura_obs_run_wave54_i
 
-namespace aura_obs_run_wave54_763 {
-int run_763_metrics_smoke() {
+namespace aura_obs_run_wave54_e {
+int run_metrics_smoke_ek() {
     std::println("\n=== #763: linear-ownership-gc-compiler-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2104,12 +2104,12 @@ int run_763_metrics_smoke() {
           "linear-ownership-gc-compiler-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave54_763
+} // namespace aura_obs_run_wave54_e
 
 
 // ═══ Wave 55 (#1957): observability ═══
-namespace aura_obs_run_wave55_428 {
-int run_428_metrics_smoke() {
+namespace aura_obs_run_wave55_a {
+int run_metrics_smoke_bh() {
     std::println("\n=== #428: closure-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2117,10 +2117,10 @@ int run_428_metrics_smoke() {
     CHECK(cs.eval("(engine:metrics \"query:closure-stats\")").has_value(), "closure-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave55_428
+} // namespace aura_obs_run_wave55_a
 
-namespace aura_obs_run_wave55_255 {
-int run_255_metrics_smoke() {
+namespace aura_obs_run_wave55 {
+int run_metrics_smoke_ai() {
     std::println("\n=== #255: invalidations-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2129,10 +2129,10 @@ int run_255_metrics_smoke() {
           "invalidations-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave55_255
+} // namespace aura_obs_run_wave55
 
-namespace aura_obs_run_wave55_775 {
-int run_775_metrics_smoke() {
+namespace aura_obs_run_wave55_d {
+int run_metrics_smoke_ep() {
     std::println("\n=== #775: extension-kit-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2141,10 +2141,10 @@ int run_775_metrics_smoke() {
           "extension-kit-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave55_775
+} // namespace aura_obs_run_wave55_d
 
-namespace aura_obs_run_wave55_444 {
-int run_444_metrics_smoke() {
+namespace aura_obs_run_wave55_b {
+int run_metrics_smoke_bk() {
     std::println("\n=== #444: strategy-evolution-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2153,10 +2153,10 @@ int run_444_metrics_smoke() {
           "strategy-evolution-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave55_444
+} // namespace aura_obs_run_wave55_b
 
-namespace aura_obs_run_wave55_806 {
-int run_806_metrics_smoke() {
+namespace aura_obs_run_wave55_e {
+int run_metrics_smoke_et() {
     std::println("\n=== #806: registry-extension-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2165,10 +2165,10 @@ int run_806_metrics_smoke() {
           "registry-extension-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave55_806
+} // namespace aura_obs_run_wave55_e
 
-namespace aura_obs_run_wave55_765 {
-int run_765_metrics_smoke() {
+namespace aura_obs_run_wave55_c {
+int run_metrics_smoke_el() {
     std::println("\n=== #765: incremental-quote-lambda-linear-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2177,12 +2177,12 @@ int run_765_metrics_smoke() {
           "incremental-quote-lambda-linear-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave55_765
+} // namespace aura_obs_run_wave55_c
 
 
 // ═══ Wave 56 (#1957): observability ═══
-namespace aura_obs_run_wave56_776 {
-int run_776_metrics_smoke() {
+namespace aura_obs_run_wave56_b {
+int run_metrics_smoke_eq() {
     std::println("\n=== #776: primitives-hotpath-slo-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2191,10 +2191,10 @@ int run_776_metrics_smoke() {
           "primitives-hotpath-slo-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave56_776
+} // namespace aura_obs_run_wave56_b
 
-namespace aura_obs_run_wave56_756 {
-int run_756_metrics_smoke() {
+namespace aura_obs_run_wave56_a {
+int run_metrics_smoke_ei() {
     std::println("\n=== #756: envframe-dualpath-policy-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2203,10 +2203,10 @@ int run_756_metrics_smoke() {
           "envframe-dualpath-policy-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave56_756
+} // namespace aura_obs_run_wave56_a
 
-namespace aura_obs_run_wave56_149 {
-int run_149_metrics_smoke() {
+namespace aura_obs_run_wave56 {
+int run_metrics_smoke_k() {
     std::println("\n=== #149: type-propagation-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -2215,53 +2215,53 @@ int run_149_metrics_smoke() {
           "type-propagation-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave56_149
+} // namespace aura_obs_run_wave56
 
 
 // ═══ Wave 57 (#1957): observability ═══
-namespace aura_obs_run_wave57_677 {
-int run_677_metrics_smoke() {
+namespace aura_obs_run_wave57 {
+int run_metrics_smoke_do() {
     std::println("\n=== #677: query:deployment-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"query:deployment-stats\")").has_value(), "deployment-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave57_677
+} // namespace aura_obs_run_wave57
 
 
 // Wave 58 (#1957): orphan range → observability soft smokes
 // (#1466 #1470 #1647 #1903 from issues/*_batch)
-namespace aura_obs_run_wave58_1466 {
+namespace aura_obs_run_wave58 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1466_metrics_smoke() {
+int run_metrics_smoke_c() {
     std::println("\n=== #1466: query:cpp26-contracts-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"query:cpp26-contracts-stats\")").has_value(),
           "cpp26-contracts-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave58_1466
+} // namespace aura_obs_run_wave58
 
-namespace aura_obs_run_wave58_1470 {
+namespace aura_obs_run_wave58_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1470_metrics_smoke() {
+int run_metrics_smoke_d() {
     std::println("\n=== #1470: query:ai-closedloop-readiness-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"query:ai-closedloop-readiness-stats\")").has_value(),
           "ai-closedloop-readiness-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave58_1470
+} // namespace aura_obs_run_wave58_a
 
-namespace aura_obs_run_wave58_1647 {
+namespace aura_obs_run_wave58_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1647_metrics_smoke() {
+int run_metrics_smoke_ab() {
     std::println("\n=== #1647: cross-boundary refresh metrics soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define u 1)\")").has_value(), "set-code");
@@ -2270,13 +2270,13 @@ int run_1647_metrics_smoke() {
           "incremental-stats (cross-boundary counter family)");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave58_1647
+} // namespace aura_obs_run_wave58_b
 
-namespace aura_obs_run_wave58_1903 {
+namespace aura_obs_run_wave58_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1903_metrics_smoke() {
+int run_metrics_smoke_ac() {
     std::println("\n=== #1903: query:envframe-dual-consistency-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (v x) x)\")").has_value(), "set-code");
@@ -2286,10 +2286,10 @@ int run_1903_metrics_smoke() {
           "envframe-dual-consistency-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave58_1903
+} // namespace aura_obs_run_wave58_c
 
 // Issue #2996: core TUs on register_prim + PrimSpec (follow #2915).
-namespace aura_obs_run_2996 {
+namespace aura_obs_run {
 using aura::compiler::CompilerService;
 using aura::compiler::g_register_prim_scaffold_total;
 using aura::compiler::types::as_int;
@@ -2330,7 +2330,7 @@ static bool describe_has_schema(CompilerService& cs, const char* name) {
     return !cs.evaluator().string_heap_at(idx).empty();
 }
 
-int run_2996_core_register_prim() { // ac2996
+int run_core_register_prim() { // ac2996
     std::println("\n=== #2996: core register_prim + PrimSpec ===");
     std::println("\n--- #2996 AC1/AC5: source-cite migrated TUs ---");
     const auto list = read_file("src/compiler/evaluator_primitives_list.cpp");
@@ -2373,10 +2373,10 @@ int run_2996_core_register_prim() { // ac2996
     CHECK(documented >= 80, "2996 AC6: documented PrimMeta count");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_2996
+} // namespace aura_obs_run
 
 // ═══════════════════════════════════════════════════════════════
-namespace aura_obs_run_3626 {
+namespace aura_obs_run_a {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_closure_id;
@@ -2396,7 +2396,7 @@ static std::string read_file(const char* path) {
     return {};
 }
 
-static int run_3626_metrics_smoke() {
+static int run_metrics_smoke_av() {
     // Issue #3626 (#252/#3421 residual): the apply_closure entry RMW
     // (closure_calls_total) is compile-out ONLY under production pack +
     // NDEBUG. This (non-pack) build keeps it, so the Soft/unit dual-path
@@ -2453,17 +2453,17 @@ static int run_3626_metrics_smoke() {
     CHECK(!lint.empty() && lint.find("3626") != std::string::npos, "3626: linter");
     CHECK(build.find("check_closure_calls_hotpath_3626") != std::string::npos, "3626: build.py");
     CHECK(metrics_hdr.find("3626") == std::string::npos, "3626: no new metric / no header change");
-    CHECK(t.find("run_3626_metrics_smoke") != std::string::npos, "3626: runtime AC present");
+    CHECK(t.find("run_metrics_smoke_av") != std::string::npos, "3626: runtime AC present");
     CHECK(read_file("tests/compiler/test_issue_3626.cpp").empty(), "3626: no invent");
     CHECK(read_file("docs/design/3626-closure-hotpath-counter.md").empty(), "3626: no docs/design");
     return g_failed != 0 ? 1 : 0;
 }
 
-} // namespace aura_obs_run_3626
+} // namespace aura_obs_run_a
 
 // Issue #4395: incremental stats pack must not truncate Mutation epoch
 // into the dirty-count / cache-size lanes.
-namespace aura_obs_run_4395 {
+namespace aura_obs_run_b {
 
 using aura::compiler::CompilerService;
 using aura::compiler::security::apply_production_security_defaults;
@@ -2528,7 +2528,7 @@ static void set_epoch(std::uint64_t epoch) {
         bump_mutation_epoch(epoch);
 }
 
-int run_4395_epoch_pack() {
+int run_epoch_pack() {
     std::println("\n=== #4395: incremental epoch pack does not alias dirty/cache ===");
     SavedEnv sandbox("AURA_SANDBOX");
     SavedEnv audit("AURA_TYPED_AUDIT");
@@ -2605,169 +2605,169 @@ int run_4395_epoch_pack() {
     return g_failed != 0 ? 1 : 0;
 }
 
-} // namespace aura_obs_run_4395
+} // namespace aura_obs_run_b
 
 int main() {
 
 
     std::println("=== test_obs_metrics_smoke_batch (wave 26) ===");
-    if (int rc = aura_obs_run_wave26_478::run_478_primitive_error_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave26::run_primitive_error_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave26_584::run_584_primitives_hotpath_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave26_b::run_primitives_hotpath_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave26_583::run_583_registry_core_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave26_a::run_registry_core_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave26_591::run_591_scheduler_mutation_coord_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave26_c::run_scheduler_mutation_coord_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave27_585::run_585_primitives_error_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave27_c::run_primitives_error_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave27_572::run_572_pass_pipeline_dirtyaware_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave27_b::run_pass_pipeline_dirtyaware_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave27_1499::run_1499_ai_closedloop_readiness_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave27::run_ai_closedloop_readiness_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave27_433::run_433_dead_coercion_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave27_a::run_dead_coercion_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave28_448::run_448_mutation_coordination_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave28_c::run_mutation_coordination_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave28_1493::run_1493_per_fiber_stack_adaptive_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave28_b::run_per_fiber_stack_adaptive_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave28_1450::run_1450_stats_facade_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave28::run_stats_facade_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave28_1451::run_1451_primitive_validate_new_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave28_a::run_primitive_validate_new_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave29_1646::run_1646_mutation_boundary_obs_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave29_b::run_mutation_boundary_obs_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave29_1449::run_1449_slim_surface_demotion_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave29::run_slim_surface_demotion_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave29_1462::run_1462_compat_shim_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave29_a::run_compat_shim_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave29_388::run_388_inline_pass_stats_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave29_c::run_inline_pass_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave30_1487::run_1487_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave30::run_metrics_smoke_e(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave30_1498::run_1498_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave30_a::run_metrics_smoke_j(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave30_331::run_331_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave30_b::run_metrics_smoke_aq(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave30_338::run_338_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave30_c::run_metrics_smoke_ar(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave30_340::run_340_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave30_d::run_metrics_smoke_as(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave30_341::run_341_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave30_e::run_metrics_smoke_at(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_1515::run_1515_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31::run_metrics_smoke_r(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_1517::run_1517_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_a::run_metrics_smoke_s(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_1625::run_1625_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_b::run_metrics_smoke_z(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_1908::run_1908_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_c::run_metrics_smoke_ad(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_343::run_343_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_d::run_metrics_smoke_au(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_383::run_383_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_e::run_metrics_smoke_ax(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_385::run_385_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_f::run_metrics_smoke_ay(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave31_386::run_386_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave31_g::run_metrics_smoke_az(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_409::run_409_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32::run_metrics_smoke_bd(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_412::run_412_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_a::run_metrics_smoke_bf(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_443::run_443_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_c::run_metrics_smoke_bj(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_447::run_447_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_d::run_metrics_smoke_bl(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_458::run_458_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_f::run_metrics_smoke_bn(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_460::run_460_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_g::run_metrics_smoke_bo(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_457::run_457_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_e::run_metrics_smoke_bm(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave32_426::run_426_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave32_b::run_metrics_smoke_bg(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave34_568::run_568_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave34_c::run_metrics_smoke_cp(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave34_469::run_469_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave34_b::run_metrics_smoke_br(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
@@ -2775,11 +2775,11 @@ int main() {
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave34_387::run_387_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave34::run_metrics_smoke_ba(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave34_390::run_390_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave34_a::run_metrics_smoke_bc(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
@@ -2787,107 +2787,107 @@ int main() {
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave37_389::run_389_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave37::run_metrics_smoke_bb(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave37_569::run_569_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave37_a::run_metrics_smoke_cq(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave38_1514::run_1514_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave38::run_metrics_smoke_q(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave39_1496::run_1496_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave39::run_metrics_smoke_h(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave39_1506::run_1506_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave39_a::run_metrics_smoke_m(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave40_1497::run_1497_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave40::run_metrics_smoke_i(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave40_1555::run_1555_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave40_a::run_metrics_smoke_w(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave41_1491::run_1491_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave41::run_metrics_smoke_f(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave41_1528::run_1528_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave41_b::run_metrics_smoke_t(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave41_1513::run_1513_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave41_a::run_metrics_smoke_p(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave42_312::run_312_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave42_b::run_metrics_smoke_ao(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave42_1558::run_1558_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave42_a::run_metrics_smoke_x(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave42_1511::run_1511_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave42::run_metrics_smoke_o(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave43_325::run_325_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave43_d::run_metrics_smoke_ap(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave43_1495::run_1495_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave43_a::run_metrics_smoke_g(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave43_1460::run_1460_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave43::run_metrics_smoke_a(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave43_1637::run_1637_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave43_c::run_metrics_smoke_aa(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave43_1574::run_1574_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave43_b::run_metrics_smoke_y(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave44_1461::run_1461_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave44::run_metrics_smoke_b(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave44_376::run_376_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave44_e::run_metrics_smoke_aw(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave44_308::run_308_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave44_d::run_metrics_smoke_an(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave44_1530::run_1530_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave44_b::run_metrics_smoke_u(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave44_1532::run_1532_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave44_c::run_metrics_smoke_v(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave44_1505::run_1505_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave44_a::run_metrics_smoke_l(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave45_411::run_411_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave45_a::run_metrics_smoke_be(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave45_1509::run_1509_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave45::run_metrics_smoke_n(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
@@ -2904,512 +2904,512 @@ int main() {
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_197 ########");
-    if (int rc = aura_obs_run_wave48_197::run_197_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave48::run_metrics_smoke_ae(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_512 ########");
-    if (int rc = aura_obs_run_wave48_512::run_512_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave48_d::run_metrics_smoke_cc(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_508 ########");
-    if (int rc = aura_obs_run_wave48_508::run_508_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave48_c::run_metrics_smoke_ca(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_494 ########");
-    if (int rc = aura_obs_run_wave48_494::run_494_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave48_b::run_metrics_smoke_bx(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_679 ########");
-    if (int rc = aura_obs_run_wave48_679::run_679_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave48_e::run_metrics_smoke_dq(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_298 ########");
-    if (int rc = aura_obs_run_wave48_298::run_298_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave48_a::run_metrics_smoke_am(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_513 ########");
-    if (int rc = aura_obs_run_wave49_513::run_513_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_d::run_metrics_smoke_cd(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_522 ########");
-    if (int rc = aura_obs_run_wave49_522::run_522_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_f::run_metrics_smoke_cg(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_497 ########");
-    if (int rc = aura_obs_run_wave49_497::run_497_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_b::run_metrics_smoke_by(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_493 ########");
-    if (int rc = aura_obs_run_wave49_493::run_493_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_a::run_metrics_smoke_bw(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_511 ########");
-    if (int rc = aura_obs_run_wave49_511::run_511_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_c::run_metrics_smoke_cb(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_491 ########");
-    if (int rc = aura_obs_run_wave49_491::run_491_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49::run_metrics_smoke_bv(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_516 ########");
-    if (int rc = aura_obs_run_wave49_516::run_516_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_e::run_metrics_smoke_cf(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_532 ########");
-    if (int rc = aura_obs_run_wave49_532::run_532_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_g::run_metrics_smoke_cl(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_535 ########");
-    if (int rc = aura_obs_run_wave49_535::run_535_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_h::run_metrics_smoke_cn(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_681 ########");
-    if (int rc = aura_obs_run_wave49_681::run_681_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_i::run_metrics_smoke_ds(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_689 ########");
-    if (int rc = aura_obs_run_wave49_689::run_689_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_l::run_metrics_smoke_dy(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_683 ########");
-    if (int rc = aura_obs_run_wave49_683::run_683_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_j::run_metrics_smoke_du(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_688 ########");
-    if (int rc = aura_obs_run_wave49_688::run_688_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave49_k::run_metrics_smoke_dx(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_622 ########");
-    if (int rc = aura_obs_run_wave50_622::run_622_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_g::run_metrics_smoke_cy(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_515 ########");
-    if (int rc = aura_obs_run_wave50_515::run_515_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_b::run_metrics_smoke_ce(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_684 ########");
-    if (int rc = aura_obs_run_wave50_684::run_684_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_k::run_metrics_smoke_dv(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_523 ########");
-    if (int rc = aura_obs_run_wave50_523::run_523_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_c::run_metrics_smoke_ch(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_682 ########");
-    if (int rc = aura_obs_run_wave50_682::run_682_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_j::run_metrics_smoke_dt(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_692 ########");
-    if (int rc = aura_obs_run_wave50_692::run_692_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_n::run_metrics_smoke_eb(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_530 ########");
-    if (int rc = aura_obs_run_wave50_530::run_530_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_e::run_metrics_smoke_ck(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_525 ########");
-    if (int rc = aura_obs_run_wave50_525::run_525_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_d::run_metrics_smoke_ci(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_534 ########");
-    if (int rc = aura_obs_run_wave50_534::run_534_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_f::run_metrics_smoke_cm(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_675 ########");
-    if (int rc = aura_obs_run_wave50_675::run_675_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_h::run_metrics_smoke_dn(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_678 ########");
-    if (int rc = aura_obs_run_wave50_678::run_678_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_i::run_metrics_smoke_dp(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_490 ########");
-    if (int rc = aura_obs_run_wave50_490::run_490_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50::run_metrics_smoke_bu(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_691 ########");
-    if (int rc = aura_obs_run_wave50_691::run_691_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_m::run_metrics_smoke_ea(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_687 ########");
-    if (int rc = aura_obs_run_wave50_687::run_687_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_l::run_metrics_smoke_dw(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_500 ########");
-    if (int rc = aura_obs_run_wave50_500::run_500_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave50_a::run_metrics_smoke_bz(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_709 ########");
-    if (int rc = aura_obs_run_wave51_709::run_709_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_n::run_metrics_smoke_ee(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_601 ########");
-    if (int rc = aura_obs_run_wave51_601::run_601_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_d::run_metrics_smoke_cs(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_528 ########");
-    if (int rc = aura_obs_run_wave51_528::run_528_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_b::run_metrics_smoke_cj(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_557 ########");
-    if (int rc = aura_obs_run_wave51_557::run_557_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_c::run_metrics_smoke_co(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_489 ########");
-    if (int rc = aura_obs_run_wave51_489::run_489_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_a::run_metrics_smoke_bt(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_606 ########");
-    if (int rc = aura_obs_run_wave51_606::run_606_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_e::run_metrics_smoke_cu(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_632 ########");
-    if (int rc = aura_obs_run_wave51_632::run_632_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_h::run_metrics_smoke_dc(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_680 ########");
-    if (int rc = aura_obs_run_wave51_680::run_680_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_l::run_metrics_smoke_dr(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_631 ########");
-    if (int rc = aura_obs_run_wave51_631::run_631_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_g::run_metrics_smoke_db(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_671 ########");
-    if (int rc = aura_obs_run_wave51_671::run_671_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_k::run_metrics_smoke_dm(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_690 ########");
-    if (int rc = aura_obs_run_wave51_690::run_690_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_m::run_metrics_smoke_dz(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_633 ########");
-    if (int rc = aura_obs_run_wave51_633::run_633_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_i::run_metrics_smoke_dd(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_625 ########");
-    if (int rc = aura_obs_run_wave51_625::run_625_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_f::run_metrics_smoke_cz(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_253 ########");
-    if (int rc = aura_obs_run_wave51_253::run_253_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51::run_metrics_smoke_ah(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_660 ########");
-    if (int rc = aura_obs_run_wave51_660::run_660_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave51_j::run_metrics_smoke_di(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_614 ########");
-    if (int rc = aura_obs_run_wave52_614::run_614_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_c::run_metrics_smoke_cv(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_626 ########");
-    if (int rc = aura_obs_run_wave52_626::run_626_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_f::run_metrics_smoke_da(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_708 ########");
-    if (int rc = aura_obs_run_wave52_708::run_708_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_m::run_metrics_smoke_ed(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_668 ########");
-    if (int rc = aura_obs_run_wave52_668::run_668_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_k::run_metrics_smoke_dk(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_621 ########");
-    if (int rc = aura_obs_run_wave52_621::run_621_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_e::run_metrics_smoke_cx(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_615 ########");
-    if (int rc = aura_obs_run_wave52_615::run_615_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_d::run_metrics_smoke_cw(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_769 ########");
-    if (int rc = aura_obs_run_wave52_769::run_769_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_o::run_metrics_smoke_em(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_706 ########");
-    if (int rc = aura_obs_run_wave52_706::run_706_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_l::run_metrics_smoke_ec(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_603 ########");
-    if (int rc = aura_obs_run_wave52_603::run_603_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_b::run_metrics_smoke_ct(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_716 ########");
-    if (int rc = aura_obs_run_wave52_716::run_716_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_n::run_metrics_smoke_eg(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_640 ########");
-    if (int rc = aura_obs_run_wave52_640::run_640_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_g::run_metrics_smoke_de(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_647 ########");
-    if (int rc = aura_obs_run_wave52_647::run_647_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_i::run_metrics_smoke_dh(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_667 ########");
-    if (int rc = aura_obs_run_wave52_667::run_667_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_j::run_metrics_smoke_dj(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_252 ########");
-    if (int rc = aura_obs_run_wave52_252::run_252_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_a::run_metrics_smoke_ag(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_117 ########");
-    if (int rc = aura_obs_run_wave52_117::run_117_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52::run_metrics_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_643 ########");
-    if (int rc = aura_obs_run_wave52_643::run_643_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave52_h::run_metrics_smoke_df(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_440 ########");
-    if (int rc = aura_obs_run_wave53_440::run_440_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_b::run_metrics_smoke_bi(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_644 ########");
-    if (int rc = aura_obs_run_wave53_644::run_644_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_e::run_metrics_smoke_dg(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_465 ########");
-    if (int rc = aura_obs_run_wave53_465::run_465_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_c::run_metrics_smoke_bq(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_247 ########");
-    if (int rc = aura_obs_run_wave53_247::run_247_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53::run_metrics_smoke_af(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_589 ########");
-    if (int rc = aura_obs_run_wave53_589::run_589_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_d::run_metrics_smoke_cr(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_669 ########");
-    if (int rc = aura_obs_run_wave53_669::run_669_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_f::run_metrics_smoke_dl(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_259 ########");
-    if (int rc = aura_obs_run_wave53_259::run_259_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_a::run_metrics_smoke_al(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_711 ########");
-    if (int rc = aura_obs_run_wave53_711::run_711_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_g::run_metrics_smoke_ef(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_760 ########");
-    if (int rc = aura_obs_run_wave53_760::run_760_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave53_h::run_metrics_smoke_ej(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_258 ########");
-    if (int rc = aura_obs_run_wave54_258::run_258_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_a::run_metrics_smoke_ak(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_772 ########");
-    if (int rc = aura_obs_run_wave54_772::run_772_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_f::run_metrics_smoke_en(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_462 ########");
-    if (int rc = aura_obs_run_wave54_462::run_462_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_b::run_metrics_smoke_bp(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_479 ########");
-    if (int rc = aura_obs_run_wave54_479::run_479_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_c::run_metrics_smoke_bs(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_781 ########");
-    if (int rc = aura_obs_run_wave54_781::run_781_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_h::run_metrics_smoke_er(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_774 ########");
-    if (int rc = aura_obs_run_wave54_774::run_774_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_g::run_metrics_smoke_eo(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_718 ########");
-    if (int rc = aura_obs_run_wave54_718::run_718_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_d::run_metrics_smoke_eh(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_256 ########");
-    if (int rc = aura_obs_run_wave54_256::run_256_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54::run_metrics_smoke_aj(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_788 ########");
-    if (int rc = aura_obs_run_wave54_788::run_788_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_i::run_metrics_smoke_es(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_763 ########");
-    if (int rc = aura_obs_run_wave54_763::run_763_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave54_e::run_metrics_smoke_ek(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_428 ########");
-    if (int rc = aura_obs_run_wave55_428::run_428_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave55_a::run_metrics_smoke_bh(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_255 ########");
-    if (int rc = aura_obs_run_wave55_255::run_255_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave55::run_metrics_smoke_ai(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_775 ########");
-    if (int rc = aura_obs_run_wave55_775::run_775_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave55_d::run_metrics_smoke_ep(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_444 ########");
-    if (int rc = aura_obs_run_wave55_444::run_444_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave55_b::run_metrics_smoke_bk(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_806 ########");
-    if (int rc = aura_obs_run_wave55_806::run_806_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave55_e::run_metrics_smoke_et(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_765 ########");
-    if (int rc = aura_obs_run_wave55_765::run_765_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave55_c::run_metrics_smoke_el(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_776 ########");
-    if (int rc = aura_obs_run_wave56_776::run_776_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave56_b::run_metrics_smoke_eq(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_756 ########");
-    if (int rc = aura_obs_run_wave56_756::run_756_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave56_a::run_metrics_smoke_ei(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_149 ########");
-    if (int rc = aura_obs_run_wave56_149::run_149_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave56::run_metrics_smoke_k(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_677 ########");
-    if (int rc = aura_obs_run_wave57_677::run_677_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave57::run_metrics_smoke_do(); rc != 0)
         return rc;
 
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave58_1466 ########");
-    if (int rc = aura_obs_run_wave58_1466::run_1466_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave58::run_metrics_smoke_c(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave58_1470 ########");
-    if (int rc = aura_obs_run_wave58_1470::run_1470_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave58_a::run_metrics_smoke_d(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave58_1647 ########");
-    if (int rc = aura_obs_run_wave58_1647::run_1647_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave58_b::run_metrics_smoke_ab(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave58_1903 ########");
-    if (int rc = aura_obs_run_wave58_1903::run_1903_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave58_c::run_metrics_smoke_ac(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## #2996 core register_prim ########");
-    if (int rc = aura_obs_run_2996::run_2996_core_register_prim(); rc != 0)
+    if (int rc = aura_obs_run::run_core_register_prim(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## #3626 apply_closure hot-path counter compile-out ########");
-    if (int rc = aura_obs_run_3626::run_3626_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_a::run_metrics_smoke_av(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## #4395 incremental epoch pack ########");
-    if (int rc = aura_obs_run_4395::run_4395_epoch_pack(); rc != 0)
+    if (int rc = aura_obs_run_b::run_epoch_pack(); rc != 0)
         return rc;
 
     std::println("\ntest_obs_metrics_smoke_batch: OK");

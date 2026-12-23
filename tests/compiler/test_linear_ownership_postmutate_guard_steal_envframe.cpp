@@ -23,7 +23,7 @@ import aura.compiler.value;
 
 extern "C" void aura_evaluator_resume_fiber_migration();
 
-namespace aura_issue_800_detail {
+namespace aura_test_detail_ap {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
@@ -110,21 +110,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(safe638 && is_int(*safe638), "linear-ownership-safety-stats regression (#638)");
 }
 
-} // namespace aura_issue_800_detail
+} // namespace aura_test_detail_ap
 
-int aura_issue_linear_ownership_postmutate_guard_steal_envframe_run() {
+int aura_test_linear_ownership_postmutate_guard_steal_envframe_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_800_detail::run_matrix(cs);
+    aura_test_detail_ap::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_linear_ownership_postmutate_guard_steal_envframe_run();
+    return aura_test_linear_ownership_postmutate_guard_steal_envframe_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

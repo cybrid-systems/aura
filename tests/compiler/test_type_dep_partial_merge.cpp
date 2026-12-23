@@ -36,7 +36,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_type_dep_partial_merge_2283 {
+namespace aura_type_dep_partial_merge {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -70,9 +70,9 @@ static bool returns_hash(CompilerService& cs) {
 // ---------------------------------------------------------------------------
 // Issue #2283: 5 ACs
 // ---------------------------------------------------------------------------
-namespace _2283_detail {
+namespace detail_g {
 
-    static void run_2283_type_dep_partial_merge() {
+    static void run_type_dep_partial_merge() {
         std::println("\n=== Issue #2283: type_dep_graph_ systematic merge ===");
 
         // AC4: query primitive registered + returns hash with expected fields.
@@ -252,7 +252,7 @@ namespace _2283_detail {
               "AC5: #2283 type_dep_graph_lookups counter retained");
     }
 
-} // namespace _2283_detail
+} // namespace detail_g
 
 // ---------------------------------------------------------------------------
 // Issue #4925: a Define under a top-level (begin ...) is a top-level define.
@@ -295,12 +295,12 @@ static void ac4925_top_level_begin_define_adds_root() {
     call_f(2, "4925: f sees the changed body");
 }
 
-} // namespace aura_type_dep_partial_merge_2283
+} // namespace aura_type_dep_partial_merge
 
 int run_test_type_dep_partial_merge() {
     std::println("=== Issue #2283: type_dep_graph_ systematic merge ===");
-    aura_type_dep_partial_merge_2283::_2283_detail::run_2283_type_dep_partial_merge();
-    aura_type_dep_partial_merge_2283::ac4925_top_level_begin_define_adds_root();
+    aura_type_dep_partial_merge::detail_g::run_type_dep_partial_merge();
+    aura_type_dep_partial_merge::ac4925_top_level_begin_define_adds_root();
     return RUN_ALL_TESTS();
 }
 

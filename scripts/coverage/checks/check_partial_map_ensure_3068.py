@@ -62,7 +62,7 @@ def main() -> int:
     must("inject_source_to_ir_map_drop_instr_loc_for_test", "AC2 drop hook", svc)
     must("CastOp", "AC2 CastOp prefer", svc)
     must("ac3068_2_missing_instr_loc", "AC2 batch test", batch)
-    must("run_3068", "AC2 batch runner", batch)
+    must("run_h", "AC2 batch runner", batch)
 
     # AC3
     must("partial_forced_full_by_impact_total", "AC3 existing impact", svc)

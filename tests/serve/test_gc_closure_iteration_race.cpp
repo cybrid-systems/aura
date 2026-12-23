@@ -1,4 +1,4 @@
-// test_issue_1990.cpp — Issue #1990 / B-009: (gc-temp) and (gc-stats)
+// test_gc_closure_iteration_race.cpp — Issue #1990 / B-009: (gc-temp) and (gc-stats)
 // iterate ev.closures_ without closures_mtx_ (data race / iterator
 // invalidation). Fix wraps both lambdas with closures_mtx_ (unique_lock
 // for gc-temp because of erase; shared_lock for gc-stats because read-only).
@@ -16,7 +16,7 @@ import std;
 import aura.compiler.service;
 import aura.compiler.value;
 
-int run_test_issue_1990() {
+int run_gc_closure_iteration_race() {
     using aura::test::g_failed;
     using aura::test::g_passed;
 
@@ -38,6 +38,6 @@ int run_test_issue_1990() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_1990();
+    return run_gc_closure_iteration_race();
 }
 #endif

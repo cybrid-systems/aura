@@ -94,7 +94,7 @@ def main() -> int:
     must("FlatHashTable::create(256)", "AC5", q)  # capacity bump
 
     # AC6: test file + build.py wired
-    must("run_2674_layered_coherence", "AC6", test)
+    must("run_layered_coherence", "AC6", test)
     must("ac2674_linter_and_build_py", "AC6", test)
     must("check_layered_evidence_coherence_2674", "AC6", wired_text)
     must("#2674", "AC6", cixx)  # source-cite in production

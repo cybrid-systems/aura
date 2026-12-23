@@ -100,7 +100,7 @@ static void ac5_force_check_unhandled() {
     CHECK(jit.metrics().consistency_violations.load() >= 1, "violations bumped");
 }
 
-static void ac6_schema_1658() {
+static void ac6_schema() {
     std::println("\n--- AC6: query:jit-consistency-stats schema 1658 ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) (+ x 1)) (g 1)\")").has_value(), "set-code");
@@ -165,7 +165,7 @@ int main() {
     ac3_guard_shape_linear_coverage();
     ac4_force_check_clean();
     ac5_force_check_unhandled();
-    ac6_schema_1658();
+    ac6_schema();
     ac7_mutate_stress();
     ac8_lineage();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);

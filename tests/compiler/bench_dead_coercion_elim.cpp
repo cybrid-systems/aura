@@ -1,4 +1,4 @@
-// tests/bench/issue_508_bench.cpp — Issue #508 quantitative benchmark.
+// tests/bench/bench_dead_coercion_elim.cpp — Issue #508 quantitative benchmark.
 //
 // Measures CastOp count before and after DeadCoercionEliminationPass
 // on a synthetic gradual-typing workload (Dynamic values flowing
@@ -16,8 +16,8 @@
 //   - Returns 1 otherwise (the bench is a regression check, not a hard fail)
 //
 // Run via:
-//   cmake --build build --target issue_508_bench
-//   ./build/issue_508_bench
+//   cmake --build build --target bench_dead_coercion_elim
+//   ./build/bench_dead_coercion_elim
 
 import std;
 import aura.compiler.ir;

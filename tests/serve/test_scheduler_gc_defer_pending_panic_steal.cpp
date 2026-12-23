@@ -464,7 +464,7 @@ static void ac8_toctou_stress_per_evaluator() {
 // falls back to legacy process-wide depth bump + table_overflow_total.
 // Verifies the env-configurable cap (default 64, set to 8 here for
 // fast overflow) actually constrains the arm loop.
-static void ac_o1_overflow_process_wide_2173() {
+static void ac_o1_overflow_process_wide() {
     std::println("\n--- AC_O1: #2173 ProcessWide overflow bumps counter + process depth ---");
     aura::gc_hooks::reset_gc_defer_overflow_policy_for_test();
     aura::gc_hooks::reset_gc_defer_max_armed_for_test();
@@ -513,7 +513,7 @@ static void ac_o1_overflow_process_wide_2173() {
 // arm-rejected-overflow-total bumped, table-overflow-total NOT bumped,
 // process depth NOT bumped. The caller must observe the return value
 // (or this counter) before assuming GC deferral.
-static void ac_o2_hardfail_arm_rejected_2173() {
+static void ac_o2_hardfail_arm_rejected() {
     std::println("\n--- AC_O2: #2173 HardFail → arm rejected, process depth unchanged ---");
     aura::gc_hooks::reset_gc_defer_overflow_policy_for_test();
     aura::gc_hooks::reset_gc_defer_max_armed_for_test();
@@ -566,7 +566,7 @@ static void ac_o2_hardfail_arm_rejected_2173() {
 // so we use cap=8 and arm 9 ids (8 succeed, the 9th overflows →
 // HardFail rejects). Using a smaller cap would silently clamp up to 8
 // and the overflow path would never trigger.
-static void ac_o3_steal_clear_under_overflow_2173() {
+static void ac_o3_steal_clear_under_overflow() {
     std::println("\n--- AC_O3: #2173 steal clear still zeros depth under HardFail ---");
     aura::gc_hooks::reset_gc_defer_overflow_policy_for_test();
     aura::gc_hooks::reset_gc_defer_max_armed_for_test();
@@ -614,7 +614,7 @@ static void ac_o3_steal_clear_under_overflow_2173() {
 
 // AC_O4: capacity override + clamp behavior + env var source-cite.
 // Override path applies the same clamp logic as env (8..512).
-static void ac_o4_capacity_clamp_and_env_2173() {
+static void ac_o4_capacity_clamp_and_env() {
     std::println("\n--- AC_O4: #2173 capacity override + clamp + env source-cite ---");
     aura::gc_hooks::reset_gc_defer_overflow_policy_for_test();
 
@@ -684,7 +684,7 @@ static void ac_o4_capacity_clamp_and_env_2173() {
 // from A (with armed panic defer) to B, process-wide depth attributable
 // to A is 0 and table slot for A is empty.
 // ── Issue #2086 AC: overflow path observable via metric.
-static void ac8_steal_clears_orphan_defer_2086() {
+static void ac8_steal_clears_orphan_defer() {
     std::println("\n--- AC8: #2086 steal clears orphan defer + overflow counter ---");
 
     // Baseline: capture metric from gc_hooks.h (process atomic).
@@ -774,7 +774,7 @@ static void ac8_steal_clears_orphan_defer_2086() {
 //       evaluator_safepoint all use should_defer_destructive_gc()
 //       (not the legacy per-reason predicates) — combination bugs
 //       prevented.
-static void ac9_unified_gc_defer_reason_2088() {
+static void ac9_unified_gc_defer_reason() {
     std::println("\n--- AC9: #2088 unified GcDeferReason bitmask ---");
 
     // Reset to clean baseline (no reasons armed).
@@ -858,7 +858,7 @@ static void ac9_unified_gc_defer_reason_2088() {
           "AC9: clean baseline after all arms released");
 }
 
-static void ac12_query_gc_defer_reason_stats_2088() {
+static void ac12_query_gc_defer_reason_stats() {
     std::println("\n--- AC12: #2088 query:gc-defer-reason-stats ---");
 
     auto reset = []() {
@@ -1081,7 +1081,7 @@ static void ac2710_3_reject_hard_no_orphan_panic_defer() {
 }
 
 // Issue #2710 AC4: align with #2598 densify panic defer audit.
-static void ac2710_4_align_with_densify_audit_2598() {
+static void ac2710_4_align_with_densify_audit() {
     std::println("\n--- #2710 AC4: align with #2598 densify panic defer audit ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(efm.find("production_defaults_active()") != std::string::npos,
@@ -1132,7 +1132,7 @@ static void ac2710_6_source_and_linter() {
     CHECK(t.find("ac2710_2_soft_metric_only") != std::string::npos, "AC6: AC2 test present");
     CHECK(t.find("ac2710_3_reject_hard_no_orphan_panic_defer") != std::string::npos,
           "AC6: AC3 test present");
-    CHECK(t.find("ac2710_4_align_with_densify_audit_2598") != std::string::npos,
+    CHECK(t.find("ac2710_4_align_with_densify_audit") != std::string::npos,
           "AC6: AC4 test present");
     CHECK(t.find("ac2710_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
     CHECK(t.find("ac2710_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
@@ -1156,20 +1156,20 @@ int main() {
     ac6_gc_resumes_after_release();
     ac7_per_evaluator_discriminator();
     ac8_toctou_stress_per_evaluator();
-    ac8_steal_clears_orphan_defer_2086();
-    ac9_unified_gc_defer_reason_2088();
-    ac12_query_gc_defer_reason_stats_2088();
-    ac_o1_overflow_process_wide_2173();
-    ac_o2_hardfail_arm_rejected_2173();
-    ac_o3_steal_clear_under_overflow_2173();
-    ac_o4_capacity_clamp_and_env_2173();
+    ac8_steal_clears_orphan_defer();
+    ac9_unified_gc_defer_reason();
+    ac12_query_gc_defer_reason_stats();
+    ac_o1_overflow_process_wide();
+    ac_o2_hardfail_arm_rejected();
+    ac_o3_steal_clear_under_overflow();
+    ac_o4_capacity_clamp_and_env();
     ac2338_1_production_lock_roundtrip();
     ac2338_2_query_schema();
     ac2338_3_source_cite();
     ac2710_1_production_hard_clear_on_ok_path();
     ac2710_2_soft_metric_only();
     ac2710_3_reject_hard_no_orphan_panic_defer();
-    ac2710_4_align_with_densify_audit_2598();
+    ac2710_4_align_with_densify_audit();
     ac2710_5_query_keys_added();
     ac2710_6_source_and_linter();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);

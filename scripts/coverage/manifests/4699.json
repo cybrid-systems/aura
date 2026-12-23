@@ -39,9 +39,9 @@
         "[#4699] AC2",
         "[#4699] AC3",
         "[#4699] AC4",
-        "run_4699_cli_yield_interleave_smoke",
-        "run_4699_scheduler_yield_interleave_smoke",
-        "run_4699_source_contract_smoke",
+        "run_cli_yield_interleave_smoke",
+        "run_scheduler_yield_interleave_smoke",
+        "run_source_contract_smoke",
         "kYieldInterleaveProgram",
         "kRootYieldLoopProgram",
         "wave63_4699"

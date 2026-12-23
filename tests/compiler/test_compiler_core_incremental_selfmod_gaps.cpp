@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_657_detail {
+namespace aura_detail_be {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -122,16 +122,16 @@ static void run_matrix(CompilerService& cs) {
     CHECK(pindex && is_int(*pindex), "pattern-index-stats regression");
 }
 
-} // namespace aura_657_detail
+} // namespace aura_detail_be
 
-int aura_issue_compiler_core_incremental_selfmod_gaps_run() {
+int aura_test_compiler_core_incremental_selfmod_gaps_run() {
     aura::compiler::CompilerService cs;
-    aura_657_detail::run_matrix(cs);
+    aura_detail_be::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_compiler_core_incremental_selfmod_gaps_run();
+    return aura_test_compiler_core_incremental_selfmod_gaps_run();
 }
 #endif

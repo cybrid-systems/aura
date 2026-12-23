@@ -46,7 +46,7 @@ import aura.compiler.type_checker;
 import aura.compiler.service;
 
 
-namespace aura_issue_1416_detail {
+namespace aura_test_detail_a {
 // test_harness.hpp already defines CHECK — undef before local redef.
 #undef CHECK
 #define CHECK(cond, msg)                                                                           \
@@ -218,12 +218,12 @@ int run_tests() {
                  g_failed, g_passed + g_failed);
     return g_failed > 0 ? 1 : 0;
 }
-} // namespace aura_issue_1416_detail
+} // namespace aura_test_detail_a
 
-int aura_issue_capability_gating_run() {
-    return aura_issue_1416_detail::run_tests();
+int aura_test_capability_gating_run() {
+    return aura_test_detail_a::run_tests();
 }
 
 int main() {
-    return aura_issue_capability_gating_run();
+    return aura_test_capability_gating_run();
 }

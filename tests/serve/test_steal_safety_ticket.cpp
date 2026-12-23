@@ -158,7 +158,7 @@ static void ac2_soft_ticket_miss() {
 }
 
 // ── AC3: #2510 coexist ──
-static void ac3_coexist_2510() {
+static void ac3_coexist() {
     std::println("\n--- AC3: coexist with #2510 LayoutStamp path ---");
     const auto fh = read_file("src/serve/fiber.h");
     const auto wc = read_file("src/serve/worker.cpp");
@@ -408,7 +408,7 @@ int run_test_steal_safety_ticket() {
     ac1_ticket_match_ok();
     ac2_inject_mid_window();
     ac2_soft_ticket_miss();
-    ac3_coexist_2510();
+    ac3_coexist();
     ac4_cost_and_query();
     ac5_source_wiring();
     std::println("\n=== Issue #2702: Resume hard-fail unified path (post-#2518) ===");

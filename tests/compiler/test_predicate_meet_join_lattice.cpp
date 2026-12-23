@@ -164,7 +164,7 @@ static void ac3_gradual_smoke() {
 }
 
 // ── Schema + wiring ──────────────────────────────────────────
-static void ac_schema_2148() {
+static void ac_schema_a() {
     std::println("\n--- schema-2148 + meet-precision keys ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define h (lambda (x) "
@@ -199,7 +199,7 @@ int run_test_predicate_meet_join_lattice() {
     ac1_and_number_integer();
     ac2_or_string_number_dynamic();
     ac3_gradual_smoke();
-    ac_schema_2148();
+    ac_schema_a();
 
     std::println("\n=== #2148 predicate meet/join lattice: {} passed, {} failed ===", g_passed,
                  g_failed);

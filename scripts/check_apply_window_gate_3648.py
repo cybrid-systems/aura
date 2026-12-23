@@ -101,12 +101,12 @@ def _rows(flat: str, test: str, build: str) -> list[str]:
         must("window_would_allow_mutate", "AC5 FFI gate", ffi_body)
         must("g_last_untracked_kept", "AC5 FFI untracked axis", ffi_body)
     for ac in (
-        "ac9_3648_window_gate_refuse();",
-        "ac10_3648_green_window_remap_still_refuse();",
-        "ac11_3648_soft_no_move_recover();",
-        "ac12_3648_wiring_and_family();",
-        "ac16_3848_zero_move_publish_still_refuse();",
-        "ac17_3849_happy_path_densify_refuse();",
+        "ac9_window_gate_refuse();",
+        "ac10_green_window_remap_still_refuse();",
+        "ac11_soft_no_move_recover();",
+        "ac12_wiring_and_family();",
+        "ac16_zero_move_publish_still_refuse();",
+        "ac17_happy_path_densify_refuse();",
     ):
         must(ac, "AC5 runner wired", test)
     must("std::uint64_t untracked = 0, std::uint64_t root_fail = 0", "AC5 guard axes", test)

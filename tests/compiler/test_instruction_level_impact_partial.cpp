@@ -190,7 +190,7 @@ static void ac5_source_and_happy_path() {
     CHECK(cs.eval("(if (number? 1) 1 0)").has_value(), "occurrence predicate");
 }
 
-static void ac7_cross_function_instr_2179() {
+static void ac7_cross_function_instr() {
     std::println("\n--- AC7: cross-function instruction-level impact (#2179) ---");
     // Source-cite: ir_cache_pure.ixx has the new overload + import
     // + cross-function cascade logic + dirty_propagation import.
@@ -275,7 +275,7 @@ static void ac6_query_schema() {
 // closure_bridge (ir_cache_index). Verifies the new
 // cross_fn_indirect_hits counter path + the
 // is_unresolved_callish_for_2246 helper + struct field extension.
-void ac8_cross_function_indirect_2246() {
+void ac8_cross_function_indirect() {
     std::println("\n--- AC8: cross-fn indirect (Apply / closure) #2246 ---");
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     auto met = read_file("src/compiler/observability_metrics.h");
@@ -301,7 +301,7 @@ void ac8_cross_function_indirect_2246() {
 // block-level over-approx dirty in caller (never silent
 // under-invalidate). Verifies unresolved_callee_hits +
 // impact_scope_unresolved_callee_total.
-void ac9_cross_function_unresolved_2246() {
+void ac9_cross_function_unresolved() {
     std::println("\n--- AC9: cross-fn unresolved callish (block-level over-approx) #2246 ---");
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     auto met = read_file("src/compiler/observability_metrics.h");
@@ -337,9 +337,9 @@ int run_test_instruction_level_impact_partial() {
     ac4_body_block_lineage();
     ac5_source_and_happy_path();
     ac6_query_schema();
-    ac7_cross_function_instr_2179();
-    ac8_cross_function_indirect_2246();
-    ac9_cross_function_unresolved_2246();
+    ac7_cross_function_instr();
+    ac8_cross_function_indirect();
+    ac9_cross_function_unresolved();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

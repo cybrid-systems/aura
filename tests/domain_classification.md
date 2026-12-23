@@ -122,8 +122,8 @@ New cases follow [`HOMES.md`](HOMES.md). Do not create a new `test_issue_*.cpp`.
 - `test_issue_170.cpp`
 - `test_issue_171.cpp`
 - `test_issue_173.cpp`
-- `test_issue_178.cpp`
-- `test_issue_178_reflect.cpp`
+- `test_nodeview_roundtrip.cpp`
+- `test_nodeview_roundtrip_reflect.cpp`
 - `test_issue_181.cpp`
 - `test_issue_182.cpp`
 - `test_issue_190.cpp`

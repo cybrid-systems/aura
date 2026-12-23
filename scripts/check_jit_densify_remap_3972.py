@@ -13,7 +13,7 @@
 #      deopt + safe fallback + deopt + return 0) and the TW helper ABI is
 #      unchanged (production_apply_closure_densify_hard_refuse(nullptr, cl,
 #      eval_id) stays — no churn to #3948's pinned shape).
-# AC4: test wiring — ac20_3972_native_dispatch_remap_arm wired into
+# AC4: test wiring — ac20_native_dispatch_remap_arm wired into
 #      run_test_setcode_rebind_survive after ac19; live ACs drive the real
 #      mirror (aura_set_densify_object_remap) + dispatch +
 #      aura_jit_closure_stale_deopt_total; no test_issue_3972 file.
@@ -105,9 +105,9 @@ def _rows(jit: str, flat: str, test: str, build: str, allow: str) -> list[str]:
     must("resolve_object_remap(static_cast<void*>(cl.pool))", "AC3 TW remap arm kept", flat)
 
     # AC4 — test wiring + live mirror-driven ACs.
-    must("ac20_3972_native_dispatch_remap_arm();", "AC4 runner wired", test)
-    must("ac19_3946_native_moving_canary();", "AC4 runner anchor", test)
-    if test.find("ac20_3972_native_dispatch_remap_arm();") < test.find("ac19_3946_native_moving_canary();"):
+    must("ac20_native_dispatch_remap_arm();", "AC4 runner wired", test)
+    must("ac19_native_moving_canary();", "AC4 runner anchor", test)
+    if test.find("ac20_native_dispatch_remap_arm();") < test.find("ac19_native_moving_canary();"):
         fails.append("AC4: ac20 must run after ac19")
     must("aura_set_densify_object_remap(olds, news, 1)", "AC4 live mirror publish", test)
     must("aura_deopt_count()", "AC4 deopt-counter observable", test)

@@ -660,7 +660,7 @@ static void ac9c_name_fallback() {
 // the name resolves, even with fallback disabled. Closures with empty
 // name stay unreemapped (AC3); already-stamped sids are untouched
 // (AC4 — same-name redefine safety from #2092 preserved).
-static void ac9d_legacy_sid_backfill_2175() {
+static void ac9d_legacy_sid_backfill() {
     std::println("\n--- AC9d: #2175 legacy sid=0 backfill (independent of name fallback) ---");
     allow_reemit_outside_boundary();
     aura::compiler::CompilerMetrics metrics{};
@@ -2796,7 +2796,7 @@ int main() {
     ac9_live_closure_remap();
     ac9b_same_name_redefine();
     ac9c_name_fallback();
-    ac9d_legacy_sid_backfill_2175();
+    ac9d_legacy_sid_backfill();
     ac10_deopt_storm_throttle();
     ac11_adaptive_region_mask();
     ac12_storm_level_global();

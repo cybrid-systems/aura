@@ -341,7 +341,7 @@ static void ac8_spawn_abandon_dtor_drain() {
 // that ignored SIGTERM leaves the exec'd aura oneshot TERM-immune (only
 // killpg(SIGKILL) reclaims a hung eval spin). The oneshot fallthrough in
 // main.cpp resets TERM to SIG_DFL; these ACs pin the runtime contract.
-static std::string aura_bin_path_4131() {
+static std::string aura_bin_path() {
     char self[4096];
     const ssize_t n = ::readlink("/proc/self/exe", self, sizeof(self) - 1);
     if (n <= 0)
@@ -358,7 +358,7 @@ static std::string aura_bin_path_4131() {
     return {};
 }
 
-static std::string write_4131_program(const char* name, const std::string& body) {
+static std::string write_program(const char* name, const std::string& body) {
     const auto path = std::string("/tmp/") + name + "." + std::to_string(::getpid()) + ".aura";
     std::ofstream out(path);
     if (!out)
@@ -369,7 +369,7 @@ static std::string write_4131_program(const char* name, const std::string& body)
 
 // fork + exec `aura file`; when ignore_term, the fork-child sets SIGTERM to
 // SIG_IGN before exec (the #4131 harness shape — SIG_IGN survives execve).
-static pid_t spawn_4131_oneshot(const std::string& bin, const std::string& file, bool ignore_term) {
+static pid_t spawn_oneshot(const std::string& bin, const std::string& file, bool ignore_term) {
     // Flush before fork: the child inherits a COPY of the unflushed stdout
     // buffer and its freopen() flush would re-emit it (duplicated suite
     // output under piped/fully-buffered runs).
@@ -387,7 +387,7 @@ static pid_t spawn_4131_oneshot(const std::string& bin, const std::string& file,
 
 // Block until /proc/<pid>/exe names the aura image (basename /aura, NOT a
 // repo path that merely contains "/aura") or the deadline expires.
-static bool wait_4131_executed(pid_t pid, int deadline_ms) {
+static bool wait_executed(pid_t pid, int deadline_ms) {
     const auto link = "/proc/" + std::to_string(pid) + "/exe";
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(deadline_ms);
     while (std::chrono::steady_clock::now() < deadline) {
@@ -406,7 +406,7 @@ static bool wait_4131_executed(pid_t pid, int deadline_ms) {
 
 // SIGTERM then reap within deadline_ms: WTERMSIG on signal death, 0 on a
 // clean exit, -1 on timeout (child SIGKILLed) or wait error.
-static int term_4131_and_reap(pid_t pid, int deadline_ms) {
+static int term_and_reap(pid_t pid, int deadline_ms) {
     ::kill(pid, SIGTERM);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(deadline_ms);
     while (std::chrono::steady_clock::now() < deadline) {
@@ -421,7 +421,7 @@ static int term_4131_and_reap(pid_t pid, int deadline_ms) {
 }
 
 // Reap within deadline_ms without signalling: exit code, else -1 (SIGKILL).
-static int wait_4131_exit(pid_t pid, int deadline_ms) {
+static int wait_exit(pid_t pid, int deadline_ms) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(deadline_ms);
     while (std::chrono::steady_clock::now() < deadline) {
         int st = 0;
@@ -436,63 +436,61 @@ static int wait_4131_exit(pid_t pid, int deadline_ms) {
 
 static void ac9_oneshot_sigterm_inherited_ignore() {
     std::println("\n--- #4131 AC9: oneshot honors SIGTERM despite inherited SIG_IGN ---");
-    const auto bin = aura_bin_path_4131();
+    const auto bin = aura_bin_path();
     CHECK(!bin.empty(), "AC9: aura binary resolved beside the test binary");
     if (bin.empty())
         return;
-    const auto spin =
-        write_4131_program("aura_4131_spin", "(while (lambda () #t) (lambda () 1))\n");
+    const auto spin = write_program("aura_4131_spin", "(while (lambda () #t) (lambda () 1))\n");
     CHECK(!spin.empty(), "AC9: spin program written");
     if (spin.empty())
         return;
-    const pid_t pid = spawn_4131_oneshot(bin, spin, /*ignore_term=*/true);
+    const pid_t pid = spawn_oneshot(bin, spin, /*ignore_term=*/true);
     CHECK(pid > 0, "AC9: oneshot child spawned");
     if (pid <= 0)
         return;
-    CHECK(wait_4131_executed(pid, 15000), "AC9: child reached the aura image (SIG_IGN inherited)");
+    CHECK(wait_executed(pid, 15000), "AC9: child reached the aura image (SIG_IGN inherited)");
     // Settle past the exec→first-statement window so the TERM lands after
     // main's disposition reset (the reset is what the AC exercises).
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    const int sig = term_4131_and_reap(pid, 8000);
+    const int sig = term_and_reap(pid, 8000);
     CHECK(sig == SIGTERM, "AC9: SIGTERM reclaimed the oneshot (bounded, no SIGKILL)");
 }
 
 static void ac10_ordinary_program_unchanged() {
     std::println("\n--- #4131 AC10: ordinary oneshot unchanged ---");
-    const auto bin = aura_bin_path_4131();
+    const auto bin = aura_bin_path();
     CHECK(!bin.empty(), "AC10: aura binary resolved");
     if (bin.empty())
         return;
-    const auto prog = write_4131_program("aura_4131_add", "(display (+ 1 2))\n");
+    const auto prog = write_program("aura_4131_add", "(display (+ 1 2))\n");
     CHECK(!prog.empty(), "AC10: ordinary program written");
     if (prog.empty())
         return;
-    const pid_t pid = spawn_4131_oneshot(bin, prog, /*ignore_term=*/false);
+    const pid_t pid = spawn_oneshot(bin, prog, /*ignore_term=*/false);
     CHECK(pid > 0, "AC10: child spawned");
     if (pid <= 0)
         return;
-    const int rc = wait_4131_exit(pid, 30000);
+    const int rc = wait_exit(pid, 30000);
     CHECK(rc == 0, "AC10: ordinary (+ 1 2) oneshot exits 0");
 }
 
 static void ac11_oneshot_sigterm_default_still_prompt() {
     std::println("\n--- #4131 AC11: default-disposition SIGTERM still prompt ---");
-    const auto bin = aura_bin_path_4131();
+    const auto bin = aura_bin_path();
     CHECK(!bin.empty(), "AC11: aura binary resolved");
     if (bin.empty())
         return;
-    const auto spin =
-        write_4131_program("aura_4131_spin2", "(while (lambda () #t) (lambda () 1))\n");
+    const auto spin = write_program("aura_4131_spin2", "(while (lambda () #t) (lambda () 1))\n");
     CHECK(!spin.empty(), "AC11: spin program written");
     if (spin.empty())
         return;
-    const pid_t pid = spawn_4131_oneshot(bin, spin, /*ignore_term=*/false);
+    const pid_t pid = spawn_oneshot(bin, spin, /*ignore_term=*/false);
     CHECK(pid > 0, "AC11: child spawned");
     if (pid <= 0)
         return;
-    CHECK(wait_4131_executed(pid, 15000), "AC11: child reached the aura image");
+    CHECK(wait_executed(pid, 15000), "AC11: child reached the aura image");
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    const int sig = term_4131_and_reap(pid, 8000);
+    const int sig = term_and_reap(pid, 8000);
     CHECK(sig == SIGTERM, "AC11: TERM still prompt without inherited ignore");
 }
 
@@ -524,7 +522,7 @@ static void ac12_source_cite() {
 // AC14 proves the sampler is not vacuous with two concurrent std::thread spinners.
 static constexpr int kPinSamples4720 = 200;
 
-static char proc_task_state_4720(const std::string& task_dir) {
+static char proc_task_state(const std::string& task_dir) {
     std::ifstream in(task_dir + "/stat");
     std::string line;
     if (!in || !std::getline(in, line))
@@ -542,7 +540,7 @@ static char proc_task_state_4720(const std::string& task_dir) {
 // lives in the same process, so AC13 failed there for a reason unrelated to
 // the body mutex. Filter on the published name instead: only real
 // thread-backend fiber bodies count as fiber tasks.
-static bool proc_task_is_fiber_4720(const std::string& task_dir) {
+static bool proc_task_is_fiber(const std::string& task_dir) {
     std::ifstream in(task_dir + "/comm");
     std::string comm;
     if (!in || !std::getline(in, comm))
@@ -550,7 +548,7 @@ static bool proc_task_is_fiber_4720(const std::string& task_dir) {
     return comm.rfind("aura-fiber", 0) == 0;
 }
 
-static std::vector<long> proc_tids_4720(long pid) {
+static std::vector<long> proc_tids(long pid) {
     std::vector<long> tids;
     const std::string dir = "/proc/" + std::to_string(pid) + "/task";
     DIR* d = ::opendir(dir.c_str());
@@ -560,7 +558,7 @@ static std::vector<long> proc_tids_4720(long pid) {
         if (e->d_name[0] < '0' || e->d_name[0] > '9')
             continue;
         const long tid = std::strtol(e->d_name, nullptr, 10);
-        if (!proc_task_is_fiber_4720(dir + "/" + e->d_name))
+        if (!proc_task_is_fiber(dir + "/" + e->d_name))
             continue;
         tids.push_back(tid);
     }
@@ -570,11 +568,11 @@ static std::vector<long> proc_tids_4720(long pid) {
 }
 
 // Count R-state tasks among tids (a task may vanish mid-walk: skipped).
-static int runnable_count_4720(long pid, const std::vector<long>& tids) {
+static int runnable_count(long pid, const std::vector<long>& tids) {
     int r = 0;
     for (const long tid : tids) {
         const auto dir = "/proc/" + std::to_string(pid) + "/task/" + std::to_string(tid);
-        if (proc_task_state_4720(dir) == 'R')
+        if (proc_task_state(dir) == 'R')
             ++r;
     }
     return r;
@@ -586,7 +584,7 @@ static int runnable_count_4720(long pid, const std::vector<long>& tids) {
 // pin runs the CLI's tree-walker face. The body scheduler and body mutex
 // under test live in complete_fiber (evaluator_primitives_messaging.cpp)
 // and are identical on both faces — fiber:spawn-backend is still 2.
-static pid_t spawn_4720_pin_child(const std::string& bin, const std::string& file) {
+static pid_t spawn_pin_child(const std::string& bin, const std::string& file) {
     ::fflush(nullptr);
     const pid_t pid = ::fork();
     if (pid != 0)
@@ -600,7 +598,7 @@ static pid_t spawn_4720_pin_child(const std::string& bin, const std::string& fil
 
 static void ac13_serial_pin_two_cpu_bound_fibers() {
     std::println("\n--- #4720 AC13: CLI thread fibers — max 1 runnable body ---");
-    const auto bin = aura_bin_path_4131();
+    const auto bin = aura_bin_path();
     CHECK(!bin.empty(), "AC13: aura binary resolved beside the test binary");
     if (bin.empty())
         return;
@@ -608,7 +606,7 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
     // fib 29 finished inside the first ~60 samples on the x86 runner, which
     // closed the window before 200 samples. The sampler kills the child, so
     // the larger arguments only have to outlive that window.
-    const auto prog = write_4131_program(
+    const auto prog = write_program(
         "aura_4720_pin",
         "(begin\n"
         "  (define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))\n"
@@ -618,11 +616,11 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
     CHECK(!prog.empty(), "AC13: pin program written");
     if (prog.empty())
         return;
-    const pid_t pid = spawn_4720_pin_child(bin, prog);
+    const pid_t pid = spawn_pin_child(bin, prog);
     CHECK(pid > 0, "AC13: CLI child spawned");
     if (pid <= 0)
         return;
-    CHECK(wait_4131_executed(pid, 15000), "AC13: child reached the aura image");
+    CHECK(wait_executed(pid, 15000), "AC13: child reached the aura image");
 
     // Start gate: both worker threads exist AND one body is runnable, so a
     // vacuous window (fibers not spawned yet / all parked) cannot pass.
@@ -632,11 +630,11 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
         if (::kill(pid, 0) != 0)
             break; // died before both bodies ran — reported below
         std::vector<long> fibers;
-        for (const long tid : proc_tids_4720(pid)) {
+        for (const long tid : proc_tids(pid)) {
             if (tid != pid)
                 fibers.push_back(tid);
         }
-        if (fibers.size() >= 2 && runnable_count_4720(pid, fibers) >= 1) {
+        if (fibers.size() >= 2 && runnable_count(pid, fibers) >= 1) {
             started = true;
             break;
         }
@@ -652,7 +650,7 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
     if (started) {
         while (samples < kPinSamples4720) {
             std::vector<long> fibers;
-            for (const long tid : proc_tids_4720(pid)) {
+            for (const long tid : proc_tids(pid)) {
                 if (tid != pid)
                     fibers.push_back(tid);
             }
@@ -660,7 +658,7 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
                 window_closed = true;
                 break;
             }
-            const int r = runnable_count_4720(pid, fibers);
+            const int r = runnable_count(pid, fibers);
             max_runnable = std::max(max_runnable, r);
             if (r >= 1)
                 ++samples_runnable;
@@ -715,7 +713,7 @@ static void ac14_sampler_control_two_runnable() {
     int samples_both = 0;
     if (have_both) {
         for (; samples < kPinSamples4720; ++samples) {
-            const int r = runnable_count_4720(static_cast<long>(::getpid()), pair);
+            const int r = runnable_count(static_cast<long>(::getpid()), pair);
             max_runnable = std::max(max_runnable, r);
             if (r == 2)
                 ++samples_both;
@@ -1264,13 +1262,13 @@ static void ac22_dotted_rest_per_fiber() {
 // the suite.
 static void ac23_parallel_eval_no_deadlock() {
     std::println("\n--- #4734 AC23: 200 waves of parallel eval complete ---");
-    const auto bin = aura_bin_path_4131();
+    const auto bin = aura_bin_path();
     CHECK(!bin.empty(), "AC23: aura binary resolved beside the test binary");
     if (bin.empty())
         return;
     const auto prog =
-        write_4131_program("aura_4734_eval_waves",
-                           R"SRC((define (job i) (procedure? (eval "(lambda (a b) (+ a b))")))
+        write_program("aura_4734_eval_waves",
+                      R"SRC((define (job i) (procedure? (eval "(lambda (a b) (+ a b))")))
 (let loop ((w 0))
   (if (< w 200)
       (begin (map fiber:join (map (lambda (i) (fiber:spawn (lambda () (job i)))) (list 0 1 2 3)))
@@ -1287,11 +1285,11 @@ static void ac23_parallel_eval_no_deadlock() {
     const std::string prev_strict_val = prev_strict != nullptr ? prev_strict : "";
     const bool had_strict = prev_strict != nullptr;
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
-    const pid_t pid = spawn_4131_oneshot(bin, prog, /*ignore_term=*/false);
+    const pid_t pid = spawn_oneshot(bin, prog, /*ignore_term=*/false);
     CHECK(pid > 0, "AC23: wave child spawned");
     int rc = -1;
     if (pid > 0)
-        rc = wait_4131_exit(pid, 120000);
+        rc = wait_exit(pid, 120000);
     if (had_strict)
         ::aura::config::test_setenv("AURA_PIPELINE_STRICT", prev_strict_val.c_str(), 1);
     else
@@ -1314,7 +1312,7 @@ static void ac23_parallel_eval_no_deadlock() {
 // sibling stored it, so the clear was skipped and a stale entry (same node
 // id, other flat) answered a later visit with the other flat's clause list.
 // The memo is now cleared on THIS body's flat/pool change.
-static void ac24_closure_in_fibers_boolean_4745() {
+static void ac24_closure_in_fibers_boolean() {
     std::println("\n--- #4745 AC24: inner-lambda closure calls stay boolean in fibers ---");
     CompilerService cs;
     const char* src = R"AURA(
@@ -1377,7 +1375,7 @@ int run_test_fiber_spawn_cli() {
     ac22_dotted_rest_per_fiber();
     ac23_parallel_eval_no_deadlock();
     // Issue #4745 — per-body #4599 memo invalidation (flat/pool scoped).
-    ac24_closure_in_fibers_boolean_4745();
+    ac24_closure_in_fibers_boolean();
     // Issue #4771 — worldline primitives (historical base, two-phase commit).
     ac25_cow_overlay_begin_at_historical_base();
     ac26_cow_overlay_two_phase_commit();

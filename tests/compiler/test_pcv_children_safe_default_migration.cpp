@@ -396,7 +396,7 @@ void ac3392_1_source_cite_evaluator_face() {
           "3392 AC1: for_each_stable_child callback (per #398) still available");
 }
 
-void ac3392_2_no_regress_3328_3167_3000() {
+void ac3392_2_no_regress() {
     std::println("\n--- #3392 AC3: #3328 / #3167 / #3000 non-regress ---");
     std::ifstream f_efm("src/compiler/evaluator_fiber_mutation.cpp");
     const std::string efm((std::istreambuf_iterator<char>(f_efm)),
@@ -513,7 +513,7 @@ static void ac3397_3_soft_zero_extra_unchanged() {
           "3397 AC3: Soft identity branch present (zero-cost)");
 }
 
-static void ac3397_4_non_regress_3167_3393_3328() {
+static void ac3397_4_non_regress() {
     std::println("\n=== #3397 AC4: non-regress #3167 / #3393 / #3328 ===");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::ifstream f_ast("src/core/ast.ixx");
@@ -561,13 +561,13 @@ int main() {
     ac3292_3_no_new_runtime();
     std::println("\n=== #3392: children_stable_batch zero-heap-temp ===");
     ac3392_1_source_cite_evaluator_face();
-    ac3392_2_no_regress_3328_3167_3000();
+    ac3392_2_no_regress();
     ac3392_3_no_invent();
     std::println("\n=== #3397: query:children-stable no-TLS-span ===");
     ac3397_1_query_children_stable_no_tls_source_cite();
     ac3397_2_stale_span_on_unrefreshable_fingerprint();
     ac3397_3_soft_zero_extra_unchanged();
-    ac3397_4_non_regress_3167_3393_3328();
+    ac3397_4_non_regress();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -46,7 +46,7 @@ def main() -> int:
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     t = _read("tests/core/test_pcv_unique_hotpath.cpp")
     tls = _read("tests/core/test_pcv_tls_scratch.cpp")
-    bench = _read("tests/bench/cycle221_pcv_bench.cpp")
+    bench = _read("tests/bench/pcv_bench.cpp")
     lint3429 = _read("scripts/coverage/checks/check_pcv_shared_cow_tls_3429.py")
 
     must("kPcvUniqueZeroAtomicIssue = 3491", "AC1 stamp", hh)
@@ -99,7 +99,7 @@ def main() -> int:
 
     must("check_pcv_unique_zero_atomic_3491", "AC4 wiring", wired_text)
     must("3491 AC4", "AC4 test", t)
-    must("cycle221_pcv_bench", "AC4 bench stays", bench)
+    must("pcv_bench", "AC4 bench stays", bench)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_pcv_shared_cow_tls_3429", "AC4: linter must be gated by run_checks.py (both gated)", wired_text)

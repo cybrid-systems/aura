@@ -23,7 +23,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_754_detail {
+namespace aura_test_detail_an {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
@@ -132,21 +132,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(gc_defer && is_hash(*gc_defer), "gc-safepoint-deferral-stats regression (#646)");
 }
 
-} // namespace aura_issue_754_detail
+} // namespace aura_test_detail_an
 
-int aura_issue_scheduler_llm_bottleneck_adaptive_steal_gc_run() {
+int aura_test_scheduler_llm_bottleneck_adaptive_steal_gc_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_754_detail::run_matrix(cs);
+    aura_test_detail_an::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_scheduler_llm_bottleneck_adaptive_steal_gc_run();
+    return aura_test_scheduler_llm_bottleneck_adaptive_steal_gc_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

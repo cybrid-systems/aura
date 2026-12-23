@@ -46,7 +46,7 @@ import aura.compiler.type_checker;
 import aura.compiler.value;
 import aura.core.type;
 
-namespace aura_type_timeout_repair_2284 {
+namespace aura_type_timeout_repair {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -89,9 +89,9 @@ static std::uint64_t load_u64(std::atomic<std::uint64_t>& a) {
 // ---------------------------------------------------------------------------
 // Issue #2284: 5 ACs
 // ---------------------------------------------------------------------------
-namespace _2284_detail {
+namespace detail_h {
 
-    static void run_2284_timeout_repair() {
+    static void run_timeout_repair() {
         std::println("\n=== Issue #2284: Agent-first-class TIMEOUT repair surface ===");
 
         // AC4: primitive registered + returns hash with expected fields.
@@ -170,12 +170,12 @@ namespace _2284_detail {
         }
     }
 
-} // namespace _2284_detail
+} // namespace detail_h
 
 // ---------------------------------------------------------------------------
 // Issue #2343: var↔constraint graph export
 // ---------------------------------------------------------------------------
-namespace _2343_detail {
+namespace detail_k {
 
     static void ac1_timeout_graph_edges() {
         std::println("\n--- #2343 AC1: TIMEOUT + shared-var edges ---");
@@ -373,7 +373,7 @@ namespace _2343_detail {
               "AC5: cites #2343");
     }
 
-    static void run_2343() {
+    static void run_g() {
         std::println("\n=== Issue #2343: TIMEOUT var↔constraint graph export ===");
         ac1_timeout_graph_edges();
         ac2_solved_zero_cost();
@@ -382,14 +382,14 @@ namespace _2343_detail {
         ac5_source_cite();
     }
 
-} // namespace _2343_detail
+} // namespace detail_k
 
-} // namespace aura_type_timeout_repair_2284
+} // namespace aura_type_timeout_repair
 
 int run_test_type_timeout_repair() {
     std::println("=== Issue #2284 + #2343: TIMEOUT repair surface + unresolved graph ===");
-    aura_type_timeout_repair_2284::_2284_detail::run_2284_timeout_repair();
-    aura_type_timeout_repair_2284::_2343_detail::run_2343();
+    aura_type_timeout_repair::detail_h::run_timeout_repair();
+    aura_type_timeout_repair::detail_k::run_g();
     return RUN_ALL_TESTS();
 }
 

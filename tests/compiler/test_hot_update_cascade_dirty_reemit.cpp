@@ -308,7 +308,7 @@ static void ac6_stable_id_across_reemit() {
 // The 3 counters are bumped by the outermost MutationBoundaryGuard dtor
 // when dirty_or_env_restamp_this_boundary_ is set, so the initial values
 // are 0 on a fresh CompilerService (no boundary exits yet).
-static void ac7_query_schema_2090() {
+static void ac7_query_schema() {
     std::println("\n--- AC7 (#2090): query:hot-update-registry-stats schema-2090 ---");
     CompilerService cs;
     CHECK(href(cs, "schema-2090") == 2090, "schema-2090=2090");
@@ -1155,7 +1155,7 @@ static void ac3976_soak_two_force_reasons() {
 // residual. Bounded N=8; per-round fresh CompilerService follows the AC4
 // pattern (emit_ok + synthetic name — #4100 does not pin a JIT pointer
 // that dies with the service).
-static void ac_soak_3573_mutate_reemit_hygiene() {
+static void ac_soak_mutate_reemit_hygiene() {
     std::println("\n--- #3573: mutate×reemit bounded soak — proof hygiene + residual ---");
     auto& reg = hot_update_registry();
     static ReemitFeed feed;
@@ -1455,7 +1455,7 @@ int main() {
     // the next reemit_names / remap walk (Issue #2162 test isolation).
     ac6_stable_id_across_reemit();
     reset_runtime_after_cs();
-    ac7_query_schema_2090();
+    ac7_query_schema();
     ac8_source_outmost_dtor_pipeline();
     ac3_dirty_notify_on_mark();
     reset_runtime_after_cs();
@@ -1475,7 +1475,7 @@ int main() {
         ac2273_deferred_reemit_seen_on_steal(cs);
     }
     reset_runtime_after_cs();
-    ac_soak_3573_mutate_reemit_hygiene();
+    ac_soak_mutate_reemit_hygiene();
     reset_runtime_after_cs();
     ac3751_production_facade_feeds_dirty_ring();
     reset_runtime_after_cs();

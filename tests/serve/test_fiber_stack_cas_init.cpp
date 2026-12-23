@@ -1,4 +1,4 @@
-// test_issue_1992.cpp — Issue #1992 (C-001): Fiber::mutation_stack_storage_
+// test_fiber_stack_cas_init.cpp — Issue #1992 (C-001): Fiber::mutation_stack_storage_
 // plain void* race on concurrent ensure_mutation_stack_ptr.
 //
 // Stress test for the CAS-init pattern in
@@ -73,7 +73,7 @@ void run_concurrent_ensure(EnsureFn ensure_fn, aura::serve::Fiber* fiber,
 }
 } // namespace
 
-int run_test_issue_1992() {
+int run_fiber_stack_cas_init() {
     using aura::test::g_failed;
     using aura::test::g_passed;
 
@@ -218,6 +218,6 @@ int run_test_issue_1992() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_1992();
+    return run_fiber_stack_cas_init();
 }
 #endif

@@ -137,7 +137,7 @@ static std::uint64_t prompt6_violations(CompilerService& cs) {
 }
 
 // ── #1622 AC1: consteval dispatch table ─────────────────────
-static void ac1_1622_consteval() {
+static void ac1_consteval() {
     std::println("\n--- #1622 AC1: consteval dispatch table ---");
     static_assert(eval_value_tag_low2_table(0) == EvalValueTag::Fixnum);
     static_assert(eval_value_tag_low2_table(1) == EvalValueTag::Ref);
@@ -147,7 +147,7 @@ static void ac1_1622_consteval() {
 }
 
 // ── #1622 AC2: runtime classify matches consteval ─────────
-static void ac2_1622_runtime() {
+static void ac2_runtime() {
     std::println("\n--- #1622 AC2: runtime classify matches consteval ---");
     auto i = make_int(42);
     CHECK(classify_eval_value_tag(i.val) == EvalValueTag::Fixnum, "make_int Fixnum");
@@ -157,7 +157,7 @@ static void ac2_1622_runtime() {
 }
 
 // ── #1622 AC3: query schema 1622 ──────────────────────────
-static void ac3_1622_schema() {
+static void ac3_schema() {
     std::println("\n--- #1622 AC3: query schema 1622 ---");
     CompilerService cs;
     CHECK(seed(cs), "seed");
@@ -173,7 +173,7 @@ static void ac3_1622_schema() {
 }
 
 // ── #1622 AC4: mutate/eval advances hits ─────────────────
-static void ac4_1622_mutate() {
+static void ac4_mutate() {
     std::println("\n--- #1622 AC4: mutate/eval advances hits ---");
     CompilerService cs;
     CHECK(seed(cs), "seed");
@@ -189,7 +189,7 @@ static void ac4_1622_mutate() {
 }
 
 // ── #1622 AC5: multi-round value churn stress ──────────────
-static void ac5_1622_stress() {
+static void ac5_stress_a() {
     std::println("\n--- #1622 AC5: multi-round value churn ---");
     CompilerService cs;
     CHECK(seed(cs), "seed");
@@ -203,7 +203,7 @@ static void ac5_1622_stress() {
 }
 
 // ── #1622 AC6: #723 lineage ─────────────────────────────────
-static void ac6_1622_lineage() {
+static void ac6_lineage_a() {
     std::println("\n--- #1622 AC6: #723 lineage ---");
     CompilerService cs;
     CHECK(href(cs, "dispatch-calls") >= 0, "dispatch-calls");
@@ -437,12 +437,12 @@ static void ac12_task4_regression() {
 int main() {
     std::println("=== Merged value v2 dispatch + contracts: #1622 + #571 (task4) ===");
     // #1622 (6 ACs)
-    ac1_1622_consteval();
-    ac2_1622_runtime();
-    ac3_1622_schema();
-    ac4_1622_mutate();
-    ac5_1622_stress();
-    ac6_1622_lineage();
+    ac1_consteval();
+    ac2_runtime();
+    ac3_schema();
+    ac4_mutate();
+    ac5_stress_a();
+    ac6_lineage_a();
     // #571 task4 (12 ACs)
     ac1_task4_consteval();
     ac2_task4_classify();

@@ -58,8 +58,8 @@ def main() -> int:
 
     must("kPcvFlatastLockedExclusiveIssue = 2906", "AC3 2906", hh)
     must("kPcvStaleSpanExclusiveIssue = 3233", "AC3 3233", hh)
-    must("ac3328_3_2906_3233_non_regression", "AC3 test", t)
-    must("ac3328_3_2906_3233_non_regression", "AC3 hygiene", hyg)
+    must("ac3328_3_non_regression", "AC3 test", t)
+    must("ac3328_3_non_regression", "AC3 hygiene", hyg)
 
     must("Issue #3328", "AC4 query cite", qws)
     must("Issue #3328", "AC4 batch cite", fiber)

@@ -22,7 +22,7 @@ import std;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_1548_prim_detail {
+namespace aura_test_prim_detail {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -104,7 +104,7 @@ static void ac3_rejects_total_matches(CompilerService& cs) {
           std::format("rejects_total prim={} metrics={}", via_prim, expect));
 }
 
-static void ac4_schema_1481(CompilerService& cs) {
+static void ac4_schema_a(CompilerService& cs) {
     std::println("\n--- AC4: schema == 1590 (legacy 1579/1554/1498/1481 ok) ---");
     const auto schema = hash_int_field(cs, "schema");
     CHECK(schema == 1618 || schema == 1600 || schema == 1590 || schema == 1579 || schema == 1554 ||
@@ -112,16 +112,16 @@ static void ac4_schema_1481(CompilerService& cs) {
           std::format("schema == 1618|1600|1590|1579|1554|1498|1481 (got {})", schema));
 }
 
-} // namespace aura_issue_1548_prim_detail
+} // namespace aura_test_prim_detail
 
 int main() {
-    using namespace aura_issue_1548_prim_detail;
+    using namespace aura_test_prim_detail;
     std::println("=== Issue #1548: query:resource-quota-stats primitive ===");
     CompilerService cs;
     ac1_primitive_shape(cs);
     ac2_checks_total_matches(cs);
     ac3_rejects_total_matches(cs);
-    ac4_schema_1481(cs);
+    ac4_schema_a(cs);
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

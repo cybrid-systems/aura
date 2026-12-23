@@ -363,7 +363,7 @@ static void ac2697_1_proof_queryable() {
 }
 
 // ── Issue #2697 AC4: #2613 health query additive — not replaced ──
-static void ac2697_4_additive_facade_to_2613() {
+static void ac2697_4_additive_facade_to() {
     std::println("\n--- #2697 AC4: #2613 health query still works ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -391,7 +391,7 @@ static void ac2697_5_source_and_linter() {
     CHECK(q.find("issue-2697") != std::string::npos, "AC5: query issue-2697");
     CHECK(q.find("schema-2613") != std::string::npos, "AC5: schema-2613 preserved");
     CHECK(t.find("ac2697_1_proof_queryable") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2697_4_additive_facade_to_2613") != std::string::npos, "AC5: AC4 test present");
+    CHECK(t.find("ac2697_4_additive_facade_to") != std::string::npos, "AC5: AC4 test present");
 }
 
 // ── Issue #2697 AC6: no docs/design/ per #1655 ──
@@ -1155,7 +1155,7 @@ static void ac2984_3_quiet_no_collect() {
     apply_dev_audit_defaults();
 }
 
-static void ac2984_4_family_2673() {
+static void ac2984_4_family() {
     std::println("\n--- #2984 AC4: same linear-root consistency family as #2673 ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto dens = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -1686,7 +1686,7 @@ static void ac3472_4_soft_no_flip() {
 }
 
 // ── Issue #3984: no observer-visible green until post-persist deny arms pass ──
-static void ac3984_1_no_green_window_before_3472() {
+static void ac3984_1_no_green_window_before() {
     std::println("\n--- #3984 AC1: persist would stamp; #3472 deny; no green window ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1753,15 +1753,15 @@ static void ac3984_2_source_cite_defer_then_commit() {
     CHECK(h.find("publish_green_face") != std::string::npos, "3984 AC2: defer publish param");
     CHECK(emb.find("Issue #3984") != std::string::npos, "3984 AC2: persist helper cites #3984");
     const auto persist_fn = emb.find("extern \"C\" void aura_outermost_success_persist_occurrence");
-    const auto dtor_3472 = emb.find("Issue #3472 / #3818");
-    CHECK(persist_fn != std::string::npos && dtor_3472 != std::string::npos,
+    const auto dtor_a = emb.find("Issue #3472 / #3818");
+    CHECK(persist_fn != std::string::npos && dtor_a != std::string::npos,
           "3984 AC2: persist helper + #3472 belt present");
     CHECK(emb.find("/*publish_green_face=*/!defer_green") != std::string::npos,
           "3984 AC2: production persist holds green publish");
     const auto commit_pos = emb.find("commit_deferred_outermost_green_proof");
     const auto exit_pos = emb.find("ev_->exit_mutation_boundary(success)");
-    CHECK(dtor_3472 != std::string::npos && commit_pos != std::string::npos &&
-              exit_pos != std::string::npos && dtor_3472 < commit_pos && commit_pos < exit_pos,
+    CHECK(dtor_a != std::string::npos && commit_pos != std::string::npos &&
+              exit_pos != std::string::npos && dtor_a < commit_pos && commit_pos < exit_pos,
           "3984 AC2: Guard commits deferred green after #3472");
     CHECK(emb.find("aura_persist_reject_undo") != std::string::npos,
           "3984 AC2: #3818 undo retained");
@@ -2174,9 +2174,9 @@ static void ac4082_1_nested_synth_stays_reject() {
         CHECK(inner_ok, "4082 AC1: primitive success flag stays true");
         CHECK(typed_audit::g_last_proof_would_allow_commit.load(std::memory_order_relaxed) == 0,
               "4082 AC1: would_allow_commit is 0");
-        const auto outcome_4082 = last_type_linear_proof_outcome_v_read();
-        CHECK(outcome_4082 == kTypeLinearProofOutcomeReject,
-              std::format("4082 AC1: outcome Reject got {}", outcome_4082));
+        const auto outcome_a = last_type_linear_proof_outcome_v_read();
+        CHECK(outcome_a == kTypeLinearProofOutcomeReject,
+              std::format("4082 AC1: outcome Reject got {}", outcome_a));
         CHECK(!linear_move_drop_elision_ok(), "4082 AC1: elision false");
         if (tc) {
             CHECK(tc->constraint_system().occurrence_goals_size() == nested_enter,
@@ -2300,7 +2300,7 @@ static void ac4030_1_source_grant_after_deferred_commit() {
           "4030: no docs/design");
 }
 
-static void ac4030_2_last_look_recover_fail_still_note_3440() {
+static void ac4030_2_last_look_recover_fail_still_note() {
     std::println("\n--- #4030 AC2: last-look / recover-fail still note_3440 ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto persist_fn = emb.find("extern \"C\" void aura_outermost_success_persist_occurrence");
@@ -2386,12 +2386,12 @@ static void ac3614_2_source_order_gate_before_persist() {
     const auto gate = emb.find("Issue #3614");
     const auto persist_call = emb.find("aura_outermost_success_persist_occurrence(ev_");
     const auto consume = emb.find("consume_outermost_persist_reject_needs_restore()");
-    const auto issue_3472 = emb.find("Issue #3472");
+    const auto legacy_case_z = emb.find("Issue #3472");
     const auto exit_pos = emb.find("ev_->exit_mutation_boundary(success)");
     CHECK(gate != std::string::npos && persist_call != std::string::npos &&
-              consume != std::string::npos && issue_3472 != std::string::npos &&
+              consume != std::string::npos && legacy_case_z != std::string::npos &&
               exit_pos != std::string::npos && gate < persist_call && persist_call < consume &&
-              consume < issue_3472 && issue_3472 < exit_pos,
+              consume < legacy_case_z && legacy_case_z < exit_pos,
           "3614 AC2: #3614 gate → persist → consume → #3472 belt → exit");
     if (gate != std::string::npos && persist_call != std::string::npos && gate < persist_call) {
         const auto gate_win = emb.substr(gate, persist_call - gate);
@@ -2512,23 +2512,22 @@ static void ac3653_1_audit_deny_pre_persist_no_write() {
 static void ac3653_2_source_order_audit_before_persist() {
     std::println("\n--- #3653 AC2: audit gate → persist; #3614/#3440/#3545 intact ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
-    const auto gate_3614 = emb.find("Issue #3614");
-    const auto gate_3653 = emb.find("Issue #3653");
+    const auto gate_a = emb.find("Issue #3614");
+    const auto gate_b = emb.find("Issue #3653");
     const auto persist_call = emb.find("aura_outermost_success_persist_occurrence(ev_");
     const auto consume = emb.find("consume_outermost_persist_reject_needs_restore()");
-    const auto issue_3472 = emb.find("Issue #3472");
+    const auto legacy_case_z = emb.find("Issue #3472");
     const auto exit_pos = emb.find("ev_->exit_mutation_boundary(success)");
-    const auto consume_3517 = emb.find("consume_outermost_audit_rollback_needs_fail()");
-    CHECK(gate_3614 != std::string::npos && gate_3653 != std::string::npos &&
+    const auto consume_a = emb.find("consume_outermost_audit_rollback_needs_fail()");
+    CHECK(gate_a != std::string::npos && gate_b != std::string::npos &&
               persist_call != std::string::npos && consume != std::string::npos &&
-              issue_3472 != std::string::npos && exit_pos != std::string::npos &&
-              consume_3517 != std::string::npos && gate_3614 < gate_3653 &&
-              gate_3653 < persist_call && persist_call < consume && consume < issue_3472 &&
-              issue_3472 < exit_pos && exit_pos < consume_3517,
+              legacy_case_z != std::string::npos && exit_pos != std::string::npos &&
+              consume_a != std::string::npos && gate_a < gate_b && gate_b < persist_call &&
+              persist_call < consume && consume < legacy_case_z && legacy_case_z < exit_pos &&
+              exit_pos < consume_a,
           "3653 AC2: #3614 → #3653 → persist → #3440 consume → #3472 → exit → #3517");
-    if (gate_3653 != std::string::npos && persist_call != std::string::npos &&
-        gate_3653 < persist_call) {
-        const auto win = emb.substr(gate_3653, persist_call - gate_3653);
+    if (gate_b != std::string::npos && persist_call != std::string::npos && gate_b < persist_call) {
+        const auto win = emb.substr(gate_b, persist_call - gate_b);
         CHECK(win.find("boundary_solve_proof_gate") != std::string::npos,
               "3653 AC2: proof-gate BEFORE persist");
         CHECK(win.find("finish_mutate_hard_gate") != std::string::npos,
@@ -2635,7 +2634,7 @@ static void ac3653_4_soft_zero_cost_no_extra_walk() {
 //   AC3: clean delta: no face latch; previous green may stand
 //   AC4: Soft/Off no hard face drop; no new query key
 
-static void seed_stamped_green_3477() {
+static void seed_stamped_green() {
     typed_audit::reset_pending_full_solve_residual_for_test();
     typed_audit::clear_type_linear_proof_outcome_for_test();
     typed_audit::clear_type_linear_commit_proof_for_test();
@@ -2644,8 +2643,8 @@ static void seed_stamped_green_3477() {
     typed_audit::publish_last_proof_face(true, true);
 }
 
-static SolveResult force_scan_limit_dirty_skip_delta_3477(ConstraintSystem& cs,
-                                                          aura::core::TypeRegistry& reg) {
+static SolveResult force_scan_limit_dirty_skip_delta_a(ConstraintSystem& cs,
+                                                       aura::core::TypeRegistry& reg) {
     (void)reg;
     const auto v0 = cs.fresh_var();
     const auto v1 = cs.fresh_var();
@@ -2668,10 +2667,10 @@ static void ac3477_1_production_dirty_skip_refuses_ir() {
     std::println("\n--- #3477 AC1: production dirty-skip leftover refuses IR ---");
     reset_for_test();
     apply_production_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg;
     ConstraintSystem cs(reg);
-    (void)force_scan_limit_dirty_skip_delta_3477(cs, reg);
+    (void)force_scan_limit_dirty_skip_delta_a(cs, reg);
     CHECK(cs.last_reverify_truncated() || cs.pending_full_solve_roots_size() > 0 || cs.is_dirty(),
           "3477 AC1: leftover truncate / pending / dirty");
     CHECK(typed_audit::pending_full_solve_residual_face_hit(),
@@ -2702,7 +2701,7 @@ static void ac3477_3_clean_delta_no_latch() {
     std::println("\n--- #3477 AC3: clean delta no face latch; previous green may stand ---");
     reset_for_test();
     apply_production_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg;
     ConstraintSystem cs(reg);
     const auto t = cs.fresh_var();
@@ -2722,10 +2721,10 @@ static void ac3477_4_soft_no_hard_drop() {
     std::println("\n--- #3477 AC4: Soft/Off no hard face drop; no new query key ---");
     reset_for_test();
     apply_dev_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg;
     ConstraintSystem cs(reg);
-    (void)force_scan_limit_dirty_skip_delta_3477(cs, reg);
+    (void)force_scan_limit_dirty_skip_delta_a(cs, reg);
     CHECK(!typed_audit::pending_full_solve_residual_face_hit(), "3477 AC4: Soft no hard face");
     CHECK(last_type_linear_proof_outcome_v_read() == typed_audit::kTypeLinearProofOutcomeStamped,
           "3477 AC4: Soft does not drop last-proof");
@@ -2744,10 +2743,10 @@ static void ac3983_real_quiet_no_tls_rides_green() {
     std::println("\n--- #3983: solve_delta leftover + green stamp refuses real Quiet no-TLS ---");
     reset_for_test();
     apply_production_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg;
     ConstraintSystem cs(reg);
-    (void)force_scan_limit_dirty_skip_delta_3477(cs, reg);
+    (void)force_scan_limit_dirty_skip_delta_a(cs, reg);
     CHECK(typed_audit::pending_full_solve_residual_face_hit(),
           "3983: residual face set before next IR typed-entry");
     // #3477 abort-clears a Stamped last-proof on the same wrapper. The
@@ -2808,11 +2807,11 @@ static constexpr HygieneExempt3577 kPublishOwnershipExempt3577[] = {
      "Issue #3510-residual: this hygiene strip only invalidates"},
 };
 
-static bool file_exists_cwd_3577(const char* rel) {
+static bool file_exists_cwd_a(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static bool is_publish_exempt_3577(const PublishSite3577& site) {
+static bool is_publish_exempt(const PublishSite3577& site) {
     for (const auto& e : kPublishOwnershipExempt3577) {
         if (site.window.find(e.source_cite) != std::string::npos ||
             site.text.find(e.source_cite) != std::string::npos)
@@ -2821,7 +2820,7 @@ static bool is_publish_exempt_3577(const PublishSite3577& site) {
     return false;
 }
 
-static bool site_ownership_aware_3577(const PublishSite3577& site) {
+static bool site_ownership_aware(const PublishSite3577& site) {
     const auto& w = site.window;
     const auto& t = site.text;
     auto has = [&](const char* m) {
@@ -2834,7 +2833,7 @@ static bool site_ownership_aware_3577(const PublishSite3577& site) {
            has("clear_type_linear_commit_proof_on_abort");
 }
 
-static std::filesystem::path compiler_src_root_3577() {
+static std::filesystem::path compiler_src_root() {
     const char* cands[] = {
 #ifdef AURA_SOURCE_DIR
         AURA_SOURCE_DIR "/src/compiler",
@@ -2851,9 +2850,9 @@ static std::filesystem::path compiler_src_root_3577() {
     return {};
 }
 
-static std::vector<PublishSite3577> discover_type_linear_publish_sites_3577() {
+static std::vector<PublishSite3577> discover_type_linear_publish_sites() {
     std::vector<PublishSite3577> out;
-    const auto root = compiler_src_root_3577();
+    const auto root = compiler_src_root();
     if (root.empty())
         return out;
     const char* needles[] = {"publish_type_linear_proof_outcome(",
@@ -2925,7 +2924,7 @@ static std::vector<PublishSite3577> discover_type_linear_publish_sites_3577() {
 
 static void ac3577_1_list_from_symbol_surface() {
     std::println("\n--- #3577 AC1: TypeLinear publish sites from symbol surface ---");
-    const auto sites = discover_type_linear_publish_sites_3577();
+    const auto sites = discover_type_linear_publish_sites();
     CHECK(!sites.empty(), "3577 AC1: discovered publish sites");
     CHECK(sites.size() >= 20, "3577 AC1: full production publish surface");
     const auto self = read_file("tests/compiler/test_type_linear_commit_health.cpp");
@@ -2940,12 +2939,12 @@ static void ac3577_1_list_from_symbol_surface() {
 
 static void ac3577_2_each_non_exempt_ownership_aware() {
     std::println("\n--- #3577 AC2: each non-exempt publish site is ownership-aware ---");
-    const auto sites = discover_type_linear_publish_sites_3577();
+    const auto sites = discover_type_linear_publish_sites();
     std::size_t gated = 0;
     for (const auto& s : sites) {
-        if (is_publish_exempt_3577(s))
+        if (is_publish_exempt(s))
             continue;
-        const bool ok = site_ownership_aware_3577(s);
+        const bool ok = site_ownership_aware(s);
         CHECK(ok, std::format("3577 AC2: {}:{} ownership-aware", s.file, s.line));
         if (ok)
             ++gated;
@@ -2967,7 +2966,7 @@ static void ac3577_3_allowlist_reason_source_cite() {
     }
 }
 
-static void ac3577_4_linter_3448_not_regressed() {
+static void ac3577_4_linter_not_regressed() {
     std::println("\n--- #3577 AC4: #3448 quiet-publish linter does not regress ---");
     const auto lint =
         read_file("scripts/coverage/checks/check_linear_zero_root_green_face_drop_3448.py");
@@ -2983,11 +2982,11 @@ static void ac3577_4_linter_3448_not_regressed() {
           "3577 AC4: #3448 AC3 retained");
     CHECK(tma.find("rebind_linear_proof_after_root_migration") != std::string::npos,
           "3577 AC4: remount helper kept");
-    CHECK(!file_exists_cwd_3577("tests/compiler/test_issue_3577.cpp"),
+    CHECK(!file_exists_cwd_a("tests/compiler/test_issue_3577.cpp"),
           "3577 AC4: no test_issue_3577.cpp");
-    CHECK(!file_exists_cwd_3577("docs/design/3577-publish-ownership-quiet.md"),
+    CHECK(!file_exists_cwd_a("docs/design/3577-publish-ownership-quiet.md"),
           "3577 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3577("scripts/coverage/checks/check_publish_ownership_quiet_3577.py"),
+    CHECK(!file_exists_cwd_a("scripts/coverage/checks/check_publish_ownership_quiet_3577.py"),
           "3577 AC4: no check_3577.py");
 }
 
@@ -3647,7 +3646,7 @@ int run_test_type_linear_commit_health() {
     reset_for_test();
     std::println("\n=== Issue #2697: query:last-type-linear-commit-proof facade ===");
     ac2697_1_proof_queryable();
-    ac2697_4_additive_facade_to_2613();
+    ac2697_4_additive_facade_to();
     ac2697_5_source_and_linter();
     ac2697_6_no_docs_design();
     // Issue #2717: stamp TypeLinearCommitProof on boundary + composite
@@ -3698,7 +3697,7 @@ int run_test_type_linear_commit_health() {
     ac2984_1_prod_mismatch_rejects();
     ac2984_2_soft_observe();
     ac2984_3_quiet_no_collect();
-    ac2984_4_family_2673();
+    ac2984_4_family();
     ac2984_5_schema();
     ac2984_6_source_and_linter();
     std::println("\n=== Issue #3227: post-compact/remount linear proof rebind ===");
@@ -3809,7 +3808,7 @@ int run_test_type_linear_commit_health() {
     ac3472_3_happy_stamped();
     ac3472_4_soft_no_flip();
     std::println("\n=== Issue #3984: no green window before post-persist deny ===");
-    ac3984_1_no_green_window_before_3472();
+    ac3984_1_no_green_window_before();
     ac3984_2_source_cite_defer_then_commit();
     ac3984_3_happy_commits_green();
     ac3984_4_soft_unchanged();
@@ -3823,7 +3822,7 @@ int run_test_type_linear_commit_health() {
     ac4063_post_persist_deny_wal_reason();
     std::println("\n=== Issue #4030: type export grant aligns with deferred green ===");
     ac4030_1_source_grant_after_deferred_commit();
-    ac4030_2_last_look_recover_fail_still_note_3440();
+    ac4030_2_last_look_recover_fail_still_note();
     ac4030_3_soft_grant_in_persist();
     // Issue #4152: deferred-green republish steal/last-look fence.
     std::println("\n=== Issue #4152: commit_deferred steal/last-look fence ===");
@@ -3876,7 +3875,7 @@ int run_test_type_linear_commit_health() {
     ac3577_1_list_from_symbol_surface();
     ac3577_2_each_non_exempt_ownership_aware();
     ac3577_3_allowlist_reason_source_cite();
-    ac3577_4_linter_3448_not_regressed();
+    ac3577_4_linter_not_regressed();
     ac3577_soak_typed_audit_face();
     // Issue #4650: a latched remount-last-zero strip is not retired by an
     // explicit-outcome stamp; the join LCP-deny return drops the green face.

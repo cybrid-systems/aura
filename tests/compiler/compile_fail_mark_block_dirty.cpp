@@ -4,7 +4,7 @@
 // compile failure; Soft/unit keep the symbol via AURA_ALLOW_IR_SOA_SINGLE_MARK.
 #if defined(AURA_PRODUCTION_PACK)
 import aura.compiler.ir_soa;
-void aura_3489_should_not_compile(aura::compiler::IRFunctionSoA& fn) {
+void aura_should_not_compile(aura::compiler::IRFunctionSoA& fn) {
     fn.mark_block_dirty(0);
 }
 #endif

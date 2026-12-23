@@ -309,7 +309,7 @@ static void ac_source_cite() {
     std::println("  src/compiler/evaluator_primitives_obs_jit.cpp:2595-2635");
     std::println("    query:macro-provenance-stats new keys (cross-flat-violation-total etc.)");
     std::println("  CMakeLists.txt:1813-1815");
-    std::println("    aura_add_issue_test(test_macro_cross_flat_hygiene) wire-up");
+    std::println("    aura_add_domain_test(test_macro_cross_flat_hygiene) wire-up");
     CHECK(true, "AC7: source-cite (8 gate / wire-up sites)");
 }
 

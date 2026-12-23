@@ -1241,8 +1241,8 @@ int run_test_security_schedule_gate() {
         using aura::compiler::typed_audit::apply_dev_audit_defaults;
         using aura::compiler::typed_audit::apply_production_audit_defaults;
         std::println("\n--- #4300: body-not-run reaches directory/scope-resolve ---");
-        const char* prev_sb_4300 = std::getenv("AURA_SANDBOX");
-        const std::string prev_sb_4300_s = prev_sb_4300 ? prev_sb_4300 : "";
+        const char* prev_sb_b = std::getenv("AURA_SANDBOX");
+        const std::string prev_sb_s_b = prev_sb_b ? prev_sb_b : "";
         // Consume the host mutation budget while Soft (the host Guard
         // succeeds there), then flip to production so the fiber body belt
         // rejects with TryAcquire before the security-schedule observe
@@ -1257,7 +1257,7 @@ int run_test_security_schedule_gate() {
         // Exhaust the host mutation budget so the body-entry belt
         // (aura_orch_agent_body_try_acquire_ex) returns TryAcquire while the
         // spawn itself is admitted — the #3014 AC7 host-side pre-consume.
-        auto arm_body_reject_4300 = [&]() {
+        auto arm_body_reject = [&]() {
             ev.set_resource_quota_mutations(1);
             ev.reset_mutation_quota_used();
             bool armed_ok = true;
@@ -1266,7 +1266,7 @@ int run_test_security_schedule_gate() {
             if (gr)
                 (*gr).reset();
         };
-        auto wait_done_4300 = [](aura::orch::AgentHandle* h) {
+        auto wait_done = [](aura::orch::AgentHandle* h) {
             for (int i = 0; h && h->fiber && i < 600; ++i) {
                 if (h->fiber->is_done())
                     break;
@@ -1275,25 +1275,25 @@ int run_test_security_schedule_gate() {
         };
 
         // ── Production: reject at body entry, row survives is_done ──
-        arm_body_reject_4300();
+        arm_body_reject();
         ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
         ::aura::config::test_unsetenv("AURA_DENY_STORM_THRESHOLD");
         apply_production_audit_defaults();
         (void)cs.eval(R"((orch:scope-spawn "rej-4300" (lambda () 1)))");
-        auto* scope_4300 = aura::orch::find_agent_scope(static_cast<void*>(&ev));
-        CHECK(scope_4300 != nullptr, "4300: per-evaluator scope after scope-spawn");
-        aura::orch::AgentHandle* hp = scope_4300 ? scope_4300->find("rej-4300") : nullptr;
+        auto* scope_c = aura::orch::find_agent_scope(static_cast<void*>(&ev));
+        CHECK(scope_c != nullptr, "4300: per-evaluator scope after scope-spawn");
+        aura::orch::AgentHandle* hp = scope_c ? scope_c->find("rej-4300") : nullptr;
         CHECK(hp != nullptr && hp->ok && hp->fiber != nullptr,
               "4300: production spawn admitted with committed fiber");
-        wait_done_4300(hp);
+        wait_done(hp);
         CHECK(hp != nullptr && hp->fiber && hp->fiber->is_done(),
               "4300 AC: rejected fiber reaches is_done");
         CHECK(hp != nullptr && hp->body_acquire_rejected(),
               "4300 AC: body try_acquire reject bit set");
         CHECK(hp != nullptr && hp->reserved_memory_bytes != 0,
               "4300 AC: reservation still held before join");
-        if (scope_4300) {
-            const auto snap = scope_4300->directory_snapshot();
+        if (scope_c) {
+            const auto snap = scope_c->directory_snapshot();
             bool found = false, life = false, done = false;
             for (const auto& e : snap.entries) {
                 if (e.name != "rej-4300")
@@ -1321,7 +1321,7 @@ int run_test_security_schedule_gate() {
             R"((let ((h (orch:agent-join "rej-4300" :timeout-ms 5000))) (if (hash-has-key? h "body-acquire-rejected") (if (string=? (hash-ref h "lifecycle") "body-not-run") 1 0) 0)))");
         CHECK(jhash && is_int(*jhash) && as_int(*jhash) == 1,
               "4300 AC: join hash carries body-acquire-rejected + lifecycle=body-not-run");
-        auto* hp_after = scope_4300 ? scope_4300->find("rej-4300") : nullptr;
+        auto* hp_after = scope_c ? scope_c->find("rej-4300") : nullptr;
         CHECK(hp_after == nullptr || hp_after->reserved_memory_bytes == 0,
               "4300 AC: join releases the reservation");
 
@@ -1331,7 +1331,7 @@ int run_test_security_schedule_gate() {
         (void)cs.eval(R"((orch:scope-spawn "ok-4300" (lambda () 1)))");
         auto* scope_ok = aura::orch::find_agent_scope(static_cast<void*>(&ev));
         aura::orch::AgentHandle* hk = scope_ok ? scope_ok->find("ok-4300") : nullptr;
-        wait_done_4300(hk);
+        wait_done(hk);
         CHECK(hk != nullptr && !hk->body_acquire_rejected(), "4300: success body not rejected");
         if (scope_ok) {
             const auto snap = scope_ok->directory_snapshot();
@@ -1349,11 +1349,11 @@ int run_test_security_schedule_gate() {
         // ── Soft / Off: same belt reject, no lifecycle intern ──
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
         apply_dev_audit_defaults();
-        arm_body_reject_4300();
+        arm_body_reject();
         (void)cs.eval(R"((orch:scope-spawn "rej-4300-soft" (lambda () 1)))");
         auto* scope_soft = aura::orch::find_agent_scope(static_cast<void*>(&ev));
         aura::orch::AgentHandle* hs = scope_soft ? scope_soft->find("rej-4300-soft") : nullptr;
-        wait_done_4300(hs);
+        wait_done(hs);
         CHECK(hs != nullptr && hs->body_acquire_rejected(),
               "4300: Soft belt still rejects (body skipped)");
         if (scope_soft) {
@@ -1370,26 +1370,26 @@ int run_test_security_schedule_gate() {
         (void)cs.eval(R"((orch:agent-join "rej-4300-soft" :timeout-ms 2000))");
 
         // ── Source-cite: one projection, two readers, no alive conjunct ──
-        const auto scope_src_4300 = read_file("src/orch/agent_scope.h");
-        CHECK(scope_src_4300.find("h.body_acquire_rejected() && e.status == \"alive\"") ==
+        const auto scope_src_a = read_file("src/orch/agent_scope.h");
+        CHECK(scope_src_a.find("h.body_acquire_rejected() && e.status == \"alive\"") ==
                   std::string::npos,
               "4300 source: directory drops the alive-window conjunct");
-        CHECK(scope_src_4300.find("Issue #3251 / #4300") != std::string::npos,
+        CHECK(scope_src_a.find("Issue #3251 / #4300") != std::string::npos,
               "4300 source: directory cites #4300");
-        const auto prim_src_4300 = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        CHECK(prim_src_4300.find("add_body_not_run_lifecycle") != std::string::npos,
+        const auto prim_src_a = read_file("src/compiler/evaluator_primitives_agent.cpp");
+        CHECK(prim_src_a.find("add_body_not_run_lifecycle") != std::string::npos,
               "4300 source: scope-resolve shares the body-not-run helper");
-        CHECK(prim_src_4300.find("add_body_not_run_lifecycle(kv, hp->body_acquire_rejected())") !=
+        CHECK(prim_src_a.find("add_body_not_run_lifecycle(kv, hp->body_acquire_rejected())") !=
                   std::string::npos,
               "4300 source: scope-resolve reader wired to the reject bit");
 
         ev.set_resource_quota_mutations(0);
         ev.reset_mutation_quota_used();
         aura::core::resource_quota::reset_process_resource_quota_for_test();
-        if (prev_sb_4300_s.empty())
+        if (prev_sb_s_b.empty())
             ::aura::config::test_unsetenv("AURA_SANDBOX");
         else
-            ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_4300_s.c_str(), 1);
+            ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s_b.c_str(), 1);
         apply_dev_audit_defaults();
     }
 

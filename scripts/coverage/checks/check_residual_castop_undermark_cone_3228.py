@@ -71,7 +71,7 @@ def main() -> int:
 
     must("force_dead_coercion_elim_into_cone", "AC3 #3065", dirty)
     must("remirror_persisted_residual_castops", "AC3 #3120", dirty)
-    must("ac3228_3_no_regression_3065_3120", "AC3 test", t)
+    must("ac3228_3_no_regression", "AC3 test", t)
     if "schema-3228" in q:
         fails.append("AC3: new schema-3228 query key")
     if "g_3228_" in dirty:

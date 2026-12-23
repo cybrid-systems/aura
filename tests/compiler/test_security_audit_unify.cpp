@@ -335,13 +335,13 @@ int run_test_security_audit_unify() {
         auto r_mid = cs.eval(R"((engine:metrics "query:security-audit" 10 10 5 0 7001))");
         CHECK(r_mid.has_value(), "mutation-id filter query ok");
         auto lines_mid = list_string_lines(cs, *r_mid);
-        bool only_7001 = !lines_mid.empty();
+        bool only_c = !lines_mid.empty();
         for (const auto& ln : lines_mid) {
             std::println("  mid-filter: {}", ln);
             if (ln.find("mutation_id=7001") == std::string::npos)
-                only_7001 = false;
+                only_c = false;
         }
-        CHECK(only_7001, "mutation-id filter returns only 7001");
+        CHECK(only_c, "mutation-id filter returns only 7001");
 
         // tenant=20
         auto r20 = cs.eval(R"((engine:metrics "query:security-audit" 10 20))");

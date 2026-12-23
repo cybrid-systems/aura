@@ -30,7 +30,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_628_detail {
+namespace aura_detail_aw {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -188,10 +188,10 @@ static void run_integration_matrix(CompilerService& cs) {
     CHECK(reverify > 0, "unit path bumped delta_vs_full_consistency");
 }
 
-} // namespace aura_628_detail
+} // namespace aura_detail_aw
 
 int main() {
-    using namespace aura_628_detail;
+    using namespace aura_detail_aw;
     test_equal_cross_delta_conflict();
     test_merge_binding_conflict();
     test_dynamic_linear_clash();

@@ -604,7 +604,7 @@ static void ac3_counters() {
     ev.set_resource_quota_mutations(0);
 }
 
-static void ac4_stress_1000() {
+static void ac4_stress_a() {
     std::println("\n--- AC4: 1000-iter alternating pass/reject ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -709,7 +709,7 @@ int main() {
     ac1_arena_typed_and_raw();
     ac2_try_acquire_typed();
     ac3_counters();
-    ac4_stress_1000();
+    ac4_stress_a();
     ac5_legacy_soft_fail();
     ac6_query_stats();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);

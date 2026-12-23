@@ -28,7 +28,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_659_detail {
+namespace aura_detail_bg {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -169,18 +169,18 @@ static void ac3686_post_mutate_union_seed() {
     CHECK(read_file("tests/compiler/test_issue_3686.cpp").empty(), "3686: no invent test_issue_N");
 }
 
-} // namespace aura_659_detail
+} // namespace aura_detail_bg
 
-int aura_issue_typesystem_typed_mutate_incremental_gaps_run() {
+int aura_test_typesystem_typed_mutate_incremental_gaps_run() {
     aura::compiler::CompilerService cs;
-    aura_659_detail::run_matrix(cs);
-    aura_659_detail::ac3655_non_rebind_persist_sdo();
-    aura_659_detail::ac3686_post_mutate_union_seed();
+    aura_detail_bg::run_matrix(cs);
+    aura_detail_bg::ac3655_non_rebind_persist_sdo();
+    aura_detail_bg::ac3686_post_mutate_union_seed();
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_typesystem_typed_mutate_incremental_gaps_run();
+    return aura_test_typesystem_typed_mutate_incremental_gaps_run();
 }
 #endif

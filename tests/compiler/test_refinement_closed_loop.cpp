@@ -30,7 +30,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_495_detail {
+namespace aura_detail_aa {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Constraint;
@@ -124,10 +124,10 @@ static void run_integration_matrix(CompilerService& cs) {
     CHECK(stats8b >= stats8a, "task2-refinement-stats monotonic over matrix");
 }
 
-} // namespace aura_495_detail
+} // namespace aura_detail_aa
 
 int main() {
-    using namespace aura_495_detail;
+    using namespace aura_detail_aa;
     test_constraint_pillar_unit();
     aura::compiler::CompilerService cs;
     run_integration_matrix(cs);

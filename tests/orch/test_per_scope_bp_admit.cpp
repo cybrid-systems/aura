@@ -384,7 +384,7 @@ int run_test_per_scope_bp_admit() {
         CHECK(aura::orch::kBpScopeInheritIssue == 3015, "#3015 AC1: issue stamp");
         CHECK(aura::orch::kBpScopeProcessBucket == "-", "#3015 AC1: process-bucket sentinel");
 
-        auto reset_3015 = [&]() {
+        auto reset_j = [&]() {
             reset_all();
             g_orch_module_stats.spawn_bp_admit_reject_scope_total.store(0,
                                                                         std::memory_order_relaxed);
@@ -412,7 +412,7 @@ int run_test_per_scope_bp_admit() {
         }
 
         {
-            reset_3015();
+            reset_j();
             set_prod(false);
             ::aura::config::test_unsetenv("AURA_SANDBOX");
             CHECK(!aura::orch::production_scope_bp_inherit(), "#3015 AC2: Soft inherit OFF");
@@ -430,7 +430,7 @@ int run_test_per_scope_bp_admit() {
         }
 
         {
-            reset_3015();
+            reset_j();
             set_prod(true);
             ::aura::config::test_unsetenv("AURA_SANDBOX");
             CHECK(aura::orch::production_scope_bp_inherit(), "#3015 AC3: production inherit ON");
@@ -480,7 +480,7 @@ int run_test_per_scope_bp_admit() {
         }
 
         {
-            reset_3015();
+            reset_j();
             set_prod(true);
             ::aura::config::test_unsetenv("AURA_SANDBOX");
             bump_bp_recent(40);
@@ -493,7 +493,7 @@ int run_test_per_scope_bp_admit() {
         }
 
         {
-            reset_3015();
+            reset_j();
             set_prod(true);
             ::aura::config::test_unsetenv("AURA_SANDBOX");
             auto spec = make_spec("direct-prod");
@@ -509,7 +509,7 @@ int run_test_per_scope_bp_admit() {
 
         set_prod(false);
         ::aura::config::test_unsetenv("AURA_SANDBOX");
-        reset_3015();
+        reset_j();
     }
 
     // ── Issue #3147: agent_send / emit_keepalive BP events route to handle's
@@ -641,11 +641,10 @@ int run_test_per_scope_bp_admit() {
         if (!invent.good())
             invent.open("../tests/orch/test_issue_3147.cpp");
         CHECK(!invent.good(), "3147 AC8: no tests/orch/test_issue_3147.cpp (forbidden per #81967)");
-        const std::filesystem::path docs_design_3147 = "docs/design";
-        std::error_code ec_3147;
-        if (std::filesystem::is_directory(docs_design_3147, ec_3147)) {
-            for (const auto& entry :
-                 std::filesystem::directory_iterator(docs_design_3147, ec_3147)) {
+        const std::filesystem::path docs_design_d = "docs/design";
+        std::error_code ec_c;
+        if (std::filesystem::is_directory(docs_design_d, ec_c)) {
+            for (const auto& entry : std::filesystem::directory_iterator(docs_design_d, ec_c)) {
                 const auto name = entry.path().filename().string();
                 CHECK(name.find("3147-") == std::string::npos,
                       std::string("3147 AC8: no docs/design/") + name + " (forbidden per #1655)");

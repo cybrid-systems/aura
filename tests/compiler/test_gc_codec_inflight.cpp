@@ -369,7 +369,7 @@ void ac6008_two_evaluators_concurrent_hash() {
 }
 
 // ── Issues #6009-#6015 regression contracts ──
-void ac6009_to_6015_contracts() {
+void ac6009_to_contracts() {
     std::println("\n--- #6009-#6015: concurrency, reclaim, barrier and test contracts ---");
     const auto service = aura::test::aura_read_repo_file("src/compiler/service.ixx");
     CHECK(service.find("static thread_local JitToEvalCache6009 state;") != std::string::npos &&
@@ -557,7 +557,7 @@ int run_test_gc_codec_inflight() {
     ac6006_bulk_string_registration_contract();
     ac6007_csv_pair_reuse_active_sweep();
     ac6008_two_evaluators_concurrent_hash();
-    ac6009_to_6015_contracts();
+    ac6009_to_contracts();
     ac6018_scheduler_gc_contracts();
     ac6020_startup_seal_contracts();
     ac6022_webhook_route_cache_contract();

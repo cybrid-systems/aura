@@ -1144,12 +1144,11 @@ static void ac3144_4_additive_counter_and_source_cite() {
     CHECK(cap.find("has_wildcard && !has_explicit_TenantAdmin") != std::string::npos,
           "AC4: strip condition present");
     CHECK(cap.find("Soft/Off: zero-cost") != std::string::npos, "AC4: Soft/Off zero-cost comment");
-    const auto pos_3141 = cap.find("capability_wildcard_write_fence_deny_total{0};");
-    const auto pos_3144 = cap.find("wildcard_strip_tenant_admin_effect_total{0};");
-    CHECK(pos_3141 != std::string::npos && pos_3144 != std::string::npos,
+    const auto pos_c = cap.find("capability_wildcard_write_fence_deny_total{0};");
+    const auto pos_d = cap.find("wildcard_strip_tenant_admin_effect_total{0};");
+    CHECK(pos_c != std::string::npos && pos_d != std::string::npos,
           "AC4: both counter fields present");
-    CHECK(pos_3144 > pos_3141,
-          "AC4: #3144 counter appended after #3141 counter (struct END per #2906)");
+    CHECK(pos_d > pos_c, "AC4: #3144 counter appended after #3141 counter (struct END per #2906)");
     const auto sec_cap = read_file("src/compiler/security_capabilities.h");
     CHECK(sec_cap.find("Issue #3144") != std::string::npos,
           "AC4: security_capabilities.h cites #3144");
@@ -1395,7 +1394,7 @@ static void ac3997_4_source_cite() {
 // per-Evaluator string. has_capability used to return true for every
 // non-TA/MSE name. The short-circuit now requires a live+retain "*".
 
-static void arm_4277_restricted(Evaluator& ev) {
+static void arm_restricted(Evaluator& ev) {
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(SandboxMode::Restricted);
     ev.set_effect_sandbox_mode(1);
@@ -1408,7 +1407,7 @@ static void ac4277_1_session_revoke_closes_wildcard_gates() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(11);
     ev.grant_capability("tenant-admin");
-    arm_4277_restricted(ev);
+    arm_restricted(ev);
     ev.note_boundary_audit_mid_for_test(427701);
     ev.grant_capability("*");
     const auto mirrored = ev.granted_capability_count();
@@ -1448,7 +1447,7 @@ static void ac4277_2_stolen_wildcard_does_not_authorize() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(12);
     ev.grant_capability("tenant-admin");
-    arm_4277_restricted(ev);
+    arm_restricted(ev);
     ev.note_boundary_audit_mid_for_test(427711);
     ev.grant_capability("*");
     const auto mirrored = ev.granted_capability_count();
@@ -1476,7 +1475,7 @@ static void ac4277_3_dual_eval_and_steal() {
     a.set_capability_tenant_id(13);
     b.set_capability_tenant_id(14);
     a.grant_capability("tenant-admin");
-    arm_4277_restricted(a);
+    arm_restricted(a);
     a.note_boundary_audit_mid_for_test(427721);
     a.grant_capability("*");
     CapabilityGrant g{};
@@ -1512,7 +1511,7 @@ static void ac4277_4_retain_and_soft() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(14);
     ev.grant_capability("tenant-admin");
-    arm_4277_restricted(ev);
+    arm_restricted(ev);
     while (current_mutation_epoch() < 2)
         bump_mutation_epoch(1);
     ev.note_boundary_audit_mid_for_test(427731);
@@ -3983,18 +3982,18 @@ int run_test_capability_single_use_consume() {
                   "AC5: build.py wires #2967 linter");
 
             // No new test_issue_2967.cpp (per #81967).
-            std::ifstream invent_2967("tests/core/test_issue_2967.cpp");
-            if (!invent_2967.good())
-                invent_2967.open("../tests/core/test_issue_2967.cpp");
-            CHECK(!invent_2967.good(),
+            std::ifstream invent_a("tests/core/test_issue_2967.cpp");
+            if (!invent_a.good())
+                invent_a.open("../tests/core/test_issue_2967.cpp");
+            CHECK(!invent_a.good(),
                   "AC5: no tests/core/test_issue_2967.cpp (forbidden per #81967)");
 
             // No docs/design/2967-* (per #1655).
-            const std::filesystem::path docs_design_2967 = "docs/design";
+            const std::filesystem::path docs_design_a = "docs/design";
             std::error_code ec2967;
-            if (std::filesystem::is_directory(docs_design_2967, ec2967)) {
+            if (std::filesystem::is_directory(docs_design_a, ec2967)) {
                 for (const auto& entry :
-                     std::filesystem::directory_iterator(docs_design_2967, ec2967)) {
+                     std::filesystem::directory_iterator(docs_design_a, ec2967)) {
                     const auto name = entry.path().filename().string();
                     CHECK(name.find("2967-") == std::string::npos,
                           std::string("AC5: no docs/design/") + name + " (forbidden per #1655)");
@@ -4216,7 +4215,7 @@ int run_test_capability_single_use_consume() {
     }
 }
 
-int run_test_grant_effect_capability_session_3561() {
+int run_test_grant_effect_capability_session() {
     std::println("=== Issue #3561: grant_effect_capability production high-risk session_bound ===");
     ac3561_1_unused_session_revoked();
     ac3561_2_single_use_consume();
@@ -4231,7 +4230,7 @@ int run_test_grant_effect_capability_session_3561() {
     return g_failed == 0 ? 0 : 1;
 }
 
-int run_test_string_grant_session_bound_3839() {
+int run_test_string_grant_session_bound() {
     std::println(
         "=== Issue #3839: plain grant_capability(string) production high-risk session_bound ===");
     ac3839_1_string_high_risk_session_revoked();
@@ -4971,7 +4970,7 @@ static void ac4297_6_source_cite() {
           "4297 AC6: no tests/issues invent");
 }
 
-int run_test_inert_session_mid_3723() {
+int run_test_inert_session_mid() {
     std::println("=== Issue #3723: inert MutationBoundaryGuard does not publish session mid ===");
     // Issue #4038: host-cohort revoke + provenance stale-row skip + epoch-0
     // retain fence + soft/off parity.

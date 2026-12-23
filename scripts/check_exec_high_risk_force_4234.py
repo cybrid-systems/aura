@@ -12,7 +12,7 @@
 #      sticky escape stays behind the #3177 gate (env + TenantAdmin + reason).
 # AC5: grant_effect_session mask includes kEffectExec; runtime ACs live in
 #      tests/core/test_capability_single_use_consume.cpp (ac4234_1..ac4234_5,
-#      dispatched via run_test_inert_session_mid_3723); linter registered in
+#      dispatched via run_test_inert_session_mid); linter registered in
 #      build.py + root_check_allowlist.txt; no docs/design/4234-*, no
 #      tests/**/test_issue_4234.cpp.
 

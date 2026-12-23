@@ -44,12 +44,12 @@ std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key)
 // (odd while writing). Every field of one generation holds the same value,
 // so a torn snapshot shows up as sum != 64 * first element. Returns the
 // torn count, or -1 when the run failed / the writer never advanced.
-alignas(8) static std::uint64_t g_shm_4556[1 + 64] = {};
+alignas(8) static std::uint64_t g_shm[1 + 64] = {};
 
-static std::int64_t seqlock_torn_reads_4556(CompilerService& cs) {
+static std::int64_t seqlock_torn_reads(CompilerService& cs) {
     std::atomic<bool> stop{false};
     std::thread writer([&stop] {
-        std::atomic_ref<std::uint64_t> seq(g_shm_4556[0]);
+        std::atomic_ref<std::uint64_t> seq(g_shm[0]);
         double gen = 0.0;
         while (!stop.load(std::memory_order_relaxed)) {
             seq.store(seq.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
@@ -57,15 +57,14 @@ static std::int64_t seqlock_torn_reads_4556(CompilerService& cs) {
             gen += 1.0;
             const auto bits = std::bit_cast<std::uint64_t>(gen);
             for (int k = 1; k <= 64; ++k)
-                std::atomic_ref<std::uint64_t>(g_shm_4556[k])
-                    .store(bits, std::memory_order_relaxed);
+                std::atomic_ref<std::uint64_t>(g_shm[k]).store(bits, std::memory_order_relaxed);
             seq.store(seq.load(std::memory_order_relaxed) + 1, std::memory_order_release);
             // A data plane publishes a stats block periodically, not in a
             // tight loop; without a gap the reader can starve (bounded tries).
             std::this_thread::sleep_for(std::chrono::microseconds(20));
         }
     });
-    const auto addr = reinterpret_cast<std::uintptr_t>(&g_shm_4556[0]);
+    const auto addr = reinterpret_cast<std::uintptr_t>(&g_shm[0]);
     // Install the c-* host prims the way (require "std/ffi") does.
     if (is_error(cs.evaluator().ensure_std_host_prims("std/ffi"))) {
         stop.store(true);
@@ -155,7 +154,7 @@ int run_test_stdlib_production_review() {
     // Runs on cs, last: a second CompilerService in this process would leave
     // cs's stdlib-review prims bound to the other (destroyed) Evaluator.
     {
-        const auto torn = seqlock_torn_reads_4556(cs);
+        const auto torn = seqlock_torn_reads(cs);
         CHECK(torn == 0, "4556: c-view-read-consistent! never returns a torn snapshot");
     }
 

@@ -127,7 +127,7 @@ def main() -> int:
     report(
         "AC5 test-door-and-wiring",
         "#4229" in tst
-        and "test_issue_4229_capture_honesty" in tst
+        and "test_capture_honesty" in tst
         and "check_serve_async_capture_honesty_4229.py" in wired_text
         and "check_serve_async_capture_honesty_4229.py" in allow
         and no_issue_file

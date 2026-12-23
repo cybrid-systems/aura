@@ -44,7 +44,7 @@ static void ac2_plain_global_still_resolves() {
           "AC2: a bound global still lowers normally");
 }
 
-static std::string aura_binary_5484() {
+static std::string aura_binary_d() {
     if (const char* e = std::getenv("AURA_BIN"); e != nullptr && ::access(e, X_OK) == 0)
         return e;
     for (const char* c : {"./build/aura", "../build/aura", "../../build/aura"}) {
@@ -54,7 +54,7 @@ static std::string aura_binary_5484() {
     return {};
 }
 
-static bool write_text_5484(const std::filesystem::path& path, const std::string& body) {
+static bool write_text_a(const std::filesystem::path& path, const std::string& body) {
     std::ofstream out(path);
     out << body;
     return static_cast<bool>(out);
@@ -65,7 +65,7 @@ struct CliResult5484 {
     std::string out;
 };
 
-static CliResult5484 run_cli_5484(const std::string& cmd, const std::filesystem::path& out_path) {
+static CliResult5484 run_cli_a(const std::string& cmd, const std::filesystem::path& out_path) {
     CliResult5484 r;
     const int raw = std::system(cmd.c_str());
     r.rc = (raw != -1 && WIFEXITED(raw)) ? WEXITSTATUS(raw) : raw;
@@ -78,7 +78,7 @@ static void ac3_warm_disk_cache_keeps_cross_call() {
     // A module's cached bundle is the define plus the callees it inlined.
     // The warm (disk-cache) require used to load only the entry function, so
     // f's call to g resolved to __top__ on the second run. Cold was green.
-    const auto bin = aura_binary_5484();
+    const auto bin = aura_binary_d();
     if (bin.empty()) {
         std::println("SKIP AC3: no aura binary (set AURA_BIN)");
         return;
@@ -89,13 +89,13 @@ static void ac3_warm_disk_cache_keeps_cross_call() {
     std::filesystem::remove_all(dir, ec);
     std::filesystem::create_directories(dir / "lib", ec);
     CHECK(!ec, "AC3: temp workspace");
-    CHECK(write_text_5484(dir / "lib" / "m.aura", "(define (g x) (+ x 1))\n"
-                                                  "(define (f x) (g x))\n"
-                                                  "(export f g)\n"),
+    CHECK(write_text_a(dir / "lib" / "m.aura", "(define (g x) (+ x 1))\n"
+                                               "(define (f x) (g x))\n"
+                                               "(export f g)\n"),
           "AC3: write module");
-    CHECK(write_text_5484(dir / "m.aura", "(require \"lib/m\")\n"
-                                          "(display (f 1))\n"
-                                          "(newline)\n"),
+    CHECK(write_text_a(dir / "m.aura", "(require \"lib/m\")\n"
+                                       "(display (f 1))\n"
+                                       "(newline)\n"),
           "AC3: write main");
     const auto cache = dir / "cache";
     const auto out_path = dir / "out.txt";
@@ -104,10 +104,10 @@ static void ac3_warm_disk_cache_keeps_cross_call() {
     const std::string cmd = "cd '" + dir.string() + "' && XDG_CACHE_HOME='" + cache.string() +
                             "' AURA_SANDBOX=off '" + bin + "' --ir m.aura >'" + out_path.string() +
                             "' 2>&1";
-    const auto cold = run_cli_5484(cmd, out_path);
+    const auto cold = run_cli_a(cmd, out_path);
     CHECK(cold.rc == 0 && cold.out.find('2') != std::string::npos,
           "AC3: cold --ir require resolves the sibling call");
-    const auto warm = run_cli_5484(cmd, out_path);
+    const auto warm = run_cli_a(cmd, out_path);
     CHECK(warm.rc == 0 && warm.out.find('2') != std::string::npos,
           "AC3: warm --ir require keeps the whole bundle");
     if (!(warm.rc == 0))

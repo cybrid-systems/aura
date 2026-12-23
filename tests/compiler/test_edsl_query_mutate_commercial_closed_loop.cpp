@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_636_detail {
+namespace aura_detail_ay {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -100,10 +100,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(cpr && is_int(*cpr), "commercial-production-readiness-stats regression");
 }
 
-} // namespace aura_636_detail
+} // namespace aura_detail_ay
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_636_detail::run_matrix(cs);
+    aura_detail_ay::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

@@ -108,7 +108,7 @@ static void ac1_production_smoke_residual_zero() {
     // EDEADLK out of WorkspaceUniqueIfNeeded and abort the batch (rc=134)
     // after every check in this member had passed. Four passes is past
     // the re-entry (the third (f 10) eval).
-    for (int pass_5366 = 0; pass_5366 < 4; ++pass_5366)
+    for (int pass_a = 0; pass_a < 4; ++pass_a)
         run_production_soa_smoke(cs);
 
     const auto residual1 = g_residual_aos_bridge_total_atomic().load(std::memory_order_relaxed);

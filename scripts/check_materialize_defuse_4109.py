@@ -130,9 +130,7 @@ def main() -> int:
     # AC5 — tests pin the contract.
     rebind_test = ROOT / "tests" / "compiler" / "test_module_rebind_residual.cpp"
     rt = rebind_test.read_text(encoding="utf-8")
-    check(
-        "#4109" in rt and "ac8_source_gate_4109" in rt, "AC5: test_module_rebind_residual.cpp must carry the #4109 ACs"
-    )
+    check("#4109" in rt and "ac8_source_gate" in rt, "AC5: test_module_rebind_residual.cpp must carry the #4109 ACs")
     epoch_test = ROOT / "tests" / "compiler" / "test_envframe_epoch_batch.cpp"
     et = epoch_test.read_text(encoding="utf-8")
     check(

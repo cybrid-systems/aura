@@ -35,7 +35,7 @@ import aura.compiler.value;
 import aura.core;
 import aura.core.ast;
 
-namespace aura_400_detail {
+namespace aura_detail_h {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
@@ -214,7 +214,7 @@ static void run_matrix(CompilerService& cs) {
 }
 
 // Issue #3069: abort force fence vs concurrent lookup_define_v2.
-static void test_abort_force_generation_fence_3069() {
+static void test_abort_force_generation_fence() {
     std::println("\n--- AC9: abort-force generation fence vs concurrent lookup (#3069) ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f3069 (lambda (x) (+ x 1))) (f3069 1)\")").has_value(),
@@ -310,7 +310,7 @@ static void test_abort_force_generation_fence_3069() {
 // Issue #3117: dual-topology abort restore must hold the abort-force
 // fence across restore and clear source_to_ir_map (no rebuild from
 // pre-abort IR). Concurrent lookup during the fence is never a clean hit.
-static void test_abort_restore_ir_map_fence_3117() {
+static void test_abort_restore_ir_map_fence() {
     std::println("\n--- AC10: abort restore IR map fence (#3117) ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f3117 (lambda (x) (+ x 1))) (f3117 1)\")").has_value(),
@@ -397,7 +397,7 @@ static void test_abort_restore_ir_map_fence_3117() {
           "3117 AC4: begin fence");
 }
 
-static std::string merr_kind_3122(Evaluator& ev, const EvalValue& v) {
+static std::string merr_kind_b(Evaluator& ev, const EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -411,7 +411,7 @@ static std::string merr_kind_3122(Evaluator& ev, const EvalValue& v) {
     return std::string(heap[sidx]);
 }
 
-static std::string merr_reason_3122(Evaluator& ev, const EvalValue& v) {
+static std::string merr_reason(Evaluator& ev, const EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -429,7 +429,7 @@ static std::string merr_reason_3122(Evaluator& ev, const EvalValue& v) {
 }
 
 // Issue #3122: Guard abort after topology write → structured topology-restore.
-static void test_topology_restore_structured_3122() {
+static void test_topology_restore_structured() {
     std::println("\n--- AC11: Guard abort structured topology-restore (#3122) ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -450,8 +450,8 @@ static void test_topology_restore_structured_3122() {
     const auto inc0 = flat.topology_dual_restore_inconsistency_total();
 
     const auto r = ev.abort_after_insert_child_for_test(root, 1);
-    CHECK(merr_kind_3122(ev, r) == "topology-restore", "3122 AC1: error=topology-restore");
-    CHECK(merr_reason_3122(ev, r) == "restored", "3122 AC1: reason=restored");
+    CHECK(merr_kind_b(ev, r) == "topology-restore", "3122 AC1: error=topology-restore");
+    CHECK(merr_reason(ev, r) == "restored", "3122 AC1: reason=restored");
     CHECK(!is_bool(r), "3122 AC1: not opaque #f");
     CHECK(flat.get(root).children.size() == before, "3122 AC1: children_ restored");
     CHECK(flat.topology_dual_restore_total() > dual0, "3122 AC1: dual restore ran");
@@ -511,17 +511,17 @@ static void test_topology_restore_structured_3122() {
     CHECK(!no_docs.good(), "3122 AC4: no docs/design");
 }
 
-} // namespace aura_400_detail
+} // namespace aura_detail_h
 
 int main() {
-    aura_400_detail::test_sym_id_rollback();
-    aura_400_detail::test_structural_insert_rollback();
-    aura_400_detail::test_structural_counter_on_rollback();
-    aura_400_detail::test_field_int_rollback();
+    aura_detail_h::test_sym_id_rollback();
+    aura_detail_h::test_structural_insert_rollback();
+    aura_detail_h::test_structural_counter_on_rollback();
+    aura_detail_h::test_field_int_rollback();
     aura::compiler::CompilerService cs;
-    aura_400_detail::run_matrix(cs);
-    aura_400_detail::test_abort_force_generation_fence_3069();
-    aura_400_detail::test_abort_restore_ir_map_fence_3117();
-    aura_400_detail::test_topology_restore_structured_3122();
+    aura_detail_h::run_matrix(cs);
+    aura_detail_h::test_abort_force_generation_fence();
+    aura_detail_h::test_abort_restore_ir_map_fence();
+    aura_detail_h::test_topology_restore_structured();
     return RUN_ALL_TESTS();
 }

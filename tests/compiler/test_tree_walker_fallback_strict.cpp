@@ -274,7 +274,7 @@ static void ac4_happy_path_and_source() {
 // The pack face (Forbidden + operator override) is proven at runtime by
 // tests/compiler/test_pack_pipeline_strict.cpp (same define as the
 // production aura binary).
-static void ac5_issue_3627_nonpack_binding() {
+static void ac5_nonpack_binding() {
     std::println("\n=== Issue #3627: pack binding — non-pack face stays Soft ===");
     ::aura::config::test_unsetenv("AURA_PIPELINE_STRICT");
     ::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -387,7 +387,7 @@ int run_test_tree_walker_fallback_strict() {
     ac1_forbidden_and_force_soa();
     ac3_query_schema();
     ac4_happy_path_and_source();
-    ac5_issue_3627_nonpack_binding();
+    ac5_nonpack_binding();
     ac6_whole_begin_sibling_refs();
     ac7_while_body_needs_walker();
 

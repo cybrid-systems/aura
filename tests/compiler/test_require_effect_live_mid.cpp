@@ -995,7 +995,7 @@ static void ac4385_soft_stays_on_epoch();
 static void ac4385_deny_joins_session_tree_unchanged();
 static void ac4385_source_cite();
 
-int run_test_std_ffi_per_call_3725() {
+int run_test_std_ffi_per_call() {
     std::println("=== Issue #3725: std/ffi per-call require_effect choke ===");
     ac3725_1_single_use_require_then_c_func_denies();
     ac3725_2_session_exit_denies_c_load();

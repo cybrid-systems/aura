@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_583_detail {
+namespace aura_detail_al {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -107,10 +107,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(sc && is_int(*sc) && as_int(*sc) >= 30, "stats:count regression >= 30");
 }
 
-} // namespace aura_583_detail
+} // namespace aura_detail_al
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_583_detail::run_matrix(cs);
+    aura_detail_al::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

@@ -18,8 +18,8 @@ import aura.compiler.value;
 
 
 // ─── from test_auto_evolve_tick_no_dbg.cpp →
-// aura_fiber_run_auto_evolve_tick_1712::run_auto_evolve_tick_1712 ───
-namespace aura_fiber_run_auto_evolve_tick_1712 {
+// aura_fiber_run_auto_evolve_tick::run_auto_evolve_tick ───
+namespace aura_fiber_run_auto_evolve_tick {
 // @category: unit
 // @reason: Issue #1712 — agent:tick must not fprintf [DBG tick] to
 // Issue #1712 (#1978 renamed): issue# moved from filename to header.
@@ -47,7 +47,7 @@ namespace {
 
 } // namespace
 
-int run_auto_evolve_tick_1712() {
+int run_auto_evolve_tick() {
     // ── AC1/AC3: source audit ──
     {
         std::println("\n--- AC1/AC3: no DBG tick fprintf ---");
@@ -107,12 +107,12 @@ int run_auto_evolve_tick_1712() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_auto_evolve_tick_1712
+} // namespace aura_fiber_run_auto_evolve_tick
 // ─── end test_auto_evolve_tick_no_dbg.cpp ───
 
 // ─── from test_evolve_analytics_parse.cpp →
-// aura_fiber_run_evolve_analytics_1724::run_evolve_analytics_1724 ───
-namespace aura_fiber_run_evolve_analytics_1724 {
+// aura_fiber_run_evolve_analytics::run_evolve_analytics ───
+namespace aura_fiber_run_evolve_analytics {
 // @category: unit
 // @reason: Issue #1724 — evolve-strategy must not silently swallow
 // Issue #1724 (#1978 renamed): issue# moved from filename to header.
@@ -146,7 +146,7 @@ namespace {
 
 } // namespace
 
-int run_evolve_analytics_1724() {
+int run_evolve_analytics() {
     // ── AC1/AC2: source + metric field ──
     {
         std::println("\n--- AC1/AC2: catch narrow + metric field ---");
@@ -231,12 +231,12 @@ int run_evolve_analytics_1724() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_evolve_analytics_1724
+} // namespace aura_fiber_run_evolve_analytics
 // ─── end test_evolve_analytics_parse.cpp ───
 
 // ─── from test_evolve_name_collision.cpp →
-// aura_fiber_run_evolve_name_collision_1726::run_evolve_name_collision_1726 ───
-namespace aura_fiber_run_evolve_name_collision_1726 {
+// aura_fiber_run_evolve_name_collision::run_evolve_name_collision ───
+namespace aura_fiber_run_evolve_name_collision {
 // @category: unit
 // @reason: Issue #1726 — evolve-strategy name-collision loop must be capped.
 // Issue #1726 (#1978 renamed): issue# moved from filename to header.
@@ -289,7 +289,7 @@ namespace {
 
 } // namespace
 
-int run_evolve_name_collision_1726() {
+int run_evolve_name_collision() {
     // ── AC1/AC2: source + metric ──
     {
         std::println("\n--- AC1/AC2: cap + metric field ---");
@@ -402,12 +402,12 @@ int run_evolve_name_collision_1726() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_evolve_name_collision_1726
+} // namespace aura_fiber_run_evolve_name_collision
 // ─── end test_evolve_name_collision.cpp ───
 
-// ─── from test_strategies_mtx.cpp → aura_fiber_run_strategies_mtx_1722::run_strategies_mtx_1722
+// ─── from test_strategies_mtx.cpp → aura_fiber_run_strategies_mtx::run_strategies_mtx
 // ───
-namespace aura_fiber_run_strategies_mtx_1722 {
+namespace aura_fiber_run_strategies_mtx {
 // @category: unit
 // @reason: Issue #1722 — ev.strategies_ access must use strategies_mtx_
 // Issue #1722 (#1978 renamed): issue# moved from filename to header.
@@ -457,7 +457,7 @@ namespace {
 
 } // namespace
 
-int run_strategies_mtx_1722() {
+int run_strategies_mtx() {
     // ── AC1/AC2: source ──
     {
         std::println("\n--- AC1/AC2: strategies_mtx_ on all 6 prims ---");
@@ -532,12 +532,12 @@ int run_strategies_mtx_1722() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_strategies_mtx_1722
+} // namespace aura_fiber_run_strategies_mtx
 // ─── end test_strategies_mtx.cpp ───
 
 // ─── from test_strategy_intend_mutex.cpp →
-// aura_fiber_run_strategy_intend_mutex_1720::run_strategy_intend_mutex_1720 ───
-namespace aura_fiber_run_strategy_intend_mutex_1720 {
+// aura_fiber_run_strategy_intend_mutex::run_strategy_intend_mutex ───
+namespace aura_fiber_run_strategy_intend_mutex {
 // @category: unit
 // @reason: Issue #1720 — intend/strategy vectors need shared_mutex guards
 // Issue #1720 (#1978 renamed): issue# moved from filename to header.
@@ -565,7 +565,7 @@ namespace {
 
 } // namespace
 
-int run_strategy_intend_mutex_1720() {
+int run_strategy_intend_mutex() {
     // ── AC1–AC3: source audit ──
     {
         std::println("\n--- AC1–AC3: mutex fields + helpers ---");
@@ -662,12 +662,12 @@ int run_strategy_intend_mutex_1720() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_strategy_intend_mutex_1720
+} // namespace aura_fiber_run_strategy_intend_mutex
 // ─── end test_strategy_intend_mutex.cpp ───
 
 // ─── from test_strategy_set_errors.cpp →
-// aura_fiber_run_strategy_set_errors_1714::run_strategy_set_errors_1714 ───
-namespace aura_fiber_run_strategy_set_errors_1714 {
+// aura_fiber_run_strategy_set_errors::run_strategy_set_errors ───
+namespace aura_fiber_run_strategy_set_errors {
 // @category: unit
 // @reason: Issue #1714 — strategy:set-strategy must return tagged merr
 // Issue #1714 (#1978 renamed): issue# moved from filename to header.
@@ -712,7 +712,7 @@ namespace {
 
 } // namespace
 
-int run_strategy_set_errors_1714() {
+int run_strategy_set_errors() {
     // ── AC1: unknown name ──
     {
         std::println("\n--- AC1: unknown strategy → unknown-strategy merr ---");
@@ -792,12 +792,12 @@ int run_strategy_set_errors_1714() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_strategy_set_errors_1714
+} // namespace aura_fiber_run_strategy_set_errors
 // ─── end test_strategy_set_errors.cpp ───
 
-// ─── from test_top_errors_stoi.cpp → aura_fiber_run_top_errors_stoi_1725::run_top_errors_stoi_1725
+// ─── from test_top_errors_stoi.cpp → aura_fiber_run_top_errors_stoi::run_top_errors_stoi
 // ───
-namespace aura_fiber_run_top_errors_stoi_1725 {
+namespace aura_fiber_run_top_errors_stoi {
 // @category: unit
 // @reason: Issue #1725 — evolve-strategy top-errors std::stoi must not
 // Issue #1725 (#1978 renamed): issue# moved from filename to header.
@@ -851,7 +851,7 @@ namespace {
 
 } // namespace
 
-int run_top_errors_stoi_1725() {
+int run_top_errors_stoi() {
     // ── AC1/AC2: source ──
     {
         std::println("\n--- AC1/AC2: top-errors stoi + metric ---");
@@ -938,45 +938,43 @@ int run_top_errors_stoi_1725() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_top_errors_stoi_1725
+} // namespace aura_fiber_run_top_errors_stoi
 // ─── end test_top_errors_stoi.cpp ───
 
 int main() {
-    std::println("\n######## run_auto_evolve_tick_1712 ########");
-    if (int rc = aura_fiber_run_auto_evolve_tick_1712::run_auto_evolve_tick_1712(); rc != 0) {
-        std::println("run_auto_evolve_tick_1712 FAILED rc={}", rc);
+    std::println("\n######## run_auto_evolve_tick ########");
+    if (int rc = aura_fiber_run_auto_evolve_tick::run_auto_evolve_tick(); rc != 0) {
+        std::println("run_auto_evolve_tick FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_evolve_analytics_1724 ########");
-    if (int rc = aura_fiber_run_evolve_analytics_1724::run_evolve_analytics_1724(); rc != 0) {
-        std::println("run_evolve_analytics_1724 FAILED rc={}", rc);
+    std::println("\n######## run_evolve_analytics ########");
+    if (int rc = aura_fiber_run_evolve_analytics::run_evolve_analytics(); rc != 0) {
+        std::println("run_evolve_analytics FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_evolve_name_collision_1726 ########");
-    if (int rc = aura_fiber_run_evolve_name_collision_1726::run_evolve_name_collision_1726();
-        rc != 0) {
-        std::println("run_evolve_name_collision_1726 FAILED rc={}", rc);
+    std::println("\n######## run_evolve_name_collision ########");
+    if (int rc = aura_fiber_run_evolve_name_collision::run_evolve_name_collision(); rc != 0) {
+        std::println("run_evolve_name_collision FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_strategies_mtx_1722 ########");
-    if (int rc = aura_fiber_run_strategies_mtx_1722::run_strategies_mtx_1722(); rc != 0) {
-        std::println("run_strategies_mtx_1722 FAILED rc={}", rc);
+    std::println("\n######## run_strategies_mtx ########");
+    if (int rc = aura_fiber_run_strategies_mtx::run_strategies_mtx(); rc != 0) {
+        std::println("run_strategies_mtx FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_strategy_intend_mutex_1720 ########");
-    if (int rc = aura_fiber_run_strategy_intend_mutex_1720::run_strategy_intend_mutex_1720();
-        rc != 0) {
-        std::println("run_strategy_intend_mutex_1720 FAILED rc={}", rc);
+    std::println("\n######## run_strategy_intend_mutex ########");
+    if (int rc = aura_fiber_run_strategy_intend_mutex::run_strategy_intend_mutex(); rc != 0) {
+        std::println("run_strategy_intend_mutex FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_strategy_set_errors_1714 ########");
-    if (int rc = aura_fiber_run_strategy_set_errors_1714::run_strategy_set_errors_1714(); rc != 0) {
-        std::println("run_strategy_set_errors_1714 FAILED rc={}", rc);
+    std::println("\n######## run_strategy_set_errors ########");
+    if (int rc = aura_fiber_run_strategy_set_errors::run_strategy_set_errors(); rc != 0) {
+        std::println("run_strategy_set_errors FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_top_errors_stoi_1725 ########");
-    if (int rc = aura_fiber_run_top_errors_stoi_1725::run_top_errors_stoi_1725(); rc != 0) {
-        std::println("run_top_errors_stoi_1725 FAILED rc={}", rc);
+    std::println("\n######## run_top_errors_stoi ########");
+    if (int rc = aura_fiber_run_top_errors_stoi::run_top_errors_stoi(); rc != 0) {
+        std::println("run_top_errors_stoi FAILED rc={}", rc);
         return rc;
     }
     if (::aura::test::g_failed)

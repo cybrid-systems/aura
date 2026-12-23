@@ -17,7 +17,7 @@
       "ac": "AC2-survive",
       "path": "tests/compiler/test_setcode_rebind_survive.cpp",
       "contains": [
-        "ac17_3849_happy_path_densify_refuse",
+        "ac17_happy_path_densify_refuse",
         "happy-path densify-old flat* hard-refuses",
         "3849 Soft: happy-path apply unchanged"
       ]

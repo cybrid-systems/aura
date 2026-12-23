@@ -53,7 +53,7 @@
       "ac": "AC4",
       "path": "tests/compiler/test_dead_coercion_layered.cpp",
       "contains": [
-        "run_2912_layered_diverge_force_full_consume",
+        "run_layered_diverge_force_full_consume",
         "ac2912_1_consume_force_full"
       ]
     },

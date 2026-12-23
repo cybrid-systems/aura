@@ -1,6 +1,6 @@
 // test_env_lookup_batch.cpp — batch driver for Env::lookup family.
 // Consolidates 3 issue tests into 1 batch entry (Phase 4+ migration,
-// following the test_per_defuse_batch / test_issues_809_817_batch
+// following the test_per_defuse_batch / test_bundle_809_817_batch
 // precedent in AuraDomainTests.cmake):
 //
 //   Issue #1858 — Env::lookup depth counter is one-per-frame (not 2× on
@@ -62,7 +62,7 @@ struct Chain1858 {
     Env* root() { return envs.back().get(); }
 };
 
-static Chain1858 make_parent_chain_1858(std::size_t n_frames) {
+static Chain1858 make_parent_chain(std::size_t n_frames) {
     Chain1858 c;
     c.envs.reserve(n_frames);
     for (std::size_t i = 0; i < n_frames; ++i)
@@ -73,7 +73,7 @@ static Chain1858 make_parent_chain_1858(std::size_t n_frames) {
     return c;
 }
 
-static void run_1858_depth_one_per_frame() {
+static void run_depth_one_per_frame() {
     std::println("\n=== Issue #1858: Env::lookup depth one-per-frame ===");
 
     // AC1: source
@@ -104,7 +104,7 @@ static void run_1858_depth_one_per_frame() {
     {
         std::println("\n--- AC2: 600-frame parent chain still finds binding ---");
         constexpr std::size_t kChain = 600;
-        auto chain = make_parent_chain_1858(kChain);
+        auto chain = make_parent_chain(kChain);
         auto v = chain.leaf()->lookup("deep-var");
         CHECK(v.has_value(), "lookup found deep-var through 600 parents");
         if (v)
@@ -116,12 +116,12 @@ static void run_1858_depth_one_per_frame() {
     // AC3: depth balanced after deep walk (RAII guard)
     {
         std::println("\n--- AC3: second deep lookup still works (depth reset) ---");
-        auto chain = make_parent_chain_1858(400);
+        auto chain = make_parent_chain(400);
         auto a = chain.leaf()->lookup("deep-var");
         CHECK(a && is_int(*a) && as_int(*a) == 42, "first walk ok");
         auto b = chain.leaf()->lookup("deep-var");
         CHECK(b && is_int(*b) && as_int(*b) == 42, "second walk ok (RAII restored depth)");
-        auto short_c = make_parent_chain_1858(3);
+        auto short_c = make_parent_chain(3);
         auto c = short_c.leaf()->lookup("deep-var");
         CHECK(c && is_int(*c) && as_int(*c) == 42, "short chain ok");
     }
@@ -129,7 +129,7 @@ static void run_1858_depth_one_per_frame() {
 
 // ── Block 2: Issue #1860 (3 ACs) ──
 // Original: tests/test_env_lookup_binding_depth_1860.cpp
-static void run_1860_binding_depth_cycle() {
+static void run_binding_depth_cycle() {
     std::println("\n=== Issue #1860: lookup_binding / lookup_by_symid depth guard ===");
 
     // AC1: source
@@ -200,7 +200,7 @@ static void run_1860_binding_depth_cycle() {
 
 // ── Block 3: Issue #1862 (3 ACs) ──
 // Original: tests/test_env_lookup_by_symid_race_1862.cpp
-static void run_1862_lookup_by_symid_single_writer() {
+static void run_lookup_by_symid_single_writer() {
     std::println("\n=== Issue #1862: lookup_by_symid single-writer contract ===");
 
     // AC1: source contract
@@ -285,8 +285,8 @@ static void run_1862_lookup_by_symid_single_writer() {
 } // namespace aura_env_lookup_batch
 
 int main() {
-    aura_env_lookup_batch::run_1858_depth_one_per_frame();
-    aura_env_lookup_batch::run_1860_binding_depth_cycle();
-    aura_env_lookup_batch::run_1862_lookup_by_symid_single_writer();
+    aura_env_lookup_batch::run_depth_one_per_frame();
+    aura_env_lookup_batch::run_binding_depth_cycle();
+    aura_env_lookup_batch::run_lookup_by_symid_single_writer();
     return RUN_ALL_TESTS();
 }

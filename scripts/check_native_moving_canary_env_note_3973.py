@@ -13,7 +13,7 @@
 #      arena entry gate still reads the process-wide inventory.
 # AC5: not keyed on JIT table epoch; no invented g_3973_* counter; no
 #      docs/design; no tests/issues file.
-# AC6: test wiring — ac21_3973_native_canary_notes_env_cells wired into
+# AC6: test wiring — ac21_native_canary_notes_env_cells wired into
 #      run_test_setcode_rebind_survive after ac20, with a live dispatch
 #      smoke across Moving postures.
 # AC7: build.py registration + root_check_allowlist.txt append.
@@ -97,9 +97,9 @@ def _rows(jit: str, arena: str, test: str, build: str, allow: str) -> list[str]:
         fails.append(f"AC5: forbidden issue test {stale.name}")
 
     # AC6 — test wiring after ac20 with a live dispatch smoke.
-    must("ac21_3973_native_canary_notes_env_cells();", "AC6 runner wired", test)
-    must("ac20_3972_native_dispatch_remap_arm();", "AC6 runner anchor", test)
-    if test.find("ac21_3973_native_canary_notes_env_cells();") < test.find("ac20_3972_native_dispatch_remap_arm();"):
+    must("ac21_native_canary_notes_env_cells();", "AC6 runner wired", test)
+    must("ac20_native_dispatch_remap_arm();", "AC6 runner anchor", test)
+    if test.find("ac21_native_canary_notes_env_cells();") < test.find("ac20_native_dispatch_remap_arm();"):
         fails.append("AC6: ac21 must run after ac20")
     must("--- #3973: native canary notes invoke env cells ---", "AC6 AC header", test)
     must("MovingFlagGuard on(1)", "AC6 Moving-on dispatch smoke", test)

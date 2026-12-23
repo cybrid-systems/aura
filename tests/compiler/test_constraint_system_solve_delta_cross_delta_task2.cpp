@@ -31,7 +31,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_573_detail {
+namespace aura_detail_ai {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Constraint;
@@ -198,10 +198,10 @@ static void run_integration_matrix(CompilerService& cs) {
     CHECK(narrow > 0, "narrowing_refresh_count > 0 after mutate cycle");
 }
 
-} // namespace aura_573_detail
+} // namespace aura_detail_ai
 
 int main() {
-    using namespace aura_573_detail;
+    using namespace aura_detail_ai;
     test_equal_cross_delta_conflict();
     test_merge_binding_conflict();
     test_conflict_matrix();

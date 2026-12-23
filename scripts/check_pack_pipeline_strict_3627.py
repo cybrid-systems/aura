@@ -111,9 +111,9 @@ def _rows(src: str, soft: str, pack: str, cmake: str, build: str, obs: str) -> l
     must("AURA_PIPELINE_STRICT", "AC2 env knob documented", src)
 
     # AC3 — non-pack Soft fixture retained + wired.
-    must("ac5_issue_3627_nonpack_binding", "AC3 soft fixture non-pack AC fn", soft)
+    must("ac5_nonpack_binding", "AC3 soft fixture non-pack AC fn", soft)
     must("3627 AC2: non-pack", "AC3 soft fixture Allow assertion", soft)
-    must("ac5_issue_3627_nonpack_binding();", "AC3 soft fixture wired into runner", soft)
+    must("ac5_nonpack_binding();", "AC3 soft fixture wired into runner", soft)
 
     # AC4 — pack runtime fixture.
     must("ac3627_pack_env_unset", "AC4 pack fixture env-unset AC", pack)
@@ -180,11 +180,11 @@ def _self_test() -> int:
         "}\n"
     )
     soft_ok = (
-        "static void ac5_issue_3627_nonpack_binding() {\n"
+        "static void ac5_nonpack_binding() {\n"
         "    CHECK(tree_walker_fallback_policy() == TreeWalkerFallbackPolicy::Allow,\n"
         '          "3627 AC2: non-pack sandbox=off env unset -> Allow");\n'
         "}\n"
-        "    ac5_issue_3627_nonpack_binding();\n"
+        "    ac5_nonpack_binding();\n"
     )
     pack_ok = (
         "void ac3627_pack_env_unset() {}\n"

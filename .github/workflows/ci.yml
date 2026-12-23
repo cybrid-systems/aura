@@ -919,7 +919,7 @@ jobs:
         if-no-files-found: warn
         retention-days: 7
 
-  # Issue #4819: the issue/domain-batch matrix (all_test_issue_targets)
+  # Issue #4819: the issue/domain-batch matrix (all_domain_test_targets)
   # split into AURA_ISSUE_SHARD=i/4 slices, each on its own runner, in
   # parallel with build-test. Each shard compiles aura_test_objects + its
   # slice. #5648 packs the slice by measured compile milliseconds from

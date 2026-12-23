@@ -2,7 +2,7 @@
 
 // Shared issue-bundle driver (fork-isolated member runner).
 // Profile-specific mains only declare externs + a member table, then call
-// aura_run_issue_bundle(). See scripts/tools/gen_issue_bundles.py.
+// aura_run_test_bundle(). See scripts/tools/gen_test_bundles.py.
 
 struct AuraBundleMember {
     const char* name;
@@ -10,4 +10,4 @@ struct AuraBundleMember {
 };
 
 // Run every member in a forked child (crash isolation). Returns 0 if all pass.
-int aura_run_issue_bundle(const char* profile, const AuraBundleMember* members, int n);
+int aura_run_test_bundle(const char* profile, const AuraBundleMember* members, int n);

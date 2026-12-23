@@ -30,7 +30,7 @@
 
 import std;
 
-namespace aura_issue_565_detail {
+namespace aura_test_detail_s {
 
 static int count_occurrences(const std::string& haystack, const std::string& needle) {
     int count = 0;
@@ -231,14 +231,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_565_detail
+} // namespace aura_test_detail_s
 
-int aura_issue_565_run() {
-    return aura_issue_565_detail::run_tests();
+int aura_test_run_p() {
+    return aura_test_detail_s::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_565_run();
+    return aura_test_run_p();
 }
 #endif

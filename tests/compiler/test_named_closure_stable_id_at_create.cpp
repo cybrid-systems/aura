@@ -746,7 +746,7 @@ static void ac2692_single_eval_nullptr_zero_cost() {
 }
 
 // ── #2692 AC4: #2606 cross-eval candidate skip still works; additive only ──
-static void ac2692_skip_additive_to_2606() {
+static void ac2692_skip_additive_to() {
     std::println("\n--- #2692 AC4: #2606 skip counter still wired (additive) ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -1731,7 +1731,7 @@ int run_test_named_closure_stable_id_at_create() {
     ac2670_schema_and_source();
     ac2692_mismatch_counter_bumps_on_force_inject();
     ac2692_single_eval_nullptr_zero_cost();
-    ac2692_skip_additive_to_2606();
+    ac2692_skip_additive_to();
     ac2692_query_surface_wired();
     ac2692_source_and_no_design();
     // Issue #2713: cross-eval epoch tax observability (#2670/#2606

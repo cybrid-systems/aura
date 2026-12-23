@@ -110,8 +110,8 @@ class CiToolchainImage(unittest.TestCase):
     def test_import_std_gate_is_gone_everywhere(self) -> None:
         for rel in (
             "cmake/AuraTest.cmake",
-            "cmake/AuraIssueBundles.cmake",
-            "scripts/tools/gen_issue_bundles.py",
+            "cmake/AuraTestBundles.cmake",
+            "scripts/tools/gen_test_bundles.py",
             "scripts/tools/fold_issue_test_wave.py",
             "build.py",
         ):

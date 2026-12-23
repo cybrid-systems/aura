@@ -87,7 +87,7 @@ def main() -> int:
     must("g_engine_metrics_hash_overflow_total", "AC5 counter", obs)
     must("check_engine_metrics_hash_overflow_3018", "AC5 build", wired_text)
     must("check_engine_metrics_hash_overflow_3018.py", "AC5 build cmd", wired_text)
-    must("aura_add_issue_test(test_engine_metrics_facade)", "AC5 cmake", _read("CMakeLists.txt"))
+    must("aura_add_domain_test(test_engine_metrics_facade)", "AC5 cmake", _read("CMakeLists.txt"))
     for rel in (
         "tests/compiler/test_issue_3018.cpp",
         "tests/core/test_issue_3018.cpp",

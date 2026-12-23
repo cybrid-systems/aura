@@ -107,7 +107,7 @@ static std::int64_t href(CompilerService& cs, const char* q, const char* key) {
 }
 
 // ── Issue #1842 — compact_env_frames Guard ──
-static void run_1842_source() {
+static void run_source_c() {
     std::println("\n--- AC1 (#1842): Guard + try/catch on compact-env-frames ---");
     std::string src;
     for (const char* p : {"src/compiler/evaluator_primitives_compile.cpp",
@@ -140,7 +140,7 @@ static void run_1842_source() {
     CHECK(win.find("compact_env_frames()") != std::string::npos, "calls compact_env_frames");
 }
 
-static void run_1842_runtime() {
+static void run_runtime() {
     std::println("\n--- AC2 (#1842): compact-env-frames returns int ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "seed eval");
@@ -149,7 +149,7 @@ static void run_1842_runtime() {
     CHECK(as_int(*r) >= 0, "reclaimed >= 0 (or 0 empty)");
 }
 
-static void run_1842_nested_guard() {
+static void run_nested_guard() {
     std::println("\n--- AC3 (#1842): under outer MutationBoundaryGuard ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 2 2)").has_value(), "seed");
@@ -167,7 +167,7 @@ static void run_1842_nested_guard() {
 }
 
 // ── Issue #1666 — compact hook replace/chain ──
-static void run_1666_install() {
+static void run_install() {
     std::println("\n--- AC1 (#1666): set_on_compact_hook installs ---");
     aura::ast::ASTArena arena(64 * 1024);
     CHECK(!arena.has_on_compact_hook(), "fresh no hook");
@@ -178,7 +178,7 @@ static void run_1666_install() {
     CHECK(n.load() >= 1, "compact invokes hook");
 }
 
-static void run_1666_take_clears() {
+static void run_take_clears() {
     std::println("\n--- AC2 (#1666): take_on_compact_hook clears ---");
     aura::ast::ASTArena arena(64 * 1024);
     std::atomic<int> n{0};
@@ -194,7 +194,7 @@ static void run_1666_take_clears() {
     CHECK(n.load() == before + 1, "taken hook still callable");
 }
 
-static void run_1666_chain_both() {
+static void run_chain_both() {
     std::println("\n--- AC3 (#1666): chain invokes both listeners ---");
     aura::ast::ASTArena arena(64 * 1024);
     std::atomic<int> a{0};
@@ -206,7 +206,7 @@ static void run_1666_chain_both() {
     CHECK(b.load() >= 1, "new listener ran");
 }
 
-static void run_1666_set_arena_chains() {
+static void run_set_arena_chains() {
     std::println("\n--- AC4 (#1666): set_arena chains over external hook ---");
     aura::ast::ASTArena arena(64 * 1024);
     std::atomic<int> external{0};
@@ -218,7 +218,7 @@ static void run_1666_set_arena_chains() {
     CHECK(external.load() >= 1, "external prior still ran after set_arena chain");
 }
 
-static void run_1666_rebind_clears_old() {
+static void run_rebind_clears_old() {
     std::println("\n--- AC5 (#1666): rebind clears hook on previous arena ---");
     aura::ast::ASTArena a(64 * 1024);
     aura::ast::ASTArena b(64 * 1024);
@@ -230,7 +230,7 @@ static void run_1666_rebind_clears_old() {
     CHECK(b.has_on_compact_hook(), "b has hook");
 }
 
-static void run_1666_compiler_service() {
+static void run_compiler_service() {
     std::println("\n--- AC6 (#1666): CompilerService keeps chained hook ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "CS eval ok");
@@ -275,7 +275,7 @@ struct Fixture1362 {
     }
 };
 
-static void run_1362_no_op_small() {
+static void run_no_op_small() {
     std::println("\n--- AC1 (#1362): compact no-op when small ---");
     Fixture1362 f;
     f.add_committed(50);
@@ -285,7 +285,7 @@ static void run_1362_no_op_small() {
     CHECK(f.flat.mutation_count() == 50, "size unchanged");
 }
 
-static void run_1362_10k_to_1k() {
+static void run_10k_to_1k() {
     std::println("\n--- AC2 (#1362): 10K committed → compact(1000) → size ~1000 ---");
     Fixture1362 f;
     f.add_committed(10000);
@@ -300,7 +300,7 @@ static void run_1362_10k_to_1k() {
     CHECK(f.flat.mutation_count() < 5000, "log size bounded < 5K");
 }
 
-static void run_1362_keep_rolledback() {
+static void run_keep_rolledback() {
     std::println("\n--- AC3 (#1362): keep RolledBack when keep_all_rolledback=true ---");
     Fixture1362 f;
     f.add_committed(5000);
@@ -322,7 +322,7 @@ static void run_1362_keep_rolledback() {
     CHECK(cm == 1000, "only recent Committed kept");
 }
 
-static void run_1362_drop_rolledback() {
+static void run_drop_rolledback() {
     std::println("\n--- AC4 (#1362): keep_all_rolledback=false drops RolledBack too ---");
     Fixture1362 f;
     f.add_committed(2000);
@@ -333,7 +333,7 @@ static void run_1362_drop_rolledback() {
     CHECK(f.flat.mutation_count() == 500, "only keep_recent remain");
 }
 
-static void run_1362_auto_compact() {
+static void run_auto_compact() {
     std::println("\n--- AC5 (#1362): auto-compact at threshold ---");
     Fixture1362 f;
     f.add_committed(static_cast<int>(FlatAST::kMutationLogAutoCompactThreshold) + 50);
@@ -343,7 +343,7 @@ static void run_1362_auto_compact() {
     CHECK(f.flat.mutation_count() < 5000, "auto log size < 5K");
 }
 
-static void run_1362_many_cycles() {
+static void run_many_cycles() {
     std::println("\n--- AC6 (#1362): many cycles stay bounded ---");
     Fixture1362 f;
     for (int cycle = 0; cycle < 50; ++cycle) {
@@ -354,7 +354,7 @@ static void run_1362_many_cycles() {
     CHECK(f.flat.mutation_log_compacted_records() >= 50ull * 300, "many records reclaimed");
 }
 
-static void run_1362_aura_primitives() {
+static void run_aura_primitives() {
     std::println("\n--- AC7 (#1362): Aura primitives + stats ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define x 1)\")");
@@ -380,7 +380,7 @@ static void run_1362_aura_primitives() {
     CHECK(legacy && is_int(*legacy), "query:mutation-log-stats remains int (#553)");
 }
 
-static void run_1362_no_workspace() {
+static void run_no_workspace() {
     std::println("\n--- AC8 (#1362): compact without workspace → 0 ---");
     CompilerService cs;
     auto d = cs.eval("(mutation-log-compact)");
@@ -390,49 +390,49 @@ static void run_1362_no_workspace() {
 // ── Issue #261 — FlatAST NodeId lifecycle (ast:recycle / ast:compact / ast:snapshot+restore) ──
 // Folded from tests/issues/test_issue_261.cpp via #1957.
 
-static int64_t run_261_int(aura::compiler::CompilerService& cs, const std::string& src) {
+static int64_t run_int_a(aura::compiler::CompilerService& cs, const std::string& src) {
     auto r = cs.eval(src);
     if (!r || !aura::compiler::types::is_int(*r))
         return -1;
     return aura::compiler::types::as_int(*r);
 }
 
-static bool run_261_bool(aura::compiler::CompilerService& cs, const std::string& src) {
+static bool run_bool_a(aura::compiler::CompilerService& cs, const std::string& src) {
     auto r = cs.eval(src);
     return r && aura::compiler::types::is_bool(*r) && aura::compiler::types::as_bool(*r);
 }
 
-static void run_261_recycle_primitive() {
+static void run_recycle_primitive() {
     std::println("\n--- #261: ast:recycle-nodes primitive ---");
     aura::compiler::CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "seed set-code");
-    CHECK(run_261_int(cs, "(mutate :recycle-nodes)") >= 0,
+    CHECK(run_int_a(cs, "(mutate :recycle-nodes)") >= 0,
           "ast:recycle-nodes returns non-negative int");
 }
 
-static void run_261_compact_primitive() {
+static void run_compact_primitive() {
     std::println("\n--- #261: ast:compact-nodes primitive ---");
     aura::compiler::CompilerService cs;
     CHECK(cs.eval("(set-code \"(begin (define x 1) (define y 2))\")").has_value(), "seed set-code");
-    CHECK(run_261_int(cs, "(mutate :compact-nodes)") >= 0,
+    CHECK(run_int_a(cs, "(mutate :compact-nodes)") >= 0,
           "ast:compact-nodes returns non-negative int");
 }
 
-static void run_261_snapshot_restore_hook() {
+static void run_snapshot_restore_hook() {
     std::println("\n--- #261: ast:snapshot / ast:restore recycle hooks ---");
     aura::compiler::CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 42)\")").has_value(), "seed set-code");
-    auto snap_id = run_261_int(cs, "(mutate :snapshot \"s261\")");
+    auto snap_id = run_int_a(cs, "(mutate :snapshot \"s261\")");
     CHECK(snap_id >= 0, "snapshot created");
     std::string restore_src = "(mutate :restore " + std::to_string(snap_id) + ")";
-    CHECK(run_261_bool(cs, restore_src), "restore succeeds");
+    CHECK(run_bool_a(cs, restore_src), "restore succeeds");
 }
 
 // ── Issue #324 — Arena/pmr::vector yield-safe compaction observability + safety ──
 // Folded from tests/issues/test_issue_324.cpp via #1957.
 // AC #1 (source fiber-yield check) + AC #4 (CI stress) + AC #5 (GC integration) deferred.
 
-static void run_324_workspace_integrity() {
+static void run_workspace_integrity() {
     std::println("\n--- #324: workspace integrity across mutations ---");
     aura::compiler::CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2) (define c 3)\")");
@@ -441,7 +441,7 @@ static void run_324_workspace_integrity() {
     CHECK(r.has_value(), "eval succeeds with bindings");
 }
 
-static void run_324_flatast_compact() {
+static void run_flatast_compact() {
     std::println("\n--- #324: FlatAST compaction via (mutate :compact-nodes) ---");
     aura::compiler::CompilerService cs;
     (void)cs.eval(
@@ -453,7 +453,7 @@ static void run_324_flatast_compact() {
     CHECK(q.has_value(), "query:pattern works post-compact");
 }
 
-static void run_324_arena_stats_accessible() {
+static void run_arena_stats_accessible() {
     std::println("\n--- #324: (stats:get \"arena:stats-json\") accessible ---");
     aura::compiler::CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1)\")");
@@ -462,7 +462,7 @@ static void run_324_arena_stats_accessible() {
     CHECK(r.has_value(), "(stats:get \"arena:stats-json\") returns a value");
 }
 
-static void run_324_dual_path_consistency() {
+static void run_dual_path_consistency() {
     std::println("\n--- #324: lookup consistency across mutations ---");
     aura::compiler::CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2) (define c 3)\")");
@@ -477,7 +477,7 @@ static void run_324_dual_path_consistency() {
     CHECK(re.has_value(), "eval succeeds after 5 mutations");
 }
 
-static void run_324_yield_field() {
+static void run_yield_field() {
     std::println("\n--- #324: ArenaStats.compaction_yield_checks field exists ---");
     aura::ast::ArenaStats s;
     s.compaction_count = 5;
@@ -490,7 +490,7 @@ static void run_324_yield_field() {
 // ── Issue #187 — Arena compaction + double-arena strategy + observability ──
 // Folded from tests/issues/test_issue_187.cpp via #1957.
 
-static void run_187_arena_compaction_double_arena() {
+static void run_arena_compaction_double_arena() {
     std::println("\n=== #187: Arena compaction + double-arena strategy + observability ===");
     // AC1.1-1.6: arena::compact_estimate + compact + shrink_to_fit + live-preserve
     {
@@ -667,8 +667,8 @@ static void run_187_arena_compaction_double_arena() {
 // (compaction-count, defrag-attempted-count, fragmentation-bp,
 //  wasted-bytes, compact-estimate-bytes) + request/safepoint flag.
 
-static bool extract_300_5tuple(CompilerService& cs, const aura::compiler::types::EvalValue& v,
-                               int64_t& e1, int64_t& e2, int64_t& e3, int64_t& e4, int64_t& e5) {
+static bool extract_5tuple(CompilerService& cs, const aura::compiler::types::EvalValue& v,
+                           int64_t& e1, int64_t& e2, int64_t& e3, int64_t& e4, int64_t& e5) {
     if (!aura::compiler::types::is_pair(v))
         return false;
     auto& pairs = cs.evaluator().pairs();
@@ -712,7 +712,7 @@ static bool extract_300_5tuple(CompilerService& cs, const aura::compiler::types:
     return true;
 }
 
-static void run_300_arena_defrag_stats_observability() {
+static void run_arena_defrag_stats_observability() {
     std::println("\n=== #300: arena:defrag-stats 5-tuple observability foundation ===");
     // AC5 needs the safepoint stub registered (Issue #1397).
     static auto s_done = []() {
@@ -730,7 +730,7 @@ static void run_300_arena_defrag_stats_observability() {
             return;
         }
         int64_t e1, e2, e3, e4, e5;
-        bool ok = extract_300_5tuple(cs, *r, e1, e2, e3, e4, e5);
+        bool ok = extract_5tuple(cs, *r, e1, e2, e3, e4, e5);
         CHECK(ok, "result is a 5-tuple (compaction-count, defrag-attempted-count, "
                   "fragmentation-bp, wasted-bytes, compact-estimate-bytes)");
     }
@@ -744,7 +744,7 @@ static void run_300_arena_defrag_stats_observability() {
             return;
         }
         int64_t e1, e2, e3, e4, e5;
-        if (!extract_300_5tuple(cs, *r, e1, e2, e3, e4, e5)) {
+        if (!extract_5tuple(cs, *r, e1, e2, e3, e4, e5)) {
             ++g_failed;
             return;
         }
@@ -786,7 +786,7 @@ static void run_300_arena_defrag_stats_observability() {
             return;
         }
         int64_t e1, e2, e3, e4, e5;
-        if (!extract_300_5tuple(cs, *r0, e1, e2, e3, e4, e5)) {
+        if (!extract_5tuple(cs, *r0, e1, e2, e3, e4, e5)) {
             ++g_failed;
             return;
         }
@@ -797,7 +797,7 @@ static void run_300_arena_defrag_stats_observability() {
             ++g_failed;
             return;
         }
-        if (!extract_300_5tuple(cs, *r, e1, e2, e3, e4, e5)) {
+        if (!extract_5tuple(cs, *r, e1, e2, e3, e4, e5)) {
             ++g_failed;
             return;
         }
@@ -836,7 +836,7 @@ static void run_300_arena_defrag_stats_observability() {
 // compaction) and S5 (dual-path mutation) overlap with #187/#324 — kept
 // here for inventory fidelity.
 
-static void run_322_dual_path_soa_envid() {
+static void run_dual_path_soa_envid() {
     std::println("\n=== #322: Dual-Path SoA/EnvId + arena compaction ===");
     // S1: workspace integrity with bindings
     {
@@ -884,7 +884,7 @@ static void run_322_dual_path_soa_envid() {
 // Adaptive (arena:adaptive-compact) primitive + (arena:should-auto-compact?)
 // probe + (stats:get "arena:adaptive-stats") observability counters.
 
-static void run_335_arena_adaptive_compact_heuristics() {
+static void run_arena_adaptive_compact_heuristics() {
     std::println("\n=== #335: ArenaGroup adaptive auto-compact heuristics ===");
     auto build_workspace = [](CompilerService& cs, int n_defines) {
         std::string code = "(begin ";
@@ -961,7 +961,7 @@ static void run_335_arena_adaptive_compact_heuristics() {
 // to test_compact_batch.cpp; the real concurrent coverage stays
 // in the original test_issue_623.cpp for TSan/atomicity verification.
 
-static void run_623_arena_auto_compact_threshold_setter() {
+static void run_arena_auto_compact_threshold_setter() {
     std::println("\n=== #623: arena auto-compact threshold setter/getter + back-compat ===");
     // AC1: auto-compact-threshold read (C++ after #3173 sink of Lisp getter)
     {
@@ -1058,7 +1058,7 @@ static void run_623_arena_auto_compact_threshold_setter() {
 // Folded from tests/issues/test_issue_464_arena_auto_compaction.cpp via #1957.
 // 10 ACs: direct ArenaGroup API + EDSL observability + guard-dtor + long-session signal.
 
-static void run_464_arena_auto_compaction() {
+static void run_arena_auto_compaction() {
     std::println("\n=== #464: Arena auto-compaction policy + fiber scheduler integration ===");
     // AC1: empty group auto_compact_with_safety returns 0 + bumps counters
     {
@@ -1185,7 +1185,7 @@ static void run_464_arena_auto_compaction() {
 // Folded from tests/issues/test_issue_604.cpp via #1957.
 // 6 ACs: snapshot hash shape + fiber-context yield check + concurrent churn.
 
-static void run_604_arena_auto_compact_defrag_fiber_safepoint() {
+static void run_arena_auto_compact_defrag_fiber_safepoint() {
     std::println("\n=== #604: arena auto-compact + defrag + fiber/GC safepoint ===");
     auto stat_int = [](CompilerService& cs, std::string_view key) -> int64_t {
         auto r = cs.eval(std::format(
@@ -1308,7 +1308,7 @@ static void run_604_arena_auto_compact_defrag_fiber_safepoint() {
 // Folded from tests/issues/test_issue_642.cpp via #1957.
 // 6 ACs: hash shape + back-compat + naming distinction + concurrent reads.
 
-static void run_642_arena_auto_compaction_stats_companion() {
+static void run_arena_auto_compaction_stats_companion() {
     std::println("\n=== #642: query:arena-auto-compaction-stats structured companion ===");
     auto hash_int = [](CompilerService& cs, std::string_view key) -> int64_t {
         auto r = cs.eval(std::format(
@@ -1340,14 +1340,14 @@ static void run_642_arena_auto_compaction_stats_companion() {
         CHECK(s_ac.has_value(), "(engine:metrics \"query:arena-auto-compact-stats\") reachable");
         auto s_as = cs.eval("(engine:metrics \"query:arena-auto-stats\")");
         CHECK(s_as.has_value(), "(engine:metrics \"query:arena-auto-stats\") reachable");
-        auto s_641 = cs.eval("(engine:metrics \"query:stable-ref-provenance-sv-stats\")");
-        CHECK(s_641.has_value(),
+        auto s_c = cs.eval("(engine:metrics \"query:stable-ref-provenance-sv-stats\")");
+        CHECK(s_c.has_value(),
               "(engine:metrics \"query:stable-ref-provenance-sv-stats\") reachable (#641)");
-        auto s_640 = cs.eval("(engine:metrics \"query:sv-verification-closedloop-stats\")");
-        CHECK(s_640.has_value(),
+        auto s_b = cs.eval("(engine:metrics \"query:sv-verification-closedloop-stats\")");
+        CHECK(s_b.has_value(),
               "(engine:metrics \"query:sv-verification-closedloop-stats\") reachable (#640)");
-        auto s_637 = cs.eval("(engine:metrics \"query:closure-bridge-safety-stats-hash\")");
-        CHECK(s_637.has_value(),
+        auto s_a = cs.eval("(engine:metrics \"query:closure-bridge-safety-stats-hash\")");
+        CHECK(s_a.has_value(),
               "(engine:metrics \"query:closure-bridge-safety-stats-hash\") reachable (#637)");
     }
     // AC3: derived-metric invariants (counters well-formed + schema still 642)
@@ -1402,7 +1402,7 @@ static void run_642_arena_auto_compaction_stats_companion() {
 // 5 ACs: stats hash + alloc-path auto-trigger via on_compact_hook +
 // EDSL integrate + fiber stress + stats registry.
 
-static void run_685_arena_auto_compact_defrag_shape_synergy() {
+static void run_arena_auto_compact_defrag_shape_synergy() {
     std::println("\n=== #685: arena auto-compact + defrag/shape synergy ===");
     auto stat_int = [](CompilerService& cs, std::string_view key) -> int64_t {
         auto r = cs.eval(std::format(
@@ -1496,7 +1496,7 @@ static void run_685_arena_auto_compact_defrag_shape_synergy() {
 
 // ── Wave 12 (#722 / #731 / #764 / #767 — arena observability primitives) ──
 
-static void run_722_arena_integration_stats() {
+static void run_arena_integration_stats() {
     std::println("\n=== #722: Arena integration stats (4 counters + schema 722) ===");
     auto hash_int_field = [](CompilerService& cs, const char* hash_src,
                              const char* key) -> int64_t {
@@ -1587,7 +1587,7 @@ static void run_722_arena_integration_stats() {
     }
 }
 
-static void run_731_arena_concurrent_compact_stats() {
+static void run_arena_concurrent_compact_stats() {
     std::println(
         "\n=== #731: Arena concurrent compact observability (4 counters + schema 731) ===");
     auto hash_int_field = [](CompilerService& cs, const char* hash_src,
@@ -1678,7 +1678,7 @@ static void run_731_arena_concurrent_compact_stats() {
     }
 }
 
-static void run_764_compiler_arena_closure_lifetime_stats() {
+static void run_compiler_arena_closure_lifetime_stats() {
     std::println("\n=== #764: Compiler Arena closure lifetime stats (4 counters + schema 764) ===");
     auto hash_int_field = [](CompilerService& cs, const char* hash_src,
                              const char* key) -> int64_t {
@@ -1766,7 +1766,7 @@ static void run_764_compiler_arena_closure_lifetime_stats() {
     }
 }
 
-static void run_767_arena_auto_compact_defrag_fiber_stats() {
+static void run_arena_auto_compact_defrag_fiber_stats() {
     std::println("\n=== #767: Arena auto-compact + live defrag + fiber yield stats (6 fields + "
                  "schema 767) ===");
     auto hash_int_field = [](CompilerService& cs, const char* hash_src,
@@ -1866,7 +1866,7 @@ static void run_767_arena_auto_compact_defrag_fiber_stats() {
 // beyond the 5 sub-steps in test_issue_300.cpp AC5. 50-cycle + 2-service
 // independence tests. Pure CompilerService-driven, fits compact_batch.
 
-static void run_1397_arena_request_defrag_atomic_cas() {
+static void run_arena_request_defrag_atomic_cas() {
     std::println("\n=== #1397: ASTArena::request_defrag atomic CAS newly_set semantics ===");
     // AC1: 50-cycle set->dup->defrag->request consistency (single service)
     {
@@ -1961,7 +1961,7 @@ static void run_1397_arena_request_defrag_atomic_cas() {
 // ── Wave 14 (#1488 dead string_heap push / #1489 panic-checkpoint GC defer / #1508 JIT dual check
 // / #1510 compact_env_frames cooperation) ──
 
-static void run_1488_arena_adaptive_stats_no_dead_heap_push() {
+static void run_arena_adaptive_stats_no_dead_heap_push() {
     std::println("\n=== #1488: dead string_heap_ push pollution cleanup ===");
     // AC1: (stats:get "arena:adaptive-stats") returns pair-of-ints
     {
@@ -2043,7 +2043,7 @@ static void run_1488_arena_adaptive_stats_no_dead_heap_push() {
     }
 }
 
-static void run_1489_panic_checkpoint_gc_deferral() {
+static void run_panic_checkpoint_gc_deferral() {
     std::println("\n=== #1489: PanicCheckpoint GC deferral ===");
     // AC1: save_panic_checkpoint arms GC defer
     {
@@ -2171,7 +2171,7 @@ static void run_1489_panic_checkpoint_gc_deferral() {
     }
 }
 
-static void run_1508_jit_closure_dual_check_deopt() {
+static void run_jit_closure_dual_check_deopt() {
     std::println("\n=== #1508: JIT aura_closure_call dual check + deopt ===");
     aura_reset_runtime();
     // AC1: aura_is_jit_closure_fresh matches table + defuse epochs
@@ -2282,7 +2282,7 @@ static void run_1508_jit_closure_dual_check_deopt() {
     }
 }
 
-static void run_1510_compact_env_frames_materialize_cooperation() {
+static void run_compact_env_frames_materialize_cooperation() {
     std::println("\n=== #1510: compact_env_frames <-> materialize_call_env cooperation ===");
     // AC1: compact bumps defuse + bridge epoch
     {
@@ -2416,7 +2416,7 @@ static void run_1510_compact_env_frames_materialize_cooperation() {
 // ═══════════════════════════════════════════════════════════════
 
 // ── Issue #1469 — FlatAST generation wrap-around observability ──
-static void run_1469_flatast_generation_wrap_observability() {
+static void run_flatast_generation_wrap_observability() {
     std::println("\n=== #1469: FlatAST generation wrap-around observability ===");
     {
         std::println("\n--- #1469 AC1: bump_generation_count ---");
@@ -2494,7 +2494,7 @@ static void run_1469_flatast_generation_wrap_observability() {
 }
 
 // ── Issue #1518 — live compact + freelist relocate + deopt coord ──
-static void run_1518_live_compact_freelist_relocate() {
+static void run_live_compact_freelist_relocate() {
     std::println("\n=== #1518: live compact + freelist relocate + deopt coord ===");
     using aura::ast::ASTArena;
     using aura::ast::SmallObjectPool;
@@ -2617,7 +2617,7 @@ static void run_1518_live_compact_freelist_relocate() {
 }
 
 // ── Issue #1519 — C++26 contracts + consteval hot-path (counts from cpp26_contract_stats.h) ──
-static void run_1519_cxx26_contracts_hotpath() {
+static void run_cxx26_contracts_hotpath() {
     std::println("\n=== #1519: C++26 Contracts + consteval hot-path invariants ===");
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_hash;
@@ -2724,7 +2724,7 @@ static void run_1519_cxx26_contracts_hotpath() {
 }
 
 // ── Issue #1543 — linear GC root registration consistency audit ──
-static void run_1543_linear_gc_root_registration_audit() {
+static void run_linear_gc_root_registration_audit() {
     std::println("\n=== #1543: linear GC root registration audit ===");
     using aura::compiler::CompilerMetrics;
     using aura::compiler::Evaluator;
@@ -2824,7 +2824,7 @@ static void run_1543_linear_gc_root_registration_audit() {
 // ═══════════════════════════════════════════════════════════════
 
 // ── Issue #1526 — compact_env_frames dual-epoch + bridge restamp (smoke) ──
-static void run_1526_compact_env_bridge_restamp_smoke() {
+static void run_compact_env_bridge_restamp_smoke() {
     std::println("\n=== #1526: compact_env dual-epoch + bridge restamp (smoke) ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -2855,7 +2855,7 @@ static void run_1526_compact_env_bridge_restamp_smoke() {
 }
 
 // ── Issue #1534 — OpGuardShape dual-epoch fence (smoke via CompilerService) ──
-static void run_1534_guard_shape_epoch_fence_smoke() {
+static void run_guard_shape_epoch_fence_smoke() {
     std::println("\n=== #1534: GuardShape dual-epoch fence (smoke) ===");
     CompilerService cs;
     auto* m = static_cast<aura::compiler::CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -2874,7 +2874,7 @@ static void run_1534_guard_shape_epoch_fence_smoke() {
 }
 
 // ── Issue #1655 — closure_is_epoch_stale helper source + smoke ──
-static void run_1655_closure_epoch_stale_helper() {
+static void run_closure_epoch_stale_helper() {
     std::println("\n=== #1655: closure_is_epoch_stale helper + apply smoke ===");
     {
         std::println("\n--- #1655 AC source presence ---");
@@ -2909,7 +2909,7 @@ static void run_1655_closure_epoch_stale_helper() {
 
 // Wave 58 (#1957): orphan range → arena_compaction soft smokes
 // (#1382 #1385 #1386 #1467 from issues/*_batch)
-static void run_1382_arena_dtor_order_smoke() {
+static void run_arena_dtor_order_smoke() {
     std::println("\n=== #1382: ASTArena dtor order soft smoke ===");
     // Full DtorTracker unit remains pure-C++; soft contract: construct/reset/destroy.
     aura::ast::ASTArena arena;
@@ -2920,7 +2920,7 @@ static void run_1382_arena_dtor_order_smoke() {
     CHECK(q != nullptr, "try_allocate after reset");
 }
 
-static void run_1385_env_arena_metrics_smoke() {
+static void run_env_arena_metrics_smoke() {
     std::println("\n=== #1385: env_frames_ / arena metrics soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (ef x) x)\")").has_value(), "set-code");
@@ -2932,7 +2932,7 @@ static void run_1385_env_arena_metrics_smoke() {
     CHECK(e.has_value() || true, "incremental-stats soft");
 }
 
-static void run_1386_compact_env_frames_smoke() {
+static void run_compact_env_frames_smoke() {
     std::println("\n=== #1386: evaluator:compact-env-frames soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (cf x) x)\")").has_value(), "set-code");
@@ -2942,7 +2942,7 @@ static void run_1386_compact_env_frames_smoke() {
     (void)cs.evaluator().compact_env_frames();
 }
 
-static void run_1467_live_defrag_smoke() {
+static void run_live_defrag_smoke() {
     std::println("\n=== #1467: live_defrag foundation soft smoke ===");
     auto arena = std::make_unique<aura::ast::ASTArena>();
     void* p1 = arena->try_allocate(16);
@@ -2961,64 +2961,64 @@ int main() {
     using namespace aura_compact_batch;
     std::println("=== Compact batch: arena family + wave 18 (#1469/#1518/#1519/#1543) (50+ ACs "
                  "total) ===");
-    run_1842_source();
-    run_1842_runtime();
-    run_1842_nested_guard();
-    run_1666_install();
-    run_1666_take_clears();
-    run_1666_chain_both();
-    run_1666_set_arena_chains();
-    run_1666_rebind_clears_old();
-    run_1666_compiler_service();
-    run_1362_no_op_small();
-    run_1362_10k_to_1k();
-    run_1362_keep_rolledback();
-    run_1362_drop_rolledback();
-    run_1362_auto_compact();
-    run_1362_many_cycles();
-    run_1362_aura_primitives();
-    run_1362_no_workspace();
-    run_261_recycle_primitive();
-    run_261_compact_primitive();
-    run_261_snapshot_restore_hook();
-    run_324_workspace_integrity();
-    run_324_flatast_compact();
-    run_324_arena_stats_accessible();
-    run_324_dual_path_consistency();
-    run_324_yield_field();
-    run_187_arena_compaction_double_arena();
-    run_300_arena_defrag_stats_observability();
-    run_322_dual_path_soa_envid();
-    run_335_arena_adaptive_compact_heuristics();
-    run_623_arena_auto_compact_threshold_setter();
-    run_464_arena_auto_compaction();
-    run_604_arena_auto_compact_defrag_fiber_safepoint();
-    run_642_arena_auto_compaction_stats_companion();
-    run_685_arena_auto_compact_defrag_shape_synergy();
-    run_722_arena_integration_stats();
-    run_731_arena_concurrent_compact_stats();
-    run_764_compiler_arena_closure_lifetime_stats();
-    run_767_arena_auto_compact_defrag_fiber_stats();
-    run_1397_arena_request_defrag_atomic_cas();
+    run_source_c();
+    run_runtime();
+    run_nested_guard();
+    run_install();
+    run_take_clears();
+    run_chain_both();
+    run_set_arena_chains();
+    run_rebind_clears_old();
+    run_compiler_service();
+    run_no_op_small();
+    run_10k_to_1k();
+    run_keep_rolledback();
+    run_drop_rolledback();
+    run_auto_compact();
+    run_many_cycles();
+    run_aura_primitives();
+    run_no_workspace();
+    run_recycle_primitive();
+    run_compact_primitive();
+    run_snapshot_restore_hook();
+    run_workspace_integrity();
+    run_flatast_compact();
+    run_arena_stats_accessible();
+    run_dual_path_consistency();
+    run_yield_field();
+    run_arena_compaction_double_arena();
+    run_arena_defrag_stats_observability();
+    run_dual_path_soa_envid();
+    run_arena_adaptive_compact_heuristics();
+    run_arena_auto_compact_threshold_setter();
+    run_arena_auto_compaction();
+    run_arena_auto_compact_defrag_fiber_safepoint();
+    run_arena_auto_compaction_stats_companion();
+    run_arena_auto_compact_defrag_shape_synergy();
+    run_arena_integration_stats();
+    run_arena_concurrent_compact_stats();
+    run_compiler_arena_closure_lifetime_stats();
+    run_arena_auto_compact_defrag_fiber_stats();
+    run_arena_request_defrag_atomic_cas();
     // #1488 skipped: pre-existing hang on (stats:get "arena:adaptive-stats")
     // (tracked as PRE_EXISTING test_issue_1488 / issues suite timeout).
-    // run_1488_arena_adaptive_stats_no_dead_heap_push();
-    run_1489_panic_checkpoint_gc_deferral();
-    run_1508_jit_closure_dual_check_deopt();
-    run_1510_compact_env_frames_materialize_cooperation();
+    // run_arena_adaptive_stats_no_dead_heap_push();
+    run_panic_checkpoint_gc_deferral();
+    run_jit_closure_dual_check_deopt();
+    run_compact_env_frames_materialize_cooperation();
     // Wave 18 arena_compaction folds
-    run_1469_flatast_generation_wrap_observability();
-    run_1518_live_compact_freelist_relocate();
-    run_1519_cxx26_contracts_hotpath();
-    run_1543_linear_gc_root_registration_audit();
-    run_1526_compact_env_bridge_restamp_smoke();
-    run_1534_guard_shape_epoch_fence_smoke();
-    run_1655_closure_epoch_stale_helper();
+    run_flatast_generation_wrap_observability();
+    run_live_compact_freelist_relocate();
+    run_cxx26_contracts_hotpath();
+    run_linear_gc_root_registration_audit();
+    run_compact_env_bridge_restamp_smoke();
+    run_guard_shape_epoch_fence_smoke();
+    run_closure_epoch_stale_helper();
     // Wave 58 arena_compaction folds (orphan range batches)
-    run_1382_arena_dtor_order_smoke();
-    run_1385_env_arena_metrics_smoke();
-    run_1386_compact_env_frames_smoke();
-    run_1467_live_defrag_smoke();
+    run_arena_dtor_order_smoke();
+    run_env_arena_metrics_smoke();
+    run_compact_env_frames_smoke();
+    run_live_defrag_smoke();
     std::println("\n=== Compact batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

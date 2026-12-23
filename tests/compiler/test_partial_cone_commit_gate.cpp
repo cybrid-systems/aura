@@ -107,7 +107,7 @@ static std::int64_t href_fidelity(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void reset_2621() {
+static void reset_f() {
     apply_dev_audit_defaults();
     clear_partial_cone_truncate_for_test();
     ::aura::config::test_unsetenv("AURA_PARTIAL_CONE_COMMIT_HARD");
@@ -118,7 +118,7 @@ static void reset_2621() {
 static void ac1_soft_observe_allow() {
     std::println("\n--- #2621 AC1: Soft cone truncate → allow commit ---");
     CHECK(kPartialConeCommitGateIssue == 2621, "AC1: issue stamp");
-    reset_2621();
+    reset_f();
     apply_dev_audit_defaults(); // Sampled soft
     CHECK(!partial_cone_commit_hard_enabled() || true, "AC1: soft path setup");
 
@@ -141,7 +141,7 @@ static void ac1_soft_observe_allow() {
 // ── AC2: production deny ──
 static void ac2_production_deny() {
     std::println("\n--- #2621 AC2: production cone truncate → deny ---");
-    reset_2621();
+    reset_f();
     apply_production_audit_defaults();
     CHECK(partial_cone_commit_hard_enabled(), "AC2: hard enabled under production");
 
@@ -160,7 +160,7 @@ static void ac2_production_deny() {
     CHECK(cr.force_reason_code == 9 || cr.force_reason_code == 4, "AC2: reason code");
 
     // Env override under Soft forces hard too.
-    reset_2621();
+    reset_f();
     apply_dev_audit_defaults();
     ::aura::config::test_setenv("AURA_PARTIAL_CONE_COMMIT_HARD", "1", 1);
     CHECK(partial_cone_commit_hard_enabled(), "AC2: env forces hard");
@@ -184,7 +184,7 @@ static void ac3_hard_cap_never_silent() {
     CHECK(impl.find("#2621") != std::string::npos, "AC3: cites #2621");
 
     // Pure: hard-style publish under production → reject counter + deny.
-    reset_2621();
+    reset_f();
     apply_production_audit_defaults();
     publish_partial_cone_truncate(true, 2000, 0);
     CommitReadinessInput in;
@@ -197,7 +197,7 @@ static void ac3_hard_cap_never_silent() {
 // ── AC4: empty + fanout ──
 static void ac4_empty_and_fanout() {
     std::println("\n--- #2621 AC4: empty dirty vacuous + fan-out separate ---");
-    reset_2621();
+    reset_f();
     publish_partial_cone_truncate(false, 0, 0);
     CHECK(!last_partial_cone_truncated(), "AC4: clear → not truncated");
     CommitReadinessInput in;
@@ -245,7 +245,7 @@ static void ac5_schema_source() {
 static void ac6_high_fanout_gate() {
     std::println("\n--- #2621 AC6: Soft vs production matrix ---");
     // Soft soft-overflow: allow
-    reset_2621();
+    reset_f();
     apply_dev_audit_defaults();
     CommitReadinessInput soft;
     soft.partial_cone_truncated = true;
@@ -645,7 +645,7 @@ static void ac2750_4_source_and_no_design() {
 static void ac2909_1_production_force_recover_or_reject() {
     std::println("\n--- #2909 AC1: production + truncate + outside drop → recover or reject ---");
     CHECK(kConeTruncateForceClosureIssue == 2909, "AC1: issue stamp");
-    reset_2621();
+    reset_f();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
     apply_production_audit_defaults();
@@ -690,12 +690,12 @@ static void ac2909_1_production_force_recover_or_reject() {
     CHECK(typed_audit::cone_outside_goal_drop_total_v_read() == 0,
           "AC1: outside drop face consumed after recover");
     aura_typed_audit_test_install_recover_override(nullptr, nullptr);
-    reset_2621();
+    reset_f();
 }
 
 static void ac2909_2_soft_observe_only() {
     std::println("\n--- #2909 AC2: Soft + truncate + outside → observe only ---");
-    reset_2621();
+    reset_f();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
     apply_dev_audit_defaults(); // Soft
@@ -718,12 +718,12 @@ static void ac2909_2_soft_observe_only() {
     CHECK(r.force_reason == "cone_truncate", "AC2: Soft observe cone_truncate");
     CHECK(typed_audit::cone_truncate_force_closure_attempt_total_v_read() == att0,
           "AC2: no force-closure attempt under Soft");
-    reset_2621();
+    reset_f();
 }
 
 static void ac2909_3_quiet_zero_cost() {
     std::println("\n--- #2909 AC3: quiet / no-truncate → zero cost ---");
-    reset_2621();
+    reset_f();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
     apply_production_audit_defaults();
@@ -747,7 +747,7 @@ static void ac2909_3_quiet_zero_cost() {
     // publish with n=0 is no-op
     typed_audit::publish_cone_outside_goal_drop(0);
     CHECK(typed_audit::cone_outside_goal_drop_total_v_read() == drop0, "AC3: n=0 no-op");
-    reset_2621();
+    reset_f();
 }
 
 static void ac2909_4_schema_and_publish_wire() {
@@ -808,7 +808,7 @@ static void ac2909_6_linter_and_no_design() {
 static void ac2962_1_recover_non_solved_hard_reject() {
     std::println("\n--- #2962 AC1: recover true + CONFLICT → hard-reject ---");
     CHECK(typed_audit::kConeOutsideGoalDropRecoverRejectIssue == 2962, "AC1: issue stamp");
-    reset_2621();
+    reset_f();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
     apply_production_audit_defaults();
@@ -842,12 +842,12 @@ static void ac2962_1_recover_non_solved_hard_reject() {
     CHECK(!r.would_allow_commit, "AC1: null recover hard-rejects");
     CHECK(r.force_reason == "cone_outside_goal_drop", "AC1: force_reason stable");
     aura_typed_audit_test_install_recover_override(nullptr, nullptr);
-    reset_2621();
+    reset_f();
 }
 
 static void ac2962_2_recover_ok_counters() {
     std::println("\n--- #2962 AC2: recover SOLVED bumps recover-ok total ---");
-    reset_2621();
+    reset_f();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
     apply_production_audit_defaults();
@@ -870,12 +870,12 @@ static void ac2962_2_recover_ok_counters() {
     CHECK(typed_audit::cone_outside_goal_drop_recover_ok_total_v_read() > ok0,
           "AC2: recover-ok total advanced");
     aura_typed_audit_test_install_recover_override(nullptr, nullptr);
-    reset_2621();
+    reset_f();
 }
 
 static void ac2962_3_soft_quiet() {
     std::println("\n--- #2962 AC3: Soft/quiet zero hard-reject ---");
-    reset_2621();
+    reset_f();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
     apply_dev_audit_defaults();
@@ -905,7 +905,7 @@ static void ac2962_3_soft_quiet() {
     CHECK(typed_audit::cone_truncate_force_closure_attempt_total_v_read() == att0,
           "AC3: quiet no force-closure attempt");
     (void)r;
-    reset_2621();
+    reset_f();
 }
 
 static void ac2962_4_schema_and_source() {
@@ -1034,7 +1034,7 @@ static void ac3623_4_soft_observe_allow() {
 
 // ── Issue #3686: Production/Full post-mutate unions every MutationRecord
 //    under this Guard (not only log.back()). Soft/Off: log.back() only.
-static aura::ast::NodeId find_literal_int_3686(aura::ast::FlatAST& flat, std::int64_t want) {
+static aura::ast::NodeId find_literal_int_a(aura::ast::FlatAST& flat, std::int64_t want) {
     using aura::ast::NodeId;
     using aura::ast::NodeTag;
     using aura::ast::NULL_NODE;
@@ -1070,7 +1070,7 @@ static void ac4170_1_live_recover_solved_allows() {
     // binds it, then settle the CS with typecheck-current.
     auto* ws = cs.evaluator().workspace_flat();
     CHECK(ws != nullptr, "AC1: workspace flat");
-    const auto lit = ws ? find_literal_int_3686(*ws, 1) : aura::ast::NULL_NODE;
+    const auto lit = ws ? find_literal_int_a(*ws, 1) : aura::ast::NULL_NODE;
     CHECK(lit != aura::ast::NULL_NODE, "AC1: literal node found");
     // #4392: a production bare int is stale-ref inside atomic-batch, so
     // this boundary is a name rebind (no node spine). #t, not merely
@@ -1122,7 +1122,7 @@ static void ac4170_2_override_true_conflict_still_fails_closed() {
     CHECK(cs.eval("(eval-current)").has_value(), "AC2: eval-current");
     auto* ws2 = cs.evaluator().workspace_flat();
     CHECK(ws2 != nullptr, "AC2: workspace flat");
-    const auto lit2 = ws2 ? find_literal_int_3686(*ws2, 1) : aura::ast::NULL_NODE;
+    const auto lit2 = ws2 ? find_literal_int_a(*ws2, 1) : aura::ast::NULL_NODE;
     CHECK(lit2 != aura::ast::NULL_NODE, "AC2: literal node found");
     {
         auto mut = cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" "
@@ -1231,8 +1231,8 @@ static void ac3686_soak_two_defines() {
         set_strategy(prev);
         return;
     }
-    const auto a_lit = find_literal_int_3686(*ws, 1);
-    const auto b_lit = find_literal_int_3686(*ws, 2);
+    const auto a_lit = find_literal_int_a(*ws, 1);
+    const auto b_lit = find_literal_int_a(*ws, 2);
     CHECK(a_lit != aura::ast::NULL_NODE && b_lit != aura::ast::NULL_NODE && a_lit != b_lit,
           "3686 AC1: sibling literals");
     if (a_lit == aura::ast::NULL_NODE || b_lit == aura::ast::NULL_NODE) {
@@ -1287,7 +1287,7 @@ static void ac3686_soft_log_back_only() {
 static void ac4174_1_rollback_restores_truncation() {
     std::println("\n--- #4174 AC1: recover-true rollback restores latched truncation ---");
     CHECK(typed_audit::kOccurrenceRecoverTruncationRollbackIssue == 4174, "AC1: issue stamp");
-    reset_2621();
+    reset_f();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC1: warm service");
     (void)cs.evaluator().plant_commit_occurrence_preds_for_test({}); // live commit TC
@@ -1307,13 +1307,13 @@ static void ac4174_1_rollback_restores_truncation() {
     CHECK(!tc->rollback_occurrence_recover_truncation_clear(),
           "AC1: second rollback is a no-op (idempotent)");
     CHECK(tc->last_partial_cone_truncated(), "AC1: no-op rollback left restored state intact");
-    reset_2621();
+    reset_f();
 }
 
 static void ac4174_2_live_accept_solved_stamp() {
     std::println(
         "\n--- #4174 AC2: live recover-true accepted — SOLVED stamp supersedes stale CONFLICT ---");
-    reset_2621();
+    reset_f();
     apply_production_audit_defaults();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
@@ -1350,12 +1350,12 @@ static void ac4174_2_live_accept_solved_stamp() {
           "AC2: accept keeps the truncation clear (consumed, not half-clean)");
     CHECK(tc->last_partial_cone_dropped() == 0, "AC2: dropped count zeroed on accept");
     aura_typed_audit_clear_readiness_evaluator();
-    reset_2621();
+    reset_f();
 }
 
 static void ac4174_3_accept_keeps_clear() {
     std::println("\n--- #4174 AC3: accepted recover keeps the clear (no rollback) ---");
-    reset_2621();
+    reset_f();
     apply_production_audit_defaults();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
@@ -1384,12 +1384,12 @@ static void ac4174_3_accept_keeps_clear() {
     CHECK(!tc->last_partial_cone_truncated(),
           "AC3: accept keeps stamps cleared (no half-latched residue)");
     aura_typed_audit_clear_readiness_evaluator();
-    reset_2621();
+    reset_f();
 }
 
 static void ac4174_4_hermetic_forced_reject_no_bump() {
     std::println("\n--- #4174 AC4: hermetic forced-false is rollback-safe (no live TC) ---");
-    reset_2621();
+    reset_f();
     apply_production_audit_defaults();
     clear_cone_outside_goal_drop_for_test();
     clear_cone_truncate_force_closure_for_test();
@@ -1417,7 +1417,7 @@ static void ac4174_4_hermetic_forced_reject_no_bump() {
     CHECK(typed_audit::g_occurrence_recover_truncation_rollback_total.load() == rb0,
           "AC4: no rollback counter noise without a live commit TC");
     aura_typed_audit_test_install_recover_override(nullptr, nullptr);
-    reset_2621();
+    reset_f();
 }
 
 static void ac4174_5_source_cite_and_linter() {
@@ -1616,9 +1616,9 @@ static void ac2646_outside_cone_invalidate_source_cite() {
         (blame == std::string::npos || blame_end == std::string::npos || blame_end < blame)
             ? std::string{}
             : impl.substr(blame, blame_end - blame);
-    const auto pos_2622 = blame_body.find("memo_targets.data()");
-    const auto pos_2646 = blame_body.find("Issue #2646: cone-truncate must drop goals/memo");
-    CHECK(pos_2622 != std::string::npos && pos_2646 != std::string::npos && pos_2646 > pos_2622,
+    const auto pos_a = blame_body.find("memo_targets.data()");
+    const auto pos_b = blame_body.find("Issue #2646: cone-truncate must drop goals/memo");
+    CHECK(pos_a != std::string::npos && pos_b != std::string::npos && pos_b > pos_a,
           "#2646 AC4: outside invalidate wired AFTER #2622 sync (ordering preserved)");
     const auto orch = impl.find("std::span<const aura::ast::MutationRecord> extra_recs)");
     const auto orch_end = impl.find("return st.re_inferred;", orch);
@@ -1778,7 +1778,7 @@ static void ac2672_source_and_linter() {
 static void ac2694_1_silent_dep_escalate_fires() {
     std::println("\n--- #2694 AC1: Soft + silent dep → escalate counter ---");
     CHECK(kSoftTruncatedSilentDepIssue == 2694, "AC1: issue stamp");
-    reset_2621();
+    reset_f();
     apply_dev_audit_defaults(); // Sampled soft
     const auto esc0 = soft_truncated_silent_dep_escalate_total_v_read();
     // Direct publish (production detection at post-truncate hook fires
@@ -1802,7 +1802,7 @@ static void ac2694_1_silent_dep_escalate_fires() {
 // ── Issue #2694 AC2: Soft + truncate but no silent dep → no escalate ──
 static void ac2694_2_no_silent_dep_no_escalate() {
     std::println("\n--- #2694 AC2: Soft + truncate, no silent dep → no escalate ---");
-    reset_2621();
+    reset_f();
     apply_dev_audit_defaults();
     const auto esc0 = soft_truncated_silent_dep_escalate_total_v_read();
     // publish_partial_cone_truncate with silent_dep_count=0 (If-only drops
@@ -1821,7 +1821,7 @@ static void ac2694_2_no_silent_dep_no_escalate() {
 // ── Issue #2694 AC3: production / Full path unchanged (already hard) ──
 static void ac2694_3_production_full_unchanged() {
     std::println("\n--- #2694 AC3: production / Full unchanged ---");
-    reset_2621();
+    reset_f();
     apply_production_audit_defaults(); // production defaults
     const auto rej0 = g_partial_cone_commit_reject_total.load();
     // production + truncated → existing path bumps reject counter (#2621
@@ -1845,7 +1845,7 @@ static void ac2694_3_production_full_unchanged() {
 // ── Issue #2694 AC4: empty dirty / no truncate → zero extra work ──
 static void ac2694_4_empty_no_extra_work() {
     std::println("\n--- #2694 AC4: empty / no truncate → zero extra work ---");
-    reset_2621();
+    reset_f();
     const auto esc0 = soft_truncated_silent_dep_escalate_total_v_read();
     const auto rej0 = g_partial_cone_commit_reject_total.load();
     const auto obs0 = g_partial_cone_commit_observe_total.load();

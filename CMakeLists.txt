@@ -74,7 +74,7 @@ set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
 include(${CMAKE_SOURCE_DIR}/cmake/AuraCoverage.cmake) # Issue #1933 llvm-cov
 include(${CMAKE_SOURCE_DIR}/cmake/AuraTest.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/AuraModules.cmake)
-include(${CMAKE_SOURCE_DIR}/cmake/AuraIssueBundles.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/AuraTestBundles.cmake)
 
 # Issue #5202: opt-in CMake 4.5 instrumentation (configure/build/test wall +
 # processMetrics for each command). Off by default: it is a measurement
@@ -965,8 +965,8 @@ add_test(NAME offload_pool COMMAND ./test_offload_pool)
 # Layers still present:
 #   1. Domain suites — tests/domain/test_obs_schema_matrix,
 #      test_domain_gates_batch, arena/* (registered below via
-#      aura_add_issue_test; resolved via aura_resolve_test_cpp).
-#   2. Bundle executables — tests/bundles/test_issues_<profile>_main.cpp
+#      aura_add_domain_test; resolved via aura_resolve_test_cpp).
+#   2. Bundle executables — tests/bundles/test_bundle_<profile>_main.cpp
 #      + members from tests/issues/ (link profiles in fixtures/).
 #   3. Family batch drivers — domain/arena/*_batch + compiler_core batches
 #      (EXCLUDE_FROM_ALL for on-demand ninja).
@@ -1163,7 +1163,7 @@ install(FILES src/eval/aura_eval.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/aura/eval COMPONENT aura_core)
 
 # Shared LLVM JIT objects for issue tests (and similar binaries).
-# Previously every aura_issue_test_link_llvm_jit() consumer recompiled
+# Previously every aura_domain_test_link_llvm_jit() consumer recompiled
 # aura_jit{,_runtime,_bridge}.cpp under its own CMakeFiles/<target>.dir/
 # tree. With 100+ issue tests that means 100+ concurrent GCC module
 # dyndep scans of the same TUs — CI has hit:
@@ -1234,10 +1234,10 @@ endif()
 # extras: aura_jit.cpp without AURA_HAVE_LLVM + bridge stub + runtime +
 # HotUpdateRegistry — no PUBLIC LLVM, median binary drops to ~MB scale.
 #
-# Prefer aura_issue_test_link_light() (default for non-JIT issue tests).
-# Keep aura_issue_test_link_llvm_jit() only for targets that exercise real
+# Prefer aura_domain_test_link_light() (default for non-JIT issue tests).
+# Keep aura_domain_test_link_llvm_jit() only for targets that exercise real
 # OrcJIT / SpecJIT paths (see
-# cmake/issue_tests_need_full_llvm.txt or tests/README.md · link profiles).
+# cmake/domain_tests_need_full_llvm.txt or tests/README.md · link profiles).
 # P2: SHARED — one light ABI .so for all non-JIT issue tests.
 add_library(aura_jit_light_test_objects SHARED
     src/compiler/aura_jit.cpp
@@ -1290,7 +1290,7 @@ target_link_libraries(aura_jit_light_test_objects PUBLIC ${CMAKE_DL_LIBS} aura_t
 # come from the aura_test_objects static lib (see above), so the helper
 # only wires modules + the per-test sources a few callers still need
 # (observability headers; JIT is aura_jit_test_objects).
-function(aura_add_issue_test NAME)
+function(aura_add_domain_test NAME)
     # Source resolution: issues/ → domain/ → domain/<theme>/ → tests/
     # (see aura_resolve_test_cpp in cmake/AuraTest.cmake).
     # Policy: tests/README.md (#1958) · domain/arena pilot (#1959)
@@ -1326,7 +1326,7 @@ function(aura_add_issue_test NAME)
     # on the target — to be picked up by `ctest --print-labels`
     # and `ctest -L <label>` filtering. Bundle-specific labels
     # (light / jit / fiber) can be added per-call as a third
-    # arg: aura_add_issue_test(test_issue_N "" bundle_name).
+    # arg: aura_add_domain_test(test_issue_N "" bundle_name).
     set_tests_properties(${NAME}_verification PROPERTIES LABELS "issue")
 endfunction()
 
@@ -1778,19 +1778,19 @@ target_link_libraries(aura PRIVATE linenoise)
 # wires it up via a new EscapeAnalysisWrap class and verifies
 # the basic analysis correctness on hand-crafted IRFunctions.
 # Phase 2 pilot-24: converted using early helper. Base covers core + value/diag/value_impl; append heavy parser/serve/evaluator/JIT/LLVM + observability headers + rtti/LLVM bits.
-add_executable(issue_212_bench tests/compiler/bench_refactor_surfaces.cpp)
+add_executable(bench_refactor_surfaces tests/compiler/bench_refactor_surfaces.cpp)
 # Issue #278 follow-up: contract_handler.cpp link fix.
-target_sources(issue_212_bench PRIVATE src/core/contract_handler.cpp)
+target_sources(bench_refactor_surfaces PRIVATE src/core/contract_handler.cpp)
 set_source_files_properties(src/core/contract_handler.cpp PROPERTIES COMPILE_FLAGS "${AURA_CONTRACT_INCLUDE_FLAGS}")
 
 # Issue #508 quantitative benchmark: CastOp reduction ratio
 # on a synthetic gradual workload. Validates the AC ">=40%
 # coercion reduction in gradual workloads" without needing
 # a full benchmark suite. Returns 0 iff the AC is met.
-add_executable(issue_508_bench tests/compiler/bench_dead_coercion_elim.cpp)
-target_include_directories(issue_508_bench PRIVATE src)
-aura_test_compile_options(issue_508_bench)
-target_link_libraries(issue_508_bench PRIVATE stdc++ aura_test_objects aura-reflect
+add_executable(bench_dead_coercion_elim tests/compiler/bench_dead_coercion_elim.cpp)
+target_include_directories(bench_dead_coercion_elim PRIVATE src)
+aura_test_compile_options(bench_dead_coercion_elim)
+target_link_libraries(bench_dead_coercion_elim PRIVATE stdc++ aura_test_objects aura-reflect
     aura_jit_test_objects)
 
 # Issue #307: quantitative benchmark for fine-grained
@@ -1801,10 +1801,10 @@ target_link_libraries(issue_508_bench PRIVATE stdc++ aura_test_objects aura-refl
 # after chained mutations), AC4 (cache hit rate >80%), and
 # AC5 (no perf regression on full recompile). AC3 (this
 # benchmark file) is the deliverable.
-add_executable(issue_307_bench tests/compiler/bench_ir_relower.cpp)
-target_include_directories(issue_307_bench PRIVATE src)
-aura_test_compile_options(issue_307_bench)
-target_link_libraries(issue_307_bench PRIVATE stdc++ aura_test_objects aura-reflect
+add_executable(bench_ir_relower tests/compiler/bench_ir_relower.cpp)
+target_include_directories(bench_ir_relower PRIVATE src)
+aura_test_compile_options(bench_ir_relower)
+target_link_libraries(bench_ir_relower PRIVATE stdc++ aura_test_objects aura-reflect
     aura_jit_test_objects)
 
 # Consolidated FlatAST hot-path benches (#393/#398/#399):
@@ -1844,21 +1844,21 @@ add_test(NAME cycle14_reflect_bench COMMAND ./cycle14_reflect_bench)
 # 4 dimensions (PCV ops perf vs std::vector, COW back-reference
 # refcount growth, simulated #177 rollback flow, persistence
 # stress with the AC of < 2µs/op) and outputs JSON to
-# tests/bench_results/cycle221_pcv_bench.json for data-driven
+# tests/bench_results/pcv_bench.json for data-driven
 # design decisions. Standalone TU (no module imports — avoids the
 # GCC 16.1 std module + P2996 reflection conflict). The PCV header
 # is header-only.
-add_executable(cycle221_pcv_bench tests/bench/cycle221_pcv_bench.cpp)
-target_include_directories(cycle221_pcv_bench PRIVATE src)
-aura_test_compile_options(cycle221_pcv_bench)
-target_compile_features(cycle221_pcv_bench PUBLIC cxx_std_26)
+add_executable(pcv_bench tests/bench/pcv_bench.cpp)
+target_include_directories(pcv_bench PRIVATE src)
+aura_test_compile_options(pcv_bench)
+target_compile_features(pcv_bench PUBLIC cxx_std_26)
 # Issue #278 follow-up: contract_handler.cpp link fix.
-target_sources(cycle221_pcv_bench PRIVATE src/core/contract_handler.cpp)
+target_sources(pcv_bench PRIVATE src/core/contract_handler.cpp)
 set_source_files_properties(src/core/contract_handler.cpp PROPERTIES COMPILE_FLAGS "${AURA_CONTRACT_INCLUDE_FLAGS}")
-target_link_libraries(cycle221_pcv_bench PRIVATE stdc++ pthread)
-add_test(NAME cycle221_pcv_bench COMMAND ./cycle221_pcv_bench)
-target_include_directories(issue_212_bench PRIVATE src)
-target_sources(issue_212_bench PRIVATE
+target_link_libraries(pcv_bench PRIVATE stdc++ pthread)
+add_test(NAME pcv_bench COMMAND ./pcv_bench)
+target_include_directories(bench_refactor_surfaces PRIVATE src)
+target_sources(bench_refactor_surfaces PRIVATE
     src/core/ast_impl.cpp
     src/core/ast_stability.cpp
     src/core/type_impl.cpp
@@ -1872,8 +1872,8 @@ target_sources(issue_212_bench PRIVATE
 # Match aura_test_objects's compile flags so the prebuilt BMIs
 # in module_cache/aura_test_objects.dir/ (produced by the .ixx
 # compile) have the same identity the .cpp imports expect.
-aura_test_compile_options(issue_212_bench)
-target_link_libraries(issue_212_bench PRIVATE aura_test_objects pthread stdc++ stdc++exp aura-reflect
+aura_test_compile_options(bench_refactor_surfaces)
+target_link_libraries(bench_refactor_surfaces PRIVATE aura_test_objects pthread stdc++ stdc++exp aura-reflect
     aura_jit_test_objects)
 
 # Issue #213 verification: rollback mechanism for the mutation
@@ -1893,7 +1893,7 @@ target_link_libraries(issue_212_bench PRIVATE aura_test_objects pthread stdc++ s
 # Standalone C++ test because the test exercises the reflect.hh
 # header directly with the -freflection compile flag.
 # test_issue_215 folded into edsl batch (wave 57 / #1957)
-# aura_add_issue_test_reflect_standalone(test_issue_215)
+# aura_add_domain_test_reflect_standalone(test_issue_215)
 
 # Issue #216 folded into test_edsl_macro_hygiene_batch (wave 52 / #1957)
 # — query:schema soft smoke.
@@ -1904,45 +1904,45 @@ target_link_libraries(issue_212_bench PRIVATE aura_test_objects pthread stdc++ s
 # that verifies the reflection infrastructure works for
 # IR-shaped types (OpcodeInfo, IRInstruction).
 # test_issue_217 folded into edsl batch (wave 57 / #1957)
-# aura_add_issue_test_reflect_standalone(test_issue_217)
+# aura_add_domain_test_reflect_standalone(test_issue_217)
 
 # Issue #2289: GCC 16.1 early-snapshot reflection workaround cleanup.
 # Header-only smoke (opcode_reflect + to_json); no module / aura_test_objects.
 add_executable(test_opcode_reflect tests/reflect/test_opcode_reflect.cpp)
 # Issue #4936: constexpr hygiene table + metrics std::print. No JIT.
-aura_add_issue_test(test_slot_type_column)
-aura_add_issue_test(test_hygiene_metrics)
+aura_add_domain_test(test_slot_type_column)
+aura_add_domain_test(test_hygiene_metrics)
 # Issue #4936: std::array file chunks. No JIT.
-aura_add_issue_test(test_chunk_io)
+aura_add_domain_test(test_chunk_io)
 # Issue #4936: handoff stash insert/take. No JIT.
-aura_add_issue_test(test_handoff_stash)
+aura_add_domain_test(test_handoff_stash)
 # Issue #4936: linear walks and pre_scan quote hygiene actually run.
-aura_add_issue_test(test_walk_runtime)
+aura_add_domain_test(test_walk_runtime)
 # Issue #4936: function_ref registration does not store the callback.
-aura_add_issue_test(test_prim_registrar_ref)
+aura_add_domain_test(test_prim_registrar_ref)
 # Issue #4936: replace-subtree capture walk and rollback printer actually run.
-aura_add_issue_test(test_replace_subtree_capture)
+aura_add_domain_test(test_replace_subtree_capture)
 # Issue #4936: Evaluator boot and mutate:replace-subtree itself run.
-aura_add_issue_test(test_boot_replace_subtree)
+aura_add_domain_test(test_boot_replace_subtree)
 # Issue #4936: real PrimFn, constexpr arith names, fiber overlay scoped_lock.
-aura_add_issue_test(test_primfn_arith_overlay)
+aura_add_domain_test(test_primfn_arith_overlay)
 # Issue #4936: pin registry locks and the evolution log's local format buffers.
-aura_add_issue_test(test_pin_lock_evo_log)
+aura_add_domain_test(test_pin_lock_evo_log)
 # Issue #5141: add_hidden is dispatch-only (the #5138 Batch 0 seam).
-aura_add_issue_test(test_prim_add_hidden)
+aura_add_domain_test(test_prim_add_hidden)
 # Issue #5147: same-body rebind must not walk every JIT closure.
-aura_add_issue_test(test_rebind_same_body)
-aura_issue_test_link_light(test_rebind_same_body)
+aura_add_domain_test(test_rebind_same_body)
+aura_domain_test_link_light(test_rebind_same_body)
 # Issue #5148: restore of a forward reference must not invert Mutate
 # under the Workspace lock, and AUDIT=soft must stay soft.
-aura_add_issue_test(test_restore_forward_ref)
-aura_issue_test_link_light(test_restore_forward_ref)
+aura_add_domain_test(test_restore_forward_ref)
+aura_domain_test_link_light(test_restore_forward_ref)
 target_include_directories(test_opcode_reflect PRIVATE src)
 target_compile_options(test_opcode_reflect PRIVATE ${AURA_REFLECTION_FLAG} -Wall
                        -Wno-sign-compare -Wno-unused-local-typedefs)
 target_compile_features(test_opcode_reflect PUBLIC cxx_std_26)
 target_link_libraries(test_opcode_reflect PRIVATE stdc++)
-add_test(NAME test_opcode_reflect_2289_verification COMMAND ./test_opcode_reflect)
+add_test(NAME test_opcode_reflect_verification COMMAND ./test_opcode_reflect)
 
 # Issue #2290: document + exercise aura-reflect isolation (non-module -freflection).
 add_executable(test_reflect_isolation tests/reflect/test_reflect_isolation.cpp)
@@ -1951,7 +1951,7 @@ target_compile_options(test_reflect_isolation PRIVATE ${AURA_REFLECTION_FLAG} -W
                        -Wno-sign-compare -Wno-unused-local-typedefs)
 target_compile_features(test_reflect_isolation PUBLIC cxx_std_26)
 target_link_libraries(test_reflect_isolation PRIVATE stdc++)
-add_test(NAME test_reflect_isolation_2290_verification COMMAND ./test_reflect_isolation)
+add_test(NAME test_reflect_isolation_verification COMMAND ./test_reflect_isolation)
 
 # Issue #2291: Phase 4 pure-POD IR types (auto_serialize / validate).
 add_executable(test_ir_pod_phase4 tests/reflect/test_ir_pod_phase4.cpp)
@@ -1960,7 +1960,7 @@ target_compile_options(test_ir_pod_phase4 PRIVATE ${AURA_REFLECTION_FLAG} -Wall
                        -Wno-sign-compare -Wno-unused-local-typedefs)
 target_compile_features(test_ir_pod_phase4 PUBLIC cxx_std_26)
 target_link_libraries(test_ir_pod_phase4 PRIVATE aura-reflect stdc++)
-add_test(NAME test_ir_pod_phase4_2291_verification COMMAND ./test_ir_pod_phase4)
+add_test(NAME test_ir_pod_phase4_verification COMMAND ./test_ir_pod_phase4)
 
 # Wave A1: observability snapshot JSON via to_json (links aura-reflect).
 add_executable(test_obs_json_to_json_a1 tests/reflect/test_obs_json_to_json_a1.cpp)
@@ -2058,7 +2058,7 @@ target_include_directories(test_bus_image PRIVATE src)
 target_compile_features(test_bus_image PUBLIC cxx_std_26)
 target_link_libraries(test_bus_image PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_image.cpp)
-add_test(NAME test_bus_image_5122 COMMAND ./test_bus_image)
+add_test(NAME test_bus_image COMMAND ./test_bus_image)
 
 # Issue #5123: local transport — Unix socket control plane, SCM_RIGHTS image,
 # seal checks, loan cap and peer-death reclaim.
@@ -2067,7 +2067,7 @@ target_include_directories(test_bus_transport PRIVATE src)
 target_compile_features(test_bus_transport PUBLIC cxx_std_26)
 target_link_libraries(test_bus_transport PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_transport.cpp)
-add_test(NAME test_bus_transport_5123 COMMAND ./test_bus_transport)
+add_test(NAME test_bus_transport COMMAND ./test_bus_transport)
 
 # Issue #5122: committed golden image fixture (byte-for-byte builder check,
 # two-process shared mapping, in-place immutability, audit-tail append).
@@ -2076,7 +2076,7 @@ target_include_directories(test_bus_golden PRIVATE src)
 target_compile_features(test_bus_golden PUBLIC cxx_std_26)
 target_link_libraries(test_bus_golden PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_golden.cpp)
-add_test(NAME test_bus_golden_5122 COMMAND ./test_bus_golden)
+add_test(NAME test_bus_golden COMMAND ./test_bus_golden)
 
 # Issue #5124: capability bits, attenuation, grant tree, workspace policy
 # and worldline ownership.
@@ -2085,7 +2085,7 @@ target_include_directories(test_bus_capability PRIVATE src)
 target_compile_features(test_bus_capability PUBLIC cxx_std_26)
 target_link_libraries(test_bus_capability PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_capability.cpp)
-add_test(NAME test_bus_capability_5124 COMMAND ./test_bus_capability)
+add_test(NAME test_bus_capability COMMAND ./test_bus_capability)
 
 # Issue #5125: four incremental channels over a committed image.
 add_executable(test_bus_channels tests/compiler/test_bus_channels.cpp)
@@ -2093,7 +2093,7 @@ target_include_directories(test_bus_channels PRIVATE src)
 target_compile_features(test_bus_channels PUBLIC cxx_std_26)
 target_link_libraries(test_bus_channels PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_channels.cpp)
-add_test(NAME test_bus_channels_5125 COMMAND ./test_bus_channels)
+add_test(NAME test_bus_channels COMMAND ./test_bus_channels)
 
 # Issue #5125: channel Subscribe/Reserve/Publish/CatchUp over the socket.
 add_executable(test_bus_channel_transport tests/compiler/test_bus_channel_transport.cpp)
@@ -2101,7 +2101,7 @@ target_include_directories(test_bus_channel_transport PRIVATE src)
 target_compile_features(test_bus_channel_transport PUBLIC cxx_std_26)
 target_link_libraries(test_bus_channel_transport PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_channel_transport.cpp)
-add_test(NAME test_bus_channel_transport_5125 COMMAND ./test_bus_channel_transport)
+add_test(NAME test_bus_channel_transport COMMAND ./test_bus_channel_transport)
 
 # Issue #5126: constraint gate on KEEP, versioned sets and audit.
 add_executable(test_bus_constraints tests/compiler/test_bus_constraints.cpp)
@@ -2109,7 +2109,7 @@ target_include_directories(test_bus_constraints PRIVATE src)
 target_compile_features(test_bus_constraints PUBLIC cxx_std_26)
 target_link_libraries(test_bus_constraints PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_constraints.cpp)
-add_test(NAME test_bus_constraints_5126 COMMAND ./test_bus_constraints)
+add_test(NAME test_bus_constraints COMMAND ./test_bus_constraints)
 
 # Issue #5127: std/bus surface, exercised by a real aura child process.
 add_executable(test_bus_stdlib tests/compiler/test_bus_stdlib.cpp)
@@ -2117,7 +2117,7 @@ target_include_directories(test_bus_stdlib PRIVATE src)
 target_compile_features(test_bus_stdlib PUBLIC cxx_std_26)
 target_link_libraries(test_bus_stdlib PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_stdlib.cpp)
-add_test(NAME test_bus_stdlib_5127 COMMAND ./test_bus_stdlib)
+add_test(NAME test_bus_stdlib COMMAND ./test_bus_stdlib)
 
 # Issue #5128: the workspace owner hosts the bus from Aura (bus:host);
 # two real aura processes, std/bus only — no C++ coordinator harness.
@@ -2126,7 +2126,7 @@ target_include_directories(test_bus_host PRIVATE src)
 target_compile_features(test_bus_host PUBLIC cxx_std_26)
 target_link_libraries(test_bus_host PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_host.cpp)
-add_test(NAME test_bus_host_5128 COMMAND ./test_bus_host)
+add_test(NAME test_bus_host COMMAND ./test_bus_host)
 
 # Issue #5377: bus:host multi-peer concurrent service + session isolation.
 # Three real aura processes attach at once; proposer SIGKILL mid-trial
@@ -2136,7 +2136,7 @@ target_include_directories(test_bus_multi_peer PRIVATE src)
 target_compile_features(test_bus_multi_peer PUBLIC cxx_std_26)
 target_link_libraries(test_bus_multi_peer PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_multi_peer.cpp)
-add_test(NAME test_bus_multi_peer_5377 COMMAND ./test_bus_multi_peer)
+add_test(NAME test_bus_multi_peer COMMAND ./test_bus_multi_peer)
 
 # Issue #5378: KEEP atomically applies PatchRecord to the live workspace.
 # Valid pure patch rebinds + re-evals; invalid syntax / stale baseline
@@ -2146,7 +2146,7 @@ target_include_directories(test_bus_keep_apply PRIVATE src)
 target_compile_features(test_bus_keep_apply PUBLIC cxx_std_26)
 target_link_libraries(test_bus_keep_apply PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_keep_apply.cpp)
-add_test(NAME test_bus_keep_apply_5378 COMMAND ./test_bus_keep_apply)
+add_test(NAME test_bus_keep_apply COMMAND ./test_bus_keep_apply)
 
 # Issue #5379: candidate evidence five-tuple binding + stale-submit
 # rejection; v1 (48-byte worldline) image stays readable by the v2 reader.
@@ -2155,7 +2155,7 @@ target_include_directories(test_bus_evidence_binding PRIVATE src)
 target_compile_features(test_bus_evidence_binding PUBLIC cxx_std_26)
 target_link_libraries(test_bus_evidence_binding PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_evidence_binding.cpp)
-add_test(NAME test_bus_evidence_binding_5379 COMMAND ./test_bus_evidence_binding)
+add_test(NAME test_bus_evidence_binding COMMAND ./test_bus_evidence_binding)
 
 # Issue #5380: bus constraint minimal safe subset — protection set mirror,
 # pure-define-only purity gate, constraint-write permission isolation.
@@ -2164,7 +2164,7 @@ target_include_directories(test_bus_constraints_subset PRIVATE src)
 target_compile_features(test_bus_constraints_subset PUBLIC cxx_std_26)
 target_link_libraries(test_bus_constraints_subset PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_constraints_subset.cpp)
-add_test(NAME test_bus_constraints_subset_5380 COMMAND ./test_bus_constraints_subset)
+add_test(NAME test_bus_constraints_subset COMMAND ./test_bus_constraints_subset)
 
 # Issue #5401: target-allowlist and metric-floor-bound are fail-closed,
 # parameterized by the install source.
@@ -2173,7 +2173,7 @@ target_include_directories(test_bus_constraint_defaults PRIVATE src)
 target_compile_features(test_bus_constraint_defaults PUBLIC cxx_std_26)
 target_link_libraries(test_bus_constraint_defaults PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_constraint_defaults.cpp)
-add_test(NAME test_bus_constraint_defaults_5401 COMMAND ./test_bus_constraint_defaults)
+add_test(NAME test_bus_constraint_defaults COMMAND ./test_bus_constraint_defaults)
 
 # Issue #5381: canary two-phase commit + automatic degradation revert.
 # Below-floor metrics auto-revert; at-floor window seals; concurrent
@@ -2183,7 +2183,7 @@ target_include_directories(test_bus_canary_rollback PRIVATE src)
 target_compile_features(test_bus_canary_rollback PUBLIC cxx_std_26)
 target_link_libraries(test_bus_canary_rollback PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_canary_rollback.cpp)
-add_test(NAME test_bus_canary_rollback_5381 COMMAND ./test_bus_canary_rollback)
+add_test(NAME test_bus_canary_rollback COMMAND ./test_bus_canary_rollback)
 
 # Issue #5382: three-process closed-loop e2e + fault-injection matrix.
 # Normal path (grant delegation, canary seal) plus proposer SIGKILL,
@@ -2193,7 +2193,7 @@ target_include_directories(test_bus_closed_loop_e2e PRIVATE src)
 target_compile_features(test_bus_closed_loop_e2e PUBLIC cxx_std_26)
 target_link_libraries(test_bus_closed_loop_e2e PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_closed_loop_e2e.cpp)
-add_test(NAME test_bus_closed_loop_e2e_5382 COMMAND ./test_bus_closed_loop_e2e)
+add_test(NAME test_bus_closed_loop_e2e COMMAND ./test_bus_closed_loop_e2e)
 
 # Issue #5391: the statistical admission contract, busified. The
 # coordinator recomputes the judge's held-out windows, corrects them
@@ -2205,7 +2205,7 @@ target_include_directories(test_bus_stat_gate PRIVATE src)
 target_compile_features(test_bus_stat_gate PUBLIC cxx_std_26)
 target_link_libraries(test_bus_stat_gate PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_stat_gate.cpp)
-add_test(NAME test_bus_stat_gate_5391 COMMAND ./test_bus_stat_gate)
+add_test(NAME test_bus_stat_gate COMMAND ./test_bus_stat_gate)
 
 # Issue #5392: audit replay and deterministic reproduction. The
 # coordinator reconstructs the worldline lineage from the audit log
@@ -2217,7 +2217,7 @@ target_include_directories(test_bus_audit_replay PRIVATE src)
 target_compile_features(test_bus_audit_replay PUBLIC cxx_std_26)
 target_link_libraries(test_bus_audit_replay PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_audit_replay.cpp)
-add_test(NAME test_bus_audit_replay_5392 COMMAND ./test_bus_audit_replay)
+add_test(NAME test_bus_audit_replay COMMAND ./test_bus_audit_replay)
 
 # Issue #5393: the admission round state machine. One round at a time,
 # host-driven; a judge or proposer that dies, or a round that runs out
@@ -2228,7 +2228,7 @@ target_include_directories(test_bus_round_orchestration PRIVATE src)
 target_compile_features(test_bus_round_orchestration PUBLIC cxx_std_26)
 target_link_libraries(test_bus_round_orchestration PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_round_orchestration.cpp)
-add_test(NAME test_bus_round_orchestration_5393 COMMAND ./test_bus_round_orchestration)
+add_test(NAME test_bus_round_orchestration COMMAND ./test_bus_round_orchestration)
 
 # Issue #5394: the host's degradation detector. A sustained degradation
 # on a watched metric opens a round on its own; a stationary load never
@@ -2238,7 +2238,7 @@ target_include_directories(test_bus_degradation_trigger PRIVATE src)
 target_compile_features(test_bus_degradation_trigger PUBLIC cxx_std_26)
 target_link_libraries(test_bus_degradation_trigger PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_degradation_trigger.cpp)
-add_test(NAME test_bus_degradation_trigger_5394 COMMAND ./test_bus_degradation_trigger)
+add_test(NAME test_bus_degradation_trigger COMMAND ./test_bus_degradation_trigger)
 
 # Issue #5395: the bus's own performance counters (CPU time, #5324) and
 # the capacity plan — the room left in the image and the rounds it still
@@ -2248,23 +2248,23 @@ target_include_directories(test_bus_repro PRIVATE src)
 target_compile_features(test_bus_repro PUBLIC cxx_std_26)
 target_link_libraries(test_bus_repro PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_repro.cpp)
-add_test(NAME test_bus_repro_5397 COMMAND ${CMAKE_CURRENT_BINARY_DIR}/test_bus_repro)
+add_test(NAME test_bus_repro COMMAND ${CMAKE_CURRENT_BINARY_DIR}/test_bus_repro)
 # #5422: the #5408 source checks read src/ relative to the repo root.
-set_tests_properties(test_bus_repro_5397 PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(test_bus_repro PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 add_executable(test_bus_multi_target tests/compiler/test_bus_multi_target.cpp)
 target_include_directories(test_bus_multi_target PRIVATE src)
 target_compile_features(test_bus_multi_target PUBLIC cxx_std_26)
 target_link_libraries(test_bus_multi_target PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_multi_target.cpp)
-add_test(NAME test_bus_multi_target_5397 COMMAND ./test_bus_multi_target)
+add_test(NAME test_bus_multi_target COMMAND ./test_bus_multi_target)
 
 add_executable(test_bus_adversarial_peer tests/compiler/test_bus_adversarial_peer.cpp)
 target_include_directories(test_bus_adversarial_peer PRIVATE src)
 target_compile_features(test_bus_adversarial_peer PUBLIC cxx_std_26)
 target_link_libraries(test_bus_adversarial_peer PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_adversarial_peer.cpp)
-add_test(NAME test_bus_adversarial_peer_5396 COMMAND ./test_bus_adversarial_peer)
+add_test(NAME test_bus_adversarial_peer COMMAND ./test_bus_adversarial_peer)
 
 # Issue #5469: the env-pinned peer burst (20000 is a real value, not "unset").
 add_executable(test_bus_peer_burst_env tests/compiler/test_bus_peer_burst_env.cpp)
@@ -2272,14 +2272,14 @@ target_include_directories(test_bus_peer_burst_env PRIVATE src)
 target_compile_features(test_bus_peer_burst_env PUBLIC cxx_std_26)
 target_link_libraries(test_bus_peer_burst_env PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_peer_burst_env.cpp)
-add_test(NAME test_bus_peer_burst_env_5469 COMMAND ./test_bus_peer_burst_env)
+add_test(NAME test_bus_peer_burst_env COMMAND ./test_bus_peer_burst_env)
 
 add_executable(test_bus_slo tests/compiler/test_bus_slo.cpp)
 target_include_directories(test_bus_slo PRIVATE src)
 target_compile_features(test_bus_slo PUBLIC cxx_std_26)
 target_link_libraries(test_bus_slo PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_slo.cpp)
-add_test(NAME test_bus_slo_5395 COMMAND ./test_bus_slo)
+add_test(NAME test_bus_slo COMMAND ./test_bus_slo)
 
 # Issue #5399: the task board channel, claims and leases, host restart.
 add_executable(test_bus_tasks tests/compiler/test_bus_tasks.cpp)
@@ -2287,7 +2287,7 @@ target_include_directories(test_bus_tasks PRIVATE src)
 target_compile_features(test_bus_tasks PUBLIC cxx_std_26)
 target_link_libraries(test_bus_tasks PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_tasks.cpp)
-add_test(NAME test_bus_tasks_5399 COMMAND ./test_bus_tasks)
+add_test(NAME test_bus_tasks COMMAND ./test_bus_tasks)
 
 # Issue #5460: bounded task/approval windows and compact checkpoints.
 add_executable(test_bus_retention tests/compiler/test_bus_retention.cpp)
@@ -2295,7 +2295,7 @@ target_include_directories(test_bus_retention PRIVATE src)
 target_compile_features(test_bus_retention PUBLIC cxx_std_26)
 target_link_libraries(test_bus_retention PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_retention.cpp)
-add_test(NAME test_bus_retention_5460 COMMAND ./test_bus_retention)
+add_test(NAME test_bus_retention COMMAND ./test_bus_retention)
 
 # Issue #5400: the supervisor's scaling decision from real/fixture slack.
 add_executable(test_bus_supervisor tests/compiler/test_bus_supervisor.cpp)
@@ -2303,7 +2303,7 @@ target_include_directories(test_bus_supervisor PRIVATE src)
 target_compile_features(test_bus_supervisor PUBLIC cxx_std_26)
 target_link_libraries(test_bus_supervisor PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_supervisor.cpp)
-add_test(NAME test_bus_supervisor_5400 COMMAND ./test_bus_supervisor)
+add_test(NAME test_bus_supervisor COMMAND ./test_bus_supervisor)
 
 # Issue #5406: the multi-agent e2e lane (mock LLM) and its four fault paths.
 add_executable(test_bus_agents_e2e tests/compiler/test_bus_agents_e2e.cpp)
@@ -2311,7 +2311,7 @@ target_include_directories(test_bus_agents_e2e PRIVATE src)
 target_compile_features(test_bus_agents_e2e PUBLIC cxx_std_26)
 target_link_libraries(test_bus_agents_e2e PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_agents_e2e.cpp)
-add_test(NAME test_bus_agents_e2e_5406 COMMAND ./test_bus_agents_e2e)
+add_test(NAME test_bus_agents_e2e COMMAND ./test_bus_agents_e2e)
 
 # Issue #5422: the supervisor's --spawn execution layer and its audit.
 add_executable(test_bus_agent_spawn tests/compiler/test_bus_agent_spawn.cpp)
@@ -2319,7 +2319,7 @@ target_include_directories(test_bus_agent_spawn PRIVATE src)
 target_compile_features(test_bus_agent_spawn PUBLIC cxx_std_26)
 target_link_libraries(test_bus_agent_spawn PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_agent_spawn.cpp)
-add_test(NAME test_bus_agent_spawn_5422 COMMAND ./test_bus_agent_spawn)
+add_test(NAME test_bus_agent_spawn COMMAND ./test_bus_agent_spawn)
 
 # Issue #5404: the approval point and its fail-closed timeout.
 add_executable(test_bus_approval tests/compiler/test_bus_approval.cpp)
@@ -2327,7 +2327,7 @@ target_include_directories(test_bus_approval PRIVATE src)
 target_compile_features(test_bus_approval PUBLIC cxx_std_26)
 target_link_libraries(test_bus_approval PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_approval.cpp)
-add_test(NAME test_bus_approval_5404 COMMAND ./test_bus_approval)
+add_test(NAME test_bus_approval COMMAND ./test_bus_approval)
 
 # Issue #5402: executable acceptance contracts and the terminal gate.
 add_executable(test_bus_contract tests/compiler/test_bus_contract.cpp)
@@ -2335,7 +2335,7 @@ target_include_directories(test_bus_contract PRIVATE src)
 target_compile_features(test_bus_contract PUBLIC cxx_std_26)
 target_link_libraries(test_bus_contract PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_contract.cpp)
-add_test(NAME test_bus_contract_5402 COMMAND ./test_bus_contract)
+add_test(NAME test_bus_contract COMMAND ./test_bus_contract)
 
 # Issue #5403: task/global budget quotas and the circuit breaker.
 add_executable(test_bus_budget tests/compiler/test_bus_budget.cpp)
@@ -2343,32 +2343,32 @@ target_include_directories(test_bus_budget PRIVATE src)
 target_compile_features(test_bus_budget PUBLIC cxx_std_26)
 target_link_libraries(test_bus_budget PRIVATE aura-bus)
 aura_strict_test_warnings(tests/compiler/test_bus_budget.cpp)
-add_test(NAME test_bus_budget_5403 COMMAND ./test_bus_budget)
+add_test(NAME test_bus_budget COMMAND ./test_bus_budget)
 
 # Issue #5373: a stale short-circuit name-cache row must not hijack a
 # later form whose pool-local SymId collides; display output was dropped.
-add_executable(test_display_cache_5373 tests/compiler/test_display_cache_5373.cpp)
-target_compile_features(test_display_cache_5373 PUBLIC cxx_std_26)
-aura_strict_test_warnings(tests/compiler/test_display_cache_5373.cpp)
-add_test(NAME test_display_cache_5373 COMMAND ./test_display_cache_5373)
+add_executable(test_display_cache tests/compiler/test_display_cache.cpp)
+target_compile_features(test_display_cache PUBLIC cxx_std_26)
+aura_strict_test_warnings(tests/compiler/test_display_cache.cpp)
+add_test(NAME test_display_cache COMMAND ./test_display_cache)
 # Issue #268 / #178: NodeView roundtrip (split TU). Full AC needs -freflection
 # on the reflect TU only — import std / aura.core.ast must not mix with <meta>
-# (g++ 16.1.0; hard errors, not silent ICE). Bridge: test_issue_178_bridge.h
-add_executable(test_issue_178 tests/reflect/test_issue_178.cpp tests/reflect/test_issue_178_reflect.cpp)
-target_include_directories(test_issue_178 PRIVATE src tests)
-aura_test_compile_options(test_issue_178)
-set_source_files_properties(tests/reflect/test_issue_178_reflect.cpp
+# (g++ 16.1.0; hard errors, not silent ICE). Bridge: test_nodeview_roundtrip_bridge.h
+add_executable(test_nodeview_roundtrip tests/reflect/test_nodeview_roundtrip.cpp tests/reflect/test_nodeview_roundtrip_reflect.cpp)
+target_include_directories(test_nodeview_roundtrip PRIVATE src tests)
+aura_test_compile_options(test_nodeview_roundtrip)
+set_source_files_properties(tests/reflect/test_nodeview_roundtrip_reflect.cpp
                             PROPERTIES COMPILE_OPTIONS "-freflection")
-target_compile_features(test_issue_178 PUBLIC cxx_std_26)
-target_link_libraries(test_issue_178 PRIVATE aura_test_objects stdc++ pthread)
+target_compile_features(test_nodeview_roundtrip PUBLIC cxx_std_26)
+target_link_libraries(test_nodeview_roundtrip PRIVATE aura_test_objects stdc++ pthread)
 
 # Issue #218: reflection integration (Cycle 5) — query:schema +
 # hygienic macro composition (#140 + #248). The 1000+ reflect
-# stress loop is in test_issue_178; TSan/ASan:
+# stress loop is in test_nodeview_roundtrip; TSan/ASan:
 # tests/run_issue_218_tsan.sh
 
 # Issue #219 migrated to tests/domain/arena/test_arena_batch.cpp
-# (run_219_gap_buffer_child_data) — Wave 6 (#1957). Standalone
+# (run_gap_buffer_child_data) — Wave 6 (#1957). Standalone
 # test entry removed; gap-buffer tests run via the arena batch.
 
 # Issue #220: per-node children linked list (Issue #179 Cycle 2).
@@ -2388,7 +2388,7 @@ target_link_libraries(test_issue_178 PRIVATE aura_test_objects stdc++ pthread)
 # Standalone test (no module imports — avoids the GCC 16.1
 # std module + P2996 reflection conflict).
 # test_issue_221 folded into theme batch (wave 56 / #1957)
-# aura_add_issue_test_standalone(test_issue_221)
+# aura_add_domain_test_standalone(test_issue_221)
 
 # Issue #222: structural mutation concurrency safety (Issue #179
 # Cycle 4, slice 1/3). Tests the begin_structural_mutation() /
@@ -2398,7 +2398,7 @@ target_link_libraries(test_issue_178 PRIVATE aura_test_objects stdc++ pthread)
 # std module + P2996 reflection conflict). Uses a TestFlatAST
 # stub that mirrors the production API for testing purposes.
 # test_issue_222 folded into theme batch (wave 56 / #1957)
-# aura_add_issue_test_standalone(test_issue_222)
+# aura_add_domain_test_standalone(test_issue_222)
 
 # Issue #223 migrated to tests/domain/test_compact_batch.cpp
 # (run_223_bridge_epoch_tracking) — Wave 6 (#1957). Standalone
@@ -2423,17 +2423,17 @@ target_link_libraries(test_issue_178 PRIVATE aura_test_objects stdc++ pthread)
 # 7 ACs: mutation-rollback-coverage-stats, sym_id + structural +
 # field_offset rollbacks, structural counter, multi-round monotonic
 # + regression. Non-duplicative with #266/#369/#553/#213.
-aura_add_issue_test(test_mutation_rollback_coverage)
-aura_issue_test_link_light(test_mutation_rollback_coverage)
+aura_add_domain_test(test_mutation_rollback_coverage)
+aura_domain_test_link_light(test_mutation_rollback_coverage)
 # Issue #4936: mutation-record wire bytes through the memcpy helpers.
 # Imports aura.core.mutation only; no JIT.
-aura_add_issue_test(test_mutation_wire)
+aura_add_domain_test(test_mutation_wire)
 # Issue #4936: address bits, moving pointer slots, std::array scratch.
 # Header-only; no JIT.
-aura_add_issue_test(test_address_bits_scratch)
+aura_add_domain_test(test_address_bits_scratch)
 # Issue #3018: engine:metrics :all / :prefix fail-soft on hash insert miss.
-aura_add_issue_test(test_engine_metrics_facade)
-aura_issue_test_link_light(test_engine_metrics_facade)
+aura_add_domain_test(test_engine_metrics_facade)
+aura_domain_test_link_light(test_engine_metrics_facade)
 # Issue #5117: (engine:metrics) after set-code / mutate:rebind must not
 # SIGABRT under the restricted sandbox (--preset dev / --preset ci).
 # Spawns the aura CLI only — do not link aura_test_objects.
@@ -2448,35 +2448,35 @@ set_tests_properties(test_engine_metrics_after_mutate_verification PROPERTIES LA
 # Runtime-gated by AURA_CHAOS_STEAL_GC=1; production binaries / default test
 # runs unaffected when unset. CI opt-in: set AURA_CHAOS_DURATION_S=60+
 # to satisfy AC1 ≥ 60s CI soak spec.
-aura_add_issue_test(test_chaos_steal_mutation_gc)
-aura_issue_test_link_light(test_chaos_steal_mutation_gc)
+aura_add_domain_test(test_chaos_steal_mutation_gc)
+aura_domain_test_link_light(test_chaos_steal_mutation_gc)
 # EXCLUDE_FROM_ALL: opt-in chaos soak (AURA_CHAOS_STEAL_GC); still wired to
-# all_test_issue_targets below after that aggregate target is created (#2315).
+# all_domain_test_targets below after that aggregate target is created (#2315).
 set_target_properties(test_chaos_steal_mutation_gc PROPERTIES EXCLUDE_FROM_ALL TRUE)
 # Issue #1987: wait_for_safepoint actually blocks until signaled (B-001).
-aura_add_issue_test(test_safepoint_mutation)
-aura_issue_test_link_light(test_safepoint_mutation)
+aura_add_domain_test(test_safepoint_mutation)
+aura_domain_test_link_light(test_safepoint_mutation)
 # Issue #1988: ArenaGroup::arenas_ protected by shared_mutex (A-001).
-aura_add_issue_test(test_arena_concurrent_mutex)
-aura_issue_test_link_light(test_arena_concurrent_mutex)
+aura_add_domain_test(test_arena_concurrent_mutex)
+aura_domain_test_link_light(test_arena_concurrent_mutex)
 # Issue #1989: ASTArena::on_compact_hook_ protected by mutex (A-003).
-aura_add_issue_test(test_arena_compact_hook_concurrent)
-aura_issue_test_link_light(test_arena_compact_hook_concurrent)
+aura_add_domain_test(test_arena_compact_hook_concurrent)
+aura_domain_test_link_light(test_arena_compact_hook_concurrent)
 
 # Issue #2463: summary_flags_ converted to std::atomic<uint32_t> + clear()
 # acquires flatast_mutex_. Concurrent reader (summary_flags() / summary_has())
 # + writer (clear() / summary_add_flags() / summary_recompute()) must not
 # observe a torn mid-write. Pattern family #1 (SoA column race); sibling
 # of #2444/#2445/#2446/#2447/#2449/#2450/#2451/#2452/#2453.
-aura_add_issue_test(test_ast_concurrency)
-aura_issue_test_link_light(test_ast_concurrency)
+aura_add_domain_test(test_ast_concurrency)
+aura_domain_test_link_light(test_ast_concurrency)
 # Issue #2089: live_compact non-moving contract + LiveCompactResult.moved_live_objects
 # + optional on_layout_change callback (fires only on gen bumps). Schema bump on
 # (arena:live-compact) hash: 2004 → 2009 + new moved-live-objects field. AC1..AC4
 # (primitive layer) + AC5..AC6 (direct C++ ASTArena address-stability + callback
 # firing). Lives in tests/core/ per #81934/#81967.
-aura_add_issue_test(test_arena_auto_compact_intelligent)
-aura_issue_test_link_light(test_arena_auto_compact_intelligent)
+aura_add_domain_test(test_arena_auto_compact_intelligent)
+aura_domain_test_link_light(test_arena_auto_compact_intelligent)
 
 
 
@@ -2485,38 +2485,38 @@ aura_issue_test_link_light(test_arena_auto_compact_intelligent)
 # read+write) to gate against concurrent set_workspace_flat (#1729)
 # mid-construction rollback — racy NULL-check-then-dereference
 # pattern (F-004, sibling of B-010 / D-001).
-aura_add_issue_test(test_workspace_state_lock)
-aura_issue_test_link_light(test_workspace_state_lock)
+aura_add_domain_test(test_workspace_state_lock)
+aura_domain_test_link_light(test_workspace_state_lock)
 # Issue #1566 / #2659 / #2687 / #2705: WorkspaceIsolationPolicy enforcement +
 # per-Evaluator capture tenant + production hard-close of FlatAST global
 # capture fallback. Lives in tests/core/ per #81934/#81967.
-aura_add_issue_test(test_tenant_isolation_enforcement)
-aura_issue_test_link_light(test_tenant_isolation_enforcement)
+aura_add_domain_test(test_tenant_isolation_enforcement)
+aura_domain_test_link_light(test_tenant_isolation_enforcement)
 # Issue #4965: display/write list-spine depth must match the printer.
-aura_add_issue_test(test_display_list_spine_tenant)
-aura_issue_test_link_light(test_display_list_spine_tenant)
+aura_add_domain_test(test_display_list_spine_tenant)
+aura_domain_test_link_light(test_display_list_spine_tenant)
 # Issue #3597: grant_cross_tenant TA fence + cross_grants write must be one
 # ordered critical section (isolation → registry, never reverse). Behavior
 # oracle — two threads, one shared registry, revoke vs grant_cross_tenant
 # (not a source-string scan). Lives in tests/core/ per #81934/#81967.
-aura_add_issue_test(test_cross_tenant_grant_toctou)
-aura_issue_test_link_light(test_cross_tenant_grant_toctou)
+aura_add_domain_test(test_cross_tenant_grant_toctou)
+aura_domain_test_link_light(test_cross_tenant_grant_toctou)
 # Wave1 B-03/B-09: eval-current short pin + WorkspaceFlatPin adopt under Guard
-aura_add_issue_test(test_workspace_lock_reentrancy)
-aura_issue_test_link_llvm_jit(test_workspace_lock_reentrancy)
+aura_add_domain_test(test_workspace_lock_reentrancy)
+aura_domain_test_link_llvm_jit(test_workspace_lock_reentrancy)
 # Issue #1996: g_batch_deopt_jit file-scope pointer nulled in
 # ~CompilerService via aura_clear_jit_batch_deopt_target(&jit_) —
 # prevents UAF on late batch_deopt_for / deopt_pending_count after
 # CompilerService destruction (B-003, sibling of B-012/B-020).
-aura_add_issue_test(test_jit_batch_deopt_clear)
-aura_issue_test_link_llvm_jit(test_jit_batch_deopt_clear)
+aura_add_domain_test(test_jit_batch_deopt_clear)
+aura_domain_test_link_llvm_jit(test_jit_batch_deopt_clear)
 # Issue #1997: shell-wrapper C-source escape loop (aura_jit_bridge.cpp
 # ~2535) now handles all C0 control chars (\t \r \0 \a \b \f \v) +
 # backslash + double-quote via switch-statement. Without \0 escaping,
 # the literal '\0' would prematurely terminate the generated "..."
 # literal and corrupt all subsequent emitted C source (B-002).
-aura_add_issue_test(test_aot_shell_c0_escape)
-aura_issue_test_link_llvm_jit(test_aot_shell_c0_escape)
+aura_add_domain_test(test_aot_shell_c0_escape)
+aura_domain_test_link_llvm_jit(test_aot_shell_c0_escape)
 # Issue #1998: IR-executor MakePair path (ir_executor_impl.cpp ~1012)
 # now holds aura_lock_workspace_write() / aura_unlock_workspace_write()
 # around the g_owned_pair_slots_.push_back(slot) call. Without the
@@ -2525,12 +2525,12 @@ aura_issue_test_link_llvm_jit(test_aot_shell_c0_escape)
 # writes (aura_make_pair at line 1330+, lost slots / host accounting
 # leak). Forward decls for the lock fns added to runtime_shared.h so
 # other TUs can call them (B-024, sibling of B-002/B-003/B-012/B-020).
-aura_add_issue_test(test_pair_slot_lock)
-aura_issue_test_link_llvm_jit(test_pair_slot_lock)
+aura_add_domain_test(test_pair_slot_lock)
+aura_domain_test_link_llvm_jit(test_pair_slot_lock)
 # Issue #415: DirtyReason verification categories +
 # mark_dirty_upward propagation metrics synthesis.
-aura_add_issue_test(test_dirty_reason_verification_propagation)
-aura_issue_test_link_light(test_dirty_reason_verification_propagation)
+aura_add_domain_test(test_dirty_reason_verification_propagation)
+aura_domain_test_link_light(test_dirty_reason_verification_propagation)
 # Issue #508 slice: dead-coercion-zerooverhead-stats hash observability.
 # Issue #510 slice: eda-verification-stats hash observability.
 # Issue #511 slice: workspace-snapshot-stats hash observability.
@@ -2575,23 +2575,23 @@ aura_issue_test_link_light(test_dirty_reason_verification_propagation)
 # public_dep_graph_* hooks. Same link profile as test_issue_225
 # / test_issue_226 (jit_tests bundle).
 # Issue #611: CoercionMap deferred + DCE + CastOp type_tag zero-overhead flow
-aura_add_issue_test(test_coercion_dead_elim_castop_flow_zerooverhead)
-aura_issue_test_link_light(test_coercion_dead_elim_castop_flow_zerooverhead)
+aura_add_domain_test(test_coercion_dead_elim_castop_flow_zerooverhead)
+aura_domain_test_link_light(test_coercion_dead_elim_castop_flow_zerooverhead)
 # Issue #3102: CoercionMap + DeadCoercion not atomic with AST abort restore.
 # production/Full abort rewind (cone truncate + forced-dirty + decision
 # invalidate gen + commit_readiness clear). Soft/Quiet zero-cost.
-aura_add_issue_test(test_coercion_map_abort_rewind)
-aura_issue_test_link_light(test_coercion_map_abort_rewind)
+aura_add_domain_test(test_coercion_map_abort_rewind)
+aura_domain_test_link_light(test_coercion_map_abort_rewind)
 # Issue #3103: QueryResult full-provenance path (schema-2). QueryResultMatch
 # extended with tenant_id / fiber_id / mutation_id_at_capture / wrap_epoch /
 # cow_epoch_at_capture / boundary_pinned. push_match_full overload +
 # has_full_provenance discriminator + query_result_is_fresh_with_refs
 # validator (multi-tenant / COW / wrap / concurrent-fiber checks). Soft/Quiet
 # stays at schema-1 (no ref stamp).
-aura_add_issue_test(test_query_result_full_provenance)
-aura_issue_test_link_light(test_query_result_full_provenance)
-aura_add_issue_test(test_query_find_by_define)
-aura_issue_test_link_light(test_query_find_by_define)
+aura_add_domain_test(test_query_result_full_provenance)
+aura_domain_test_link_light(test_query_result_full_provenance)
+aura_add_domain_test(test_query_find_by_define)
+aura_domain_test_link_light(test_query_find_by_define)
 # Issue #3104: restamp-budget hard-gate under production defaults.
 # unified_restamp_after_boundary sets restamp_last_budget_exceeded_ +
 # bumps g_unified_restamp_torn_visible_total + calls
@@ -2601,21 +2601,21 @@ aura_issue_test_link_light(test_query_find_by_define)
 # query:*-stable / as-stable-ref / ensure-ref export under production + torn.
 # Soft / unlimited budget / sandbox=off paths keep current degrade behavior
 # (metrics only).
-aura_add_issue_test(test_restamp_budget_hard_gate)
-aura_issue_test_link_light(test_restamp_budget_hard_gate)
+aura_add_domain_test(test_restamp_budget_hard_gate)
+aura_domain_test_link_light(test_restamp_budget_hard_gate)
 # Issue #3387 — PR-level short soak label (covers torn-probe / export face split).
 set_tests_properties(test_restamp_budget_hard_gate_verification PROPERTIES LABELS "issue;soak-pr-short")
 # Issue #495: Task2 refinement closed-loop integration matrix.
-aura_add_issue_test(test_refinement_closed_loop)
-aura_issue_test_link_light(test_refinement_closed_loop)
+aura_add_domain_test(test_refinement_closed_loop)
+aura_domain_test_link_light(test_refinement_closed_loop)
 # Issue #1413 / #2992 / #3202 / #3430: bidirectional annotation +
 # gradual ground unify fixture (test_bidirectional_annotation.cpp).
-aura_add_issue_test(test_bidirectional_annotation)
-aura_issue_test_link_light(test_bidirectional_annotation)
+aura_add_domain_test(test_bidirectional_annotation)
+aura_domain_test_link_light(test_bidirectional_annotation)
 # Issue #2348 / #3044 / #3330 / #3432: bidirectional match + tag
 # coverage + empty Pair no-Dynamic fixture.
-aura_add_issue_test(test_bidirectional_match_check)
-aura_issue_test_link_light(test_bidirectional_match_check)
+aura_add_domain_test(test_bidirectional_match_check)
+aura_domain_test_link_light(test_bidirectional_match_check)
 # Issue #384: Bidirectional inference engine — first slice.
 # Additive check-mode plumbing in synthesize_flat_lambda (the
 # caller hands an expected function type when the arg is a
@@ -2707,20 +2707,20 @@ aura_issue_test_link_light(test_bidirectional_match_check)
 # 4 OwnershipState enum verification + bump helpers +
 # 100-iter cycle + 8-thread concurrent + (gc-heap) integration
 # + regression for #556 + #555 + #549.
-aura_add_issue_test(test_hardware_resource_linear_ownership)
-aura_issue_test_link_light(test_hardware_resource_linear_ownership)
+aura_add_domain_test(test_hardware_resource_linear_ownership)
+aura_domain_test_link_light(test_hardware_resource_linear_ownership)
 # Issue #599: Compiler root epoch/version + GC synergy post-invalidate_function.
 # 7 ACs: compiler-root-stats (schema 599), root-refresh on invalidate,
 # stale/env-mismatch/dangling counters, multi-round monotonic + regression.
 # Non-duplicative with #531 (closure-env-safety), #598 (linear-runtime).
-aura_add_issue_test(test_root_epoch_gc_safety_post_invalidate)
-aura_issue_test_link_light(test_root_epoch_gc_safety_post_invalidate)
+aura_add_domain_test(test_root_epoch_gc_safety_post_invalidate)
+aura_domain_test_link_light(test_root_epoch_gc_safety_post_invalidate)
 # Issue #600: Per-block dirty + impact scope + closure bridge synergy for
 # minimal re-lower in AI self-mod. 7 ACs: incremental-closure-stats
 # (schema 600), blocks-relowered/bridge-hits/min-scope-win/jit-sync,
 # multi-round monotonic + regression. Non-duplicative with #530/#429/#531.
-aura_add_issue_test(test_incremental_perblock_closure_bridge_safety)
-aura_issue_test_link_light(test_incremental_perblock_closure_bridge_safety)
+aura_add_domain_test(test_incremental_perblock_closure_bridge_safety)
+aura_domain_test_link_light(test_incremental_perblock_closure_bridge_safety)
 # Issue #305: Propagate rich TypeId/TypeScheme from TypeChecker
 # to IR for hardware optimization & synthesis (P0 EDA track).
 # Issue #304: Aura -> Agentic EDA Roadmap (roadmap/vision,
@@ -2751,133 +2751,133 @@ aura_issue_test_link_light(test_incremental_perblock_closure_bridge_safety)
 # stdlib module consistency (.aura + .aura-type) + (export)
 # coverage + consistency check. Non-duplicative with
 # #558-#564.
-aura_add_issue_test(test_stdlib_infrastructure)
-aura_issue_test_link_light(test_stdlib_infrastructure)
+aura_add_domain_test(test_stdlib_infrastructure)
+aura_domain_test_link_light(test_stdlib_infrastructure)
 # Issue #564: Core Builtins Selective Review (P3, long-term).
 # 5 scenarios validating: lib/std/core.aura (new, 10 stdlib
 # wrappers) + decision doc with STAY+DEMOTE tables + reusable
 # review process + regression on engine core primitives.
 # Non-duplicative with #558-#563.
-aura_add_issue_test(test_core_builtins_review)
-aura_issue_test_link_light(test_core_builtins_review)
+aura_add_domain_test(test_core_builtins_review)
+aura_domain_test_link_light(test_core_builtins_review)
 # Issue #563: New/enhanced std/ast + std/workspace high-level
 # modules (P2). 5 scenarios validating: lib/std/ast.aura
 # (new, 6 stdlib functions) + lib/std/workspace.aura enhanced
 # (+5 stdlib functions) + >= 12 engine primitives wrapped +
 # decision doc + regression. Non-duplicative with
 # #558-#562.
-aura_add_issue_test(test_ast_workspace_modules)
-aura_issue_test_link_light(test_ast_workspace_modules)
+aura_add_domain_test(test_ast_workspace_modules)
+aura_domain_test_link_light(test_ast_workspace_modules)
 # Issue #2784: workspace:sync-from must rebind actual source body
 # (never hardcoded identity lambda). tests/compiler/test_workspace_sync_from.cpp
-aura_add_issue_test(test_workspace_sync_from)
-aura_issue_test_link_light(test_workspace_sync_from)
+aura_add_domain_test(test_workspace_sync_from)
+aura_domain_test_link_light(test_workspace_sync_from)
 # Issue #2785: workspace:switch single bind + COW epoch (no duplicate assign).
-aura_add_issue_test(test_workspace_switch)
-aura_issue_test_link_light(test_workspace_switch)
+aura_add_domain_test(test_workspace_switch)
+aura_domain_test_link_light(test_workspace_switch)
 # Issue #2786: workspace:lock only updates active quick flag (symmetric unlock).
-aura_add_issue_test(test_workspace_lock_unlock)
-aura_issue_test_link_light(test_workspace_lock_unlock)
+aura_add_domain_test(test_workspace_lock_unlock)
+aura_domain_test_link_light(test_workspace_lock_unlock)
 # Issue #2787: workspace:rollback-latest single walk (no O(N) mutation_id re-search).
-aura_add_issue_test(test_workspace_rollback_latest)
-aura_issue_test_link_light(test_workspace_rollback_latest)
+aura_add_domain_test(test_workspace_rollback_latest)
+aura_domain_test_link_light(test_workspace_rollback_latest)
 # Issue #2788: workspace:rollback-to typed resolve (locked names_/sources_ pair).
-aura_add_issue_test(test_workspace_rollback_to)
-aura_issue_test_link_light(test_workspace_rollback_to)
+aura_add_domain_test(test_workspace_rollback_to)
+aura_domain_test_link_light(test_workspace_rollback_to)
 # Issue #2789: workspace:delete recursive subtree (no orphan layers).
-aura_add_issue_test(test_workspace_delete_subtree)
-aura_issue_test_link_light(test_workspace_delete_subtree)
+aura_add_domain_test(test_workspace_delete_subtree)
+aura_domain_test_link_light(test_workspace_delete_subtree)
 # Issue #2790: atomic-batch sub-op failure sets guard_ok (no partial commit).
-aura_add_issue_test(test_atomic_batch_partial_failure)
-aura_issue_test_link_light(test_atomic_batch_partial_failure)
+aura_add_domain_test(test_atomic_batch_partial_failure)
+aura_domain_test_link_light(test_atomic_batch_partial_failure)
 # Issue #2791: rebind parse-error frees orphan parse appends (no flat leak).
-aura_add_issue_test(test_rebind_parse_failure_no_leak)
-aura_issue_test_link_light(test_rebind_parse_failure_no_leak)
+aura_add_domain_test(test_rebind_parse_failure_no_leak)
+aura_domain_test_link_light(test_rebind_parse_failure_no_leak)
 # Issue #2792: rebind new-body MacroIntroduced hygiene (not only old_define).
-aura_add_issue_test(test_rebind_new_body_hygiene)
-aura_issue_test_link_light(test_rebind_new_body_hygiene)
+aura_add_domain_test(test_rebind_new_body_hygiene)
+aura_domain_test_link_light(test_rebind_new_body_hygiene)
 # Issue #3374: lockless rebind (eval_flat_apply_mutate_rebind) new-body
 # MacroIntroduced hygiene — #2792 twin for the atomic-batch path.
-aura_add_issue_test(test_atomic_batch_rebind_hygiene_lockless)
-aura_issue_test_link_light(test_atomic_batch_rebind_hygiene_lockless)
+aura_add_domain_test(test_atomic_batch_rebind_hygiene_lockless)
+aura_domain_test_link_light(test_atomic_batch_rebind_hygiene_lockless)
 # Issue #4476: two-op atomic-batch in a top-level Soft file form — batch +
 # ast:restore + eval-current runs the file once; a define with a batch RHS binds.
-aura_add_issue_test(test_compiler_atomic_batch_file_mode)
-aura_issue_test_link_light(test_compiler_atomic_batch_file_mode)
-# Issue #3374 wire-up moved below to live alongside all_test_issue_targets
-# (the add_custom_target for all_test_issue_targets comes after the early
+aura_add_domain_test(test_compiler_atomic_batch_file_mode)
+aura_domain_test_link_light(test_compiler_atomic_batch_file_mode)
+# Issue #3374 wire-up moved below to live alongside all_domain_test_targets
+# (the add_custom_target for all_domain_test_targets comes after the early
 # add_dependencies block; calling add_dependencies before the target
 # exists errors out at cmake configure time).
 # Issue #2793: replace-value Guard abort marks mutation_log RolledBack (no torn audit).
-aura_add_issue_test(test_replace_value_audit_consistency)
-aura_issue_test_link_light(test_replace_value_audit_consistency)
+aura_add_domain_test(test_replace_value_audit_consistency)
+aura_domain_test_link_light(test_replace_value_audit_consistency)
 # Issue #2794: atomic-batch treats move-node same-pos / #f as soft no-op (not fail).
-aura_add_issue_test(test_atomic_batch_move_noop)
-aura_issue_test_link_light(test_atomic_batch_move_noop)
+aura_add_domain_test(test_atomic_batch_move_noop)
+aura_domain_test_link_light(test_atomic_batch_move_noop)
 # Issue #2795: rebind old body NodeId captured post-parse; rollback rejects free slots.
-aura_add_issue_test(test_rebind_rollback_nodeid_validity)
-aura_issue_test_link_light(test_rebind_rollback_nodeid_validity)
+aura_add_domain_test(test_rebind_rollback_nodeid_validity)
+aura_domain_test_link_light(test_rebind_rollback_nodeid_validity)
 # Issue #2796: atomic-batch abort skips linear_post_mutate_enforce_all (no metric noise).
-aura_add_issue_test(test_atomic_batch_rollback_metric_noise)
-aura_issue_test_link_light(test_atomic_batch_rollback_metric_noise)
+aura_add_domain_test(test_atomic_batch_rollback_metric_noise)
+aura_domain_test_link_light(test_atomic_batch_rollback_metric_noise)
 # Issue #2797: replace-subtree new-body MacroIntroduced hygiene (not only target).
-aura_add_issue_test(test_replace_subtree_new_body_hygiene)
-aura_issue_test_link_light(test_replace_subtree_new_body_hygiene)
+aura_add_domain_test(test_replace_subtree_new_body_hygiene)
+aura_domain_test_link_light(test_replace_subtree_new_body_hygiene)
 # Issue #2798: replace-pattern frees parse orphans on skip / zero-replace.
-aura_add_issue_test(test_replace_pattern_no_match_no_leak)
-aura_issue_test_link_light(test_replace_pattern_no_match_no_leak)
+aura_add_domain_test(test_replace_pattern_no_match_no_leak)
+aura_domain_test_link_light(test_replace_pattern_no_match_no_leak)
 # Issue #2799: tweak-literal Guard/batch abort marks mutation_log RolledBack.
-aura_add_issue_test(test_tweak_literal_audit_consistency)
-aura_issue_test_link_light(test_tweak_literal_audit_consistency)
+aura_add_domain_test(test_tweak_literal_audit_consistency)
+aura_domain_test_link_light(test_tweak_literal_audit_consistency)
 # Issue #2800: replace-pattern multi-match StableNodeRef two-phase NodeId stability.
-aura_add_issue_test(test_replace_pattern_multi_match_nodeid_stability)
-aura_issue_test_link_light(test_replace_pattern_multi_match_nodeid_stability)
+aura_add_domain_test(test_replace_pattern_multi_match_nodeid_stability)
+aura_domain_test_link_light(test_replace_pattern_multi_match_nodeid_stability)
 # Issue #2801: move-node MacroIntroduced hygiene (#142 parity with replace-subtree).
-aura_add_issue_test(test_move_node_hygiene)
-aura_issue_test_link_light(test_move_node_hygiene)
+aura_add_domain_test(test_move_node_hygiene)
+aura_domain_test_link_light(test_move_node_hygiene)
 # Issue #2802: replace-pattern local ASTArena isolates pattern from temp_arena_.
-aura_add_issue_test(test_atomic_batch_replace_pattern_sibling)
-aura_issue_test_link_light(test_atomic_batch_replace_pattern_sibling)
+aura_add_domain_test(test_atomic_batch_replace_pattern_sibling)
+aura_domain_test_link_light(test_atomic_batch_replace_pattern_sibling)
 # Issue #2803: move-node reattaches on insert failure (no NULL_NODE dangling hole).
-aura_add_issue_test(test_move_node_partial_failure_no_dangling)
-aura_issue_test_link_light(test_move_node_partial_failure_no_dangling)
+aura_add_domain_test(test_move_node_partial_failure_no_dangling)
+aura_domain_test_link_light(test_move_node_partial_failure_no_dangling)
 # Issue #2804: clone-walk rename_binding gensym-map-size ceiling (parity pre-scan).
-aura_add_issue_test(test_clone_walk_gensym_ceiling)
-aura_issue_test_link_light(test_clone_walk_gensym_ceiling)
+aura_add_domain_test(test_clone_walk_gensym_ceiling)
+aura_domain_test_link_light(test_clone_walk_gensym_ceiling)
 # Issue #2805: dotted-rest fallback must not rename hygiene_builtins via name_map.
-aura_add_issue_test(test_dotted_rest_builtin_rename)
-aura_issue_test_link_light(test_dotted_rest_builtin_rename)
+aura_add_domain_test(test_dotted_rest_builtin_rename)
+aura_domain_test_link_light(test_dotted_rest_builtin_rename)
 # Issue #2806: clone_macro_body recursion depth is explicit (concurrent-safe).
-aura_add_issue_test(test_concurrent_clone_hygiene_depth)
-aura_issue_test_link_light(test_concurrent_clone_hygiene_depth)
+aura_add_domain_test(test_concurrent_clone_hygiene_depth)
+aura_domain_test_link_light(test_concurrent_clone_hygiene_depth)
 # Issue #3303: ConcurrentCloneGuard nested steal visibility + stable
 # agent-facing reason on steal-abort (depth==0-only arm left a residual
 # race window; old store(3,...) used kHygieneLimitReasonPassLimit which
 # was semantically wrong for steal-abort).
-aura_add_issue_test(test_concurrent_clone_steal_abort_visibility)
-aura_issue_test_link_light(test_concurrent_clone_steal_abort_visibility)
+aura_add_domain_test(test_concurrent_clone_steal_abort_visibility)
+aura_domain_test_link_light(test_concurrent_clone_steal_abort_visibility)
 # Issue #3304: unify Agent-stable reject reasons + harden lightweight /
 # fine_rollback MacroIntroduced restore (MacroSelfEvo deny uses parallel
 # kCapabilityDenyReason* family; refactored direct store(2,...) / store(3,...)
 # sites to public note_hygiene_last_limit_reason API).
-aura_add_issue_test(test_capability_macro_self_evo_reason_uniformity)
-aura_issue_test_link_light(test_capability_macro_self_evo_reason_uniformity)
+aura_add_domain_test(test_capability_macro_self_evo_reason_uniformity)
+aura_domain_test_link_light(test_capability_macro_self_evo_reason_uniformity)
 # Issue #3305: dual-authority close — ir_typed_entry_commit_readiness_ok
 # must also consult the last TypeLinearCommitProof face (same SSOT as
 # linear_fast_path_ok / linear_move_drop_elision_ok). P0 typed-mutation
 # residual: commit_readiness_live_policy() doesn't fill solve_status /
 # linear_ok from the last proof, so mid-boundary IR entry could return
 # true after a Reject proof was stamped while Move/Drop correctly blocks.
-aura_add_issue_test(test_ir_typed_entry_proof_authority)
-aura_issue_test_link_light(test_ir_typed_entry_proof_authority)
+aura_add_domain_test(test_ir_typed_entry_proof_authority)
+aura_domain_test_link_light(test_ir_typed_entry_proof_authority)
 # Issue #3379: commit_readiness_live_policy fills solve_status / linear_ok
 # / blame_ok / cs_has_work / truncated_reverify from the current commit
 # TypeChecker (via TLS evaluator + C bridge in evaluator_mutation_boundary.cpp).
 # IR/JIT Production entry now consults last_proof_outcome + invalidate_gen
 # before depth==0 short-circuit (closes half-green residual after #2553 /
 # #3130 / #3224). Quiet (no live TC) keeps today's face-only fill.
-aura_add_issue_test(test_typed_audit_commit_readiness_live_policy)
-aura_issue_test_link_light(test_typed_audit_commit_readiness_live_policy)
+aura_add_domain_test(test_typed_audit_commit_readiness_live_policy)
+aura_domain_test_link_light(test_typed_audit_commit_readiness_live_policy)
 # Issue #3380: occurrence full-solve recover bound to live commit TypeChecker
 # (no process-global last-TC-wins slot — half-green close of #2962 under
 # steal × dual-Evaluator). C ABI in evaluator_mutation_boundary.cpp walks
@@ -2886,8 +2886,8 @@ aura_issue_test_link_light(test_typed_audit_commit_readiness_live_policy)
 # installs a process-global recover hook; nullptr / no TLS → recover fail.
 # Test-only override (aura_typed_audit_test_install_recover_override) lets
 # hermetic tests drive recover scenarios without a real Evaluator.
-aura_add_issue_test(test_typed_audit_commit_readiness_recover_acl)
-aura_issue_test_link_light(test_typed_audit_commit_readiness_recover_acl)
+aura_add_domain_test(test_typed_audit_commit_readiness_recover_acl)
+aura_domain_test_link_light(test_typed_audit_commit_readiness_recover_acl)
 # Issue #3558: linear_fast_path_ok depth OR-semantics race-window fix.
 # Three sites (typed_mutation_audit.h linear_fast_path_ok mid-boundary arm,
 # linear_ir_fastpath_try_skip #3238 re-sample, typed_mutation_audit_hooks.cpp
@@ -2899,7 +2899,7 @@ aura_issue_test_link_light(test_typed_audit_commit_readiness_recover_acl)
 # covered by existing #3006 (depth-or-densify block) and #3085 (rehydrate-miss)
 # regression tests through the full mutate flow. Linter:
 # scripts/coverage/checks/check_linear_fast_path_or_semantics.py.
-aura_add_issue_test(test_linear_fast_path_or_semantics)
+aura_add_domain_test(test_linear_fast_path_or_semantics)
 # Issue #3559: ADT exhaustiveness production/Full hard-reject after variant
 # mutate. evaluator_eval_flat.cpp match-check path (tree-walker) consults
 # `production_hard_face_active()` (#3556 centralized hard-face gate) and
@@ -2911,7 +2911,7 @@ aura_add_issue_test(test_linear_fast_path_or_semantics)
 # with ADT registry + match expression + soft→Production strategy switch
 # mid-eval; covered by existing #2223 ADT exhaustiveness invariant tests.
 # Linter: scripts/coverage/checks/check_adt_exhaustiveness_production_hard.py.
-aura_add_issue_test(test_adt_exhaustiveness_production_hard)
+aura_add_domain_test(test_adt_exhaustiveness_production_hard)
 # Issue #3560: DeadCoercion decision cache doesn't sense type_id /
 # narrow_evidence drift. `current_narrow_evidence(NodeId)` read API in
 # castop_typed_meta.h reads from existing flat.provenance +
@@ -2924,7 +2924,7 @@ aura_add_issue_test(test_adt_exhaustiveness_production_hard)
 # by existing #3102 AC4 + #3440 persist-reject regression tests through
 # the full mutate flow. Linter:
 # scripts/coverage/checks/check_dead_coercion_decision_invalidate.py.
-aura_add_issue_test(test_dead_coercion_decision_invalidate)
+aura_add_domain_test(test_dead_coercion_decision_invalidate)
 # Issue #3382: lightweight / render abort clears type/linear + coercion +
 # occurrence persist authority. Full abort body already has the ordered
 # restore (#3281: IR force-dirty → proof clear → coercion rewind →
@@ -2939,87 +2939,87 @@ aura_add_issue_test(test_dead_coercion_decision_invalidate)
 # rebuild). Production/Full: helpers run. Soft/Off: helpers early-out /
 # observe-only (no extra structural writes, AC5). No new query key; no
 # new proof schema. AC1-AC5 source-cite in the test.
-aura_add_issue_test(test_type_linear_lightweight_abort_clear)
-aura_issue_test_link_light(test_type_linear_lightweight_abort_clear)
+aura_add_domain_test(test_type_linear_lightweight_abort_clear)
+aura_domain_test_link_light(test_type_linear_lightweight_abort_clear)
 # Issue #2807: pre_scan treats unquote-splicing as caller-scope (like unquote).
-aura_add_issue_test(test_unquote_splicing_hygiene)
-aura_issue_test_link_light(test_unquote_splicing_hygiene)
+aura_add_domain_test(test_unquote_splicing_hygiene)
+aura_domain_test_link_light(test_unquote_splicing_hygiene)
 # Issue #2808: stamp_rest_param_hygiene sets SyntaxMarker::MacroIntroduced.
-aura_add_issue_test(test_stamp_rest_param_hygiene_marker)
-aura_issue_test_link_light(test_stamp_rest_param_hygiene_marker)
+aura_add_domain_test(test_stamp_rest_param_hygiene_marker)
+aura_domain_test_link_light(test_stamp_rest_param_hygiene_marker)
 # Issue #2809: expand_inner_macros qq-unwrap uses targeted restamp (not full O(N)).
-aura_add_issue_test(test_qq_unwrap_targeted_restamp)
-aura_issue_test_link_light(test_qq_unwrap_targeted_restamp)
+aura_add_domain_test(test_qq_unwrap_targeted_restamp)
+aura_domain_test_link_light(test_qq_unwrap_targeted_restamp)
 # Issue #2810: clone_macro_body provenance repin dual-writes per-CompilerMetrics.
-aura_add_issue_test(test_clone_provenance_per_evaluator)
-aura_issue_test_link_light(test_clone_provenance_per_evaluator)
+aura_add_domain_test(test_clone_provenance_per_evaluator)
+aura_domain_test_link_light(test_clone_provenance_per_evaluator)
 # Issue #2811: rename_binding_pre ceiling deny must not advance hyg_ctr (serial drift).
-aura_add_issue_test(test_gensym_ceiling_serial_drift)
-aura_issue_test_link_light(test_gensym_ceiling_serial_drift)
+aura_add_domain_test(test_gensym_ceiling_serial_drift)
+aura_domain_test_link_light(test_gensym_ceiling_serial_drift)
 # Issue #2812: post-mutate cascade BFS invalidate after Guard unlock (closure capture).
-aura_add_issue_test(test_cascade_bfs_invalidate_after_guard)
-aura_issue_test_link_light(test_cascade_bfs_invalidate_after_guard)
+aura_add_domain_test(test_cascade_bfs_invalidate_after_guard)
+aura_domain_test_link_light(test_cascade_bfs_invalidate_after_guard)
 # Issue #2813: cascade must not silently skip ir_cache_v2 re-lower when fn null.
-aura_add_issue_test(test_cascade_relower_silent_skip)
-aura_issue_test_link_light(test_cascade_relower_silent_skip)
+aura_add_domain_test(test_cascade_relower_silent_skip)
+aura_domain_test_link_light(test_cascade_relower_silent_skip)
 # Issue #2814 M7: capture_audit_event_forced linked to invariant enforcement.
-aura_add_issue_test(test_capture_audit_event_forced_enforcement_link)
-aura_issue_test_link_light(test_capture_audit_event_forced_enforcement_link)
+aura_add_domain_test(test_capture_audit_event_forced_enforcement_link)
+aura_domain_test_link_light(test_capture_audit_event_forced_enforcement_link)
 # Issue #2815: cascade marks all Define NodeIds for a name (not first-wins).
-aura_add_issue_test(test_cascade_multi_define_stale)
-aura_issue_test_link_light(test_cascade_multi_define_stale)
+aura_add_domain_test(test_cascade_multi_define_stale)
+aura_domain_test_link_light(test_cascade_multi_define_stale)
 # Issue #2816: cascade path2 O(N+M) define-by-sym index (not O(N×M)).
-aura_add_issue_test(test_cascade_path2_define_index)
-aura_issue_test_link_light(test_cascade_path2_define_index)
+aura_add_domain_test(test_cascade_path2_define_index)
+aura_domain_test_link_light(test_cascade_path2_define_index)
 # Issue #2817: cascade skips defuse_touch for ghost names (no live Define).
-aura_add_issue_test(test_cascade_defuse_touch_null_define)
-aura_issue_test_link_light(test_cascade_defuse_touch_null_define)
-aura_add_issue_test(test_should_audit_sampled_default)
-aura_issue_test_link_light(test_should_audit_sampled_default)
-aura_add_issue_test(test_audit_trail_lockfree)
-aura_issue_test_link_light(test_audit_trail_lockfree)
+aura_add_domain_test(test_cascade_defuse_touch_null_define)
+aura_domain_test_link_light(test_cascade_defuse_touch_null_define)
+aura_add_domain_test(test_should_audit_sampled_default)
+aura_domain_test_link_light(test_should_audit_sampled_default)
+aura_add_domain_test(test_audit_trail_lockfree)
+aura_domain_test_link_light(test_audit_trail_lockfree)
 # Issue #3465: mutation WAL → SE rebuild reason stability (standalone;
 # also covered in test_security_event_wal_replay).
-aura_add_issue_test(test_mutation_audit_wal)
-aura_issue_test_link_light(test_mutation_audit_wal)
-aura_add_issue_test(test_alloc_block_seal_last)
-aura_issue_test_link_light(test_alloc_block_seal_last)
-aura_add_issue_test(test_enable_soa_dual_emit_no_reset)
-aura_issue_test_link_light(test_enable_soa_dual_emit_no_reset)
-aura_add_issue_test(test_run_one_epoch_default)
-aura_issue_test_link_light(test_run_one_epoch_default)
-aura_add_issue_test(test_run_one_yield_hook_actual)
-aura_issue_test_link_light(test_run_one_yield_hook_actual)
-aura_add_issue_test(test_dirty_pipeline_counter_isolation)
-aura_issue_test_link_light(test_dirty_pipeline_counter_isolation)
-aura_add_issue_test(test_emit_soa_source_marker_propagation)
-aura_issue_test_link_light(test_emit_soa_source_marker_propagation)
-aura_add_issue_test(test_self_func_active_invariant)
-aura_issue_test_link_light(test_self_func_active_invariant)
-aura_add_issue_test(test_run_one_requires_expression_partial)
-aura_issue_test_link_light(test_run_one_requires_expression_partial)
-aura_add_issue_test(test_linear_ownership_branch_cellget)
-aura_issue_test_link_light(test_linear_ownership_branch_cellget)
-aura_add_issue_test(test_linear_ownership_refcount_inc)
-aura_issue_test_link_light(test_linear_ownership_refcount_inc)
-aura_add_issue_test(test_dce_pass_variable_args)
-aura_issue_test_link_light(test_dce_pass_variable_args)
-aura_add_issue_test(test_tco_dead_block_accumulation)
-aura_issue_test_link_light(test_tco_dead_block_accumulation)
-aura_add_issue_test(test_tco_arg_base_oob)
-aura_issue_test_link_light(test_tco_arg_base_oob)
-aura_add_issue_test(test_tco_jump_terminator_emitted)
-aura_issue_test_link_light(test_tco_jump_terminator_emitted)
-aura_add_issue_test(test_dce_branch_block_id_overprotect)
-aura_issue_test_link_light(test_dce_branch_block_id_overprotect)
+aura_add_domain_test(test_mutation_audit_wal)
+aura_domain_test_link_light(test_mutation_audit_wal)
+aura_add_domain_test(test_alloc_block_seal_last)
+aura_domain_test_link_light(test_alloc_block_seal_last)
+aura_add_domain_test(test_enable_soa_dual_emit_no_reset)
+aura_domain_test_link_light(test_enable_soa_dual_emit_no_reset)
+aura_add_domain_test(test_run_one_epoch_default)
+aura_domain_test_link_light(test_run_one_epoch_default)
+aura_add_domain_test(test_run_one_yield_hook_actual)
+aura_domain_test_link_light(test_run_one_yield_hook_actual)
+aura_add_domain_test(test_dirty_pipeline_counter_isolation)
+aura_domain_test_link_light(test_dirty_pipeline_counter_isolation)
+aura_add_domain_test(test_emit_soa_source_marker_propagation)
+aura_domain_test_link_light(test_emit_soa_source_marker_propagation)
+aura_add_domain_test(test_self_func_active_invariant)
+aura_domain_test_link_light(test_self_func_active_invariant)
+aura_add_domain_test(test_run_one_requires_expression_partial)
+aura_domain_test_link_light(test_run_one_requires_expression_partial)
+aura_add_domain_test(test_linear_ownership_branch_cellget)
+aura_domain_test_link_light(test_linear_ownership_branch_cellget)
+aura_add_domain_test(test_linear_ownership_refcount_inc)
+aura_domain_test_link_light(test_linear_ownership_refcount_inc)
+aura_add_domain_test(test_dce_pass_variable_args)
+aura_domain_test_link_light(test_dce_pass_variable_args)
+aura_add_domain_test(test_tco_dead_block_accumulation)
+aura_domain_test_link_light(test_tco_dead_block_accumulation)
+aura_add_domain_test(test_tco_arg_base_oob)
+aura_domain_test_link_light(test_tco_arg_base_oob)
+aura_add_domain_test(test_tco_jump_terminator_emitted)
+aura_domain_test_link_light(test_tco_jump_terminator_emitted)
+aura_add_domain_test(test_dce_branch_block_id_overprotect)
+aura_domain_test_link_light(test_dce_branch_block_id_overprotect)
 # Issue #562: Audit + demote query: namespace primitives
 # (P1). 8 scenarios validating: lib/std/query.aura (high-
 # level Agent API with 5 stdlib functions) + 12 demotion
 # candidates identified in decision doc (Tier 1 + Tier 2) +
 # stdlib wrapper safety + regression for core primitives.
 # Non-duplicative with #558 + #559 + #560 + #561.
-aura_add_issue_test(test_query_namespace_audit)
-aura_issue_test_link_light(test_query_namespace_audit)
+aura_add_domain_test(test_query_namespace_audit)
+aura_domain_test_link_light(test_query_namespace_audit)
 # Issue #561: Review and demote synthesize: namespace
 # primitives (P1). 9 scenarios validating: (query:templates)
 # engine-level accessor (replaces demoted primitive) +
@@ -3027,8 +3027,8 @@ aura_issue_test_link_light(test_query_namespace_audit)
 # stdlib wrapper file + decision doc + lint hint removal +
 # regression. Non-duplicative with #558 (decision framework)
 # + #559 (classification) + #560 (stats unification).
-aura_add_issue_test(test_synthesize_namespace_demotion)
-aura_issue_test_link_light(test_synthesize_namespace_demotion)
+aura_add_domain_test(test_synthesize_namespace_demotion)
+aura_domain_test_link_light(test_synthesize_namespace_demotion)
 # Issue #560: Unify *-stats primitives via std/stats.aura +
 # (stats:list) + (stats:count) meta-primitives (P1). 10
 # scenarios validating: (stats:list) returns 39+ entries,
@@ -3037,8 +3037,8 @@ aura_issue_test_link_light(test_synthesize_namespace_demotion)
 # (stats:get "all") bundles every counter, regression
 # covers #543-#531 + define/eval. Non-duplicative with
 # #543-#556 + #531.
-aura_add_issue_test(test_stats_module_unification)
-aura_issue_test_link_light(test_stats_module_unification)
+aura_add_domain_test(test_stats_module_unification)
+aura_domain_test_link_light(test_stats_module_unification)
 # Issue #531: Live IRClosure/EnvFrame/bridge_epoch +
 # linear_ownership_state safety post-invalidate_function +
 # GC synergy (Memory-Safety Core, Prompt6 review). 10
@@ -3048,8 +3048,8 @@ aura_issue_test_link_light(test_stats_module_unification)
 # + recursive closure + invalidate cycle + 100-iter cycle +
 # (gc-heap) integration + regression. Non-duplicative
 # production memory-safety surface.
-aura_add_issue_test(test_compiler_closure_env_safety_post_invalidate)
-aura_issue_test_link_light(test_compiler_closure_env_safety_post_invalidate)
+aura_add_domain_test(test_compiler_closure_env_safety_post_invalidate)
+aura_domain_test_link_light(test_compiler_closure_env_safety_post_invalidate)
 # Issue #556: Concurrency Safety of workspace_mtx_ +
 # Fiber Yield + Per-Fiber MutationBoundaryGuard Stack
 # in Multi-Agent EDSL Orchestration (P0). 9 scenarios
@@ -3061,8 +3061,8 @@ aura_issue_test_link_light(test_compiler_closure_env_safety_post_invalidate)
 # test + regression. Non-duplicative refinement of
 # #546/#332 focused on Task1 EDSL locking + Guard/fiber
 # paths.
-aura_add_issue_test(test_edsl_concurrent_fiber_boundary_task1)
-aura_issue_test_link_light(test_edsl_concurrent_fiber_boundary_task1)
+aura_add_domain_test(test_edsl_concurrent_fiber_boundary_task1)
+aura_domain_test_link_light(test_edsl_concurrent_fiber_boundary_task1)
 # Issue #555: MutationBoundaryGuard + mark_dirty_upward +
 # defuse_version_ + Incremental Type/Occurrence Narrowing
 # Post-Mutate for Reliable Typed AI Self-Mod (P0). 9
@@ -3073,8 +3073,8 @@ aura_issue_test_link_light(test_edsl_concurrent_fiber_boundary_task1)
 # concurrent + (gc-heap) + regression. Non-duplicative
 # refinement of #550 (Task6 review) focused on Task1
 # EDSL mutate + Guard + dirty propagation paths.
-aura_add_issue_test(test_incremental_typed_selfmod_dirty_narrowing)
-aura_issue_test_link_light(test_incremental_typed_selfmod_dirty_narrowing)
+aura_add_domain_test(test_incremental_typed_selfmod_dirty_narrowing)
+aura_domain_test_link_light(test_incremental_typed_selfmod_dirty_narrowing)
 # Issue #3381 / #3474: production facade + dirty_names snapshot — FIFO
 # called_by cone at peel entry (and after facade success). After
 # production facade early-return, #3345 dirties direct called_by only;
@@ -3088,8 +3088,8 @@ aura_issue_test_link_light(test_incremental_typed_selfmod_dirty_narrowing)
 # authoritative. Non-duplicative to #3345 (depth-1 hybrid visibility).
 # No new query schema; reuses partial_forced_full_by_impact_total /
 # should_relower_total / incremental_soundness_mismatch_prod_total.
-aura_add_issue_test(test_incremental_facade_dirty_names_snapshot)
-aura_issue_test_link_light(test_incremental_facade_dirty_names_snapshot)
+aura_add_domain_test(test_incremental_facade_dirty_names_snapshot)
+aura_domain_test_link_light(test_incremental_facade_dirty_names_snapshot)
 # Issue #554: query:pattern + tag_arity_index Incremental
 # Issue #553: End-to-End Atomic Batch Mutate + Full
 # mutation_log_ Rollback + MutationBoundaryGuard + Fiber
@@ -3099,11 +3099,11 @@ aura_issue_test_link_light(test_incremental_facade_dirty_names_snapshot)
 # 50-iter stress + 8-thread concurrent + (gc-heap) +
 # regression. Non-duplicative refinement of #529 focused
 # on Task1 EDSL primitives + Guard/fiber paths.
-aura_add_issue_test(test_atomic_batch_rollback_fiber_task1)
-aura_issue_test_link_light(test_atomic_batch_rollback_fiber_task1)
+aura_add_domain_test(test_atomic_batch_rollback_fiber_task1)
+aura_domain_test_link_light(test_atomic_batch_rollback_fiber_task1)
 # Issue #529: Atomic batch + Guard rollback closed-loop observability.
-aura_add_issue_test(test_atomic_batch_rollback_closed_loop)
-aura_issue_test_link_light(test_atomic_batch_rollback_closed_loop)
+aura_add_domain_test(test_atomic_batch_rollback_closed_loop)
+aura_domain_test_link_light(test_atomic_batch_rollback_closed_loop)
 # Issue #552: StableNodeRef + generation_ + COW/Fiber/
 # Provenance Safety for Reliable Long-Running AI
 # Multi-Round Query → Mutate → Eval Loops (P0). 9
@@ -3114,8 +3114,8 @@ aura_issue_test_link_light(test_atomic_batch_rollback_closed_loop)
 # concurrent + (gc-heap) + regression. Non-duplicative
 # refinement of #549 (Task6 review) focused on Task1 EDSL
 # primitives (mutate:* + query:*-stable).
-aura_add_issue_test(test_stable_ref_provenance_fiber_cow)
-aura_issue_test_link_light(test_stable_ref_provenance_fiber_cow)
+aura_add_domain_test(test_stable_ref_provenance_fiber_cow)
+aura_domain_test_link_light(test_stable_ref_provenance_fiber_cow)
 # Issue #551: Post-Mutation Reflection/auto_validate +
 # Guard Impact Snapshot + Schema Validation Hook for
 # Code-as-Data Closed Loop (P0). 9 scenarios validating:
@@ -3128,8 +3128,8 @@ aura_issue_test_link_light(test_stable_ref_provenance_fiber_cow)
 # Issue #454: Reflection-to-EDSL bridge closed loop (FlatAST/marker/mutate).
 
 # Issue #594: Static reflection self-mod validation hook (Task6).
-aura_add_issue_test(test_static_reflect_selfmod_validation_task6)
-aura_issue_test_link_light(test_static_reflect_selfmod_validation_task6)
+aura_add_domain_test(test_static_reflect_selfmod_validation_task6)
+aura_domain_test_link_light(test_static_reflect_selfmod_validation_task6)
 # Issue #550: Dirty/Epoch Propagation + Incremental
 # solve_delta + Occurrence Re-Narrowing + Pass Short-Circuit
 # for reliable typed self-mod (P0). 9 scenarios validating:
@@ -3139,69 +3139,69 @@ aura_issue_test_link_light(test_static_reflect_selfmod_validation_task6)
 # concurrent typed mutate + (gc-heap) + regression.
 # Non-duplicative with #536/#537/#526/#509/#518 (impl).
 # ── Issue test bundles (restored; accidentally dropped in wave 8 #1978) ──
-# One fat executable per link profile — see scripts/tools/gen_issue_bundles.py
-# and tests/bundles/issue_bundle_runner.{hh,cpp}.
-aura_add_issue_bundle(light)
-aura_add_issue_bundle(jit_late1)
+# One fat executable per link profile — see scripts/tools/gen_test_bundles.py
+# and tests/bundles/test_bundle_runner.{hh,cpp}.
+aura_add_test_bundle(light)
+aura_add_test_bundle(jit_late1)
 # DISABLED (#5247, 65643af85): jit_late2 / jit_late3 mains call
-# aura_issue_*_run() entry points the member TUs do not define
-# (gen_issue_bundles.py emitted aura_issue_dead_coercion_elision_narrow_evidence_run
+# aura_test_*_run() entry points the member TUs do not define
+# (gen_test_bundles.py emitted aura_test_dead_coercion_elision_narrow_evidence_run
 # and the same shape for the other members). Do not add these bundles to
-# all_test_issue_targets until each member defines its entry.
-# aura_add_issue_bundle(jit_late2)
-# aura_add_issue_bundle(jit_late3)
-aura_add_issue_bundle(light_late)
+# all_domain_test_targets until each member defines its entry.
+# aura_add_test_bundle(jit_late2)
+# aura_add_test_bundle(jit_late3)
+aura_add_test_bundle(light_late)
 
 # Default issue-suite build: the 12 profile bundles (not 200+ standalones).
-add_custom_target(all_test_issue_targets ALL)
+add_custom_target(all_domain_test_targets ALL)
 # Issue #5147: the same-body rebind suite is created above, before this
 # aggregate exists. Attach it here.
-add_dependencies(all_test_issue_targets test_rebind_same_body)
+add_dependencies(all_domain_test_targets test_rebind_same_body)
 # #5429/#5430: the long-red LLVM spec-JIT test and the ast hotpath bench
 # join the issue farm so they are built/run on every main push (and the
 # nightly arm64 job records the platform-specific #398 timing).
 if(LLVM_FOUND)
-    add_dependencies(all_test_issue_targets test_spec_jit)
+    add_dependencies(all_domain_test_targets test_spec_jit)
 endif()
-add_dependencies(all_test_issue_targets ast_hotpath_bench)
+add_dependencies(all_domain_test_targets ast_hotpath_bench)
 # Issue #5148: created above, before this aggregate exists.
-add_dependencies(all_test_issue_targets test_restore_forward_ref)
+add_dependencies(all_domain_test_targets test_restore_forward_ref)
 # Issue #3374 (was previously above — moved here so the add_dependencies
 # target exists when called).
-add_dependencies(all_test_issue_targets test_atomic_batch_rebind_hygiene_lockless)
+add_dependencies(all_domain_test_targets test_atomic_batch_rebind_hygiene_lockless)
 # Issue #2315: chaos soak registered above with EXCLUDE_FROM_ALL; opt-in
 # via AURA_CHAOS_STEAL_GC but still buildable under the aggregate target.
-add_dependencies(all_test_issue_targets test_chaos_steal_mutation_gc)
+add_dependencies(all_domain_test_targets test_chaos_steal_mutation_gc)
 # Issue #2381: concurrent compact_hook shape_inval atomic stress.
 # Issue #2382: ASTArena dtor clears hooks before teardown.
 # Issue #2383: has_on_compact_hook lock parity.
-# DISABLED (#5247): same missing aura_issue_*_run entry points as the
+# DISABLED (#5247): same missing aura_test_*_run entry points as the
 # jit_late2 / jit_late3 bundles above. Not dependencies of the PR issue-farm.
-# add_dependencies(all_test_issue_targets test_issues_jit_late2)
-# add_dependencies(all_test_issue_targets test_issues_jit_late3)
+# add_dependencies(all_domain_test_targets test_bundle_jit_late2)
+# add_dependencies(all_domain_test_targets test_bundle_jit_late3)
 
 
-aura_add_issue_test(test_envframe_epoch_batch)
-aura_issue_test_link_llvm_jit(test_envframe_epoch_batch)
-add_dependencies(all_test_issue_targets test_envframe_epoch_batch)
-aura_add_issue_test(test_envframe_truncate_epoch)
-aura_issue_test_link_llvm_jit(test_envframe_truncate_epoch)
-add_dependencies(all_test_issue_targets test_envframe_truncate_epoch)
+aura_add_domain_test(test_envframe_epoch_batch)
+aura_domain_test_link_llvm_jit(test_envframe_epoch_batch)
+add_dependencies(all_domain_test_targets test_envframe_epoch_batch)
+aura_add_domain_test(test_envframe_truncate_epoch)
+aura_domain_test_link_llvm_jit(test_envframe_truncate_epoch)
+add_dependencies(all_domain_test_targets test_envframe_truncate_epoch)
 
 # tests/reflect/ hygiene consolidation (R3 renamed edsl → reflect).
 # Prefer extending these over new test_edsl_* / test_reflect_* singles.
-aura_add_issue_test(test_reflect_pattern_hygiene_batch)
-aura_issue_test_link_light(test_reflect_pattern_hygiene_batch)
-add_dependencies(all_test_issue_targets test_reflect_pattern_hygiene_batch)
+aura_add_domain_test(test_reflect_pattern_hygiene_batch)
+aura_domain_test_link_light(test_reflect_pattern_hygiene_batch)
+add_dependencies(all_domain_test_targets test_reflect_pattern_hygiene_batch)
 
-aura_add_issue_test(test_reflect_macro_hygiene_batch)
-aura_issue_test_link_light(test_reflect_macro_hygiene_batch)
-add_dependencies(all_test_issue_targets test_reflect_macro_hygiene_batch)
+aura_add_domain_test(test_reflect_macro_hygiene_batch)
+aura_domain_test_link_light(test_reflect_macro_hygiene_batch)
+add_dependencies(all_domain_test_targets test_reflect_macro_hygiene_batch)
 
 # Issue #2018: rest-param hygiene in clone_macro_body + hygienic rest expand.
-aura_add_issue_test(test_rest_param_hygiene_self_evo)
-aura_issue_test_link_light(test_rest_param_hygiene_self_evo)
-add_dependencies(all_test_issue_targets test_rest_param_hygiene_self_evo)
+aura_add_domain_test(test_rest_param_hygiene_self_evo)
+aura_domain_test_link_light(test_rest_param_hygiene_self_evo)
+add_dependencies(all_domain_test_targets test_rest_param_hygiene_self_evo)
 
 
 # Issue #2239: complete rest-param + nested quasiquote hygiene + schema_cache
@@ -3209,63 +3209,63 @@ add_dependencies(all_test_issue_targets test_rest_param_hygiene_self_evo)
 # at both rest-list allocation sites + per-rest + per-qq metrics + query
 # primitive hash upgrade).
 # Standalone target stays off (#5247). The TU is a source of
-# test_macro_hygiene_batch, which is on all_test_issue_targets.
+# test_macro_hygiene_batch, which is on all_domain_test_targets.
 # 65643af85 dropped the standalone link: extern decls were in
 # aura::compiler::macro_exp while the definitions lived in
 # aura::compiler::macro_expansion. Do not register a second binary.
-# aura_add_issue_test(test_rest_param_nested_qq_hygiene)
-# aura_issue_test_link_llvm_jit(test_rest_param_nested_qq_hygiene)
-# add_dependencies(all_test_issue_targets test_rest_param_nested_qq_hygiene)
+# aura_add_domain_test(test_rest_param_nested_qq_hygiene)
+# aura_domain_test_link_llvm_jit(test_rest_param_nested_qq_hygiene)
+# add_dependencies(all_domain_test_targets test_rest_param_nested_qq_hygiene)
 
 # Issue #2019: MacroIntroduced restamp after expand → FlatAST.
-aura_add_issue_test(test_macro_restamp_after_flat)
-aura_issue_test_link_light(test_macro_restamp_after_flat)
-add_dependencies(all_test_issue_targets test_macro_restamp_after_flat)
+aura_add_domain_test(test_macro_restamp_after_flat)
+aura_domain_test_link_light(test_macro_restamp_after_flat)
+add_dependencies(all_domain_test_targets test_macro_restamp_after_flat)
 # Issue #2235: production-grade cross-FlatAST clone_macro_body
 # hygiene gate (always-on validate + sandbox-strict forced restamp;
 # Issue #2096: per-cloned-subtree MacroIntroduced restamp stability
 # after expand in mutate paths (NodeId-rooted helper + counter + query surface).
-aura_add_issue_test(test_macro_intro_restamp)
-aura_issue_test_link_light(test_macro_intro_restamp)
-add_dependencies(all_test_issue_targets test_macro_intro_restamp)
+aura_add_domain_test(test_macro_intro_restamp)
+aura_domain_test_link_light(test_macro_intro_restamp)
+add_dependencies(all_domain_test_targets test_macro_intro_restamp)
 # Issue #3151: expand_inner_macros must pass SyntaxMarker::MacroIntroduced
 # to clone_macro_body (call-site gap; top-level eval_flat + macro_expand_all_body
 # already pass MacroIntroduced; inner expand was dropping to default User).
-aura_add_issue_test(test_macro_inner_expand_marker)
-aura_issue_test_link_light(test_macro_inner_expand_marker)
-add_dependencies(all_test_issue_targets test_macro_inner_expand_marker)
+aura_add_domain_test(test_macro_inner_expand_marker)
+aura_domain_test_link_light(test_macro_inner_expand_marker)
+add_dependencies(all_domain_test_targets test_macro_inner_expand_marker)
 # Issue #3152: query:evolution-audit-decision must surface additive
 # forensic-source enum (typed-trail-miss -> next-step guidance). Pure
 # loads only — no WAL scan, no mutate, single-handler additive change.
 # Parallel residual with #3149 last-se-reason (both in same handler).
-aura_add_issue_test(test_evolution_audit_decision_forensic)
-aura_issue_test_link_light(test_evolution_audit_decision_forensic)
-add_dependencies(all_test_issue_targets test_evolution_audit_decision_forensic)
+aura_add_domain_test(test_evolution_audit_decision_forensic)
+aura_domain_test_link_light(test_evolution_audit_decision_forensic)
+add_dependencies(all_domain_test_targets test_evolution_audit_decision_forensic)
 # Issue #3153: eval_flat dotted-rest + reexpand_call pair-spine call
 # sites skipped stamp_rest_param_hygiene (helper dropped MacroIntroduced
 # marker on rest-list spine). Helper already existed; this is a
 # call-site residual only. Rest spine is now stamped parity with
 # macro_expand_all / expand_inner_macros (single shared helper).
-aura_add_issue_test(test_rest_param_hygiene_eval_flat)
-aura_issue_test_link_light(test_rest_param_hygiene_eval_flat)
-add_dependencies(all_test_issue_targets test_rest_param_hygiene_eval_flat)
+aura_add_domain_test(test_rest_param_hygiene_eval_flat)
+aura_domain_test_link_light(test_rest_param_hygiene_eval_flat)
+add_dependencies(all_domain_test_targets test_rest_param_hygiene_eval_flat)
 # Issue #3154: pre_scan treated NodeTag::Quote as code, gensym'ing bindings
 # under (quote (let ((x 1)) x)). Adjacent to closed #2807 (qq / unquote /
 # unquote-splicing); residual is Quote node tag only. Quote is a first-class
 # NodeTag — must be a data boundary, not template scope. Minimal early-return.
-aura_add_issue_test(test_pre_scan_quote_boundary)
-aura_issue_test_link_light(test_pre_scan_quote_boundary)
-add_dependencies(all_test_issue_targets test_pre_scan_quote_boundary)
+aura_add_domain_test(test_pre_scan_quote_boundary)
+aura_domain_test_link_light(test_pre_scan_quote_boundary)
+add_dependencies(all_domain_test_targets test_pre_scan_quote_boundary)
 # Issue #4743: the operand of quote / ' is data — the parser no longer
 # desugars special-form heads inside it ((quote (cond (a 1))) evaluated to 1,
 # (quote (if a b c)) hung). Issue #4749: eval of a datum (list / symbol /
 # number) runs the string path instead of silently returning ().
-aura_add_issue_test(test_quote_datum_forms)
-aura_issue_test_link_light(test_quote_datum_forms)
-add_dependencies(all_test_issue_targets test_quote_datum_forms)
-aura_add_issue_test(test_eval_quoted_datum)
-aura_issue_test_link_light(test_eval_quoted_datum)
-add_dependencies(all_test_issue_targets test_eval_quoted_datum)
+aura_add_domain_test(test_quote_datum_forms)
+aura_domain_test_link_light(test_quote_datum_forms)
+add_dependencies(all_domain_test_targets test_quote_datum_forms)
+aura_add_domain_test(test_eval_quoted_datum)
+aura_domain_test_link_light(test_eval_quoted_datum)
+add_dependencies(all_domain_test_targets test_eval_quoted_datum)
 # Issue #3155: FlatAST::compact_nodes() rebuilt live columns and remapped
 # marker / macro_dirty / type_id / topology, but did NOT rebuild/remap
 # provenance_ or schema_cache_. After ID remap, MacroIntroduced markers
@@ -3273,9 +3273,9 @@ add_dependencies(all_test_issue_targets test_eval_quoted_datum)
 # by OLD NodeIds → homology break for blame, type-cache hits, Agent
 # closed-loop tracking. Residual of #3095 (abort×densify marker restore)
 # and densify remap work. compact_nodes column set incompleteness only.
-aura_add_issue_test(test_compact_nodes_provenance_schema_remap)
-aura_issue_test_link_light(test_compact_nodes_provenance_schema_remap)
-add_dependencies(all_test_issue_targets test_compact_nodes_provenance_schema_remap)
+aura_add_domain_test(test_compact_nodes_provenance_schema_remap)
+aura_domain_test_link_light(test_compact_nodes_provenance_schema_remap)
+add_dependencies(all_domain_test_targets test_compact_nodes_provenance_schema_remap)
 # Issue #3156: close value-only dual-track under production required
 # (residual #3017 / #3093). `maybe_note_allocate_intermediate_` and
 # `note_intermediate_create_with_cover_` both-null branch now fail-closed
@@ -3284,9 +3284,9 @@ add_dependencies(all_test_issue_targets test_compact_nodes_provenance_schema_rem
 # NOT value_only_total. Soft / Off / render-hotpath single-load zero-cost
 # contract preserved. No LifetimePin SSOT change. Lives in tests/core/
 # per #81934/#81967.
-aura_add_issue_test(test_arena_required_cover_no_value_only)
-aura_issue_test_link_light(test_arena_required_cover_no_value_only)
-add_dependencies(all_test_issue_targets test_arena_required_cover_no_value_only)
+aura_add_domain_test(test_arena_required_cover_no_value_only)
+aura_domain_test_link_light(test_arena_required_cover_no_value_only)
+add_dependencies(all_domain_test_targets test_arena_required_cover_no_value_only)
 # Issue #3157: clone_macro_body depth/steal fail under production surface
 # now rolls back target FlatAST additions (target.add_*) via the existing
 # ExpandCheckpointGuard machinery from #3062 family (same helpers used by
@@ -3296,9 +3296,9 @@ add_dependencies(all_test_issue_targets test_arena_required_cover_no_value_only)
 # g_macro_clone_steal_abort_total + last_reject_reason=3 still fire (issue
 # invariant). Soft / Off keeps historical half-write (zero-cost contract).
 # Lives in tests/compiler/ per #81934/#81967.
-aura_add_issue_test(test_macro_clone_target_atomicity)
-aura_issue_test_link_light(test_macro_clone_target_atomicity)
-add_dependencies(all_test_issue_targets test_macro_clone_target_atomicity)
+aura_add_domain_test(test_macro_clone_target_atomicity)
+aura_domain_test_link_light(test_macro_clone_target_atomicity)
+add_dependencies(all_domain_test_targets test_macro_clone_target_atomicity)
 # Issue #3158: abort must restore or clear CS occurrence_goals_ to entry
 # authority under production/Full. Captures occurrence_entry_size at
 # boundary enter + truncates occurrence_goals_ back to that size on
@@ -3308,20 +3308,20 @@ add_dependencies(all_test_issue_targets test_macro_clone_target_atomicity)
 # failed high-freq mutate — non-duplicative of #3030 / #3102 / #2910
 # / #2608 / #3082 (those close proof, coercion, persist, nested discard).
 # Lives in tests/compiler/ per #81934/#81967.
-aura_add_issue_test(test_occurrence_abort_restore)
-aura_issue_test_link_light(test_occurrence_abort_restore)
-add_dependencies(all_test_issue_targets test_occurrence_abort_restore)
+aura_add_domain_test(test_occurrence_abort_restore)
+aura_domain_test_link_light(test_occurrence_abort_restore)
+add_dependencies(all_domain_test_targets test_occurrence_abort_restore)
 # Issue #3376: outermost persist fail-closed (no half-green exits on
 # fingerprint mismatch / ensure_occurrence_commit_or_recover return).
-aura_add_issue_test(test_outermost_persist_fail_closed)
-aura_issue_test_link_light(test_outermost_persist_fail_closed)
-add_dependencies(all_test_issue_targets test_outermost_persist_fail_closed)
+aura_add_domain_test(test_outermost_persist_fail_closed)
+aura_domain_test_link_light(test_outermost_persist_fail_closed)
+add_dependencies(all_domain_test_targets test_outermost_persist_fail_closed)
 # Issue #3556: production hard-reject expected_fp==0 unstaged persist
 # (residual #G1, typed-mutation x typed-system). Test in tests/compiler/
 # (src/-aligned suite per #81934 / 2026-07-24 agent-repo rule).
-aura_add_issue_test(test_occurrence_persist_rehydrate)
-aura_issue_test_link_light(test_occurrence_persist_rehydrate)
-add_dependencies(all_test_issue_targets test_occurrence_persist_rehydrate)
+aura_add_domain_test(test_occurrence_persist_rehydrate)
+aura_domain_test_link_light(test_occurrence_persist_rehydrate)
+add_dependencies(all_domain_test_targets test_occurrence_persist_rehydrate)
 # Issue #3159: close residual half-green window where concurrent
 # lookup_define_v2 during dual-topology restore could observe pre-abort
 # IR if abort-force fence is published after topology restore starts
@@ -3335,9 +3335,9 @@ add_dependencies(all_test_issue_targets test_occurrence_persist_rehydrate)
 # per issue AC4). abort_force_hold_ test-only mechanism present for
 # concurrent lookup injection. Lives in tests/compiler/ per
 # #81934/#81967.
-aura_add_issue_test(test_abort_ir_cache_fence_first)
-aura_issue_test_link_llvm_jit(test_abort_ir_cache_fence_first)
-add_dependencies(all_test_issue_targets test_abort_ir_cache_fence_first)
+aura_add_domain_test(test_abort_ir_cache_fence_first)
+aura_domain_test_link_llvm_jit(test_abort_ir_cache_fence_first)
+add_dependencies(all_domain_test_targets test_abort_ir_cache_fence_first)
 # Issue #2236: optional per-region / per-eval deopt-storm isolation
 # in HotUpdateRegistry (per-AC2 cap 64 regions, overflow → global;
 # Issue #2237: expose mutate:rollback-macro-introduced + query:by-marker
@@ -3356,136 +3356,136 @@ add_dependencies(all_test_issue_targets test_abort_ir_cache_fence_first)
 # get MustDeopt set at aura_closure_set_name time
 # Issue #2098: clone_macro_body schema_cache + dirty/provenance
 # propagation for rest-param + nested paths (metrics layer + tests).
-aura_add_issue_test(test_macro_schema_dirty_propagate)
-aura_issue_test_link_light(test_macro_schema_dirty_propagate)
-add_dependencies(all_test_issue_targets test_macro_schema_dirty_propagate)
+aura_add_domain_test(test_macro_schema_dirty_propagate)
+aura_domain_test_link_light(test_macro_schema_dirty_propagate)
+add_dependencies(all_domain_test_targets test_macro_schema_dirty_propagate)
 # Issue #2097: per-fiber hygiene metrics for Agent query under
 # concurrent self-evo / fiber-steal (refine Macro Hygiene review §7.2).
-aura_add_issue_test(test_macro_fiber_hygiene)
-aura_issue_test_link_llvm_jit(test_macro_fiber_hygiene)
-add_dependencies(all_test_issue_targets test_macro_fiber_hygiene)
+aura_add_domain_test(test_macro_fiber_hygiene)
+aura_domain_test_link_llvm_jit(test_macro_fiber_hygiene)
+add_dependencies(all_domain_test_targets test_macro_fiber_hygiene)
 
 # Issue #2020: Agent-visible reflect:hygiene-stats + provenance-blame.
-aura_add_issue_test(test_reflect_hygiene_agent_diagnostics)
-aura_issue_test_link_light(test_reflect_hygiene_agent_diagnostics)
-add_dependencies(all_test_issue_targets test_reflect_hygiene_agent_diagnostics)
+aura_add_domain_test(test_reflect_hygiene_agent_diagnostics)
+aura_domain_test_link_light(test_reflect_hygiene_agent_diagnostics)
+add_dependencies(all_domain_test_targets test_reflect_hygiene_agent_diagnostics)
 
 
 # Issue #2021: macro hygiene depth + concurrent peak observability.
-aura_add_issue_test(test_macro_hygiene_depth_concurrent_obs)
-aura_issue_test_link_light(test_macro_hygiene_depth_concurrent_obs)
-add_dependencies(all_test_issue_targets test_macro_hygiene_depth_concurrent_obs)
+aura_add_domain_test(test_macro_hygiene_depth_concurrent_obs)
+aura_domain_test_link_light(test_macro_hygiene_depth_concurrent_obs)
+add_dependencies(all_domain_test_targets test_macro_hygiene_depth_concurrent_obs)
 
 # Issue #2022: MacroIntroduced preserved across JIT/AOT native metadata.
-aura_add_issue_test(test_jit_macro_introduced_preserve)
-aura_issue_test_link_llvm_jit(test_jit_macro_introduced_preserve)
-add_dependencies(all_test_issue_targets test_jit_macro_introduced_preserve)
+aura_add_domain_test(test_jit_macro_introduced_preserve)
+aura_domain_test_link_llvm_jit(test_jit_macro_introduced_preserve)
+add_dependencies(all_domain_test_targets test_jit_macro_introduced_preserve)
 
 # Issue #2023: MacroSelfEvo capability boundary for agent macro expansion.
-aura_add_issue_test(test_macro_self_evo_capability)
-aura_issue_test_link_light(test_macro_self_evo_capability)
-add_dependencies(all_test_issue_targets test_macro_self_evo_capability)
+aura_add_domain_test(test_macro_self_evo_capability)
+aura_domain_test_link_light(test_macro_self_evo_capability)
+add_dependencies(all_domain_test_targets test_macro_self_evo_capability)
 # Issue #3378: check_macro_self_evo at clone/expand-all uses Evaluator
 # principal (caller_principal) instead of process default_tenant. Grants
 # path already does this (#3145 AC4); this closes the check-path residual.
-aura_add_issue_test(test_macro_self_evo_check_evaluator_principal)
-aura_issue_test_link_light(test_macro_self_evo_check_evaluator_principal)
-add_dependencies(all_test_issue_targets test_macro_self_evo_check_evaluator_principal)
+aura_add_domain_test(test_macro_self_evo_check_evaluator_principal)
+aura_domain_test_link_light(test_macro_self_evo_check_evaluator_principal)
+add_dependencies(all_domain_test_targets test_macro_self_evo_check_evaluator_principal)
 
 # Issue #2024: occurrence narrowing provenance chain completeness.
-aura_add_issue_test(test_occurrence_provenance_chain_completeness)
-aura_issue_test_link_light(test_occurrence_provenance_chain_completeness)
-add_dependencies(all_test_issue_targets test_occurrence_provenance_chain_completeness)
+aura_add_domain_test(test_occurrence_provenance_chain_completeness)
+aura_domain_test_link_light(test_occurrence_provenance_chain_completeness)
+add_dependencies(all_domain_test_targets test_occurrence_provenance_chain_completeness)
 
 # Issue #2025: DeadCoercionEliminationPass default pipeline + AST/IR synergy.
-aura_add_issue_test(test_dead_coercion_pipeline_wire)
-aura_issue_test_link_light(test_dead_coercion_pipeline_wire)
-add_dependencies(all_test_issue_targets test_dead_coercion_pipeline_wire)
+aura_add_domain_test(test_dead_coercion_pipeline_wire)
+aura_domain_test_link_light(test_dead_coercion_pipeline_wire)
+add_dependencies(all_domain_test_targets test_dead_coercion_pipeline_wire)
 
 # Issue #2026: linear ownership + provenance consistency post-steal / GC.
-aura_add_issue_test(test_linear_provenance_steal_gc_closed_loop)
-aura_issue_test_link_light(test_linear_provenance_steal_gc_closed_loop)
-add_dependencies(all_test_issue_targets test_linear_provenance_steal_gc_closed_loop)
+aura_add_domain_test(test_linear_provenance_steal_gc_closed_loop)
+aura_domain_test_link_light(test_linear_provenance_steal_gc_closed_loop)
+add_dependencies(all_domain_test_targets test_linear_provenance_steal_gc_closed_loop)
 
 # Issue #2027: composite / nested txn typed + linear invariant audit.
-aura_add_issue_test(test_composite_nested_txn_invariant_audit)
-aura_issue_test_link_light(test_composite_nested_txn_invariant_audit)
-add_dependencies(all_test_issue_targets test_composite_nested_txn_invariant_audit)
+aura_add_domain_test(test_composite_nested_txn_invariant_audit)
+aura_domain_test_link_light(test_composite_nested_txn_invariant_audit)
+add_dependencies(all_domain_test_targets test_composite_nested_txn_invariant_audit)
 
 # Issue #2028: constraint solver surface + cross-delta occurrence/Let-Poly/ADT.
-aura_add_issue_test(test_constraint_solver_surface_cross_delta)
-aura_issue_test_link_light(test_constraint_solver_surface_cross_delta)
-add_dependencies(all_test_issue_targets test_constraint_solver_surface_cross_delta)
+aura_add_domain_test(test_constraint_solver_surface_cross_delta)
+aura_domain_test_link_light(test_constraint_solver_surface_cross_delta)
+add_dependencies(all_domain_test_targets test_constraint_solver_surface_cross_delta)
 
 # Issue #2029: Full-strategy per-category partial recovery before structural rollback.
-aura_add_issue_test(test_full_strategy_partial_recovery)
-aura_issue_test_link_light(test_full_strategy_partial_recovery)
-add_dependencies(all_test_issue_targets test_full_strategy_partial_recovery)
+aura_add_domain_test(test_full_strategy_partial_recovery)
+aura_domain_test_link_light(test_full_strategy_partial_recovery)
+add_dependencies(all_domain_test_targets test_full_strategy_partial_recovery)
 
 # Issue #2030: blame completeness + occurrence hit-rate agent query surface.
-aura_add_issue_test(test_blame_occurrence_agent_ratios)
-aura_issue_test_link_light(test_blame_occurrence_agent_ratios)
-add_dependencies(all_test_issue_targets test_blame_occurrence_agent_ratios)
+aura_add_domain_test(test_blame_occurrence_agent_ratios)
+aura_domain_test_link_light(test_blame_occurrence_agent_ratios)
+add_dependencies(all_domain_test_targets test_blame_occurrence_agent_ratios)
 
 # Issue #2031: instruction-level impact scope + selective dirty.
-aura_add_issue_test(test_instr_level_impact_scope)
-aura_issue_test_link_light(test_instr_level_impact_scope)
-add_dependencies(all_test_issue_targets test_instr_level_impact_scope)
+aura_add_domain_test(test_instr_level_impact_scope)
+aura_domain_test_link_light(test_instr_level_impact_scope)
+add_dependencies(all_domain_test_targets test_instr_level_impact_scope)
 
 # Issue #2032: dep_graph stale-edge reject + configurable partial-relower threshold.
-aura_add_issue_test(test_dep_graph_partial_relower_threshold)
-aura_issue_test_link_light(test_dep_graph_partial_relower_threshold)
-add_dependencies(all_test_issue_targets test_dep_graph_partial_relower_threshold)
+aura_add_domain_test(test_dep_graph_partial_relower_threshold)
+aura_domain_test_link_light(test_dep_graph_partial_relower_threshold)
+add_dependencies(all_domain_test_targets test_dep_graph_partial_relower_threshold)
 
 # Issue #2033: CacheEntryVersionStamp + bridge_epoch in should_relower.
-aura_add_issue_test(test_cache_entry_version_stamp)
-aura_issue_test_link_light(test_cache_entry_version_stamp)
-add_dependencies(all_test_issue_targets test_cache_entry_version_stamp)
+aura_add_domain_test(test_cache_entry_version_stamp)
+aura_domain_test_link_light(test_cache_entry_version_stamp)
+add_dependencies(all_domain_test_targets test_cache_entry_version_stamp)
 
 
 # Issue #2034: force instruction_dirty_ sync after cascade block dirty marks.
-aura_add_issue_test(test_soa_cascade_instr_dirty_sync)
-aura_issue_test_link_light(test_soa_cascade_instr_dirty_sync)
-add_dependencies(all_test_issue_targets test_soa_cascade_instr_dirty_sync)
+aura_add_domain_test(test_soa_cascade_instr_dirty_sync)
+aura_domain_test_link_light(test_soa_cascade_instr_dirty_sync)
+add_dependencies(all_domain_test_targets test_soa_cascade_instr_dirty_sync)
 
 
 # Issue #2035: HotUpdateRegistry dirty notify + region-mask reemit from cascade.
-aura_add_issue_test(test_hot_update_cascade_dirty_reemit)
-aura_issue_test_link_llvm_jit(test_hot_update_cascade_dirty_reemit)
-add_dependencies(all_test_issue_targets test_hot_update_cascade_dirty_reemit)
+aura_add_domain_test(test_hot_update_cascade_dirty_reemit)
+aura_domain_test_link_llvm_jit(test_hot_update_cascade_dirty_reemit)
+add_dependencies(all_domain_test_targets test_hot_update_cascade_dirty_reemit)
 
 # Issue #2036: PCV children_ migration complete + SafePCVSpan default APIs.
-aura_add_issue_test(test_pcv_children_safe_default_migration)
-aura_issue_test_link_light(test_pcv_children_safe_default_migration)
-add_dependencies(all_test_issue_targets test_pcv_children_safe_default_migration)
+aura_add_domain_test(test_pcv_children_safe_default_migration)
+aura_domain_test_link_light(test_pcv_children_safe_default_migration)
+add_dependencies(all_domain_test_targets test_pcv_children_safe_default_migration)
 
 # Issue #2037: MacroIntroduced FailOnStale + stamp on mutate hotpaths.
-aura_add_issue_test(test_hygiene_mutate_closed_loop)
-aura_issue_test_link_light(test_hygiene_mutate_closed_loop)
-add_dependencies(all_test_issue_targets test_hygiene_mutate_closed_loop)
+aura_add_domain_test(test_hygiene_mutate_closed_loop)
+aura_domain_test_link_light(test_hygiene_mutate_closed_loop)
+add_dependencies(all_domain_test_targets test_hygiene_mutate_closed_loop)
 
 # Issue #3793: replace-pattern macro keyword unify (:allow-macro? primary,
 # old query-side spellings as compat aliases; one include + gate bool).
-aura_add_issue_test(test_replace_pattern_allow_macro_unify)
-aura_issue_test_link_light(test_replace_pattern_allow_macro_unify)
-add_dependencies(all_test_issue_targets test_replace_pattern_allow_macro_unify)
+aura_add_domain_test(test_replace_pattern_allow_macro_unify)
+aura_domain_test_link_light(test_replace_pattern_allow_macro_unify)
+add_dependencies(all_domain_test_targets test_replace_pattern_allow_macro_unify)
 
 # Issue #3131: scalar/metadata mutate MacroIntroduced hygiene (record-patch
 # closed-loop). replace-type / replace-value / tweak-literal guards preserved
 # (#3115 / #373); record-patch body adds reject_structural_macro_hygiene +
 # propagate_macro_introduced_marker. No tests/issues/test_issue_3131.cpp.
-aura_add_issue_test(test_scalar_mutate_record_patch_hygiene)
-aura_issue_test_link_light(test_scalar_mutate_record_patch_hygiene)
-add_dependencies(all_test_issue_targets test_scalar_mutate_record_patch_hygiene)
+aura_add_domain_test(test_scalar_mutate_record_patch_hygiene)
+aura_domain_test_link_light(test_scalar_mutate_record_patch_hygiene)
+add_dependencies(all_domain_test_targets test_scalar_mutate_record_patch_hygiene)
 
 # Issue #3132: MacroSelfEvo chokepoint at outermost post_mutation_macro_reexpand
 # entry. macro_expand_all + clone_macro_body #2023 chokepoints preserved;
 # post_mutation_macro_reexpand now routes through check_macro_self_evo at the
 # entry (existing #2023 deny counter + #3028 reason surface). No new query
 # keys. No tests/issues/test_issue_3132.cpp (#81967).
-aura_add_issue_test(test_macro_self_evo_reexpand_chokepoint)
-aura_issue_test_link_light(test_macro_self_evo_reexpand_chokepoint)
-add_dependencies(all_test_issue_targets test_macro_self_evo_reexpand_chokepoint)
+aura_add_domain_test(test_macro_self_evo_reexpand_chokepoint)
+aura_domain_test_link_light(test_macro_self_evo_reexpand_chokepoint)
+add_dependencies(all_domain_test_targets test_macro_self_evo_reexpand_chokepoint)
 
 # Issue #3133: hold-budget synthetic YieldReason::MutationBoundary injection
 # on non-yielding holders (close #3071/#3035 residual). Fiber::inject_
@@ -3493,9 +3493,9 @@ add_dependencies(all_test_issue_targets test_macro_self_evo_reexpand_chokepoint)
 # last_yield_reason_ synthetically; poll caller replaces request_force_
 # safepoint() with inject() on subsequent polls. Existing #3035 + #3071
 # counters reused. No tests/issues/test_issue_3133.cpp (#81967).
-aura_add_issue_test(test_hold_budget_synthetic_yield_injection)
-aura_issue_test_link_light(test_hold_budget_synthetic_yield_injection)
-add_dependencies(all_test_issue_targets test_hold_budget_synthetic_yield_injection)
+aura_add_domain_test(test_hold_budget_synthetic_yield_injection)
+aura_domain_test_link_light(test_hold_budget_synthetic_yield_injection)
+add_dependencies(all_domain_test_targets test_hold_budget_synthetic_yield_injection)
 # Issue #3387 — PR-level short soak label (covers hold-after-cancel > 2×SLO).
 set_tests_properties(test_hold_budget_synthetic_yield_injection_verification PROPERTIES LABELS "issue;soak-pr-short")
 
@@ -3506,9 +3506,9 @@ set_tests_properties(test_hold_budget_synthetic_yield_injection_verification PRO
 # Wired into schema-3073 production-readiness-soak-gate-wired + additive
 # schema-3134 / issue-3134. Hot path steal_safety_transaction unchanged.
 # No tests/issues/test_issue_3134.cpp (#81967).
-aura_add_issue_test(test_steal_safety_production_residual_zero)
-aura_issue_test_link_light(test_steal_safety_production_residual_zero)
-add_dependencies(all_test_issue_targets test_steal_safety_production_residual_zero)
+aura_add_domain_test(test_steal_safety_production_residual_zero)
+aura_domain_test_link_light(test_steal_safety_production_residual_zero)
+add_dependencies(all_domain_test_targets test_steal_safety_production_residual_zero)
 # Issue #3387 — PR-level short soak label (covers steal residual-zero + sticky-fail).
 set_tests_properties(test_steal_safety_production_residual_zero_verification PROPERTIES LABELS "issue;soak-pr-short")
 
@@ -3521,9 +3521,9 @@ set_tests_properties(test_steal_safety_production_residual_zero_verification PRO
 # for zero cost. Existing #3067 drain + #3097 impact_ub consult +
 # partial_forced_full_by_impact_total counter preserved.
 # No tests/issues/test_issue_3135.cpp (#81967).
-aura_add_issue_test(test_cascade_decision_residual_atomic)
-aura_issue_test_link_light(test_cascade_decision_residual_atomic)
-add_dependencies(all_test_issue_targets test_cascade_decision_residual_atomic)
+aura_add_domain_test(test_cascade_decision_residual_atomic)
+aura_domain_test_link_light(test_cascade_decision_residual_atomic)
+add_dependencies(all_domain_test_targets test_cascade_decision_residual_atomic)
 
 # Issue #3136: relower-success-path bitmap coherence — stamp
 # last_reemit_success_region_mask_ on each successful restamp so
@@ -3537,9 +3537,9 @@ add_dependencies(all_test_issue_targets test_cascade_decision_residual_atomic)
 # with std::hash<std::string_view>{}(name_or_d) & 63 (cross-TU
 # deterministic hash, libstdc++ _Hash_bytes process-stable). Soft / Off
 # path is zero-cost (gate inline before the hash).
-aura_add_issue_test(test_hot_update_relower_success_coverage)
-aura_issue_test_link_light(test_hot_update_relower_success_coverage)
-add_dependencies(all_test_issue_targets test_hot_update_relower_success_coverage)
+aura_add_domain_test(test_hot_update_relower_success_coverage)
+aura_domain_test_link_light(test_hot_update_relower_success_coverage)
+add_dependencies(all_domain_test_targets test_hot_update_relower_success_coverage)
 
 # Issue #3095: post-restore macro hygiene invariant enforcement
 # (refine #2959 / #3033 / #2099). After every successful
@@ -3547,9 +3547,9 @@ add_dependencies(all_test_issue_targets test_hot_update_relower_success_coverage
 # production surface, validate_macro_hygiene_invariants() must run
 # and either pass (== 0) or hard-fail the mutation boundary with
 # a stable reason (last_mutate_error_ + 3 orthogonal counters).
-aura_add_issue_test(test_issue_3095)
-aura_issue_test_link_light(test_issue_3095)
-add_dependencies(all_test_issue_targets test_issue_3095)
+aura_add_domain_test(test_post_restore_macro_hygiene)
+aura_domain_test_link_light(test_post_restore_macro_hygiene)
+add_dependencies(all_domain_test_targets test_post_restore_macro_hygiene)
 
 # Issue #3096: production-only bounded auto-heal when residual force
 # bits age past threshold with exhausted retry budget (refine #3026
@@ -3558,9 +3558,9 @@ add_dependencies(all_test_issue_targets test_issue_3095)
 # + not storm active, observe_residual_force_stale() drives one bounded
 # min-dirty / coverage-verify pass via maybe_coverage_verify_min_dirty.
 # Soft / Off is zero-cost (early-returned before auto-heal check).
-aura_add_issue_test(test_issue_3096)
-aura_issue_test_link_light(test_issue_3096)
-add_dependencies(all_test_issue_targets test_issue_3096)
+aura_add_domain_test(test_residual_force_auto_heal)
+aura_domain_test_link_light(test_residual_force_auto_heal)
+add_dependencies(all_domain_test_targets test_residual_force_auto_heal)
 
 # Issue #3097: hybrid deferred edges lag impact_upper_bound
 # (refine #3067 / #2034 / #2110 / dual DepGraph). Production partial
@@ -3568,9 +3568,9 @@ add_dependencies(all_test_issue_targets test_issue_3096)
 # edges contribution before should_partial_relower_impact_checked —
 # closes the dual-DepGraph race lag under concurrent fiber / lockless
 # mutate. Soft / Off is zero-cost (early exit on armed == 0).
-aura_add_issue_test(test_issue_3097)
-aura_issue_test_link_light(test_issue_3097)
-add_dependencies(all_test_issue_targets test_issue_3097)
+aura_add_domain_test(test_hybrid_deferred_edges_impact)
+aura_domain_test_link_light(test_hybrid_deferred_edges_impact)
+add_dependencies(all_domain_test_targets test_hybrid_deferred_edges_impact)
 
 # Issue #3310: production fail-closed on unknown ImpactScope (refine
 # #3034 / #3068 / #3097). impact_upper_bound_for_entry_ returns 0 for
@@ -3585,9 +3585,9 @@ add_dependencies(all_test_issue_targets test_issue_3097)
 # path through should_partial_relower_impact_checked untouched.
 # Test home: tests/compiler/test_issue_3310_impact_ub_production.cpp
 # (helper unit tests + production_consult strategy matrix).
-aura_add_issue_test(test_partial_relower_impact_production)
-aura_issue_test_link_light(test_partial_relower_impact_production)
-add_dependencies(all_test_issue_targets test_partial_relower_impact_production)
+aura_add_domain_test(test_partial_relower_impact_production)
+aura_domain_test_link_light(test_partial_relower_impact_production)
+add_dependencies(all_domain_test_targets test_partial_relower_impact_production)
 
 # Issue #3112: production invalidate/reemit must route through
 # HotUpdateRegistry facade (owner-scope + AotReloadConsistencyProof stamp).
@@ -3596,44 +3596,44 @@ add_dependencies(all_test_issue_targets test_partial_relower_impact_production)
 # linter --strict stays clean post-ship. Soft / Off zero-cost preserved.
 # Test home: tests/compiler/test_compiler_hot_update_facade.cpp (issue
 # number in banner + scripts/coverage/manifests/3112.json per HOMES.md).
-aura_add_issue_test(test_compiler_hot_update_facade)
-aura_issue_test_link_light(test_compiler_hot_update_facade)
-add_dependencies(all_test_issue_targets test_compiler_hot_update_facade)
+aura_add_domain_test(test_compiler_hot_update_facade)
+aura_domain_test_link_light(test_compiler_hot_update_facade)
+add_dependencies(all_domain_test_targets test_compiler_hot_update_facade)
 
 # Issue #596 / #2765: Guard + panic + reflect closed-loop + Guard success-path
 # auto_validate / hygiene_validate (#2765 residual). Prefer-existing suite.
-aura_add_issue_test(test_guard_panic_reflect_fiber_resume_task6)
-aura_issue_test_link_light(test_guard_panic_reflect_fiber_resume_task6)
-add_dependencies(all_test_issue_targets test_guard_panic_reflect_fiber_resume_task6)
+aura_add_domain_test(test_guard_panic_reflect_fiber_resume_task6)
+aura_domain_test_link_light(test_guard_panic_reflect_fiber_resume_task6)
+add_dependencies(all_domain_test_targets test_guard_panic_reflect_fiber_resume_task6)
 
 # Issue #2038: push-automatic post-mutate DefUse/IR/JIT cascade + latency.
-aura_add_issue_test(test_post_mutate_push_cascade)
-aura_issue_test_link_light(test_post_mutate_push_cascade)
-add_dependencies(all_test_issue_targets test_post_mutate_push_cascade)
+aura_add_domain_test(test_post_mutate_push_cascade)
+aura_domain_test_link_light(test_post_mutate_push_cascade)
+add_dependencies(all_domain_test_targets test_post_mutate_push_cascade)
 
-aura_add_issue_test(test_reflect_hygiene_unit_batch)
-aura_issue_test_link_light(test_reflect_hygiene_unit_batch)
-add_dependencies(all_test_issue_targets test_reflect_hygiene_unit_batch)
+aura_add_domain_test(test_reflect_hygiene_unit_batch)
+aura_domain_test_link_light(test_reflect_hygiene_unit_batch)
+add_dependencies(all_domain_test_targets test_reflect_hygiene_unit_batch)
 
 # tests/fiber/ consolidation — strategy/evolve, synthesize, orch, concurrent units.
 # Keep test_concurrent + test_jit_concurrent_compile (custom targets) and
 # test_per_fiber_stack_pool_high_concurrency (jit_late1 bundle member).
-aura_add_issue_test(test_fiber_strategy_evolve_batch)
-aura_issue_test_link_light(test_fiber_strategy_evolve_batch)
-add_dependencies(all_test_issue_targets test_fiber_strategy_evolve_batch)
+aura_add_domain_test(test_fiber_strategy_evolve_batch)
+aura_domain_test_link_light(test_fiber_strategy_evolve_batch)
+add_dependencies(all_domain_test_targets test_fiber_strategy_evolve_batch)
 
-aura_add_issue_test(test_fiber_synthesize_batch)
-aura_issue_test_link_light(test_fiber_synthesize_batch)
-add_dependencies(all_test_issue_targets test_fiber_synthesize_batch)
+aura_add_domain_test(test_fiber_synthesize_batch)
+aura_domain_test_link_light(test_fiber_synthesize_batch)
+add_dependencies(all_domain_test_targets test_fiber_synthesize_batch)
 
 # Orch batches: EXCLUDE_FROM_ALL — Scheduler/fiber stress can SIGSEGV under
 # co-linked load; on-demand via ninja test_fiber_orch_*_batch.
-aura_add_issue_test(test_fiber_orch_core_batch)
-aura_issue_test_link_light(test_fiber_orch_core_batch)
+aura_add_domain_test(test_fiber_orch_core_batch)
+aura_domain_test_link_light(test_fiber_orch_core_batch)
 set_target_properties(test_fiber_orch_core_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
-aura_add_issue_test(test_fiber_orch_parallel_quota_batch)
-aura_issue_test_link_light(test_fiber_orch_parallel_quota_batch)
+aura_add_domain_test(test_fiber_orch_parallel_quota_batch)
+aura_domain_test_link_light(test_fiber_orch_parallel_quota_batch)
 set_target_properties(test_fiber_orch_parallel_quota_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 
@@ -3641,80 +3641,80 @@ set_target_properties(test_fiber_orch_parallel_quota_batch PROPERTIES EXCLUDE_FR
 
 # Issue #1664 / #4542: closures shards → env shards → env_frames_mtx_ lock
 # order (scan / probes / truncate / compact). TSan face for #4542.
-aura_add_issue_test(test_lock_order_closures_env)
-aura_issue_test_link_llvm_jit(test_lock_order_closures_env)
-add_dependencies(all_test_issue_targets test_lock_order_closures_env)
+aura_add_domain_test(test_lock_order_closures_env)
+aura_domain_test_link_llvm_jit(test_lock_order_closures_env)
+add_dependencies(all_domain_test_targets test_lock_order_closures_env)
 
 # Issue #1665 / #2164: scan_skip_freed + EnvFrameLifetimeGuard hold-pin.
 # Source: tests/compiler/test_scan_skip_freed_closures.cpp (resolved by name).
-aura_add_issue_test(test_scan_skip_freed_closures)
-aura_issue_test_link_llvm_jit(test_scan_skip_freed_closures)
-add_dependencies(all_test_issue_targets test_scan_skip_freed_closures)
+aura_add_domain_test(test_scan_skip_freed_closures)
+aura_domain_test_link_llvm_jit(test_scan_skip_freed_closures)
+add_dependencies(all_domain_test_targets test_scan_skip_freed_closures)
 # Issue #6068: global Tier JIT ineligible cache across worker threads.
-aura_add_issue_test(test_tier_ineligible_cache)
-aura_issue_test_link_light(test_tier_ineligible_cache)
-add_dependencies(all_test_issue_targets test_tier_ineligible_cache)
+aura_add_domain_test(test_tier_ineligible_cache)
+aura_domain_test_link_light(test_tier_ineligible_cache)
+add_dependencies(all_domain_test_targets test_tier_ineligible_cache)
 
 # Issue #6025: unified hotness counters (saturation, decay, LRU, threads).
-aura_add_issue_test(test_hotness_counters)
-aura_issue_test_link_light(test_hotness_counters)
-add_dependencies(all_test_issue_targets test_hotness_counters)
+aura_add_domain_test(test_hotness_counters)
+aura_domain_test_link_light(test_hotness_counters)
+add_dependencies(all_domain_test_targets test_hotness_counters)
 
 # Issue #6026: type/value feedback profile widening + call target versions.
-aura_add_issue_test(test_feedback_profile)
-aura_issue_test_link_light(test_feedback_profile)
-add_dependencies(all_test_issue_targets test_feedback_profile)
+aura_add_domain_test(test_feedback_profile)
+aura_domain_test_link_light(test_feedback_profile)
+add_dependencies(all_domain_test_targets test_feedback_profile)
 
 # Issue #6027: adaptive compiled units + reverse dependency graph.
-aura_add_issue_test(test_adaptive_units)
-aura_issue_test_link_light(test_adaptive_units)
-add_dependencies(all_test_issue_targets test_adaptive_units)
+aura_add_domain_test(test_adaptive_units)
+aura_domain_test_link_light(test_adaptive_units)
+add_dependencies(all_domain_test_targets test_adaptive_units)
 
 # Issue #6028: offload-backed adaptive compile queue.
-aura_add_issue_test(test_adaptive_compile_queue)
-aura_issue_test_link_light(test_adaptive_compile_queue)
-add_dependencies(all_test_issue_targets test_adaptive_compile_queue)
+aura_add_domain_test(test_adaptive_compile_queue)
+aura_domain_test_link_light(test_adaptive_compile_queue)
+add_dependencies(all_domain_test_targets test_adaptive_compile_queue)
 
 # Issue #6029: tier promotion policy thresholds + cost model.
-aura_add_issue_test(test_tier_policy)
-aura_issue_test_link_light(test_tier_policy)
-add_dependencies(all_test_issue_targets test_tier_policy)
+aura_add_domain_test(test_tier_policy)
+aura_domain_test_link_light(test_tier_policy)
+add_dependencies(all_domain_test_targets test_tier_policy)
 
 # Issue #6032-#6035: adaptive invalidation, storm, budget, trace/stats.
-aura_add_issue_test(test_adaptive_runtime)
-aura_issue_test_link_light(test_adaptive_runtime)
-add_dependencies(all_test_issue_targets test_adaptive_runtime)
+aura_add_domain_test(test_adaptive_runtime)
+aura_domain_test_link_light(test_adaptive_runtime)
+add_dependencies(all_domain_test_targets test_adaptive_runtime)
 
 # Issue #6036/#6037: persistent JIT disk cache key/format/validation/seed.
-aura_add_issue_test(test_jit_disk_cache)
-aura_issue_test_link_light(test_jit_disk_cache)
-add_dependencies(all_test_issue_targets test_jit_disk_cache)
+aura_add_domain_test(test_jit_disk_cache)
+aura_domain_test_link_light(test_jit_disk_cache)
+add_dependencies(all_domain_test_targets test_jit_disk_cache)
 
 # Issue #6102 (I4): Pure-Init value snapshot & unified #6037 profile seed prewarm.
-aura_add_issue_test(test_pure_init_snapshot)
-aura_issue_test_link_light(test_pure_init_snapshot)
-add_dependencies(all_test_issue_targets test_pure_init_snapshot)
+aura_add_domain_test(test_pure_init_snapshot)
+aura_domain_test_link_light(test_pure_init_snapshot)
+add_dependencies(all_domain_test_targets test_pure_init_snapshot)
 
-aura_add_issue_test(test_red_green_early_cutoff)
-aura_issue_test_link_light(test_red_green_early_cutoff)
-add_dependencies(all_test_issue_targets test_red_green_early_cutoff)
-aura_add_issue_test(test_super_bundle)
-aura_issue_test_link_light(test_super_bundle)
-add_dependencies(all_test_issue_targets test_super_bundle)
-aura_add_issue_test(test_rebind_dual_version)
-aura_issue_test_link_light(test_rebind_dual_version)
-add_dependencies(all_test_issue_targets test_rebind_dual_version)
-aura_add_issue_test(test_tier_bandit)
-aura_issue_test_link_light(test_tier_bandit)
-add_dependencies(all_test_issue_targets test_tier_bandit)
-aura_add_issue_test(test_evo_speculative)
-aura_issue_test_link_light(test_evo_speculative)
-add_dependencies(all_test_issue_targets test_evo_speculative)
+aura_add_domain_test(test_red_green_early_cutoff)
+aura_domain_test_link_light(test_red_green_early_cutoff)
+add_dependencies(all_domain_test_targets test_red_green_early_cutoff)
+aura_add_domain_test(test_super_bundle)
+aura_domain_test_link_light(test_super_bundle)
+add_dependencies(all_domain_test_targets test_super_bundle)
+aura_add_domain_test(test_rebind_dual_version)
+aura_domain_test_link_light(test_rebind_dual_version)
+add_dependencies(all_domain_test_targets test_rebind_dual_version)
+aura_add_domain_test(test_tier_bandit)
+aura_domain_test_link_light(test_tier_bandit)
+add_dependencies(all_domain_test_targets test_tier_bandit)
+aura_add_domain_test(test_evo_speculative)
+aura_domain_test_link_light(test_evo_speculative)
+add_dependencies(all_domain_test_targets test_evo_speculative)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
-aura_add_issue_test(test_mutation_audit_fastpath)
-aura_issue_test_link_light(test_mutation_audit_fastpath)
-add_dependencies(all_test_issue_targets test_mutation_audit_fastpath)
+aura_add_domain_test(test_mutation_audit_fastpath)
+aura_domain_test_link_light(test_mutation_audit_fastpath)
+add_dependencies(all_domain_test_targets test_mutation_audit_fastpath)
 
 
 # Issue #2527: mutate:query-and-replace-batch sugar primitive (single Guard
@@ -3722,143 +3722,143 @@ add_dependencies(all_test_issue_targets test_mutation_audit_fastpath)
 # evaluator_primitives_mutate.cpp). Tests under tests/compiler/ per
 
 
-aura_add_issue_test(test_fiber_concurrent_unit_batch)
-aura_issue_test_link_light(test_fiber_concurrent_unit_batch)
-add_dependencies(all_test_issue_targets test_fiber_concurrent_unit_batch)
+aura_add_domain_test(test_fiber_concurrent_unit_batch)
+aura_domain_test_link_light(test_fiber_concurrent_unit_batch)
+add_dependencies(all_domain_test_targets test_fiber_concurrent_unit_batch)
 
 # Issue #4704: the evaluator's pinned-closure watermark (gc_safe_closure_id_)
 # must be atomic and CAS-guarded - the serve-async worker releases the
 # pending-body pin while the parent reclaim reads the watermark, and a
 # (gc-freeze) raise must never be clobbered by that release. Lives in
 # tests/compiler/ per #81934/#81967.
-aura_add_issue_test(test_gc_watermark_atomic)
-aura_issue_test_link_light(test_gc_watermark_atomic)
-add_dependencies(all_test_issue_targets test_gc_watermark_atomic)
+aura_add_domain_test(test_gc_watermark_atomic)
+aura_domain_test_link_light(test_gc_watermark_atomic)
+add_dependencies(all_domain_test_targets test_gc_watermark_atomic)
 
 # Issue #5926: an open incremental cycle advances on allocated bytes, not
 # only object counts (large-object workloads stalled the slice).
-aura_add_issue_test(test_gc_byte_paced_slices)
-aura_issue_test_link_light(test_gc_byte_paced_slices)
-add_dependencies(all_test_issue_targets test_gc_byte_paced_slices)
+aura_add_domain_test(test_gc_byte_paced_slices)
+aura_domain_test_link_light(test_gc_byte_paced_slices)
+add_dependencies(all_domain_test_targets test_gc_byte_paced_slices)
 
 # Issue #5928: a registered codec decode no longer makes the whole process's
 # collector stand down; the hash-slot protection set is growable.
-aura_add_issue_test(test_gc_codec_inflight)
-aura_issue_test_link_light(test_gc_codec_inflight)
-add_dependencies(all_test_issue_targets test_gc_codec_inflight)
+aura_add_domain_test(test_gc_codec_inflight)
+aura_domain_test_link_light(test_gc_codec_inflight)
+add_dependencies(all_domain_test_targets test_gc_codec_inflight)
 
 # Issue #5927: native memory is outside the Aura heap budget; the sample is
 # shared by walker/IR/scheduler/JIT; the forced-reclaim flag is RAII.
-aura_add_issue_test(test_gc_budget_native)
-aura_issue_test_link_light(test_gc_budget_native)
-add_dependencies(all_test_issue_targets test_gc_budget_native)
+aura_add_domain_test(test_gc_budget_native)
+aura_domain_test_link_light(test_gc_budget_native)
+add_dependencies(all_domain_test_targets test_gc_budget_native)
 
 # Issue #5929: the TLAB fast path is off from the start of the incremental
 # root snapshot until the cycle is active (drain/activation window).
-aura_add_issue_test(test_gc_tlab_cycle_start)
-aura_issue_test_link_light(test_gc_tlab_cycle_start)
-add_dependencies(all_test_issue_targets test_gc_tlab_cycle_start)
+aura_add_domain_test(test_gc_tlab_cycle_start)
+aura_domain_test_link_light(test_gc_tlab_cycle_start)
+add_dependencies(all_domain_test_targets test_gc_tlab_cycle_start)
 
 # Issue #5931: dead pair/string compact movers removed; parse_bytes,
 # cgroup v2 path and the parallel-mark naming boundaries.
-aura_add_issue_test(test_gc_cleanup_boundaries)
-aura_issue_test_link_light(test_gc_cleanup_boundaries)
-add_dependencies(all_test_issue_targets test_gc_cleanup_boundaries)
+aura_add_domain_test(test_gc_cleanup_boundaries)
+aura_domain_test_link_light(test_gc_cleanup_boundaries)
+add_dependencies(all_domain_test_targets test_gc_cleanup_boundaries)
 
 # Issue #5930: a pending request inside an active incremental cycle escalates
 # from one slice per safepoint to a bounded burst.
-aura_add_issue_test(test_gc_pending_escalation)
-aura_issue_test_link_light(test_gc_pending_escalation)
-add_dependencies(all_test_issue_targets test_gc_pending_escalation)
+aura_add_domain_test(test_gc_pending_escalation)
+aura_domain_test_link_light(test_gc_pending_escalation)
+add_dependencies(all_domain_test_targets test_gc_pending_escalation)
 
 # Issue #6129: independent full-liveness verifier + GC matrix stress.
-aura_add_issue_test(test_gc_liveness_verify)
-aura_issue_test_link_light(test_gc_liveness_verify)
-add_dependencies(all_test_issue_targets test_gc_liveness_verify)
+aura_add_domain_test(test_gc_liveness_verify)
+aura_domain_test_link_light(test_gc_liveness_verify)
+add_dependencies(all_domain_test_targets test_gc_liveness_verify)
 
 # Issue #6134: HeapKind + GcHeapTraits registry & Mark tri-state contracts.
-aura_add_issue_test(test_gc_heap_registry)
-aura_issue_test_link_light(test_gc_heap_registry)
-add_dependencies(all_test_issue_targets test_gc_heap_registry)
+aura_add_domain_test(test_gc_heap_registry)
+aura_domain_test_link_light(test_gc_heap_registry)
+add_dependencies(all_domain_test_targets test_gc_heap_registry)
 
 # Issue #6133: capacity exhaustion explicit errors + narrow packing boundaries.
-aura_add_issue_test(test_capacity_exhaustion_explicit_errors)
-aura_issue_test_link_light(test_capacity_exhaustion_explicit_errors)
-add_dependencies(all_test_issue_targets test_capacity_exhaustion_explicit_errors)
+aura_add_domain_test(test_capacity_exhaustion_explicit_errors)
+aura_domain_test_link_light(test_capacity_exhaustion_explicit_errors)
+add_dependencies(all_domain_test_targets test_capacity_exhaustion_explicit_errors)
 # Issue #6137: owner-bound TLS caches + cross-Evaluator reuse regression.
-aura_add_issue_test(test_tls_context_isolation)
-aura_issue_test_link_light(test_tls_context_isolation)
-add_dependencies(all_test_issue_targets test_tls_context_isolation)
+aura_add_domain_test(test_tls_context_isolation)
+aura_domain_test_link_light(test_tls_context_isolation)
+add_dependencies(all_domain_test_targets test_tls_context_isolation)
 # Issue #6139: memory pressure tiers, GC watchdog, switch grading.
-aura_add_issue_test(test_memory_pressure_levels)
-aura_issue_test_link_light(test_memory_pressure_levels)
-add_dependencies(all_test_issue_targets test_memory_pressure_levels)
+aura_add_domain_test(test_memory_pressure_levels)
+aura_domain_test_link_light(test_memory_pressure_levels)
+add_dependencies(all_domain_test_targets test_memory_pressure_levels)
 # Issue #6141: TSAN EnvFrame/ExportView/GC concurrency coverage.
-aura_add_issue_test(test_env_export_gc_concurrent)
-aura_issue_test_link_light(test_env_export_gc_concurrent)
-add_dependencies(all_test_issue_targets test_env_export_gc_concurrent)
+aura_add_domain_test(test_env_export_gc_concurrent)
+aura_domain_test_link_light(test_env_export_gc_concurrent)
+add_dependencies(all_domain_test_targets test_env_export_gc_concurrent)
 # Issue #6132: EnvFrameLookupCache & lookup_export_views_entry concurrent reader lifetime.
-aura_add_issue_test(test_env_frame_lookup_cache_race)
-aura_issue_test_link_light(test_env_frame_lookup_cache_race)
-add_dependencies(all_test_issue_targets test_env_frame_lookup_cache_race)
+aura_add_domain_test(test_env_frame_lookup_cache_race)
+aura_domain_test_link_light(test_env_frame_lookup_cache_race)
+add_dependencies(all_domain_test_targets test_env_frame_lookup_cache_race)
 # Issue #6136: PublishedSnapshot<T> RCU deferred reclamation, hot indexes & GenerationalHandle.
-aura_add_issue_test(test_published_snapshot)
-aura_issue_test_link_light(test_published_snapshot)
-add_dependencies(all_test_issue_targets test_published_snapshot)
+aura_add_domain_test(test_published_snapshot)
+aura_domain_test_link_light(test_published_snapshot)
+add_dependencies(all_domain_test_targets test_published_snapshot)
 
 # Issue #6161: top-level/fiber while loop native tier.
-aura_add_issue_test(test_while_loop_tier)
-aura_issue_test_link_light(test_while_loop_tier)
+aura_add_domain_test(test_while_loop_tier)
+aura_domain_test_link_light(test_while_loop_tier)
 add_dependencies(test_while_loop_tier aura)
-add_dependencies(all_test_issue_targets test_while_loop_tier)
+add_dependencies(all_domain_test_targets test_while_loop_tier)
 
 # Issue #6162: high-survival adaptive reclaim trigger window.
-aura_add_issue_test(test_gc_survival_window)
-aura_issue_test_link_light(test_gc_survival_window)
-add_dependencies(all_test_issue_targets test_gc_survival_window)
+aura_add_domain_test(test_gc_survival_window)
+aura_domain_test_link_light(test_gc_survival_window)
+add_dependencies(all_domain_test_targets test_gc_survival_window)
 
 # Issue #6163: lock-free PairTlab fast path.
-aura_add_issue_test(test_pair_tlab_lockfree)
-aura_issue_test_link_light(test_pair_tlab_lockfree)
-add_dependencies(all_test_issue_targets test_pair_tlab_lockfree)
+aura_add_domain_test(test_pair_tlab_lockfree)
+aura_domain_test_link_light(test_pair_tlab_lockfree)
+add_dependencies(all_domain_test_targets test_pair_tlab_lockfree)
 
 # Issue #6140: JIT safepoint root handle, AOT-C write barrier hook, lock audit.
-aura_add_issue_test(test_gc_safepoint_contract)
-aura_issue_test_link_light(test_gc_safepoint_contract)
-add_dependencies(all_test_issue_targets test_gc_safepoint_contract)
+aura_add_domain_test(test_gc_safepoint_contract)
+aura_domain_test_link_light(test_gc_safepoint_contract)
+add_dependencies(all_domain_test_targets test_gc_safepoint_contract)
 # Issue #6131: JIT pair root stack overflow visibility + conservative fallback.
-aura_add_issue_test(test_pair_roots_overflow)
-aura_issue_test_link_light(test_pair_roots_overflow)
-add_dependencies(all_test_issue_targets test_pair_roots_overflow)
+aura_add_domain_test(test_pair_roots_overflow)
+aura_domain_test_link_light(test_pair_roots_overflow)
+add_dependencies(all_domain_test_targets test_pair_roots_overflow)
 # Issue #6130: Self-managed heap (RegionHeap / slab / RequestArena) ASan poison/unpoison.
-aura_add_issue_test(test_region_heap_poison)
-aura_issue_test_link_light(test_region_heap_poison)
-add_dependencies(all_test_issue_targets test_region_heap_poison)
+aura_add_domain_test(test_region_heap_poison)
+aura_domain_test_link_light(test_region_heap_poison)
+add_dependencies(all_domain_test_targets test_region_heap_poison)
 # Issue #6166: High-concurrency multi-fiber STW Dekker handshake & sticky minor pair sweep.
-aura_add_issue_test(test_fiber_stw_sticky_concurrency)
-aura_issue_test_link_light(test_fiber_stw_sticky_concurrency)
-add_dependencies(all_test_issue_targets test_fiber_stw_sticky_concurrency)
+aura_add_domain_test(test_fiber_stw_sticky_concurrency)
+aura_domain_test_link_light(test_fiber_stw_sticky_concurrency)
+add_dependencies(all_domain_test_targets test_fiber_stw_sticky_concurrency)
 # Issue #6135: GC RootProvider registry + RAII Rooted<EvalValue>/RootSpan.
-aura_add_issue_test(test_gc_root_providers)
-aura_issue_test_link_light(test_gc_root_providers)
-add_dependencies(all_test_issue_targets test_gc_root_providers)
+aura_add_domain_test(test_gc_root_providers)
+aura_domain_test_link_light(test_gc_root_providers)
+add_dependencies(all_domain_test_targets test_gc_root_providers)
 
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.
-aura_add_issue_test(test_jit_aot_hot_update_unit_batch)
-aura_issue_test_link_llvm_jit(test_jit_aot_hot_update_unit_batch)
-add_dependencies(all_test_issue_targets test_jit_aot_hot_update_unit_batch)
+aura_add_domain_test(test_jit_aot_hot_update_unit_batch)
+aura_domain_test_link_llvm_jit(test_jit_aot_hot_update_unit_batch)
+add_dependencies(all_domain_test_targets test_jit_aot_hot_update_unit_batch)
 
 # Issue #1366 / #2012: (aot:reload) primitive + atomic func_table staging/rollback.
 # -rdynamic: test .so constructors resolve aura_register_fn_tracked via dlsym.
-aura_add_issue_test(test_aot_reload_primitive)
-aura_issue_test_link_llvm_jit(test_aot_reload_primitive)
+aura_add_domain_test(test_aot_reload_primitive)
+aura_domain_test_link_llvm_jit(test_aot_reload_primitive)
 target_link_options(test_aot_reload_primitive PRIVATE -Wl,--export-dynamic)
-add_dependencies(all_test_issue_targets test_aot_reload_primitive)
+add_dependencies(all_domain_test_targets test_aot_reload_primitive)
 
 # Issue #5549: IRModule to one C17 translation unit (--emit-c).
-aura_add_issue_test(test_aot_c_emit)
-add_dependencies(all_test_issue_targets test_aot_c_emit)
+aura_add_domain_test(test_aot_c_emit)
+add_dependencies(all_domain_test_targets test_aot_c_emit)
 # Issue #4819 follow-up: the CI issue shards (AURA_SKIP_AURA_BUILD=1) install
 # build/aura from the aura-bin artifact before their test step, so a shard that
 # owns this target must not compile the whole compiler for it. Without the
@@ -3889,9 +3889,9 @@ endif()
 
 
 # Issue #1930 / #1952 / #2013: incremental reemit + stable func_id + live remap.
-aura_add_issue_test(test_aot_incremental_reemit)
-aura_issue_test_link_llvm_jit(test_aot_incremental_reemit)
-add_dependencies(all_test_issue_targets test_aot_incremental_reemit)
+aura_add_domain_test(test_aot_incremental_reemit)
+aura_domain_test_link_llvm_jit(test_aot_incremental_reemit)
+add_dependencies(all_domain_test_targets test_aot_incremental_reemit)
 # Issue #3383: shared fnv1a_64 region-bit helper for note_relower_success_
 # coverage. The cascade restamp path (service_dirty.cpp::
 # notify_hot_update_after_cascade_) used std::hash<std::string_view>
@@ -3905,64 +3905,64 @@ add_dependencies(all_test_issue_targets test_aot_incremental_reemit)
 # both call sites now stamp the same bit. #3229 define-id side set
 # kept (collision insurance, not hash unification). No new query key;
 # no new proof schema. AC1-AC5 source-cite in the test.
-# (target already registered above — duplicate aura_add_issue_test removed)
+# (target already registered above — duplicate aura_add_domain_test removed)
 # Issue #3377: owner-scoped hard invalidate physically clears owner AOT
 # slot (generation-behind predicate is vacuous when table epoch is not
 # bumped). Full link so the production aura_aot_invalidate_owner_slot
 # helper is the strong definition, not the light stub.
-aura_add_issue_test(test_owner_scoped_hard_invalidate_slot_clear)
-aura_issue_test_link_llvm_jit(test_owner_scoped_hard_invalidate_slot_clear)
-add_dependencies(all_test_issue_targets test_owner_scoped_hard_invalidate_slot_clear)
+aura_add_domain_test(test_owner_scoped_hard_invalidate_slot_clear)
+aura_domain_test_link_llvm_jit(test_owner_scoped_hard_invalidate_slot_clear)
+add_dependencies(all_domain_test_targets test_owner_scoped_hard_invalidate_slot_clear)
 
 # Issue #1369 / #2015: AOT mangle _vN/_eN_lN parse + stale probes.
-aura_add_issue_test(test_aot_mangle_top)
-aura_issue_test_link_llvm_jit(test_aot_mangle_top)
-add_dependencies(all_test_issue_targets test_aot_mangle_top)
+aura_add_domain_test(test_aot_mangle_top)
+aura_domain_test_link_llvm_jit(test_aot_mangle_top)
+add_dependencies(all_domain_test_targets test_aot_mangle_top)
 
 # tests/issues/ removed (wave 58–60 / #1957): range batches + #178 folded into
 # theme suites (domain/arena, mutation, obs, edsl, fiber, shape, linear).
 
 # tests/mutation/ unit consolidations (unregistered standalones → theme batches).
 # Existing large family batches (mutate/linear/boundary/…) stay separate.
-aura_add_issue_test(test_mutation_guard_unit_batch)
-aura_issue_test_link_light(test_mutation_guard_unit_batch)
-add_dependencies(all_test_issue_targets test_mutation_guard_unit_batch)
+aura_add_domain_test(test_mutation_guard_unit_batch)
+aura_domain_test_link_light(test_mutation_guard_unit_batch)
+add_dependencies(all_domain_test_targets test_mutation_guard_unit_batch)
 
-aura_add_issue_test(test_mutation_occurrence_dirty_batch)
-aura_issue_test_link_light(test_mutation_occurrence_dirty_batch)
-add_dependencies(all_test_issue_targets test_mutation_occurrence_dirty_batch)
+aura_add_domain_test(test_mutation_occurrence_dirty_batch)
+aura_domain_test_link_light(test_mutation_occurrence_dirty_batch)
+add_dependencies(all_domain_test_targets test_mutation_occurrence_dirty_batch)
 
-aura_add_issue_test(test_mutation_aot_unit_batch)
-aura_issue_test_link_llvm_jit(test_mutation_aot_unit_batch)
+aura_add_domain_test(test_mutation_aot_unit_batch)
+aura_domain_test_link_llvm_jit(test_mutation_aot_unit_batch)
 target_link_options(test_mutation_aot_unit_batch PRIVATE -Wl,--export-dynamic) # #2012 dlsym
-add_dependencies(all_test_issue_targets test_mutation_aot_unit_batch)
+add_dependencies(all_domain_test_targets test_mutation_aot_unit_batch)
 
 # Wave 36 (#1957): shape_soa unit batch (Env version / SoA walk smokes)
-aura_add_issue_test(test_shape_soa_unit_batch)
-aura_issue_test_link_light(test_shape_soa_unit_batch)
-add_dependencies(all_test_issue_targets test_shape_soa_unit_batch)
+aura_add_domain_test(test_shape_soa_unit_batch)
+aura_domain_test_link_light(test_shape_soa_unit_batch)
+add_dependencies(all_domain_test_targets test_shape_soa_unit_batch)
 
-aura_add_issue_test(test_mutation_typed_audit_batch)
+aura_add_domain_test(test_mutation_typed_audit_batch)
 
 # Issue #4689: mutate family batch driver (legacy EXCLUDE_FROM_ALL batch;
 # on-demand `ninja test_mutate_batch`). The driver kept the pre-#1958 batch
 # shape and had no target, so its runtime ACs were never executable; register
 # it here so the #4689 rollback-since ACs actually run.
-aura_add_issue_test(test_mutate_batch)
-aura_issue_test_link_light(test_mutate_batch)
+aura_add_domain_test(test_mutate_batch)
+aura_domain_test_link_light(test_mutate_batch)
 set_target_properties(test_mutate_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
-add_dependencies(all_test_issue_targets test_mutate_batch)
+add_dependencies(all_domain_test_targets test_mutate_batch)
 
 # Wave 20 (#1957): linear ownership family batch (tests/observability/)
-aura_add_issue_test(test_linear_ownership_batch)
-aura_issue_test_link_light(test_linear_ownership_batch)
+aura_add_domain_test(test_linear_ownership_batch)
+aura_domain_test_link_light(test_linear_ownership_batch)
 set_target_properties(test_linear_ownership_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
-add_dependencies(all_test_issue_targets test_linear_ownership_batch)
+add_dependencies(all_domain_test_targets test_linear_ownership_batch)
 
 # Wave 26 (#1957): thin observability metrics / schema smokes
-aura_add_issue_test(test_obs_metrics_smoke_batch)
-aura_issue_test_link_llvm_jit(test_obs_metrics_smoke_batch)
-add_dependencies(all_test_issue_targets test_obs_metrics_smoke_batch)
+aura_add_domain_test(test_obs_metrics_smoke_batch)
+aura_domain_test_link_llvm_jit(test_obs_metrics_smoke_batch)
+add_dependencies(all_domain_test_targets test_obs_metrics_smoke_batch)
 
 
 
@@ -3993,15 +3993,15 @@ add_dependencies(all_test_issue_targets test_obs_metrics_smoke_batch)
 
 # Issue #2088: unified GcDeferReason bitmask (panic + FFI pin + reserved render).
 # Extends #1581/#2002/#2005 scheduler GC defer suite with AC9–AC14.
-aura_add_issue_test(test_scheduler_gc_defer_pending_panic_steal)
-aura_issue_test_link_light(test_scheduler_gc_defer_pending_panic_steal)
-add_dependencies(all_test_issue_targets test_scheduler_gc_defer_pending_panic_steal)
+aura_add_domain_test(test_scheduler_gc_defer_pending_panic_steal)
+aura_domain_test_link_light(test_scheduler_gc_defer_pending_panic_steal)
+add_dependencies(all_domain_test_targets test_scheduler_gc_defer_pending_panic_steal)
 
 # Issue #3570: PanicCheckpoint discriminator generation tag — void* ABA close
 # (address-only #1393 residual across aot:reload destroy/realloc).
-aura_add_issue_test(test_panic_checkpoint_aba)
-aura_issue_test_link_light(test_panic_checkpoint_aba)
-add_dependencies(all_test_issue_targets test_panic_checkpoint_aba)
+aura_add_domain_test(test_panic_checkpoint_aba)
+aura_domain_test_link_light(test_panic_checkpoint_aba)
+add_dependencies(all_domain_test_targets test_panic_checkpoint_aba)
 add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 
@@ -4024,18 +4024,18 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 # Issue #2109: instruction-level impact + partial re-emit.
 # Standalone target stays off (#5247). The TU is a source of
-# test_cascade_impact_batch, which is on all_test_issue_targets.
+# test_cascade_impact_batch, which is on all_domain_test_targets.
 # 65643af85 had disabled the standalone after a crash or missing symbol.
 # Do not register a second binary.
-# aura_add_issue_test(test_instruction_level_impact_partial)
-# aura_issue_test_link_llvm_jit(test_instruction_level_impact_partial)
-# add_dependencies(all_test_issue_targets test_instruction_level_impact_partial)
+# aura_add_domain_test(test_instruction_level_impact_partial)
+# aura_domain_test_link_llvm_jit(test_instruction_level_impact_partial)
+# add_dependencies(all_domain_test_targets test_instruction_level_impact_partial)
 
 # Issue #2110: hybrid string dep_graph_ ↔ NodeId DepGraph cascade.
 # Standalone target stays off (#5247). The TU is a source of
-# test_cascade_impact_batch, which is on all_test_issue_targets.
+# test_cascade_impact_batch, which is on all_domain_test_targets.
 # 65643af85 had disabled the standalone after a crash or missing symbol.
-# aura_add_issue_test(test_dep_graph_hybrid_cascade)
+# aura_add_domain_test(test_dep_graph_hybrid_cascade)
 
 
 
@@ -4057,12 +4057,12 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 # DISABLED (#5247, 65643af85): taken off the issue-farm after segfault,
 # double-free, or hang. #2324 re-enabled the yield-under-mutation tests
 # and did not re-enable this target. Listed in cmake/AuraUnbuiltTests.cmake.
-# Do not add it to all_test_issue_targets without a timeout.
-# aura_add_issue_test(test_chaos_fiber_mutation_gc_mailbox)
+# Do not add it to all_domain_test_targets without a timeout.
+# aura_add_domain_test(test_chaos_fiber_mutation_gc_mailbox)
 
-# aura_issue_test_link_llvm_jit(test_chaos_fiber_mutation_gc_mailbox)
+# aura_domain_test_link_llvm_jit(test_chaos_fiber_mutation_gc_mailbox)
 
-# add_dependencies(all_test_issue_targets test_chaos_fiber_mutation_gc_mailbox)
+# add_dependencies(all_domain_test_targets test_chaos_fiber_mutation_gc_mailbox)
 
 
 
@@ -4089,13 +4089,13 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 # Issue #2223: ADT match exhaustiveness in TypedMutationAudit (adt_ok).
 # Standalone target stays off (#5247). The TU is a source of
-# test_occurrence_coercion_batch, which is on all_test_issue_targets.
+# test_occurrence_coercion_batch, which is on all_domain_test_targets.
 # 65643af85 had disabled the standalone after a crash or hang.
-# aura_add_issue_test(test_adt_exhaustiveness_audit)
+# aura_add_domain_test(test_adt_exhaustiveness_audit)
 
-# aura_issue_test_link_llvm_jit(test_adt_exhaustiveness_audit)
+# aura_domain_test_link_llvm_jit(test_adt_exhaustiveness_audit)
 
-# add_dependencies(all_test_issue_targets test_adt_exhaustiveness_audit)
+# add_dependencies(all_domain_test_targets test_adt_exhaustiveness_audit)
 
 
 
@@ -4114,8 +4114,8 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 # Link lines for the standalone stay off (#5247). The TU is compiled
 # by test_cascade_impact_batch. Do not add a second link.
-# aura_issue_test_link_llvm_jit(test_dep_graph_hybrid_cascade)
-# add_dependencies(all_test_issue_targets test_dep_graph_hybrid_cascade)
+# aura_domain_test_link_llvm_jit(test_dep_graph_hybrid_cascade)
+# add_dependencies(all_domain_test_targets test_dep_graph_hybrid_cascade)
 
 
 
@@ -4123,24 +4123,24 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 # Issue #2115: unify is_at_safe_mutation_boundary with depth-safe steal API.
 # Standalone target stays off (#5247). The TU is a source of
-# test_mutation_hold_boundary_batch, which is on all_test_issue_targets.
+# test_mutation_hold_boundary_batch, which is on all_domain_test_targets.
 # 65643af85 had disabled the standalone after a crash or hang.
-# aura_add_issue_test(test_depth_safe_mutation_boundary_steal)
+# aura_add_domain_test(test_depth_safe_mutation_boundary_steal)
 
-# aura_issue_test_link_llvm_jit(test_depth_safe_mutation_boundary_steal)
+# aura_domain_test_link_llvm_jit(test_depth_safe_mutation_boundary_steal)
 
-# add_dependencies(all_test_issue_targets test_depth_safe_mutation_boundary_steal)
+# add_dependencies(all_domain_test_targets test_depth_safe_mutation_boundary_steal)
 
 
 # Issue #2184: MutationSafetySnapshot for steal decisions.
 # Standalone target stays off (#5247). The TU is a source of
-# test_mutation_hold_boundary_batch, which is on all_test_issue_targets.
+# test_mutation_hold_boundary_batch, which is on all_domain_test_targets.
 # 65643af85 had disabled the standalone after a crash or hang.
-# aura_add_issue_test(test_mutation_safety_snapshot_steal)
+# aura_add_domain_test(test_mutation_safety_snapshot_steal)
 
-# aura_issue_test_link_llvm_jit(test_mutation_safety_snapshot_steal)
+# aura_domain_test_link_llvm_jit(test_mutation_safety_snapshot_steal)
 
-# add_dependencies(all_test_issue_targets test_mutation_safety_snapshot_steal)
+# add_dependencies(all_domain_test_targets test_mutation_safety_snapshot_steal)
 
 # Issue #2346: resume MutationSafetySnapshot hard-invariant (fail-closed canary).
 
@@ -4191,13 +4191,13 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 # Issue #2119: MutationBoundary yield hold + steal starvation metrics + adaptive.
 # Standalone target stays off (#5247). The TU is a source of
-# test_mutation_hold_boundary_batch, which is on all_test_issue_targets.
+# test_mutation_hold_boundary_batch, which is on all_domain_test_targets.
 # 65643af85 had disabled the standalone after a crash or hang.
-# aura_add_issue_test(test_boundary_yield_steal_metrics)
+# aura_add_domain_test(test_boundary_yield_steal_metrics)
 
-# aura_issue_test_link_llvm_jit(test_boundary_yield_steal_metrics)
+# aura_domain_test_link_llvm_jit(test_boundary_yield_steal_metrics)
 
-# add_dependencies(all_test_issue_targets test_boundary_yield_steal_metrics)
+# add_dependencies(all_domain_test_targets test_boundary_yield_steal_metrics)
 
 
 
@@ -4208,42 +4208,42 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 # Issue #2625/#2626: render3d:* / tui:* / terminal:* / voxel / TUI stack removed (camera, volume, raycast,
 # shade, frame, demo_voxel_3d, test_render3d_primitives, src/tui, lib/std/eda).
 
-aura_issue_test_link_light(test_mutation_typed_audit_batch)
-add_dependencies(all_test_issue_targets test_mutation_typed_audit_batch)
+aura_domain_test_link_light(test_mutation_typed_audit_batch)
+add_dependencies(all_domain_test_targets test_mutation_typed_audit_batch)
 
 # ── tests/domain/ suites (restored after AuraDomainTests.cmake removal) ──
 # Default-build: schema matrix + behavioral gates + concurrent defrag.
 # On-demand (EXCLUDE_FROM_ALL): arena family batches.
 
-aura_add_issue_test(test_obs_schema_matrix)
-aura_issue_test_link_light(test_obs_schema_matrix)
-add_dependencies(all_test_issue_targets test_obs_schema_matrix)
+aura_add_domain_test(test_obs_schema_matrix)
+aura_domain_test_link_light(test_obs_schema_matrix)
+add_dependencies(all_domain_test_targets test_obs_schema_matrix)
 
 # DISABLED (#5247, 65643af85): taken off the issue-farm after segfault,
 # double-free, or hang. #2324 re-enabled the yield-under-mutation tests
 # and did not re-enable this target. Listed in cmake/AuraUnbuiltTests.cmake.
-# Do not add it to all_test_issue_targets without a timeout.
-# aura_add_issue_test(test_hotpath_matrix_batch)
+# Do not add it to all_domain_test_targets without a timeout.
+# aura_add_domain_test(test_hotpath_matrix_batch)
 
-# aura_issue_test_link_llvm_jit(test_hotpath_matrix_batch)
+# aura_domain_test_link_llvm_jit(test_hotpath_matrix_batch)
 
-# add_dependencies(all_test_issue_targets test_hotpath_matrix_batch)
+# add_dependencies(all_domain_test_targets test_hotpath_matrix_batch)
 
 
-aura_add_issue_test(test_arena_defrag)
-aura_issue_test_link_llvm_jit_minimal(test_arena_defrag)
-add_dependencies(all_test_issue_targets test_arena_defrag)
+aura_add_domain_test(test_arena_defrag)
+aura_domain_test_link_llvm_jit_minimal(test_arena_defrag)
+add_dependencies(all_domain_test_targets test_arena_defrag)
 
-aura_add_issue_test(test_raw_pointer_safety)
-aura_issue_test_link_llvm_jit_minimal(test_raw_pointer_safety)
-add_dependencies(all_test_issue_targets test_raw_pointer_safety)
+aura_add_domain_test(test_raw_pointer_safety)
+aura_domain_test_link_llvm_jit_minimal(test_raw_pointer_safety)
+add_dependencies(all_domain_test_targets test_raw_pointer_safety)
 
 
 
 
 
 # ── Issue-test registration policy (S5) ─────────────────────────────
-# Do not reintroduce per-issue aura_add_issue_test for test_*_NNNN.
+# Do not reintroduce per-issue aura_add_domain_test for test_*_NNNN.
 # Members live in thematic multi-TU batches (tests/CONSOLIDATION_PLAN.md).
 # Coverage contracts require the member .cpp path to appear as a batch source.
 # Issue #5247: a tests/**/*.cpp with no enabled target is listed in
@@ -4297,10 +4297,10 @@ target_compile_definitions(test_flatast_atomic_lock_batch PRIVATE
 aura_test_compile_options(test_flatast_atomic_lock_batch)
 target_link_libraries(test_flatast_atomic_lock_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_flatast_atomic_lock_batch)
+aura_domain_test_link_light(test_flatast_atomic_lock_batch)
 add_test(NAME test_flatast_atomic_lock_batch_verification COMMAND ./test_flatast_atomic_lock_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_flatast_atomic_lock_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_flatast_atomic_lock_batch)
 endif()
 
 
@@ -4357,10 +4357,10 @@ target_compile_definitions(test_security_capability_batch PRIVATE
 aura_test_compile_options(test_security_capability_batch)
 target_link_libraries(test_security_capability_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_security_capability_batch)
+aura_domain_test_link_light(test_security_capability_batch)
 add_test(NAME test_security_capability_batch_verification COMMAND ./test_security_capability_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_security_capability_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_security_capability_batch)
 endif()
 
 
@@ -4396,10 +4396,10 @@ target_compile_definitions(test_densify_pin_batch PRIVATE
 aura_test_compile_options(test_densify_pin_batch)
 target_link_libraries(test_densify_pin_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_densify_pin_batch)
+aura_domain_test_link_light(test_densify_pin_batch)
 add_test(NAME test_densify_pin_batch_verification COMMAND ./test_densify_pin_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_densify_pin_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_densify_pin_batch)
 endif()
 
 
@@ -4440,10 +4440,10 @@ target_compile_definitions(test_aot_jit_stamp_batch PRIVATE
 aura_test_compile_options(test_aot_jit_stamp_batch)
 target_link_libraries(test_aot_jit_stamp_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_llvm_jit(test_aot_jit_stamp_batch)
+aura_domain_test_link_llvm_jit(test_aot_jit_stamp_batch)
 add_test(NAME test_aot_jit_stamp_batch_verification COMMAND ./test_aot_jit_stamp_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_aot_jit_stamp_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_aot_jit_stamp_batch)
 endif()
 
 
@@ -4451,9 +4451,9 @@ endif()
 
 # Gate runtime exception: #2352/#2554 chaos PR hard-fail needs a dedicated
 # binary (build.py gate). Also kept as member of test_mailbox_fiber_batch.
-aura_add_issue_test(test_chaos_mutate_steal_gc_mailbox)
-aura_issue_test_link_light(test_chaos_mutate_steal_gc_mailbox)
-add_dependencies(all_test_issue_targets test_chaos_mutate_steal_gc_mailbox)
+aura_add_domain_test(test_chaos_mutate_steal_gc_mailbox)
+aura_domain_test_link_light(test_chaos_mutate_steal_gc_mailbox)
+add_dependencies(all_domain_test_targets test_chaos_mutate_steal_gc_mailbox)
 
 add_executable(test_mailbox_fiber_batch
     tests/serve/test_mailbox_fiber_batch.cpp
@@ -4491,10 +4491,10 @@ target_compile_definitions(test_mailbox_fiber_batch PRIVATE
 aura_test_compile_options(test_mailbox_fiber_batch)
 target_link_libraries(test_mailbox_fiber_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_mailbox_fiber_batch)
+aura_domain_test_link_light(test_mailbox_fiber_batch)
 add_test(NAME test_mailbox_fiber_batch_verification COMMAND ./test_mailbox_fiber_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_mailbox_fiber_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_mailbox_fiber_batch)
 endif()
 
 
@@ -4552,10 +4552,10 @@ target_compile_definitions(test_occurrence_coercion_batch PRIVATE
 aura_test_compile_options(test_occurrence_coercion_batch)
 target_link_libraries(test_occurrence_coercion_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_occurrence_coercion_batch)
+aura_domain_test_link_light(test_occurrence_coercion_batch)
 add_test(NAME test_occurrence_coercion_batch_verification COMMAND ./test_occurrence_coercion_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_occurrence_coercion_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_occurrence_coercion_batch)
 endif()
 
 
@@ -4581,10 +4581,10 @@ target_compile_definitions(test_linear_misc_batch PRIVATE
 aura_test_compile_options(test_linear_misc_batch)
 target_link_libraries(test_linear_misc_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_linear_misc_batch)
+aura_domain_test_link_light(test_linear_misc_batch)
 add_test(NAME test_linear_misc_batch_verification COMMAND ./test_linear_misc_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_linear_misc_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_linear_misc_batch)
 endif()
 
 
@@ -4616,10 +4616,10 @@ target_compile_definitions(test_orch_agent_batch PRIVATE
 aura_test_compile_options(test_orch_agent_batch)
 target_link_libraries(test_orch_agent_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_orch_agent_batch)
+aura_domain_test_link_light(test_orch_agent_batch)
 add_test(NAME test_orch_agent_batch_verification COMMAND ./test_orch_agent_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_orch_agent_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_orch_agent_batch)
 endif()
 
 
@@ -4637,10 +4637,10 @@ target_compile_definitions(test_obs_misc_batch PRIVATE
 aura_test_compile_options(test_obs_misc_batch)
 target_link_libraries(test_obs_misc_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_obs_misc_batch)
+aura_domain_test_link_light(test_obs_misc_batch)
 add_test(NAME test_obs_misc_batch_verification COMMAND ./test_obs_misc_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_obs_misc_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_obs_misc_batch)
 endif()
 
 
@@ -4679,10 +4679,10 @@ target_compile_definitions(test_mutation_hold_boundary_batch PRIVATE
 aura_test_compile_options(test_mutation_hold_boundary_batch)
 target_link_libraries(test_mutation_hold_boundary_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_mutation_hold_boundary_batch)
+aura_domain_test_link_light(test_mutation_hold_boundary_batch)
 add_test(NAME test_mutation_hold_boundary_batch_verification COMMAND ./test_mutation_hold_boundary_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_mutation_hold_boundary_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_mutation_hold_boundary_batch)
 endif()
 
 
@@ -4711,10 +4711,10 @@ target_compile_definitions(test_shape_soa_storm_batch PRIVATE
 aura_test_compile_options(test_shape_soa_storm_batch)
 target_link_libraries(test_shape_soa_storm_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_shape_soa_storm_batch)
+aura_domain_test_link_light(test_shape_soa_storm_batch)
 add_test(NAME test_shape_soa_storm_batch_verification COMMAND ./test_shape_soa_storm_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_shape_soa_storm_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_shape_soa_storm_batch)
 endif()
 
 
@@ -4755,10 +4755,10 @@ target_compile_definitions(test_ir_closure_jit_misc_batch PRIVATE
 aura_test_compile_options(test_ir_closure_jit_misc_batch)
 target_link_libraries(test_ir_closure_jit_misc_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_ir_closure_jit_misc_batch)
+aura_domain_test_link_light(test_ir_closure_jit_misc_batch)
 add_test(NAME test_ir_closure_jit_misc_batch_verification COMMAND ./test_ir_closure_jit_misc_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_ir_closure_jit_misc_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_ir_closure_jit_misc_batch)
 endif()
 
 # Issue #3627: pack-binary binding fixture — compiled with the SAME
@@ -4781,8 +4781,8 @@ target_compile_definitions(test_pack_pipeline_strict PRIVATE AURA_PRODUCTION_PAC
 aura_test_compile_options(test_pack_pipeline_strict)
 target_link_libraries(test_pack_pipeline_strict PRIVATE pthread stdc++ stdc++exp)
 add_test(NAME test_pack_pipeline_strict_verification COMMAND ./test_pack_pipeline_strict)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_pack_pipeline_strict)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_pack_pipeline_strict)
 endif()
 
 # Issue #5876: type->IR mirror narrows to cone nodes whose cached type
@@ -4795,10 +4795,10 @@ target_compile_definitions(test_rebind_fanin_sig_stable PRIVATE
 aura_test_compile_options(test_rebind_fanin_sig_stable)
 target_link_libraries(test_rebind_fanin_sig_stable PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_rebind_fanin_sig_stable)
+aura_domain_test_link_light(test_rebind_fanin_sig_stable)
 add_test(NAME test_rebind_fanin_sig_stable_verification COMMAND ./test_rebind_fanin_sig_stable)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_rebind_fanin_sig_stable)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_rebind_fanin_sig_stable)
 endif()
 
 # Issue #5877: Hard-gate full re-infer is skipped for body-only mutates whose
@@ -4810,10 +4810,10 @@ target_compile_definitions(test_mutate_full_infer_skip PRIVATE
 aura_test_compile_options(test_mutate_full_infer_skip)
 target_link_libraries(test_mutate_full_infer_skip PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_mutate_full_infer_skip)
+aura_domain_test_link_light(test_mutate_full_infer_skip)
 add_test(NAME test_mutate_full_infer_skip_verification COMMAND ./test_mutate_full_infer_skip)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_mutate_full_infer_skip)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_mutate_full_infer_skip)
 endif()
 
 # Issue #5878: unexplained out-of-scope TypeError counter + production deny.
@@ -4824,10 +4824,10 @@ target_compile_definitions(test_delta_scope_unexplained PRIVATE
 aura_test_compile_options(test_delta_scope_unexplained)
 target_link_libraries(test_delta_scope_unexplained PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_delta_scope_unexplained)
+aura_domain_test_link_light(test_delta_scope_unexplained)
 add_test(NAME test_delta_scope_unexplained_verification COMMAND ./test_delta_scope_unexplained)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_delta_scope_unexplained)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_delta_scope_unexplained)
 endif()
 
 # Issue #5879: per-Evaluator mutate type gate override.
@@ -4838,20 +4838,20 @@ target_compile_definitions(test_mutate_gate_override PRIVATE
 aura_test_compile_options(test_mutate_gate_override)
 target_link_libraries(test_mutate_gate_override PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_mutate_gate_override)
+aura_domain_test_link_light(test_mutate_gate_override)
 add_test(NAME test_mutate_gate_override_verification COMMAND ./test_mutate_gate_override)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_mutate_gate_override)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_mutate_gate_override)
 endif()
 
 # Review 2026-12-10: tenant scope for a stamped fiber under sandbox=off.
-aura_add_issue_test(test_tenant_scope_soft)
-add_dependencies(all_test_issue_targets test_tenant_scope_soft)
+aura_add_domain_test(test_tenant_scope_soft)
+add_dependencies(all_domain_test_targets test_tenant_scope_soft)
 
 # Review 2026-12-10: Guard enter/exit bookkeeping (quota refund on a refused
 # entry, host-only depth slot pairing).
-aura_add_issue_test(test_mutate_guard_accounting)
-aura_issue_test_link_light(test_mutate_guard_accounting)
+aura_add_domain_test(test_mutate_guard_accounting)
+aura_domain_test_link_light(test_mutate_guard_accounting)
 
 # Review 2026-12-10: heap slot reject accounting — fail-closed stores used to
 # drop the write silently; the counters make the loss observable.
@@ -4860,12 +4860,12 @@ target_include_directories(test_heap_slot_reject PRIVATE src tests)
 aura_test_compile_options(test_heap_slot_reject)
 target_link_libraries(test_heap_slot_reject PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_heap_slot_reject)
+aura_domain_test_link_light(test_heap_slot_reject)
 
 # Issue #5879 (limit): the #2279 production lock / soft-override pair and its
 # alarm are per workspace.
-aura_add_issue_test(test_mutate_gate_per_eval_lock)
-aura_issue_test_link_light(test_mutate_gate_per_eval_lock)
+aura_add_domain_test(test_mutate_gate_per_eval_lock)
+aura_domain_test_link_light(test_mutate_gate_per_eval_lock)
 
 # Issue #5880: linear bindings in the post-mutate cone force the full walk.
 add_executable(test_linear_cone_full_walk tests/compiler/test_linear_cone_full_walk.cpp)
@@ -4875,25 +4875,25 @@ target_compile_definitions(test_linear_cone_full_walk PRIVATE
 aura_test_compile_options(test_linear_cone_full_walk)
 target_link_libraries(test_linear_cone_full_walk PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_linear_cone_full_walk)
+aura_domain_test_link_light(test_linear_cone_full_walk)
 add_test(NAME test_linear_cone_full_walk_verification COMMAND ./test_linear_cone_full_walk)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_linear_cone_full_walk)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_linear_cone_full_walk)
 endif()
 
 # Issue #4461: float `/` by zero is IEEE; integer `/` by zero is an error value.
-aura_add_issue_test(test_and_or_error_value)
-aura_issue_test_link_light(test_and_or_error_value)
-add_dependencies(all_test_issue_targets test_and_or_error_value)
+aura_add_domain_test(test_and_or_error_value)
+aura_domain_test_link_light(test_and_or_error_value)
+add_dependencies(all_domain_test_targets test_and_or_error_value)
 
-aura_add_issue_test(test_eval_parse_error_face)
-aura_issue_test_link_light(test_eval_parse_error_face)
-add_dependencies(all_test_issue_targets test_eval_parse_error_face)
+aura_add_domain_test(test_eval_parse_error_face)
+aura_domain_test_link_light(test_eval_parse_error_face)
+add_dependencies(all_domain_test_targets test_eval_parse_error_face)
 
-aura_add_issue_test(test_arithmetic_int64_safety)
-aura_issue_test_link_light(test_arithmetic_int64_safety)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_arithmetic_int64_safety)
+aura_add_domain_test(test_arithmetic_int64_safety)
+aura_domain_test_link_light(test_arithmetic_int64_safety)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_arithmetic_int64_safety)
 endif()
 
 
@@ -4923,10 +4923,10 @@ target_compile_definitions(test_module_query_batch PRIVATE
 aura_test_compile_options(test_module_query_batch)
 target_link_libraries(test_module_query_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_module_query_batch)
+aura_domain_test_link_light(test_module_query_batch)
 add_test(NAME test_module_query_batch_verification COMMAND ./test_module_query_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_module_query_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_module_query_batch)
 endif()
 
 
@@ -4954,10 +4954,10 @@ target_compile_definitions(test_json_io_cap_batch PRIVATE
 aura_test_compile_options(test_json_io_cap_batch)
 target_link_libraries(test_json_io_cap_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_json_io_cap_batch)
+aura_domain_test_link_light(test_json_io_cap_batch)
 add_test(NAME test_json_io_cap_batch_verification COMMAND ./test_json_io_cap_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_json_io_cap_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_json_io_cap_batch)
 endif()
 
 # Issue #4747 GAP 2: the collector rule needs a body class the plain-walker
@@ -4967,10 +4967,10 @@ endif()
 # while a sibling body sits inside its IR drain. tests/compiler/
 # test_fibers_serve_ir_sibling_collector.cpp starts both bodies through
 # aura::serve::Scheduler and reproduces the #4747 hold-vs-mint shape.
-aura_add_issue_test(test_fibers_serve_ir_sibling_collector)
-aura_issue_test_link_light(test_fibers_serve_ir_sibling_collector)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_fibers_serve_ir_sibling_collector)
+aura_add_domain_test(test_fibers_serve_ir_sibling_collector)
+aura_domain_test_link_light(test_fibers_serve_ir_sibling_collector)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_fibers_serve_ir_sibling_collector)
 endif()
 
 # Issue #5274: the CLI thread-backend body class (no attached tree-walker
@@ -4979,10 +4979,10 @@ endif()
 # sweep from the main thread runs (query:tw-root-reclaims grows) while the park
 # bracket (query:tw-plain-parks) is engaged, and that the parked body's frames
 # survive it.
-aura_add_issue_test(test_tw_plain_park_reclaim)
-aura_issue_test_link_light(test_tw_plain_park_reclaim)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_tw_plain_park_reclaim)
+aura_add_domain_test(test_tw_plain_park_reclaim)
+aura_domain_test_link_light(test_tw_plain_park_reclaim)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_tw_plain_park_reclaim)
 endif()
 
 
@@ -5005,10 +5005,10 @@ target_compile_definitions(test_stable_ref_validate_batch PRIVATE
 aura_test_compile_options(test_stable_ref_validate_batch)
 target_link_libraries(test_stable_ref_validate_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_stable_ref_validate_batch)
+aura_domain_test_link_light(test_stable_ref_validate_batch)
 add_test(NAME test_stable_ref_validate_batch_verification COMMAND ./test_stable_ref_validate_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_stable_ref_validate_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_stable_ref_validate_batch)
 endif()
 
 # Domain batch: Production hardening / safety / readiness ACs (Stream A7) (8 members + driver). Stream S2.
@@ -5030,10 +5030,10 @@ target_compile_definitions(test_production_hardening_batch PRIVATE
 aura_test_compile_options(test_production_hardening_batch)
 target_link_libraries(test_production_hardening_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_production_hardening_batch)
+aura_domain_test_link_light(test_production_hardening_batch)
 add_test(NAME test_production_hardening_batch_verification COMMAND ./test_production_hardening_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_production_hardening_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_production_hardening_batch)
 endif()
 
 # Domain batch: PCV / workspace isolation & contention ACs (Stream A8) (7 members + driver). Stream S2.
@@ -5054,10 +5054,10 @@ target_compile_definitions(test_pcv_workspace_batch PRIVATE
 aura_test_compile_options(test_pcv_workspace_batch)
 target_link_libraries(test_pcv_workspace_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_pcv_workspace_batch)
+aura_domain_test_link_light(test_pcv_workspace_batch)
 add_test(NAME test_pcv_workspace_batch_verification COMMAND ./test_pcv_workspace_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_pcv_workspace_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_pcv_workspace_batch)
 endif()
 
 # Issue #4774: links ONLY aura::fiber_rt (-> aura::core): the serve Fiber +
@@ -5066,8 +5066,8 @@ add_executable(test_aura_fiber_rt_embed tests/core/test_aura_fiber_rt_embed.cpp)
 target_compile_options(test_aura_fiber_rt_embed PRIVATE -Wall -Wextra)
 target_link_libraries(test_aura_fiber_rt_embed PRIVATE aura::fiber_rt)
 add_test(NAME test_aura_fiber_rt_embed_verification COMMAND ./test_aura_fiber_rt_embed)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_aura_fiber_rt_embed)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_aura_fiber_rt_embed)
 endif()
 
 # Issue #4774: links ONLY aura::core (no aura_test_objects / evaluator) —
@@ -5076,8 +5076,8 @@ add_executable(test_aura_core_embed tests/core/test_aura_core_embed.cpp)
 target_compile_options(test_aura_core_embed PRIVATE -Wall -Wextra)
 target_link_libraries(test_aura_core_embed PRIVATE aura::core)
 add_test(NAME test_aura_core_embed_verification COMMAND ./test_aura_core_embed)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_aura_core_embed)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_aura_core_embed)
 endif()
 
 # Issue #4946: links ONLY aura::eval (the in-process evaluation ABI) and
@@ -5093,8 +5093,8 @@ add_test(NAME test_aura_eval_embed_verification COMMAND ./test_aura_eval_embed)
 set_tests_properties(test_aura_eval_embed_verification PROPERTIES
     ENVIRONMENT "AURA_PATH=${CMAKE_SOURCE_DIR}/lib;AURA_SANDBOX=off;AURA_STDLIB_DIR=${CMAKE_SOURCE_DIR}/lib/std;AURA_PIPELINE_STRICT=0"
     TIMEOUT 300)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_aura_eval_embed)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_aura_eval_embed)
 endif()
 
 # Domain batch: Arena compact hooks / dtor / force compact ACs (Stream A9) (7 members + driver). Stream S2.
@@ -5115,10 +5115,10 @@ target_compile_definitions(test_arena_compact_hooks_batch PRIVATE
 aura_test_compile_options(test_arena_compact_hooks_batch)
 target_link_libraries(test_arena_compact_hooks_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_arena_compact_hooks_batch)
+aura_domain_test_link_light(test_arena_compact_hooks_batch)
 add_test(NAME test_arena_compact_hooks_batch_verification COMMAND ./test_arena_compact_hooks_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_arena_compact_hooks_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_arena_compact_hooks_batch)
 endif()
 
 # Domain batch: Epoch invariant walk / soft-prod / complete ACs (Stream A10a) (4 members + driver). Stream S2.
@@ -5136,10 +5136,10 @@ target_compile_definitions(test_epoch_invariant_misc_batch PRIVATE
 aura_test_compile_options(test_epoch_invariant_misc_batch)
 target_link_libraries(test_epoch_invariant_misc_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_llvm_jit(test_epoch_invariant_misc_batch)
+aura_domain_test_link_llvm_jit(test_epoch_invariant_misc_batch)
 add_test(NAME test_epoch_invariant_misc_batch_verification COMMAND ./test_epoch_invariant_misc_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_epoch_invariant_misc_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_epoch_invariant_misc_batch)
 endif()
 
 # Domain batch: GC heap/closures/coord leftover ACs (Stream A10b) (7 members + driver). Stream S2.
@@ -5165,10 +5165,10 @@ target_compile_definitions(test_gc_misc_batch PRIVATE
 aura_test_compile_options(test_gc_misc_batch)
 target_link_libraries(test_gc_misc_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_gc_misc_batch)
+aura_domain_test_link_light(test_gc_misc_batch)
 add_test(NAME test_gc_misc_batch_verification COMMAND ./test_gc_misc_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_gc_misc_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_gc_misc_batch)
 endif()
 
 # Domain batch: Hot-pass / hot-contract / strategy ACs (Stream A10c) (5 members + driver). Stream S2.
@@ -5187,10 +5187,10 @@ target_compile_definitions(test_hot_pass_contract_batch PRIVATE
 aura_test_compile_options(test_hot_pass_contract_batch)
 target_link_libraries(test_hot_pass_contract_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_hot_pass_contract_batch)
+aura_domain_test_link_light(test_hot_pass_contract_batch)
 add_test(NAME test_hot_pass_contract_batch_verification COMMAND ./test_hot_pass_contract_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_hot_pass_contract_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_hot_pass_contract_batch)
 endif()
 
 # Domain batch: Macro hygiene / checkpoint ACs (Stream A10d) (4 members + driver). Stream S2.
@@ -5210,10 +5210,10 @@ target_compile_definitions(test_macro_hygiene_batch PRIVATE
 aura_test_compile_options(test_macro_hygiene_batch)
 target_link_libraries(test_macro_hygiene_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_macro_hygiene_batch)
+aura_domain_test_link_light(test_macro_hygiene_batch)
 add_test(NAME test_macro_hygiene_batch_verification COMMAND ./test_macro_hygiene_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_macro_hygiene_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_macro_hygiene_batch)
 endif()
 
 # Domain batch: Cascade / adaptive thr / instr impact ACs (Stream A10e) (8 members + driver). Stream S2.
@@ -5235,10 +5235,10 @@ target_compile_definitions(test_cascade_impact_batch PRIVATE
 aura_test_compile_options(test_cascade_impact_batch)
 target_link_libraries(test_cascade_impact_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_cascade_impact_batch)
+aura_domain_test_link_light(test_cascade_impact_batch)
 add_test(NAME test_cascade_impact_batch_verification COMMAND ./test_cascade_impact_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_cascade_impact_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_cascade_impact_batch)
 endif()
 
 # Domain batch: Cross-COW soft migrate / drift contract (Stream A10f) (2 members + driver). Stream S2.
@@ -5254,10 +5254,10 @@ target_compile_definitions(test_cross_cow_batch PRIVATE
 aura_test_compile_options(test_cross_cow_batch)
 target_link_libraries(test_cross_cow_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_cross_cow_batch)
+aura_domain_test_link_light(test_cross_cow_batch)
 add_test(NAME test_cross_cow_batch_verification COMMAND ./test_cross_cow_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_cross_cow_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_cross_cow_batch)
 endif()
 
 # Domain batch: Lock-order audit ACs (Stream C soft-home for 2316/2354) (2 members + driver). Stream S2.
@@ -5273,10 +5273,10 @@ target_compile_definitions(test_lock_order_audit_batch PRIVATE
 aura_test_compile_options(test_lock_order_audit_batch)
 target_link_libraries(test_lock_order_audit_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_lock_order_audit_batch)
+aura_domain_test_link_light(test_lock_order_audit_batch)
 add_test(NAME test_lock_order_audit_batch_verification COMMAND ./test_lock_order_audit_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_lock_order_audit_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_lock_order_audit_batch)
 endif()
 
 # Domain batch: Reemit production default defer (Stream C soft-home for 2205/2208) (3 members + driver). Stream S2.
@@ -5295,10 +5295,10 @@ target_compile_definitions(test_reemit_defer_batch PRIVATE
 aura_test_compile_options(test_reemit_defer_batch)
 target_link_libraries(test_reemit_defer_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_llvm_jit(test_reemit_defer_batch)
+aura_domain_test_link_llvm_jit(test_reemit_defer_batch)
 add_test(NAME test_reemit_defer_batch_verification COMMAND ./test_reemit_defer_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_reemit_defer_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_reemit_defer_batch)
 endif()
 
 
@@ -5322,19 +5322,19 @@ target_compile_definitions(test_type_txn_misc_batch PRIVATE
 aura_test_compile_options(test_type_txn_misc_batch)
 target_link_libraries(test_type_txn_misc_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_type_txn_misc_batch)
+aura_domain_test_link_light(test_type_txn_misc_batch)
 add_test(NAME test_type_txn_misc_batch_verification COMMAND ./test_type_txn_misc_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_type_txn_misc_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_type_txn_misc_batch)
 endif()
 
 # Domain batch: Serve legacy issue_199x + spawn/mailbox leftovers (Stream A10h) (6 members + driver). Stream S2.
 add_executable(test_serve_legacy_issue_batch
     tests/serve/test_serve_legacy_issue_batch.cpp
-    tests/serve/test_issue_1990.cpp
-    tests/serve/test_issue_1991.cpp
-    tests/serve/test_issue_1992.cpp
-    tests/serve/test_issue_1993.cpp
+    tests/serve/test_gc_closure_iteration_race.cpp
+    tests/serve/test_gc_module_lock_race.cpp
+    tests/serve/test_fiber_stack_cas_init.cpp
+    tests/serve/test_gc_heap_direct_clear.cpp
     tests/serve/test_mutate_mailbox_starvation_throttle.cpp
     tests/serve/test_spawn_quota_no_leak.cpp
 )
@@ -5345,10 +5345,10 @@ target_compile_definitions(test_serve_legacy_issue_batch PRIVATE
 aura_test_compile_options(test_serve_legacy_issue_batch)
 target_link_libraries(test_serve_legacy_issue_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_serve_legacy_issue_batch)
+aura_domain_test_link_light(test_serve_legacy_issue_batch)
 add_test(NAME test_serve_legacy_issue_batch_verification COMMAND ./test_serve_legacy_issue_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_serve_legacy_issue_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_serve_legacy_issue_batch)
 endif()
 
 # Domain batch: Value-tag hotpath ban/path ACs (Stream A10i) (2 members + driver). Stream S2.
@@ -5367,10 +5367,10 @@ target_compile_definitions(test_value_tag_hotpath_batch PRIVATE
 aura_test_compile_options(test_value_tag_hotpath_batch)
 target_link_libraries(test_value_tag_hotpath_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_value_tag_hotpath_batch)
+aura_domain_test_link_light(test_value_tag_hotpath_batch)
 add_test(NAME test_value_tag_hotpath_batch_verification COMMAND ./test_value_tag_hotpath_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_value_tag_hotpath_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_value_tag_hotpath_batch)
 endif()
 
 add_executable(test_misc_issue_fold_batch
@@ -5412,58 +5412,58 @@ target_compile_definitions(test_misc_issue_fold_batch PRIVATE
 aura_test_compile_options(test_misc_issue_fold_batch)
 target_link_libraries(test_misc_issue_fold_batch PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light(test_misc_issue_fold_batch)
+aura_domain_test_link_light(test_misc_issue_fold_batch)
 add_test(NAME test_misc_issue_fold_batch_verification COMMAND ./test_misc_issue_fold_batch)
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets test_misc_issue_fold_batch)
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets test_misc_issue_fold_batch)
 endif()
 
-aura_add_issue_test(test_arena_batch)
-aura_issue_test_link_llvm_jit(test_arena_batch)
+aura_add_domain_test(test_arena_batch)
+aura_domain_test_link_llvm_jit(test_arena_batch)
 set_target_properties(test_arena_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 # Issue #2067: Linear Ownership runtime enforcement + post-mutate revalidate.
-aura_add_issue_test(test_linear_runtime_violation)
-aura_issue_test_link_light(test_linear_runtime_violation)
+aura_add_domain_test(test_linear_runtime_violation)
+aura_domain_test_link_light(test_linear_runtime_violation)
 
 # Issue #5885: narrow mutate:rebind grant (not the Mutate bit).
-aura_add_issue_test(test_rebind_grant)
-aura_issue_test_link_light(test_rebind_grant)
+aura_add_domain_test(test_rebind_grant)
+aura_domain_test_link_light(test_rebind_grant)
 
 # Issues #5894 / #5893 / #5897: file workspace, nested-literal rebind, hash data.
-aura_add_issue_test(test_prod_rebind_hash)
-aura_issue_test_link_light(test_prod_rebind_hash)
+aura_add_domain_test(test_prod_rebind_hash)
+aura_domain_test_link_light(test_prod_rebind_hash)
 
 # Issue #2066: DeadCoercionElimination IR-layer CastOp elision (CastOp after narrow).
-aura_add_issue_test(test_dead_coercion_elim)
-aura_issue_test_link_light(test_dead_coercion_elim)
+aura_add_domain_test(test_dead_coercion_elim)
+aura_domain_test_link_light(test_dead_coercion_elim)
 
 # Issue #2065: solve_delta epoch filter — skip already-processed roots in current epoch.
-aura_add_issue_test(test_solve_delta_epoch_filter)
-aura_issue_test_link_light(test_solve_delta_epoch_filter)
+aura_add_domain_test(test_solve_delta_epoch_filter)
+aura_domain_test_link_light(test_solve_delta_epoch_filter)
 # Issue #3557: production force-escalate solve_delta cap-hit to full
 # (residual #G2, type-checker x type-system). Test in tests/compiler/
 # (src/-aligned suite per #81934 / 2026-07-24 agent-repo rule).
-aura_add_issue_test(test_solve_delta_after_mutate)
-aura_issue_test_link_light(test_solve_delta_after_mutate)
-add_dependencies(all_test_issue_targets test_solve_delta_after_mutate)
+aura_add_domain_test(test_solve_delta_after_mutate)
+aura_domain_test_link_light(test_solve_delta_after_mutate)
+add_dependencies(all_domain_test_targets test_solve_delta_after_mutate)
 
 
 # Issue #2064: blame/provenance stamping on Dynamic degrade + CoercionMap fallback paths.
-aura_add_issue_test(test_blame_stamp_on_degrade)
-aura_issue_test_link_light(test_blame_stamp_on_degrade)
+aura_add_domain_test(test_blame_stamp_on_degrade)
+aura_domain_test_link_light(test_blame_stamp_on_degrade)
 
 # Issue #2063: Dirty cascade subtree-skip (summary-dirty early-exit) optimization.
-aura_add_issue_test(test_dirty_cascade_optimize)
-aura_issue_test_link_light(test_dirty_cascade_optimize)
+aura_add_domain_test(test_dirty_cascade_optimize)
+aura_domain_test_link_light(test_dirty_cascade_optimize)
 
 # Issue #1575 / #3417: DirtyPropagation BFS cascade + full-cone skip gate.
-aura_add_issue_test(test_dirty_propagation_cascade)
-aura_issue_test_link_light(test_dirty_propagation_cascade)
+aura_add_domain_test(test_dirty_propagation_cascade)
+aura_domain_test_link_light(test_dirty_propagation_cascade)
 
 # Issue #2062: StringPool thread-safe intern + ASTArena integration (concurrent fibers).
-aura_add_issue_test(test_stringpool_concurrent_intern)
-aura_issue_test_link_light(test_stringpool_concurrent_intern)
+aura_add_domain_test(test_stringpool_concurrent_intern)
+aura_domain_test_link_light(test_stringpool_concurrent_intern)
 
 
 
@@ -5620,16 +5620,16 @@ aura_issue_test_link_light(test_stringpool_concurrent_intern)
 
 # Linear cross-closure family (#2563 / #2612 / #2623) — one thematic suite.
 # Prefer extending test_linear_cross_closure.cpp; do not re-add per-issue files.
-aura_add_issue_test(test_linear_cross_closure)
-aura_issue_test_link_light(test_linear_cross_closure)
-add_dependencies(all_test_issue_targets test_linear_cross_closure)
+aura_add_domain_test(test_linear_cross_closure)
+aura_domain_test_link_light(test_linear_cross_closure)
+add_dependencies(all_domain_test_targets test_linear_cross_closure)
 
 # Issue #3361: note_densify_entry_under_live_mutation immediate revalidate —
 # closes the I6 residual where the dirty-root walk was deferred to Guard exit.
 # src-aligned with src/compiler/typed_mutation_audit.h (per #81934 constraint).
-aura_add_issue_test(test_linear_densify_immediate_revalidate)
-aura_issue_test_link_light(test_linear_densify_immediate_revalidate)
-add_dependencies(all_test_issue_targets test_linear_densify_immediate_revalidate)
+aura_add_domain_test(test_linear_densify_immediate_revalidate)
+aura_domain_test_link_light(test_linear_densify_immediate_revalidate)
+add_dependencies(all_domain_test_targets test_linear_densify_immediate_revalidate)
 
 
 
@@ -5714,9 +5714,9 @@ add_dependencies(all_test_issue_targets test_linear_densify_immediate_revalidate
 # gate doesn't permanently deny every spawn_agent_with_mailbox after the first
 # BP event. Default 30s (matches kJoinDrainResidualHardMsDefault); env override
 # AURA_ORCH_BP_DECAY_MS (0 disables decay; counter then truly monotonic).
-aura_add_issue_test(test_orch_admission_decay)
-aura_issue_test_link_light(test_orch_admission_decay)
-add_dependencies(all_test_issue_targets test_orch_admission_decay)
+aura_add_domain_test(test_orch_admission_decay)
+aura_domain_test_link_light(test_orch_admission_decay)
+add_dependencies(all_domain_test_targets test_orch_admission_decay)
 
 
 
@@ -5739,47 +5739,47 @@ add_dependencies(all_test_issue_targets test_orch_admission_decay)
 
 
 
-aura_add_issue_test(test_gc_compact_batch)
-aura_issue_test_link_llvm_jit(test_gc_compact_batch)
+aura_add_domain_test(test_gc_compact_batch)
+aura_domain_test_link_llvm_jit(test_gc_compact_batch)
 set_target_properties(test_gc_compact_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
-aura_add_issue_test(test_gc_compact_sweep_batch)
-aura_issue_test_link_light(test_gc_compact_sweep_batch)
+aura_add_domain_test(test_gc_compact_sweep_batch)
+aura_domain_test_link_light(test_gc_compact_sweep_batch)
 set_target_properties(test_gc_compact_sweep_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
-aura_add_issue_test(test_moving_densify_recovery_due)
-aura_issue_test_link_light(test_moving_densify_recovery_due)
+aura_add_domain_test(test_moving_densify_recovery_due)
+aura_domain_test_link_light(test_moving_densify_recovery_due)
 set_target_properties(test_moving_densify_recovery_due PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 # Issue #5915: compact_sweep must fail closed on partial pair/string marks.
-aura_add_issue_test(test_gc_compact_sweep_partial_marks)
-aura_issue_test_link_light(test_gc_compact_sweep_partial_marks)
+aura_add_domain_test(test_gc_compact_sweep_partial_marks)
+aura_domain_test_link_light(test_gc_compact_sweep_partial_marks)
 set_target_properties(test_gc_compact_sweep_partial_marks PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
-aura_add_issue_test(test_gc_batch)
-aura_issue_test_link_light(test_gc_batch)
+aura_add_domain_test(test_gc_batch)
+aura_domain_test_link_light(test_gc_batch)
 set_target_properties(test_gc_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 # ── Wave 8 (#1957): tests/domain/test_fiber_integration_batch (Issue #226) ──
 # Closure-bridge Cycle-4 integration tests (raw Scheduler + std::thread +
 # many fibers). On-demand build; default-build skips.
-aura_add_issue_test(test_fiber_integration_batch)
-aura_issue_test_link_light(test_fiber_integration_batch)
+aura_add_domain_test(test_fiber_integration_batch)
+aura_domain_test_link_light(test_fiber_integration_batch)
 set_target_properties(test_fiber_integration_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
-add_dependencies(all_test_issue_targets test_fiber_integration_batch)
+add_dependencies(all_domain_test_targets test_fiber_integration_batch)
 
 # Issue #5211: fiber guard sizing, mprotect failure, worker altstack.
-aura_add_issue_test(test_fiber_guard_hardening)
-aura_issue_test_link_light(test_fiber_guard_hardening)
+aura_add_domain_test(test_fiber_guard_hardening)
+aura_domain_test_link_light(test_fiber_guard_hardening)
 set_target_properties(test_fiber_guard_hardening PROPERTIES EXCLUDE_FROM_ALL TRUE)
-add_dependencies(all_test_issue_targets test_fiber_guard_hardening)
+add_dependencies(all_domain_test_targets test_fiber_guard_hardening)
 
 # Issue #2467: Fiber::is_done() strictly requires state_==Done (was
 # conflated with reclaimed_ — let joiners call cleanup hook while body
 # was still executing = UAF). JoinStatus::Readded for the
 # reclaimed-but-body-still-running path (joiner defers cleanup).
-aura_add_issue_test(test_fiber_reclaim_safety)
-aura_issue_test_link_light(test_fiber_reclaim_safety)
-add_dependencies(all_test_issue_targets test_fiber_reclaim_safety)
+aura_add_domain_test(test_fiber_reclaim_safety)
+aura_domain_test_link_light(test_fiber_reclaim_safety)
+add_dependencies(all_domain_test_targets test_fiber_reclaim_safety)
 
 # Issue #2498: epoch-scoped off-stack orphan-root table. Non-yielding
 # body + hard reclaim → Fiber::release_orphan_roots() drops the global
@@ -5790,110 +5790,110 @@ add_dependencies(all_test_issue_targets test_fiber_reclaim_safety)
 # Issue #2468: Fiber::resume() pre-check for state_==Done + reclaimed_
 # (was: no pre-check, swapcontext on freed stack = UB). Early-return
 # with stderr message so misuse is visible in logs but doesn't crash.
-aura_add_issue_test(test_fiber_resume_state)
-aura_issue_test_link_light(test_fiber_resume_state)
-add_dependencies(all_test_issue_targets test_fiber_resume_state)
+aura_add_domain_test(test_fiber_resume_state)
+aura_domain_test_link_light(test_fiber_resume_state)
+add_dependencies(all_domain_test_targets test_fiber_resume_state)
 
 # Issue #2650 / #2649 H11: fiber-local eval C-stack depth (not TLS sum).
-aura_add_issue_test(test_fiber_eval_depth_isolation)
-aura_issue_test_link_light(test_fiber_eval_depth_isolation)
-add_dependencies(all_test_issue_targets test_fiber_eval_depth_isolation)
+aura_add_domain_test(test_fiber_eval_depth_isolation)
+aura_domain_test_link_light(test_fiber_eval_depth_isolation)
+add_dependencies(all_domain_test_targets test_fiber_eval_depth_isolation)
 
 # Issue #2653 / #2649 H10: load_module_file refuse non-module paths + own path.
-aura_add_issue_test(test_module_path_refuse)
-aura_issue_test_link_light(test_module_path_refuse)
-add_dependencies(all_test_issue_targets test_module_path_refuse)
+aura_add_domain_test(test_module_path_refuse)
+aura_domain_test_link_light(test_module_path_refuse)
+add_dependencies(all_domain_test_targets test_module_path_refuse)
 
 # Issue #2651 / #2649 H9: concurrent PMR / string_heap / ASTArena allocate.
-aura_add_issue_test(test_pmr_alloc_fiber_safe)
-aura_issue_test_link_light(test_pmr_alloc_fiber_safe)
-add_dependencies(all_test_issue_targets test_pmr_alloc_fiber_safe)
+aura_add_domain_test(test_pmr_alloc_fiber_safe)
+aura_domain_test_link_light(test_pmr_alloc_fiber_safe)
+add_dependencies(all_domain_test_targets test_pmr_alloc_fiber_safe)
 
 # Issue #2652 / #2649 H12: empty stats keys / NUL display / hash races.
 # Issue #3400: fixture registered (was registry-only, never built) so the
 # check-stable-ref node-gen domain probe rows actually compile + run.
 # Lives in tests/core/ per #81934/#81967.
-aura_add_issue_test(test_string_heap_corruption_guard)
-aura_issue_test_link_light(test_string_heap_corruption_guard)
-add_dependencies(all_test_issue_targets test_string_heap_corruption_guard)
+aura_add_domain_test(test_string_heap_corruption_guard)
+aura_domain_test_link_light(test_string_heap_corruption_guard)
+add_dependencies(all_domain_test_targets test_string_heap_corruption_guard)
 
 # Issue #4631: the hash CONSTRUCTOR and hash-set! silently dropped the
 # empty string as a key (the #2652 guard treated "" as a corruption
 # sentinel). The empty string is an ordinary key; a corrupt string index
 # must RAISE, never no-op.
-aura_add_issue_test(test_hash_empty_string_key)
-aura_issue_test_link_light(test_hash_empty_string_key)
-add_dependencies(all_test_issue_targets test_hash_empty_string_key)
+aura_add_domain_test(test_hash_empty_string_key)
+aura_domain_test_link_light(test_hash_empty_string_key)
+add_dependencies(all_domain_test_targets test_hash_empty_string_key)
 
-aura_add_issue_test(test_stale_ref_string_heap)
-aura_issue_test_link_light(test_stale_ref_string_heap)
-add_dependencies(all_test_issue_targets test_stale_ref_string_heap)
+aura_add_domain_test(test_stale_ref_string_heap)
+aura_domain_test_link_light(test_stale_ref_string_heap)
+add_dependencies(all_domain_test_targets test_stale_ref_string_heap)
 
 # Issue #4543: string_heap_ grows only through LockedStringHeap::mint
 # (compile-time no push_back; concurrent mint + shared-Evaluator prim stress;
 # run under --sanitizer=tsan for the race face).
-aura_add_issue_test(test_locked_string_heap)
-aura_issue_test_link_light(test_locked_string_heap)
-add_dependencies(all_test_issue_targets test_locked_string_heap)
+aura_add_domain_test(test_locked_string_heap)
+aura_domain_test_link_light(test_locked_string_heap)
+add_dependencies(all_domain_test_targets test_locked_string_heap)
 
 # RegionHeap (#6110) lock-free TCache + cross-thread remote-free chaos test.
-aura_add_issue_test_standalone(test_region_heap_alloc)
-aura_issue_test_link_light(test_region_heap_alloc)
-add_dependencies(all_test_issue_targets test_region_heap_alloc)
+aura_add_domain_test_standalone(test_region_heap_alloc)
+aura_domain_test_link_light(test_region_heap_alloc)
+add_dependencies(all_domain_test_targets test_region_heap_alloc)
 
 # Issue #5722: CellHeap must reject the 16M-cell cap with length_error before
 # ensure_block indexes blocks_[kMaxBlocks] (the soak's 0x1000000 SIGSEGV).
-aura_add_issue_test_standalone(test_cell_heap_capacity)
-aura_issue_test_link_light(test_cell_heap_capacity)
-add_dependencies(all_test_issue_targets test_cell_heap_capacity)
+aura_add_domain_test_standalone(test_cell_heap_capacity)
+aura_domain_test_link_light(test_cell_heap_capacity)
+add_dependencies(all_domain_test_targets test_cell_heap_capacity)
 
 # Issue #5722: stale reason bits with zero per-reason depth must not gate GC.
-aura_add_issue_test(test_gc_defer_reconcile)
-aura_issue_test_link_light(test_gc_defer_reconcile)
-add_dependencies(all_test_issue_targets test_gc_defer_reconcile)
-aura_add_issue_test(test_pair_heap_capacity)
-aura_issue_test_link_light(test_pair_heap_capacity)
-add_dependencies(all_test_issue_targets test_pair_heap_capacity)
+aura_add_domain_test(test_gc_defer_reconcile)
+aura_domain_test_link_light(test_gc_defer_reconcile)
+add_dependencies(all_domain_test_targets test_gc_defer_reconcile)
+aura_add_domain_test(test_pair_heap_capacity)
+aura_domain_test_link_light(test_pair_heap_capacity)
+add_dependencies(all_domain_test_targets test_pair_heap_capacity)
 
 # Issue #2654: language (hash) / hash-set! grow past fixed capacity 8.
-aura_add_issue_test(test_hash_table_grow)
-aura_issue_test_link_light(test_hash_table_grow)
-add_dependencies(all_test_issue_targets test_hash_table_grow)
+aura_add_domain_test(test_hash_table_grow)
+aura_domain_test_link_light(test_hash_table_grow)
+add_dependencies(all_domain_test_targets test_hash_table_grow)
 
 # Issue #2655: sub-second denseness clocks (current-time-ms / monotonic-ms).
-aura_add_issue_test(test_subsecond_clock)
-aura_issue_test_link_light(test_subsecond_clock)
-add_dependencies(all_test_issue_targets test_subsecond_clock)
+aura_add_domain_test(test_subsecond_clock)
+aura_domain_test_link_light(test_subsecond_clock)
+add_dependencies(all_domain_test_targets test_subsecond_clock)
 
 # Issue #2921: current-source / snapshot roundtrip matrix (#2918–#2920 lock)
-aura_add_issue_test(test_current_source_roundtrip)
-aura_issue_test_link_light(test_current_source_roundtrip)
-add_dependencies(all_test_issue_targets test_current_source_roundtrip)
+aura_add_domain_test(test_current_source_roundtrip)
+aura_domain_test_link_light(test_current_source_roundtrip)
+add_dependencies(all_domain_test_targets test_current_source_roundtrip)
 
 # Issue #4772: chunk-tracked COW columns (header-only unit test).
-add_executable(test_cow_column_4772 tests/core/test_cow_column_4772.cpp)
-target_include_directories(test_cow_column_4772 PRIVATE src)
-target_compile_features(test_cow_column_4772 PUBLIC cxx_std_26)
-add_test(NAME test_cow_column_4772_verification COMMAND ./test_cow_column_4772)
-add_dependencies(all_test_issue_targets test_cow_column_4772)
+add_executable(test_cow_column tests/core/test_cow_column.cpp)
+target_include_directories(test_cow_column PRIVATE src)
+target_compile_features(test_cow_column PUBLIC cxx_std_26)
+add_test(NAME test_cow_column_verification COMMAND ./test_cow_column)
+add_dependencies(all_domain_test_targets test_cow_column)
 
 # Issue #2922: extract ast_unparse library + pretty options (no Evaluator)
-aura_add_issue_test(test_ast_unparse)
-aura_issue_test_link_light(test_ast_unparse)
-add_dependencies(all_test_issue_targets test_ast_unparse)
+aura_add_domain_test(test_ast_unparse)
+aura_domain_test_link_light(test_ast_unparse)
+add_dependencies(all_domain_test_targets test_ast_unparse)
 
 # Issue #2656: CLI denseness fiber:spawn positive ids (not -1).
-aura_add_issue_test(test_fiber_spawn_cli)
-aura_issue_test_link_light(test_fiber_spawn_cli)
-add_dependencies(all_test_issue_targets test_fiber_spawn_cli)
+aura_add_domain_test(test_fiber_spawn_cli)
+aura_domain_test_link_light(test_fiber_spawn_cli)
+add_dependencies(all_domain_test_targets test_fiber_spawn_cli)
 
 # Issue #2469: Scheduler::reap_orphans_now() two-phase extraction —
 # orphan_mutex_ released before per-fiber cleanup (wait_map_mutex_,
 # joiner_map_mutex_, owned_fibers_mutex_ acquisitions). Minimizes
 # lock-held window under cancel storms (N=100 parallel timeouts).
-aura_add_issue_test(test_orphan_reap_stress)
-aura_issue_test_link_light(test_orphan_reap_stress)
-add_dependencies(all_test_issue_targets test_orphan_reap_stress)
+aura_add_domain_test(test_orphan_reap_stress)
+aura_domain_test_link_light(test_orphan_reap_stress)
+add_dependencies(all_domain_test_targets test_orphan_reap_stress)
 
 # Issue #4607: --jit must report an unbound variable like eval. The
 # lowering records the names it could not resolve (the unbound-global
@@ -5902,9 +5902,9 @@ add_dependencies(all_test_issue_targets test_orphan_reap_stress)
 # "unbound variable: <name>" diagnostic. Door: the sink in TAIL /
 # NON-TAIL / HIGHER-ORDER callee position, the no-false-positive
 # controls and the source-cite rows.
-aura_add_issue_test(test_jit_unbound_callee)
-aura_issue_test_link_light(test_jit_unbound_callee)
-add_dependencies(all_test_issue_targets test_jit_unbound_callee)
+aura_add_domain_test(test_jit_unbound_callee)
+aura_domain_test_link_light(test_jit_unbound_callee)
+add_dependencies(all_domain_test_targets test_jit_unbound_callee)
 
 # Issue #4612: hash-ref / hash-has-key? probe by hash (open addressing)
 # instead of scanning every slot of the table -- a miss used to cost
@@ -5913,15 +5913,15 @@ add_dependencies(all_test_issue_targets test_jit_unbound_callee)
 # helper + the four lookup prims) and src/compiler/hash_meta.h (the
 # shared tombstone marker). Test in tests/compiler/test_hash_probe.cpp
 # (src-aligned per #81934).
-aura_add_issue_test(test_hash_probe)
-aura_issue_test_link_light(test_hash_probe)
-add_dependencies(all_test_issue_targets test_hash_probe)
+aura_add_domain_test(test_hash_probe)
+aura_domain_test_link_light(test_hash_probe)
+add_dependencies(all_domain_test_targets test_hash_probe)
 
 # IR late-bound globals: a runtime require inside a function binds a name the
 # lowering could not resolve, and IR must call it (top-ref) instead of 0.
-aura_add_issue_test(test_ir_runtime_require)
-aura_issue_test_link_light(test_ir_runtime_require)
-add_dependencies(all_test_issue_targets test_ir_runtime_require)
+aura_add_domain_test(test_ir_runtime_require)
+aura_domain_test_link_light(test_ir_runtime_require)
+add_dependencies(all_domain_test_targets test_ir_runtime_require)
 
 # Issue #2586: single-use / mutation-bound grant (auto-revoke after first
 # successful check_and_record_effect that uses the grant's bits; deny path
@@ -5979,10 +5979,10 @@ add_dependencies(all_test_issue_targets test_ir_runtime_require)
 # tests/serve/test_mailbox_tenant_principal.cpp
 
 # Issue #5662 P0-3 PR1: TypeRegistry checkpoint / reclaim_to.
-aura_add_issue_test(test_type_registry_checkpoint)
-add_dependencies(all_test_issue_targets test_type_registry_checkpoint)
+aura_add_domain_test(test_type_registry_checkpoint)
+add_dependencies(all_domain_test_targets test_type_registry_checkpoint)
 
 # Issue #5844: overlapping offload jobs must not leave the process-wide
 # scheduler-hook evaluator on a destroyed private Evaluator.
-aura_add_issue_test(test_offload_query_evaluator)
-add_dependencies(all_test_issue_targets test_offload_query_evaluator)
+aura_add_domain_test(test_offload_query_evaluator)
+add_dependencies(all_domain_test_targets test_offload_query_evaluator)

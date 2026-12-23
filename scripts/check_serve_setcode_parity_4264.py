@@ -31,7 +31,7 @@ Fix contract:
   AC3 prelude wiring: helper runs at default + own-service named + bench
       session creation (definition + 3 call sites = 4 occurrences).
   AC4 runtime doors: tests/serve/test_concurrent.cpp
-      test_issue_4264_session_prelude_parity (AC1/AC2/AC3 source-cite rows)
+      test_session_prelude_parity (AC1/AC2/AC3 source-cite rows)
       + tests/core/test_workspace_lock_reentrancy.cpp AC6 (require inside
       set-code'd source + eval-current completes, no EDEADLK).
   AC5 build.py wiring + root_check_allowlist entry; no docs/design/4264-*.
@@ -124,11 +124,11 @@ def main() -> int:
     # ── AC4: runtime doors ────────────────────────────────────────────
     tc = _read("tests/serve/test_concurrent.cpp")
     check(
-        "test_issue_4264_session_prelude_parity" in tc,
-        "AC4: test_concurrent hosts test_issue_4264_session_prelude_parity",
+        "test_session_prelude_parity" in tc,
+        "AC4: test_concurrent hosts test_session_prelude_parity",
     )
     check(
-        'run_test("test_issue_4264_session_prelude_parity"' in tc,
+        'run_test("test_session_prelude_parity"' in tc,
         "AC4: 4264 parity test registered in test_concurrent main()",
     )
     for row in ("#4264 AC1", "#4264 AC2", "#4264 AC3"):

@@ -345,14 +345,14 @@ int run_test_agent_apply_mutex() {
     }
 
     // ── Issue #3728: region-concurrent spawn skips agent_apply_mu_ ──
-    auto set_prod_3728 = [](bool on) {
+    auto set_prod_a = [](bool on) {
         // Issue #4752: face + derived harden memo move together.
         aura::compiler::typed_audit::note_production_defaults_active(on);
     };
 
     {
         std::println("\n--- #3728 AC1: SingleWriter distinct keys take apply mu ---");
-        set_prod_3728(true);
+        set_prod_a(true);
         CompilerService cs;
         cs.evaluator().set_workspace_region_concurrency_enabled(true);
         CHECK(!cs.evaluator().scoped_parallel_enabled(), "3728 AC1: default SingleWriter");
@@ -430,12 +430,12 @@ int run_test_agent_apply_mutex() {
                      acq_sp1);
         cs.evaluator().set_concurrent_mutation_policy(
             Ev3728::ConcurrentMutationPolicy::SingleWriter);
-        set_prod_3728(false);
+        set_prod_a(false);
     }
 
     {
         std::println("\n--- #3728 AC2: missing region_key stays serialized ---");
-        set_prod_3728(true);
+        set_prod_a(true);
         CompilerService cs;
         cs.evaluator().set_workspace_region_concurrency_enabled(true);
         CHECK(cs.eval("(+ 1 1)").has_value(), "3728 AC2: warm");
@@ -460,7 +460,7 @@ int run_test_agent_apply_mutex() {
         const auto acq1 =
             g_orch_module_stats.agent_apply_lock_acquisitions_total.load(std::memory_order_relaxed);
         CHECK(acq1 >= acq0 + 1, "3728 AC2: missing region_key still takes agent_apply_mu_");
-        set_prod_3728(false);
+        set_prod_a(false);
     }
 
     {
@@ -477,7 +477,7 @@ int run_test_agent_apply_mutex() {
 
     {
         std::println("\n--- #3728 AC4: Soft keeps mutex; no invent ---");
-        set_prod_3728(false);
+        set_prod_a(false);
         CompilerService cs;
         cs.evaluator().set_workspace_region_concurrency_enabled(true);
         CHECK(cs.eval("(+ 1 1)").has_value(), "3728 AC4: warm");

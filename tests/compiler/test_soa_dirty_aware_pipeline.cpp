@@ -130,7 +130,7 @@ struct FullSoaDirty {
     bool is_block_dirty(std::uint32_t) const { return true; }
 };
 
-static bool file_exists_cwd_3583(const char* rel) {
+static bool file_exists_cwd_g(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
@@ -274,11 +274,11 @@ static void ac3583_4_no_invent_no_mangle() {
           "3583 AC4: soak present");
     CHECK(t.find("ac3583_1b_aot_emit_has_no_inline_pass") != std::string::npos,
           "3583 AC4: route-A cite present");
-    CHECK(!file_exists_cwd_3583("tests/compiler/test_issue_3583.cpp"),
+    CHECK(!file_exists_cwd_g("tests/compiler/test_issue_3583.cpp"),
           "3583 AC4: no test_issue_3583.cpp");
-    CHECK(!file_exists_cwd_3583("docs/design/3583-inline-caller-stale.md"),
+    CHECK(!file_exists_cwd_g("docs/design/3583-inline-caller-stale.md"),
           "3583 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3583("scripts/coverage/checks/check_inline_aot_3583.py"),
+    CHECK(!file_exists_cwd_g("scripts/coverage/checks/check_inline_aot_3583.py"),
           "3583 AC4: no check_3583.py");
 }
 
@@ -288,7 +288,7 @@ static void ac3583_4_no_invent_no_mangle() {
 // The default PureWrap pack used to materialize one AoS BasicBlock per dirty
 // block (a heap vector per stage per block). The scratch is now reused across
 // the module walk, so only a capacity growth reallocates.
-static IRModuleV2 make_multi_dirty_mod_4927(std::uint32_t block_count) {
+static IRModuleV2 make_multi_dirty_mod(std::uint32_t block_count) {
     IRModuleV2 mod;
     auto fi = mod.add_function("f4927", 4);
     for (std::uint32_t b = 0; b < block_count; ++b) {
@@ -308,7 +308,7 @@ static IRModuleV2 make_multi_dirty_mod_4927(std::uint32_t block_count) {
 static void ac4927_1_no_per_dirty_block_scratch_alloc() {
     std::println("\n--- #4927 AC1: dirty-block count does not add AoS scratch allocs ---");
     auto run_once = [](std::uint32_t blocks) -> std::uint64_t {
-        auto mod = make_multi_dirty_mod_4927(blocks);
+        auto mod = make_multi_dirty_mod(blocks);
         const auto before =
             aura::compiler::g_pure_wrap_aos_scratch_reallocs.load(std::memory_order_relaxed);
         ComputeKindWrap ck;

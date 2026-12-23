@@ -969,7 +969,7 @@ static void ac3355_2_soft_metric_only() {
           "3355 AC2: Soft residual does NOT bump hard-abort counter");
 }
 
-static void ac3355_3_3293_fixture_retained() {
+static void ac3355_3_fixture_retained() {
     std::println("\n--- #3355 AC3: #3293 SIGABRT fixture retained ---");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
@@ -998,7 +998,7 @@ static void ac3355_5_source_and_linter() {
         read_file("scripts/coverage/checks/check_ir_soa_single_mark_production_ban_3355.py");
     CHECK(soa.find("#3355") != std::string::npos, "3355 AC5: ir_soa cites #3355");
     CHECK(t.find("ac3355_1_production_batch_of_one") != std::string::npos, "3355 AC5: AC1 test");
-    CHECK(t.find("ac3355_3_3293_fixture_retained") != std::string::npos, "3355 AC5: AC3 test");
+    CHECK(t.find("ac3355_3_fixture_retained") != std::string::npos, "3355 AC5: AC3 test");
     CHECK(!lint.empty() && lint.find("Issue #3355") != std::string::npos, "3355 AC5: linter");
     CHECK(build.find("check_ir_soa_single_mark_production_ban_3355") != std::string::npos,
           "3355 AC5: build.py wires linter");
@@ -1029,7 +1029,7 @@ static void ac3489_1_production_symbol_deleted() {
     CHECK(soa.find("AURA_PRODUCTION_PACK") != std::string::npos, "3489 AC1: production pack ifdef");
     CHECK(cmake.find("AURA_PRODUCTION_PACK=1") != std::string::npos,
           "3489 AC1: aura target sets AURA_PRODUCTION_PACK");
-    const auto fixture = read_file("tests/compiler/compile_fail_mark_block_dirty_3489.cpp");
+    const auto fixture = read_file("tests/compiler/compile_fail_mark_block_dirty.cpp");
     CHECK(!fixture.empty(), "3489 AC1: compile-fail fixture present");
     CHECK(fixture.find("mark_block_dirty(0)") != std::string::npos,
           "3489 AC1: fixture calls deleted symbol");
@@ -1253,7 +1253,7 @@ int run_test_batch_dirty_discipline() {
     std::println("\n=== Issue #3355: production TU hard-ban SoA single-mark ===");
     ac3355_1_production_batch_of_one();
     ac3355_2_soft_metric_only();
-    ac3355_3_3293_fixture_retained();
+    ac3355_3_fixture_retained();
     ac3355_4_linter_enumerates();
     ac3355_5_source_and_linter();
     std::println("\n=== Issue #3489: production pack deletes SoA single-mark ---");

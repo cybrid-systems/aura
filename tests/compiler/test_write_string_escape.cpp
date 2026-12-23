@@ -192,7 +192,7 @@ struct Cli4468 {
     std::string err;
 };
 
-static std::string aura_binary_4468() {
+static std::string aura_binary_c() {
     if (const char* e = std::getenv("AURA_BIN")) {
         if (::access(e, X_OK) == 0)
             return e;
@@ -216,8 +216,8 @@ static std::string aura_binary_4468() {
     return {};
 }
 
-static Cli4468 run_file_4468(const std::string& bin, const std::string& src,
-                             const std::string& assignments) {
+static Cli4468 run_file_c(const std::string& bin, const std::string& src,
+                          const std::string& assignments) {
     Cli4468 r;
     const char* outp = "/tmp/aura-4468-out.txt";
     const char* errp = "/tmp/aura-4468-err.txt";
@@ -342,7 +342,7 @@ static void ac4468_vector_and_float_print() {
         }
     }
 
-    const auto bin = aura_binary_4468();
+    const auto bin = aura_binary_c();
     CHECK(!bin.empty(), "4468: aura binary");
     if (bin.empty())
         return;
@@ -355,7 +355,7 @@ static void ac4468_vector_and_float_print() {
                                 "AURA_SANDBOX=off AURA_PIPELINE_STRICT=force-soa"};
     const char* file_tags[] = {"soft", "default", "sandbox", "soa"};
     for (int i = 0; i < 4; ++i) {
-        auto run = run_file_4468(bin, path, file_faces[i]);
+        auto run = run_file_c(bin, path, file_faces[i]);
         if (run.rc != 0 || run.out != k4468Expected || run.out.find("<vector") != std::string::npos)
             std::println(stderr, "4468 {} rc {} out [{}] err [{}]", file_tags[i], run.rc, run.out,
                          run.err);
@@ -494,7 +494,7 @@ static void ac4472_codepoints_and_radix() {
               (tag + " reverse").c_str());
     }
 
-    const auto bin = aura_binary_4468();
+    const auto bin = aura_binary_c();
     CHECK(!bin.empty(), "4472: aura binary");
     if (bin.empty())
         return;
@@ -518,7 +518,7 @@ static void ac4472_codepoints_and_radix() {
     }
     const std::string expect =
         "5\n2\n233\n\xE5\xBC\xBA\n0\n#f\n#f\nff\n1010\n255\n   \xE5\xBC\xBA\nH\xC3\xA9LLO\n";
-    auto run = run_file_4468(
+    auto run = run_file_c(
         bin, path, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 AURA_PATH=" AURA_SOURCE_DIR "/lib");
     if (run.rc != 0 || run.out != expect)
         std::println(stderr, "4472 file rc {} out [{}] err [{}]", run.rc, run.out, run.err);

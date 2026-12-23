@@ -655,7 +655,7 @@ static void ac21_pick_best_session_replay_parity() {
           "AC21: post-replay pick-best still fresh -> 3");
 }
 
-static void ac22_source_gate_4265() {
+static void ac22_source_gate() {
     std::println("\n--- #4265 AC22: source + linter wiring ---");
     // Verification conclusion (HEAD 985fbb8a0): the reported repro is covered
     // by #4264 (session std prelude + loader adopt-if-held) and #4232
@@ -670,7 +670,7 @@ static void ac22_source_gate_4265() {
 
 // Issue #4273: set-code workspace (define > 42) must not poison Path B
 // pick-best after eval-current (WAVE14 `cannot call: >`).
-static void ac23_pick_best_prim_shadow_4273() {
+static void ac23_pick_best_prim_shadow() {
     std::println("\n--- #4273 AC23: pick-best after workspace shadows > ---");
     CompilerService cs;
     auto sc = cs.eval("(set-code \"(define > 42) (define (f x) (+ x 1)) (f 3)\")");
@@ -705,7 +705,7 @@ static void ac23_pick_best_prim_shadow_4273() {
 // closures of ANY name, prim or not — so the value shape isolates pure
 // precedence here; the callable function face runs file-mode in
 // tests/suite/prim_shadow_eval_current.aura.)
-static void ac24_user_define_prim_shadow_4477() {
+static void ac24_user_define_prim_shadow() {
     std::println("\n--- #4477 AC24: user define shadows check across set-code + eval-current ---");
     CompilerService cs;
     CHECK(cs.eval("(define check 42)").has_value(), "AC24: user (define check 42) binds");
@@ -739,7 +739,7 @@ static void ac24_user_define_prim_shadow_4477() {
 // Issue #4477 module face: (require "m" all:) exports check into top_; the
 // export must keep shadowing the check primitive across set-code +
 // eval-current (aura-kernel-sink load-order dependent face).
-static void ac25_module_export_prim_shadow_4477() {
+static void ac25_module_export_prim_shadow() {
     std::println(
         "\n--- #4477 AC25: module export shadows check across set-code + eval-current ---");
     namespace fs = std::filesystem;
@@ -772,7 +772,7 @@ static void ac25_module_export_prim_shadow_4477() {
 // Issue #4477 source + linter wiring: the scoped shadow drop lives in the
 // eval-current prim body, set-code no longer drops pre-existing shadows,
 // and the #4477 linter is wired into build.py.
-static void ac26_source_gate_4477() {
+static void ac26_source_gate() {
     std::println("\n--- #4477 AC26: source + linter wiring ---");
     const auto evp = read_file("src/compiler/evaluator_primitives_eval.cpp");
     CHECK(evp.find("Issue #4477") != std::string::npos, "AC26: eval primitives cite #4477");
@@ -809,11 +809,11 @@ int run_test_primcall_narg() {
     ac19_source_gate();
     ac20_pick_best_pathb_repeat_calls();
     ac21_pick_best_session_replay_parity();
-    ac22_source_gate_4265();
-    ac23_pick_best_prim_shadow_4273();
-    ac24_user_define_prim_shadow_4477();
-    ac25_module_export_prim_shadow_4477();
-    ac26_source_gate_4477();
+    ac22_source_gate();
+    ac23_pick_best_prim_shadow();
+    ac24_user_define_prim_shadow();
+    ac25_module_export_prim_shadow();
+    ac26_source_gate();
     std::println("\n=== #2576+#4175+#4177+#4232+#4265+#4273: {} passed, {} failed ===", g_passed,
                  g_failed);
     return g_failed ? 1 : 0;

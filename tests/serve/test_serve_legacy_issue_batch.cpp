@@ -14,10 +14,10 @@ import std;
 import aura.compiler.service;
 import aura.compiler.evaluator;
 
-extern int run_test_issue_1990();
-extern int run_test_issue_1991();
-extern int run_test_issue_1992();
-extern int run_test_issue_1993();
+extern int run_gc_closure_iteration_race();
+extern int run_gc_module_lock_race();
+extern int run_fiber_stack_cas_init();
+extern int run_gc_heap_direct_clear();
 extern int run_test_mutate_mailbox_starvation_throttle();
 extern int run_test_spawn_quota_no_leak();
 
@@ -42,7 +42,7 @@ extern int run_test_spawn_quota_no_leak();
 // AC3: every top-level define of one exec chunk persists in the session
 //      env (the next exec sees the bindings)
 // AC4: a function define of the same chunk stays callable
-static int test_issue_4702_exec_chunk_forms() {
+static int test_exec_chunk_forms() {
     using aura::test::g_failed;
     using aura::test::g_passed;
     (void)g_passed;
@@ -121,7 +121,7 @@ int main() {
     std::println("\n──── test_issue_1990 ────");
     g_passed = 0;
     g_failed = 0;
-    if (run_test_issue_1990() != 0 || g_failed != 0) {
+    if (run_gc_closure_iteration_race() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_issue_1990 ({}/{})", g_passed, g_failed);
     } else {
@@ -132,7 +132,7 @@ int main() {
     std::println("\n──── test_issue_1991 ────");
     g_passed = 0;
     g_failed = 0;
-    if (run_test_issue_1991() != 0 || g_failed != 0) {
+    if (run_gc_module_lock_race() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_issue_1991 ({}/{})", g_passed, g_failed);
     } else {
@@ -143,7 +143,7 @@ int main() {
     std::println("\n──── test_issue_1992 ────");
     g_passed = 0;
     g_failed = 0;
-    if (run_test_issue_1992() != 0 || g_failed != 0) {
+    if (run_fiber_stack_cas_init() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_issue_1992 ({}/{})", g_passed, g_failed);
     } else {
@@ -154,7 +154,7 @@ int main() {
     std::println("\n──── test_issue_1993 ────");
     g_passed = 0;
     g_failed = 0;
-    if (run_test_issue_1993() != 0 || g_failed != 0) {
+    if (run_gc_heap_direct_clear() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_issue_1993 ({}/{})", g_passed, g_failed);
     } else {
@@ -185,15 +185,15 @@ int main() {
         std::println("OK member test_spawn_quota_no_leak ({} checks)", g_passed);
     }
 
-    std::println("\n──── test_issue_4702_exec_chunk_forms ────");
+    std::println("\n──── test_exec_chunk_forms ────");
     g_passed = 0;
     g_failed = 0;
-    if (test_issue_4702_exec_chunk_forms() != 0 || g_failed != 0) {
+    if (test_exec_chunk_forms() != 0 || g_failed != 0) {
         ++members_failed;
-        std::println("FAIL member test_issue_4702_exec_chunk_forms ({}/{})", g_passed, g_failed);
+        std::println("FAIL member test_exec_chunk_forms ({}/{})", g_passed, g_failed);
     } else {
         ++members_passed;
-        std::println("OK member test_issue_4702_exec_chunk_forms ({} checks)", g_passed);
+        std::println("OK member test_exec_chunk_forms ({} checks)", g_passed);
     }
 
     std::println("\n=== {} members: {} ok, {} failed ===", members_passed + members_failed,

@@ -35,7 +35,7 @@ class Layout1932(unittest.TestCase):
     def test_python_harness(self) -> None:
         for name in (
             "run.py",
-            "run_issue_tests.py",
+            "run_bundle_tests.py",
             "_aura_harness.py",
             "fixture_store.py",
             "fixture_check.py",
@@ -47,7 +47,7 @@ class Layout1932(unittest.TestCase):
         self.assertTrue((TESTS / "bench" / "benchmark_baseline.json").is_file())
 
     def test_thin_entrypoints(self) -> None:
-        for name in ("run.py", "run_issue_tests.py", "fixture_check.py", "benchmark.py"):
+        for name in ("run.py", "run_bundle_tests.py", "fixture_check.py", "benchmark.py"):
             p = TESTS / name
             self.assertTrue(p.is_file(), f"thin entry {name}")
             text = p.read_text(encoding="utf-8")

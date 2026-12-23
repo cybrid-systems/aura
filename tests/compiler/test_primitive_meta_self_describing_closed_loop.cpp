@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_480_detail {
+namespace aura_detail_z {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -93,10 +93,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(pes && is_pair(*pes), "primitive-error-stats regression");
 }
 
-} // namespace aura_480_detail
+} // namespace aura_detail_z
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_480_detail::run_matrix(cs);
+    aura_detail_z::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

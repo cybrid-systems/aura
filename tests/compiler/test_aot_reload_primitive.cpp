@@ -32,10 +32,10 @@ extern "C" void aura_invalidate_all_closure_caches(void);
 extern "C" std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id);
 
 // Issue #4387: constructor publishes the ScalarFn address here before return.
-static std::atomic<std::int64_t> g_4387_noted{0};
-static std::atomic<std::int64_t> g_4387_rollback_ptr{0};
-extern "C" void aura_test_4387_note_fn(std::int64_t p) {
-    g_4387_noted.store(p, std::memory_order_release);
+static std::atomic<std::int64_t> g_noted{0};
+static std::atomic<std::int64_t> g_rollback_ptr{0};
+extern "C" void aura_test_note_fn(std::int64_t p) {
+    g_noted.store(p, std::memory_order_release);
 }
 
 #include <atomic>
@@ -218,7 +218,7 @@ std::string build_registering_so_stamps(std::uint64_t version, int func_id, cons
 // reload entry point with a dedicated metric, not a silent partial
 // success. The MVP scope (#1943) documents single-workspace; this guard
 // enforces the boundary until a future cross-COW migration design lands.
-static void ac7_cross_workspace_reject_2178() {
+static void ac7_cross_workspace_reject() {
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
     // Baseline: single-workspace / process-default path unchanged.
@@ -294,7 +294,7 @@ static void ac7_cross_workspace_reject_2178() {
 //   AC7b.5 — source-cite: enum + atomic + C-linkage reader + bumper
 //            + Issue #2240 tag in aura_jit_bridge.{h,cpp} + hash
 //            mode of query:aot-hot-update-stats exposes the keys.
-static void ac7b_cross_workspace_reason_code_2240() {
+static void ac7b_cross_workspace_reason_code() {
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
     // Hermetic test isolation — AC7 may have left reason in
@@ -825,11 +825,11 @@ static void ac3747_3_soft_staging_unchanged() {
 }
 
 // Issue #4074: production dlclose waits out an in-flight native fn().
-static std::shared_mutex g_4074_mu;
-static std::atomic<int> g_4074_unloaded{0};
+static std::shared_mutex g_mu_a;
+static std::atomic<int> g_unloaded{0};
 
-extern "C" void aura_test_4074_note_unload(void) {
-    g_4074_unloaded.fetch_add(1, std::memory_order_release);
+extern "C" void aura_test_note_unload(void) {
+    g_unloaded.fetch_add(1, std::memory_order_release);
 }
 
 static void ac4074_lock_read(void* p) {
@@ -859,8 +859,8 @@ static std::string build_test_so_unload(std::uint64_t version) {
         f << "__attribute__((destructor)) static void bye(void) {\n";
         f << "  void* self = dlopen(0, 1);\n";
         f << "  void (*fn)(void) = self ? (void (*)(void))dlsym(self, "
-             "\"aura_test_4074_note_unload\") : 0;\n";
-        f << "  if (!fn) fn = (void (*)(void))dlsym(((void*)0), \"aura_test_4074_note_unload\");\n";
+             "\"aura_test_note_unload\") : 0;\n";
+        f << "  if (!fn) fn = (void (*)(void))dlsym(((void*)0), \"aura_test_note_unload\");\n";
         f << "  if (fn) fn();\n";
         f << "}\n";
     }
@@ -890,11 +890,11 @@ static void ac4074_dlclose_waits_for_native() {
     CHECK(read_file("docs/design/4074-inflight-dlclose.md").empty(), "4074: no docs/design");
 
     aura_force_drain_old_so();
-    g_4074_unloaded.store(0, std::memory_order_relaxed);
+    g_unloaded.store(0, std::memory_order_relaxed);
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
     aura_set_lock_hooks(ac4074_lock_read, ac4074_unlock_read, ac4074_lock_write,
-                        ac4074_unlock_write, nullptr, nullptr, &g_4074_mu);
+                        ac4074_unlock_write, nullptr, nullptr, &g_mu_a);
     const auto so1 = build_test_so_unload(40741);
     const auto so2 = build_test_so_unload(40742);
     if (so1.empty() || so2.empty()) {
@@ -909,11 +909,11 @@ static void ac4074_dlclose_waits_for_native() {
     std::atomic<int> release{0};
     std::atomic<int> reload_rc{0};
     std::thread holder([&] {
-        g_4074_mu.lock_shared();
+        g_mu_a.lock_shared();
         holding.store(1, std::memory_order_release);
         while (release.load(std::memory_order_acquire) == 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        g_4074_mu.unlock_shared();
+        g_mu_a.unlock_shared();
     });
     while (holding.load(std::memory_order_acquire) == 0)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -927,14 +927,13 @@ static void ac4074_dlclose_waits_for_native() {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     CHECK(reload_rc.load(std::memory_order_acquire) == 0,
           "4074: reload still in flight while native holds the read lock");
-    CHECK(g_4074_unloaded.load(std::memory_order_acquire) == 0,
-          "4074: old .so destructor has not run");
+    CHECK(g_unloaded.load(std::memory_order_acquire) == 0, "4074: old .so destructor has not run");
     release.store(1, std::memory_order_release);
     holder.join();
     reloader.join();
     CHECK(reload_rc.load(std::memory_order_acquire) == 1,
           "4074: reload commits after native returns");
-    CHECK(g_4074_unloaded.load(std::memory_order_acquire) >= 1,
+    CHECK(g_unloaded.load(std::memory_order_acquire) >= 1,
           "4074: old .so unmapped after the native call");
     CHECK(aura_reload_old_so_pending_v_read() == 0, "4074: production drain finished");
     aura_set_lock_hooks(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -1047,8 +1046,8 @@ static std::string build_jit_publishing_so(std::uint64_t version, int func_id, s
         f << "  reg5_t fn = self ? (reg5_t)dlsym(self, \"aura_register_fn\") : 0;\n";
         f << "  if (!fn) fn = (reg5_t)dlsym((void*)0, \"aura_register_fn\");\n";
         f << "  if (fn) fn(" << func_id << ", sentinel, 0, 0, 0);\n";
-        f << "  note_t note = self ? (note_t)dlsym(self, \"aura_test_4387_note_fn\") : 0;\n";
-        f << "  if (!note) note = (note_t)dlsym((void*)0, \"aura_test_4387_note_fn\");\n";
+        f << "  note_t note = self ? (note_t)dlsym(self, \"aura_test_note_fn\") : 0;\n";
+        f << "  if (!note) note = (note_t)dlsym((void*)0, \"aura_test_note_fn\");\n";
         f << "  if (note) note((int64_t)(void*)sentinel);\n";
         f << "}\n";
     }
@@ -1111,23 +1110,23 @@ static void ac4387_rollback_restores_previous_jit_fn() {
     void* eval = &cs.evaluator();
     aura_set_aot_region_mask_for_eval(eval, 0);
     aura_set_aot_env_frame_version_for_eval(eval, 0);
-    g_4387_noted.store(0, std::memory_order_relaxed);
+    g_noted.store(0, std::memory_order_relaxed);
     CHECK(aura_reload_aot_module_for_eval(eval, so_a.c_str(), 0) == true,
           "4387: first reload commits");
-    const auto ptr_a = g_4387_noted.load(std::memory_order_acquire);
+    const auto ptr_a = g_noted.load(std::memory_order_acquire);
     CHECK(ptr_a != 0, "4387: constructor noted sentinel A");
     CHECK(aura_jit_fn_ptr_for_test(kId) == ptr_a, "4387: commit published sentinel A");
-    g_4387_rollback_ptr.store(ptr_a, std::memory_order_relaxed);
+    g_rollback_ptr.store(ptr_a, std::memory_order_relaxed);
     const auto cid = aura_alloc_closure(kId);
     CHECK(cid >= 0, "4387: pure-anon alloc");
     std::int64_t args[1] = {0};
     const auto warm = aura_closure_call(cid, args, 0);
     CHECK(warm == kRetA, "4387: warm call returns A's sentinel");
 
-    g_4387_noted.store(0, std::memory_order_relaxed);
+    g_noted.store(0, std::memory_order_relaxed);
     CHECK(aura_reload_aot_module_for_eval(eval, so_b.c_str(), /*version=*/1) == false,
           "4387: mismatched aot_emit_version rolls back");
-    const auto ptr_b = g_4387_noted.load(std::memory_order_acquire);
+    const auto ptr_b = g_noted.load(std::memory_order_acquire);
     CHECK(ptr_b != 0 && ptr_b != ptr_a, "4387: constructor noted sentinel B before rollback");
     const auto live = aura_jit_fn_ptr_for_test(kId);
     CHECK(live != ptr_b, "4387: g_jit_fns does not hold the unmapped sentinel");
@@ -1173,25 +1172,25 @@ static void ac4387_owner_scoped_success_drops_old_cache() {
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         return;
     }
-    g_4387_noted.store(0, std::memory_order_relaxed);
+    g_noted.store(0, std::memory_order_relaxed);
     CHECK(aura_reload_aot_module_for_eval(eval_a, so_a.c_str(), 0) == true, "4387: load A");
-    const auto ptr_a = g_4387_noted.load(std::memory_order_acquire);
+    const auto ptr_a = g_noted.load(std::memory_order_acquire);
     CHECK(ptr_a != 0 && aura_jit_fn_ptr_for_test(kId) == ptr_a, "4387: A published");
     const auto cid = aura_alloc_closure(kId);
     std::int64_t args[1] = {0};
     CHECK(aura_closure_call(cid, args, 0) == kRetA, "4387: warm pure-anon cache holds A");
     const auto epoch = aura_aot_func_table_epoch();
-    g_4387_noted.store(0, std::memory_order_relaxed);
+    g_noted.store(0, std::memory_order_relaxed);
     CHECK(aura_reload_aot_module_for_eval(eval_a, so_b.c_str(), 0) == true,
           "4387: compatible load B");
     CHECK(aura_aot_func_table_epoch() == epoch,
           "4387: owner-scoped success does not bump table epoch");
     CHECK(aura_reload_old_so_pending_v_read() == 0, "4387: production drain finished");
-    const auto ptr_b = g_4387_noted.load(std::memory_order_acquire);
+    const auto ptr_b = g_noted.load(std::memory_order_acquire);
     const auto live = aura_jit_fn_ptr_for_test(kId);
     CHECK(ptr_b != 0 && ptr_b != ptr_a, "4387: B sentinel distinct");
     CHECK(live == ptr_b || live == 0, "4387: slot is B or null, not the unmapped A");
-    const auto rolled = g_4387_rollback_ptr.load(std::memory_order_relaxed);
+    const auto rolled = g_rollback_ptr.load(std::memory_order_relaxed);
     if (rolled != 0) {
         CHECK(aura_jit_fn_ptr_for_test(460) == 0,
               "4387: drain nulled the slot that still pointed into the old mapping");
@@ -1641,10 +1640,10 @@ int main() {
     ac3978_soft_single_unchanged();
     std::println("\n=== Issue #4245: multi-eval reload owner-scope ===");
     ac4245_owner_scoped_reload_cite();
-    ac7_cross_workspace_reject_2178();
+    ac7_cross_workspace_reject();
 
     // ── Issue #2240: stable cross-workspace reject reason code ──
-    ac7b_cross_workspace_reason_code_2240();
+    ac7b_cross_workspace_reason_code();
     std::println("\n=== AC #2275: CowGenMismatch wire (fail-closed) ===");
     {
         CompilerService cs;

@@ -24,7 +24,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.core.ast;
 
-namespace aura_issue_737_detail {
+namespace aura_test_detail_aa {
 static int g_passed = 0;
 static int g_failed = 0;
 
@@ -53,10 +53,10 @@ static bool setup_workspace(aura::compiler::CompilerService& cs) {
     return cs.eval("(eval-current)").has_value();
 }
 
-} // namespace aura_issue_737_detail
+} // namespace aura_test_detail_aa
 
-int aura_issue_atomic_batch_snapshot_stable_ref_ai_loops_run() {
-    using namespace aura_issue_737_detail;
+int aura_test_atomic_batch_snapshot_stable_ref_ai_loops_run() {
+    using namespace aura_test_detail_aa;
 
     std::println("=== Issue #737: Atomic batch + snapshot + StableRef pinning ===");
 
@@ -177,13 +177,13 @@ int aura_issue_atomic_batch_snapshot_stable_ref_ai_loops_run() {
     return g_failed == 0 ? 0 : 1;
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_atomic_batch_snapshot_stable_ref_ai_loops_run();
+    return aura_test_atomic_batch_snapshot_stable_ref_ai_loops_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

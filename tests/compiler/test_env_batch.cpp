@@ -64,7 +64,7 @@ static std::string read_first(std::initializer_list<const char*> paths) {
 }
 
 // ── Issue #1861 — Env::bind_with_linear_state single-writer ──
-static void run_1861_source_contract() {
+static void run_source_contract() {
     std::println("\n--- AC1 (#1861): #1861 single-writer / intern docs ---");
     auto env_ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
     auto env_cpp =
@@ -95,7 +95,7 @@ static void run_1861_source_contract() {
           "StringPool documents intern not TS");
 }
 
-static void run_1861_sequential_bind() {
+static void run_sequential_bind() {
     std::println("\n--- AC2 (#1861): sequential bind_with_linear_state dual path ---");
     StringPool pool;
     Env env;
@@ -126,7 +126,7 @@ static void run_1861_sequential_bind() {
     }
 }
 
-static void run_1861_multi_name_binds() {
+static void run_multi_name_binds() {
     std::println("\n--- AC3 (#1861): multi-name binds remain look-uppable ---");
     Env env;
     for (int i = 0; i < 32; ++i) {
@@ -143,7 +143,7 @@ static void run_1861_multi_name_binds() {
 }
 
 // ── Issue #1863 — Env::bindings_with_names single-writer ──
-static void run_1863_source_contract() {
+static void run_source_contract_a() {
     std::println("\n--- AC1 (#1863): #1863 bindings_with_names single-writer docs ---");
     auto env_cpp =
         read_first({"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"});
@@ -169,7 +169,7 @@ static void run_1863_source_contract() {
     CHECK(env_ixx.find("#1863") != std::string::npos, "Env class cites #1863 sibling");
 }
 
-static void run_1863_sequential_bind() {
+static void run_sequential_bind_a() {
     std::println("\n--- AC2 (#1863): sequential bind_symid → bindings_with_names ---");
     StringPool pool;
     auto sx = pool.intern("alpha");
@@ -199,7 +199,7 @@ static void run_1863_sequential_bind() {
         CHECK(is_int(it->second) && as_int(it->second) == 139, "v39 value 139");
 }
 
-static void run_1863_no_pool_fallback() {
+static void run_no_pool_fallback_a() {
     std::println("\n--- AC3 (#1863): no-pool @symid fallback; empty env ---");
     Env empty;
     CHECK(empty.bindings_with_names().empty(), "empty env → empty vector");
@@ -216,7 +216,7 @@ static void run_1863_no_pool_fallback() {
 }
 
 // ── Issue #1754 — is_env_frame_stale vs invalid_id split ──
-static void run_1754_source() {
+static void run_source_b() {
     std::println("\n--- AC1 (#1754): source cites #1754 + invalid_id ---");
     std::string env;
     for (const char* p : {"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"}) {
@@ -238,7 +238,7 @@ static void run_1754_source() {
           "invalid_id declared in evaluator.ixx");
 }
 
-static void run_1754_null_oob() {
+static void run_null_oob() {
     std::println("\n--- AC2 (#1754): NULL/OOB are invalid_id, not stale ---");
     Evaluator ev;
     CHECK(ev.is_env_frame_invalid_id(NULL_ENV_ID), "NULL invalid_id");
@@ -249,7 +249,7 @@ static void run_1754_null_oob() {
     CHECK(!ev.is_valid_env_id(999999), "OOB not valid_env_id");
 }
 
-static void run_1754_fresh_live() {
+static void run_fresh_live() {
     std::println("\n--- AC3 (#1754): fresh frame neither invalid_id nor stale ---");
     Evaluator ev;
     EnvId id = ev.alloc_env_frame();
@@ -259,7 +259,7 @@ static void run_1754_fresh_live() {
     CHECK(ev.is_valid_env_id(id), "live is valid_env_id");
 }
 
-static void run_1754_version_stale() {
+static void run_version_stale() {
     std::println("\n--- AC4 (#1754): defuse bump → stale, still valid id ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -272,7 +272,7 @@ static void run_1754_version_stale() {
 }
 
 // ── Issue #1859 — Env::lookup SoA iterative walk ──
-static EnvId make_soa_chain_1859(Evaluator& ev, std::size_t n_frames) {
+static EnvId make_soa_chain(Evaluator& ev, std::size_t n_frames) {
     EnvId root = ev.alloc_env_frame(NULL_ENV_ID);
     ev.env_frame_mut(root).bind("soa-var", make_int(99));
     EnvId cur = root;
@@ -281,7 +281,7 @@ static EnvId make_soa_chain_1859(Evaluator& ev, std::size_t n_frames) {
     return cur;
 }
 
-static void run_1859_source() {
+static void run_source_d() {
     std::println("\n--- AC1 (#1859): iterative SoA walk ---");
     std::string src;
     for (const char* p : {"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"}) {
@@ -325,10 +325,10 @@ static void run_1859_source() {
           "documents iterative fix");
 }
 
-static void run_1859_short_chain() {
+static void run_short_chain() {
     std::println("\n--- AC2 (#1859): short SoA parent_id chain ---");
     Evaluator ev;
-    EnvId leaf_id = make_soa_chain_1859(ev, 4);
+    EnvId leaf_id = make_soa_chain(ev, 4);
     Env leaf;
     leaf.set_owner(&ev);
     leaf.set_parent_id(leaf_id);
@@ -340,10 +340,10 @@ static void run_1859_short_chain() {
     CHECK(!miss.has_value(), "missing name → nullopt");
 }
 
-static void run_1859_deep_chain() {
+static void run_deep_chain() {
     std::println("\n--- AC3 (#1859): 600-hop SoA chain ---");
     Evaluator ev;
-    EnvId leaf_id = make_soa_chain_1859(ev, 600);
+    EnvId leaf_id = make_soa_chain(ev, 600);
     Env leaf;
     leaf.set_owner(&ev);
     leaf.set_parent_id(leaf_id);
@@ -356,7 +356,7 @@ static void run_1859_deep_chain() {
 }
 
 // ── Issue #1482 — Env::bind_symid PRIMARY storage ──
-static void run_1482_bindings_empty() {
+static void run_bindings_empty() {
     std::println("\n--- AC1 (#1482): bind_symid leaves legacy bindings_ empty ---");
     Env env;
     StringPool pool;
@@ -378,7 +378,7 @@ static void run_1482_bindings_empty() {
           "AC1: symid_view[1] == (bar, 2)");
 }
 
-static void run_1482_binding_index_untouched() {
+static void run_binding_index_untouched() {
     std::println("\n--- AC2 (#1482): bind_symid leaves binding_index_ untouched ---");
     Env env;
     StringPool pool;
@@ -396,7 +396,7 @@ static void run_1482_binding_index_untouched() {
           "AC2: lookup_by_symid(alpha) returns 10");
 }
 
-static void run_1482_symid_iter_canonical() {
+static void run_symid_iter_canonical() {
     std::println("\n--- AC3 (#1482): bindings_symid_iter() == bindings_symid() ---");
     Env env;
     StringPool pool;
@@ -413,7 +413,7 @@ static void run_1482_symid_iter_canonical() {
           "AC3: bindings_symid_iter() and bindings_symid() share backing storage");
 }
 
-static void run_1482_pool_resolves_names() {
+static void run_pool_resolves_names() {
     std::println("\n--- AC4 (#1482): bindings_with_names() resolves names via pool_ ---");
     Env env;
     StringPool pool;
@@ -434,7 +434,7 @@ static void run_1482_pool_resolves_names() {
     }
 }
 
-static void run_1482_no_pool_fallback() {
+static void run_no_pool_fallback() {
     std::println("\n--- AC5 (#1482): bindings_with_names() falls back to @<symid:N> ---");
     Env env;
     // No set_pool — pool_ stays nullptr.
@@ -454,7 +454,7 @@ static void run_1482_no_pool_fallback() {
     }
 }
 
-static void run_1482_alloc_env_frame_from_env() {
+static void run_alloc_env_frame_from_env() {
     std::println("\n--- AC6 (#1482): alloc_env_frame_from_env frame's bindings_ stays empty ---");
     Evaluator ev;
     StringPool pool;
@@ -476,7 +476,7 @@ static void run_1482_alloc_env_frame_from_env() {
     CHECK(fr.bindings_symid_.size() == 2, "AC6: frame.bindings_symid_ has 2 entries");
 }
 
-static void run_1482_desync_counter() {
+static void run_desync_counter() {
     std::println("\n--- AC7 (#1482): bump_envframe_desync_detected fires for post-Commit 1/2 ---");
     Evaluator ev;
     StringPool pool;
@@ -498,7 +498,7 @@ static void run_1482_desync_counter() {
     CHECK(after >= before + 3, "AC7: 3 alloc_env_frame_from_env bump envframe_desync by >= 3");
 }
 
-static void run_1482_perf_microbench() {
+static void run_perf_microbench() {
     std::println("\n--- AC8 (#1482): perf microbench bindings_symid_iter vs with_names ---");
     Env env;
     StringPool pool;
@@ -551,7 +551,7 @@ static void run_1482_perf_microbench() {
 }
 
 // ── Issue #1868 — EnvView zero-copy lifetime ──
-static void run_1868_source_contract() {
+static void run_source_contract_b() {
     std::println("\n--- AC1 (#1868): #1868 EnvView lifetime docs ---");
     auto ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
     auto env_cpp =
@@ -580,7 +580,7 @@ static void run_1868_source_contract() {
     CHECK(ixx.find("string_bindings_owned") == std::string::npos, "no defensive owned copy field");
 }
 
-static void run_1868_sequential_view() {
+static void run_sequential_view() {
     std::println("\n--- AC2 (#1868): sequential make_env_view + lookup ---");
     Env env;
     env.bind("foo", make_int(42));
@@ -600,7 +600,7 @@ static void run_1868_sequential_view() {
     CHECK(via && is_int(*via) && as_int(*via) == 42, "parent walk via view");
 }
 
-static void run_1868_remake() {
+static void run_remake() {
     std::println("\n--- AC3 (#1868): remake view after bind ---");
     Env env;
     env.bind("a", make_int(1));
@@ -616,7 +616,7 @@ static void run_1868_remake() {
 }
 
 // ── Issue #1869 — EnvView lookup depth guard ──
-static void run_1869_source() {
+static void run_source_g() {
     std::println("\n--- AC1 (#1869): EnvView lookup depth guard ---");
     auto src = read_first({"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"});
     CHECK(!src.empty(), "read evaluator_env.cpp");
@@ -636,7 +636,7 @@ static void run_1869_source() {
     CHECK(count >= 3, "all three EnvView lookups enter depth");
 }
 
-static void run_1869_normal_chain() {
+static void run_normal_chain() {
     std::println("\n--- AC2 (#1869): EnvView parent chain ---");
     Env root;
     root.bind("x", make_int(11));
@@ -661,7 +661,7 @@ static void run_1869_normal_chain() {
     CHECK(vi && is_int(*vi) && as_int(*vi) == 5, "lookup_by_intern via parents");
 }
 
-static void run_1869_cyclic_parent() {
+static void run_cyclic_parent() {
     std::println("\n--- AC3 (#1869): cyclic parent_ does not overflow ---");
     Env a;
     Env b;
@@ -691,33 +691,33 @@ int main() {
         "=== Env batch: #1861 + #1863 + #1754 + #1859 + #1482 + #1868 + #1869 (27 ACs total) ===");
     std::println("(test_env_lookup_batch.cpp NOT included — already a batch entry in");
     std::println(" cmake/AuraDomainTests.cmake:32-34 from earlier consolidation waves)");
-    run_1861_source_contract();
-    run_1861_sequential_bind();
-    run_1861_multi_name_binds();
-    run_1863_source_contract();
-    run_1863_sequential_bind();
-    run_1863_no_pool_fallback();
-    run_1754_source();
-    run_1754_null_oob();
-    run_1754_fresh_live();
-    run_1754_version_stale();
-    run_1859_source();
-    run_1859_short_chain();
-    run_1859_deep_chain();
-    run_1482_bindings_empty();
-    run_1482_binding_index_untouched();
-    run_1482_symid_iter_canonical();
-    run_1482_pool_resolves_names();
-    run_1482_no_pool_fallback();
-    run_1482_alloc_env_frame_from_env();
-    run_1482_desync_counter();
-    run_1482_perf_microbench();
-    run_1868_source_contract();
-    run_1868_sequential_view();
-    run_1868_remake();
-    run_1869_source();
-    run_1869_normal_chain();
-    run_1869_cyclic_parent();
+    run_source_contract();
+    run_sequential_bind();
+    run_multi_name_binds();
+    run_source_contract_a();
+    run_sequential_bind_a();
+    run_no_pool_fallback_a();
+    run_source_b();
+    run_null_oob();
+    run_fresh_live();
+    run_version_stale();
+    run_source_d();
+    run_short_chain();
+    run_deep_chain();
+    run_bindings_empty();
+    run_binding_index_untouched();
+    run_symid_iter_canonical();
+    run_pool_resolves_names();
+    run_no_pool_fallback();
+    run_alloc_env_frame_from_env();
+    run_desync_counter();
+    run_perf_microbench();
+    run_source_contract_b();
+    run_sequential_view();
+    run_remake();
+    run_source_g();
+    run_normal_chain();
+    run_cyclic_parent();
     std::println("\n=== Env batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

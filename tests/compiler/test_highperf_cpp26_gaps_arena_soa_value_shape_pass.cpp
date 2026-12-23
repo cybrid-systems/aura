@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_658_detail {
+namespace aura_detail_bf {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -115,16 +115,16 @@ static void run_matrix(CompilerService& cs) {
           "shape-stability-stats regression (int or hash)");
 }
 
-} // namespace aura_658_detail
+} // namespace aura_detail_bf
 
-int aura_issue_highperf_cpp26_gaps_arena_soa_value_shape_pass_run() {
+int aura_test_highperf_cpp26_gaps_arena_soa_value_shape_pass_run() {
     aura::compiler::CompilerService cs;
-    aura_658_detail::run_matrix(cs);
+    aura_detail_bf::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_highperf_cpp26_gaps_arena_soa_value_shape_pass_run();
+    return aura_test_highperf_cpp26_gaps_arena_soa_value_shape_pass_run();
 }
 #endif

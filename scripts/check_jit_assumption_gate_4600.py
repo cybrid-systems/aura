@@ -53,7 +53,7 @@ ACs:
        DeoptStorms for named fns.
   AC9  main.cpp: --jit-session ;;storm NAME [N] directive.
   AC10 Runtime doors: tests/compiler/test_mutate_type_gate.cpp
-       jit_word_and_storm_4600 registered in run_test_mutate_type_gate;
+       jit_word_and_storm registered in run_test_mutate_type_gate;
        tests/python/test_regression.py test_jit_prologue_word_and_storm_4600
        registered in the tf list. No tests/**/test_issue_4600.cpp, no
        docs/design/4600-* (per #1655).
@@ -258,7 +258,7 @@ def main() -> int:
 
     # ── AC10: runtime doors ─────────────────────────────────────────
     must(
-        "jit_word_and_storm_4600()" in tst and tst.count("jit_word_and_storm_4600()") >= 2,
+        "jit_word_and_storm()" in tst and tst.count("jit_word_and_storm()") >= 2,
         "AC10: cpp unit door defined + registered",
     )
     must(

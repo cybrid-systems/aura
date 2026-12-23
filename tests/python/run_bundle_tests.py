@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-run_issue_tests.py — issue/bundle C++ binary runner.
+run_bundle_tests.py — issue/bundle C++ binary runner.
 
 Prefer the unified CLI (#1961):
   python3 tests/run.py issues [--tier fast|full] …
@@ -10,14 +10,14 @@ This module remains the implementation (and a stable import path).
 Direct invocation still works for transition.
 
 Usage:
-  python3 tests/run_issue_tests.py                # run all (full tier)
-  python3 tests/run_issue_tests.py --tier fast    # PR subset + git-changed
-  python3 tests/run_issue_tests.py --build        # build first
-  python3 tests/run_issue_tests.py --filter 196   # run only #196
-  python3 tests/run_issue_tests.py --jobs 8       # parallel execution
-  python3 tests/run_issue_tests.py --timeout 30   # per-test timeout (default 60)
-  python3 tests/run_issue_tests.py --list         # list available tests
-  python3 tests/run_issue_tests.py --json         # machine-readable summary
+  python3 tests/run_bundle_tests.py                # run all (full tier)
+  python3 tests/run_bundle_tests.py --tier fast    # PR subset + git-changed
+  python3 tests/run_bundle_tests.py --build        # build first
+  python3 tests/run_bundle_tests.py --filter 196   # run only #196
+  python3 tests/run_bundle_tests.py --jobs 8       # parallel execution
+  python3 tests/run_bundle_tests.py --timeout 30   # per-test timeout (default 60)
+  python3 tests/run_bundle_tests.py --list         # list available tests
+  python3 tests/run_bundle_tests.py --json         # machine-readable summary
 
 Wired into:
   - tests/run.py issues / issues-fast
@@ -37,7 +37,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from threading import Lock, Thread
 
-# Issue #1932: allow sibling imports when run as tests/python/run_issue_tests.py
+# Issue #1932: allow sibling imports when run as tests/python/run_bundle_tests.py
 _py = str(Path(__file__).resolve().parent)
 if _py not in sys.path:
     sys.path.insert(0, _py)
@@ -95,7 +95,7 @@ def _test_binary_has_source(name: str) -> bool:
     # C++ benches promoted into the CI issue lane (#5430).
     if (tests / "bench" / f"{name}.cpp").is_file():
         return True
-    # Bundle drivers (tests/bundles/test_issues_*_main.cpp)
+    # Bundle drivers (tests/bundles/test_bundle_*_main.cpp)
     if (tests / "bundles" / f"{name}_main.cpp").is_file():
         return True
     return bool((tests / "bundles" / f"{name}.cpp").is_file())
@@ -145,13 +145,13 @@ def _discover_test_issue_binaries_all() -> list[str]:
         if name in _ISSUE_DISCOVERY_SKIP:
             continue
         if (
-            name.startswith("test_issues_")
+            name.startswith("test_bundle_")
             or name.startswith("test_obs_")
             or name.startswith("test_")
             or name.startswith("test_aura_result_")
             or (name.startswith("test_issue_") and name not in bundled)
             or name.startswith("test_primitives_hotpath")
-            # src/-aligned pilots built as aura_add_issue_test targets (R1)
+            # src/-aligned pilots built as aura_add_domain_test targets (R1)
             or name
             in {
                 "test_arena_batch",
@@ -197,7 +197,7 @@ def _discover_test_issue_targets_all() -> list[str]:
             continue
         if (
             (
-                name.startswith("test_issues_")
+                name.startswith("test_bundle_")
                 or name.startswith("test_issue_")
                 or name.startswith("test_obs_")
                 or name.startswith("test_")
@@ -392,9 +392,9 @@ _CRASH_RCS = frozenset(
 # Live-streamed so a hang is visible before timeout.
 _VERY_HEAVY = frozenset(
     {
-        "test_issues_jit_late1",
-        "test_issues_jit_late3",
-        "test_issues_jit_late4",
+        "test_bundle_jit_late1",
+        "test_bundle_jit_late3",
+        "test_bundle_jit_late4",
         "test_concurrent",
         "test_orch_agent_batch",
         "test_tenant_isolation_enforcement",
@@ -414,9 +414,9 @@ _VERY_HEAVY = frozenset(
 # late1 has exceeded 6 min under parallel load (rc=124 at *4). Keep *10.
 _VERY_HEAVY_JIT = frozenset(
     {
-        "test_issues_jit_late1",
-        "test_issues_jit_late3",
-        "test_issues_jit_late4",
+        "test_bundle_jit_late1",
+        "test_bundle_jit_late3",
+        "test_bundle_jit_late4",
     }
 )
 
@@ -425,10 +425,10 @@ def _eff_timeout(bin_name: str, timeout: int) -> int:
     """Per-binary timeout scaling for stress / late bundles / orch."""
     is_heavy = (
         "bench" in bin_name
-        or bin_name == "test_issues_jit"
+        or bin_name == "test_bundle_jit"
         or bin_name.startswith("test_jit_")
-        or bin_name.startswith("test_issues_jit_late")
-        or bin_name.startswith("test_issues_fiber")
+        or bin_name.startswith("test_bundle_jit_late")
+        or bin_name.startswith("test_bundle_fiber")
         # The sibling-collector race test runs 10 rounds of a ~4s IR spin
         # (kRoundBudget is 120s); at jobs=4 the default 60s cannot hold it.
         or bin_name.startswith("test_fibers_")
@@ -507,7 +507,7 @@ def _run_one_attempt(bin_name: str, timeout: int) -> tuple[str, int, int, int, s
     # /tmp/*.so AOT artifacts / sockets must not collide (rc=-11 under jobs>1).
     import tempfile
 
-    tmp_root = tempfile.mkdtemp(prefix=f"aura_issue_{bin_name}_")
+    tmp_root = tempfile.mkdtemp(prefix=f"aura_test_{bin_name}_")
     # Issue #226 follow-up: pass AURA_BIN + AURA_SRC_ROOT to
     # subprocesses so tests that shell out to the aura binary
     # (test_issue_294, test_issue_295) can resolve relative
@@ -715,7 +715,7 @@ def run_bins_parallel(bins: list[str], jobs: int, timeout: int) -> tuple[int, in
     # Phase 0: bulk refresh when a modest number of bins are SO-stale.
     # Large skew (local half-rebuilt trees) rebuilds on-demand in run_one
     # to avoid a multi-hour ninja front-load.
-    # CI: cmd_build already linked all_test_issue_targets — skip the happy-path
+    # CI: cmd_build already linked all_domain_test_targets — skip the happy-path
     # ninja insert (serial recovery still rebuilds on rc=127 / crash / undef).
     present = [b for b in runnable if (BUILD / b).is_file()]
     stale_n = sum(1 for b in present if _binary_stale_vs_shared_sos(BUILD / b))
@@ -786,7 +786,7 @@ def run_bins_parallel(bins: list[str], jobs: int, timeout: int) -> tuple[int, in
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="run_issue_tests.py")
+    ap = argparse.ArgumentParser(prog="run_bundle_tests.py")
     ap.add_argument("--build", action="store_true", help="build targets first")
     ap.add_argument("--tier", default=None, choices=["fast", "full"], help="issue test tier")
     ap.add_argument("--filter", default=None, help="only run tests matching substring")

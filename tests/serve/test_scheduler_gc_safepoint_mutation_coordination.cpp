@@ -63,7 +63,7 @@ import aura.compiler.evaluator;
 import aura.compiler.value;
 import aura.compiler.service;
 
-namespace aura_issue_545_detail {
+namespace aura_test_detail_i {
 
 using aura::compiler::CompilerService;
 using aura::serve::Fiber;
@@ -531,14 +531,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_545_detail
+} // namespace aura_test_detail_i
 
-int aura_issue_545_run() {
-    return aura_issue_545_detail::run_tests();
+int aura_test_run_h() {
+    return aura_test_detail_i::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_545_run();
+    return aura_test_run_h();
 }
 #endif

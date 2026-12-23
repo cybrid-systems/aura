@@ -63,7 +63,7 @@
       "path": "tests/serve/test_fiber_concurrent_unit_batch.cpp",
       "contains": [
         "[#4698] AC1",
-        "run_4698_scheduler_pending_body_root_smoke",
+        "run_scheduler_pending_body_root_smoke",
         "kSchedulerPendingBodyProgram"
       ]
     }

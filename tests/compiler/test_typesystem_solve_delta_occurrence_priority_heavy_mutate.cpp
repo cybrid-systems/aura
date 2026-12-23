@@ -29,7 +29,7 @@ import aura.compiler.type_checker;
 import aura.compiler.value;
 import aura.core.type;
 
-namespace aura_issue_745_detail {
+namespace aura_test_detail_ah {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Constraint;
@@ -197,7 +197,7 @@ static void run_matrix(CompilerService& cs) {
 // Issue #3477: production dirty-skip / cap-truncate leftover after
 // solve_delta must latch the pending residual face before IR typed-entry
 // can ride the previous outermost Stamped proof.
-static void seed_stamped_green_3477() {
+static void seed_stamped_green() {
     typed_audit::reset_pending_full_solve_residual_for_test();
     typed_audit::clear_type_linear_proof_outcome_for_test();
     typed_audit::clear_type_linear_commit_proof_for_test();
@@ -225,11 +225,11 @@ static SolveResult force_scan_limit_dirty_skip_delta(ConstraintSystem& cs,
     return solve_delta_with(cs, {Constraint::EQUAL, v0, v4});
 }
 
-static void run_3477_live_face_and_typed_entry() {
+static void run_live_face_and_typed_entry() {
     std::println("\n--- #3477 AC1: production dirty-skip leftover latches residual before IR ---");
     typed_audit::reset_for_test();
     typed_audit::apply_production_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg;
     ConstraintSystem cs(reg);
     const auto r = force_scan_limit_dirty_skip_delta(cs, reg);
@@ -246,7 +246,7 @@ static void run_3477_live_face_and_typed_entry() {
     std::println("\n--- #3477 AC3: clean delta does not latch; previous green may stand ---");
     typed_audit::reset_for_test();
     typed_audit::apply_production_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg_clean;
     ConstraintSystem cs_clean(reg_clean);
     const auto t = cs_clean.fresh_var();
@@ -264,7 +264,7 @@ static void run_3477_live_face_and_typed_entry() {
     std::println("\n--- #3477 AC4: Soft leftover observes; no hard face drop ---");
     typed_audit::reset_for_test();
     typed_audit::apply_dev_audit_defaults();
-    seed_stamped_green_3477();
+    seed_stamped_green();
     aura::core::TypeRegistry reg_soft;
     ConstraintSystem cs_soft(reg_soft);
     (void)force_scan_limit_dirty_skip_delta(cs_soft, reg_soft);
@@ -277,25 +277,25 @@ static void run_3477_live_face_and_typed_entry() {
     typed_audit::g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-} // namespace aura_issue_745_detail
+} // namespace aura_test_detail_ah
 
-int aura_issue_typesystem_solve_delta_occurrence_priority_heavy_mutate_run() {
-    using namespace aura_issue_745_detail;
+int aura_test_typesystem_solve_delta_occurrence_priority_heavy_mutate_run() {
+    using namespace aura_test_detail_ah;
     std::println("=== Issue #745: solve_delta occurrence priority + heavy mutate ===");
     run_unit_ac2();
-    run_3477_live_face_and_typed_entry();
+    run_live_face_and_typed_entry();
     CompilerService cs;
     run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_typesystem_solve_delta_occurrence_priority_heavy_mutate_run();
+    return aura_test_typesystem_solve_delta_occurrence_priority_heavy_mutate_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

@@ -69,7 +69,7 @@
       "ac": "AC4",
       "path": "tests/compiler/test_linear_synth_violation.cpp",
       "contains": [
-        "ac4_post_mutation_and_2108"
+        "ac4_post_mutation_and"
       ]
     },
     {

@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_408_detail {
+namespace aura_detail_m {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -91,10 +91,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(tms && is_int(*tms), "typed-mutation-stats regression");
 }
 
-} // namespace aura_408_detail
+} // namespace aura_detail_m
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_408_detail::run_matrix(cs);
+    aura_detail_m::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

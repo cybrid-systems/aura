@@ -165,7 +165,7 @@ bool test_set_provenance_after_construction() {
 
 } // namespace test_mutation_provenance_detail
 
-int aura_issue_1412_run() {
+int aura_test_run() {
     using namespace test_mutation_provenance_detail;
     std::println("=== Issue #1412: Compound provenance on MutationRecord ===");
     bool all_ok = true;
@@ -183,5 +183,5 @@ int aura_issue_1412_run() {
 }
 
 int main() {
-    return aura_issue_1412_run();
+    return aura_test_run();
 }

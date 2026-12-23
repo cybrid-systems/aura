@@ -127,7 +127,7 @@ int aura_hash_iter_invalidation_run() {
     return ::aura::test::g_failed == 0 ? 0 : 1;
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     return aura_hash_iter_invalidation_run();
 }

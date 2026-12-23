@@ -50,7 +50,7 @@ static std::string read_file(const char* path) {
 // ── Block 1: Issue #411 fu1 follow-up #1 (10 ACs) ──
 // Original: tests/test_per_defuse_index.cpp
 // Uses local CHECK/CHECK_EQ macros — converted to test_harness CHECK().
-static void run_411_fu1_followup1() {
+static void run_fu1_followup1() {
     std::println("\n=== Issue #411 fu1 follow-up #1: per-DefUseIndex tracking (scope-limited) ===");
 
     // AC1: fresh tracker is empty
@@ -182,7 +182,7 @@ static void run_411_fu1_followup1() {
 
 // ── Block 2: Issue #1845 (3 ACs) ──
 // Original: tests/test_per_defuse_index_add_guard_1845.cpp
-static void run_1845_add_guard() {
+static void run_add_guard() {
     std::println("\n=== Issue #1845: Guard + try/catch on per-defuse-index-add ===");
 
     // AC1: source
@@ -256,7 +256,7 @@ static void run_1845_add_guard() {
 
 // ── Block 3: Issue #1846 (AC1 + AC2/AC4 + AC3) ──
 // Original: tests/test_per_defuse_index_tracker_lock_1846.cpp
-static void run_1846_tracker_lock() {
+static void run_tracker_lock() {
     std::println("\n=== Issue #1846: tracker spinlock serialization ===");
 
     // AC1: source
@@ -357,8 +357,8 @@ static void run_1846_tracker_lock() {
 } // namespace aura_per_defuse_batch
 
 int main() {
-    aura_per_defuse_batch::run_411_fu1_followup1();
-    aura_per_defuse_batch::run_1845_add_guard();
-    aura_per_defuse_batch::run_1846_tracker_lock();
+    aura_per_defuse_batch::run_fu1_followup1();
+    aura_per_defuse_batch::run_add_guard();
+    aura_per_defuse_batch::run_tracker_lock();
     return RUN_ALL_TESTS();
 }

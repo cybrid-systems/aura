@@ -71,8 +71,8 @@ def main() -> int:
     must("resolve_query_result_match", "AC1 query shared", q_win)
     must("query_result_is_fresh_with_refs", "AC1 query freshness", qws)
 
-    must("test_3424_ac1_source_cite", "AC5 test", t)
-    must("test_3424_ac2_production_hash_to_mutate", "AC2 test", t)
+    must("test_ac1_source_cite", "AC5 test", t)
+    must("test_ac2_production_hash_to_mutate", "AC2 test", t)
     must("raw node-id rejected under production", "AC4 #3395 mutate", mut)
     must("raw node-id rejected under production", "AC4 #3395 query", qws)
     must("walk_v2", "AC4 #3396", mut)

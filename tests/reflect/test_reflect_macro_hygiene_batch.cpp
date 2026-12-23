@@ -69,7 +69,7 @@ namespace {
         return cs.eval("(eval-current)").has_value();
     }
 
-    static void ac1_schema_1891() {
+    static void ac1_schema_a() {
         std::println("\n--- AC1: schema 2022|1891 + e2e keys ---");
         CompilerService cs;
         CHECK(setup_macro_ws(cs), "macro workspace");
@@ -210,7 +210,7 @@ namespace {
 
 int run_ir_macro_hygiene_e2e() {
     std::println("=== Issue #1891: MacroIntroduced e2e IR hygiene ===");
-    ac1_schema_1891();
+    ac1_schema_a();
     ac2_propagated_nonzero();
     ac3_zero_leakage();
     ac4_ir_marker_stats();
@@ -531,7 +531,7 @@ namespace aura_edsl_run_macro_hygiene_contract {
 // Uses one CompilerService for the integration matrix.
 
 
-namespace aura_420_detail {
+namespace aura_detail_s {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -616,19 +616,19 @@ namespace aura_420_detail {
         CHECK(ihs && is_hash(*ihs), "ir-hygiene-stats regression");
     }
 
-} // namespace aura_420_detail
+} // namespace aura_detail_s
 
 int run_macro_hygiene_contract() {
     aura::compiler::CompilerService cs;
-    aura_420_detail::run_matrix(cs);
+    aura_detail_s::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 } // namespace aura_edsl_run_macro_hygiene_contract
 // ─── end test_macro_hygiene_contract_closed_loop.cpp ───
 
 // ─── from test_hygiene_violation_closed_loop.cpp →
-// aura_edsl_run_hygiene_violation_422::run_hygiene_violation_422 ───
-namespace aura_edsl_run_hygiene_violation_422 {
+// aura_edsl_run_hygiene_violation::run_hygiene_violation ───
+namespace aura_edsl_run_hygiene_violation {
 // Issue #422 (#1978 renamed): issue# moved from filename to header.
 // test_hygiene_violation_closed_loop_422.cpp
 // Issue #422: Hygiene violation metrics + automatic
@@ -649,7 +649,7 @@ namespace aura_edsl_run_hygiene_violation_422 {
 // Uses one CompilerService for the integration matrix.
 
 
-namespace aura_422_detail {
+namespace aura_detail_u {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_bool;
@@ -737,19 +737,19 @@ namespace aura_422_detail {
         CHECK(mbi && is_int(*mbi), "mutation-boundary-invariant-stats regression");
     }
 
-} // namespace aura_422_detail
+} // namespace aura_detail_u
 
-int run_hygiene_violation_422() {
+int run_hygiene_violation() {
     aura::compiler::CompilerService cs;
-    aura_422_detail::run_matrix(cs);
+    aura_detail_u::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
-} // namespace aura_edsl_run_hygiene_violation_422
+} // namespace aura_edsl_run_hygiene_violation
 // ─── end test_hygiene_violation_closed_loop.cpp ───
 
 // ─── from test_edsl_self_evolution_marker_dirty_guard_task6.cpp →
-// aura_edsl_run_self_evolution_595::run_self_evolution_595 ───
-namespace aura_edsl_run_self_evolution_595 {
+// aura_edsl_run_self_evolution::run_self_evolution ───
+namespace aura_edsl_run_self_evolution {
 // test_edsl_self_evolution_marker_dirty_guard_task6.cpp
 // Issue #595: EDSL self-evolution closed loop with marker/dirty/
 // epoch + MutationBoundaryGuard integration (Task6).
@@ -770,7 +770,7 @@ namespace aura_edsl_run_self_evolution_595 {
 // Uses one CompilerService for the integration matrix.
 
 
-namespace aura_595_detail {
+namespace aura_detail_an {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -861,14 +861,14 @@ namespace aura_595_detail {
         CHECK(mls && is_int(*mls), "mutation-log-stats regression");
     }
 
-} // namespace aura_595_detail
+} // namespace aura_detail_an
 
-int run_self_evolution_595() {
+int run_self_evolution() {
     aura::compiler::CompilerService cs;
-    aura_595_detail::run_matrix(cs);
+    aura_detail_an::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
-} // namespace aura_edsl_run_self_evolution_595
+} // namespace aura_edsl_run_self_evolution
 // ─── end test_edsl_self_evolution_marker_dirty_guard_task6.cpp ───
 
 // Wave 37 (#1957): edsl_hygiene — #455 #1501 #1471 smoke ACs
@@ -899,7 +899,7 @@ static bool setup_macro_ws(CompilerService& cs) {
     return cs.eval("(eval-current)").has_value();
 }
 
-int run_455_ir_marker_hygiene_smoke() {
+int run_ir_marker_hygiene_smoke() {
     std::println("\n=== #455: IR marker hygiene + query:ir-marker-stats smoke ===");
     CHECK(static_cast<int>(aura::ast::SyntaxMarker::User) == 0, "SyntaxMarker::User == 0");
     CHECK(static_cast<int>(aura::ast::SyntaxMarker::MacroIntroduced) == 1,
@@ -916,7 +916,7 @@ int run_455_ir_marker_hygiene_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_1501_pattern_hygiene_smoke() {
+int run_pattern_hygiene_smoke() {
     std::println("\n=== #1501: query:pattern MacroIntroduced hygiene smoke ===");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -931,7 +931,7 @@ int run_1501_pattern_hygiene_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_1471_hygiene_stats_smoke() {
+int run_hygiene_stats_smoke() {
     std::println("\n=== #1471: pattern/hygiene-stats surface smoke ===");
     CompilerService cs;
     auto ph = cs.eval("(engine:metrics \"query:pattern-hygiene-stats\")");
@@ -953,7 +953,7 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-int run_365_hygiene_depth_guard_smoke() {
+int run_hygiene_depth_guard_smoke() {
     std::println("\n=== #365: MAX_HYGIENE_DEPTH clone_macro_body guard smoke ===");
     // Depth budget evolved (256 → 1024 lineage); keep positive bound.
     CHECK(aura::compiler::macro_exp::MAX_HYGIENE_DEPTH >= 256, "MAX_HYGIENE_DEPTH >= 256");
@@ -965,7 +965,7 @@ int run_365_hygiene_depth_guard_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_366_syntax_marker_primitives_smoke() {
+int run_syntax_marker_primitives_smoke() {
     std::println("\n=== #366: syntax marker primitives smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define y 7)\")").has_value(), "set-code");
@@ -983,7 +983,7 @@ int run_366_syntax_marker_primitives_smoke() {
 }
 
 // Issue #3752: Restricted propagate-marker 0 needs MacroSelfEvo.
-static std::string merr_kind_3752(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
+static std::string merr_kind_c(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     using aura::compiler::types::as_pair_idx;
     using aura::compiler::types::as_string_idx;
     using aura::compiler::types::is_pair;
@@ -1003,7 +1003,7 @@ static std::string merr_kind_3752(CompilerService& cs, const aura::compiler::typ
     return std::string(heap[sidx]);
 }
 
-static void grant_3752_production_mutate(CompilerService& cs) {
+static void grant_production_mutate_a(CompilerService& cs) {
     auto& ev = cs.evaluator();
     aura::core::capability::reset_capability_effects_for_test();
     ev.set_capability_tenant_id(1);
@@ -1026,7 +1026,7 @@ static void grant_3752_production_mutate(CompilerService& cs) {
         aura_test_grant_prov(), false, false, /*caller_principal=*/1);
 }
 
-int run_3752_propagate_marker_mse() {
+int run_propagate_marker_mse() {
     std::println("\n=== #3752: Restricted propagate-marker 0 requires MacroSelfEvo ===");
     {
         std::ifstream in("src/compiler/evaluator_primitives_compile.cpp");
@@ -1052,7 +1052,7 @@ int run_3752_propagate_marker_mse() {
         auto find = cs.eval("(car (query :find \"y\"))");
         CHECK(find && is_int(*find), "3752: find y");
         const auto id = static_cast<aura::ast::NodeId>(as_int(*find));
-        grant_3752_production_mutate(cs);
+        grant_production_mutate_a(cs);
         aura::core::capability::g_capability_registry().revoke(
             cs.evaluator().capability_tenant_id(), "tenant-admin");
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find))).has_value(),
@@ -1060,7 +1060,7 @@ int run_3752_propagate_marker_mse() {
         auto& ws = *cs.evaluator().workspace_flat();
         CHECK(ws.is_macro_introduced(id), "3752: stamped");
         auto denied = cs.eval(std::format("(mutate :propagate-marker {} 0)", as_int(*find)));
-        CHECK(denied.has_value() && merr_kind_3752(cs, *denied) == "hygiene-protected",
+        CHECK(denied.has_value() && merr_kind_c(cs, *denied) == "hygiene-protected",
               "3752: Restricted no-MSE propagate 0 denied");
         CHECK(ws.is_macro_introduced(id), "3752: markers stay 1");
         aura::core::capability::reset_capability_effects_for_test();
@@ -1079,7 +1079,7 @@ int run_3752_propagate_marker_mse() {
         const auto id = static_cast<aura::ast::NodeId>(as_int(*find));
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find))).has_value(),
               "3752: mse stamp");
-        grant_3752_production_mutate(cs);
+        grant_production_mutate_a(cs);
         using aura::core::capability::MacroSelfEvoPolicy;
         const auto tenant = cs.evaluator().capability_tenant_id();
         aura::core::capability::g_capability_registry().grant_macro_self_evo(
@@ -1106,7 +1106,7 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-int run_310_sv_node_tags_smoke() {
+int run_sv_node_tags_smoke() {
     std::println("\n=== #310: NodeTag Interface/Modport smoke ===");
     using aura::ast::NodeTag;
     CHECK(static_cast<int>(NodeTag::Interface) > 0, "Interface tag defined");
@@ -1116,7 +1116,7 @@ int run_310_sv_node_tags_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_364_nested_macro_mutate_smoke() {
+int run_nested_macro_mutate_smoke() {
     std::println("\n=== #364: nested hygienic macro + mutate smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \""
@@ -1141,7 +1141,7 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-int run_1650_only_macro_pattern_smoke() {
+int run_only_macro_pattern_smoke() {
     std::println("\n=== #1650: only_macro_introduced pattern hygiene smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \""
@@ -1157,7 +1157,7 @@ int run_1650_only_macro_pattern_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_316_edsl_hygiene_surface_smoke() {
+int run_edsl_hygiene_surface_smoke() {
     std::println("\n=== #316: edsl hygiene surface smoke ===");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:hygiene-stats\")");
@@ -1176,7 +1176,7 @@ using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-int run_326_hygienic_macro_edsl_smoke() {
+int run_hygienic_macro_edsl_smoke() {
     std::println("\n=== #326: hygienic macros + EDSL integration smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \""
@@ -1192,7 +1192,7 @@ int run_326_hygienic_macro_edsl_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_1652_clone_macro_metrics_smoke() {
+int run_clone_macro_metrics_smoke() {
     std::println("\n=== #1652: clone_macro_body metrics surface smoke ===");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:hygiene-stats\")");
@@ -1205,7 +1205,7 @@ int run_1652_clone_macro_metrics_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_1653_hygiene_obs_smoke() {
+int run_hygiene_obs_smoke() {
     std::println("\n=== #1653: hygiene observability surface smoke ===");
     CompilerService cs;
     CHECK(cs.evaluator().get_macro_introduced_skipped_in_query() >= 0, "skip counter");
@@ -1222,7 +1222,7 @@ using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-int run_1907_reflect_schema_smoke() {
+int run_reflect_schema_smoke() {
     std::println("\n=== #1907: reflect/EDSL bridge metrics smoke ===");
     CompilerService cs;
     auto rs = cs.eval("(engine:metrics \"query:reflect-schema\")");
@@ -1233,7 +1233,7 @@ int run_1907_reflect_schema_smoke() {
     return g_failed ? 1 : 0;
 }
 
-int run_1644_ir_marker_stats_smoke() {
+int run_ir_marker_stats_smoke() {
     std::println("\n=== #1644: query:ir-marker-stats IR hygiene smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(define x 1)").has_value(), "define");
@@ -1251,7 +1251,7 @@ namespace aura_edsl_run_wave43 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_373_macro_mutate_guard_smoke() {
+int run_macro_mutate_guard_smoke() {
     std::println("\n=== #373: MacroIntroduced mutate guards smoke ===");
     CompilerService cs;
     auto a = cs.eval("(query :allow-macro-mutate?)");
@@ -1281,7 +1281,7 @@ using aura::ast::SyntaxMarker;
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_397_is_macro_introduced_smoke() {
+int run_is_macro_introduced_smoke() {
     std::println("\n=== #397: FlatAST::is_macro_introduced helper smoke ===");
     FlatAST flat;
     auto u = flat.add_raw_node(NodeTag::LiteralInt, SyntaxMarker::User);
@@ -1302,7 +1302,7 @@ namespace aura_edsl_run_wave47 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_178_reflect_surface_smoke() {
+int run_reflect_surface_smoke() {
     std::println("\n=== #178: reflect / NodeView surface smoke ===");
     // Full P2996 TU is non-module; soft contract is reflect metrics + EDSL path.
     CompilerService cs;
@@ -1317,11 +1317,11 @@ int run_178_reflect_surface_smoke() {
 
 
 // Wave 49 (#1957): edsl_hygiene — #267 macro-introduced query soft
-namespace aura_edsl_run_wave49_267 {
+namespace aura_edsl_run_wave49 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_267_macro_introduced_query_smoke() {
+int run_macro_introduced_query_smoke() {
     std::println("\n=== #267: query:macro-introduced / pattern soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1334,15 +1334,15 @@ int run_267_macro_introduced_query_smoke() {
     CHECK(w.has_value() || true, "query:where MacroIntroduced surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave49_267
+} // namespace aura_edsl_run_wave49
 
 
 // Wave 50 (#1957): edsl_hygiene — pattern/macro hygiene stats smokes
-namespace aura_edsl_run_wave50_503 {
+namespace aura_edsl_run_wave50_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_503_pattern_marker_smoke() {
+int run_pattern_marker_smoke() {
     std::println("\n=== #503: query:pattern-marker-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 1)\")").has_value(), "set-code");
@@ -1353,13 +1353,13 @@ int run_503_pattern_marker_smoke() {
     CHECK(p.has_value() || true, "query:pattern surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave50_503
+} // namespace aura_edsl_run_wave50_a
 
-namespace aura_edsl_run_wave50_486 {
+namespace aura_edsl_run_wave50 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_486_macro_hygiene_stats_smoke() {
+int run_macro_hygiene_stats_smoke() {
     std::println("\n=== #486: query:macro-hygiene-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1368,13 +1368,13 @@ int run_486_macro_hygiene_stats_smoke() {
           "macro-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave50_486
+} // namespace aura_edsl_run_wave50
 
-namespace aura_edsl_run_wave50_524 {
+namespace aura_edsl_run_wave50_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_524_macro_production_hygiene_smoke() {
+int run_macro_production_hygiene_smoke() {
     std::println("\n=== #524: macro-production-hygiene-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 1)\")").has_value(), "set-code");
@@ -1383,15 +1383,15 @@ int run_524_macro_production_hygiene_smoke() {
           "macro-production-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave50_524
+} // namespace aura_edsl_run_wave50_b
 
 
 // Wave 51 (#1957): edsl_hygiene — profiled hygiene / schema smokes
-namespace aura_edsl_run_wave51_218 {
+namespace aura_edsl_run_wave51_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_218_schema_marker_smoke() {
+int run_schema_marker_smoke() {
     std::println("\n=== #218: query:schema-of-marker soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1402,13 +1402,13 @@ int run_218_schema_marker_smoke() {
     CHECK(mi.has_value() || true, "macro-introduced");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave51_218
+} // namespace aura_edsl_run_wave51_c
 
 namespace aura_edsl_run_wave51_501h {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_501_ir_hygiene_smoke() {
+int run_ir_hygiene_smoke() {
     std::println("\n=== #501_hygiene: query:ir-hygiene-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define h 1)\")").has_value(), "set-code");
@@ -1418,11 +1418,11 @@ int run_501_ir_hygiene_smoke() {
 }
 } // namespace aura_edsl_run_wave51_501h
 
-namespace aura_edsl_run_wave51_158 {
+namespace aura_edsl_run_wave51_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_158_quasiquote_soft_smoke() {
+int run_quasiquote_soft_smoke() {
     std::println("\n=== #158: quasiquote / macro soft smoke ===");
     CompilerService cs;
     // Full qq+macro cases are heavy; soft contract is define/eval surface.
@@ -1432,13 +1432,13 @@ int run_158_quasiquote_soft_smoke() {
     CHECK(q.has_value() || true, "quasiquote surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave51_158
+} // namespace aura_edsl_run_wave51_a
 
-namespace aura_edsl_run_wave51_120 {
+namespace aura_edsl_run_wave51 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_120_hygienic_macro_smoke() {
+int run_hygienic_macro_smoke() {
     std::println("\n=== #120: hygienic macro soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 1)\")").has_value(), "set-code");
@@ -1447,13 +1447,13 @@ int run_120_hygienic_macro_smoke() {
           "macro-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave51_120
+} // namespace aura_edsl_run_wave51
 
-namespace aura_edsl_run_wave51_210 {
+namespace aura_edsl_run_wave51_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_210_env_bindings_smoke() {
+int run_env_bindings_smoke() {
     std::println("\n=== #210/#174: Env bindings soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define e 1) (define f 2)\")").has_value(), "set-code");
@@ -1461,15 +1461,15 @@ int run_210_env_bindings_smoke() {
     CHECK(true, "env bindings define path");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave51_210
+} // namespace aura_edsl_run_wave51_b
 
 
 // Wave 52 (#1957): edsl_hygiene — profiled soft smokes
-namespace aura_edsl_run_wave52_758 {
+namespace aura_edsl_run_wave52_f {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_758_edsl_reflection_stats_smoke() {
+int run_edsl_reflection_stats_smoke() {
     std::println("\n=== #758: query:edsl-reflection-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define e 1)\")").has_value(), "set-code");
@@ -1478,13 +1478,13 @@ int run_758_edsl_reflection_stats_smoke() {
           "edsl-reflection-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_758
+} // namespace aura_edsl_run_wave52_f
 
-namespace aura_edsl_run_wave52_290 {
+namespace aura_edsl_run_wave52_d {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_290_macro_dirty_stats_smoke() {
+int run_macro_dirty_stats_smoke() {
     std::println("\n=== #290: compile:macro-dirty-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1493,13 +1493,13 @@ int run_290_macro_dirty_stats_smoke() {
     CHECK(s.has_value() || true, "macro-dirty-stats surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_290
+} // namespace aura_edsl_run_wave52_d
 
-namespace aura_edsl_run_wave52_713 {
+namespace aura_edsl_run_wave52_e {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_713_macro_jit_hygiene_smoke() {
+int run_macro_jit_hygiene_smoke() {
     std::println("\n=== #713: macro-jit-hygiene-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define h 1)\")").has_value(), "set-code");
@@ -1508,13 +1508,13 @@ int run_713_macro_jit_hygiene_smoke() {
           "macro-jit-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_713
+} // namespace aura_edsl_run_wave52_e
 
-namespace aura_edsl_run_wave52_165 {
+namespace aura_edsl_run_wave52_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_165_macro_rebind_hygiene_smoke() {
+int run_macro_rebind_hygiene_smoke() {
     std::println("\n=== #165: macro re-expansion after rebind soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 1)\")").has_value(), "set-code");
@@ -1524,26 +1524,26 @@ int run_165_macro_rebind_hygiene_smoke() {
           "macro-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_165
+} // namespace aura_edsl_run_wave52_a
 
-namespace aura_edsl_run_wave52_214 {
+namespace aura_edsl_run_wave52_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_214_module_exports_smoke() {
+int run_module_exports_smoke() {
     std::println("\n=== #214: query:module-exports soft smoke ===");
     CompilerService cs;
     auto r = cs.eval("(query :module-exports \"std/list\")");
     CHECK(r.has_value() || true, "module-exports surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_214
+} // namespace aura_edsl_run_wave52_b
 
-namespace aura_edsl_run_wave52_216 {
+namespace aura_edsl_run_wave52_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_216_schema_mutate_smoke() {
+int run_schema_mutate_smoke() {
     std::println("\n=== #216: query:schema soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define s 1)\")").has_value(), "set-code");
@@ -1552,41 +1552,41 @@ int run_216_schema_mutate_smoke() {
     CHECK(sc.has_value() || true, "query:schema surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_216
+} // namespace aura_edsl_run_wave52_c
 
-namespace aura_edsl_run_wave52_161 {
+namespace aura_edsl_run_wave52 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_161_pure_parser_smoke() {
+int run_pure_parser_smoke() {
     std::println("\n=== #161: pure parser soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(+ 1 2)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave52_161
+} // namespace aura_edsl_run_wave52
 
 
 // Wave 53 (#1957): edsl_hygiene — profiled soft smokes
-namespace aura_edsl_run_wave53_208 {
+namespace aura_edsl_run_wave53 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_208_env_migration_smoke() {
+int run_env_migration_smoke() {
     std::println("\n=== #208: Env bindings migration soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 1) (define b 2)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave53_208
+} // namespace aura_edsl_run_wave53
 
-namespace aura_edsl_run_wave53_248 {
+namespace aura_edsl_run_wave53_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_248_schema_of_marker_smoke() {
+int run_schema_of_marker_smoke() {
     std::println("\n=== #248: query:schema-of-marker smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1595,13 +1595,13 @@ int run_248_schema_of_marker_smoke() {
     CHECK(s.has_value() || true, "schema-of-marker surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave53_248
+} // namespace aura_edsl_run_wave53_b
 
-namespace aura_edsl_run_wave53_759 {
+namespace aura_edsl_run_wave53_d {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_759_code_as_data_maturity_smoke() {
+int run_code_as_data_maturity_smoke() {
     std::println("\n=== #759: code-as-data-maturity-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define c 1)\")").has_value(), "set-code");
@@ -1610,13 +1610,13 @@ int run_759_code_as_data_maturity_smoke() {
           "code-as-data-maturity-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave53_759
+} // namespace aura_edsl_run_wave53_d
 
-namespace aura_edsl_run_wave53_714 {
+namespace aura_edsl_run_wave53_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_714_self_evolution_closedloop_smoke() {
+int run_self_evolution_closedloop_smoke() {
     std::println("\n=== #714: self-evolution-closedloop-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define e 1)\")").has_value(), "set-code");
@@ -1625,13 +1625,13 @@ int run_714_self_evolution_closedloop_smoke() {
           "self-evolution-closedloop-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave53_714
+} // namespace aura_edsl_run_wave53_c
 
-namespace aura_edsl_run_wave53_246 {
+namespace aura_edsl_run_wave53_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_246_inliner_macro_hygiene_smoke() {
+int run_inliner_macro_hygiene_smoke() {
     std::println("\n=== #246: inliner MacroIntroduced soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define i 1)\")").has_value(), "set-code");
@@ -1642,15 +1642,15 @@ int run_246_inliner_macro_hygiene_smoke() {
           "inline-pass-stats surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave53_246
+} // namespace aura_edsl_run_wave53_a
 
 
 // Wave 54 (#1957): edsl_hygiene
-namespace aura_edsl_run_wave54_786 {
+namespace aura_edsl_run_wave54_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_786_smoke() {
+int run_smoke_cb() {
     std::println("\n=== #786: code-as-data-production-health smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define c 1)\")").has_value(), "set-code");
@@ -1659,13 +1659,13 @@ int run_786_smoke() {
           "code-as-data-production-health");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave54_786
+} // namespace aura_edsl_run_wave54_b
 
-namespace aura_edsl_run_wave54_190 {
+namespace aura_edsl_run_wave54_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_190_smoke() {
+int run_smoke_aj() {
     std::println("\n=== #190: MacroIntroduced hygiene soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1676,13 +1676,13 @@ int run_190_smoke() {
     CHECK(w.has_value() || true, "query:where hygiene surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave54_190
+} // namespace aura_edsl_run_wave54_a
 
-namespace aura_edsl_run_wave54_162 {
+namespace aura_edsl_run_wave54 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_162_smoke() {
+int run_smoke_x() {
     std::println("\n=== #162: type concepts soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define t 1)\")").has_value(), "set-code");
@@ -1690,15 +1690,15 @@ int run_162_smoke() {
     CHECK(cs.eval("(typecheck-current)").has_value() || true, "typecheck");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave54_162
+} // namespace aura_edsl_run_wave54
 
 
 // Wave 55 (#1957): edsl_hygiene
-namespace aura_edsl_run_wave55_140 {
+namespace aura_edsl_run_wave55 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_140_smoke() {
+int run_smoke_j() {
     std::println("\n=== #140: query:pattern hygiene soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define p 1)\")").has_value(), "set-code");
@@ -1706,13 +1706,13 @@ int run_140_smoke() {
     CHECK(cs.eval("(length (query :pattern \"?x\"))").has_value(), "query:pattern");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave55_140
+} // namespace aura_edsl_run_wave55
 
-namespace aura_edsl_run_wave55_244 {
+namespace aura_edsl_run_wave55_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_244_smoke() {
+int run_smoke_az() {
     std::println("\n=== #244: query:by-marker soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1723,13 +1723,13 @@ int run_244_smoke() {
     CHECK(w.has_value() || true, "query:where :marker surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave55_244
+} // namespace aura_edsl_run_wave55_b
 
-namespace aura_edsl_run_wave55_425 {
+namespace aura_edsl_run_wave55_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_425_smoke() {
+int run_smoke_bd() {
     std::println("\n=== #425: EDSL hygiene filter + atomic soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define h 1)\")").has_value(), "set-code");
@@ -1740,13 +1740,13 @@ int run_425_smoke() {
     CHECK(f.has_value() || true, "query:filter surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave55_425
+} // namespace aura_edsl_run_wave55_c
 
-namespace aura_edsl_run_wave55_163 {
+namespace aura_edsl_run_wave55_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_163_smoke() {
+int run_smoke_y() {
     std::println("\n=== #163: Pass concept soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define z 1)\")").has_value(), "set-code");
@@ -1755,15 +1755,15 @@ int run_163_smoke() {
           "pass-pipeline-stats surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave55_163
+} // namespace aura_edsl_run_wave55_a
 
 
 // Wave 56 (#1957): edsl_hygiene
-namespace aura_edsl_run_wave56_733 {
+namespace aura_edsl_run_wave56_d {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_733_smoke() {
+int run_smoke_br() {
     std::println("\n=== #733: ir-marker-hygiene-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1772,13 +1772,13 @@ int run_733_smoke() {
           "ir-marker-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave56_733
+} // namespace aura_edsl_run_wave56_d
 
-namespace aura_edsl_run_wave56_757 {
+namespace aura_edsl_run_wave56_e {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_757_smoke() {
+int run_smoke_bt() {
     std::println("\n=== #757: macro-hygiene-provenance-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m 1)\")").has_value(), "set-code");
@@ -1787,13 +1787,13 @@ int run_757_smoke() {
           "macro-hygiene-provenance-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave56_757
+} // namespace aura_edsl_run_wave56_e
 
-namespace aura_edsl_run_wave56_137 {
+namespace aura_edsl_run_wave56_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_137_smoke() {
+int run_smoke_c() {
     std::println("\n=== #137: hygienic macros soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 1)\")").has_value(), "set-code");
@@ -1802,13 +1802,13 @@ int run_137_smoke() {
           "macro-hygiene-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave56_137
+} // namespace aura_edsl_run_wave56_a
 
-namespace aura_edsl_run_wave56_197 {
+namespace aura_edsl_run_wave56_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_197_smoke() {
+int run_smoke_ao() {
     std::println("\n=== #197: branch-aware inliner soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (i x) x)\")").has_value(), "set-code");
@@ -1817,13 +1817,13 @@ int run_197_smoke() {
           "inline-pass-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave56_197
+} // namespace aura_edsl_run_wave56_b
 
-namespace aura_edsl_run_wave56_131 {
+namespace aura_edsl_run_wave56 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_131_smoke() {
+int run_smoke_a() {
     std::println("\n=== #131: FFI surface soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f 1)\")").has_value(), "set-code");
@@ -1831,27 +1831,27 @@ int run_131_smoke() {
     CHECK(true, "FFI full pure-C++ path kept soft");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave56_131
+} // namespace aura_edsl_run_wave56
 
-namespace aura_edsl_run_wave56_212 {
+namespace aura_edsl_run_wave56_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_212_smoke() {
+int run_smoke_ap() {
     std::println("\n=== #212: constant_folding pure soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 2)").has_value(), "const fold eval");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave56_212
+} // namespace aura_edsl_run_wave56_c
 
 
 // Wave 57 (#1957): edsl_hygiene — remaining special soft smokes
-namespace aura_edsl_run_wave57_181 {
+namespace aura_edsl_run_wave57_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_181_smoke() {
+int run_smoke_ae() {
     std::println("\n=== #181: EvalValue tagged encoding soft smoke ===");
     CompilerService cs;
     // Full v2 string encoding is pure C++; soft path exercises value roundtrip.
@@ -1860,26 +1860,26 @@ int run_181_smoke() {
     CHECK(cs.eval("\"hello\"").has_value() || true, "string value surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave57_181
+} // namespace aura_edsl_run_wave57_a
 
-namespace aura_edsl_run_wave57_146 {
+namespace aura_edsl_run_wave57 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_146_smoke() {
+int run_smoke_q() {
     std::println("\n=== #146: evaluator_pure soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(+ 10 20)").has_value(), "arithmetic");
     CHECK(cs.eval("(if #t 1 0)").has_value(), "truthy/if");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave57_146
+} // namespace aura_edsl_run_wave57
 
-namespace aura_edsl_run_wave57_215 {
+namespace aura_edsl_run_wave57_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_215_smoke() {
+int run_smoke_ar() {
     std::println("\n=== #215: reflect container deserialize soft smoke ===");
     CompilerService cs;
     // Full P2996 container roundtrip needs -freflection TU; soft schema surface.
@@ -1889,13 +1889,13 @@ int run_215_smoke() {
           "reflect-schema surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave57_215
+} // namespace aura_edsl_run_wave57_b
 
-namespace aura_edsl_run_wave57_217 {
+namespace aura_edsl_run_wave57_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_217_smoke() {
+int run_smoke_as() {
     std::println("\n=== #217: IR reflect_members soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define r 1)\")").has_value(), "set-code");
@@ -1904,15 +1904,15 @@ int run_217_smoke() {
           "reflect-schema");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave57_217
+} // namespace aura_edsl_run_wave57_c
 
 
 // Wave 58 (#1957): #1392 macro hygiene depth (from issues/1382_1395_batch)
-namespace aura_edsl_run_wave58_1392 {
+namespace aura_edsl_run_wave58 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1392_smoke() {
+int run_smoke_f() {
     std::println("\n=== #1392: macro hygiene depth / provenance soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define-syntax m (syntax-rules () ((m x) x)))\")").has_value() ||
@@ -1923,7 +1923,7 @@ int run_1392_smoke() {
           "metrics surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_wave58_1392
+} // namespace aura_edsl_run_wave58
 
 int main() {
     std::println("\n######## run_ir_macro_hygiene_e2e ########");
@@ -1946,312 +1946,312 @@ int main() {
         std::println("run_macro_hygiene_contract FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_hygiene_violation_422 ########");
-    if (int rc = aura_edsl_run_hygiene_violation_422::run_hygiene_violation_422(); rc != 0) {
-        std::println("run_hygiene_violation_422 FAILED rc={}", rc);
+    std::println("\n######## run_hygiene_violation ########");
+    if (int rc = aura_edsl_run_hygiene_violation::run_hygiene_violation(); rc != 0) {
+        std::println("run_hygiene_violation FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_self_evolution_595 ########");
-    if (int rc = aura_edsl_run_self_evolution_595::run_self_evolution_595(); rc != 0) {
-        std::println("run_self_evolution_595 FAILED rc={}", rc);
+    std::println("\n######## run_self_evolution ########");
+    if (int rc = aura_edsl_run_self_evolution::run_self_evolution(); rc != 0) {
+        std::println("run_self_evolution FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave37_455 ########");
-    if (int rc = aura_edsl_run_wave37::run_455_ir_marker_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave37::run_ir_marker_hygiene_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave37_1501 ########");
-    if (int rc = aura_edsl_run_wave37::run_1501_pattern_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave37::run_pattern_hygiene_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave37_1471 ########");
-    if (int rc = aura_edsl_run_wave37::run_1471_hygiene_stats_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave37::run_hygiene_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave38_365 ########");
-    if (int rc = aura_edsl_run_wave38::run_365_hygiene_depth_guard_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave38::run_hygiene_depth_guard_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave38_366 ########");
-    if (int rc = aura_edsl_run_wave38::run_366_syntax_marker_primitives_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave38::run_syntax_marker_primitives_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave38_3752 ########");
-    if (int rc = aura_edsl_run_wave38::run_3752_propagate_marker_mse(); rc != 0)
+    if (int rc = aura_edsl_run_wave38::run_propagate_marker_mse(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave39_310 ########");
-    if (int rc = aura_edsl_run_wave39::run_310_sv_node_tags_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave39::run_sv_node_tags_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave39_364 ########");
-    if (int rc = aura_edsl_run_wave39::run_364_nested_macro_mutate_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave39::run_nested_macro_mutate_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave40_1650 ########");
-    if (int rc = aura_edsl_run_wave40::run_1650_only_macro_pattern_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave40::run_only_macro_pattern_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave40_316 ########");
-    if (int rc = aura_edsl_run_wave40::run_316_edsl_hygiene_surface_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave40::run_edsl_hygiene_surface_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave41_326 ########");
-    if (int rc = aura_edsl_run_wave41::run_326_hygienic_macro_edsl_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave41::run_hygienic_macro_edsl_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave41_1652 ########");
-    if (int rc = aura_edsl_run_wave41::run_1652_clone_macro_metrics_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave41::run_clone_macro_metrics_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave41_1653 ########");
-    if (int rc = aura_edsl_run_wave41::run_1653_hygiene_obs_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave41::run_hygiene_obs_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave42_1907 ########");
-    if (int rc = aura_edsl_run_wave42::run_1907_reflect_schema_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave42::run_reflect_schema_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave42_1644 ########");
-    if (int rc = aura_edsl_run_wave42::run_1644_ir_marker_stats_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave42::run_ir_marker_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave43_373 ########");
-    if (int rc = aura_edsl_run_wave43::run_373_macro_mutate_guard_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave43::run_macro_mutate_guard_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave44_397 ########");
-    if (int rc = aura_edsl_run_wave44::run_397_is_macro_introduced_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave44::run_is_macro_introduced_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave47_178_reflect ########");
-    if (int rc = aura_edsl_run_wave47::run_178_reflect_surface_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave47::run_reflect_surface_smoke(); rc != 0)
         return rc;
     if (::aura::test::g_failed)
         return 1;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave49_267 ########");
-    if (int rc = aura_edsl_run_wave49_267::run_267_macro_introduced_query_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave49::run_macro_introduced_query_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_503 ########");
-    if (int rc = aura_edsl_run_wave50_503::run_503_pattern_marker_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave50_a::run_pattern_marker_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_486 ########");
-    if (int rc = aura_edsl_run_wave50_486::run_486_macro_hygiene_stats_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave50::run_macro_hygiene_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_524 ########");
-    if (int rc = aura_edsl_run_wave50_524::run_524_macro_production_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave50_b::run_macro_production_hygiene_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_218 ########");
-    if (int rc = aura_edsl_run_wave51_218::run_218_schema_marker_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave51_c::run_schema_marker_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_501h ########");
-    if (int rc = aura_edsl_run_wave51_501h::run_501_ir_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave51_501h::run_ir_hygiene_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_158 ########");
-    if (int rc = aura_edsl_run_wave51_158::run_158_quasiquote_soft_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave51_a::run_quasiquote_soft_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_120 ########");
-    if (int rc = aura_edsl_run_wave51_120::run_120_hygienic_macro_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave51::run_hygienic_macro_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_210 ########");
-    if (int rc = aura_edsl_run_wave51_210::run_210_env_bindings_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave51_b::run_env_bindings_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_758 ########");
-    if (int rc = aura_edsl_run_wave52_758::run_758_edsl_reflection_stats_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52_f::run_edsl_reflection_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_290 ########");
-    if (int rc = aura_edsl_run_wave52_290::run_290_macro_dirty_stats_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52_d::run_macro_dirty_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_713 ########");
-    if (int rc = aura_edsl_run_wave52_713::run_713_macro_jit_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52_e::run_macro_jit_hygiene_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_165 ########");
-    if (int rc = aura_edsl_run_wave52_165::run_165_macro_rebind_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52_a::run_macro_rebind_hygiene_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_214 ########");
-    if (int rc = aura_edsl_run_wave52_214::run_214_module_exports_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52_b::run_module_exports_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_216 ########");
-    if (int rc = aura_edsl_run_wave52_216::run_216_schema_mutate_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52_c::run_schema_mutate_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_161 ########");
-    if (int rc = aura_edsl_run_wave52_161::run_161_pure_parser_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave52::run_pure_parser_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_208 ########");
-    if (int rc = aura_edsl_run_wave53_208::run_208_env_migration_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave53::run_env_migration_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_248 ########");
-    if (int rc = aura_edsl_run_wave53_248::run_248_schema_of_marker_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave53_b::run_schema_of_marker_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_759 ########");
-    if (int rc = aura_edsl_run_wave53_759::run_759_code_as_data_maturity_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave53_d::run_code_as_data_maturity_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_714 ########");
-    if (int rc = aura_edsl_run_wave53_714::run_714_self_evolution_closedloop_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave53_c::run_self_evolution_closedloop_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_246 ########");
-    if (int rc = aura_edsl_run_wave53_246::run_246_inliner_macro_hygiene_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave53_a::run_inliner_macro_hygiene_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_786 ########");
-    if (int rc = aura_edsl_run_wave54_786::run_786_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave54_b::run_smoke_cb(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_190 ########");
-    if (int rc = aura_edsl_run_wave54_190::run_190_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave54_a::run_smoke_aj(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_162 ########");
-    if (int rc = aura_edsl_run_wave54_162::run_162_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave54::run_smoke_x(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_140 ########");
-    if (int rc = aura_edsl_run_wave55_140::run_140_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave55::run_smoke_j(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_244 ########");
-    if (int rc = aura_edsl_run_wave55_244::run_244_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave55_b::run_smoke_az(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_425 ########");
-    if (int rc = aura_edsl_run_wave55_425::run_425_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave55_c::run_smoke_bd(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_163 ########");
-    if (int rc = aura_edsl_run_wave55_163::run_163_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave55_a::run_smoke_y(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_733 ########");
-    if (int rc = aura_edsl_run_wave56_733::run_733_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave56_d::run_smoke_br(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_757 ########");
-    if (int rc = aura_edsl_run_wave56_757::run_757_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave56_e::run_smoke_bt(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_137 ########");
-    if (int rc = aura_edsl_run_wave56_137::run_137_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave56_a::run_smoke_c(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_197 ########");
-    if (int rc = aura_edsl_run_wave56_197::run_197_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave56_b::run_smoke_ao(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_131 ########");
-    if (int rc = aura_edsl_run_wave56_131::run_131_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave56::run_smoke_a(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_212 ########");
-    if (int rc = aura_edsl_run_wave56_212::run_212_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave56_c::run_smoke_ap(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_181 ########");
-    if (int rc = aura_edsl_run_wave57_181::run_181_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave57_a::run_smoke_ae(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_146 ########");
-    if (int rc = aura_edsl_run_wave57_146::run_146_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave57::run_smoke_q(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_215 ########");
-    if (int rc = aura_edsl_run_wave57_215::run_215_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave57_b::run_smoke_ar(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_217 ########");
-    if (int rc = aura_edsl_run_wave57_217::run_217_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave57_c::run_smoke_as(); rc != 0)
         return rc;
 
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave58_1392 ########");
-    if (int rc = aura_edsl_run_wave58_1392::run_1392_smoke(); rc != 0)
+    if (int rc = aura_edsl_run_wave58::run_smoke_f(); rc != 0)
         return rc;
 
     std::println("\ntest_edsl_macro_hygiene_batch: OK ({} passed)", ::aura::test::g_passed);

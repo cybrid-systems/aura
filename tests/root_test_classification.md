@@ -184,8 +184,8 @@ Name-normalized groups (strip issue suffix / task / closed_loop). Not always red
 | `test_incremental_typed_selfmod_dirty_narrowing_task1.cpp` | 291 | `keep` | no automatic streamline |
 | `test_invalidate_cascade_order.cpp` | 194 | `keep` | no automatic streamline |
 | `test_ir_soa_dual_emit.cpp` | 138 | `keep` | no automatic streamline |
-| `test_issues_809_817_batch.cpp` | 178 | `keep_batch_exclude` | family batch driver (EXCLUDE_FROM_ALL convention) |
-| `test_issues_819_829_batch.cpp` | 205 | `keep_batch_exclude` | family batch driver (EXCLUDE_FROM_ALL convention) |
+| `test_bundle_809_817_batch.cpp` | 178 | `keep_batch_exclude` | family batch driver (EXCLUDE_FROM_ALL convention) |
+| `test_bundle_819_829_batch.cpp` | 205 | `keep_batch_exclude` | family batch driver (EXCLUDE_FROM_ALL convention) |
 | `test_let_poly_solve_delta_1617.cpp` | 204 | `keep` | no automatic streamline |
 | `test_linear_batch.cpp` | 689 | `keep_batch_exclude` | family batch driver (EXCLUDE_FROM_ALL convention) |
 | `test_linear_ownership_post_mutate_1949.cpp` | 154 | `keep` | no automatic streamline |

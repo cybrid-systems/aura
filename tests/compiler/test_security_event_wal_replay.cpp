@@ -324,15 +324,15 @@ int run_test_security_event_wal_replay() {
             CHECK(snap.crash_recovery_success >= 1, "AC3: crash-recovery success ≥ 1");
             // Verify the replayed events have their original mid (epoch 13,
             // not tenant 99 — #2156 lineage).
-            std::uint64_t found_5000 = 0;
+            std::uint64_t found_b = 0;
             for (std::uint64_t s = 0; s < seq_after; ++s) {
                 const auto& slot = ring.ring[s % kSecurityEventRingSize];
                 if (slot.mutation_id >= 5000 && slot.mutation_id < 5003 && slot.tenant_id == 99) {
-                    found_5000++;
+                    found_b++;
                     CHECK(slot.epoch == 13, "AC3: replayed mid epoch preserved (#2156)");
                 }
             }
-            CHECK(found_5000 == 3, "AC3: all 3 events restored (mid 5000..5002)");
+            CHECK(found_b == 3, "AC3: all 3 events restored (mid 5000..5002)");
         }
         ev.disable_security_event_wal();
         fs::remove_all(dir);
@@ -544,8 +544,8 @@ int run_test_security_event_wal_replay() {
         ::aura::config::test_setenv("AURA_WAL_APPEND_FAIL_CLOSED", "1", 1);
         apply_production_audit_defaults();
 
-        const auto dir_3178 = fresh_wal_dir("3178-ac1");
-        CHECK(ev.enable_security_event_wal(dir_3178.string()),
+        const auto dir_c = fresh_wal_dir("3178-ac1");
+        CHECK(ev.enable_security_event_wal(dir_c.string()),
               "AC1: enable SE WAL under production + fail-closed env");
         CHECK(aura::core::wal_slo::wal_append_fail_closed_active(),
               "AC1: wal_append_fail_closed_active() under env + production");
@@ -598,9 +598,8 @@ int run_test_security_event_wal_replay() {
         reset_all();
         aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
         ::aura::config::test_unsetenv("AURA_WAL_APPEND_FAIL_CLOSED");
-        const auto dir_soft_3178 = fresh_wal_dir("3178-soft");
-        CHECK(ev.enable_security_event_wal(dir_soft_3178.string()),
-              "AC2: enable SE WAL under Soft");
+        const auto dir_soft_a = fresh_wal_dir("3178-soft");
+        CHECK(ev.enable_security_event_wal(dir_soft_a.string()), "AC2: enable SE WAL under Soft");
         CHECK(!aura::core::wal_slo::wal_append_fail_closed_active(),
               "AC2: wal_append_fail_closed_active() false without env");
         // With Soft mode the fail-closed gate is OFF even with WAL enabled,
@@ -614,8 +613,8 @@ int run_test_security_event_wal_replay() {
               "AC2: overflow ring depth 0 under Soft (fail-closed gate off)");
 
         ev.disable_security_event_wal();
-        fs::remove_all(dir_3178);
-        fs::remove_all(dir_soft_3178);
+        fs::remove_all(dir_c);
+        fs::remove_all(dir_soft_a);
     }
 
     // ── Issue #3338: mid lookup window + optional segment retention ──
@@ -1414,11 +1413,11 @@ int run_test_security_event_wal_replay() {
         // retention (16 segments) keeps all of them, so the replay cap
         // (1024) stops the scan with the oldest segment still unread.
         g_security_event_wal().set_rotate_bytes(sizeof(se_wal_ns::SecurityEventWalRecord) * 256);
-        const auto ts_4660 = now_ms();
+        const auto ts_a = now_ms();
         for (std::uint64_t i = 0; i < kSecurityEventRingSize + 256; ++i) {
             CHECK(se_wal_ns::persist_security_event(
                       SecurityEventKind::EffectDeny, 7, 4660000 + i, 21, kEffectMutate, "test:4660",
-                      "ac1-trunc-deny", /*denied=*/true, /*fiber=*/i + 1, ts_4660),
+                      "ac1-trunc-deny", /*denied=*/true, /*fiber=*/i + 1, ts_a),
                   std::format("4660 AC1: persist #{}", i));
         }
         CHECK(count_wal_prefix(dir_4660a, "security-event-") >= 5,
@@ -1426,9 +1425,9 @@ int run_test_security_event_wal_replay() {
         ev.disable_security_event_wal();
         reset_security_event_ring_for_test();
         CHECK(ev.enable_security_event_wal(dir_4660a.string()), "4660 AC1: re-enable (replay)");
-        auto& ring_4660 = g_security_event_ring();
-        const auto seq_4660 = ring_4660.seq.load(std::memory_order_relaxed);
-        CHECK(seq_4660 == kSecurityEventRingSize, "4660 AC1: replay capped at ring size");
+        auto& ring_b = g_security_event_ring();
+        const auto seq_a = ring_b.seq.load(std::memory_order_relaxed);
+        CHECK(seq_a == kSecurityEventRingSize, "4660 AC1: replay capped at ring size");
         CHECK(snapshot_security_event_wal_stats().replay_truncated == 1,
               "4660 AC1: snapshot replay_truncated=1 (segments unread)");
         CHECK(href_posture(cs, "wal-replay-window-truncated") == 1,
@@ -1442,12 +1441,12 @@ int run_test_security_event_wal_replay() {
         // The oldest written mid is outside the replayed window (ring-miss),
         // and with the WAL enabled the decision fold suggests the durable
         // path (forensic-source=3) instead of a silent miss.
-        bool oldest_in_ring_4660 = false;
-        for (std::uint64_t s2 = 0; s2 < seq_4660; ++s2) {
-            if (ring_4660.ring[s2 % kSecurityEventRingSize].mutation_id == 4660000)
-                oldest_in_ring_4660 = true;
+        bool oldest_in_ring = false;
+        for (std::uint64_t s2 = 0; s2 < seq_a; ++s2) {
+            if (ring_b.ring[s2 % kSecurityEventRingSize].mutation_id == 4660000)
+                oldest_in_ring = true;
         }
-        CHECK(!oldest_in_ring_4660, "4660 AC1: oldest mid fell out of the replay window");
+        CHECK(!oldest_in_ring, "4660 AC1: oldest mid fell out of the replay window");
         CHECK(href_evol_int(cs, 4660000, "se-mid-miss") == 1,
               "4660 AC1: old mid reports se-mid-miss=1");
         CHECK(href_evol_int(cs, 4660000, "forensic-source") == 3,
@@ -1463,7 +1462,7 @@ int run_test_security_event_wal_replay() {
         for (std::uint64_t i = 0; i < 5; ++i) {
             CHECK(se_wal_ns::persist_security_event(SecurityEventKind::EffectDeny, 7, 4669000 + i,
                                                     21, kEffectMutate, "test:4660", "ac2-full-deny",
-                                                    /*denied=*/true, /*fiber=*/i + 1, ts_4660),
+                                                    /*denied=*/true, /*fiber=*/i + 1, ts_a),
                   std::format("4660 AC2: persist #{}", i));
         }
         ev.disable_security_event_wal();
@@ -1491,7 +1490,7 @@ int run_test_security_event_wal_replay() {
             (void)se_wal_ns::persist_security_event(SecurityEventKind::EffectDeny, 7, 4670000 + i,
                                                     21, kEffectMutate, "test:4660",
                                                     "ac3-resize-deny", /*denied=*/true,
-                                                    /*fiber=*/i + 1, ts_4660);
+                                                    /*fiber=*/i + 1, ts_a);
         }
         CHECK(count_wal_prefix(dir_4660c, "security-event-") == 1,
               "4660 AC3: records stayed in one segment");

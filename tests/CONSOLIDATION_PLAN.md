@@ -16,8 +16,8 @@ historical C++ renames were planned. Do not treat the counts below as current.
 |--------|------:|
 | Issue-numbered test files | **404** |
 | Already multi-TU batch members | **402** |
-| Still `aura_add_issue_test` standalone | **0** |
-| Not in any batch | **2** (`tests/reflect/test_issue_178*.cpp` — special dual-TU) |
+| Still `aura_add_domain_test` standalone | **0** |
+| Not in any batch | **2** (`tests/reflect/test_nodeview_roundtrip*.cpp` — special dual-TU) |
 | Batch-ready (`run_test_*` + `AURA_ISSUE_BATCH_MEMBER`) | **403** |
 | Total size | ~4.3 MB |
 
@@ -62,7 +62,7 @@ Binary sprawl is largely fixed: issue TUs are **members** of thematic batches, n
 | **`test_misc_issue_fold_batch`** | **189** | **Catch-all — next split priority** |
 | `test_linear_cross_closure` | (single file) | W0 true content merge |
 
-**S5 done:** coverage contracts require batch member `.cpp` paths (or active standalone target names); the `# folded: aura_add_issue_test(...)` comment alias block was removed from `CMakeLists.txt`.
+**S5 done:** coverage contracts require batch member `.cpp` paths (or active standalone target names); the `# folded: aura_add_domain_test(...)` comment alias block was removed from `CMakeLists.txt`.
 
 **Remaining problem (historical):** misc mega-batch was split in S1–S2; issue-suffix renames finished in S3–S4. Optional later: Stream C content merges for co-located multi-issue bases.
 
@@ -103,7 +103,7 @@ Binary sprawl is largely fixed: issue TUs are **members** of thematic batches, n
 1. `python3 scripts/tools/fold_issue_test_wave.py` (extend) or hand-move sources in CMake.
 2. Move member paths from misc → new `add_executable(...)`.
 3. Regenerate driver `run_*` list.
-4. Coverage manifests/checks should require the member `.cpp` path in CMake (batch source list), not `aura_add_issue_test` aliases.
+4. Coverage manifests/checks should require the member `.cpp` path in CMake (batch source list), not `aura_add_domain_test` aliases.
 5. `cmake -S . -B build` + `ninja -C build <batch>` smoke.
 6. `./build.py gate` (coverage needles).
 
@@ -152,7 +152,7 @@ for each member in batch:
 | Merge | `test_lock_order_audit` + `_2354` | `test_lock_order_audit.cpp` |
 | Merge | `test_production_safety_p1` + `_1097` | `test_production_safety.cpp` |
 | Merge | `test_reemit_production_default_defer` + `_2208` | `test_reemit_production_default_defer.cpp` |
-| Keep special | `test_issue_178` + `_reflect` | Reflect dual-TU executable (do **not** dump into misc) |
+| Keep special | `test_nodeview_roundtrip` + `_reflect` | Reflect dual-TU executable (do **not** dump into misc) |
 | Absorb or delete | `test_issue_1990`–`1993` | Prefer fold into serve mailbox/fiber suite with banner issues |
 
 Pattern: same as W0 `test_linear_cross_closure` — namespaces + one `main` / `run_all`.
@@ -164,7 +164,7 @@ Coverage / gate scripts no longer depend on `# folded:` CMake comment needles.
 Contracts now require:
 
 - batch member path listed in `CMakeLists.txt`: `tests/.../test_foo.cpp`
-- **or** active standalone target name still registered via `aura_add_issue_test(test_foo)` (e.g. `test_ast_concurrency`, `test_linear_cross_closure`)
+- **or** active standalone target name still registered via `aura_add_domain_test(test_foo)` (e.g. `test_ast_concurrency`, `test_linear_cross_closure`)
 
 The ~1600-line folded alias block was deleted from `CMakeLists.txt`.
 
@@ -216,7 +216,7 @@ Do **not** rename 400 files in one PR — batch-sized PRs (~20–40 files) keep 
 
 ## 7. Definition of done (whole program)
 
-- [ ] `rg '_\\d{3,5}\\.cpp$' tests --glob 'test_*.cpp'` → only allowlisted exceptions (e.g. none, or `test_issue_178*`)
+- [ ] `rg '_\\d{3,5}\\.cpp$' tests --glob 'test_*.cpp'` → only allowlisted exceptions (e.g. none, or `test_nodeview_roundtrip*`)
 - [ ] No `test_misc_issue_fold_batch` over 40 members (or batch deleted)
 - [ ] Every theme in `HOMES.md` maps to a real suite path without issue digits
 - [x] Coverage manifests point at thematic paths (S5)

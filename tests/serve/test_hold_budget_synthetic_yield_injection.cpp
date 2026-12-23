@@ -1274,7 +1274,7 @@ int run_test_hold_budget_noncoop_force_edge() {
 // unlock + depth 0) inside the 2×SLO window. Cross-fiber never unlocks
 // (AC2) — it sets pending-cancel + urgent inbody poll via the #3223
 // helper. Soft / sandbox=off: observe-only (reject_enabled gate).
-int run_test_hold_budget_1slo_inject_3285() {
+int run_test_hold_budget_1slo_inject() {
     std::println("\n=== Issue #3285: 1×SLO synthetic-edge inject tier ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -1351,7 +1351,7 @@ int run_test_hold_budget_1slo_inject_3285() {
 // hold_budget_no_edge_force_total. Same-fiber poll consumes (depth 0 +
 // drop hold) without a natural check_gc_safepoint. Cross-fiber never
 // drops unique_lock. Soft: metric-only.
-int run_test_hold_budget_no_edge_force_3325() {
+int run_test_hold_budget_no_edge_force() {
     std::println("\n=== Issue #3325: no-edge outermost hold past 2×SLO re-inject ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -1610,7 +1610,7 @@ int run_test_hold_budget_no_edge_force_3325() {
 //   AC4: reuse forced_unlock_total / forced_fail_closed_total
 //   AC5/AC6: extend this suite + linter; no invent / docs/design
 
-int run_test_hold_budget_add_mutate_inbody_poll_3480() {
+int run_test_hold_budget_add_mutate_inbody_poll() {
     std::println("=== Issue #3480: add_mutate inbody hold-budget poll ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -1778,7 +1778,7 @@ int run_test_hold_budget_add_mutate_inbody_poll_3480() {
 //   AC3: Soft/Off: no extra safepoint in eval_flat
 //   AC4: no_edge_still_held does not stay 1 across a body that polls
 //   AC5: no new query key
-int run_test_hold_budget_eval_flat_safepoint_3693() {
+int run_test_hold_budget_eval_flat_safepoint() {
     std::println("=== Issue #3693: eval_flat / lockless mutate hold-budget safepoint ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -1961,7 +1961,7 @@ extern "C" int aura_evaluator_try_hold_budget_fail_closed_at_safepoint() noexcep
 //   AC3: get_query_evaluator process fallback not used from this ABI
 //   AC4: Soft/Off still early-returns on !reject_enabled
 //   AC5: no new query key
-int run_test_hold_budget_safepoint_this_fiber_3694() {
+int run_test_hold_budget_safepoint_this_fiber() {
     std::println("=== Issue #3694: safepoint fail-closed is this-fiber Guard only ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2055,7 +2055,7 @@ int run_test_hold_budget_safepoint_this_fiber_3694() {
 //   AC2: Soft path unchanged (!reject_enabled → no consume / no unlock)
 //   AC3: Steal Ok possible after unlock (process held + MutationHold clear)
 //   AC4: source cites force_release_hold_budget_inbody; no invent / docs
-int run_test_hold_budget_safepoint_force_release_3825() {
+int run_test_hold_budget_safepoint_force_release() {
     std::println("=== Issue #3825: safepoint fail-closed force-releases hold ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2204,7 +2204,7 @@ int run_test_hold_budget_safepoint_force_release_3825() {
 }
 
 // Issue #3988: JIT/native/IR opcode loop honors force-safepoint.
-int run_test_hold_budget_opcode_poll_3988() {
+int run_test_hold_budget_opcode_poll() {
     std::println("=== Issue #3988: opcode-stride force-safepoint poll ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2230,7 +2230,7 @@ int run_test_hold_budget_opcode_poll_3988() {
 // Issue #4032: expand host/native Guard poll edges (#3988/#3693 residual).
 // Exotic no-poll C++ bodies under outermost Guard stay unsupported —
 // Ready sticky / join Reclaimed (#3826/#3764); no second unlock / no foreign unlock.
-int run_test_hold_budget_host_native_poll_4032() {
+int run_test_hold_budget_host_native_poll() {
     std::println("=== Issue #4032: host/native Guard poll expand + exotic fail-closed ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2269,7 +2269,7 @@ int run_test_hold_budget_host_native_poll_4032() {
 // Issue #4257: production outermost mutate wrapper arms #3254 synthetic
 // yield BEFORE fn(a) so mid-body cooperative edges unlock via #3222;
 // edge-free stays #4158 fail-closed (no foreign unlock).
-int run_test_hold_budget_prebody_synthetic_yield_4257() {
+int run_test_hold_budget_prebody_synthetic_yield() {
     std::println("=== Issue #4257: pre-body synthetic yield arm + unlock inevitable ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2309,7 +2309,7 @@ int run_test_hold_budget_prebody_synthetic_yield_4257() {
 // past 4× the inbody window bound bumps the quarantine counter once per
 // window; window end (holder gone / cancel consumed) clears the clock so
 // a fresh window escalates on its own latency; Soft stays metric-only.
-int run_test_hold_budget_no_edge_quarantine_3859() {
+int run_test_hold_budget_no_edge_quarantine() {
     std::println("\n=== Issue #3859: no-edge quarantine latency SLO ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2571,7 +2571,7 @@ void aura_free_closure(int64_t closure_id);
 // true. Production reject: a non-zero same-fiber poll returns before
 // native, adopt depth and lock_order drop with that release, and a second
 // thread locks the mutex while the Guard object is still alive.
-int run_test_hold_budget_dispatch_force_release_4407() {
+int run_test_hold_budget_dispatch_force_release() {
     std::println("=== Issue #4407: dispatch force-release returns before native ===");
     int saved_failed = aura::test::g_failed;
     int saved_passed = aura::test::g_passed;
@@ -2876,28 +2876,28 @@ int main() {
     const int rc4 = run_test_hold_budget_inbody_force_unlock();
     const int rc5 = run_test_hold_budget_cross_fiber_urgent_inbody_poll();
     const int rc6 = run_test_hold_budget_noncoop_force_edge();
-    const int rc7 = run_test_hold_budget_1slo_inject_3285();
-    const int rc8 = run_test_hold_budget_no_edge_force_3325();
-    const int rc9 = run_test_hold_budget_add_mutate_inbody_poll_3480();
-    const int rc10 = run_test_hold_budget_eval_flat_safepoint_3693();
-    const int rc11 = run_test_hold_budget_safepoint_this_fiber_3694();
-    const int rc12 = run_test_hold_budget_safepoint_force_release_3825();
+    const int rc7 = run_test_hold_budget_1slo_inject();
+    const int rc8 = run_test_hold_budget_no_edge_force();
+    const int rc9 = run_test_hold_budget_add_mutate_inbody_poll();
+    const int rc10 = run_test_hold_budget_eval_flat_safepoint();
+    const int rc11 = run_test_hold_budget_safepoint_this_fiber();
+    const int rc12 = run_test_hold_budget_safepoint_force_release();
     if (rc12 != 0)
         return rc12;
     // Issue #3859: quarantine-latency SLO (extend #3325).
-    const int rc13 = run_test_hold_budget_no_edge_quarantine_3859();
+    const int rc13 = run_test_hold_budget_no_edge_quarantine();
     if (rc13 != 0)
         return rc13;
-    const int rc14 = run_test_hold_budget_opcode_poll_3988();
+    const int rc14 = run_test_hold_budget_opcode_poll();
     if (rc14 != 0)
         return rc14;
-    const int rc15 = run_test_hold_budget_host_native_poll_4032();
+    const int rc15 = run_test_hold_budget_host_native_poll();
     if (rc15 != 0)
         return rc15;
-    const int rc16 = run_test_hold_budget_prebody_synthetic_yield_4257();
+    const int rc16 = run_test_hold_budget_prebody_synthetic_yield();
     if (rc16 != 0)
         return rc16;
-    const int rc17 = run_test_hold_budget_dispatch_force_release_4407();
+    const int rc17 = run_test_hold_budget_dispatch_force_release();
     if (rc17 != 0)
         return rc17;
     return rc1 != 0

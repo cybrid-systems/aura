@@ -141,8 +141,8 @@ static std::int64_t href2892(CompilerService& cs, const char* key) {
 static void ac2673_inject_hard_path_forces_rollback();
 static void ac2673_soft_path_observes_only();
 static void ac2673_no_linear_ops_zero_cost();
-static void ac2673_2609_hard_and_preserved();
-static void ac2673_2664_external_root_independent();
+static void ac2673_hard_and_preserved();
+static void ac2673_external_root_independent();
 static void ac2673_chaos_soak_and_linter();
 
 // ── AC1: inject + Moving densify window → envframe_ok forced false, ──
@@ -449,7 +449,7 @@ static void ac2673_no_linear_ops_zero_cost() {
 //     evaluate_linear_type_provenance_hard_and lives in typecheck path
 //     (#2609); densify_consistency.overall_ok() retains the AND shape. The
 //     scan is an ADDITIONAL consistency gate, not a replacement.
-static void ac2673_2609_hard_and_preserved() {
+static void ac2673_hard_and_preserved() {
     std::println("\n--- AC4 #2673: #2609 densify hard-AND preserved ---");
     const auto impl = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -479,7 +479,7 @@ static void ac2673_2609_hard_and_preserved() {
 //     #2664 lives on a separate authority (CrossBatchEscape / external root);
 //     the linear-root scan covers only linear-typed roots. Source-cite verifies
 //     the authority separation: #2664 deny_kind != linear-densify-root-mismatch.
-static void ac2673_2664_external_root_independent() {
+static void ac2673_external_root_independent() {
     std::println("\n--- AC5 #2673: #2664 external-root hard-fail independent ---");
     const auto impl = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -1142,8 +1142,8 @@ int run_test_densify_ownership_scan_fail_gate() {
     ac2673_inject_hard_path_forces_rollback();
     ac2673_soft_path_observes_only();
     ac2673_no_linear_ops_zero_cost();
-    ac2673_2609_hard_and_preserved();
-    ac2673_2664_external_root_independent();
+    ac2673_hard_and_preserved();
+    ac2673_external_root_independent();
     ac2673_chaos_soak_and_linter();
     // Issue #2711: EnvFrame dual-epoch Agent-visible lifetime proof
     // (symmetric to TypeLinearCommitProof #2697 for type×linear).

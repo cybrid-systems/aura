@@ -128,12 +128,12 @@ static bool contains(const std::string& hay, const char* needle) {
     return hay.find(needle) != std::string::npos;
 }
 
-Evaluator* g_ev_arm_pending_3697 = nullptr;
-void arm_linear_pending_3697() {
-    if (!g_ev_arm_pending_3697)
+Evaluator* g_ev_arm_pending = nullptr;
+void arm_linear_pending() {
+    if (!g_ev_arm_pending)
         return;
-    g_ev_arm_pending_3697->note_linear_synth_hard_fail_pending();
-    g_ev_arm_pending_3697->mark_outermost_mutation_failed();
+    g_ev_arm_pending->note_linear_synth_hard_fail_pending();
+    g_ev_arm_pending->mark_outermost_mutation_failed();
 }
 
 } // namespace
@@ -2421,12 +2421,12 @@ int run_test_outermost_persist_fail_closed() {
               "3697 soak: bind literal matches");
         CHECK(aura::compiler::typed_audit::production_defaults_active(),
               "3697 soak: production defaults");
-        g_ev_arm_pending_3697 = &cs.evaluator();
+        g_ev_arm_pending = &cs.evaluator();
         auto* prev_yield = aura::messaging::g_fiber_yield_mutation_boundary;
-        aura::messaging::g_fiber_yield_mutation_boundary = &arm_linear_pending_3697;
+        aura::messaging::g_fiber_yield_mutation_boundary = &arm_linear_pending;
         auto r3697 = cs.eval("(mutate :tweak-literal qc3697 7 :index 0)");
         aura::messaging::g_fiber_yield_mutation_boundary = prev_yield;
-        g_ev_arm_pending_3697 = nullptr;
+        g_ev_arm_pending = nullptr;
         CHECK(r3697.has_value(), "3697 AC1: mutate returns");
         CHECK(r3697 && is_pair(*r3697),
               "3697 AC1: production persist-reject is mev pair, not body's int");

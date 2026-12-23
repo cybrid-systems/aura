@@ -138,7 +138,7 @@ static std::uint64_t exception_rollbacks(CompilerService& cs) {
 // PREVIOUS record's mutation_id, so the failing replace primitives used to
 // invert the last committed mutation as well (a tweak-literal scalar went
 // back to its pre-tweak value while its log row read RolledBack).
-static NodeId find_literal_int_4689(const FlatAST& flat, std::int64_t want) {
+static NodeId find_literal_int_b(const FlatAST& flat, std::int64_t want) {
     for (NodeId id = 0; id < flat.size(); ++id) {
         if (!flat.is_live_node(id))
             continue;
@@ -149,7 +149,7 @@ static NodeId find_literal_int_4689(const FlatAST& flat, std::int64_t want) {
     return NULL_NODE;
 }
 
-static std::size_t live_nodes_4689(const FlatAST& flat) {
+static std::size_t live_nodes_b(const FlatAST& flat) {
     std::size_t n = 0;
     for (NodeId id = 0; id < flat.size(); ++id)
         if (flat.is_live_node(id))
@@ -157,7 +157,7 @@ static std::size_t live_nodes_4689(const FlatAST& flat) {
     return n;
 }
 
-static std::string merr_kind_4689(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
+static std::string merr_kind_e(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -173,7 +173,7 @@ static std::string merr_kind_4689(CompilerService& cs, const aura::compiler::typ
     return std::string(heap[static_cast<std::size_t>(sidx)]);
 }
 
-static bool int_eq_4689(CompilerService& cs, const std::string& expr, std::int64_t want) {
+static bool int_eq_a(CompilerService& cs, const std::string& expr, std::int64_t want) {
     auto r = cs.eval(expr);
     return r && is_int(*r) && as_int(*r) == want;
 }
@@ -181,7 +181,7 @@ static bool int_eq_4689(CompilerService& cs, const std::string& expr, std::int64
 // #4689 AC4 + AC1/AC1b/AC2/AC3. A successful mutate:tweak-literal commits
 // int_val_ = 15; the following (rejected) replace batch must not walk that
 // record into the inverse. Its own records still roll back.
-static void run_4689_rollback_since_id() {
+static void run_rollback_since_id() {
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
 
     // ── AC4: source contract — the id, not the log size, at every site ──
@@ -214,7 +214,7 @@ static void run_4689_rollback_since_id() {
             apply_dev_audit_defaults();
             return;
         }
-        auto lit = find_literal_int_4689(*ws, 10);
+        auto lit = find_literal_int_b(*ws, 10);
         CHECK(lit != NULL_NODE, "4689 AC1: found the literal 10");
         auto tw = cs.eval(std::format("(mutate :tweak-literal {} 5)", lit));
         CHECK(tw && is_int(*tw) && as_int(*tw) == 15, "4689 AC1: the tweak commits 10 -> 15");
@@ -225,11 +225,11 @@ static void run_4689_rollback_since_id() {
               "4689 AC1: the tweak row is Committed");
 
         const auto size_before = ws->size();
-        const auto live_before = live_nodes_4689(*ws);
+        const auto live_before = live_nodes_b(*ws);
         const auto freed_before = ws->ghost_orphan_nodes_freed();
         auto fr = cs.eval("(mutate :query-and-replace (query :where :callee \"f\") \"1)\")");
         CHECK(fr.has_value(), "4689 AC1: the rejected replace returns");
-        const auto kind = fr ? merr_kind_4689(cs, *fr) : std::string("novalue");
+        const auto kind = fr ? merr_kind_e(cs, *fr) : std::string("novalue");
         CHECK(kind == "parse-failure", std::format("4689 AC1: parse-failure (got {})", kind));
 
         CHECK(ws->get(lit).int_value == 15, "4689 AC1: the committed tweak scalar is NOT inverted");
@@ -237,10 +237,10 @@ static void run_4689_rollback_since_id() {
         CHECK(find_last_op(*ws, "tweak-literal", &after_rec) &&
                   after_rec.status == aura::ast::MutationStatus::Committed,
               "4689 AC1: the successful record is not RolledBack");
-        CHECK(int_eq_4689(cs, "(f)", 15), "4689 AC1: the next read is the tweaked value");
+        CHECK(int_eq_a(cs, "(f)", 15), "4689 AC1: the next read is the tweaked value");
 
         // ── AC3: the parse reject still frees its appended orphan rows ──
-        CHECK(live_nodes_4689(*ws) == live_before, "4689 AC3: no live parse orphan left");
+        CHECK(live_nodes_b(*ws) == live_before, "4689 AC3: no live parse orphan left");
         CHECK(ws->ghost_orphan_nodes_freed() > freed_before,
               "4689 AC3: the parse-reject orphan free still runs");
         for (std::size_t id = size_before; id < ws->size(); ++id)
@@ -260,14 +260,14 @@ static void run_4689_rollback_since_id() {
             apply_dev_audit_defaults();
             return;
         }
-        auto lit = find_literal_int_4689(*ws, 10);
+        auto lit = find_literal_int_b(*ws, 10);
         CHECK(lit != NULL_NODE, "4689 AC1b: found the literal 10");
         auto tw = cs.eval(std::format("(mutate :tweak-literal {} 5)", lit));
         CHECK(tw && is_int(*tw) && as_int(*tw) == 15, "4689 AC1b: the tweak commits 10 -> 15");
 
         auto fr = cs.eval("(mutate :query-and-replace-batch (query :where :callee \"f\") \"1)\")");
         CHECK(fr.has_value(), "4689 AC1b: the rejected batch returns");
-        const auto kind = fr ? merr_kind_4689(cs, *fr) : std::string("novalue");
+        const auto kind = fr ? merr_kind_e(cs, *fr) : std::string("novalue");
         CHECK(kind == "partial-fail", std::format("4689 AC1b: partial-fail (got {})", kind));
         CHECK(ws->get(lit).int_value == 15,
               "4689 AC1b: the committed tweak scalar is NOT inverted");
@@ -275,7 +275,7 @@ static void run_4689_rollback_since_id() {
         CHECK(find_last_op(*ws, "tweak-literal", &after_rec) &&
                   after_rec.status == aura::ast::MutationStatus::Committed,
               "4689 AC1b: the successful record is not RolledBack");
-        CHECK(int_eq_4689(cs, "(f)", 15), "4689 AC1b: the next read is the tweaked value");
+        CHECK(int_eq_a(cs, "(f)", 15), "4689 AC1b: the next read is the tweaked value");
     }
 
     // ── AC2: a genuinely failing batch still rolls back its OWN records ──
@@ -299,7 +299,7 @@ static void run_4689_rollback_since_id() {
         auto fr = cs.eval("(mutate :query-and-replace-batch (query :where :node-type \"Call\") "
                           "\"(+ 1 2)\" :validate \"NoSuchType4689\")");
         CHECK(fr.has_value(), "4689 AC2: the rejected batch returns");
-        const auto kind = fr ? merr_kind_4689(cs, *fr) : std::string("novalue");
+        const auto kind = fr ? merr_kind_e(cs, *fr) : std::string("novalue");
         CHECK(kind == "partial-fail", std::format("4689 AC2: partial-fail (got {})", kind));
 
         std::size_t batch_records = 0;
@@ -315,8 +315,8 @@ static void run_4689_rollback_since_id() {
         CHECK(batch_records >= 1,
               "4689 AC2: the failing batch committed its own rows before the reject");
         CHECK(all_rolled_back, "4689 AC2: every batch row is RolledBack");
-        CHECK(int_eq_4689(cs, "(f 2)", 3), "4689 AC2: (f 2) is still 3");
-        CHECK(int_eq_4689(cs, "(h)", 5), "4689 AC2: (h) is still 5");
+        CHECK(int_eq_a(cs, "(f 2)", 3), "4689 AC2: (f 2) is still 3");
+        CHECK(int_eq_a(cs, "(h)", 5), "4689 AC2: (h) is still 5");
         CHECK(eval_ok(cs, "(query :filter (query :where :callee \"f\"))"),
               "4689 AC2: the original call is still queryable");
     }
@@ -325,7 +325,7 @@ static void run_4689_rollback_since_id() {
 }
 
 // ── Issue #1436 — mutate :op unified dispatcher ──
-static void run_1436_dispatch() {
+static void run_dispatch() {
     std::println("\n--- Issue #1436: mutate :op unified dispatcher ---");
     CompilerService cs;
 
@@ -408,7 +408,7 @@ static void run_1436_dispatch() {
 }
 
 // ── Issue #1691 — mutate:refactor/extract dead heap define_str ──
-static void run_1691_dead_heap() {
+static void run_dead_heap() {
     std::println("\n--- Issue #1691: mutate refactor/extract dead heap define_str ---");
     // AC1: source-level contract
     {
@@ -476,7 +476,7 @@ static void run_1691_dead_heap() {
 }
 
 // ── Issue #1701 — extract-function stale parent after pad growth ──
-static void run_1701_extract_parent() {
+static void run_extract_parent() {
     std::println("\n--- Issue #1701: extract-function parent revalidate ---");
     CompilerService cs;
     std::string src = "(define (f x) (* 2 x))";
@@ -539,7 +539,7 @@ static void run_1701_extract_parent() {
 }
 
 // ── Issue #1772 — mutate:from-feedback NodeId validation ──
-static void run_1772_from_feedback() {
+static void run_from_feedback() {
     std::println("\n--- Issue #1772: mutate from-feedback NodeId validation ---");
     // AC1/AC2: source + metric
     {
@@ -741,7 +741,7 @@ static void test_ac3889_revival_hygiene_gate() {
 }
 
 // ── Issue #1684 — MutationBoundaryGuard::run_or_rollback exception safety ──
-static void run_1684_guard_exception() {
+static void run_guard_exception() {
     std::println("\n--- Issue #1684: Guard run_or_rollback ---");
     CompilerService cs;
 
@@ -794,7 +794,7 @@ static void run_1684_guard_exception() {
 }
 
 // ── Issue #1702 — mutate:inline-call stale parent ──
-static void run_1702_inline_call() {
+static void run_inline_call() {
     std::println("\n--- Issue #1702: inline-call stale parent ---");
     CompilerService cs;
     std::string src = "(define (double x) (+ x x)) (define (f y) (double y))";
@@ -846,7 +846,7 @@ static void run_1702_inline_call() {
 }
 
 // ── Issue #1690 — mutate:insert-child stale parent ──
-static void run_1690_insert_child() {
+static void run_insert_child() {
     std::println("\n--- Issue #1690: insert-child stale parent ---");
     CompilerService cs;
     std::string src = "(define (f x) (begin 1 2))";
@@ -898,7 +898,7 @@ static void run_1690_insert_child() {
 }
 
 // ── Issue #1696 — multi-node mutators log under NULL_NODE ──
-static void run_1696_multi_node_log() {
+static void run_multi_node_log() {
     std::println("\n--- Issue #1696: multi-node log NULL_NODE ---");
     // AC1: sentinel contract
     {
@@ -990,7 +990,7 @@ static void run_1696_multi_node_log() {
 }
 
 // ── Issue #1685 — rebind stale Define ──
-static void run_1685_rebind_stale_define() {
+static void run_rebind_stale_define() {
     std::println("\n--- Issue #1685: rebind stale Define ---");
     CompilerService cs;
 
@@ -1087,7 +1087,7 @@ static void run_1685_rebind_stale_define() {
 }
 
 // ── Issue #1703 — refactor/extract stale parent ──
-static void run_1703_refactor_extract() {
+static void run_refactor_extract() {
     std::println("\n--- Issue #1703: refactor/extract stale parent ---");
     CompilerService cs;
     std::string src = "(define (f x) (* 2 x))";
@@ -1134,7 +1134,7 @@ static void run_1703_refactor_extract() {
 }
 
 // ── Issue #1688 — remove-node all parents (DAG) ──
-static void run_1688_remove_node_all_parents() {
+static void run_remove_node_all_parents() {
     std::println("\n--- Issue #1688: remove-node all parents ---");
     static auto remove_node_ok = [](CompilerService& cs, NodeId id) {
         auto expr = std::string("(mutate :remove-node ") + std::to_string(id) + ")";
@@ -1228,7 +1228,7 @@ static void run_1688_remove_node_all_parents() {
 }
 
 // ── Issue #1689 — remove-node parent index O(1) ──
-static void run_1689_remove_node_index() {
+static void run_remove_node_index() {
     std::println("\n--- Issue #1689: remove-node parent index ---");
     static auto scan_all = [](const FlatAST& flat, NodeId target) {
         std::vector<aura::ast::mutators::IncomingChildEdge> edges;
@@ -1337,7 +1337,7 @@ static void run_1689_remove_node_index() {
 }
 
 // ── Issue #1694 — replace-pattern stale parent ──
-static void run_1694_replace_pattern() {
+static void run_replace_pattern() {
     std::println("\n--- Issue #1694: replace-pattern stale parent ---");
     CompilerService cs;
     std::string src = "(define (f x) (begin (* 2 x) (* 2 x) (* 2 x)))";
@@ -1383,7 +1383,7 @@ static void run_1694_replace_pattern() {
 }
 
 // ── Issue #1697 — replace-subtree stale parent ──
-static void run_1697_replace_subtree() {
+static void run_replace_subtree() {
     std::println("\n--- Issue #1697: replace-subtree stale parent ---");
     CompilerService cs;
     std::string src = "(define (f x) (* 2 x))";
@@ -1424,7 +1424,7 @@ static void run_1697_replace_subtree() {
 }
 
 // ── Issue #1686 — set-body Guard exception safety ──
-static void run_1686_set_body_exception() {
+static void run_set_body_exception() {
     std::println("\n--- Issue #1686: set-body Guard exception safety ---");
     CompilerService cs;
 
@@ -1468,7 +1468,7 @@ static void run_1686_set_body_exception() {
 }
 
 // ── Issue #1687 — set-body stale Define + lambda_id ──
-static void run_1687_set_body_stale_ids() {
+static void run_set_body_stale_ids() {
     std::println("\n--- Issue #1687: set-body stale ids ---");
     CompilerService cs;
 
@@ -1549,7 +1549,7 @@ static void run_1687_set_body_stale_ids() {
 }
 
 // ── Issue #1699 — splice stale parent ──
-static void run_1699_splice() {
+static void run_splice() {
     std::println("\n--- Issue #1699: splice stale parent ---");
     CompilerService cs;
     std::string src = "(define (f x) (begin 1))";
@@ -1615,7 +1615,7 @@ static void run_1699_splice() {
 }
 
 // ── Issue #3239: SV mutate prims retired (was #1704/#1705 Guard) ──
-static void run_1704_sv_guard() {
+static void run_sv_guard() {
     std::println("\n--- Issue #3239: SV mutate prims retired ---");
     const char* candidates[] = {
         "src/compiler/evaluator_primitives_mutate.cpp",
@@ -1639,7 +1639,7 @@ static void run_1704_sv_guard() {
 }
 
 // ── Issue #1700 — wrap stale parent ──
-static void run_1700_wrap() {
+static void run_wrap() {
     std::println("\n--- Issue #1700: wrap stale parent ---");
     CompilerService cs;
     std::string src = "(define (f x) (* 2 x))";
@@ -1684,7 +1684,7 @@ static void run_1700_wrap() {
 // Rebind recycles the dead body slots (no NodeId remap), so total/live
 // counts stay flat; the tag/arity bucket array and the mutation-log
 // capacity must not ratchet with the iteration count either.
-static void run_5667_rebind_storm() {
+static void run_rebind_storm() {
     std::println("\n--- Issue #5667: rebind storm keeps the root flat bounded ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (score x) (* x 2))\")").has_value(), "5667: set-code");
@@ -1756,7 +1756,7 @@ static void run_5667_rebind_storm() {
 }
 
 // ── Issue #5989 — rebind rebuild must not leak tag/arity index from the arena ──
-static void run_5989_rebind_arena_bounded() {
+static void run_rebind_arena_bounded() {
     std::println("\n--- Issue #5989: rebind storm keeps arena upstream bounded ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (score x) (+ x 1))\")").has_value(), "5989: set-code");
@@ -1797,7 +1797,7 @@ static void run_5989_rebind_arena_bounded() {
 // waits for the workspace lock in drop-jit-native: two fibers in
 // mutate:rebind deadlocked the process. Inside each scope this thread holds
 // both ranks, Mutate first; after it neither.
-static void run_5472_mutate_before_workspace() {
+static void run_mutate_before_workspace() {
     using aura::compiler::lock_order::is_held;
     using aura::compiler::lock_order::Level;
     std::println(
@@ -1832,7 +1832,7 @@ static void run_5472_mutate_before_workspace() {
 
 // ── Issue #5664 — mutate:replace-type resolves registry ids ──
 // The old hardcoded table wrote Float as 2 (Bool) and Bool as 4 (Void).
-static void run_5664_replace_type_ids() {
+static void run_replace_type_ids() {
     std::println("\n--- Issue #5664: replace-type uses registry ids ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base (+ 10 5))\")").has_value(), "5664: set-code");
@@ -1842,7 +1842,7 @@ static void run_5664_replace_type_ids() {
     if (!ws)
         return;
     auto& treg = *static_cast<aura::core::TypeRegistry*>(cs.evaluator().ensure_type_registry());
-    auto lit = find_literal_int_4689(*ws, 10);
+    auto lit = find_literal_int_b(*ws, 10);
     CHECK(lit != NULL_NODE, "5664: literal 10");
     if (lit == NULL_NODE)
         return;
@@ -1856,7 +1856,7 @@ static void run_5664_replace_type_ids() {
     // typecheck (#3658), so the durable id assertion is the mutation record:
     // the old table recorded Float as 2 and Bool as 4 there.
     auto rf = cs.eval(std::format("(mutate :replace-type {} \"Float\")", lit));
-    CHECK(rf && merr_kind_4689(cs, *rf).empty(), "5664: Float accepted");
+    CHECK(rf && merr_kind_e(cs, *rf).empty(), "5664: Float accepted");
     ws = cs.evaluator().workspace_flat();
     CHECK(ws != nullptr, "5664: workspace after Float");
     if (ws && !ws->mutation_log_view().empty()) {
@@ -1867,7 +1867,7 @@ static void run_5664_replace_type_ids() {
     }
 
     auto rb = cs.eval(std::format("(mutate :replace-type {} \"Bool\")", lit));
-    CHECK(rb && merr_kind_4689(cs, *rb).empty(), "5664: Bool accepted");
+    CHECK(rb && merr_kind_e(cs, *rb).empty(), "5664: Bool accepted");
     ws = cs.evaluator().workspace_flat();
     CHECK(ws != nullptr, "5664: workspace after Bool");
     if (ws && !ws->mutation_log_view().empty()) {
@@ -1879,7 +1879,7 @@ static void run_5664_replace_type_ids() {
 
     const auto log_before = ws ? ws->mutation_log_view().size() : 0;
     auto ru = cs.eval(std::format("(mutate :replace-type {} \"NoSuchType\")", lit));
-    CHECK(ru && merr_kind_4689(cs, *ru) == "bad-arg", "5664: unknown name is bad-arg");
+    CHECK(ru && merr_kind_e(cs, *ru) == "bad-arg", "5664: unknown name is bad-arg");
     ws = cs.evaluator().workspace_flat();
     CHECK(ws && ws->mutation_log_view().size() == log_before,
           "5664: unknown name writes no mutation");
@@ -1894,34 +1894,34 @@ int main() {
     std::println(" #1687 + #1699 + #1704/#1705 + #1700 (75 ACs total) ===");
     std::println("(test_mutate_cross_thread_migration.cpp NOT included — registered in");
     std::println(" cmake/AuraDomainTests.cmake:694-696 with add_dependencies(...) default-build)");
-    run_1436_dispatch();
-    run_1691_dead_heap();
-    run_1701_extract_parent();
-    run_1772_from_feedback();
+    run_dispatch();
+    run_dead_heap();
+    run_extract_parent();
+    run_from_feedback();
     test_ac3828_1_add_mutate_ssot_source();
     test_ac3828_2_soft_dormant_and_oob();
     test_ac3828_3_production_bare_int_reject();
     test_ac3889_revival_hygiene_gate();
-    run_1684_guard_exception();
-    run_1702_inline_call();
-    run_1690_insert_child();
-    run_1696_multi_node_log();
-    run_1685_rebind_stale_define();
-    run_1703_refactor_extract();
-    run_1688_remove_node_all_parents();
-    run_1689_remove_node_index();
-    run_1694_replace_pattern();
-    run_1697_replace_subtree();
-    run_1686_set_body_exception();
-    run_1687_set_body_stale_ids();
-    run_1699_splice();
-    run_1704_sv_guard();
-    run_1700_wrap();
-    run_4689_rollback_since_id();
-    run_5667_rebind_storm();
-    run_5989_rebind_arena_bounded();
-    run_5472_mutate_before_workspace();
-    run_5664_replace_type_ids();
+    run_guard_exception();
+    run_inline_call();
+    run_insert_child();
+    run_multi_node_log();
+    run_rebind_stale_define();
+    run_refactor_extract();
+    run_remove_node_all_parents();
+    run_remove_node_index();
+    run_replace_pattern();
+    run_replace_subtree();
+    run_set_body_exception();
+    run_set_body_stale_ids();
+    run_splice();
+    run_sv_guard();
+    run_wrap();
+    run_rollback_since_id();
+    run_rebind_storm();
+    run_rebind_arena_bounded();
+    run_mutate_before_workspace();
+    run_replace_type_ids();
     std::println("\n=== Mutate batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

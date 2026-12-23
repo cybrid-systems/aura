@@ -1054,7 +1054,7 @@ static void ac2942_6_linter_and_no_invent() {
 // with default ref_tenant=0 re-opens the #2658 late-isolation window. Runtime
 // routes that shape through require_effect_for_node_id; the #2942 linter AC7
 // flags residual production 3-arg / 4-arg-literal-0 sites.
-static int run_2942_linter(const char* extra_args) {
+static int run_linter_a(const char* extra_args) {
     const auto script = std::string(AURA_SOURCE_DIR) +
                         "/scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py";
     auto cmd = std::string("python3 ") + script;
@@ -1084,7 +1084,7 @@ static void ac3526_1_linter_flags_three_arg_probe() {
         out << "}\n";
     }
     const auto probe_arg = std::string("--probe ") + tmp;
-    const int rc_probe = run_2942_linter(probe_arg.c_str());
+    const int rc_probe = run_linter_a(probe_arg.c_str());
     std::remove(tmp.c_str());
     CHECK(rc_probe != 0, "3526 AC1: 3-arg require_effect probe fails the linter");
 }
@@ -1100,10 +1100,10 @@ static void ac3526_2_linter_passes_for_node_id_probe_and_production() {
         out << "}\n";
     }
     const auto probe_arg = std::string("--probe ") + tmp;
-    const int rc_ok = run_2942_linter(probe_arg.c_str());
+    const int rc_ok = run_linter_a(probe_arg.c_str());
     std::remove(tmp.c_str());
     CHECK(rc_ok == 0, "3526 AC2: require_effect_for_node_id rewrite passes the linter");
-    const int rc_live = run_2942_linter("");
+    const int rc_live = run_linter_a("");
     CHECK(rc_live == 0, "3526 AC2: production SCOPE_FILES have no 3-arg default residual");
 }
 
@@ -2450,7 +2450,7 @@ static void ac3773_1_restricted_stale_ref_denies_before_effect() {
     // posture) joins the boundary-stamped proof mid before falling back to
     // the epoch. Capture it right before the call — nothing re-stamps in
     // between — so the SE row check has a deterministic same-source oracle.
-    const auto expected_mid_3773 =
+    const auto expected_mid_a =
         aura::compiler::typed_audit::last_type_linear_commit_proof_stamp_v_read();
     const bool ok = ev.require_effect_on_ref(static_cast<std::uint16_t>(kEffectMutate),
                                              "3773-ac1-stale", stale);
@@ -2474,7 +2474,7 @@ static void ac3773_1_restricted_stale_ref_denies_before_effect() {
         // #3296 AC1 / #3801: the deny SE's mid is the TypedMid SSOT the
         // deny path joined (the boundary-stamped proof mid), not a tenant
         // id, not zero — Agents join mid+node+tenant+fiber+epoch on it.
-        CHECK(e.mutation_id == expected_mid_3773, "3773 AC1: SE mid is Mutation epoch");
+        CHECK(e.mutation_id == expected_mid_a, "3773 AC1: SE mid is Mutation epoch");
         CHECK(e.epoch == current_mutation_epoch(), "3773 AC1: SE epoch join");
         CHECK(std::string{e.reason}.find("stale-ref") != std::string::npos,
               "3773 AC1: SE reason is stale-ref");
@@ -2833,17 +2833,17 @@ static constexpr std::uint32_t kOccSlotMask4051 = 255;
 static constexpr std::uint32_t kOccNodeX4051 = 0x100;
 static constexpr std::uint32_t kOccNodeZ4051 = 0x300; // 0x300 & 255 == 0 — same slot as X
 
-static void set_occupancy_seq_4051(std::uint32_t node_id, std::uint32_t seq) {
+static void set_occupancy_seq(std::uint32_t node_id, std::uint32_t seq) {
     auto& ring = aura::core::provenance::g_provenance_tracker().node_occupancy_ring;
     ring[node_id & kOccSlotMask4051].seq.store(seq, std::memory_order_relaxed);
 }
 
-static std::uint64_t occupant_tenant_4051(std::uint32_t node_id) {
+static std::uint64_t occupant_tenant(std::uint32_t node_id) {
     auto& ring = aura::core::provenance::g_provenance_tracker().node_occupancy_ring;
     return ring[node_id & kOccSlotMask4051].tenant_id.load(std::memory_order_relaxed);
 }
 
-static std::uint32_t occupant_node_4051(std::uint32_t node_id) {
+static std::uint32_t occupant_node(std::uint32_t node_id) {
     auto& ring = aura::core::provenance::g_provenance_tracker().node_occupancy_ring;
     return ring[node_id & kOccSlotMask4051].node_id.load(std::memory_order_relaxed);
 }
@@ -2877,7 +2877,7 @@ static void ac4051_1_torn_read_denies_before_stamp() {
     CHECK(aura::core::provenance::existing_stamp_for_node(live) == 7,
           "4051 AC1: A occupies the live node (7)");
     // Simulate the writer-in-flight seqlock window (odd seq).
-    set_occupancy_seq_4051(live, 1);
+    set_occupancy_seq(live, 1);
     CHECK(aura::core::provenance::occupancy_read_state_for_node(live) ==
               aura::core::provenance::NodeOccupancyRead::Uncertain,
           "4051 AC1: odd seq reads Uncertain (not Empty)");
@@ -2906,9 +2906,9 @@ static void ac4051_1_torn_read_denies_before_stamp() {
           std::format("4051 AC1: EDSL mutate fail-closed ({})", face4051));
     CHECK(ws->subtree_bump_count() == bumps_before, "4051 AC1: zero workspace write");
     // The occupant is still A — the deny wrote no caller stamp.
-    CHECK(occupant_node_4051(live) == live, "4051 AC1: occupant node preserved");
-    CHECK(occupant_tenant_4051(live) == 7, "4051 AC1: occupant tenant still A (7)");
-    set_occupancy_seq_4051(live, 2); // restore the stable (even) state
+    CHECK(occupant_node(live) == live, "4051 AC1: occupant node preserved");
+    CHECK(occupant_tenant(live) == 7, "4051 AC1: occupant tenant still A (7)");
+    set_occupancy_seq(live, 2); // restore the stable (even) state
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
@@ -2937,7 +2937,7 @@ static void ac4051_2_stable_reads_unchanged() {
                                                   "4051-ac2-foreign", kOccNodeX4051);
     CHECK(!ok, "4051 AC2: stable foreign hit still denies (on_ref face)");
     CHECK(isolation_denies_since(seq0) >= 1, "4051 AC2: IsolationDeny SE emitted");
-    CHECK(occupant_tenant_4051(kOccNodeX4051) == 7, "4051 AC2: occupant tenant still A after deny");
+    CHECK(occupant_tenant(kOccNodeX4051) == 7, "4051 AC2: occupant tenant still A after deny");
     // Empty-slot caller stamp still allows — probe the capability path first
     // (mirrors #3641 AC2) so a grant-broken harness degrades to a SKIP.
     const auto probe = ev.make_stamped_ref(kOccNodeZ4051);
@@ -2965,7 +2965,7 @@ static void ac4051_3_soft_off_no_extra_branch() {
     const auto me = current_mutation_epoch();
     ev.grant_effect_capability(7, "mut-4051-a3", kEffectMutate, me == 0 ? 1 : me);
     ev.set_capability_tenant_id(7);
-    set_occupancy_seq_4051(kOccNodeX4051, 1); // odd — would deny under consult
+    set_occupancy_seq(kOccNodeX4051, 1); // odd — would deny under consult
     const auto prev = aura::core::workspace_isolation::g_tenant_isolation_metrics()
                           .nodeid_only_entry_prevented_total.load(std::memory_order_relaxed);
     const bool ok = ev.require_effect_for_node_id(static_cast<std::uint16_t>(kEffectMutate),
@@ -3016,7 +3016,7 @@ static void ac4051_4_source_cite_and_no_invent() {
 // this runner (run_test_require_effect_auto_isolation is the standalone-
 // main history runner and is NOT dispatched in batch mode — see
 // test_security_capability_batch.cpp member wiring).
-int run_test_nodeid_collision_4039() {
+int run_test_nodeid_collision() {
     std::println("=== Issue #4039: collision borrow is not ownership; principal-0 gate deny ===");
     ac4039_1_same_tenant_collision_denies();
     ac4039_2_exact_stamp_allows();
@@ -3031,7 +3031,7 @@ int run_test_nodeid_collision_4039() {
 // Issue #4051: batch member entry (dispatched by
 // test_security_capability_batch.cpp; the standalone main history runner
 // run_test_require_effect_auto_isolation also includes the same ACs).
-int run_test_occupancy_torn_read_4051() {
+int run_test_occupancy_torn_read() {
     std::println("=== Issue #4051: occupancy seqlock torn read is Uncertain, not Empty ===");
     ac4051_1_torn_read_denies_before_stamp();
     ac4051_2_stable_reads_unchanged();
@@ -3163,7 +3163,7 @@ int run_test_require_effect_auto_isolation() {
     return g_failed ? 1 : 0;
 }
 
-int run_test_occupancy_deny_path_3724() {
+int run_test_occupancy_deny_path() {
     std::println("=== Issue #3724: occupancy note only after allow ===");
     ac3724_1_query_root_deny_does_not_occupy();
     ac3724_2_owner_not_isolation_denied_after_a_deny();
@@ -3175,7 +3175,7 @@ int run_test_occupancy_deny_path_3724() {
 
 // Issue #3773: batch member entry (security_capability_batch calls this;
 // full run_test_require_effect_auto_isolation also includes the same ACs).
-int run_test_require_effect_on_ref_stale_3773() {
+int run_test_require_effect_on_ref_stale() {
     std::println("=== Issue #3773: on_ref stale gen/COW freshness ===");
     ac3773_1_restricted_stale_ref_denies_before_effect();
     ac3773_2_fresh_stamped_ref_still_passes();
@@ -3206,15 +3206,14 @@ constexpr std::uint16_t k4642WriteExec = static_cast<std::uint16_t>(
     aura::compiler::security::kEffectWrite | aura::compiler::security::kEffectExec);
 
 // Mint a tenant-stamped string slot (the #4428 owner record = tenant + 1).
-static std::uint64_t mint_stamped_4642(Evaluator& ev, std::uint64_t tenant,
-                                       const std::string& text) {
+static std::uint64_t mint_stamped(Evaluator& ev, std::uint64_t tenant, const std::string& text) {
     Evaluator::TenantScope scope(ev, tenant);
     return static_cast<std::uint64_t>(ev.push_string_heap(text));
 }
 
 // The reason of the first IsolationDeny row carrying the given op since
 // seq0 (empty when no such row was emitted).
-static std::string isolation_deny_reason_4642(std::uint64_t seq0, std::string_view op) {
+static std::string isolation_deny_reason_a(std::uint64_t seq0, std::string_view op) {
     const auto& ring = g_security_event_ring();
     const auto seq = ring.seq.load(std::memory_order_acquire);
     for (std::uint64_t s = seq0; s < seq; ++s) {
@@ -3234,15 +3233,15 @@ static std::string isolation_deny_reason_4642(std::uint64_t seq0, std::string_vi
 // A row the in-range fence produced. The tenant exec jail (#4381) emits
 // its own IsolationDeny row with the tenant-path-escape reason, so the
 // fence rows are the ones stamped with an isolation-deny reason.
-static bool fence_row_4642(std::uint64_t seq0, std::string_view op) {
-    const auto reason = isolation_deny_reason_4642(seq0, op);
+static bool fence_row(std::uint64_t seq0, std::string_view op) {
+    const auto reason = isolation_deny_reason_a(seq0, op);
     return reason.rfind("isolation-deny:", 0) == 0;
 }
 
 // The in-range fence must sit between the site entry and the copy of the
 // bytes out of string_heap_.
-static bool fence_precedes_copy_4642(const std::string& src, std::string_view site,
-                                     std::string_view copy) {
+static bool fence_precedes_copy(const std::string& src, std::string_view site,
+                                std::string_view copy) {
     const auto site_pos = src.find(site);
     if (site_pos == std::string::npos)
         return false;
@@ -3256,8 +3255,8 @@ static bool fence_precedes_copy_4642(const std::string& src, std::string_view si
 }
 
 // How many times does the needle appear between the two markers?
-static std::size_t count_between_4642(const std::string& src, std::string_view needle,
-                                      std::string_view from, std::string_view to) {
+static std::size_t count_between(const std::string& src, std::string_view needle,
+                                 std::string_view from, std::string_view to) {
     const auto a = src.find(from);
     if (a == std::string::npos)
         return 0;
@@ -3286,7 +3285,7 @@ static void ac4642_1_fence_denies_foreign_stamp_at_every_op() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1); // Restricted + MT -> production face
-    const auto sidx = mint_stamped_4642(ev, 7, "tenant-7 secret");
+    const auto sidx = mint_stamped(ev, 7, "tenant-7 secret");
     CHECK(ev.string_slot_tenant_record_for_test(sidx) == 8,
           "AC1: the slot carries tenant 7's owner record (tenant+1)");
     const auto seq0 = current_seq();
@@ -3305,8 +3304,8 @@ static void ac4642_1_fence_denies_foreign_stamp_at_every_op() {
         CHECK(!ev.inrange_string_tenant_allows(sidx, k4642Network, "tcp-connect"),
               "AC1: the tcp-connect op denies the foreign stamp");
     }
-    CHECK(fence_row_4642(seq0, "eval"), "AC1: an eval IsolationDeny row was emitted");
-    CHECK(fence_row_4642(seq0, "tcp-connect"), "AC1: a tcp-connect IsolationDeny row was emitted");
+    CHECK(fence_row(seq0, "eval"), "AC1: an eval IsolationDeny row was emitted");
+    CHECK(fence_row(seq0, "tcp-connect"), "AC1: a tcp-connect IsolationDeny row was emitted");
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
@@ -3319,7 +3318,7 @@ static void ac4642_2_eval_denies_foreign_stamp() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1); // Restricted
-    const auto sidx = mint_stamped_4642(ev, 7, "(define leaked-4642 1)");
+    const auto sidx = mint_stamped(ev, 7, "(define leaked-4642 1)");
     const auto eval_prim = ev.primitives().lookup("eval");
     CHECK(eval_prim.has_value(), "AC2: eval is registered");
     const auto binds_before = ev.top_env().bindings().size();
@@ -3330,7 +3329,7 @@ static void ac4642_2_eval_denies_foreign_stamp() {
         CHECK(aura::compiler::types::is_error(r),
               "AC2: eval returns a primitive error (no parse, no eval_flat)");
     }
-    CHECK(fence_row_4642(seq0, "eval"), "AC2: eval emits the IsolationDeny row");
+    CHECK(fence_row(seq0, "eval"), "AC2: eval emits the IsolationDeny row");
     CHECK(ev.top_env().bindings().size() == binds_before,
           "AC2: the top env is unchanged (the foreign define never bound)");
     bool leaked = false;
@@ -3351,7 +3350,7 @@ static void ac4642_3_getenv_denies_foreign_stamp() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1); // Restricted
-    const auto sidx = mint_stamped_4642(ev, 7, "PATH");
+    const auto sidx = mint_stamped(ev, 7, "PATH");
     const auto getenv_prim = ev.primitives().lookup("getenv");
     CHECK(getenv_prim.has_value(), "AC3: getenv is registered");
     const auto seq0 = current_seq();
@@ -3368,7 +3367,7 @@ static void ac4642_3_getenv_denies_foreign_stamp() {
               "AC3: getenv returns no env value for the foreign name");
     }
     if (io_read_held) {
-        CHECK(fence_row_4642(seq0, "getenv"),
+        CHECK(fence_row(seq0, "getenv"),
               "AC3: getenv emits the IsolationDeny row (the env value is unread)");
     } else {
         std::println("  SKIP: 4642 AC3 getenv fence row (io-read grant did not land)");
@@ -3387,7 +3386,7 @@ static void ac4642_4_tcp_connect_denies_foreign_stamp() {
     auto& ev = cs.evaluator();
     (void)ev.ensure_std_host_prims("std/net"); // install the deferred tcp prims
     ev.set_effect_sandbox_mode(1);             // Restricted
-    const auto sidx = mint_stamped_4642(ev, 7, "tenant-7.example.invalid");
+    const auto sidx = mint_stamped(ev, 7, "tenant-7.example.invalid");
     const auto connect_prim = ev.primitives().lookup("tcp-connect");
     CHECK(connect_prim.has_value(), "AC4: tcp-connect is registered");
     const auto seq0 = current_seq();
@@ -3398,7 +3397,7 @@ static void ac4642_4_tcp_connect_denies_foreign_stamp() {
         CHECK(!aura::compiler::types::is_int(r),
               "AC4: tcp-connect returns void (no getaddrinfo, no socket)");
     }
-    CHECK(fence_row_4642(seq0, "tcp-connect"), "AC4: tcp-connect emits the IsolationDeny row");
+    CHECK(fence_row(seq0, "tcp-connect"), "AC4: tcp-connect emits the IsolationDeny row");
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
@@ -3413,7 +3412,7 @@ static void ac4642_5_git_diff_oracle_denies_foreign_stamp() {
     auto& ev = cs.evaluator();
     (void)ev.ensure_std_host_prims("std/git"); // install the deferred git prims
     ev.set_effect_sandbox_mode(1);             // Restricted
-    const auto sidx = mint_stamped_4642(ev, 7, "staged");
+    const auto sidx = mint_stamped(ev, 7, "staged");
     const auto diff_prim = ev.primitives().lookup("git-diff");
     if (!diff_prim) {
         // Issue #5709: the git-* surface is the aura-git package; core keeps
@@ -3431,7 +3430,7 @@ static void ac4642_5_git_diff_oracle_denies_foreign_stamp() {
         CHECK(!aura::compiler::types::is_string(r),
               "AC5: git-diff returns void (the staged oracle is closed)");
     }
-    CHECK(fence_row_4642(seq0, "git-diff"), "AC5: git-diff emits the IsolationDeny row");
+    CHECK(fence_row(seq0, "git-diff"), "AC5: git-diff emits the IsolationDeny row");
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
@@ -3459,8 +3458,8 @@ static void ac4642_6_git_commit_and_stage_deny_foreign_stamp() {
                                    me == 0 ? 1 : me);
     }
     ev.set_effect_sandbox_mode(1); // Restricted
-    const auto msg_idx = mint_stamped_4642(ev, 7, "tenant-7 commit message");
-    const auto path_idx = mint_stamped_4642(ev, 7, "tenant-7-file.txt");
+    const auto msg_idx = mint_stamped(ev, 7, "tenant-7 commit message");
+    const auto path_idx = mint_stamped(ev, 7, "tenant-7-file.txt");
     const auto commit_prim = ev.primitives().lookup("git-commit");
     const auto stage_prim = ev.primitives().lookup("git-stage");
     if (!commit_prim || !stage_prim) {
@@ -3488,11 +3487,11 @@ static void ac4642_6_git_commit_and_stage_deny_foreign_stamp() {
             CHECK(aura::compiler::types::as_int(r) == -1,
                   "AC6: git-stage returns the failure int (-1) - no fork");
     }
-    if (fence_row_4642(seq0, "git-commit"))
+    if (fence_row(seq0, "git-commit"))
         CHECK(true, "AC6: git-commit denied by the in-range fence");
     else
         std::println("  SKIP: 4642 AC6 git-commit fence row (the tenant exec jail denied first)");
-    if (fence_row_4642(seq0, "git-stage"))
+    if (fence_row(seq0, "git-stage"))
         CHECK(true, "AC6: git-stage denied by the in-range fence");
     else
         std::println("  SKIP: 4642 AC6 git-stage fence row (the tenant exec jail denied first)");
@@ -3509,7 +3508,7 @@ static void ac4642_7_owner_and_legacy_faces_stay_allow() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1); // Restricted
-    const auto sidx = mint_stamped_4642(ev, 7, "tenant-7 secret");
+    const auto sidx = mint_stamped(ev, 7, "tenant-7 secret");
     {
         Evaluator::TenantScope t7(ev, 7);
         CHECK(ev.inrange_string_tenant_allows(sidx, k4642None, "eval"),
@@ -3551,23 +3550,23 @@ static void ac4642_8_source_cite_and_no_invent() {
     // declaring it (`code = ev.string_at(sidx);`). The ordered pair is
     // unchanged: the fence call still precedes the heap read, so the anchor
     // is the read itself - the copy of the bytes out of string_heap_.
-    CHECK(fence_precedes_copy_4642(ev_src, "add(\"eval\"", "ev.string_at(sidx)"),
+    CHECK(fence_precedes_copy(ev_src, "add(\"eval\"", "ev.string_at(sidx)"),
           "AC8: eval calls the in-range fence before the copy");
     // Issue #5709: git-diff/commit/stage are ops of the git-jail primitive
     // now (the git-* surface moved to the aura-git package). Anchor each
     // site on its op arm; the fence/copy ordering contract is unchanged.
-    CHECK(fence_precedes_copy_4642(io, "if (op == \"diff\")",
-                                   "staged = ev.string_at(mi) == \"staged\";"),
-          "AC8: git-diff calls the in-range fence before the staged compare");
-    CHECK(fence_precedes_copy_4642(io, "if (op == \"commit\")", "std::string(ev.string_at(mi))"),
+    CHECK(
+        fence_precedes_copy(io, "if (op == \"diff\")", "staged = ev.string_at(mi) == \"staged\";"),
+        "AC8: git-diff calls the in-range fence before the staged compare");
+    CHECK(fence_precedes_copy(io, "if (op == \"commit\")", "std::string(ev.string_at(mi))"),
           "AC8: git-commit calls the in-range fence before the copy");
-    CHECK(fence_precedes_copy_4642(io, "if (op == \"stage\")", "std::string(ev.string_at(si))"),
+    CHECK(fence_precedes_copy(io, "if (op == \"stage\")", "std::string(ev.string_at(si))"),
           "AC8: git-stage calls the in-range fence before the copy");
-    CHECK(fence_precedes_copy_4642(io, "add(\"getenv\"", "auto name = ev.string_at(nidx);"),
+    CHECK(fence_precedes_copy(io, "add(\"getenv\"", "auto name = ev.string_at(nidx);"),
           "AC8: getenv calls the in-range fence before the copy");
     // #5716/#5727 reshaped the tcp-connect registration onto its own line;
     // anchor on the primitive name, which is the first occurrence in this file.
-    CHECK(fence_precedes_copy_4642(io, "\"tcp-connect\"", "auto host = ev.string_at(hidx);"),
+    CHECK(fence_precedes_copy(io, "\"tcp-connect\"", "auto host = ev.string_at(hidx);"),
           "AC8: tcp-connect calls the in-range fence before the copy");
     // No new Effect bit: eval keeps the kEffectNone dispatch face.
     CHECK(
@@ -3575,11 +3574,10 @@ static void ac4642_8_source_cite_and_no_invent() {
             std::string::npos,
         "AC8: eval keeps the kEffectNone dispatch face (the stamp is the gate)");
     // No second require_effect: git-commit keeps exactly one, git-stage none.
-    CHECK(count_between_4642(io, "ev.require_effect(", "if (op == \"commit\")",
-                             "if (op == \"stage\")") == 1,
+    CHECK(count_between(io, "ev.require_effect(", "if (op == \"commit\")",
+                        "if (op == \"stage\")") == 1,
           "AC8: git-commit keeps exactly one require_effect (no second one)");
-    CHECK(count_between_4642(io, "ev.require_effect(", "if (op == \"stage\")",
-                             "(git-native name)") == 0,
+    CHECK(count_between(io, "ev.require_effect(", "if (op == \"stage\")", "(git-native name)") == 0,
           "AC8: git-stage adds no require_effect");
     // The helper is the existing #4428 one - no new gate was invented.
     CHECK(read_file("src/compiler/evaluator.ixx").find("inrange_string_tenant_allows") !=

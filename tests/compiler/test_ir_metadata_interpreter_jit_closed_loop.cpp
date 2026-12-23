@@ -27,7 +27,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_403_detail {
+namespace aura_detail_i {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -99,10 +99,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(lor && is_int(*lor), "linear-ownership-runtime-stats regression");
 }
 
-} // namespace aura_403_detail
+} // namespace aura_detail_i
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_403_detail::run_matrix(cs);
+    aura_detail_i::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

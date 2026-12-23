@@ -24,7 +24,7 @@ import aura.compiler.service;
 import aura.compiler.value;
 import aura.diag;
 
-namespace aura_issue_807_808_detail {
+namespace aura_test_case_detail {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -113,21 +113,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(c && is_int(*c) && as_int(*c) == 42, "classic EvalResult eval unchanged");
 }
 
-} // namespace aura_issue_807_808_detail
+} // namespace aura_test_case_detail
 
-int aura_issue_aura_result_error_policy_run() {
+int aura_test_aura_result_error_policy_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_807_808_detail::run_matrix(cs);
+    aura_test_case_detail::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_aura_result_error_policy_run();
+    return aura_test_aura_result_error_policy_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

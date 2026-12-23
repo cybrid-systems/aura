@@ -328,7 +328,7 @@ static void ac2640_off_mode_skips_walk() {
 }
 
 // ── Issue #2640 AC3: existing #2541 semantics preserved ──
-static void ac2640_2541_semantics_preserved() {
+static void ac2640_semantics_preserved() {
     std::println("\n--- #2640 AC3: existing #2541 walk semantics preserved ---");
     // The existing aura_epoch_invariant_must_deopt_stale_live_closures path
     // (called via service.ixx run_epoch_invariant_if_enabled under Soft) is
@@ -437,7 +437,7 @@ static void ac2640_source_and_linter() {
     CHECK(t.find("ac2640_periodic_walk_clears_stale") != std::string::npos,
           "AC6: AC1 test present");
     CHECK(t.find("ac2640_off_mode_skips_walk") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2640_2541_semantics_preserved") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("ac2640_semantics_preserved") != std::string::npos, "AC6: AC3 test present");
     CHECK(t.find("ac2640_rate_limit_amortizes") != std::string::npos, "AC6: AC4 test present");
     CHECK(t.find("ac2640_counters_and_query") != std::string::npos, "AC6: AC5 test present");
     CHECK(t.find("ac2640_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
@@ -874,7 +874,7 @@ int run_test_epoch_invariant_walk() {
                  "(extends #2366 + #2640 test file per #81967) ===");
     ac2640_periodic_walk_clears_stale();
     ac2640_off_mode_skips_walk();
-    ac2640_2541_semantics_preserved();
+    ac2640_semantics_preserved();
     ac2640_rate_limit_amortizes();
     ac2640_counters_and_query();
     ac2640_source_and_linter();

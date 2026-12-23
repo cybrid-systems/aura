@@ -800,7 +800,7 @@ static void ac3425_3_soft_int_v1_unchanged() {
     CHECK(soft && is_pair(*soft), "3425 AC3: Soft int → v1 pair");
 }
 
-static void ac3425_4_non_regress_3398_3396_3230() {
+static void ac3425_4_non_regress() {
     std::println("\n=== #3425 AC4: #3398 packer + #3396 walk_v2 + #3230 torn gate ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -809,7 +809,7 @@ static void ac3425_4_non_regress_3398_3396_3230() {
     CHECK(mut.find("Issue #3230") != std::string::npos, "3425 AC4: #3230 torn gate");
 }
 
-static void ac3425_5_no_docs_linter_after_3398() {
+static void ac3425_5_no_docs_linter_after() {
     std::println("\n=== #3425 AC5: no docs/design/, linter after #3398 ===");
     {
         std::ifstream f("docs/design/3425-as-stable-ref-prod-int-reject.md");
@@ -889,7 +889,7 @@ static void ac3399_1_all_structural_mutate_use_resolve_helper() {
     }
 }
 
-static void ac3399_2_resolve_helper_has_3395_production_reject() {
+static void ac3399_2_resolve_helper_has_production_reject() {
     std::println("\n=== #3399 AC2: resolve_mutate_node_arg has #3395 production reject gate ===");
     // resolve_mutate_node_arg must wire the v2 packed ref through the same
     // ensure_valid_or_refresh + stable_ref_provenance_enforced gate as
@@ -904,7 +904,7 @@ static void ac3399_2_resolve_helper_has_3395_production_reject() {
           "3399 AC2: production_defaults_active() gate in resolve_mutate_node_arg");
 }
 
-static void ac3399_4_non_regress_489_2186_3395() {
+static void ac3399_4_non_regress() {
     std::println("\n=== #3399 AC4: #489 + #2186 + #3395 contracts non-regress ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::ifstream f_ev("src/compiler/evaluator.ixx");
@@ -1158,7 +1158,7 @@ static std::string kind4106(CompilerService& cs, const aura::compiler::types::Ev
 // Production require_effect refuses a session-less peek (epoch 0) even when
 // the effect sandbox is Off (#3691 / #4241). A soft set-code bumps the epoch
 // the module reads. The production arm then installs the fixture workspace.
-static void open_4106_production_session(CompilerService& cs) {
+static void open_production_session(CompilerService& cs) {
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
     cs.evaluator().disarm_production_audit_defaults_for_test();
@@ -1183,7 +1183,7 @@ static void ac4106_1_prod_mint_bare_int_refuses() {
     // process quota (orthogonal DoS guard; default is unlimited).
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     auto sc4106 = cs.eval("(set-code \"(define t4106 (lambda (x) 1))\")");
     if (sc4106 && aura::compiler::types::is_error(*sc4106))
         std::println(stderr, "4106 sc {}", cs.evaluator().soft_error_message(*sc4106));
@@ -1228,7 +1228,7 @@ static void ac4106_2_prod_packed_and_hash_still_resolve() {
     }
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define u4106 (lambda (x) 2))\")").has_value(),
           "4106 AC2: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4106 AC2: eval");
@@ -1279,7 +1279,7 @@ static void ac4106_3_recycled_slot_never_rebound() {
     }
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define w4106 (lambda (x) 3))\")").has_value(),
           "4106 AC3: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4106 AC3: eval");
@@ -2098,8 +2098,8 @@ static void ac4688_4_source_cite() {
 // was Fresh and query:node returned the node. Packed ensure compared only the
 // TLS fiber. A tenant-0 unpacked v2 under Restricted+MT was stamped to the
 // caller with no occupancy consult.
-static bool list_has_string_4438(CompilerService& cs, aura::compiler::types::EvalValue v,
-                                 std::string_view needle) {
+static bool list_has_string(CompilerService& cs, aura::compiler::types::EvalValue v,
+                            std::string_view needle) {
     using namespace aura::compiler::types;
     auto& prs = cs.evaluator().pairs();
     const auto& heap = cs.evaluator().string_heap();
@@ -2117,7 +2117,7 @@ static bool list_has_string_4438(CompilerService& cs, aura::compiler::types::Eva
     return false;
 }
 
-static bool car_is_int_4438(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
+static bool car_is_int(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     using namespace aura::compiler::types;
     if (!is_pair(v))
         return false;
@@ -2126,7 +2126,7 @@ static bool car_is_int_4438(CompilerService& cs, const aura::compiler::types::Ev
     return pidx < prs.size() && is_int(prs[pidx].car);
 }
 
-static std::int64_t literal_int_4438(CompilerService& cs, const char* name) {
+static std::int64_t literal_int(CompilerService& cs, const char* name) {
     auto* flat = cs.evaluator().workspace_flat();
     auto* pool = cs.evaluator().workspace_pool();
     if (!flat || !pool)
@@ -2223,7 +2223,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         auto evc = cs.eval("(eval-current)");
         show_eval(cs, "eval", evc);
         CHECK(evc.has_value(), "4438: eval");
-        CHECK(literal_int_4438(cs, "a4438") == 443801, "4438: literal is 443801");
+        CHECK(literal_int(cs, "a4438") == 443801, "4438: literal is 443801");
         arm(cs, false);
         CHECK(cs.evaluator().probe_production_active_for_test(),
               "4438: evaluator production defaults are active");
@@ -2250,8 +2250,8 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         CHECK(fid_v >= 0x41650000LL, "4438: A hash fiber is the Agent-band mint");
 
         auto node_a = cs.eval("(query :node q4438 :index 0)");
-        CHECK(node_a && car_is_int_4438(cs, *node_a), "4438: A query:node returns the node");
-        CHECK(node_a && list_has_string_4438(cs, *node_a, "a4438"),
+        CHECK(node_a && car_is_int(cs, *node_a), "4438: A query:node returns the node");
+        CHECK(node_a && list_has_string(cs, *node_a, "a4438"),
               "4438: A query:node returns the symbol");
         CHECK(node_a && kind4106(cs, *node_a) != "stale-ref", "4438: A query:node is fresh");
         auto rv_a = cs.eval("(query :ref-valid? q4438 :index 0)");
@@ -2283,7 +2283,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         const auto kb = node_b ? kind4106(cs, *node_b) : std::string("missing");
         CHECK(node_b && kb == "stale-ref",
               std::format("4438: B query:node is stale-ref (got {})", kb));
-        CHECK(node_b && !list_has_string_4438(cs, *node_b, "a4438"),
+        CHECK(node_b && !list_has_string(cs, *node_b, "a4438"),
               "4438: B query:node does not return A's symbol");
         auto rv_b = cs.eval("(query :ref-valid? q4438 :index 0)");
         CHECK(rv_b && is_bool(*rv_b) && !as_bool(*rv_b), "4438: B query:ref-valid? is false");
@@ -2304,12 +2304,12 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         const auto kmb = mu_b ? kind4106(cs, *mu_b) : std::string("missing");
         CHECK(mu_b && kmb == "stale-ref",
               std::format("4438: B mutate of A's packed v2 is stale-ref (got {})", kmb));
-        CHECK(literal_int_4438(cs, "a4438") == 443801, "4438: literal 443801 is unchanged");
+        CHECK(literal_int(cs, "a4438") == 443801, "4438: literal 443801 is unchanged");
 
         CHECK(cs.eval("(define q4438b (query :pattern \"a4438\" :as-query-result #t))").has_value(),
               "4438: B re-queries the pattern");
         auto node_bb = cs.eval("(query :node q4438b :index 0)");
-        CHECK(node_bb && kind4106(cs, *node_bb) != "stale-ref" && car_is_int_4438(cs, *node_bb),
+        CHECK(node_bb && kind4106(cs, *node_bb) != "stale-ref" && car_is_int(cs, *node_bb),
               "4438: B's own pattern node is fresh");
 
         cs.evaluator().set_capability_tenant_id(7);
@@ -2518,7 +2518,7 @@ static void ac4696_1_prod_raw_id_pin_rejected() {
     std::println("\n=== #4696 AC1: production pin-stable-refs refuses a raw NodeId ===");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define a 1) (define b 2)\")").has_value(), "4696 AC1: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4696 AC1: eval-current");
     const auto slot = ac4696_recycle_slot(cs);
@@ -2538,7 +2538,7 @@ static void ac4696_2_prod_with_pinned_raw_id_rejected() {
     std::println("\n=== #4696 AC2: production with-pinned refuses a raw NodeId ===");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define a 1) (define b 2)\")").has_value(), "4696 AC2: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4696 AC2: eval-current");
     const auto slot = ac4696_recycle_slot(cs);
@@ -2560,7 +2560,7 @@ static void ac4696_3_prod_packed_ref_still_pins() {
     using aura::compiler::types::is_int;
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define w4696 (lambda (x) 1))\")").has_value(),
           "4696 AC3: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4696 AC3: eval-current");
@@ -2603,7 +2603,7 @@ static void ac4696_5_prod_expired_packed_ref_not_remade() {
     using aura::compiler::types::is_int;
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
-    open_4106_production_session(cs);
+    open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define w4696b (lambda (x) 2))\")").has_value(),
           "4696 AC5: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4696 AC5: eval-current");
@@ -2732,12 +2732,12 @@ int main() {
     ac3425_1_source_cite();
     ac3425_2_production_int_reject_v2_and_hash();
     ac3425_3_soft_int_v1_unchanged();
-    ac3425_4_non_regress_3398_3396_3230();
-    ac3425_5_no_docs_linter_after_3398();
+    ac3425_4_non_regress();
+    ac3425_5_no_docs_linter_after();
     // #3399 ACs (4) — structural mutate:* call-site coverage
     ac3399_1_all_structural_mutate_use_resolve_helper();
-    ac3399_2_resolve_helper_has_3395_production_reject();
-    ac3399_4_non_regress_489_2186_3395();
+    ac3399_2_resolve_helper_has_production_reject();
+    ac3399_4_non_regress();
     ac3399_5_no_docs_no_test_issue_cite_present();
     test_ac3661_1_expired_gen_stale_ref();
     test_ac3661_2_matching_gen_succeeds();

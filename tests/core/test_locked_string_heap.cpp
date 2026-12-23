@@ -320,7 +320,7 @@ void ac5_code_point_index() {
     }
 }
 
-void ac6_content_index_5146() {
+void ac6_content_index() {
     std::println("\n--- AC6: #5146 content index ---");
     LockedStringHeap h;
     const auto first = h.mint(std::string("zz"));
@@ -414,7 +414,7 @@ void ac6_content_index_5146() {
 // Issue #5335: one index entry per distinct content. N identical mints used
 // to form an N-long probe cluster, so this loop was quadratic; it must stay
 // linear, and the earliest live duplicate must still be the intern hit.
-void ac7_duplicate_content_5335() {
+void ac7_duplicate_content() {
     std::println("\n--- AC7: #5335 duplicate content index ---");
     LockedStringHeap h;
     constexpr int kN = 20000;
@@ -461,7 +461,7 @@ void ac7_duplicate_content_5335() {
 // Issue #5856: short values live in the slot (no per-value std::string),
 // long values fall back to one std::string object, and every legacy write,
 // index, reclaim, compaction and pool-view path still sees the bytes.
-void ac8_inline_slots_5856() {
+void ac8_inline_slots() {
     std::println("\n--- AC8: #5856 inline string slots ---");
     LockedStringHeap h;
     // Slot 0 is the immortal empty-string sentinel, so seed it first.
@@ -543,7 +543,7 @@ void ac8_inline_slots_5856() {
 
 // Issue #5856: range mint of a make_rows_typed string batch. One tail
 // publication, reused free slots first, no per-string mint call.
-void ac9_bulk_views_5856() {
+void ac9_bulk_views() {
     std::println("\n--- AC9: #5856 bulk string views ---");
     LockedStringHeap h;
     (void)h.mint(std::string_view("seed"));
@@ -576,7 +576,7 @@ void ac9_bulk_views_5856() {
 // Issue #6006: mint_views_bulk reuse and append must advance mint_serial so
 // an in-flight incremental sweep with a stale (seen=0/free_at_mark=0)
 // snapshot does not clear a live bulk-minted string.
-void ac10_bulk_mint_serial_6006() {
+void ac10_bulk_mint_serial() {
     std::println("\n--- AC10: #6006 bulk mint_views_bulk serial ---");
     LockedStringHeap h;
     (void)h.mint(std::string_view("seed-keep"));
@@ -619,11 +619,11 @@ int main() {
     ac3_shared_evaluator_prims();
     ac4_tenant_stamp_on_prim_mint();
     ac5_code_point_index();
-    ac6_content_index_5146();
-    ac7_duplicate_content_5335();
-    ac8_inline_slots_5856();
-    ac9_bulk_views_5856();
-    ac10_bulk_mint_serial_6006();
+    ac6_content_index();
+    ac7_duplicate_content();
+    ac8_inline_slots();
+    ac9_bulk_views();
+    ac10_bulk_mint_serial();
     std::println("\n=== test_locked_string_heap: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

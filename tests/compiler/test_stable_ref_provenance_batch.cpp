@@ -209,7 +209,7 @@ static void ac738_6_enhanced_regression() {
 
 // ── #1564 ACs (file 2: full_provenance_enforcement) ──
 
-static void ac1564_1_schema_1630() {
+static void ac1564_1_schema() {
     std::println(
         "\n--- AC7: query:stable-ref-provenance-stats schema 1630 (#1564 AC6/#1630 AC1) ---");
     reset_provenance_enforcement_for_test();
@@ -531,7 +531,7 @@ static void ac3198_export_ref_fail_closed() {
     clear_restamp_budget_nodes_override_for_test();
 }
 
-static void ac1630_6_lineage_1564() {
+static void ac1630_6_lineage() {
     std::println("\n--- AC15: #1564 lineage ensure/refresh/epoch fence (#1630 AC6) ---");
     reset_provenance_enforcement_for_test();
     CompilerService cs;
@@ -562,7 +562,7 @@ int main() {
     ac738_4_cross_cow();
     ac738_5_multi_round();
     ac738_6_enhanced_regression();
-    ac1564_1_schema_1630();
+    ac1564_1_schema();
     ac1564_2_ensure_live();
     ac1564_3_refresh_after_gen_bump();
     ac1564_4_wrap_fence();
@@ -573,7 +573,7 @@ int main() {
     ac1630_3_pinned_fiber_restamp();
     ac1630_4_restamp_steal_gc();
     ac1630_5_stress();
-    ac1630_6_lineage_1564();
+    ac1630_6_lineage();
     ac3198_export_ref_fail_closed();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);

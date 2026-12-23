@@ -90,7 +90,7 @@ static std::int64_t href_evolv(CompilerService& cs, const char* key) {
     return as_int(*r);
 }
 
-static bool file_exists_cwd_3578(const char* rel) {
+static bool file_exists_cwd_b(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
@@ -487,13 +487,13 @@ static void ac2894_defuse_and_unchanged_on_success() {
     aura_set_aot_metrics(nullptr);
 }
 
-static std::int64_t dummy_jit_fn_3504(std::int64_t*, std::uint32_t) {
+static std::int64_t dummy_jit_fn(std::int64_t*, std::uint32_t) {
     return 42;
 }
 
 static void ac3504_env_gen_leave_native() {
     std::println("\n--- #3504 AC1/AC3: aura_closure_call env_gen mismatch leaves native ---");
-    aura_register_fn(/*func_id=*/0, dummy_jit_fn_3504, /*local_count=*/4, /*arg_count=*/0,
+    aura_register_fn(/*func_id=*/0, dummy_jit_fn, /*local_count=*/4, /*arg_count=*/0,
                      /*env_count=*/0);
     const auto live0 = aura_get_aot_live_env_frame_version();
     const auto cid = aura_alloc_closure(/*func_id=*/0);
@@ -969,7 +969,7 @@ static void ac4080_4_source_cite() {
 // The retire is an outermost persist whose commit_deferred actually
 // publishes green.
 
-static void arm_4081_production_face() {
+static void arm_production_face_a() {
     using namespace aura::compiler::typed_audit;
     reset_for_test();
     aura_typed_audit_clear_readiness_evaluator();
@@ -982,7 +982,7 @@ static void arm_4081_production_face() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void disarm_4081() {
+static void disarm_a() {
     using namespace aura::compiler::typed_audit;
     drop_deferred_outermost_green_proof();
     aura_typed_audit_clear_readiness_evaluator();
@@ -994,7 +994,7 @@ static void disarm_4081() {
 static void ac4081_1_hygiene_save_leaves_latch() {
     std::println("\n--- #4081 AC1: hygiene save leaves the strip latch armed ---");
     using namespace aura::compiler::typed_audit;
-    arm_4081_production_face();
+    arm_production_face_a();
     g_linear_ir_fastpath_boundary_depth_override = 0;
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f 1)\")").has_value(), "4081 AC1: workspace");
@@ -1016,13 +1016,13 @@ static void ac4081_1_hygiene_save_leaves_latch() {
     CHECK(in.remount_last_zero_strip, "4081 AC1: live policy still sees the latch");
     CHECK(href_health(cs, "would-allow-commit") == 0, "4081 AC1: query would-allow-commit 0");
     CHECK(href_health(cs, "force-reason") == 17, "4081 AC1: query force-reason 17");
-    disarm_4081();
+    disarm_a();
 }
 
 static void ac4081_2_persist_commit_retires() {
     std::println("\n--- #4081 AC2: outermost green commit retires the latch ---");
     using namespace aura::compiler::typed_audit;
-    arm_4081_production_face();
+    arm_production_face_a();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "4081 AC2: warm eval");
     aura_typed_audit_note_readiness_evaluator(&cs.evaluator());
@@ -1051,7 +1051,7 @@ static void ac4081_2_persist_commit_retires() {
           "4081 AC2: outcome Stamped");
     CHECK(!deferred_outermost_green_pending(), "4081 AC2: deferred consumed");
     CHECK(href_health(cs, "would-allow-commit") == 1, "4081 AC2: query allows after commit");
-    disarm_4081();
+    disarm_a();
 }
 
 static void ac4081_3_soft_never_sets_latch() {
@@ -1196,7 +1196,7 @@ static void ac3578_3_void_call_sites_observability_cite() {
     CHECK(rt.find("Quiet=unknown") != std::string::npos, "3578 AC3: Quiet=unknown on remount path");
 }
 
-static void ac3578_4_linter_3448_not_regressed() {
+static void ac3578_4_linter_not_regressed() {
     std::println("\n--- #3578 AC4: #3448 remount/quiet linter does not regress ---");
     const auto lint =
         read_file("scripts/coverage/checks/check_linear_zero_root_green_face_drop_3448.py");
@@ -1207,11 +1207,11 @@ static void ac3578_4_linter_3448_not_regressed() {
           "3578 AC4: #3448 linter still forbids remount Reject");
     CHECK(tma.find("rebind_linear_proof_after_root_migration") != std::string::npos,
           "3578 AC4: remount helper kept");
-    CHECK(!file_exists_cwd_3578("tests/compiler/test_issue_3578.cpp"),
+    CHECK(!file_exists_cwd_b("tests/compiler/test_issue_3578.cpp"),
           "3578 AC4: no test_issue_3578.cpp");
-    CHECK(!file_exists_cwd_3578("docs/design/3578-rebind-observability.md"),
+    CHECK(!file_exists_cwd_b("docs/design/3578-rebind-observability.md"),
           "3578 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3578("scripts/coverage/checks/check_rebind_observability_3578.py"),
+    CHECK(!file_exists_cwd_b("scripts/coverage/checks/check_rebind_observability_3578.py"),
           "3578 AC4: no check_3578.py");
 }
 
@@ -1853,7 +1853,7 @@ int run_test_remount_force_deopt() {
     ac4081_4_source_cite();
     ac3578_2_last0_green_quiet_unknown();
     ac3578_3_void_call_sites_observability_cite();
-    ac3578_4_linter_3448_not_regressed();
+    ac3578_4_linter_not_regressed();
     ac3612_1_densify_pairing_fail_strips();
     ac3612_2_soft_pairing_fail_no_strip();
     ac3612_3_success_no_strip();

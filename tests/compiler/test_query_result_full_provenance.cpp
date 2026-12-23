@@ -605,7 +605,7 @@ void test_ac3389_source_cite() {
 //      asserts the three contracts still appear in the production
 //      source after this ship.
 
-void test_3395_ac1_production_default_query_stamps() {
+void test_ac1_production_default_query_stamps() {
     std::print("AC3395/AC1 -- production default query:* stamps schema-2 hash\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -643,7 +643,7 @@ void test_3395_ac1_production_default_query_stamps() {
                 qr_pattern && is_hash(*qr_pattern));
 }
 
-void test_3395_ac2_production_mutate_bare_int_rejected() {
+void test_ac2_production_mutate_bare_int_rejected() {
     std::print("AC3395/AC2 -- production mutate:replace-subtree raw-int reject\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -681,7 +681,7 @@ void test_3395_ac2_production_mutate_bare_int_rejected() {
     expect_true("3395 AC2: query:parent bare int rejected under production", qp.has_value());
 }
 
-void test_3395_ac3_soft_unchanged() {
+void test_ac3_soft_unchanged() {
     std::print("AC3395/AC3 -- Soft default query bare list + int mutate path\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -715,7 +715,7 @@ void test_3395_ac3_soft_unchanged() {
     expect_true("3395 AC3: Soft mutate with bare int returns", soft_mut.has_value());
 }
 
-void test_3395_ac4_non_regress_source_cite() {
+void test_ac4_non_regress_source_cite() {
     std::print("AC3395/AC4 -- non-regress source-cite for #3137/#3311/#3230\n");
     // Read the production source files and verify the three contracts this
     // ship depends on (and does NOT regress) still appear after the #3395
@@ -764,7 +764,7 @@ void test_3395_ac4_non_regress_source_cite() {
     }
 }
 
-void test_3424_ac1_source_cite() {
+void test_ac1_source_cite() {
     std::print("AC3424/AC1 -- is_hash + query_result_is_fresh_with_refs in both resolvers\n");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
@@ -789,7 +789,7 @@ void test_3424_ac1_source_cite() {
     expect_true("3424 AC1: query cites #3424", qws.find("Issue #3424") != std::string::npos);
 }
 
-void test_3424_ac2_production_hash_to_mutate() {
+void test_ac2_production_hash_to_mutate() {
     std::print("AC3424/AC2 -- query hash → mutate/query node; stale after Guard\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::as_bool;
@@ -827,7 +827,7 @@ void test_3424_ac2_production_hash_to_mutate() {
 //   AC4 :as-query-result #f under production is not a layout-only escape
 //   AC5 no docs/design/3449-*; no test_issue_3449.cpp; no schema-3449
 
-void test_3449_ac1_production_default_find_hash_to_mutate() {
+void test_ac1_production_default_find_hash_to_mutate() {
     std::print("AC3449/AC1 -- production default find is schema-2; mutate accepts hash\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -851,7 +851,7 @@ void test_3449_ac1_production_default_find_hash_to_mutate() {
     apply_dev_audit_defaults();
 }
 
-void test_3449_ac2_production_overflow_no_keyword() {
+void test_ac2_production_overflow_no_keyword() {
     std::print("AC3449/AC2 -- production default finish reuses #3389 overflow\n");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(f_qws)), std::istreambuf_iterator<char>());
@@ -869,7 +869,7 @@ void test_3449_ac2_production_overflow_no_keyword() {
                 qws.find("note_query_result_overflow_total") != std::string::npos);
 }
 
-void test_3449_ac3_soft_bare_list() {
+void test_ac3_soft_bare_list() {
     std::print("AC3449/AC3 -- Soft default find stays a bare list\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -882,7 +882,7 @@ void test_3449_ac3_soft_bare_list() {
     expect_true("3449 AC3: Soft find is NOT a hash (bare list)", qr && !is_hash(*qr));
 }
 
-void test_3449_ac4_prod_keyword_false_not_escape() {
+void test_ac4_prod_keyword_false_not_escape() {
     std::print("AC3449/AC4 -- production :as-query-result #f is not layout-only\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -898,7 +898,7 @@ void test_3449_ac4_prod_keyword_false_not_escape() {
     apply_dev_audit_defaults();
 }
 
-void test_3449_ac5_source_and_linter() {
+void test_ac5_source_and_linter() {
     std::print("AC3449/AC5 -- source-cite; no invent / schema / docs\n");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::ifstream f_hh("src/core/workspace_epoch.hh");
@@ -949,7 +949,7 @@ void test_3449_ac5_source_and_linter() {
     }
 }
 
-void test_3424_ac3_soft_unchanged() {
+void test_ac3_soft_unchanged_a() {
     std::print("AC3424/AC3 -- Soft bare list / int path unchanged\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -3320,8 +3320,8 @@ void test_ac4113_4_source_cite() {
 // provenance refuses non-live ids) and the export gate
 // (allow_query_stable_ref_export refuses free slots).
 
-static std::int64_t count_4162_matches(CompilerService& cs, const char* bind_name, const char* prim,
-                                       const char* label) {
+static std::int64_t count_matches(CompilerService& cs, const char* bind_name, const char* prim,
+                                  const char* label) {
     expect_true(std::string(label) + ": bind query result",
                 cs.eval(std::string("(define ") + bind_name + " " + prim + ")").has_value());
     auto n = cs.eval(std::string("(length (hash-ref ") + bind_name + " \"matches\"))");
@@ -3344,8 +3344,8 @@ void test_ac4162_1_prod_filter_skips_ghost_define() {
     expect_true("4162 AC1: eval", cs.eval("(eval-current)").has_value());
     apply_production_audit_defaults();
     const auto count0 =
-        count_4162_matches(cs, "q4162f0", "(query :filter (query :where :node-type \"Define\"))",
-                           "4162 AC1: pre-ghost filter");
+        count_matches(cs, "q4162f0", "(query :filter (query :where :node-type \"Define\"))",
+                      "4162 AC1: pre-ghost filter");
     expect_true("4162 AC1: live Define matches exist", count0 >= 1);
     auto* flat = cs.evaluator().workspace_flat();
     expect_true("4162 AC1: workspace flat", flat != nullptr);
@@ -3356,8 +3356,8 @@ void test_ac4162_1_prod_filter_skips_ghost_define() {
     (void)flat->free_orphan_nodes_from(ghost);
     expect_true("4162 AC1: ghost slot is free", flat->is_free_slot(ghost));
     const auto count1 =
-        count_4162_matches(cs, "q4162f1", "(query :filter (query :where :node-type \"Define\"))",
-                           "4162 AC1: post-ghost filter");
+        count_matches(cs, "q4162f1", "(query :filter (query :where :node-type \"Define\"))",
+                      "4162 AC1: post-ghost filter");
     expect_eq_i64("4162 AC1: tombstone Define not matched (count unchanged)", count0, count1);
     apply_dev_audit_defaults();
 }
@@ -3373,8 +3373,7 @@ void test_ac4162_2_prod_calls_skip_ghost_call() {
         cs.eval("(set-code \"(begin (define c4162 (lambda (x) x)) (c4162 1))\")").has_value());
     expect_true("4162 AC2: eval", cs.eval("(eval-current)").has_value());
     apply_production_audit_defaults();
-    const auto count0 =
-        count_4162_matches(cs, "q4162c0", "(query :calls)", "4162 AC2: pre-ghost calls");
+    const auto count0 = count_matches(cs, "q4162c0", "(query :calls)", "4162 AC2: pre-ghost calls");
     expect_true("4162 AC2: live Call matches exist", count0 >= 1);
     auto* flat = cs.evaluator().workspace_flat();
     expect_true("4162 AC2: workspace flat", flat != nullptr);
@@ -3385,7 +3384,7 @@ void test_ac4162_2_prod_calls_skip_ghost_call() {
     (void)flat->free_orphan_nodes_from(ghost);
     expect_true("4162 AC2: ghost slot is free", flat->is_free_slot(ghost));
     const auto count1 =
-        count_4162_matches(cs, "q4162c1", "(query :calls)", "4162 AC2: post-ghost calls");
+        count_matches(cs, "q4162c1", "(query :calls)", "4162 AC2: post-ghost calls");
     expect_eq_i64("4162 AC2: tombstone Call not matched (count unchanged)", count0, count1);
     apply_dev_audit_defaults();
 }
@@ -3401,16 +3400,16 @@ void test_ac4162_3_prod_node_type_skips_ghost_define() {
         cs.eval("(set-code \"(begin (define n4162 (lambda (x) x)) (n4162 1))\")").has_value());
     expect_true("4162 AC3: eval", cs.eval("(eval-current)").has_value());
     apply_production_audit_defaults();
-    const auto count0 = count_4162_matches(cs, "q4162n0", "(query :node-type \"Define\")",
-                                           "4162 AC3: pre-ghost node-type");
+    const auto count0 = count_matches(cs, "q4162n0", "(query :node-type \"Define\")",
+                                      "4162 AC3: pre-ghost node-type");
     expect_true("4162 AC3: live Define matches exist", count0 >= 1);
     auto* flat = cs.evaluator().workspace_flat();
     expect_true("4162 AC3: workspace flat", flat != nullptr);
     const auto ghost = flat->add_raw_node(aura::ast::NodeTag::Define);
     (void)flat->free_orphan_nodes_from(ghost);
     expect_true("4162 AC3: ghost slot is free", flat->is_free_slot(ghost));
-    const auto count1 = count_4162_matches(cs, "q4162n1", "(query :node-type \"Define\")",
-                                           "4162 AC3: post-ghost node-type");
+    const auto count1 = count_matches(cs, "q4162n1", "(query :node-type \"Define\")",
+                                      "4162 AC3: post-ghost node-type");
     expect_eq_i64("4162 AC3: tombstone not matched by tag (count unchanged)", count0, count1);
     apply_dev_audit_defaults();
 }
@@ -3426,8 +3425,8 @@ void test_ac4162_4_prod_defines_by_marker_skips_ghost() {
         cs.eval("(set-code \"(begin (define m4162 (lambda (x) x)) (m4162 1))\")").has_value());
     expect_true("4162 AC4: eval", cs.eval("(eval-current)").has_value());
     apply_production_audit_defaults();
-    const auto count0 = count_4162_matches(cs, "q4162m0", "(query :defines-by-marker \"User\")",
-                                           "4162 AC4: pre-ghost defines-by-marker");
+    const auto count0 = count_matches(cs, "q4162m0", "(query :defines-by-marker \"User\")",
+                                      "4162 AC4: pre-ghost defines-by-marker");
     auto* flat = cs.evaluator().workspace_flat();
     expect_true("4162 AC4: workspace flat", flat != nullptr);
     // Marker survives the free (reset_node_slot never runs on the ghost):
@@ -3436,8 +3435,8 @@ void test_ac4162_4_prod_defines_by_marker_skips_ghost() {
     const auto ghost = flat->add_raw_node(aura::ast::NodeTag::Define); // marker User default
     (void)flat->free_orphan_nodes_from(ghost);
     expect_true("4162 AC4: ghost slot is free", flat->is_free_slot(ghost));
-    const auto count1 = count_4162_matches(cs, "q4162m1", "(query :defines-by-marker \"User\")",
-                                           "4162 AC4: post-ghost defines-by-marker");
+    const auto count1 = count_matches(cs, "q4162m1", "(query :defines-by-marker \"User\")",
+                                      "4162 AC4: post-ghost defines-by-marker");
     expect_eq_i64("4162 AC4: tombstone Define not matched (count unchanged)", count0, count1);
     apply_dev_audit_defaults();
 }
@@ -5005,11 +5004,11 @@ void test_ac4651_3_source_cite() {
 int main() {
     std::print("Issue #3103 + #3137 + #3231 -- QueryResult full-provenance path (schema-2)\n");
     set_strategy(AuditStrategy::Full);
-    test_3449_ac1_production_default_find_hash_to_mutate();
-    test_3449_ac2_production_overflow_no_keyword();
-    test_3449_ac3_soft_bare_list();
-    test_3449_ac4_prod_keyword_false_not_escape();
-    test_3449_ac5_source_and_linter();
+    test_ac1_production_default_find_hash_to_mutate();
+    test_ac2_production_overflow_no_keyword();
+    test_ac3_soft_bare_list();
+    test_ac4_prod_keyword_false_not_escape();
+    test_ac5_source_and_linter();
     test_ac3695_1_children_stable_index_mutate();
     test_ac3695_2_extracted_nodeid_still_stale_ref();
     test_ac3695_3_packed_gen_is_node_gen();
@@ -5043,9 +5042,9 @@ int main() {
     test_ac7_schema2_validator_fresh();
     test_ac8_schema2_validator_stale_on_mutate();
     test_ac3231_schema2_marker_and_source();
-    test_3424_ac1_source_cite();
-    test_3424_ac2_production_hash_to_mutate();
-    test_3424_ac3_soft_unchanged();
+    test_ac1_source_cite();
+    test_ac2_production_hash_to_mutate();
+    test_ac3_soft_unchanged_a();
     test_ac3231_production_as_query_result();
     test_ac3311_soft_to_production_transition();
     test_ac3311_live_soft_canary_then_prod_requery();
@@ -5078,7 +5077,7 @@ int main() {
     // 3395.py --strict passes on production source (10 rows green). The
     // runtime AC functions remain defined for follow-up debugging once
     // the pre-existing eval-current path crash is resolved.
-    test_3395_ac4_non_regress_source_cite();
+    test_ac4_non_regress_source_cite();
     // AC3389 runtime ACs skipped — see comment above.
     // Issue #3862: the original 3827 dispatch block moved below the #3862
     // ACs — test_ac3827_1 has a PRE-EXISTING fail-closed abort at HEAD

@@ -31,7 +31,7 @@ class Layout1939(unittest.TestCase):
         for name in (
             "_aura_harness.py",
             "run.py",
-            "run_issue_tests.py",
+            "run_bundle_tests.py",
             "issue_tier.py",
             "integ_cases.py",
             "fixture_check.py",

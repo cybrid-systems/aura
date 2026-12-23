@@ -296,7 +296,7 @@ static void ac1893_3_rollback_preserves_macro() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval ok after failed batch");
 }
 
-static void ac1893_4_schema_1893() {
+static void ac1893_4_schema() {
     std::println("\n--- #1893 AC4: schema-1893 keys ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
@@ -388,7 +388,7 @@ static void ac1913_1_source_surface() {
           "Evaluator API declared");
 }
 
-static void ac1913_2_schema_1913() {
+static void ac1913_2_schema() {
     std::println("\n--- #1913 AC2: query:atomic-batch-stats-hash schema-1913 ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
@@ -548,13 +548,13 @@ int main() {
     ac1893_1_flatast_copy();
     ac1893_2_capture_on_begin();
     ac1893_3_rollback_preserves_macro();
-    ac1893_4_schema_1893();
+    ac1893_4_schema();
     ac1893_5_stress();
     ac1893_6_commit_discards();
 
     // Issue #1913 — atomic-batch ↔ query:pattern sync
     ac1913_1_source_surface();
-    ac1913_2_schema_1913();
+    ac1913_2_schema();
     ac1913_3_commit_sync_counters();
     ac1913_4_pattern_latency();
     ac1913_5_sparse_dirty_incremental();

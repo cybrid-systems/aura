@@ -75,7 +75,7 @@ def main() -> int:
         "ac20_pick_best_pathb_repeat_calls();" in tc and "ac21_pick_best_session_replay_parity();" in tc,
         "AC1: both doors invoked from run_test_primcall_narg",
     )
-    check("ac22_source_gate_4265" in tc, "AC1: AC22 source gate present")
+    check("ac22_source_gate" in tc, "AC1: AC22 source gate present")
 
     # ── AC2: WAVE10 repro shape pinned in AC20 ────────────────────────
     wave = "(pick-best (list 6 6 0 0 0 0 0 0 0 0 0 0 6))"

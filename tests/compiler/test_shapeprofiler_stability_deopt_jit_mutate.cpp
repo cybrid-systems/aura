@@ -30,7 +30,7 @@ import aura.compiler.evaluator;
 import aura.compiler.value;
 import aura.compiler.service;
 
-namespace aura_issue_605_detail {
+namespace aura_test_detail_y {
 
 using aura::compiler::CompilerService;
 using aura::compiler::shape::jit_shape_miss_count;
@@ -329,14 +329,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_605_detail
+} // namespace aura_test_detail_y
 
-int aura_issue_605_run() {
-    return aura_issue_605_detail::run_tests();
+int aura_test_run_v() {
+    return aura_test_detail_y::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_605_run();
+    return aura_test_run_v();
 }
 #endif

@@ -6,7 +6,7 @@ Unify discovery of how Aura tests are invoked. Prefer this CLI (or
 
 Usage:
   python3 tests/run.py list
-  python3 tests/run.py issues [--tier fast|full] [run_issue_tests flags…]
+  python3 tests/run.py issues [--tier fast|full] [run_bundle_tests flags…]
   python3 tests/run.py issues-fast
   python3 tests/run.py fixtures
   python3 tests/run.py gradual [--verbose]
@@ -23,7 +23,7 @@ Usage:
   python3 tests/run.py --json fixtures        # JSON wrap for simple categories
 
 Legacy scripts remain callable for transition:
-  tests/run_issue_tests.py → same as `run.py issues`
+  tests/run_bundle_tests.py → same as `run.py issues`
   tests/fixture_check.py   → same as `run.py fixtures`
   tests/check_gradual.py   → same as `run.py gradual`
 
@@ -81,9 +81,9 @@ def _cmd_list(_: argparse.Namespace) -> int:
 
 
 def _cmd_issues(args: argparse.Namespace) -> int:
-    import run_issue_tests as rit
+    import run_bundle_tests as rit
 
-    # Rebuild argv for run_issue_tests.main()
+    # Rebuild argv for run_bundle_tests.main()
     forwarded: list[str] = []
     tier = args.tier
     if args.command == "issues-fast":
@@ -520,7 +520,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument(
             "rest",
             nargs=argparse.REMAINDER,
-            help="extra flags for run_issue_tests.py (optional; prefix with --)",
+            help="extra flags for run_bundle_tests.py (optional; prefix with --)",
         )
         p.set_defaults(func=_cmd_issues)
 

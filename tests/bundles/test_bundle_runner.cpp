@@ -1,8 +1,8 @@
 // Shared fork-isolated runner for issue test bundles.
-// Profile tables live in generated tests/bundles/test_issues_*_main.cpp.
+// Profile tables live in generated tests/bundles/test_bundle_*_main.cpp.
 // Hand-written (not generated) so the fork/isolation policy stays in one place.
 
-#include "issue_bundle_runner.hh"
+#include "test_bundle_runner.hh"
 
 #include "test_harness.hpp"
 
@@ -15,7 +15,7 @@
 
 extern "C" void aura_reset_runtime();
 
-int aura_run_issue_bundle(const char* profile, const AuraBundleMember* members, int n) {
+int aura_run_test_bundle(const char* profile, const AuraBundleMember* members, int n) {
     int passed = 0;
     int failed = 0;
 

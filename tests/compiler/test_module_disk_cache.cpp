@@ -337,8 +337,8 @@ static bool write_bytes(const std::string& path, const std::string& bytes) {
     return out.good();
 }
 
-static void ac_6138_checksum_corruption_fallback(const std::string& cache_dir,
-                                                 const std::string& mod_dir) {
+static void ac_checksum_corruption_fallback(const std::string& cache_dir,
+                                            const std::string& mod_dir) {
     std::println("\n--- #6138: .abfc checksum corruption / old-version fallback ---");
     const char* body = R"((export cs-add cs-msg)
 (define (cs-add a b) (+ a b 9))
@@ -447,7 +447,7 @@ int run_test_module_disk_cache() {
     // Issue #6138: exercise loose .abfc directly (the .abfb super-bundle
     // otherwise serves a valid co-load slice and masks loose-cache damage).
     ::aura::config::test_setenv("AURA_SUPER_BUNDLE", "0", 1);
-    ac_6138_checksum_corruption_fallback(modules_dir, mod_dir);
+    ac_checksum_corruption_fallback(modules_dir, mod_dir);
     ::aura::config::test_unsetenv("AURA_SUPER_BUNDLE");
     ::aura::config::test_unsetenv("XDG_CACHE_HOME");
     std::error_code ec;

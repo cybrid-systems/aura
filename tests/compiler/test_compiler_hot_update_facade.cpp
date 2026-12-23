@@ -357,14 +357,13 @@ static void ac3150_facade_owns_full_joint_epoch_and_dirty() {
     // AC4: dual-track + #3112 / #3129 lint chain still clean. No new
     // linter script introduced (extend the #3129 linter only).
     {
-        const int rc_3129 =
+        const int rc_b =
             std::system("python3 scripts/coverage/checks/check_facade_owns_full_invalidate_3129.py "
                         "--strict > /tmp/linter_3129_after_3150.log 2>&1");
-        CHECK(rc_3129 == 0, "ac3150 AC4: #3129 facade linter still clean after #3150 extension");
-        const int rc_3112 = std::system("python3 scripts/check_dual_track_facade_3112.py "
-                                        "--strict > /tmp/linter_3112_after_3150.log 2>&1");
-        CHECK(rc_3112 == 0,
-              "ac3150 AC4: #3112 dual-track linter still clean after #3150 extension");
+        CHECK(rc_b == 0, "ac3150 AC4: #3129 facade linter still clean after #3150 extension");
+        const int rc_a = std::system("python3 scripts/check_dual_track_facade_3112.py "
+                                     "--strict > /tmp/linter_3112_after_3150.log 2>&1");
+        CHECK(rc_a == 0, "ac3150 AC4: #3112 dual-track linter still clean after #3150 extension");
     }
 
     // AC5: no new tests/issues/test_issue_3150.cpp (per #81967). The
@@ -2062,7 +2061,7 @@ static void ac4146_production_facade_cone_jit_drop() {
     }
 }
 
-int run_test_issue_3112() {
+int run_test_a() {
     std::print("[test_issue_3112] running 5 ACs + #3129 + #3150 extensions\n");
 
     ac1_facade_ownership_matches_production();
@@ -2168,6 +2167,6 @@ int run_test_issue_3112() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_3112();
+    return run_test_a();
 }
 #endif

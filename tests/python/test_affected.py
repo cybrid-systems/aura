@@ -145,7 +145,7 @@ class TestMap(unittest.TestCase):
         text = (ROOT / "tests" / "python" / "affected.py").read_text(encoding="utf-8")
         self.assertNotIn("ninja", text)
         self.assertNotIn("cmake", text)
-        self.assertNotIn("run_issue_tests", text)
+        self.assertNotIn("run_bundle_tests", text)
         homes = (ROOT / "tests" / "python" / "homes.py").read_text(encoding="utf-8")
         self.assertNotIn("subprocess", homes)
         self.assertNotIn("ninja", homes)

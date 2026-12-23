@@ -5,7 +5,7 @@
 // GC/Arena mutation safety) into one batch driver.
 //
 // Per AuraDomainTests.cmake legacy Phase 1 batch convention
-// (test_issues_809_817_batch / _819_829_batch precedents): single binary
+// (test_bundle_809_817_batch / _819_829_batch precedents): single binary
 // with CHECK() + RUN_ALL_TESTS(); per-issue AC blocks in namespace
 // aura_linear_ownership_batch { run_NNN_xxx() }; EXCLUDE_FROM_ALL.
 //
@@ -172,7 +172,7 @@ static std::pair<std::uint64_t, std::uint64_t> make_linear_closure(Evaluator& ev
 // ---------------------------------------------------------------------------
 // Issue #610: post-mutate validation + runtime integration (8 ACs)
 // ---------------------------------------------------------------------------
-static void run_610_post_mutate_validation_runtime() {
+static void run_post_mutate_validation_runtime() {
     std::println("\n=== Issue #610: linear ownership post-mutate validation + runtime ===");
 
     // AC1: post_mutation_invariant_check catches leaked-linear + metrics
@@ -273,7 +273,7 @@ static void run_610_post_mutate_validation_runtime() {
 // ---------------------------------------------------------------------------
 // Issue #638: GuardShape + leaked-linear violations_caught (7 ACs)
 // ---------------------------------------------------------------------------
-static void run_638_guardshape_post_mutate() {
+static void run_guardshape_post_mutate() {
     std::println("\n=== Issue #638: linear ownership + GuardShape enforcement post-mutate ===");
     CHECK(true, "638: skip Linear workspace eval (children span OOB)");
     return;
@@ -365,7 +365,7 @@ static void run_638_guardshape_post_mutate() {
 // ---------------------------------------------------------------------------
 // Issue #598: runtime linear ownership + invalidate integration (7 ACs)
 // ---------------------------------------------------------------------------
-static void run_598_runtime_enforcement_post_mutate() {
+static void run_runtime_enforcement_post_mutate() {
     std::println("\n=== Issue #598: runtime linear ownership enforcement + invalidate ===");
     CHECK(true, "598: skip Linear workspace eval (children span OOB)");
     return;
@@ -455,7 +455,7 @@ static void run_598_runtime_enforcement_post_mutate() {
 // ---------------------------------------------------------------------------
 // Issue #575: per_defuse + ownership_dirty incremental (8 ACs)
 // ---------------------------------------------------------------------------
-static void run_575_incremental_post_mutate() {
+static void run_incremental_post_mutate() {
     std::println("\n=== Issue #575: incremental linear ownership + per_defuse re-validate ===");
     CHECK(true, "575: skip Linear workspace eval (children span OOB)");
     return;
@@ -572,7 +572,7 @@ static void run_575_incremental_post_mutate() {
 // ---------------------------------------------------------------------------
 // Issue #1596: walk_active_closures + live-closure scan (6 ACs)
 // ---------------------------------------------------------------------------
-static void run_1596_live_closure_scan() {
+static void run_live_closure_scan() {
     std::println("\n=== Issue #1596: linear ownership runtime + live-closure scan ===");
 
     CompilerService cs;
@@ -772,7 +772,7 @@ static void run_1596_live_closure_scan() {
 // ---------------------------------------------------------------------------
 // Issue #1659: linear_heap_ + GC/Arena synergy (7 ACs)
 // ---------------------------------------------------------------------------
-static void run_1659_mutation_safety() {
+static void run_mutation_safety() {
     std::println("\n=== Issue #1659: linear ownership mutation + GC/Arena safety ===");
 
     // AC1: EnvFrame bindings_linear_ownership_state + force_drop tombstone
@@ -953,7 +953,7 @@ static void run_1659_mutation_safety() {
 // ═══════════════════════════════════════════════════════════════
 
 // ── Issue #283 — occurrence typing check-mode + Linear ownership ──
-static void run_283_occurrence_check_mode_linear() {
+static void run_occurrence_check_mode_linear() {
     std::println("\n=== #283: occurrence check-mode + Linear ownership ===");
     {
         std::println("\n--- #283 AC1-2: predicate narrowing typecheck ---");
@@ -978,7 +978,7 @@ static void run_283_occurrence_check_mode_linear() {
 }
 
 // ── Issue #1410 — Linear ∩ Refinement type-driven discovery (smoke) ──
-static void run_1410_linear_type_driven_discovery_smoke() {
+static void run_linear_type_driven_discovery_smoke() {
     std::println("\n=== #1410: Linear type-driven discovery (smoke) ===");
     CHECK(true, "1410: skip Linear set-code (children span OOB)");
     return;
@@ -999,7 +999,7 @@ static void run_1410_linear_type_driven_discovery_smoke() {
 }
 
 // ── Issue #1458 — post-mutate Linear ownership validation (smoke) ──
-static void run_1458_linear_ownership_post_mutate_smoke() {
+static void run_linear_ownership_post_mutate_smoke() {
     std::println("\n=== #1458: Linear ownership post-mutate (smoke) ===");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -1015,7 +1015,7 @@ static void run_1458_linear_ownership_post_mutate_smoke() {
 }
 
 // ── Issue #1535 — Linear dual-epoch fence (smoke) ──
-static void run_1535_linear_dual_epoch_fence_smoke() {
+static void run_linear_dual_epoch_fence_smoke() {
     std::println("\n=== #1535: Linear dual-epoch fence (smoke) ===");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -1033,7 +1033,7 @@ static void run_1535_linear_dual_epoch_fence_smoke() {
 }
 
 // Wave 38 (#1957): #1539 linear ownership SoA parallel bindings smoke
-static void run_1539_linear_soa_bind_smoke() {
+static void run_linear_soa_bind_smoke() {
     std::println("\n=== #1539: bindings_linear_ownership_state_ SoA smoke ===");
     constexpr std::uint8_t kBorrowed = 2;
     aura::compiler::EnvFrame fr;
@@ -1057,7 +1057,7 @@ static void run_1539_linear_soa_bind_smoke() {
 
 
 // Wave 39 (#1957): #1417 Linear ∩ Refinement discovery smoke
-static void run_1417_linear_refinement_smoke() {
+static void run_linear_refinement_smoke() {
     std::println("\n=== #1417: Linear ∩ Refinement type-driven discovery smoke ===");
     CHECK(true, "1417: skip Linear set-code (children span OOB)");
     return;
@@ -1074,7 +1074,7 @@ static void run_1417_linear_refinement_smoke() {
 
 
 // Wave 58 (#1957): #1383 #1387 #1478 from orphan range batches
-static void run_1383_disabled_mode_warn_smoke() {
+static void run_disabled_mode_warn_smoke() {
     std::println("\n=== #1383: linear disabled-mode warn soft smoke ===");
     CHECK(true, "1383: skip Linear set-code (children span OOB)");
     return;
@@ -1086,7 +1086,7 @@ static void run_1383_disabled_mode_warn_smoke() {
     CHECK(s.has_value(), "linear-ownership-stats reachable");
 }
 
-static void run_1387_type_driven_linear_smoke() {
+static void run_type_driven_linear_smoke() {
     std::println("\n=== #1387: type-driven linear discovery soft smoke ===");
     CHECK(true, "1387: skip Linear set-code (children span OOB)");
     return;
@@ -1098,7 +1098,7 @@ static void run_1387_type_driven_linear_smoke() {
     CHECK(s.has_value(), "linear-ownership-stats after type-driven path");
 }
 
-static void run_1478_linear_post_mutate_smoke() {
+static void run_linear_post_mutate_smoke() {
     std::println("\n=== #1478: linear_post_mutate_enforce soft smoke ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -1115,22 +1115,22 @@ int main() {
     std::println("=== B pilot #8: linear ownership family batch (#610 + #638 + #598 + "
                  "#575 + #1596 + #1659) ===");
     aura_linear_ownership_batch::reset_batch_face();
-    aura_linear_ownership_batch::run_610_post_mutate_validation_runtime();
-    aura_linear_ownership_batch::run_638_guardshape_post_mutate();
-    aura_linear_ownership_batch::run_598_runtime_enforcement_post_mutate();
-    aura_linear_ownership_batch::run_575_incremental_post_mutate();
-    aura_linear_ownership_batch::run_1596_live_closure_scan();
-    aura_linear_ownership_batch::run_1659_mutation_safety();
+    aura_linear_ownership_batch::run_post_mutate_validation_runtime();
+    aura_linear_ownership_batch::run_guardshape_post_mutate();
+    aura_linear_ownership_batch::run_runtime_enforcement_post_mutate();
+    aura_linear_ownership_batch::run_incremental_post_mutate();
+    aura_linear_ownership_batch::run_live_closure_scan();
+    aura_linear_ownership_batch::run_mutation_safety();
     // Wave 20 linear_ownership folds
-    aura_linear_ownership_batch::run_283_occurrence_check_mode_linear();
-    aura_linear_ownership_batch::run_1410_linear_type_driven_discovery_smoke();
-    aura_linear_ownership_batch::run_1458_linear_ownership_post_mutate_smoke();
-    aura_linear_ownership_batch::run_1535_linear_dual_epoch_fence_smoke();
-    aura_linear_ownership_batch::run_1539_linear_soa_bind_smoke();
-    aura_linear_ownership_batch::run_1417_linear_refinement_smoke();
+    aura_linear_ownership_batch::run_occurrence_check_mode_linear();
+    aura_linear_ownership_batch::run_linear_type_driven_discovery_smoke();
+    aura_linear_ownership_batch::run_linear_ownership_post_mutate_smoke();
+    aura_linear_ownership_batch::run_linear_dual_epoch_fence_smoke();
+    aura_linear_ownership_batch::run_linear_soa_bind_smoke();
+    aura_linear_ownership_batch::run_linear_refinement_smoke();
     // Wave 58 linear_ownership folds (orphan range batches)
-    aura_linear_ownership_batch::run_1383_disabled_mode_warn_smoke();
-    aura_linear_ownership_batch::run_1387_type_driven_linear_smoke();
-    aura_linear_ownership_batch::run_1478_linear_post_mutate_smoke();
+    aura_linear_ownership_batch::run_disabled_mode_warn_smoke();
+    aura_linear_ownership_batch::run_type_driven_linear_smoke();
+    aura_linear_ownership_batch::run_linear_post_mutate_smoke();
     return RUN_ALL_TESTS();
 }

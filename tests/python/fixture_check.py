@@ -104,7 +104,7 @@ def check_issues_fast(errors: list[str]) -> None:
     for i, target in enumerate(targets):
         if not isinstance(target, str) or not (
             target.startswith("test_issue_")
-            or target.startswith("test_issues_")
+            or target.startswith("test_bundle_")
             or target.startswith("test_obs_")
             or target.startswith("test_domain_")
             or target.startswith("test_hotpath_matrix_batch")
@@ -120,7 +120,7 @@ def check_issues_fast(errors: list[str]) -> None:
         ):
             _fail(
                 errors,
-                f"fast_cases.json[{i}]: target must be test_issue_*/test_issues_*/domain suite name",
+                f"fast_cases.json[{i}]: target must be test_issue_*/test_bundle_*/domain suite name",
             )
             continue
         names.append(target)

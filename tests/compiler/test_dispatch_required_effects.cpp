@@ -4174,7 +4174,7 @@ static std::uint64_t publish_process_pair(PairSlot* slot, std::uint64_t tenant) 
     return id < 0 ? 0 : static_cast<std::uint64_t>(id);
 }
 
-static void issue_5512_synthesize_direct_http_gate() {
+static void synthesize_direct_http_gate() {
     std::println("\n--- #5512: synthesize:define direct http-post gate ---");
     const auto src = read_file("src/compiler/evaluator_primitives_agent.cpp");
     CHECK(!src.empty(), "#5512: read the agent primitives TU");
@@ -4189,7 +4189,7 @@ int run_test_dispatch_required_effects() {
     CHECK(kDispatchRequiredEffectsIssue == 2152, "issue stamp");
     CHECK(kSideEffectInheritIssue == 2057, "inherits #2057 stamp");
 
-    issue_5512_synthesize_direct_http_gate();
+    synthesize_direct_http_gate();
 
     // ── AC1: required_effects without body check → deny under Restricted ──
     {

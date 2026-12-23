@@ -27,7 +27,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_577_detail {
+namespace aura_detail_ak {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -147,10 +147,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(rechecks >= 0, "exhaustiveness_checks counter observable");
 }
 
-} // namespace aura_577_detail
+} // namespace aura_detail_ak
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_577_detail::run_matrix(cs);
+    aura_detail_ak::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

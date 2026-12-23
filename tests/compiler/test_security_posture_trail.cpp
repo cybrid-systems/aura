@@ -321,7 +321,7 @@ int run_test_security_posture_trail() {
             // Non-zero tenant + force-bound provenance mirrors the #3594
             // AC2 durable-row pattern (raw tenant-0 prov does not clear
             // the production capability check).
-            const auto prev_3639 =
+            const auto prev_a =
                 aura::core::sandbox::g_sandbox_mode_atomic().load(std::memory_order_acquire);
             aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
             const auto gprov = aura::core::capability::make_grant_provenance(
@@ -414,9 +414,9 @@ int run_test_security_posture_trail() {
                 reset_capability_effects_for_test();
                 aura::core::bump_mutation_epoch(0x3855);
                 aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
-                const auto gprov_3855 = aura::core::capability::make_grant_provenance(
+                const auto gprov_a = aura::core::capability::make_grant_provenance(
                     0x3855, /*force_mutation_bind=*/true, 0, 0);
-                CHECK(g_capability_registry().grant(7, "mut-3855", Effect::Mutate, gprov_3855),
+                CHECK(g_capability_registry().grant(7, "mut-3855", Effect::Mutate, gprov_a),
                       "3855 setup: Mutate grant (tenant 7)");
                 ev.set_capability_tenant_id(7);
                 aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -427,10 +427,10 @@ int run_test_security_posture_trail() {
                 // mutation) both miss and the MUTATION append — the #3639
                 // gate — is the one that counts.
                 namespace fs3855 = std::filesystem;
-                const auto dir_3855 = fs3855::temp_directory_path() / "aura-3855-ac1-XXXXXX";
-                fs3855::remove_all(dir_3855);
-                fs3855::create_directories(dir_3855);
-                CHECK(ev.enable_security_event_wal(dir_3855.string()),
+                const auto dir_e = fs3855::temp_directory_path() / "aura-3855-ac1-XXXXXX";
+                fs3855::remove_all(dir_e);
+                fs3855::create_directories(dir_e);
+                CHECK(ev.enable_security_event_wal(dir_e.string()),
                       "3855 setup: SE WAL re-enabled");
                 aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
                 CHECK(aura::core::wal_slo::wal_append_fail_closed_active(),

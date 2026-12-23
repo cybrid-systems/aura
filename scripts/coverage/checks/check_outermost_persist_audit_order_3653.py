@@ -64,18 +64,18 @@ def main() -> int:
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     qr = _read("src/compiler/evaluator_primitives_query_reflect.cpp")
 
-    gate_3614 = dtor.find("Issue #3614")
-    gate_3653 = dtor.find("Issue #3653")
+    gate_a = dtor.find("Issue #3614")
+    gate_b = dtor.find("Issue #3653")
     persist_call = dtor.find("aura_outermost_success_persist_occurrence(ev_")
     consume_3440 = dtor.find("consume_outermost_persist_reject_needs_restore()")
     belt_3472 = dtor.find("Issue #3472")
     exit_pos = dtor.find("ev_->exit_mutation_boundary(success)")
-    consume_3517 = dtor.find("consume_outermost_audit_rollback_needs_fail()")
+    consume_a = dtor.find("consume_outermost_audit_rollback_needs_fail()")
 
-    win = dtor[gate_3653:persist_call] if gate_3653 >= 0 and persist_call > gate_3653 else ""
+    win = dtor[gate_b:persist_call] if gate_b >= 0 and persist_call > gate_b else ""
 
     must("Issue #3653", "AC1 Guard cite", dtor)
-    if not (gate_3653 >= 0 and persist_call > gate_3653):
+    if not (gate_b >= 0 and persist_call > gate_b):
         fails.append("AC1: #3653 gate does not precede persist")
     must("boundary_solve_proof_gate", "AC1 proof-gate", win)
     must("finish_mutate_hard_gate", "AC1 hard-gate", win)
@@ -89,13 +89,13 @@ def main() -> int:
     must("ac3653_1_audit_deny_pre_persist_no_write", "AC1 runtime", health)
 
     if not (
-        gate_3614 >= 0
-        and gate_3653 > gate_3614
-        and persist_call > gate_3653
+        gate_a >= 0
+        and gate_b > gate_a
+        and persist_call > gate_b
         and consume_3440 > persist_call
         and belt_3472 > consume_3440
         and exit_pos > belt_3472
-        and consume_3517 > exit_pos
+        and consume_a > exit_pos
     ):
         fails.append("AC2: order #3614 → #3653 → persist → #3440 → #3472 → exit → #3517 broken")
     must("note_outermost_persist_reject_needs_restore", "AC2 3440 note", dtor)

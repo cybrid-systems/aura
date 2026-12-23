@@ -96,7 +96,7 @@ def main() -> int:
             fails.append(f"AC5: second registry surface in {src_name}")
 
     # AC6: src-aligned suite extension, no test_issue file.
-    must("ac6_3438_scoped_linear_drain", "AC6 test fn", test)
+    must("ac6_scoped_linear_drain", "AC6 test fn", test)
     must("sibling linear root survives the scoped reclaim drain", "AC6 label", test)
     must("unarmed drain removes fiberA-owned roots", "AC5 fallback still drains (#4031 era)", test)
     must("unarmed fallback leaves sibling/off-fiber roots intact", "AC5 fallback scoped safety (#4031 era)", test)

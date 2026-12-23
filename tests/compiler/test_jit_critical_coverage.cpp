@@ -127,7 +127,7 @@ static void ac4_consistency_zero() {
     CHECK(jit.critical_opcode_coverage_pct() >= 80, "critical coverage high");
 }
 
-static void ac5_schema_1917() {
+static void ac5_schema_a() {
     std::println("\n--- AC5: query:jit-consistency-stats schema-1917 ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) (+ x 1)) (g 1)\")").has_value(), "set-code");
@@ -192,7 +192,7 @@ static void ac7_mutate_stress() {
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");
 }
 
-static void ac8_lineage_1658() {
+static void ac8_lineage_a() {
     std::println("\n--- AC8: #1658 lineage retained ---");
     CompilerService cs;
     CHECK(href(cs, "query:jit-consistency-stats", "schema") == 1658, "schema 1658");
@@ -213,10 +213,10 @@ int main() {
     ac2_coverage_pct();
     ac3_source_wiring();
     ac4_consistency_zero();
-    ac5_schema_1917();
+    ac5_schema_a();
     ac6_hit_rate_gate();
     ac7_mutate_stress();
-    ac8_lineage_1658();
+    ac8_lineage_a();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

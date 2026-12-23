@@ -1317,8 +1317,8 @@ static void ac3433_1_timeout_live_defers_like_reclaimed() {
     // at defaults-call time â Off here). Pin the WAL on for this live
     // spawn (restored at cleanup below).
     std::filesystem::create_directories("build/test-wal-3433");
-    const bool wal_on_3433 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_3433)
+    const bool wal_on_b = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_b)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-3433"), nullptr, 0);
 
@@ -1364,7 +1364,7 @@ static void ac3433_1_timeout_live_defers_like_reclaimed() {
         h.fiber->set_state(FiberState::Done);
     h.finish_reclaimed_cleanup_on_dtor();
     apply_dev_audit_defaults();
-    if (!wal_on_3433)
+    if (!wal_on_b)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -1604,8 +1604,8 @@ static void ac3467_name_reuse_fail_closed() {
     // spawns â the security-schedule posture gate denies while the
     // WAL is off (restored at cleanup below).
     std::filesystem::create_directories("build/test-wal-3467");
-    const bool wal_on_3467 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_3467)
+    const bool wal_on_c = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_c)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-3467"), nullptr, 0);
 
@@ -1692,7 +1692,7 @@ static void ac3467_name_reuse_fail_closed() {
         finish(*accepted);
 
     apply_dev_audit_defaults();
-    if (!wal_on_3467)
+    if (!wal_on_c)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -1743,8 +1743,8 @@ static void ac3497_scope_spawn_pending_name() {
         set_mode(SandboxMode::Strict);
         apply_production_audit_defaults();
         std::filesystem::create_directories("build/test-wal-3497");
-        const bool wal_on_3497 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-        if (!wal_on_3497)
+        const bool wal_on_d = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+        if (!wal_on_d)
             (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
                 std::string_view("build/test-wal-3497"), nullptr, 0);
         Scheduler sched(1);
@@ -1775,7 +1775,7 @@ static void ac3497_scope_spawn_pending_name() {
         CHECK(snap.entries.size() == 1, "3497 AC1: directory still one row");
         finish(hrow);
         apply_dev_audit_defaults();
-        if (!wal_on_3497)
+        if (!wal_on_d)
             aura::core::audit_wal::g_mutation_audit_wal().disable();
         if (!prev_sb_s.empty())
             ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -2176,8 +2176,8 @@ static void ac3776_scope_done_husk_compact() {
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Strict);
         apply_production_audit_defaults();
         std::filesystem::create_directories("build/test-wal-3776");
-        const bool wal_on_3776 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-        if (!wal_on_3776)
+        const bool wal_on_g = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+        if (!wal_on_g)
             (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
                 std::string_view("build/test-wal-3776"), nullptr, 0);
         Scheduler sched(1);
@@ -2209,7 +2209,7 @@ static void ac3776_scope_done_husk_compact() {
             h.finish_reclaimed_cleanup_on_dtor();
         }
         apply_dev_audit_defaults();
-        if (!wal_on_3776)
+        if (!wal_on_g)
             aura::core::audit_wal::g_mutation_audit_wal().disable();
         if (!prev_sb_s.empty())
             ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -2424,8 +2424,8 @@ static void ac3595_4_join_agent_routes_wrapper() {
     set_mode(SandboxMode::Strict);
     apply_production_audit_defaults();
     std::filesystem::create_directories("build/test-wal-3595");
-    const bool wal_on_3595 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_3595)
+    const bool wal_on_e = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_e)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-3595"), nullptr, 0);
     Scheduler sched(1);
@@ -2456,7 +2456,7 @@ static void ac3595_4_join_agent_routes_wrapper() {
         h.fiber->set_state(FiberState::Done);
     h.finish_reclaimed_cleanup_on_dtor();
     apply_dev_audit_defaults();
-    if (!wal_on_3595)
+    if (!wal_on_e)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -2511,8 +2511,8 @@ static void ac3631_1_batch_shared_budget() {
     set_mode(SandboxMode::Strict);
     apply_production_audit_defaults();
     std::filesystem::create_directories("build/test-wal-3631");
-    const bool wal_on_3631 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_3631)
+    const bool wal_on_f = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_f)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-3631"), nullptr, 0);
 
@@ -2565,7 +2565,7 @@ static void ac3631_1_batch_shared_budget() {
         h.finish_reclaimed_cleanup_on_dtor();
     }
     apply_dev_audit_defaults();
-    if (!wal_on_3631)
+    if (!wal_on_f)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -3789,7 +3789,7 @@ static void ac4115_6_source_cite_linter_no_invent() {
 // after the production soak so later production blocks (ac4097) find a
 // clean posture (mirrors the HEAD sequencing where soft/dev ACs
 // separate the production blocks).
-static void soft_prime_4136() {
+static void soft_prime() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     apply_dev_audit_defaults();
@@ -3816,7 +3816,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
     // Soft prime first: clear any security-schedule commit latch left by
     // the preceding production block (ac4115_5 soak) so this AC's
     // production spawns admit deterministically.
-    soft_prime_4136();
+    soft_prime();
     // Production arming per the #3433/#4097 fixture pattern: the
     // must-wait face needs AURA_SANDBOX != off + the probe on
     // (production_reclaimed_must_wait); force_wal reads the sandbox mode
@@ -3829,8 +3829,8 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
     apply_production_audit_defaults();
     set_mode(SandboxMode::Strict);
     std::filesystem::create_directories("build/test-wal-4136");
-    const bool wal_on_4136 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_4136)
+    const bool wal_on_i = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_i)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-4136"), nullptr, 0);
     Scheduler sched(4);
@@ -3862,7 +3862,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
                 break;
             std::println("  4136 AC1 spawn diag (attempt {}): ok={} fiber={} error={}", attempt,
                          spawned.ok, spawned.fiber != nullptr, spawned.error);
-            soft_prime_4136();
+            soft_prime();
             ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
             apply_production_audit_defaults();
             set_mode(SandboxMode::Strict);
@@ -3966,7 +3966,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
               "4136 AC1: mailbox detached from the fiber");
     }
     apply_dev_audit_defaults();
-    if (!wal_on_4136)
+    if (!wal_on_i)
         (void)aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -3974,7 +3974,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
     // Soft prime so later production blocks (ac4097) find a clean
     // security-schedule commit posture.
-    soft_prime_4136();
+    soft_prime();
 }
 
 static void ac4136_2_soft_sweep_noop_zero_wait() {
@@ -4159,8 +4159,8 @@ static void ac4138_3_must_wait_survives_compact() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Strict);
     apply_production_audit_defaults();
     std::filesystem::create_directories("build/test-wal-4138");
-    const bool wal_on_4138 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_4138)
+    const bool wal_on_j = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_j)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-4138"), nullptr, 0);
     Scheduler sched(1);
@@ -4196,7 +4196,7 @@ static void ac4138_3_must_wait_survives_compact() {
         h.finish_reclaimed_cleanup_on_dtor();
     }
     apply_dev_audit_defaults();
-    if (!wal_on_4138)
+    if (!wal_on_j)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -4998,20 +4998,20 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     std::println("\n--- #4139 AC1: observe join Ok while source still owes cleanup ---");
     // Production posture per #3433 AC1 (the must_wait arm needs production;
     // force_wal reads sandbox mode at defaults-call time — pin WAL on).
-    const char* prev_sb_4139 = std::getenv("AURA_SANDBOX");
-    std::string prev_sb_4139_s = prev_sb_4139 ? prev_sb_4139 : "";
+    const char* prev_sb_a = std::getenv("AURA_SANDBOX");
+    std::string prev_sb_s_a = prev_sb_a ? prev_sb_a : "";
     ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
     apply_production_audit_defaults();
     set_mode(SandboxMode::Strict);
     std::filesystem::create_directories("build/test-wal-4139");
-    const bool wal_on_4139 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_4139)
+    const bool wal_on_k = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!wal_on_k)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-4139"), nullptr, 0);
 
     aura::serve::Scheduler sched(1);
     SchedRunner runner(sched);
-    std::atomic<bool> stop_4139{false};
+    std::atomic<bool> stop_e{false};
     AgentSpec spec;
     spec.name = "src-4139-ac1";
     // #3433 fixture pattern: the body IGNORES the join drain cancel so it
@@ -5020,26 +5020,26 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     // would complete the Done-path cleanup before the AC pins the owed
     // state. Exit is driven solely by the stop flag after the join.
     spec.body = [&] {
-        while (!stop_4139.load(std::memory_order_acquire))
+        while (!stop_e.load(std::memory_order_acquire))
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
     };
     auto src = spawn_agent_with_mailbox(sched, std::move(spec));
     CHECK(src.ok && src.fiber && src.mailbox, "4139 AC1: src spawn ok");
-    const auto reserved_4139 = src.reserved_memory_bytes;
-    CHECK(reserved_4139 > 0, "4139 AC1: source reservation recorded");
+    const auto reserved_a = src.reserved_memory_bytes;
+    CHECK(reserved_a > 0, "4139 AC1: source reservation recorded");
 
     // Production join Timeout → Reclaimed-defer + must_wait (#3433 arm).
-    const auto def0_4139 =
+    const auto def0_a =
         g_orch_module_stats.join_reclaimed_deferred_cleanup_total.load(std::memory_order_relaxed);
     const auto jr = join_agent(src, JoinPolicy{.primary_ms = 50, .drain_ms = 0});
     CHECK(jr.status == JoinStatus::Reclaimed, "4139 AC1: Timeout + live body → derived Reclaimed");
     CHECK(src.reclaimed_deferred_cleanup, "4139 AC1: deferred cleanup pending on source");
     CHECK(src.mailbox != nullptr, "4139 AC1: source mailbox still attached");
-    CHECK(src.reserved_memory_bytes == reserved_4139, "4139 AC1: source reservation still held");
+    CHECK(src.reserved_memory_bytes == reserved_a, "4139 AC1: source reservation still held");
     if (aura::orch::production_reclaimed_must_wait())
         CHECK(src.must_wait_reclaimed, "4139 AC1: production must_wait armed on source");
     CHECK(g_orch_module_stats.join_reclaimed_deferred_cleanup_total.load(
-              std::memory_order_relaxed) == def0_4139 + 1,
+              std::memory_order_relaxed) == def0_a + 1,
           "4139 AC1: deferred-cleanup counter bumps");
 
     // Export on EvA mirrors the owed-cleanup flags (#3148 snapshot).
@@ -5060,14 +5060,14 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
 
     // Let the body exit; the SOURCE still owns the reclaim — the EvB
     // observer can never reclaim for it.
-    stop_4139.store(true, std::memory_order_release);
+    stop_e.store(true, std::memory_order_release);
     for (int i = 0; i < 400 && src.fiber && !src.fiber->is_done(); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     CHECK(src.fiber && src.fiber->is_done(), "4139 AC1: body exited on source");
 
     // Observe join on EvB: body done but NOT reclaimed by the importer —
     // the Ok face while the source still owes the cleanup.
-    const auto pend0_4139 = g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
+    const auto pend0_a = g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
         std::memory_order_relaxed);
     aura::orch::JoinViaTokenPolicy jp;
     jp.timeout_ms = 2000;
@@ -5079,7 +5079,7 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     CHECK(res.source_must_wait_reclaimed, "4139 AC1: result mirrors the pending-source snapshot");
     CHECK(res.source_reclaimed_deferred, "4139 AC1: result mirrors deferred cleanup");
     CHECK(g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
-              std::memory_order_relaxed) == pend0_4139 + 1,
+              std::memory_order_relaxed) == pend0_a + 1,
           "4139 AC1: source-pending counter bumps on the pending observe");
 
     // THE GAP: the importer got a terminal result — the source STILL owes
@@ -5087,7 +5087,7 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     CHECK(src.reclaimed_deferred_cleanup,
           "4139 AC1: source STILL owes deferred cleanup after the observe Ok");
     CHECK(src.mailbox != nullptr, "4139 AC1: source mailbox still held after the observe Ok");
-    CHECK(src.reserved_memory_bytes == reserved_4139,
+    CHECK(src.reserved_memory_bytes == reserved_a,
           "4139 AC1: source reservation still held after the observe Ok");
     if (aura::orch::production_reclaimed_must_wait())
         CHECK(src.must_wait_reclaimed, "4139 AC1: source must_wait survives the observe Ok");
@@ -5103,10 +5103,10 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     CHECK(src.reserved_memory_bytes == 0, "4139 AC1: reservation released by ensure");
 
     apply_dev_audit_defaults();
-    if (!wal_on_4139)
+    if (!wal_on_k)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
-    if (!prev_sb_4139_s.empty())
-        ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_4139_s.c_str(), 1);
+    if (!prev_sb_s_a.empty())
+        ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s_a.c_str(), 1);
     else
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
@@ -5124,7 +5124,7 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
     using aura::orch::spawn_agent_with_mailbox;
     std::println("\n--- #4139 AC2: source Scheduler destroy → observe join Invalid, no UAF ---");
     apply_dev_audit_defaults();
-    std::shared_ptr<std::atomic<bool>> live_4139;
+    std::shared_ptr<std::atomic<bool>> live_a;
     aura::orch::HandoffToken tok_keep;
     {
         aura::serve::Scheduler sched_a(1);
@@ -5146,7 +5146,7 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
         CHECK(tok.source_live && tok.source_live->load(std::memory_order_acquire),
               "4139 AC2: source_live armed at export");
         tok_keep = tok; // snapshot copy survives the source Scheduler scope
-        live_4139 = tok.source_live;
+        live_a = tok.source_live;
         // Cross-Evaluator import on EvB before the destroy (proxy watch).
         CompilerService cs2;
         auto proxy = agent_import_handoff(std::move(tok), static_cast<void*>(&cs2), sched_a);
@@ -5155,7 +5155,7 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
         stop_4139b.store(true, std::memory_order_release);
         (void)join_agent(src, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
     } // ~Scheduler stores false into source_live (#4004)
-    CHECK(live_4139 && !live_4139->load(std::memory_order_acquire),
+    CHECK(live_a && !live_a->load(std::memory_order_acquire),
           "4139 AC2: source_live false after ~Scheduler");
     const auto pend0_4139b = g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
         std::memory_order_relaxed);
@@ -5208,13 +5208,13 @@ static void ac4139_3_proxy_recv_denied_send_ask_ok() {
     CHECK(agent_send(src, std::move(seeded)) == PushStatus::Ok, "4139 AC3: source send Ok");
 
     // Proxy recv → typed deny, no consume, counter bumps (#4026 intact).
-    const auto denied0_4139 =
+    const auto denied0_a =
         g_orch_module_stats.recv_proxy_denied_total.load(std::memory_order_relaxed);
     const auto rec = agent_recv_result(proxy, /*wait=*/false, /*timeout_ms=*/0);
     CHECK(std::string_view(rec.status) == "recv-proxy-denied", "4139 AC3: proxy recv typed deny");
     CHECK(proxy.last_recv_proxy_denied, "4139 AC3: deny flag rides the proxy handle");
     CHECK(g_orch_module_stats.recv_proxy_denied_total.load(std::memory_order_relaxed) ==
-              denied0_4139 + 1,
+              denied0_a + 1,
           "4139 AC3: recv_proxy_denied_total +1");
 
     // Liaison send through the proxy stays Ok.
@@ -5648,7 +5648,7 @@ static void ac4658_1_bare_spawn_adopt_then_sweep_cleans() {
     apply_production_audit_defaults();
     // Function-scope: the atomic must outlive the scheduler block — the
     // body closure references it until the scheduler itself dies.
-    std::atomic<bool> stop_4658{false};
+    std::atomic<bool> stop_f{false};
     {
         Scheduler sched(2);
         SchedRunner runner(sched);
@@ -5656,7 +5656,7 @@ static void ac4658_1_bare_spawn_adopt_then_sweep_cleans() {
         spec.name = "4658-adopt";
         spec.attach_mailbox = true;
         spec.body = [&] {
-            while (!stop_4658.load(std::memory_order_acquire))
+            while (!stop_f.load(std::memory_order_acquire))
                 aura::orch::fiber_sleep_ms(5);
         };
         auto h = spawn_agent_with_mailbox(sched, std::move(spec)); // BARE — no Scope
@@ -5677,7 +5677,7 @@ static void ac4658_1_bare_spawn_adopt_then_sweep_cleans() {
         CHECK(row != nullptr, "4658 AC1: scope owns the adopted slot");
         CHECK(row->must_wait_reclaimed, "4658 AC1: pending flags visible on the row");
         // Body exits; the SCOPE sweep (not the host) drains the slot.
-        stop_4658.store(true, std::memory_order_release);
+        stop_f.store(true, std::memory_order_release);
         for (int i = 0; i < 100 && row->fiber && !row->fiber->is_done(); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         const auto swept = scope.sweep_reclaimed_pending();
@@ -6028,7 +6028,7 @@ static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
     // expires with the body still live — the three AC1 CHECKs then fail.
     // The handshake below pins "armed before join"; it outlives the
     // scheduler block for the never-started edge.
-    std::atomic<bool> body_armed_4659{false};
+    std::atomic<bool> body_armed{false};
     {
         Scheduler sched(2);
         SchedRunner runner(sched);
@@ -6043,10 +6043,10 @@ static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
         // poll hits timer slack (ms-scale oversleep) and can notice the
         // bump past the 8ms window; the spin reacts within ns. Bounded by
         // the 2s guard — fail via CHECKs, never hang the member.
-        spec.body = [&body_armed_4659] {
+        spec.body = [&body_armed] {
             const auto arm =
                 g_orch_module_stats.wait_reclaimed_total.load(std::memory_order_acquire);
-            body_armed_4659.store(true, std::memory_order_release);
+            body_armed.store(true, std::memory_order_release);
             const auto t0 = std::chrono::steady_clock::now();
             while (g_orch_module_stats.wait_reclaimed_total.load(std::memory_order_acquire) ==
                    arm) {
@@ -6064,10 +6064,9 @@ static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
         auto h = spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok && h.fiber, "4659 AC1: spawn ok");
         // Wait for the body's snapshot before the join owns the 8ms budget.
-        for (int i = 0; i < 5000 && !body_armed_4659.load(std::memory_order_acquire); ++i)
+        for (int i = 0; i < 5000 && !body_armed.load(std::memory_order_acquire); ++i)
             std::this_thread::sleep_for(std::chrono::microseconds(100));
-        CHECK(body_armed_4659.load(std::memory_order_acquire),
-              "4659 AC1: body armed before the join");
+        CHECK(body_armed.load(std::memory_order_acquire), "4659 AC1: body armed before the join");
         std::vector<aura::orch::AgentHandle> hs;
         hs.push_back(std::move(h));
         const auto clean0 =
@@ -6122,7 +6121,7 @@ static void ac4659_2_budget_formula_floor() {
           "4659 AC2: huge drain clamps at 30s");
 }
 
-static void ac4659_3_drain_2000_window_unchanged() {
+static void ac4659_3_drain_window_unchanged() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     using aura::serve::SchedRunner;
@@ -8694,16 +8693,15 @@ int run_test_join_drain_reclaim() {
         // test_issue_*.cpp per #81967.
         CHECK(test3110_self.find("3110 AC1") != std::string::npos,
               "3110 AC6: existing test file cites #3110");
-        std::ifstream invent_3110("tests/orch/test_issue_3110.cpp");
-        if (!invent_3110.good())
-            invent_3110.open("../tests/orch/test_issue_3110.cpp");
-        CHECK(!invent_3110.good(),
+        std::ifstream invent_b("tests/orch/test_issue_3110.cpp");
+        if (!invent_b.good())
+            invent_b.open("../tests/orch/test_issue_3110.cpp");
+        CHECK(!invent_b.good(),
               "3110 AC6: no tests/orch/test_issue_3110.cpp (forbidden per #81967)");
-        const std::filesystem::path docs_design_3110 = "docs/design";
-        std::error_code ec_3110;
-        if (std::filesystem::is_directory(docs_design_3110, ec_3110)) {
-            for (const auto& entry :
-                 std::filesystem::directory_iterator(docs_design_3110, ec_3110)) {
+        const std::filesystem::path docs_design_b = "docs/design";
+        std::error_code ec_a;
+        if (std::filesystem::is_directory(docs_design_b, ec_a)) {
+            for (const auto& entry : std::filesystem::directory_iterator(docs_design_b, ec_a)) {
                 const auto name = entry.path().filename().string();
                 CHECK(name.find("3110-") == std::string::npos,
                       std::string("3110 AC7: no docs/design/") + name + " (forbidden per #1655)");
@@ -8950,16 +8948,15 @@ int run_test_join_drain_reclaim() {
               "3146 AC8: test file cites Issue #3146");
 
         // AC8: no test_issue_3146.cpp + no docs/design/3146-* (#81967/#1655).
-        std::ifstream invent_3146("tests/orch/test_issue_3146.cpp");
-        if (!invent_3146.good())
-            invent_3146.open("../tests/orch/test_issue_3146.cpp");
-        CHECK(!invent_3146.good(),
+        std::ifstream invent_d("tests/orch/test_issue_3146.cpp");
+        if (!invent_d.good())
+            invent_d.open("../tests/orch/test_issue_3146.cpp");
+        CHECK(!invent_d.good(),
               "3146 AC8: no tests/orch/test_issue_3146.cpp (forbidden per #81967)");
-        const std::filesystem::path docs_design_3146 = "docs/design";
-        std::error_code ec_3146;
-        if (std::filesystem::is_directory(docs_design_3146, ec_3146)) {
-            for (const auto& entry :
-                 std::filesystem::directory_iterator(docs_design_3146, ec_3146)) {
+        const std::filesystem::path docs_design_c = "docs/design";
+        std::error_code ec_b;
+        if (std::filesystem::is_directory(docs_design_c, ec_b)) {
+            for (const auto& entry : std::filesystem::directory_iterator(docs_design_c, ec_b)) {
                 const auto name = entry.path().filename().string();
                 CHECK(name.find("3146-") == std::string::npos,
                       std::string("3146 AC8: no docs/design/") + name + " (forbidden per #1655)");
@@ -9017,11 +9014,11 @@ int run_test_join_drain_reclaim() {
             // observe still-running or hit Timeout on a small deadline.
             CompilerService cs1;
             auto& ev1 = cs1.evaluator();
-            std::atomic<bool> stop_3148{false};
+            std::atomic<bool> stop_a{false};
             AgentSpec spec_src;
             spec_src.name = "src-3148-ac2";
             spec_src.body = [&] {
-                while (!stop_3148.load(std::memory_order_acquire)) {
+                while (!stop_a.load(std::memory_order_acquire)) {
                     if (aura::serve::g_current_fiber &&
                         aura::serve::g_current_fiber->is_cancel_requested())
                         return;
@@ -9073,7 +9070,7 @@ int run_test_join_drain_reclaim() {
                   "3148 AC3: source reservation unchanged after importer observe");
             CHECK(src_handle.fiber != nullptr && src_handle.fiber->id() == src_fiber_id,
                   "3148 AC3: source fiber identity preserved");
-            stop_3148.store(true, std::memory_order_release);
+            stop_a.store(true, std::memory_order_release);
             if (src_handle.fiber)
                 src_handle.fiber->request_cancel();
             (void)join_agent(src_handle, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
@@ -9178,11 +9175,10 @@ int run_test_join_drain_reclaim() {
                 invent.open("../tests/orch/test_issue_3148.cpp");
             CHECK(!invent.good(),
                   "3148 AC7: no tests/orch/test_issue_3148.cpp (forbidden per #81967)");
-            const std::filesystem::path docs_design_3148 = "docs/design";
-            std::error_code ec_3148;
-            if (std::filesystem::is_directory(docs_design_3148, ec_3148)) {
-                for (const auto& entry :
-                     std::filesystem::directory_iterator(docs_design_3148, ec_3148)) {
+            const std::filesystem::path docs_design_e = "docs/design";
+            std::error_code ec_d;
+            if (std::filesystem::is_directory(docs_design_e, ec_d)) {
+                for (const auto& entry : std::filesystem::directory_iterator(docs_design_e, ec_d)) {
                     const auto name = entry.path().filename().string();
                     CHECK(name.find("3148-") == std::string::npos,
                           std::string("3148 AC7: no docs/design/") + name +
@@ -9457,11 +9453,10 @@ int run_test_join_drain_reclaim() {
             if (!invent.good())
                 invent.open("../tests/orch/test_issue_3216.cpp");
             CHECK(!invent.good(), "ac3216: no tests/orch/test_issue_3216.cpp (#81967)");
-            const std::filesystem::path docs_design_3216 = "docs/design";
-            std::error_code ec_3216;
-            if (std::filesystem::is_directory(docs_design_3216, ec_3216)) {
-                for (const auto& entry :
-                     std::filesystem::directory_iterator(docs_design_3216, ec_3216)) {
+            const std::filesystem::path docs_design_f = "docs/design";
+            std::error_code ec_e;
+            if (std::filesystem::is_directory(docs_design_f, ec_e)) {
+                for (const auto& entry : std::filesystem::directory_iterator(docs_design_f, ec_e)) {
                     const auto name = entry.path().filename().string();
                     CHECK(name.find("3216-") == std::string::npos,
                           std::string("ac3216: no docs/design/") + name + " (#1655)");
@@ -10134,8 +10129,8 @@ int run_test_join_drain_reclaim() {
             // posture gate then denies every production spawn with
             // posture-degraded. Pin the audit WAL on for this block.
             std::filesystem::create_directories("build/test-wal-ac3245");
-            const bool wal_on_3245 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-            if (!wal_on_3245)
+            const bool wal_on_a = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+            if (!wal_on_a)
                 (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
                     std::string_view("build/test-wal-ac3245"), nullptr, 0);
             Scheduler sched(1);
@@ -10209,7 +10204,7 @@ int run_test_join_drain_reclaim() {
                 CHECK(held[0].reserved_memory_bytes == 0, "3245 AC3: reservation released");
             }
             // Restore the pre-block WAL face for later batch members.
-            if (!wal_on_3245)
+            if (!wal_on_a)
                 aura::core::audit_wal::g_mutation_audit_wal().disable();
         }
 
@@ -10453,9 +10448,9 @@ int run_test_join_drain_reclaim() {
             AgentScope scope(sched);
             AgentSpec spec;
             spec.name = "src-3273-ac1";
-            std::atomic<bool> stop_3273{false};
+            std::atomic<bool> stop_b{false};
             spec.body = [&] {
-                while (!stop_3273.load(std::memory_order_acquire))
+                while (!stop_b.load(std::memory_order_acquire))
                     ; // non-yielding live body (mirrors #3148 AC2)
             };
             auto src = scope.spawn(spec);
@@ -10476,7 +10471,7 @@ int run_test_join_drain_reclaim() {
             CHECK(src.fiber && src.fiber->id() == src_fiber_id,
                   "3273 AC1: source fiber identity preserved (no ownership move)");
             CHECK(src.mailbox != nullptr, "3273 AC1: source mailbox still attached");
-            stop_3273.store(true, std::memory_order_release);
+            stop_b.store(true, std::memory_order_release);
             if (src.fiber)
                 src.fiber->request_cancel();
             (void)join_agent(src, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
@@ -10686,9 +10681,9 @@ int run_test_join_drain_reclaim() {
             AgentScope scope(sched);
             AgentSpec spec;
             spec.name = "src-4117-ac2";
-            std::atomic<bool> stop_4117{false};
+            std::atomic<bool> stop_d{false};
             spec.body = [&] {
-                while (!stop_4117.load(std::memory_order_acquire))
+                while (!stop_d.load(std::memory_order_acquire))
                     ; // non-yielding live body (mirrors #3273 AC1/AC2)
             };
             auto src = scope.spawn(spec);
@@ -10729,7 +10724,7 @@ int run_test_join_drain_reclaim() {
             CHECK(scope.find("src-4117-ac2") != nullptr,
                   "4117 AC2: source name still resolves in A's scope");
             // A's own Done-path cleanup stays the sole owner and works.
-            stop_4117.store(true, std::memory_order_release);
+            stop_d.store(true, std::memory_order_release);
             if (srcrow.fiber)
                 srcrow.fiber->request_cancel();
             (void)join_agent(srcrow, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
@@ -10862,9 +10857,9 @@ int run_test_join_drain_reclaim() {
             AgentScope scope(sched);
             AgentSpec spec;
             spec.name = production ? "src-3930-prod" : "src-3930-soft";
-            std::atomic<bool> stop_3930{false};
+            std::atomic<bool> stop_c{false};
             spec.body = [&] {
-                while (!stop_3930.load(std::memory_order_acquire))
+                while (!stop_c.load(std::memory_order_acquire))
                     ;
             };
             auto src = scope.spawn(spec);
@@ -10897,7 +10892,7 @@ int run_test_join_drain_reclaim() {
                   std::string(tag) + ": source mailbox still attached after batch");
             CHECK(srcrow.reserved_memory_bytes == 2048,
                   std::string(tag) + ": source reservation unchanged after batch");
-            stop_3930.store(true, std::memory_order_release);
+            stop_c.store(true, std::memory_order_release);
             if (srcrow.fiber)
                 srcrow.fiber->request_cancel();
             (void)join_agent(srcrow, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
@@ -11558,7 +11553,7 @@ int run_test_join_drain_reclaim() {
     std::println("\n=== Issue #4659: drain_ms=0 joins get a floor auto-wait budget ===");
     ac4659_1_zero_drain_batch_floor_cleans_late_exit();
     ac4659_2_budget_formula_floor();
-    ac4659_3_drain_2000_window_unchanged();
+    ac4659_3_drain_window_unchanged();
     ac4659_4_single_join_one_shot_window_unchanged();
     ac4659_6_source_cite();
     // #3797-wave CI: restore the WAL-off face for later batch members.

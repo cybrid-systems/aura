@@ -65,7 +65,7 @@ import aura.compiler.value;
 import aura.compiler.service;
 import aura.core.lifetime_pin;
 
-namespace aura_542_detail {
+namespace aura_detail_ah {
 
 using aura::compiler::CompilerService;
 using aura::serve::Fiber;
@@ -485,7 +485,7 @@ static bool test_lifetime_pin_concurrent_compact() {
 // `set_steal_snapshot_soft_for_test(true)` keeps Soft ergonomics for
 // the expected-path assertions; the Hard path is verified by
 // re-entering without the override and inspecting Fiber state.
-static bool test_resume_invariants_2677() {
+static bool test_resume_invariants() {
     using aura::serve::Fiber;
     using aura::serve::FiberState;
     using aura::serve::YieldReason;
@@ -624,17 +624,17 @@ static bool test_resume_invariants_2677() {
     return true;
 }
 
-} // namespace aura_542_detail
+} // namespace aura_detail_ah
 
 int main() {
-    using namespace aura_542_detail;
+    using namespace aura_detail_ah;
     std::println("Issue #542 — Multi-Fiber MutationBoundary + Work-Stealing "
                  "Safety + Starvation Prevention (+ #2000 phase 2)");
     test_eight_thread_mutate();
     test_fifty_thread_starvation();
     test_gc_during_mutation();
     test_fuzz_long_running();
-    test_resume_invariants_2677();
+    test_resume_invariants();
     test_scheduler_fiber_yield_metrics();
     test_happy_path_regression();
     test_lifetime_pin_concurrent_compact();

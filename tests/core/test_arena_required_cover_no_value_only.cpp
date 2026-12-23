@@ -333,8 +333,8 @@ static void ac3_4_with_cover_required_branch_closes_dual_track() {
     // Find the both-null branch: locate "both null" or comment marker,
     // then check the required_active call sits inside it.
     const auto both_null_marker = body.find("// both null");
-    const auto both_null_marker_3156 = body.find("Issue #3156");
-    CHECK(both_null_marker != std::string::npos || both_null_marker_3156 != std::string::npos,
+    const auto both_null_marker_a = body.find("Issue #3156");
+    CHECK(both_null_marker != std::string::npos || both_null_marker_a != std::string::npos,
           "AC3: with_cover_ body has a 'both null' / #3156 comment marker");
     CHECK(body.find("general_object_pin_required_active") != std::string::npos,
           "AC3: with_cover_ body references general_object_pin_required_active()");
@@ -718,8 +718,8 @@ static void ac3405_pure_wrap_dirty_entry() {
           "invariant");
 
     // AC5: no test_issue_3405.cpp, no docs/design/3405-*.md.
-    const auto issue_test_3405 = read_file("tests/core/test_issue_3405.cpp");
-    CHECK(issue_test_3405.empty(),
+    const auto issue_test_e = read_file("tests/core/test_issue_3405.cpp");
+    CHECK(issue_test_e.empty(),
           "AC5: no tests/core/test_issue_3405.cpp (extends existing per #81934)");
 
     // AC6: source-cite #3405 + build.py registration.
@@ -824,12 +824,11 @@ static void ac3404_arena_auto_arm_soft_fallback() {
           "on real Moving success");
 
     // AC2: #3370 linter exists (still present — no Moving without hook).
-    const auto linter_3370_path =
+    const auto linter_path_a =
         std::string("scripts/coverage/checks/check_arena_auto_arm_known_roots_3370.py");
-    const auto linter_3370 = read_file(linter_3370_path.c_str());
-    CHECK(!linter_3370.empty(),
-          "AC2: #3370 linter present "
-          "(scripts/coverage/checks/check_arena_auto_arm_known_roots_3370.py)");
+    const auto linter_a = read_file(linter_path_a.c_str());
+    CHECK(!linter_a.empty(), "AC2: #3370 linter present "
+                             "(scripts/coverage/checks/check_arena_auto_arm_known_roots_3370.py)");
 
     // AC3: moving_densify_health distinguishes success vs fallback.
     CHECK(health.find("g_production_auto_arm_moving_success_total") != std::string::npos,
@@ -852,8 +851,8 @@ static void ac3404_arena_auto_arm_soft_fallback() {
           "registry / no scheduler change)");
 
     // AC6: no test_issue_3404.cpp, no docs/design/3404-*.md.
-    const auto issue_test_3404 = read_file("tests/core/test_issue_3404.cpp");
-    CHECK(issue_test_3404.empty(),
+    const auto issue_test_d = read_file("tests/core/test_issue_3404.cpp");
+    CHECK(issue_test_d.empty(),
           "AC6: no tests/core/test_issue_3404.cpp (extends existing per #81934)");
 
     // AC7: source-cite #3404 + build.py registration.
@@ -904,8 +903,8 @@ static void ac3403_inline_pass_soa() {
           "AC2: soa_view.ixx hard-zero abort message present");
 
     // AC5: no test_issue_3403.cpp, no docs/design/3403-*.md.
-    const auto issue_test_3403 = read_file("tests/core/test_issue_3403.cpp");
-    CHECK(issue_test_3403.empty(),
+    const auto issue_test_c = read_file("tests/core/test_issue_3403.cpp");
+    CHECK(issue_test_c.empty(),
           "AC5: no tests/core/test_issue_3403.cpp (extends existing per #81934)");
 
     // AC6: source-cite #3403 + build.py registration.
@@ -993,8 +992,8 @@ static void ac3402_dense_children_columns() {
           "AC5: sync_dense_columns_from_pcv populates child_begin_[i] from child_data_.size()");
 
     // AC6: no test_issue_3402.cpp, no docs/design/3402-*.md.
-    const auto issue_test_3402 = read_file("tests/core/test_issue_3402.cpp");
-    CHECK(issue_test_3402.empty(),
+    const auto issue_test_b = read_file("tests/core/test_issue_3402.cpp");
+    CHECK(issue_test_b.empty(),
           "AC6: no tests/core/test_issue_3402.cpp (extends existing per #81934)");
 
     // AC7: source-cite #3402 + build.py registration.
@@ -1318,8 +1317,8 @@ static void ac3401_eval_flat_hot_path_intern() {
 
     // AC6: no test_issue_3401.cpp, no docs/design/3401-*.md, no
     // classify_eval_value_tag reintroduction (#2616 invariant).
-    const auto issue_test_3401 = read_file("tests/core/test_issue_3401.cpp");
-    CHECK(issue_test_3401.empty(),
+    const auto issue_test_a = read_file("tests/core/test_issue_3401.cpp");
+    CHECK(issue_test_a.empty(),
           "AC6: no tests/core/test_issue_3401.cpp (extends existing per #81934)");
 }
 

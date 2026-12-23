@@ -1066,7 +1066,7 @@ static void ac3000_4_schema_and_source() {
         CHECK(true, "AC4: light-link skip generation-stats");
 }
 
-static std::string merr_kind_3027(CompilerService& cs, const EvalValue& v) {
+static std::string merr_kind_a(CompilerService& cs, const EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -1082,7 +1082,7 @@ static std::string merr_kind_3027(CompilerService& cs, const EvalValue& v) {
     return std::string(heap[sidx]);
 }
 
-static std::string merr_text_4076(CompilerService& cs, const EvalValue& v) {
+static std::string merr_text(CompilerService& cs, const EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -1144,7 +1144,7 @@ static void ac3027_1_default_reject_all_prims() {
     }
 
     auto sb = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 2))\")");
-    CHECK(sb.has_value() && merr_kind_3027(cs, *sb) == "hygiene-protected",
+    CHECK(sb.has_value() && merr_kind_a(cs, *sb) == "hygiene-protected",
           "3027 AC1: set-body hygiene");
 
     auto parented = first_parented(ws);
@@ -1152,7 +1152,7 @@ static void ac3027_1_default_reject_all_prims() {
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", parented)).has_value(),
           "3027 AC1: stamp parented");
     auto rm = cs.eval(std::format("(mutate :remove-node {})", parented));
-    CHECK(rm.has_value() && merr_kind_3027(cs, *rm) == "hygiene-protected",
+    CHECK(rm.has_value() && merr_kind_a(cs, *rm) == "hygiene-protected",
           "3027 AC1: remove-node hygiene");
 
     auto lam = first_tag(ws, aura::ast::NodeTag::Lambda);
@@ -1160,10 +1160,10 @@ static void ac3027_1_default_reject_all_prims() {
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", lam)).has_value(),
               "3027 AC1: stamp lambda");
         auto ins = cs.eval(std::format("(mutate :insert-child {} 0 \"0\")", lam));
-        CHECK(ins.has_value() && merr_kind_3027(cs, *ins) == "hygiene-protected",
+        CHECK(ins.has_value() && merr_kind_a(cs, *ins) == "hygiene-protected",
               "3027 AC1: insert-child hygiene");
         auto spl = cs.eval(std::format("(mutate :splice {} 0 \"1\")", lam));
-        CHECK(spl.has_value() && merr_kind_3027(cs, *spl) == "hygiene-protected",
+        CHECK(spl.has_value() && merr_kind_a(cs, *spl) == "hygiene-protected",
               "3027 AC1: splice hygiene");
     }
 
@@ -1172,10 +1172,10 @@ static void ac3027_1_default_reject_all_prims() {
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", wrap_tgt)).has_value(),
               "3027 AC1: stamp wrap target");
         auto wr = cs.eval(std::format("(mutate :wrap {} \"(begin _)\")", wrap_tgt));
-        CHECK(wr.has_value() && merr_kind_3027(cs, *wr) == "hygiene-protected",
+        CHECK(wr.has_value() && merr_kind_a(cs, *wr) == "hygiene-protected",
               "3027 AC1: wrap hygiene");
         auto ex = cs.eval(std::format("(mutate :extract-function {} \"h3027\")", wrap_tgt));
-        CHECK(ex.has_value() && merr_kind_3027(cs, *ex) == "hygiene-protected",
+        CHECK(ex.has_value() && merr_kind_a(cs, *ex) == "hygiene-protected",
               "3027 AC1: extract-function hygiene");
     }
 
@@ -1184,7 +1184,7 @@ static void ac3027_1_default_reject_all_prims() {
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", call)).has_value(),
               "3027 AC1: stamp call");
         auto inl = cs.eval(std::format("(mutate :inline-call {})", call));
-        CHECK(inl.has_value() && merr_kind_3027(cs, *inl) == "hygiene-protected",
+        CHECK(inl.has_value() && merr_kind_a(cs, *inl) == "hygiene-protected",
               "3027 AC1: inline-call hygiene");
     }
 }
@@ -1200,10 +1200,10 @@ static void ac3027_2_allow_macro_permits() {
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3027 AC2: stamp f");
     auto denied = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\")");
-    CHECK(denied.has_value() && merr_kind_3027(cs, *denied) == "hygiene-protected",
+    CHECK(denied.has_value() && merr_kind_a(cs, *denied) == "hygiene-protected",
           "3027 AC2: denied without allow");
     auto allowed = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
-    CHECK(allowed.has_value() && merr_kind_3027(cs, *allowed) != "hygiene",
+    CHECK(allowed.has_value() && merr_kind_a(cs, *allowed) != "hygiene",
           "3027 AC2: :allow-macro? #t permits set-body");
 }
 
@@ -1229,7 +1229,7 @@ static void ac3027_3_extract_no_stamp_without_allow() {
     CHECK(body != aura::ast::NULL_NODE, "3027 AC3: extract target");
     CHECK(!ws->is_macro_introduced(body), "3027 AC3: target not already macro");
     auto r = cs.eval(std::format("(mutate :extract-function {} \"ext3027\")", body));
-    CHECK(r.has_value() && merr_kind_3027(cs, *r) != "hygiene",
+    CHECK(r.has_value() && merr_kind_a(cs, *r) != "hygiene",
           "3027 AC3: extract non-macro succeeds");
     auto* ws2 = cs.evaluator().workspace_flat();
     CHECK(ws2 != nullptr, "3027 AC3: workspace after extract");
@@ -1248,7 +1248,7 @@ static void ac3027_4_soft_non_macro_unchanged() {
           "3027 AC4: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "3027 AC4: eval");
     auto r = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 3))\")");
-    CHECK(r.has_value() && merr_kind_3027(cs, *r) != "hygiene", "3027 AC4: non-macro set-body ok");
+    CHECK(r.has_value() && merr_kind_a(cs, *r) != "hygiene", "3027 AC4: non-macro set-body ok");
     if (r && is_bool(*r))
         CHECK(as_bool(*r), "3027 AC4: set-body success bool");
 }
@@ -1279,7 +1279,7 @@ static void ac3027_5_source_and_linter() {
           "3027 AC5: no invent test per #81967");
 }
 
-static std::string merr_cadr_3121(CompilerService& cs, const EvalValue& v) {
+static std::string merr_cadr(CompilerService& cs, const EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -1335,22 +1335,22 @@ static void ac3121_1_production_structured_lag() {
     } else {
         auto sr = cs.eval(std::format("(query :stable-ref {})", lag));
         CHECK(sr.has_value(), "3121 AC1: query:stable-ref returns");
-        CHECK(merr_kind_3027(cs, *sr) == "restamp-lag", "3121 AC1: error=restamp-lag");
-        auto reason = merr_cadr_3121(cs, *sr);
+        CHECK(merr_kind_a(cs, *sr) == "restamp-lag", "3121 AC1: error=restamp-lag");
+        auto reason = merr_cadr(cs, *sr);
         // #4105 puts the recovery hint first; the reason token follows.
         CHECK(reason.find("budget-exceeded") != std::string::npos,
               "3121 AC1: reason=budget-exceeded");
         CHECK(!is_int(*sr), "3121 AC1: no green StableNodeRef pair");
         auto asr = cs.eval(std::format("(query :as-stable-ref {})", lag));
         CHECK(asr.has_value(), "3121 AC1: as-stable-ref returns");
-        CHECK(merr_kind_3027(cs, *asr) == "restamp-lag",
+        CHECK(merr_kind_a(cs, *asr) == "restamp-lag",
               "3121 AC1: as-stable-ref structured (not void)");
-        CHECK(merr_cadr_3121(cs, *asr).find("budget-exceeded") != std::string::npos,
+        CHECK(merr_cadr(cs, *asr).find("budget-exceeded") != std::string::npos,
               "3121 AC1: as-stable-ref reason");
         auto ens = cs.eval(std::format("(query :ensure-ref {})", lag));
         CHECK(ens.has_value(), "3121 AC1: ensure-ref returns");
-        CHECK(merr_kind_3027(cs, *ens) == "restamp-lag", "3121 AC1: ensure-ref restamp-lag");
-        CHECK(merr_cadr_3121(cs, *ens).find("budget-exceeded") != std::string::npos,
+        CHECK(merr_kind_a(cs, *ens) == "restamp-lag", "3121 AC1: ensure-ref restamp-lag");
+        CHECK(merr_cadr(cs, *ens).find("budget-exceeded") != std::string::npos,
               "3121 AC1: ensure-ref reason");
     }
     apply_dev_audit_defaults();
@@ -1420,14 +1420,14 @@ static void ac3121_3_under_budget_green() {
     // schema-2 mint). The schema-2 finish stays reachable through packed v2
     // / schema-2 operands. Under-budget still must not restamp-lag (3121
     // AC3).
-    CHECK(sr.has_value() && merr_kind_3027(cs, *sr) == "stale-ref",
+    CHECK(sr.has_value() && merr_kind_a(cs, *sr) == "stale-ref",
           "3121 AC3: under-budget production stable-ref bare int → stale-ref (#4106)");
-    CHECK(sr.has_value() && merr_kind_3027(cs, *sr) != "restamp-lag",
+    CHECK(sr.has_value() && merr_kind_a(cs, *sr) != "restamp-lag",
           "3121 AC3: under-budget stable-ref not lag");
     // Issue #3425: production as-stable-ref rejects bare int. Under-budget
     // still must not be restamp-lag (3121 AC3); occupancy remake is closed.
     auto asr = cs.eval(std::format("(query :as-stable-ref {})", live));
-    CHECK(asr.has_value() && merr_kind_3027(cs, *asr) != "restamp-lag",
+    CHECK(asr.has_value() && merr_kind_a(cs, *asr) != "restamp-lag",
           "3121 AC3: under-budget as-stable-ref not lag");
     apply_dev_audit_defaults();
 }
@@ -1805,10 +1805,10 @@ static void ac3115_1_default_reject() {
           "3115 AC1: stamp MacroIntroduced");
     CHECK(ws->is_macro_introduced(lit), "3115 AC1: marker set");
     auto rt = cs.eval(std::format("(mutate :replace-type {} \"Int\")", lit));
-    CHECK(rt.has_value() && merr_kind_3027(cs, *rt) == "hygiene-protected",
+    CHECK(rt.has_value() && merr_kind_a(cs, *rt) == "hygiene-protected",
           "3115 AC1: replace-type hygiene");
     auto rv = cs.eval(std::format("(mutate :replace-value {} 99 \"3115-deny\")", lit));
-    CHECK(rv.has_value() && merr_kind_3027(cs, *rv) == "hygiene-protected",
+    CHECK(rv.has_value() && merr_kind_a(cs, *rv) == "hygiene-protected",
           "3115 AC1: replace-value hygiene");
 }
 
@@ -1823,15 +1823,15 @@ static void ac3115_2_allow_macro_permits() {
     CHECK(lit != aura::ast::NULL_NODE, "3115 AC2: LiteralInt");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", lit)).has_value(), "3115 AC2: stamp");
     auto denied = cs.eval(std::format("(mutate :replace-value {} 11 \"3115-pre\")", lit));
-    CHECK(denied.has_value() && merr_kind_3027(cs, *denied) == "hygiene-protected",
+    CHECK(denied.has_value() && merr_kind_a(cs, *denied) == "hygiene-protected",
           "3115 AC2: denied without allow");
     auto okv =
         cs.eval(std::format("(mutate :replace-value {} 42 \"3115-allow\" :allow-macro? #t)", lit));
-    CHECK(okv.has_value() && merr_kind_3027(cs, *okv) != "hygiene",
+    CHECK(okv.has_value() && merr_kind_a(cs, *okv) != "hygiene",
           "3115 AC2: :allow-macro? #t permits replace-value");
     CHECK(ws->is_macro_introduced(lit), "3115 AC2: marker preserved after replace-value");
     auto okt = cs.eval(std::format("(mutate :replace-type {} \"Int\" :allow-macro? #t)", lit));
-    CHECK(okt.has_value() && merr_kind_3027(cs, *okt) != "hygiene",
+    CHECK(okt.has_value() && merr_kind_a(cs, *okt) != "hygiene",
           "3115 AC2: :allow-macro? #t permits replace-type");
     CHECK(ws->is_macro_introduced(lit), "3115 AC2: marker preserved after replace-type");
 }
@@ -1852,7 +1852,7 @@ static void ac3115_3_atomic_batch_respects() {
         "\"3115-batch\")",
         lit));
     CHECK(r.has_value(), "3115 AC5: batch returns");
-    CHECK(merr_kind_3027(cs, *r) != "" || (is_bool(*r) && !as_bool(*r)) || !is_int(*r),
+    CHECK(merr_kind_a(cs, *r) != "" || (is_bool(*r) && !as_bool(*r)) || !is_int(*r),
           "3115 AC5: batch does not commit scalar MacroIntroduced mutate");
     CHECK(ws->get(lit).int_value == old_val, "3115 AC5: value unchanged after batch reject");
 }
@@ -1868,10 +1868,10 @@ static void ac3115_4_soft_non_macro() {
     CHECK(lit != aura::ast::NULL_NODE, "3115 AC6: LiteralInt");
     CHECK(!ws->is_macro_introduced(lit), "3115 AC6: not MacroIntroduced");
     auto rv = cs.eval(std::format("(mutate :replace-value {} 7 \"3115-soft\")", lit));
-    CHECK(rv.has_value() && merr_kind_3027(cs, *rv) != "hygiene",
+    CHECK(rv.has_value() && merr_kind_a(cs, *rv) != "hygiene",
           "3115 AC6: non-macro replace-value ok");
     auto rt = cs.eval(std::format("(mutate :replace-type {} \"Int\")", lit));
-    CHECK(rt.has_value() && merr_kind_3027(cs, *rt) != "hygiene",
+    CHECK(rt.has_value() && merr_kind_a(cs, *rt) != "hygiene",
           "3115 AC6: non-macro replace-type ok");
 }
 
@@ -1994,10 +1994,10 @@ static void ac3191_5_existing_surfaces_preserved() {
     CHECK(lit != aura::ast::NULL_NODE, "3191 AC5: LiteralInt");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", lit)).has_value(), "3191 AC5: stamp");
     auto rt = cs.eval(std::format("(mutate :replace-type {} \"Int\")", lit));
-    CHECK(rt.has_value() && merr_kind_3027(cs, *rt) == "hygiene-protected",
+    CHECK(rt.has_value() && merr_kind_a(cs, *rt) == "hygiene-protected",
           "3191 AC5: #3115 replace-type still rejects");
     auto rv = cs.eval(std::format("(mutate :replace-value {} 99 \"3191-p\")", lit));
-    CHECK(rv.has_value() && merr_kind_3027(cs, *rv) == "hygiene-protected",
+    CHECK(rv.has_value() && merr_kind_a(cs, *rv) == "hygiene-protected",
           "3191 AC5: #3115 replace-value still rejects");
     // #3027 / #3115 / #3131 lineage keys are additive when present on
     // query:macro-hygiene-provenance-stats; missing (-1) means the
@@ -2347,7 +2347,7 @@ static void ac3213_6_linter_no_docs() {
 // Tests extend this suite; no test_issue_3301.cpp per #81967;
 // no docs/design/3301-* per #1655.
 
-static void grant_3301_production_mutate(CompilerService& cs) {
+static void grant_production_mutate(CompilerService& cs) {
     // Under Restricted the mutate wrapper's require_effect runs
     // check_workspace_isolation FIRST: with the default principal (tenant 0)
     // + side-effect bits it denies via the #2385 unset-principal footgun.
@@ -2406,7 +2406,7 @@ static void ac3301_1_batch_level_deny_production() {
     const auto old_a = ws->get(a).int_value;
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", a)).has_value(), "3301 AC1: stamp");
     CHECK(ws->is_macro_introduced(a), "3301 AC1: marked");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.store(0,
                                                                        std::memory_order_relaxed);
     auto r = cs.eval(std::format(
@@ -2414,7 +2414,7 @@ static void ac3301_1_batch_level_deny_production() {
         "\"3301-deny\")",
         a));
     CHECK(r.has_value(), "3301 AC1: batch returns");
-    CHECK(merr_kind_3027(cs, *r) == "hygiene-protected", "3301 AC1: batch-level hygiene deny");
+    CHECK(merr_kind_a(cs, *r) == "hygiene-protected", "3301 AC1: batch-level hygiene deny");
     CHECK(ws->get(a).int_value == old_a, "3301 AC1: value unchanged after batch deny");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
@@ -2440,7 +2440,7 @@ static void ac3301_2_batch_form_allow_macro() {
     CHECK(a != aura::ast::NULL_NODE, "3301 AC2: LiteralInt");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", a)).has_value(), "3301 AC2: stamp");
     CHECK(ws->is_macro_introduced(a), "3301 AC2: marked");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     // Batch-form :allow-macro? #t skips the batch-level audit; the per-op
     // lockless gate (replace-value) still requires per-sub-op :allow-macro?
     // (#3213 dual-track). Both together permit the commit.
@@ -2463,7 +2463,7 @@ static void ac3301_3_per_op_allow_still_respected() {
     auto a = nth_lit_int(ws, 0);
     CHECK(a != aura::ast::NULL_NODE, "3301 AC3: LiteralInt");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", a)).has_value(), "3301 AC3: stamp");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     auto r = cs.eval(
         std::format("(mutate :atomic-batch (list (list \"mutate:replace-value\" {} 99 \"3301-op\" "
                     ":allow-macro? #t)) \"3301-op\")",
@@ -2533,7 +2533,7 @@ static void ac3301_5_lockless_rebind_gate() {
         cs.eval(std::format("(mutate :atomic-batch (list (list \"mutate:rebind\" \"a\" \"(+ a 1)\" "
                             "\"3301-rebind\")) \"3301-rebind\")"));
     CHECK(r.has_value(), "3301 AC5: batch returns");
-    CHECK(merr_kind_3027(cs, *r) != "", "3301 AC5: rebind MacroIntroduced define denied");
+    CHECK(merr_kind_a(cs, *r) != "", "3301 AC5: rebind MacroIntroduced define denied");
     CHECK(ws->get(def).child(0) == body0, "3301 AC5: define body unchanged");
     auto r2 =
         cs.eval(std::format("(mutate :atomic-batch (list (list \"mutate:rebind\" \"a\" \"(+ a 1)\" "
@@ -3753,7 +3753,7 @@ static void ac3322_4_source_and_linter() {
           "3322 AC4: issue stamp");
     CHECK(met.find("nested_observation_window_closed_total") != std::string::npos,
           "3322 AC4: close counter");
-    CHECK(batch.find("run_3322_nested_observation_window") != std::string::npos,
+    CHECK(batch.find("run_nested_observation_window") != std::string::npos,
           "3322 AC4: batch runner");
     CHECK(build.find("check_nested_observation_window_3322") != std::string::npos,
           "3322 AC4: build.py wires linter");
@@ -3811,13 +3811,13 @@ static void ac3198_1_production_export_uniform() {
             CHECK(kids.has_value(), "3198 AC1: children-stable returns");
             // A bare NodeId under production fails closed as stale-ref
             // (#4106) before the restamp gate; either face is fail-closed.
-            const auto kids_kind = merr_kind_3027(cs, *kids);
+            const auto kids_kind = merr_kind_a(cs, *kids);
             CHECK(kids_kind == "restamp-lag" || kids_kind == "stale-ref",
                   "3198 AC1: children-stable structured restamp-lag");
             CHECK(!is_hash(*kids), "3198 AC1: children-stable not a QueryResult hash");
             auto qr = cs.eval(std::format("(query :children-stable {} :as-query-result)", pref.id));
             CHECK(qr.has_value(), "3198 AC1: :as-query-result returns");
-            const auto qr_kind = merr_kind_3027(cs, *qr);
+            const auto qr_kind = merr_kind_a(cs, *qr);
             CHECK(qr_kind == "restamp-lag" || qr_kind == "stale-ref",
                   "3198 AC1: :as-query-result restamp-lag");
             CHECK(!is_hash(*qr), "3198 AC1: :as-query-result not durable hash");
@@ -3827,7 +3827,7 @@ static void ac3198_1_production_export_uniform() {
         if (is_hash(*find_qr)) {
             CHECK(true, "3198 AC1: find matches were eagerly restamped (hash ok)");
         } else {
-            CHECK(merr_kind_3027(cs, *find_qr) == "restamp-lag",
+            CHECK(merr_kind_a(cs, *find_qr) == "restamp-lag",
                   "3198 AC1: find :as-query-result structured restamp-lag");
         }
     }
@@ -3872,7 +3872,7 @@ static void ac3198_2_soft_shape_unchanged() {
         auto pref = ws->parent_stable(lag);
         if (pref.id != aura::ast::NULL_NODE) {
             auto kids = cs.eval(std::format("(query :children-stable {})", pref.id));
-            CHECK(kids && merr_kind_3027(cs, *kids) != "restamp-lag",
+            CHECK(kids && merr_kind_a(cs, *kids) != "restamp-lag",
                   "3198 AC2: Soft children-stable not structured reject");
         }
     }
@@ -3904,7 +3904,7 @@ static void ac3198_3_under_budget_green() {
     auto qr = cs.eval("(query :find \"g\" :as-query-result)");
     CHECK(qr && is_hash(*qr), "3198 AC3: under-budget :as-query-result hash");
     auto kids = cs.eval(std::format("(query :children-stable {})", live));
-    CHECK(kids.has_value() && merr_kind_3027(cs, *kids) != "restamp-lag",
+    CHECK(kids.has_value() && merr_kind_a(cs, *kids) != "restamp-lag",
           "3198 AC3: under-budget children-stable not lag");
     apply_dev_audit_defaults();
 }
@@ -3985,17 +3985,17 @@ static void ac3230_1_production_stamp_before_layout() {
     CHECK(brace.id == aura::ast::NULL_NODE, "3230 AC1: stamp nulls, never green lagging gen");
     auto sr = cs.eval(std::format("(query :stable-ref {})", lag));
     CHECK(sr.has_value(), "3230 AC1: query:stable-ref returns");
-    CHECK(merr_kind_3027(cs, *sr) == "restamp-lag", "3230 AC1: stable-ref structured");
+    CHECK(merr_kind_a(cs, *sr) == "restamp-lag", "3230 AC1: stable-ref structured");
     // Issue #4106: the torn gate composes the #3425-order face — recovery
     // hint first, then the budget-exceeded reason segment (query :stable-ref
     // emit); assert the reason token travels in the composed cadr.
-    CHECK(merr_cadr_3121(cs, *sr).find("budget-exceeded") != std::string::npos,
+    CHECK(merr_cadr(cs, *sr).find("budget-exceeded") != std::string::npos,
           "3230 AC1: reason token");
     auto asr = cs.eval(std::format("(query :as-stable-ref {})", lag));
-    CHECK(asr.has_value() && merr_kind_3027(cs, *asr) == "restamp-lag",
+    CHECK(asr.has_value() && merr_kind_a(cs, *asr) == "restamp-lag",
           "3230 AC1: as-stable-ref structured");
     auto ens = cs.eval(std::format("(query :ensure-ref {})", lag));
-    CHECK(ens.has_value() && merr_kind_3027(cs, *ens) == "restamp-lag",
+    CHECK(ens.has_value() && merr_kind_a(cs, *ens) == "restamp-lag",
           "3230 AC1: ensure-ref structured");
     apply_dev_audit_defaults();
     clear_restamp_budget_nodes_override_for_test();
@@ -4056,8 +4056,7 @@ static void ac3230_3_under_budget_green() {
     CHECK(!ws->restamp_over_budget_torn(), "3230 AC3: not torn under unlimited");
     CHECK(cs.evaluator().allow_query_stable_ref_export(live), "3230 AC3: export allowed");
     auto sr = cs.eval(std::format("(query :stable-ref {})", live));
-    CHECK(sr.has_value() && merr_kind_3027(cs, *sr) != "restamp-lag",
-          "3230 AC3: stable-ref not lag");
+    CHECK(sr.has_value() && merr_kind_a(cs, *sr) != "restamp-lag", "3230 AC3: stable-ref not lag");
 }
 
 static void ac3230_4_source_and_linter() {
@@ -4144,11 +4143,11 @@ static void ac3487_1_latch_torn_restamp_lag() {
     CHECK(exported.id == aura::ast::NULL_NODE, "3487 AC1: export_ref fail-closed");
     auto sr = cs.eval(std::format("(query :stable-ref {})", lag));
     CHECK(sr.has_value(), "3487 AC1: query:stable-ref returns");
-    CHECK(merr_kind_3027(cs, *sr) == "restamp-lag", "3487 AC1: stable-ref structured");
-    CHECK(merr_cadr_3121(cs, *sr).find("budget-exceeded") != std::string::npos,
+    CHECK(merr_kind_a(cs, *sr) == "restamp-lag", "3487 AC1: stable-ref structured");
+    CHECK(merr_cadr(cs, *sr).find("budget-exceeded") != std::string::npos,
           "3487 AC1: reason token");
     auto ens = cs.eval(std::format("(query :ensure-ref {})", lag));
-    CHECK(ens.has_value() && merr_kind_3027(cs, *ens) == "restamp-lag",
+    CHECK(ens.has_value() && merr_kind_a(cs, *ens) == "restamp-lag",
           "3487 AC1: ensure-ref structured");
     set_production_multi_worker_latched_for_test(false);
     apply_dev_audit_defaults();
@@ -4185,8 +4184,7 @@ static void ac3487_2_soft_unlatched_under_budget() {
     CHECK(aura_runtime_multi_worker_production_latched() == 0, "3487 AC2: unlatched");
     CHECK(cs.evaluator().allow_query_stable_ref_export(live), "3487 AC2: export allowed");
     auto sr = cs.eval(std::format("(query :stable-ref {})", live));
-    CHECK(sr.has_value() && merr_kind_3027(cs, *sr) != "restamp-lag",
-          "3487 AC2: stable-ref not lag");
+    CHECK(sr.has_value() && merr_kind_a(cs, *sr) != "restamp-lag", "3487 AC2: stable-ref not lag");
 }
 
 static void ac3487_5_source_and_linter() {
@@ -4234,7 +4232,7 @@ static void ac3487_5_source_and_linter() {
           "3487 AC5: no docs/design");
 }
 
-static void seed_over_budget_dirty_3259(aura::ast::FlatAST& ws) {
+static void seed_over_budget_dirty_a(aura::ast::FlatAST& ws) {
     for (aura::ast::NodeId id = 1; id < ws.size(); ++id) {
         if (ws.is_live_node(id) && !ws.is_free_slot(id))
             ws.mark_dirty(id);
@@ -4257,7 +4255,7 @@ static void ac3259_1_hot_cone_query_stable() {
     CHECK(setup_dense_ws(cs), "3259 AC1: dense workspace");
     auto* ws = cs.evaluator().workspace_flat();
     CHECK(ws != nullptr, "3259 AC1: workspace");
-    seed_over_budget_dirty_3259(*ws);
+    seed_over_budget_dirty_a(*ws);
     ws->bump_generation();
     ws->restamp_all_node_generations();
     CHECK(ws->restamp_over_budget_torn(), "3259 AC1: torn");
@@ -4274,13 +4272,13 @@ static void ac3259_1_hot_cone_query_stable() {
     CHECK(hot != aura::ast::NULL_NODE, "3259 AC1: hot node");
     CHECK(cs.evaluator().allow_query_stable_ref_export(hot), "3259 AC1: allow");
     auto sr = cs.eval(std::format("(query :stable-ref {})", hot));
-    CHECK(sr.has_value() && merr_kind_3027(cs, *sr) != "restamp-lag",
+    CHECK(sr.has_value() && merr_kind_a(cs, *sr) != "restamp-lag",
           "3259 AC1: query:stable-ref not lag");
     auto asr = cs.eval(std::format("(query :as-stable-ref {})", hot));
-    CHECK(asr.has_value() && merr_kind_3027(cs, *asr) != "restamp-lag",
+    CHECK(asr.has_value() && merr_kind_a(cs, *asr) != "restamp-lag",
           "3259 AC1: as-stable-ref not lag");
     auto ens = cs.eval(std::format("(query :ensure-ref {})", hot));
-    CHECK(ens.has_value() && merr_kind_3027(cs, *ens) != "restamp-lag",
+    CHECK(ens.has_value() && merr_kind_a(cs, *ens) != "restamp-lag",
           "3259 AC1: ensure-ref not lag");
     apply_dev_audit_defaults();
     clear_restamp_budget_nodes_override_for_test();
@@ -4301,7 +4299,7 @@ static void ac3259_2_outside_cone_query_lag() {
     CHECK(setup_dense_ws(cs), "3259 AC2: dense workspace");
     auto* ws = cs.evaluator().workspace_flat();
     CHECK(ws != nullptr, "3259 AC2: workspace");
-    seed_over_budget_dirty_3259(*ws);
+    seed_over_budget_dirty_a(*ws);
     ws->bump_generation();
     ws->restamp_all_node_generations();
     (void)ws->restamp_hot_cone_after_budget(restamp_hot_cone_budget(4));
@@ -4310,9 +4308,9 @@ static void ac3259_2_outside_cone_query_lag() {
     CHECK(lag != aura::ast::NULL_NODE, "3259 AC2: outside cone");
     CHECK(!cs.evaluator().allow_query_stable_ref_export(lag), "3259 AC2: reject");
     auto sr = cs.eval(std::format("(query :stable-ref {})", lag));
-    CHECK(sr.has_value() && merr_kind_3027(cs, *sr) == "restamp-lag",
+    CHECK(sr.has_value() && merr_kind_a(cs, *sr) == "restamp-lag",
           "3259 AC2: stable-ref structured");
-    CHECK(merr_cadr_3121(cs, *sr).find("budget-exceeded") != std::string::npos,
+    CHECK(merr_cadr(cs, *sr).find("budget-exceeded") != std::string::npos,
           "3259 AC2: reason token");
     apply_dev_audit_defaults();
     clear_restamp_budget_nodes_override_for_test();
@@ -4421,7 +4419,7 @@ static void ac3095_1_post_restore_invariant_keys() {
 }
 
 // ── Issue #3167 ACs ──
-static void ac3167_3_2906_non_regression() {
+static void ac3167_3_non_regression() {
     std::println("\n--- #3167 AC3: #2906 non-regression — fingerprint does not regress "
                  "flatast-locked exclusive move-out ---");
     CompilerService cs;
@@ -4443,7 +4441,7 @@ static void ac3167_3_2906_non_regression() {
           "AC3/AC4: pcv-span-stale-across-guard-total additive");
 }
 
-static void ac3328_3_2906_3233_non_regression() {
+static void ac3328_3_non_regression() {
     std::println("\n--- #3328 AC3: #2906 exclusive + #3233 force-exclusive non-regression ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3328 AC3: set-code");
@@ -4652,7 +4650,7 @@ static void ac3468_rest_remaining_not_hygiene_blocked() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     auto spine = cs.eval(std::format("(mutate :replace-value {} 99 \"3468-spine\")", list_var));
     CHECK(spine.has_value(), "3468: replace-value spine returns");
-    CHECK(merr_kind_3027(cs, *spine) == "hygiene-protected", "3468: spine kind hygiene");
+    CHECK(merr_kind_a(cs, *spine) == "hygiene-protected", "3468: spine kind hygiene");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
           "3468: mutate list spine still hygiene-macro-introduced");
@@ -4698,8 +4696,8 @@ static void ac3509_batch_default_deny() {
     auto denied = cs.eval("(mutate :query-and-replace-batch "
                           "(query :where :marker \"MacroIntroduced\") \"99\")");
     CHECK(denied.has_value(), "3509 AC1: batch returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected" ||
-              merr_kind_3027(cs, *denied) == "hygiene-protected",
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected" ||
+              merr_kind_a(cs, *denied) == "hygiene-protected",
           "3509 AC1: default-deny helper merr");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
@@ -4712,8 +4710,8 @@ static void ac3509_batch_default_deny() {
                            "(query :where :marker \"MacroIntroduced\") \"99\" "
                            ":allow-macro? #t)");
     CHECK(allowed.has_value(), "3509 AC2: :allow-macro? #t returns");
-    CHECK(merr_kind_3027(cs, *allowed) != "hygiene-protected" &&
-              merr_kind_3027(cs, *allowed) != "hygiene",
+    CHECK(merr_kind_a(cs, *allowed) != "hygiene-protected" &&
+              merr_kind_a(cs, *allowed) != "hygiene",
           "3509 AC2: opt-in is not hygiene deny");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("Issue #3509") != std::string::npos, "3509 AC4: cite");
@@ -4726,7 +4724,7 @@ static void ac3509_batch_default_deny() {
 }
 
 // ── Issue #3542: :allow-macro? opt-out requires MacroSelfEvo ──
-static bool ring_has_reason_3542(std::string_view needle) {
+static bool ring_has_reason_a(std::string_view needle) {
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
     auto& ring = g_security_event_ring();
@@ -4758,16 +4756,16 @@ static void ac3542_wildcard_allow_macro_denied() {
           "3542 AC1: stamp MacroIntroduced");
     // Restricted + wildcard-only: grant TA only to arm the production
     // mutate wrapper (mid join), then drop TA so #3144 strips MSE from `*`.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
     auto allowed = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
     CHECK(allowed.has_value(), "3542 AC1: returns");
-    CHECK(merr_kind_3027(cs, *allowed) == "hygiene-protected", "3542 AC1: capability fence kind");
+    CHECK(merr_kind_a(cs, *allowed) == "hygiene-protected", "3542 AC1: capability fence kind");
     CHECK(g_capability_effect_metrics().macro_mutate_capability_deny_total.load() > deny0,
           "3542 AC1: deny counter");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3542 AC1: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3542 AC1: SE reason");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
@@ -4787,13 +4785,13 @@ static void ac3542_mse_grant_allow_macro_ok() {
     CHECK(find_f && is_int(*find_f), "3542 AC2: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3542 AC2: stamp");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                  aura_test_grant_prov(), tenant);
     auto allowed = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
-    CHECK(allowed.has_value() && merr_kind_3027(cs, *allowed) != "hygiene-protected" &&
-              merr_kind_3027(cs, *allowed) != "hygiene",
+    CHECK(allowed.has_value() && merr_kind_a(cs, *allowed) != "hygiene-protected" &&
+              merr_kind_a(cs, *allowed) != "hygiene",
           "3542 AC2: parser opt-out still works with MacroSelfEvo");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -4813,7 +4811,7 @@ static void ac3542_soft_opt_out_unchanged() {
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3542 AC3: stamp");
     auto allowed = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
-    CHECK(allowed.has_value() && merr_kind_3027(cs, *allowed) != "hygiene",
+    CHECK(allowed.has_value() && merr_kind_a(cs, *allowed) != "hygiene",
           "3542 AC3: Soft opt-out still permits");
 }
 
@@ -4871,7 +4869,7 @@ static void ac3652_1_batch_allow_denied_without_mse() {
           "3652 AC1: stamp MacroIntroduced");
     // Restricted + wildcard-only: grant TA to arm the production mutate
     // wrapper, then drop TA so #3144 strips MacroSelfEvo from `*`.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     // (a) batch-level :allow-macro? #t — pre-audit MSE arm denies the whole
@@ -4881,15 +4879,15 @@ static void ac3652_1_batch_allow_denied_without_mse() {
                             "\"3652-a\")) \"s\" :allow-macro? #t)",
                             as_int(*find_f)));
     CHECK(d1.has_value(), "3652 AC1a: returns");
-    CHECK(merr_kind_3027(cs, *d1) == "hygiene-protected", "3652 AC1a: batch hygiene merr");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3652 AC1a: SE reason");
+    CHECK(merr_kind_a(cs, *d1) == "hygiene-protected", "3652 AC1a: batch hygiene merr");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3652 AC1a: SE reason");
     // Issue #4149: the deny now stamps capability-deny (7), which arms the
     // per-fiber #4078 expand/eval refuse — retire it so the (b)/(c) deny
     // arms below run against a clean hygiene face (#3787 test-reset).
     aura_test_reset_macro_hygiene_last_limit_reason_for_test();
     // (b) per-sub-op :allow-macro? #t — op_opt_out arm, same MSE face.
     // Single-use Mutate grants: the d1 wrapper consumed them — re-arm.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     reset_security_event_ring_for_test();
@@ -4900,9 +4898,9 @@ static void ac3652_1_batch_allow_denied_without_mse() {
         cs.eval(std::format("(mutate :atomic-batch (list (list \"mutate:replace-value\" {} 42 "
                             "\"3652-b\" :allow-macro? #t)) \"s\")",
                             as_int(*find_f)));
-    CHECK(d2.has_value() && merr_kind_3027(cs, *d2) == "hygiene-protected",
+    CHECK(d2.has_value() && merr_kind_a(cs, *d2) == "hygiene-protected",
           "3652 AC1b: per-op kwarg denied");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3652 AC1b: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3652 AC1b: SE reason");
     // Issue #4149: retire the 7 refuse arm before the (c) rebind deny
     // (same face as (a); #3787 test-reset).
     aura_test_reset_macro_hygiene_last_limit_reason_for_test();
@@ -4910,7 +4908,7 @@ static void ac3652_1_batch_allow_denied_without_mse() {
     // the eval_flat allow gate fires inside the sub-op; batch surfaces the
     // MacroIntroduced diagnostic as kind=hygiene and rolls back.
     // Single-use Mutate grants: d2 consumed them — re-arm.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     reset_security_event_ring_for_test();
@@ -4918,9 +4916,9 @@ static void ac3652_1_batch_allow_denied_without_mse() {
     auto d3 = cs.eval(
         "(mutate :atomic-batch (list (list \"mutate:rebind\" \"f\" \"(lambda (x) (+ x 2))\" "
         ":allow-macro? #t)) \"s\")");
-    CHECK(d3.has_value() && merr_kind_3027(cs, *d3) == "hygiene-protected",
+    CHECK(d3.has_value() && merr_kind_a(cs, *d3) == "hygiene-protected",
           "3652 AC1c: rebind sub-op denied");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3652 AC1c: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3652 AC1c: SE reason");
     // Issue #4149: retire the 7 refuse arm so the rollback re-query and
     // eval-current below are not blocked by the #4078 face (#3787 reset).
     aura_test_reset_macro_hygiene_last_limit_reason_for_test();
@@ -4946,12 +4944,12 @@ static void ac3652_2_public_prim_still_denied() {
     CHECK(find_f && is_int(*find_f), "3652 AC2: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3652 AC2: stamp");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     auto denied = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
     CHECK(denied.has_value(), "3652 AC2: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected", "3652 AC2: #3542 face kept");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "3652 AC2: #3542 face kept");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
@@ -4970,7 +4968,7 @@ static void ac3652_3_mse_grant_batch_allow_ok() {
     CHECK(find_f && is_int(*find_f), "3652 AC3: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3652 AC3: stamp");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     aura::core::capability::g_capability_registry().grant_macro_self_evo(
         tenant, MacroSelfEvoPolicy{}, aura_test_grant_prov(), tenant);
@@ -5013,31 +5011,31 @@ static void ac3652_5_set_allow_flag_gate() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     reset_capability_effects_for_test();
     CompilerService cs;
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     auto denied = cs.eval("(mutate :set-allow-macro-mutate #t)");
     CHECK(denied.has_value(), "3652 AC5: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected",
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected",
           "3652 AC5: arm denied without MacroSelfEvo");
     auto flag = cs.eval("(query :allow-macro-mutate?)");
     CHECK(flag && is_bool(*flag) && !as_bool(*flag), "3652 AC5: flag stays off");
     // grant_macro_self_evo is TenantAdmin-gated under production — re-arm
     // (fresh TA) before granting; the explicit MSE grant survives the
     // wildcard strip (#3144) for the success arm.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     aura::core::capability::g_capability_registry().grant_macro_self_evo(
         tenant, MacroSelfEvoPolicy{}, aura_test_grant_prov(), tenant);
     auto ok = cs.eval("(mutate :set-allow-macro-mutate #t)");
-    CHECK(ok.has_value() && merr_kind_3027(cs, *ok) != "hygiene-protected" &&
-              merr_kind_3027(cs, *ok) != "hygiene",
+    CHECK(ok.has_value() && merr_kind_a(cs, *ok) != "hygiene-protected" &&
+              merr_kind_a(cs, *ok) != "hygiene",
           "3652 AC5: arm succeeds with MacroSelfEvo");
     flag = cs.eval("(query :allow-macro-mutate?)");
     CHECK(flag && is_bool(*flag) && as_bool(*flag), "3652 AC5: flag armed");
     // Clearing stays ungated so a denied arm cannot strand the flag on.
     auto clear = cs.eval("(mutate :set-allow-macro-mutate #f)");
-    CHECK(clear.has_value() && merr_kind_3027(cs, *clear) != "hygiene-protected",
+    CHECK(clear.has_value() && merr_kind_a(cs, *clear) != "hygiene-protected",
           "3652 AC5: clear free");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -5051,15 +5049,14 @@ static void ac3786_1_allow_macro_inline_denied() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     reset_capability_effects_for_test();
     CompilerService cs;
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     CHECK(cs.evaluator().get_inline_respect_macro_hygiene() == true,
           "3786 AC1: respect default true");
     auto denied = cs.eval("(*allow-macro-inline* #t)");
     CHECK(denied.has_value(), "3786 AC1: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected",
-          "3786 AC1: denied without MacroSelfEvo");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "3786 AC1: denied without MacroSelfEvo");
     CHECK(cs.evaluator().get_inline_respect_macro_hygiene() == true,
           "3786 AC1: respect stays true (no toggle)");
     auto clear = cs.eval("(*allow-macro-inline* #f)");
@@ -5075,7 +5072,7 @@ static void ac3786_2_mse_grant_toggle_ok() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     reset_capability_effects_for_test();
     CompilerService cs;
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     aura::core::capability::g_capability_registry().grant_macro_self_evo(
         tenant, MacroSelfEvoPolicy{}, aura_test_grant_prov(), tenant);
@@ -5160,16 +5157,16 @@ static void ac3755_1_public_rename_allow_denied_without_mse() {
     CHECK(find_f && is_int(*find_f), "3755 AC1: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3755 AC1: stamp MacroIntroduced");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
     auto denied = cs.eval("(mutate :rename-symbol \"f\" \"g\" \"3755-deny\" :allow-macro? #t)");
     CHECK(denied.has_value(), "3755 AC1: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected", "3755 AC1: MSE deny kind");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "3755 AC1: MSE deny kind");
     CHECK(g_capability_effect_metrics().macro_mutate_capability_deny_total.load() > deny0,
           "3755 AC1: deny counter");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3755 AC1: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3755 AC1: SE reason");
     auto still = cs.eval("(car (query :find \"f\"))");
     CHECK(still && is_int(*still) && as_int(*still) == as_int(*find_f),
           "3755 AC1: sym_id unchanged");
@@ -5193,7 +5190,7 @@ static void ac3755_2_mse_grant_rename_ok() {
     CHECK(find_f && is_int(*find_f), "3755 AC2: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3755 AC2: stamp");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     aura::core::capability::g_capability_registry().grant_macro_self_evo(
         tenant, MacroSelfEvoPolicy{}, aura_test_grant_prov(), tenant);
@@ -5224,12 +5221,12 @@ static void ac3755_3_lockless_twin_unchanged() {
     CHECK(find_f && is_int(*find_f), "3755 AC3: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3755 AC3: stamp");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     auto d = cs.eval("(mutate :atomic-batch (list (list \"mutate:rename-symbol\" \"f\" \"g\" "
                      "\"3755-batch\" :allow-macro? #t)) \"s\")");
-    CHECK(d.has_value() && merr_kind_3027(cs, *d) == "hygiene-protected",
+    CHECK(d.has_value() && merr_kind_a(cs, *d) == "hygiene-protected",
           "3755 AC3: batch rename-symbol still MSE denied");
     auto still = cs.eval("(car (query :find \"f\"))");
     CHECK(still && is_int(*still) && as_int(*still) == as_int(*find_f),
@@ -5323,11 +5320,11 @@ static constexpr HygieneExempt3576 kMutateHygieneExempt3576[] = {
      "eda:weaken-property retired"},
 };
 
-static bool file_exists_cwd_3576(const char* rel) {
+static bool file_exists_cwd(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static bool is_hygiene_exempt_3576(std::string_view name) {
+static bool is_hygiene_exempt(std::string_view name) {
     for (const auto& e : kMutateHygieneExempt3576) {
         if (name == e.name)
             return true;
@@ -5335,7 +5332,7 @@ static bool is_hygiene_exempt_3576(std::string_view name) {
     return false;
 }
 
-static std::vector<std::string> registered_mutate_star_3576(CompilerService& cs) {
+static std::vector<std::string> registered_mutate_star(CompilerService& cs) {
     // Issue #5144: the mutate: bodies are dispatch-only, so the registration
     // surface is the hidden table, not the slot list.
     std::vector<std::string> out;
@@ -5346,21 +5343,21 @@ static std::vector<std::string> registered_mutate_star_3576(CompilerService& cs)
     return out;
 }
 
-static std::string merr_message_3576(CompilerService& cs, const EvalValue& v) {
-    return merr_cadr_3121(cs, v);
+static std::string merr_message(CompilerService& cs, const EvalValue& v) {
+    return merr_cadr(cs, v);
 }
 
-static std::string_view short_mutate_name_3576(std::string_view name) {
+static std::string_view short_mutate_name(std::string_view name) {
     constexpr std::string_view prefix = "mutate:";
     if (name.starts_with(prefix))
         return name.substr(prefix.size());
     return name;
 }
 
-static bool error_names_prim_3576(CompilerService& cs, const EvalValue& v, std::string_view name) {
-    const auto msg = merr_message_3576(cs, v);
+static bool error_names_prim(CompilerService& cs, const EvalValue& v, std::string_view name) {
+    const auto msg = merr_message(cs, v);
     const auto last = cs.evaluator().last_mutate_error();
-    const auto shortn = short_mutate_name_3576(name);
+    const auto shortn = short_mutate_name(name);
     auto hit = [&](std::string_view hay) {
         return hay.find(shortn) != std::string_view::npos ||
                hay.find(name) != std::string_view::npos;
@@ -5371,7 +5368,7 @@ static bool error_names_prim_3576(CompilerService& cs, const EvalValue& v, std::
     // stable face does not take a prim name (tweak-literal / rebind /
     // replace-pattern / query-and-replace*). Kind + helper phrase is
     // the documented reject string; do not change that helper.
-    const auto kind = merr_kind_3027(cs, v);
+    const auto kind = merr_kind_a(cs, v);
     if ((kind == "hygiene-protected" || kind == "hygiene-protected") &&
         (msg.find("hygienic macro expansion") != std::string::npos ||
          msg.find("MacroIntroduced") != std::string::npos))
@@ -5382,7 +5379,7 @@ static bool error_names_prim_3576(CompilerService& cs, const EvalValue& v, std::
 static void ac3576_1_list_from_registration() {
     std::println("\n--- #3576 AC1: mutate:* list from primitives() registration ---");
     CompilerService cs;
-    const auto names = registered_mutate_star_3576(cs);
+    const auto names = registered_mutate_star(cs);
     CHECK(!names.empty(), "3576 AC1: registration returned mutate:* names");
     CHECK(names.size() >= 20, "3576 AC1: registration surface has a full mutate:* set");
     bool has_replace_subtree = false;
@@ -5399,13 +5396,13 @@ static void ac3576_1_list_from_registration() {
     CHECK(self.find("name_for_slot") != std::string::npos, "3576 AC1: walks name_for_slot");
     CHECK(self.find("starts_with(\"mutate:\")") != std::string::npos,
           "3576 AC1: filters mutate: prefix");
-    CHECK(self.find("registered_mutate_star_3576") != std::string::npos,
+    CHECK(self.find("registered_mutate_star") != std::string::npos,
           "3576 AC1: list helper is registration-derived");
     std::println("3576 AC1: {} registered mutate:* prims", names.size());
 }
 
-static bool invoke_until_hygiene_3576(CompilerService& cs, std::string_view name,
-                                      aura::ast::NodeId target, aura::ast::NodeId parent) {
+static bool invoke_until_hygiene(CompilerService& cs, std::string_view name,
+                                 aura::ast::NodeId target, aura::ast::NodeId parent) {
     // Issue #3793: replace-pattern's default face is the matcher skip (macro
     // nodes invisible without the unified keyword), and the SAME keyword
     // (:allow-macro? primary; :include-macro-introduced /
@@ -5455,19 +5452,19 @@ static bool invoke_until_hygiene_3576(CompilerService& cs, std::string_view name
                                  " recorded hygiene but eval returned nullopt");
                 return false;
             }
-            const auto kind = merr_kind_3027(cs, *r);
+            const auto kind = merr_kind_a(cs, *r);
             const bool rejected = kind == "hygiene-protected" || kind == "hygiene-protected" ||
                                   (is_bool(*r) && !as_bool(*r));
             CHECK(rejected, std::string("3576 AC2: ") + std::string(name) +
                                 " recorded hygiene (kind=" + kind + ")");
-            CHECK(error_names_prim_3576(cs, *r, name),
+            CHECK(error_names_prim(cs, *r, name),
                   std::string("3576 AC2: ") + std::string(name) +
-                      " error names prim (msg=" + merr_message_3576(cs, *r) + ")");
-            return rejected && error_names_prim_3576(cs, *r, name);
+                      " error names prim (msg=" + merr_message(cs, *r) + ")");
+            return rejected && error_names_prim(cs, *r, name);
         }
         if (r) {
-            last_kind = merr_kind_3027(cs, *r);
-            last_msg = merr_message_3576(cs, *r);
+            last_kind = merr_kind_a(cs, *r);
+            last_msg = merr_message(cs, *r);
         }
     }
     CHECK(false, std::string("3576 AC2: ") + std::string(name) +
@@ -5510,12 +5507,12 @@ static void ac3576_2_each_non_exempt_default_rejects() {
         parent = target;
     CHECK(!cs.evaluator().get_allow_macro_mutate(), "3576 AC2: no global allow-macro-mutate");
 
-    const auto names = registered_mutate_star_3576(cs);
+    const auto names = registered_mutate_star(cs);
     std::size_t gated = 0;
     for (const auto& name : names) {
-        if (is_hygiene_exempt_3576(name))
+        if (is_hygiene_exempt(name))
             continue;
-        if (invoke_until_hygiene_3576(cs, name, target, parent))
+        if (invoke_until_hygiene(cs, name, target, parent))
             ++gated;
         // Rejects must not unstamp; keep the enumerative target live.
         if (ws->is_live_node(target) && !ws->is_macro_introduced(target))
@@ -5613,11 +5610,11 @@ static void ac3576_4_existing_point_tests_not_reimplemented() {
     CHECK(t.find("ac3213_3_default_deny") != std::string::npos, "3576 AC4: #3213");
     CHECK(t.find("ac3301_1_batch_level_deny_production") != std::string::npos, "3576 AC4: #3301");
     CHECK(t.find("ac3344_2_existing_closed_loop_prims") != std::string::npos, "3576 AC4: #3344");
-    CHECK(!file_exists_cwd_3576("tests/compiler/test_issue_3576.cpp"),
+    CHECK(!file_exists_cwd("tests/compiler/test_issue_3576.cpp"),
           "3576 AC4: no test_issue_3576.cpp");
-    CHECK(!file_exists_cwd_3576("docs/design/3576-mutate-hygiene-enumerative.md"),
+    CHECK(!file_exists_cwd("docs/design/3576-mutate-hygiene-enumerative.md"),
           "3576 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3576("scripts/coverage/checks/check_mutate_hygiene_enumerative_3576.py"),
+    CHECK(!file_exists_cwd("scripts/coverage/checks/check_mutate_hygiene_enumerative_3576.py"),
           "3576 AC4: no check_3576.py");
 }
 
@@ -5771,7 +5768,7 @@ static void ac3640_packed_gate_spine() {
     CHECK(ws != nullptr, "3640 AC1: workspace");
     const auto lit = first_lit_int(ws);
     CHECK(lit != aura::ast::NULL_NODE, "3640 AC1: LiteralInt");
-    // Capability environment mirrors grant_3301_production_mutate:
+    // Capability environment mirrors grant_production_mutate:
     // non-zero principal + registered workspace tenant + TA/wildcard
     // grants while sandbox is Off (#3141 fence blocks wildcard string
     // pushes under Restricted), then arm Restricted via the Evaluator
@@ -5871,7 +5868,7 @@ static void ac3640_packed_gate_spine() {
     CHECK(lit4 != aura::ast::NULL_NODE, "3640 AC4: LiteralInt");
     auto rt4 =
         cs4.eval(std::format("(mutate :replace-type (list {} 0) \"Float\")", (long long)lit4));
-    const auto kind4 = rt4.has_value() ? merr_kind_3027(cs4, *rt4) : std::string("ok");
+    const auto kind4 = rt4.has_value() ? merr_kind_a(cs4, *rt4) : std::string("ok");
     CHECK(kind4 != "tenant-isolation-denied" && kind4.find("bare") == std::string::npos,
           "3640 AC4: Soft v1 (id . gen) accepted (no #3395 reject, no isolation deny)");
 }
@@ -5894,16 +5891,16 @@ static void ac3650_1_rollback_denied_without_mse() {
     const auto id = static_cast<aura::ast::NodeId>(as_int(*find_f));
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3650 AC1: stamp MacroIntroduced");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
     auto denied = cs.eval(std::format("(mutate :rollback-macro-introduced {})", as_int(*find_f)));
     CHECK(denied.has_value(), "3650 AC1: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected", "3650 AC1: capability fence kind");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "3650 AC1: capability fence kind");
     CHECK(g_capability_effect_metrics().macro_mutate_capability_deny_total.load() > deny0,
           "3650 AC1: deny counter");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3650 AC1: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3650 AC1: SE reason");
     auto& ws = *cs.evaluator().workspace_flat();
     CHECK(ws.is_macro_introduced(id), "3650 AC1: marker unchanged");
     reset_capability_effects_for_test();
@@ -5922,7 +5919,7 @@ static void ac3650_2_set_marker_clear_denied() {
     auto find_f = cs.eval("(car (query :find \"f\"))");
     CHECK(find_f && is_int(*find_f), "3650 AC2: find f");
     const auto id = static_cast<aura::ast::NodeId>(as_int(*find_f));
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     auto& ws = *cs.evaluator().workspace_flat();
@@ -5933,7 +5930,7 @@ static void ac3650_2_set_marker_clear_denied() {
     // MacroIntroduced → User: denied without MSE.
     auto denied = cs.eval(std::format("(mutate :set-marker {} 0)", as_int(*find_f)));
     CHECK(denied.has_value(), "3650 AC2: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected", "3650 AC2: clear denied kind");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "3650 AC2: clear denied kind");
     CHECK(ws.is_macro_introduced(id), "3650 AC2: marker unchanged after denied clear");
     // User→User on a plain LiteralInt: allowed (existing gates only).
     const auto lit = first_lit_int(&ws);
@@ -5960,7 +5957,7 @@ static void ac3650_3_rollback_with_mse_unstamps() {
     const auto id = static_cast<aura::ast::NodeId>(as_int(*find_f));
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3650 AC3: stamp MacroIntroduced");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                  aura_test_grant_prov(), tenant);
@@ -6100,7 +6097,7 @@ static void ac3752_1_propagate_clear_denied_without_mse() {
     auto find_f = cs.eval("(car (query :find \"f\"))");
     CHECK(find_f && is_int(*find_f), "3752 AC1: find f");
     const auto id = static_cast<aura::ast::NodeId>(as_int(*find_f));
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     auto& ws = *cs.evaluator().workspace_flat();
@@ -6132,24 +6129,24 @@ static void ac3752_1_propagate_clear_denied_without_mse() {
     CHECK(ws.is_macro_introduced(child), "3752 AC1: child stamped");
     const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
     auto denied_child = cs.eval(std::format("(mutate :propagate-marker {} 0)", as_int(*find_f)));
-    CHECK(denied_child.has_value() && merr_kind_3027(cs, *denied_child) == "hygiene-protected",
+    CHECK(denied_child.has_value() && merr_kind_a(cs, *denied_child) == "hygiene-protected",
           "3752 AC1: child-only MI propagate 0 denied");
     CHECK(ws.is_macro_introduced(child), "3752 AC1: child marker unchanged");
     CHECK(!ws.is_macro_introduced(id), "3752 AC1: root stayed User");
     CHECK(g_capability_effect_metrics().macro_mutate_capability_deny_total.load() > deny0,
           "3752 AC1: deny counter");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3752 AC1: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3752 AC1: SE reason");
     auto stamp_root = cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f)));
     CHECK(stamp_root.has_value() && is_bool(*stamp_root) && as_bool(*stamp_root),
           "3752 AC1: stamp root MacroIntroduced");
     CHECK(ws.is_macro_introduced(id), "3752 AC1: root stamped");
     auto denied = cs.eval(std::format("(mutate :propagate-marker {} 0)", as_int(*find_f)));
-    CHECK(denied.has_value() && merr_kind_3027(cs, *denied) == "hygiene-protected",
+    CHECK(denied.has_value() && merr_kind_a(cs, *denied) == "hygiene-protected",
           "3752 AC1: root MI propagate 0 denied");
     CHECK(ws.is_macro_introduced(id), "3752 AC1: root marker unchanged");
     auto rs =
         cs.eval(std::format("(mutate :replace-subtree {} \"99\")", static_cast<unsigned>(child)));
-    CHECK(rs.has_value() && merr_kind_3027(cs, *rs) == "hygiene-protected",
+    CHECK(rs.has_value() && merr_kind_a(cs, *rs) == "hygiene-protected",
           "3752 AC1: subsequent replace-subtree still hygiene-protected");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -6171,7 +6168,7 @@ static void ac3752_2_propagate_clear_with_mse() {
     const auto id = static_cast<aura::ast::NodeId>(as_int(*find_f));
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3752 AC2: stamp MacroIntroduced");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                  aura_test_grant_prov(), tenant);
@@ -6268,16 +6265,16 @@ static void ac3858_1_restore_demote_denied_without_mse() {
           "3858 AC1: stamp MacroIntroduced");
     auto& ws = *cs.evaluator().workspace_flat();
     CHECK(ws.is_macro_introduced(id), "3858 AC1: MI live");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
     auto denied = cs.eval(std::format("(mutate :restore-hygiene-checkpoint {})", as_int(*saved)));
     CHECK(denied.has_value(), "3858 AC1: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected", "3858 AC1: capability fence kind");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "3858 AC1: capability fence kind");
     CHECK(g_capability_effect_metrics().macro_mutate_capability_deny_total.load() > deny0,
           "3858 AC1: deny counter");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "3858 AC1: SE reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "3858 AC1: SE reason");
     CHECK(ws.is_macro_introduced(id), "3858 AC1: marker unchanged after deny");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -6302,7 +6299,7 @@ static void ac3858_2_restore_with_mse_demotes() {
     CHECK(saved && is_int(*saved) && as_int(*saved) > 0, "3858 AC2: checkpoint saved");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "3858 AC2: stamp MacroIntroduced");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                  aura_test_grant_prov(), tenant);
@@ -6359,7 +6356,7 @@ static void ac3858_4_no_demote_restore_allowed() {
           "3858 AC4: stamp MacroIntroduced");
     auto saved = cs.eval("(mutate :save-hygiene-checkpoint)");
     CHECK(saved && is_int(*saved) && as_int(*saved) > 0, "3858 AC4: checkpoint saved");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     auto ok = cs.eval(std::format("(mutate :restore-hygiene-checkpoint {})", as_int(*saved)));
@@ -6443,7 +6440,7 @@ static void ac3979_2_reexpand_truncate_not_depth0_gated() {
 // provenance_ with macro_dirty_. A failed unstamp must not leave User
 // against a restored kMacroExpansion bit. Soft/Off does not copy the
 // columns. The commit path does not restore.
-static void stamp_4076_macro(aura::ast::FlatAST& ws, aura::ast::NodeId id, std::uint32_t prov) {
+static void stamp_macro_a(aura::ast::FlatAST& ws, aura::ast::NodeId id, std::uint32_t prov) {
     {
         auto meta = ws.begin_metadata_mutation();
         ws.set_marker(id, aura::ast::SyntaxMarker::MacroIntroduced);
@@ -6453,8 +6450,8 @@ static void stamp_4076_macro(aura::ast::FlatAST& ws, aura::ast::NodeId id, std::
         id, static_cast<std::uint8_t>(aura::ast::FlatAST::MacroDirtyReason::kMacroExpansion));
 }
 
-static bool bind_lit_ref_4076(CompilerService& cs, aura::ast::NodeId lit, const char* qname,
-                              const char* rname) {
+static bool bind_lit_ref(CompilerService& cs, aura::ast::NodeId lit, const char* qname,
+                         const char* rname) {
     auto defined =
         cs.eval(std::format("(define {} (query :filter (query :where :node-type \"LiteralInt\") "
                             ":include-macro-introduced #t))",
@@ -6480,7 +6477,7 @@ static bool bind_lit_ref_4076(CompilerService& cs, aura::ast::NodeId lit, const 
     return false;
 }
 
-static aura::ast::NodeId parented_lit_4076(aura::ast::FlatAST* ws) {
+static aura::ast::NodeId parented_lit(aura::ast::FlatAST* ws) {
     if (!ws)
         return aura::ast::NULL_NODE;
     for (aura::ast::NodeId id = 0; id < ws->size(); ++id) {
@@ -6508,13 +6505,13 @@ static void ac4076_production_abort_restores_marker() {
         apply_dev_audit_defaults();
         return;
     }
-    const auto lit = parented_lit_4076(ws);
+    const auto lit = parented_lit(ws);
     CHECK(lit != aura::ast::NULL_NODE, "4076 AC1: parented LiteralInt");
     if (lit == aura::ast::NULL_NODE) {
         apply_dev_audit_defaults();
         return;
     }
-    stamp_4076_macro(*ws, lit, 42);
+    stamp_macro_a(*ws, lit, 42);
     const auto dirty_before = ws->macro_dirty(lit);
     const auto prov_before = ws->provenance(lit);
     CHECK(ws->is_macro_introduced(lit), "4076 AC1: stamped MacroIntroduced");
@@ -6529,17 +6526,17 @@ static void ac4076_production_abort_restores_marker() {
     CHECK(aura::compiler::typed_audit::production_hard_face_active(), "4076 AC1: hard face");
     // Production rejects a bare NodeId before the body (#3395). The packed
     // ref is what lets unstamp run inside the same outermost Guard.
-    CHECK(bind_lit_ref_4076(cs, lit, "q4076", "r4076"), "4076 AC1: packed ref");
+    CHECK(bind_lit_ref(cs, lit, "q4076", "r4076"), "4076 AC1: packed ref");
     // Same outermost Guard fails closed after the body writes marker_
     // (density pre-exit deny, production/Full only).
     g_density_gate_reject_pending.store(1, std::memory_order_release);
     auto rolled = cs.eval("(mutate :rollback-macro-introduced r4076)");
     reset_density_gate_reject_pending_for_test();
-    const auto rolled_kind = rolled ? merr_kind_3027(cs, *rolled) : std::string("novalue");
+    const auto rolled_kind = rolled ? merr_kind_a(cs, *rolled) : std::string("novalue");
     CHECK(rolled.has_value(), "4076 AC1: returns");
     CHECK(rolled_kind == "persist-reject",
           std::format("4076 AC1: outermost guard aborted (got {} {})", rolled_kind,
-                      rolled ? merr_text_4076(cs, *rolled) : std::string{}));
+                      rolled ? merr_text(cs, *rolled) : std::string{}));
     CHECK(ws->unstamp_macro_introduced_total() > unstamp_before,
           "4076 AC1: unstamp ran before the abort");
     CHECK(ws->is_macro_introduced(lit), "4076 AC1: marker restored");
@@ -6550,11 +6547,11 @@ static void ac4076_production_abort_restores_marker() {
     aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.store(0,
                                                                        std::memory_order_relaxed);
     // Abort restamp invalidates the pre-fail ref. Re-bind, then default-deny.
-    CHECK(bind_lit_ref_4076(cs, lit, "q4076b", "r4076b"), "4076 AC1: rebound ref");
+    CHECK(bind_lit_ref(cs, lit, "q4076b", "r4076b"), "4076 AC1: rebound ref");
     auto denied = cs.eval("(mutate :replace-subtree r4076b \"99\")");
     CHECK(denied.has_value(), "4076 AC1: replace-subtree returns");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
-    const auto denied_kind = denied ? merr_kind_3027(cs, *denied) : std::string("novalue");
+    const auto denied_kind = denied ? merr_kind_a(cs, *denied) : std::string("novalue");
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
           std::format("4076 AC1: following mutate is hygiene-macro-introduced (kind {})",
                       denied_kind));
@@ -6584,17 +6581,17 @@ static void ac4076_success_unstamp_stays_user() {
         apply_dev_audit_defaults();
         return;
     }
-    const auto lit = parented_lit_4076(ws);
+    const auto lit = parented_lit(ws);
     CHECK(lit != aura::ast::NULL_NODE, "4076 AC3: parented LiteralInt");
     if (lit == aura::ast::NULL_NODE) {
         apply_dev_audit_defaults();
         return;
     }
-    stamp_4076_macro(*ws, lit, 42);
+    stamp_macro_a(*ws, lit, 42);
     // Sandbox stays Off (effect mode 0): the unstamp is the authorized
     // commit, and MacroSelfEvo is not consulted. Production hard-face
     // still snapshots marker_; success must not put that snapshot back.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     cs.evaluator().set_effect_sandbox_mode(0);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     const auto tenant = cs.evaluator().capability_tenant_id();
@@ -6605,9 +6602,9 @@ static void ac4076_success_unstamp_stays_user() {
     aura::compiler::set_mutation_concurrency_health_admit_snapshot_for_test({});
     CHECK(aura::compiler::typed_audit::production_hard_face_active(), "4076 AC3: hard face");
     CHECK(cs.evaluator().effect_sandbox_mode() == 0, "4076 AC3: effect sandbox off");
-    CHECK(bind_lit_ref_4076(cs, lit, "q4076c", "r4076c"), "4076 AC3: packed ref");
+    CHECK(bind_lit_ref(cs, lit, "q4076c", "r4076c"), "4076 AC3: packed ref");
     auto rolled = cs.eval("(mutate :rollback-macro-introduced r4076c)");
-    const auto rolled_kind = rolled ? merr_kind_3027(cs, *rolled) : std::string("novalue");
+    const auto rolled_kind = rolled ? merr_kind_a(cs, *rolled) : std::string("novalue");
     CHECK(rolled.has_value() && is_int(*rolled) && as_int(*rolled) >= 1,
           "4076 AC3: commit path returns the unstamp count");
     CHECK(!ws->is_macro_introduced(lit), "4076 AC3: marker stays User");
@@ -6633,13 +6630,13 @@ static void ac4076_soft_failure_does_not_restore() {
         apply_dev_audit_defaults();
         return;
     }
-    const auto lit = parented_lit_4076(ws);
+    const auto lit = parented_lit(ws);
     CHECK(lit != aura::ast::NULL_NODE, "4076 AC4: parented LiteralInt");
     if (lit == aura::ast::NULL_NODE) {
         apply_dev_audit_defaults();
         return;
     }
-    stamp_4076_macro(*ws, lit, 7);
+    stamp_macro_a(*ws, lit, 7);
     CHECK(!production_hard_face_active(), "4076 AC4: Soft face");
     bool ok = true;
     auto gr = Evaluator::MutationBoundaryGuard::try_acquire(cs.evaluator(), 1, &ok);
@@ -6779,8 +6776,8 @@ static void ac4087_1_agent_body_write_query_schema2() {
                                  static_cast<unsigned>(target)));
     // Success is #t or a captured-vars pair (#2797 AC2b shape) — never a
     // hygiene / parse reject for a user node under production.
-    const auto w_kind = w.has_value() ? merr_kind_3027(cs, *w) : std::string("<no value>");
-    const auto w_msg = w.has_value() ? merr_cadr_3121(cs, *w) : std::string("");
+    const auto w_kind = w.has_value() ? merr_kind_a(cs, *w) : std::string("<no value>");
+    const auto w_msg = w.has_value() ? merr_cadr(cs, *w) : std::string("");
     const bool w_ok =
         w.has_value() && (is_bool(*w) ? as_bool(*w)
                                       : (is_pair(*w) && w_kind != "hygiene" &&
@@ -6791,7 +6788,7 @@ static void ac4087_1_agent_body_write_query_schema2() {
     // auto-upgrades to the durable schema-2 hash — never restamp-lag.
     auto q = cs.eval("(query :pattern \"*\")");
     CHECK(q.has_value() && is_hash(*q), "4087 AC1: durable schema-2 QueryResult hash");
-    CHECK(merr_kind_3027(cs, *q) != "restamp-lag", "4087 AC1: not restamp-lag");
+    CHECK(merr_kind_a(cs, *q) != "restamp-lag", "4087 AC1: not restamp-lag");
     // Freshness-only TU (#3451): the reserved face is asserted through the
     // production freshness SSOT — build a schema-2 QR for a Define root the
     // write never touched (make_pre_nested_schema2_qr stamps reserved ==
@@ -6861,11 +6858,11 @@ static void ac4106_read_trio() {
     CHECK(live4106 != aura::ast::NULL_NODE, "4106: live node");
     // reaches: the #3395 stale-ref face, never the current slot's reaches.
     auto re4106 = cs.eval(std::format("(query :reaches {})", live4106));
-    CHECK(re4106.has_value() && merr_kind_3027(cs, *re4106) == "stale-ref",
+    CHECK(re4106.has_value() && merr_kind_a(cs, *re4106) == "stale-ref",
           "4106: reaches bare int → stale-ref");
     // ref-counts (stats facade): stale-ref, never the slot's parent count.
     auto rc4106 = cs.eval(std::format("(engine:metrics \"query:ref-counts\" {})", live4106));
-    CHECK(rc4106.has_value() && merr_kind_3027(cs, *rc4106) == "stale-ref",
+    CHECK(rc4106.has_value() && merr_kind_a(cs, *rc4106) == "stale-ref",
           "4106: ref-counts bare int → stale-ref");
     // macro-provenance-chain: sunk (#3175) — no chain from any occupant.
     auto mp4106 = cs.eval(std::format("(query:macro-provenance-chain {})", live4106));
@@ -6876,15 +6873,15 @@ static void ac4106_read_trio() {
     // identity).
     CHECK(cs.eval("(mutate :rename-symbol \"f\" \"ff4106\")").has_value(), "4106: mutate ran");
     auto re2 = cs.eval(std::format("(query :reaches {})", live4106));
-    CHECK(re2.has_value() && merr_kind_3027(cs, *re2) == "stale-ref",
+    CHECK(re2.has_value() && merr_kind_a(cs, *re2) == "stale-ref",
           "4106: reaches still stale-ref after recycle");
     // Soft keeps the historical bare-int walk (no error).
     apply_dev_audit_defaults();
     auto resoft = cs.eval(std::format("(query :reaches {})", live4106));
-    CHECK(resoft.has_value() && merr_kind_3027(cs, *resoft) != "stale-ref",
+    CHECK(resoft.has_value() && merr_kind_a(cs, *resoft) != "stale-ref",
           "4106: Soft reaches still walks (no production reject)");
     auto rcsoft = cs.eval(std::format("(engine:metrics \"query:ref-counts\" {})", live4106));
-    CHECK(rcsoft.has_value() && merr_kind_3027(cs, *rcsoft).empty(),
+    CHECK(rcsoft.has_value() && merr_kind_a(cs, *rcsoft).empty(),
           "4106: Soft ref-counts still counts (not an error)");
     // Source-cite: each touched body carries the gate + issue cite.
     const auto qd = read_file("src/compiler/evaluator_primitives_query_defuse.cpp");
@@ -6977,7 +6974,7 @@ static void ac4127_1_replace_subtree_commit_marker() {
     // counter on any unauthorized macro-dirty delta regardless of
     // regime, so AC2 still pins the latch without the hard face
     // (the hard face itself is exercised by ac3637_1).
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     const auto tenant = cs.evaluator().capability_tenant_id();
     g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                  aura_test_grant_prov(), tenant);
@@ -7023,7 +7020,7 @@ static void ac4127_1_replace_subtree_commit_marker() {
     // Re-arm capability grants before the follow-up: the committed batch
     // moved the mutation epoch, so the wrapper require_effect mid-join
     // needs fresh binds (same re-arm pattern as ac4076).
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                  aura_test_grant_prov(), tenant);
     auto follow = cs.eval(std::format(
@@ -7031,7 +7028,7 @@ static void ac4127_1_replace_subtree_commit_marker() {
         "\"4127-follow\")",
         new_root));
     CHECK(follow.has_value(), "4127 AC1: follow-up returns");
-    CHECK(merr_kind_3027(cs, *follow) == "hygiene-protected", "4127 AC1: naked mutate denied");
+    CHECK(merr_kind_a(cs, *follow) == "hygiene-protected", "4127 AC1: naked mutate denied");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
           "4127 AC1: hygiene-macro-introduced reason");
@@ -7084,7 +7081,7 @@ static void ac4127_2_allow_denied_without_mse() {
     // ac3542_1 parity: revoke tenant-admin AFTER arming so #3144 strips
     // MacroSelfEvo out of the kCapWildcard expansion (with TA live, the
     // wildcard grant implies MSE and the deny face never fires).
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
@@ -7093,13 +7090,13 @@ static void ac4127_2_allow_denied_without_mse() {
         ":allow-macro? #t)) \"4127-AC3a\")",
         lit));
     CHECK(r.has_value(), "4127 AC3a: batch returns");
-    CHECK(merr_kind_3027(cs, *r) == "hygiene-protected",
+    CHECK(merr_kind_a(cs, *r) == "hygiene-protected",
           "4127 AC3a: batch-level #3652 walk deny face");
     CHECK(ws->get(parent).child(slot) == lit,
           "4127 AC3a: no replacement installed (no half-write)");
     CHECK(g_capability_effect_metrics().macro_mutate_capability_deny_total.load() > deny0,
           "4127 AC3a: capability deny counter bumped");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"), "4127 AC3a: SE deny reason");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "4127 AC3a: SE deny reason");
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -7311,7 +7308,7 @@ static void ac4149_1_public_allow_arm_capability_deny() {
           "4149 AC1: stamp MacroIntroduced");
     // Restricted + wildcard-only (parity with #3542 AC1): TA armed then
     // revoked so #3144 strips MacroSelfEvo out of the wildcard expansion.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     // Issue #4150: the Agent string face is fiber-preferring now — full
@@ -7322,7 +7319,7 @@ static void ac4149_1_public_allow_arm_capability_deny() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     auto denied = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
     CHECK(denied.has_value(), "4149 AC1: returns");
-    CHECK(merr_kind_3027(cs, *denied) == "hygiene-protected", "4149 AC1: deny kind");
+    CHECK(merr_kind_a(cs, *denied) == "hygiene-protected", "4149 AC1: deny kind");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
     CHECK(rs != nullptr && std::string(rs) == "capability-deny",
           "4149 AC1: process last_limit = capability-deny");
@@ -7341,8 +7338,7 @@ static void ac4149_1_public_allow_arm_capability_deny() {
     CHECK(aura::compiler::macro_exp::get_fiber_hygiene_metrics(fid).last_limit_reason !=
               aura::compiler::macro_exp::kHygieneLimitReasonCapabilityDeny,
           "4149 AC1: fiber refuse-arm NOT set (#4034/#4078 boundary)");
-    CHECK(ring_has_reason_3542("macro-mutate-needs-macro-self-evo"),
-          "4149 AC1: SE reason unchanged");
+    CHECK(ring_has_reason_a("macro-mutate-needs-macro-self-evo"), "4149 AC1: SE reason unchanged");
     aura_test_reset_macro_hygiene_last_limit_reason_for_test();
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -7363,7 +7359,7 @@ static void ac4149_2_lockless_batch_subops_capability_deny() {
     CHECK(find_f && is_int(*find_f), "4149 AC2: find f");
     CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", as_int(*find_f))).has_value(),
           "4149 AC2: stamp MacroIntroduced");
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     // (a) batch-level :allow-macro? #t — the #3652 pre-audit walker MSE arm
@@ -7374,14 +7370,14 @@ static void ac4149_2_lockless_batch_subops_capability_deny() {
         "(mutate :atomic-batch (list (list \"mutate:replace-value\" {} 42 \"4149-a\")) \"s\" "
         ":allow-macro? #t)",
         as_int(*find_f)));
-    CHECK(d1.has_value() && merr_kind_3027(cs, *d1) == "hygiene-protected",
+    CHECK(d1.has_value() && merr_kind_a(cs, *d1) == "hygiene-protected",
           "4149 AC2a: walker deny kind");
     CHECK(aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.load(
               std::memory_order_relaxed) ==
               aura::compiler::macro_exp::kHygieneLimitReasonCapabilityDeny,
           "4149 AC2a: walker deny stamps 7 (not 4)");
     // Single-use Mutate grants: d1 consumed them — re-arm.
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura::core::capability::g_capability_registry().revoke(cs.evaluator().capability_tenant_id(),
                                                            "tenant-admin");
     reset_security_event_ring_for_test();
@@ -7392,7 +7388,7 @@ static void ac4149_2_lockless_batch_subops_capability_deny() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     auto d2 = cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"f\" \"g\" "
                       ":allow-macro? #t)) \"s\")");
-    CHECK(d2.has_value() && merr_kind_3027(cs, *d2) == "hygiene-protected",
+    CHECK(d2.has_value() && merr_kind_a(cs, *d2) == "hygiene-protected",
           "4149 AC2b: batch surfaces the lockless deny");
     CHECK(aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.load(
               std::memory_order_relaxed) ==
@@ -7421,8 +7417,8 @@ static void ac4149_3_soft_off_allow_one_load() {
     aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.store(0,
                                                                        std::memory_order_relaxed);
     auto allowed = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\" :allow-macro? #t)");
-    CHECK(allowed.has_value() && merr_kind_3027(cs, *allowed) != "hygiene-protected" &&
-              merr_kind_3027(cs, *allowed) != "hygiene",
+    CHECK(allowed.has_value() && merr_kind_a(cs, *allowed) != "hygiene-protected" &&
+              merr_kind_a(cs, *allowed) != "hygiene",
           "4149 AC3: Soft opt-out permits");
     CHECK(aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.load(
               std::memory_order_relaxed) == 0,
@@ -7444,7 +7440,7 @@ static void ac4149_4_naked_default_deny_stays_4() {
     aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.store(0,
                                                                        std::memory_order_relaxed);
     auto denied = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 9))\")");
-    CHECK(denied.has_value() && merr_kind_3027(cs, *denied) == "hygiene-protected",
+    CHECK(denied.has_value() && merr_kind_a(cs, *denied) == "hygiene-protected",
           "4149 AC4: naked default-deny kind");
     const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
@@ -7611,7 +7607,7 @@ static void ac4150_1_fiber_preferring_string_and_query() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
 }
 
-static void ac4150_2_expand_deny_authority_and_4149_boundary() {
+static void ac4150_2_expand_deny_authority_and_boundary() {
     std::println("\n--- #4150 AC2: expand-deny stays fiber-authoritative; #4149 fallback ---");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
     aura_test_reset_macro_hygiene_last_limit_reason_full();
@@ -7668,7 +7664,7 @@ static void ac4150_3_source_cite_no_artifacts() {
 
 // Issue #4406: name-path rebind / set-body must refuse the MacroIntroduced
 // child a User Define/Lambda is about to unlink. The parent itself stays User.
-static aura::ast::NodeId define_named_4406(Evaluator& ev, std::string_view name) {
+static aura::ast::NodeId define_named(Evaluator& ev, std::string_view name) {
     auto* ws = ev.workspace_flat();
     auto* pool = ev.workspace_pool();
     if (!ws || !pool)
@@ -7686,8 +7682,8 @@ static aura::ast::NodeId define_named_4406(Evaluator& ev, std::string_view name)
     return found;
 }
 
-static bool body_still_4406(Evaluator& ev, aura::ast::NodeId def, aura::ast::NodeId lam,
-                            aura::ast::NodeId body) {
+static bool body_still(Evaluator& ev, aura::ast::NodeId def, aura::ast::NodeId lam,
+                       aura::ast::NodeId body) {
     auto* ws = ev.workspace_flat();
     if (!ws || def >= ws->size() || lam >= ws->size() || body >= ws->size())
         return false;
@@ -7701,7 +7697,7 @@ static bool body_still_4406(Evaluator& ev, aura::ast::NodeId def, aura::ast::Nod
            !ws->is_macro_introduced(lam);
 }
 
-static bool ring_hygiene_epoch_4406(std::uint64_t epoch_before) {
+static bool ring_hygiene_epoch(std::uint64_t epoch_before) {
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
     using aura::core::security_event::SecurityEventKind;
@@ -7736,9 +7732,9 @@ static void ac4406_displaced_child_default_reject() {
           "4406: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4406: eval-current");
     auto& ev = cs.evaluator();
-    const auto def = define_named_4406(ev, "f");
-    const auto gdef = define_named_4406(ev, "g");
-    const auto bdef = define_named_4406(ev, "base");
+    const auto def = define_named(ev, "f");
+    const auto gdef = define_named(ev, "g");
+    const auto bdef = define_named(ev, "base");
     CHECK(def != aura::ast::NULL_NODE && gdef != aura::ast::NULL_NODE &&
               bdef != aura::ast::NULL_NODE,
           "4406: defines present");
@@ -7767,17 +7763,17 @@ static void ac4406_displaced_child_default_reject() {
     const auto gbody = glv.child(0);
 
     auto deny = [&](const char* expr, const char* label) {
-        grant_3301_production_mutate(cs);
+        grant_production_mutate(cs);
         aura_test_reset_macro_hygiene_last_limit_reason_for_test();
         const auto epoch_before = aura::core::current_mutation_epoch();
         auto r = cs.eval(expr);
         CHECK(r.has_value(), label);
         if (r)
-            CHECK(merr_kind_3027(cs, *r) == "hygiene-protected", label);
+            CHECK(merr_kind_a(cs, *r) == "hygiene-protected", label);
         const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
         CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced", label);
-        CHECK(body_still_4406(cs.evaluator(), def, lam, body), label);
-        CHECK(ring_hygiene_epoch_4406(epoch_before), label);
+        CHECK(body_still(cs.evaluator(), def, lam, body), label);
+        CHECK(ring_hygiene_epoch(epoch_before), label);
         aura_test_reset_macro_hygiene_last_limit_reason_for_test();
     };
     deny("(mutate :set-body \"f\" \"(+ x 2)\")", "4406: public set-body");
@@ -7788,7 +7784,7 @@ static void ac4406_displaced_child_default_reject() {
          "\"4406\")",
          "4406: lockless rebind");
 
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     aura_test_reset_macro_hygiene_last_limit_reason_for_test();
     auto gok = cs.eval("(mutate :set-body \"g\" \"(+ x 3)\")");
     CHECK(gok.has_value() && is_bool(*gok) && as_bool(*gok), "4406: user set-body still writes");
@@ -7797,9 +7793,9 @@ static void ac4406_displaced_child_default_reject() {
         CHECK(live != nullptr && glam < live->size(), "4406: g lambda live");
         auto after = live->get(glam);
         CHECK(!after.children.empty() && after.child(0) != gbody, "4406: g body replaced");
-        CHECK(body_still_4406(cs.evaluator(), def, lam, body), "4406: f unchanged after g");
+        CHECK(body_still(cs.evaluator(), def, lam, body), "4406: f unchanged after g");
     }
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     auto bok = cs.eval("(mutate :rebind \"base\" \"11\")");
     CHECK(bok.has_value() && is_bool(*bok) && as_bool(*bok),
           "4406: user literal rebind still writes");
@@ -7869,9 +7865,9 @@ static void ac4434_unlink_macro_child_default_reject() {
           "4434: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4434: eval-current");
     auto& ev = cs.evaluator();
-    const auto def = define_named_4406(ev, "f");
-    const auto gdef = define_named_4406(ev, "g");
-    const auto bdef = define_named_4406(ev, "base");
+    const auto def = define_named(ev, "f");
+    const auto gdef = define_named(ev, "g");
+    const auto bdef = define_named(ev, "base");
     CHECK(def != aura::ast::NULL_NODE && gdef != aura::ast::NULL_NODE &&
               bdef != aura::ast::NULL_NODE,
           "4434: defines present");
@@ -7882,23 +7878,23 @@ static void ac4434_unlink_macro_child_default_reject() {
     CHECK(
         cs.eval(std::format("(mutate :set-marker {} 1)", static_cast<unsigned>(body))).has_value(),
         "4434: forge MacroIntroduced on the call");
-    CHECK(body_still_4406(ev, def, lam, body), "4434: only the call is marked");
+    CHECK(body_still(ev, def, lam, body), "4434: only the call is marked");
     const auto glam = ws->get(gdef).child(0);
     const auto gbody = ws->get(glam).child(0);
 
     auto deny = [&](const char* expr, const char* label) {
-        grant_3301_production_mutate(cs);
+        grant_production_mutate(cs);
         aura_test_reset_macro_hygiene_last_limit_reason_for_test();
         reset_security_event_ring_for_test();
         const auto epoch_before = aura::core::current_mutation_epoch();
         auto r = cs.eval(expr);
         CHECK(r.has_value(), label);
         if (r)
-            CHECK(merr_kind_3027(cs, *r) == "hygiene-protected", label);
+            CHECK(merr_kind_a(cs, *r) == "hygiene-protected", label);
         const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
         CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced", label);
-        CHECK(body_still_4406(cs.evaluator(), def, lam, body), label);
-        CHECK(ring_hygiene_epoch_4406(epoch_before), label);
+        CHECK(body_still(cs.evaluator(), def, lam, body), label);
+        CHECK(ring_hygiene_epoch(epoch_before), label);
         aura_test_reset_macro_hygiene_last_limit_reason_for_test();
     };
     {
@@ -7942,28 +7938,28 @@ static void ac4434_unlink_macro_child_default_reject() {
               "4434: g body unchanged");
     }
 
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     auto gok = cs.eval(std::format("(mutate :replace-subtree {} \"(lambda (x) (+ x 3))\")",
                                    static_cast<unsigned>(glam)));
     CHECK(gok.has_value(), "4434: user sibling replace-subtree returns");
     if (gok)
-        CHECK(merr_kind_3027(cs, *gok) != "hygiene-protected",
+        CHECK(merr_kind_a(cs, *gok) != "hygiene-protected",
               "4434: user sibling not hygiene-protected");
     {
         auto* live = cs.evaluator().workspace_flat();
         CHECK(live != nullptr && !live->get(gdef).children.empty() &&
                   live->get(gdef).child(0) != glam,
               "4434: g lambda replaced");
-        CHECK(body_still_4406(cs.evaluator(), def, lam, body), "4434: f unchanged after g");
+        CHECK(body_still(cs.evaluator(), def, lam, body), "4434: f unchanged after g");
     }
-    grant_3301_production_mutate(cs);
+    grant_production_mutate(cs);
     auto bok =
         cs.eval(std::format("(mutate :replace-subtree {} \"12\")", static_cast<unsigned>(bdef)));
     CHECK(bok.has_value(), "4434: user define replace-subtree returns");
     if (bok)
-        CHECK(merr_kind_3027(cs, *bok) != "hygiene-protected",
+        CHECK(merr_kind_a(cs, *bok) != "hygiene-protected",
               "4434: user define not hygiene-protected");
-    CHECK(body_still_4406(cs.evaluator(), def, lam, body), "4434: f unchanged after base");
+    CHECK(body_still(cs.evaluator(), def, lam, body), "4434: f unchanged after base");
 
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -8061,13 +8057,13 @@ static void ac4435_rollback_restores_macro_marker() {
         CHECK(cs.eval("(set-code \"(define a 10) (define hold 0)\")").has_value(),
               "4435: set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "4435: eval");
-        auto adef = define_named_4406(cs.evaluator(), "a");
+        auto adef = define_named(cs.evaluator(), "a");
         CHECK(adef != aura::ast::NULL_NODE, "4435: define a");
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", static_cast<unsigned>(adef)))
                   .has_value(),
               "4435: stamp define");
         CHECK(cs.evaluator().workspace_flat()->is_macro_introduced(adef), "4435: marked");
-        grant_3301_production_mutate(cs);
+        grant_production_mutate(cs);
         using aura::core::capability::g_capability_registry;
         using aura::core::capability::MacroSelfEvoPolicy;
         const auto tenant = cs.evaluator().capability_tenant_id();
@@ -8078,15 +8074,15 @@ static void ac4435_rollback_restores_macro_marker() {
                                 static_cast<unsigned>(adef)));
         CHECK(rep.has_value(), "4435: allowed replace returns");
         if (rep)
-            CHECK(merr_kind_3027(cs, *rep) != "hygiene-protected", "4435: allowed replace lands");
-        auto replaced = define_named_4406(cs.evaluator(), "a");
+            CHECK(merr_kind_a(cs, *rep) != "hygiene-protected", "4435: allowed replace lands");
+        auto replaced = define_named(cs.evaluator(), "a");
         CHECK(replaced != adef, "4435: define slot moved");
         CHECK(lit_of(cs.evaluator().workspace_flat(), replaced) == 11, "4435: installed 11");
         set_prod(true);
         CHECK(cs.evaluator().effect_sandbox_mode() != 0, "4435: sandbox on");
         auto rb = cs.eval("(mutate :rollback-latest)");
         CHECK(rb && is_int(*rb) && as_int(*rb) != 0, "4435: rollback id");
-        auto restored = define_named_4406(cs.evaluator(), "a");
+        auto restored = define_named(cs.evaluator(), "a");
         auto* ws = cs.evaluator().workspace_flat();
         CHECK(restored != replaced && restored != aura::ast::NULL_NODE, "4435: restored id");
         CHECK(ws->is_macro_introduced(restored), "4435: restored marker");
@@ -8095,17 +8091,17 @@ static void ac4435_rollback_restores_macro_marker() {
         // no longer matches require_effect. Re-grant with the production
         // atomic off: Restricted stays on, and the body result is visible.
         set_prod(false);
-        grant_3301_production_mutate(cs);
+        grant_production_mutate(cs);
         CHECK(cs.evaluator().effect_sandbox_mode() != 0, "4435: rename sandbox stays on");
         aura_test_reset_macro_hygiene_last_limit_reason_for_test();
         auto ren = cs.eval("(mutate :rename-symbol \"a\" \"zz\")");
         CHECK(ren.has_value(), "4435: rename returns");
         if (ren)
-            CHECK(merr_kind_3027(cs, *ren) == "hygiene-protected", "4435: rename denied");
+            CHECK(merr_kind_a(cs, *ren) == "hygiene-protected", "4435: rename denied");
         const auto* rs = aura::compiler::macro_exp::hygiene_last_limit_reason_string();
         CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
               "4435: rename reason");
-        CHECK(define_named_4406(cs.evaluator(), "a") == restored, "4435: name stayed a");
+        CHECK(define_named(cs.evaluator(), "a") == restored, "4435: name stayed a");
         reset_capability_effects_for_test();
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     }
@@ -8118,34 +8114,33 @@ static void ac4435_rollback_restores_macro_marker() {
         CHECK(cs.eval("(set-code \"(define b 20) (define hold 0)\")").has_value(),
               "4435: user set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "4435: user eval");
-        auto bdef = define_named_4406(cs.evaluator(), "b");
+        auto bdef = define_named(cs.evaluator(), "b");
         CHECK(bdef != aura::ast::NULL_NODE, "4435: define b");
         CHECK(!cs.evaluator().workspace_flat()->is_macro_introduced(bdef), "4435: b user");
-        grant_3301_production_mutate(cs);
+        grant_production_mutate(cs);
         auto rep = cs.eval(std::format("(mutate :replace-subtree {} \"(define b 21)\")",
                                        static_cast<unsigned>(bdef)));
         CHECK(rep.has_value(), "4435: user replace returns");
         if (rep)
-            CHECK(merr_kind_3027(cs, *rep) != "hygiene-protected", "4435: user replace lands");
+            CHECK(merr_kind_a(cs, *rep) != "hygiene-protected", "4435: user replace lands");
         set_prod(true);
         auto rb = cs.eval("(mutate :rollback-latest)");
         CHECK(rb && is_int(*rb) && as_int(*rb) != 0, "4435: user rollback id");
-        auto restored = define_named_4406(cs.evaluator(), "b");
+        auto restored = define_named(cs.evaluator(), "b");
         auto* ws = cs.evaluator().workspace_flat();
         CHECK(restored != bdef, "4435: user define replaced back");
         CHECK(!ws->is_macro_introduced(restored), "4435: user stays unmarked");
         CHECK(lit_of(ws, restored) == 20, "4435: user literal 20");
         set_prod(false);
-        grant_3301_production_mutate(cs);
+        grant_production_mutate(cs);
         CHECK(cs.evaluator().effect_sandbox_mode() != 0, "4435: user rename sandbox stays on");
         auto ren = cs.eval("(mutate :rename-symbol \"b\" \"bb\")");
         CHECK(ren.has_value(), "4435: user rename returns");
         if (ren) {
-            CHECK(merr_kind_3027(cs, *ren) != "hygiene-protected", "4435: user rename lands");
+            CHECK(merr_kind_a(cs, *ren) != "hygiene-protected", "4435: user rename lands");
             CHECK(is_bool(*ren) && as_bool(*ren), "4435: user rename is bool");
         }
-        CHECK(define_named_4406(cs.evaluator(), "bb") != aura::ast::NULL_NODE,
-              "4435: renamed to bb");
+        CHECK(define_named(cs.evaluator(), "bb") != aura::ast::NULL_NODE, "4435: renamed to bb");
         reset_capability_effects_for_test();
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     }
@@ -8159,7 +8154,7 @@ static void ac4435_rollback_restores_macro_marker() {
         CHECK(cs.eval("(set-code \"(define a 10) (define hold 0)\")").has_value(),
               "4435: soft set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "4435: soft eval");
-        auto adef = define_named_4406(cs.evaluator(), "a");
+        auto adef = define_named(cs.evaluator(), "a");
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", static_cast<unsigned>(adef)))
                   .has_value(),
               "4435: soft stamp");
@@ -8168,10 +8163,10 @@ static void ac4435_rollback_restores_macro_marker() {
                                 static_cast<unsigned>(adef)));
         CHECK(rep.has_value(), "4435: soft replace returns");
         if (rep)
-            CHECK(merr_kind_3027(cs, *rep) != "hygiene-protected", "4435: soft replace lands");
+            CHECK(merr_kind_a(cs, *rep) != "hygiene-protected", "4435: soft replace lands");
         auto rb = cs.eval("(mutate :rollback-latest)");
         CHECK(rb && is_int(*rb) && as_int(*rb) != 0, "4435: soft rollback id");
-        auto restored = define_named_4406(cs.evaluator(), "a");
+        auto restored = define_named(cs.evaluator(), "a");
         auto* ws = cs.evaluator().workspace_flat();
         CHECK(!ws->is_macro_introduced(restored), "4435: soft restored stays User");
         CHECK(lit_of(ws, restored) == 10, "4435: soft literal 10");
@@ -8224,8 +8219,7 @@ static void ac4435_rollback_restores_macro_marker() {
 // it frees those appends and sets ok = false on its zero-replace abort.
 
 // The rows the rejected edit appended to the SoA columns.
-static std::vector<aura::ast::NodeId> appended_slots_4652(aura::ast::FlatAST* ws,
-                                                          std::size_t from) {
+static std::vector<aura::ast::NodeId> appended_slots(aura::ast::FlatAST* ws, std::size_t from) {
     std::vector<aura::ast::NodeId> out;
     if (!ws)
         return out;
@@ -8235,7 +8229,7 @@ static std::vector<aura::ast::NodeId> appended_slots_4652(aura::ast::FlatAST* ws
 }
 
 // The number of live nodes in the flat (a leaked parse orphan would add one).
-static std::size_t live_nodes_4652(aura::ast::FlatAST* ws) {
+static std::size_t live_nodes_a(aura::ast::FlatAST* ws) {
     std::size_t n = 0;
     if (!ws)
         return 0;
@@ -8260,28 +8254,28 @@ static void ac4652_1_rejected_parse_frees_orphans() {
     if (!ws)
         return;
     const auto size_before = ws->size();
-    const auto live_before = live_nodes_4652(ws);
+    const auto live_before = live_nodes_a(ws);
     const auto freed_before = ws->ghost_orphan_nodes_freed();
     auto* cm = static_cast<aura::compiler::CompilerMetrics*>(cs.evaluator().compiler_metrics());
     const auto restores_before =
         cm ? cm->topology_dual_restore_total.load(std::memory_order_relaxed) : 0;
     auto r = cs.eval("(mutate :query-and-replace (query :where :callee \"f\") \"1)\")");
     CHECK(r.has_value(), "4652 AC1: the rejected edit returns a value");
-    const auto kind = r ? merr_kind_3027(cs, *r) : std::string("novalue");
+    const auto kind = r ? merr_kind_a(cs, *r) : std::string("novalue");
     CHECK(kind == "parse-failure", std::format("4652 AC1: parse-failure (got {})", kind));
     auto* ws_after = cs.evaluator().workspace_flat();
     CHECK(ws_after == ws, "4652 AC1: the rejected edit kept the same flat");
     // The parse appends the literal before it can fail.
-    const auto appended = appended_slots_4652(ws_after, size_before);
+    const auto appended = appended_slots(ws_after, size_before);
     const auto restores_after =
         cm ? cm->topology_dual_restore_total.load(std::memory_order_relaxed) : 0;
     std::println(
         "  4652 AC1: flat {} -> {}, {} appended row(s), live {} -> {}, dual-restore {} -> {}",
-        size_before, ws_after->size(), appended.size(), live_before, live_nodes_4652(ws_after),
+        size_before, ws_after->size(), appended.size(), live_before, live_nodes_a(ws_after),
         restores_before, restores_after);
     CHECK(!appended.empty(), "4652 AC1: the failed parse appended SoA rows");
     // The appended rows are reclaimed, not left live for the next scan.
-    CHECK(live_nodes_4652(ws_after) == live_before,
+    CHECK(live_nodes_a(ws_after) == live_before,
           "4652 AC1: the rejected edit left no live node behind");
     CHECK(ws_after->ghost_orphan_nodes_freed() > freed_before,
           "4652 AC1: the parse orphans were freed");
@@ -8316,14 +8310,14 @@ static void ac4652_2_production_boundary_aborts() {
         return;
     }
     const auto size_before = ws->size();
-    const auto live_before = live_nodes_4652(ws);
+    const auto live_before = live_nodes_a(ws);
     const auto freed_before = ws->ghost_orphan_nodes_freed();
     auto* cm = static_cast<aura::compiler::CompilerMetrics*>(cs.evaluator().compiler_metrics());
     const auto restores_before =
         cm ? cm->topology_dual_restore_total.load(std::memory_order_relaxed) : 0;
     auto r = cs.eval("(mutate :query-and-replace (query :where :callee \"f\") \"1)\")");
     CHECK(r.has_value(), "4652 AC2: the rejected edit returns a value");
-    const auto kind = r ? merr_kind_3027(cs, *r) : std::string("novalue");
+    const auto kind = r ? merr_kind_a(cs, *r) : std::string("novalue");
     // The nested Guard failed, so the outermost boundary aborts - the tree is
     // NOT persisted as a success (no success restamp / persist / drain).
     CHECK(kind == "persist-reject",
@@ -8333,13 +8327,13 @@ static void ac4652_2_production_boundary_aborts() {
     const auto restores_after =
         cm ? cm->topology_dual_restore_total.load(std::memory_order_relaxed) : 0;
     std::println("  4652 AC2: flat {} -> {}, live {} -> {}, dual-restore {} -> {}", size_before,
-                 ws_after->size(), live_before, live_nodes_4652(ws_after), restores_before,
+                 ws_after->size(), live_before, live_nodes_a(ws_after), restores_before,
                  restores_after);
-    CHECK(live_nodes_4652(ws_after) == live_before,
+    CHECK(live_nodes_a(ws_after) == live_before,
           "4652 AC2: the rejected edit left no live node behind");
     CHECK(ws_after->ghost_orphan_nodes_freed() > freed_before,
           "4652 AC2: the parse orphans were freed");
-    for (auto id : appended_slots_4652(ws_after, size_before)) {
+    for (auto id : appended_slots(ws_after, size_before)) {
         CHECK(ws_after->is_free_slot(id), "4652 AC2: the appended row is a free slot");
     }
     CHECK(restores_after > restores_before,
@@ -8363,7 +8357,7 @@ static void ac4652_3_bad_template_fails_boundary() {
             cm ? cm->topology_dual_restore_total.load(std::memory_order_relaxed) : 0;
         auto r = cs.eval("(mutate :query-and-replace (query :where :callee \"f\"))");
         CHECK(r.has_value(), "4652 AC3: the rejected call returns a value");
-        const auto kind = r ? merr_kind_3027(cs, *r) : std::string("novalue");
+        const auto kind = r ? merr_kind_a(cs, *r) : std::string("novalue");
         CHECK(kind == "bad-arg", std::format("4652 AC3: bad-arg (got {})", kind));
         const auto restores_after =
             cm ? cm->topology_dual_restore_total.load(std::memory_order_relaxed) : 0;
@@ -8380,7 +8374,7 @@ static void ac4652_3_bad_template_fails_boundary() {
         CHECK(cs.eval("(eval-current)").has_value(), "4652 AC3: eval-current");
         auto r = cs.eval("(mutate :query-and-replace (query :where :callee \"f\"))");
         CHECK(r.has_value(), "4652 AC3: the rejected call returns a value");
-        const auto kind = r ? merr_kind_3027(cs, *r) : std::string("novalue");
+        const auto kind = r ? merr_kind_a(cs, *r) : std::string("novalue");
         CHECK(kind == "persist-reject",
               std::format("4652 AC3: the outermost boundary aborted (got {})", kind));
     }
@@ -8404,7 +8398,7 @@ static void ac4652_3_bad_template_fails_boundary() {
 //   * scripts/coverage/checks/check_mutate_hygiene_gate_4665.py cross-checks
 //     every row against its body and names the offending prim on failure.
 
-static std::string gate_script_4665() {
+static std::string gate_script() {
     for (const auto& p :
          {std::string("scripts/coverage/checks/check_mutate_hygiene_gate_4665.py"),
           std::string("../scripts/coverage/checks/check_mutate_hygiene_gate_4665.py"),
@@ -8418,7 +8412,7 @@ static std::string gate_script_4665() {
 
 static void ac4665_1_registration_gate_catches_ungated_prim() {
     std::println("\n--- #4665 AC1: a throwaway ungated prim is caught and named ---");
-    const auto script = gate_script_4665();
+    const auto script = gate_script();
     CHECK(!script.empty(), "4665 AC1: gate script found");
     if (script.empty())
         return;
@@ -8585,7 +8579,7 @@ static void ac4665_3_closed_point_fixes_stay_green() {
     }
     // #4406: set-body must still default-refuse a MacroIntroduced parent.
     auto sb = cs.eval("(mutate :set-body \"f\" \"(lambda (x) (+ x 2))\")");
-    CHECK(sb.has_value() && merr_kind_3027(cs, *sb) == "hygiene-protected",
+    CHECK(sb.has_value() && merr_kind_a(cs, *sb) == "hygiene-protected",
           "4665 AC3: set-body still default-refuses (hygiene-protected)");
     // A structural prim from the closed set still default-refuses.
     const auto parented = first_parented(ws);
@@ -8593,7 +8587,7 @@ static void ac4665_3_closed_point_fixes_stay_green() {
         CHECK(cs.eval(std::format("(mutate :set-marker {} 1)", parented)).has_value(),
               "4665 AC3: stamp parented");
         auto rm = cs.eval(std::format("(mutate :remove-node {})", parented));
-        CHECK(rm.has_value() && merr_kind_3027(cs, *rm) == "hygiene-protected",
+        CHECK(rm.has_value() && merr_kind_a(cs, *rm) == "hygiene-protected",
               "4665 AC3: remove-node still default-refuses (hygiene-protected)");
     }
     // The exempt metadata prim still works (the inventory did not gate it).
@@ -8820,10 +8814,10 @@ int main() {
     ac3259_5_source_and_linter();
     ac3327_multi_round_held_cite();
     std::println("\n=== Issue #3167: SafePCVSpan stale-across-guard (I2 residual) ===");
-    ac3167_3_2906_non_regression();
+    ac3167_3_non_regression();
     ac3167_6_source_and_linter();
     std::println("\n=== Issue #3328: production children_stable / query stale-span refresh ===");
-    ac3328_3_2906_3233_non_regression();
+    ac3328_3_non_regression();
     ac3328_5_source_and_linter();
     std::println("\n=== Issue #3468: rest remaining args not hygiene-blocked ===");
     ac3468_rest_remaining_not_hygiene_blocked();
@@ -8911,7 +8905,7 @@ int main() {
     ac4149_5_source_cite_no_artifacts();
     std::println("\n=== Issue #4150: fiber-preferring Agent string/query face ===");
     ac4150_1_fiber_preferring_string_and_query();
-    ac4150_2_expand_deny_authority_and_4149_boundary();
+    ac4150_2_expand_deny_authority_and_boundary();
     ac4150_3_source_cite_no_artifacts();
     std::println("\n=== Issue #4406: displaced MacroIntroduced child ===");
     ac4406_displaced_child_default_reject();

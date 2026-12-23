@@ -55,7 +55,7 @@ static SolveResult solve_delta_with(ConstraintSystem& cs, Constraint c) {
 
 // ── Block 1: Issue #526 (5 ACs) ──
 // Original: tests/test_incremental_type_dirty.cpp
-static void run_526() {
+static void run_j() {
     std::println("\n═══ Issue #526: dirty/epoch → type_checker selective recheck ═══");
 
     // AC1: mutate:rebind triggers selective_recheck (infer_flat_partial)
@@ -180,27 +180,27 @@ static void run_526() {
 
 // ── Block 2: Issue #536 (8 ACs) ──
 // Original: tests/test_incremental_type_dirty_narrowing.cpp
-static constexpr const char* k_if_prog_536 = R"(
+static constexpr const char* k_if_prog_a = R"(
 (define f (lambda (x) (if (number? x) (+ x 1) 0)))
 (define g (lambda (y) (+ y 10)))
 )";
 
-static std::int64_t typed_mutation_stats_536(CompilerService& cs) {
+static std::int64_t typed_mutation_stats(CompilerService& cs) {
     auto r = cs.eval("(engine:metrics \"query:typed-mutation-stats\")");
     if (!r || !is_int(*r))
         return 0;
     return as_int(*r);
 }
 
-static bool load_workspace_536(CompilerService& cs) {
-    if (!cs.eval(std::string("(set-code \"") + k_if_prog_536 + "\")"))
+static bool load_workspace_a(CompilerService& cs) {
+    if (!cs.eval(std::string("(set-code \"") + k_if_prog_a + "\")"))
         return false;
     if (!cs.eval("(eval-current)"))
         return false;
     return cs.eval("(typecheck-current)").has_value();
 }
 
-static void run_536() {
+static void run_k() {
     std::println("\n═══ Issue #536: touched_roots + re-narrow + Pass short-circuit ═══");
 
     // AC1: touched_roots cross-delta CONFLICT (unit)
@@ -217,7 +217,7 @@ static void run_536() {
     }
 
     CompilerService cs;
-    CHECK(load_workspace_536(cs), "load if workspace");
+    CHECK(load_workspace_a(cs), "load if workspace");
 
     // AC2: typed-mutation-stats + dirty-impact
     {
@@ -234,11 +234,11 @@ static void run_536() {
     {
         std::println("\n--- AC3: predicate mutate → narrowing + stats grow ---");
         const auto n0 = cs.evaluator().get_narrowing_refresh_count();
-        const auto stats0 = typed_mutation_stats_536(cs);
+        const auto stats0 = typed_mutation_stats(cs);
         (void)cs.eval("(mutate :rebind \"f\" \"(lambda (x) (if (number? x) (+ x 6) 0))\" "
                       "\"issue-536-if\")");
         const auto n1 = cs.evaluator().get_narrowing_refresh_count();
-        const auto stats1 = typed_mutation_stats_536(cs);
+        const auto stats1 = typed_mutation_stats(cs);
         std::println("  narrowing_refresh: {} -> {}", n0, n1);
         std::println("  typed-mutation-stats: {} -> {}", stats0, stats1);
         CHECK(n1 > n0, "narrowing_refresh bumped on predicate mutate");
@@ -273,7 +273,7 @@ static void run_536() {
     // AC6: multi-round if-predicate mutate matrix
     {
         std::println("\n--- AC6: multi-round if-predicate mutate matrix ---");
-        const auto stats6a = typed_mutation_stats_536(cs);
+        const auto stats6a = typed_mutation_stats(cs);
         for (int round = 0; round < 3; ++round) {
             const std::string f_body =
                 "(lambda (x) (if (number? x) (+ x " + std::to_string(round + 9) + ") 0))";
@@ -285,7 +285,7 @@ static void run_536() {
                 CHECK(as_int(*rf) == 3 + round + 9,
                       "narrow semantics round " + std::to_string(round));
         }
-        const auto stats6b = typed_mutation_stats_536(cs);
+        const auto stats6b = typed_mutation_stats(cs);
         std::println("  typed-mutation-stats: {} -> {}", stats6a, stats6b);
         CHECK(stats6b >= stats6a, "typed-mutation-stats monotonic over matrix");
     }
@@ -325,7 +325,7 @@ static void run_536() {
 
 // ── Block 3: Issue #432/#466 (7 ACs) ──
 // Original: tests/test_incremental_type_soundness.cpp
-static void run_466() {
+static void run_i() {
     std::println("\n═══ Issue #432/#466: solve_delta cross-delta soundness ═══");
 
     // AC1: T~Int then T~String EQUAL conflict
@@ -497,8 +497,8 @@ static void run_466() {
 } // namespace aura_incremental_type_batch
 
 int main() {
-    aura_incremental_type_batch::run_526();
-    aura_incremental_type_batch::run_536();
-    aura_incremental_type_batch::run_466();
+    aura_incremental_type_batch::run_j();
+    aura_incremental_type_batch::run_k();
+    aura_incremental_type_batch::run_i();
     return RUN_ALL_TESTS();
 }

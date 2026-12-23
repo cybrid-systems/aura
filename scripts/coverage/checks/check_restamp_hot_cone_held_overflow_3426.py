@@ -55,14 +55,14 @@ def main() -> int:
     must("restamp_hot_cone_held_overflow", "AC1 skip consult", impl)
     must("Issue #3426", "AC1 allow dominate", sec)
     must("restamp_hot_cone_held_overflow", "AC1 allow helper", sec)
-    must("test_3426_ac1_held_overflow_fail_closed", "AC1 test", t)
+    must("test_ac1_held_overflow_fail_closed", "AC1 test", t)
 
-    must("test_3426_ac2_held_fits_still_exportable", "AC2 test", t)
+    must("test_ac2_held_fits_still_exportable", "AC2 test", t)
     must("Issue #3327", "AC2 union cite", impl)
     must("restamp_hot_cone_held_count", "AC2 held walk", impl)
 
     must("should_hard_reject_soft_sibling()", "AC3 Soft gate", sec)
-    must("test_3426_ac3_soft_zero_extra", "AC3 test", t)
+    must("test_ac3_soft_zero_extra", "AC3 test", t)
     allow = sec[sec.find("Evaluator::allow_query_stable_ref_export") :]
     allow_win = allow[:1800] if allow else ""
     if "restamp_hot_cone_held_overflow" in allow_win and "should_hard_reject_soft_sibling()" not in allow_win:
@@ -72,7 +72,7 @@ def main() -> int:
     must("restamp_over_budget_torn()", "AC4 #3386 probe", sec)
     must("kMaxInlineMatches = 64", "AC4 #3389 build cap", epoch)
     must("Issue #3426", "AC4 fiber cite", fiber)
-    must("test_3426_ac4_non_regress", "AC4 test", t)
+    must("test_ac4_non_regress", "AC4 test", t)
 
     must("check_restamp_hot_cone_held_overflow_3426", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

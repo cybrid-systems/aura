@@ -99,18 +99,18 @@ static std::int64_t href(CompilerService& cs, std::string_view q, std::string_vi
 }
 
 // ── Issue #454 — Reflection-to-EDSL bridge closed loop ──
-static std::int64_t bridge_stats_454(CompilerService& cs) {
+static std::int64_t bridge_stats(CompilerService& cs) {
     auto r = cs.eval("(engine:metrics \"query:reflect-edsl-bridge-stats\")");
     if (!r || !is_int(*r))
         return 0;
     return as_int(*r);
 }
 
-static void run_454_matrix() {
+static void run_matrix_b() {
     std::println("\n--- Issue #454: Reflection-to-EDSL bridge closed loop ---");
     CompilerService cs;
     std::println("\n--- AC1 (#454): query:reflect-edsl-bridge-stats ---");
-    const auto s0 = bridge_stats_454(cs);
+    const auto s0 = bridge_stats(cs);
     std::println("  reflect-edsl-bridge-stats = {}", s0);
     CHECK(s0 >= 0, "bridge-stats non-negative");
 
@@ -146,7 +146,7 @@ static void run_454_matrix() {
     std::println("\n--- AC6 (#454): mutate + bridge stats monotonic ---");
     cs.eval("(set-code \"(define acc 0)\")");
     CHECK(cs.eval("(eval-current)").has_value(), "mutate workspace setup");
-    const auto stats6a = bridge_stats_454(cs);
+    const auto stats6a = bridge_stats(cs);
     const auto skips0 = cs.evaluator().get_macro_introduced_skipped_in_query();
     (void)cs.eval("(query :pattern \"acc\")");
     const auto skips1 = cs.evaluator().get_macro_introduced_skipped_in_query();
@@ -155,7 +155,7 @@ static void run_454_matrix() {
               "mutate:rebind ok");
         (void)cs.eval("(eval-current)");
     }
-    const auto stats6b = bridge_stats_454(cs);
+    const auto stats6b = bridge_stats(cs);
     std::println("  bridge-stats: {} -> {} hygiene_skips: {} -> {}", stats6a, stats6b, skips0,
                  skips1);
     CHECK(stats6b >= stats6a, "bridge-stats monotonic after mutate");
@@ -173,7 +173,7 @@ static void run_454_matrix() {
 }
 
 // ── Issue #1611 — reflect.hh MacroIntroduced hygiene ──
-static bool setup_macro_ws_1611(CompilerService& cs) {
+static bool setup_macro_ws_a(CompilerService& cs) {
     if (!cs.eval("(set-code \""
                  "(define-hygienic-macro (d y) (* y 2)) "
                  "(d 1) (d 2) (d 3) "
@@ -183,7 +183,7 @@ static bool setup_macro_ws_1611(CompilerService& cs) {
     return cs.eval("(eval-current)").has_value();
 }
 
-static void run_1611_hh_api() {
+static void run_hh_api() {
     std::println("\n--- AC1 (#1611): hygiene_validate.hh / reflect hygiene APIs ---");
     std::string err;
     CHECK(aura::reflect::hygiene_allows_evolution(aura::reflect::HygieneMarker::User, false, &err),
@@ -205,10 +205,10 @@ static void run_1611_hh_api() {
           "deserialize allows MacroIntroduced with allow");
 }
 
-static void run_1611_stats_schema() {
+static void run_stats_schema() {
     std::println("\n--- AC2/AC3 (#1611): reflect-postmutate-stats schema 1611 ---");
     CompilerService cs;
-    CHECK(setup_macro_ws_1611(cs), "macro workspace");
+    CHECK(setup_macro_ws_a(cs), "macro workspace");
     CHECK(cs.eval("(mutate :rebind \"base\" \"42\")").has_value(), "mutate:rebind user binding");
     auto h = cs.eval("(engine:metrics \"query:reflect-postmutate-stats\")");
     CHECK(h && is_hash(*h), "reflect-postmutate-stats hash");
@@ -229,10 +229,10 @@ static void run_1611_stats_schema() {
           "allow-macro-mutate readable");
 }
 
-static void run_1611_mutate_hygiene() {
+static void run_mutate_hygiene() {
     std::println("\n--- AC4 (#1611): mutate on macro workspace hygiene holds ---");
     CompilerService cs;
-    CHECK(setup_macro_ws_1611(cs), "macro workspace");
+    CHECK(setup_macro_ws_a(cs), "macro workspace");
     auto r = cs.eval("(mutate :rebind \"base\" \"99\")");
     CHECK(r.has_value(), "user rebind ok");
     CHECK(href(cs, "query:reflect-postmutate-stats", "schema") == 1611, "schema after mutate");
@@ -240,10 +240,10 @@ static void run_1611_mutate_hygiene() {
     CHECK(ok.has_value(), "eval ok after cycle");
 }
 
-static void run_1611_allow_flag() {
+static void run_allow_flag() {
     std::println("\n--- AC6 (#1611): allow flag + reflect:validate-macro-body ---");
     CompilerService cs;
-    CHECK(setup_macro_ws_1611(cs), "macro workspace");
+    CHECK(setup_macro_ws_a(cs), "macro workspace");
     auto allow0 = cs.eval("(query :allow-macro-mutate?)");
     CHECK(allow0 && is_bool(*allow0), "hygiene:allow-macro-mutate? reachable");
     auto macro_list = cs.eval("(query :by-marker \"MacroIntroduced\")");
@@ -266,7 +266,7 @@ static void run_1611_allow_flag() {
     CHECK(cs.eval("(mutate :set-allow-macro-mutate #f)").has_value(), "set allow #f");
 }
 
-static void run_1611_health_struct() {
+static void run_health_struct() {
     std::println("\n--- #1611: MutationReflectHealth enforce reject ---");
     aura::reflect::MutationReflectHealth h;
     h.marker_consistent = true;
@@ -282,7 +282,7 @@ static void run_1611_health_struct() {
 }
 
 // ── Issue #1648 — nested struct throw-site observability ──
-static void run_1648_filescope_counter() {
+static void run_filescope_counter() {
     std::println("\n--- AC1 (#1648): file-scope atomic counter ---");
     std::string rh;
     for (const char* p : {"src/reflect/reflect.hh", "../src/reflect/reflect.hh"}) {
@@ -299,7 +299,7 @@ static void run_1648_filescope_counter() {
           "file-scope atomic + C-linkage accessor present");
 }
 
-static void run_1648_throw_site_serialize() {
+static void run_throw_site_serialize() {
     std::println("\n--- AC1 (#1648): auto_serialize throw site wired ---");
     std::string rh;
     for (const char* p : {"src/reflect/reflect.hh", "../src/reflect/reflect.hh"}) {
@@ -314,7 +314,7 @@ static void run_1648_throw_site_serialize() {
     CHECK(serialized_bump, "auto_serialize throw site wired with counter bump");
 }
 
-static void run_1648_throw_site_deserialize() {
+static void run_throw_site_deserialize() {
     std::println("\n--- AC1 (#1648): auto_deserialize_struct throw site wired ---");
     std::string rh;
     for (const char* p : {"src/reflect/reflect.hh", "../src/reflect/reflect.hh"}) {
@@ -329,7 +329,7 @@ static void run_1648_throw_site_deserialize() {
     CHECK(deserialized_bump, "auto_deserialize_struct throw site wired with counter bump");
 }
 
-static void run_1648_followup_pointer() {
+static void run_followup_pointer() {
     std::println("\n--- #1648 → #1676 follow-up reference ---");
     std::string rh;
     for (const char* p : {"src/reflect/reflect.hh", "../src/reflect/reflect.hh"}) {
@@ -342,11 +342,11 @@ static void run_1648_followup_pointer() {
 }
 
 // ── Issue #551 — post-mutation Guard impact snapshot ──
-static int k_long_iters_551() {
+static int k_long_iters_a() {
     return k_int_env("AURA_STRESS_ITERS", 200);
 }
 
-static void run_551_counters_reachable() {
+static void run_counters_reachable() {
     std::println("\n--- AC1 (#551): 4 reflect/snapshot counters reachable ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2)\")");
@@ -363,7 +363,7 @@ static void run_551_counters_reachable() {
     CHECK(d0 == 0, "dirty_nodes_in_snapshot starts at 0");
 }
 
-static void run_551_query_postmutate_stats() {
+static void run_query_postmutate_stats() {
     std::println("\n--- AC2 (#551): query:reflect-postmutate-stats returns hash ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1)\")");
@@ -373,7 +373,7 @@ static void run_551_query_postmutate_stats() {
     CHECK(is_hash(*r), "(engine:metrics \"query:reflect-postmutate-stats\") is hash");
 }
 
-static void run_551_impact_snapshot_under_mutate() {
+static void run_impact_snapshot_under_mutate() {
     std::println("\n--- AC3 (#551): impact_snapshot_count bumps on Guard dtor success ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2)\")");
@@ -388,15 +388,15 @@ static void run_551_impact_snapshot_under_mutate() {
     CHECK(s1 > s0, "impact_snapshot_count bumped after Aura mutate (Guard dtor success path)");
 }
 
-static void run_551_long_running_cycle() {
-    std::println("\n--- AC4 (#551): {} iters reflect snapshot cycle ---", k_long_iters_551());
+static void run_long_running_cycle() {
+    std::println("\n--- AC4 (#551): {} iters reflect snapshot cycle ---", k_long_iters_a());
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 0) (define b 0)\")");
     (void)cs.eval("(eval-current)");
     const auto s0 = cs.evaluator().get_impact_snapshot_count();
     std::mt19937 rng(551u);
     std::uniform_int_distribution<int> val_dist(0, 999);
-    for (int i = 0; i < k_long_iters_551(); ++i) {
+    for (int i = 0; i < k_long_iters_a(); ++i) {
         std::string code = std::string("(mutate :replace-value (define ") + (i & 1 ? "a" : "b") +
                            " " + std::to_string(val_dist(rng)) + ") (define " +
                            (i & 1 ? "a" : "b") + " " + std::to_string(val_dist(rng)) + "))";
@@ -404,11 +404,11 @@ static void run_551_long_running_cycle() {
     }
     const auto s1 = cs.evaluator().get_impact_snapshot_count();
     std::println("  impact_snapshot: {} -> {} (delta {})", s0, s1, s1 - s0);
-    CHECK(s1 >= s0 + static_cast<std::uint64_t>(k_long_iters_551() - 5),
+    CHECK(s1 >= s0 + static_cast<std::uint64_t>(k_long_iters_a() - 5),
           "impact_snapshot_count grew under mutate cycle");
 }
 
-static void run_551_schema_setters() {
+static void run_schema_setters() {
     std::println("\n--- AC5 (#551): schema_validation_pass/fail setters observable ---");
     Evaluator ev;
     const auto p0 = ev.get_schema_validation_pass_count();
@@ -428,7 +428,7 @@ static void run_551_schema_setters() {
     CHECK(s >= 0, "impact_snapshot_count observable");
 }
 
-static void run_551_dirty_nodes_roundtrip() {
+static void run_dirty_nodes_roundtrip() {
     std::println("\n--- AC6 (#551): dirty_nodes_in_snapshot setter + getter round-trip ---");
     Evaluator ev;
     const auto d0 = ev.get_dirty_nodes_in_snapshot();
@@ -440,7 +440,7 @@ static void run_551_dirty_nodes_roundtrip() {
     CHECK(ev.get_dirty_nodes_in_snapshot() == 0, "dirty_nodes_in_snapshot reset to 0");
 }
 
-static void run_551_eight_thread_concurrent() {
+static void run_eight_thread_concurrent_a() {
     std::println("\n--- AC7 (#551): 8 threads × 20 iters concurrent reflect mutate ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 0) (define b 0)\")");
@@ -474,7 +474,7 @@ static void run_551_eight_thread_concurrent() {
           "impact_snapshot_count >= concurrent mutate count");
 }
 
-static void run_551_gc_heap() {
+static void run_gc_heap() {
     std::println("\n--- AC8 (#551): (gc-heap) + reflect-snapshot integration ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2)\")");
@@ -484,7 +484,7 @@ static void run_551_gc_heap() {
     CHECK(r.has_value(), "(gc-heap) callable after reflect mutate");
 }
 
-static void run_551_regression() {
+static void run_regression_c() {
     std::println("\n--- AC9 (#551): regression — existing primitives ---");
     CompilerService cs;
     auto r1 = cs.eval("(engine:metrics \"query:reflect-postmutate-stats\")");
@@ -508,21 +508,20 @@ static void run_551_regression() {
 }
 
 // ── Issue #1679 — runtime_reflect_validate_ast_subtree cycle guard ──
-using clock_1679 = std::chrono::steady_clock;
+using clock_a = std::chrono::steady_clock;
 
-static bool validate_terminates_1679(CompilerService& cs, aura::ast::NodeId nid,
-                                     const char* label) {
-    const auto t0 = clock_1679::now();
+static bool validate_terminates(CompilerService& cs, aura::ast::NodeId nid, const char* label) {
+    const auto t0 = clock_a::now();
     auto r = cs.eval(std::format("(reflect:validate-macro-body {})", static_cast<int>(nid)));
     const auto ms =
-        std::chrono::duration_cast<std::chrono::milliseconds>(clock_1679::now() - t0).count();
+        std::chrono::duration_cast<std::chrono::milliseconds>(clock_a::now() - t0).count();
     CHECK(r.has_value() && is_bool(*r), std::format("{} returns bool", label));
     CHECK(ms < 1000, std::format("{} finished in {}ms (< 1000ms hang threshold)", label, ms));
     std::println("  {} → {} in {}ms", label, as_bool(*r) ? "#t" : "#f", ms);
     return r.has_value() && is_bool(*r) && ms < 1000;
 }
 
-static void run_1679_acyclic_control() {
+static void run_acyclic_control() {
     std::println("\n--- AC3 (#1679): acyclic Begin tree ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define seed 1)\")").has_value(), "set-code seed");
@@ -532,10 +531,10 @@ static void run_1679_acyclic_control() {
     auto lit = flat->add_literal(42);
     auto root = flat->add_begin(std::span<const aura::ast::NodeId>(&lit, 1));
     CHECK(root != aura::ast::NULL_NODE, "acyclic begin");
-    CHECK(validate_terminates_1679(cs, root, "acyclic"), "acyclic validate ok");
+    CHECK(validate_terminates(cs, root, "acyclic"), "acyclic validate ok");
 }
 
-static void run_1679_two_node_cycle() {
+static void run_two_node_cycle() {
     std::println("\n--- AC1 (#1679): two-node A↔B cycle ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define seed 1)\")").has_value(), "set-code seed");
@@ -547,11 +546,11 @@ static void run_1679_two_node_cycle() {
     CHECK(a != aura::ast::NULL_NODE && b != aura::ast::NULL_NODE, "cycle nodes allocated");
     flat->insert_child(a, 0, b);
     flat->insert_child(b, 0, a);
-    CHECK(validate_terminates_1679(cs, a, "cycle A↔B from a"), "cycle from a terminates");
-    CHECK(validate_terminates_1679(cs, b, "cycle A↔B from b"), "cycle from b terminates");
+    CHECK(validate_terminates(cs, a, "cycle A↔B from a"), "cycle from a terminates");
+    CHECK(validate_terminates(cs, b, "cycle A↔B from b"), "cycle from b terminates");
 }
 
-static void run_1679_self_loop() {
+static void run_self_loop() {
     std::println("\n--- AC2 (#1679): self-loop ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define seed 1)\")").has_value(), "set-code seed");
@@ -560,10 +559,10 @@ static void run_1679_self_loop() {
     CHECK(flat != nullptr, "workspace_flat");
     auto s = flat->add_node(aura::ast::NodeTag::Begin);
     flat->insert_child(s, 0, s);
-    CHECK(validate_terminates_1679(cs, s, "self-loop"), "self-loop terminates");
+    CHECK(validate_terminates(cs, s, "self-loop"), "self-loop terminates");
 }
 
-static void run_1679_hang_threshold() {
+static void run_hang_threshold() {
     std::println("\n--- AC4 (#1679): hang threshold embedded in AC1-AC3 ---");
     CHECK(true, "wall-time bound enforced");
 }
@@ -575,29 +574,29 @@ int main() {
     std::println("=== Reflect batch: #454 + #1611 + #1648 + #551 + #1679 (30 ACs total) ===");
     std::println("(NOTE: #1648 design doc check dropped — docs/design/ removed per Anqi");
     std::println(" 2026-07-19 #1655 directive, commit a695c6b1)");
-    run_454_matrix();
-    run_1611_hh_api();
-    run_1611_stats_schema();
-    run_1611_mutate_hygiene();
-    run_1611_allow_flag();
-    run_1611_health_struct();
-    run_1648_filescope_counter();
-    run_1648_throw_site_serialize();
-    run_1648_throw_site_deserialize();
-    run_1648_followup_pointer();
-    run_551_counters_reachable();
-    run_551_query_postmutate_stats();
-    run_551_impact_snapshot_under_mutate();
-    run_551_long_running_cycle();
-    run_551_schema_setters();
-    run_551_dirty_nodes_roundtrip();
-    run_551_eight_thread_concurrent();
-    run_551_gc_heap();
-    run_551_regression();
-    run_1679_acyclic_control();
-    run_1679_two_node_cycle();
-    run_1679_self_loop();
-    run_1679_hang_threshold();
+    run_matrix_b();
+    run_hh_api();
+    run_stats_schema();
+    run_mutate_hygiene();
+    run_allow_flag();
+    run_health_struct();
+    run_filescope_counter();
+    run_throw_site_serialize();
+    run_throw_site_deserialize();
+    run_followup_pointer();
+    run_counters_reachable();
+    run_query_postmutate_stats();
+    run_impact_snapshot_under_mutate();
+    run_long_running_cycle();
+    run_schema_setters();
+    run_dirty_nodes_roundtrip();
+    run_eight_thread_concurrent_a();
+    run_gc_heap();
+    run_regression_c();
+    run_acyclic_control();
+    run_two_node_cycle();
+    run_self_loop();
+    run_hang_threshold();
     std::println("\n=== Reflect batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

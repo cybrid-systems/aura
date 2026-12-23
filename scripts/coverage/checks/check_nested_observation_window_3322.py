@@ -66,7 +66,7 @@ def main() -> int:
 
     must("check_nested_observation_window_3322", "AC5 wiring", wired_text)
     must("ac3322_4_source_and_linter", "AC5 hygiene", hyg)
-    must("run_3322_nested_observation_window", "AC5 batch", batch)
+    must("run_nested_observation_window", "AC5 batch", batch)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_nested_return_not_triad_3312", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

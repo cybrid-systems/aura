@@ -127,7 +127,7 @@ static void seed_define(CompilerService& cs, const char* name) {
 }
 
 // ── Issue #1709 — capture bounds ──
-static void run_1709_live_capture() {
+static void run_live_capture() {
     std::println("\n--- AC1 (#1709): capture into live slot ---");
     auto cid = aura_alloc_closure(1);
     CHECK(cid >= 0, "alloc");
@@ -137,14 +137,14 @@ static void run_1709_live_capture() {
     aura_free_closure(cid);
 }
 
-static void run_1709_oor_capture() {
+static void run_oor_capture() {
     std::println("\n--- AC2 (#1709): OOR capture is no-op ---");
     aura_closure_capture(-1, 0, 1);
     aura_closure_capture(999999, 0, 1);
     CHECK(true, "OOR capture no crash");
 }
 
-static void run_1709_freed_capture() {
+static void run_freed_capture() {
     std::println("\n--- AC3 (#1709): capture into freed slot ---");
     auto cid = aura_alloc_closure(2);
     CHECK(cid >= 0, "alloc for free");
@@ -154,7 +154,7 @@ static void run_1709_freed_capture() {
     CHECK(true, "capture after free no crash");
 }
 
-static void run_1709_source() {
+static void run_source_a() {
     std::println("\n--- AC4 (#1709): source has #1709 bounds ---");
     std::string src =
         read_first({"src/compiler/aura_jit_runtime.cpp", "../src/compiler/aura_jit_runtime.cpp"});
@@ -177,7 +177,7 @@ static void run_1709_source() {
 }
 
 // ── Issue #1626 — dual-check apply_closure + JIT ──
-static void run_1626_schema() {
+static void run_schema_a() {
     std::println("\n--- AC1 (#1626): query schema 1626 ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:epoch-apply-hotpath-stats\")");
@@ -200,7 +200,7 @@ static void run_1626_schema() {
     CHECK(href(cs, "jit-path-wired") == 1, "jit-path-wired");
 }
 
-static void run_1626_apply_after_mutate() {
+static void run_apply_after_mutate() {
     std::println("\n--- AC2 (#1626): apply_closure after mutate → safe fallback ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -244,7 +244,7 @@ static void run_1626_apply_after_mutate() {
                  load_u64(m->compiler_closure_safe_fallbacks));
 }
 
-static void run_1626_jit_dual() {
+static void run_jit_dual() {
     std::println("\n--- AC3 (#1626): JIT aura_closure_call dual_check ---");
     ::aura::config::test_setenv("AURA_BRIDGE_EPOCH_LEGACY_TRUST", "0", 1);
     aura_set_aot_defuse_version(50);
@@ -262,7 +262,7 @@ static void run_1626_jit_dual() {
     aura_free_closure(id);
 }
 
-static void run_1626_stress() {
+static void run_stress_d() {
     std::println("\n--- AC4 (#1626): 1000× concurrent mutate + apply ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -311,7 +311,7 @@ static void run_1626_stress() {
                  load_u64(m->stale_closure_prevented));
 }
 
-static void run_1626_envframe_metric() {
+static void run_envframe_metric() {
     std::println("\n--- AC5 (#1626): compiler_closure_envframe_stale_total ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -320,7 +320,7 @@ static void run_1626_envframe_metric() {
     CHECK(href(cs, "compiler_closure_envframe_stale_total") >= 0, "query key");
 }
 
-static void run_1626_semantic() {
+static void run_semantic() {
     std::println("\n--- AC6 (#1626): quote / lambda / recursive after dual-check ---");
     CompilerService cs;
     CHECK(cs.eval("(define (id x) x)").has_value(), "define id");
@@ -337,7 +337,7 @@ static void run_1626_semantic() {
     CHECK(v2 && is_int(*v2), "id after dirty still int");
 }
 
-static void run_1626_lineage() {
+static void run_lineage_c() {
     std::println("\n--- AC7 (#1626): #1604/#1607 lineage ---");
     CompilerService cs;
     CHECK(href(cs, "stale_closure_prevented") >= 0, "stale_closure_prevented");
@@ -348,7 +348,7 @@ static void run_1626_lineage() {
 }
 
 // ── Issue #1706 — exists epoch disambiguation ──
-static void run_1706_oor() {
+static void run_oor() {
     std::println("\n--- AC1 (#1706): OOR exists + epoch ---");
     CHECK(aura_closure_exists(-1) == 0, "exists(-1) == 0");
     CHECK(aura_closure_exists(999999) == 0, "exists(huge) == 0");
@@ -358,7 +358,7 @@ static void run_1706_oor() {
     CHECK(aura_get_closure_defuse_version(999999) == 0, "defuse(huge) == 0");
 }
 
-static void run_1706_alloc_epoch() {
+static void run_alloc_epoch() {
     std::println("\n--- AC2/AC3 (#1706): alloc + exists disambiguates epoch 0 ---");
     const auto cid = aura_alloc_closure(0);
     CHECK(cid >= 0, "alloc_closure returns non-negative id");
@@ -377,7 +377,7 @@ static void run_1706_alloc_epoch() {
     CHECK(aura_closure_is_freed(cid) == 1, "is_freed after free");
 }
 
-static void run_1706_source() {
+static void run_source() {
     std::println("\n--- AC4 (#1706): source cites #1706 ---");
     auto rt =
         read_first({"src/compiler/aura_jit_runtime.cpp", "../src/compiler/aura_jit_runtime.cpp"});
@@ -396,7 +396,7 @@ static void run_1706_source() {
 }
 
 // ── Issue #1708 — free_list order ──
-static void run_1708_reuse() {
+static void run_reuse() {
     std::println("\n--- AC1 (#1708): free then alloc reuses slot ---");
     const auto reuse_before = aura_closure_reuse_total();
     const auto free_before = aura_closure_free_total();
@@ -414,7 +414,7 @@ static void run_1708_reuse() {
     aura_free_closure(c2);
 }
 
-static void run_1708_source_order() {
+static void run_source_order() {
     std::println("\n--- AC2/AC4 (#1708): source push before freed=1 ---");
     std::string src =
         read_first({"src/compiler/aura_jit_runtime.cpp", "../src/compiler/aura_jit_runtime.cpp"});
@@ -435,7 +435,7 @@ static void run_1708_source_order() {
     }
 }
 
-static void run_1708_double_free() {
+static void run_double_free() {
     std::println("\n--- AC3 (#1708): double free idempotent ---");
     auto c = aura_alloc_closure(7);
     CHECK(c >= 0, "alloc for double-free");
@@ -447,7 +447,7 @@ static void run_1708_double_free() {
 }
 
 // ── Issue #1870 — ClosureView zero-copy ──
-static void run_1870_source_docs() {
+static void run_source_docs() {
     std::println("\n--- AC1 (#1870): #1870 ClosureView lifetime docs ---");
     auto ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
     auto env_cpp =
@@ -475,7 +475,7 @@ static void run_1870_source_docs() {
     CHECK(ixx.find("params_owned") == std::string::npos, "no defensive owned params");
 }
 
-static void run_1870_sequential_view() {
+static void run_sequential_view_a() {
     std::println("\n--- AC2 (#1870): sequential make_closure_view ---");
     Closure cl;
     cl.name = "my-fn";
@@ -495,7 +495,7 @@ static void run_1870_sequential_view() {
     CHECK(view.flat == nullptr && view.pool == nullptr, "null pointees ok");
 }
 
-static void run_1870_remake() {
+static void run_remake_a() {
     std::println("\n--- AC3 (#1870): remake view after params growth ---");
     Closure cl;
     cl.name = "grow";
@@ -519,26 +519,26 @@ int main() {
     std::println("=== Closure batch: #1709 + #1626 + #1706 + #1708 + #1870 (22 ACs total) ===");
     std::println("(test_closure_free.cpp NOT included — also unbuilt,");
     std::println(" see cmake/AuraUnbuiltTests.cmake; out of scope for this driver)");
-    run_1709_live_capture();
-    run_1709_oor_capture();
-    run_1709_freed_capture();
-    run_1709_source();
-    run_1626_schema();
-    run_1626_apply_after_mutate();
-    run_1626_jit_dual();
-    run_1626_stress();
-    run_1626_envframe_metric();
-    run_1626_semantic();
-    run_1626_lineage();
-    run_1706_oor();
-    run_1706_alloc_epoch();
-    run_1706_source();
-    run_1708_reuse();
-    run_1708_source_order();
-    run_1708_double_free();
-    run_1870_source_docs();
-    run_1870_sequential_view();
-    run_1870_remake();
+    run_live_capture();
+    run_oor_capture();
+    run_freed_capture();
+    run_source_a();
+    run_schema_a();
+    run_apply_after_mutate();
+    run_jit_dual();
+    run_stress_d();
+    run_envframe_metric();
+    run_semantic();
+    run_lineage_c();
+    run_oor();
+    run_alloc_epoch();
+    run_source();
+    run_reuse();
+    run_source_order();
+    run_double_free();
+    run_source_docs();
+    run_sequential_view_a();
+    run_remake_a();
     std::println("\n=== Closure batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

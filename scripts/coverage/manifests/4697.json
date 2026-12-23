@@ -53,7 +53,7 @@
       "path": "tests/serve/test_fiber_concurrent_unit_batch.cpp",
       "contains": [
         "[#4697] AC1",
-        "run_4697_pending_body_root_smoke"
+        "run_pending_body_root_smoke"
       ]
     }
   ]

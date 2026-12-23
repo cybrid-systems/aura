@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_655_detail {
+namespace aura_detail_bd {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -119,16 +119,16 @@ static void run_matrix(CompilerService& cs) {
     CHECK(pindex && is_int(*pindex), "pattern-index-stats regression");
 }
 
-} // namespace aura_655_detail
+} // namespace aura_detail_bd
 
-int aura_issue_edsl_core_stability_cow_atomic_query_mutate_run() {
+int aura_test_edsl_core_stability_cow_atomic_query_mutate_run() {
     aura::compiler::CompilerService cs;
-    aura_655_detail::run_matrix(cs);
+    aura_detail_bd::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_edsl_core_stability_cow_atomic_query_mutate_run();
+    return aura_test_edsl_core_stability_cow_atomic_query_mutate_run();
 }
 #endif

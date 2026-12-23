@@ -400,10 +400,10 @@ static void ac2993_metrics_tier() {
 } // namespace
 
 // Issue bundle guard: skip standalone main() when compiled as a bundle member.
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     std::println("=== typechecker_incremental pair: #798 + #1923 ===\n");
     ac798_1_schema();
@@ -427,6 +427,6 @@ int main() {
     return g_failed ? 1 : 0;
 }
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

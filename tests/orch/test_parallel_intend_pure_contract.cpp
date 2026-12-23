@@ -577,8 +577,8 @@ int run_test_parallel_intend_pure_contract() {
     // ?-expressions short-circuit to literal 0 when !pure_mode).
     {
         std::println("\n--- #2634 AC1-AC2: probe accessors + isolation-level preserved ---");
-        CompilerService cs_2634;
-        auto& ev = cs_2634.evaluator();
+        CompilerService cs_d;
+        auto& ev = cs_d.evaluator();
 
         // AC1: workspace_generation() accessor exists on Evaluator and
         // returns a non-negative value (returns 0 on fresh evaluators
@@ -639,14 +639,14 @@ int run_test_parallel_intend_pure_contract() {
     // `ev.workspace_flat_->make_ref(...)` so the build compiles + the
     // wire-up reaches the workspace through the captured `ev` reference.
     {
-        const auto ag_2636_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        CHECK(ag_2636_src.find("ev.workspace_flat_->make_ref") != std::string::npos,
+        const auto ag_src_a = read_file("src/compiler/evaluator_primitives_agent.cpp");
+        CHECK(ag_src_a.find("ev.workspace_flat_->make_ref") != std::string::npos,
               "2636: parallel-intend handoff_ref wire-up uses ev.workspace_flat_ "
               "(lambda captures [&ev, ...]; bare workspace_flat_ was undeclared "
               "in the repro build's -Werror)");
         // Also verify the outer `if (types::is_closure(val) && ev.workspace_flat_)` gate
         // is in place (not bare `workspace_flat_`).
-        CHECK(ag_2636_src.find("is_closure(val) && ev.workspace_flat_") != std::string::npos,
+        CHECK(ag_src_a.find("is_closure(val) && ev.workspace_flat_") != std::string::npos,
               "2636: parallel-intend gate uses ev.workspace_flat_");
     }
 

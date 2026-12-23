@@ -181,7 +181,7 @@ static void ac3_lineage_retained() {
           "AC3: phase5 still advances");
 }
 
-static void ac4_query_schema_2211() {
+static void ac4_query_schema_b() {
     std::println("\n--- AC4: query schema-2211 residual keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -836,7 +836,7 @@ int run_test_residual_gc_defer_assert() {
     ac1_normal_success_no_residual();
     ac2_inject_residual_bumps_and_clears();
     ac3_lineage_retained();
-    ac4_query_schema_2211();
+    ac4_query_schema_b();
 
     std::println("\n=== AC #2269: production-default residual defer policy ===");
     {

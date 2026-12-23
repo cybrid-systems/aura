@@ -46,7 +46,7 @@ def main() -> int:
     cmake = _read("CMakeLists.txt")
     atest = _read("cmake/AuraTest.cmake")
     t = _read("tests/compiler/test_batch_dirty_discipline.cpp")
-    fixture = _read("tests/compiler/compile_fail_mark_block_dirty_3489.cpp")
+    fixture = _read("tests/compiler/compile_fail_mark_block_dirty.cpp")
     l3355 = _read("scripts/coverage/checks/check_ir_soa_single_mark_production_ban_3355.py")
 
     must("kIrSoaSingleMarkDeletedIssue = 3489", "AC1 stamp", soa)

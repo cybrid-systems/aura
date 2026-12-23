@@ -40,7 +40,7 @@ ACs:
        always changes), and the doc comment states the #4147 contract.
   AC4  Soft / Off unchanged: the production_defaults probe early-return
        stays the first check of observe_residual_force_stale.
-  AC5  runtime doors: tests/compiler/test_issue_3096.cpp cites #4147
+  AC5  runtime doors: tests/compiler/test_residual_force_auto_heal.cpp cites #4147
        with the four ac4147_* runners each dispatched exactly once and
        the restated AC3 fixture; test_reload_recovery_query.cpp's
        ac3248_1 re-arm restatement is present; no
@@ -62,7 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 CPP = ROOT / "src" / "compiler" / "hot_update_registry.cpp"
-TST3096 = ROOT / "tests" / "compiler" / "test_issue_3096.cpp"
+TST3096 = ROOT / "tests" / "compiler" / "test_residual_force_auto_heal.cpp"
 TSTREC = ROOT / "tests" / "compiler" / "test_reload_recovery_query.cpp"
 
 FN = "void HotUpdateRegistry::observe_residual_force_stale() noexcept {"
@@ -178,12 +178,12 @@ def main() -> int:
         report(
             f"AC5.{r}",
             defined and dispatched,
-            "runner defined and dispatched exactly once in run_test_issue_3096",
+            "runner defined and dispatched exactly once in run_residual_force_auto_heal",
         )
     report(
         "AC5.restated_ac3",
         "no-op heal cleared residual_force_auto_heal_last_mask" in tst3096 and "Issue #4147" in tst3096,
-        "test_issue_3096.cpp cites #4147 with the restated AC3 fixture",
+        "test_residual_force_auto_heal.cpp cites #4147 with the restated AC3 fixture",
     )
     report(
         "AC5.ac3248_restated",

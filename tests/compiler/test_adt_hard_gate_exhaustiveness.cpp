@@ -205,7 +205,7 @@ static void ac6_partial_non_exhaustive_counter() {
     CHECK(v == 7, "AC6: counter exposed via query:typed-mutation-audit-stats");
 }
 
-static void ac7_schema_2288() {
+static void ac7_schema() {
     std::println("\n--- AC7: schema-2288 + issue-2288 keys ---");
     CompilerService cs;
     CHECK(audit_stats(cs, "schema-2288") == 2288, "AC7: schema-2288 key");
@@ -361,7 +361,7 @@ int run_test_adt_hard_gate_exhaustiveness() {
     ac4_defaults();
     ac5_schema_source();
     ac6_partial_non_exhaustive_counter();
-    ac7_schema_2288();
+    ac7_schema();
     ac8_source_wiring();
     ac3358_1_production_force_via_authority();
     ac3358_2_soft_observe_only();

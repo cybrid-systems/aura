@@ -11,7 +11,7 @@
         "publish_type_linear_proof_outcome(",
         "g_last_type_linear_proof_outcome.store(",
         "recursive_directory_iterator",
-        "discover_type_linear_publish_sites_3577"
+        "discover_type_linear_publish_sites"
       ]
     },
     {
@@ -19,7 +19,7 @@
       "path": "tests/compiler/test_type_linear_commit_health.cpp",
       "contains": [
         "3577 AC2",
-        "site_ownership_aware_3577",
+        "site_ownership_aware",
         "kTypeLinearProofOutcomeQuiet"
       ]
     },

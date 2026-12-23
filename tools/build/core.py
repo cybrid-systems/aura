@@ -373,7 +373,7 @@ def _ninja_build(targets: list[str], *, jobs: int, keep_going: bool = False) -> 
 
 
 def _ninja_phony_inputs(target: str) -> list[str]:
-    """Members of a phony aggregate (e.g. all_test_issue_targets)."""
+    """Members of a phony aggregate (e.g. all_domain_test_targets)."""
     try:
         proc = subprocess.run(
             ["ninja", "-C", str(BUILD), "-t", "query", target],

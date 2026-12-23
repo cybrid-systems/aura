@@ -189,7 +189,7 @@ static void ac5_prim_reexport_math() {
           "AC5: Variable void-cell→prim path");
 }
 
-static std::string aura_binary_4460() {
+static std::string aura_binary_a() {
     if (const char* e = std::getenv("AURA_BIN")) {
         if (::access(e, X_OK) == 0)
             return e;
@@ -232,8 +232,8 @@ struct Cli4460 {
 // e2e harnesses spawn. It runs the same one-pass eval, so an error that
 // escapes a top-level user call must be one located diagnostic + rc 1 there
 // too - not the value formatter's <error> on stdout with rc 0.
-static Cli4460 run_load_4750(const std::string& bin, const std::string& src,
-                             const std::string& assignments) {
+static Cli4460 run_load(const std::string& bin, const std::string& src,
+                        const std::string& assignments) {
     Cli4460 r;
     const char* outp = "/tmp/aura-4750-out.txt";
     const char* errp = "/tmp/aura-4750-err.txt";
@@ -257,8 +257,8 @@ static Cli4460 run_load_4750(const std::string& bin, const std::string& src,
     return r;
 }
 
-static Cli4460 run_file_4460(const std::string& bin, const std::string& src,
-                             const std::string& assignments) {
+static Cli4460 run_file(const std::string& bin, const std::string& src,
+                        const std::string& assignments) {
     Cli4460 r;
     const char* outp = "/tmp/aura-4460-out.txt";
     const char* errp = "/tmp/aura-4460-err.txt";
@@ -300,7 +300,7 @@ static void ac4460_failed_require_continues() {
     CHECK(main_src.find("set_require_failure_is_diagnostic(true)") != std::string::npos,
           "4460: file mode arms the diagnostic");
 
-    const auto bin = aura_binary_4460();
+    const auto bin = aura_binary_a();
     CHECK(!bin.empty(), "4460: aura binary");
     if (bin.empty())
         return;
@@ -312,7 +312,7 @@ static void ac4460_failed_require_continues() {
         f << "(require \"nosuchmod-4460\" all:)\n";
         f << "(display \"second\") (newline)\n";
     }
-    auto miss_run = run_file_4460(bin, miss, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0");
+    auto miss_run = run_file(bin, miss, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0");
     CHECK(miss_run.rc == 4, "4460: missing module exits 4");
     CHECK(miss_run.out.find("first") != std::string::npos, "4460: form before require ran");
     CHECK(miss_run.out.find("second") != std::string::npos, "4460: form after require ran");
@@ -335,8 +335,7 @@ static void ac4460_failed_require_continues() {
         f << "(display \"before\") (newline)\n";
         f << "(display (good 21)) (newline)\n";
     }
-    auto bad_run =
-        run_file_4460(bin, bad, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 AURA_PATH=" + dir);
+    auto bad_run = run_file(bin, bad, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 AURA_PATH=" + dir);
     CHECK(bad_run.rc == 4, "4460: parse-error module exits 4");
     CHECK(bad_run.out.find("before") != std::string::npos, "4460: form after bad require ran");
     CHECK(bad_run.out.find("<error>") == std::string::npos, "4460: bad require no <error>");
@@ -350,8 +349,7 @@ static void ac4460_failed_require_continues() {
         f << "(require \"good4460\" all:)\n";
         f << "(display (good 21)) (newline)\n";
     }
-    auto ok_run =
-        run_file_4460(bin, ok, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 AURA_PATH=" + dir);
+    auto ok_run = run_file(bin, ok, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 AURA_PATH=" + dir);
     CHECK(ok_run.rc == 0, "4460: successful require still exits 0");
     CHECK(ok_run.out.find("42") != std::string::npos, "4460: successful require still binds");
 }
@@ -371,7 +369,7 @@ static void ac4465_escaped_primitive_continues() {
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("#4465") != std::string::npos, "4465: cite");
 
-    const auto bin = aura_binary_4460();
+    const auto bin = aura_binary_a();
     CHECK(!bin.empty(), "4465: aura binary");
     if (bin.empty())
         return;
@@ -383,7 +381,7 @@ static void ac4465_escaped_primitive_continues() {
             std::ofstream f(path);
             f << body;
         }
-        auto run = run_file_4460(bin, path, face);
+        auto run = run_file(bin, path, face);
         if (run.rc != 1 || run.out.find("before") == std::string::npos ||
             run.out.find("after") == std::string::npos ||
             run.out.find("<error>") != std::string::npos || count_sub(run.err, cause) != 1) {
@@ -423,7 +421,7 @@ static void ac4465_escaped_primitive_continues() {
         f << "(main)\n";
         f << "(display \"after\")\n";
     }
-    auto main_run = run_file_4460(bin, "/tmp/aura-4465-main.aura", face);
+    auto main_run = run_file(bin, "/tmp/aura-4465-main.aura", face);
     CHECK(main_run.rc == 1, "4465: main exits 1");
     CHECK(main_run.out.find("before") != std::string::npos, "4465: main ran before");
     CHECK(main_run.out.find("after") != std::string::npos, "4465: main ran after");
@@ -439,7 +437,7 @@ static void ac4465_escaped_primitive_continues() {
         f << "(try (id (vector-ref (vector 1 2 3) 5)) (catch (e) (display \"caught\")))\n";
         f << "(display \"after\")\n";
     }
-    auto try_run = run_file_4460(bin, "/tmp/aura-4465-try.aura", face);
+    auto try_run = run_file(bin, "/tmp/aura-4465-try.aura", face);
     CHECK(try_run.rc == 0, "4465: try exits 0");
     CHECK(try_run.out.find("beforecaughtafter") != std::string::npos, "4465: try catches");
     CHECK(try_run.err.find("vector-ref:") == std::string::npos, "4465: try does not report");
@@ -450,7 +448,7 @@ static void ac4465_escaped_primitive_continues() {
         f << "(define y (id (vector-ref (vector 1 2 3) 5)))\n";
         f << "(display \"after\")\n";
     }
-    auto def_run = run_file_4460(bin, "/tmp/aura-4465-def.aura", face);
+    auto def_run = run_file(bin, "/tmp/aura-4465-def.aura", face);
     // Issue #4909 supersedes the old "define-group is silent" contract: a
     // head-define whose RHS yields an error value reports it once and exits 1;
     // --keep-going (this harness) still runs the rest of the file.
@@ -466,7 +464,7 @@ static void ac4465_escaped_primitive_continues() {
         f << "(display (q (vector 1 2)))\n";
         f << "(display \"after\")\n";
     }
-    auto disp_run = run_file_4460(bin, "/tmp/aura-4465-disp.aura", face);
+    auto disp_run = run_file(bin, "/tmp/aura-4465-disp.aura", face);
     // #4497: display of an error value names it on stderr (once) and fails
     // the run; stdout carries no payload (<unknown> is gone).
     CHECK(disp_run.rc == 1, "4465: display of an error exits 1 (#4497)");
@@ -480,7 +478,7 @@ static void ac4465_escaped_primitive_continues() {
         f << "(vector-ref (vector 1 2 3) 5)\n";
         f << "(display \"after\")\n";
     }
-    auto bare_run = run_file_4460(bin, "/tmp/aura-4465-bare.aura", face);
+    auto bare_run = run_file(bin, "/tmp/aura-4465-bare.aura", face);
     // Issue #4899 replaces #4465's "bare primitive still exits 0" contract:
     // a runtime error in statement position is a located diagnostic with a
     // non-zero exit, not a silently discarded error value. The direct file
@@ -502,7 +500,7 @@ static void ac4465_escaped_primitive_continues() {
         f << "(id (vector-ref (vector 1 2 3) 5))\n";
         f << "(display \"after\")\n";
     }
-    auto load_run = run_load_4750(bin, "/tmp/aura-4750-load.aura", face);
+    auto load_run = run_load(bin, "/tmp/aura-4750-load.aura", face);
     if (load_run.rc != 1 || load_run.out.find("<error>") != std::string::npos ||
         count_sub(load_run.err, "vector-ref: index 5 out of range for vector of length 3") != 1) {
         std::println(std::cerr, "4750 --load rc {} out [{}] err [{}]", load_run.rc, load_run.out,
@@ -520,8 +518,8 @@ static void ac4465_escaped_primitive_continues() {
 // Issue #4467: a user procedure, lambda, or named let with the wrong
 // number of arguments is an arity diagnostic at the call. Later forms
 // run once. The default face does not return ().
-static Cli4460 run_file_4467(const std::string& bin, const std::string& src,
-                             const std::string& assignments) {
+static Cli4460 run_file_b(const std::string& bin, const std::string& src,
+                          const std::string& assignments) {
     Cli4460 r;
     const char* outp = "/tmp/aura-4467-out.txt";
     const char* errp = "/tmp/aura-4467-err.txt";
@@ -642,7 +640,7 @@ static void ac4467_user_call_arity() {
     CHECK(flat.find("abort begin on first-class error") != std::string::npos,
           "4467: #2570 phrase stays");
 
-    const auto bin = aura_binary_4460();
+    const auto bin = aura_binary_a();
     CHECK(!bin.empty(), "4467: aura binary");
     if (bin.empty())
         return;
@@ -677,7 +675,7 @@ static void ac4467_user_call_arity() {
         {"soa", "AURA_SANDBOX=off AURA_PIPELINE_STRICT=force-soa"},
     };
     for (auto& ff : file_faces) {
-        auto run = run_file_4467(bin, o1, ff[1]);
+        auto run = run_file_b(bin, o1, ff[1]);
         if (run.rc != 1 || count_sub(run.out, "start") != 1 || count_sub(run.out, "after") != 1 ||
             run.out.find("()") != std::string::npos ||
             run.err.find("g expects 2 arguments, got 1") == std::string::npos ||
@@ -697,16 +695,15 @@ static void ac4467_user_call_arity() {
         CHECK(run.err.find("unbound") == std::string::npos,
               std::string("4467 o1 ") + ff[0] + " not unbound");
 
-        auto bad = run_file_4467(bin, o2, ff[1]);
+        auto bad = run_file_b(bin, o2, ff[1]);
         const bool lambda_arity =
             bad.err.find("lambda expects 1 argument, got 2") != std::string::npos;
-        const bool lambda_2213 =
-            bad.err.find("tree-walker fallback forbidden") != std::string::npos;
+        const bool lambda_a = bad.err.find("tree-walker fallback forbidden") != std::string::npos;
         if (bad.rc != 1 || bad.out.find("3") != std::string::npos ||
             bad.out.find("7") != std::string::npos || bad.out.find("()") != std::string::npos ||
             bad.err.find("g expects 2 arguments, got 3") == std::string::npos ||
             bad.err.find("h expects 2 arguments, got 1") == std::string::npos ||
-            (!lambda_arity && !lambda_2213)) {
+            (!lambda_arity && !lambda_a)) {
             std::println(std::cerr, "4467 o2 {} rc {} out [{}] err [{}]", ff[0], bad.rc, bad.out,
                          bad.err);
         }
@@ -718,13 +715,13 @@ static void ac4467_user_call_arity() {
               std::string("4467 o2 ") + ff[0] + " g");
         CHECK(bad.err.find("h expects 2 arguments, got 1") != std::string::npos,
               std::string("4467 o2 ") + ff[0] + " h");
-        CHECK(lambda_arity || lambda_2213, std::string("4467 o2 ") + ff[0] + " lambda");
+        CHECK(lambda_arity || lambda_a, std::string("4467 o2 ") + ff[0] + " lambda");
         // Sandbox-off with strict unset is the same Forbidden gate as the
         // default face (#2213). Only Soft and force-soa must name the lambda.
         if (std::string(ff[0]) == "soft" || std::string(ff[0]) == "soa")
             CHECK(lambda_arity, std::string("4467 o2 ") + ff[0] + " lambda arity");
 
-        auto good = run_file_4467(bin, ok, ff[1]);
+        auto good = run_file_b(bin, ok, ff[1]);
         if (good.rc != 0 || good.out.find("9") == std::string::npos) {
             std::println(std::cerr, "4467 ok {} rc {} out [{}] err [{}]", ff[0], good.rc, good.out,
                          good.err);
@@ -744,7 +741,7 @@ static void ac4471_file_lines_and_resume() {
     CHECK(flat.find("#4471") != std::string::npos, "4471: walker cite");
     CHECK(main_src.find("Issue #4355") != std::string::npos, "4471: #4355 resume note stays");
 
-    const auto bin = aura_binary_4460();
+    const auto bin = aura_binary_a();
     CHECK(!bin.empty(), "4471: aura binary");
     if (bin.empty())
         return;
@@ -765,7 +762,7 @@ static void ac4471_file_lines_and_resume() {
         f << "(newline)\n";
         f << "(baz 3)\n";
     }
-    auto lines = run_file_4460(bin, lines_path, face);
+    auto lines = run_file(bin, lines_path, face);
     if (lines.rc != 1 || lines.out != "one\ntwo\nthree\n" ||
         count_sub(lines.err, "unbound variable: foo") != 1 ||
         count_sub(lines.err, "unbound variable: bar") != 1 ||
@@ -798,7 +795,7 @@ static void ac4471_file_lines_and_resume() {
         f << "(begin\n";
         f << "  (bar))\n";
     }
-    auto span = run_file_4460(bin, span_path, face);
+    auto span = run_file(bin, span_path, face);
     if (span.rc != 1 || count_sub(span.err, "unbound variable: bar") != 1 ||
         span.err.find(".aura:3:") == std::string::npos ||
         span.err.find("(bar)") == std::string::npos) {
@@ -820,7 +817,7 @@ static void ac4471_file_lines_and_resume() {
         f << "(newline)\n";
         f << "(f)\n";
     }
-    auto zork = run_file_4460(bin, zork_path, face);
+    auto zork = run_file(bin, zork_path, face);
     if (zork.rc != 1 || zork.out != "1\n2\n" ||
         count_sub(zork.err, "unbound variable: zork") != 1) {
         std::println(std::cerr, "4471 zork rc {} out [{}] err [{}]", zork.rc, zork.out, zork.err);
@@ -842,7 +839,7 @@ static void ac4471_file_lines_and_resume() {
         f << "(display 3)\n";
         f << "(newline)\n";
     }
-    auto after = run_file_4460(bin, after_path, face);
+    auto after = run_file(bin, after_path, face);
     if (after.rc != 1 || after.out != "1\n2\n3\n" ||
         count_sub(after.err, "unbound variable: zork") != 1) {
         std::println(std::cerr, "4471 after rc {} out [{}] err [{}]", after.rc, after.out,
@@ -858,7 +855,7 @@ static void ac4471_file_lines_and_resume() {
 // pipeline faces.
 static void ac4478_top_level_cannot_call() {
     std::println("\n--- #4478: top-level cannot-call resume + no silent apply ---");
-    const auto bin = aura_binary_4460();
+    const auto bin = aura_binary_a();
     CHECK(!bin.empty(), "4478: aura binary");
     if (bin.empty())
         return;
@@ -895,7 +892,7 @@ static void ac4478_top_level_cannot_call() {
     for (auto& ff : faces) {
         // A: the located type error resumes after the executing form — the
         // display side effect must run exactly once, not once per pass.
-        auto run = run_file_4460(bin, rerun_path, ff[1]);
+        auto run = run_file(bin, rerun_path, ff[1]);
         if (run.rc != 1 || count_sub(run.out, "one") != 1 ||
             run.err.find("cannot call: z") == std::string::npos) {
             std::println(std::cerr, "4478 rerun {} rc {} out [{}] err [{}]", ff[0], run.rc, run.out,
@@ -913,7 +910,7 @@ static void ac4478_top_level_cannot_call() {
         // value define re-raises the pre-existing #2213 fallback refusal
         // (still an error, never a silent apply) — so strict pins >= 2 and
         // the same-pass zcall below pins the named z on both faces.
-        auto silent = run_file_4460(bin, silent_path, ff[1]);
+        auto silent = run_file(bin, silent_path, ff[1]);
         if (silent.rc != 1 || !silent.out.empty() || count_sub(silent.err, "cannot call") < 2) {
             std::println(std::cerr, "4478 silent {} rc {} out [{}] err [{}]", ff[0], silent.rc,
                          silent.out, silent.err);
@@ -929,7 +926,7 @@ static void ac4478_top_level_cannot_call() {
                   std::string("4478 silent ") + ff[0] + " names z");
         }
 
-        auto zcall = run_file_4460(bin, zcall_path, ff[1]);
+        auto zcall = run_file(bin, zcall_path, ff[1]);
         if (zcall.rc != 1 || zcall.err.find("cannot call: z") == std::string::npos) {
             std::println(std::cerr, "4478 zcall {} rc {} out [{}] err [{}]", ff[0], zcall.rc,
                          zcall.out, zcall.err);
@@ -1003,7 +1000,7 @@ static void ac6101_export_table_views_and_shadow() {
     }
 
     // [inj-timing] observability: emits views= and shadows=.
-    const auto bin = aura_binary_4460();
+    const auto bin = aura_binary_a();
     if (!bin.empty()) {
         const std::string cmd = "AURA_MOD_TIMING=1 AURA_PATH='" + dir + "' '" + bin +
                                 "' -e '(begin (require \"base6101\" all:) (display val-a))'"

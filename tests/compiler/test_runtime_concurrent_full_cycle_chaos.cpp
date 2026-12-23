@@ -25,7 +25,7 @@ import aura.compiler.value;
 extern "C" void aura_evaluator_probe_linear_on_steal();
 extern "C" void aura_evaluator_resume_fiber_migration();
 
-namespace aura_issue_755_detail {
+namespace aura_test_detail_ao {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
@@ -137,21 +137,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(orch && is_hash(*orch), "orchestration-llm-bottleneck-stats regression (#754)");
 }
 
-} // namespace aura_issue_755_detail
+} // namespace aura_test_detail_ao
 
-int aura_issue_runtime_concurrent_full_cycle_chaos_run() {
+int aura_test_runtime_concurrent_full_cycle_chaos_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_755_detail::run_matrix(cs);
+    aura_test_detail_ao::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_runtime_concurrent_full_cycle_chaos_run();
+    return aura_test_runtime_concurrent_full_cycle_chaos_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

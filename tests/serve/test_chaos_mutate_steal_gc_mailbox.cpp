@@ -1606,7 +1606,7 @@ static void ac2755_3_counter_list_documented() {
 }
 
 // ── Issue #2755 AC4: existing #2722 ACs preserved (additive).
-static void ac2755_4_2722_preserved() {
+static void ac2755_4_preserved() {
     std::println("\n--- #2755 AC4: #2722 ACs preserved ---");
     const auto build = read_build_source();
     const auto release = read_file(".github/workflows/release.yml");
@@ -1647,7 +1647,7 @@ static void ac2755_5_source_and_linter() {
     CHECK(chaos.find("ac2755_2_soft_non_gating") != std::string::npos, "AC5: AC2 test present");
     CHECK(chaos.find("ac2755_3_counter_list_documented") != std::string::npos,
           "AC5: AC3 test present");
-    CHECK(chaos.find("ac2755_4_2722_preserved") != std::string::npos, "AC5: AC4 test present");
+    CHECK(chaos.find("ac2755_4_preserved") != std::string::npos, "AC5: AC4 test present");
     CHECK(chaos.find("ac2755_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
     CHECK(read_file("tests/serve/test_issue_2755.cpp").empty(),
           "AC5: no tests/serve/test_issue_2755.cpp per #81967");
@@ -2564,7 +2564,7 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
     ac2755_1_residual_zero_under_hard_gate();
     ac2755_2_soft_non_gating();
     ac2755_3_counter_list_documented();
-    ac2755_4_2722_preserved();
+    ac2755_4_preserved();
     ac2755_5_source_and_linter();
     ac4159_1_deploy_and_gate_wired();
     // Issue #2999: residual_zero lineage cites dtor consume (hold-starvation

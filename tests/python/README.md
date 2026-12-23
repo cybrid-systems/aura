@@ -8,7 +8,7 @@ New behavior goes in a theme file. See [`../HOMES.md`](../HOMES.md). Do not add 
 | File | Role |
 |------|------|
 | `run.py` | Primary CLI (`python3 tests/run.py …` thin entry at root) |
-| `run_issue_tests.py` | C++ issue/domain/bundle binary runner |
+| `run_bundle_tests.py` | C++ issue/domain/bundle binary runner |
 | `_aura_harness.py` | Shared ROOT/BUILD helpers + RunReport |
 | `issue_tier.py` | fast/full tier selection |
 | `fixture_store.py` / `fixture_check.py` | fixtures shard loader + validator |

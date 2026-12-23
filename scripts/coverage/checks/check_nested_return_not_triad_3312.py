@@ -78,7 +78,7 @@ def main() -> int:
     must("nested_authority_gap_open_ns", "AC5 open stamp", ast)
     must("ac3312_5_source_and_linter", "AC5 hygiene source", hyg)
     must("check_nested_return_not_triad_3312", "AC5 wiring", wired_text)
-    must("run_3196_nested_authority_gap", "AC5 batch", batch)
+    must("run_nested_authority_gap", "AC5 batch", batch)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_nested_guard_authority_gap_3196", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

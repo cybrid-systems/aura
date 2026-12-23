@@ -1,4 +1,4 @@
-// tests/bench/issue_307_bench.cpp — Issue #307 quantitative
+// tests/bench/bench_ir_relower.cpp — Issue #307 quantitative
 // benchmark: fine-grained incremental type checking + IR re-lower
 // pipeline for large-scale hardware designs.
 //
@@ -32,12 +32,12 @@
 //
 // Output:
 //   - Human-readable table to stdout
-//   - JSON to tests/bench_results/issue_307_bench.json
+//   - JSON to tests/bench_results/bench_ir_relower.json
 //   - Returns 0 if AC1+AC4 are met (the headline ACs).
 //
 // Run via:
-//   cmake --build build --target issue_307_bench
-//   ./build/issue_307_bench
+//   cmake --build build --target bench_ir_relower
+//   ./build/bench_ir_relower
 //
 // Why this is a scope-limited close of #307:
 //   - AC3 (the benchmark) is fully shipped by this file.
@@ -390,14 +390,14 @@ int main() {
                  ac5 ? "PASS" : "FAIL", ac5_ratio);
 
     // AC3: this benchmark file IS the deliverable.
-    std::println("AC3 benchmark file   = PASS (this file: tests/bench/issue_307_bench.cpp)");
+    std::println("AC3 benchmark file   = PASS (this file: tests/bench/bench_ir_relower.cpp)");
 
     // ── 6. JSON output ───────────────────────────────────────
-    write_json("tests/bench_results/issue_307_bench.json", kNumSignals, hw.total_nodes, full_us,
+    write_json("tests/bench_results/bench_ir_relower.json", kNumSignals, hw.total_nodes, full_us,
                partial_us_first, partial_us_first, total_hits, total_misses, total_stale,
                tc.stats().narrowing_applied, 0, partial_ratio_pct, hit_rate_pct);
     std::println("");
-    std::println("JSON written to tests/bench_results/issue_307_bench.json");
+    std::println("JSON written to tests/bench_results/bench_ir_relower.json");
 
     std::println("");
     std::println("═══ Follow-ups needed to close AC1 + AC4 ═══");

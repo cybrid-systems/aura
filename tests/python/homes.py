@@ -37,7 +37,7 @@ when the surface has no home yet:
         tests/suite/<module>_<feature>.aura with ;; expect-status: and
         ;; expect-err:.
   C++: create tests/<src-module>/test_<module>_<feature>.cpp
-       (no issue digits) and register it once with aura_add_issue_test.
+       (no issue digits) and register it once with aura_add_domain_test.
        Schema-only rows go in tests/compiler/obs_schema_cases.hpp.
   Python process checks stay on the CLI / help, diagnostic-location,
   cross-mode, and sandbox / Restricted homes. Behavior assertions do not

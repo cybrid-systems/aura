@@ -1854,7 +1854,7 @@ static void ac4000_2_overlap_keys_serialized() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4000_3_skip_mu_matches_3840() {
+static void ac4000_3_skip_mu_matches() {
     std::println("\n--- #4000 AC3: skip_mu matches parallel-intend #3840; TLS stamped ---");
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto intend = agent.find("ash->region_concurrent_skip_eval_mu");
@@ -1927,7 +1927,7 @@ static void ac4000_5_source_cite() {
           "4000 AC5: README cites :region-keys");
     CHECK(t.find("ac4000_2_overlap_keys_serialized") != std::string::npos,
           "4000 AC5: overlap/Serialized live AC in this file");
-    CHECK(t.find("ac4000_3_skip_mu_matches_3840") != std::string::npos,
+    CHECK(t.find("ac4000_3_skip_mu_matches") != std::string::npos,
           "4000 AC5: skip_mu/#3840 source-cite in this file");
     CHECK(read_file("tests/orch/test_issue_4000.cpp").empty(), "4000 AC5: no test_issue_4000.cpp");
     CHECK(read_file("docs/design/4000-supervise-region-keys.md").empty(),
@@ -1937,7 +1937,7 @@ static void ac4000_5_source_cite() {
 static void ac4000_run_added_tests() {
     ac4000_1_missing_keys_serialized();
     ac4000_2_overlap_keys_serialized();
-    ac4000_3_skip_mu_matches_3840();
+    ac4000_3_skip_mu_matches();
     ac4000_4_soft_keys_stay_serialized();
     ac4000_5_source_cite();
 }

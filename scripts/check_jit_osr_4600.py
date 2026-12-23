@@ -41,7 +41,7 @@ ACs:
   AC4  jit_assumptions.hh: osr_tail_fires in Stats and rendered by
        format_stats (query:jit-assumption-stats visibility).
   AC5  Runtime doors: tests/compiler/test_mutate_type_gate.cpp
-       jit_osr_tail_4600 (strong-ABI resolution, unhosted decline, host
+       jit_osr_tail (strong-ABI resolution, unhosted decline, host
        roundtrip, host-decline propagation, degenerate args) registered
        in the runner; tests/python/test_regression.py test_jit_osr_
        tail_4600 (byte-identical across on/off/threshold/forced-deopt,
@@ -155,12 +155,12 @@ def main() -> int:
 
     # ── AC5: runtime doors ──────────────────────────────────────────
     must(
-        "jit_osr_tail_4600" in tst and "jit_osr_tail_4600();" in tst,
-        "AC5: C++ door jit_osr_tail_4600 registered in the runner",
+        "jit_osr_tail" in tst and "jit_osr_tail();" in tst,
+        "AC5: C++ door jit_osr_tail registered in the runner",
     )
     must(
         "test_jit_osr_tail_4600" in pyt and "test_jit_osr_tail_4600," in pyt,
-        "AC5: python net jit_osr_tail_4600 registered in the runner list",
+        "AC5: python net jit_osr_tail registered in the runner list",
     )
     must(
         '"AURA_JIT_OSR"' in pyt and '"AURA_JIT_OSR_N"' in pyt and "AURA_JIT_FORCE_GUARD_DEOPT" in pyt,

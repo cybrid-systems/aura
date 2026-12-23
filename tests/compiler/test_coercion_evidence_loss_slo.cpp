@@ -116,7 +116,7 @@ static FlatAST make_tiny(StringPool& pool, aura::ast::NodeId& lit_out,
     return flat;
 }
 
-static void reset_2648() {
+static void reset_i() {
     reset_for_test();
     reset_coercion_provenance_miss_policy_for_test();
     set_coercion_dual_require(false);
@@ -139,7 +139,7 @@ static void reset_2648() {
 static void ac1_soft_skip_preserved() {
     std::println("\n--- #2648 AC1: Soft incomplete → skip insert ---");
     CHECK(kCoercionEvidenceLossIssue == 2648, "AC1: issue stamp");
-    reset_2648();
+    reset_i();
     set_strategy(AuditStrategy::Sampled);
 
     StringPool pool;
@@ -160,7 +160,7 @@ static void ac1_soft_skip_preserved() {
 // ── AC2: loss pressure → force pending; consume once ──
 static void ac2_loss_arms_and_consume_once() {
     std::println("\n--- #2648 AC2: loss_bp >= threshold → arm + one-shot consume ---");
-    reset_2648();
+    reset_i();
     // Only skips → loss_bp = 10000 ≥ default 500.
     set_strategy(AuditStrategy::Sampled);
     set_coercion_evidence_loss_threshold_bp_for_test(500);
@@ -220,7 +220,7 @@ static void ac2_loss_arms_and_consume_once() {
 // ── AC3: healthy no skips → no force consume ──
 static void ac3_healthy_no_force() {
     std::println("\n--- #2648 AC3: healthy completeness → zero extra Full ---");
-    reset_2648();
+    reset_i();
     set_strategy(AuditStrategy::Sampled);
     // Only complete samples, zero skips → loss_bp = 0.
     g_coercion_provenance_complete_total.store(100, std::memory_order_relaxed);
@@ -263,7 +263,7 @@ static void ac4_recover_clears_without_full() {
 // ── AC5: query + source-cite ──
 static void ac5_query_schema() {
     std::println("\n--- #2648 AC5: query keys + source-cite ---");
-    reset_2648();
+    reset_i();
     CompilerService cs;
     CHECK(href_health(cs, "schema-2648") == 2648, "AC5: health schema-2648");
     CHECK(href_health(cs, "issue-2648") == 2648, "AC5: health issue-2648");
@@ -294,7 +294,7 @@ static void ac5_query_schema() {
 // ── AC6: production dual-require still hard-drops incomplete ──
 static void ac6_production_dual_require() {
     std::println("\n--- #2648 AC6: dual-require hard-drop unchanged ---");
-    reset_2648();
+    reset_i();
     set_strategy(AuditStrategy::Full);
     set_coercion_dual_require(true);
     CHECK(coercion_dual_require_active(), "AC6: dual-require active");
@@ -316,7 +316,7 @@ static void ac6_production_dual_require() {
 // ── pure bp math ──
 static void ac_bp_math() {
     std::println("\n--- #2648 bp math: skip/(skip+complete+elided) ---");
-    reset_2648();
+    reset_i();
     g_coercion_soft_incomplete_skip_total.store(1, std::memory_order_relaxed);
     g_coercion_provenance_complete_total.store(1, std::memory_order_relaxed);
     g_dead_coercion_ast_elided_total.store(0, std::memory_order_relaxed);
@@ -340,7 +340,7 @@ int run_test_coercion_evidence_loss_slo() {
     ac5_query_schema();
     ac6_production_dual_require();
     ac_bp_math();
-    reset_2648();
+    reset_i();
     std::println("\n=== #2648: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -74,7 +74,7 @@ def main() -> int:
     must("3825 AC1: forced_unlock_total bumps", "AC4 unlock test", t)
     must("3825 AC2: Soft does not force-fail", "AC4 Soft test", t)
     must("3825 AC3: Steal Ok — process held clear after unlock", "AC4 steal test", t)
-    must("run_test_hold_budget_safepoint_force_release_3825", "AC4 runner", t)
+    must("run_test_hold_budget_safepoint_force_release", "AC4 runner", t)
     must("check_hold_budget_safepoint_force_release_3825", "AC4 wiring", wired_text)
 
     if (ROOT / "tests" / "serve" / "test_issue_3825.cpp").is_file():

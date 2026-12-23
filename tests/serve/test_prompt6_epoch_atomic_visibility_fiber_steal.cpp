@@ -32,7 +32,7 @@ import aura.compiler.value;
 extern "C" void aura_evaluator_test_push_mutation_checkpoint();
 extern "C" void aura_evaluator_test_pop_mutation_checkpoint();
 
-namespace aura_issue_739_detail {
+namespace aura_test_detail_ab {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -165,21 +165,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(compile_epoch && is_int(*compile_epoch), "compile:epoch regression");
 }
 
-} // namespace aura_issue_739_detail
+} // namespace aura_test_detail_ab
 
-int aura_issue_prompt6_epoch_atomic_visibility_fiber_steal_run() {
+int aura_test_prompt6_epoch_atomic_visibility_fiber_steal_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_739_detail::run_matrix(cs);
+    aura_test_detail_ab::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_prompt6_epoch_atomic_visibility_fiber_steal_run();
+    return aura_test_prompt6_epoch_atomic_visibility_fiber_steal_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

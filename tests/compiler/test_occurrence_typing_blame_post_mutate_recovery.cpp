@@ -28,7 +28,7 @@ import aura.compiler.value;
 // g_query_evaluator and can segfault on the next case.
 
 
-namespace aura_609_detail {
+namespace aura_detail_as {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -163,10 +163,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(stress_sum > 0, "stress query/eval sum > 0");
 }
 
-} // namespace aura_609_detail
+} // namespace aura_detail_as
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_609_detail::run_matrix(cs);
+    aura_detail_as::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

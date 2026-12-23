@@ -348,7 +348,7 @@ struct TypecheckEnv {
     }
 };
 
-static void run_116_deferred_coercion_node() {
+static void run_deferred_coercion_node() {
     std::println("\n=== #116: defer CoercionNode (no in-place FlatAST mutation) ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(+ 1 2)");
@@ -383,7 +383,7 @@ static void run_116_deferred_coercion_node() {
     CHECK(flat->size() == n0 + 1, "exactly 1 CoercionNode after 2 applies");
 }
 
-static void run_118_unbound_var_tags_node() {
+static void run_unbound_var_tags_node() {
     std::println("\n=== #118: unbound variable tags the AST node ===");
     auto env = TypecheckEnv::make();
     env.parse_src("undefined_var");
@@ -399,7 +399,7 @@ static void run_118_unbound_var_tags_node() {
           "AST node tagged with UnboundVariable");
 }
 
-static void run_118_module_member_not_found_tags_node() {
+static void run_module_member_not_found_tags_node() {
     std::println("\n=== #118: missing module member tags the AST node ===");
     auto env = TypecheckEnv::make();
     env.tc->set_strict(true);
@@ -413,7 +413,7 @@ static void run_118_module_member_not_found_tags_node() {
     CHECK(unbound >= 1, "missing module: UnboundVariable diagnostic emitted");
 }
 
-static void run_118_well_typed_no_tag() {
+static void run_well_typed_no_tag() {
     std::println("\n=== #118: well-typed input has no diagnostic, no node tag ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(+ 1 2)");
@@ -423,7 +423,7 @@ static void run_118_well_typed_no_tag() {
     CHECK(env.flat->node_error(env.root) == 0, "well-typed: AST node NOT tagged");
 }
 
-static void run_121_gensym_unique_and_prefix() {
+static void run_gensym_unique_and_prefix() {
     std::println("\n=== #121: gensym uniqueness and prefix ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(define a (gensym)) (define b (gensym)) (define c (gensym \"tmp\")) "
@@ -433,7 +433,7 @@ static void run_121_gensym_unique_and_prefix() {
     CHECK(tid.valid(), "(gensym) + (gensym \"prefix\") + symbol-append parse + typecheck");
 }
 
-static void run_121_nested_hygienic_macros_recursive() {
+static void run_nested_hygienic_macros_recursive() {
     std::println(
         "\n=== #121: nested hygienic macros call each other recursively (Issue #121 AC) ===");
     auto env = TypecheckEnv::make();
@@ -445,7 +445,7 @@ static void run_121_nested_hygienic_macros_recursive() {
     CHECK(tid.valid(), "nested hygienic macros parse + typecheck");
 }
 
-static void run_121_legacy_defmacro_compat() {
+static void run_legacy_defmacro_compat() {
     std::println("\n=== #121: legacy `defmacro` backward compat + bounded macro_expand_all ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(defmacro (my-double x) `(+ ,x ,x)) (my-double 5)");
@@ -454,7 +454,7 @@ static void run_121_legacy_defmacro_compat() {
     CHECK(tid.valid(), "legacy defmacro + quasiquote parses + typechecks");
 }
 
-static void run_122_reflect_type_scalar() {
+static void run_reflect_type_scalar() {
     std::println("\n=== #122: reflect-type for scalar returns structured description ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(display (reflect-type \"Int\"))");
@@ -463,7 +463,7 @@ static void run_122_reflect_type_scalar() {
     CHECK(tid.valid(), "reflect-type scalar parses + typechecks");
 }
 
-static void run_122_reflect_unknown_returns_void() {
+static void run_reflect_unknown_returns_void() {
     std::println("\n=== #122: reflect-type / reflect-module-exports unknown name returns void ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(display (reflect-type \"NonexistentType\")) "
@@ -473,7 +473,7 @@ static void run_122_reflect_unknown_returns_void() {
     CHECK(tid.valid(), "unknown-name reflect calls parse + typecheck");
 }
 
-static void run_122_reflect_members_in_query() {
+static void run_reflect_members_in_query() {
     std::println("\n=== #122: reflect-members usable inside query ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(query (reflect-members \"Int\"))");
@@ -484,7 +484,7 @@ static void run_122_reflect_members_in_query() {
 
 // ── Wave 3 (#123 IR-require pre-exec / #124 try-catch / #127 Result aliases / #128 std::span) ──
 
-static void run_123_pre_exec_strips_begin_require() {
+static void run_pre_exec_strips_begin_require() {
     std::println("\n=== #123: pre_exec_requires strips top-level require from (begin ...) ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(begin (require std/list all:) (require std/math all:) (display (+ 1 2)))");
@@ -493,7 +493,7 @@ static void run_123_pre_exec_strips_begin_require() {
     CHECK(tid.valid(), "begin + 2 requires + body parse + typecheck");
 }
 
-static void run_123_nested_require_falls_back() {
+static void run_nested_require_falls_back() {
     std::println("\n=== #123: nested require inside (if) still needs tree-walker fallback ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(if #t (require std/list all:) 0)");
@@ -502,7 +502,7 @@ static void run_123_nested_require_falls_back() {
     CHECK(tid.valid(), "nested require parses + typechecks");
 }
 
-static void run_124_try_catch_raise_parses() {
+static void run_try_catch_raise_parses() {
     std::println("\n=== #124: (try (raise ...) (catch e ...)) parses + typechecks ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(try (raise \"err\") (catch e (display \"caught\") (display e)))");
@@ -511,7 +511,7 @@ static void run_124_try_catch_raise_parses() {
     CHECK(tid.valid(), "try/catch/raise parses + typechecks");
 }
 
-static void run_124_nested_try_catch_parses() {
+static void run_nested_try_catch_parses() {
     std::println("\n=== #124: nested (try (try ...) (catch ...)) parses + typechecks ===");
     auto env = TypecheckEnv::make();
     env.parse_src("(try (try (raise \"inner\") (catch e1 (display \"inner-caught\"))) "
@@ -521,7 +521,7 @@ static void run_124_nested_try_catch_parses() {
     CHECK(tid.valid(), "nested try/catch parses + typechecks");
 }
 
-static void run_127_result_alias_type_identity() {
+static void run_result_alias_type_identity() {
     std::println("\n=== #127: Result / ParseResult / LowerResult / CompileResult / VoidResult type "
                  "identity ===");
     using R1 = aura::diag::Result<int>;
@@ -535,7 +535,7 @@ static void run_127_result_alias_type_identity() {
     CHECK(true, "5 Result aliases resolved");
 }
 
-static void run_127_result_error_channel() {
+static void run_result_error_channel() {
     std::println("\n=== #127: Result<T> Ok/Err construction + diagnostic channel ===");
     aura::diag::Result<int> ok = 42;
     CHECK(ok.has_value(), "Ok has value");
@@ -548,7 +548,7 @@ static void run_127_result_error_channel() {
     CHECK(err.error().message == "test error", "Err message");
 }
 
-static void run_127_result_monadic_chain() {
+static void run_result_monadic_chain() {
     std::println("\n=== #127: monadic transform / and_then on Result ===");
     auto r2 = aura::diag::Result<int>(42).transform([](int x) { return x * 2; });
     CHECK(r2.has_value() && *r2 == 84, "transform on Ok = Ok(84)");
@@ -562,7 +562,7 @@ static void run_127_result_monadic_chain() {
     CHECK(r5.has_value() && *r5 == 30, "and_then on Ok = Ok(30)");
 }
 
-static void run_128_span_type_identity() {
+static void run_span_type_identity() {
     std::println("\n=== #128: cells() const returns std::span<const T> (zero overhead) ===");
     using CellSpan = std::span<const int>;
     using CellVector = std::vector<int>;
@@ -571,7 +571,7 @@ static void run_128_span_type_identity() {
     CHECK(true, "std::span<const T> ≠ std::vector<T>, 2-pointer (no overhead)");
 }
 
-static void run_128_span_vector_conversion() {
+static void run_span_vector_conversion() {
     std::println("\n=== #128: vector → span + compute_kind_instructions(span) ===");
     std::vector<int> v = {1, 2, 3, 4, 5};
     std::span<const int> s = v;
@@ -601,7 +601,7 @@ static void run_128_span_vector_conversion() {
 // ── Wave 4 (#130 cache_hit_rate / #132 AST walker / #134 parse_datatype / #166 cache invalidation)
 // ──
 
-static void run_130_cache_hit_rate_metric() {
+static void run_cache_hit_rate_metric() {
     std::println("\n=== #130: TypeChecker cache_hit_rate + stats() (Issue #130) ===");
     aura::core::TypeRegistry reg;
     aura::compiler::TypeChecker tc(reg);
@@ -625,7 +625,7 @@ static void run_130_cache_hit_rate_metric() {
     CHECK(rate < 0.5, "cold-start hit rate < 0.5");
 }
 
-static void run_132_ast_walker_extractions() {
+static void run_ast_walker_extractions() {
     std::println(
         "\n=== #132: find_top_level_defines + collect_user_bindings (AST walker extractions) ===");
     // Basic: (begin (define a 1) (define b 2) 42)
@@ -694,7 +694,7 @@ static void run_132_ast_walker_extractions() {
     }
 }
 
-static void run_134_parse_datatype() {
+static void run_parse_datatype() {
     std::println("\n=== #134: parse_datatype — basic + zero-arity + parametric + empty ===");
     {
         auto arena = std::make_unique<aura::ast::ASTArena>();
@@ -733,7 +733,7 @@ static void run_134_parse_datatype() {
     }
 }
 
-static void run_166_cache_invalidation() {
+static void run_cache_invalidation() {
     std::println("\n=== #166: multi-layer cache invalidation (mutation_epoch_) ===");
     auto runner = [](CompilerService& cs, std::string_view src) -> int64_t {
         auto r = cs.eval(std::string(src));
@@ -797,7 +797,7 @@ static void run_166_cache_invalidation() {
 
 // ── Wave 5 (#168 incremental type cache epoch / #169 IncrementalStrictness config) ──
 
-static void run_168_incremental_type_cache_epoch() {
+static void run_incremental_type_cache_epoch() {
     std::println("\n=== #168: TypeChecker.set_cache_epoch + infer_flat epoch gate ===");
     // T1: set_cache_epoch accepts any value
     {
@@ -851,7 +851,7 @@ static void run_168_incremental_type_cache_epoch() {
     }
 }
 
-static void run_169_incremental_strictness_flag() {
+static void run_incremental_strictness_flag() {
     std::println("\n=== #169: IncrementalStrictness enum + CompilerService set/get ===");
     // T1: enum values are 0/1/2 + distinct
     {
@@ -893,36 +893,36 @@ static void run_169_incremental_strictness_flag() {
 }
 
 static void run_typechecker_unit_tests() {
-    run_116_deferred_coercion_node();
-    run_118_unbound_var_tags_node();
-    run_118_module_member_not_found_tags_node();
-    run_118_well_typed_no_tag();
-    run_121_gensym_unique_and_prefix();
-    run_121_nested_hygienic_macros_recursive();
-    run_121_legacy_defmacro_compat();
-    run_122_reflect_type_scalar();
-    run_122_reflect_unknown_returns_void();
-    run_122_reflect_members_in_query();
-    run_123_pre_exec_strips_begin_require();
-    run_123_nested_require_falls_back();
-    run_124_try_catch_raise_parses();
-    run_124_nested_try_catch_parses();
-    run_127_result_alias_type_identity();
-    run_127_result_error_channel();
-    run_127_result_monadic_chain();
-    run_128_span_type_identity();
-    run_128_span_vector_conversion();
-    run_130_cache_hit_rate_metric();
-    run_132_ast_walker_extractions();
-    run_134_parse_datatype();
-    run_166_cache_invalidation();
-    run_168_incremental_type_cache_epoch();
-    run_169_incremental_strictness_flag();
+    run_deferred_coercion_node();
+    run_unbound_var_tags_node();
+    run_module_member_not_found_tags_node();
+    run_well_typed_no_tag();
+    run_gensym_unique_and_prefix();
+    run_nested_hygienic_macros_recursive();
+    run_legacy_defmacro_compat();
+    run_reflect_type_scalar();
+    run_reflect_unknown_returns_void();
+    run_reflect_members_in_query();
+    run_pre_exec_strips_begin_require();
+    run_nested_require_falls_back();
+    run_try_catch_raise_parses();
+    run_nested_try_catch_parses();
+    run_result_alias_type_identity();
+    run_result_error_channel();
+    run_result_monadic_chain();
+    run_span_type_identity();
+    run_span_vector_conversion();
+    run_cache_hit_rate_metric();
+    run_ast_walker_extractions();
+    run_parse_datatype();
+    run_cache_invalidation();
+    run_incremental_type_cache_epoch();
+    run_incremental_strictness_flag();
 }
 
 // ── Wave 7 (#242 EnvFrame SoA + #260 ADT exhaustiveness + #265 clone_macro_body hygiene) ──
 
-static void run_242_envframe_soa_version_stamping() {
+static void run_envframe_soa_version_stamping() {
     std::println("\n=== #242: EnvFrame SoA version stamping + arena rollback hardening ===");
     // L1: alloc_env_frame stamps version_ + is_env_frame_stale semantics
     {
@@ -985,7 +985,7 @@ static void run_242_envframe_soa_version_stamping() {
     }
 }
 
-static void run_260_adt_match_exhaustiveness_mutation() {
+static void run_adt_match_exhaustiveness_mutation() {
     std::println("\n=== #260: nested ADT exhaustiveness + mutation-aware occurrence typing ===");
     using Ctx = TypecheckEnv;
     // T1: analyze_match_exhaustiveness detects missing ctor
@@ -1094,7 +1094,7 @@ static void run_260_adt_match_exhaustiveness_mutation() {
     }
 }
 
-static void run_265_clone_macro_body_hygiene() {
+static void run_clone_macro_body_hygiene() {
     std::println("\n=== #265: clone_macro_body hygiene (per-call gensym + pre-scan + builtins "
                  "whitelist) ===");
     using HygNameMap = aura::core::TransparentStringMap<std::string>;
@@ -1220,7 +1220,7 @@ static void run_265_clone_macro_body_hygiene() {
 
 // ── Wave 8 (#272 IR-native env binding for defines) ──
 
-static void run_272_ir_native_env_binding() {
+static void run_ir_native_env_binding() {
     std::println("\n=== #272: IR-native env binding for function defines ===");
     auto run_ok = [](CompilerService& cs, std::string_view src) {
         return static_cast<bool>(cs.eval(src));
@@ -1365,7 +1365,7 @@ static void run_272_ir_native_env_binding() {
 
 // ── Wave 9 (#330 FlatAST guard unit tests / #356 EnvFrame #242-2 / #375 IR stats) ──
 
-static void run_330_structural_mutation_guard_reader_lock_guard() {
+static void run_structural_mutation_guard_reader_lock_guard() {
     std::println(
         "\n=== #330: StructuralMutationGuard + ReaderLockGuard unit tests for FlatAST ===");
     // T1: default-constructed StructuralMutationGuard is no-op
@@ -1519,7 +1519,7 @@ static void run_330_structural_mutation_guard_reader_lock_guard() {
     }
 }
 
-static void run_356_envframe_post_rollback_invalidation() {
+static void run_envframe_post_rollback_invalidation() {
     std::println(
         "\n=== #356: Arena rollback for env_frames_ via INVALID_VERSION indirection (#242-2) ===");
     // L1: INVALID_VERSION sentinel + is_env_frame_invalid
@@ -1600,7 +1600,7 @@ static void run_356_envframe_post_rollback_invalidation() {
     }
 }
 
-static void run_375_ir_encoding_observability_foundation() {
+static void run_ir_encoding_observability_foundation() {
     std::println("\n=== #375: IR encoding observability foundation + AoS-vs-compact baselines ===");
     auto run_workload = [](CompilerService& cs, const std::string& workload) {
         auto r = cs.eval_ir(workload);
@@ -1689,7 +1689,7 @@ static void run_375_ir_encoding_observability_foundation() {
 // ── Wave 10 (#430 production arena compaction policy + #456 mutation observability + #508 DCE
 // pass) ──
 
-static void run_430_arena_compaction_policy_observability() {
+static void run_arena_compaction_policy_observability() {
     std::println("\n=== #430: Production Arena compaction policy + 10-field observability ===");
     auto hash_int = [](CompilerService& cs, std::string_view key) -> int64_t {
         auto r = cs.eval(std::format(
@@ -1798,7 +1798,7 @@ static void run_430_arena_compaction_policy_observability() {
     }
 }
 
-static void run_456_mutation_observability_primitives() {
+static void run_mutation_observability_primitives() {
     std::println("\n=== #456: Fine-grained mutation observability primitives ===");
     // AC1: query:epoch-stats returns int
     {
@@ -1888,7 +1888,7 @@ static void run_456_mutation_observability_primitives() {
     }
 }
 
-static void run_508_dead_coercion_elimination_pass() {
+static void run_dead_coercion_elimination_pass() {
     std::println("\n=== #508: DeadCoercionEliminationPass dedicated verification ===");
     auto count_cast_ops = [](const aura::ir::IRModule& mod) -> std::size_t {
         std::size_t n = 0;
@@ -2019,7 +2019,7 @@ static void run_508_dead_coercion_elimination_pass() {
 // Evaluator::compact_env_frames / load_module_file mutex test.
 // std::thread preserved verbatim for AC2 (multi-thread mutex exclusion).
 
-static void run_1401_load_module_compact_env_mutex() {
+static void run_load_module_compact_env_mutex() {
     std::println("\n=== #1401: load_module_file ↔ compact_env_frames() mutex interlock ===");
     // AC1: single-threaded alternating calls
     {
@@ -2089,7 +2089,7 @@ static void run_1401_load_module_compact_env_mutex() {
 // Folded from tests/issues/test_issue_1407_constraint_solver_cache.cpp via
 // #1957. Pure C++ TypeChecker cache + epoch + direct API tests. 7 ACs.
 
-static void run_1407_constraint_solver_cache_epoch() {
+static void run_constraint_solver_cache_epoch() {
     std::println("\n=== #1407: ConstraintSolver cache + typed_mutation epoch bump ===");
     // AC1: cache hit on repeated infer_flat
     {
@@ -2319,7 +2319,7 @@ static void run_1407_constraint_solver_cache_epoch() {
 // Complements #508 (#508 covered IR-side DCE; #1425 covers AST-side
 // identity elision + run_pipeline integration).
 
-static void run_1425_dead_coercion_ast_ir_pipeline() {
+static void run_dead_coercion_ast_ir_pipeline() {
     std::println("\n=== #1425: DeadCoercion AST elision + IR pipeline ===");
     // AC1: AST identity elision (2 of 5)
     {
@@ -2449,7 +2449,7 @@ static void run_1425_dead_coercion_ast_ir_pipeline() {
 // ── Wave 15 (#125 per-module dirty-skip / #126 pure functions / #138 incremental dirty + type
 // check / #139 structural refactor operators) ──
 
-static void run_125_per_module_dirty_skip() {
+static void run_per_module_dirty_skip() {
     std::println("\n=== #125: per-module dirty-skip optimization ===");
     // AC1: dirty-skip counters exist on CompilerMetrics
     {
@@ -2487,7 +2487,7 @@ static void run_125_per_module_dirty_skip() {
     }
 }
 
-static void run_126_pure_functions_extracted() {
+static void run_pure_functions_extracted() {
     std::println("\n=== #126: pure functions extracted from CompilerService and Evaluator ===");
     // AC1: should_relower covers all 5 input combinations
     {
@@ -2589,7 +2589,7 @@ static void run_126_pure_functions_extracted() {
     }
 }
 
-static void run_138_incremental_dirty_propagation_type_checking() {
+static void run_incremental_dirty_propagation_type_checking() {
     std::println("\n=== #138: incremental dirty propagation + fine-grained type checking ===");
     // AC1: dirty propagation correctness
     {
@@ -2698,7 +2698,7 @@ static void run_138_incremental_dirty_propagation_type_checking() {
     }
 }
 
-static void run_139_structural_refactor_operators() {
+static void run_structural_refactor_operators() {
     std::println("\n=== #139: advanced structural refactoring operators (rename, inline, extract, "
                  "move, wrap) ===");
     // AC1: structural refactor operators (rename-symbol, inline-call, refactor-extract, move-node,
@@ -2824,43 +2824,43 @@ static void run_139_structural_refactor_operators() {
 
 } // namespace aura_domain_gates_batch
 
-int aura_issue_domain_gates_batch_run() {
+int aura_test_domain_gates_batch_run() {
     aura::compiler::CompilerService cs;
     aura_domain_gates_batch::run_all(cs);
     aura_domain_gates_batch::run_typechecker_unit_tests();
-    aura_domain_gates_batch::run_242_envframe_soa_version_stamping();
-    aura_domain_gates_batch::run_260_adt_match_exhaustiveness_mutation();
-    aura_domain_gates_batch::run_265_clone_macro_body_hygiene();
-    aura_domain_gates_batch::run_272_ir_native_env_binding();
-    aura_domain_gates_batch::run_330_structural_mutation_guard_reader_lock_guard();
-    aura_domain_gates_batch::run_356_envframe_post_rollback_invalidation();
-    aura_domain_gates_batch::run_375_ir_encoding_observability_foundation();
-    aura_domain_gates_batch::run_430_arena_compaction_policy_observability();
-    aura_domain_gates_batch::run_456_mutation_observability_primitives();
-    aura_domain_gates_batch::run_508_dead_coercion_elimination_pass();
-    aura_domain_gates_batch::run_1401_load_module_compact_env_mutex();
-    aura_domain_gates_batch::run_1407_constraint_solver_cache_epoch();
-    aura_domain_gates_batch::run_1425_dead_coercion_ast_ir_pipeline();
-    aura_domain_gates_batch::run_125_per_module_dirty_skip();
-    aura_domain_gates_batch::run_126_pure_functions_extracted();
-    aura_domain_gates_batch::run_138_incremental_dirty_propagation_type_checking();
-    aura_domain_gates_batch::run_139_structural_refactor_operators();
+    aura_domain_gates_batch::run_envframe_soa_version_stamping();
+    aura_domain_gates_batch::run_adt_match_exhaustiveness_mutation();
+    aura_domain_gates_batch::run_clone_macro_body_hygiene();
+    aura_domain_gates_batch::run_ir_native_env_binding();
+    aura_domain_gates_batch::run_structural_mutation_guard_reader_lock_guard();
+    aura_domain_gates_batch::run_envframe_post_rollback_invalidation();
+    aura_domain_gates_batch::run_ir_encoding_observability_foundation();
+    aura_domain_gates_batch::run_arena_compaction_policy_observability();
+    aura_domain_gates_batch::run_mutation_observability_primitives();
+    aura_domain_gates_batch::run_dead_coercion_elimination_pass();
+    aura_domain_gates_batch::run_load_module_compact_env_mutex();
+    aura_domain_gates_batch::run_constraint_solver_cache_epoch();
+    aura_domain_gates_batch::run_dead_coercion_ast_ir_pipeline();
+    aura_domain_gates_batch::run_per_module_dirty_skip();
+    aura_domain_gates_batch::run_pure_functions_extracted();
+    aura_domain_gates_batch::run_incremental_dirty_propagation_type_checking();
+    aura_domain_gates_batch::run_structural_refactor_operators();
     return RUN_ALL_TESTS();
 }
 
 // Legacy entry aliases (issues_fast / docs may still name theme suites).
-int aura_issue_domain_fiber_orchestration_run() {
-    return aura_issue_domain_gates_batch_run();
+int aura_test_domain_fiber_orchestration_run() {
+    return aura_test_domain_gates_batch_run();
 }
-int aura_issue_domain_hygiene_dirty_run() {
-    return aura_issue_domain_gates_batch_run();
+int aura_test_domain_hygiene_dirty_run() {
+    return aura_test_domain_gates_batch_run();
 }
-int aura_issue_domain_typed_mutate_run() {
-    return aura_issue_domain_gates_batch_run();
+int aura_test_domain_typed_mutate_run() {
+    return aura_test_domain_gates_batch_run();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_domain_gates_batch_run();
+    return aura_test_domain_gates_batch_run();
 }
 #endif

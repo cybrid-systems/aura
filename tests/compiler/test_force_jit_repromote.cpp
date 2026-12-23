@@ -303,7 +303,7 @@ static void ac2895_partial_clear_covered_only() {
 }
 
 // ── #2895 AC2: default policy preserves #2502 wholesale + require-pending-idle ──
-static void ac2895_default_preserves_2502() {
+static void ac2895_default_preserves() {
     std::println("\n--- #2895 AC2: default knobs preserve #2502 wholesale clear ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -974,7 +974,7 @@ int run_test_force_jit_repromote() {
     ac4_query_keys();
     ac5_source_and_gate();
     ac2895_partial_clear_covered_only();
-    ac2895_default_preserves_2502();
+    ac2895_default_preserves();
     ac2895_query_surface();
     ac2895_storm_blocks();
     ac2895_source_cite();

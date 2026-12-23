@@ -72,7 +72,7 @@ bool run_eval(aura::compiler::CompilerService& cs, const std::string& code) {
 
 } // namespace test_bidirectional_annotation_detail
 
-int aura_issue_1413_run() {
+int aura_test_run_a() {
     using namespace test_bidirectional_annotation_detail;
     std::println("=== Issue #1413: True bidirectional type checking ===");
 
@@ -716,5 +716,5 @@ int aura_issue_1413_run() {
 }
 
 int main() {
-    return aura_issue_1413_run();
+    return aura_test_run_a();
 }

@@ -2398,7 +2398,7 @@ bool test_incr_repeated_spawn() {
 
 bool test_fiber_affinity();
 bool test_steal_skips_pinned();
-bool test_issue_5508_affinity_out_of_range();
+bool test_affinity_out_of_range();
 bool test_broadcast_primitive();
 bool test_scheduler_pin_primitive();
 
@@ -2428,8 +2428,8 @@ bool test_gc_root_multiple_sources();
 bool test_gc_safepoint_all_stop();
 bool test_gc_safepoint_no_fiber();
 bool test_gc_coordinator_basic();
-bool test_issue_5509_closure_mark_extent();
-bool test_issue_5510_collect_from_fiber();
+bool test_closure_mark_extent();
+bool test_collect_from_fiber();
 bool test_gc_multiple_cycles();
 bool test_gc_safepoint_stress();
 bool test_gc_metrics_sanity();
@@ -2499,7 +2499,7 @@ static void ew_install_fatal_handlers() {
 // ── #4176 AC1: join wake protocol — a spurious eventfd wake does not
 // lose the join, and on_fiber_done's joiner wake still fires after the
 // child's own eventfd is closed at done (fd budget change).
-static bool test_issue_4176_join_wake_protocol() {
+static bool test_join_wake_protocol() {
     std::println("\n--- #4176 AC1: join wake protocol (spurious wake re-parks; joiner wake after "
                  "child fd close) ---");
 
@@ -2595,7 +2595,7 @@ static bool test_issue_4176_join_wake_protocol() {
 // ── #4176 AC2: fd budget — 256 sequential spawn oneshots must not
 // grow the fd table (the reported stall hit RLIMIT_NOFILE after
 // ~60-100 denseness joins of the same class).
-static bool test_issue_4176_fd_budget_oneshots() {
+static bool test_fd_budget_oneshots() {
     std::println("\n--- #4176 AC2: fd budget across 256 sequential spawn oneshots ---");
 
     auto count_fds = []() -> int {
@@ -2648,7 +2648,7 @@ static bool test_issue_4176_fd_budget_oneshots() {
 }
 
 // ── #4176 AC3: source-cite — wake-protocol gates, fd budget, degrade.
-static bool test_issue_4176_source_cite() {
+static bool test_source_cite() {
     std::println("\n--- #4176 AC3: source-cite (join loop, broadcast gates, eventfd close, spawn "
                  "degrade, exec catch) ---");
     auto read_file = [](const char* path) {
@@ -2716,7 +2716,7 @@ static bool test_issue_4176_source_cite() {
 // transient error line so the client can retry.
 
 // ── #4229 AC1-AC3: capture honesty source-cite (serve_async.cpp).
-static bool test_issue_4229_capture_honesty() {
+static bool test_capture_honesty() {
     std::println("\n--- #4229 AC1: stdout capture fail-loud contract (serve_async.cpp) ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -2788,7 +2788,7 @@ static bool test_issue_4229_capture_honesty() {
 // ── #4230 AC1: done-face door — add_joiner on a DONE target returns
 // false (the caller then fetches the ready result; before the fix it
 // returned true and the caller parked forever with no wake coming).
-static bool test_issue_4230_add_joiner_done_face() {
+static bool test_add_joiner_done_face() {
     std::println("\n--- #4230 AC1: add_joiner done-face re-check (register-after-notify door) ---");
 
     using aura::serve::Fiber;
@@ -2851,7 +2851,7 @@ static bool test_issue_4230_add_joiner_done_face() {
 // (fiber:spawn ...)) cycles through Fiber::join on one scheduler; every
 // join must complete Ok (a lost register-after-notify wake parks the
 // driver forever and the deadline check below fails).
-static bool test_issue_4230_sequential_join_oneshots() {
+static bool test_sequential_join_oneshots() {
     std::println("\n--- #4230 AC2: 200 sequential spawn+join oneshots all Ok ---");
 
     using aura::serve::Fiber;
@@ -2900,7 +2900,7 @@ static bool test_issue_4230_sequential_join_oneshots() {
 
 // ── #4230 AC3: source-cite — done-face re-check under joiner_map_mutex_,
 // caller-side already-done handling, runtime doors.
-static bool test_issue_4230_source_cite() {
+static bool test_source_cite_a() {
     std::println("\n--- #4230 AC3: source-cite (add_joiner done face, joiner wake protocol) ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -2982,7 +2982,7 @@ static bool test_issue_4230_source_cite() {
 // ── #4231 AC1: a throwing fiber body (std + non-standard type) is
 // contained at the trampoline — the fiber reaches Done, the process
 // survives, and the contained-exception counter bumps once per body.
-static bool test_issue_4231_body_exception_contained() {
+static bool test_body_exception_contained() {
     std::println("\n--- #4231 AC1: throwing fiber body contained at the trampoline ---");
 
     using aura::serve::Fiber;
@@ -3040,7 +3040,7 @@ static bool test_issue_4231_body_exception_contained() {
 // ── #4231 AC2: holder survival — after a contained body exception the
 // same scheduler still runs later fibers to completion (the worker
 // dispatch loop is not wedged; the batch's remaining explorers score).
-static bool test_issue_4231_holder_survives_thrown_body() {
+static bool test_holder_survives_thrown_body() {
     std::println("\n--- #4231 AC2: holder serves remaining fibers after a thrown body ---");
 
     using aura::serve::Fiber;
@@ -3094,7 +3094,7 @@ static bool test_issue_4231_holder_survives_thrown_body() {
 
 // ── #4231 AC3: source-cite — trampoline containment region, counter +
 // accessor, no rethrow into the worker loop.
-static bool test_issue_4231_source_cite() {
+static bool test_source_cite_b() {
     std::println("\n--- #4231 AC3: source-cite (trampoline containment, counter) ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -3140,7 +3140,7 @@ static bool test_issue_4231_source_cite() {
 
 // ── #4231 AC4: source-cite — serve-async + bench install SIGPIPE
 // SIG_IGN (holder survives a closed stdout reader; EPIPE path instead).
-static bool test_issue_4231_sigpipe_containment() {
+static bool test_sigpipe_containment() {
     std::println("\n--- #4231 AC4: source-cite (SIGPIPE SIG_IGN in serve-async) ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -3185,7 +3185,7 @@ static bool test_issue_4231_sigpipe_containment() {
 // own-service named + bench) with the #4228 cell sync; (b) loader
 // WorkspaceAdoptIfNeeded adopt-if-held locks (lock_order is_held probe).
 // Runtime door for (b): tests/core/test_workspace_lock_reentrancy.cpp AC6.
-static bool test_issue_4264_session_prelude_parity() {
+static bool test_session_prelude_parity() {
     std::println("\n--- #4264 AC1: session std-prelude parity (serve_async.cpp) ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -3283,7 +3283,7 @@ bool test_offload_completion() {
 }
 
 // ── Issue #6002: joiner target id must be migration-invariant ──
-static bool test_issue_6002_joiner_target_stack_state() {
+static bool test_joiner_target_stack_state() {
     std::println("\n--- #6002: fiber:join joiner target id survives worker migration ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -3333,7 +3333,7 @@ static bool test_issue_6002_joiner_target_stack_state() {
 }
 
 // ── Issue #6003: reclaimed target add_joiner refusal + map cleanup ──
-static bool test_issue_6003_reclaimed_joiner_map_contract() {
+static bool test_reclaimed_joiner_map_contract() {
     std::println("\n--- #6003: reclaimed target joiner_map_ contract ---");
     auto read_file = [](const char* path) {
         for (const auto& p :
@@ -3534,14 +3534,14 @@ int main() {
     run_test("test_incr_repeated_spawn", test_incr_repeated_spawn);
     run_test("test_fiber_affinity", test_fiber_affinity);
     run_test("test_steal_skips_pinned", test_steal_skips_pinned);
-    run_test("test_issue_5508_affinity_out_of_range", test_issue_5508_affinity_out_of_range);
+    run_test("test_affinity_out_of_range", test_affinity_out_of_range);
     run_test("test_broadcast_primitive", test_broadcast_primitive);
     run_test("test_scheduler_pin_primitive", test_scheduler_pin_primitive);
     run_test("test_gc_safepoint_all_stop", test_gc_safepoint_all_stop);
     run_test("test_gc_safepoint_no_fiber", test_gc_safepoint_no_fiber);
     run_test("test_gc_coordinator_basic", test_gc_coordinator_basic);
-    run_test("test_issue_5509_closure_mark_extent", test_issue_5509_closure_mark_extent);
-    run_test("test_issue_5510_collect_from_fiber", test_issue_5510_collect_from_fiber);
+    run_test("test_closure_mark_extent", test_closure_mark_extent);
+    run_test("test_collect_from_fiber", test_collect_from_fiber);
     run_test("test_gc_multiple_cycles", test_gc_multiple_cycles);
     run_test("test_gc_safepoint_stress", test_gc_safepoint_stress);
     run_test("test_gc_metrics_sanity", test_gc_metrics_sanity);
@@ -3565,23 +3565,20 @@ int main() {
     run_test("test_gc_collect_hook", test_gc_collect_hook);
     run_test("test_gc_heap_mutex_hook", test_gc_heap_mutex_hook);
     run_test("test_offload_completion", test_offload_completion);
-    run_test("test_issue_4176_join_wake_protocol", test_issue_4176_join_wake_protocol);
-    run_test("test_issue_4176_fd_budget_oneshots", test_issue_4176_fd_budget_oneshots);
-    run_test("test_issue_4176_source_cite", test_issue_4176_source_cite);
-    run_test("test_issue_4229_capture_honesty", test_issue_4229_capture_honesty);
-    run_test("test_issue_4230_add_joiner_done_face", test_issue_4230_add_joiner_done_face);
-    run_test("test_issue_4230_sequential_join_oneshots", test_issue_4230_sequential_join_oneshots);
-    run_test("test_issue_4230_source_cite", test_issue_4230_source_cite);
-    run_test("test_issue_6002_joiner_target_stack_state",
-             test_issue_6002_joiner_target_stack_state);
-    run_test("test_issue_6003_reclaimed_joiner_map_contract",
-             test_issue_6003_reclaimed_joiner_map_contract);
-    run_test("test_issue_4231_body_exception_contained", test_issue_4231_body_exception_contained);
-    run_test("test_issue_4231_holder_survives_thrown_body",
-             test_issue_4231_holder_survives_thrown_body);
-    run_test("test_issue_4231_source_cite", test_issue_4231_source_cite);
-    run_test("test_issue_4231_sigpipe_containment", test_issue_4231_sigpipe_containment);
-    run_test("test_issue_4264_session_prelude_parity", test_issue_4264_session_prelude_parity);
+    run_test("test_join_wake_protocol", test_join_wake_protocol);
+    run_test("test_fd_budget_oneshots", test_fd_budget_oneshots);
+    run_test("test_source_cite", test_source_cite);
+    run_test("test_capture_honesty", test_capture_honesty);
+    run_test("test_add_joiner_done_face", test_add_joiner_done_face);
+    run_test("test_sequential_join_oneshots", test_sequential_join_oneshots);
+    run_test("test_source_cite_a", test_source_cite_a);
+    run_test("test_joiner_target_stack_state", test_joiner_target_stack_state);
+    run_test("test_reclaimed_joiner_map_contract", test_reclaimed_joiner_map_contract);
+    run_test("test_body_exception_contained", test_body_exception_contained);
+    run_test("test_holder_survives_thrown_body", test_holder_survives_thrown_body);
+    run_test("test_source_cite_b", test_source_cite_b);
+    run_test("test_sigpipe_containment", test_sigpipe_containment);
+    run_test("test_session_prelude_parity", test_session_prelude_parity);
 
     std::println("\n═══ Results: {}/{} passed, {}/{} failed ═══", g_passed, g_passed + g_failed,
                  g_failed, g_passed + g_failed);
@@ -3667,14 +3664,14 @@ bool test_steal_skips_pinned() {
 // ── Test: #5508 out-of-range affinity ────────────────────────
 // A pinned id past the worker count must not index workers_. The spawn
 // falls back to the normal lane and the fiber still runs.
-bool test_issue_5508_affinity_out_of_range() {
+bool test_affinity_out_of_range() {
     std::println("\n--- Test: #5508 out-of-range affinity ---");
     aura::serve::Scheduler sched(2);
     std::atomic<int> completed{0};
     auto* f = sched.spawn_with_affinity([&completed]() { completed.store(1); }, 99);
     CHECK(f != nullptr, "a fiber with an out-of-range affinity is still spawned");
     std::thread t([&sched]() { sched.run(); });
-    bool _wait_5508 = wait_for_atomic(completed, 1);
+    bool wait_a = wait_for_atomic(completed, 1);
     sched.stop();
     t.join();
     CHECK(completed.load() == 1, "the out-of-range affinity fiber ran on a real worker");
@@ -3832,7 +3829,7 @@ bool test_gc_safepoint_no_fiber() {
 // Closure ids are allocated monotonically and never reused, so the live
 // count can be smaller than a live root's id. Sizing the bitmap from the
 // count dropped every root past it and the sweep deleted those closures.
-bool test_issue_5509_closure_mark_extent() {
+bool test_closure_mark_extent() {
     std::println("\n--- Test: #5509 closure mark extent ---");
     aura::serve::Scheduler sched(1);
     auto* gc = sched.gc_collector();
@@ -3852,7 +3849,7 @@ bool test_issue_5509_closure_mark_extent() {
 // check_gc_safepoint while it waits, so the collector must count it as
 // arrived. Pre-fix every serve-mode collect timed out (~100 ms) and
 // returned #f.
-bool test_issue_5510_collect_from_fiber() {
+bool test_collect_from_fiber() {
     std::println("\n--- Test: #5510 collect from a fiber ---");
     aura::serve::Scheduler sched(2);
     auto* gc = sched.gc_collector();

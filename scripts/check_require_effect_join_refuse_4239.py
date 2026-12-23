@@ -38,7 +38,7 @@ Contract (one row per AC):
        (no emit_security_event_durable inside require_effect)
   AC3  runtime ACs dispatched in tests/compiler/test_require_effect_live_mid.cpp
        (ac4239_1..ac4239_5 defined and called from
-       run_test_std_ffi_per_call_3725 — the dispatched runner); no
+       run_test_std_ffi_per_call — the dispatched runner); no
        tests/**/test_issue_4239.cpp; no docs/design/4239-*
   AC4  build.py wiring + scripts/coverage/root_check_allowlist.txt entry
 
@@ -156,10 +156,10 @@ def main() -> int:
         must(f"{fn}();", "AC3 call", test_src)
     must("Issue #4239: join==0 refuse", "AC3 runner header", test_src)
     # Calls live in the DISPATCHED runner (batch TU dispatches
-    # run_test_std_ffi_per_call_3725, #3725/#3966 precedent).
+    # run_test_std_ffi_per_call, #3725/#3966 precedent).
     runner = window(
         test_src,
-        "int run_test_std_ffi_per_call_3725() {",
+        "int run_test_std_ffi_per_call() {",
         "return aura::test::g_failed ? 1 : 0;",
         "AC3-runner",
     )

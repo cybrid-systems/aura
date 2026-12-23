@@ -224,7 +224,7 @@ static void ac6_stress() {
 
 // ── Issue #4542 ────────────────────────────────────────────────────────
 
-static std::string read_src_4542(const char* rel) {
+static std::string read_src_a(const char* rel) {
     for (const auto& base :
          {std::string(AURA_SOURCE_DIR) + "/", std::string(), std::string("../")}) {
         std::ifstream in(base + rel);
@@ -389,7 +389,7 @@ static void ac10_compact_after_truncate_no_recursion() {
 
 static void ac9_source_cite() {
     std::println("\n--- AC9 (#4542): closures-first acquisition in truncate + compact ---");
-    const auto src = read_src_4542("src/compiler/evaluator_env.cpp");
+    const auto src = read_src_a("src/compiler/evaluator_env.cpp");
     CHECK(!src.empty(), "4542 AC9: read evaluator_env.cpp");
     const auto cl_take =
         std::string("std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);");
@@ -420,7 +420,7 @@ static void ac9_source_cite() {
         CHECK(body.find("#4542") != std::string::npos,
               std::format("4542 AC9: cites #4542 in {}", fn));
     }
-    const auto ixx = read_src_4542("src/compiler/evaluator.ixx");
+    const auto ixx = read_src_a("src/compiler/evaluator.ixx");
     CHECK(ixx.find("closures_shards_[*].mu  →  env_frame_shards_[*].mu  →  env_frames_mtx_") !=
               std::string::npos,
           "4542 AC9: global order documented in evaluator.ixx");
@@ -495,7 +495,7 @@ static void ac6001_compact_empty_tail_releases_env_before_audit() {
     std::println("\n--- #6001 AC2: compact empty tail unlocks env before audit ---");
     // Source face: the empty compact branch must unlock ef_barrier and
     // env_lock before run_linear_gc_root_audit collects closures.
-    const auto src = read_src_4542("src/compiler/evaluator_env.cpp");
+    const auto src = read_src_a("src/compiler/evaluator_env.cpp");
     CHECK(!src.empty(), "#6001 AC2: read evaluator_env.cpp");
     const auto compact_pos = src.find("std::size_t Evaluator::compact_env_frames() {");
     CHECK(compact_pos != std::string::npos, "#6001 AC2: compact located");

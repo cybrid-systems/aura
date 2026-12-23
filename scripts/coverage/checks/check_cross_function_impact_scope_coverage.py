@@ -88,7 +88,7 @@ CONTRACT_ROWS = [
         "name": "test AC7 + 2179 source-cite",
         "path": "tests/compiler/test_instruction_level_impact_partial.cpp",
         "patterns": [
-            r"ac7_cross_function_instr_2179",
+            r"ac7_cross_function_instr",
             r"Issue #2179",
             r'schema-2179"\)\s*==\s*2179',
             r'impact-scope-cross-fn-wired"\)\s*==\s*1',
@@ -98,8 +98,8 @@ CONTRACT_ROWS = [
         "name": "test AC8 + AC9 + #2246 source-cite",
         "path": "tests/compiler/test_instruction_level_impact_partial.cpp",
         "patterns": [
-            r"ac8_cross_function_indirect_2246",
-            r"ac9_cross_function_unresolved_2246",
+            r"ac8_cross_function_indirect",
+            r"ac9_cross_function_unresolved",
             r"Issue #2246",
         ],
     },
@@ -182,9 +182,9 @@ def self_test() -> int:
     stub_test = (
         "// Issue #2179\n"
         "// Issue #2246\n"
-        "static void ac7_cross_function_instr_2179() {}\n"
-        "static void ac8_cross_function_indirect_2246() {}\n"
-        "static void ac9_cross_function_unresolved_2246() {}\n"
+        "static void ac7_cross_function_instr() {}\n"
+        "static void ac8_cross_function_indirect() {}\n"
+        "static void ac9_cross_function_unresolved() {}\n"
         'CHECK(href(cs, "schema-2179") == 2179, "schema-2179 sentinel");\n'
         'CHECK(href(cs, "impact-scope-cross-fn-wired") == 1, "wired sentinel");\n'
     )

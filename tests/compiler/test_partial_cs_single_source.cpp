@@ -333,7 +333,7 @@ static void ac7_structural_vacuous_ok() {
     apply_dev_audit_defaults();
 }
 
-static void ac8_source_cite_2345() {
+static void ac8_source_cite_a() {
     std::println("\n--- AC8 (#2345): source-cite + schema ---");
     CompilerService cs;
     CHECK(href(cs, "schema-2345") == 2345, "schema-2345");
@@ -375,7 +375,7 @@ int run_test_partial_cs_single_source() {
     ac5_production_empty_cs_hard_reject();
     ac6_dev_soft_observe();
     ac7_structural_vacuous_ok();
-    ac8_source_cite_2345();
+    ac8_source_cite_a();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

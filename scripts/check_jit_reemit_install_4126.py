@@ -19,7 +19,7 @@
 #      still orders if (native_installed) → commit_func_table_swap() →
 #      aura_remap_live_closures_after_reemit → aura_sync_remount_named_live_
 #      closures. Test wiring: the adversarial A-no-install + B-install batch
-#      (test_4126_no_install_not_remount_id) is declared and called in the
+#      (test_no_install_not_remount_id) is declared and called in the
 #      1480 runner before RUN_ALL_TESTS, drives {ac4126a, ac4126b} through
 #      the host emit face with a metric-only true for A and a new ScalarFn
 #      install for B, and no docs/design/4126-* / tests/**/test_issue_4126*
@@ -116,16 +116,16 @@ def _rows(bridge: str, test: str, build: str, allow: str) -> list[str]:
         remount = win.find("aura_sync_remount_named_live_closures")
         if not (0 <= commit < remap < remount):
             fails.append("AC4: commit < remap < remount ordering lost")
-    must("bool test_4126_no_install_not_remount_id()", "AC4 test declared", test)
-    must("test_4126_no_install_not_remount_id();", "AC4 test called", test)
-    runner = test.find("test_4100_no_restamp_without_new_native();")
-    call = test.find("test_4126_no_install_not_remount_id();")
+    must("bool test_no_install_not_remount_id()", "AC4 test declared", test)
+    must("test_no_install_not_remount_id();", "AC4 test called", test)
+    runner = test.find("test_no_restamp_without_new_native();")
+    call = test.find("test_no_install_not_remount_id();")
     rat = test.find("RUN_ALL_TESTS()", call)
     if not (0 <= runner < call < rat):
         fails.append("AC4: #4126 call must follow #4100 in the 1480 runner before RUN_ALL_TESTS")
     must('feed.candidates = {{"ac4126a", 1, false}, {"ac4126b", 1, false}};', "AC4 adversarial dirty batch {A,B}", test)
     must(
-        "static bool emit_fn_4126(const char* name, std::uint64_t /*region*/, void* userdata)",
+        "static bool emit_fn_a(const char* name, std::uint64_t /*region*/, void* userdata)",
         "AC4 host emit face",
         test,
     )
@@ -133,7 +133,7 @@ def _rows(bridge: str, test: str, build: str, allow: str) -> list[str]:
     must(
         'aura_register_fn_named("ac4126b", 4127, ac4126_scalar_b, 4, 1, 0);', "AC4 B new ScalarFn install branch", test
     )
-    must("aura_set_aot_emit_fn(&emit_fn_4126, &fx)", "AC4 batch drives the emit face", test)
+    must("aura_set_aot_emit_fn(&emit_fn_a, &fx)", "AC4 batch drives the emit face", test)
     must('"4126 AC3: A stays MustDeopt (not in the remount id list)"', "AC4 A-not-remounted assertion", test)
     must('"4126 AC2: A metric-only true does not count as reemit success"', "AC4 success-heal assertion", test)
     must('std::println("\\n--- #4126: A metric-only true + B install dirty batch ---");', "AC4 runner header", test)

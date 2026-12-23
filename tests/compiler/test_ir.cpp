@@ -442,7 +442,7 @@ bool test_keyword_intern_reuses_table_slot() {
 // Issue #4321: force-soa must lower :foo to a keyword, not fixnum 0.
 // A string whose text starts with ':' stays a string. (query :find …)
 // is a real :find dispatch (no-workspace here), not bad-arg from op 0.
-bool test_force_soa_keyword_literal_4321() {
+bool test_force_soa_keyword_literal() {
     struct EnvGuard {
         EnvGuard() {
             ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "force-soa", 1);
@@ -520,7 +520,7 @@ bool test_force_soa_keyword_literal_4321() {
 // Evaluator::mint_pair (reclaimable, locked), not append to pairs_ raw.
 // Two long variadic runs with a gc between must not grow the pair heap;
 // a fixed-arity run must not either.
-bool test_ir_rest_pairs_reclaim_5461() {
+bool test_ir_rest_pairs_reclaim() {
     struct EnvGuard {
         EnvGuard() {
             ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "force-soa", 1);
@@ -603,7 +603,7 @@ bool test_ir_rest_pairs_reclaim_5461() {
 // cast and static_cast are the same conversion; the unsigned cast is what
 // keeps isdigit/isalpha/isspace off a negative char (undefined). .5 / -.5
 // stay floats (#4498). A high byte is an error token, not a number.
-bool test_lexer_ctype_casts_4936() {
+bool test_lexer_ctype_casts() {
     int passed = 0, failed = 0;
     auto ac = [&](bool ok, const char* label) {
         if (ok) {
@@ -654,7 +654,7 @@ bool test_lexer_ctype_casts_4936() {
 // no exit). The form must now fail with a located parse error.
 //
 // A regression hangs this test binary — the CI timeout is the failure signal.
-bool test_malformed_operand_parse_error_5051() {
+bool test_malformed_operand_parse_error() {
     int passed = 0, failed = 0;
     auto ac = [&](bool ok, int n, const char* label) {
         if (ok) {
@@ -729,7 +729,7 @@ bool test_malformed_operand_parse_error_5051() {
     return failed == 0;
 }
 
-bool test_character_literal_4129() {
+bool test_character_literal() {
     int passed = 0, failed = 0;
     auto ac = [&](bool ok, int n, const char* label) {
         if (ok) {
@@ -853,7 +853,7 @@ bool test_character_literal_4129() {
 }
 
 // Issue #5213: malformed module caches are misses, not crashes.
-static bool test_module_cache_untrusted_5213() {
+static bool test_module_cache_untrusted() {
     using aura::compiler::cache::open_cache;
     using aura::compiler::cache::write_cache;
     int failed = 0;
@@ -1085,7 +1085,7 @@ int main() {
     // Unit smoke is Soft: apply_dev (Sampled) before any IR/eval.
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 
-    if (!test_module_cache_untrusted_5213())
+    if (!test_module_cache_untrusted())
         return 1;
 
     aura::ast::ASTArena arena;
@@ -1100,15 +1100,15 @@ int main() {
         return 1;
     if (!test_keyword_intern_reuses_table_slot())
         return 1;
-    if (!test_force_soa_keyword_literal_4321())
+    if (!test_force_soa_keyword_literal())
         return 1;
-    if (!test_ir_rest_pairs_reclaim_5461())
+    if (!test_ir_rest_pairs_reclaim())
         return 1;
-    if (!test_character_literal_4129())
+    if (!test_character_literal())
         return 1;
-    if (!test_malformed_operand_parse_error_5051())
+    if (!test_malformed_operand_parse_error())
         return 1;
-    if (!test_lexer_ctype_casts_4936())
+    if (!test_lexer_ctype_casts())
         return 1;
 
     // Test cases: (input, expected_string)

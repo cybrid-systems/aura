@@ -24,7 +24,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_805_detail {
+namespace aura_test_detail_aq {
 
 using aura::compiler::CompilerService;
 using aura::compiler::kPrimFnNoStdFunctionIssue;
@@ -174,21 +174,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(read_file("tests/compiler/test_issue_4261.cpp").empty(), "4261 AC4: no invent");
 }
 
-} // namespace aura_issue_805_detail
+} // namespace aura_test_detail_aq
 
-int aura_issue_primitives_hotpath_registry_slo_run() {
+int aura_test_primitives_hotpath_registry_slo_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_805_detail::run_matrix(cs);
+    aura_test_detail_aq::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_primitives_hotpath_registry_slo_run();
+    return aura_test_primitives_hotpath_registry_slo_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

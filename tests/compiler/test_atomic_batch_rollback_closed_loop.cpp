@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_529_detail {
+namespace aura_detail_ag {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -102,10 +102,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(abs && is_int(*abs), "atomic-batch-stats regression");
 }
 
-} // namespace aura_529_detail
+} // namespace aura_detail_ag
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_529_detail::run_matrix(cs);
+    aura_detail_ag::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

@@ -36,7 +36,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_514_detail {
+namespace aura_detail_ac {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -139,11 +139,11 @@ static void run_matrix(CompilerService& cs) {
     CHECK(tms && is_int(*tms), "typed-mutation-stats regression");
 }
 
-} // namespace aura_514_detail
+} // namespace aura_detail_ac
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_514_detail::run_matrix(cs);
+    aura_detail_ac::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
@@ -177,7 +177,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_634_detail {
+namespace aura_detail_ax {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -246,11 +246,11 @@ static void run_matrix(CompilerService& cs) {
     CHECK(orch && is_string(*orch), "orchestration-metrics regression");
 }
 
-} // namespace aura_634_detail
+} // namespace aura_detail_ax
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_634_detail::run_matrix(cs);
+    aura_detail_ax::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
@@ -284,7 +284,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_441_detail {
+namespace aura_detail_x {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -359,10 +359,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(vds_r && is_int(*vds_r), "verify-dirty-stats regression");
 }
 
-} // namespace aura_441_detail
+} // namespace aura_detail_x
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_441_detail::run_matrix(cs);
+    aura_detail_x::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

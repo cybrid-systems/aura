@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_415_detail {
+namespace aura_detail_o {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -87,10 +87,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(vds && is_int(*vds), "query:verify-dirty-stats regression");
 }
 
-} // namespace aura_415_detail
+} // namespace aura_detail_o
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_415_detail::run_matrix(cs);
+    aura_detail_o::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

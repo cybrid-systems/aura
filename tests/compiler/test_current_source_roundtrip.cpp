@@ -1103,7 +1103,7 @@ static void ac4475_workspace_floats() {
 // another define, or hit "invalid closure" when the aliased define was
 // absent. Runtime mints now come from the global monotonic cursor, and
 // dispatch routes them to the minting interpreter via runtime_closures_.
-static void run_4450_runtime_mint_ids() {
+static void run_runtime_mint_ids() {
     std::println("\n--- #4450: escaped define closures run their own body ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "1", 1);
@@ -1979,7 +1979,7 @@ struct DepGraphRun4793 {
     std::int64_t incremental = 0;
     std::int64_t full = 0;
 };
-static DepGraphRun4793 run_restore_dep_graph_4793() {
+static DepGraphRun4793 run_restore_dep_graph() {
     DepGraphRun4793 out;
     CompilerService cs;
     std::string src = "(define (b4793) 1)\n(define (u4793) (+ (b4793) 1))\n";
@@ -2030,9 +2030,9 @@ static DepGraphRun4793 run_restore_dep_graph_4793() {
 static void ac4793_restore_dep_graph_incremental() {
     std::println("\n--- #4793: ast:restore re-walks only the changed cone ---");
     ::aura::config::test_unsetenv("AURA_RESTORE_DEP_GRAPH_FULL");
-    const auto inc = run_restore_dep_graph_4793();
+    const auto inc = run_restore_dep_graph();
     ::aura::config::test_setenv("AURA_RESTORE_DEP_GRAPH_FULL", "1", 1);
-    const auto full = run_restore_dep_graph_4793();
+    const auto full = run_restore_dep_graph();
     ::aura::config::test_unsetenv("AURA_RESTORE_DEP_GRAPH_FULL");
     std::println("  #4793 incremental run: incremental={} full={}; full run: incremental={} "
                  "full={}",
@@ -2392,7 +2392,7 @@ int run_test_current_source_roundtrip() {
     ac4793_restore_dep_graph_incremental();
     ac4357_workspace_bools();
     ac4475_workspace_floats();
-    run_4450_runtime_mint_ids();
+    run_runtime_mint_ids();
     ac4584_hof_callee_stable();
     ac4360_sibling_and_hard_caller();
     ac4362_soft_caller_arity();

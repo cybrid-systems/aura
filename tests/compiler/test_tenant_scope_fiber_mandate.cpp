@@ -882,10 +882,10 @@ static void ac3434_6_source_and_linter() {
     if (!invent.good())
         invent.open("../tests/compiler/test_issue_3434.cpp");
     CHECK(!invent.good(), "3434 AC6: no test_issue_3434.cpp per #81967");
-    const std::filesystem::path docs_design_3434 = "docs/design";
-    std::error_code ec_3434;
-    if (std::filesystem::is_directory(docs_design_3434, ec_3434)) {
-        for (const auto& entry : std::filesystem::directory_iterator(docs_design_3434, ec_3434)) {
+    const std::filesystem::path docs_design_g = "docs/design";
+    std::error_code ec_f;
+    if (std::filesystem::is_directory(docs_design_g, ec_f)) {
+        for (const auto& entry : std::filesystem::directory_iterator(docs_design_g, ec_f)) {
             const auto name = entry.path().filename().string();
             CHECK(name.find("3434-") == std::string::npos,
                   std::string("3434 AC6: no docs/design/") + name + " per #1655");
@@ -971,7 +971,7 @@ static void ac3525_4_off_unset_no_deny() {
     CHECK(ok, "#3525 AC4: Off → require_effect allows");
 }
 
-int run_3525_inherit_body() {
+int run_inherit_body() {
     ac3525_1_inherit_parent_tenant();
     ac3525_2_no_parent_unset_sentinel();
     ac3525_3_unset_baseline_mismatch_restricted();
@@ -1143,7 +1143,7 @@ static void ac3670_4_soft_observe_keeps_stamp() {
 
 int run_test_fiber_assigned_tenant_inherit() {
     std::println("=== Issue #3525: Fiber ctor inherit + unset baseline ===");
-    return run_3525_inherit_body();
+    return run_inherit_body();
 }
 
 int run_test_tenant_scope_fiber_mandate() {

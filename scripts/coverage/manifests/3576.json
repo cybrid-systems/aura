@@ -10,7 +10,7 @@
         "3576 AC1",
         "name_for_slot",
         "starts_with(\"mutate:\")",
-        "registered_mutate_star_3576"
+        "registered_mutate_star"
       ]
     },
     {
@@ -19,7 +19,7 @@
       "contains": [
         "3576 AC2",
         "get_hygiene_violation_attempts",
-        "invoke_until_hygiene_3576"
+        "invoke_until_hygiene"
       ]
     },
     {

@@ -225,19 +225,19 @@ void run_all(CompilerService& cs) {
 
 } // namespace
 
-int aura_issue_obs_schema_matrix_run() {
+int aura_test_obs_schema_matrix_run() {
     aura::compiler::CompilerService cs;
     run_all(cs);
     return RUN_ALL_TESTS();
 }
 
 // Legacy alias (was test_production_sweep).
-int aura_issue_domain_production_sweep_run() {
-    return aura_issue_obs_schema_matrix_run();
+int aura_test_domain_production_sweep_run() {
+    return aura_test_obs_schema_matrix_run();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_obs_schema_matrix_run();
+    return aura_test_obs_schema_matrix_run();
 }
 #endif

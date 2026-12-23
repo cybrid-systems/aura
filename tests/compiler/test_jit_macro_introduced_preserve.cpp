@@ -311,7 +311,7 @@ static void ac7_mutate_requery() {
 // (issue #1893) snapshot_metadata_columns + restore_metadata_columns for
 // composite-txn safety (caller can snapshot before, unstamp, then restore
 // on bad step). Safe under mutation boundary + concurrent fiber + post-deopt.
-static void ac8_unstamp_macro_introduced_2176() {
+static void ac8_unstamp_macro_introduced() {
     std::println("\n--- AC8: #2176 selective unstamp for MacroIntroduced subtrees ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC8: macro workspace");
@@ -620,7 +620,7 @@ int main() {
     ac5_deopt_retains_provenance();
     ac6_non_macro_noop();
     ac7_mutate_requery();
-    ac8_unstamp_macro_introduced_2176();
+    ac8_unstamp_macro_introduced();
     std::println("\n=== Issue #3064: per-instruction source_marker + InlinePass body ===");
     ac3064_1_fn_marker_still_preserved();
     ac3064_2_instr_marker_after_lowering();

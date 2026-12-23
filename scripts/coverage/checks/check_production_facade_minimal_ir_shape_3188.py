@@ -331,7 +331,7 @@ def main() -> int:
         if not present:
             fails.append(f"AC5: ac3188 AC{n} source-cite AC missing in test_compiler_hot_update_facade.cpp")
     if not ac5_main_call:
-        fails.append("AC5: ac3188_production_facade_minimal_ir_shape() must be called from run_test_issue_3112()")
+        fails.append("AC5: ac3188_production_facade_minimal_ir_shape() must be called from run_test_a()")
     if not ac5_wired:
         fails.append("AC5: linter not gated by run_checks.py")
     if not ac5_wired_after_3187:

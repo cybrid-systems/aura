@@ -22,7 +22,7 @@ import aura.compiler.pass_manager;
 import aura.compiler.evaluator;
 import aura.compiler.service;
 
-namespace aura_611_detail {
+namespace aura_detail_at {
 
 using aura::compiler::CompilerService;
 using aura::compiler::DeadCoercionEliminationPass;
@@ -221,10 +221,10 @@ static void test_coercion_map_apply_round_trip() {
           "CoercionNode inserted at child_index 1");
 }
 
-} // namespace aura_611_detail
+} // namespace aura_detail_at
 
 int main() {
-    using namespace aura_611_detail;
+    using namespace aura_detail_at;
     test_castop_type_tag_and_type_id_flow();
     test_coercion_map_apply_typespec_dce_pipeline();
     test_coercion_map_apply_round_trip();

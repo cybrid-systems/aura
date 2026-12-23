@@ -19,7 +19,7 @@ import aura.compiler.service;
 import aura.diag;
 import aura.parser.parser;
 
-namespace aura_612_detail {
+namespace aura_detail_au {
 
 struct TcCtx {
     std::unique_ptr<aura::ast::ASTArena> arena;
@@ -195,14 +195,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_612_detail
+} // namespace aura_detail_au
 
-int aura_issue_612_run() {
-    return aura_612_detail::run_tests();
+int aura_test_run_x() {
+    return aura_detail_au::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_612_run();
+    return aura_test_run_x();
 }
 #endif

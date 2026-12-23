@@ -23,7 +23,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_741_detail {
+namespace aura_test_detail_ad {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -154,21 +154,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(ces && is_hash(*ces), "closure-env-safety-stats regression");
 }
 
-} // namespace aura_issue_741_detail
+} // namespace aura_test_detail_ad
 
-int aura_issue_prompt2_6_impact_scope_quote_lambda_bridge_env_run() {
+int aura_test_prompt2_6_impact_scope_quote_lambda_bridge_env_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_741_detail::run_matrix(cs);
+    aura_test_detail_ad::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_prompt2_6_impact_scope_quote_lambda_bridge_env_run();
+    return aura_test_prompt2_6_impact_scope_quote_lambda_bridge_env_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

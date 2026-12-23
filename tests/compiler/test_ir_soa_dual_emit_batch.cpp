@@ -314,7 +314,7 @@ static void ac1920_5_shape_capture() {
     CHECK(load_u64(mig::capture_dirty_marks_total) >= 2, "capture dirty");
 }
 
-static void ac1920_6_schema_1920() {
+static void ac1920_6_schema() {
     std::println("\n--- AC17: query:soa-adoption-stats schema-1920 (#1920 AC6) ---");
     CompilerService cs;
     auto mod = make_sample_mod();
@@ -543,7 +543,7 @@ int main() {
     ac1920_3_families();
     ac1920_4_dirty_rate();
     ac1920_5_shape_capture();
-    ac1920_6_schema_1920();
+    ac1920_6_schema();
     ac1920_7_mutate_stress();
     ac1920_8_lineage();
 

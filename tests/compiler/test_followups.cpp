@@ -329,7 +329,7 @@ int aura_followups_run() {
     return aura_followups_detail::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     return aura_followups_run();
 }

@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_407_detail {
+namespace aura_detail_l {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -100,10 +100,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(ths && is_int(*ths), "task4-hotpath-safety-score regression");
 }
 
-} // namespace aura_407_detail
+} // namespace aura_detail_l
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_407_detail::run_matrix(cs);
+    aura_detail_l::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

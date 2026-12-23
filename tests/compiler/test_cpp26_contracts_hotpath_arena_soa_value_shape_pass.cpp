@@ -22,7 +22,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_742_detail {
+namespace aura_test_detail_ae {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -107,21 +107,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(hot && is_hash(*hot), "cxx26-hotpath-invariants regression");
 }
 
-} // namespace aura_issue_742_detail
+} // namespace aura_test_detail_ae
 
-int aura_issue_cpp26_contracts_hotpath_arena_soa_value_shape_pass_run() {
+int aura_test_cpp26_contracts_hotpath_arena_soa_value_shape_pass_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_742_detail::run_matrix(cs);
+    aura_test_detail_ae::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_cpp26_contracts_hotpath_arena_soa_value_shape_pass_run();
+    return aura_test_cpp26_contracts_hotpath_arena_soa_value_shape_pass_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

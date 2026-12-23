@@ -27,7 +27,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_520_detail {
+namespace aura_detail_ae {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -107,10 +107,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(vls && is_int(*vls), "verification-loop-stats regression");
 }
 
-} // namespace aura_520_detail
+} // namespace aura_detail_ae
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_520_detail::run_matrix(cs);
+    aura_detail_ae::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

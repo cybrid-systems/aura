@@ -112,7 +112,7 @@ def main() -> int:
     must("ac2755_1_residual_zero_under_hard_gate", "AC5", chaos)
     must("ac2755_2_soft_non_gating", "AC5", chaos)
     must("ac2755_3_counter_list_documented", "AC5", chaos)
-    must("ac2755_4_2722_preserved", "AC5", chaos)
+    must("ac2755_4_preserved", "AC5", chaos)
     must("ac2755_5_source_and_linter", "AC5", chaos)
     must("check_chaos_soak_residual_zero_2755", "AC5", wired_text)
     # Gate wire: serial or-chain (legacy) OR parallel run_checks.py discovery.

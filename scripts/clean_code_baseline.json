@@ -217,7 +217,7 @@
     },
     "tests/bundles": {
       "files": 7,
-      "lines": 235,
+      "lines": 212,
       "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
@@ -2884,7 +2884,7 @@
       "lines": 814,
       "large_files": 0
     },
-    "tests/bench/cycle221_pcv_bench.cpp": {
+    "tests/bench/pcv_bench.cpp": {
       "magic_numbers": 12,
       "long_functions": 0,
       "many_params": 0,
@@ -2892,7 +2892,7 @@
       "lines": 415,
       "large_files": 0
     },
-    "tests/bundles/issue_bundle_runner.cpp": {
+    "tests/bundles/test_bundle_runner.cpp": {
       "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
@@ -4348,7 +4348,7 @@
       "lines": 5990,
       "large_files": 1
     },
-    "tests/compiler/test_display_cache_5373.cpp": {
+    "tests/compiler/test_display_cache.cpp": {
       "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
@@ -5300,38 +5300,6 @@
       "lines": 344,
       "large_files": 0
     },
-    "tests/compiler/test_issue_3095.cpp": {
-      "magic_numbers": 3,
-      "long_functions": 0,
-      "many_params": 0,
-      "deep_nesting": 0,
-      "lines": 278,
-      "large_files": 0
-    },
-    "tests/compiler/test_issue_3096.cpp": {
-      "magic_numbers": 33,
-      "long_functions": 0,
-      "many_params": 0,
-      "deep_nesting": 0,
-      "lines": 343,
-      "large_files": 0
-    },
-    "tests/compiler/test_issues_809_817_batch.cpp": {
-      "magic_numbers": 14,
-      "long_functions": 0,
-      "many_params": 0,
-      "deep_nesting": 0,
-      "lines": 180,
-      "large_files": 0
-    },
-    "tests/compiler/test_issues_819_829_batch.cpp": {
-      "magic_numbers": 16,
-      "long_functions": 0,
-      "many_params": 0,
-      "deep_nesting": 0,
-      "lines": 199,
-      "large_files": 0
-    },
     "tests/compiler/test_jit_aot_hot_update_unit_batch.cpp": {
       "magic_numbers": 59,
       "long_functions": 0,
@@ -5884,6 +5852,14 @@
       "lines": 157,
       "large_files": 0
     },
+    "tests/compiler/test_metrics_query_light_batch.cpp": {
+      "magic_numbers": 16,
+      "long_functions": 0,
+      "many_params": 0,
+      "deep_nesting": 0,
+      "lines": 199,
+      "large_files": 0
+    },
     "tests/compiler/test_module_disk_cache.cpp": {
       "magic_numbers": 18,
       "long_functions": 0,
@@ -6244,6 +6220,14 @@
       "lines": 243,
       "large_files": 0
     },
+    "tests/compiler/test_observability_policy_wiring_batch.cpp": {
+      "magic_numbers": 14,
+      "long_functions": 0,
+      "many_params": 0,
+      "deep_nesting": 0,
+      "lines": 180,
+      "large_files": 0
+    },
     "tests/compiler/test_observability_tier_table.cpp": {
       "magic_numbers": 2,
       "long_functions": 0,
@@ -6586,6 +6570,14 @@
       "many_params": 0,
       "deep_nesting": 0,
       "lines": 266,
+      "large_files": 0
+    },
+    "tests/compiler/test_post_restore_macro_hygiene.cpp": {
+      "magic_numbers": 3,
+      "long_functions": 0,
+      "many_params": 0,
+      "deep_nesting": 0,
+      "lines": 278,
       "large_files": 0
     },
     "tests/compiler/test_post_steal_linear_revalidate.cpp": {
@@ -7123,6 +7115,14 @@
       "deep_nesting": 0,
       "lines": 1637,
       "large_files": 1
+    },
+    "tests/compiler/test_residual_force_auto_heal.cpp": {
+      "magic_numbers": 33,
+      "long_functions": 0,
+      "many_params": 0,
+      "deep_nesting": 0,
+      "lines": 343,
+      "large_files": 0
     },
     "tests/compiler/test_residual_gc_defer_assert.cpp": {
       "magic_numbers": 4,
@@ -8476,7 +8476,7 @@
       "lines": 109,
       "large_files": 0
     },
-    "tests/core/test_cow_column_4772.cpp": {
+    "tests/core/test_cow_column.cpp": {
       "magic_numbers": 17,
       "long_functions": 0,
       "many_params": 0,
@@ -9460,7 +9460,15 @@
       "lines": 170,
       "large_files": 0
     },
-    "tests/reflect/test_issue_178.cpp": {
+    "tests/reflect/test_node_tag_align_b1.cpp": {
+      "magic_numbers": 3,
+      "long_functions": 0,
+      "many_params": 0,
+      "deep_nesting": 0,
+      "lines": 83,
+      "large_files": 0
+    },
+    "tests/reflect/test_nodeview_roundtrip.cpp": {
       "magic_numbers": 12,
       "long_functions": 0,
       "many_params": 0,
@@ -9468,20 +9476,12 @@
       "lines": 99,
       "large_files": 0
     },
-    "tests/reflect/test_issue_178_reflect.cpp": {
+    "tests/reflect/test_nodeview_roundtrip_reflect.cpp": {
       "magic_numbers": 24,
       "long_functions": 0,
       "many_params": 2,
       "deep_nesting": 0,
       "lines": 213,
-      "large_files": 0
-    },
-    "tests/reflect/test_node_tag_align_b1.cpp": {
-      "magic_numbers": 3,
-      "long_functions": 0,
-      "many_params": 0,
-      "deep_nesting": 0,
-      "lines": 83,
       "large_files": 0
     },
     "tests/reflect/test_obs_json_to_json_a1.cpp": {
@@ -9692,6 +9692,14 @@
       "lines": 163,
       "large_files": 0
     },
+    "tests/serve/test_fiber_stack_cas_init.cpp": {
+      "magic_numbers": 8,
+      "long_functions": 0,
+      "many_params": 0,
+      "deep_nesting": 0,
+      "lines": 223,
+      "large_files": 0
+    },
     "tests/serve/test_fiber_steal_panic_checkpoint_nested_gc.cpp": {
       "magic_numbers": 1,
       "long_functions": 0,
@@ -9778,14 +9786,6 @@
       "many_params": 0,
       "deep_nesting": 0,
       "lines": 298,
-      "large_files": 0
-    },
-    "tests/serve/test_issue_1992.cpp": {
-      "magic_numbers": 8,
-      "long_functions": 0,
-      "many_params": 0,
-      "deep_nesting": 0,
-      "lines": 223,
       "large_files": 0
     },
     "tests/serve/test_join_drain_timeout.cpp": {

@@ -216,7 +216,7 @@ static void ac7_lifetime_guard_observable() {
 //     advance after compact_env_frames() runs.
 //   - After compact: env_id_remap_size > 0; resolve_env returns the
 //     remapped id for live closures or -1 for reclaimed frames.
-static void ac8_phase2_env_id_remap_2087() {
+static void ac8_phase2_env_id_remap() {
     std::println("\n--- AC8: #2087 Phase 2 env_id_remap_ ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -766,7 +766,7 @@ int main() {
     ac5_force_drop_then_scan();
     ac6_stress();
     ac7_lifetime_guard_observable();
-    ac8_phase2_env_id_remap_2087();
+    ac8_phase2_env_id_remap();
     ac_h1_guard_blocks_compact();
     ac_h2_compact_after_guard();
     ac_h3_fiber_steal_site_stress();

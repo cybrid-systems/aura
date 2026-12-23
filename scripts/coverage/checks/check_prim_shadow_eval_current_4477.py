@@ -76,12 +76,12 @@ def main() -> int:
     must("Issue #4273", "AC1 #4273 cite kept", src)
 
     # ── AC2: aligned suite ACs present + invoked ──
-    must("ac24_user_define_prim_shadow_4477", "AC2 AC24 fn", test)
-    must("ac24_user_define_prim_shadow_4477();", "AC2 AC24 invoked", test)
-    must("ac25_module_export_prim_shadow_4477", "AC2 AC25 fn", test)
-    must("ac25_module_export_prim_shadow_4477();", "AC2 AC25 invoked", test)
-    must("ac26_source_gate_4477", "AC2 AC26 fn", test)
-    must("ac26_source_gate_4477();", "AC2 AC26 invoked", test)
+    must("ac24_user_define_prim_shadow", "AC2 AC24 fn", test)
+    must("ac24_user_define_prim_shadow();", "AC2 AC24 invoked", test)
+    must("ac25_module_export_prim_shadow", "AC2 AC25 fn", test)
+    must("ac25_module_export_prim_shadow();", "AC2 AC25 invoked", test)
+    must("ac26_source_gate", "AC2 AC26 fn", test)
+    must("ac26_source_gate();", "AC2 AC26 invoked", test)
     must("#4477", "AC2 cite", test)
 
     # ── AC2b: file-mode suite (the issue repro face) ──

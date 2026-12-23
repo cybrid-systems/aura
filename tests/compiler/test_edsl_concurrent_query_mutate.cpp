@@ -58,7 +58,7 @@ import aura.compiler.service;
 using namespace aura::serve;
 using namespace aura::core;
 
-namespace aura_332_detail {
+namespace aura_detail_g {
 
 using aura::compiler::CompilerService;
 using aura::compiler::EvalResult;
@@ -152,10 +152,10 @@ static void mutate_worker(SharedState* s, int fiber_id) {
     }
 }
 
-} // namespace aura_332_detail
+} // namespace aura_detail_g
 
 int main() {
-    using namespace aura_332_detail;
+    using namespace aura_detail_g;
 
     std::println("=== Issue #332: Concurrent EDSL query-during-mutate stress ===");
 

@@ -1,4 +1,4 @@
-// test_issue_1991.cpp — Issue #1991 / B-010: (gc) primitive clears
+// test_gc_module_lock_race.cpp — Issue #1991 / B-010: (gc) primitive clears
 // modules_/workspace_flat_/workspace_pool_ without any lock, racing
 // concurrent load_module_file writes. Fix adds `mutable std::shared_mutex
 // module_mtx_` to Evaluator and wraps (gc) + load_module_file write
@@ -15,7 +15,7 @@ import std;
 import aura.compiler.service;
 import aura.compiler.value;
 
-int run_test_issue_1991() {
+int run_gc_module_lock_race() {
     using aura::test::g_failed;
     using aura::test::g_passed;
 
@@ -35,6 +35,6 @@ int run_test_issue_1991() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_1991();
+    return run_gc_module_lock_race();
 }
 #endif

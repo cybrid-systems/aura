@@ -55,7 +55,7 @@ def main() -> int:
     must("nested_authority_gap()", "AC1 export", sec)
     must("note_nested_authority_gap", "AC1 FlatAST", ast)
     must("ac3196_1_production_nested_export_fail_closed", "AC1 test", hyg)
-    must("run_3196_nested_authority_gap", "AC1 batch", batch)
+    must("run_nested_authority_gap", "AC1 batch", batch)
 
     # Nested path must not call unified_restamp (outermost owns triad).
     nested_pos = mb.find("Issue #3196: nested success must publish")

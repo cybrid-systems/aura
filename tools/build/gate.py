@@ -133,7 +133,7 @@ def _gate_run_issue_bin(target: str) -> int:
         fail(f"{target} binary not found")
         return 1
     env = os.environ.copy()
-    # Match tests/python/run_issue_tests.py — inherit hole is only
+    # Match tests/python/run_bundle_tests.py — inherit hole is only
     # visible when the runner default AURA_SANDBOX=off is set.
     if not str(env.get("AURA_SANDBOX", "")).strip():
         env["AURA_SANDBOX"] = "off"

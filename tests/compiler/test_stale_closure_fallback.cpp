@@ -151,7 +151,7 @@ static void ac2_jit_deopt_surface() {
     }
 }
 
-static void ac3_query_schema_1604() {
+static void ac3_query_schema_a() {
     std::println("\n--- AC3: query:epoch-apply-hotpath-stats schema 1604 ---");
     CompilerService cs;
     cs.public_mark_define_dirty("__1604__");
@@ -275,7 +275,7 @@ int main() {
     std::println("=== Issue #1604: stale closure fallback (apply + JIT) ===");
     ac1_apply_stale_after_mutate();
     ac2_jit_deopt_surface();
-    ac3_query_schema_1604();
+    ac3_query_schema_a();
     ac4_concurrent_mutate_apply();
     ac5_helpers_and_lockstep();
     ac6_fresh_define_still_works();

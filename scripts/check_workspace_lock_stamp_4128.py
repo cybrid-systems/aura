@@ -129,7 +129,7 @@ def main() -> int:
         and "#4128 AC3" in tst
         and "#4128 AC4" in tst
         and "#4128 AC5" in tst
-        and "run_4128_serve_define_call_alive_smoke" in tst
+        and "run_serve_define_call_alive_smoke" in tst
         and not (ROOT / "tests" / "serve" / "test_issue_4128.cpp").exists()
         and no_doc
         and "check_workspace_lock_stamp_4128.py" in wired_text

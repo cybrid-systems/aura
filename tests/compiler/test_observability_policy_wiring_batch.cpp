@@ -1,4 +1,4 @@
-// test_issues_809_817_batch.cpp — Phase 1 close for Issues #809–#817.
+// test_bundle_809_817_batch.cpp — Phase 1 close for Issues #809–#817.
 //
 // Observability + policy + light wiring (non-full migration):
 //   #809 error-handling-policy-stats + interop bump via eval_as_aura_result
@@ -23,7 +23,7 @@ import aura.compiler.value;
 import aura.core.error;
 import aura.diag;
 
-namespace aura_issues_809_817 {
+namespace aura_issues {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -171,10 +171,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(ar.has_value() && is_int(*ar) && as_int(*ar) == 30, "eval_as_aura_result still works");
 }
 
-} // namespace aura_issues_809_817
+} // namespace aura_issues
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_issues_809_817::run_matrix(cs);
+    aura_issues::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

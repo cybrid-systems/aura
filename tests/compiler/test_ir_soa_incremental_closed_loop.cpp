@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_404_detail {
+namespace aura_detail_j {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -97,10 +97,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(clw && is_int(*clw), "task4-cache-locality-win regression");
 }
 
-} // namespace aura_404_detail
+} // namespace aura_detail_j
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_404_detail::run_matrix(cs);
+    aura_detail_j::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

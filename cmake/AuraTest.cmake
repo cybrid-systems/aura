@@ -3,7 +3,7 @@
 # Usage:
 #   aura_test_compile_options(my_test_target)
 #
-# Wired into aura_add_issue_test() and the main test binaries
+# Wired into aura_add_domain_test() and the main test binaries
 # (test_ir, test_concurrent, aura_test_objects, aura).
 
 # Resolve test source (policy: tests/README.md · #1958 / #1959 / #1977 / #1957):
@@ -128,7 +128,7 @@ function(aura_test_compile_options_reflect_minimal TARGET)
 endfunction()
 
 # Extra observability header used by several issue tests.
-function(aura_issue_test_observability TARGET)
+function(aura_domain_test_observability TARGET)
     target_include_directories(${TARGET} PRIVATE src/compiler)
     target_sources(${TARGET} PRIVATE src/compiler/observability_metrics.h)
 endfunction()
@@ -140,7 +140,7 @@ endfunction()
 # Prepend so JIT strong defs win ELF search against weak stubs in
 # libaura_test_objects.so. Do NOT put the JIT SO on aura_test_objects
 # itself (light reemit stubs would bind before full-JIT strong defs).
-function(aura_issue_test_keep_jit TARGET JIT_LIB)
+function(aura_domain_test_keep_jit TARGET JIT_LIB)
     target_link_libraries(${TARGET} PRIVATE ${JIT_LIB})
     get_target_property(_aura_jit_link_libs ${TARGET} LINK_LIBRARIES)
     if(_aura_jit_link_libs)
@@ -155,17 +155,17 @@ endfunction()
 # Default for issue tests that only need CompilerService / AOT bridge
 # symbols resolved — not real OrcJIT. See CMakeLists.txt comment on
 # aura_jit_light_test_objects and tests/README.md · link profiles.
-function(aura_issue_test_link_light TARGET)
+function(aura_domain_test_link_light TARGET)
     if(NOT TARGET aura_jit_light_test_objects)
         message(FATAL_ERROR
-            "aura_issue_test_link_light(${TARGET}): aura_jit_light_test_objects missing")
+            "aura_domain_test_link_light(${TARGET}): aura_jit_light_test_objects missing")
     endif()
     target_include_directories(${TARGET} PRIVATE src/compiler)
     target_sources(${TARGET} PRIVATE
         src/compiler/observability_metrics.h
         src/compiler/observability_snapshot.h
     )
-    aura_issue_test_keep_jit(${TARGET} aura_jit_light_test_objects)
+    aura_domain_test_keep_jit(${TARGET} aura_jit_light_test_objects)
 endfunction()
 
 # Issue #5343: LLVM is optional (CMakeLists.txt: "LLVM JIT (optional,
@@ -175,7 +175,7 @@ endfunction()
 # binary cannot be built without the OrcJIT symbols). When LLVM WAS found
 # but aura_jit_test_objects is missing, that is a build-system bug, not a
 # missing prerequisite — keep it fatal.
-function(aura_issue_test_full_jit_ready TARGET FN _out)
+function(aura_domain_test_full_jit_ready TARGET FN _out)
     if(TARGET aura_jit_test_objects)
         set(${_out} TRUE PARENT_SCOPE)
         return()
@@ -202,8 +202,8 @@ endfunction()
 # Compiling aura_jit*.cpp once avoids 100+ concurrent GCC module
 # dyndep scans that flaked CI with:
 #   when writing output to ...aura_jit_bridge.cpp.o.ddi.i: Invalid argument
-function(aura_issue_test_link_llvm_jit TARGET)
-    aura_issue_test_full_jit_ready(${TARGET} aura_issue_test_link_llvm_jit _aura_jit_ready)
+function(aura_domain_test_link_llvm_jit TARGET)
+    aura_domain_test_full_jit_ready(${TARGET} aura_domain_test_link_llvm_jit _aura_jit_ready)
     if(NOT _aura_jit_ready)
         return()
     endif()
@@ -213,33 +213,33 @@ function(aura_issue_test_link_llvm_jit TARGET)
         src/compiler/observability_snapshot.h
     )
     # AURA_HAVE_LLVM + LLVM includes + llvm_libs come PUBLIC from the lib.
-    aura_issue_test_keep_jit(${TARGET} aura_jit_test_objects)
+    aura_domain_test_keep_jit(${TARGET} aura_jit_test_objects)
 endfunction()
 
 # LLVM JIT without observability headers (light JIT API tests).
-function(aura_issue_test_link_llvm_jit_minimal TARGET)
-    aura_issue_test_full_jit_ready(${TARGET} aura_issue_test_link_llvm_jit_minimal _aura_jit_ready)
+function(aura_domain_test_link_llvm_jit_minimal TARGET)
+    aura_domain_test_full_jit_ready(${TARGET} aura_domain_test_link_llvm_jit_minimal _aura_jit_ready)
     if(NOT _aura_jit_ready)
         return()
     endif()
     target_include_directories(${TARGET} PRIVATE src/compiler)
-    aura_issue_test_keep_jit(${TARGET} aura_jit_test_objects)
+    aura_domain_test_keep_jit(${TARGET} aura_jit_test_objects)
 endfunction()
 
 # LLVM JIT + observability + contract stub.
-function(aura_issue_test_link_llvm_jit_contract TARGET)
-    aura_issue_test_link_llvm_jit(${TARGET})
+function(aura_domain_test_link_llvm_jit_contract TARGET)
+    aura_domain_test_link_llvm_jit(${TARGET})
     target_sources(${TARGET} PRIVATE src/core/contract_stub.cpp)
 endfunction()
 
 # LLVM JIT + tests/ include (closure-bridge issue tests).
-function(aura_issue_test_link_llvm_jit_tests TARGET)
+function(aura_domain_test_link_llvm_jit_tests TARGET)
     target_include_directories(${TARGET} PRIVATE tests)
-    aura_issue_test_link_llvm_jit(${TARGET})
+    aura_domain_test_link_llvm_jit(${TARGET})
 endfunction()
 
 # Reflection-only standalone tests (no full aura-reflect link set).
-function(aura_add_issue_test_reflect_standalone NAME)
+function(aura_add_domain_test_reflect_standalone NAME)
     aura_resolve_test_cpp(${NAME} _src)
     add_executable(${NAME} ${_src})
     target_include_directories(${NAME} PRIVATE src)
@@ -250,7 +250,7 @@ function(aura_add_issue_test_reflect_standalone NAME)
 endfunction()
 
 # Header-only / gap-buffer style tests (no CXX modules).
-function(aura_add_issue_test_standalone NAME)
+function(aura_add_domain_test_standalone NAME)
     aura_resolve_test_cpp(${NAME} _src)
     # Header-only standalone tests do not directly reference aura_test_objects,
     # so mold --as-needed can drop libaura_test_objects.so while keeping
@@ -266,8 +266,8 @@ function(aura_add_issue_test_standalone NAME)
 endfunction()
 
 # Fiber + JIT stub sources (GC / env_frames issue tests).
-function(aura_issue_test_link_llvm_fiber_stubs TARGET)
-    aura_issue_test_full_jit_ready(${TARGET} aura_issue_test_link_llvm_fiber_stubs _aura_jit_ready)
+function(aura_domain_test_link_llvm_fiber_stubs TARGET)
+    aura_domain_test_full_jit_ready(${TARGET} aura_domain_test_link_llvm_fiber_stubs _aura_jit_ready)
     if(NOT _aura_jit_ready)
         return()
     endif()
@@ -276,5 +276,5 @@ function(aura_issue_test_link_llvm_fiber_stubs TARGET)
         src/core/contract_stub.cpp
         src/compiler/aura_jit_prim_dispatch_stub.cpp
     )
-    aura_issue_test_keep_jit(${TARGET} aura_jit_test_objects)
+    aura_domain_test_keep_jit(${TARGET} aura_jit_test_objects)
 endfunction()

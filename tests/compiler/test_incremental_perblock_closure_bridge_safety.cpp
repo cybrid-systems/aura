@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_600_detail {
+namespace aura_detail_aq {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -125,10 +125,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(ces && is_hash(*ces), "closure-env-safety-stats regression");
 }
 
-} // namespace aura_600_detail
+} // namespace aura_detail_aq
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_600_detail::run_matrix(cs);
+    aura_detail_aq::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

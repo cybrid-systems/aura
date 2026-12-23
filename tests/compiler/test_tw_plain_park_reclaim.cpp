@@ -150,7 +150,7 @@ void ac1_park_and_reclaim() {
 
 // Issue #5535: a depth-100 closure chain must expand in O(live closures),
 // not once per layer across the whole registry (including dead closures).
-static void ac_5535_closure_chain_visits() {
+static void ac_closure_chain_visits() {
     std::println("── #5535 AC1: depth-100 closure chain mark visits ──");
     aura::ast::StringPool pool;
     Evaluator ev;
@@ -225,7 +225,7 @@ static void ac_5535_closure_chain_visits() {
 // A channel id that lives only inside another channel's kind-2 backlog must
 // survive a second collection. An unrooted channel with an empty queue must
 // not.
-static void ac_5535_nested_channel_survives() {
+static void ac_nested_channel_survives() {
     std::println("── #5535: a channel reachable only from a backlog survives ──");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -301,7 +301,7 @@ static void time_kind2_backlog(const char* tag, std::size_t nbytes, std::int64_t
                  warm_bytes_out, us_out, kMarks, bytes_out);
 }
 
-static void ac_5535_channel_backlog_mark() {
+static void ac_channel_backlog_mark() {
     std::println("── #5535 AC3: 10MB channel backlog mark ──");
     constexpr std::size_t kBig = 10u * 1024u * 1024u;
     constexpr std::size_t kSmall = 1024u;
@@ -411,9 +411,9 @@ void ac4_no_park_without_wait() {
 
 int run_test_tw_plain_park_reclaim() {
     std::println("=== Issue #5274: a parked body no longer freezes the sweeps ===");
-    ac_5535_closure_chain_visits();
-    ac_5535_nested_channel_survives();
-    ac_5535_channel_backlog_mark();
+    ac_closure_chain_visits();
+    ac_nested_channel_survives();
+    ac_channel_backlog_mark();
     ac1_park_and_reclaim();
     ac5789_cooldown_snooze_keeps_hard_cap();
     ac5917_empty_freelist_is_one_slice();

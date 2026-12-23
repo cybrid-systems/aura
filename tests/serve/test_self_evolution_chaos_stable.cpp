@@ -37,7 +37,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_674_detail {
+namespace aura_detail_bi {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -145,10 +145,10 @@ static void run_matrix(CompilerService& cs) {
           "runtime-observability-correlated-stats (schema 673) regression [hash]");
 }
 
-} // namespace aura_674_detail
+} // namespace aura_detail_bi
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_674_detail::run_matrix(cs);
+    aura_detail_bi::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

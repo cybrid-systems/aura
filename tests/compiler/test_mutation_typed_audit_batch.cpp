@@ -27,8 +27,8 @@ import aura.compiler.type_checker;
 import aura.core.type;
 
 
-// ─── from test_typed_mutation_audit.cpp → aura_mut_run_typed_audit_1589::run_typed_audit_1589 ───
-namespace aura_mut_run_typed_audit_1589 {
+// ─── from test_typed_mutation_audit.cpp → aura_mut_run_typed_audit::run_typed_audit ───
+namespace aura_mut_run_typed_audit {
 // @category: integration
 // @reason: Issue #1589 — TypedMutationAudit production trail: strategy gate,
 // contextual capture, ring trail, mutation-boundary integration, query surface.
@@ -203,7 +203,7 @@ namespace {
 
 } // namespace
 
-int run_typed_audit_1589() {
+int run_typed_audit() {
     std::println("=== test_typed_mutation_audit (#1589) ===");
     ac1_strategy_gate();
     ac2_capture_trail();
@@ -216,12 +216,12 @@ int run_typed_audit_1589() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_mut_run_typed_audit_1589
+} // namespace aura_mut_run_typed_audit
 // ─── end test_typed_mutation_audit.cpp ───
 
 // ─── from test_typed_mutation_audit_hotpath.cpp →
-// aura_mut_run_typed_audit_hotpath_1894::run_typed_audit_hotpath_1894 ───
-namespace aura_mut_run_typed_audit_hotpath_1894 {
+// aura_mut_run_typed_audit_hotpath::run_typed_audit_hotpath ───
+namespace aura_mut_run_typed_audit_hotpath {
 // @category: integration
 // @reason: Issue #1894 — wire TypedMutationAudit into post-mutation hot path
 // Issue #1589/#1614/#1882/#1894 (#1978 renamed): issue# moved from filename to header.
@@ -381,7 +381,7 @@ namespace {
 
 } // namespace
 
-int run_typed_audit_hotpath_1894() {
+int run_typed_audit_hotpath() {
     std::println("=== Issue #1894: TypedMutationAudit hotpath wire ===");
     ac1_contextual_gate();
     ac2_guard_triggered();
@@ -393,12 +393,12 @@ int run_typed_audit_hotpath_1894() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_mut_run_typed_audit_hotpath_1894
+} // namespace aura_mut_run_typed_audit_hotpath
 // ─── end test_typed_mutation_audit_hotpath.cpp ───
 
 // ─── from test_typed_mutation_invariant_audit.cpp →
-// aura_mut_run_typed_audit_invariant_1614::run_typed_audit_invariant_1614 ───
-namespace aura_mut_run_typed_audit_invariant_1614 {
+// aura_mut_run_typed_audit_invariant::run_typed_audit_invariant ───
+namespace aura_mut_run_typed_audit_invariant {
 // @category: integration
 // @reason: Issue #1614 — TypedMutationAudit real post-mutation invariant
 // Issue #1478/#1538/#1589/#1614 (#1978 renamed): issue# moved from filename to header.
@@ -563,7 +563,7 @@ namespace {
 
 } // namespace
 
-int run_typed_audit_invariant_1614() {
+int run_typed_audit_invariant() {
     std::println("=== Issue #1614: TypedMutationAudit invariant enforcement ===");
     ac1_direct_audit();
     ac2_guard_mutate();
@@ -575,12 +575,12 @@ int run_typed_audit_invariant_1614() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_mut_run_typed_audit_invariant_1614
+} // namespace aura_mut_run_typed_audit_invariant
 // ─── end test_typed_mutation_invariant_audit.cpp ───
 
 // ─── from test_linear_ownership_post_mutate.cpp →
-// aura_mut_run_linear_post_mutate_1949::run_linear_post_mutate_1949 ───
-namespace aura_mut_run_linear_post_mutate_1949 {
+// aura_mut_run_linear_post_mutate::run_linear_post_mutate ───
+namespace aura_mut_run_linear_post_mutate {
 // test_linear_ownership_post_mutate_1949.cpp — Issue #1949
 // @category: unit
 // @reason: Issue #1949 — P0 linear ownership safety: walk_active_closures
@@ -714,7 +714,7 @@ namespace {
 
 } // namespace
 
-int run_linear_post_mutate_1949() {
+int run_linear_post_mutate() {
     ac1_walk_safe_traversal();
     ac3_metric_bumps_incr();
     ac4_null_env_id_walk_called();
@@ -724,12 +724,12 @@ int run_linear_post_mutate_1949() {
     std::println("linear_ownership_post_mutate_1949: OK ({} passed)", g_passed);
     return 0;
 }
-} // namespace aura_mut_run_linear_post_mutate_1949
+} // namespace aura_mut_run_linear_post_mutate
 // ─── end test_linear_ownership_post_mutate.cpp ───
 
 // ─── from test_solve_delta_locality.cpp →
-// aura_mut_run_solve_delta_locality_1871::run_solve_delta_locality_1871 ───
-namespace aura_mut_run_solve_delta_locality_1871 {
+// aura_mut_run_solve_delta_locality::run_solve_delta_locality ───
+namespace aura_mut_run_solve_delta_locality {
 // @category: unit
 // @reason: Issue #1871 — solve_delta locality: pending_full_solve_roots_
 // Issue #1871 (#1978 renamed): issue# moved from filename to header.
@@ -777,7 +777,7 @@ namespace {
 
 } // namespace
 
-int run_solve_delta_locality_1871() {
+int run_solve_delta_locality() {
     // ── AC1: source ──
     {
         std::println("\n--- AC1: #1871 pending_full_solve + metrics ---");
@@ -885,12 +885,12 @@ int run_solve_delta_locality_1871() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_mut_run_solve_delta_locality_1871
+} // namespace aura_mut_run_solve_delta_locality
 // ─── end test_solve_delta_locality.cpp ───
 
-// ─── from test_blame_chain_completeness.cpp → aura_mut_run_blame_chain_1873::run_blame_chain_1873
+// ─── from test_blame_chain_completeness.cpp → aura_mut_run_blame_chain::run_blame_chain
 // ───
-namespace aura_mut_run_blame_chain_1873 {
+namespace aura_mut_run_blame_chain {
 // @category: unit
 // @reason: Issue #1873 — blame chain completeness for cross-delta
 // Issue #1873 (#1978 renamed): issue# moved from filename to header.
@@ -940,7 +940,7 @@ namespace {
 
 } // namespace
 
-int run_blame_chain_1873() {
+int run_blame_chain() {
     // ── AC1: source surface ──
     {
         std::println("\n--- AC1: #1873 source surface ---");
@@ -1081,12 +1081,12 @@ int run_blame_chain_1873() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_mut_run_blame_chain_1873
+} // namespace aura_mut_run_blame_chain
 // ─── end test_blame_chain_completeness.cpp ───
 
-// ─── from test_predicate_memo_partial_evict.cpp → aura_mut_run_pred_memo_1872::run_pred_memo_1872
+// ─── from test_predicate_memo_partial_evict.cpp → aura_mut_run_pred_memo::run_pred_memo
 // ───
-namespace aura_mut_run_pred_memo_1872 {
+namespace aura_mut_run_pred_memo {
 // @category: unit
 // @reason: Issue #1872 — predicate_memo_ partial LRU eviction under
 // Issue #1872 (#1978 renamed): issue# moved from filename to header.
@@ -1133,7 +1133,7 @@ namespace {
 
 } // namespace
 
-int run_pred_memo_1872() {
+int run_pred_memo() {
     // ── AC1: source surface ──
     {
         std::println("\n--- AC1: #1872 partial eviction + binding_gen strengthen ---");
@@ -1273,7 +1273,7 @@ int run_pred_memo_1872() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_mut_run_pred_memo_1872
+} // namespace aura_mut_run_pred_memo
 // ─── end test_predicate_memo_partial_evict.cpp ───
 
 // ─── from test_constraintsystem_solve_delta_touched_roots.cpp →
@@ -1300,7 +1300,7 @@ namespace aura_mut_run_solve_delta_roots {
 // CompilerService for the query regression matrix.
 
 
-namespace aura_509_detail {
+namespace aura_detail_ab {
 
     using aura::compiler::CompilerMetrics;
     using aura::compiler::CompilerService;
@@ -1453,10 +1453,10 @@ namespace aura_509_detail {
             CHECK(as_int(*r) == 7, "narrow-dependent semantics preserved");
     }
 
-} // namespace aura_509_detail
+} // namespace aura_detail_ab
 
 int run_solve_delta_roots() {
-    using namespace aura_509_detail;
+    using namespace aura_detail_ab;
     test_equal_cross_delta_conflict();
     test_merge_binding_conflict();
     test_reverify_and_detected_counters();
@@ -1470,52 +1470,51 @@ int run_solve_delta_roots() {
 // ─── end test_constraintsystem_solve_delta_touched_roots.cpp ───
 
 int main() {
-    std::println("\n######## run_typed_audit_1589 ########");
-    if (int rc = aura_mut_run_typed_audit_1589::run_typed_audit_1589(); rc != 0) {
-        std::println("run_typed_audit_1589 FAILED rc={}", rc);
+    std::println("\n######## run_typed_audit ########");
+    if (int rc = aura_mut_run_typed_audit::run_typed_audit(); rc != 0) {
+        std::println("run_typed_audit FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_typed_audit_hotpath_1894 ########");
-    if (int rc = aura_mut_run_typed_audit_hotpath_1894::run_typed_audit_hotpath_1894(); rc != 0) {
-        std::println("run_typed_audit_hotpath_1894 FAILED rc={}", rc);
+    std::println("\n######## run_typed_audit_hotpath ########");
+    if (int rc = aura_mut_run_typed_audit_hotpath::run_typed_audit_hotpath(); rc != 0) {
+        std::println("run_typed_audit_hotpath FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_typed_audit_invariant_1614 ########");
-    if (int rc = aura_mut_run_typed_audit_invariant_1614::run_typed_audit_invariant_1614();
-        rc != 0) {
-        std::println("run_typed_audit_invariant_1614 FAILED rc={}", rc);
+    std::println("\n######## run_typed_audit_invariant ########");
+    if (int rc = aura_mut_run_typed_audit_invariant::run_typed_audit_invariant(); rc != 0) {
+        std::println("run_typed_audit_invariant FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_linear_post_mutate_1949 ########");
-    if (int rc = aura_mut_run_linear_post_mutate_1949::run_linear_post_mutate_1949(); rc != 0) {
-        std::println("run_linear_post_mutate_1949 FAILED rc={}", rc);
+    std::println("\n######## run_linear_post_mutate ########");
+    if (int rc = aura_mut_run_linear_post_mutate::run_linear_post_mutate(); rc != 0) {
+        std::println("run_linear_post_mutate FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_solve_delta_locality_1871 ########");
-    if (int rc = aura_mut_run_solve_delta_locality_1871::run_solve_delta_locality_1871(); rc != 0) {
-        std::println("run_solve_delta_locality_1871 FAILED rc={}", rc);
+    std::println("\n######## run_solve_delta_locality ########");
+    if (int rc = aura_mut_run_solve_delta_locality::run_solve_delta_locality(); rc != 0) {
+        std::println("run_solve_delta_locality FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_blame_chain_1873 ########");
-    if (int rc = aura_mut_run_blame_chain_1873::run_blame_chain_1873(); rc != 0) {
-        std::println("run_blame_chain_1873 FAILED rc={}", rc);
+    std::println("\n######## run_blame_chain ########");
+    if (int rc = aura_mut_run_blame_chain::run_blame_chain(); rc != 0) {
+        std::println("run_blame_chain FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_pred_memo_1872 ########");
-    if (int rc = aura_mut_run_pred_memo_1872::run_pred_memo_1872(); rc != 0) {
-        std::println("run_pred_memo_1872 FAILED rc={}", rc);
+    std::println("\n######## run_pred_memo ########");
+    if (int rc = aura_mut_run_pred_memo::run_pred_memo(); rc != 0) {
+        std::println("run_pred_memo FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;

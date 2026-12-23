@@ -1469,8 +1469,8 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     aura::compiler::clear_hold_budget_no_edge_quarantine_for_test();
     aura::compiler::mutation_hold_live_reset_for_test();
     aura::compiler::clear_mutation_hold_budget_inbody_window_for_test();
-    const char* prev_slo_4514 = std::getenv("AURA_MUTATION_HOLD_SLO_US");
-    const std::string prev_slo_4514_s = prev_slo_4514 != nullptr ? prev_slo_4514 : "";
+    const char* prev_slo = std::getenv("AURA_MUTATION_HOLD_SLO_US");
+    const std::string prev_slo_s = prev_slo != nullptr ? prev_slo : "";
     ::aura::config::test_setenv("AURA_MUTATION_HOLD_SLO_US", "60000000", 1); // 60s > AC wait bounds
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "4514 AC1: warm");
@@ -1622,8 +1622,8 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
 
     sched.stop();
     io.join();
-    if (!prev_slo_4514_s.empty())
-        ::aura::config::test_setenv("AURA_MUTATION_HOLD_SLO_US", prev_slo_4514_s.c_str(), 1);
+    if (!prev_slo_s.empty())
+        ::aura::config::test_setenv("AURA_MUTATION_HOLD_SLO_US", prev_slo_s.c_str(), 1);
     else
         ::aura::config::test_unsetenv("AURA_MUTATION_HOLD_SLO_US");
     aura::compiler::clear_hold_budget_no_edge_force_for_test();

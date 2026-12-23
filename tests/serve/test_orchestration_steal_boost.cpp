@@ -15,7 +15,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_1445_detail {
+namespace aura_detail {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -108,10 +108,10 @@ void ac2253_score_based_steal_ranking() {
     // suites which already drive WorkerThread::steal() under load.
 }
 
-} // namespace aura_1445_detail
+} // namespace aura_detail
 
 int main() {
-    using namespace aura_1445_detail;
+    using namespace aura_detail;
     std::println("test_orchestration_steal_boost (#1445/#1492 + #2253)");
     CompilerService cs;
     ac3_primitive_shape(cs);

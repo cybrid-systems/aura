@@ -44,7 +44,7 @@ def main() -> int:
     hh = _read("src/compiler/hot_update_registry.hh")
     health = _read("src/compiler/aot_hot_update_health.hh")
     thr_test = _read("tests/compiler/test_orch_hot_update_health_throttle.cpp")
-    heal_test = _read("tests/compiler/test_issue_3096.cpp")
+    heal_test = _read("tests/compiler/test_residual_force_auto_heal.cpp")
 
     # AC1: playbook observe-only — FallBackJit row + no auto execution in decide
     must("Issue #3814", "AC1 playbook cite", cpp)

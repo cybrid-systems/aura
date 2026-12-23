@@ -86,7 +86,7 @@ def main() -> int:
         "G6: counter reuse — no new keys",
     )
     must(
-        "run_test_hold_budget_1slo_inject_3285" in test and "Issue #3285" in test,
+        "run_test_hold_budget_1slo_inject" in test and "Issue #3285" in test,
         "G7: test ACs in #3133/#3254 suite home cite #3285",
     )
     must("check_noncoop_force_release_1slo_3285.py" in wired_text, "G8: run_checks.py gates linter")

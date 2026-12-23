@@ -255,9 +255,9 @@ CI runs the full L1 suite and the existing issue-farm
    Aura:  tests/suite/<module>_<feature>.aura
    C++:   tests/<src-module>/test_<module>_<feature>.cpp
           register once:
-            aura_add_issue_test(test_<module>_<feature>)
-            aura_issue_test_link_light(...)
-            add_dependencies(all_test_issue_targets ...)
+            aura_add_domain_test(test_<module>_<feature>)
+            aura_domain_test_link_light(...)
+            add_dependencies(all_domain_test_targets ...)
    Python behavior does not get a new test_issue_*.py.
    The issue number goes in the case metadata, a comment, or
    scripts/coverage/manifests/<N>.json.
@@ -310,8 +310,8 @@ If unsure: `rg -n 'keyword' tests/compiler tests/core tests/serve tests/orch` an
 
 **Status (2026-08-04):** multi-TU thematic batches done. Historical files keep
 `_*NNNN` names as **member TUs** (`run_test_*` + `AURA_ISSUE_BATCH_MEMBER`);
-**standalone `aura_add_issue_test` for issue-suffixed targets is removed**
-(exception: special `test_issue_178` reflect dual-TU). CI / `all_test_issue_targets`
+**standalone `aura_add_domain_test` for issue-suffixed targets is removed**
+(exception: special `test_nodeview_roundtrip` reflect dual-TU). CI / `all_domain_test_targets`
 runs the batch drivers below.
 
 | Wave | Family | Batch home | Status |

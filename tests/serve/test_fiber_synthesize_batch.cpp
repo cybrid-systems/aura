@@ -14,8 +14,8 @@ import aura.compiler.value;
 
 
 // ─── from test_synthesize_json_parse.cpp →
-// aura_fiber_run_synthesize_json_1715::run_synthesize_json_1715 ───
-namespace aura_fiber_run_synthesize_json_1715 {
+// aura_fiber_run_synthesize_json::run_synthesize_json ───
+namespace aura_fiber_run_synthesize_json {
 // @category: unit
 // @reason: Issue #1715 — synthesize:define must parse LLM JSON via
 // Issue #1715 (#1978 renamed): issue# moved from filename to header.
@@ -107,7 +107,7 @@ namespace {
 
 } // namespace
 
-int run_synthesize_json_1715() {
+int run_synthesize_json() {
     // ── AC1: source audit ──
     {
         std::println("\n--- AC1: source uses json-parse structure walk ---");
@@ -242,12 +242,12 @@ int run_synthesize_json_1715() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_synthesize_json_1715
+} // namespace aura_fiber_run_synthesize_json
 // ─── end test_synthesize_json_parse.cpp ───
 
 // ─── from test_synthesize_optimize_prng.cpp →
-// aura_fiber_run_synthesize_prng_1716::run_synthesize_prng_1716 ───
-namespace aura_fiber_run_synthesize_prng_1716 {
+// aura_fiber_run_synthesize_prng::run_synthesize_prng ───
+namespace aura_fiber_run_synthesize_prng {
 // @category: unit
 // @reason: Issue #1716 — synthesize:optimize must not use std::rand()
 // Issue #1716 (#1978 renamed): issue# moved from filename to header.
@@ -289,7 +289,7 @@ namespace {
 
 } // namespace
 
-int run_synthesize_prng_1716() {
+int run_synthesize_prng() {
     // ── AC1/AC2/AC3: source audit ──
     {
         std::println("\n--- AC1/AC2/AC3: thread_local PRNG, no std::rand ---");
@@ -345,11 +345,11 @@ int run_synthesize_prng_1716() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_synthesize_prng_1716
+} // namespace aura_fiber_run_synthesize_prng
 // ─── end test_synthesize_optimize_prng.cpp ───
 
-// ─── from test_try_probe_heap_slot.cpp → aura_fiber_run_try_probe_1718::run_try_probe_1718 ───
-namespace aura_fiber_run_try_probe_1718 {
+// ─── from test_try_probe_heap_slot.cpp → aura_fiber_run_try_probe::run_try_probe ───
+namespace aura_fiber_run_try_probe {
 // @category: unit
 // @reason: Issue #1718 — synthesize:optimize try_probe must reuse a fixed
 // Issue #1718 (#1978 renamed): issue# moved from filename to header.
@@ -390,7 +390,7 @@ namespace {
 
 } // namespace
 
-int run_try_probe_1718() {
+int run_try_probe() {
     // ── AC1–AC3: source audit ──
     {
         std::println("\n--- AC1–AC3: probe_slot reuse ---");
@@ -454,7 +454,7 @@ int run_try_probe_1718() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_try_probe_1718
+} // namespace aura_fiber_run_try_probe
 // ─── end test_try_probe_heap_slot.cpp ───
 
 // ─── from test_find_after_parens.cpp → aura_fiber_run_find_after_parens::run_find_after_parens ───
@@ -564,7 +564,7 @@ int run_find_after_parens() {
 // ─── end test_find_after_parens.cpp ───
 
 // ─── Issue #4267 — synthesize:optimize score synthesis ───
-namespace aura_fiber_run_optimize_score_4267 {
+namespace aura_fiber_run_optimize_score {
 // @category: unit
 // @reason: Issue #4267 — synthesize:optimize score synthesis: (1) the
 // default score was the probe non-error rate plus a shorter-source bonus
@@ -674,7 +674,7 @@ namespace {
 
 } // namespace
 
-int run_optimize_score_4267() {
+int run_optimize_score() {
     // ── AC1: :fitness expression is the eval path (ranking flip) ──
     double fitness_a = 0.0;
     double fitness_b = 0.0;
@@ -841,27 +841,27 @@ int run_optimize_score_4267() {
         }
     }
 
-    std::println("\n=== run_optimize_score_4267: {} passed, {} failed ===", g_passed, g_failed);
+    std::println("\n=== run_optimize_score: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_optimize_score_4267
+} // namespace aura_fiber_run_optimize_score
 // ─── end Issue #4267 ───
 
 int main() {
-    std::println("\n######## run_synthesize_json_1715 ########");
-    if (int rc = aura_fiber_run_synthesize_json_1715::run_synthesize_json_1715(); rc != 0) {
-        std::println("run_synthesize_json_1715 FAILED rc={}", rc);
+    std::println("\n######## run_synthesize_json ########");
+    if (int rc = aura_fiber_run_synthesize_json::run_synthesize_json(); rc != 0) {
+        std::println("run_synthesize_json FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_synthesize_prng_1716 ########");
-    if (int rc = aura_fiber_run_synthesize_prng_1716::run_synthesize_prng_1716(); rc != 0) {
-        std::println("run_synthesize_prng_1716 FAILED rc={}", rc);
+    std::println("\n######## run_synthesize_prng ########");
+    if (int rc = aura_fiber_run_synthesize_prng::run_synthesize_prng(); rc != 0) {
+        std::println("run_synthesize_prng FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_try_probe_1718 ########");
-    if (int rc = aura_fiber_run_try_probe_1718::run_try_probe_1718(); rc != 0) {
-        std::println("run_try_probe_1718 FAILED rc={}", rc);
+    std::println("\n######## run_try_probe ########");
+    if (int rc = aura_fiber_run_try_probe::run_try_probe(); rc != 0) {
+        std::println("run_try_probe FAILED rc={}", rc);
         return rc;
     }
     std::println("\n######## run_find_after_parens ########");
@@ -869,9 +869,9 @@ int main() {
         std::println("run_find_after_parens FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_optimize_score_4267 ########");
-    if (int rc = aura_fiber_run_optimize_score_4267::run_optimize_score_4267(); rc != 0) {
-        std::println("run_optimize_score_4267 FAILED rc={}", rc);
+    std::println("\n######## run_optimize_score ########");
+    if (int rc = aura_fiber_run_optimize_score::run_optimize_score(); rc != 0) {
+        std::println("run_optimize_score FAILED rc={}", rc);
         return rc;
     }
     if (::aura::test::g_failed)

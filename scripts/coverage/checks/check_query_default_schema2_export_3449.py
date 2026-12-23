@@ -52,22 +52,22 @@ def main() -> int:
     must("end_query_epoch_maybe_result", "AC1 finish helper", qws)
     must("as_query_result = true; // auto-upgrade", "AC1 #3395 retained", qws)
     must("query-result-tag", "AC1 hash tag", qws)
-    must("test_3449_ac1_production_default_find_hash_to_mutate", "AC1 test", t)
+    must("test_ac1_production_default_find_hash_to_mutate", "AC1 test", t)
     must("resolve_mutate_node_arg accepts default find hash", "AC1 mutate", t)
 
     must("query-result-overflow", "AC2 overflow reuse #3389", qws)
     must("g_query_result_full_provenance_total", "AC2 reuse #3103", hh)
-    must("test_3449_ac2_production_overflow_no_keyword", "AC2 test", t)
+    must("test_ac2_production_overflow_no_keyword", "AC2 test", t)
     must_not("schema-3449", "AC2 no new query key", qws)
     must_not("schema-3449", "AC2 no schema in mutate", mut)
 
     must("Default (no keyword) remains the bare list", "AC3 Soft default string", qws)
-    must("test_3449_ac3_soft_bare_list", "AC3 test", t)
+    must("test_ac3_soft_bare_list", "AC3 test", t)
     must("if (!as_query_result)", "AC3 Soft early return", qws)
 
     must("production QueryResult hash alloc failed", "AC4 OOM not bare list", qws)
     must("query-result-layout-only", "AC4 layout-only reject", qws)
-    must("test_3449_ac4_prod_keyword_false_not_escape", "AC4 test", t)
+    must("test_ac4_prod_keyword_false_not_escape", "AC4 test", t)
     must(":as-query-result #f", "AC4 keyword-false test", t)
 
     must("check_query_default_schema2_export_3449", "AC5 wiring", wired_text)

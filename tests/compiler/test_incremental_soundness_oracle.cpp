@@ -435,7 +435,7 @@ void ac12_sample_bp_zero_no_full_lower() {
     CHECK(read_file("tests/issues/test_issue_3226.cpp").empty(), "3226 AC6: no tests/issues");
 }
 
-static bool file_exists_cwd_3585(const char* rel) {
+static bool file_exists_cwd_i(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
@@ -556,11 +556,11 @@ static void ac3585_4_soft_zero_no_invent() {
     CHECK(dirty.find("schema-3585") == std::string::npos, "3585 AC4: no schema-3585");
     CHECK(obs.find("g_3585_") == std::string::npos, "3585 AC4: no g_3585_*");
     CHECK(t.find("ac3585_1_soak_mismatch_zero") != std::string::npos, "3585 AC4: soak present");
-    CHECK(!file_exists_cwd_3585("tests/compiler/test_issue_3585.cpp"),
+    CHECK(!file_exists_cwd_i("tests/compiler/test_issue_3585.cpp"),
           "3585 AC4: no test_issue_3585.cpp");
-    CHECK(!file_exists_cwd_3585("docs/design/3585-prod-soundness-shadow.md"),
+    CHECK(!file_exists_cwd_i("docs/design/3585-prod-soundness-shadow.md"),
           "3585 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3585("scripts/coverage/checks/check_prod_soundness_3585.py"),
+    CHECK(!file_exists_cwd_i("scripts/coverage/checks/check_prod_soundness_3585.py"),
           "3585 AC4: no check_3585.py");
 }
 

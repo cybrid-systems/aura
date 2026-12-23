@@ -71,7 +71,7 @@ def main() -> int:
     must("soft-gated", "AC2 soft-gated comment", win)
 
     # AC3 soak covered in batch test
-    must("run_3809_boundary_soft_densify_restamp", "AC3 test harness", test)
+    must("run_boundary_soft_densify_restamp", "AC3 test harness", test)
     must("3809 AC3", "AC3 soak marker", test)
 
     # AC4: Soft does NOT publish Moving densify health window (call site)

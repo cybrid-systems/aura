@@ -141,7 +141,7 @@ static void ac3_guardshape_specialized() {
     CHECK(saf.specialized_shape_fold_opportunities() >= 1, "specialized opportunities >= 1");
 }
 
-static void ac4_schema_1661() {
+static void ac4_schema_c() {
     std::println("\n--- AC4: schema 1661 + AC metric aliases ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:shape-folding-stats\")");
@@ -190,7 +190,7 @@ static void ac6_mutate_stress() {
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");
 }
 
-static void ac7_lineage_462() {
+static void ac7_lineage_a() {
     std::println("\n--- AC7: #462 lineage ---");
     CompilerService cs;
     CHECK(href(cs, "shape-fold-count") >= 0, "shape-fold-count");
@@ -206,10 +206,10 @@ int main() {
     ac1_linear_elide_escape_collab();
     ac2_narrow_cast_fold();
     ac3_guardshape_specialized();
-    ac4_schema_1661();
+    ac4_schema_c();
     ac5_wire_flags();
     ac6_mutate_stress();
-    ac7_lineage_462();
+    ac7_lineage_a();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

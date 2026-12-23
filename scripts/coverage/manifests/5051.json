@@ -14,7 +14,7 @@
       "ac": "AC1",
       "path": "tests/compiler/test_ir.cpp",
       "contains": [
-        "test_malformed_operand_parse_error_5051",
+        "test_malformed_operand_parse_error",
         "#5051 AC"
       ]
     },

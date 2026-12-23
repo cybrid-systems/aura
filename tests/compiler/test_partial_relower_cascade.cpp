@@ -493,11 +493,11 @@ static void ac3550_4_source_cite_no_invent() {
           "3550 AC5: no docs/design");
 }
 
-static bool file_exists_cwd_3584(const char* rel) {
+static bool file_exists_cwd_h(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static std::string hub_fixture_src_3584() {
+static std::string hub_fixture_src() {
     std::string src;
     for (int i = 0; i < 8; ++i)
         src += std::format("(define c{} (lambda () {}))", i, i);
@@ -516,7 +516,7 @@ static void ac3584_1_hub_partial_peel() {
     reset_partial_relower_threshold_for_test();
     CompilerService cs;
     cs.evaluator().set_effect_sandbox_mode(0);
-    const auto src = hub_fixture_src_3584();
+    const auto src = hub_fixture_src();
     auto sc = cs.eval(std::format("(set-code \"{}\")", src));
     CHECK(sc.has_value(), "3584 AC1: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "3584 AC1: eval");
@@ -581,7 +581,7 @@ static void ac3584_2_soundness_oracle() {
     set_incremental_soundness_mode(2);
     CompilerService cs;
     cs.evaluator().set_effect_sandbox_mode(0);
-    auto sc = cs.eval(std::format("(set-code \"{}\")", hub_fixture_src_3584()));
+    auto sc = cs.eval(std::format("(set-code \"{}\")", hub_fixture_src()));
     CHECK(sc.has_value(), "3584 AC2: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "3584 AC2: eval");
     for (int i = 0; i < 8; ++i)
@@ -612,7 +612,7 @@ static void ac3584_3_soft_no_invent() {
     g_typed_mutation_audit_counters.production_defaults_active.store(0, std::memory_order_relaxed);
     CompilerService cs;
     cs.evaluator().set_effect_sandbox_mode(0);
-    auto sc = cs.eval(std::format("(set-code \"{}\")", hub_fixture_src_3584()));
+    auto sc = cs.eval(std::format("(set-code \"{}\")", hub_fixture_src()));
     CHECK(sc.has_value(), "3584 AC3: Soft set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "3584 AC3: Soft eval");
     const auto tot0 =
@@ -637,11 +637,11 @@ static void ac3584_3_soft_no_invent() {
     CHECK(obs.find("g_3584_") == std::string::npos, "3584 AC3: no g_3584_* in metrics");
     CHECK(pure.find("g_3584_") == std::string::npos, "3584 AC3: no g_3584_* in pure");
     CHECK(t.find("ac3584_1_hub_partial_peel") != std::string::npos, "3584 AC3: hub soak present");
-    CHECK(!file_exists_cwd_3584("tests/compiler/test_issue_3584.cpp"),
+    CHECK(!file_exists_cwd_h("tests/compiler/test_issue_3584.cpp"),
           "3584 AC3: no test_issue_3584.cpp");
-    CHECK(!file_exists_cwd_3584("docs/design/3584-estimate-relower-units.md"),
+    CHECK(!file_exists_cwd_h("docs/design/3584-estimate-relower-units.md"),
           "3584 AC3: no docs/design/");
-    CHECK(!file_exists_cwd_3584("scripts/coverage/checks/check_estimate_relower_3584.py"),
+    CHECK(!file_exists_cwd_h("scripts/coverage/checks/check_estimate_relower_3584.py"),
           "3584 AC3: no check_3584.py");
 }
 
@@ -798,7 +798,7 @@ static void ac3760_1_empty_map_unknown_full() {
     apply_dev_audit_defaults();
 }
 
-static void ac3760_2_3656_nonempty_empty_calls_unknown() {
+static void ac3760_2_nonempty_empty_calls_unknown() {
     std::println("\n--- #3760 AC2: #3656 nonempty-map empty-calls still unknown ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     const auto helper =
@@ -850,7 +850,7 @@ static void ac3892_1_cold_miss_bumps() {
           "3892 AC1: first miss is not a correct-skip");
 }
 
-static void seed_fn_v2_3892(CompilerService& cs, const std::string& name, const std::string& src) {
+static void seed_fn_v2_a(CompilerService& cs, const std::string& name, const std::string& src) {
     aura::ir::IRFunction top;
     top.id = 0;
     top.name = "__top__";
@@ -874,7 +874,7 @@ static void ac3892_2_skip_does_not_bump() {
     const char* src = "(define (g3892 x) (+ x 1))";
     CHECK(cs.eval(src).has_value(), "3892 AC2: seed define");
     if (!cs.get_define_v2("g3892") || cs.get_define_v2("g3892")->irs.empty())
-        seed_fn_v2_3892(cs, "g3892", src);
+        seed_fn_v2_a(cs, "g3892", src);
     CHECK(cs.get_define_v2("g3892") != nullptr, "3892 AC2: v2 cached");
     const auto miss1 = m->incremental_relower_cold_miss_total.load(std::memory_order_relaxed);
     const auto skip1 = m->relower_skipped_entirely_count.load(std::memory_order_relaxed);
@@ -1179,7 +1179,7 @@ int run_test_partial_relower_cascade() {
     ac3656_4_soft_zero_extra();
     ac3656_5_source_cite_no_invent();
     ac3760_1_empty_map_unknown_full();
-    ac3760_2_3656_nonempty_empty_calls_unknown();
+    ac3760_2_nonempty_empty_calls_unknown();
     ac3760_3_soft_empty_map_zero();
     ac3892_1_cold_miss_bumps();
     ac3892_2_skip_does_not_bump();

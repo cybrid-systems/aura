@@ -524,7 +524,7 @@ template <typename FlatT, typename RefsT> RefStats validate_stable_refs(RefsT& r
 // ── AURA_ISSUE_TEST — bundle entry-point helper ──
 // Prefer domain suites (tests/README.md). Macro at FILE SCOPE only.
 #define AURA_ISSUE_TEST(ISSUE_NUM, DESC, BODY)                                                     \
-    extern "C" int aura_issue_##ISSUE_NUM##_run() {                                                \
+    extern "C" int aura_test_##ISSUE_NUM##_run() {                                                 \
         BODY return ::aura::test::g_failed > 0 ? 1 : 0;                                            \
     }
 

@@ -74,7 +74,7 @@ def main() -> int:
 
     # AC4
     must("ac3239_1_sv_prims_gone", "AC4 test AC1", test)
-    must("run_1704_sv_guard", "AC4 mutate_batch still calls retired-check", batch)
+    must("run_sv_guard", "AC4 mutate_batch still calls retired-check", batch)
     must("3239: mutate:sv-add-coverpoint not registered", "AC4 batch cite", batch)
 
     # AC5 — production mutate TU has no live SV prim registration.

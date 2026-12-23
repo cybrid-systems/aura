@@ -29,7 +29,7 @@ import aura.compiler.type_checker;
 using DirtyLinearSet =
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>;
 
-namespace issue_2563 {
+namespace legacy_case_v {
 
 using aura::ast::FlatAST;
 using aura::ast::StringPool;
@@ -68,7 +68,7 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void reset_2563() {
+static void reset_c() {
     reset_for_test();
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Sampled);
@@ -91,7 +91,7 @@ static FlatAST make_lambda_capture(StringPool& pool, const char* free_name) {
 // ── AC1: discover + hard force / Soft observe ──
 static void ac1_discover_hard_soft() {
     std::println("\n--- #2563 AC1: discover free-capture; hard force / Soft observe ---");
-    reset_2563();
+    reset_c();
 
     StringPool pool;
     auto flat = make_lambda_capture(pool, "lin");
@@ -139,7 +139,7 @@ static void ac1_discover_hard_soft() {
 // ── AC2: no cross-closure zero work; existing paths ──
 static void ac2_zero_and_existing() {
     std::println("\n--- #2563 AC2: no capture → zero; CrossBatch/PostMutate retained ---");
-    reset_2563();
+    reset_c();
     StringPool pool;
     FlatAST empty;
     empty.add_literal(1);
@@ -199,7 +199,7 @@ static void ac4_schema() {
     CHECK(q.find("schema-2563") != std::string::npos, "AC4: schema-2563");
     CHECK(q.find("linear-cross-closure-escape-total") != std::string::npos, "AC4: query key");
 
-    reset_2563();
+    reset_c();
     CompilerService cs;
     CHECK(href(cs, "schema-2563") == 2563, "AC4: live schema-2563");
     CHECK(href(cs, "linear-cross-closure-wired") == 1, "AC4: wired");
@@ -213,7 +213,7 @@ static void ac4_schema() {
 // ── AC5: cone cap ──
 static void ac5_cone_cap() {
     std::println("\n--- #2563 AC5: cone-capped discovery (#2560 soft cap) ---");
-    reset_2563();
+    reset_c();
     StringPool pool;
     auto flat = make_lambda_capture(pool, "lin");
     // Pad AST so size > tiny cone cap.
@@ -241,12 +241,12 @@ void run_all() {
     ac4_schema();
     ac5_cone_cap();
     apply_dev_audit_defaults();
-    reset_2563();
+    reset_c();
 }
 
-} // namespace issue_2563
+} // namespace legacy_case_v
 
-namespace issue_2612 {
+namespace legacy_case_w {
 
 using aura::ast::FlatAST;
 using aura::ast::StringPool;
@@ -285,7 +285,7 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void reset_2612() {
+static void reset_d() {
     reset_for_test();
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Sampled);
@@ -331,7 +331,7 @@ static FlatAST make_simple_capture(StringPool& pool) {
 // ── AC1: default depth 1 ──
 static void ac1_default_depth1() {
     std::println("\n--- #2612 AC1: default depth 1 (#2563 lock + no nested entry) ---");
-    reset_2612();
+    reset_d();
     CHECK(linear_cross_closure_depth_cap() == 1, "AC1: default depth_cap == 1");
 
     StringPool pool;
@@ -365,7 +365,7 @@ static void ac1_default_depth1() {
 // ── AC2: depth 2 discovers nested free-capture; hard forces ──
 static void ac2_depth2_discover_hard() {
     std::println("\n--- #2612 AC2: depth 2 nested free-capture + hard force ---");
-    reset_2612();
+    reset_d();
     ::aura::config::test_setenv("AURA_LINEAR_CROSS_CLOSURE_DEPTH", "2", 1);
     CHECK(linear_cross_closure_depth_cap() == 2, "AC2: env depth 2");
 
@@ -414,7 +414,7 @@ static void ac2_depth2_discover_hard() {
 // ── AC3: cone trunc; no O(workspace) ──
 static void ac3_cone_trunc() {
     std::println("\n--- #2612 AC3: cone truncation still counted under depth 2 ---");
-    reset_2612();
+    reset_d();
     ::aura::config::test_setenv("AURA_LINEAR_CROSS_CLOSURE_DEPTH", "2", 1);
 
     StringPool pool;
@@ -440,7 +440,7 @@ static void ac3_cone_trunc() {
 // ── AC4: Soft + depth 2 + hard off → observe only ──
 static void ac4_soft_observe() {
     std::println("\n--- #2612 AC4: Soft + depth 2 + hard off → observe only ---");
-    reset_2612();
+    reset_d();
     ::aura::config::test_setenv("AURA_LINEAR_CROSS_CLOSURE_DEPTH", "2", 1);
     set_strategy(AuditStrategy::Sampled);
     CHECK(linear_cross_closure_depth_cap() == 2, "AC4: depth 2");
@@ -483,7 +483,7 @@ static void ac4_soft_observe() {
 // ── AC5: schema + source-cite + no docs ──
 static void ac5_schema_source() {
     std::println("\n--- #2612 AC5: schema-2612 + source-cite ---");
-    reset_2612();
+    reset_d();
     CompilerService cs;
     CHECK(href(cs, "schema-2612") == 2612, "AC5: schema-2612");
     CHECK(href(cs, "issue-2612") == 2612, "AC5: issue-2612");
@@ -522,12 +522,12 @@ void run_all() {
     ac4_soft_observe();
     ac5_schema_source();
     apply_dev_audit_defaults();
-    reset_2612();
+    reset_d();
 }
 
-} // namespace issue_2612
+} // namespace legacy_case_w
 
-namespace issue_2623 {
+namespace legacy_case_x {
 
 using aura::ast::FlatAST;
 using aura::ast::StringPool;
@@ -566,7 +566,7 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void reset_2623() {
+static void reset_g() {
     reset_for_test();
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Sampled);
@@ -609,7 +609,7 @@ static FlatAST make_nested_free_capture(StringPool& pool, std::uint32_t* outer_i
 // ── AC1: one-level Soft/prod ──
 static void ac1_one_level_soft_prod() {
     std::println("\n--- #2623 AC1: one-level capture Soft observe / prod force ---");
-    reset_2623();
+    reset_g();
     CHECK(linear_cross_closure_depth_cap() == 1, "AC1: Soft default depth 1");
 
     StringPool pool;
@@ -666,7 +666,7 @@ static void ac1_one_level_soft_prod() {
 // ── AC2: nested depth ≥2 + prod force ──
 static void ac2_nested_depth2_prod() {
     std::println("\n--- #2623 AC2: nested free-capture depth≥2 + production force ---");
-    reset_2623();
+    reset_g();
     // Soft: must set depth 2 explicitly.
     ::aura::config::test_setenv("AURA_LINEAR_CROSS_CLOSURE_DEPTH", "2", 1);
     CHECK(linear_cross_closure_depth_cap() == 2, "AC2: env depth 2");
@@ -715,7 +715,7 @@ static void ac2_nested_depth2_prod() {
 // ── AC3: trunc under production fail-closed ──
 static void ac3_trunc_prod_force() {
     std::println("\n--- #2623 AC3: cone trunc under production → trunc_force ---");
-    reset_2623();
+    reset_g();
     apply_production_audit_defaults();
     CHECK(linear_cross_closure_hard_enabled(), "AC3: hard on");
 
@@ -779,7 +779,7 @@ static void ac3_trunc_prod_force() {
 // ── AC4: Soft trunc observe only ──
 static void ac4_soft_trunc_observe() {
     std::println("\n--- #2623 AC4: Soft + truncation → metrics only ---");
-    reset_2623();
+    reset_g();
     CHECK(!linear_cross_closure_hard_enabled(), "AC4: Soft hard off");
 
     StringPool pool;
@@ -833,7 +833,7 @@ static void ac4_soft_trunc_observe() {
 // ── AC5: depth 0 disable ──
 static void ac5_depth0_disable() {
     std::println("\n--- #2623 AC5: DEPTH=0 disables discovery ---");
-    reset_2623();
+    reset_g();
     ::aura::config::test_setenv("AURA_LINEAR_CROSS_CLOSURE_DEPTH", "0", 1);
     CHECK(linear_cross_closure_depth_cap() == 0, "AC5: depth_cap == 0");
 
@@ -854,7 +854,7 @@ static void ac5_depth0_disable() {
 // ── AC6: schema + source-cite ──
 static void ac6_schema_source() {
     std::println("\n--- #2623 AC6: schema-2623 additive + source-cite ---");
-    reset_2623();
+    reset_g();
     CompilerService cs;
     CHECK(href(cs, "schema-2623") == 2623, "AC6: schema-2623");
     CHECK(href(cs, "issue-2623") == 2623, "AC6: issue-2623");
@@ -884,9 +884,9 @@ static void ac6_schema_source() {
 }
 
 // ── AC7: #2559 inventory ──
-static void ac7_inventory_2559() {
+static void ac7_inventory() {
     std::println("\n--- #2623 AC7: #2559 inventory lists env keys ---");
-    reset_2623();
+    reset_g();
     const auto inv = read_file("scripts/coverage/checks/check_linear_three_layer_wire_2559.py");
     CHECK(inv.find("LINEAR_CROSS_CLOSURE_ENV_KEYS") != std::string::npos,
           "AC7: inventory tuple present");
@@ -909,12 +909,12 @@ void run_all() {
     ac4_soft_trunc_observe();
     ac5_depth0_disable();
     ac6_schema_source();
-    ac7_inventory_2559();
+    ac7_inventory();
     apply_dev_audit_defaults();
-    reset_2623();
+    reset_g();
 }
 
-} // namespace issue_2623
+} // namespace legacy_case_x
 
 
 // ── Issue #2675: linear-enforce-effective single pure API
@@ -936,7 +936,7 @@ void run_all() {
 //        (golden table covers both callers under same inputs)
 //   AC6: query:linear-enforce-effective surface key + schema-2675 +
 //        issue-2675 + linear-enforce-effective-pure-api-wired sentinels
-namespace issue_2675 {
+namespace legacy_case_y {
 
 using aura::core::provenance::effective_linear_enforce;
 using aura::core::provenance::LinearEnforceEffective;
@@ -1096,19 +1096,19 @@ void run_all() {
     ac2675_query_surface_keys();
 }
 
-} // namespace issue_2675
+} // namespace legacy_case_y
 
 
 int main() {
     std::println("=== linear cross-closure suite (#2563 + #2612 + #2623 + #2675) ===");
     std::println("\n── #2563 ──");
-    issue_2563::run_all();
+    legacy_case_v::run_all();
     std::println("\n── #2612 ──");
-    issue_2612::run_all();
+    legacy_case_w::run_all();
     std::println("\n── #2623 ──");
-    issue_2623::run_all();
+    legacy_case_x::run_all();
     std::println("\n── #2675 ──");
-    issue_2675::run_all();
+    legacy_case_y::run_all();
     std::println("\n=== linear cross-closure: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);
     return aura::test::g_failed ? 1 : 0;

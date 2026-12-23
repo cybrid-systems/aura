@@ -72,11 +72,11 @@ using aura::test::g_passed;
 
 // #4681: with AURA_CALL_SLOTS=1 callers load the callee through its top_env
 // cell (TopCellLoad) instead of embedding a copy of the callee IR.
-static bool call_slots_on_4681() {
+static bool call_slots_on() {
     const char* v = std::getenv("AURA_CALL_SLOTS");
     return !(v != nullptr && v[0] == '0');
 }
-static bool bundle_has_slot_load_4681(const aura::compiler::CompilerService::IRCacheEntry& e) {
+static bool bundle_has_slot_load(const aura::compiler::CompilerService::IRCacheEntry& e) {
     for (const auto& fn : e.irs)
         for (const auto& b : fn.blocks)
             for (const auto& ins : b.instructions)
@@ -906,7 +906,7 @@ int run_test_cascade_relower_silent_skip() {
         // TopCellLoad, so there is no embed for #4436 to refuse; the store
         // is valid while f is dirty. The embed face (AURA_CALL_SLOTS=0)
         // keeps the refusal.
-        const bool slot_face = call_slots_on_4681() && cs.has_call_slot_for_test("f");
+        const bool slot_face = call_slots_on() && cs.has_call_slot_for_test("f");
         const bool direct = cs.relower_current_define_full_for_test("g");
         if (slot_face) {
             CHECK(direct, "4681: slot caller stores while the callee row is dirty");
@@ -939,11 +939,10 @@ int run_test_cascade_relower_silent_skip() {
                 return false;
             };
             CHECK(look_after == 0, "4436: sweep stores g as a clean hit");
-            CHECK(bundle_has(*g_after, 2) ||
-                      (call_slots_on_4681() && bundle_has_slot_load_4681(*g_after)),
+            CHECK(bundle_has(*g_after, 2) || (call_slots_on() && bundle_has_slot_load(*g_after)),
                   "4436: stored g embeds the post-mutate callee");
             if (slot_face)
-                CHECK(bundle_has_slot_load_4681(*g_after),
+                CHECK(bundle_has_slot_load(*g_after),
                       "4681: stored g keeps the live slot load (no embed)");
         }
         const auto svc = aura_test::service_module_source();
@@ -1211,7 +1210,7 @@ int run_test_cascade_relower_silent_skip() {
         // Issue #4681: when f4528's slot survives the workspace swap, the
         // caller loads it live (TopCellLoad) and the #4513 scan has no
         // embed to refuse. Otherwise fall back to the embed face.
-        const bool slot_face4528 = call_slots_on_4681() && cs.has_call_slot_for_test("f4528");
+        const bool slot_face4528 = call_slots_on() && cs.has_call_slot_for_test("f4528");
         std::println("  4528 AC4: slot_face={} (AURA_CALL_SLOTS=0 -> embed face)", slot_face4528);
         const bool direct4528 = cs.relower_current_define_full_for_test("g4528");
         if (slot_face4528) {
@@ -1227,8 +1226,7 @@ int run_test_cascade_relower_silent_skip() {
                       "4681: slot caller stores as a clean hit");
                 CHECK(!g4528->dirty && g4528->content_stored_this_epoch,
                       "4681: slot caller stored without a callee copy");
-                CHECK(bundle_has_slot_load_4681(*g4528),
-                      "4681: stored caller keeps the live slot load");
+                CHECK(bundle_has_slot_load(*g4528), "4681: stored caller keeps the live slot load");
             }
         } else if (g4528 != nullptr) {
             CHECK(cs.lookup_define_v2("g4528", g4528->source_hash) != 0,
@@ -1276,7 +1274,7 @@ int run_test_cascade_relower_silent_skip() {
                 return false;
             };
             CHECK(bundle_has4528(*g_after4528, 1) ||
-                      (call_slots_on_4681() && bundle_has_slot_load_4681(*g_after4528)),
+                      (call_slots_on() && bundle_has_slot_load(*g_after4528)),
                   "4528 AC4: stored g embeds the restored f body");
         }
         apply_dev_audit_defaults();

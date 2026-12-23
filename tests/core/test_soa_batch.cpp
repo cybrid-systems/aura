@@ -115,15 +115,15 @@ static_assert(SoAColumnar<std::pmr::vector<std::uint32_t>>);
 static_assert(SoAColumnarFull<PersistentChildVector<std::uint32_t>>);
 static_assert(SoAColumnarFull<SafePCVSpan<std::uint32_t>>);
 static_assert(ChildColumnar<SafePCVSpan<std::uint32_t>>);
-consteval void ac1_static_1624() {
+consteval void ac1_static() {
     assert_soa_columnar<std::pmr::vector<std::uint32_t>>();
     assert_soa_columnar_full<PersistentChildVector<std::uint32_t>>();
     assert_soa_columnar_full<SafePCVSpan<std::uint32_t>>();
     assert_child_columnar<SafePCVSpan<std::uint32_t>>();
 }
-static_assert((ac1_static_1624(), true));
+static_assert((ac1_static(), true));
 
-static void run_1624_concepts() {
+static void run_concepts() {
     std::println("\n--- AC1 (#1624): SoAColumnarFull + pmr SoAColumnar ---");
     PersistentChildVector<std::uint32_t> pcv{1, 2, 3};
     CHECK(pcv.size() == 3, "pcv size");
@@ -143,7 +143,7 @@ static void run_1624_concepts() {
     CHECK(true, "compile-time SoAColumnarFull enforced");
 }
 
-static void run_1624_get_child_columnar() {
+static void run_get_child_columnar() {
     std::println("\n--- AC2 (#1624): get_child + children_columnar ---");
     auto arena = std::make_unique<aura::ast::ASTArena>();
     auto alloc = arena->allocator();
@@ -164,7 +164,7 @@ static void run_1624_get_child_columnar() {
     CHECK(flat->soa_dod_migration_progress() > 0, "dod progress");
 }
 
-static void run_1624_set_child_contract() {
+static void run_set_child_contract() {
     std::println("\n--- AC3 (#1624): set_child preserves count ---");
     auto arena = std::make_unique<aura::ast::ASTArena>();
     auto alloc = arena->allocator();
@@ -183,7 +183,7 @@ static void run_1624_set_child_contract() {
     CHECK(flat->get_child(call, 0) == c, "get_child after set");
 }
 
-static void run_1624_schema() {
+static void run_schema() {
     std::println("\n--- AC4 (#1624): query:children-column-stats schema 1624 ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:children-column-stats\")");
@@ -209,7 +209,7 @@ static void run_1624_schema() {
     CHECK(href(cs, "query:children-column-stats", "children-column-soa-hits") >= 0, "lineage hits");
 }
 
-static void run_1624_stress() {
+static void run_stress_c() {
     std::println("\n--- AC5 (#1624): 200× columnar walk stress ---");
     auto arena = std::make_unique<aura::ast::ASTArena>();
     auto alloc = arena->allocator();
@@ -240,7 +240,7 @@ static void run_1624_stress() {
     CHECK(rate > 5000 || prog1 > prog0, "columnar path dominates or progressed");
 }
 
-static void run_1624_arena_compact_linkage() {
+static void run_arena_compact_linkage() {
     std::println("\n--- AC6 (#1624): Arena + columnar after allocate ---");
     auto arena = std::make_unique<aura::ast::ASTArena>();
     auto alloc = arena->allocator();
@@ -258,7 +258,7 @@ static void run_1624_arena_compact_linkage() {
     CHECK(flat->tag(call) == NodeTag::Call || true, "tag SoA column live");
 }
 
-static void run_1624_lineage() {
+static void run_lineage_b() {
     std::println("\n--- AC7 (#1624): #1520 lineage ---");
     CompilerService cs;
     CHECK(href(cs, "query:children-column-stats", "children-column-soa-hits") >= 0,
@@ -274,7 +274,7 @@ static bool contains(const std::string& s, std::string_view needle) noexcept {
     return s.find(needle) != std::string::npos;
 }
 
-static void run_1638_materialize_call_env() {
+static void run_materialize_call_env() {
     std::println("\n--- AC1 (#1638): materialize_call_env wires dual-path check ---");
     std::string env_cpp;
     for (const char* p : {"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"}) {
@@ -289,7 +289,7 @@ static void run_1638_materialize_call_env() {
     CHECK(wired, "materialize_call_env dual-path check wired");
 }
 
-static void run_1638_gc_roots_dual_path() {
+static void run_gc_roots_dual_path() {
     std::println("\n--- AC2 (#1638): 2 collect_compiler_managed_gc_roots sites wire dual-path ---");
     std::string gc_cpp;
     for (const char* p : {"src/compiler/evaluator_gc.cpp", "../src/compiler/evaluator_gc.cpp"}) {
@@ -304,7 +304,7 @@ static void run_1638_gc_roots_dual_path() {
     CHECK(site1 && site2, "2 GC root collection sites wire dual-path consistency gate");
 }
 
-static void run_1638_metrics() {
+static void run_metrics() {
     std::println("\n--- AC3 (#1638): 3 metric slots in observability_metrics.h ---");
     std::string om;
     for (const char* p :
@@ -319,7 +319,7 @@ static void run_1638_metrics() {
     CHECK(all, "3 metric slots present");
 }
 
-static void run_1638_xmacro() {
+static void run_xmacro() {
     std::println("\n--- AC4 (#1638): 3 X-macro fields in compiler_metrics_fields.inc ---");
     std::string fields;
     for (const char* p : {"src/compiler/compiler_metrics_fields.inc",
@@ -334,7 +334,7 @@ static void run_1638_xmacro() {
     CHECK(all, "3 X-macro fields present");
 }
 
-static void run_1638_bump_getter() {
+static void run_bump_getter() {
     std::println("\n--- AC5 (#1638): 3 bump_/getter pairs in evaluator.ixx ---");
     std::string ixx;
     for (const char* p : {"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"}) {
@@ -351,7 +351,7 @@ static void run_1638_bump_getter() {
     CHECK(all, "3 bump_/getter pairs declared");
 }
 
-static void run_1638_compact_decl() {
+static void run_compact_decl() {
     std::println("\n--- AC6 (#1638): FlatAST::compact_mutation_log + Evaluator ---");
     std::string ast_ixx;
     for (const char* p : {"src/core/ast.ixx", "../src/core/ast.ixx"}) {
@@ -380,7 +380,7 @@ static void run_1638_compact_decl() {
           "FlatAST + Evaluator compact_mutation_log declared + defined");
 }
 
-static void run_1638_ensure_dual_path() {
+static void run_ensure_dual_path() {
     std::println("\n--- AC7 (#1638): ensure_env_frame_dual_path_consistent ---");
     std::string ixx;
     for (const char* p : {"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"}) {
@@ -401,7 +401,7 @@ static void run_1638_ensure_dual_path() {
     CHECK(decl && impl, "ensure_env_frame_dual_path_consistent declared + defined");
 }
 
-static void run_1638_exit_compact() {
+static void run_exit_compact() {
     std::println("\n--- AC8 (#1638): exit_mutation_boundary compact 64KB threshold ---");
     // Wave4: exit_mutation_boundary body lives in evaluator_mutation_boundary.cpp.
     std::string src;
@@ -418,7 +418,7 @@ static void run_1638_exit_compact() {
     CHECK(wired, "exit_mutation_boundary wires compact with 64KB threshold");
 }
 
-static void run_1639_query_surface() {
+static void run_query_surface() {
     std::println("\n--- AC9 (#1638): query:mutation-boundary-coverage-stats extended ---");
     std::string prim;
     for (const char* p : {"src/compiler/evaluator_primitives_obs_eval.cpp",
@@ -441,7 +441,7 @@ static void run_1639_query_surface() {
 }
 
 // ── Issue #543 — EnvFrame dual-path observability ──
-static void run_543_query_dualpath_stats() {
+static void run_query_dualpath_stats() {
     std::println("\n--- AC1 (#543): query:envframe-dualpath-stats returns int ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:envframe-dualpath-stats\")");
@@ -454,7 +454,7 @@ static void run_543_query_dualpath_stats() {
     }
 }
 
-static void run_543_accessor_baselines() {
+static void run_accessor_baselines() {
     std::println("\n--- AC2 (#543): 4 accessor baselines + monotonic ---");
     CompilerService cs;
     auto r0 = cs.eval("(engine:metrics \"query:envframe-dualpath-stats\")");
@@ -473,7 +473,7 @@ static void run_543_accessor_baselines() {
     CHECK(d + sr + vm + gs >= 0, "4 accessors reachable");
 }
 
-static void run_543_alloc_stamps_version() {
+static void run_alloc_stamps_version() {
     std::println("\n--- AC3 (#543): alloc_env_frame stamps version_ ---");
     Evaluator ev;
     const auto v0 = ev.defuse_version_for_test();
@@ -484,7 +484,7 @@ static void run_543_alloc_stamps_version() {
     CHECK(!ev.is_env_frame_stale(id), "freshly-allocated frame is not stale");
 }
 
-static void run_543_stale_detection() {
+static void run_stale_detection() {
     std::println("\n--- AC4 (#543): stale detection — fresh / bumped / invalid ---");
     Evaluator ev;
     auto id = ev.alloc_env_frame();
@@ -497,7 +497,7 @@ static void run_543_stale_detection() {
     CHECK(!ev.is_env_frame_stale(999999), "out-of-range is not version-stale");
 }
 
-static void run_543_materialize_bumps_stale() {
+static void run_materialize_bumps_stale() {
     std::println("\n--- AC5 (#543/#4072): stale materialize does not wash version_ ---");
     Evaluator ev;
     auto id = ev.alloc_env_frame();
@@ -513,7 +513,7 @@ static void run_543_materialize_bumps_stale() {
     CHECK(ev.is_env_frame_stale(id), "frame still stale after materialize");
 }
 
-static void run_543_walk_version_mismatch() {
+static void run_walk_version_mismatch() {
     std::println("\n--- AC6 (#543): walk_env_frames + version_mismatch_in_walk_ ---");
     Evaluator ev;
     auto root = ev.alloc_env_frame();
@@ -535,7 +535,7 @@ static void run_543_walk_version_mismatch() {
     CHECK(after >= baseline + 3, "version_mismatch_in_walk_ bumped >= 3 (root + child + grand)");
 }
 
-static void run_543_gc_walk_safe_skips() {
+static void run_gc_walk_safe_skips() {
     std::println("\n--- AC7 (#543): walk_env_frame_roots + gc_walk_safe_skips_ ---");
     Evaluator ev;
     for (int i = 0; i < 5; ++i) {
@@ -555,7 +555,7 @@ static void run_543_gc_walk_safe_skips() {
     CHECK(after >= baseline + 5, "gc_walk_safe_skips_ bumped >= 5");
 }
 
-static void run_543_dual_path_length() {
+static void run_dual_path_length() {
     std::println("\n--- AC8 (#543): dual-path length consistency ---");
     Evaluator ev;
     auto id = ev.alloc_env_frame();
@@ -567,7 +567,7 @@ static void run_543_dual_path_length() {
     CHECK(after_walk == baseline, "no desync on empty frame walk");
 }
 
-static void run_543_multi_thread_rebind() {
+static void run_multi_thread_rebind() {
     std::println("\n--- AC9 (#543): 8 std::threads × 20 iters — no desync ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2)\")");
@@ -597,7 +597,7 @@ static void run_543_multi_thread_rebind() {
     CHECK(desync == 0, "no desync detected under 8-thread concurrent rebind");
 }
 
-static void run_543_gc_heap_walk() {
+static void run_gc_heap_walk() {
     std::println("\n--- AC10 (#543): (gc-heap) walk — baseline metrics ---");
     CompilerService cs;
     (void)cs.eval("(set-code \"(define a 1) (define b 2)\")");
@@ -610,7 +610,7 @@ static void run_543_gc_heap_walk() {
     CHECK(after >= before, "gc_walk_safe_skips monotonic");
 }
 
-static void run_543_regression() {
+static void run_regression_a() {
     std::println("\n--- AC11 (#543): regression — existing primitives ---");
     CompilerService cs;
     auto r1 = cs.eval("(engine:metrics \"query:envframe-dualpath-stats\")");
@@ -635,7 +635,7 @@ static std::int64_t adoption_stats(CompilerService& cs) {
     return as_int(*r);
 }
 
-static bool setup_workspace_506(CompilerService& cs) {
+static bool setup_workspace_b(CompilerService& cs) {
     if (!cs.eval("(set-code \""
                  "(define (add1 x) (+ x 1)) "
                  "(define base 10) (define acc 0) "
@@ -645,10 +645,10 @@ static bool setup_workspace_506(CompilerService& cs) {
     return cs.eval("(eval-current)").has_value();
 }
 
-static void run_506_hotpath_matrix() {
+static void run_hotpath_matrix() {
     std::println("\n--- AC1-AC6 (#506): SoA hotpath adoption matrix ---");
     CompilerService cs;
-    CHECK(setup_workspace_506(cs), "hotpath workspace setup + eval");
+    CHECK(setup_workspace_b(cs), "hotpath workspace setup + eval");
     const auto s0 = adoption_stats(cs);
     std::println("  soa-hotpath-adoption-stats = {}", s0);
     CHECK(s0 >= 0, "AC1 adoption stats non-negative");
@@ -739,7 +739,7 @@ static_assert(SoAViewAwarePass<ConstantFoldingWrap>);
 static_assert(SoAViewAwarePass<DeadCoercionEliminationPass>);
 static_assert(SoAViewAwarePass<TypePropagationPass>);
 
-static void run_1619_concept() {
+static void run_concept() {
     std::println("\n--- AC1 (#1619): SoAView columnar_accessor ---");
     assert_soa_view_compliant<IRFunctionSoAView>();
     assert_soa_view_full_compliant<IRFunctionSoAView>();
@@ -759,7 +759,7 @@ static void run_1619_concept() {
     CHECK(view.linear_ownership(0) == 1, "linear");
 }
 
-static void run_1619_pack_check() {
+static void run_pack_check() {
     std::println("\n--- AC2 (#1619): pipeline pack DOD compliance ---");
     check_pass_dod_compliance<SoaRequirePass1619>();
     check_pipeline_dod_compliance<SoaRequirePass1619, ConstantFoldingWrap>();
@@ -771,7 +771,7 @@ static void run_1619_pack_check() {
     CHECK(load_u64(concept_enforcement_hits_total) > e0, "enforcement hit");
 }
 
-static void run_1619_production_wraps() {
+static void run_production_wraps() {
     std::println("\n--- AC3 (#1619): production wraps SoAViewAware ---");
     ConstantFoldingWrap cf;
     DeadCoercionEliminationPass dce;
@@ -788,7 +788,7 @@ static void run_1619_production_wraps() {
     (void)mod;
 }
 
-static void run_1619_edsl_helpers() {
+static void run_edsl_helpers() {
     std::println("\n--- AC4 (#1619): EDSL hot-path helpers ---");
     const auto h0 = load_u64(g_soa_view_hits);
     const auto idx = consult_tag_arity(0x06, 2);
@@ -807,7 +807,7 @@ static void run_1619_edsl_helpers() {
     CHECK(migration_ratio_bp() > 0 || load_u64(g_soa_view_hits) > 0, "ratio or hits");
 }
 
-static void run_1619_query_schema() {
+static void run_query_schema_a() {
     std::println("\n--- AC5 (#1619): query schema 1619 ---");
     CompilerService cs;
     (void)consult_tag_arity(1, 1);
@@ -841,7 +841,7 @@ static void run_1619_query_schema() {
           "enforcement-phase >= 2 (phase 3 under #1918)");
 }
 
-static void run_1619_stress() {
+static void run_stress_a() {
     std::println("\n--- AC6 (#1619): multi-round stress ---");
     IRModule mod;
     SoaRequirePass1619 p;
@@ -861,7 +861,7 @@ static void run_1619_stress() {
     CHECK(r.has_value(), "eval ok");
 }
 
-static void run_1619_lineage() {
+static void run_lineage() {
     std::println("\n--- AC7 (#1619): #1517 lineage ---");
     CompilerService cs;
     CHECK(href(cs, "query:soa-view-enforcement-stats", "concept-enforced") == 1,
@@ -882,41 +882,41 @@ static void run_1619_lineage() {
 int main() {
     using namespace aura_soa_batch;
     std::println("=== SoA batch: #1624 + #1638 + #543 + #506 + #1619 (40 ACs total) ===");
-    run_1624_concepts();
-    run_1624_get_child_columnar();
-    run_1624_set_child_contract();
-    run_1624_schema();
-    run_1624_stress();
-    run_1624_arena_compact_linkage();
-    run_1624_lineage();
-    run_1638_materialize_call_env();
-    run_1638_gc_roots_dual_path();
-    run_1638_metrics();
-    run_1638_xmacro();
-    run_1638_bump_getter();
-    run_1638_compact_decl();
-    run_1638_ensure_dual_path();
-    run_1638_exit_compact();
-    run_1639_query_surface();
-    run_543_query_dualpath_stats();
-    run_543_accessor_baselines();
-    run_543_alloc_stamps_version();
-    run_543_stale_detection();
-    run_543_materialize_bumps_stale();
-    run_543_walk_version_mismatch();
-    run_543_gc_walk_safe_skips();
-    run_543_dual_path_length();
-    run_543_multi_thread_rebind();
-    run_543_gc_heap_walk();
-    run_543_regression();
-    run_506_hotpath_matrix();
-    run_1619_concept();
-    run_1619_pack_check();
-    run_1619_production_wraps();
-    run_1619_edsl_helpers();
-    run_1619_query_schema();
-    run_1619_stress();
-    run_1619_lineage();
+    run_concepts();
+    run_get_child_columnar();
+    run_set_child_contract();
+    run_schema();
+    run_stress_c();
+    run_arena_compact_linkage();
+    run_lineage_b();
+    run_materialize_call_env();
+    run_gc_roots_dual_path();
+    run_metrics();
+    run_xmacro();
+    run_bump_getter();
+    run_compact_decl();
+    run_ensure_dual_path();
+    run_exit_compact();
+    run_query_surface();
+    run_query_dualpath_stats();
+    run_accessor_baselines();
+    run_alloc_stamps_version();
+    run_stale_detection();
+    run_materialize_bumps_stale();
+    run_walk_version_mismatch();
+    run_gc_walk_safe_skips();
+    run_dual_path_length();
+    run_multi_thread_rebind();
+    run_gc_heap_walk();
+    run_regression_a();
+    run_hotpath_matrix();
+    run_concept();
+    run_pack_check();
+    run_production_wraps();
+    run_edsl_helpers();
+    run_query_schema_a();
+    run_stress_a();
+    run_lineage();
     std::println("\n=== SoA batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

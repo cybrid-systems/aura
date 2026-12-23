@@ -81,7 +81,7 @@ def main() -> int:
     must("Issue #3519", "AC2 #3519", move_win)
     must("aura_linear_fast_path_depth_or_densify_block()", "AC2 depth", move_win)
     must("escape_blocks_move_elision_for_current", "AC2 blocked-escape", move_win)
-    must("ac3663_2_3591_3519_still_emit", "AC2 test", test)
+    must("ac3663_2_still_emit", "AC2 test", test)
     p3519 = move_win.find("Issue #3519")
     p3663 = move_win.find("Issue #3663")
     if p3519 < 0 or p3663 < 0 or p3519 > p3663:

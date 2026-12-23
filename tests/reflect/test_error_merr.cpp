@@ -13,7 +13,7 @@
 #include "test_harness.hpp" // #1960 unified harness
 
 import std;
-namespace aura_issue_error_merr_detail {
+namespace aura_test_error_merr_detail {
 bool test_harness_smoke() {
     std::println("\n--- Test: harness smoke (pilot for 1.1) ---");
     CHECK(1 == 1, "basic CHECK works");
@@ -31,8 +31,8 @@ int run_tests() {
     std::println("\n--- Results ---");
     return run_pilot_tests();
 }
-} // namespace aura_issue_error_merr_detail
+} // namespace aura_test_error_merr_detail
 
-int aura_issue_error_merr_run() {
-    return aura_issue_error_merr_detail::run_tests();
+int aura_test_error_merr_run() {
+    return aura_test_error_merr_detail::run_tests();
 }

@@ -88,7 +88,7 @@ static std::string eval_string(CompilerService& cs, std::string_view expr) {
 }
 
 // ── AC1/AC2 (Issue #1911): source-level checks ──
-static void check_source_1911() {
+static void check_source_b() {
     std::println("\n--- AC1/AC2 (#1911): drop register_primitive for calendar helpers ---");
     std::string src;
     for (const char* p :
@@ -135,7 +135,7 @@ static void check_source_1911() {
 }
 
 // ── AC1 (Issue #1910): source-level weekday table check ──
-static void check_source_1910() {
+static void check_source_a() {
     std::println("\n--- AC1 (#1910): source uses weekday-name (Sun=0..Sat=6) ---");
     std::string aura;
     for (const char* p : {"lib/std/datetime.aura", "../lib/std/datetime.aura"}) {
@@ -158,8 +158,8 @@ static void check_source_1910() {
 
 int main() {
     // ── Source-level checks first (no CompilerService needed) ──
-    check_source_1911();
-    check_source_1910();
+    check_source_b();
+    check_source_a();
 
     // ── AC2–AC5 (#1910) and AC3–AC6 (#1911): runtime ──
     {

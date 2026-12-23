@@ -30,15 +30,15 @@ import aura.compiler.evaluator;
 //      (regression guard — observability_metrics.h stays in sync)
 
 
-namespace aura_1657_detail {
+namespace aura_detail_e {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::Evaluator;
 
-} // namespace aura_1657_detail
+} // namespace aura_detail_e
 
 int main() {
-    using namespace aura_1657_detail;
+    using namespace aura_detail_e;
 
     // AC10: CompilerMetrics struct exposes all 4 new fields.
     // This is a compile-time check via the struct definition — if any

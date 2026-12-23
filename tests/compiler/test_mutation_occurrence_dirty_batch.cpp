@@ -27,8 +27,8 @@ import aura.core.ast;
 
 
 // ─── from test_dirty_short_circuit_api.cpp →
-// aura_mut_run_dirty_short_circuit_1465::run_dirty_short_circuit_1465 ───
-namespace aura_mut_run_dirty_short_circuit_1465 {
+// aura_mut_run_dirty_short_circuit::run_dirty_short_circuit ───
+namespace aura_mut_run_dirty_short_circuit {
 // tests/test_dirty_short_circuit_api.cpp — Issue #1465 AC2 smoke test
 // Verifies the new AST-level dirty short-circuit helpers:
 //   is_subtree_dirty_node(NodeId) — O(1) dirty bit check
@@ -37,7 +37,7 @@ namespace aura_mut_run_dirty_short_circuit_1465 {
 // query/lower/eval hot paths.
 
 
-namespace aura_1465_detail {
+namespace aura_detail_b {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -68,10 +68,10 @@ namespace aura_1465_detail {
         return true;
     }
 
-} // namespace aura_1465_detail
+} // namespace aura_detail_b
 
-int run_dirty_short_circuit_1465() {
-    using namespace aura_1465_detail;
+int run_dirty_short_circuit() {
+    using namespace aura_detail_b;
     bool ok = true;
     {
         CompilerService cs;
@@ -86,13 +86,13 @@ int run_dirty_short_circuit_1465() {
     return 0;
 }
 
-} // namespace aura_mut_run_dirty_short_circuit_1465
+} // namespace aura_mut_run_dirty_short_circuit
 // ─── end test_dirty_short_circuit_api.cpp ───
 
 
 // ─── from test_narrowing_dirty_query.cpp →
-// aura_mut_run_narrowing_dirty_1779::run_narrowing_dirty_1779 ───
-namespace aura_mut_run_narrowing_dirty_1779 {
+// aura_mut_run_narrowing_dirty::run_narrowing_dirty ───
+namespace aura_mut_run_narrowing_dirty {
 // @category: unit
 // @reason: Issue #1779 — compile:narrowing-dirty? must use a read-only
 // Issue #1779 (#1978 renamed): issue# moved from filename to header.
@@ -126,7 +126,7 @@ namespace {
 
 } // namespace
 
-int run_narrowing_dirty_1779() {
+int run_narrowing_dirty() {
     // ── AC1/AC2: source ──
     {
         std::println("\n--- AC1/AC2: query path (no set+restore) ---");
@@ -204,12 +204,12 @@ int run_narrowing_dirty_1779() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_mut_run_narrowing_dirty_1779
+} // namespace aura_mut_run_narrowing_dirty
 // ─── end test_narrowing_dirty_query.cpp ───
 
 // ─── from test_occurrence_dirty_cycle_guard.cpp →
-// aura_mut_run_occ_dirty_cycle_1682::run_occ_dirty_cycle_1682 ───
-namespace aura_mut_run_occ_dirty_cycle_1682 {
+// aura_mut_run_occ_dirty_cycle::run_occ_dirty_cycle ───
+namespace aura_mut_run_occ_dirty_cycle {
 // @category: unit
 // @reason: Issue #1682 — auto_wire_k_occurrence_dirty_for_subtree must
 // Issue #1679/#1682 (#1978 renamed): issue# moved from filename to header.
@@ -240,7 +240,7 @@ namespace {
 
 } // namespace
 
-int run_occ_dirty_cycle_1682() {
+int run_occ_dirty_cycle() {
     CompilerService cs;
     auto* flat = workspace(cs);
     CHECK(flat != nullptr, "workspace_flat");
@@ -325,7 +325,7 @@ int run_occ_dirty_cycle_1682() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_mut_run_occ_dirty_cycle_1682
+} // namespace aura_mut_run_occ_dirty_cycle
 // ─── end test_occurrence_dirty_cycle_guard.cpp ───
 
 
@@ -343,7 +343,7 @@ namespace aura_mut_run_occ_narrow_stale {
 // AC6: match/if matrix — no wrong narrow after cond mutate
 
 
-namespace aura_639_detail {
+namespace aura_detail_az {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -463,10 +463,10 @@ namespace aura_639_detail {
         }
     }
 
-} // namespace aura_639_detail
+} // namespace aura_detail_az
 
 int run_occ_narrow_stale() {
-    using namespace aura_639_detail;
+    using namespace aura_detail_az;
     test_mutate_marks_narrowing_stale();
     test_stale_detected_with_blame_stats();
     test_provenance_includes_stale_field();
@@ -493,7 +493,7 @@ namespace aura_mut_run_bidir_occ_narrow {
 // AC6: bidirectional_mode opt-out still typechecks after mutate
 
 
-namespace aura_627_detail {
+namespace aura_detail_av {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -625,10 +625,10 @@ namespace aura_627_detail {
         cs.set_bidirectional_mode(true);
     }
 
-} // namespace aura_627_detail
+} // namespace aura_detail_av
 
 int run_bidir_occ_narrow() {
-    using namespace aura_627_detail;
+    using namespace aura_detail_av;
     test_check_mode_narrow_after_mutate();
     test_synthesize_eval_semantics_preserved();
     test_bidirectional_narrow_stats_grow();
@@ -664,7 +664,7 @@ namespace aura_mut_run_tc_inc_occ_dirty {
 // g_query_evaluator and can segfault on the next case.
 
 
-namespace aura_608_detail {
+namespace aura_detail_ar {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -774,19 +774,19 @@ namespace aura_608_detail {
         CHECK(stress_sum > 0, "stress query/eval sum > 0");
     }
 
-} // namespace aura_608_detail
+} // namespace aura_detail_ar
 
 int run_tc_inc_occ_dirty() {
     aura::compiler::CompilerService cs;
-    aura_608_detail::run_matrix(cs);
+    aura_detail_ar::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 } // namespace aura_mut_run_tc_inc_occ_dirty
 // ─── end test_typechecker_incremental_dependency_occurrence_dirty_post_mutate.cpp ───
 
 // ─── from test_verify_dirty_totals_snapshot.cpp →
-// aura_mut_run_verify_dirty_1840::run_verify_dirty_1840 ───
-namespace aura_mut_run_verify_dirty_1840 {
+// aura_mut_run_verify_dirty::run_verify_dirty ───
+namespace aura_mut_run_verify_dirty {
 // @category: unit
 // @reason: Issue #1840 — SEVA / verify-dirty stats readers must use
 // Issue #1840 (#1978 renamed): issue# moved from filename to header.
@@ -831,7 +831,7 @@ namespace {
 
 } // namespace
 
-int run_verify_dirty_1840() {
+int run_verify_dirty() {
     // ── AC1: FlatAST API ──
     {
         std::println("\n--- AC1: acquire getters + snapshot API ---");
@@ -913,7 +913,7 @@ int run_verify_dirty_1840() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_mut_run_verify_dirty_1840
+} // namespace aura_mut_run_verify_dirty
 // ─── end test_verify_dirty_totals_snapshot.cpp ───
 
 // ─── from test_generation_epoch_closed_loop.cpp →
@@ -939,7 +939,7 @@ namespace aura_mut_run_generation_epoch {
 // Uses one CompilerService for the integration matrix.
 
 
-namespace aura_414_detail {
+namespace aura_detail_n {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1004,34 +1004,34 @@ namespace aura_414_detail {
         CHECK(srs && is_int(*srs), "stable-ref-stats regression");
     }
 
-} // namespace aura_414_detail
+} // namespace aura_detail_n
 
 int run_generation_epoch() {
     aura::compiler::CompilerService cs;
-    aura_414_detail::run_matrix(cs);
+    aura_detail_n::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 } // namespace aura_mut_run_generation_epoch
 // ─── end test_generation_epoch_closed_loop.cpp ───
 
 int main() {
-    std::println("\n######## run_dirty_short_circuit_1465 ########");
-    if (int rc = aura_mut_run_dirty_short_circuit_1465::run_dirty_short_circuit_1465(); rc != 0) {
-        std::println("run_dirty_short_circuit_1465 FAILED rc={}", rc);
+    std::println("\n######## run_dirty_short_circuit ########");
+    if (int rc = aura_mut_run_dirty_short_circuit::run_dirty_short_circuit(); rc != 0) {
+        std::println("run_dirty_short_circuit FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_narrowing_dirty_1779 ########");
-    if (int rc = aura_mut_run_narrowing_dirty_1779::run_narrowing_dirty_1779(); rc != 0) {
-        std::println("run_narrowing_dirty_1779 FAILED rc={}", rc);
+    std::println("\n######## run_narrowing_dirty ########");
+    if (int rc = aura_mut_run_narrowing_dirty::run_narrowing_dirty(); rc != 0) {
+        std::println("run_narrowing_dirty FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_occ_dirty_cycle_1682 ########");
-    if (int rc = aura_mut_run_occ_dirty_cycle_1682::run_occ_dirty_cycle_1682(); rc != 0) {
-        std::println("run_occ_dirty_cycle_1682 FAILED rc={}", rc);
+    std::println("\n######## run_occ_dirty_cycle ########");
+    if (int rc = aura_mut_run_occ_dirty_cycle::run_occ_dirty_cycle(); rc != 0) {
+        std::println("run_occ_dirty_cycle FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
@@ -1057,9 +1057,9 @@ int main() {
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_verify_dirty_1840 ########");
-    if (int rc = aura_mut_run_verify_dirty_1840::run_verify_dirty_1840(); rc != 0) {
-        std::println("run_verify_dirty_1840 FAILED rc={}", rc);
+    std::println("\n######## run_verify_dirty ########");
+    if (int rc = aura_mut_run_verify_dirty::run_verify_dirty(); rc != 0) {
+        std::println("run_verify_dirty FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;

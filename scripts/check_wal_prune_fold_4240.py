@@ -35,7 +35,7 @@ ACs:
        the forensic join; no new query key cites 4240; planned_keys
        stays 72; the runtime door extends
        tests/compiler/test_evolution_audit_decision_forensic.cpp
-       (ac11_wal_prune_fold_4240 registered in main); no
+       (ac11_wal_prune_fold registered in main); no
        tests/**/test_issue_4240.cpp (per #81934); no
        docs/design/4240-* (per #1655); build.py wires this linter and
        scripts/coverage/root_check_allowlist.txt lists it.
@@ -176,18 +176,18 @@ def main() -> int:
         "AC4: no new file I/O in the evidence block",
     )
     for fn in [
-        "ac11_wal_prune_fold_4240",
-        "ac12_full_scan_exhausted_face_4240",
-        "ac13_pruned_reason_4240",
-        "ac14_wiring_non_goals_4240",
+        "ac11_wal_prune_fold",
+        "ac12_full_scan_exhausted_face",
+        "ac13_pruned_reason",
+        "ac14_wiring_non_goals",
     ]:
         must(f"static void {fn}()" in tst, f"AC4: {fn} defined in test_evolution_audit_decision_forensic.cpp")
     main_region = _between(tst, "int main()", "if (g_failed)")
     for fn in [
-        "ac11_wal_prune_fold_4240",
-        "ac12_full_scan_exhausted_face_4240",
-        "ac13_pruned_reason_4240",
-        "ac14_wiring_non_goals_4240",
+        "ac11_wal_prune_fold",
+        "ac12_full_scan_exhausted_face",
+        "ac13_pruned_reason",
+        "ac14_wiring_non_goals",
     ]:
         must(f"{fn}();" in main_region, f"AC4: {fn} registered in main")
     must(

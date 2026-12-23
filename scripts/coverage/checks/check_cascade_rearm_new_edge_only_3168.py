@@ -156,7 +156,7 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "tests/compiler/test_cascade_decision_residual_atomic.cpp",
-        r"ac3168_4_existing_3067_3097_3135_preserved",
+        r"ac3168_4_existing_preserved",
         "test: AC4 existing 3067/3097/3135 preserved",
     ),
     (
@@ -246,7 +246,7 @@ def _self_test() -> int:
     ac3168_1_production_rearm_new_edge_only();
     ac3168_2_soft_zero_extra();
     ac3168_3_partial_peel_preserved();
-    ac3168_4_existing_3067_3097_3135_preserved();
+    ac3168_4_existing_preserved();
     ac3168_5_source_and_linter();
     // build.py
     cmd_cascade_rearm_new_edge_only_3168

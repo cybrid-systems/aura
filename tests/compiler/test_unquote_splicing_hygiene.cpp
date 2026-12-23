@@ -302,15 +302,15 @@ static NodeId build_nested_qq_let_splicing(FlatAST& src, StringPool& sp) {
 }
 
 // Collect Variable names from the cloned tree (target pool resolution).
-static void collect_var_names_3606(const FlatAST& t, NodeId n, const StringPool& sp,
-                                   std::vector<std::string>& out) {
+static void collect_var_names(const FlatAST& t, NodeId n, const StringPool& sp,
+                              std::vector<std::string>& out) {
     if (n == NULL_NODE)
         return;
     const auto v = t.get(n);
     if (v.tag == NodeTag::Variable && v.sym_id != aura::ast::INVALID_SYM)
         out.push_back(std::string(sp.resolve(v.sym_id)));
     for (auto ch : v.children)
-        collect_var_names_3606(t, ch, sp, out);
+        collect_var_names(t, ch, sp, out);
 }
 
 // Issue #4420: same-pool clone. pre_scan intern can realloc buf_ while
@@ -500,7 +500,7 @@ static void ac3606_nested_qq_depth() {
         CHECK(mit != nm.end(), "3606 AC2: inner let binding gensym'd");
         CHECK(mit != nm.end() && mit->second.rfind("__", 0) == 0, "3606 AC2: gensym shape __...");
         std::vector<std::string> var_names;
-        collect_var_names_3606(target, c, tp, var_names);
+        collect_var_names(target, c, tp, var_names);
         bool saw_x = false, saw_gensym = false;
         for (const auto& n : var_names) {
             if (n == "x")
@@ -531,7 +531,7 @@ static void ac3606_nested_qq_depth() {
         auto mit = nm.find("xs");
         CHECK(mit != nm.end(), "3606 AC3: inner splice binding gensym'd (template scope)");
         std::vector<std::string> var_names;
-        collect_var_names_3606(target, c, tp, var_names);
+        collect_var_names(target, c, tp, var_names);
         bool saw_xs = false, saw_gensym = false;
         for (const auto& n : var_names) {
             if (n == "xs")
@@ -556,7 +556,7 @@ static void ac3606_nested_qq_depth() {
         // the spliced REF stays verbatim `rest` (caller names preserved);
         // no __rest_ template gensym leaks into the refs.
         std::vector<std::string> var_names1;
-        collect_var_names_3606(target1, c1, tp1, var_names1);
+        collect_var_names(target1, c1, tp1, var_names1);
         bool saw_rest_verbatim = false, saw_rest_gensym = false;
         for (const auto& n : var_names1) {
             if (n == "rest")

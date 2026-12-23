@@ -195,7 +195,7 @@ static void ac4_lineage_source() {
 
 static void ac5_tests_location() {
     std::println("\n--- AC5: test lives under tests/compiler/ ---");
-    // Path is registered via CMake aura_add_issue_test in tests/compiler/.
+    // Path is registered via CMake aura_add_domain_test in tests/compiler/.
     auto self = read_file("tests/compiler/test_predicate_memo_boundary_selective.cpp");
     CHECK(!self.empty(), "src-aligned test path readable");
     CHECK(self.find("Issue #2104") != std::string::npos, "self cites issue");
@@ -251,7 +251,7 @@ static void ac7_phase2_full_affected() {
           "Phase 2 selective total non-decreasing");
 }
 
-static void ac8_schema_2285() {
+static void ac8_schema() {
     std::println("\n--- AC8: schema-2285 + issue-2285 in query surface ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"1\")").has_value(), "set-code");
@@ -286,7 +286,7 @@ int run_test_predicate_memo_boundary_selective() {
     ac5_tests_location();
     ac6_source_wiring();
     ac7_phase2_full_affected();
-    ac8_schema_2285();
+    ac8_schema();
     ac9_phase2_source_wiring();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

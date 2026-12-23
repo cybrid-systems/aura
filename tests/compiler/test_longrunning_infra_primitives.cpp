@@ -24,7 +24,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_753_detail {
+namespace aura_test_detail_am {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
@@ -150,21 +150,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(chaos && is_hash(*chaos), "self-evolution-chaos-stats regression");
 }
 
-} // namespace aura_issue_753_detail
+} // namespace aura_test_detail_am
 
-int aura_issue_longrunning_infra_primitives_run() {
+int aura_test_longrunning_infra_primitives_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_753_detail::run_matrix(cs);
+    aura_test_detail_am::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_longrunning_infra_primitives_run();
+    return aura_test_longrunning_infra_primitives_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

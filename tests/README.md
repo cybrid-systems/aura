@@ -102,11 +102,11 @@ diff exits non-zero. See [`HOMES.md`](HOMES.md).
 
 注册宏:
 ```cmake
-aura_add_issue_test(test_<feature>)                        # 默认 C++20 模块
-aura_issue_test_link_light(test_<feature>)                 # 默认: 无 LLVM 的 ABI/stub (~MB)
-aura_issue_test_link_llvm_jit(test_<feature>)              # 仅当需要真实 OrcJIT / emit_native
-aura_add_issue_test_reflect_standalone(test_<feature>)     # 仅反射 (无完整链接)
-aura_add_issue_test_standalone(test_<feature>)             # 无 C++ modules
+aura_add_domain_test(test_<feature>)                        # 默认 C++20 模块
+aura_domain_test_link_light(test_<feature>)                 # 默认: 无 LLVM 的 ABI/stub (~MB)
+aura_domain_test_link_llvm_jit(test_<feature>)              # 仅当需要真实 OrcJIT / emit_native
+aura_add_domain_test_reflect_standalone(test_<feature>)     # 仅反射 (无完整链接)
+aura_add_domain_test_standalone(test_<feature>)             # 无 C++ modules
 ```
 
 
@@ -114,8 +114,8 @@ aura_add_issue_test_standalone(test_<feature>)             # 无 C++ modules
 
 | Helper | 体积 (约) | 何时用 |
 |--------|-----------|--------|
-| `aura_issue_test_link_light` | ~0.2–15 MB | **默认**。CompilerService / FlatAST / source-cite / 非 OrcJIT |
-| `aura_issue_test_link_llvm_jit` | ~70 MB | 真实 JIT 编译、AOT emit、SpecJIT、native deopt 表 |
+| `aura_domain_test_link_light` | ~0.2–15 MB | **默认**。CompilerService / FlatAST / source-cite / 非 OrcJIT |
+| `aura_domain_test_link_llvm_jit` | ~70 MB | 真实 JIT 编译、AOT emit、SpecJIT、native deopt 表 |
 
 - 全量 LLVM 链 ~350×70MB ≈ **19GB** `build/test_*`；light 后中位可到 **~MB 级**。
 - **P2 shared libs**: `aura_test_objects` / `aura_jit_light_test_objects` /
@@ -126,8 +126,8 @@ aura_add_issue_test_standalone(test_<feature>)             # 无 C++ modules
   `aura_jit_test_objects` / `aura-reflect` are **SHARED** (`.so` in
   `build/`). Binaries keep `BUILD_RPATH=$BUILD_DIR` so `ninja`/`ctest`
   resolve them without `LD_LIBRARY_PATH`. Full-JIT `.so` embeds LLVM once.
-- full-LLVM allow-list: `cmake/issue_tests_need_full_llvm.txt`（新 JIT 测试加入此表）。
-- **无 LLVM 的机器**（#5343）：`aura_issue_test_link_llvm_jit*` 的目标会被排除出默认构建（`EXCLUDE_FROM_ALL`）并 disable 对应的 ctest 项，configure 仍成功，`ninja aura` 可用；要跑 JIT 测试就装 LLVM 或用 `-DLLVM_DIR=/path/to/llvm/lib/cmake/llvm` 指定。LLVM 存在但 `aura_jit_test_objects` 缺失仍是 FATAL（构建系统 bug，不是缺依赖）。
+- full-LLVM allow-list: `cmake/domain_tests_need_full_llvm.txt`（新 JIT 测试加入此表）。
+- **无 LLVM 的机器**（#5343）：`aura_domain_test_link_llvm_jit*` 的目标会被排除出默认构建（`EXCLUDE_FROM_ALL`）并 disable 对应的 ctest 项，configure 仍成功，`ninja aura` 可用；要跑 JIT 测试就装 LLVM 或用 `-DLLVM_DIR=/path/to/llvm/lib/cmake/llvm` 指定。LLVM 存在但 `aura_jit_test_objects` 缺失仍是 FATAL（构建系统 bug，不是缺依赖）。
 - **禁止**新 standalone 默认挂 `link_llvm_jit`。新 AC 优先:
   1. 扩已有 `test_*_unit_batch` / domain batch
   2. 否则 `link_light` standalone

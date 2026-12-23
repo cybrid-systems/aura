@@ -142,7 +142,7 @@ static void ac2_clone_stamps_dirty_and_provenance() {
 
 // AC3: sibling tests intact. Source gate only — sibling test files
 // preserve their own assertions.
-static void ac3_sibling_2019_2096_intact() {
+static void ac3_sibling_intact() {
     std::println("\n--- AC3: sibling #2019/#2096 tests intact ---");
     auto sib2019 = read_file("tests/compiler/test_macro_restamp_after_flat.cpp");
     auto sib2096 = read_file("tests/compiler/test_macro_intro_restamp.cpp");
@@ -375,7 +375,7 @@ static void ac4309_propagate_skips_shared_child() {
 int main() {
     ac1_source();
     ac2_clone_stamps_dirty_and_provenance();
-    ac3_sibling_2019_2096_intact();
+    ac3_sibling_intact();
     ac4_mutation_interaction();
     ac5_query_surface();
     ac4309_inflat_subst_keeps_caller();

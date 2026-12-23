@@ -68,7 +68,7 @@ def main() -> int:
         fails.append("AC3: extra pin walk on densify-refuse helper")
 
     must("3469: A still a remap key after window 2", "AC5 two-window", moving)
-    must("ac6_3469_two_window_stale_flat_refuse", "AC5 apply test", survive)
+    must("ac6_two_window_stale_flat_refuse", "AC5 apply test", survive)
     must("3469: apply_closure hard-refuses stale A", "AC5 apply refuse", survive)
 
     if "g_3469_" in arena or "g_3469_" in flat:

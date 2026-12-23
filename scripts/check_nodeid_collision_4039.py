@@ -32,7 +32,7 @@
 #       require_effect_for_node_id (principal 0 included).
 # AC5 — host test wired: ac4039_1..6 exist in
 #       tests/compiler/test_require_effect_auto_isolation.cpp and
-#       run_test_nodeid_collision_4039 is dispatched by
+#       run_test_nodeid_collision is dispatched by
 #       test_security_capability_batch.cpp; no tests/**/test_issue_4039.cpp;
 #       no docs/design/4039-* (per #1655/#81934).
 #
@@ -143,12 +143,12 @@ def main() -> int:
     ):
         must(fnname in host, f"AC5: {fnname} missing in host test")
     must(
-        "int run_test_nodeid_collision_4039()" in host,
-        "AC5: run_test_nodeid_collision_4039 entry point missing",
+        "int run_test_nodeid_collision()" in host,
+        "AC5: run_test_nodeid_collision entry point missing",
     )
     must(
-        "run_test_nodeid_collision_4039()" in driver,
-        "AC5: batch driver must dispatch run_test_nodeid_collision_4039",
+        "run_test_nodeid_collision()" in driver,
+        "AC5: batch driver must dispatch run_test_nodeid_collision",
     )
     for p in (
         ROOT / "tests" / "compiler" / "test_issue_4039.cpp",

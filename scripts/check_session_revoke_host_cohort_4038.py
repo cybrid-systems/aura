@@ -38,7 +38,7 @@
 #       lives next to the #3799 arm; Soft/Off mid-only revoke (#3241/#3799)
 #       arms are untouched.
 # AC6 — ACs extend tests/core/test_capability_single_use_consume.cpp
-#       (runner run_test_inert_session_mid_3723, per #81934); no
+#       (runner run_test_inert_session_mid, per #81934); no
 #       test_issue_4038.cpp; no docs/design/4038-* (per #1655).
 #
 # Self-test:
@@ -159,7 +159,7 @@ def main() -> int:
     # ── AC6: test binding + no invent.
     must("Issue #4038" in test_src, "AC6: test TU carries #4038 ACs")
     must("ac4038_1_" in test_src and "ac4038_5_" in test_src, "AC6: ac4038_* ACs present")
-    must("run_test_inert_session_mid_3723" in test_src, "AC6: ACs wired into dispatched runner")
+    must("run_test_inert_session_mid" in test_src, "AC6: ACs wired into dispatched runner")
     must(not (ROOT / "tests/core/test_issue_4038.cpp").exists(), "AC6: no test_issue_4038.cpp")
     must(not (ROOT / "docs/design/4038-host-cohort-revoke.md").exists(), "AC6: no docs/design/")
     must(

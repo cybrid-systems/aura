@@ -1302,17 +1302,17 @@ static void ac3277_5_source_and_linter() {
 
 extern "C" std::uint64_t aura_pure_anon_bg_drain_fail_total_v_read() noexcept;
 
-static std::atomic<std::uint64_t> g_3323_native_hits{0};
-static std::int64_t dummy_3323_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    g_3323_native_hits.fetch_add(1, std::memory_order_relaxed);
+static std::atomic<std::uint64_t> g_native_hits{0};
+static std::int64_t dummy_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    g_native_hits.fetch_add(1, std::memory_order_relaxed);
     return 42;
 }
 
 static void ac3323_1_overflow_no_subsequent_native() {
     std::println("\n--- #3323 AC1: production overflow → no subsequent native ---");
     fill_pure_anon_bg_queue_to_cap();
-    g_3323_native_hits.store(0, std::memory_order_relaxed);
-    aura_register_fn(/*func_id=*/400, dummy_3323_native, /*local_count=*/16, /*arg_count=*/0,
+    g_native_hits.store(0, std::memory_order_relaxed);
+    aura_register_fn(/*func_id=*/400, dummy_native, /*local_count=*/16, /*arg_count=*/0,
                      /*env_count=*/0);
     const auto cid = aura_alloc_closure(/*func_id=*/400);
     CHECK(cid >= 0, "3323 AC1: alloc pure-anon");
@@ -1328,9 +1328,9 @@ static void ac3323_1_overflow_no_subsequent_native() {
           "3323 AC1: overflow-must-deopt advanced");
     CHECK(aura_closure_get_must_deopt(cid) != 0, "3323 AC1: MustDeopt set");
     CHECK(aura_get_closure_bridge_epoch(cid) == 0, "3323 AC1: epoch poisoned");
-    const auto hits_after_overflow = g_3323_native_hits.load(std::memory_order_relaxed);
+    const auto hits_after_overflow = g_native_hits.load(std::memory_order_relaxed);
     CHECK(aura_closure_call(cid, nullptr, 0) == 0, "3323 AC1: subsequent call leaves native");
-    CHECK(g_3323_native_hits.load(std::memory_order_relaxed) == hits_after_overflow,
+    CHECK(g_native_hits.load(std::memory_order_relaxed) == hits_after_overflow,
           "3323 AC1: no native after overflow");
     aura_test_reset_pure_anon_bg_queue();
 }
@@ -1338,8 +1338,8 @@ static void ac3323_1_overflow_no_subsequent_native() {
 static void ac3323_2_concurrent_call_no_stale_native() {
     std::println("\n--- #3323 AC2: concurrent call during overflow → no stale native ---");
     fill_pure_anon_bg_queue_to_cap();
-    g_3323_native_hits.store(0, std::memory_order_relaxed);
-    aura_register_fn(/*func_id=*/401, dummy_3323_native, /*local_count=*/16, /*arg_count=*/0,
+    g_native_hits.store(0, std::memory_order_relaxed);
+    aura_register_fn(/*func_id=*/401, dummy_native, /*local_count=*/16, /*arg_count=*/0,
                      /*env_count=*/0);
     const auto cid = aura_alloc_closure(/*func_id=*/401);
     CHECK(cid >= 0, "3323 AC2: alloc");
@@ -1360,9 +1360,9 @@ static void ac3323_2_concurrent_call_no_stale_native() {
     // poison (bridge_epoch=0) only fences under production. Restoring Soft
     // first let the post-join call dispatch native (must_deopt may already
     // be consumed by the concurrent storm) — racy FAILs on loaded runners.
-    const auto hits_after_join = g_3323_native_hits.load(std::memory_order_relaxed);
+    const auto hits_after_join = g_native_hits.load(std::memory_order_relaxed);
     CHECK(aura_closure_call(cid, nullptr, 0) == 0, "3323 AC2: post-join call leaves native");
-    CHECK(g_3323_native_hits.load(std::memory_order_relaxed) == hits_after_join,
+    CHECK(g_native_hits.load(std::memory_order_relaxed) == hits_after_join,
           "3323 AC2: no native after overflow returned");
     CHECK(aura_get_closure_bridge_epoch(cid) == 0, "3323 AC2: epoch stays poisoned");
     // Issue #3323 CI follow-up (2026-09-12): the storm may consume MustDeopt
@@ -1373,9 +1373,9 @@ static void ac3323_2_concurrent_call_no_stale_native() {
     // consumed state deterministically: the overflow fence must survive
     // MustDeopt flag consumption.
     aura_closure_set_must_deopt(cid, 0);
-    const auto hits_after_consume = g_3323_native_hits.load(std::memory_order_relaxed);
+    const auto hits_after_consume = g_native_hits.load(std::memory_order_relaxed);
     CHECK(aura_closure_call(cid, nullptr, 0) == 0, "3323 AC2: post-consume call leaves native");
-    CHECK(g_3323_native_hits.load(std::memory_order_relaxed) == hits_after_consume,
+    CHECK(g_native_hits.load(std::memory_order_relaxed) == hits_after_consume,
           "3323 AC2: no native after MustDeopt consumed");
     CHECK(aura_get_closure_bridge_epoch(cid) == 0, "3323 AC2: epoch stays poisoned after consume");
     prod.store(prev, std::memory_order_relaxed);
@@ -1486,9 +1486,9 @@ static void ac3323_5_source_and_linter() {
 // AC5: Soft / budget=0: no extra MustDeopt stores
 // AC6: source-cite + linter; storm shrink still stamps skip
 
-static std::atomic<std::uint64_t> g_3478_native_hits{0};
-static std::int64_t dummy_3478_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    g_3478_native_hits.fetch_add(1, std::memory_order_relaxed);
+static std::atomic<std::uint64_t> g_native_hits_a{0};
+static std::int64_t dummy_native_a(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    g_native_hits_a.fetch_add(1, std::memory_order_relaxed);
     return 42;
 }
 
@@ -1520,8 +1520,8 @@ static void ac3478_1_skip_stamps_must_deopt() {
 static void ac3478_2_skipped_call_leaves_native() {
     std::println("\n--- #3478 AC2: skipped cid next call leaves native ---");
     aura_test_reset_pure_anon_bg_queue();
-    g_3478_native_hits.store(0, std::memory_order_relaxed);
-    aura_register_fn(/*func_id=*/410, dummy_3478_native, /*local_count=*/16, /*arg_count=*/0,
+    g_native_hits_a.store(0, std::memory_order_relaxed);
+    aura_register_fn(/*func_id=*/410, dummy_native_a, /*local_count=*/16, /*arg_count=*/0,
                      /*env_count=*/0);
     auto& prod =
         aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active;
@@ -1534,7 +1534,7 @@ static void ac3478_2_skipped_call_leaves_native() {
     }
     std::uint64_t ok = 0, skip = 0;
     aura_sync_remount_pure_anon_live_closures(/*budget=*/1, &ok, &skip);
-    const auto hits0 = g_3478_native_hits.load(std::memory_order_relaxed);
+    const auto hits0 = g_native_hits_a.load(std::memory_order_relaxed);
     int left = 0;
     for (int i = 0; i < 4; ++i) {
         if (aura_closure_get_must_deopt(cids[i]) == 0)
@@ -1543,7 +1543,7 @@ static void ac3478_2_skipped_call_leaves_native() {
         CHECK(aura_closure_call(cids[i], nullptr, 0) == 0, "3478 AC2: skipped call leaves native");
     }
     CHECK(left >= 1, "3478 AC2: at least one skipped cid");
-    CHECK(g_3478_native_hits.load(std::memory_order_relaxed) == hits0,
+    CHECK(g_native_hits_a.load(std::memory_order_relaxed) == hits0,
           "3478 AC2: no pre-mutate native after skip");
     prod.store(prev, std::memory_order_relaxed);
     aura_test_reset_pure_anon_bg_queue();
@@ -1659,17 +1659,17 @@ static void ac3478_6_source_and_linter() {
 // AC3: #3410 refuse epoch==0 + post soft-migrate fresh re-check
 // AC4: source-cite + linter + grandfather + manifest; no invent
 
-static std::atomic<std::uint64_t> g_3851_native_hits{0};
-static std::int64_t dummy_3851_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    g_3851_native_hits.fetch_add(1, std::memory_order_relaxed);
+static std::atomic<std::uint64_t> g_native_hits_b{0};
+static std::int64_t dummy_native_b(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    g_native_hits_b.fetch_add(1, std::memory_order_relaxed);
     return 42;
 }
 
 static void ac3851_1_two_call_leave_native_after_budget_skip() {
     std::println("\n--- #3851 AC1: production budget-skip → two calls leave-native ---");
     aura_test_reset_pure_anon_bg_queue();
-    g_3851_native_hits.store(0, std::memory_order_relaxed);
-    aura_register_fn(/*func_id=*/420, dummy_3851_native, /*local_count=*/16, /*arg_count=*/0,
+    g_native_hits_b.store(0, std::memory_order_relaxed);
+    aura_register_fn(/*func_id=*/420, dummy_native_b, /*local_count=*/16, /*arg_count=*/0,
                      /*env_count=*/0);
     auto& prod =
         aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active;
@@ -1685,26 +1685,26 @@ static void ac3851_1_two_call_leave_native_after_budget_skip() {
     std::uint64_t ok = 0, skip = 0;
     aura_sync_remount_pure_anon_live_closures(/*budget=*/1, &ok, &skip);
     CHECK(skip >= 8, "3851 AC1: many budget skips");
-    const auto hits0 = g_3851_native_hits.load(std::memory_order_relaxed);
+    const auto hits0 = g_native_hits_b.load(std::memory_order_relaxed);
     int exercised = 0;
     for (int i = 0; i < 16; ++i) {
         // Prefer cids still MustDeopt OR already consumed — sticky must
         // keep both first and second call leave-native.
-        const auto hits_before = g_3851_native_hits.load(std::memory_order_relaxed);
+        const auto hits_before = g_native_hits_b.load(std::memory_order_relaxed);
         CHECK(aura_closure_call(cids[i], nullptr, 0) == 0, "3851 AC1: first call leaves native");
-        CHECK(g_3851_native_hits.load(std::memory_order_relaxed) == hits_before,
+        CHECK(g_native_hits_b.load(std::memory_order_relaxed) == hits_before,
               "3851 AC1: first call no native hit");
         // Deterministically consume MustDeopt like #3323 AC2 follow-up —
         // sticky fence must survive.
         aura_closure_set_must_deopt(cids[i], 0);
-        const auto hits_mid = g_3851_native_hits.load(std::memory_order_relaxed);
+        const auto hits_mid = g_native_hits_b.load(std::memory_order_relaxed);
         CHECK(aura_closure_call(cids[i], nullptr, 0) == 0, "3851 AC1: second call leaves native");
-        CHECK(g_3851_native_hits.load(std::memory_order_relaxed) == hits_mid,
+        CHECK(g_native_hits_b.load(std::memory_order_relaxed) == hits_mid,
               "3851 AC1: second call no native hit after MustDeopt consume");
         ++exercised;
     }
     CHECK(exercised >= 8, "3851 AC1: exercised skipped cohort");
-    CHECK(g_3851_native_hits.load(std::memory_order_relaxed) == hits0,
+    CHECK(g_native_hits_b.load(std::memory_order_relaxed) == hits0,
           "3851 AC1: no g_jit_fns dispatch across two-call wash");
     prod.store(prev, std::memory_order_relaxed);
     aura_test_reset_pure_anon_bg_queue();

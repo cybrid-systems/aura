@@ -32,7 +32,7 @@ Landed shape:
       restamp. The lock order is alloc -> shard; the sweep takes all
       sixteen shards and never takes env_frame_alloc_mtx_, and
       alloc_env_frame is its only user, so the order cannot cycle. The
-      runtime door is run_4790_reuse_takes_shard_lock: one thread drives
+      runtime door is run_reuse_takes_shard_lock: one thread drives
       the named-let capture + reclaim loop (which reuses slots) while a
       second thread iterates every published frame through
       env_frame_for_test (the shard-locked reader). TSan reports the
@@ -42,7 +42,7 @@ Landed shape:
       consulted first, then env_frame_arena::fail() names the arena and
       terminates. env_frame_arena.hh carries the typed Exhausted failure
       and the g_throw_on_exhaustion test switch, so
-      run_4790_env_frame_exhaustion_is_loud drives a real Evaluator to
+      run_env_frame_exhaustion_is_loud drives a real Evaluator to
       EnvFrameStore::kMaxSlots and asserts the raise instead of aborting
       the runner. A capture at the cap raises; it never returns a
       silently captureless frame.
@@ -58,7 +58,7 @@ Landed shape:
       is an exact copy of its source frame's bindings, every frame is
       rooted, and this path never clears a frame, so the #4608 cache root
       is subsumed (it only made every file-mode mark walk the whole cache).
-      run_4790_file_mode_reclaim_is_conservative pinned both halves: the
+      run_file_mode_reclaim_is_conservative pinned both halves: the
       file-mode sweep recycled no frame, and the tree-walker sweep on the
       same Evaluator still did (#4787 row stays green).
 
@@ -198,9 +198,9 @@ def main() -> int:
 
     # AC4: the runtime doors.
     for name, blurb in (
-        ("run_4790_reuse_takes_shard_lock", "the two-body capture+reclaim loop"),
-        ("run_4790_env_frame_exhaustion_is_loud", "the kMaxSlots exhaustion door"),
-        ("run_4790_file_mode_reclaim_is_conservative", "the file-mode contract door"),
+        ("run_reuse_takes_shard_lock", "the two-body capture+reclaim loop"),
+        ("run_env_frame_exhaustion_is_loud", "the kMaxSlots exhaustion door"),
+        ("run_file_mode_reclaim_is_conservative", "the file-mode contract door"),
     ):
         must(f"static void {name}(" in tst, f"AC4: {blurb} is defined")
         must(f"{name}();" in tst, f"AC4: {blurb} is registered in main")

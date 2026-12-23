@@ -583,7 +583,7 @@ def _issue_ninja(targets: list[str] | None, *, jobs: int, label: str) -> int:
     if targets:
         cmd.extend(targets)
     else:
-        cmd.append("all_test_issue_targets")
+        cmd.append("all_domain_test_targets")
     info(label)
     try:
         with _issue_build_log_path().open("w", encoding="utf-8", errors="replace") as log:
@@ -634,7 +634,7 @@ def _retry_issue_colder(targets: list[str] | None, first_jobs: int, r: int) -> i
 # ── Issue #4819: issue-farm sharding ─────────────────────────────
 # One 4-vCPU runner spent ~85 of build-test's 120 minutes compiling the
 # issue matrix (aura_test_objects + ~560 test TUs + 143 links). CI now
-# splits all_test_issue_targets across AURA_ISSUE_SHARD=i/N matrix jobs.
+# splits all_domain_test_targets across AURA_ISSUE_SHARD=i/N matrix jobs.
 # Targets are packed by measured compile time (milliseconds from
 # .ninja_log, scripts/ci/issue-shard-cost.json or AURA_ISSUE_SHARD_COST) with
 # LPT. A target with no sample keeps the old object-count weight, scaled
@@ -1057,7 +1057,7 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
     elif tier == "full" and issue_mode == "bundles":
         from issue_tier import BUNDLE_PROFILES
 
-        issue_ninja = [f"test_issues_{p}" for p in BUNDLE_PROFILES]
+        issue_ninja = [f"test_bundle_{p}" for p in BUNDLE_PROFILES]
         issue_label = f"bundles ({len(issue_ninja)})"
     elif tier == "full":
         issue_ninja = None
@@ -1070,9 +1070,9 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
 
     shard = _issue_shard_spec()
     if shard is not None and issue_mode not in ("none", "skip", "off", "0"):
-        base = issue_ninja if issue_ninja is not None else _ninja_phony_inputs("all_test_issue_targets")
+        base = issue_ninja if issue_ninja is not None else _ninja_phony_inputs("all_domain_test_targets")
         if issue_ninja is None and not base:
-            fail("issue shard: cannot list all_test_issue_targets from build.ninja")
+            fail("issue shard: cannot list all_domain_test_targets from build.ninja")
             return 1
         issue_ninja = _shard_issue_targets(base, *shard)
         _write_issue_shard_list(issue_ninja)
@@ -1096,7 +1096,7 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
     try:
         limit_issue: list[str] = []
         if issue_ninja is None:
-            limit_issue = _ninja_phony_inputs("all_test_issue_targets")
+            limit_issue = _ninja_phony_inputs("all_domain_test_targets")
         elif issue_ninja:
             limit_issue = list(issue_ninja)
         # Only pin fan-out when we know every consumer; an empty query
@@ -1121,7 +1121,7 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
             t0 = time.time()
             ninja_targets = list(overlap_main)
             if issue_ninja is None:
-                ninja_targets.append("all_test_issue_targets")
+                ninja_targets.append("all_domain_test_targets")
             else:
                 ninja_targets.extend(issue_ninja)
             extra = f"+{','.join(overlap_main)}" if overlap_main else ""
@@ -1733,7 +1733,7 @@ def test_issues():
             tier = "fast"
             os.environ["AURA_ISSUES_TIER"] = "fast"
     print(f"{B}═══ Issue Tests (tier={tier}, jobs={jobs}{', --changed' if '--changed' in sys.argv else ''}) ═══{N}")
-    # Prefer unified CLI; falls through to run_issue_tests implementation.
+    # Prefer unified CLI; falls through to run_bundle_tests implementation.
     cmd_name = "issues-fast" if tier == "fast" else "issues"
     # R10 #1932: tests/run.py → tests/python/run.py.
     run_path = ROOT / "tests" / "python" / "run.py"
@@ -2565,7 +2565,7 @@ def _ci_issues_run_tests(t0: float) -> int:
 def cmd_ci_issues():
     """CI issue-farm shard (#4819): this shard's issue binaries, then run them.
 
-    AURA_ISSUE_SHARD=i/N picks a deterministic slice of all_test_issue_targets
+    AURA_ISSUE_SHARD=i/N picks a deterministic slice of all_domain_test_targets
     (fast tier: of the fast target list). The slice pulls in aura_test_objects.
     Some issue tests spawn the aura executable (AURA_BIN). Locally that binary
     is built in this same command. CI sets AURA_SKIP_AURA_BUILD and splits the

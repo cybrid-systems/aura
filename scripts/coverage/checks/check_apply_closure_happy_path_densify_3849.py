@@ -88,7 +88,7 @@ def main() -> int:
     if calls < 5:  # 1 definition + 4 apply sites
         fails.append(f"AC1: expected >=4 apply sites, found {max(calls - 1, 0)}")
 
-    must("ac17_3849_happy_path_densify_refuse();", "AC2 densify-stale suite", survive)
+    must("ac17_happy_path_densify_refuse();", "AC2 densify-stale suite", survive)
     must("happy-path densify-old flat* hard-refuses", "AC2 refuse AC", survive)
     must("3849 Soft: happy-path apply unchanged", "AC2 Soft AC", survive)
     must("ac3849_1_happy_path_refuse_source_cite();", "AC2 fail_closed suite", failc)

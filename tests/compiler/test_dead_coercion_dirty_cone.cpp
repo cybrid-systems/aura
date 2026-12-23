@@ -832,7 +832,7 @@ static void ac3228_2_soft_quiet() {
     reset_residual_castop_persist_for_test();
 }
 
-static void ac3228_3_no_regression_3065_3120() {
+static void ac3228_3_no_regression() {
     std::println("\n--- #3228 AC3: #3065 / #3120 surfaces retained ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
@@ -1470,7 +1470,7 @@ static void ac3547_4_source_cite_no_invent() {
 // Double-miss (neither catches, CastOp survives with old type) is
 // unreachable under production.
 
-static bool file_exists_cwd_3581(const char* rel) {
+static bool file_exists_cwd_e(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
@@ -1706,11 +1706,11 @@ static void ac3581_3_dual_owner_source_cite() {
     CHECK(t.find("ac3581_1_castop_type_change_cone_skip_either_owner") != std::string::npos,
           "3581 AC3: AC1 present");
     CHECK(t.find("ac3581_2_double_miss_unreachable") != std::string::npos, "3581 AC3: AC2 present");
-    CHECK(!file_exists_cwd_3581("tests/compiler/test_issue_3581.cpp"),
+    CHECK(!file_exists_cwd_e("tests/compiler/test_issue_3581.cpp"),
           "3581 AC3: no test_issue_3581.cpp");
-    CHECK(!file_exists_cwd_3581("docs/design/3581-cross-owner-castop.md"),
+    CHECK(!file_exists_cwd_e("docs/design/3581-cross-owner-castop.md"),
           "3581 AC3: no docs/design/");
-    CHECK(!file_exists_cwd_3581("scripts/coverage/checks/check_cross_owner_castop_3581.py"),
+    CHECK(!file_exists_cwd_e("scripts/coverage/checks/check_cross_owner_castop_3581.py"),
           "3581 AC3: no check_3581.py");
 }
 
@@ -2079,7 +2079,7 @@ static void ac4155_4_source_cite_and_wiring() {
 // narrow_evidence, ...}; positional init would land narrow_ev in type_id
 // (observed: AC4 counted an "annotated" survivor whose evidence column
 // was still 0).
-static IRFunction make_4172_survivor_fn(std::uint32_t narrow_ev) {
+static IRFunction make_survivor_fn(std::uint32_t narrow_ev) {
     IRFunction fn;
     fn.name = "fn_4172_survivor";
     fn.local_count = 4;
@@ -2104,7 +2104,7 @@ static IRFunction make_4172_survivor_fn(std::uint32_t narrow_ev) {
 // note_residual_castop_undermark_pending) — the C++-level force returns
 // the added count without latching, same route the #3347 ACs take.
 // Caller must hold the production face.
-static void arm_4172_undermark_latch() {
+static void arm_undermark_latch() {
     reset_residual_castop_persist_for_test();
     clear_residual_castop_undermark_pending();
     constexpr aura::compiler::dirty::NodeId kRes = 7172;
@@ -2126,10 +2126,10 @@ static void ac4172_1_production_hard_reject() {
     g_typed_mutation_audit_counters.production_defaults_active.store(1, std::memory_order_relaxed);
     aura::compiler::castop_density::reset_residual_undermark_reject_for_test();
     aura::compiler::castop_density::reset_density_gate_reject_pending_for_test();
-    arm_4172_undermark_latch();
+    arm_undermark_latch();
 
     std::vector<IRFunction> irs;
-    irs.push_back(make_4172_survivor_fn(/*narrow_ev=*/0));
+    irs.push_back(make_survivor_fn(/*narrow_ev=*/0));
     const auto rej0 = aura::compiler::castop_density::residual_undermark_reject_total();
     const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
         irs, /*want_partial=*/false, /*reg=*/nullptr);
@@ -2155,7 +2155,7 @@ static void ac4172_2_full_peel_reelides_identity() {
     g_typed_mutation_audit_counters.production_defaults_active.store(1, std::memory_order_relaxed);
     aura::compiler::castop_density::reset_residual_undermark_reject_for_test();
     aura::compiler::castop_density::reset_density_gate_reject_pending_for_test();
-    arm_4172_undermark_latch();
+    arm_undermark_latch();
 
     std::vector<IRFunction> irs;
     irs.push_back(make_two_block_identity_typed());
@@ -2187,7 +2187,7 @@ static void ac4172_3_soft_disarmed() {
     note_residual_castop_sites(one, {});
     CHECK(residual_castop_persist_size() == 0, "4172 AC3: Soft does not persist");
     std::vector<IRFunction> irs;
-    irs.push_back(make_4172_survivor_fn(/*narrow_ev=*/0));
+    irs.push_back(make_survivor_fn(/*narrow_ev=*/0));
     const auto rej0 = aura::compiler::castop_density::residual_undermark_reject_total();
     const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
         irs, /*want_partial=*/false, /*reg=*/nullptr);
@@ -2207,13 +2207,13 @@ static void ac4172_4_annotated_leftover_keeps() {
     g_typed_mutation_audit_counters.production_defaults_active.store(1, std::memory_order_relaxed);
     aura::compiler::castop_density::reset_residual_undermark_reject_for_test();
     aura::compiler::castop_density::reset_density_gate_reject_pending_for_test();
-    arm_4172_undermark_latch();
+    arm_undermark_latch();
 
     // Partial-peel arm: survivors are counted as-is (no re-run), so the
     // narrow_evidence column survives to the count — the exact #3699 AC4
     // carve-out shape (annotated blame keeps the density path).
     std::vector<IRFunction> irs;
-    irs.push_back(make_4172_survivor_fn(/*narrow_ev=*/5));
+    irs.push_back(make_survivor_fn(/*narrow_ev=*/5));
     const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
         irs, /*want_partial=*/true, /*reg=*/nullptr);
     CHECK(left == 0, "4172 AC4: annotated survivor not counted");
@@ -2237,11 +2237,11 @@ static void ac4172_5_partial_counts_without_reelide() {
     g_typed_mutation_audit_counters.production_defaults_active.store(1, std::memory_order_relaxed);
     aura::compiler::castop_density::reset_residual_undermark_reject_for_test();
     aura::compiler::castop_density::reset_density_gate_reject_pending_for_test();
-    arm_4172_undermark_latch();
+    arm_undermark_latch();
 
     const auto elided0 = aura::compiler::castop_density::residual_undermark_reelide_elided_total();
     std::vector<IRFunction> irs;
-    irs.push_back(make_4172_survivor_fn(/*narrow_ev=*/0));
+    irs.push_back(make_survivor_fn(/*narrow_ev=*/0));
     const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
         irs, /*want_partial=*/true, /*reg=*/nullptr);
     CHECK(left >= 1, "4172 AC5: partial peel counts survivor");
@@ -2318,7 +2318,7 @@ int run_test_dead_coercion_dirty_cone() {
     ac3120_4_linter_no_invent();
     ac3228_1_empty_cone_remirrors_residual();
     ac3228_2_soft_quiet();
-    ac3228_3_no_regression_3065_3120();
+    ac3228_3_no_regression();
     ac3228_4_linter_suites();
     ac3347_1_live_policy_remirrors_before_auto_partial();
     ac3347_2_soft_quiet();

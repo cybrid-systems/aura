@@ -2,7 +2,7 @@
 # run_issue_218_tsan.sh — Run reflection tests under TSan/ASan
 # (Issue #218 Cycle 5).
 #
-# Rebuilds test_issue_178 (1000+ serialize/deserialize stress)
+# Rebuilds test_nodeview_roundtrip (1000+ serialize/deserialize stress)
 # and test_issue_218 (integration) with -fsanitize=thread or
 # -fsanitize=address, then runs both. Any sanitizer warning
 # causes a non-zero exit.
@@ -45,10 +45,10 @@ case "$SANITIZER" in
 esac
 
 cmake .. "${CMAKE_FLAGS[@]}"
-ninja test_issue_178 test_issue_218
+ninja test_nodeview_roundtrip test_issue_218
 
-echo "=== Running test_issue_178 under $SANITIZER (1000+ stress) ==="
-./test_issue_178
+echo "=== Running test_nodeview_roundtrip under $SANITIZER (1000+ stress) ==="
+./test_nodeview_roundtrip
 
 echo "=== Running test_issue_218 under $SANITIZER (integration) ==="
 ./test_issue_218

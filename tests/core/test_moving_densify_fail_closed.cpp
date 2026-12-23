@@ -378,7 +378,7 @@ static void ac17_envframe_densify_ownership_deny_reason() {
           "AC17: EnvFrameDensifyOwnership deny reason cited (force_rollback authority)");
 }
 
-static void ac18_source_cite_2599() {
+static void ac18_source_cite() {
     std::println("\n--- #2599 AC18: source-cite for #2599 ---");
     const auto driver = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(driver.find("Issue #2599") != std::string::npos, "AC18: driver cites #2599");
@@ -515,7 +515,7 @@ struct MovingFlagGuard {
 // (evaluator.ixx set_default_live_container_rewrite_hook) and clears it
 // in ~Evaluator; a raw / non-Evaluator host arena runs hookless, so the
 // no-hook edge fail-closes on move instead of claiming rewrite success.
-static bool trivial_live_container_rewrite_4662(void*, void*) noexcept {
+static bool trivial_live_container_rewrite(void*, void*) noexcept {
     return true;
 }
 
@@ -526,7 +526,7 @@ struct LiveRewriteHookGuard4662 {
     ASTArena& arena;
     explicit LiveRewriteHookGuard4662(ASTArena& a) noexcept
         : arena(a) {
-        arena.set_live_container_rewrite_hook(&trivial_live_container_rewrite_4662, nullptr);
+        arena.set_live_container_rewrite_hook(&trivial_live_container_rewrite, nullptr);
     }
     ~LiveRewriteHookGuard4662() { arena.set_live_container_rewrite_hook(nullptr, nullptr); }
     LiveRewriteHookGuard4662(const LiveRewriteHookGuard4662&) = delete;
@@ -3526,10 +3526,10 @@ static void ac3473_5_source_cite_no_invent() {
 // while external pin/slot/canary still holds old). Fix: restore tracking
 // at old + bump untracked so caller folds into moving_incomplete_remap +
 // pin_contract_held=false + production sticky-off.
-static std::atomic<std::int32_t> g_3435_dtor_count{0};
+static std::atomic<std::int32_t> g_dtor_count{0};
 struct DtorCount3435 {
     std::int32_t a = 0;
-    ~DtorCount3435() { g_3435_dtor_count.fetch_add(1, std::memory_order_relaxed); }
+    ~DtorCount3435() { g_dtor_count.fetch_add(1, std::memory_order_relaxed); }
 };
 
 // AC1: injected alloc-fail after recycle → no dangling dtors_ hole; the
@@ -3540,7 +3540,7 @@ static void ac3435_1_inject_alloc_fail_no_hole() {
     aura::ast::g_moving_untracked_hard_abort_pref.store(0,
                                                         std::memory_order_relaxed); // Soft observe
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
-    g_3435_dtor_count.store(0, std::memory_order_relaxed);
+    g_dtor_count.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
         auto* p0 = arena.create<DtorCount3435>(1);
@@ -3555,7 +3555,7 @@ static void ac3435_1_inject_alloc_fail_no_hole() {
         CHECK(r.moving_incomplete_remap, "3435 AC1: moving_incomplete_remap set");
         CHECK(r.pin_contract_held == false, "3435 AC1: pin_contract_held false (fail-closed)");
     } // ~ASTArena runs all dtors_ entries
-    CHECK(g_3435_dtor_count.load(std::memory_order_relaxed) == 3,
+    CHECK(g_dtor_count.load(std::memory_order_relaxed) == 3,
           "3435 AC1: all 3 objects destroyed exactly once — no dangling hole");
 }
 
@@ -3662,10 +3662,10 @@ static void ac3435_5_source_and_linter() {
     if (!invent.good())
         invent.open("../tests/core/test_issue_3435.cpp");
     CHECK(!invent.good(), "3435 AC5: no test_issue_3435.cpp per #81967");
-    const std::filesystem::path docs_design_3435 = "docs/design";
-    std::error_code ec_3435;
-    if (std::filesystem::is_directory(docs_design_3435, ec_3435)) {
-        for (const auto& entry : std::filesystem::directory_iterator(docs_design_3435, ec_3435)) {
+    const std::filesystem::path docs_design_h = "docs/design";
+    std::error_code ec_g;
+    if (std::filesystem::is_directory(docs_design_h, ec_g)) {
+        for (const auto& entry : std::filesystem::directory_iterator(docs_design_h, ec_g)) {
             const auto name = entry.path().filename().string();
             CHECK(name.find("3435-") == std::string::npos,
                   std::string("3435 AC5: no docs/design/") + name + " per #1655");
@@ -3686,7 +3686,7 @@ static void ac3464_5_collision_avoided_dtors_unique() {
     aura::ast::g_moving_untracked_hard_abort_pref.store(0,
                                                         std::memory_order_relaxed); // Soft observe
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
-    g_3435_dtor_count.store(0, std::memory_order_relaxed);
+    g_dtor_count.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
         // 3 densify-tracked small-pool objects of overlapping tier
@@ -3710,7 +3710,7 @@ static void ac3464_5_collision_avoided_dtors_unique() {
     // Counter == 3 (no double-dtor → no aliasing). Without the fix,
     // two DtorEntry at the same address would destroy the same
     // object twice, bumping the counter past 3.
-    CHECK(g_3435_dtor_count.load(std::memory_order_relaxed) == 3,
+    CHECK(g_dtor_count.load(std::memory_order_relaxed) == 3,
           "3464 AC5: 3 objects destroyed exactly once — no dtors_ alias");
 
     // Source-cite: arena.ixx !neu branch has the collision check.
@@ -3723,10 +3723,10 @@ static void ac3464_5_collision_avoided_dtors_unique() {
     if (!invent3464.good())
         invent3464.open("../tests/core/test_issue_3464.cpp");
     CHECK(!invent3464.good(), "3464 AC5: no test_issue_3464.cpp (per #81967)");
-    const std::filesystem::path docs_design_3464 = "docs/design";
-    std::error_code ec_3464;
-    if (std::filesystem::is_directory(docs_design_3464, ec_3464)) {
-        for (const auto& entry : std::filesystem::directory_iterator(docs_design_3464, ec_3464)) {
+    const std::filesystem::path docs_design_i = "docs/design";
+    std::error_code ec_i;
+    if (std::filesystem::is_directory(docs_design_i, ec_i)) {
+        for (const auto& entry : std::filesystem::directory_iterator(docs_design_i, ec_i)) {
             const auto name = entry.path().filename().string();
             CHECK(name.find("3464-") == std::string::npos,
                   std::string("3464 AC5: no docs/design/") + name + " per #1655");
@@ -5944,7 +5944,7 @@ static void ac3848_2_zero_move_publish_keeps_tombstones() {
 static void ac3848_3_wiring_no_invent() {
     std::println("\n--- #3848 AC3: suite + linter wiring; no invent ---");
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
-    CHECK(survive.find("ac16_3848_zero_move_publish_still_refuse();") != std::string::npos,
+    CHECK(survive.find("ac16_zero_move_publish_still_refuse();") != std::string::npos,
           "3848 AC3: densify-stale suite wired");
     const auto lint = read_file("scripts/coverage/checks/check_densify_refuse_zero_move_3848.py");
     CHECK(!lint.empty() && lint.find("Issue #3848") != std::string::npos,
@@ -5992,7 +5992,7 @@ static void ac3849_1_happy_path_refuse_source_cite() {
 static void ac3849_2_wiring_no_invent() {
     std::println("\n--- #3849 AC2: suite + linter wiring; no invent ---");
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
-    CHECK(survive.find("ac17_3849_happy_path_densify_refuse();") != std::string::npos,
+    CHECK(survive.find("ac17_happy_path_densify_refuse();") != std::string::npos,
           "3849 AC2: densify-stale suite wired");
     const auto lint =
         read_file("scripts/coverage/checks/check_apply_closure_happy_path_densify_3849.py");
@@ -6049,7 +6049,7 @@ static void ac4006_1_seq_skip_source_cite() {
 static void ac4006_2_wiring_no_invent() {
     std::println("\n--- #4006 AC2: suite wiring; no invent ---");
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
-    CHECK(survive.find("ac22_4006_seq_skip_quiet_apply();") != std::string::npos,
+    CHECK(survive.find("ac22_seq_skip_quiet_apply();") != std::string::npos,
           "4006 AC2: densify-stale suite wired");
     CHECK(read_file("tests/compiler/test_issue_4006.cpp").empty(), "4006 AC2: no invent");
     CHECK(read_file("tests/core/test_issue_4006.cpp").empty(), "4006 AC2: no core invent");
@@ -6159,7 +6159,7 @@ static void ac3955_sticky_recover_lock_held() {
     CHECK(read_file("docs/design/3955-sticky-recover-lock.md").empty(), "3955: no docs/design");
 }
 
-static void ac3956_3958_admit_densify_gates() {
+static void ac3956_admit_densify_gates() {
     std::println("\n--- #3956/#3958: try_acquire densify-in-flight + throttle ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #3956") != std::string::npos, "3956: cite");
@@ -7076,7 +7076,7 @@ extern "C" int aura_production_densify_stale_refuse(void* eval_id) noexcept;
 
 std::atomic<int> g_ac4125_stage{0};
 
-static void ac4125_4125_green_face_for(CompilerService& cs) {
+static void ac4125_green_face_for(CompilerService& cs) {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::core::moving_densify_health::publish_last_moving_densify_window(
         /*had_moving_densify=*/true, /*pin_contract_held=*/true,
@@ -7095,7 +7095,7 @@ static void ac4125_apply_dispatch_inflight_refuse() {
     std::println("\n--- #4125 AC1: in-flight refuses apply/native dispatch entry ---");
     ac4067_reset_face();
     CompilerService cs;
-    ac4125_4125_green_face_for(cs);
+    ac4125_green_face_for(cs);
     auto& ev = cs.evaluator();
     // Baseline: healthy window + green LCP + no in-flight — the shared face
     // allows (and warms the seq-skip TLS on this consult).
@@ -7154,7 +7154,7 @@ static void ac4125_admit_steal_unchanged() {
     std::println("\n--- #4125 AC3: try_acquire + steal_safety unchanged ---");
     ac4067_reset_face();
     CompilerService cs;
-    ac4125_4125_green_face_for(cs);
+    ac4125_green_face_for(cs);
     auto& ev = cs.evaluator();
     bool ok = true;
     {
@@ -7186,7 +7186,7 @@ static void ac4125_peer_worker_soak() {
     std::println("\n--- #4125 AC4: peer-worker soak never silent while in-flight ---");
     ac4067_reset_face();
     CompilerService cs;
-    ac4125_4125_green_face_for(cs);
+    ac4125_green_face_for(cs);
     auto& ev = cs.evaluator();
     g_ac4125_stage.store(0, std::memory_order_relaxed);
     std::atomic<int> peer_silent{0};
@@ -7503,7 +7503,7 @@ static void ac4243_1_alloc_fail_never_drops_identity() {
     aura::ast::g_moving_untracked_hard_abort_pref.store(0,
                                                         std::memory_order_relaxed); // Soft observe
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
-    g_3435_dtor_count.store(0, std::memory_order_relaxed);
+    g_dtor_count.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
         // Same-tier tracked objects (DtorCount3435 → 16B class). No
@@ -7520,7 +7520,7 @@ static void ac4243_1_alloc_fail_never_drops_identity() {
         CHECK(r.moving_incomplete_remap, "4243 AC1: moving_incomplete_remap set (fail-closed)");
         CHECK(r.pin_contract_held == false, "4243 AC1: pin_contract_held false (fail-closed)");
     } // ~ASTArena runs the dtor entries
-    CHECK(g_3435_dtor_count.load(std::memory_order_relaxed) == 3,
+    CHECK(g_dtor_count.load(std::memory_order_relaxed) == 3,
           "4243 AC1: all 3 identities survive — no DtorEntry dropped, no dtor skipped");
 }
 
@@ -7620,10 +7620,10 @@ static void ac4243_4_source_and_linter() {
     if (!invent.good())
         invent.open("../tests/core/test_issue_4243.cpp");
     CHECK(!invent.good(), "4243 AC4: no test_issue_4243.cpp per #81967");
-    const std::filesystem::path docs_design_4243 = "docs/design";
-    std::error_code ec_4243;
-    if (std::filesystem::is_directory(docs_design_4243, ec_4243)) {
-        for (const auto& entry : std::filesystem::directory_iterator(docs_design_4243, ec_4243)) {
+    const std::filesystem::path docs_design_j = "docs/design";
+    std::error_code ec_j;
+    if (std::filesystem::is_directory(docs_design_j, ec_j)) {
+        for (const auto& entry : std::filesystem::directory_iterator(docs_design_j, ec_j)) {
             const auto name = entry.path().filename().string();
             CHECK(name.find("4243-") == std::string::npos,
                   std::string("4243 AC4: no docs/design/") + name + " per #1655");
@@ -7637,11 +7637,11 @@ static void ac4243_4_source_and_linter() {
 // left external pointers naming the winner; a no-slot alias DtorEntry on
 // p.old double-fired the winner. The index-targeted inject reaches the
 // arm deterministically (first-failure inject can never collide).
-static std::atomic<std::int32_t> g_4329_dtor_count{0};
+static std::atomic<std::int32_t> g_dtor_count_a{0};
 struct Payload4329 {
     std::int64_t magic = 0;
     std::int64_t pad = 0;
-    ~Payload4329() { g_4329_dtor_count.fetch_add(1, std::memory_order_relaxed); }
+    ~Payload4329() { g_dtor_count_a.fetch_add(1, std::memory_order_relaxed); }
 };
 
 static void ac4329_1_collision_fresh_restore_payload_remap() {
@@ -7649,7 +7649,7 @@ static void ac4329_1_collision_fresh_restore_payload_remap() {
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
-    g_4329_dtor_count.store(0, std::memory_order_relaxed);
+    g_dtor_count_a.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
         auto* p0 = arena.create<Payload4329>();
@@ -7689,7 +7689,7 @@ static void ac4329_1_collision_fresh_restore_payload_remap() {
                   "4329 AC1: payload intact at every resolved home");
         }
     } // ~ASTArena runs the dtor entries
-    CHECK(g_4329_dtor_count.load(std::memory_order_relaxed) == 4,
+    CHECK(g_dtor_count_a.load(std::memory_order_relaxed) == 4,
           "4329 AC1: exactly one dtor per identity (no alias double-fire, no skip)");
 }
 
@@ -7699,7 +7699,7 @@ static void ac4329_2_collision_no_slot_mirror_destroy() {
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
-    g_4329_dtor_count.store(0, std::memory_order_relaxed);
+    g_dtor_count_a.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
         auto* p0 = arena.create<Payload4329>();
@@ -7715,10 +7715,10 @@ static void ac4329_2_collision_no_slot_mirror_destroy() {
         CHECK(r.moving_incomplete_remap, "4329 AC2: moving_incomplete_remap set");
         // No-slot sub-arm consumed the loser on the byte-exact mirror
         // exactly once and pushed no alias DtorEntry.
-        CHECK(g_4329_dtor_count.load(std::memory_order_relaxed) == 1,
+        CHECK(g_dtor_count_a.load(std::memory_order_relaxed) == 1,
               "4329 AC2: loser destroyed once on the mirror inside the window");
     }
-    CHECK(g_4329_dtor_count.load(std::memory_order_relaxed) == 4,
+    CHECK(g_dtor_count_a.load(std::memory_order_relaxed) == 4,
           "4329 AC2: the remaining 3 identities dtor exactly once each (no alias)");
 }
 
@@ -8896,7 +8896,7 @@ static void ac4662_1_no_hook_fail_closed() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
     ASTArena arena2(64 * 1024);
-    arena2.set_live_container_rewrite_hook(&trivial_live_container_rewrite_4662, nullptr);
+    arena2.set_live_container_rewrite_hook(&trivial_live_container_rewrite, nullptr);
     arena2.set_live_container_rewrite_hook(nullptr, nullptr);
     auto* q0 = arena2.create<Pod16>(1, 2, 3, 4);
     auto* q1 = arena2.create<Pod16>(5, 6, 7, 8);
@@ -9011,7 +9011,7 @@ int run_test_moving_densify_fail_closed() {
     ac15_query_keys_source_cite();
     ac16_production_only_envframe_scan_block();
     ac17_envframe_densify_ownership_deny_reason();
-    ac18_source_cite_2599();
+    ac18_source_cite();
     ac2664_1_production_default_hard_fail();
     ac2664_2_hard_fail_counter();
     ac2664_3_soft_observe_only();
@@ -9885,7 +9885,7 @@ int run_test_moving_densify_fail_closed() {
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     ac3894_phase5_lock_held_densify();
     ac3955_sticky_recover_lock_held();
-    ac3956_3958_admit_densify_gates();
+    ac3956_admit_densify_gates();
     return g_failed ? 1 : 0;
 }
 // production default AURA_MOVING_UNTRACKED=hard (extends #2495 test file per #81967)

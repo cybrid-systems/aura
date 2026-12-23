@@ -90,7 +90,7 @@ static void ac2_source_cite_reverse_scan() {
 // self-copy frame — a closure created in a LATER top-level let and
 // called through another procedure reads the let binding, not the
 // global cell that the named-let-time copy still holds.
-static void ac3_4595_top_named_let_shadow() {
+static void ac3_top_named_let_shadow() {
     std::println("\n--- #4595 AC3: top-level named let + later let-shadow ---");
     CompilerService cs;
     auto r = cs.eval("(begin (define x 0)"
@@ -107,7 +107,7 @@ static void ac3_4595_top_named_let_shadow() {
 
 // AC4 (#4595): let* variant — the second binding in a let* created
 // after the top-level named let shadows the same-named global.
-static void ac4_4595_letstar_variant() {
+static void ac4_letstar_variant() {
     std::println("\n--- #4595 AC4: let* variant ---");
     CompilerService cs;
     auto r = cs.eval("(begin (define x 0)"
@@ -125,7 +125,7 @@ static void ac4_4595_letstar_variant() {
 // AC5 (#4595): set! through the closure path writes the cell the read
 // resolves — pre-fix the set! walker (lookup_cell_ptr/index forward
 // scans) wrote the OLDEST binding while the read returned the newest.
-static void ac5_4595_setbang_consistency() {
+static void ac5_setbang_consistency() {
     std::println("\n--- #4595 AC5: set! and read agree through closure ---");
     CompilerService cs;
     auto r = cs.eval("(begin (define x 0)"
@@ -143,7 +143,7 @@ static void ac5_4595_setbang_consistency() {
 // AC6 (#4595): source-cite — the letrec arm's register-and-repoint is
 // gated on !parent_is_live_top (top_ never carries a frozen self-copy
 // frame), and the cell lookups reverse-scan live top_.
-static void ac6_4595_source_cite_gates() {
+static void ac6_source_cite_gates() {
     std::println("\n--- #4595 AC6: source-cite lookup-side fix gates ---");
     bool found_env_cpp = false;
     for (const auto& p : {std::string("src/compiler/evaluator_env.cpp"),
@@ -188,7 +188,7 @@ static void ac6_4595_source_cite_gates() {
 // frame bound the parameter into the legacy string array only, so the
 // capture frame was dual-path desynced and materialize_call_env
 // hard-failed — the returned closure read "unbound variable: j".
-static void ac7_4701_inline_lambda_capture() {
+static void ac7_inline_lambda_capture() {
     std::println("\n--- #4701 AC7: inline lambda captures its parameter ---");
     CompilerService cs;
     auto r = cs.eval("(((lambda (j) (lambda () j)) 3))");
@@ -202,7 +202,7 @@ static void ac7_4701_inline_lambda_capture() {
 
 // AC8 (#4701): the define form was the working control — the same closure
 // shape through a named procedure still resolves the captured parameter.
-static void ac8_4701_define_form_parity() {
+static void ac8_define_form_parity() {
     std::println("\n--- #4701 AC8: define-form parity ---");
     CompilerService cs;
     auto r = cs.eval("(begin (define (mk j) (lambda () j)) ((mk 3)))");
@@ -215,7 +215,7 @@ static void ac8_4701_define_form_parity() {
 
 // AC9 (#4701): the inline-lambda capture frame must not trip the
 // dual-path desync detector (bindings_ vs bindings_symid_ length parity).
-static void ac9_4701_no_dualpath_desync() {
+static void ac9_no_dualpath_desync() {
     std::println("\n--- #4701 AC9: no dual-path desync for the capture frame ---");
     CompilerService cs;
     const auto before = cs.evaluator().get_envframe_desync_detected();
@@ -229,7 +229,7 @@ static void ac9_4701_no_dualpath_desync() {
 // AC10 (#4701): source-cite — the inline-lambda apply path sets the pool
 // on the call frame and binds the parameters through bind_symid, so both
 // binding arrays carry the parameter (the #1482 shape).
-static void ac10_4701_source_cite_inline_lambda_frame() {
+static void ac10_source_cite_inline_lambda_frame() {
     std::println("\n--- #4701 AC10: source-cite inline-lambda call frame ---");
     bool found = false;
     for (const auto& p : {std::string("src/compiler/evaluator_eval_flat.cpp"),
@@ -259,14 +259,14 @@ static void ac10_4701_source_cite_inline_lambda_frame() {
 int run_test_env_lookup_soa_shadow_reverse() {
     ac1_named_let_shadow_global();
     ac2_source_cite_reverse_scan();
-    ac3_4595_top_named_let_shadow();
-    ac4_4595_letstar_variant();
-    ac5_4595_setbang_consistency();
-    ac6_4595_source_cite_gates();
-    ac7_4701_inline_lambda_capture();
-    ac8_4701_define_form_parity();
-    ac9_4701_no_dualpath_desync();
-    ac10_4701_source_cite_inline_lambda_frame();
+    ac3_top_named_let_shadow();
+    ac4_letstar_variant();
+    ac5_setbang_consistency();
+    ac6_source_cite_gates();
+    ac7_inline_lambda_capture();
+    ac8_define_form_parity();
+    ac9_no_dualpath_desync();
+    ac10_source_cite_inline_lambda_frame();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

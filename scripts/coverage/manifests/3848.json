@@ -25,7 +25,7 @@
       "ac": "AC2-survive",
       "path": "tests/compiler/test_setcode_rebind_survive.cpp",
       "contains": [
-        "ac16_3848_zero_move_publish_still_refuse",
+        "ac16_zero_move_publish_still_refuse",
         "zero-move publish still refuses densify-old flat*"
       ]
     },

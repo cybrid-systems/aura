@@ -122,7 +122,7 @@ static void seed_workspace_fn(CompilerService& cs, const char* name, const char*
 // Original: tests/test_incremental_relower_perblock.cpp
 // Note: original used local `passed`/`failed` counters + run lambda;
 // here we use test_harness CHECK() + g_passed/g_failed directly.
-static void run_1639() {
+static void run_f() {
     std::println("\n=== Issue #1639: per-block dirty bitmask → partial re-lower wiring ===");
 
     // AC1: source — per-block dirty bitmask wired into 5 local passes
@@ -226,7 +226,7 @@ static void run_1639() {
 
 // ── Block 2: Issue #1601 (6 ACs) ──
 // Original: tests/test_incremental_relower_consumer_1601.cpp
-static void run_1601() {
+static void run_b() {
     std::println("\n=== Issue #1601: incremental re-lower consumer wiring ===");
 
     // AC1: clean re-eval prefers skip
@@ -404,7 +404,7 @@ static void run_1601() {
 
 // ── Block 3: Issue #1605 (6 ACs) ──
 // Original: tests/test_incremental_relower.cpp
-static void run_1605() {
+static void run_c() {
     std::println("\n=== Issue #1605: incremental relower consumer (eval/eval_ir) ===");
 
     // AC1: relower_define_blocks / only_dirty API
@@ -571,7 +571,7 @@ static void run_1605() {
 }
 
 // ── Issue #3068: map ensure + impact_ub snapshot before partial ──
-static void run_3068() {
+static void run_h() {
     using aura::compiler::source_to_ir_map_is_consistent;
     using aura::compiler::source_to_ir_map_missing_instr_loc;
 
@@ -683,9 +683,9 @@ static void run_3068() {
 } // namespace aura_incremental_relower_batch
 
 int main() {
-    aura_incremental_relower_batch::run_1639();
-    aura_incremental_relower_batch::run_1601();
-    aura_incremental_relower_batch::run_1605();
-    aura_incremental_relower_batch::run_3068();
+    aura_incremental_relower_batch::run_f();
+    aura_incremental_relower_batch::run_b();
+    aura_incremental_relower_batch::run_c();
+    aura_incremental_relower_batch::run_h();
     return RUN_ALL_TESTS();
 }

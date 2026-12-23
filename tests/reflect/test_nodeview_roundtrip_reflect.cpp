@@ -9,7 +9,7 @@
 
 #include "reflect/reflect.hh"
 #include "nodeview_wire.hh"
-#include "test_issue_178_bridge.h"
+#include "test_nodeview_roundtrip_bridge.h"
 
 namespace {
 

@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_517_detail {
+namespace aura_detail_ad {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -94,10 +94,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(p6 && is_int(*p6), "prompt6-safety-score regression");
 }
 
-} // namespace aura_517_detail
+} // namespace aura_detail_ad
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_517_detail::run_matrix(cs);
+    aura_detail_ad::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

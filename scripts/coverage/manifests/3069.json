@@ -26,7 +26,7 @@
       "ac": "AC2",
       "path": "tests/compiler/test_mutation_rollback_coverage.cpp",
       "contains": [
-        "test_abort_force_generation_fence_3069",
+        "test_abort_force_generation_fence",
         "no clean hit during abort force",
         "abort_ir_cache_force_dirty_total",
         "map consistent",

@@ -88,7 +88,7 @@ def main() -> int:
     must("pass is Moving-only", "AC Soft non-Moving remap", ixx)
 
     # Test harness
-    must("run_3810_soft_gen_bump_this_window", "AC4 test harness", test)
+    must("run_soft_gen_bump_this_window", "AC4 test harness", test)
     must("3810 AC4", "AC4 soak marker", test)
     must("3810 AC1", "AC1 quiet Soft marker", test)
     must("3810 AC2", "AC2 this-window bump marker", test)

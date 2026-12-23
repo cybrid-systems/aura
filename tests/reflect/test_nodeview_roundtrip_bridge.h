@@ -5,8 +5,8 @@
 //
 // g++ 16.1.0: hard limit is import std + <meta>/reflect.hh in one TU
 // (redefinition / header conflicts). Split remains required:
-//   - test_issue_178.cpp         — import std / aura.core.ast
-//   - test_issue_178_reflect.cpp — -freflection, implements entries
+//   - test_nodeview_roundtrip.cpp         — import std / aura.core.ast
+//   - test_nodeview_roundtrip_reflect.cpp — -freflection, implements entries
 // Include this header from the reflect TU only. Module TU redeclares
 // by hand (include after import std also fights the std module).
 

@@ -236,7 +236,7 @@ static void ac3_min_valid_fence() {
 }
 
 // ── AC4: #2055 surface intact ────────────────────────────────
-static void ac4_schema_2055() {
+static void ac4_schema_e() {
     std::println("\n--- AC4: schema-2055 + grant metrics intact ---");
     reset_all();
     bump_mutation_epoch(2);
@@ -605,7 +605,7 @@ int run_test_effect_epoch_mutation_unify() {
     ac1_effect_stamps_mutation();
     ac2_bridge_bump_no_flip();
     ac3_min_valid_fence();
-    ac4_schema_2055();
+    ac4_schema_e();
     ac5_security_event_schema();
     ac3335_1_emit_stamps_mutation();
     ac3335_2_bridge_bump_no_ring_flip();

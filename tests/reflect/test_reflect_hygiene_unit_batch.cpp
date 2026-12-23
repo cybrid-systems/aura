@@ -22,8 +22,8 @@ import aura.core;
 
 
 // ─── from test_allow_macro_inline_per_eval.cpp →
-// aura_edsl_run_allow_macro_inline_1780::run_allow_macro_inline_1780 ───
-namespace aura_edsl_run_allow_macro_inline_1780 {
+// aura_edsl_run_allow_macro_inline::run_allow_macro_inline ───
+namespace aura_edsl_run_allow_macro_inline {
 // Issue #1780 (#1978 renamed): issue# moved from filename to header.
 // @category: unit
 // @reason: Issue #1780 — *allow-macro-inline* must use per-Evaluator
@@ -62,7 +62,7 @@ namespace {
 
 } // namespace
 
-int run_allow_macro_inline_1780() {
+int run_allow_macro_inline() {
     // ── AC1/AC2: source ──
     {
         std::println("\n--- AC1/AC2: per-Evaluator path (no InlinePass static) ---");
@@ -142,12 +142,12 @@ int run_allow_macro_inline_1780() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_edsl_run_allow_macro_inline_1780
+} // namespace aura_edsl_run_allow_macro_inline
 // ─── end test_allow_macro_inline_per_eval.cpp ───
 
 // ─── from test_hygiene_protected_metadata_lock.cpp →
-// aura_edsl_run_protected_metadata_1838::run_protected_metadata_1838 ───
-namespace aura_edsl_run_protected_metadata_1838 {
+// aura_edsl_run_protected_metadata::run_protected_metadata ───
+namespace aura_edsl_run_protected_metadata {
 // Issue #1838 (#1978 renamed): issue# moved from filename to header.
 // @category: unit
 // @reason: Issue #1838 — hygiene:protected? must hold metadata
@@ -178,7 +178,7 @@ namespace {
 
 } // namespace
 
-int run_protected_metadata_1838() {
+int run_protected_metadata() {
     // ── AC1: source ──
     {
         std::println("\n--- AC1: hygiene:protected? takes metadata reader lock ---");
@@ -237,12 +237,12 @@ int run_protected_metadata_1838() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_edsl_run_protected_metadata_1838
+} // namespace aura_edsl_run_protected_metadata
 // ─── end test_hygiene_protected_metadata_lock.cpp ───
 
 // ─── from test_workspace_marker_macro_max.cpp →
-// aura_edsl_run_workspace_marker_macro_1678::run_workspace_marker_macro_1678 ───
-namespace aura_edsl_run_workspace_marker_macro_1678 {
+// aura_edsl_run_workspace_marker_macro::run_workspace_marker_macro ───
+namespace aura_edsl_run_workspace_marker_macro {
 // Issue #1678 (#1978 renamed): issue# moved from filename to header.
 // @category: unit
 // @reason: Issue #1678 — workspace_marker_macro_introduced uses max(walk, snapshot)
@@ -275,7 +275,7 @@ namespace {
 
 } // namespace
 
-int run_workspace_marker_macro_1678() {
+int run_workspace_marker_macro() {
     CompilerService cs;
 
     // Workspace with three defines so we can stamp MacroIntroduced markers.
@@ -335,12 +335,12 @@ int run_workspace_marker_macro_1678() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_edsl_run_workspace_marker_macro_1678
+} // namespace aura_edsl_run_workspace_marker_macro
 // ─── end test_workspace_marker_macro_max.cpp ───
 
 // ─── from test_subtree_counter_shared_lock.cpp →
-// aura_edsl_run_subtree_counter_1848::run_subtree_counter_1848 ───
-namespace aura_edsl_run_subtree_counter_1848 {
+// aura_edsl_run_subtree_counter::run_subtree_counter ───
+namespace aura_edsl_run_subtree_counter {
 // Issue #1848 (#1978 renamed): issue# moved from filename to header.
 // @category: unit
 // @reason: Issue #1848 — compile:subtree-generation and
@@ -371,7 +371,7 @@ namespace {
 
 } // namespace
 
-int run_subtree_counter_1848() {
+int run_subtree_counter() {
     // ── AC1: source ──
     {
         std::println("\n--- AC1: shared_lock on subtree readers ---");
@@ -522,12 +522,12 @@ int run_subtree_counter_1848() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_edsl_run_subtree_counter_1848
+} // namespace aura_edsl_run_subtree_counter
 // ─── end test_subtree_counter_shared_lock.cpp ───
 
 // ─── from test_tag_arity_index_perf.cpp →
-// aura_edsl_run_tag_arity_index_perf_1371::run_tag_arity_index_perf_1371 ───
-namespace aura_edsl_run_tag_arity_index_perf_1371 {
+// aura_edsl_run_tag_arity_index_perf::run_tag_arity_index_perf ───
+namespace aura_edsl_run_tag_arity_index_perf {
 // test_tag_arity_index_perf.cpp — Issue #1371:
 // tag_arity_index_ unordered_map + delta update path.
 
@@ -553,7 +553,7 @@ namespace {
 
 } // namespace
 
-int run_tag_arity_index_perf_1371() {
+int run_tag_arity_index_perf() {
     // ── hash map rebuild + find ──
     {
         FlatAST flat;
@@ -693,35 +693,33 @@ int run_tag_arity_index_perf_1371() {
     return 0;
 }
 
-} // namespace aura_edsl_run_tag_arity_index_perf_1371
+} // namespace aura_edsl_run_tag_arity_index_perf
 // ─── end test_tag_arity_index_perf.cpp ───
 
 int main() {
-    std::println("\n######## run_allow_macro_inline_1780 ########");
-    if (int rc = aura_edsl_run_allow_macro_inline_1780::run_allow_macro_inline_1780(); rc != 0) {
-        std::println("run_allow_macro_inline_1780 FAILED rc={}", rc);
+    std::println("\n######## run_allow_macro_inline ########");
+    if (int rc = aura_edsl_run_allow_macro_inline::run_allow_macro_inline(); rc != 0) {
+        std::println("run_allow_macro_inline FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_protected_metadata_1838 ########");
-    if (int rc = aura_edsl_run_protected_metadata_1838::run_protected_metadata_1838(); rc != 0) {
-        std::println("run_protected_metadata_1838 FAILED rc={}", rc);
+    std::println("\n######## run_protected_metadata ########");
+    if (int rc = aura_edsl_run_protected_metadata::run_protected_metadata(); rc != 0) {
+        std::println("run_protected_metadata FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_workspace_marker_macro_1678 ########");
-    if (int rc = aura_edsl_run_workspace_marker_macro_1678::run_workspace_marker_macro_1678();
-        rc != 0) {
-        std::println("run_workspace_marker_macro_1678 FAILED rc={}", rc);
+    std::println("\n######## run_workspace_marker_macro ########");
+    if (int rc = aura_edsl_run_workspace_marker_macro::run_workspace_marker_macro(); rc != 0) {
+        std::println("run_workspace_marker_macro FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_subtree_counter_1848 ########");
-    if (int rc = aura_edsl_run_subtree_counter_1848::run_subtree_counter_1848(); rc != 0) {
-        std::println("run_subtree_counter_1848 FAILED rc={}", rc);
+    std::println("\n######## run_subtree_counter ########");
+    if (int rc = aura_edsl_run_subtree_counter::run_subtree_counter(); rc != 0) {
+        std::println("run_subtree_counter FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_tag_arity_index_perf_1371 ########");
-    if (int rc = aura_edsl_run_tag_arity_index_perf_1371::run_tag_arity_index_perf_1371();
-        rc != 0) {
-        std::println("run_tag_arity_index_perf_1371 FAILED rc={}", rc);
+    std::println("\n######## run_tag_arity_index_perf ########");
+    if (int rc = aura_edsl_run_tag_arity_index_perf::run_tag_arity_index_perf(); rc != 0) {
+        std::println("run_tag_arity_index_perf FAILED rc={}", rc);
         return rc;
     }
     if (::aura::test::g_failed)

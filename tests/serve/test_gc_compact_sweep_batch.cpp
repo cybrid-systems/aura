@@ -73,7 +73,7 @@ static void alloc_pairs(CompilerService& cs, int n) {
 
 // ── Block 1: Issue #1732 (4 ACs) ──
 // Original: tests/test_compact_sweep_result_1732.cpp
-static void run_1732_typed_result() {
+static void run_typed_result() {
     std::println("\n=== Issue #1732: CompactSweepResult typed API ===");
 
     // AC1: source defines CompactSweepResult + by-value compact_sweep
@@ -130,7 +130,7 @@ static void run_1732_typed_result() {
 
 // ── Block 3: Issue #1866 (3 ACs) ──
 // Original: tests/test_compact_sweep_null_marks_1866.cpp
-static void run_1866_null_marks_metric() {
+static void run_null_marks_metric() {
     std::println("\n=== Issue #1866: compact_sweep(nullptr) bumps metric ===");
 
     // AC1: source cites #1866; null path bumps metric; returns result{}
@@ -197,7 +197,7 @@ static void run_1866_null_marks_metric() {
 // mutate/steal restamp. #3677: restamp the triad on invalidates_pins, keep
 // the Moving window publish Moving-only, and stop feeding the Moving
 // pin-contract counter from the vacuous Soft default-true.
-static void run_3677_soft_compact_restamp() {
+static void run_soft_compact_restamp() {
     std::println("\n=== Issue #3677: Soft compact restamp + Moving window untouched ===");
     namespace mdh = aura::core::moving_densify_health;
 
@@ -287,7 +287,7 @@ static void run_3677_soft_compact_restamp() {
 // helper moves after pair compact + live_compact(Soft) (before the unified
 // restamp), the restamp condition gains remapped_pins > 0, and the
 // panic/ffi defer early-returns still skip the scan entirely.
-static void run_3679_guard_scan_order() {
+static void run_guard_scan_order() {
     std::println("\n=== Issue #3679: Guard/scan after pair compact + Soft live_compact ===");
     namespace mdh = aura::core::moving_densify_health;
     namespace efl = aura::core::envframe_lifetime;
@@ -403,7 +403,7 @@ static void run_3679_guard_scan_order() {
 }
 
 // ── Issue #3742: Soft gen-advance restamp ──
-static void run_3742_gen_restamp() {
+static void run_gen_restamp() {
     std::println("\n=== Issue #3742: gen-advance restamp ===");
     using aura::compiler::Closure;
     using aura::compiler::ClosureId;
@@ -466,7 +466,7 @@ static void run_3742_gen_restamp() {
 // restamp and AFTER Phase-5 Moving densify, but historically did not call
 // unified_restamp_after_boundary(Densify) when Soft bumped gen / wiped pins.
 // #3809 mirrors the Soft GC restamp belt from #3677/#3742.
-static void run_3809_boundary_soft_densify_restamp() {
+static void run_boundary_soft_densify_restamp() {
     std::println("\n=== Issue #3809: Boundary Soft live_compact Densify restamp ===");
     namespace mdh = aura::core::moving_densify_health;
     using aura::core::lifetime::LifetimePin;
@@ -614,7 +614,7 @@ static void run_3809_boundary_soft_densify_restamp() {
 // activity (delta recycle hits / holes closed / saved_bytes), not lifetime
 // recycle_hits_ — else every Soft after the first freelist hit ever bumps
 // gen and wipe-all LifetimePins.
-static void run_3810_soft_gen_bump_this_window() {
+static void run_soft_gen_bump_this_window() {
     std::println("\n=== Issue #3810: Soft gen-bump this-window freelist ===");
     using aura::ast::ASTArena;
     using aura::ast::LiveCompactMode;
@@ -750,7 +750,7 @@ static void run_3810_soft_gen_bump_this_window() {
 // CompilerMetrics on invalidates_pins but did not call
 // unified_restamp_after_boundary(Densify). GC Soft (#3677/#3742) and boundary
 // Soft probe (#3809) already restamp; Agent Soft mid-session did not.
-static void run_3811_agent_soft_densify_restamp() {
+static void run_agent_soft_densify_restamp() {
     std::println("\n=== Issue #3811: Evaluator::live_compact Soft|Force Densify restamp ===");
     namespace mdh = aura::core::moving_densify_health;
     using aura::ast::LiveCompactMode;
@@ -924,13 +924,13 @@ static void run_3811_agent_soft_densify_restamp() {
 } // namespace aura_compact_sweep_batch
 
 int main() {
-    aura_compact_sweep_batch::run_1732_typed_result();
-    aura_compact_sweep_batch::run_1866_null_marks_metric();
-    aura_compact_sweep_batch::run_3677_soft_compact_restamp();
-    aura_compact_sweep_batch::run_3679_guard_scan_order();
-    aura_compact_sweep_batch::run_3742_gen_restamp();
-    aura_compact_sweep_batch::run_3809_boundary_soft_densify_restamp();
-    aura_compact_sweep_batch::run_3810_soft_gen_bump_this_window();
-    aura_compact_sweep_batch::run_3811_agent_soft_densify_restamp();
+    aura_compact_sweep_batch::run_typed_result();
+    aura_compact_sweep_batch::run_null_marks_metric();
+    aura_compact_sweep_batch::run_soft_compact_restamp();
+    aura_compact_sweep_batch::run_guard_scan_order();
+    aura_compact_sweep_batch::run_gen_restamp();
+    aura_compact_sweep_batch::run_boundary_soft_densify_restamp();
+    aura_compact_sweep_batch::run_soft_gen_bump_this_window();
+    aura_compact_sweep_batch::run_agent_soft_densify_restamp();
     return RUN_ALL_TESTS();
 }

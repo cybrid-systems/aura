@@ -23,7 +23,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_752_detail {
+namespace aura_test_detail_al {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -164,21 +164,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(prim_perf && is_hash(*prim_perf), "primitive-perf-stats regression");
 }
 
-} // namespace aura_issue_752_detail
+} // namespace aura_test_detail_al
 
-int aura_issue_list_vector_soa_hotpath_ai_loops_run() {
+int aura_test_list_vector_soa_hotpath_ai_loops_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_752_detail::run_matrix(cs);
+    aura_test_detail_al::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_list_vector_soa_hotpath_ai_loops_run();
+    return aura_test_list_vector_soa_hotpath_ai_loops_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

@@ -79,7 +79,7 @@ std::string read_file(const char* path) {
 } // namespace
 
 
-int run_test_mse_session_live_grants_3774() {
+int run_test_mse_session_live_grants() {
     std::println("=== Issue #3774: MSE production session rows arm live_session_grants ===");
     // ── #3774: MSE production session rows arm live residual + orphan sweep ──
     {
@@ -225,17 +225,17 @@ int run_test_mse_session_live_grants_3774() {
     return g_failed ? 1 : 0;
 }
 
-int run_test_mse_session_live_grants_3774_member() {
+int run_test_mse_session_live_grants_member() {
     g_passed = 0;
     g_failed = 0;
-    return run_test_mse_session_live_grants_3774();
+    return run_test_mse_session_live_grants();
 }
 
 // Issue #5289: --preset dev's soft-auto-grant is session posture.
 // Three child-workspace rebinds advance Mutation epoch past K=16
 // and used to drop io-read. A one-shot grant still expires.
 // Does not reset g_passed / g_failed — the batch member wrapper does.
-int run_test_soft_session_retain_5289() {
+int run_test_soft_session_retain() {
     std::println("\n--- #5289: live soft session survives the retain window ---");
     reset_all();
     set_env("AURA_SANDBOX", "restricted");
@@ -554,13 +554,13 @@ int run_test_grant_epoch_retain_restricted() {
     }
 
 
-    // Issue #5289 lives in run_test_soft_session_retain_5289 (batch member).
+    // Issue #5289 lives in run_test_soft_session_retain (batch member).
     // The full #2529 body stays available for a standalone binary; the
     // capability batch skips this function and calls the slice directly.
-    (void)run_test_soft_session_retain_5289();
+    (void)run_test_soft_session_retain();
 
-    // #3774 ACs live in run_test_mse_session_live_grants_3774 (batch member).
-    (void)run_test_mse_session_live_grants_3774();
+    // #3774 ACs live in run_test_mse_session_live_grants (batch member).
+    (void)run_test_mse_session_live_grants();
 
     std::println("\n=== #2529/#2688/#3774: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

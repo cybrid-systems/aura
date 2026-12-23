@@ -207,7 +207,7 @@ static void ac5_source_gate() {
     CHECK(cmake.find("test_module_rebind_residual") != std::string::npos, "AC5: cmake");
 }
 
-static void ac6_module_capture_rides_up_4109() {
+static void ac6_module_capture_rides_up() {
     std::println("\n--- #4109 AC6: hash-set! on a module capture cell still resolves ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC6: lib found");
@@ -237,7 +237,7 @@ static void ac6_module_capture_rides_up_4109() {
     fs::remove_all(tmp);
 }
 
-static void ac7_rebind_never_pre_mutate_4109() {
+static void ac7_rebind_never_pre_mutate() {
     std::println("\n--- #4109 AC7: rebind of captured name is never the pre-mutate value ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     CompilerService cs;
@@ -257,7 +257,7 @@ static void ac7_rebind_never_pre_mutate_4109() {
           "AC7: post-rebind call reads 42, never the pre-mutate 41");
 }
 
-static void ac8_source_gate_4109() {
+static void ac8_source_gate() {
     std::println("\n--- #4109 AC8: source-cite + wiring ---");
     const auto env_src = read_file("src/compiler/evaluator_env.cpp");
     CHECK(env_src.find("Issue #4109") != std::string::npos, "AC8: materialize cites #4109");
@@ -309,9 +309,9 @@ int run_test_module_rebind_residual() {
     ac3_large_trailing_export();
     ac4_define_after_rebind();
     ac5_source_gate();
-    ac6_module_capture_rides_up_4109();
-    ac7_rebind_never_pre_mutate_4109();
-    ac8_source_gate_4109();
+    ac6_module_capture_rides_up();
+    ac7_rebind_never_pre_mutate();
+    ac8_source_gate();
     std::println("\n=== #2579: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

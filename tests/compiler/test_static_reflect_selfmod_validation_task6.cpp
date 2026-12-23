@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_594_detail {
+namespace aura_detail_am {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -106,10 +106,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(rbs && is_int(*rbs), "reflect-edsl-bridge-stats regression");
 }
 
-} // namespace aura_594_detail
+} // namespace aura_detail_am
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_594_detail::run_matrix(cs);
+    aura_detail_am::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

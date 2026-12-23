@@ -28,7 +28,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_416_detail {
+namespace aura_detail_p {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -108,10 +108,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(ges && is_int(*ges), "generation-epoch-stats regression");
 }
 
-} // namespace aura_416_detail
+} // namespace aura_detail_p
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_416_detail::run_matrix(cs);
+    aura_detail_p::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

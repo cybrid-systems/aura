@@ -80,7 +80,7 @@ static bool setup_ws(CompilerService& cs, int n_defs = 80) {
 // post-eval the flat holds the EVALUATED tree (defines collapse to single-
 // child Define nodes, names interned away), so the (Call, 3) call node is
 // the stable parented (tag,arity) index member to probe.
-static aura::ast::NodeId find_call3_4163(aura::ast::FlatAST* flat) {
+static aura::ast::NodeId find_call3(aura::ast::FlatAST* flat) {
     if (flat == nullptr)
         return aura::ast::NULL_NODE;
     for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
@@ -95,7 +95,7 @@ static aura::ast::NodeId find_call3_4163(aura::ast::FlatAST* flat) {
 
 // Issue #4163: (tag, arity) composite key derived from the node itself —
 // same encoding as the Evaluator's tag_arity_key ((tag << 32) | arity).
-static std::uint64_t node_bucket_key_4163(aura::ast::FlatAST* flat, aura::ast::NodeId id) {
+static std::uint64_t node_bucket_key(aura::ast::FlatAST* flat, aura::ast::NodeId id) {
     const auto nd = flat->get(id);
     return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(nd.tag)) << 32) |
            static_cast<std::uint64_t>(nd.children.size());
@@ -105,8 +105,7 @@ static std::uint64_t node_bucket_key_4163(aura::ast::FlatAST* flat, aura::ast::N
 // same membership rules as Evaluator::tag_arity_index_insert_node (free-slot
 // tombstones and unrooted orphans excluded; MacroIntroduced kept, because the
 // probe below serves the full map, not the user-only hygiene one).
-static std::vector<aura::ast::NodeId> serial_bucket_4932(aura::ast::FlatAST* flat,
-                                                         std::uint64_t key) {
+static std::vector<aura::ast::NodeId> serial_bucket(aura::ast::FlatAST* flat, std::uint64_t key) {
     std::vector<aura::ast::NodeId> out;
     if (flat == nullptr)
         return out;
@@ -282,9 +281,9 @@ int run_test_query_index_composite() {
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "AC1: workspace flat");
-        const auto call_id = find_call3_4163(flat);
+        const auto call_id = find_call3(flat);
         CHECK(call_id != aura::ast::NULL_NODE, "AC1: (+ 1 2) call node present");
-        const auto key = node_bucket_key_4163(flat, call_id);
+        const auto key = node_bucket_key(flat, call_id);
         // Warm the composite index for the call's (tag, arity).
         (void)cs.eval("(query :pattern \"(+ 1 2)\" :strict-arity #t)");
         const auto bucket0 = ev.snapshot_tag_arity_bucket(key);
@@ -318,7 +317,7 @@ int run_test_query_index_composite() {
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "AC2: workspace flat");
-        const auto call_id = find_call3_4163(flat);
+        const auto call_id = find_call3(flat);
         CHECK(call_id != aura::ast::NULL_NODE, "AC2: (+ 1 2) call node present");
         // Warm the index, then confirm the live baseline: the call matches
         // its own pattern exactly once (query :pattern returns the match
@@ -349,9 +348,9 @@ int run_test_query_index_composite() {
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "AC3: workspace flat");
-        const auto call_id = find_call3_4163(flat);
+        const auto call_id = find_call3(flat);
         CHECK(call_id != aura::ast::NULL_NODE, "AC3: (+ 1 2) call node present");
-        const auto key = node_bucket_key_4163(flat, call_id);
+        const auto key = node_bucket_key(flat, call_id);
         (void)cs.eval("(query :pattern \"(+ 1 2)\" :strict-arity #t)");
         (void)flat->free_orphan_nodes_from(call_id);
         CHECK(flat->is_free_slot(call_id), "AC3: slot tombstoned");
@@ -419,9 +418,9 @@ int run_test_query_index_composite() {
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "#4932 AC1: workspace flat");
-        const auto call_id = find_call3_4163(flat);
+        const auto call_id = find_call3(flat);
         CHECK(call_id != aura::ast::NULL_NODE, "#4932 AC1: (+ 1 2) call node present");
-        const auto key = node_bucket_key_4163(flat, call_id);
+        const auto key = node_bucket_key(flat, call_id);
         ev.force_build_tag_arity_index();
         // Cold probe: publishes the immutable bucket snapshot for this key.
         const auto b0 = ev.snapshot_tag_arity_bucket(key);
@@ -468,9 +467,9 @@ int run_test_query_index_composite() {
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "#4932 AC2: workspace flat");
-        const auto call_id = find_call3_4163(flat);
+        const auto call_id = find_call3(flat);
         CHECK(call_id != aura::ast::NULL_NODE, "#4932 AC2: call node present");
-        const auto key = node_bucket_key_4163(flat, call_id);
+        const auto key = node_bucket_key(flat, call_id);
         ev.force_build_tag_arity_index();
         const std::vector<aura::ast::NodeId> serial(ev.snapshot_tag_arity_bucket(key).vec());
         CHECK(!serial.empty(), "#4932 AC2: serial bucket non-empty");
@@ -527,12 +526,12 @@ int run_test_query_index_composite() {
         (void)cs.eval("(eval-current)");
         auto* flat2 = ev.workspace_flat();
         CHECK(flat2 != nullptr, "#4932 AC2: workspace flat after append");
-        const auto call2 = find_call3_4163(flat2);
+        const auto call2 = find_call3(flat2);
         CHECK(call2 != aura::ast::NULL_NODE, "#4932 AC2: call node after append");
-        const auto key2 = node_bucket_key_4163(flat2, call2);
+        const auto key2 = node_bucket_key(flat2, call2);
         ev.force_build_tag_arity_index();
         const auto appended = ev.snapshot_tag_arity_bucket(key2);
-        CHECK(appended.vec() == serial_bucket_4932(flat2, key2),
+        CHECK(appended.vec() == serial_bucket(flat2, key2),
               "#4932 AC2: post-append bucket equals the serial result");
         CHECK(ev.get_tag_arity_index_race_window_hits() == race0,
               "#4932 AC2: no race-window hits after append");
@@ -581,7 +580,7 @@ int run_test_query_index_composite() {
         flat->ensure_tag_arity_index();
         ev.force_build_tag_arity_index();
         CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key).vec()) ==
-                  sorted_vec(serial_bucket_4932(flat, call_key)),
+                  sorted_vec(serial_bucket(flat, call_key)),
               "#6121: initial Evaluator bucket matches serial scan");
         {
             const auto fb =
@@ -621,10 +620,10 @@ int run_test_query_index_composite() {
         ev.force_build_tag_arity_index();
 
         CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key, 0, false).vec()) ==
-                  sorted_vec(serial_bucket_4932(flat, call_key)),
+                  sorted_vec(serial_bucket(flat, call_key)),
               "#6121: post-orphan/free/re-dirty Evaluator bucket matches serial scan");
         CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key, 0, true).vec()) ==
-                  sorted_vec(serial_bucket_4932(flat, call_key)),
+                  sorted_vec(serial_bucket(flat, call_key)),
               "#6121: post-orphan/free/re-dirty Evaluator user bucket matches serial scan");
         {
             const auto fb =
@@ -653,7 +652,7 @@ int run_test_query_index_composite() {
         std::println("  [bench #6121] {}x small mutate+sync on {} nodes: {:.2f} ms ({:.1f} us/op)",
                      kIters, flat->size(), total_ms, (total_ms * 1000.0) / kIters);
         CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key).vec()) ==
-                  sorted_vec(serial_bucket_4932(flat, call_key)),
+                  sorted_vec(serial_bucket(flat, call_key)),
               "#6121: post-200-mutate Evaluator bucket matches serial scan");
         {
             const auto fb =

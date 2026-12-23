@@ -92,7 +92,7 @@ def main() -> int:
         "G6: durable WAL path gated on production/Full (AC3 zero disk I/O for Soft)",
     )
     must(
-        "ac8_3284_se_mid_miss" in test and "Issue #3284" in test,
+        "ac8_se_mid_miss" in test and "Issue #3284" in test,
         "G7: test ACs in test_evolution_audit_decision_forensic.cpp cite #3284",
     )
     must("check_evolution_audit_se_mid_miss_3284.py" in wired_text, "G8: run_checks.py gates linter")

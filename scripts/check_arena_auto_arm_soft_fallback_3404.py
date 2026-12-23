@@ -126,11 +126,11 @@ def main() -> int:
             )
 
     # AC2: #3370 linter stays green (no Moving without hook). Re-run it.
-    linter_3370 = ROOT / "scripts" / "coverage" / "checks" / "check_arena_auto_arm_known_roots_3370.py"
-    if linter_3370.is_file():
+    linter_a = ROOT / "scripts" / "coverage" / "checks" / "check_arena_auto_arm_known_roots_3370.py"
+    if linter_a.is_file():
         try:
             r = subprocess.run(
-                [sys.executable, str(linter_3370)],
+                [sys.executable, str(linter_a)],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,

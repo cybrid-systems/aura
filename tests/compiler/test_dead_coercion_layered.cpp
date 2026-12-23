@@ -38,7 +38,7 @@ import aura.compiler.pass_manager;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_dead_coercion_layered_2282 {
+namespace aura_dead_coercion_layered {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -71,9 +71,9 @@ static bool layered_returns_hash(CompilerService& cs) {
 // ---------------------------------------------------------------------------
 // Issue #2282: 5 ACs
 // ---------------------------------------------------------------------------
-namespace _2282_detail {
+namespace detail_f {
 
-    static void run_2282_layered_total() {
+    static void run_layered_total() {
         std::println("\n=== Issue #2282: unified dead-coercion layered counter ===");
 
         // AC1: One query key returns layered total = sum of three components.
@@ -160,12 +160,12 @@ namespace _2282_detail {
         }
     }
 
-} // namespace _2282_detail
+} // namespace detail_f
 
 // ---------------------------------------------------------------------------
 // Issue #2287: 5 ACs (AC6–AC10)
 // ---------------------------------------------------------------------------
-namespace _2287_detail {
+namespace detail_i {
 
     static std::int64_t query_density_field(CompilerService& cs, const char* field) {
         auto r =
@@ -185,7 +185,7 @@ namespace _2287_detail {
         return ::aura::test::aura_read_repo_file(path);
     }
 
-    static void run_2287_density() {
+    static void run_density() {
         std::println("\n=== Issue #2287: CastOp density budget + Agent hint ===");
 
         // AC6: density query primitive resolves + has expected keys
@@ -247,28 +247,28 @@ namespace _2287_detail {
               "AC10: castop-annotation-hint key in query");
     }
 
-} // namespace _2287_detail
+} // namespace detail_i
 
-} // namespace aura_dead_coercion_layered_2282
+} // namespace aura_dead_coercion_layered
 
-namespace _2645_detail {
-void run_2645_evidence_chain();
+namespace detail_l {
+void run_evidence_chain();
 }
 
-namespace _2674_detail {
-void run_2674_layered_coherence();
+namespace detail_m {
+void run_layered_coherence();
 }
 
-namespace _2719_detail {
-void run_2719_layered_coerce_hard_gate();
+namespace detail_n {
+void run_layered_coerce_hard_gate();
 }
 
-namespace _2912_detail {
-void run_2912_layered_diverge_force_full_consume();
+namespace detail_o {
+void run_layered_diverge_force_full_consume();
 }
 
-namespace _2979_detail {
-void run_2979_phase5_consume_force_full_sample();
+namespace detail_p {
+void run_phase5_consume_force_full_sample();
 }
 
 int run_test_dead_coercion_layered() {
@@ -279,15 +279,15 @@ int run_test_dead_coercion_layered() {
     std::println("=== Issue #2719: layered evidence-coerce hard gate (Full/prod) ===");
     std::println("=== Issue #2912: layered diverge force-Full consume under production ===");
     std::println("=== Issue #2979: outermost Phase-5 consume + Full sample ===");
-    aura_dead_coercion_layered_2282::_2282_detail::run_2282_layered_total();
-    aura_dead_coercion_layered_2282::_2287_detail::run_2287_density();
+    aura_dead_coercion_layered::detail_f::run_layered_total();
+    aura_dead_coercion_layered::detail_i::run_density();
     // Issue #2319 ACs are covered by dedicated test_castop_density_hard
     // (ac2319_* helpers were never defined in this TU).
-    _2645_detail::run_2645_evidence_chain();
-    _2674_detail::run_2674_layered_coherence();
-    _2719_detail::run_2719_layered_coerce_hard_gate();
-    _2912_detail::run_2912_layered_diverge_force_full_consume();
-    _2979_detail::run_2979_phase5_consume_force_full_sample();
+    detail_l::run_evidence_chain();
+    detail_m::run_layered_coherence();
+    detail_n::run_layered_coerce_hard_gate();
+    detail_o::run_layered_diverge_force_full_consume();
+    detail_p::run_phase5_consume_force_full_sample();
     return RUN_ALL_TESTS();
 }
 
@@ -305,7 +305,7 @@ int run_test_dead_coercion_layered() {
 //   AC5: gate script + source-cite #2611 / #2624 / this issue
 //   AC6: no docs/design
 // ---------------------------------------------------------------------------
-namespace _2645_detail {
+namespace detail_l {
 
 using aura::compiler::CompilerService;
 
@@ -322,7 +322,7 @@ static std::int64_t query_field(CompilerService& cs, const char* field) {
     return aura::compiler::types::as_int(*r);
 }
 
-void run_2645_evidence_chain() {
+void run_evidence_chain() {
     std::println("\n=== Issue #2645: layered dead-coercion evidence chain ===");
 
     // AC1: evidence != 0 path — ast-elided++ and meta stamp call present
@@ -409,7 +409,7 @@ void run_2645_evidence_chain() {
     }
 }
 
-} // namespace _2645_detail
+} // namespace detail_l
 
 // ---------------------------------------------------------------------------
 // Issue #2674: layered dead-coercion evidence-coherence production gate.
@@ -431,7 +431,7 @@ void run_2645_evidence_chain() {
 //        layered-evidence-coherence-wired)
 //   AC6: linter check_layered_evidence_coherence_2674.py + build.py wires it
 // ---------------------------------------------------------------------------
-namespace _2674_detail {
+namespace detail_m {
 
 using aura::compiler::CompilerService;
 
@@ -547,7 +547,7 @@ static void ac2674_linter_and_build_py() {
           "AC6 #2674: build.py wires linter");
 }
 
-void run_2674_layered_coherence() {
+void run_layered_coherence() {
     std::println("\n=== Issue #2674: layered dead-coercion evidence-coherence ===");
     ac2674_ast_elided_with_evidence_counter_present();
     ac2674_diverge_counter_present();
@@ -557,7 +557,7 @@ void run_2674_layered_coherence() {
     ac2674_linter_and_build_py();
 }
 
-} // namespace _2674_detail
+} // namespace detail_m
 
 // ---------------------------------------------------------------------------
 // Issue #2719: layered dead-coercion evidence-coerce hard gate (Full/prod).
@@ -583,7 +583,7 @@ void run_2674_layered_coherence() {
 //        aligned suite, no new file)
 //   AC6: no docs/design/2719-* per #1655
 // ---------------------------------------------------------------------------
-namespace _2719_detail {
+namespace detail_n {
 
 using aura::compiler::CompilerService;
 
@@ -707,7 +707,7 @@ static void ac2719_5_source_and_linter() {
     CHECK(t.find("ac2719_4_additive_query_keys") != std::string::npos,
           "AC5 #2719: AC4 test present");
     CHECK(t.find("ac2719_5_source_and_linter") != std::string::npos, "AC5 #2719: AC5 self-test");
-    CHECK(t.find("run_2719_layered_coerce_hard_gate") != std::string::npos,
+    CHECK(t.find("run_layered_coerce_hard_gate") != std::string::npos,
           "AC5 #2719: runner function present");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("Issue #2719") != std::string::npos, "AC5 #2719: header cites #2719");
@@ -725,7 +725,7 @@ static void ac2719_6_no_docs_design() {
           "AC6 #2719: no docs/design/2719-* per #1655 (design rationale in close comment)");
 }
 
-void run_2719_layered_coerce_hard_gate() {
+void run_layered_coerce_hard_gate() {
     std::println("\n=== Issue #2719: layered evidence-coerce hard gate ===");
     ac2719_1_force_full_default_arm();
     ac2719_2_soft_sampled_observe_only();
@@ -735,7 +735,7 @@ void run_2719_layered_coerce_hard_gate() {
     ac2719_6_no_docs_design();
 }
 
-} // namespace _2719_detail
+} // namespace detail_n
 
 // ---------------------------------------------------------------------------
 // Issue #2912: layered DeadCoercion evidence coherence diverge must force-Full
@@ -757,7 +757,7 @@ void run_2719_layered_coerce_hard_gate() {
 //   AC5: Source-cite + extend this file per #81967
 //   AC6: Soft vs production table in comments; linter green
 // ---------------------------------------------------------------------------
-namespace _2912_detail {
+namespace detail_o {
 
 using aura::compiler::check_layered_evidence_coherence;
 using aura::compiler::clear_layered_evidence_diverge_force_full_pending_for_test;
@@ -873,7 +873,7 @@ static void ac2912_4_additive_schema() {
 static void ac2912_5_source_cite_suite() {
     std::println("\n--- AC5 #2912: source-cite + extend suite ---");
     auto t = read_file("tests/compiler/test_dead_coercion_layered.cpp");
-    CHECK(t.find("run_2912_layered_diverge_force_full_consume") != std::string::npos,
+    CHECK(t.find("run_layered_diverge_force_full_consume") != std::string::npos,
           "AC5: runner present");
     CHECK(t.find("ac2912_1_consume_force_full") != std::string::npos, "AC5: AC1 present");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
@@ -903,7 +903,7 @@ static void ac2912_6_soft_prod_table_linter() {
           "AC6: no docs/design/2912-* per #1655");
 }
 
-void run_2912_layered_diverge_force_full_consume() {
+void run_layered_diverge_force_full_consume() {
     std::println("\n=== Issue #2912: layered diverge force-Full consume ===");
     ac2912_1_consume_force_full();
     ac2912_2_recover_dual_provenance_wired();
@@ -913,7 +913,7 @@ void run_2912_layered_diverge_force_full_consume() {
     ac2912_6_soft_prod_table_linter();
 }
 
-} // namespace _2912_detail
+} // namespace detail_o
 
 // ---------------------------------------------------------------------------
 // Issue #2979: outermost Phase-5 must consume layered-evidence force-Full
@@ -927,7 +927,7 @@ void run_2912_layered_diverge_force_full_consume() {
 //   AC5: Additive schema-2979; #2674/#2912 preserved
 //   AC6: source-cite + this suite; no docs/design/
 // ---------------------------------------------------------------------------
-namespace _2979_detail {
+namespace detail_p {
 
 using aura::compiler::clear_layered_evidence_diverge_force_full_pending_for_test;
 using aura::compiler::clear_layered_evidence_diverge_hard_reject_pending_for_test;
@@ -1042,7 +1042,7 @@ static void ac2979_5_additive_schema() {
 static void ac2979_6_source_and_linter() {
     std::println("\n--- AC6 #2979: source-cite + linter + no docs/design ---");
     auto t = read_file("tests/compiler/test_dead_coercion_layered.cpp");
-    CHECK(t.find("run_2979_phase5_consume_force_full_sample") != std::string::npos,
+    CHECK(t.find("run_phase5_consume_force_full_sample") != std::string::npos,
           "AC6: runner present");
     CHECK(t.find("ac2979_1_phase5_consume_sample") != std::string::npos, "AC6: AC1 present");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
@@ -1058,7 +1058,7 @@ static void ac2979_6_source_and_linter() {
           "AC6: no docs/design/2979-* per #1655");
 }
 
-void run_2979_phase5_consume_force_full_sample() {
+void run_phase5_consume_force_full_sample() {
     std::println("\n=== Issue #2979: Phase-5 consume + Full sample ===");
     ac2979_1_phase5_consume_sample();
     ac2979_2_soft_observe_only();
@@ -1068,7 +1068,7 @@ void run_2979_phase5_consume_force_full_sample() {
     ac2979_6_source_and_linter();
 }
 
-} // namespace _2979_detail
+} // namespace detail_p
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {

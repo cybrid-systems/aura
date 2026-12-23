@@ -124,9 +124,9 @@ def main() -> int:
     report(
         "AC3 test-door-and-wiring",
         "#4230" in tst
-        and "test_issue_4230_add_joiner_done_face" in tst
-        and "test_issue_4230_sequential_join_oneshots" in tst
-        and "test_issue_4230_source_cite" in tst
+        and "test_add_joiner_done_face" in tst
+        and "test_sequential_join_oneshots" in tst
+        and "test_source_cite_a" in tst
         and "check_fiber_join_done_face_4230.py" in wired_text
         and "check_fiber_join_done_face_4230.py" in allow
         and no_issue_file

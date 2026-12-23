@@ -61,7 +61,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_2315_detail {
+namespace aura_detail_f {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -591,27 +591,27 @@ static void ac3038_forced_hook_rearm() {
     clear_steal_safety_transaction_for_test();
 }
 
-} // namespace aura_2315_detail
+} // namespace aura_detail_f
 
 int main() {
     // AC1: env gate — production binaries unaffected when unset
-    if (!aura_2315_detail::chaos_enabled()) {
+    if (!aura_detail_f::chaos_enabled()) {
         std::println("=== Issue #2315/#2931: chaos soak (DISABLED — set AURA_CHAOS_STEAL_GC=1 to "
                      "enable) ===");
         // Still run source-cite so a disabled binary can be smoke-built.
-        aura_2315_detail::ac2931_source_cite();
-        aura_2315_detail::ac3001_source_cite();
-        aura_2315_detail::ac3038_source_cite();
+        aura_detail_f::ac2931_source_cite();
+        aura_detail_f::ac3001_source_cite();
+        aura_detail_f::ac3038_source_cite();
         return aura::test::g_failed ? 1 : 0;
     }
 
     std::println(
         "=== Issue #2315/#2931/#3001/#3038: chaos soak for steal × mutate × GC × mailbox ===");
-    aura_2315_detail::run_chaos_matrix();
-    aura_2315_detail::ac3001_inject_negative_proof();
-    aura_2315_detail::ac3038_forced_hook_rearm();
-    aura_2315_detail::ac2931_source_cite();
-    aura_2315_detail::ac3001_source_cite();
-    aura_2315_detail::ac3038_source_cite();
+    aura_detail_f::run_chaos_matrix();
+    aura_detail_f::ac3001_inject_negative_proof();
+    aura_detail_f::ac3038_forced_hook_rearm();
+    aura_detail_f::ac2931_source_cite();
+    aura_detail_f::ac3001_source_cite();
+    aura_detail_f::ac3038_source_cite();
     return aura::test::g_failed ? 1 : 0;
 }

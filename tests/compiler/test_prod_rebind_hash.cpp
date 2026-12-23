@@ -88,7 +88,7 @@ void prod_face(CompilerService& cs, bool with_mutate) {
     CHECK(ev.kernel_self_single_tenant(), "prod face is a single-tenant kernel");
 }
 
-void test_5894_file_workspace() {
+void test_file_workspace() {
     std::println("\n--- #5894: file source is the rebind workspace ---");
     g_capability_registry().clear_for_test();
     reset_security_event_ring_for_test();
@@ -133,7 +133,7 @@ void test_5894_file_workspace() {
     g_capability_registry().clear_for_test();
 }
 
-void test_5893_nested_literal() {
+void test_nested_literal() {
     std::println("\n--- #5893: nested literal rebind stays commitable ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
@@ -163,7 +163,7 @@ void test_5893_nested_literal() {
     aura::compiler::typed_audit::reset_production_audit_defaults_for_test();
 }
 
-void test_5897_hash_data() {
+void test_hash_data() {
     std::println("\n--- #5897: hash-set! is data, not code mutation ---");
     g_capability_registry().clear_for_test();
     CompilerService cs;
@@ -212,7 +212,7 @@ void test_5897_hash_data() {
 // Production/Full persist-rejected the boundary at the outermost
 // post-mutate-typecheck gate. The add path now runs the same gates and
 // env refresh, and appends the form to the workspace source.
-void test_5901_rebind_add_path() {
+void test_rebind_add_path() {
     std::println("\n--- #5901: rebind add-path installs the new define ---");
     g_capability_registry().clear_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -288,10 +288,10 @@ void test_5901_rebind_add_path() {
 } // namespace
 
 int main() {
-    test_5894_file_workspace();
-    test_5893_nested_literal();
-    test_5897_hash_data();
-    test_5901_rebind_add_path();
+    test_file_workspace();
+    test_nested_literal();
+    test_hash_data();
+    test_rebind_add_path();
     std::println("\n=== prod rebind/hash: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);
     return aura::test::g_failed == 0 ? 0 : 1;

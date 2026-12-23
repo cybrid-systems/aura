@@ -72,7 +72,7 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void reset_2624() {
+static void reset_h() {
     clear_castop_typed_meta_for_test();
     apply_dev_audit_defaults();
 }
@@ -80,7 +80,7 @@ static void reset_2624() {
 // ── AC1: stamp non-elided CastOp meta ──
 static void ac1_non_elided_coercion_stamps() {
     std::println("\n--- #2624 AC1: non-elided CastOp stamps typed meta ---");
-    reset_2624();
+    reset_h();
     const auto stamped0 = castop_typed_meta_stamped_total.load(std::memory_order_relaxed);
 
     // Simulate lower-time stamp: non-identity cast Int→Float style.
@@ -116,7 +116,7 @@ static void ac1_non_elided_coercion_stamps() {
 // ── AC2: identity elision → no CastOp / no stamp requirement ──
 static void ac2_identity_elision_no_cast() {
     std::println("\n--- #2624 AC2: identity elision skips CastOp / no meta required ---");
-    reset_2624();
+    reset_h();
     const auto stamped0 = castop_typed_meta_stamped_total.load(std::memory_order_relaxed);
 
     // Soft zero-cost stamp skip: all-zero fields → no map growth.
@@ -139,7 +139,7 @@ static void ac2_identity_elision_no_cast() {
 // ── AC3: missing meta no crash ──
 static void ac3_missing_meta_no_crash() {
     std::println("\n--- #2624 AC3: missing meta on old IR → missing++ only ---");
-    reset_2624();
+    reset_h();
     const auto miss0 = castop_typed_meta_missing_total.load(std::memory_order_relaxed);
     const auto hits0 = castop_typed_meta_lookup_hits.load(std::memory_order_relaxed);
 
@@ -175,7 +175,7 @@ static void ac3_missing_meta_no_crash() {
 // ── AC4: side table not SoA ABI ──
 static void ac4_side_table_not_soa() {
     std::println("\n--- #2624 AC4: side table process-local (not SoA ABI) ---");
-    reset_2624();
+    reset_h();
     const auto meta = read_file("src/compiler/castop_typed_meta.h");
     CHECK(meta.find("side table") != std::string::npos ||
               meta.find("Side table") != std::string::npos ||
@@ -197,7 +197,7 @@ static void ac4_side_table_not_soa() {
 // ── AC5: DCE with meta present ──
 static void ac5_dce_with_meta() {
     std::println("\n--- #2624 AC5: DCE correct with meta present (#2556 lineage) ---");
-    reset_2624();
+    reset_h();
     const auto id_elide0 = castop_typed_meta_identity_elide_total.load(std::memory_order_relaxed);
 
     // Stamp identity meta (src==dst) for CastOp at instr index 1.
@@ -237,7 +237,7 @@ static void ac5_dce_with_meta() {
 // ── AC6: schema + source-cite ──
 static void ac6_schema_source() {
     std::println("\n--- #2624 AC6: schema-2624 additive + Phase A only ---");
-    reset_2624();
+    reset_h();
     CompilerService cs;
     CHECK(href(cs, "schema-2624") == 2624, "AC6: schema-2624");
     CHECK(href(cs, "issue-2624") == 2624, "AC6: issue-2624");
@@ -272,7 +272,7 @@ static void ac4426_int_to_float_keeps_cast() {
     using aura::compiler::types::is_bool;
     using aura::compiler::types::is_float;
     std::println("\n--- #4426: Int→Float CastOp tag 4 survives lower + DCE ---");
-    reset_2624();
+    reset_h();
 
     auto cast_fn = [](std::uint32_t tag, std::uint32_t cast_tid) {
         IRFunction fn;
@@ -380,7 +380,7 @@ int run_test_castop_typed_meta() {
     ac5_dce_with_meta();
     ac6_schema_source();
     ac4426_int_to_float_keeps_cast();
-    reset_2624();
+    reset_h();
     std::println("\n=== #2624: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

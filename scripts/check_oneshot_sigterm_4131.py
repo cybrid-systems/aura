@@ -94,8 +94,8 @@ def main() -> int:
         and "#4131 AC10" in tst
         and "#4131 AC11" in tst
         and "#4131 AC12" in tst
-        and "spawn_4131_oneshot" in tst
-        and "term_4131_and_reap" in tst
+        and "spawn_oneshot" in tst
+        and "term_and_reap" in tst
         and not issue_file
         and no_doc
     )

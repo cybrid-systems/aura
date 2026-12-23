@@ -307,7 +307,7 @@ static void ac3264_5_source_and_linter() {
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/checks/check_cascade_dep_graph_atomic_3264.py");
     CHECK(t.find("ac3264_1_atomic_graph_pointer") != std::string::npos, "3264 AC5: AC1");
-    CHECK(batch.find("run_3264_source") != std::string::npos, "3264 AC5: cascade family");
+    CHECK(batch.find("run_source_i") != std::string::npos, "3264 AC5: cascade family");
     CHECK(!lint.empty() && lint.find("Issue #3264") != std::string::npos, "3264 AC5: linter");
     CHECK(build.find("check_cascade_dep_graph_atomic_3264") != std::string::npos,
           "3264 AC5: build.py");

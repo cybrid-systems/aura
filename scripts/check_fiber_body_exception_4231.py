@@ -49,9 +49,9 @@ Contract (one row per AC):
        install ::signal(SIGPIPE, SIG_IGN) before scheduler work, each
        citing #4231 (holder-survival rationale)
   AC4  runtime ACs dispatched in tests/serve/test_concurrent.cpp
-       (test_issue_4231_body_exception_contained,
-       test_issue_4231_holder_survives_thrown_body,
-       test_issue_4231_source_cite, test_issue_4231_sigpipe_containment);
+       (test_body_exception_contained,
+       test_holder_survives_thrown_body,
+       test_source_cite_b, test_sigpipe_containment);
        no tests/**/test_issue_4231.cpp; no docs/design/4231-*
   AC5  build.py wiring + root_check_allowlist.txt entry for this linter
 
@@ -170,10 +170,10 @@ def main() -> int:
         fails.append("AC4: tests/serve/test_concurrent.cpp unreadable")
     else:
         for fn in (
-            "test_issue_4231_body_exception_contained",
-            "test_issue_4231_holder_survives_thrown_body",
-            "test_issue_4231_source_cite",
-            "test_issue_4231_sigpipe_containment",
+            "test_body_exception_contained",
+            "test_holder_survives_thrown_body",
+            "test_source_cite_b",
+            "test_sigpipe_containment",
         ):
             must(f"static bool {fn}()", f"AC4: {fn} defined", tc)
             must(f'run_test("{fn}", {fn})', f"AC4: {fn} dispatched", squish(tc))

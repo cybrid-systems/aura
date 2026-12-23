@@ -93,10 +93,10 @@ static void ac2_invalidate_before_reinfer() {
     // invalidate call appears before re-infer phase marker.
     const auto inv = tci.find("invalidate_type_dep_for_nodes");
     // Find the #2516 invalidate (after expand), not just any occurrence.
-    const auto inv_2516 = tci.find("Issue #2516 dirty txn");
-    CHECK(inv_2516 != std::string::npos, "AC2: dirty txn block present");
-    CHECK(inv != std::string::npos && inv > inv_2516, "AC2: invalidate in txn block");
-    CHECK(p1 > inv_2516 && p1 < p2, "AC2: phase1 before reinfer");
+    const auto inv_a = tci.find("Issue #2516 dirty txn");
+    CHECK(inv_a != std::string::npos, "AC2: dirty txn block present");
+    CHECK(inv != std::string::npos && inv > inv_a, "AC2: invalidate in txn block");
+    CHECK(p1 > inv_a && p1 < p2, "AC2: phase1 before reinfer");
 }
 
 // ── AC3: mirror after re-infer (post-infer cone) ──

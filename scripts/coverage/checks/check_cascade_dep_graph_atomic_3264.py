@@ -79,7 +79,7 @@ def main() -> int:
     must("ac3264_4_quiet_empty_zero_extra", "AC4 test", skip)
 
     must("ac3264_5_source_and_linter", "AC5 test", skip)
-    must("run_3264_source", "AC5 cascade family", cascade)
+    must("run_source_i", "AC5 cascade family", cascade)
     must("check_cascade_dep_graph_atomic_3264", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

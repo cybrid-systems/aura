@@ -38,7 +38,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_419_detail {
+namespace aura_detail_r {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -118,12 +118,12 @@ static void run_matrix(CompilerService& cs) {
     CHECK(mbi && is_int(*mbi), "mutation-boundary-invariant-stats regression");
 }
 
-} // namespace aura_419_detail
+} // namespace aura_detail_r
 
 // ── Issue #2860: unified query:evolution-epoch-snapshot
 // Source-cite ACs (gate-only ship; runtime verifies on CI).
 
-static std::string read_file_2860(const char* path) {
+static std::string read_file_a(const char* path) {
     for (const auto& p :
          {std::string(path), std::string("../") + path, std::string("../../") + path}) {
         std::ifstream in(p);
@@ -136,7 +136,7 @@ static std::string read_file_2860(const char* path) {
 
 static void ac2860_1_source() {
     std::println("\n--- #2860 AC1: source — primitive registered + hash builder ---");
-    const auto q = read_file_2860("src/compiler/evaluator_primitives_query.cpp");
+    const auto q = read_file_a("src/compiler/evaluator_primitives_query.cpp");
     CHECK(q.find("query:evolution-epoch-snapshot") != std::string::npos,
           "#2860 AC1: primitive registered");
     CHECK(q.find("make_int(static_cast<std::int64_t>(2860))") != std::string::npos ||
@@ -158,13 +158,13 @@ static void ac2860_1_source() {
     CHECK(q.find("FlatHashTable::create") != std::string::npos &&
               q.find("insert_pair") != std::string::npos,
           "#2860 AC1: hash builder uses FlatHashTable + insert_pair");
-    CHECK(read_file_2860("docs/design/2860-evolution-epoch-snapshot.md").empty(),
+    CHECK(read_file_a("docs/design/2860-evolution-epoch-snapshot.md").empty(),
           "#2860 AC1: no docs/design/2860-* per #1655");
 }
 
 static void ac2860_2_additive_keys() {
     std::println("\n--- #2860 AC2: additive-keys contract (no regression) ---");
-    const auto q = read_file_2860("src/compiler/evaluator_primitives_query.cpp");
+    const auto q = read_file_a("src/compiler/evaluator_primitives_query.cpp");
     // Existing surfaces preserved (additive, not replaced).
     CHECK(q.find("query:defuse-version-stats") != std::string::npos,
           "#2860 AC2: defuse-version-stats preserved");
@@ -184,7 +184,7 @@ static void ac2860_2_additive_keys() {
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_419_detail::run_matrix(cs);
+    aura_detail_r::run_matrix(cs);
     std::println("\n=== #2860: unified evolution-epoch-snapshot (source-cite gate-only) ===");
     ac2860_1_source();
     ac2860_2_additive_keys();

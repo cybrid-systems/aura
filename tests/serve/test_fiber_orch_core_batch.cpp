@@ -30,8 +30,8 @@ import aura.compiler.evaluator;
 import aura.compiler.value;
 
 
-// ─── from test_fiber_join.cpp → aura_fiber_run_fiber_join_1584::run_fiber_join_1584 ───
-namespace aura_fiber_run_fiber_join_1584 {
+// ─── from test_fiber_join.cpp → aura_fiber_run_fiber_join::run_fiber_join ───
+namespace aura_fiber_run_fiber_join {
 // @category: integration
 // @reason: Issue #1584 — Fiber::join / join(span) structured multi-fiber
 // coordination with timeout + cancel.
@@ -187,7 +187,7 @@ namespace {
 
 } // namespace
 
-int run_fiber_join_1584() {
+int run_fiber_join() {
     std::println("=== test_fiber_join (#1584) ===");
     ac1_single_join();
     ac2_batch_join();
@@ -199,7 +199,7 @@ int run_fiber_join_1584() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_fiber_run_fiber_join_1584
+} // namespace aura_fiber_run_fiber_join
 // ─── end test_fiber_join.cpp ───
 
 // ─── from test_fiber_join_linear.cpp → aura_fiber_run_fiber_join_linear::run_fiber_join_linear ───
@@ -370,7 +370,7 @@ namespace {
         CHECK(href(cs, "parallel-intend-path-wired") == 1, "parallel path wired");
     }
 
-    static void ac5_stress_1000() {
+    static void ac5_stress_b() {
         std::println("\n--- AC5: 1000-iter join+mailbox+mutate stress ---");
         CompilerService cs;
         seed(cs);
@@ -453,7 +453,7 @@ int run_fiber_join_linear() {
     ac2_mailbox_linear();
     ac3_parallel_intend();
     ac4_query_metrics();
-    ac5_stress_1000();
+    ac5_stress_b();
     ac6_siblings();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
@@ -672,7 +672,7 @@ namespace {
     }
 
     // Issue #2010: linear-viol on all entry points + fanout backpressure observability.
-    static void ac7_linear_fanout_2010() {
+    static void ac7_linear_fanout() {
         std::println("\n--- AC7: #2010 linear-viol + fanout backpressure ---");
         using aura::serve::mf_mailbox::g_mf_mailbox_stats;
         using aura::serve::mf_mailbox::is_linear_viol_payload;
@@ -827,7 +827,7 @@ int run_multi_fiber_mailbox() {
     ac4_backpressure();
     ac5_concurrent_fibers();
     ac6_stats_primitive();
-    ac7_linear_fanout_2010();
+    ac7_linear_fanout();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
@@ -988,7 +988,7 @@ namespace {
     // Issue #2081: document parallel-intend eval-serialization contract;
     // surface `eval-serialized=#t` + `schema-2081` in the batch hash so
     // Agents can introspect the contract without parsing source.
-    static void ac5b_parallel_intend_2081() {
+    static void ac5b_parallel_intend() {
         std::println("\n--- AC5b: #2081 parallel-intend eval-serialization contract ---");
 
         // AC1: src/orch/README.md documents the eval-serialized contract.
@@ -1020,10 +1020,10 @@ namespace {
 )");
             CHECK(ev_serialized && is_int(*ev_serialized) && as_int(*ev_serialized) == 1,
                   "batch hash \"eval-serialized\" == #t");
-            auto schema_2081 = cs.eval(R"(
+            auto schema_b = cs.eval(R"(
 (hash-ref (parallel-intend (vector (lambda () 1)) :timeout-ms 5000) "schema-2081")
 )");
-            CHECK(schema_2081 && is_int(*schema_2081) && as_int(*schema_2081) == 2081,
+            CHECK(schema_b && is_int(*schema_b) && as_int(*schema_b) == 2081,
                   "batch hash \"schema-2081\" == 2081");
         }
 
@@ -1060,7 +1060,7 @@ namespace {
     }
 
     // Issue #2011: language primitives for send/recv + quota-reject typing.
-    static void ac8_agent_send_recv_2011() {
+    static void ac8_agent_send_recv() {
         std::println("\n--- AC8: #2011 orch:agent-send / agent-recv ---");
         CompilerService cs;
 
@@ -1319,7 +1319,7 @@ namespace {
     }
 
     // ─── Issue #2080: ProgressClock liveness (attach_mailbox=#f + interval > 0) ───
-    static void ac7b_progress_clock_2080() {
+    static void ac7b_progress_clock() {
         std::println("\n--- AC7b: #2080 ProgressClock liveness ---");
         using aura::orch::g_orch_module_stats;
         using aura::orch::KeepaliveWatchStatus;
@@ -1528,11 +1528,11 @@ int run_orch_agent_spawn() {
     ac3_parallel_intend();
     ac4_aura_spawn_join();
     ac5_parallel_alias();
-    ac5b_parallel_intend_2081();
+    ac5b_parallel_intend();
     ac6_stats();
     ac7_keepalive();
-    ac7b_progress_clock_2080();
-    ac8_agent_send_recv_2011();
+    ac7b_progress_clock();
+    ac8_agent_send_recv();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
@@ -2030,8 +2030,8 @@ int run_orch_stable_ref() {
 // ─── end test_orch_stable_ref_lifecycle.cpp ───
 
 // ─── from test_ai_closedloop_orch_readiness.cpp →
-// aura_fiber_run_ai_closedloop_1597::run_ai_closedloop_1597 ───
-namespace aura_fiber_run_ai_closedloop_1597 {
+// aura_fiber_run_ai_closedloop::run_ai_closedloop ───
+namespace aura_fiber_run_ai_closedloop {
 // @category: integration
 // @reason: Issue #1597 — fold Fiber::join / MultiFiberMailbox / parallel_orch
 // Issue #1597 (#1978 renamed): issue# moved from filename to header.
@@ -2239,7 +2239,7 @@ namespace {
 
 } // namespace
 
-int run_ai_closedloop_1597() {
+int run_ai_closedloop() {
     std::println("=== Issue #1597: orch metrics in ai-closedloop-readiness ===");
     ac1_schema_orch_fields();
     ac2_join_latency_hist();
@@ -2251,7 +2251,7 @@ int run_ai_closedloop_1597() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_ai_closedloop_1597
+} // namespace aura_fiber_run_ai_closedloop
 // ─── end test_ai_closedloop_orch_readiness.cpp ───
 
 // ─── from test_per_fiber_mutation_safepoint.cpp →
@@ -2314,7 +2314,7 @@ namespace aura_fiber_run_per_fiber_mutation_safepoint {
 //        setting threshold + pressure > threshold, then calling.
 
 
-namespace aura_issue_1483_detail {
+namespace aura_test_detail_d {
 
 // test_harness.hpp defines CHECK already. Undefine + redefine to
 // match the test_issue_1476 / test_resource_quota formatting.
@@ -2330,10 +2330,10 @@ namespace aura_issue_1483_detail {
         }                                                                                          \
     } while (0)
 
-} // namespace aura_issue_1483_detail
+} // namespace aura_test_detail_d
 
-int aura_issue_1483_run() {
-    using namespace aura_issue_1483_detail;
+int aura_test_run_d() {
+    using namespace aura_test_detail_d;
 
     aura::compiler::Evaluator ev;
     aura::compiler::CompilerMetrics metrics;
@@ -2521,15 +2521,15 @@ int aura_issue_1483_run() {
 }
 
 int run_per_fiber_mutation_safepoint() {
-    return aura_issue_1483_run();
+    return aura_test_run_d();
 }
 } // namespace aura_fiber_run_per_fiber_mutation_safepoint
 // ─── end test_per_fiber_mutation_safepoint.cpp ───
 
 int main() {
-    std::println("\n######## run_fiber_join_1584 ########");
-    if (int rc = aura_fiber_run_fiber_join_1584::run_fiber_join_1584(); rc != 0) {
-        std::println("run_fiber_join_1584 FAILED rc={}", rc);
+    std::println("\n######## run_fiber_join ########");
+    if (int rc = aura_fiber_run_fiber_join::run_fiber_join(); rc != 0) {
+        std::println("run_fiber_join FAILED rc={}", rc);
         return rc;
     }
     std::println("\n######## run_fiber_join_linear ########");
@@ -2564,9 +2564,9 @@ int main() {
         std::println("run_orch_stable_ref FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_ai_closedloop_1597 ########");
-    if (int rc = aura_fiber_run_ai_closedloop_1597::run_ai_closedloop_1597(); rc != 0) {
-        std::println("run_ai_closedloop_1597 FAILED rc={}", rc);
+    std::println("\n######## run_ai_closedloop ########");
+    if (int rc = aura_fiber_run_ai_closedloop::run_ai_closedloop(); rc != 0) {
+        std::println("run_ai_closedloop FAILED rc={}", rc);
         return rc;
     }
     std::println("\n######## run_per_fiber_mutation_safepoint ########");

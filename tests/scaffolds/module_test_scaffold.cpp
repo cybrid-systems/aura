@@ -2,7 +2,7 @@
 //
 // @category: integration
 // @reason: TEMPLATE only — copy to tests/<src-aligned-subdir>/test_<module>_<feature>.cpp
-//          and register via aura_add_issue_test() in CMakeLists.txt.
+//          and register via aura_add_domain_test() in CMakeLists.txt.
 //
 // This file is NOT a CMake target. Do not add_executable it.
 //
@@ -20,8 +20,8 @@
 //  [ ] Name: tests/<src-module>/test_<module>_<feature>.cpp  (NO issue suffix)
 //  [ ] Banner: // Issue #NNNN — …   (number in comment only)
 //  [ ] CMakeLists.txt:
-//        aura_add_issue_test(test_<module>_<feature>)
-//        aura_issue_test_link_light(test_<module>_<feature>)   # default
-//        add_dependencies(all_test_issue_targets test_<module>_<feature>)
+//        aura_add_domain_test(test_<module>_<feature>)
+//        aura_domain_test_link_light(test_<module>_<feature>)   # default
+//        add_dependencies(all_domain_test_targets test_<module>_<feature>)
 //  [ ] Coverage: scripts/coverage/manifests/<N>.json if declarative AC
 //  [ ] ninja -C build test_<module>_<feature> && ./build/test_<module>_<feature>

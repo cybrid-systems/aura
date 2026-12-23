@@ -29,7 +29,7 @@ import aura.compiler.value;
 // Uses one CompilerService for the integration matrix.
 
 
-namespace aura_576_detail {
+namespace aura_detail_aj {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -168,10 +168,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(narrow > 0, "narrowing_refresh_count > 0 after mutate cycle");
 }
 
-} // namespace aura_576_detail
+} // namespace aura_detail_aj
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_576_detail::run_matrix(cs);
+    aura_detail_aj::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

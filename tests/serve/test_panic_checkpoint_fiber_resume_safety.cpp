@@ -52,7 +52,7 @@ using TransferPanicCheckpointFn = void (*)();
 extern TransferPanicCheckpointFn g_transfer_panic_checkpoint;
 } // namespace aura::messaging
 
-namespace aura_issue_592_detail {
+namespace aura_test_detail_v {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
@@ -385,14 +385,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_592_detail
+} // namespace aura_test_detail_v
 
-int aura_issue_592_run() {
-    return aura_issue_592_detail::run_tests();
+int aura_test_run_s() {
+    return aura_test_detail_v::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_592_run();
+    return aura_test_run_s();
 }
 #endif

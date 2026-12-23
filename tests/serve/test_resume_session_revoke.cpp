@@ -468,7 +468,7 @@ static void ac3563_5_source_cite() {
     CHECK(read_file("tests/serve/test_issue_3563.cpp").empty(), "3563 AC5: no test_issue_3563.cpp");
 }
 
-int run_test_resume_session_revoke_3320() {
+int run_test_resume_session_revoke_a() {
     std::println("=== Issue #3320: resume-host session-grant revoke (steal×resume) ===");
     ac3320_1_steal_resume_revokes();
     ac3320_2_normal_resume_keeps_grants();
@@ -486,7 +486,7 @@ int run_test_resume_session_revoke_3320() {
 }
 
 int run_test_resume_session_revoke() {
-    return run_test_resume_session_revoke_3320();
+    return run_test_resume_session_revoke_a();
 }
 
 #ifndef AURA_ISSUE_BATCH_MEMBER

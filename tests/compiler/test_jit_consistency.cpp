@@ -426,7 +426,7 @@ static void expect_match(const std::string& bin, const std::string& runtime, con
 // Factorial, fib, and a letrec accumulator are the #5173 regression
 // set. The countdown is the issue's headline program. AURA_JIT_L1=0
 // must still match (deopt is fine; a silent 0 is not).
-bool test_issue_5173_jit_matches_interpreter() {
+bool test_jit_matches_interpreter() {
     std::println("\n--- Test: #5173 --jit matches the interpreter ---");
     const std::string bin = sibling_aura();
     CHECK(::access(bin.c_str(), X_OK) == 0, "aura binary sits beside this test");
@@ -460,7 +460,7 @@ int main() {
     test_format_under_concurrent_bumps();
     test_fresh_metrics_zero();
     test_aot_smoke_empty_state();
-    test_issue_5173_jit_matches_interpreter();
+    test_jit_matches_interpreter();
 
     std::println("\n──────────────────────────────────────");
     std::println("Total: {} passed, {} failed", g_passed, g_failed);

@@ -89,7 +89,7 @@ def _rows(src: str, test: str, build: str, metrics_hdr: str) -> list[str]:
 
     # AC4 — runtime ACs + registration + no docs / invented test / header change.
     for fn in (
-        "run_3626_metrics_smoke",
+        "run_metrics_smoke_av",
         "ac3626_1_soft_counter_still_bumps",
     ):
         must(fn, "AC4 runtime AC", test)
@@ -123,7 +123,7 @@ def _self_test() -> int:
         "    metrics->closure_stale_returns.fetch_add(1, std::memory_order_relaxed);\n"
         "    m->closure_ffi_calls.fetch_add(1, std::memory_order_relaxed);\n"
     )
-    test_ok = 'static int run_3626_metrics_smoke() {\n    CHECK(m->closure_calls_total.load(std::memory_order_relaxed) > total0,\n          "ac3626_1_soft_counter_still_bumps: closure_calls_total increments on apply");\n    return g_failed != 0 ? 1 : 0;\n}\n'
+    test_ok = 'static int run_metrics_smoke_av() {\n    CHECK(m->closure_calls_total.load(std::memory_order_relaxed) > total0,\n          "ac3626_1_soft_counter_still_bumps: closure_calls_total increments on apply");\n    return g_failed != 0 ? 1 : 0;\n}\n'
     build_ok = 'ROOT / "scripts" / "check_closure_calls_hotpath_3626.py"'
     metrics_ok = "struct CompilerMetrics {\n    std::atomic<std::uint64_t> closure_calls_total{0};\n};"
 

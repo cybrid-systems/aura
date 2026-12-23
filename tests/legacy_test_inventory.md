@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-22 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-23 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -36,10 +36,10 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 119 | 119 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 297 | 297 | P0 — high volume; strong domain suite foothold |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 296 | 296 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 127 | 127 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
-| `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 63 | 63 | P1 — domain hygiene suite exists |
+| `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 64 | 64 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 94 | 94 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 58 | 58 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 137 | 137 | P2 — often thin schema probes; collapse into obs matrix |
@@ -133,8 +133,6 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_inline_pass_batch.cpp` → theme `jit_incremental`
 - `tests/compiler/test_ir_closure_jit_misc_batch.cpp` → theme `jit_incremental`
 - `tests/compiler/test_ir_soa_dual_emit_batch.cpp` → theme `shape_soa`
-- `tests/compiler/test_issues_809_817_batch.cpp` → theme `fiber_orch`
-- `tests/compiler/test_issues_819_829_batch.cpp` → theme `mutation_dirty`
 - `tests/compiler/test_jit_aot_hot_update_unit_batch.cpp` → theme `jit_incremental`
 - `tests/compiler/test_jit_batch_deopt_clear.cpp` → theme `jit_incremental`
 - `tests/compiler/test_json_io_cap_batch.cpp` → theme `mutation_dirty`
@@ -145,6 +143,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_macro_hygiene_batch.cpp` → theme `edsl_hygiene`
 - `tests/compiler/test_macro_reflect_batch.cpp` → theme `edsl_hygiene`
 - `tests/serve/test_mailbox_fiber_batch.cpp` → theme `fiber_orch`
+- `tests/compiler/test_metrics_query_light_batch.cpp` → theme `mutation_dirty`
 - `tests/compiler/test_misc_issue_fold_batch.cpp` → theme `mutation_dirty`
 - `tests/compiler/test_module_query_batch.cpp` → theme `uncategorized`
 - `tests/compiler/test_mutate_batch.cpp` → theme `mutation_dirty`
@@ -156,6 +155,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_mutation_typed_audit_batch.cpp` → theme `mutation_dirty`
 - `tests/compiler/test_obs_metrics_smoke_batch.cpp` → theme `observability`
 - `tests/compiler/test_obs_misc_batch.cpp` → theme `jit_incremental`
+- `tests/compiler/test_observability_policy_wiring_batch.cpp` → theme `fiber_orch`
 - `tests/compiler/test_occurrence_coercion_batch.cpp` → theme `mutation_dirty`
 - `tests/core/test_open_issues_meta_batch.cpp` → theme `observability`
 - `tests/compiler/test_open_issues_phase1_batch.cpp` → theme `uncategorized`
@@ -411,7 +411,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_contracts.cpp`
 - `tests/compiler/test_core_builtins_review.cpp`
 - `tests/core/test_coverage_holes_workspace_lock.cpp`
-- `tests/core/test_cow_column_4772.cpp`
+- `tests/core/test_cow_column.cpp`
 - `tests/core/test_cpp26_contracts_hotpath.cpp`
 - `tests/compiler/test_cpp26_contracts_hotpath_arena_soa_value_shape_pass.cpp`
 - `tests/compiler/test_cross_cow_batch.cpp`
@@ -454,7 +454,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_dirty_propagation_cost_closed_loop.cpp`
 - `tests/compiler/test_dirty_reason_verification_propagation.cpp`
 - `tests/compiler/test_dispatch_required_effects.cpp`
-- `tests/compiler/test_display_cache_5373.cpp`
+- `tests/compiler/test_display_cache.cpp`
 - `tests/compiler/test_display_list_spine_tenant.cpp`
 - `tests/compiler/test_dotted_rest_builtin_rename.cpp`
 - `tests/compiler/test_dual_path_desync_hard_fail.cpp`
@@ -516,6 +516,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_fiber_resume_batch.cpp`
 - `tests/serve/test_fiber_resume_state.cpp`
 - `tests/compiler/test_fiber_spawn_cli.cpp`
+- `tests/serve/test_fiber_stack_cas_init.cpp`
 - `tests/serve/test_fiber_steal_panic_checkpoint_nested_gc.cpp`
 - `tests/serve/test_fiber_strategy_evolve_batch.cpp`
 - `tests/compiler/test_fiber_stw_sticky_concurrency.cpp`
@@ -538,6 +539,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_gc_byte_paced_slices.cpp`
 - `tests/compiler/test_gc_card_table_sticky.cpp`
 - `tests/compiler/test_gc_cleanup_boundaries.cpp`
+- `tests/serve/test_gc_closure_iteration_race.cpp`
 - `tests/compiler/test_gc_closures_mtx_flush_sweep.cpp`
 - `tests/compiler/test_gc_codec_inflight.cpp`
 - `tests/serve/test_gc_compact_batch.cpp`
@@ -551,10 +553,12 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_gc_defer_reconcile_cas.cpp`
 - `tests/core/test_gc_evaluator_integration.cpp`
 - `tests/compiler/test_gc_heap_cells_clear.cpp`
+- `tests/serve/test_gc_heap_direct_clear.cpp`
 - `tests/compiler/test_gc_heap_registry.cpp`
 - `tests/compiler/test_gc_liveness_verify.cpp`
 - `tests/serve/test_gc_mark_size_inject.cpp`
 - `tests/compiler/test_gc_misc_batch.cpp`
+- `tests/serve/test_gc_module_lock_race.cpp`
 - `tests/compiler/test_gc_pending_escalation.cpp`
 - `tests/compiler/test_gc_phase_contracts.cpp`
 - `tests/compiler/test_gc_pin_cell.cpp`
@@ -605,6 +609,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_hot_update_relower_success_coverage.cpp`
 - `tests/compiler/test_hotness_counters.cpp`
 - `tests/core/test_hotpath_matrix_batch.cpp`
+- `tests/compiler/test_hybrid_deferred_edges_impact.cpp`
 - `tests/compiler/test_hygiene_checkpoint.cpp`
 - `tests/reflect/test_hygiene_diagnostic.cpp`
 - `tests/compiler/test_hygiene_metrics.cpp`
@@ -644,17 +649,6 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/serve/test_is_stealable_snapshot_gate.cpp`
 - `tests/compiler/test_isolation_audit_mid.cpp`
 - `tests/compiler/test_isolation_stamp_resolve.cpp`
-- `tests/reflect/test_issue_178.cpp`
-- `tests/reflect/test_issue_178_reflect.cpp`
-- `tests/serve/test_issue_1990.cpp`
-- `tests/serve/test_issue_1991.cpp`
-- `tests/serve/test_issue_1992.cpp`
-- `tests/serve/test_issue_1993.cpp`
-- `tests/compiler/test_issue_3095.cpp`
-- `tests/compiler/test_issue_3096.cpp`
-- `tests/compiler/test_issue_3097.cpp`
-- `tests/compiler/test_issues_809_817_batch.cpp`
-- `tests/compiler/test_issues_819_829_batch.cpp`
 - `tests/compiler/test_jit_aot_hot_update_unit_batch.cpp`
 - `tests/compiler/test_jit_batch_deopt_clear.cpp`
 - `tests/compiler/test_jit_closure_cache_race.cpp`
@@ -756,6 +750,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_matcher_stable_captures.cpp`
 - `tests/compiler/test_memo_goal_epoch_health.cpp`
 - `tests/compiler/test_memory_pressure_levels.cpp`
+- `tests/compiler/test_metrics_query_light_batch.cpp`
 - `tests/compiler/test_misc_issue_fold_batch.cpp`
 - `tests/core/test_module_boundary.cpp`
 - `tests/compiler/test_module_disk_cache.cpp`
@@ -817,10 +812,13 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_node_meta_bounds.cpp`
 - `tests/core/test_node_meta_gap.cpp`
 - `tests/reflect/test_node_tag_align_b1.cpp`
+- `tests/reflect/test_nodeview_roundtrip.cpp`
+- `tests/reflect/test_nodeview_roundtrip_reflect.cpp`
 - `tests/reflect/test_obs_json_to_json_a1.cpp`
 - `tests/compiler/test_obs_metrics_smoke_batch.cpp`
 - `tests/compiler/test_obs_misc_batch.cpp`
 - `tests/compiler/test_obs_schema_matrix.cpp`
+- `tests/compiler/test_observability_policy_wiring_batch.cpp`
 - `tests/compiler/test_observability_tier_table.cpp`
 - `tests/compiler/test_occ_cache_stats_wired.cpp`
 - `tests/compiler/test_occurrence_abort_restore.cpp`
@@ -900,6 +898,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_post_compact_lifecycle.cpp`
 - `tests/compiler/test_post_densify_linear_type_revalidate.cpp`
 - `tests/compiler/test_post_mutate_push_cascade.cpp`
+- `tests/compiler/test_post_restore_macro_hygiene.cpp`
 - `tests/serve/test_post_steal_closed_loop.cpp`
 - `tests/compiler/test_post_steal_linear_revalidate.cpp`
 - `tests/compiler/test_pre_scan_quote_boundary.cpp`
@@ -994,6 +993,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_require_effect_live_mid.cpp`
 - `tests/core/test_reset_slot_parent_edges.cpp`
 - `tests/serve/test_residual_defer_steal_hard_and.cpp`
+- `tests/compiler/test_residual_force_auto_heal.cpp`
 - `tests/serve/test_residual_force_safepoint.cpp`
 - `tests/compiler/test_residual_gc_defer_assert.cpp`
 - `tests/core/test_resource_quota_batch.cpp`
@@ -1259,7 +1259,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp` (—) [domain_suite, theme_compiler] — test_adt_match_exhaust_post_mutate_reliability.cpp — Issue #612:
 - `tests/orch/test_agent_name_table_isolation.cpp` (—) [large, domain_suite, theme_orch] — AC1: source cites #2078; no process-static OrchAgentNameTable;
 - `tests/core/test_arena_adaptive_compact.cpp` (—) [domain_suite, theme_core] — AC1: compute_adaptive_headroom varies with mutation vs deopt storm
-- `tests/core/test_arena_auto_compact_fiber_defag_shape_dirty_closedloop.cpp` (—) [domain_suite, theme_core] — (aura_issue_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run). Stays at tests/core/ per
+- `tests/core/test_arena_auto_compact_fiber_defag_shape_dirty_closedloop.cpp` (—) [domain_suite, theme_core] — (aura_test_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run). Stays at tests/core/ per
 - `tests/core/test_arena_auto_compact_intelligent.cpp` (—) [domain_suite, theme_core] — Issue #1242/#1621/#187/#1919/#300 (#1978 renamed): issue# moved from filename to header.
 - `tests/core/test_arena_batch.cpp` (—) [large, batch_driver, domain_suite, theme_core] — tests/core/test_arena_batch.cpp — consolidated arena batch driver. EXCLUDE_FROM_ALL.
 - `tests/core/test_arena_compact_hook_concurrent.cpp` (—) [small, domain_suite, theme_core] — test_arena_compact_hook_concurrent.cpp — Issue #1989: ASTArena::on_compact_hook_
@@ -1302,6 +1302,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_gc_byte_paced_slices.cpp` (—) [domain_suite, theme_compiler] — AC1: after one bounded slice leaves the cycle open, a 512 KiB vector
 - `tests/compiler/test_gc_card_table_sticky.cpp` (—) [domain_suite, theme_compiler] — AC1: mark -> drain round-trip returns the dirty cards, clears the set
 - `tests/compiler/test_gc_cleanup_boundaries.cpp` (—) [domain_suite, theme_compiler] — AC1: parse_bytes rejects overflow (digits and shifts) instead of wrapping.
+- `tests/serve/test_gc_closure_iteration_race.cpp` (—) [small, domain_suite, theme_serve] — test_gc_closure_iteration_race.cpp — Issue #1990 / B-009: (gc-temp) and (gc-stats)
 - `tests/compiler/test_gc_closures_mtx_flush_sweep.cpp` (—) [domain_suite, theme_compiler] — AC1: concurrent gc_root_count + register_active_closure + compact_sweep
 - `tests/compiler/test_gc_codec_inflight.cpp` (—) [large, domain_suite, theme_compiler] — AC1: a Registered codec frame (every mint pushed under CreationGuard)
 - `tests/serve/test_gc_compact_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_compact_batch.cpp — GC compact family batch driver.
@@ -1313,10 +1314,12 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_gc_defer_reconcile_cas.cpp` (—) [domain_suite, theme_core] — AC1: Concurrent arm + reconcile does NOT clear another thread's Panic bit
 - `tests/core/test_gc_evaluator_integration.cpp` (—) [domain_suite, theme_core] — test_gc_evaluator_integration.cpp — Issue #113 verification
 - `tests/compiler/test_gc_heap_cells_clear.cpp` (—) [domain_suite, theme_compiler] — AC1: after seeding cells + gc-heap, cells().size() == 0
+- `tests/serve/test_gc_heap_direct_clear.cpp` (—) [domain_suite, theme_serve] — test_gc_heap_direct_clear.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
 - `tests/compiler/test_gc_heap_registry.cpp` (—) [domain_suite, theme_compiler] — layout, and C++26 contract enforcement.
 - `tests/compiler/test_gc_liveness_verify.cpp` (—) [domain_suite, theme_compiler] — workload directly for the local verification loop.
 - `tests/serve/test_gc_mark_size_inject.cpp` (—) [domain_suite, theme_serve] — AC1: mark_from_roots with injected sizes → MarkBitVector size == heap size
 - `tests/compiler/test_gc_misc_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_gc_misc_batch.cpp — thematic multi-TU batch
+- `tests/serve/test_gc_module_lock_race.cpp` (—) [small, domain_suite, theme_serve] — test_gc_module_lock_race.cpp — Issue #1991 / B-010: (gc) primitive clears
 - `tests/compiler/test_gc_pending_escalation.cpp` (—) [domain_suite, theme_compiler] — AC1: consecutive pending attempts past the threshold run a bounded burst
 - `tests/compiler/test_gc_phase_contracts.cpp` (—) [phase_slice, domain_suite, theme_compiler] — AC1: try_push fills exactly kCapacity, then reports false (no overrun)
 - `tests/compiler/test_gc_pin_cell.cpp` (—) [domain_suite, theme_compiler] — AC1: a pinned cell keeps its value across reclaim_tw_unreachable_now
@@ -1335,9 +1338,6 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_highperf_full_hotpath_matrix.cpp` (—) [domain_suite, theme_core] — test_task4_highperf_full_hotpath_matrix.cpp — Issue #607:
 - `tests/compiler/test_hot_contract_placement.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Production default: hot-loop contracts OFF (or observe)
 - `tests/compiler/test_ir.cpp` (—) [large, domain_suite, theme_compiler] — test_ir.cpp main() is a 5000+ line dispatcher (line 420 → EOF).
-- `tests/serve/test_issue_1990.cpp` (#1990) [small, domain_suite, theme_serve] — test_issue_1990.cpp — Issue #1990 / B-009: (gc-temp) and (gc-stats)
-- `tests/serve/test_issue_1991.cpp` (#1991) [small, domain_suite, theme_serve] — test_issue_1991.cpp — Issue #1991 / B-010: (gc) primitive clears
-- `tests/serve/test_issue_1993.cpp` (#1993) [domain_suite, theme_serve] — test_issue_1993.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
 - `tests/compiler/test_layout_stamp.cpp` (—) [domain_suite, theme_compiler] — API for cross-subsystem epoch coherence (P1, MemorySafety-Review,
 - `tests/compiler/test_lock_order_closures_env.cpp` (—) [large, domain_suite, theme_compiler] — Issue #1664 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_memo_goal_epoch_health.cpp` (—) [domain_suite, theme_compiler] — AC1: Two successive queries without mutate return identical epoch
@@ -1376,13 +1376,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (297)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (296)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (297)
+#### domain/ (296)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/compiler/test_adaptive_runtime.cpp` (—) [domain_suite, theme_compiler] — Issue #6032: selective invalidation keeps unrelated units and halves heat.
@@ -1509,8 +1509,6 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_ir_typed_entry_proof_authority.cpp` (—) [large, domain_suite, theme_compiler] — Fix contract (AC1–AC6 from the issue body):
 - `tests/serve/test_is_stealable_snapshot_gate.cpp` (—) [domain_suite, theme_serve] — AC1: is_stealable() false when depth>0 or held under MutationBoundary
 - `tests/compiler/test_isolation_audit_mid.cpp` (—) [domain_suite, theme_compiler] — AC1: Isolation deny SecurityEvent.mutation_id is Mutation epoch space,
-- `tests/compiler/test_issue_3095.cpp` (#3095) [domain_suite, theme_compiler] — AC1: After dual-topology abort, the helper is invoked; on a
-- `tests/compiler/test_issues_819_829_batch.cpp` (#819) [batch_driver, domain_suite, theme_compiler] — test_issues_819_829_batch.cpp — Phase 1 close for Issues #819–#829.
 - `tests/compiler/test_json_io_cap_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_json_io_cap_batch.cpp — thematic multi-TU batch
 - `tests/core/test_last_validated_generation_atomic.cpp` (—) [domain_suite, theme_core] — AC1: 4 threads validate_with_provenance on same ref — no race (TSAN)
 - `tests/compiler/test_linear_batch.cpp` (—) [large, batch_driver, domain_suite, theme_compiler] — test_linear_batch.cpp
@@ -1530,6 +1528,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_macro_intro_restamp.cpp` (—) [domain_suite, theme_compiler] — tests/compiler/test_macro_restamp_after_flat.cpp (which covers
 - `tests/compiler/test_macro_schema_dirty_propagate.cpp` (—) [domain_suite, theme_compiler] — AC1: source cites #2098 + file-level atomic + C-linkage reader +
 - `tests/core/test_marker_metadata_lock.cpp` (—) [domain_suite, theme_core] — Issue #1783 (#1978 renamed): issue# moved from filename to header.
+- `tests/compiler/test_metrics_query_light_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_bundle_819_829_batch.cpp — Phase 1 close for Issues #819–#829.
 - `tests/compiler/test_misc_issue_fold_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_misc_issue_fold_batch.cpp — thematic multi-TU batch
 - `tests/core/test_module_boundary.cpp` (—) [domain_suite, theme_core] — Issue #1885 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_module_disk_cache.cpp` (—) [domain_suite, theme_compiler] — AC1: cold require writes a cache file under XDG_CACHE_HOME/aura/modules
@@ -1711,7 +1710,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_compile_primitive_guard.cpp` (—) [domain_suite, theme_compiler] — Issue #1896 (#1978 renamed): issue# moved from filename to header.
 - `tests/serve/test_concurrent.cpp` (—) [large, domain_suite, theme_serve] — test_concurrent.cpp — Concurrency model unit tests
 - `tests/compiler/test_concurrent_clone_steal_abort_visibility.cpp` (—) [domain_suite, theme_compiler] — Fix contract (AC1–AC9 below):
-- `tests/compiler/test_display_cache_5373.cpp` (#5373) [small, domain_suite, theme_compiler] — Issue #5373: a stale short-circuit (and/or) name-cache row whose
+- `tests/compiler/test_display_cache.cpp` (—) [small, domain_suite, theme_compiler] — Issue #5373: a stale short-circuit (and/or) name-cache row whose
 - `tests/compiler/test_dotted_rest_builtin_rename.cpp` (—) [domain_suite, theme_compiler] — AC1: Lambda fallback cites #2805; hygiene_builtins guard + metric
 - `tests/compiler/test_edsl_concurrent_fiber_boundary_task1.cpp` (—) [domain_suite, theme_compiler] — test_edsl_concurrent_fiber_boundary_task1.cpp —
 - `tests/compiler/test_edsl_concurrent_query_mutate.cpp` (—) [domain_suite, theme_compiler] — test_edsl_concurrent_query_mutate.cpp — Issue #332
@@ -1732,6 +1731,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_fiber_resume_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_fiber_resume_batch.cpp — batch driver for fiber resume post-steal family.
 - `tests/serve/test_fiber_resume_state.cpp` (—) [domain_suite, theme_serve] — AC1: Fiber::resume() returns early if state_ == Done
 - `tests/compiler/test_fiber_spawn_cli.cpp` (—) [large, domain_suite, theme_compiler] — Issue #2685 — sequential / multi-define dual spawn → distinct ids.
+- `tests/serve/test_fiber_stack_cas_init.cpp` (—) [domain_suite, theme_serve] — test_fiber_stack_cas_init.cpp — Issue #1992 (C-001): Fiber::mutation_stack_storage_
 - `tests/serve/test_fiber_steal_panic_checkpoint_nested_gc.cpp` (—) [small, domain_suite, theme_serve] — tests/test_fiber_steal_panic_checkpoint_nested_gc.cpp — Issue #1446
 - `tests/serve/test_fiber_strategy_evolve_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — test_fiber_strategy_evolve_batch.cpp — consolidated fiber-theme drivers
 - `tests/compiler/test_fiber_stw_sticky_concurrency.cpp` (—) [domain_suite, theme_compiler] — closures, hash/bytes churn, arena promotion across sticky minor GC,
@@ -1743,8 +1743,6 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_hard_fiber_restricted.cpp` (—) [domain_suite, theme_compiler] — AC1: Restricted default soft — fiber A grant, fiber B allow + mismatch metric
 - `tests/compiler/test_hash_empty_string_key.cpp` (—) [domain_suite, theme_compiler] — AC1: the hash CONSTRUCTOR keeps the "" key — hash-has-key? is #t,
 - `tests/serve/test_inner_steal_starvation.cpp` (—) [domain_suite, theme_serve] — Issue #1445/#1492/#1633 (#1978 renamed): issue# moved from filename to header.
-- `tests/serve/test_issue_1992.cpp` (#1992) [domain_suite, theme_serve] — test_issue_1992.cpp — Issue #1992 (C-001): Fiber::mutation_stack_storage_
-- `tests/compiler/test_issues_809_817_batch.cpp` (#809) [batch_driver, domain_suite, theme_compiler] — test_issues_809_817_batch.cpp — Phase 1 close for Issues #809–#817.
 - `tests/orch/test_join_drain_reclaim.cpp` (—) [large, domain_suite, theme_orch] — AC1: residual + reclaim counters bump when non-yielding body +
 - `tests/serve/test_join_drain_timeout.cpp` (—) [domain_suite, theme_serve] — AC1: Default drain_ms=2000 preserves #2082 (Ok path / yielding body)
 - `tests/compiler/test_lock_order_audit_hard.cpp` (—) [domain_suite, theme_compiler] — AC1: Audit off → zero atomics on acquire (TLS depth still tracked —
@@ -1757,6 +1755,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_mailbox_recv_mutation_boundary.cpp` (—) [large, domain_suite, theme_serve] — Issue #2347 — Strict/hard audit + optional Guard-window threshold
 - `tests/serve/test_mailbox_tenant_principal.cpp` (—) [domain_suite, theme_serve] — tests/serve/test_mailbox_tenant_principal.cpp
 - `tests/compiler/test_mutate_guard_accounting.cpp` (—) [domain_suite, theme_compiler] — to leave state behind: a mutate refused because (eval-current) holds a
+- `tests/compiler/test_observability_policy_wiring_batch.cpp` (—) [batch_driver, obs_named, domain_suite, theme_compiler] — test_bundle_809_817_batch.cpp — Phase 1 close for Issues #809–#817.
 - `tests/compiler/test_occurrence_goal_persist_rehydrate.cpp` (—) [large, domain_suite, theme_compiler] — Issue #2896 / #2910 — production-default outermost success persist +
 - `tests/serve/test_offload_query_evaluator.cpp` (—) [domain_suite, theme_serve] — A's freed ArenaGroup (test_offload hung in dist arm64).
 - `tests/orch/test_orch_admission_decay.cpp` (—) [domain_suite, theme_orch] — AC1: decay window — BP event → counter > 0 → spawn denied
@@ -1862,13 +1861,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_type_registry_ownership.cpp` (—) [small, domain_suite, theme_core] — Issue #1835/#1837 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_walk_runtime.cpp` (—) [domain_suite, theme_compiler] — AC1: a Let whose value is Linear is discovered by name, including when
 
-### `edsl_hygiene` — EDSL / macro hygiene / reflect (63)
+### `edsl_hygiene` — EDSL / macro hygiene / reflect (64)
 
 **Target:** tests/core/test_macro_reflect_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P1 — domain hygiene suite exists
 
-#### domain/ (63)
+#### domain/ (64)
 
 - `tests/reflect/test_ast_pod_reflect_b3.cpp` (—) [domain_suite, theme_reflect] — Wave B3: small AST public PODs via auto_serialize / to_json.
 - `tests/core/test_aura_core_embed.cpp` (—) [domain_suite, theme_core] — fiber_context) — no aura_test_objects, no evaluator, no reflect. It proves
@@ -1886,8 +1885,6 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/reflect/test_hygiene_diagnostic.cpp` (—) [domain_suite, theme_reflect] — AC1: (query:hygiene-diagnostic node-id) returns structured hash schema 2167
 - `tests/reflect/test_ir_cache_v2.cpp` (—) [small, domain_suite, theme_reflect] — tests/test_ir_cache_v2.cpp
 - `tests/reflect/test_ir_pod_phase4.cpp` (—) [phase_slice, domain_suite, theme_reflect] — Issue #2291 — Phase 4 kickoff: pure-POD IR types via reflection.
-- `tests/reflect/test_issue_178.cpp` (#178) [small, early_issue, domain_suite, theme_reflect] — test_issue_178.cpp — Issue #178 / #268: production NodeView
-- `tests/reflect/test_issue_178_reflect.cpp` (#178) [early_issue, domain_suite, theme_reflect] — Non-module TU: P2996 reflection (Issue #268).
 - `tests/compiler/test_jit_macro_deopt_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — Issue #2764 — residual IR/JIT/AOT source_marker + respect_macro_hygiene_
 - `tests/compiler/test_macro_cross_flat_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — warning. Single-flat path stays zero-overhead (AC4 contract
 - `tests/compiler/test_macro_fiber_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — AC1: source cites #2097 + FiberHygieneStats + get_fiber_hygiene_metrics
@@ -1904,8 +1901,11 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_move_node_hygiene.cpp` (—) [domain_suite, theme_compiler] — Issue #3815 — also gate MacroIntroduced new_parent spine (insert-child
 - `tests/core/test_node_meta_gap.cpp` (—) [domain_suite, theme_core] — AC1: gap entry tag is 0x0C sentinel and is_gap == true
 - `tests/reflect/test_node_tag_align_b1.cpp` (—) [small, domain_suite, theme_reflect] — Wave B1: NodeTag P2996 identifiers ↔ kNodeTagNames alignment.
+- `tests/reflect/test_nodeview_roundtrip.cpp` (—) [small, domain_suite, theme_reflect] — test_nodeview_roundtrip.cpp — Issue #178 / #268: production NodeView
+- `tests/reflect/test_nodeview_roundtrip_reflect.cpp` (—) [domain_suite, theme_reflect] — Non-module TU: P2996 reflection (Issue #268).
 - `tests/reflect/test_opcode_info_align_a3.cpp` (—) [small, domain_suite, theme_reflect] — Wave A3: IROpcode PascalCase (P2996) ↔ display kebab table alignment.
 - `tests/reflect/test_opcode_reflect.cpp` (—) [domain_suite, theme_reflect] — Issue #2289: GCC 16.1 reflection workaround cleanup.
+- `tests/compiler/test_post_restore_macro_hygiene.cpp` (—) [domain_suite, theme_compiler] — AC1: After dual-topology abort, the helper is invoked; on a
 - `tests/compiler/test_pre_scan_quote_boundary.cpp` (—) [domain_suite, theme_compiler] — AC1: pre_scan returns without descending into NodeTag::Quote children
 - `tests/compiler/test_production_safety_p2.cpp` (—) [large, domain_suite, theme_compiler] — Issue #1097/#1104/#1122 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_prompt2_6_impact_scope_quote_lambda_bridge_env.cpp` (—) [domain_suite, theme_compiler] — test_prompt2_6_impact_scope_quote_lambda_bridge_env.cpp — Issue #741:
@@ -1987,7 +1987,6 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_inline_pass_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — tests/compiler/test_inline_pass_batch.cpp — inline_pass pair dup-merge (R19 phase 14).
 - `tests/compiler/test_instr_level_relower_pass.cpp` (—) [domain_suite, theme_compiler] — AC1: has_instr_precision / instr_level_eligible under threshold
 - `tests/compiler/test_ir_closure_jit_misc_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_ir_closure_jit_misc_batch.cpp — thematic multi-TU batch
-- `tests/compiler/test_issue_3096.cpp` (#3096) [domain_suite, theme_compiler] — min-dirty / coverage-verify pass via maybe_coverage_verify_min_dirty
 - `tests/compiler/test_jit_aot_hot_update_unit_batch.cpp` (—) [large, batch_driver, domain_suite, theme_compiler] — test_jit_aot_hot_update_batch.cpp — consolidated AOT hot-update + steal-boundary drivers
 - `tests/compiler/test_jit_batch_deopt_clear.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_issue_1996.cpp — Issue #1996 (B-003): `g_batch_deopt_jit` raw
 - `tests/compiler/test_jit_closure_cache_race.cpp` (—) [domain_suite, theme_compiler] — Issue #1707 (#1978 renamed): issue# moved from filename to header.
@@ -2024,6 +2023,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_reload_recovery_query.cpp` (—) [large, domain_suite, theme_compiler] — AC1: soft empty path — idle recovery → recovery-active=0, zeros free
 - `tests/compiler/test_relower_fallback_reason.cpp` (—) [domain_suite, theme_compiler] — AC1: RelowerFallbackReason enum defined
 - `tests/compiler/test_relower_strategy_cache_lock.cpp` (—) [domain_suite, theme_compiler] — Issue #1839/#1855 (#1978 renamed): issue# moved from filename to header.
+- `tests/compiler/test_residual_force_auto_heal.cpp` (—) [domain_suite, theme_compiler] — min-dirty / coverage-verify pass via maybe_coverage_verify_min_dirty
 - `tests/compiler/test_shape_storm_partial_relower.cpp` (—) [large, domain_suite, theme_compiler] — AC1: When StormLevel has Shape bit, partial is preferred for a wider
 - `tests/compiler/test_spec_jit.cpp` (—) [large, domain_suite, theme_compiler] — test_spec_jit.cpp — Unit tests for L1 type specialization (Phase 2, #53)
 - `tests/stdlib/test_spec_runtime.cpp` (—) [domain_suite, theme_stdlib] — test_spec_runtime.cpp — Runtime tests for L2 specialization (Phase 3, #53)
@@ -2051,7 +2051,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_ast_unparse.cpp` (—) [domain_suite, theme_compiler] — AC1: unparse callable via aura.core.ast_unparse (no Evaluator import)
 - `tests/core/test_binding_gens_atomic.cpp` (—) [domain_suite, theme_core] — AC1: atomic shared_ptr snapshot for readers
 - `tests/compiler/test_boot_replace_subtree.cpp` (—) [domain_suite, theme_compiler] — AC1: constructing CompilerService runs register_all_primitives
-- `tests/core/test_cow_column_4772.cpp` (#4772) [domain_suite, theme_core] — Issue #4772: unit tests for core/cow_column.hh — the chunk-tracked SoA
+- `tests/core/test_cow_column.cpp` (—) [domain_suite, theme_core] — Issue #4772: unit tests for core/cow_column.hh — the chunk-tracked SoA
 - `tests/compiler/test_cpp26_contracts_hotpath_arena_soa_value_shape_pass.cpp` (—) [domain_suite, theme_compiler] — test_cpp26_contracts_hotpath_arena_soa_value_shape_pass.cpp — Issue #742:
 - `tests/compiler/test_dead_coercion_columnar.cpp` (—) [domain_suite, theme_compiler] — AC1: residual_aos_bridge_total unchanged by DCE SoA path; columnar_total bumps
 - `tests/compiler/test_enable_soa_dual_emit_no_reset.cpp` (—) [domain_suite, theme_compiler] — AC1: source cites #2821; skip-reset; force_reset param
@@ -2159,6 +2159,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_frame_budget_cascade_isolation.cpp` (—) [domain_suite, theme_compiler] — AC1: under FrameBudget / render hotpath, non-render cascade deferred
 - `tests/compiler/test_hash_table_grow.cpp` (—) [large, domain_suite, theme_compiler] — AC1: (hash) with 16 k/v pairs retains all keys
 - `tests/compiler/test_heap_slot_reject.cpp` (—) [domain_suite, theme_compiler] — AC1: a pair store to an out-of-range id is refused and counted
+- `tests/compiler/test_hybrid_deferred_edges_impact.cpp` (—) [domain_suite, theme_compiler] — AC1: deferred_hybrid_pending_upper_bound_ counts pending edges
 - `tests/compiler/test_hygiene_metrics.cpp` (—) [small, domain_suite, theme_compiler] — AC1: the reserved-name table is sorted, has no duplicates, and matches
 - `tests/compiler/test_inline_typecheck_exception.cpp` (—) [domain_suite, theme_compiler] — Issue #1769 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_instance_constraint_depth_cap.cpp` (—) [large, domain_suite, theme_compiler] — Issue #2643 — Agent-visible depth-cap repair surface
@@ -2169,7 +2170,6 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_invalidations_stats_workspace_lock.cpp` (—) [domain_suite, theme_compiler] — Issue #1729/#1851 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_ir_metadata_interpreter_jit_closed_loop.cpp` (—) [domain_suite, theme_compiler] — Issue #403/#506/#570/#598 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_isolation_stamp_resolve.cpp` (—) [domain_suite, theme_compiler] — AC1: export_ref / export_ref_safe stamp tenant + fiber (Phase A mandate)
-- `tests/compiler/test_issue_3097.cpp` (#3097) [domain_suite, theme_compiler] — AC1: deferred_hybrid_pending_upper_bound_ counts pending edges
 - `tests/compiler/test_let_poly_solve_delta.cpp` (—) [domain_suite, theme_compiler] — Issue #1617/#745/#798 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_linear_boundary_consistency.cpp` (—) [domain_suite, theme_compiler] — Issue #1568 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_linear_live_closure_walk.cpp` (—) [domain_suite, theme_compiler] — Issue #1557/#1568/#1596/#1659/#1895 (#1978 renamed): issue# moved from filename to header.

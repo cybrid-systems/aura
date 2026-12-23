@@ -16,7 +16,7 @@
       "path": "tests/compiler/test_mutate_batch.cpp",
       "contains": [
         "Issue #4689",
-        "run_4689_rollback_since_id",
+        "run_rollback_since_id",
         "4689 AC1b: the committed tweak scalar is NOT inverted",
         "4689 AC2: every batch row is RolledBack",
         "4689 AC3: the parse-reject orphan free still runs"
@@ -26,7 +26,7 @@
       "ac": "AC3",
       "path": "CMakeLists.txt",
       "contains": [
-        "aura_add_issue_test(test_mutate_batch)"
+        "aura_add_domain_test(test_mutate_batch)"
       ]
     },
     {

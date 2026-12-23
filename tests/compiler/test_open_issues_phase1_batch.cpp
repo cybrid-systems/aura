@@ -145,19 +145,19 @@ void run_all(CompilerService& cs) {
 
 } // namespace
 
-int aura_issue_open_issues_phase1_batch_run() {
+int aura_test_open_issues_phase1_batch_run() {
     aura::compiler::CompilerService cs;
     run_all(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_open_issues_phase1_batch_run();
+    return aura_test_open_issues_phase1_batch_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

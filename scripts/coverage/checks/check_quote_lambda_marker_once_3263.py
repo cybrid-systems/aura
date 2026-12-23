@@ -70,7 +70,7 @@ def main() -> int:
     must("aura::ast::SyntaxMarker::MacroIntroduced", "AC3 macro path", win)
     must("void aura_2177_record_aot_marker_propagated(int propagated)", "AC3 hook", br)
     must("aura_2177_record_aot_marker_propagated(int propagated)", "AC3 stub", hdr_stub)
-    must("ac3263_3_keep_2177_record_one", "AC3 test", test)
+    must("ac3263_3_keep_record_one", "AC3 test", test)
 
     must("if (state.current_flat)", "AC4 observe backup", win)
     must("ac3263_4_quiet_zero_extra", "AC4 test", test)

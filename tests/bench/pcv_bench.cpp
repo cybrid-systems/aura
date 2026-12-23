@@ -1,4 +1,4 @@
-// tests/bench/cycle221_pcv_bench.cpp — Issue #221 PCV bench (Cycle 14 P5). (R18 moved from
+// tests/bench/pcv_bench.cpp — Issue #221 PCV bench (Cycle 14 P5). (R18 moved from
 // tests/core/.)
 //
 // Quantitative benchmark for the PersistentChildVector (PCV)
@@ -40,7 +40,7 @@
 //
 // Output:
 //   - Human-readable table to stdout
-//   - JSON to tests/bench_results/cycle221_pcv_bench.json
+//   - JSON to tests/bench_results/pcv_bench.json
 //     for data-driven design decisions.
 //
 // Standalone TU (no module imports — avoids the GCC 16.1
@@ -390,7 +390,7 @@ int main() {
     // ── JSON output ──
     std::filesystem::path out_dir = "tests/bench_results";
     std::filesystem::create_directories(out_dir);
-    std::filesystem::path out_file = out_dir / "cycle221_pcv_bench.json";
+    std::filesystem::path out_file = out_dir / "pcv_bench.json";
     {
         std::ofstream f(out_file);
         f << "{\n";

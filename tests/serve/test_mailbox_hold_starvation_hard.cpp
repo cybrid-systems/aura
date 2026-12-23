@@ -2987,7 +2987,7 @@ static void ac3588_3_reuse_no_new_key() {
 } // namespace
 
 // ── Issue #3613 ACs ──
-static std::string read_file_3613(const std::string& rel) {
+static std::string read_file_c(const std::string& rel) {
     for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
         std::ifstream in(p);
         if (!in)
@@ -3186,10 +3186,10 @@ static void ac3613_3_soft_still_bp() {
 
 static void ac3613_4_source_and_linter() {
     std::println("\n--- #3613 AC5/AC6: source-cite + linter + no invent ---");
-    const auto mb = read_file_3613("src/serve/multi_fiber_mailbox.h");
-    const auto t = read_file_3613("tests/serve/test_mailbox_hold_starvation_hard.cpp");
-    const auto canary = read_file_3613("tests/compiler/test_lock_order_audit.cpp");
-    const auto build = read_file_3613("build.py");
+    const auto mb = read_file_c("src/serve/multi_fiber_mailbox.h");
+    const auto t = read_file_c("tests/serve/test_mailbox_hold_starvation_hard.cpp");
+    const auto canary = read_file_c("tests/compiler/test_lock_order_audit.cpp");
+    const auto build = read_file_c("build.py");
     // push: the under-boundary note precedes on_acquire(Mailbox) (AC1/AC6).
     const auto p_push = mb.find("Issue #3613: BEFORE mu_");
     CHECK(p_push != std::string::npos, "3613 AC6: push cite present");
@@ -3225,11 +3225,11 @@ static void ac3613_4_source_and_linter() {
         rc = std::system("python3 ../scripts/check_mailbox_holder_send_lock_order_3613.py "
                          "--self-test > /dev/null 2>&1");
     CHECK(rc == 0, "3613 AC6: linter --self-test passes");
-    CHECK(read_file_3613("tests/issues/test_issue_3613.cpp").empty(),
+    CHECK(read_file_c("tests/issues/test_issue_3613.cpp").empty(),
           "3613 AC6: no tests/issues/test_issue_3613.cpp");
-    CHECK(read_file_3613("docs/design/3613-holder-send-lock-order.md").empty(),
+    CHECK(read_file_c("docs/design/3613-holder-send-lock-order.md").empty(),
           "3613 AC6: no docs/design");
-    CHECK(read_file_3613("src/compiler/observability_metrics.h").find("3613") == std::string::npos,
+    CHECK(read_file_c("src/compiler/observability_metrics.h").find("3613") == std::string::npos,
           "3613 AC4: no new metrics field");
 }
 
@@ -3636,7 +3636,7 @@ static void ac3763_2_recv_try_pop_under_guard() {
               std::memory_order_relaxed) == viol0,
           "3763 AC2: no Workspace→Mailbox inversion (mu_ not taken)");
     aura::compiler::Evaluator::set_query_evaluator(nullptr);
-    const auto mb = read_file_3613("src/serve/multi_fiber_mailbox.h");
+    const auto mb = read_file_c("src/serve/multi_fiber_mailbox.h");
     const auto recv_pos = mb.find("Issue #3763: Policy A empty BEFORE mu_");
     CHECK(recv_pos != std::string::npos, "3763 AC2: recv cite");
     if (recv_pos != std::string::npos) {
@@ -3652,7 +3652,7 @@ static void ac3763_2_recv_try_pop_under_guard() {
               mb.find("if (aura_evaluator_mutation_boundary_this_fiber_real() != 0)") !=
                   std::string::npos,
           "3763 AC2: try_pop Guard-skips mu_ (real-frame truth, #4721)");
-    CHECK(read_file_3613("tests/compiler/test_issue_3763.cpp").empty(), "3763 AC2: no invent");
+    CHECK(read_file_c("tests/compiler/test_issue_3763.cpp").empty(), "3763 AC2: no invent");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
@@ -3868,13 +3868,13 @@ static void ac3791_4_gate_source_and_linter() {
     CHECK(mb.find("3791") == std::string::npos, "3791 AC4: no runtime change in mailbox header");
     CHECK(read_file("src/serve/fiber.cpp").find("3791") == std::string::npos,
           "3791 AC4: no runtime change in fiber.cpp");
-    CHECK(read_file_3613("src/compiler/mutation_hold_budget.h").find("3791") == std::string::npos,
+    CHECK(read_file_c("src/compiler/mutation_hold_budget.h").find("3791") == std::string::npos,
           "3791 AC4: no runtime change in mutation_hold_budget.h");
     CHECK(read_file("src/compiler/evaluator_primitives_query.cpp").find("3791") ==
               std::string::npos,
           "3791 AC4: no new query key");
-    CHECK(read_file_3613("tests/serve/test_issue_3791.cpp").empty(), "3791 AC4: no invent");
-    CHECK(read_file_3613("docs/design/3791-deploy-door-fail-closed.md").empty(),
+    CHECK(read_file_c("tests/serve/test_issue_3791.cpp").empty(), "3791 AC4: no invent");
+    CHECK(read_file_c("docs/design/3791-deploy-door-fail-closed.md").empty(),
           "3791 AC4: no docs/design");
     int rc = std::system("python3 scripts/check_mailbox_lock_audit_pairs_3791.py --self-test");
     if (rc != 0)

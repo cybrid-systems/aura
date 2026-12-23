@@ -1,4 +1,4 @@
-// tests/bench/issue_212_bench.cpp — Issue #212 Phase 4:
+// tests/bench/bench_refactor_surfaces.cpp — Issue #212 Phase 4:
 //
 // Quantitative benchmark: pure-function path vs legacy Wrap
 // path for the three P0 refactor surfaces:
@@ -14,7 +14,7 @@
 // sizes to document the result.
 //
 // Output:
-//   - JSON to tests/bench_results/issue_212_bench.json
+//   - JSON to tests/bench_results/bench_refactor_surfaces.json
 //   - Human-readable table to stdout
 //
 // Why this benchmark is useful:
@@ -290,7 +290,7 @@ int main() {
     // ── JSON output ──
     fs::path out_dir = "tests/bench_results";
     fs::create_directories(out_dir);
-    fs::path out_file = out_dir / "issue_212_bench.json";
+    fs::path out_file = out_dir / "bench_refactor_surfaces.json";
     std::ostringstream json;
     json << "{\n";
     json << "  \"bench\": \"issue_212_pure_function_path\",\n";

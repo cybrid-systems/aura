@@ -84,9 +84,9 @@ def main() -> int:
     must("3811 AC3", "AC3 test marker", test)
 
     # AC4 CI soak
-    must("run_3811_agent_soft_densify_restamp", "AC4 test harness", test)
+    must("run_agent_soft_densify_restamp", "AC4 test harness", test)
     must("3811 AC4", "AC4 apply/query marker", test)
-    must("apply_closure", "AC4 apply_closure", test[test.find("run_3811_agent_soft_densify_restamp") :])
+    must("apply_closure", "AC4 apply_closure", test[test.find("run_agent_soft_densify_restamp") :])
     must("query:stable-ref-stats", "AC4 query:stable-ref", test)
 
     must("check_agent_soft_densify_restamp_3811", "AC wire wiring", wired_text)

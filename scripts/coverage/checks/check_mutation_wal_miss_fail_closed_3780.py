@@ -89,7 +89,7 @@ def main() -> int:
     must("3780 AC1", "AC4 test marker AC1", test)
     must("3780 AC2", "AC4 test marker AC2", test)
     must("3780 AC4", "AC4 test marker AC4", test)
-    must("ac17_pre_persist_wal_miss_fail_closed_3780", "AC4 test fn", test)
+    must("ac17_pre_persist_wal_miss_fail_closed", "AC4 test fn", test)
     must("check_mutation_wal_miss_fail_closed_3780", "AC4 gate wiring", wired_text)
     must_not("schema-3780", "AC4 no schema-3780", test)
     must_not("schema-3780", "AC4 no schema-3780 in sec", sec)

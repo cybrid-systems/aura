@@ -32,7 +32,7 @@ PROFILES_FIXTURE = _TESTS / "fixtures" / "link_profiles.json"
 # Match tests/<any-subdir>/test_*.cpp (R1 src/-aligned).
 ISSUE_CPP_RE = re.compile(r"^tests/(?:[\w]+/)?(test_[\w]+)\.cpp$")
 
-# Profiles CMake actually calls aura_add_issue_bundle() for. jit_late2/3
+# Profiles CMake actually calls aura_add_test_bundle() for. jit_late2/3
 # are disabled there (bundle mains reference undefined entry functions);
 # listing them here made a git-changed member resolve to a dead target.
 BUNDLE_PROFILES = (
@@ -53,7 +53,7 @@ def _member_to_bundle() -> dict[str, str]:
     out: dict[str, str] = {}
     for profile in BUNDLE_PROFILES:
         for member in data.get(profile, []):
-            out[member] = f"test_issues_{profile}"
+            out[member] = f"test_bundle_{profile}"
     return out
 
 

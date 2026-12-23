@@ -94,8 +94,8 @@ def main() -> int:
         must(fn, "AC3 test function", test)
         if f"{fn}();" not in test:
             fails.append(f"AC3: {fn} not invoked in a runner")
-    must("run_test_occupancy_torn_read_4051", "AC3 batch runner", test)
-    must("run_test_occupancy_torn_read_4051", "AC3 dispatcher extern/route", batch)
+    must("run_test_occupancy_torn_read", "AC3 batch runner", test)
+    must("run_test_occupancy_torn_read", "AC3 dispatcher extern/route", batch)
     must("4051 AC1: torn-read NodeId write denies", "AC3 torn deny assertion", test)
     must("4051 AC1: occupant tenant still A (7)", "AC3 occupant preserved assertion", test)
     must("4051 AC2: stable foreign hit still denies (on_ref face)", "AC3 stable-hit assertion", test)

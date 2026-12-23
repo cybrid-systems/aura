@@ -315,7 +315,7 @@ static void ac5_fiber_park_no_deadlock() {
 }
 
 // ── Issue #4700 AC6: source contract (cooperative channel park) ────
-static void ac6_source_4700() {
+static void ac6_source_a() {
     std::println("\n--- #4700 AC6: source contract (cooperative channel park) ---");
     auto src = read_file("src/compiler/evaluator_primitives_messaging.cpp");
     CHECK(!src.empty(), "AC6: read messaging");
@@ -362,7 +362,7 @@ static void ac7_coverage_manifest() {
 // with rc=124 while the same program sending "1" completes). An immediate
 // value is now delivered as itself, and a Ref payload (pair / closure / ...)
 // is rejected LOUDLY with the offending kind named.
-static void ac8_immediate_payload_4744() {
+static void ac8_immediate_payload() {
     std::println("\n--- #4744 AC8: immediate payloads are delivered ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -414,7 +414,7 @@ static void ac8_immediate_payload_4744() {
 // It must still be rejected LOUDLY with the offending kind named (the #4494
 // lesson: a silent drop turns a type mismatch into a deadlock), and nothing
 // may be queued by the rejected send.
-static void ac9_undeliverable_payload_4744() {
+static void ac9_undeliverable_payload() {
     std::println("\n--- #4744 AC9: undeliverable payload is named, not dropped ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -463,7 +463,7 @@ static void ac9_undeliverable_payload_4744() {
 }
 
 // AC10: source contract (payload envelope + immediate pass-through).
-static void ac10_source_4744() {
+static void ac10_source() {
     std::println("\n--- #4744 AC10: source contract (payload envelope) ---");
     auto src = read_file("src/compiler/evaluator_primitives_messaging.cpp");
     CHECK(!src.empty(), "AC10: read messaging");
@@ -486,7 +486,7 @@ static void ac10_source_4744() {
 // receiving body, so a sender-side mutation AFTER the send cannot reach the
 // receiver. Before #4763 a structured payload was a Ref naming the sender's
 // heap, so it was rejected outright (the rule AC9 was written against).
-static void ac11_deep_copy_4763() {
+static void ac11_deep_copy() {
     std::println("\n--- #4763 AC11: structured payloads are deep-copied ---");
     // Heap-allocated like AC5: a stuck worker must not run ~Scheduler.
     // One worker: a multi-worker Scheduler refuses to start without the
@@ -994,14 +994,14 @@ int run_test_channel_rendezvous() {
     ac4_gate();
     // Issue #4700 — fiber-cooperative channel waits.
     ac5_fiber_park_no_deadlock();
-    ac6_source_4700();
+    ac6_source_a();
     ac7_coverage_manifest();
     // Issue #4744 — immediate payloads (number / bool / void / float).
-    ac8_immediate_payload_4744();
-    ac9_undeliverable_payload_4744();
-    ac10_source_4744();
+    ac8_immediate_payload();
+    ac9_undeliverable_payload();
+    ac10_source();
     // Issue #4763 — structured payloads are deep-copied on send.
-    ac11_deep_copy_4763();
+    ac11_deep_copy();
     // Timed park deadline race — expiry while the fiber is not yet Waiting.
     ac_park_deadline_survives_expiry_before_waiting();
     // Issue #6180: fiber/epoll/timer wakeup regression.

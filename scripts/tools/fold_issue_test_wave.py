@@ -5,7 +5,7 @@ Wave consolidation helper (tests/HOMES.md). For each member:
   1. Ensure int run_test_<stem>() + #ifndef AURA_ISSUE_BATCH_MEMBER main
   2. Optionally strip trailing _NNNN from filename (unique names only)
   3. Emit batch driver + CMake multi-source target
-  4. Remove standalone aura_add_issue_test / link / deps for members
+  4. Remove standalone aura_add_domain_test / link / deps for members
   5. Rewrite coverage manifests + bulk path refs to new paths
 
 Usage:
@@ -151,9 +151,9 @@ WAVE_SPECS: dict[str, dict] = {
 ISSUE_SUFFIX = re.compile(r"^(?P<base>.+)_(?P<issue>\d{3,5})$")
 STANDALONE_BLOCK = re.compile(
     r"(?:^# [^\n]*\n)?"
-    r"aura_add_issue_test\((?P<name>test_[A-Za-z0-9_]+)\)\n"
-    r"aura_issue_test_link_(?:light|llvm_jit|llvm_jit_minimal)\((?P=name)\)\n"
-    r"add_dependencies\(all_test_issue_targets (?P=name)\)\n",
+    r"aura_add_domain_test\((?P<name>test_[A-Za-z0-9_]+)\)\n"
+    r"aura_domain_test_link_(?:light|llvm_jit|llvm_jit_minimal)\((?P=name)\)\n"
+    r"add_dependencies\(all_domain_test_targets (?P=name)\)\n",
     re.M,
 )
 
@@ -285,10 +285,10 @@ target_compile_definitions({batch_name} PRIVATE
 aura_test_compile_options({batch_name})
 target_link_libraries({batch_name} PRIVATE
     aura_test_objects pthread stdc++ stdc++exp aura-reflect)
-aura_issue_test_link_light({batch_name})
+aura_domain_test_link_light({batch_name})
 add_test(NAME {batch_name}_verification COMMAND ./{batch_name})
-if(TARGET all_test_issue_targets)
-    add_dependencies(all_test_issue_targets {batch_name})
+if(TARGET all_domain_test_targets)
+    add_dependencies(all_domain_test_targets {batch_name})
 endif()
 """
 
@@ -433,7 +433,7 @@ def apply_wave(wave: str, dry: bool, rename: bool) -> None:
     # Drop previous definition of this batch executable if present
     old_batch_re = re.compile(
         rf"\n# Domain batch:.*?add_executable\({re.escape(batch)}\n.*?"
-        rf"add_dependencies\(all_test_issue_targets {re.escape(batch)}\)\nendif\(\)\n",
+        rf"add_dependencies\(all_domain_test_targets {re.escape(batch)}\)\nendif\(\)\n",
         re.S,
     )
     cmake2, n_old = old_batch_re.subn("\n", cmake, count=1)
@@ -445,7 +445,7 @@ def apply_wave(wave: str, dry: bool, rename: bool) -> None:
     if wave == "W1":
         old_w1 = re.compile(
             r"\n# Domain batch: FlatAST / SoA atomic\+lock ACs.*?"
-            r"add_dependencies\(all_test_issue_targets test_flatast_atomic_lock_batch\)\nendif\(\)\n",
+            r"add_dependencies\(all_domain_test_targets test_flatast_atomic_lock_batch\)\nendif\(\)\n",
             re.S,
         )
         cmake2, n = old_w1.subn("\n", cmake, count=1)
@@ -463,8 +463,8 @@ def apply_wave(wave: str, dry: bool, rename: bool) -> None:
     sources = [str(driver_path.relative_to(ROOT)).replace("\\", "/")] + member_rel
     block = cmake_batch_block(batch, spec["title"], sources)
 
-    # Insert before first aura_add_issue_test after a marker, or after arena_batch block
-    anchor = "aura_add_issue_test(test_arena_batch)"
+    # Insert before first aura_add_domain_test after a marker, or after arena_batch block
+    anchor = "aura_add_domain_test(test_arena_batch)"
     cmake = cmake.replace(anchor, block + "\n" + anchor, 1) if anchor in cmake else cmake + "\n" + block
 
     if not dry:

@@ -204,7 +204,7 @@ static void ac5654_legacy_index_share() {
     }
 }
 
-static void ac4_schema_1660() {
+static void ac4_schema_b() {
     std::println("\n--- AC4: schema 1660 ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:epoch-apply-hotpath-stats\")");
@@ -611,7 +611,7 @@ int run_test_apply_closure_envframe_soa() {
     ac2_envframe_soa();
     ac3_distinct_metrics();
     ac5654_legacy_index_share();
-    ac4_schema_1660();
+    ac4_schema_b();
     ac5_mutate_apply();
     ac6_materialize_stress();
     ac7_lineage();

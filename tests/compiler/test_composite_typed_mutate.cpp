@@ -42,14 +42,14 @@ import aura.core.arena;
 import aura.compiler.service;
 
 // Note: NO inline JIT stubs needed — the test target links against
-// aura_jit_test_objects via aura_issue_test_link_llvm_jit() in
+// aura_jit_test_objects via aura_domain_test_link_llvm_jit() in
 // CMakeLists.txt, which provides AURA_HAVE_LLVM=1 + the full
 // aura_jit.cpp / aura_jit_runtime.cpp / aura_jit_bridge.cpp
 // implementations. The TypedTransactionGuard test only exercises
 // typed_mutate / rollback / commit paths — never the AOT compile
 // path — so the real AuraJIT is constructed but never invoked.
 
-namespace aura_issue_1408_detail {
+namespace aura_test_detail {
 
 #define PRINTLN(msg)                                                                               \
     do {                                                                                           \
@@ -308,10 +308,10 @@ bool test_atomic_force_fail_path() {
     return true;
 }
 
-} // namespace aura_issue_1408_detail
+} // namespace aura_test_detail
 
-int aura_issue_composite_typed_mutate_run() {
-    using namespace aura_issue_1408_detail;
+int aura_test_composite_typed_mutate_run() {
+    using namespace aura_test_detail;
     std::print("=== Issue #1408: Composite typed_mutation transaction with rollback ===\n");
 
     bool ok = true;
@@ -328,8 +328,8 @@ int aura_issue_composite_typed_mutate_run() {
     return ::aura::test::g_failed == 0 ? 0 : 1;
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_composite_typed_mutate_run();
+    return aura_test_composite_typed_mutate_run();
 }
 #endif

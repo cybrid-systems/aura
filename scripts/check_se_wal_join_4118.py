@@ -146,7 +146,7 @@ def main() -> int:
     no_test_file = not any(p.name == "test_issue_4118.cpp" for p in (ROOT / "tests").rglob("*.cpp"))
     no_doc = not any((ROOT / "docs" / "design").glob("4118-*")) if (ROOT / "docs" / "design").exists() else True
     good = (
-        "ac20_se_wal_overflow_mid_join_4118" in tst
+        "ac20_se_wal_overflow_mid_join" in tst
         and tst.count("4118 AC1") >= 5
         and tst.count("4118 AC2") >= 3
         and tst.count("4118 AC4") >= 2
@@ -154,7 +154,7 @@ def main() -> int:
         and "4118003" in tst
         and "mutation_wal_append_miss" in tst
         and "for (std::uint64_t i = 0; i < 1030; ++i)" in tst
-        and "ac20_se_wal_overflow_mid_join_4118();" in tst
+        and "ac20_se_wal_overflow_mid_join();" in tst
         and 'query:security-audit\\" 10 42 0 0 4118001' in tst
         and no_test_file
         and no_doc

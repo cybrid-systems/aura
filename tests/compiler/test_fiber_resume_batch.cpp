@@ -67,7 +67,7 @@ static std::int64_t href(CompilerService& cs, const char* key) {
 
 // ── Block 1: Issue #1580 (6 ACs) ──
 // Original: tests/test_fiber_resume_post_steal_refresh.cpp
-static void run_1580() {
+static void run_a() {
     std::println("\n=== Issue #1580: fiber resume post-steal refresh (strengthen) ===");
 
     // AC1: complete_post_resume_steal_refresh
@@ -178,7 +178,7 @@ static void run_1580() {
 
 // ── Block 2: Issue #1608 (6 ACs) ──
 // Original: tests/test_fiber_resume_post_steal_1608.cpp
-static void run_1608() {
+static void run_d() {
     std::println("\n=== Issue #1608: fiber resume post-steal refresh (refine) ===");
 
     // AC1: resume-path-wired
@@ -309,7 +309,7 @@ static void run_1608() {
 
 // ── Block 3: Issue #1631 (6 ACs) ──
 // Original: tests/test_fiber_resume_lifecycle_1631.cpp
-static void run_1631() {
+static void run_e() {
     std::println("\n=== Issue #1631: fiber resume lifecycle mandate ===");
 
     // AC1: resume path wired (more checks than #1608)
@@ -465,8 +465,8 @@ static void run_1631() {
 } // namespace aura_fiber_resume_batch
 
 int main() {
-    aura_fiber_resume_batch::run_1580();
-    aura_fiber_resume_batch::run_1608();
-    aura_fiber_resume_batch::run_1631();
+    aura_fiber_resume_batch::run_a();
+    aura_fiber_resume_batch::run_d();
+    aura_fiber_resume_batch::run_e();
     return RUN_ALL_TESTS();
 }

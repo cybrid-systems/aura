@@ -132,9 +132,9 @@ def main() -> int:
     )
 
     # AC4: ordering invariant — outside invalidate fires AFTER #2622 sync.
-    pos_2622 = impl_text.find("sync_occurrence_after_dirty(\n            std::span<const NodeId>(memo_targets.data(),")
-    pos_2646 = impl_text.find("Issue #2646: cone-truncate must drop goals/memo")
-    if pos_2622 == -1 or pos_2646 == -1 or pos_2646 <= pos_2622:
+    pos_a = impl_text.find("sync_occurrence_after_dirty(\n            std::span<const NodeId>(memo_targets.data(),")
+    pos_b = impl_text.find("Issue #2646: cone-truncate must drop goals/memo")
+    if pos_a == -1 or pos_b == -1 or pos_b <= pos_a:
         failures.append("AC4: #2646 outside-invalidate position must be AFTER #2622 sync")
 
     # Counters from #2646 + #2621 preserved.

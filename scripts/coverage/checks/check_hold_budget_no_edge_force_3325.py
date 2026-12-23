@@ -76,7 +76,7 @@ def main() -> int:
     must("g_hold_budget_no_edge_force_total", "AC4 no-edge total", mhb)
     must("g_hold_budget_no_edge_force_total.fetch_add", "AC4 poll bumps no-edge", poll_win)
 
-    must("run_test_hold_budget_no_edge_force_3325", "AC5", t)
+    must("run_test_hold_budget_no_edge_force", "AC5", t)
     must("aura_hold_budget_poll_inbody_window", "AC5 chaos poll", chaos)
     must("check_hold_budget_no_edge_force_3325", "AC6 wiring", wired_text)
 
@@ -115,7 +115,7 @@ def main() -> int:
     must("g_hold_budget_no_edge_first_seen_ns.store(0", "AC3859 window reset", poll_win)
     must("g_hold_budget_no_edge_quarantine_latched.exchange", "AC3859 once-per-window", poll_win)
     must("ac3859_1_quarantine_bump_within_slo", "AC3859 test AC1", t)
-    must("run_test_hold_budget_no_edge_quarantine_3859", "AC3859 runner", t)
+    must("run_test_hold_budget_no_edge_quarantine", "AC3859 runner", t)
     if (ROOT / "scripts" / "check_hold_budget_no_edge_quarantine_3859.py").is_file():
         fails.append("AC3859: invented check_hold_budget_no_edge_quarantine_3859.py")
     if (ROOT / "tests" / "serve" / "test_issue_3859.cpp").is_file():

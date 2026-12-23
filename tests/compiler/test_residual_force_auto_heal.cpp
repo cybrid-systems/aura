@@ -314,9 +314,9 @@ static void ac3814_sticky_force_empty_residual_heal(CompilerService& cs) {
 
 } // namespace
 
-int run_test_issue_3096() {
+int run_residual_force_auto_heal() {
     CompilerService cs;
-    std::print("[test_issue_3096] running 6 ACs (+#3814 +4147 re-arm)\n");
+    std::print("[test_residual_force_auto_heal] running 6 ACs (+#3814 +4147 re-arm)\n");
     // Production ACs need production_defaults_active even when the issues
     // runner sets AURA_SANDBOX=off (which apply_dev_audit_defaults).
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -332,12 +332,12 @@ int run_test_issue_3096() {
     ac3814_sticky_force_empty_residual_heal(cs);
 
     aura::compiler::typed_audit::apply_dev_audit_defaults();
-    std::print("[test_issue_3096] passed={} failed={}\n", g_passed, g_failed);
+    std::print("[test_residual_force_auto_heal] passed={} failed={}\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_3096();
+    return run_residual_force_auto_heal();
 }
 #endif

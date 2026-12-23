@@ -341,7 +341,7 @@ static void ac4379_ir_while_lambda_set() {
 // Issue #4466: (while cond b1 b2 ...) runs every body form each iteration.
 // Increment-first is in-process (a missing later form returns the wrong sum).
 // Display-first is a timeout subprocess so a dropped increment cannot hang.
-static std::string aura_binary_4466() {
+static std::string aura_binary_b() {
     // A candidate must be an exec'able REGULAR file: ::access(X_OK) also
     // accepts a directory, and "../aura" is the checkout directory itself
     // when the tree is named aura (that gave "env: '../aura': Permission
@@ -373,8 +373,8 @@ struct Cli4466 {
     std::string err;
 };
 
-static Cli4466 run_file_4466(const std::string& bin, const std::string& src,
-                             const std::string& assignments) {
+static Cli4466 run_file_a(const std::string& bin, const std::string& src,
+                          const std::string& assignments) {
     Cli4466 r;
     const char* outp = "/tmp/aura-4466-out.txt";
     const char* errp = "/tmp/aura-4466-err.txt";
@@ -431,7 +431,7 @@ static void ac4466_while_multi_body() {
     ::aura::config::test_unsetenv("AURA_PIPELINE_STRICT");
     reset_tree_walker_fallback_policy_for_test();
 
-    const auto bin = aura_binary_4466();
+    const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "4466: aura binary");
     if (bin.empty())
         return;
@@ -489,7 +489,7 @@ static void ac4466_while_multi_body() {
                 std::ofstream out(path);
                 out << c.body;
             }
-            auto run = run_file_4466(bin, path, env);
+            auto run = run_file_a(bin, path, env);
             std::string label = std::string("4466 ") + ftag + " " + c.name;
             if (run.rc != 0 || run.out != c.want) {
                 std::println(std::cerr, "{} rc {} out [{}] err [{}]", label, run.rc, run.out,
@@ -511,7 +511,7 @@ static void ac4466_while_multi_body() {
 // unbound afterwards — reading it cannot observe how often the thunk ran.
 // Count a stdout marker instead: it survives the rollback and is exactly
 // the property under test (the failed thunk must not run again).
-static int count_marker_4690(const std::string& path, char marker) {
+static int count_marker(const std::string& path, char marker) {
     std::ifstream in(path);
     int n = 0;
     for (char c; in.get(c);)
@@ -562,7 +562,7 @@ static void ac4690_closure_while_keeps_diagnostic() {
             _exit(3);
         // The failed eval rolled the env back, so "n" is gone; the marker
         // count is the surviving evidence that the body ran once.
-        if (count_marker_4690(out_path, 'A') != 1)
+        if (count_marker(out_path, 'A') != 1)
             _exit(4);
 
         auto pred = cs.eval(R"((begin
@@ -574,7 +574,7 @@ static void ac4690_closure_while_keeps_diagnostic() {
             _exit(5);
         if (pred.error().format().find("not-a-real-pred-4690") == std::string::npos)
             _exit(6);
-        if (count_marker_4690(out_path, 'B') != 0)
+        if (count_marker(out_path, 'B') != 0)
             _exit(7);
 
         auto count = cs.eval(R"((let ((i 0))
@@ -594,7 +594,7 @@ static void ac4690_closure_while_keeps_diagnostic() {
             _exit(9);
         if (multi.error().format().find("not-a-real-binding-4690-b") == std::string::npos)
             _exit(10);
-        if (count_marker_4690(out_path, 'C') != 1)
+        if (count_marker(out_path, 'C') != 1)
             _exit(11);
         _exit(0);
     }
@@ -801,7 +801,7 @@ static void ac5282_discarded_trial_keeps_inline() {
 // result must not depend on calling the function at top level first.
 static void ac5308_hof_callback_recursion() {
     std::println("\n--- #5308: map callback recursion matches top level ---");
-    const auto bin = aura_binary_4466();
+    const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "5308: aura binary");
     if (bin.empty())
         return;
@@ -811,7 +811,7 @@ static void ac5308_hof_callback_recursion() {
             std::ofstream out(src);
             out << body;
         }
-        return run_file_4466(bin, src, env);
+        return run_file_a(bin, src, env);
     };
     const char* defs = "(define (range-list a b)"
                        " (if (>= a b) (list) (cons a (range-list (+ a 1) b))))\n"
@@ -883,7 +883,7 @@ static void ac5308_hof_callback_recursion() {
 // call then returned the file's first define, or re-entered require.
 static void ac5309_or_and_recursive_operand() {
     std::println("\n--- #5309: or/and recursive operand keeps its value ---");
-    const auto bin = aura_binary_4466();
+    const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "5309: aura binary");
     if (bin.empty())
         return;
@@ -893,7 +893,7 @@ static void ac5309_or_and_recursive_operand() {
             std::ofstream out(src);
             out << body;
         }
-        return run_file_4466(bin, src, env);
+        return run_file_a(bin, src, env);
     };
     const char* walk = "(define A 6)\n"
                        "(define (g s) (symbol->string s))\n"
@@ -952,7 +952,7 @@ static void ac5309_or_and_recursive_operand() {
 // runs on the IR heap, so one pass yields the result and the counter is 1.
 static void ac5334_hof_callback_side_effect_once() {
     std::println("\n--- #5334: for-each callback recurses once ---");
-    const auto bin = aura_binary_4466();
+    const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "5334: aura binary");
     if (bin.empty())
         return;
@@ -966,7 +966,7 @@ static void ac5334_hof_callback_side_effect_once() {
                " (display (deep n)) (newline)) (list 600))\n"
                "(display hits) (newline)\n";
     }
-    auto r = run_file_4466(bin, src, "");
+    auto r = run_file_a(bin, src, "");
     CHECK(r.rc == 0, "5334: exits 0");
     CHECK(r.out == "(callback 600)\n600\n1\n", "5334: one callback, deep result, counter 1");
     CHECK(r.err.find("recursion depth exceeded") == std::string::npos,
@@ -984,7 +984,7 @@ static void ac5334_hof_callback_side_effect_once() {
                "(for-each cb (list 600))\n"
                "(display hits) (newline)\n";
     }
-    auto rn = run_file_4466(bin, src, "");
+    auto rn = run_file_a(bin, src, "");
     CHECK(rn.rc == 0, "5334: named callback exits 0");
     CHECK(rn.out == "(named 600)\n600\n1\n", "5334: named callback runs once with the deep result");
 }

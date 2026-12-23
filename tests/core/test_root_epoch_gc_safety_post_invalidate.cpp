@@ -25,7 +25,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_599_detail {
+namespace aura_detail_ap {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -113,10 +113,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(gc.has_value(), "(gc-heap) regression after invalidate matrix");
 }
 
-} // namespace aura_599_detail
+} // namespace aura_detail_ap
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_599_detail::run_matrix(cs);
+    aura_detail_ap::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

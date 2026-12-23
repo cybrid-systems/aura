@@ -27,12 +27,12 @@
 //
 // Skipped: test_dead_coercion_elision_narrow_mutation.cpp uses #1925's 8-AC function-style
 //          pattern; test_dead_coercion_elision_narrow_evidence.cpp uses #799's
-//          aura_issue_799_detail::run_matrix(cs) + #ifndef AURA_ISSUE_BUNDLE_MEMBER dispatcher.
+//          aura_issue_799_detail::run_matrix(cs) + #ifndef AURA_TEST_BUNDLE_MEMBER dispatcher.
 //          Merge unifies both patterns (R19 phase 3 #818 dispatcher-block drop).
 //
 // Skipped: test_type_propagation_dead_coercion.cpp (prefix type_propagation_*, different family).
 // Skipped: bench_dead_coercion_elim.cpp — BENCH, hard ref in CMakeLists.txt L1152
-//          (add_executable(issue_508_bench ...), not auto-discoverable).
+//          (add_executable(bench_dead_coercion_elim ...), not auto-discoverable).
 
 #include "compiler/observability_metrics.h"
 #include "test_harness.hpp"
@@ -391,8 +391,8 @@ static void ac1925_8_type_tag() {
 } // namespace
 
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     std::println("=== dead_coercion_elision_narrow pair: #799 (evidence) + #1925 (mutation) ===\n");
     ac799_1_schema();
@@ -415,4 +415,4 @@ int main() {
     return g_failed ? 1 : 0;
 }
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

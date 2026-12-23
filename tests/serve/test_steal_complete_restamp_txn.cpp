@@ -1944,7 +1944,7 @@ static void ac3001_2_soft_metric_only() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac3001_3_envframe_hook_and_2931_keys() {
+static void ac3001_3_envframe_hook_and_keys() {
     std::println("\n--- #3001 AC4: EnvFrameOk inject + #2931 keys remain ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_between_clear_and_hard_and_hook;
@@ -2379,7 +2379,7 @@ int run_test_steal_complete_restamp_txn() {
     std::println("\n=== Issue #3001: soak fail-closed LifetimeProofOk / EnvFrameOk ===");
     ac3001_1_hook_inject_negative_proof_rejects();
     ac3001_2_soft_metric_only();
-    ac3001_3_envframe_hook_and_2931_keys();
+    ac3001_3_envframe_hook_and_keys();
     ac3001_5_source_and_linter();
     std::println("\n=== Issue #3038: re-sample after clear under per-Fiber window ===");
     ac3038_1_inject_rearm_after_clear_no_ticket();

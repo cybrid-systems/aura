@@ -358,7 +358,7 @@ static void ac4422_unknown_impact_skips_per_fn_commit() {
 
 } // namespace
 
-int run_test_issue_3310() {
+int run_test_b() {
     std::print("[test_issue_3310] running 5 ACs (production fail-closed on "
                "unknown ImpactScope)\n");
 
@@ -376,6 +376,6 @@ int run_test_issue_3310() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_3310();
+    return run_test_b();
 }
 #endif

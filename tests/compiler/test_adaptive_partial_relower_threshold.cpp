@@ -394,17 +394,17 @@ void ac4156_adaptive_thr_feeds_peel_inverted() {
     reset_partial_relower_threshold_for_test();
 }
 
-static bool file_exists_cwd_3582(const char* rel) {
+static bool file_exists_cwd_f(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static void trip_global_storm_3582() {
+static void trip_global_storm_a() {
     aura_hot_update_set_deopt_storm_threshold(5, 1000);
     for (int i = 0; i < 10; ++i)
         aura_hot_update_note_deopt();
 }
 
-static void clear_storm_3582() {
+static void clear_storm_a() {
     aura_hot_update_reset_deopt_storm_state_for_test();
     aura_hot_update_set_shape_storm_active(0);
 }
@@ -457,14 +457,14 @@ static void ac3582_2_clear_restores_adaptive() {
 static void ac3582_3_storm_alternation_monotonic() {
     std::println("\n--- #3582 AC3: Shape↔deopt-storm alternation is monotonic ---");
     reset_partial_relower_threshold_for_test();
-    clear_storm_3582();
+    clear_storm_a();
     CHECK(should_partial_relower_storm_aware(3), "3582 AC3: None+3 → partial");
 
     aura_hot_update_set_shape_storm_active(1);
     CHECK((aura_hot_update_current_storm_level() & kStormLevelShape) != 0, "3582 AC3: Shape bit");
     CHECK(should_partial_relower_storm_aware(3), "3582 AC3: Shape+3 still partial (#2212)");
 
-    trip_global_storm_3582();
+    trip_global_storm_a();
     CHECK((aura_hot_update_current_storm_level() & kStormLevelGlobal) != 0,
           "3582 AC3: Global bit (Both)");
     CHECK(!should_partial_relower_storm_aware(3), "3582 AC3: Both+3 escalate to full");
@@ -483,7 +483,7 @@ static void ac3582_3_storm_alternation_monotonic() {
     CHECK(!should_partial_relower_storm_aware(3),
           "3582 AC3: second consult still full (no oscillation)");
 
-    clear_storm_3582();
+    clear_storm_a();
     reset_partial_relower_threshold_for_test();
 }
 
@@ -510,11 +510,11 @@ static void ac3582_4_source_cite_no_invent() {
     CHECK(q.find("schema-3582") == std::string::npos &&
               irc.find("schema-3582") == std::string::npos,
           "3582 AC4: no schema-3582");
-    CHECK(!file_exists_cwd_3582("tests/compiler/test_issue_3582.cpp"),
+    CHECK(!file_exists_cwd_f("tests/compiler/test_issue_3582.cpp"),
           "3582 AC4: no test_issue_3582.cpp");
-    CHECK(!file_exists_cwd_3582("docs/design/3582-threshold-forced-storm.md"),
+    CHECK(!file_exists_cwd_f("docs/design/3582-threshold-forced-storm.md"),
           "3582 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3582("scripts/coverage/checks/check_threshold_forced_3582.py"),
+    CHECK(!file_exists_cwd_f("scripts/coverage/checks/check_threshold_forced_3582.py"),
           "3582 AC4: no check_3582.py");
 }
 

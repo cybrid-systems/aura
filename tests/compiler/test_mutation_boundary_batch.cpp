@@ -86,7 +86,7 @@ static int k_fuzz_iters() {
 // Issue #1591: mutation-boundary safe-yield + per-fiber depth + fairness
 //               (6 ACs)
 // ---------------------------------------------------------------------------
-namespace _1591_detail {
+namespace detail_e {
 
     static void ac1_safe_yield_schema(CompilerService& cs) {
         std::println("\n--- AC1: safe-yield schema 1591 ---");
@@ -194,7 +194,7 @@ namespace _1591_detail {
         CHECK(done.load() == 4, "all probe threads finished");
     }
 
-    static void run_1591_safe_yield_fairness() {
+    static void run_safe_yield_fairness() {
         std::println("\n=== Issue #1591: mutation-boundary safe-yield + fairness ===");
         CompilerService cs;
         ac1_safe_yield_schema(cs);
@@ -205,12 +205,12 @@ namespace _1591_detail {
         ac6_concurrent_probes(cs);
     }
 
-} // namespace _1591_detail
+} // namespace detail_e
 
 // ---------------------------------------------------------------------------
 // Issue #1444: mutation-boundary full coverage audit (5 ACs)
 // ---------------------------------------------------------------------------
-namespace _1444_detail {
+namespace detail_d {
 
     static bool ac4_primitive_shape(CompilerService& cs) {
         auto r = cs.eval("(engine:metrics \"query:mutation-boundary-coverage-stats\")");
@@ -294,7 +294,7 @@ namespace _1444_detail {
         return true;
     }
 
-    static void run_1444_full_coverage() {
+    static void run_full_coverage() {
         std::println("\n=== Issue #1444: mutation-boundary full coverage audit ===");
         CompilerService cs;
         CHECK(ac4_primitive_shape(cs), "AC4 primitive shape");
@@ -304,12 +304,12 @@ namespace _1444_detail {
         CHECK(ac1_no_naked_after_mutate_cycle(cs), "AC1 no naked after mutate cycle");
     }
 
-} // namespace _1444_detail
+} // namespace detail_d
 
 // ---------------------------------------------------------------------------
 // Issue #417: mutation-boundary invariant closed loop (7 ACs)
 // ---------------------------------------------------------------------------
-namespace _417_detail {
+namespace detail_r {
 
     static std::int64_t boundary_invariant_stats(CompilerService& cs) {
         auto r = cs.eval("(engine:metrics \"query:mutation-boundary-invariant-stats\")");
@@ -328,7 +328,7 @@ namespace _417_detail {
         return cs.eval("(eval-current)").has_value();
     }
 
-    static void run_417_invariant_closed_loop() {
+    static void run_invariant_closed_loop() {
         std::println("\n=== Issue #417: mutation-boundary invariant closed loop ===");
         CompilerService cs;
 
@@ -384,14 +384,14 @@ namespace _417_detail {
         CHECK(fms && is_int(*fms), "fiber-migration-stats regression");
     }
 
-} // namespace _417_detail
+} // namespace detail_r
 
 // ---------------------------------------------------------------------------
 // Issue #548: panic-checkpoint rollback + fiber resume (11 ACs)
 // ---------------------------------------------------------------------------
-namespace _548_detail {
+namespace detail_t {
 
-    static void run_548_panic_rollback_fiber() {
+    static void run_panic_rollback_fiber() {
         std::println("\n=== Issue #548: panic-checkpoint rollback + fiber resume ===");
 
         std::println("\n--- AC1: panic-checkpoint lifecycle counters ---");
@@ -631,15 +631,15 @@ namespace _548_detail {
         }
     }
 
-} // namespace _548_detail
+} // namespace detail_t
 
 // ── Issue #2313: hold-budget over-budget cooperative safepoint ──
-namespace _2313_detail {
+namespace detail_j {
 
     // AC1/AC2/AC3: source wiring + zero-cost-under-budget + over-budget signal.
     // AC4: query keys exposed.
     // AC5: source-cite rows.
-    static void run_2313_hold_budget() {
+    static void run_hold_budget() {
         std::println("\n=== #2313: hold-budget over-budget signal ===");
 
         // AC1/AC5: source wiring — verify the over-budget check + accessor are
@@ -719,11 +719,11 @@ namespace _2313_detail {
         }
     }
 
-} // namespace _2313_detail
+} // namespace detail_j
 
-namespace _3196_detail {
+namespace detail_q {
 
-    static void run_3196_nested_authority_gap() {
+    static void run_nested_authority_gap() {
         std::println("\n=== Issue #3196: nested Guard success authority-gap ===");
         using aura::compiler::typed_audit::apply_dev_audit_defaults;
         using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -798,7 +798,7 @@ namespace _3196_detail {
         CHECK(!std::filesystem::exists("tests/issues/test_issue_3196.cpp"), "3196: no invent");
     }
 
-    static void run_3322_nested_observation_window() {
+    static void run_nested_observation_window() {
         std::println("\n=== Issue #3322: nested observation window close ===");
         using aura::compiler::typed_audit::apply_dev_audit_defaults;
         using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -834,19 +834,19 @@ namespace _3196_detail {
         CHECK(!std::filesystem::exists("tests/issues/test_issue_3322.cpp"), "3322: no invent");
     }
 
-} // namespace _3196_detail
+} // namespace detail_q
 
 } // namespace aura_mutation_boundary_batch
 
 int main() {
     std::println("=== B pilot #10: mutation_boundary family batch "
                  "(#1591 + #1444 + #417 + #548 + #2313 + #3196) ===");
-    aura_mutation_boundary_batch::_1591_detail::run_1591_safe_yield_fairness();
-    aura_mutation_boundary_batch::_1444_detail::run_1444_full_coverage();
-    aura_mutation_boundary_batch::_417_detail::run_417_invariant_closed_loop();
-    aura_mutation_boundary_batch::_548_detail::run_548_panic_rollback_fiber();
-    aura_mutation_boundary_batch::_2313_detail::run_2313_hold_budget();
-    aura_mutation_boundary_batch::_3196_detail::run_3196_nested_authority_gap();
-    aura_mutation_boundary_batch::_3196_detail::run_3322_nested_observation_window();
+    aura_mutation_boundary_batch::detail_e::run_safe_yield_fairness();
+    aura_mutation_boundary_batch::detail_d::run_full_coverage();
+    aura_mutation_boundary_batch::detail_r::run_invariant_closed_loop();
+    aura_mutation_boundary_batch::detail_t::run_panic_rollback_fiber();
+    aura_mutation_boundary_batch::detail_j::run_hold_budget();
+    aura_mutation_boundary_batch::detail_q::run_nested_authority_gap();
+    aura_mutation_boundary_batch::detail_q::run_nested_observation_window();
     return RUN_ALL_TESTS();
 }

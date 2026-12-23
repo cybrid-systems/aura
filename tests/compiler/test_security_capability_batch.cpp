@@ -47,21 +47,21 @@ extern int run_test_grant_bound_mid_force();
 extern int run_test_grant_epoch_fiber_bind();
 extern int run_test_grant_epoch_invalidation();
 extern int run_test_grant_epoch_retain_restricted();
-extern int run_test_soft_session_retain_5289();
+extern int run_test_soft_session_retain();
 extern int run_test_grant_epoch_retain_window();
 extern int run_test_grant_macro_self_evo_stamp();
 extern int run_test_hard_fiber_isolation();
 extern int run_test_isolation_audit_mid();
 extern int run_test_hard_fiber_restricted();
 extern int run_test_require_effect_auto_isolation();
-extern int run_test_nodeid_collision_4039();    // #4039: collision borrow + principal-0 gate
-extern int run_test_occupancy_torn_read_4051(); // #4051: torn read is Uncertain
-extern int run_test_occupancy_deny_path_3724();
-extern int run_test_require_effect_on_ref_stale_3773();
-extern int run_test_mse_session_live_grants_3774_member();
+extern int run_test_nodeid_collision();    // #4039: collision borrow + principal-0 gate
+extern int run_test_occupancy_torn_read(); // #4051: torn read is Uncertain
+extern int run_test_occupancy_deny_path();
+extern int run_test_require_effect_on_ref_stale();
+extern int run_test_mse_session_live_grants_member();
 extern int run_test_require_effect_three_arg_default();
 extern int run_test_require_effect_live_mid();
-extern int run_test_std_ffi_per_call_3725();
+extern int run_test_std_ffi_per_call();
 extern int run_test_security_audit_fold();
 extern int run_test_security_audit_trail();
 extern int run_test_security_audit_unify();
@@ -81,8 +81,8 @@ extern int run_test_capability_audit_publish();
 extern int run_test_capability_effect_stats_snapshot();
 extern int run_test_capability_registry_snapshot();
 extern int run_test_capability_single_use_consume();
-extern int run_test_inert_session_mid_3723();
-extern int run_test_grant_effect_capability_session_3561();
+extern int run_test_inert_session_mid();
+extern int run_test_grant_effect_capability_session();
 extern int run_test_restricted_unset_principal();
 extern int run_test_check_and_record_wildcard_strip();
 extern int run_test_grant_effect_wildcard_write_fence();
@@ -220,7 +220,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_soft_session_retain_5289() != 0 || g_failed != 0) {
+    if (run_test_soft_session_retain() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_soft_session_retain_5289 ({}/{})", g_passed, g_failed);
     } else {
@@ -232,7 +232,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_mse_session_live_grants_3774_member() != 0 || g_failed != 0) {
+    if (run_test_mse_session_live_grants_member() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_mse_session_live_grants_3774 ({}/{})", g_passed, g_failed);
     } else {
@@ -264,7 +264,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_occupancy_deny_path_3724() != 0 || g_failed != 0) {
+    if (run_test_occupancy_deny_path() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_require_effect_auto_isolation ({}/{})", g_passed, g_failed);
     } else {
@@ -276,7 +276,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_nodeid_collision_4039() != 0 || g_failed != 0) {
+    if (run_test_nodeid_collision() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_require_effect_auto_isolation 4039 ({}/{})", g_passed,
                      g_failed);
@@ -289,7 +289,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_occupancy_torn_read_4051() != 0 || g_failed != 0) {
+    if (run_test_occupancy_torn_read() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_require_effect_auto_isolation 4051 ({}/{})", g_passed,
                      g_failed);
@@ -302,7 +302,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_require_effect_on_ref_stale_3773() != 0 || g_failed != 0) {
+    if (run_test_require_effect_on_ref_stale() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_require_effect_on_ref_stale ({}/{})", g_passed, g_failed);
     } else {
@@ -327,7 +327,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_std_ffi_per_call_3725() != 0 || g_failed != 0) {
+    if (run_test_std_ffi_per_call() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_require_effect_live_mid ({}/{})", g_passed, g_failed);
     } else {
@@ -478,7 +478,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_inert_session_mid_3723() != 0 || g_failed != 0) {
+    if (run_test_inert_session_mid() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_capability_single_use_consume ({}/{})", g_passed, g_failed);
     } else {
@@ -490,7 +490,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_grant_effect_capability_session_3561() != 0 || g_failed != 0) {
+    if (run_test_grant_effect_capability_session() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_grant_effect_capability_session_3561 ({}/{})", g_passed,
                      g_failed);

@@ -102,9 +102,9 @@ def main() -> int:
     must("wire_general_object_create_pair", "AC8", m)
     must("pat_pool_pin", "AC8", m)
     must("pat_flat_pin", "AC8", m)
-    must("void ac6_2337_wire_counter_initialized", "AC9", test)
-    must("void ac7_2337_schema_sentinels", "AC9", test)
-    must("void ac8_2337_source_cite", "AC9", test)
+    must("void ac6_wire_counter_initialized", "AC9", test)
+    must("void ac7_schema_sentinels", "AC9", test)
+    must("void ac8_source_cite", "AC9", test)
     must("Issue #2337 (Refine #2298)", "AC9", test)
 
     if fails:

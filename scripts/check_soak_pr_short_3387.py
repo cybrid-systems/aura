@@ -172,18 +172,18 @@ def run_checks(*, strict: bool) -> list[str]:
 def _self_test() -> int:
     """Validate the linter regexes against a fixture approximating the post-fix files."""
     fixture_cmake = """
-    aura_add_issue_test(test_restamp_budget_hard_gate)
-    aura_issue_test_link_light(test_restamp_budget_hard_gate)
+    aura_add_domain_test(test_restamp_budget_hard_gate)
+    aura_domain_test_link_light(test_restamp_budget_hard_gate)
     # Issue #3387 — PR-level short soak label (covers torn-probe / export face split).
     set_tests_properties(test_restamp_budget_hard_gate_verification PROPERTIES LABELS "issue;soak-pr-short")
-    aura_add_issue_test(test_hold_budget_synthetic_yield_injection)
-    aura_issue_test_link_light(test_hold_budget_synthetic_yield_injection)
-    add_dependencies(all_test_issue_targets test_hold_budget_synthetic_yield_injection)
+    aura_add_domain_test(test_hold_budget_synthetic_yield_injection)
+    aura_domain_test_link_light(test_hold_budget_synthetic_yield_injection)
+    add_dependencies(all_domain_test_targets test_hold_budget_synthetic_yield_injection)
     # Issue #3387 — PR-level short soak label (covers hold-after-cancel > 2×SLO).
     set_tests_properties(test_hold_budget_synthetic_yield_injection_verification PROPERTIES LABELS "issue;soak-pr-short")
-    aura_add_issue_test(test_steal_safety_production_residual_zero)
-    aura_issue_test_link_light(test_steal_safety_production_residual_zero)
-    add_dependencies(all_test_issue_targets test_steal_safety_production_residual_zero)
+    aura_add_domain_test(test_steal_safety_production_residual_zero)
+    aura_domain_test_link_light(test_steal_safety_production_residual_zero)
+    add_dependencies(all_domain_test_targets test_steal_safety_production_residual_zero)
     # Issue #3387 — PR-level short soak label (covers steal residual-zero + sticky-fail).
     set_tests_properties(test_steal_safety_production_residual_zero_verification PROPERTIES LABELS "issue;soak-pr-short")
     """

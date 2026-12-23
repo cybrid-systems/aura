@@ -33,8 +33,8 @@ import aura.core.ast;
 
 
 // ─── from test_aot_hot_update_incremental.cpp →
-// aura_jit_run_aot_hot_update_inc_1640::run_aot_hot_update_inc_1640 ───
-namespace aura_jit_run_aot_hot_update_inc_1640 {
+// aura_jit_run_aot_hot_update_inc::run_aot_hot_update_inc ───
+namespace aura_jit_run_aot_hot_update_inc {
 // tests/test_aot_hot_update_incremental.cpp — Issue #1640
 //
 // AC list (per docs/design/1640-aot-hot-update-incremental.md):
@@ -63,7 +63,7 @@ namespace aura_jit_run_aot_hot_update_inc_1640 {
 // (9 ACs, source-driven).
 
 
-namespace aura_1640_detail {
+namespace aura_detail_c {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -197,10 +197,10 @@ namespace aura_1640_detail {
         return true;
     }
 
-} // namespace aura_1640_detail
+} // namespace aura_detail_c
 
-int run_aot_hot_update_inc_1640() {
-    using namespace aura_1640_detail;
+int run_aot_hot_update_inc() {
+    using namespace aura_detail_c;
     int passed = 0;
     int failed = 0;
     auto run = [&](bool ok) {
@@ -230,12 +230,12 @@ int run_aot_hot_update_inc_1640() {
     std::println("\ntest_aot_hot_update_incremental PASS ({} acs, all green)", passed);
     return 0;
 }
-} // namespace aura_jit_run_aot_hot_update_inc_1640
+} // namespace aura_jit_run_aot_hot_update_inc
 // ─── end test_aot_hot_update_incremental.cpp ───
 
 // ─── from test_aot_hotupdate_versioning.cpp →
-// aura_jit_run_aot_hotupdate_versioning_544::run_aot_hotupdate_versioning_544 ───
-namespace aura_jit_run_aot_hotupdate_versioning_544 {
+// aura_jit_run_aot_hotupdate_versioning::run_aot_hotupdate_versioning ───
+namespace aura_jit_run_aot_hotupdate_versioning {
 // test_aot_hotupdate_versioning.cpp — Issue #544:
 // AOT mangle versioning + reload_aot_module stale detection
 // + atomic func_table swap + multi-agent hot-update end-to-end
@@ -281,7 +281,7 @@ bool aura_reload_aot_module(const char* path, std::uint64_t version);
 std::uint64_t aura_jit_fallback_count_v_read(void);
 }
 
-namespace aura_issue_544_detail {
+namespace aura_test_detail_h {
 
     using aura::compiler::CompilerService;
     using aura::compiler::mangle_aot_name;
@@ -489,19 +489,19 @@ namespace aura_issue_544_detail {
         return RUN_ALL_TESTS();
     }
 
-} // namespace aura_issue_544_detail
+} // namespace aura_test_detail_h
 
-int run_aot_hotupdate_versioning_544() {
-    return aura_issue_544_detail::run_tests();
+int run_aot_hotupdate_versioning() {
+    return aura_test_detail_h::run_tests();
 }
 
 
-} // namespace aura_jit_run_aot_hotupdate_versioning_544
+} // namespace aura_jit_run_aot_hotupdate_versioning
 // ─── end test_aot_hotupdate_versioning.cpp ───
 
 // ─── from test_hot_update_stdlib.cpp →
-// aura_jit_run_hot_update_stdlib_1370::run_hot_update_stdlib_1370 ───
-namespace aura_jit_run_hot_update_stdlib_1370 {
+// aura_jit_run_hot_update_stdlib::run_hot_update_stdlib ───
+namespace aura_jit_run_hot_update_stdlib {
 // test_hot_update_stdlib.cpp — Issue #1370: lib/std/hot-update stdlib
 
 
@@ -543,7 +543,7 @@ namespace {
 
 } // namespace
 
-int run_hot_update_stdlib_1370() {
+int run_hot_update_stdlib() {
     // ── Files present ──
     CHECK(file_exists("lib/std/hot-update.aura"), "hot-update.aura");
     CHECK(file_exists("lib/std/hot-update-reload.aura"), "reload.aura");
@@ -670,12 +670,12 @@ int run_hot_update_stdlib_1370() {
     return 0;
 }
 
-} // namespace aura_jit_run_hot_update_stdlib_1370
+} // namespace aura_jit_run_hot_update_stdlib
 // ─── end test_hot_update_stdlib.cpp ───
 
 // ─── from test_incremental_aot_closure_deps.cpp →
-// aura_jit_run_incremental_aot_closure_1480::run_incremental_aot_closure_1480 ───
-namespace aura_jit_run_incremental_aot_closure_1480 {
+// aura_jit_run_incremental_aot_closure::run_incremental_aot_closure ───
+namespace aura_jit_run_incremental_aot_closure {
 // @category: integration
 // @reason: uses AOT bridge C-linkage API + CompilerMetrics accessors +
 //          re-emit candidate iterator (push-based callback). No LLVM JIT
@@ -936,7 +936,7 @@ namespace {
 
     // ── AC5: 100-iter stress test ──────────────────────────────────
 
-    bool test_100_iter_stress() {
+    bool test_iter_stress() {
         std::println("\n--- AC5: 100-iter stress ---");
         aura::compiler::CompilerMetrics metrics{};
         aura_set_aot_metrics(&metrics);
@@ -1032,7 +1032,7 @@ namespace {
     // Issue #4100: production facade drops g_jit_fns before ORC remove,
     // and a skeleton reemit (no new ScalarFn) does not clear MustDeopt
     // or bump the table epoch. Soft invalidate does not take the facade.
-    bool test_4100_no_restamp_without_new_native() {
+    bool test_no_restamp_without_new_native() {
         std::println("\n--- #4100: no restamp without a new ScalarFn ---");
         const auto ixx = read_source("src/compiler/service.ixx");
         const auto bridge = read_source("src/compiler/aura_jit_bridge.cpp");
@@ -1203,7 +1203,7 @@ namespace {
     // Host emit face: metric-only true for A (g_jit_fns untouched →
     // jit_fn_is_new_install sees pre_fn == post_fn), real new ScalarFn
     // install for B.
-    static bool emit_fn_4126(const char* name, std::uint64_t /*region*/, void* userdata) {
+    static bool emit_fn_a(const char* name, std::uint64_t /*region*/, void* userdata) {
         auto* f = static_cast<Emit4126Fixture*>(userdata);
         if (!name)
             return false;
@@ -1224,7 +1224,7 @@ namespace {
     // walk inputs) nor count as reemit success (on_reemit_pipeline_call →
     // last_reemit_success region coverage / force_jit only_covered heal).
     // B remounts OK in the same batch.
-    bool test_4126_no_install_not_remount_id() {
+    bool test_no_install_not_remount_id() {
         std::println("\n--- #4126: A metric-only true + B install dirty batch ---");
         // Source face: the walk gates the id push and host success on the
         // ScalarFn install (#4126), keeping the #4100 remap gate intact.
@@ -1279,7 +1279,7 @@ namespace {
         Emit4126Fixture fx;
         ReemitFixture feed;
         feed.candidates = {{"ac4126a", 1, false}, {"ac4126b", 1, false}};
-        aura_set_aot_emit_fn(&emit_fn_4126, &fx);
+        aura_set_aot_emit_fn(&emit_fn_a, &fx);
         aura_set_reemit_candidate_fn(&reemit_candidate_iter, &feed);
         const auto epoch_before = read_aot_func_table_epoch();
         const auto n = aura_reemit_aot_for_dirty(0);
@@ -1321,7 +1321,7 @@ namespace {
 
 extern "C" void aura_hot_update_set_reemit_boundary_policy(int policy);
 
-int run_incremental_aot_closure_1480() {
+int run_incremental_aot_closure() {
     std::println("═══ Issue #1480 incremental re-AOT pipeline verification ═══\n");
     aura::test::g_passed = 0;
     aura::test::g_failed = 0;
@@ -1332,21 +1332,21 @@ int run_incremental_aot_closure_1480() {
     test_phase1_skeleton_fallback();
     test_phase2_region_mask_filter();
     test_last_call_stats_accessors();
-    test_100_iter_stress();
+    test_iter_stress();
     test_closure_bridge_refresh_pair_metric();
-    test_4100_no_restamp_without_new_native();
-    test_4126_no_install_not_remount_id();
+    test_no_restamp_without_new_native();
+    test_no_install_not_remount_id();
 
     std::println("\n════════════════════════════════════════");
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_jit_run_incremental_aot_closure_1480
+} // namespace aura_jit_run_incremental_aot_closure
 // ─── end test_incremental_aot_closure_deps.cpp ───
 
 // ─── from test_orchestration_steal_boundary.cpp →
-// aura_jit_run_orch_steal_boundary_1641::run_orch_steal_boundary_1641 ───
-namespace aura_jit_run_orch_steal_boundary_1641 {
+// aura_jit_run_orch_steal_boundary::run_orch_steal_boundary ───
+namespace aura_jit_run_orch_steal_boundary {
 // tests/test_orchestration_steal_boundary.cpp — Issue #1641
 //
 // AC list (per docs/design/1641-orchestration-steal-boundary.md):
@@ -1382,7 +1382,7 @@ namespace aura_jit_run_orch_steal_boundary_1641 {
 // (9 ACs, source-driven).
 
 
-namespace aura_1641_detail {
+namespace aura_detail_d {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1519,10 +1519,10 @@ namespace aura_1641_detail {
         return true;
     }
 
-} // namespace aura_1641_detail
+} // namespace aura_detail_d
 
-int run_orch_steal_boundary_1641() {
-    using namespace aura_1641_detail;
+int run_orch_steal_boundary() {
+    using namespace aura_detail_d;
     int passed = 0;
     int failed = 0;
     auto run = [&](bool ok) {
@@ -1552,7 +1552,7 @@ int run_orch_steal_boundary_1641() {
     std::println("\ntest_orchestration_steal_boundary PASS ({} acs, all green)", passed);
     return 0;
 }
-} // namespace aura_jit_run_orch_steal_boundary_1641
+} // namespace aura_jit_run_orch_steal_boundary
 // ─── end test_orchestration_steal_boundary.cpp ───
 
 // ─── Issue #4648: a define hot-update must retire a nested lambda's
@@ -1565,7 +1565,7 @@ int run_orch_steal_boundary_1641() {
 // at the MakeClosure site, so the define that creates a closure owns
 // the closure's body: the define drop now retires that slot and
 // MustDeopts the closures that index it.
-namespace aura_jit_run_hot_update_nested_lambda_4648 {
+namespace aura_jit_run_hot_update_nested_lambda {
 
 // C-linkage runtime bridges (the module interface does not export them).
 extern "C" void aura_note_ir_func_owner(std::int64_t func_id, const char* owner_name);
@@ -1597,7 +1597,7 @@ namespace {
         return 464802;
     }
 
-    std::string read_source_4648(const char* path) {
+    std::string read_source_a(const char* path) {
         for (const auto& p :
              {std::string(path), std::string("../") + path, std::string("../../") + path}) {
             std::ifstream in(p);
@@ -1615,8 +1615,8 @@ namespace {
 bool ac4648_owner_edge_wired() {
     std::println("\n--- 4648 AC1 (ac4648_owner_edge_wired): the JIT publishes the "
                  "closure-body owner edge ---");
-    const auto jit = read_source_4648("src/compiler/aura_jit.cpp");
-    const auto rt = read_source_4648("src/compiler/aura_jit_runtime.cpp");
+    const auto jit = read_source_a("src/compiler/aura_jit.cpp");
+    const auto rt = read_source_a("src/compiler/aura_jit_runtime.cpp");
     CHECK(jit.find("Issue #4648") != std::string::npos, "4648 AC1: aura_jit.cpp cites #4648");
     CHECK(jit.find("aura_note_ir_func_owner(static_cast<int64_t>(inst.ops[1]), fn.name)") !=
               std::string::npos,
@@ -1764,7 +1764,7 @@ bool ac4648_define_own_drop_unchanged() {
     return true;
 }
 
-int run_hot_update_nested_lambda_4648() {
+int run_hot_update_nested_lambda() {
     std::println("\n=== Issue #4648: define hot-update retires a nested lambda's ScalarFn ===");
     ac4648_owner_edge_wired();
     ac4648_nested_lambda_leaves_native();
@@ -1775,7 +1775,7 @@ int run_hot_update_nested_lambda_4648() {
     return ::aura::test::g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_jit_run_hot_update_nested_lambda_4648
+} // namespace aura_jit_run_hot_update_nested_lambda
 // ─── Issue #4924: the bounded creator-edge table (kMaxClosureCreatorEdges
 // = 32) evicts the OLDEST nested-lambda edge, so the define drop walk no
 // longer listed that callee: the evicted func_id is missing from
@@ -1785,7 +1785,7 @@ int run_hot_update_nested_lambda_4648() {
 // the define's hot update. The runtime now remembers the evicted func_ids
 // per owner (bounded, same cap) and merges them back into the drop's
 // func_only_ids, so an evicted nested lambda is retired with the define.
-namespace aura_jit_run_hot_update_closure_edge_cap_4924 {
+namespace aura_jit_run_hot_update_closure_edge_cap {
 
 // C-linkage runtime bridges (the module interface does not export them).
 extern "C" void aura_note_ir_func_owner(std::int64_t func_id, const char* owner_name);
@@ -1926,7 +1926,7 @@ bool ac4924_below_cap_unchanged() {
     return true;
 }
 
-int run_hot_update_closure_edge_cap_4924() {
+int run_hot_update_closure_edge_cap() {
     std::println("\n=== Issue #4924: the creator-edge cap must not leak a nested lambda ===");
     ac4924_evicted_edge_retired();
     ac4924_below_cap_unchanged();
@@ -1935,7 +1935,7 @@ int run_hot_update_closure_edge_cap_4924() {
     return ::aura::test::g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_jit_run_hot_update_closure_edge_cap_4924
+} // namespace aura_jit_run_hot_update_closure_edge_cap
 // ─── end issue #4924 closure-creator edge cap ───
 
 // Issue #5531: OpApply steady path is one DefineVersion word load.
@@ -1943,7 +1943,7 @@ int run_hot_update_closure_edge_cap_4924() {
 // aura_jit_is_fn_epoch_stale, one inside aura_jit_epoch_acquire_fence)
 // and the unchecked car/cdr counters go through AURA_JIT_HOT_ADD, which
 // the production pack compiles out. aura_prim_call samples 1/64.
-namespace aura_jit_apply_epoch_word_5531 {
+namespace aura_jit_apply_epoch_word {
 
 namespace {
 
@@ -1978,7 +1978,7 @@ namespace {
 
 } // namespace
 
-int run_apply_epoch_word_5531() {
+int run_apply_epoch_word() {
     std::println("\n=== Issue #5531: OpApply word gate, hot counters off the pack ===");
     const auto jit = read_src("src/compiler/aura_jit.cpp");
     const auto bridge = read_src("src/compiler/aura_jit_bridge.cpp");
@@ -2048,52 +2048,48 @@ int run_apply_epoch_word_5531() {
     return ::aura::test::g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_jit_apply_epoch_word_5531
+} // namespace aura_jit_apply_epoch_word
 
 int main() {
-    std::println("\n######## run_aot_hot_update_inc_1640 ########");
-    if (int rc = aura_jit_run_aot_hot_update_inc_1640::run_aot_hot_update_inc_1640(); rc != 0) {
-        std::println("run_aot_hot_update_inc_1640 FAILED rc={}", rc);
+    std::println("\n######## run_aot_hot_update_inc ########");
+    if (int rc = aura_jit_run_aot_hot_update_inc::run_aot_hot_update_inc(); rc != 0) {
+        std::println("run_aot_hot_update_inc FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_aot_hotupdate_versioning_544 ########");
-    if (int rc = aura_jit_run_aot_hotupdate_versioning_544::run_aot_hotupdate_versioning_544();
+    std::println("\n######## run_aot_hotupdate_versioning ########");
+    if (int rc = aura_jit_run_aot_hotupdate_versioning::run_aot_hotupdate_versioning(); rc != 0) {
+        std::println("run_aot_hotupdate_versioning FAILED rc={}", rc);
+        return rc;
+    }
+    std::println("\n######## run_hot_update_stdlib ########");
+    if (int rc = aura_jit_run_hot_update_stdlib::run_hot_update_stdlib(); rc != 0) {
+        std::println("run_hot_update_stdlib FAILED rc={}", rc);
+        return rc;
+    }
+    std::println("\n######## run_incremental_aot_closure ########");
+    if (int rc = aura_jit_run_incremental_aot_closure::run_incremental_aot_closure(); rc != 0) {
+        std::println("run_incremental_aot_closure FAILED rc={}", rc);
+        return rc;
+    }
+    std::println("\n######## run_orch_steal_boundary ########");
+    if (int rc = aura_jit_run_orch_steal_boundary::run_orch_steal_boundary(); rc != 0) {
+        std::println("run_orch_steal_boundary FAILED rc={}", rc);
+        return rc;
+    }
+    std::println("\n######## run_hot_update_nested_lambda ########");
+    if (int rc = aura_jit_run_hot_update_nested_lambda::run_hot_update_nested_lambda(); rc != 0) {
+        std::println("run_hot_update_nested_lambda FAILED rc={}", rc);
+        return rc;
+    }
+    std::println("\n######## run_hot_update_closure_edge_cap ########");
+    if (int rc = aura_jit_run_hot_update_closure_edge_cap::run_hot_update_closure_edge_cap();
         rc != 0) {
-        std::println("run_aot_hotupdate_versioning_544 FAILED rc={}", rc);
+        std::println("run_hot_update_closure_edge_cap FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_hot_update_stdlib_1370 ########");
-    if (int rc = aura_jit_run_hot_update_stdlib_1370::run_hot_update_stdlib_1370(); rc != 0) {
-        std::println("run_hot_update_stdlib_1370 FAILED rc={}", rc);
-        return rc;
-    }
-    std::println("\n######## run_incremental_aot_closure_1480 ########");
-    if (int rc = aura_jit_run_incremental_aot_closure_1480::run_incremental_aot_closure_1480();
-        rc != 0) {
-        std::println("run_incremental_aot_closure_1480 FAILED rc={}", rc);
-        return rc;
-    }
-    std::println("\n######## run_orch_steal_boundary_1641 ########");
-    if (int rc = aura_jit_run_orch_steal_boundary_1641::run_orch_steal_boundary_1641(); rc != 0) {
-        std::println("run_orch_steal_boundary_1641 FAILED rc={}", rc);
-        return rc;
-    }
-    std::println("\n######## run_hot_update_nested_lambda_4648 ########");
-    if (int rc = aura_jit_run_hot_update_nested_lambda_4648::run_hot_update_nested_lambda_4648();
-        rc != 0) {
-        std::println("run_hot_update_nested_lambda_4648 FAILED rc={}", rc);
-        return rc;
-    }
-    std::println("\n######## run_hot_update_closure_edge_cap_4924 ########");
-    if (int rc =
-            aura_jit_run_hot_update_closure_edge_cap_4924::run_hot_update_closure_edge_cap_4924();
-        rc != 0) {
-        std::println("run_hot_update_closure_edge_cap_4924 FAILED rc={}", rc);
-        return rc;
-    }
-    std::println("\n######## run_apply_epoch_word_5531 ########");
-    if (int rc = aura_jit_apply_epoch_word_5531::run_apply_epoch_word_5531(); rc != 0) {
-        std::println("run_apply_epoch_word_5531 FAILED rc={}", rc);
+    std::println("\n######## run_apply_epoch_word ########");
+    if (int rc = aura_jit_apply_epoch_word::run_apply_epoch_word(); rc != 0) {
+        std::println("run_apply_epoch_word FAILED rc={}", rc);
         return rc;
     }
     if (::aura::test::g_failed)

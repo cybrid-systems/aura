@@ -130,7 +130,7 @@ void ac4_hooks() {
 }
 // Issue #5527: one yield+resume pair per loop. Workers come from
 // AURA_5527_WORKERS (default 1). Pair count from AURA_5527_N (default 1e6).
-void bench_5527() {
+void bench_a() {
     const char* nenv = std::getenv("AURA_5527_N");
     const char* wenv = std::getenv("AURA_5527_WORKERS");
     const int pairs = nenv ? std::atoi(nenv) : 1000000;
@@ -183,7 +183,7 @@ int main() {
     // decision; this host takes the documented escape for AC2.
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     if (std::getenv("AURA_5527_BENCH")) {
-        bench_5527();
+        bench_a();
         return 0;
     }
     ac1_yield_resume();

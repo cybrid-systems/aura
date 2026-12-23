@@ -27,8 +27,8 @@ import aura.compiler.value;
 
 
 // ─── from test_aot_metrics_lazy.cpp →
-// aura_mut_run_aot_metrics_lazy_1368::run_aot_metrics_lazy_1368 ───
-namespace aura_mut_run_aot_metrics_lazy_1368 {
+// aura_mut_run_aot_metrics_lazy::run_aot_metrics_lazy ───
+namespace aura_mut_run_aot_metrics_lazy {
 // test_aot_metrics_lazy.cpp — Issue #1368: lazy g_aot_metrics from Evaluator
 
 
@@ -38,7 +38,7 @@ using aura::compiler::Evaluator;
 using aura::compiler::types::as_bool;
 using aura::compiler::types::is_bool;
 
-int run_aot_metrics_lazy_1368() {
+int run_aot_metrics_lazy() {
     // Start from a clean metrics pointer (may be dirty after other tests)
     aura_set_aot_metrics(nullptr);
     CHECK(aura_get_aot_metrics() == nullptr, "metrics cleared to null");
@@ -133,13 +133,13 @@ int run_aot_metrics_lazy_1368() {
     return 0;
 }
 
-} // namespace aura_mut_run_aot_metrics_lazy_1368
+} // namespace aura_mut_run_aot_metrics_lazy
 // ─── end test_aot_metrics_lazy.cpp ───
 
 
 // ─── from test_aot_hotupdate_typed_audit.cpp →
-// aura_mut_run_aot_hotupdate_audit_1882::run_aot_hotupdate_audit_1882 ───
-namespace aura_mut_run_aot_hotupdate_audit_1882 {
+// aura_mut_run_aot_hotupdate_audit::run_aot_hotupdate_audit ───
+namespace aura_mut_run_aot_hotupdate_audit {
 // @category: integration
 // @reason: Issue #1882 — TypedMutationAudit wired to AOT hot-update + AI mutate loops
 // Issue #1882 (#1978 renamed): issue# moved from filename to header.
@@ -291,7 +291,7 @@ namespace {
 // the same mid as the mutate SE / grant.bound_mutation_id — one replay
 // key for "mutate + reemit". Composite-unset order (caller → boundary →
 // resolve) is unchanged; production refuse + Sampled success gate stay.
-void ac6_3675_composite_pin_join() {
+void ac6_composite_pin_join() {
     std::println("\n--- AC6 (#3675): AOT audit joins composite pin ---");
     namespace ta = aura::compiler::typed_audit;
     auto read_repo_file = [](const std::string& rel) {
@@ -380,7 +380,7 @@ void ac6_3675_composite_pin_join() {
 // Issue #3676: production skip/refuse SE rows must carry the live fiber
 // (override-aware #2151) + Mutation epoch join keys — mid alone could not
 // answer Q1 (who/where). Tenant stays 0 (honest unset) in unit tests.
-void ac7_3676_skip_refuse_join_context() {
+void ac7_skip_refuse_join_context() {
     std::println("\n--- AC7 (#3676): skip/refuse SE fiber+epoch join ---");
     namespace ta = aura::compiler::typed_audit;
     namespace sec = ::aura::core::security_event;
@@ -488,7 +488,7 @@ void ac7_3676_skip_refuse_join_context() {
     ta::clear_boundary_audit_mid();
 }
 
-void ac8_3971_skip_refuse_tenant_join() {
+void ac8_skip_refuse_tenant_join() {
     std::println("\n--- AC8 (#3971): skip/refuse SE tenant joins live principal ---");
     namespace ta = aura::compiler::typed_audit;
     namespace sec = ::aura::core::security_event;
@@ -635,7 +635,7 @@ void ac8_3971_skip_refuse_tenant_join() {
 }
 
 
-void ac9_4014_boundary_aot_deny_tenant_join() {
+void ac9_boundary_aot_deny_tenant_join() {
     std::println("\n--- AC9 (#4014): boundary/AOT deny SE tenant joins live principal ---");
     namespace ta = aura::compiler::typed_audit;
     namespace sec = ::aura::core::security_event;
@@ -751,7 +751,7 @@ void ac9_4014_boundary_aot_deny_tenant_join() {
 }
 
 
-void ac10_4015_jit_hotpath_join_session_mid() {
+void ac10_jit_hotpath_join_session_mid() {
     std::println("\n--- AC10 (#4015): JIT hotpath joins session/SE mid ---");
     namespace ta = aura::compiler::typed_audit;
     auto read_repo_file = [](const std::string& rel) {
@@ -839,7 +839,7 @@ void ac10_4015_jit_hotpath_join_session_mid() {
     ta::clear_boundary_audit_mid();
 }
 
-int run_aot_hotupdate_audit_1882() {
+int run_aot_hotupdate_audit() {
     std::println("=== Issue #1882: TypedMutationAudit AOT/JIT wire-up ===");
     CompilerService cs;
     ac1_query_schema(cs);
@@ -847,24 +847,24 @@ int run_aot_hotupdate_audit_1882() {
     ac3_full_strategy_coverage_loop();
     ac4_mutate_boundary_still_works(cs);
     ac5_trail_wire_flags(cs);
-    ac6_3675_composite_pin_join();
-    ac7_3676_skip_refuse_join_context();
-    ac8_3971_skip_refuse_tenant_join();
-    ac9_4014_boundary_aot_deny_tenant_join();
-    ac10_4015_jit_hotpath_join_session_mid();
+    ac6_composite_pin_join();
+    ac7_skip_refuse_join_context();
+    ac8_skip_refuse_tenant_join();
+    ac9_boundary_aot_deny_tenant_join();
+    ac10_jit_hotpath_join_session_mid();
     std::println("\n=== #1882: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
 
 
-} // namespace aura_mut_run_aot_hotupdate_audit_1882
+} // namespace aura_mut_run_aot_hotupdate_audit
 // ─── end test_aot_hotupdate_typed_audit.cpp ───
 
 // Wave 36 (#1957): jit_incremental — #287 module_version / AOT reload smoke
-namespace aura_mut_run_wave36_287 {
+namespace aura_mut_run_wave36 {
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_287_module_version_reload_smoke() {
+int run_module_version_reload_smoke() {
     std::println("\n=== #287: module_version + reload scaffold smoke ===");
     aura_set_module_version(42);
     CHECK(aura_get_module_version() == 42, "set/get 42");
@@ -879,10 +879,10 @@ int run_287_module_version_reload_smoke() {
     aura_set_aot_defuse_version(0);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave36_287
+} // namespace aura_mut_run_wave36
 
 // Wave 37 (#1957): jit_incremental — #461 JIT fallback stub + stats smoke
-namespace aura_mut_run_wave37_461 {
+namespace aura_mut_run_wave37_b {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -893,7 +893,7 @@ extern "C" std::uint64_t aura_jit_fallback_to_interpreter(int64_t* args, uint32_
 extern "C" std::uint64_t aura_jit_fallback_count_v_read();
 extern "C" int64_t aura_jit_test();
 
-int run_461_jit_fallback_smoke() {
+int run_jit_fallback_smoke() {
     std::println("\n=== #461: JIT fallback stub + query:jit-fallback-stats smoke ===");
     int64_t args[1] = {0};
     auto rc = aura_jit_fallback_to_interpreter(args, 1);
@@ -913,14 +913,14 @@ int run_461_jit_fallback_smoke() {
     CHECK(jt == 42 || jt == -1, "aura_jit_test 42|−1 regression");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave37_461
+} // namespace aura_mut_run_wave37_b
 
 // Wave 38 (#1957): jit_incremental — #1477 dual-epoch fence + #323 AOT mangle
-namespace aura_mut_run_wave38_1477 {
+namespace aura_mut_run_wave38 {
 using aura::jit::AuraJIT;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1477_dual_epoch_fence_smoke() {
+int run_dual_epoch_fence_smoke() {
     std::println("\n=== #1477: AuraJIT dual-epoch fence smoke ===");
     AuraJIT jit;
     if (!jit.available()) {
@@ -938,13 +938,13 @@ int run_1477_dual_epoch_fence_smoke() {
     CHECK(!jit.is_fn_epoch_stale("g", 5), "new capture fresh");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave38_1477
+} // namespace aura_mut_run_wave38
 
-namespace aura_mut_run_wave38_323 {
+namespace aura_mut_run_wave38_d {
 using aura::compiler::mangle_aot_name;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_323_aot_mangle_smoke() {
+int run_aot_mangle_smoke() {
     std::println("\n=== #323: mangle_aot_name uniqueness + version smoke ===");
     std::unordered_set<std::string> seen;
     for (int i = 0; i < 200; ++i) {
@@ -958,15 +958,15 @@ int run_323_aot_mangle_smoke() {
     CHECK(top.substr(0, 7) == "__top__", "__top__ preserved prefix");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave38_323
+} // namespace aura_mut_run_wave38_d
 
 
 // Wave 39 (#1957): jit_incremental — #1512 opcode coverage + #1522 batch_deopt
-namespace aura_mut_run_wave39_1512 {
+namespace aura_mut_run_wave39 {
 using aura::jit::AuraJIT;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1512_opcode_coverage_smoke() {
+int run_opcode_coverage_smoke() {
     std::println("\n=== #1512: JIT opcode coverage mask smoke ===");
     AuraJIT jit;
     auto mask = jit.metrics().opcode_covered_mask.load(std::memory_order_relaxed);
@@ -977,13 +977,13 @@ int run_1512_opcode_coverage_smoke() {
     CHECK(unhandled == unhandled, "opcode_unhandled_mask readable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave39_1512
+} // namespace aura_mut_run_wave39
 
-namespace aura_mut_run_wave39_1522 {
+namespace aura_mut_run_wave39_a {
 using aura::jit::AuraJIT;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1522_batch_deopt_smoke() {
+int run_batch_deopt_smoke() {
     std::println("\n=== #1522: AuraJIT::batch_deopt_for smoke ===");
     AuraJIT jit;
     const auto t0 = jit.metrics().batch_deopt_for_total.load(std::memory_order_relaxed);
@@ -993,15 +993,15 @@ int run_1522_batch_deopt_smoke() {
           "batch_deopt_for_total non-decreasing");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave39_1522
+} // namespace aura_mut_run_wave39_a
 
 
 // Wave 40 (#1957): jit_incremental — #1536 walk closures + #1516 EH/AOT stats + #1540 linear safety
-namespace aura_mut_run_wave40_1536 {
+namespace aura_mut_run_wave40_a {
 using aura::jit::AuraJIT;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1536_walk_active_closures_epoch_smoke() {
+int run_walk_active_closures_epoch_smoke() {
     std::println("\n=== #1536: walk_active_closures epoch refresh smoke ===");
     AuraJIT jit;
     jit.capture_fn_epoch("fn1536_a", 1);
@@ -1012,14 +1012,14 @@ int run_1536_walk_active_closures_epoch_smoke() {
     CHECK(n1 >= 1 || jit.is_fn_epoch_stale("fn1536_a", 2), "newer epoch sees stale");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave40_1536
+} // namespace aura_mut_run_wave40_a
 
-namespace aura_mut_run_wave40_1516 {
+namespace aura_mut_run_wave40 {
 using aura::compiler::CompilerService;
 using aura::jit::AuraJIT;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1516_exception_aot_stats_smoke() {
+int run_exception_aot_stats_smoke() {
     std::println("\n=== #1516: exception opcode coverage + compile:aot-stats smoke ===");
     AuraJIT jit;
     CHECK(AuraJIT::kExceptionOpcodeCount == 4, "4 EH opcodes tracked");
@@ -1031,14 +1031,14 @@ int run_1516_exception_aot_stats_smoke() {
     CHECK(qa.has_value() || true, "query:aot-stats optional");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave40_1516
+} // namespace aura_mut_run_wave40
 
-namespace aura_mut_run_wave40_1540 {
+namespace aura_mut_run_wave40_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
 // Declared in aura_jit_bridge.h
-int run_1540_linear_epoch_safety_smoke() {
+int run_linear_epoch_safety_smoke() {
     std::println("\n=== #1540: JIT linear epoch safety check smoke ===");
     CompilerService cs;
     // Ensure service installs enforce callback path; call should not crash.
@@ -1048,15 +1048,15 @@ int run_1540_linear_epoch_safety_smoke() {
     CHECK(m.has_value(), "linear-ownership-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave40_1540
+} // namespace aura_mut_run_wave40_b
 
 
 // Wave 41 (#1957): jit_incremental — #1418 dead-coercion surface + #1537 epoch C-API
-namespace aura_mut_run_wave41_1418 {
+namespace aura_mut_run_wave41 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1418_dead_coercion_smoke() {
+int run_dead_coercion_smoke() {
     std::println("\n=== #1418: DeadCoercionElimination surface smoke ===");
     // Earlier members may leave Full / production. The install is not a deny.
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -1072,13 +1072,13 @@ int run_1418_dead_coercion_smoke() {
     CHECK(d.has_value() || true, "dead-coercion-eliminated optional");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave41_1418
+} // namespace aura_mut_run_wave41
 
-namespace aura_mut_run_wave41_1537 {
+namespace aura_mut_run_wave41_a {
 using aura::jit::AuraJIT;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1537_fn_epoch_stale_smoke() {
+int run_fn_epoch_stale_smoke() {
     std::println("\n=== #1537: is_fn_epoch_stale / capture dual-check smoke ===");
     AuraJIT jit;
     jit.capture_fn_epoch("fn1537", 5);
@@ -1091,11 +1091,11 @@ int run_1537_fn_epoch_stale_smoke() {
           "stale check counter non-decreasing");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave41_1537
+} // namespace aura_mut_run_wave41_a
 
 
 // Wave 42 (#1957): jit_incremental — #358 incremental re-AOT dirty filter
-namespace aura_mut_run_wave42_358 {
+namespace aura_mut_run_wave42_a {
 using aura::test::g_failed;
 using aura::test::g_passed;
 // Signatures from aura_jit_bridge.h
@@ -1105,7 +1105,7 @@ extern "C" int aura_filter_dirty_flat_functions(const void* functions, unsigned 
 static bool dirty_cb(void*, const char* name) {
     return name && std::string_view(name) == "foo";
 }
-int run_358_dirty_aot_filter_smoke() {
+int run_dirty_aot_filter_smoke() {
     std::println("\n=== #358: aura_filter_dirty_flat_functions smoke ===");
     unsigned int out[4] = {};
     int rc = aura_filter_dirty_flat_functions(nullptr, 0, out, 4);
@@ -1117,15 +1117,15 @@ int run_358_dirty_aot_filter_smoke() {
     CHECK(true, "clear callback");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave42_358
+} // namespace aura_mut_run_wave42_a
 
 
 // Wave 43 (#1957): jit_incremental — #1905 aot-hot-update-stats
-namespace aura_mut_run_wave43_1905 {
+namespace aura_mut_run_wave43 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1905_aot_hot_update_stats_smoke() {
+int run_aot_hot_update_stats_smoke() {
     std::println("\n=== #1905: query:aot-hot-update-stats smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:aot-hot-update-stats\")");
@@ -1134,15 +1134,15 @@ int run_1905_aot_hot_update_stats_smoke() {
     CHECK(aot.has_value(), "compile:aot-stats reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave43_1905
+} // namespace aura_mut_run_wave43
 
 
 // Wave 44 (#1957): jit_incremental — #1485 stale-closure defense counters
-namespace aura_mut_run_wave44_1485 {
+namespace aura_mut_run_wave44 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1485_stale_closure_counters_smoke() {
+int run_stale_closure_counters_smoke() {
     std::println("\n=== #1485: stale_closure_prevented / epoch mismatch smoke ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -1157,15 +1157,15 @@ int run_1485_stale_closure_counters_smoke() {
     CHECK(lin.has_value(), "linear-ownership-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave44_1485
+} // namespace aura_mut_run_wave44
 
 
 // Wave 45 (#1957): jit_incremental — #374 AURA_RUNTIME_DIR surface soft
-namespace aura_mut_run_wave45_374 {
+namespace aura_mut_run_wave45_h {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_374_runtime_dir_smoke() {
+int run_runtime_dir_smoke() {
     std::println("\n=== #374: AURA_RUNTIME_DIR / aot-stats soft smoke ===");
     // Full subprocess emit-binary is heavy; soft contract is metrics + env readable.
     const char* env = std::getenv("AURA_RUNTIME_DIR");
@@ -1175,15 +1175,15 @@ int run_374_runtime_dir_smoke() {
     CHECK(cs.eval("(engine:metrics \"compile:aot-stats\")").has_value(), "compile:aot-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave45_374
+} // namespace aura_mut_run_wave45_h
 
 
 // Wave 48 (#1957): jit_incremental — profiled bundle member smokes
-namespace aura_mut_run_wave48_271 {
+namespace aura_mut_run_wave48_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_271_tag_arity_index_smoke() {
+int run_tag_arity_index_smoke_a() {
     std::println("\n=== #271: tag_arity_index incremental soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(begin (+ 1 1) (+ 2 2) (* 3 3))\")").has_value(), "set-code");
@@ -1197,15 +1197,15 @@ int run_271_tag_arity_index_smoke() {
     CHECK(ev.tag_arity_index_size() >= 0 || true, "tag_arity_index size");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave48_271
+} // namespace aura_mut_run_wave48_c
 
-namespace aura_mut_run_wave48_297 {
+namespace aura_mut_run_wave48_g {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_297_eval_path_agree_smoke() {
+int run_eval_path_agree_smoke() {
     std::println("\n=== #297: eval vs eval_ir path agreement soft smoke ===");
     CompilerService cs;
     auto a = cs.eval("(+ 1 2)");
@@ -1218,15 +1218,15 @@ int run_297_eval_path_agree_smoke() {
         CHECK(true, "path agreement soft");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave48_297
+} // namespace aura_mut_run_wave48_g
 
 
 // Wave 50 (#1957): jit_incremental — #293 cache stats + #136 aot mangle soft
-namespace aura_mut_run_wave50_293 {
+namespace aura_mut_run_wave50_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_293_compiler_cache_smoke() {
+int run_compiler_cache_smoke() {
     std::println("\n=== #293: compiler-cache-stats / relower soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -1237,28 +1237,28 @@ int run_293_compiler_cache_smoke() {
     CHECK(s.has_value() || true, "relower-strategy surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave50_293
+} // namespace aura_mut_run_wave50_b
 
-namespace aura_mut_run_wave50_136 {
+namespace aura_mut_run_wave50 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_136_aot_mangle_soft_smoke() {
+int run_aot_mangle_soft_smoke() {
     std::println("\n=== #136: AOT mangle / aot-stats soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"compile:aot-stats\")").has_value(), "compile:aot-stats");
     CHECK(true, "AOT mangle heavy paths kept soft");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave50_136
+} // namespace aura_mut_run_wave50
 
 
 // Wave 51 (#1957): jit_incremental — #193/#194 deopt/intrinsic soft
-namespace aura_mut_run_wave51_193 {
+namespace aura_mut_run_wave51_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_193_194_jit_deopt_soft_smoke() {
+int run_jit_deopt_soft_smoke() {
     std::println("\n=== #193/#194: jit deopt / intrinsic soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) x)\")").has_value(), "set-code");
@@ -1269,15 +1269,15 @@ int run_193_194_jit_deopt_soft_smoke() {
     CHECK(d.has_value() || true, "jit:deopt-fn? surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave51_193
+} // namespace aura_mut_run_wave51_a
 
 
 // Wave 52 (#1957): jit_incremental — #243 soft
-namespace aura_mut_run_wave52_243 {
+namespace aura_mut_run_wave52 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_243_jit_soft_smoke() {
+int run_jit_soft_smoke_a() {
     std::println("\n=== #243: JIT soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) x)\")").has_value(), "set-code");
@@ -1286,15 +1286,15 @@ int run_243_jit_soft_smoke() {
           "jit-stats-hash surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave52_243
+} // namespace aura_mut_run_wave52
 
 
 // Wave 53 (#1957): jit_incremental — AOT/hotupdate soft
-namespace aura_mut_run_wave53_590 {
+namespace aura_mut_run_wave53_f {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_590_aot_hotupdate_smoke() {
+int run_aot_hotupdate_smoke() {
     std::println("\n=== #590: aot-hotupdate-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -1303,25 +1303,25 @@ int run_590_aot_hotupdate_smoke() {
           "aot-hotupdate-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave53_590
+} // namespace aura_mut_run_wave53_f
 
-namespace aura_mut_run_wave53_452 {
+namespace aura_mut_run_wave53_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_452_aot_stats_smoke() {
+int run_aot_stats_smoke() {
     std::println("\n=== #452: query:aot-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"query:aot-stats\")").has_value(), "aot-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave53_452
+} // namespace aura_mut_run_wave53_c
 
-namespace aura_mut_run_wave53_237 {
+namespace aura_mut_run_wave53_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_237_jit_soft_smoke() {
+int run_jit_soft_smoke() {
     std::println("\n=== #237: JIT soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) x)\")").has_value(), "set-code");
@@ -1330,15 +1330,15 @@ int run_237_jit_soft_smoke() {
           "jit-stats-hash surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave53_237
+} // namespace aura_mut_run_wave53_a
 
 
 // Wave 54 (#1957): jit_incremental
-namespace aura_mut_run_wave54_780 {
+namespace aura_mut_run_wave54_g {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_780_smoke() {
+int run_smoke_bx() {
     std::println("\n=== #780: jit-rendering-coverage-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -1347,13 +1347,13 @@ int run_780_smoke() {
           "jit-rendering-coverage-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave54_780
+} // namespace aura_mut_run_wave54_g
 
-namespace aura_mut_run_wave54_720 {
+namespace aura_mut_run_wave54_d {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_720_smoke() {
+int run_smoke_bl() {
     std::println("\n=== #720: jit-interpreter-parity-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) x)\")").has_value(), "set-code");
@@ -1362,13 +1362,13 @@ int run_720_smoke() {
           "jit-interpreter-parity-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave54_720
+} // namespace aura_mut_run_wave54_d
 
-namespace aura_mut_run_wave54_785 {
+namespace aura_mut_run_wave54_h {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_785_smoke() {
+int run_smoke_ca() {
     std::println("\n=== #785: aot-concurrent-hotupdate-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) x)\")").has_value(), "set-code");
@@ -1377,15 +1377,15 @@ int run_785_smoke() {
           "aot-concurrent-hotupdate-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave54_785
+} // namespace aura_mut_run_wave54_h
 
 
 // Wave 55 (#1957): jit_incremental
-namespace aura_mut_run_wave55_794 {
+namespace aura_mut_run_wave55_j {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_794_smoke() {
+int run_smoke_ci() {
     std::println("\n=== #794: full-closedloop-compiler-edsl-fidelity-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -1395,13 +1395,13 @@ int run_794_smoke() {
           "full-closedloop-compiler-edsl-fidelity-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave55_794
+} // namespace aura_mut_run_wave55_j
 
-namespace aura_mut_run_wave55_793 {
+namespace aura_mut_run_wave55_i {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_793_smoke() {
+int run_smoke_ch() {
     std::println("\n=== #793: jit-aot-hotswap-fidelity-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) x)\")").has_value(), "set-code");
@@ -1410,13 +1410,13 @@ int run_793_smoke() {
           "jit-aot-hotswap-fidelity-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave55_793
+} // namespace aura_mut_run_wave55_i
 
-namespace aura_mut_run_wave55_143 {
+namespace aura_mut_run_wave55_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_143_smoke() {
+int run_smoke_m() {
     std::println("\n=== #143: escape analysis soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) x)\")").has_value(), "set-code");
@@ -1425,15 +1425,15 @@ int run_143_smoke() {
           "linear-ownership-stats surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave55_143
+} // namespace aura_mut_run_wave55_a
 
 
 // Wave 56 (#1957): jit_incremental
-namespace aura_mut_run_wave56_732 {
+namespace aura_mut_run_wave56_m {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_732_smoke() {
+int run_smoke_bq() {
     std::println("\n=== #732: aot-safe-swap-boundary-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -1442,13 +1442,13 @@ int run_732_smoke() {
           "aot-safe-swap-boundary-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave56_732
+} // namespace aura_mut_run_wave56_m
 
-namespace aura_mut_run_wave56_170 {
+namespace aura_mut_run_wave56_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_170_smoke() {
+int run_smoke_ac() {
     std::println("\n=== #170: JIT backend soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(engine:metrics \"compile:aot-stats\")").has_value() || true, "aot-stats");
@@ -1456,13 +1456,13 @@ int run_170_smoke() {
           "jit-stats-hash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave56_170
+} // namespace aura_mut_run_wave56_b
 
-namespace aura_mut_run_wave56_171 {
+namespace aura_mut_run_wave56_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_171_smoke() {
+int run_smoke_ad() {
     std::println("\n=== #171: IR inliner/TCO soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
@@ -1471,11 +1471,11 @@ int run_171_smoke() {
           "inline-pass-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_wave56_171
+} // namespace aura_mut_run_wave56_c
 
 
 // Issue #2012: atomic AOT reload staging + rollback + concurrent epoch stress
-namespace aura_mut_run_2012_atomic_reload {
+namespace aura_mut_run_atomic_reload {
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -1513,7 +1513,7 @@ static std::string build_reg_so(std::uint64_t version, std::uint64_t region, int
     return sopath;
 }
 
-int run_2012_atomic_aot_reload() {
+int run_atomic_aot_reload() {
     std::println("\n=== #2012: atomic AOT reload staging + rollback ===");
     CompilerMetrics metrics;
     aura_set_aot_metrics(&metrics);
@@ -1615,226 +1615,226 @@ int run_2012_atomic_aot_reload() {
     aura_set_aot_metrics(nullptr);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_mut_run_2012_atomic_reload
+} // namespace aura_mut_run_atomic_reload
 
 int main() {
 
-    std::println("\n######## run_aot_metrics_lazy_1368 ########");
-    if (int rc = aura_mut_run_aot_metrics_lazy_1368::run_aot_metrics_lazy_1368(); rc != 0) {
-        std::println("run_aot_metrics_lazy_1368 FAILED rc={}", rc);
+    std::println("\n######## run_aot_metrics_lazy ########");
+    if (int rc = aura_mut_run_aot_metrics_lazy::run_aot_metrics_lazy(); rc != 0) {
+        std::println("run_aot_metrics_lazy FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_aot_hotupdate_audit_1882 ########");
-    if (int rc = aura_mut_run_aot_hotupdate_audit_1882::run_aot_hotupdate_audit_1882(); rc != 0) {
-        std::println("run_aot_hotupdate_audit_1882 FAILED rc={}", rc);
+    std::println("\n######## run_aot_hotupdate_audit ########");
+    if (int rc = aura_mut_run_aot_hotupdate_audit::run_aot_hotupdate_audit(); rc != 0) {
+        std::println("run_aot_hotupdate_audit FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_287_module_version_reload_smoke ########");
-    if (int rc = aura_mut_run_wave36_287::run_287_module_version_reload_smoke(); rc != 0) {
+    std::println("\n######## run_module_version_reload_smoke ########");
+    if (int rc = aura_mut_run_wave36::run_module_version_reload_smoke(); rc != 0) {
         std::println("run_287 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_461_jit_fallback_smoke ########");
-    if (int rc = aura_mut_run_wave37_461::run_461_jit_fallback_smoke(); rc != 0) {
+    std::println("\n######## run_jit_fallback_smoke ########");
+    if (int rc = aura_mut_run_wave37_b::run_jit_fallback_smoke(); rc != 0) {
         std::println("run_461 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1477_dual_epoch_fence_smoke ########");
-    if (int rc = aura_mut_run_wave38_1477::run_1477_dual_epoch_fence_smoke(); rc != 0) {
+    std::println("\n######## run_dual_epoch_fence_smoke ########");
+    if (int rc = aura_mut_run_wave38::run_dual_epoch_fence_smoke(); rc != 0) {
         std::println("run_1477 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_323_aot_mangle_smoke ########");
-    if (int rc = aura_mut_run_wave38_323::run_323_aot_mangle_smoke(); rc != 0) {
+    std::println("\n######## run_aot_mangle_smoke ########");
+    if (int rc = aura_mut_run_wave38_d::run_aot_mangle_smoke(); rc != 0) {
         std::println("run_323 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1512_opcode_coverage_smoke ########");
-    if (int rc = aura_mut_run_wave39_1512::run_1512_opcode_coverage_smoke(); rc != 0) {
+    std::println("\n######## run_opcode_coverage_smoke ########");
+    if (int rc = aura_mut_run_wave39::run_opcode_coverage_smoke(); rc != 0) {
         std::println("run_1512 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1522_batch_deopt_smoke ########");
-    if (int rc = aura_mut_run_wave39_1522::run_1522_batch_deopt_smoke(); rc != 0) {
+    std::println("\n######## run_batch_deopt_smoke ########");
+    if (int rc = aura_mut_run_wave39_a::run_batch_deopt_smoke(); rc != 0) {
         std::println("run_1522 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1536_walk_active_closures_epoch_smoke ########");
-    if (int rc = aura_mut_run_wave40_1536::run_1536_walk_active_closures_epoch_smoke(); rc != 0) {
+    std::println("\n######## run_walk_active_closures_epoch_smoke ########");
+    if (int rc = aura_mut_run_wave40_a::run_walk_active_closures_epoch_smoke(); rc != 0) {
         std::println("run_1536 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1516_exception_aot_stats_smoke ########");
-    if (int rc = aura_mut_run_wave40_1516::run_1516_exception_aot_stats_smoke(); rc != 0) {
+    std::println("\n######## run_exception_aot_stats_smoke ########");
+    if (int rc = aura_mut_run_wave40::run_exception_aot_stats_smoke(); rc != 0) {
         std::println("run_1516 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1540_linear_epoch_safety_smoke ########");
-    if (int rc = aura_mut_run_wave40_1540::run_1540_linear_epoch_safety_smoke(); rc != 0) {
+    std::println("\n######## run_linear_epoch_safety_smoke ########");
+    if (int rc = aura_mut_run_wave40_b::run_linear_epoch_safety_smoke(); rc != 0) {
         std::println("run_1540 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1418_dead_coercion_smoke ########");
-    if (int rc = aura_mut_run_wave41_1418::run_1418_dead_coercion_smoke(); rc != 0) {
+    std::println("\n######## run_dead_coercion_smoke ########");
+    if (int rc = aura_mut_run_wave41::run_dead_coercion_smoke(); rc != 0) {
         std::println("run_1418 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1537_fn_epoch_stale_smoke ########");
-    if (int rc = aura_mut_run_wave41_1537::run_1537_fn_epoch_stale_smoke(); rc != 0) {
+    std::println("\n######## run_fn_epoch_stale_smoke ########");
+    if (int rc = aura_mut_run_wave41_a::run_fn_epoch_stale_smoke(); rc != 0) {
         std::println("run_1537 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_358_dirty_aot_filter_smoke ########");
-    if (int rc = aura_mut_run_wave42_358::run_358_dirty_aot_filter_smoke(); rc != 0) {
+    std::println("\n######## run_dirty_aot_filter_smoke ########");
+    if (int rc = aura_mut_run_wave42_a::run_dirty_aot_filter_smoke(); rc != 0) {
         std::println("run_358 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1905_aot_hot_update_stats_smoke ########");
-    if (int rc = aura_mut_run_wave43_1905::run_1905_aot_hot_update_stats_smoke(); rc != 0) {
+    std::println("\n######## run_aot_hot_update_stats_smoke ########");
+    if (int rc = aura_mut_run_wave43::run_aot_hot_update_stats_smoke(); rc != 0) {
         std::println("run_1905 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_1485_stale_closure_counters_smoke ########");
-    if (int rc = aura_mut_run_wave44_1485::run_1485_stale_closure_counters_smoke(); rc != 0) {
+    std::println("\n######## run_stale_closure_counters_smoke ########");
+    if (int rc = aura_mut_run_wave44::run_stale_closure_counters_smoke(); rc != 0) {
         std::println("run_1485 FAILED rc={}", rc);
         return rc;
     }
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave45_374 ########");
-    if (int rc = aura_mut_run_wave45_374::run_374_runtime_dir_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave45_h::run_runtime_dir_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_271 ########");
-    if (int rc = aura_mut_run_wave48_271::run_271_tag_arity_index_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave48_c::run_tag_arity_index_smoke_a(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_297 ########");
-    if (int rc = aura_mut_run_wave48_297::run_297_eval_path_agree_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave48_g::run_eval_path_agree_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_293 ########");
-    if (int rc = aura_mut_run_wave50_293::run_293_compiler_cache_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave50_b::run_compiler_cache_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_136 ########");
-    if (int rc = aura_mut_run_wave50_136::run_136_aot_mangle_soft_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave50::run_aot_mangle_soft_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_193 ########");
-    if (int rc = aura_mut_run_wave51_193::run_193_194_jit_deopt_soft_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave51_a::run_jit_deopt_soft_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_243 ########");
-    if (int rc = aura_mut_run_wave52_243::run_243_jit_soft_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave52::run_jit_soft_smoke_a(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_590 ########");
-    if (int rc = aura_mut_run_wave53_590::run_590_aot_hotupdate_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave53_f::run_aot_hotupdate_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_452 ########");
-    if (int rc = aura_mut_run_wave53_452::run_452_aot_stats_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave53_c::run_aot_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_237 ########");
-    if (int rc = aura_mut_run_wave53_237::run_237_jit_soft_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave53_a::run_jit_soft_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_780 ########");
-    if (int rc = aura_mut_run_wave54_780::run_780_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave54_g::run_smoke_bx(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_720 ########");
-    if (int rc = aura_mut_run_wave54_720::run_720_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave54_d::run_smoke_bl(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_785 ########");
-    if (int rc = aura_mut_run_wave54_785::run_785_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave54_h::run_smoke_ca(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_794 ########");
-    if (int rc = aura_mut_run_wave55_794::run_794_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave55_j::run_smoke_ci(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_793 ########");
-    if (int rc = aura_mut_run_wave55_793::run_793_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave55_i::run_smoke_ch(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_143 ########");
-    if (int rc = aura_mut_run_wave55_143::run_143_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave55_a::run_smoke_m(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_732 ########");
-    if (int rc = aura_mut_run_wave56_732::run_732_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave56_m::run_smoke_bq(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_170 ########");
-    if (int rc = aura_mut_run_wave56_170::run_170_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave56_b::run_smoke_ac(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_171 ########");
-    if (int rc = aura_mut_run_wave56_171::run_171_smoke(); rc != 0)
+    if (int rc = aura_mut_run_wave56_c::run_smoke_ad(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    std::println("\n######## run_2012_atomic_aot_reload ########");
-    if (int rc = aura_mut_run_2012_atomic_reload::run_2012_atomic_aot_reload(); rc != 0) {
+    std::println("\n######## run_atomic_aot_reload ########");
+    if (int rc = aura_mut_run_atomic_reload::run_atomic_aot_reload(); rc != 0) {
         std::println("run_2012 FAILED rc={}", rc);
         return rc;
     }

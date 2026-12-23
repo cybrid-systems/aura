@@ -49,7 +49,7 @@ extern int run_test_orch_scope();
 extern int run_test_parallel_intend_pure();
 extern int run_test_parallel_intend_pure_contract();
 extern int run_test_per_scope_bp_admit();
-extern int run_test_bare_bp_resolve_3179();
+extern int run_test_bare_bp_resolve();
 extern int run_test_security_schedule_gate();
 extern int run_test_scope_join_tree_visibility();
 
@@ -179,7 +179,7 @@ int main() {
     // integration-heavy members carry the pre-existing spawn cascade
     // that can segfault the process (run order must not gate them).
     run("test_per_scope_bp_admit", run_test_per_scope_bp_admit);
-    run("test_bare_bp_resolve", run_test_bare_bp_resolve_3179);
+    run("test_bare_bp_resolve", run_test_bare_bp_resolve);
     run("test_agent_apply_mutex", run_test_agent_apply_mutex, 360);
     run("test_agent_ask", run_test_agent_ask);
     run("test_agent_ask_typed_corr", run_test_agent_ask_typed_corr);

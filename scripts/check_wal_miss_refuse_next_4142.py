@@ -34,7 +34,7 @@ ACs:
        suggested-next stays the single observable (no insert_kv row
        cites 4142; planned_keys stays 72); the runtime door extends the
        existing tests/core/test_audit_replay_join.cpp family
-       (ac23_wal_miss_refuse_next_4142 defined and registered in
+       (ac23_wal_miss_refuse_next defined and registered in
        run_test_audit_replay_join); no tests/**/test_issue_4142.cpp
        (per #81934); no docs/design/4142-* (per #1655); build.py wires
        this linter and scripts/coverage/root_check_allowlist.txt lists it.
@@ -138,11 +138,11 @@ def main() -> int:
     )
     must("kEvolutionAuditDecisionPlannedKeys = 80" in prim, "AC4: planned_keys stays 72 (no hash capacity churn)")
     must(
-        "static void ac23_wal_miss_refuse_next_4142()" in tst,
-        "AC4: ac23_wal_miss_refuse_next_4142 defined in test_audit_replay_join.cpp",
+        "static void ac23_wal_miss_refuse_next()" in tst,
+        "AC4: ac23_wal_miss_refuse_next defined in test_audit_replay_join.cpp",
     )
     must(
-        "ac23_wal_miss_refuse_next_4142();"
+        "ac23_wal_miss_refuse_next();"
         in _between(tst, "int run_test_audit_replay_join()", "#ifndef AURA_ISSUE_BATCH_MEMBER"),
         "AC4: ac23 registered in run_test_audit_replay_join",
     )

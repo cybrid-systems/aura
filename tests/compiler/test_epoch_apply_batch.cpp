@@ -208,7 +208,7 @@ static void ac1598_5_query_metrics() {
     CHECK(href(cs, "compact-refresh-wired") == 1, "compact wired");
 }
 
-static void ac1598_6_stress_1000() {
+static void ac1598_6_stress() {
     std::println("\n--- AC6: 1000+ concurrent mutate + steal + apply + compact (#1598 AC6) ---");
     CompilerService cs;
     seed_define(cs, "stress_f");
@@ -407,7 +407,7 @@ static void ac1632_4_mutate_then_apply() {
     CHECK(load_u64(m->compiler_closure_safe_fallbacks) >= safe0, "safe fallback non-decreasing");
 }
 
-static void ac1632_5_stress_1000() {
+static void ac1632_5_stress() {
     std::println("\n--- AC11: 1000-iter concurrent mutate + apply (#1632 AC5) ---");
     CompilerService cs;
     seed_define(cs, "s1632");
@@ -452,7 +452,7 @@ static void ac1632_5_stress_1000() {
     CHECK(load_u64(m->stale_closure_prevented) >= stale0, "stale under stress non-decreasing");
 }
 
-static void ac1632_6_schema_1632() {
+static void ac1632_6_schema() {
     std::println("\n--- AC12: query schema 1632 (#1632 AC6) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:epoch-apply-hotpath-stats\")");
@@ -477,13 +477,13 @@ int main() {
     ac1598_3_refresh_and_compact();
     ac1598_4_unified_invalidate();
     ac1598_5_query_metrics();
-    ac1598_6_stress_1000();
+    ac1598_6_stress();
     ac1632_1_apply_wire();
     ac1632_2_jit_wire();
     ac1632_3_metrics_ac_names();
     ac1632_4_mutate_then_apply();
-    ac1632_5_stress_1000();
-    ac1632_6_schema_1632();
+    ac1632_5_stress();
+    ac1632_6_schema();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -299,7 +299,7 @@ static void ac5_source_cite_no_design() {
 }
 
 // ── #3603 helpers: fresh WAL dir + query line flattening + persist ──
-static std::filesystem::path fresh_wal_dir_3603(const char* tag) {
+static std::filesystem::path fresh_wal_dir_a(const char* tag) {
     auto dir = std::filesystem::temp_directory_path() / "aura-3603-wal" / tag;
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
@@ -331,22 +331,21 @@ static std::vector<std::string> query_audit_lines(CompilerService& cs, auto& ev,
     return out;
 }
 
-static std::uint64_t now_ms_3603() {
+static std::uint64_t now_ms_a() {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                           std::chrono::steady_clock::now().time_since_epoch())
                                           .count());
 }
 
-static bool persist_se_3603(std::uint64_t mid, const char* op, const char* reason,
-                            std::uint64_t ts) {
+static bool persist_se(std::uint64_t mid, const char* op, const char* reason, std::uint64_t ts) {
     return aura::core::security_event_wal::persist_security_event(
         aura::core::security_event::SecurityEventKind::EffectAllow, /*tenant=*/42, mid,
         /*epoch=*/7, aura::compiler::security::kEffectMutate, op, reason,
         /*denied=*/false, /*fiber=*/0, ts);
 }
 
-static void append_se_3603(auto& ring, bool deny, std::uint64_t mid, const char* op,
-                           const char* reason) {
+static void append_se(auto& ring, bool deny, std::uint64_t mid, const char* op,
+                      const char* reason) {
     append_security_event(ring,
                           deny ? aura::core::security_event::SecurityEventKind::EffectDeny
                                : aura::core::security_event::SecurityEventKind::EffectAllow,
@@ -364,25 +363,25 @@ static void ac6_wal_window_hit_after_wrap() {
     auto& ev = cs.evaluator();
     CHECK(aura::core::wal_slo::wal_mid_lookup_segments() == 8,
           "AC6 pre: production lookup window = 8 segments");
-    const auto dir = fresh_wal_dir_3603("ac6");
+    const auto dir = fresh_wal_dir_a("ac6");
     CHECK(ev.enable_security_event_wal(dir.string()), "AC6: SE WAL enabled");
     // set_rotate_bytes clamps below 4 records — use the exact minimum so
     // rotation geometry is deterministic (#3603 window driving).
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(aura::core::security_event_wal::SecurityEventWalRecord) * 4);
     auto& ring = ::aura::core::security_event::g_security_event_ring();
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     // TARGET persisted → WAL segment 0 (every later append rotates).
-    CHECK(persist_se_3603(4242, "test:3603", "3603-target", ts), "AC6: TARGET persisted");
-    append_se_3603(ring, /*deny=*/false, 4242, "test:3603", "3603-target");
+    CHECK(persist_se(4242, "test:3603", "3603-target", ts), "AC6: TARGET persisted");
+    append_se(ring, /*deny=*/false, 4242, "test:3603", "3603-target");
     // Wrap the typed trail (256) + SE ring (1024) with ring-only appends
     // (no persist — the WAL window must stay tight around TARGET).
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 7000 + i, "test:3603-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 7000 + i, "test:3603-wrap", "wrap");
     // 3 in-window fillers persisted → TARGET sits 4 segments back (< 8).
     for (std::uint64_t i = 0; i < 3; ++i) {
-        CHECK(persist_se_3603(9001 + i, "test:3603", "3603-filler", ts), "AC6: filler persisted");
-        append_se_3603(ring, /*deny=*/false, 9001 + i, "test:3603", "3603-filler");
+        CHECK(persist_se(9001 + i, "test:3603", "3603-filler", ts), "AC6: filler persisted");
+        append_se(ring, /*deny=*/false, 9001 + i, "test:3603", "3603-filler");
     }
     const auto lines =
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 42 0 0 4242)");
@@ -419,24 +418,24 @@ static void ac7_wal_window_miss_flagged() {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac7");
+    const auto dir = fresh_wal_dir_a("ac7");
     CHECK(ev.enable_security_event_wal(dir.string()), "AC7: SE WAL enabled");
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(aura::core::security_event_wal::SecurityEventWalRecord) * 4);
     auto& ring = ::aura::core::security_event::g_security_event_ring();
-    const auto ts = now_ms_3603();
-    CHECK(persist_se_3603(4242, "test:3603", "3603-target", ts), "AC7: TARGET persisted");
-    append_se_3603(ring, /*deny=*/false, 4242, "test:3603", "3603-target");
+    const auto ts = now_ms_a();
+    CHECK(persist_se(4242, "test:3603", "3603-target", ts), "AC7: TARGET persisted");
+    append_se(ring, /*deny=*/false, 4242, "test:3603", "3603-target");
     // 40 persisted fillers, rotation every 4 records → TARGET lands in
     // segment 0 with segments 1..10 after it; win=8 scans the newest 8
     // (segments 3..10) → cheap path misses; #3970 full scan still hits.
     for (std::uint64_t i = 0; i < 40; ++i) {
-        CHECK(persist_se_3603(9100 + i, "test:3603", "3603-filler", ts), "AC7: filler persisted");
-        append_se_3603(ring, /*deny=*/false, 9100 + i, "test:3603", "3603-filler");
+        CHECK(persist_se(9100 + i, "test:3603", "3603-filler", ts), "AC7: filler persisted");
+        append_se(ring, /*deny=*/false, 9100 + i, "test:3603", "3603-filler");
     }
     // Wrap the ring past TARGET so the live-ring scan misses too.
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 7000 + i, "test:3603-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 7000 + i, "test:3603-wrap", "wrap");
     const auto lines =
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 42 0 0 4242)");
     bool saw_row = false, miss0 = false, miss_line = false, typed1 = false, full1 = false;
@@ -495,7 +494,7 @@ static void ac8_soft_wal_off_silent() {
     auto& ev = cs.evaluator();
     auto& ring = ::aura::core::security_event::g_security_event_ring();
     // (a) WAL-off + ring hit → line carries wal-lookup-window-miss=0.
-    append_se_3603(ring, /*deny=*/false, 555, "test:3603", "soft");
+    append_se(ring, /*deny=*/false, 555, "test:3603", "soft");
     const auto lines =
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 42 0 0 555)");
     bool ring_hit0 = false;
@@ -509,14 +508,14 @@ static void ac8_soft_wal_off_silent() {
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 0 0 0 999999)");
     CHECK(none.empty(), "AC8b: WAL-off + ring miss emits no synthetic line");
     // (c) WAL on but Soft strategy → fallback + miss face gated off.
-    const auto dir = fresh_wal_dir_3603("ac8");
+    const auto dir = fresh_wal_dir_a("ac8");
     CHECK(ev.enable_security_event_wal(dir.string()), "AC8c: SE WAL enabled (dev defaults)");
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(aura::core::security_event_wal::SecurityEventWalRecord) * 4);
-    const auto ts = now_ms_3603();
-    CHECK(persist_se_3603(4242, "test:3603", "3603-target", ts), "AC8c: TARGET persisted");
+    const auto ts = now_ms_a();
+    CHECK(persist_se(4242, "test:3603", "3603-target", ts), "AC8c: TARGET persisted");
     for (std::uint64_t i = 0; i < 10; ++i)
-        CHECK(persist_se_3603(9200 + i, "test:3603", "3603-filler", ts), "AC8c: filler persisted");
+        CHECK(persist_se(9200 + i, "test:3603", "3603-filler", ts), "AC8c: filler persisted");
     const auto soft_lines =
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 0 0 0 4242)");
     bool any_miss = false;
@@ -644,7 +643,7 @@ static void ac10_grant_mid_without_guard_soft_epoch() {
 }
 
 // ── AC11 (#3674): production + WAL + rings miss → fold auto-durable ──
-static void ac11_wal_fold_autoscan_3674() {
+static void ac11_wal_fold_autoscan() {
     std::println("\n--- #3674 AC11: default fold auto-durable under production ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -653,14 +652,14 @@ static void ac11_wal_fold_autoscan_3674() {
     auto& ev = cs.evaluator();
     CHECK(aura::core::wal_slo::wal_mid_lookup_segments() == 8,
           "AC11 pre: production lookup window = 8 segments");
-    const auto dir = fresh_wal_dir_3603("ac11-3674");
+    const auto dir = fresh_wal_dir_a("ac11-3674");
     CHECK(ev.enable_security_event_wal(dir.string()), "AC11: SE WAL enabled");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "AC11: mutation WAL enabled");
     auto& ring = ::aura::core::security_event::g_security_event_ring();
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     // TARGET durable: SE WAL row + typed-summary sidecar row at mid 4242.
-    CHECK(persist_se_3603(4242, "test:3674", "3674-target", ts), "AC11: TARGET persisted");
-    append_se_3603(ring, /*deny=*/false, 4242, "test:3674", "3674-target");
+    CHECK(persist_se(4242, "test:3674", "3674-target", ts), "AC11: TARGET persisted");
+    append_se(ring, /*deny=*/false, 4242, "test:3674", "3674-target");
     aura::core::audit_wal::TypedSummaryWalRecord tsr{};
     tsr.mutation_id = 4242;
     tsr.seq = 1;
@@ -672,7 +671,7 @@ static void ac11_wal_fold_autoscan_3674() {
     // typed_hit=0; ring wrap → se_ring_has_mid=0). Ring-only appends —
     // the WAL window stays tight around TARGET (#3603 geometry).
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 8000 + i, "test:3674-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 8000 + i, "test:3674-wrap", "wrap");
     // Default fold — NO :durable keyword (#3674 contract).
     auto href = [&](std::string_view key) -> std::int64_t {
         auto r = cs.eval(std::format(
@@ -712,18 +711,18 @@ static void ac11_wal_fold_autoscan_3674() {
 }
 
 // ── AC12 (#3674): Soft + WAL on → no auto scan; :durable refused ──
-static void ac12_soft_no_autoscan_3674() {
+static void ac12_soft_no_autoscan() {
     std::println("\n--- #3674 AC12: Soft / WAL-on keeps zero-I/O contract ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac12-3674");
+    const auto dir = fresh_wal_dir_a("ac12-3674");
     CHECK(ev.enable_security_event_wal(dir.string()), "AC12: SE WAL enabled (dev)");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "AC12: mutation WAL enabled (dev)");
-    const auto ts = now_ms_3603();
-    CHECK(persist_se_3603(4242, "test:3674", "3674-target", ts), "AC12: TARGET persisted");
+    const auto ts = now_ms_a();
+    CHECK(persist_se(4242, "test:3674", "3674-target", ts), "AC12: TARGET persisted");
     // No ring append at all: both in-memory faces miss. Soft must NOT
     // auto-scan (no disk I/O) and must refuse explicit :durable.
     auto href = [&](std::string_view extra, std::string_view key) -> std::int64_t {
@@ -843,7 +842,7 @@ static void ac14_epoch_advance_mid_session_revoke_lifecycle() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac13_emit_wal_miss_overflow_join_3734() {
+static void ac13_emit_wal_miss_overflow_join() {
     std::println("\n--- #3734 AC1: emit_mutation_audit WAL miss stamps overflow mid ---");
     reset_all();
     aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -872,7 +871,7 @@ static void ac13_emit_wal_miss_overflow_join_3734() {
           "3734 AC1 pre: join mid is boundary TypedMid 3734");
     CHECK(aura::core::wal_slo::wal_append_fail_closed_active(),
           "3734 AC1: fail-closed still active at emit");
-    const auto dir = fresh_wal_dir_3603("ac13-3734");
+    const auto dir = fresh_wal_dir_a("ac13-3734");
     CHECK(ev_a.enable_mutation_audit_wal(dir.string()), "3734 AC1: mutation WAL enabled");
     // Issue #3639 pattern: force_wal pairs SE+mutation; park SE so the
     // shared inject lands on emit_mutation_audit (not persist_security_event).
@@ -968,7 +967,7 @@ static void ac13_emit_wal_miss_overflow_join_3734() {
 }
 
 // ── AC14 (#3734 / #3780): effect-gate fail-closed before body unchanged ──
-static void ac14_effect_gate_fail_closed_unchanged_3734() {
+static void ac14_effect_gate_fail_closed_unchanged() {
     std::println("\n--- #3734 AC2 / #3780: effect gate + pre-persist structural deny ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto bnd = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -996,7 +995,7 @@ static void ac14_effect_gate_fail_closed_unchanged_3734() {
 }
 
 // ── AC15 (#3734): Soft / WAL-off emit miss does not push overflow ──
-static void ac15_soft_emit_no_overflow_3734() {
+static void ac15_soft_emit_no_overflow() {
     std::println("\n--- #3734 AC3: Soft emit miss stays fail-open, no overflow ---");
     reset_all();
     aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -1007,7 +1006,7 @@ static void ac15_soft_emit_no_overflow_3734() {
           "3734 AC3: Soft fail-closed inactive");
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac15-3734");
+    const auto dir = fresh_wal_dir_a("ac15-3734");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "3734 AC3: WAL on under Soft");
     aura::core::wal_slo::g_wal_append_fail_slo_counters.inject_fail_remaining.store(
         1, std::memory_order_relaxed);
@@ -1041,7 +1040,7 @@ static void ac15_soft_emit_no_overflow_3734() {
 }
 
 // ── AC16 (#3738): explicit mid=0 joins refuse rows on the fold ──
-static void ac16_mid0_refuse_fold_3738() {
+static void ac16_mid0_refuse_fold() {
     std::println("\n--- #3738 AC2: evolution-audit-decision 0 joins mid-fallback-refused ---");
     reset_all();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -1084,7 +1083,7 @@ static void ac16_mid0_refuse_fold_3738() {
 
 
 // ── #3780: pre-persist structural WAL miss fail-closed ──
-static void ac17_pre_persist_wal_miss_fail_closed_3780() {
+static void ac17_pre_persist_wal_miss_fail_closed() {
     std::println("\n--- #3780 AC1: emit miss returns false; Guard gates before persist ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto bnd = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1131,7 +1130,7 @@ static void ac17_pre_persist_wal_miss_fail_closed_3780() {
     aura::compiler::typed_audit::clear_type_linear_commit_proof_for_test();
     ev.clear_boundary_audit_mid_for_test();
     ev.note_boundary_audit_mid_for_test(3780);
-    const auto dir = fresh_wal_dir_3603("ac17-3780");
+    const auto dir = fresh_wal_dir_a("ac17-3780");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "3780 AC1: mutation WAL enabled");
     ev.disable_security_event_wal();
     aura::core::wal_slo::g_wal_append_fail_slo_counters.inject_fail_remaining.store(
@@ -1153,7 +1152,7 @@ static void ac17_pre_persist_wal_miss_fail_closed_3780() {
 }
 
 // ── #3877: last matching SE wins; WAL-miss Deny refuses Allow-only ──
-static void ac18_last_se_wins_wal_miss_3877() {
+static void ac18_last_se_wins_wal_miss() {
     std::println("\n--- #3877: last-SE-wins; WAL-miss Deny refuses Allow-only ---");
     using aura::core::security_event::append_security_event;
     using aura::core::security_event::forensic_effect_verdict_for_mid;
@@ -1196,7 +1195,7 @@ static void ac18_last_se_wins_wal_miss_3877() {
 }
 
 // ── #3879: WAL-miss early return stamps Typed denied correlate ──
-static void ac19_wal_miss_typed_correlate_3879() {
+static void ac19_wal_miss_typed_correlate() {
     std::println("\n--- #3879: WAL-miss stamps Typed denied correlate ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3879") != std::string::npos, "3879 AC: evaluator_security cite");
@@ -1221,18 +1220,18 @@ static void ac3970_never_audited_still_miss() {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac3970-miss");
+    const auto dir = fresh_wal_dir_a("ac3970-miss");
     CHECK(ev.enable_security_event_wal(dir.string()), "3970: SE WAL enabled");
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(aura::core::security_event_wal::SecurityEventWalRecord) * 4);
     auto& ring = ::aura::core::security_event::g_security_event_ring();
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     for (std::uint64_t i = 0; i < 40; ++i) {
-        CHECK(persist_se_3603(9100 + i, "test:3970", "3970-filler", ts), "3970: filler persisted");
-        append_se_3603(ring, /*deny=*/false, 9100 + i, "test:3970", "3970-filler");
+        CHECK(persist_se(9100 + i, "test:3970", "3970-filler", ts), "3970: filler persisted");
+        append_se(ring, /*deny=*/false, 9100 + i, "test:3970", "3970-filler");
     }
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 7000 + i, "test:3970-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 7000 + i, "test:3970-wrap", "wrap");
     const auto lines =
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 42 0 0 4242)");
     bool miss_line = false, miss1 = false, full1 = false;
@@ -1294,7 +1293,7 @@ static void ac3970_source_cite() {
 
 // ── #4118: capability-effect-stats / forensic mid replay joins SE WAL +
 // ── overflow after ring wrap (same mid semantics as query:security-audit)
-static void ac20_se_wal_overflow_mid_join_4118() {
+static void ac20_se_wal_overflow_mid_join() {
     std::println("\n--- #4118: SE WAL/overflow mid join after ring wrap ---");
     reset_all();
     aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -1303,31 +1302,30 @@ static void ac20_se_wal_overflow_mid_join_4118() {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac20-4118");
+    const auto dir = fresh_wal_dir_a("ac20-4118");
     CHECK(ev.enable_security_event_wal(dir.string()), "4118: SE WAL enabled");
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(aura::core::security_event_wal::SecurityEventWalRecord) * 4);
     auto& ring = ::aura::core::security_event::g_security_event_ring();
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     // Legs land in WAL segment 0; 40 persisted fillers rotate ~10 segments
     // so the legs sit PAST the wal_mid_lookup_segments() window (8) — the
     // join must continue via find_by_mutation_id_scan_all_segments.
-    CHECK(persist_se_3603(4118001, "test:4118", "4118-wal-allow", ts),
-          "4118 AC1: Allow leg persisted");
-    append_se_3603(ring, /*deny=*/false, 4118001, "test:4118", "4118-wal-allow");
+    CHECK(persist_se(4118001, "test:4118", "4118-wal-allow", ts), "4118 AC1: Allow leg persisted");
+    append_se(ring, /*deny=*/false, 4118001, "test:4118", "4118-wal-allow");
     CHECK(aura::core::security_event_wal::persist_security_event(
               aura::core::security_event::SecurityEventKind::EffectDeny, /*tenant=*/42, 4118002,
               /*epoch=*/7, aura::compiler::security::kEffectMutate, "test:4118",
               "mutation_wal_append_miss", /*denied=*/true, /*fiber=*/0, ts),
           "4118 AC1: miss-Deny leg persisted");
-    append_se_3603(ring, /*deny=*/true, 4118002, "test:4118", "mutation_wal_append_miss");
+    append_se(ring, /*deny=*/true, 4118002, "test:4118", "mutation_wal_append_miss");
     for (std::uint64_t i = 0; i < 40; ++i) {
-        CHECK(persist_se_3603(9200 + i, "test:4118", "4118-filler", ts), "4118: filler persisted");
-        append_se_3603(ring, /*deny=*/false, 9200 + i, "test:4118", "4118-filler");
+        CHECK(persist_se(9200 + i, "test:4118", "4118-filler", ts), "4118: filler persisted");
+        append_se(ring, /*deny=*/false, 9200 + i, "test:4118", "4118-filler");
     }
     // Wrap the SE ring (1024) past both legs — ring-only appends.
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 700000 + i, "test:4118-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 700000 + i, "test:4118-wrap", "wrap");
     std::size_t ring_hits = 0;
     for (const auto& e : ring.ring)
         if (e.mutation_id == 4118001 || e.mutation_id == 4118002)
@@ -1407,7 +1405,7 @@ static void ac20_se_wal_overflow_mid_join_4118() {
     aura::compiler::typed_audit::clear_type_linear_commit_proof_for_test();
     ev.clear_boundary_audit_mid_for_test();
     ev.note_boundary_audit_mid_for_test(4118003);
-    const auto mdir = fresh_wal_dir_3603("ac20b-4118");
+    const auto mdir = fresh_wal_dir_a("ac20b-4118");
     CHECK(ev.enable_mutation_audit_wal(mdir.string()), "4118 AC1: mutation WAL enabled");
     ev.disable_security_event_wal();
     aura::core::wal_slo::g_wal_append_fail_slo_counters.inject_fail_remaining.store(
@@ -1417,7 +1415,7 @@ static void ac20_se_wal_overflow_mid_join_4118() {
     CHECK(aura::core::security_event_wal::wal_overflow_find_by_mid(4118003) != nullptr,
           "4118 AC1: overflow row stamped for the miss mid");
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 800000 + i, "test:4118-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 800000 + i, "test:4118-wrap", "wrap");
     ring_hits = 0;
     for (const auto& e : ring.ring)
         if (e.mutation_id == 4118003)
@@ -1453,7 +1451,7 @@ static void ac20_se_wal_overflow_mid_join_4118() {
 }
 
 // ── #4120: empty-arg replay-mid defaults to last_stamped ──
-static void ac21_replay_mid_last_stamped_4120() {
+static void ac21_replay_mid_last_stamped() {
     std::println("\n--- #4120: empty-arg capability-effect-stats replay-mid = last_stamped ---");
     reset_all();
     aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -1474,7 +1472,7 @@ static void ac21_replay_mid_last_stamped_4120() {
                                                                 std::memory_order_relaxed);
     aura::compiler::typed_audit::stamp_type_linear_commit_proof(999999);
     auto& ring = ::aura::core::security_event::g_security_event_ring();
-    // Direct append (not append_se_3603): the shared helper leaves the
+    // Direct append (not append_se): the shared helper leaves the
     // denied flag at its default (true) — an allow row must carry
     // denied=false so the #3877 verdict reads Allow(1).
     append_security_event(ring, ::aura::core::security_event::SecurityEventKind::EffectAllow,
@@ -1536,7 +1534,7 @@ static void ac21_replay_mid_last_stamped_4120() {
 // ── AC22 (#4135): typed trail wrap → SE/WAL still replays mid+tenant+fiber+
 // epoch, and the grant row minted under a NodeId-gate keeps bound_node_id
 // (the mid+node grant join survives the typed-trail wrap; #4135).
-static void ac22_grant_node_join_after_wrap_4135() {
+static void ac22_grant_node_join_after_wrap() {
     std::println("\n--- #4135 AC22: wrap keeps SE/WAL replay + grant node join ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1557,17 +1555,17 @@ static void ac22_grant_node_join_after_wrap_4135() {
                             /*single_use=*/false);
     // Production audit face for the WAL/wrap/replay phase (ac6 shape).
     aura::compiler::typed_audit::apply_production_audit_defaults();
-    const auto dir = fresh_wal_dir_3603("ac22");
+    const auto dir = fresh_wal_dir_a("ac22");
     CHECK(ev.enable_security_event_wal(dir.string()), "AC22: SE WAL enabled");
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(aura::core::security_event_wal::SecurityEventWalRecord) * 4);
-    const auto ts = now_ms_3603();
-    CHECK(persist_se_3603(mid, "test:4135", "4135-target", ts), "AC22: TARGET SE persisted");
+    const auto ts = now_ms_a();
+    CHECK(persist_se(mid, "test:4135", "4135-target", ts), "AC22: TARGET SE persisted");
     // Wrap the typed trail (256) + SE ring (1024) with ring-only appends
     // (ac6 shape — the WAL window stays tight around TARGET).
     auto& ring = ::aura::core::security_event::g_security_event_ring();
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 7000 + i, "test:4135-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 7000 + i, "test:4135-wrap", "wrap");
     const auto lines =
         query_audit_lines(cs, ev, "(engine:metrics \"query:security-audit\" 10 42 0 0 41352)");
     bool saw_row = false, typed_miss1 = false, miss0 = false;
@@ -1602,7 +1600,7 @@ static void ac22_grant_node_join_after_wrap_4135() {
 // fold inspect-deny from miss/refuse evidence alone (never "ok"); Soft
 // and mid=0 contracts unchanged; fail-closed refuse kept; no new query
 // key (suggested-next stays the single observable).
-static void ac23_wal_miss_refuse_next_4142() {
+static void ac23_wal_miss_refuse_next() {
     std::println("\n--- #4142 AC23: miss/refuse-only evidence folds inspect-deny ---");
     reset_all();
     aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -1731,7 +1729,7 @@ static void ac23_wal_miss_refuse_next_4142() {
     // mid-scoped face misses while the refuse counter is live. The fold
     // must not report the false-green "ok" (suggested-next stays
     // inspect-deny off the all-miss arm).
-    const auto dir4142 = fresh_wal_dir_3603("ac23-4142");
+    const auto dir4142 = fresh_wal_dir_a("ac23-4142");
     CHECK(ev.enable_security_event_wal(dir4142.string()), "4142 AC4: SE WAL enabled");
     for (std::uint64_t i = 0; i < 1030; ++i)
         append_security_event(ring, SecurityEventKind::EffectDeny,
@@ -1847,7 +1845,7 @@ static std::optional<std::int64_t> decision_int(CompilerService& cs, const std::
 // Production admit denies on posture (Restricted + WAL off) and on a
 // deny-storm left by earlier members. Those gates are not this bug.
 // production_defaults is the face that emits mid-fallback-refused.
-static void quiet_production_admit_for_4302() {
+static void quiet_production_admit_for() {
     ::aura::config::test_setenv("AURA_DENY_STORM_THRESHOLD", "0", 1);
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1890,7 +1888,7 @@ static void ac4302_completed_mid0_refuse_join() {
     // not write a mid-fallback row before the fold. The pure fold above
     // is the no-SE contract. The refuse row is the guard case below.
     reset_all();
-    quiet_production_admit_for_4302();
+    quiet_production_admit_for();
     aura::compiler::typed_audit::reset_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
     if (aura::core::current_mutation_epoch() == 0)
@@ -1917,7 +1915,7 @@ static void ac4302_completed_mid0_refuse_join() {
     }
 
     aura::core::reset_mutation_epoch_for_test();
-    quiet_production_admit_for_4302();
+    quiet_production_admit_for();
     reset_all();
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::compiler::typed_audit::g_last_stamped_audit_mid.store(99, std::memory_order_relaxed);
@@ -1956,7 +1954,7 @@ static void ac4302_completed_mid0_refuse_join() {
     // the query int is not the round-trip. The dtor slot is the uint64.
     // The query join itself is pinned with two small slots below.
     aura::core::bump_mutation_epoch(1);
-    quiet_production_admit_for_4302();
+    quiet_production_admit_for();
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::compiler::typed_audit::g_last_stamped_audit_mid.store(0x4302BEEF,
                                                                 std::memory_order_relaxed);
@@ -2106,10 +2104,10 @@ static void ac4508_durable_fill_keeps_se_op() {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac4508-se-wal");
+    const auto dir = fresh_wal_dir_a("ac4508-se-wal");
     CHECK(ev.enable_security_event_wal(dir.string()), "4508 AC1: SE WAL enabled");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "4508 AC1: mutation WAL enabled");
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     // TARGET: the #4303 example deny, persisted to the SE WAL (denied
     // InvariantFail) — reason[64] cuts the operator out of the reason
     // tail, so only op[40] still holds it.
@@ -2126,7 +2124,7 @@ static void ac4508_durable_fill_keeps_se_op() {
     // (se-mid-miss=1) and the auto-durable arm must answer from WAL.
     auto& ring = aura::core::security_event::g_security_event_ring();
     for (std::uint64_t i = 0; i < 1030; ++i)
-        append_se_3603(ring, /*deny=*/true, 460000 + i, "test:4508-wrap", "wrap");
+        append_se(ring, /*deny=*/true, 460000 + i, "test:4508-wrap", "wrap");
     auto href = [&](std::string_view key) -> std::int64_t {
         auto r = cs.eval(std::format(
             "(hash-ref (engine:metrics \"query:evolution-audit-decision\" 450801) \"{}\")", key));
@@ -2175,12 +2173,12 @@ static void ac4508_mwal_fallback_keeps_op() {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    const auto dir = fresh_wal_dir_3603("ac4508-mwal");
+    const auto dir = fresh_wal_dir_a("ac4508-mwal");
     CHECK(ev.enable_security_event_wal(dir.string()), "4508 AC2: SE WAL enabled (no row for M)");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "4508 AC2: mutation WAL enabled");
     AuditWalRecord row{};
     row.seq = 1;
-    row.timestamp_ms = now_ms_3603();
+    row.timestamp_ms = now_ms_a();
     row.tenant_id = 42;
     row.provenance_mutation_id = 450802;
     row.epoch = 7;
@@ -2234,7 +2232,7 @@ static void ac4508_overflow_fill_keeps_op() {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ev.clear_boundary_audit_mid_for_test();
     ev.note_boundary_audit_mid_for_test(450803);
-    const auto dir = fresh_wal_dir_3603("ac4508-overflow");
+    const auto dir = fresh_wal_dir_a("ac4508-overflow");
     CHECK(ev.enable_mutation_audit_wal(dir.string()), "4508 AC3: mutation WAL enabled");
     // #3639 pattern: park SE so the inject lands on emit_mutation_audit.
     ev.disable_security_event_wal();
@@ -2426,16 +2424,15 @@ static void ac4520_default_retention_bounded_replay() {
 
     // AC2: default-face writes keep the dir at the cap; prune counter bumps.
     reset_all();
-    const auto dir = fresh_wal_dir_3603("4520-rotate");
+    const auto dir = fresh_wal_dir_a("4520-rotate");
     CompilerService cs;
     auto& ev = cs.evaluator();
     CHECK(ev.enable_security_event_wal(dir.string()), "4520 AC2: enable SE WAL");
     aura::core::security_event_wal::g_security_event_wal().set_rotate_bytes(
         sizeof(SecurityEventWalRecord) * 4);
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     for (std::uint64_t i = 0; i < 80; ++i)
-        CHECK(persist_se_3603(452000 + i, "test:4520", "4520-fill", ts),
-              "4520 AC2: fill persisted");
+        CHECK(persist_se(452000 + i, "test:4520", "4520-fill", ts), "4520 AC2: fill persisted");
     std::error_code fs_ec;
     int se_files = 0;
     for (const auto& ent : fs::directory_iterator(dir, fs_ec))
@@ -2456,7 +2453,7 @@ static void ac4520_default_retention_bounded_replay() {
     // the last replayed row and the dir must end at the cap).
     reset_all();
     ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
-    const auto dir2 = fresh_wal_dir_3603("4520-replay");
+    const auto dir2 = fresh_wal_dir_a("4520-replay");
     constexpr std::uint32_t kLegacySegments = 2000;
     constexpr std::uint64_t kRecsPerSeg = 8;
     for (std::uint32_t s = 0; s < kLegacySegments; ++s) {
@@ -2517,7 +2514,7 @@ static void ac4520_default_retention_bounded_replay() {
     // AC4: mutation audit writer prunes by default too (lockstep).
     reset_all();
     ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
-    const auto dir3 = fresh_wal_dir_3603("4520-mut");
+    const auto dir3 = fresh_wal_dir_a("4520-mut");
     CHECK(ev.enable_mutation_audit_wal(dir3.string()), "4520 AC4: enable mutation WAL");
     aura::core::audit_wal::g_mutation_audit_wal().set_rotate_bytes(
         sizeof(aura::core::audit_wal::AuditWalRecord) * 4);
@@ -2616,7 +2613,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
     ev.set_capability_tenant_id(7);
     ev.clear_boundary_audit_mid_for_test();
     ev.note_boundary_audit_mid_for_test(4695001);
-    const auto dir1 = fresh_wal_dir_3603("4695-iso");
+    const auto dir1 = fresh_wal_dir_a("4695-iso");
     CHECK(ev.enable_security_event_wal(dir1.string()), "4695 AC1: SE WAL enabled");
     CHECK(aura::core::wal_slo::wal_append_fail_closed_active(), "4695 AC1: fail-closed active");
     const auto persisted_before = snapshot_security_event_wal_stats().persisted;
@@ -2661,7 +2658,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
         1, std::memory_order_relaxed);
     CHECK(!persist_security_event(SecurityEventKind::EffectAllow, 7, 4695002, 7, 0,
                                   "test:4695-allow", "isolation-deny:ref-tenant=9",
-                                  /*denied=*/false, 0, now_ms_3603()),
+                                  /*denied=*/false, 0, now_ms_a()),
           "4695 AC1: allow inject still fails the append");
     const auto* allow_ovr = aura::core::security_event_wal::wal_overflow_find_by_mid(4695002);
     CHECK(allow_ovr && allow_ovr->reason == "inject_fail",
@@ -2673,7 +2670,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
     aura::core::wal_slo::g_wal_append_fail_slo_counters.inject_fail_remaining.store(
         1, std::memory_order_relaxed);
     CHECK(!persist_security_event(SecurityEventKind::EffectDeny, 7, 4695003, 7, 0, "test:4695-ph",
-                                  "inject", /*denied=*/true, 0, now_ms_3603()),
+                                  "inject", /*denied=*/true, 0, now_ms_a()),
           "4695 AC1: placeholder deny inject fails");
     const auto* ph = aura::core::security_event_wal::wal_overflow_find_by_mid(4695003);
     CHECK(ph && ph->reason == "inject_fail", "4695 AC1: placeholder reason stays inject_fail");
@@ -2686,7 +2683,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
     reset_security_event_ring_for_test();
     aura::core::wal_slo::g_wal_append_fail_slo_counters.inject_fail_remaining.store(
         0, std::memory_order_relaxed);
-    const auto dir2 = fresh_wal_dir_3603("4695-trunc");
+    const auto dir2 = fresh_wal_dir_a("4695-trunc");
     CHECK(ev.enable_mutation_audit_wal(dir2.string()), "4695 AC2: pair WAL enabled");
     aura::core::audit_wal::AuditWalRecord mrec{};
     mrec.seq = 1;
@@ -2699,7 +2696,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
           "4695 AC2: mutation row seeded for the fallback");
     constexpr std::uint64_t kDropped = 4695200;
     constexpr std::uint64_t kCount = kSecurityEventRingSize + 2;
-    const auto ts = now_ms_3603();
+    const auto ts = now_ms_a();
     std::uint64_t seeded = 0;
     for (std::uint64_t i = 0; i < kCount; ++i) {
         if (persist_security_event(SecurityEventKind::EffectDeny, 7, kDropped + i, 7, 0,
@@ -2736,7 +2733,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
     // ── AC3: a complete nonempty replay still skips the rebuild ────
     reset_all();
     reset_security_event_ring_for_test();
-    const auto dir3 = fresh_wal_dir_3603("4695-complete");
+    const auto dir3 = fresh_wal_dir_a("4695-complete");
     CHECK(ev.enable_mutation_audit_wal(dir3.string()), "4695 AC3: pair WAL enabled");
     aura::core::audit_wal::AuditWalRecord skip{};
     skip.seq = 1;
@@ -2885,23 +2882,23 @@ int run_test_audit_replay_join() {
     ac8_soft_wal_off_silent();
     ac9_grant_mid_joins_boundary_typedmid();
     ac10_grant_mid_without_guard_soft_epoch();
-    ac11_wal_fold_autoscan_3674();
-    ac12_soft_no_autoscan_3674();
-    ac13_emit_wal_miss_overflow_join_3734();
+    ac11_wal_fold_autoscan();
+    ac12_soft_no_autoscan();
+    ac13_emit_wal_miss_overflow_join();
     std::println("\n=== #4333-review drill: mid-session epoch bump x revoke lifecycle ===");
     ac14_epoch_advance_mid_session_revoke_lifecycle();
-    ac14_effect_gate_fail_closed_unchanged_3734();
-    ac15_soft_emit_no_overflow_3734();
-    ac16_mid0_refuse_fold_3738();
-    ac17_pre_persist_wal_miss_fail_closed_3780();
-    ac18_last_se_wins_wal_miss_3877();
-    ac19_wal_miss_typed_correlate_3879();
+    ac14_effect_gate_fail_closed_unchanged();
+    ac15_soft_emit_no_overflow();
+    ac16_mid0_refuse_fold();
+    ac17_pre_persist_wal_miss_fail_closed();
+    ac18_last_se_wins_wal_miss();
+    ac19_wal_miss_typed_correlate();
     ac3970_never_audited_still_miss();
     ac3970_source_cite();
-    ac20_se_wal_overflow_mid_join_4118();
-    ac21_replay_mid_last_stamped_4120();
-    ac22_grant_node_join_after_wrap_4135();
-    ac23_wal_miss_refuse_next_4142();
+    ac20_se_wal_overflow_mid_join();
+    ac21_replay_mid_last_stamped();
+    ac22_grant_node_join_after_wrap();
+    ac23_wal_miss_refuse_next();
     ac4302_completed_mid0_refuse_join();
     ac4303_last_se_op_survives_reason_cap();
     ac4508_durable_fill_keeps_se_op();

@@ -33,7 +33,7 @@ import aura.compiler.value;
 import aura.compiler.service;
 import aura.compiler.ir_cache_pure; // Issue #2257 AC4: set/current_shape_stability_ratio
 
-namespace aura_issue_570_detail {
+namespace aura_test_detail_t {
 
 using aura::compiler::CompilerService;
 using aura::compiler::shape::inline_shape_of;
@@ -424,14 +424,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_570_detail
+} // namespace aura_test_detail_t
 
-int aura_issue_570_run() {
-    return aura_issue_570_detail::run_tests();
+int aura_test_run_q() {
+    return aura_test_detail_t::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_570_run();
+    return aura_test_run_q();
 }
 #endif

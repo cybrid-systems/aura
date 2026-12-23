@@ -75,7 +75,7 @@ static void ac3167_2_happy_path_zero_extra();
 static void ac3167_4_additive_counter_only();
 static void ac3328_1_production_held_span_refresh();
 static void ac3328_2_soft_frozen_view();
-static void ac3328_3_2906_3233_non_regression();
+static void ac3328_3_non_regression();
 static void ac3829_1_columnar_production_stale();
 static void ac3829_2_soft_frozen_view_unchanged();
 static void ac3829_3_pcv_path_unchanged();
@@ -424,7 +424,7 @@ int run_test_pcv_exclusive_with_set() {
     std::println("\n=== Issue #3328: production children_stable / query re-use refresh ===");
     ac3328_1_production_held_span_refresh();
     ac3328_2_soft_frozen_view();
-    ac3328_3_2906_3233_non_regression();
+    ac3328_3_non_regression();
 
     std::println("\n=== Issue #3829: children_columnar dense SafePCVSpan fingerprint ===");
     ac3829_1_columnar_production_stale();
@@ -940,7 +940,7 @@ static void ac3328_2_soft_frozen_view() {
           "3328 AC2: happy path zero extra (counter unchanged)");
 }
 
-static void ac3328_3_2906_3233_non_regression() {
+static void ac3328_3_non_regression() {
     std::println("\n--- #3328 AC3+AC5: #2906/#3233 mutate exclusive non-regress; source-cite ---");
     CHECK(kPcvStaleSpanExclusiveIssue == 3233, "3328 AC3: #3233 stamp intact");
     const auto hh = read_file("src/core/persistent_child_vector.hh");

@@ -122,8 +122,8 @@ def main() -> int:
     design_dir = ROOT / "docs" / "design"
     no_doc = not any(design_dir.glob("4120-*")) if design_dir.exists() else True
     good = (
-        "ac21_replay_mid_last_stamped_4120" in tst
-        and "ac21_replay_mid_last_stamped_4120();" in tst
+        "ac21_replay_mid_last_stamped" in tst
+        and "ac21_replay_mid_last_stamped();" in tst
         and tst.count("4120 AC1") >= 2
         and tst.count("4120 AC2") >= 1
         and tst.count("4120 AC3") >= 1

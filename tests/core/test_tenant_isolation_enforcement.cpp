@@ -133,7 +133,7 @@ static NodeId first_live(FlatAST& ws) {
 // Issue #3722: seed a Committed subtree-marker record (SubtreeMark rollback
 // shape — validate/classify flip status only) so the rollback write path is
 // deterministic without depending on a real mutate eval in the setup.
-static void seed_3722_record(FlatAST& ws, std::uint64_t mid, NodeId node) {
+static void seed_record(FlatAST& ws, std::uint64_t mid, NodeId node) {
     aura::ast::MutationRecord rec{};
     rec.mutation_id = mid;
     rec.target_node = node;
@@ -1501,8 +1501,8 @@ struct Aura4643HostStdio {
 // `wire_null_stdio` is the #4643 fix under test: with it off the child
 // keeps the inherited host stdio (the pre-fix hole), with it on the child
 // points stdin (and stderr, and stdout for shell) at /dev/null.
-static Aura4643HostStdio run_4643_jailed_child(const std::string& root, const char* cmd,
-                                               bool capture_on_stdout, bool wire_null_stdio) {
+static Aura4643HostStdio run_jailed_child(const std::string& root, const char* cmd,
+                                          bool capture_on_stdout, bool wire_null_stdio) {
     Aura4643HostStdio out;
     int in_pipe[2] = {-1, -1};
     int out_pipe[2] = {-1, -1};
@@ -1605,26 +1605,26 @@ static void ac4643_1_jailed_child_stdio_is_null() {
         // Control — the jailed child WITHOUT the null-stdio wiring keeps the
         // host stdio. This is the pre-fix hole: the host stdin is consumed
         // and the host stdout/stderr are written by a scanner-clean command.
-        const auto ctrl_shell = run_4643_jailed_child(root, "cat; echo out; echo x >&2",
-                                                      /*capture_on_stdout=*/false,
-                                                      /*wire_null_stdio=*/false);
+        const auto ctrl_shell = run_jailed_child(root, "cat; echo out; echo x >&2",
+                                                 /*capture_on_stdout=*/false,
+                                                 /*wire_null_stdio=*/false);
         CHECK(ctrl_shell.spawned, "4643: control shell child spawned");
         CHECK(ctrl_shell.stdin_left.empty(), "4643: control child consumed the host stdin");
         CHECK(ctrl_shell.stdout_seen.find("out") != std::string::npos,
               "4643: control child wrote the host stdout");
         CHECK(ctrl_shell.stderr_seen.find("x") != std::string::npos,
               "4643: control child wrote the host stderr");
-        const auto ctrl_co = run_4643_jailed_child(root, "cat",
-                                                   /*capture_on_stdout=*/true,
-                                                   /*wire_null_stdio=*/false);
+        const auto ctrl_co = run_jailed_child(root, "cat",
+                                              /*capture_on_stdout=*/true,
+                                              /*wire_null_stdio=*/false);
         CHECK(ctrl_co.spawned, "4643: control command-output child spawned");
         CHECK(ctrl_co.capture.find("aura-4643-host-stdin") != std::string::npos,
               "4643: control command-output captured the host stdin");
 
         // shell shape — stdin, stdout and stderr all point at /dev/null.
-        const auto sh = run_4643_jailed_child(root, "cat; echo out; echo x >&2",
-                                              /*capture_on_stdout=*/false,
-                                              /*wire_null_stdio=*/true);
+        const auto sh = run_jailed_child(root, "cat; echo out; echo x >&2",
+                                         /*capture_on_stdout=*/false,
+                                         /*wire_null_stdio=*/true);
         CHECK(sh.spawned, "4643: jailed shell child spawned");
         CHECK(sh.stdin_left == "aura-4643-host-stdin\n",
               "4643: jailed shell child did not consume the host stdin");
@@ -1633,9 +1633,9 @@ static void ac4643_1_jailed_child_stdio_is_null() {
 
         // command-output shape — the capture pipe stays on stdout, stdin and
         // stderr go to /dev/null, so `cat` captures nothing.
-        const auto co = run_4643_jailed_child(root, "cat",
-                                              /*capture_on_stdout=*/true,
-                                              /*wire_null_stdio=*/true);
+        const auto co = run_jailed_child(root, "cat",
+                                         /*capture_on_stdout=*/true,
+                                         /*wire_null_stdio=*/true);
         CHECK(co.spawned, "4643: jailed command-output child spawned");
         CHECK(co.capture.empty(),
               "4643: jailed command-output capture is empty (cat read /dev/null)");
@@ -5445,7 +5445,7 @@ int main() {
         // attack under test is the Agent eval `(rollback mid)`).
         const auto stamped = ev.make_stamped_ref(fresh);
         CHECK(stamped.tenant_id == 99, "3722 AC1: occupancy stamp tenant 99");
-        seed_3722_record(*ws, /*mid=*/424242, fresh);
+        seed_record(*ws, /*mid=*/424242, fresh);
         // Tenant 7 holds NO Mutate grant — rollback must deny before any
         // FlatAST write and leave a joinable deny SE behind.
         ev.set_capability_tenant_id(7);
@@ -5497,7 +5497,7 @@ int main() {
         CHECK(fresh != NULL_NODE && fresh != id, "3722 AC2 fresh node id");
         const auto stamped = ev.make_stamped_ref(fresh);
         CHECK(stamped.tenant_id == 99, "3722 AC2: occupancy stamp tenant 99");
-        seed_3722_record(*ws, /*mid=*/424242, fresh);
+        seed_record(*ws, /*mid=*/424242, fresh);
         ev.set_capability_tenant_id(7);
         const auto& ring2 = g_security_event_ring();
         const auto baseline2 = ring2.seq.load(std::memory_order_acquire);
@@ -5570,7 +5570,7 @@ int main() {
         // reset_all -> deterministic existing==caller allow path).
         const auto own = ev.make_stamped_ref(fresh);
         CHECK(own.tenant_id == 7, "3722 AC3: occupancy stamp tenant 7");
-        seed_3722_record(*ws, /*mid=*/424243, fresh);
+        seed_record(*ws, /*mid=*/424243, fresh);
         const auto& ring = g_security_event_ring();
         const auto baseline = ring.seq.load(std::memory_order_acquire);
         const auto rb = cs.eval("(rollback 424243)");
@@ -5618,7 +5618,7 @@ int main() {
         CHECK(fresh != NULL_NODE && fresh != id, "3722 AC4 fresh node id");
         const auto stamped = ev.make_stamped_ref(fresh);
         CHECK(stamped.tenant_id == 99, "3722 AC4: occupancy stamp tenant 99");
-        seed_3722_record(*ws, /*mid=*/424242, fresh);
+        seed_record(*ws, /*mid=*/424242, fresh);
         ev.set_capability_tenant_id(7);
         bool leaked_visible = false;
         for (const auto& r : ws->all_mutations())
@@ -5644,7 +5644,7 @@ int main() {
         CHECK(ws != nullptr, "3722 AC5 workspace");
         const auto id = first_live(*ws);
         CHECK(id != NULL_NODE, "3722 AC5 live node");
-        seed_3722_record(*ws, /*mid=*/424244, id);
+        seed_record(*ws, /*mid=*/424244, id);
         const auto rb = cs.eval("(rollback 424244)");
         CHECK(rb.has_value() && is_bool(*rb) && as_bool(*rb),
               "3722 AC5: soft rollback proceeds without grants");
@@ -5744,8 +5744,8 @@ int main() {
         const auto f_ref = ev.make_stamped_ref(foreign);
         CHECK(f_ref.tenant_id == 99, "3792: foreign occupancy 99");
         ev.set_capability_tenant_id(7);
-        seed_3722_record(*ws, /*mid=*/379201, own);
-        seed_3722_record(*ws, /*mid=*/379202, foreign);
+        seed_record(*ws, /*mid=*/379201, own);
+        seed_record(*ws, /*mid=*/379202, foreign);
         auto dump_mids = [&ev](const auto& v) {
             std::string all;
             auto cur = v;

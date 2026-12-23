@@ -165,7 +165,7 @@ static void ac2_global_only_no_partial_prefer() {
     clear_storm();
 }
 
-static void ac3_query_schema_2212() {
+static void ac3_query_schema_b() {
     std::println("\n--- AC3: query schema-2212 + residual keys ---");
     reset_partial_relower_threshold_for_test();
     clear_storm();
@@ -1154,7 +1154,7 @@ int run_test_shape_storm_partial_relower() {
     std::println("=== Issue #2212: Shape-storm → partial-relower preference ===");
     ac1_shape_widens_partial_window();
     ac2_global_only_no_partial_prefer();
-    ac3_query_schema_2212();
+    ac3_query_schema_b();
     ac4_lineage_and_source();
     ac3070_hysteresis_and_forced_thr();
     // Issue #4510: run before the #3986 live-peel so the owner-scoped

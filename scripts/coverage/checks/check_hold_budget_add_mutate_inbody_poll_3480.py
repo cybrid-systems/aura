@@ -119,7 +119,7 @@ def main() -> int:
     must("3480 AC1: workspace hold cleared after add_mutate", "AC5 AC1", t)
     must("3480 AC2: wrapper does not unlock from thief thread", "AC5 AC2", t)
     must("3480 AC3: wrapper does not force-release under Soft", "AC5 AC3", t)
-    must("run_test_hold_budget_add_mutate_inbody_poll_3480", "AC5 runner", t)
+    must("run_test_hold_budget_add_mutate_inbody_poll", "AC5 runner", t)
 
     must_not("schema-3480", "AC4 no query key", mut)
     must_not("g_3480_", "AC4 no g_3480_*", mut)

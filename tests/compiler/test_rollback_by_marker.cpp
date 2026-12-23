@@ -236,7 +236,7 @@ static void ac_source_cite() {
 // rollback_strict_audited_total counter are unchanged.
 
 // Newest MacroHygieneRollbackOnStrict row in the shared ring (nullptr if none).
-static const aura::core::security_event::SecurityEvent* find_rollback_row_4664() {
+static const aura::core::security_event::SecurityEvent* find_rollback_row() {
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
     using aura::core::security_event::SecurityEventKind;
@@ -253,9 +253,9 @@ static const aura::core::security_event::SecurityEvent* find_rollback_row_4664()
 
 // Agent-facing SE surface lines for one (tenant, fiber, mid) - the
 // #3603 audit-replay decode shape: a pair list whose cars are the lines.
-static std::vector<std::string> audit_lines_4664(aura::compiler::CompilerService& cs,
-                                                 std::uint64_t tenant, std::uint64_t fiber,
-                                                 std::uint64_t mid) {
+static std::vector<std::string> audit_lines_a(aura::compiler::CompilerService& cs,
+                                              std::uint64_t tenant, std::uint64_t fiber,
+                                              std::uint64_t mid) {
     using aura::compiler::types::as_pair_idx;
     using aura::compiler::types::as_string_idx;
     using aura::compiler::types::is_pair;
@@ -286,7 +286,7 @@ static std::vector<std::string> audit_lines_4664(aura::compiler::CompilerService
 
 // Stamp a MacroIntroduced marker on a live define so the rollback has a
 // real subtree to clear. Returns the node id (or -1 on failure).
-static std::int64_t stamp_macro_introduced_4664(aura::compiler::CompilerService& cs) {
+static std::int64_t stamp_macro_introduced(aura::compiler::CompilerService& cs) {
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     if (!cs.eval("(set-code \"(define f (lambda (x) (+ x 1)))\")").has_value())
@@ -315,11 +315,11 @@ static void ac4664_rollback_row_carries_tenant_and_mid() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(7);
     ev.set_effect_sandbox_mode(0); // Soft/Off: no MacroSelfEvo gate (#3650)
-    const auto id = stamp_macro_introduced_4664(cs);
+    const auto id = stamp_macro_introduced(cs);
     CHECK(id >= 0, "4664 AC1: MacroIntroduced subtree staged");
     const auto rb = cs.eval(std::format("(mutate :rollback-macro-introduced {})", id));
     CHECK(rb.has_value(), "4664 AC1: rollback returns");
-    const auto* row = find_rollback_row_4664();
+    const auto* row = find_rollback_row();
     CHECK(row != nullptr, "4664 AC1: MacroHygieneRollbackOnStrict row present");
     if (row) {
         CHECK(row->tenant_id == ev.capability_tenant_id(),
@@ -332,7 +332,7 @@ static void ac4664_rollback_row_carries_tenant_and_mid() {
         CHECK(row->mutation_id == ev.last_completed_audit_mid(),
               "4664 AC1: row mid joins to the mutation that cleared the marker");
         // Issue verification step: query the SE surface BY the mutation mid.
-        const auto lines = audit_lines_4664(cs, row->tenant_id, row->fiber_id, row->mutation_id);
+        const auto lines = audit_lines_a(cs, row->tenant_id, row->fiber_id, row->mutation_id);
         bool found_rollback = false;
         for (const auto& ln : lines) {
             if (ln.find("kind=MacroHygieneRollbackOnStrict") == std::string::npos)
@@ -359,7 +359,7 @@ static void ac4664_row_stays_permissive_with_same_shape() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(7);
     ev.set_effect_sandbox_mode(0);
-    const auto id = stamp_macro_introduced_4664(cs);
+    const auto id = stamp_macro_introduced(cs);
     CHECK(id >= 0, "4664 AC2: MacroIntroduced subtree staged");
     const auto strict_before =
         static_cast<std::int64_t>(aura_rollback_strict_audited_total_v_read());
@@ -369,7 +369,7 @@ static void ac4664_row_stays_permissive_with_same_shape() {
         static_cast<std::int64_t>(aura_rollback_strict_audited_total_v_read());
     CHECK(strict_after == strict_before + 1,
           "4664 AC2: rollback_strict_audited_total reused (bumped once)");
-    const auto* row = find_rollback_row_4664();
+    const auto* row = find_rollback_row();
     CHECK(row != nullptr, "4664 AC2: MacroHygieneRollbackOnStrict row present");
     if (row) {
         CHECK(!row->denied, "4664 AC2: row stays permissive (denied=false)");
@@ -393,7 +393,7 @@ static void ac4664_soft_off_has_no_audit_arm() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(7);
     ev.set_effect_sandbox_mode(0);
-    const auto id = stamp_macro_introduced_4664(cs);
+    const auto id = stamp_macro_introduced(cs);
     CHECK(id >= 0, "4664 AC3: MacroIntroduced subtree staged");
     const auto strict_before =
         static_cast<std::int64_t>(aura_rollback_strict_audited_total_v_read());
@@ -402,7 +402,7 @@ static void ac4664_soft_off_has_no_audit_arm() {
     const auto strict_after =
         static_cast<std::int64_t>(aura_rollback_strict_audited_total_v_read());
     CHECK(strict_after == strict_before, "4664 AC3: no strict-audit counter bump");
-    CHECK(find_rollback_row_4664() == nullptr, "4664 AC3: no MacroHygieneRollbackOnStrict row");
+    CHECK(find_rollback_row() == nullptr, "4664 AC3: no MacroHygieneRollbackOnStrict row");
 }
 
 // AC4664-4: the mid-fallback-refused shape (mid=0 / InvariantFail /
@@ -420,11 +420,11 @@ static void ac4664_refuse_row_stays_distinguishable() {
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(7);
     ev.set_effect_sandbox_mode(0);
-    const auto id = stamp_macro_introduced_4664(cs);
+    const auto id = stamp_macro_introduced(cs);
     CHECK(id >= 0, "4664 AC4: MacroIntroduced subtree staged");
     const auto rb = cs.eval(std::format("(mutate :rollback-macro-introduced {})", id));
     CHECK(rb.has_value(), "4664 AC4: rollback returns");
-    const auto* row = find_rollback_row_4664();
+    const auto* row = find_rollback_row();
     CHECK(row != nullptr, "4664 AC4: MacroHygieneRollbackOnStrict row present");
     if (row) {
         CHECK(row->kind == SecurityEventKind::MacroHygieneRollbackOnStrict,

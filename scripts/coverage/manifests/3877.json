@@ -29,7 +29,7 @@
       "contains": [
         "3877 AC1: last-SE-wins refuses Allow-only when miss Deny exists",
         "3877 AC2: last-SE-wins Allow when no miss Deny shares mid",
-        "ac18_last_se_wins_wal_miss_3877"
+        "ac18_last_se_wins_wal_miss"
       ]
     },
     {

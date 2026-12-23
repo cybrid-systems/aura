@@ -55,7 +55,7 @@ def main() -> int:
 
     must("2673", "AC4", tma)
     must("scan_linear_roots_after_densify", "AC4", _read("src/compiler/evaluator_typecheck.cpp"))
-    must("ac2984_4_family_2673", "AC4", t)
+    must("ac2984_4_family", "AC4", t)
 
     must("schema-2984", "AC5", q)
     must("schema-2673", "AC5", q)

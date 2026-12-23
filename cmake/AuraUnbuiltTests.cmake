@@ -2,7 +2,7 @@
 # scripts/tools/gen_test_registry.py --check fails unless every such
 # file is listed here, and the test registry omits this list.
 # for CI green is not a reason. Do not add these paths to
-# all_test_issue_targets. Do not revive AuraDomainTests.cmake.
+# all_domain_test_targets. Do not revive AuraDomainTests.cmake.
 #
 # Entry: "path|tag|reason"
 
@@ -11,30 +11,30 @@ set(AURA_UNBUILT_TESTS
   "tests/scaffolds/legacy_test_redirect.cpp|scaffold|Template. Header says it is not a CMake target."
   "tests/scaffolds/module_test_scaffold.cpp|scaffold|Template. Header says it is not a CMake target."
   # compile-fail
-  "tests/compiler/compile_fail_mark_block_dirty_3489.cpp|compile-fail|Issue #3489 fixture. mark_block_dirty is deleted under AURA_PRODUCTION_PACK. Not a passing test."
+  "tests/compiler/compile_fail_mark_block_dirty.cpp|compile-fail|Issue #3489 fixture. mark_block_dirty is deleted under AURA_PRODUCTION_PACK. Not a passing test."
   # bundle-main
-  "tests/bundles/test_issues_jit_late2_main.cpp|bundle-main|Generated main for jit_late2. Calls aura_issue_*_run symbols the member TUs do not define (65643af85)."
-  "tests/bundles/test_issues_jit_late3_main.cpp|bundle-main|Generated main for jit_late3. Calls aura_issue_*_run symbols the member TUs do not define (65643af85)."
+  "tests/bundles/test_bundle_jit_late2_main.cpp|bundle-main|Generated main for jit_late2. Calls aura_test_*_run symbols the member TUs do not define (65643af85)."
+  "tests/bundles/test_bundle_jit_late3_main.cpp|bundle-main|Generated main for jit_late3. Calls aura_test_*_run symbols the member TUs do not define (65643af85)."
   # bundle-member
-  "tests/compiler/test_atomic_batch_snapshot_stable_ref_ai_loops.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_aura_result_error_policy.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_cpp26_contracts_hotpath_arena_soa_value_shape_pass.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_linear_ownership_occurrence_predicate_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_linear_ownership_postmutate_guard_steal_envframe.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_list_vector_soa_hotpath_ai_loops.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_longrunning_infra_primitives.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_open_issues_phase1_batch.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_primitives_capture_contract.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_primitives_hotpath_registry_slo.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_prompt2_6_impact_scope_quote_lambda_bridge_env.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_prompt6_linear_jit_l2_post_invalidate_arena_gc.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_runtime_concurrent_full_cycle_chaos.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_shape_jit_pass_deopt_incremental_closedloop_ai_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_typesystem_solve_delta_occurrence_priority_heavy_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/compiler/test_typesystem_type_propagation_jit_l2_typed_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/core/test_arena_auto_compact_fiber_defag_shape_dirty_closedloop.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/serve/test_prompt6_epoch_atomic_visibility_fiber_steal.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
-  "tests/serve/test_scheduler_llm_bottleneck_adaptive_steal_gc.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_issue_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_atomic_batch_snapshot_stable_ref_ai_loops.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_aura_result_error_policy.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_cpp26_contracts_hotpath_arena_soa_value_shape_pass.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_linear_ownership_occurrence_predicate_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_linear_ownership_postmutate_guard_steal_envframe.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_list_vector_soa_hotpath_ai_loops.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_longrunning_infra_primitives.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_open_issues_phase1_batch.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_primitives_capture_contract.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_primitives_hotpath_registry_slo.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_prompt2_6_impact_scope_quote_lambda_bridge_env.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_prompt6_linear_jit_l2_post_invalidate_arena_gc.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_runtime_concurrent_full_cycle_chaos.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_shape_jit_pass_deopt_incremental_closedloop_ai_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_typesystem_solve_delta_occurrence_priority_heavy_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/compiler/test_typesystem_type_propagation_jit_l2_typed_mutate.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/core/test_arena_auto_compact_fiber_defag_shape_dirty_closedloop.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/serve/test_prompt6_epoch_atomic_visibility_fiber_steal.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
+  "tests/serve/test_scheduler_llm_bottleneck_adaptive_steal_gc.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
   # stabilization-65643af85
   "tests/core/test_hotpath_matrix_batch.cpp|stabilization-65643af85|Disabled in 65643af85 (2026-07-29) after segfault, double-free, or hang. #2324 re-enabled the yield-under-mutation tests and did not re-enable this target."
   "tests/runtime/test_chaos_fiber_mutation_gc_mailbox.cpp|stabilization-65643af85|Disabled in 65643af85 (2026-07-29) after segfault, double-free, or hang. #2324 re-enabled the yield-under-mutation tests and did not re-enable this target."
@@ -101,8 +101,8 @@ set(AURA_UNBUILT_TESTS
   "tests/compiler/test_ir_metadata_interpreter_jit_closed_loop.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
   "tests/compiler/test_ir_soa_dual_emit_batch.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
   "tests/compiler/test_ir_soa_incremental_closed_loop.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
-  "tests/compiler/test_issues_809_817_batch.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
-  "tests/compiler/test_issues_819_829_batch.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
+  "tests/compiler/test_observability_policy_wiring_batch.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
+  "tests/compiler/test_metrics_query_light_batch.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
   "tests/compiler/test_jit_closure_cache_race.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
   "tests/compiler/test_jit_critical_coverage.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."
   "tests/compiler/test_jit_full_opcode_coverage.cpp|not-enabled|No enabled CMake target compiles this file. AuraDomainTests.cmake was never included and was removed in af5d1515e (2026-07-21). Not added to the PR issue-farm (#5202)."

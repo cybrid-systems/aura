@@ -115,21 +115,21 @@ static void ac4_existing_counters_preserved(CompilerService& cs) {
 
 } // namespace
 
-int run_test_issue_3097() {
+int run_hybrid_deferred_edges_impact() {
     CompilerService cs;
-    std::print("[test_issue_3097] running 4 ACs\n");
+    std::print("[test_hybrid_deferred_edges_impact] running 4 ACs\n");
     aura::compiler::typed_audit::apply_production_audit_defaults();
 
     ac1_helper_counts_pending_edges(cs);
     ac4_existing_counters_preserved(cs);
 
     aura::compiler::typed_audit::apply_dev_audit_defaults();
-    std::print("[test_issue_3097] passed={} failed={}\n", g_passed, g_failed);
+    std::print("[test_hybrid_deferred_edges_impact] passed={} failed={}\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_3097();
+    return run_hybrid_deferred_edges_impact();
 }
 #endif

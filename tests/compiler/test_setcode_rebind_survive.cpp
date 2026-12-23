@@ -289,7 +289,7 @@ static void ac4_source_gate() {
           "AC4: gate cmd (manifest SSOT)");
 }
 
-static void ac5_3421_production_hard_refuse() {
+static void ac5_production_hard_refuse() {
     std::println("\n--- #3421 AC1/AC2: production densify-stale hard-refuse; Soft recover ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("kApplyClosureDensifyHardRefuseIssue = 3421") != std::string::npos,
@@ -370,7 +370,7 @@ static void ac5_3421_production_hard_refuse() {
 
 // Issue #3469: two Moving windows + LCP allow + closure still holding
 // window-1 flat → hard-refuse (fold keeps A as a remap key).
-static void ac6_3469_two_window_stale_flat_refuse() {
+static void ac6_two_window_stale_flat_refuse() {
     std::println("\n--- #3469: two-window densify stale flat hard-refuse ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto arena = read_file("src/core/arena.ixx");
@@ -421,7 +421,7 @@ static void ac6_3469_two_window_stale_flat_refuse() {
 // Issue #3602: the FFI arm shares the #3421 densify-stale refuse. The TW/IR
 // arms hard-refused; the FFI return path marshaled + called native without
 // consulting last_object_remap_.
-static void ac7_3602_ffi_densify_refuse() {
+static void ac7_ffi_densify_refuse() {
     std::println("\n--- #3602: FFI apply densify-stale refuse ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("production_ffi_apply_densify_hard_refuse") != std::string::npos,
@@ -550,7 +550,7 @@ static void ac7_3602_ffi_densify_refuse() {
 //        slot) falls back to the poisoned process bit and refuses.
 //   AC3: quiet path unchanged — the slot probe sits after the
 //        objects_moved quiet skip (Soft / no-move: two relaxed loads).
-static void ac8_3634_per_eval_lcp_consult() {
+static void ac8_per_eval_lcp_consult() {
     std::println("\n--- #3634: per-eval LCP consult on the apply arm ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3634") != std::string::npos, "3634: predicates cite the issue");
@@ -623,7 +623,7 @@ static void ac8_3634_per_eval_lcp_consult() {
 // Issue #3648: production apply must also refuse on an incomplete densify
 // window (untracked kept under objects_moved>0) even when the last LCP is
 // still green and the stale flat misses last_object_remap_.
-static void ac9_3648_window_gate_refuse() {
+static void ac9_window_gate_refuse() {
     std::println(
         "\n--- #3648 AC1/AC4: incomplete window refuses apply (LCP green, remap miss) ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -667,7 +667,7 @@ static void ac9_3648_window_gate_refuse() {
 
 // Issue #3648 AC2: green window + remap hit still refuses — the window gate
 // is additive on top of the #3421/#3469 half-guards, not a replacement.
-static void ac10_3648_green_window_remap_still_refuse() {
+static void ac10_green_window_remap_still_refuse() {
     std::println("\n--- #3648 AC2: green window + remap hit still refuses ---");
     std::array<aura::compiler::types::EvalValue, 1> args{make_int(1)};
     CompilerService cs;
@@ -710,7 +710,7 @@ static void ac10_3648_green_window_remap_still_refuse() {
 // window refuses even when last publish reports objects_moved==0 (#3848 —
 // no moved==0 disarm of the window gate). Empty remap + green window still
 // recovers (fast-path).
-static void ac11_3648_soft_no_move_recover() {
+static void ac11_soft_no_move_recover() {
     std::println("\n--- #3648/#3848 AC3: Soft / empty-remap / incomplete@moved0 ---");
     std::array<aura::compiler::types::EvalValue, 1> args{make_int(1)};
     {
@@ -751,7 +751,7 @@ static void ac11_3648_soft_no_move_recover() {
 
 // Issue #3648 AC5: both apply arms consult the window gate (closure + FFI);
 // suite wiring locked; no forbidden artifacts.
-static void ac12_3648_wiring_and_family() {
+static void ac12_wiring_and_family() {
     std::println("\n--- #3648 AC5: both arms wired; suite family ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto begin = flat.find("static bool production_apply_closure_densify_hard_refuse");
@@ -785,12 +785,12 @@ static void ac12_3648_wiring_and_family() {
     CHECK(ffi_body.find("g_last_objects_moved") == std::string::npos,
           "3848 AC5: no objects_moved early return in FFI arm");
     const auto t = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
-    CHECK(t.find("ac9_3648_window_gate_refuse();") != std::string::npos &&
-              t.find("ac10_3648_green_window_remap_still_refuse();") != std::string::npos &&
-              t.find("ac11_3648_soft_no_move_recover();") != std::string::npos &&
-              t.find("ac12_3648_wiring_and_family();") != std::string::npos &&
-              t.find("ac16_3848_zero_move_publish_still_refuse();") != std::string::npos &&
-              t.find("ac17_3849_happy_path_densify_refuse();") != std::string::npos,
+    CHECK(t.find("ac9_window_gate_refuse();") != std::string::npos &&
+              t.find("ac10_green_window_remap_still_refuse();") != std::string::npos &&
+              t.find("ac11_soft_no_move_recover();") != std::string::npos &&
+              t.find("ac12_wiring_and_family();") != std::string::npos &&
+              t.find("ac16_zero_move_publish_still_refuse();") != std::string::npos &&
+              t.find("ac17_happy_path_densify_refuse();") != std::string::npos,
           "3648/3848/3849 AC5: runner wired");
     const std::string issue_artifact = std::string("test_issue_") + "3648";
     CHECK(t.find(issue_artifact) == std::string::npos, "3648 AC5: no tests/issues file");
@@ -799,7 +799,7 @@ static void ac12_3648_wiring_and_family() {
 
 // Issue #3848: Moving densify leaves remap tombstones; a later zero-move
 // publish (vacuous / LCP-blocked / pin soft-gate) must NOT disarm refuse.
-static void ac16_3848_zero_move_publish_still_refuse() {
+static void ac16_zero_move_publish_still_refuse() {
     std::println("\n--- #3848: zero-move publish still refuses densify-old flat* ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3848") != std::string::npos, "3848: eval_flat cites #3848");
@@ -854,7 +854,7 @@ static void ac16_3848_zero_move_publish_still_refuse() {
 // Issue #3849: bridge-epoch-green happy path must consult densify hard-refuse
 // before eval_flat (same helper as MustDeopt). MustDeopt / safe_fallback /
 // race arms alone left the green path ungated → UAF under densify-old flat*.
-static void ac17_3849_happy_path_densify_refuse() {
+static void ac17_happy_path_densify_refuse() {
     std::println("\n--- #3849: happy-path (bridge-epoch green) densify-stale refuse ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3849") != std::string::npos, "3849: eval_flat cites #3849");
@@ -967,7 +967,7 @@ static void ac17_3849_happy_path_densify_refuse() {
 
 // Issue #4006: green empty-remap apply samples window atomics once per
 // published seq, not per apply. Fail-closed still holds on seq mismatch.
-static void ac22_4006_seq_skip_quiet_apply() {
+static void ac22_seq_skip_quiet_apply() {
     std::println("\n--- #4006: seq-match skip on green empty-remap apply ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #4006") != std::string::npos, "4006: eval_flat cites");
@@ -1040,7 +1040,7 @@ static void ac22_4006_seq_skip_quiet_apply() {
 // Issue #3948: JIT native dispatch consults the same densify-stale refuse
 // as apply_closure (C ABI wrapper). Soft: production gate first, no
 // window/remap. Do not key the refuse on JIT table epoch.
-static void ac18_3948_native_dispatch_densify_refuse() {
+static void ac18_native_dispatch_densify_refuse() {
     std::println("\n--- #3948: native dispatch densify-stale refuse ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto call = rt.find("int64_t aura_closure_dispatch_native_checked(");
@@ -1084,7 +1084,7 @@ static void ac18_3948_native_dispatch_densify_refuse() {
     aura_free_closure(cid);
 }
 
-static void ac19_3946_native_moving_canary() {
+static void ac19_native_moving_canary() {
     std::println("\n--- #3946: native dispatch holds #3857 temp canary ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3946") != std::string::npos, "3946: jit runtime cites");
@@ -1107,7 +1107,7 @@ extern "C" std::uint64_t aura_deopt_count(void);
 // cell was a this-window tombstone. The arm consults the same #2297
 // densify object_remap mirror the remount rewrite matches (single model,
 // not keyed on JIT table epoch); Soft never reaches it.
-static void ac20_3972_native_dispatch_remap_arm() {
+static void ac20_native_dispatch_remap_arm() {
     std::println("\n--- #3972: native dispatch surfaces this-window remap arm ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3972") != std::string::npos, "3972: jit runtime cites");
@@ -1239,7 +1239,7 @@ static void ac20_3972_native_dispatch_remap_arm() {
 // are the tracked-key surface (#2297 rewrite / #3972 consult) and carry
 // NO #3647 slot cover in this TU — the canary is their only observe
 // channel (#3368 slot-XOR-canary respected, no slot registration here).
-static void ac21_3973_native_canary_notes_env_cells() {
+static void ac21_native_canary_notes_env_cells() {
     std::println("\n--- #3973: native canary notes invoke env cells ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3973") != std::string::npos, "3973: jit runtime cites");
@@ -1313,9 +1313,9 @@ static void ac21_3973_native_canary_notes_env_cells() {
     aura_free_closure(cid);
 }
 
-static void ac13_3678_ffi_pointer_class_refuse();
-static void ac14_3681_production_pre_reemit_refuse();
-static void ac15_3739_auto_arm_apply_closure_refuse();
+static void ac13_ffi_pointer_class_refuse();
+static void ac14_production_pre_reemit_refuse();
+static void ac15_auto_arm_apply_closure_refuse();
 
 int run_test_setcode_rebind_survive() {
     std::println("=== Issue #2569: set-code/rebind closure+hash survival ===");
@@ -1323,30 +1323,30 @@ int run_test_setcode_rebind_survive() {
     ac2_hash_survive();
     ac3_hash_ref_default();
     ac4_source_gate();
-    ac5_3421_production_hard_refuse();
-    ac6_3469_two_window_stale_flat_refuse();
-    ac7_3602_ffi_densify_refuse();
-    ac8_3634_per_eval_lcp_consult();
+    ac5_production_hard_refuse();
+    ac6_two_window_stale_flat_refuse();
+    ac7_ffi_densify_refuse();
+    ac8_per_eval_lcp_consult();
     // Issue #3648: apply also refuses on an incomplete densify window
     // (same gate as Phase-5); LCP-green + remap-miss no longer slips.
-    ac9_3648_window_gate_refuse();
-    ac10_3648_green_window_remap_still_refuse();
-    ac11_3648_soft_no_move_recover();
-    ac12_3648_wiring_and_family();
-    ac16_3848_zero_move_publish_still_refuse();
-    ac17_3849_happy_path_densify_refuse();
-    ac22_4006_seq_skip_quiet_apply();
-    ac13_3678_ffi_pointer_class_refuse();
+    ac9_window_gate_refuse();
+    ac10_green_window_remap_still_refuse();
+    ac11_soft_no_move_recover();
+    ac12_wiring_and_family();
+    ac16_zero_move_publish_still_refuse();
+    ac17_happy_path_densify_refuse();
+    ac22_seq_skip_quiet_apply();
+    ac13_ffi_pointer_class_refuse();
     // Issue #3681: production refuses MustDeopt/dirty-stale wash onto the
     // pre-reemit body; unimpacted rebinds keep the #2569 recover.
-    ac14_3681_production_pre_reemit_refuse();
-    ac15_3739_auto_arm_apply_closure_refuse();
-    ac18_3948_native_dispatch_densify_refuse();
-    ac19_3946_native_moving_canary();
+    ac14_production_pre_reemit_refuse();
+    ac15_auto_arm_apply_closure_refuse();
+    ac18_native_dispatch_densify_refuse();
+    ac19_native_moving_canary();
     // Issue #3972: JIT refuse entry surfaces the this-window remap arm.
-    ac20_3972_native_dispatch_remap_arm();
+    ac20_native_dispatch_remap_arm();
     // Issue #3973: native canary notes the invoke's env cells (residual).
-    ac21_3973_native_canary_notes_env_cells();
+    ac21_native_canary_notes_env_cells();
     std::println(
         "\n=== #2569/#3421/#3469/#3602/#3634/#3648/#3848/#3849: #3739 {} passed, {} failed ===",
         g_passed, g_failed);
@@ -1357,7 +1357,7 @@ int run_test_setcode_rebind_survive() {
 // the Opaque arm. The Int arm (default / unknown codes) passes raw values
 // through, so a JIT / escaped native addr stashed as an int rides into the
 // native call unchecked (UAF in native, not in apply_closure).
-static void ac13_3678_ffi_pointer_class_refuse() {
+static void ac13_ffi_pointer_class_refuse() {
     std::println("\n--- #3678: FFI refuse joins every pointer-class register ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3678") != std::string::npos, "3678: eval_flat cites #3678");
@@ -1452,7 +1452,7 @@ static void ac13_3678_ffi_pointer_class_refuse() {
 // body and the superseded (10) body is never observable - instead of
 // asserting a refuse. #3421's densify guard and the #2569 recover for
 // unimpacted defines are unchanged.
-static void ac14_3681_production_pre_reemit_refuse() {
+static void ac14_production_pre_reemit_refuse() {
     std::println("\n--- #3681: production MustDeopt/dirty refuse; unimpacted recover ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3681") != std::string::npos, "3681: apply arms cite #3681");
@@ -1537,7 +1537,7 @@ static void ac14_3681_production_pre_reemit_refuse() {
 // Issue #3739 AC2: production auto-arm Moving that relocates must
 // publish the densify window so apply_closure of a pre-move stale
 // closure is hard-refused (#3421 window or remap), not UAF.
-static void ac15_3739_auto_arm_apply_closure_refuse() {
+static void ac15_auto_arm_apply_closure_refuse() {
     std::println("\n--- #3739 AC2: auto-arm window publish hard-refuses apply_closure ---");
     const auto arena_src = read_file("src/core/arena.ixx");
     CHECK(arena_src.find("Issue #3739") != std::string::npos, "3739: auto-arm cites #3739");

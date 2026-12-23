@@ -204,7 +204,7 @@
       "ac": "AC7",
       "path": "tests/compiler/test_linear_cross_closure.cpp",
       "contains": [
-        "ac7_inventory_2559"
+        "ac7_inventory"
       ]
     }
   ]

@@ -48,8 +48,8 @@ ACs:
        scans matched Env::lookup's #4353 reverse semantics.
   AC3  Runtime door extends the existing #4353 family test (per #81934):
        tests/compiler/test_env_lookup_soa_shadow_reverse.cpp defines
-       ac3_4595_top_named_let_shadow / ac4_4595_letstar_variant /
-       ac5_4595_setbang_consistency / ac6_4595_source_cite_gates and
+       ac3_top_named_let_shadow / ac4_letstar_variant /
+       ac5_setbang_consistency / ac6_source_cite_gates and
        registers all four in run_test_env_lookup_soa_shadow_reverse;
        no tests/**/test_issue_4595.cpp; no docs/design/4595-* (per
        #1655).
@@ -150,10 +150,10 @@ def main() -> int:
 
     # ── AC3: runtime door extends the #4353 family test ─────────────
     for fn in (
-        "ac3_4595_top_named_let_shadow",
-        "ac4_4595_letstar_variant",
-        "ac5_4595_setbang_consistency",
-        "ac6_4595_source_cite_gates",
+        "ac3_top_named_let_shadow",
+        "ac4_letstar_variant",
+        "ac5_setbang_consistency",
+        "ac6_source_cite_gates",
     ):
         must(f"static void {fn}()" in tst, f"AC3: {fn} defined")
         must(

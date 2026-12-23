@@ -360,7 +360,7 @@ static void ac6_gate_wiring() {
 } // namespace
 
 // ── Issue #6126: tombstone reclamation prevents miss-lookup degradation ──
-static void ac7_tombstone_reclaim_6126() {
+static void ac7_tombstone_reclaim() {
     std::println("\n--- #6126: hash tombstone reclamation on bulk delete & churn ---");
     CompilerService cs;
     auto res = cs.eval(R"(
@@ -451,7 +451,7 @@ int run_test_hash_probe() {
     ac4_list_vector_keys();
     ac5_ir_path();
     ac6_gate_wiring();
-    ac7_tombstone_reclaim_6126();
+    ac7_tombstone_reclaim();
     std::println("\n=== #4612: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

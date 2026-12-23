@@ -97,7 +97,7 @@ static std::string aura_sibling_binary() {
     return {};
 }
 
-static void rejection_leaves_sibling_callable_5280() {
+static void rejection_leaves_sibling_callable() {
     const auto binary = aura_sibling_binary();
     CHECK(!binary.empty(), "5280 aura binary");
     if (binary.empty())
@@ -166,7 +166,7 @@ static void rejection_leaves_sibling_callable_5280() {
 // parameter, and an integer joined with a host call that returns a
 // parameter or its negation, must pass the production rebind gate.
 // Int joined with String still fails and names the two grounds.
-static void rebind_int_param_join_5300() {
+static void rebind_int_param_join() {
     const auto binary = aura_sibling_binary();
     CHECK(!binary.empty(), "5300 aura binary");
     if (binary.empty())
@@ -238,7 +238,7 @@ static void rebind_int_param_join_5300() {
 // the next one. A same-file helper that compares its own parameter must
 // not push Any back onto the caller. Int joined with String still fails
 // and names both grounds.
-static void rebind_cmp_param_join_5303() {
+static void rebind_cmp_param_join() {
     const auto binary = aura_sibling_binary();
     CHECK(!binary.empty(), "5303 aura binary");
     if (binary.empty())
@@ -323,7 +323,7 @@ static void rebind_cmp_param_join_5303() {
 // invariant-denied to #t because an earlier body armed the CastOp density
 // pending. AURA_CASTOP_DENSITY_STREAK_GATE=100 must not still deny the
 // third submit. The body that is #t with no prior history stays #t.
-static void rebind_density_streak_history_5310() {
+static void rebind_density_streak_history() {
     const auto binary = aura_sibling_binary();
     CHECK(!binary.empty(), "5310 aura binary");
     if (binary.empty())
@@ -391,7 +391,7 @@ static void rebind_density_streak_history_5310() {
 // Issue #4569: assumption registry pieces the JIT cache predicate uses
 // (exec_jit itself is LLVM-only and covered by test_regression.py
 // test_jit_assumption_invalidation_4569 through `aura --jit-session`).
-static void jit_assumptions_4569() {
+static void jit_assumptions() {
     namespace ja = aura::compiler::jit_assume;
     auto& dv = ja::DefineVersions::instance();
     auto* w = dv.word("a4569");
@@ -436,7 +436,7 @@ static void jit_assumptions_4569() {
 // covered by test_regression.py test_jit_prologue_word_and_storm_4600).
 extern "C" void aura_jit_set_defuse_word(const std::atomic<std::uint64_t>* w);
 extern "C" std::uintptr_t aura_jit_defuse_word_slot_addr(void);
-static void jit_word_and_storm_4600() {
+static void jit_word_and_storm() {
     namespace ja = aura::compiler::jit_assume;
 
     // §4: DeoptStorms — threshold attribution, stickiness, reset.
@@ -496,7 +496,7 @@ static void jit_word_and_storm_4600() {
     storms.clear_for_test();
 }
 
-static void jit_frame_deopt_4600() {
+static void jit_frame_deopt() {
     namespace ja = aura::compiler::jit_assume;
 
     // §1/§2 unit face of the shared frame-deopt stub. The full
@@ -504,7 +504,7 @@ static void jit_frame_deopt_4600() {
     // in tests/python/test_regression.py (exec_jit is LLVM-only).
     //
     // Link-profile note: this batch's light JIT SO is PREPENDED by
-    // aura_issue_test_link_light (see cmake/AuraTest.cmake — so its weak
+    // aura_domain_test_link_light (see cmake/AuraTest.cmake — so its weak
     // stubs win ELF search over libaura_test_objects' strong defs), so
     // calling the ABI by name here binds the weak no-op. Resolve the
     // STRONG bridge by handle instead — dlopen(RTLD_NOLOAD) on the
@@ -624,14 +624,14 @@ static void jit_frame_deopt_4600() {
     std::println("--- #4600 frame-deopt stub: {} checks done ---", g_passed);
 }
 
-static void jit_osr_tail_4600() {
+static void jit_osr_tail() {
     namespace ja = aura::compiler::jit_assume;
 
     // §3 unit face of the named-let OSR bridge. The drain-loop escape
     // wiring is source-cited by the 4600 linter; the end-to-end
     // interpreted-loop → native-escape equivalence lives in
     // tests/python/test_regression.py (exec_jit is LLVM-only). Same
-    // link-profile rule as jit_frame_deopt_4600: resolve the STRONG
+    // link-profile rule as jit_frame_deopt: resolve the STRONG
     // bridge by handle (the batch's light JIT SO prepends weak stubs).
     struct StrongOsr4600 {
         int (*osr_enter)(const char*, const std::int64_t*, std::uint32_t, std::uint32_t,
@@ -714,7 +714,7 @@ static void jit_osr_tail_4600() {
     std::println("--- #4600 osr-tail: {} checks done ---", g_passed);
 }
 
-static void stringpool_intern_fastpath_4558() {
+static void stringpool_intern_fastpath() {
     aura::ast::StringPool pool;
     const auto a = pool.intern("alpha4558");
     const auto before = aura::ast::stringpool_intern_total();
@@ -750,7 +750,7 @@ static void stringpool_intern_fastpath_4558() {
     CHECK(pool.entry_count() == n0 + 500 + 600, "4558: concurrent inserts deduplicated");
 }
 
-static void registry_intern_4557() {
+static void registry_intern() {
     std::println("\n--- #4557: TypeRegistry intern index keeps dedup identity ---");
     aura::core::TypeRegistry r;
     const auto Int = r.int_type();
@@ -1710,19 +1710,19 @@ int run_test_mutate_type_gate() {
         }
     }
 
-    rejection_leaves_sibling_callable_5280();
-    rebind_int_param_join_5300();
-    rebind_cmp_param_join_5303();
-    rebind_density_streak_history_5310();
+    rejection_leaves_sibling_callable();
+    rebind_int_param_join();
+    rebind_cmp_param_join();
+    rebind_density_streak_history();
 
     reset_for_test();
     std::println("=== #2219 + #2279 done: {} passed, {} failed ===", g_passed, g_failed);
-    registry_intern_4557();
-    stringpool_intern_fastpath_4558();
-    jit_assumptions_4569();
-    jit_word_and_storm_4600();
-    jit_frame_deopt_4600();
-    jit_osr_tail_4600();
+    registry_intern();
+    stringpool_intern_fastpath();
+    jit_assumptions();
+    jit_word_and_storm();
+    jit_frame_deopt();
+    jit_osr_tail();
     return g_failed ? 1 : 0;
 }
 

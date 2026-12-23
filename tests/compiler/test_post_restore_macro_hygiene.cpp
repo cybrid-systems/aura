@@ -257,9 +257,9 @@ static void ac5_query_hygiene_checkpoint_stats_exposes_new_keys(CompilerService&
 
 } // namespace
 
-int run_test_issue_3095() {
+int run_post_restore_macro_hygiene() {
     CompilerService cs;
-    std::print("[test_issue_3095] running 5 ACs\n");
+    std::print("[test_post_restore_macro_hygiene] running 5 ACs\n");
 
     ac1_post_restore_helper_zero_on_healthy(cs);
     ac2_steal_expand_densify_clean_post(cs);
@@ -267,12 +267,12 @@ int run_test_issue_3095() {
     ac4_soft_zero_cost_contract(cs);
     ac5_query_hygiene_checkpoint_stats_exposes_new_keys(cs);
 
-    std::print("[test_issue_3095] passed={} failed={}\n", g_passed, g_failed);
+    std::print("[test_post_restore_macro_hygiene] passed={} failed={}\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_3095();
+    return run_post_restore_macro_hygiene();
 }
 #endif

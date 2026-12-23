@@ -194,8 +194,8 @@ def main() -> int:
         "#4176 AC1: join wake protocol" in tst
         and "#4176 AC2: fd budget across 256 sequential spawn oneshots" in tst
         and "#4176 AC3: source-cite" in tst
-        and "test_issue_4176_join_wake_protocol" in tst
-        and "test_issue_4176_fd_budget_oneshots" in tst
+        and "test_join_wake_protocol" in tst
+        and "test_fd_budget_oneshots" in tst
         and no_issue_test_file
         and no_design_doc
         and "check_serve_async_join_wake_4176.py" in wired_text

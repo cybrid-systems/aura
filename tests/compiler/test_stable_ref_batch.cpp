@@ -19,7 +19,7 @@ import aura.compiler.service;
 import aura.compiler.value;
 import aura.core.ast;
 
-// #818 standalone hook (was guarded by #ifndef AURA_ISSUE_BUNDLE_MEMBER); batch's main()
+// #818 standalone hook (was guarded by #ifndef AURA_TEST_BUNDLE_MEMBER); batch's main()
 // below replaces the dispatcher, so the symbol is declared here for direct calls.
 extern "C" void aura_evaluator_resume_fiber_migration();
 
@@ -35,7 +35,7 @@ extern "C" void aura_evaluator_resume_fiber_migration();
 // AC6: multi-round matrix — cow-fiber stats monotonic
 // AC7: query regression (stable-ref-stats, edsl-stability-stats)
 
-namespace aura_527_detail {
+namespace aura_detail_af {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -117,7 +117,7 @@ static void run_matrix(CompilerService& cs) {
     CHECK(eds && is_int(*eds), "edsl-stability-stats regression");
 }
 
-} // namespace aura_527_detail
+} // namespace aura_detail_af
 
 // === test_stable_ref_cross_cow_provenance_enforcement.cpp (Issue #818) ===
 // Issue #818: Full StableNodeRef provenance enforcement + cross-COW / sub-workspace
@@ -133,10 +133,10 @@ static void run_matrix(CompilerService& cs) {
 // AC7:  resume_fiber_migration bumps steal-auto-refresh
 // AC8:  query regression (#641 provenance-sv, #715 layer-stats)
 //
-// NOTE: dropped #818's #ifndef AURA_ISSUE_BUNDLE_MEMBER dispatcher (was standalone bundle
+// NOTE: dropped #818's #ifndef AURA_TEST_BUNDLE_MEMBER dispatcher (was standalone bundle
 // hook); batch's main() below replaces it.
 
-namespace aura_issue_818_detail {
+namespace aura_test_detail_ar {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -262,7 +262,7 @@ static void run_matrix(CompilerService& cs) {
     CHECK(s715 && is_hash(*s715), "stable-ref-layer-stats regression (#715)");
 }
 
-} // namespace aura_issue_818_detail
+} // namespace aura_test_detail_ar
 
 // === test_stable_ref_workspace_tree_closed_loop.cpp (Issue #424) ===
 // Issue #424: StableNodeRef / is_valid across COW WorkspaceTree
@@ -276,7 +276,7 @@ static void run_matrix(CompilerService& cs) {
 // AC6: multi-round resolve matrix monotonic stats
 // AC7: query regression (stable-ref-stats, stable-ref-cow-fiber-stats)
 
-namespace aura_424_detail {
+namespace aura_detail_w {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
@@ -373,17 +373,17 @@ static void run_matrix(CompilerService& cs) {
     CHECK(scf && is_int(*scf), "stable-ref-cow-fiber-stats regression");
 }
 
-} // namespace aura_424_detail
+} // namespace aura_detail_w
 
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     aura::compiler::CompilerService cs;
-    aura_527_detail::run_matrix(cs);
-    aura_issue_818_detail::run_matrix(cs);
-    aura_424_detail::run_matrix(cs);
+    aura_detail_af::run_matrix(cs);
+    aura_test_detail_ar::run_matrix(cs);
+    aura_detail_w::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

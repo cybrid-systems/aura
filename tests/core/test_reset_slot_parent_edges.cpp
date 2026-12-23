@@ -28,7 +28,7 @@ using aura::test::g_passed;
 // Issue #5312: recycle must not walk released rebind history, and a
 // snapshot must not pin the contiguous mutation log (the next append
 // would deep-copy it, and every retained image would keep a copy).
-void test_rebind_rollback_scan_5312() {
+void test_rebind_rollback_scan() {
     std::println("\n--- #5312: rebind rollback scan stays on live pins ---");
     FlatAST flat;
     const NodeId keep = flat.add_node(NodeTag::LiteralInt);
@@ -229,7 +229,7 @@ int run_test_reset_slot_parent_edges() {
         (void)NULL_NODE;
     }
 
-    test_rebind_rollback_scan_5312();
+    test_rebind_rollback_scan();
 
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

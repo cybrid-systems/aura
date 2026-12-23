@@ -358,7 +358,7 @@ static void ac10_schema_source() {
 //   AC4 — query surface: linear-escape-gate-clear-on-rollback-total
 //         + schema-2309 / issue-2309 / escape-gate-rollback-clear-wired
 //         sentinels reachable via the JIT observability query
-static void ac11_2309_rollback_clear_gate() {
+static void ac11_rollback_clear_gate() {
     std::println("\n--- AC11 (#2309): rollback-clear fix sites ---");
 
     // AC1 + AC3 — source-cite the clear sites. Both reject / force-rollback
@@ -505,7 +505,7 @@ static void ac15_happy_path_empty_blocked_elides() {
     clear_escape_move_elision_gate_for_key(&eval, 7);
 }
 
-static void ac16_schema_source_2344() {
+static void ac16_schema_source() {
     std::println("\n--- AC16 (#2344): schema-2344 + source-cite ---");
     CompilerService cs;
     CHECK(href(cs, "schema-2344") == 2344, "schema-2344");
@@ -1938,7 +1938,7 @@ static void ac3663_1_abort_in_flight_emits() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3663_2_3591_3519_still_emit() {
+static void ac3663_2_still_emit() {
     std::println("\n--- #3663 AC2: #3591 !ok and #3519 depth/escape still emit ---");
     const auto lin = read_file("src/compiler/lowering_linear_types_impl.cpp");
     CHECK(lin.find("Issue #3591") != std::string::npos, "3663 AC2: #3591 cite kept");
@@ -2119,7 +2119,7 @@ int run_test_escape_move_elision_gate() {
     ac3591_2_linter_rejects_unsynced_elide();
     std::println("\n=== Issue #3663: Production Move elision consults elision_ok abort/live ===");
     ac3663_1_abort_in_flight_emits();
-    ac3663_2_3591_3519_still_emit();
+    ac3663_2_still_emit();
     ac3663_3_soft_still_elides();
     ac3663_4_drop_and_executor_unchanged();
     ac3663_5_suite_linter_no_invent();
@@ -2130,13 +2130,13 @@ int run_test_escape_move_elision_gate() {
     ac9_zero_cost_happy_path();
     ac10_schema_source();
     std::println("\n=== Issue #2309: rollback-clear on reject / force-rollback ===");
-    ac11_2309_rollback_clear_gate();
+    ac11_rollback_clear_gate();
     std::println("\n=== Issue #2344: publish key ↔ lower key contract (Option A) ===");
     ac12_matching_key_blocks_move();
     ac13_wrong_key_never_elides_blocked();
     ac14_disjoint_names_isolation();
     ac15_happy_path_empty_blocked_elides();
-    ac16_schema_source_2344();
+    ac16_schema_source();
     std::println("\n=== Issue #2899: proven Move/Drop IR fast-path ===");
     ac2899_1_proof_fresh_skips();
     ac2899_2_escape_or_reject_blocks();

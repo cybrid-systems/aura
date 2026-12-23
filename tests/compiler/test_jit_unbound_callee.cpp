@@ -85,7 +85,7 @@ static bool has_name(const std::vector<std::string>& names, std::string_view nam
 
 } // namespace
 
-int run_test_jit_unbound_callee_4607() {
+int run_test_jit_unbound_callee() {
     std::println("=== Issue #4607: --jit unbound callee refuse ===");
 
     // ── AC1: the lowering records the unresolved name ─────────────
@@ -162,6 +162,6 @@ int run_test_jit_unbound_callee_4607() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_jit_unbound_callee_4607();
+    return run_test_jit_unbound_callee();
 }
 #endif

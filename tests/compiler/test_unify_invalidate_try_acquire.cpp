@@ -101,7 +101,7 @@ static void ac2_unified_invalidate() {
     CHECK(href(cs, "atomic_bump_epochs_unified") == 1, "atomic_bump flag");
 }
 
-static void ac3_schema_1634() {
+static void ac3_schema_b() {
     std::println("\n--- AC3: query schema 1634 ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:resource-quota-stats\")");
@@ -135,7 +135,7 @@ static void ac4_propagate() {
           "error text");
 }
 
-static void ac5_stress_1000() {
+static void ac5_stress_b() {
     std::println("\n--- AC5: 1000-iter stress no throw ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -214,9 +214,9 @@ int main() {
     std::println("=== Issue #1634: unify invalidate + try_acquire ===");
     ac1_try_acquire();
     ac2_unified_invalidate();
-    ac3_schema_1634();
+    ac3_schema_b();
     ac4_propagate();
-    ac5_stress_1000();
+    ac5_stress_b();
     ac6_legacy_and_failure_linear();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

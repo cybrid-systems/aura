@@ -210,7 +210,7 @@ static void ac4_metrics() {
     CHECK(set2.is_dirty(1), "pairwise still works (compat)");
 }
 
-static void ac5_complex_graph_1000_rounds() {
+static void ac5_complex_graph_rounds() {
     std::println("\n--- AC5: nested-lambda style graph + 1000 mutate rounds ---");
     // Simulate: block0 (mutate site) → nested lambda body blocks 1,2
     //                                    → cross-block 3,4
@@ -272,7 +272,7 @@ static void ac_phase() {
     CHECK(aura::compiler::dirty::kDirtyPropagationPhase >= 2, "phase >= 2 (#1575)");
 }
 
-static void run_3264_source() {
+static void run_source_i() {
     std::println("\n--- AC (#3264): atomic graph + dropped-roots counter ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(dirty.find("#3264") != std::string::npos, "cites #3264");
@@ -346,10 +346,10 @@ int main() {
     ac2_run_one_auto_cascade();
     ac3_ir_bridges();
     ac4_metrics();
-    ac5_complex_graph_1000_rounds();
+    ac5_complex_graph_rounds();
     ac6_instruction_level();
     ac_phase();
-    run_3264_source();
+    run_source_i();
     ac3417_production_full_cone();
     ac3417_source();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);

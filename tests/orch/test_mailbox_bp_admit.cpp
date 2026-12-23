@@ -126,7 +126,7 @@ void reset_counter_window() {
 
 // ── Issue #3775: per-scope mailbox starvation throttle ─────────────────
 // Dedicated runner (angel / ci can invoke without the full #2228 suite).
-int run_test_mailbox_starvation_scope_throttle_3775() {
+int run_test_mailbox_starvation_scope_throttle() {
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
     using aura::serve::mf_mailbox::aura_orch_mailbox_starvation_throttled;
@@ -2015,8 +2015,8 @@ int run_test_mailbox_bp_admit() {
         // every spawn is schedule-denied before the BP logic this AC tests.
         // Pin the WAL on for this section (production posture); restored at
         // section end below.
-        const bool wal_on_3804 = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-        if (!wal_on_3804) {
+        const bool wal_on_h = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+        if (!wal_on_h) {
             std::filesystem::create_directories("build/test-wal-3804");
             const bool wal_en = aura::core::audit_wal::g_mutation_audit_wal().enable(
                 std::string_view("build/test-wal-3804"), nullptr, 0);
@@ -2121,7 +2121,7 @@ int run_test_mailbox_bp_admit() {
         CHECK(read_file("docs/design/3804-bp-overflow-cohort.md").empty(),
               "3804 AC: no docs/design/3804-*");
 
-        if (!wal_on_3804)
+        if (!wal_on_h)
             aura::core::audit_wal::g_mutation_audit_wal().disable();
 
         aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -2130,7 +2130,7 @@ int run_test_mailbox_bp_admit() {
     }
 
     // Issue #3775: per-scope starvation throttle ACs (also dedicated runner).
-    if (run_test_mailbox_starvation_scope_throttle_3775() != 0)
+    if (run_test_mailbox_starvation_scope_throttle() != 0)
         return 1;
 
     return aura::test::g_failed ? 1 : 0;
@@ -2140,7 +2140,7 @@ int run_test_mailbox_bp_admit() {
 int main() {
     // Dedicated #3775 slice: AURA_TEST_3775_ONLY=1 skips the legacy suite.
     if (const char* e = std::getenv("AURA_TEST_3775_ONLY"); e && e[0] == '1')
-        return run_test_mailbox_starvation_scope_throttle_3775();
+        return run_test_mailbox_starvation_scope_throttle();
     return run_test_mailbox_bp_admit();
 }
 #endif

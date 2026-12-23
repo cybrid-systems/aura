@@ -177,9 +177,9 @@ int main() {
     randomized_oracle();
     tracked_map();
     if (g_fail) {
-        std::fprintf(stderr, "test_cow_column_4772: %d failure(s)\n", g_fail);
+        std::fprintf(stderr, "test_cow_column: %d failure(s)\n", g_fail);
         return 1;
     }
-    std::puts("test_cow_column_4772: all passed");
+    std::puts("test_cow_column: all passed");
     return 0;
 }

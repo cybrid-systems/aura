@@ -417,7 +417,7 @@ static void ac2671_full_drift_reject() {
 // #2610 / ac2644_empty_cs_no_drift_bump already exercises: after a
 // drift inject, a fresh CompilerService (no seed) keeps the empty-CS
 // path cost-free (no spurious counter bump on empty occurrence table).
-static void ac2671_2610_empty_cs_unchanged() {
+static void ac2671_empty_cs_unchanged() {
     std::println("\n--- #2671 AC5: empty-CS / #2610 path unchanged after inject ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);

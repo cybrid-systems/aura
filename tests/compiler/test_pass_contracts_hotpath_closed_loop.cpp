@@ -26,7 +26,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_406_detail {
+namespace aura_detail_k {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -98,10 +98,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(soa && is_int(*soa), "soa-hotpath-adoption-stats regression");
 }
 
-} // namespace aura_406_detail
+} // namespace aura_detail_k
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_406_detail::run_matrix(cs);
+    aura_detail_k::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

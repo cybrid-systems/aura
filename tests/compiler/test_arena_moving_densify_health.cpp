@@ -456,13 +456,13 @@ struct MovingFlagGuard3123 {
     ~MovingFlagGuard3123() { aura::ast::set_moving_compact_enabled(prev); }
 };
 
-struct Pod16_3123 {
+struct Pod16_a {
     std::int32_t a = 0;
     std::int32_t b = 0;
     std::int32_t c = 0;
     std::int32_t d = 0;
-    Pod16_3123() = default;
-    Pod16_3123(std::int32_t a_, std::int32_t b_, std::int32_t c_, std::int32_t d_) noexcept
+    Pod16_a() = default;
+    Pod16_a(std::int32_t a_, std::int32_t b_, std::int32_t c_, std::int32_t d_) noexcept
         : a(a_)
         , b(b_)
         , c(c_)
@@ -509,7 +509,7 @@ static void ac3123_1_production_auto_arm_soft_never() {
         AutoArmPrefGuard prod(1);
         aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
         ASTArena arena(64 * 1024);
-        auto* p = arena.create<Pod16_3123>(1, 2, 3, 4);
+        auto* p = arena.create<Pod16_a>(1, 2, 3, 4);
         aura::core::lifetime::LifetimePin pin;
         pin.pin(p, arena.generation(), arena.arena_id());
         CHECK(!aura::ast::should_production_auto_arm_moving(0.90), "AC1: live pin blocks auto-arm");
@@ -552,9 +552,9 @@ static void ac3123_2_untracked_fail_closed_sticky() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::reset_moving_densify_health_for_test();
     ASTArena arena(64 * 1024);
-    auto* p0 = arena.create<Pod16_3123>(1, 2, 3, 4);
-    auto* p1 = arena.create<Pod16_3123>(5, 6, 7, 8);
-    auto* p2 = arena.create<Pod16_3123>(9, 10, 11, 12);
+    auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
+    auto* p1 = arena.create<Pod16_a>(5, 6, 7, 8);
+    auto* p2 = arena.create<Pod16_a>(9, 10, 11, 12);
     void* ext = p0;
     arena.register_external_root_for_densify(ext); // value-only → untracked under hard
     const auto r = arena.live_compact(aura::ast::LiveCompactMode::Moving);
@@ -577,14 +577,14 @@ static void ac3123_2_untracked_fail_closed_sticky() {
 // binding (set_default_live_container_rewrite_hook / ~Evaluator clear). A
 // hookless Moving window that moved objects fail-closes, so healthy-window
 // ACs bind this guard to exercise the hook-installed production face.
-static bool trivial_live_container_rewrite_4662(void*, void*) noexcept {
+static bool trivial_live_container_rewrite(void*, void*) noexcept {
     return true;
 }
 struct LiveRewriteHookGuard4662 {
     ASTArena& arena;
     explicit LiveRewriteHookGuard4662(ASTArena& a) noexcept
         : arena(a) {
-        arena.set_live_container_rewrite_hook(&trivial_live_container_rewrite_4662, nullptr);
+        arena.set_live_container_rewrite_hook(&trivial_live_container_rewrite, nullptr);
     }
     ~LiveRewriteHookGuard4662() { arena.set_live_container_rewrite_hook(nullptr, nullptr); }
     LiveRewriteHookGuard4662(const LiveRewriteHookGuard4662&) = delete;
@@ -603,9 +603,9 @@ static void ac3123_3_sticky_clears_only_on_healthy() {
     aura::ast::g_moving_incomplete_remap_sticky_densify_off.store(1, std::memory_order_release);
     {
         ASTArena arena(64 * 1024);
-        auto* p0 = arena.create<Pod16_3123>(1, 2, 3, 4);
-        auto* p1 = arena.create<Pod16_3123>(5, 6, 7, 8);
-        auto* p2 = arena.create<Pod16_3123>(9, 10, 11, 12);
+        auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
+        auto* p1 = arena.create<Pod16_a>(5, 6, 7, 8);
+        auto* p2 = arena.create<Pod16_a>(9, 10, 11, 12);
         void* ext = p0;
         arena.register_external_root_for_densify(ext);
         const auto r = arena.live_compact(aura::ast::LiveCompactMode::Moving);
@@ -622,9 +622,9 @@ static void ac3123_3_sticky_clears_only_on_healthy() {
     aura::ast::g_moving_incomplete_remap_sticky_densify_off.store(1, std::memory_order_release);
     {
         ASTArena arena(64 * 1024);
-        auto* p0 = arena.create<Pod16_3123>(1, 2, 3, 4);
-        auto* p1 = arena.create<Pod16_3123>(5, 6, 7, 8);
-        auto* p2 = arena.create<Pod16_3123>(9, 10, 11, 12);
+        auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
+        auto* p1 = arena.create<Pod16_a>(5, 6, 7, 8);
+        auto* p2 = arena.create<Pod16_a>(9, 10, 11, 12);
         CHECK(p0 && p1 && p2, "AC3: create");
         // Issue #3633: moved objects need real cover — slot-registered so the
         // window is healthy under the moved-vs-covered reconciliation.
@@ -657,8 +657,8 @@ static void ac3123_4_soft_force_unchanged() {
     std::println("\n--- #3123 AC4: Soft/Force stay non-moving ---");
     MovingFlagGuard3123 off(0);
     ASTArena arena(64 * 1024);
-    auto* p0 = arena.create<Pod16_3123>(1, 2, 3, 4);
-    auto* p1 = arena.create<Pod16_3123>(5, 6, 7, 8);
+    auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
+    auto* p1 = arena.create<Pod16_a>(5, 6, 7, 8);
     void* a0 = p0;
     void* a1 = p1;
     const auto rs = arena.live_compact(aura::ast::LiveCompactMode::Soft);
@@ -724,7 +724,7 @@ static void ac3200_1_production_pin_sticky_throttle() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::reset_moving_densify_health_for_test();
     ASTArena arena(64 * 1024);
-    auto* p = arena.create<Pod16_3123>(1, 2, 3, 4);
+    auto* p = arena.create<Pod16_a>(1, 2, 3, 4);
     aura::core::lifetime::LifetimePin pin;
     pin.pin(p, arena.generation(), arena.arena_id());
     CHECK(aura::core::lifetime::live_pin_count() > 0, "3200 AC1: live pin");
@@ -753,7 +753,7 @@ static void ac3200_2_soft_observe_only() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::reset_moving_densify_health_for_test();
     ASTArena arena(64 * 1024);
-    auto* p = arena.create<Pod16_3123>(1, 2, 3, 4);
+    auto* p = arena.create<Pod16_a>(1, 2, 3, 4);
     aura::core::lifetime::LifetimePin pin;
     pin.pin(p, arena.generation(), arena.arena_id());
     const auto r = arena.live_compact(aura::ast::LiveCompactMode::Moving);
@@ -786,8 +786,8 @@ static void ac3200_4_quiet_zero_extra() {
           "3200 AC4: quiet high-frag does not pin-or-guard-arm");
     const auto tot0 = mdh::production_pin_guard_soft_gate_total();
     ASTArena arena(64 * 1024);
-    auto* p0 = arena.create<Pod16_3123>(1, 2, 3, 4);
-    auto* p1 = arena.create<Pod16_3123>(5, 6, 7, 8);
+    auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
+    auto* p1 = arena.create<Pod16_a>(5, 6, 7, 8);
     CHECK(p0 && p1, "3200 AC4: create");
     (void)arena.live_compact(aura::ast::LiveCompactMode::Moving);
     CHECK(mdh::production_pin_guard_soft_gate_total() == tot0,
@@ -808,11 +808,11 @@ static void ac3368_1_slot_rewrite_keeps_canary_green() {
     using namespace aura::core;
     AutoArmPrefGuard prod(1);
     ASTArena arena(64 * 1024);
-    auto* p0 = arena.create<Pod16_3123>(1, 2, 3, 4);
+    auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
     // Set up the slot rewrite walk the same way the live densify does.
     // Slot pointers to p0; remap old→new via the arena's last_object_remap_.
     void* old_p = p0;
-    Pod16_3123 new_obj(5, 6, 7, 8);
+    Pod16_a new_obj(5, 6, 7, 8);
     void* new_p = &new_obj;
     arena.register_external_root_slot_for_densify(reinterpret_cast<void**>(&p0));
     // Simulate densify: relocate + slot rewrite (issue #2837 order).
@@ -989,7 +989,7 @@ static void ac4019_soft_gen_not_moving_window_green() {
 // Issue #3739: production auto-arm live_compact(Moving) must publish the
 // densify window and Densify-restamp (same sites as Phase-5). Compact-hook
 // re_pin skips restamp when workspace_flat() is null.
-static void dummy_known_roots_3739(void*) noexcept {}
+static void dummy_known_roots(void*) noexcept {}
 
 static void punch_and_alloc_auto_arm(ASTArena& arena) {
     // Issue #3884: auto-arm now consults densify-entry LCP. Quiet the last
@@ -997,16 +997,16 @@ static void punch_and_alloc_auto_arm(ASTArena& arena) {
     aura::core::lifetime_consistency_proof::reset_lifetime_consistency_proof_for_test();
     arena.request_defrag();
     aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
-    Pod16_3123* objs[8]{};
+    Pod16_a* objs[8]{};
     void* slots[8]{};
     for (int i = 0; i < 8; ++i)
-        objs[i] = arena.create_with_cover<Pod16_3123>(&slots[i], nullptr, i, i + 1, i + 2, i + 3);
+        objs[i] = arena.create_with_cover<Pod16_a>(&slots[i], nullptr, i, i + 1, i + 2, i + 3);
     if (objs[0])
         arena.destroy(objs[0]);
     aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
     void* extra[4]{};
     for (int i = 0; i < 4; ++i)
-        (void)arena.create_with_cover<Pod16_3123>(&extra[i], nullptr, i + 10, i, i, i);
+        (void)arena.create_with_cover<Pod16_a>(&extra[i], nullptr, i + 10, i, i, i);
 }
 
 static void ac3739_auto_arm_publishes_window() {
@@ -1090,7 +1090,7 @@ static void ac3739_auto_arm_publishes_window() {
         aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
         aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
         ASTArena arena(64 * 1024);
-        arena.set_known_roots_hook(&dummy_known_roots_3739, nullptr);
+        arena.set_known_roots_hook(&dummy_known_roots, nullptr);
         punch_and_alloc_auto_arm(arena);
         CHECK(mdh::g_last_auto_arm_fired.load(std::memory_order_relaxed) != 0,
               "3739 AC1: dummy-hook auto-arm fired");
@@ -1105,7 +1105,7 @@ static void ac3739_auto_arm_publishes_window() {
         mdh::reset_moving_densify_health_for_test();
         aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
         ASTArena arena(64 * 1024);
-        arena.set_known_roots_hook(&dummy_known_roots_3739, nullptr);
+        arena.set_known_roots_hook(&dummy_known_roots, nullptr);
         punch_and_alloc_auto_arm(arena);
         CHECK(mdh::g_last_auto_arm_fired.load(std::memory_order_relaxed) == 0,
               "3739 AC4: Soft/Off does not auto-arm");

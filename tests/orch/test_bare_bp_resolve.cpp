@@ -92,7 +92,7 @@ struct SandboxRestore {
 
 } // namespace
 
-int run_test_bare_bp_resolve_3179() {
+int run_test_bare_bp_resolve() {
     std::println("=== Issue #3179: bare spawn bp_scope_id resolver ===");
 
     // ── AC3: explicit id wins (no override) ────────────────────────
@@ -426,6 +426,6 @@ int run_test_bare_bp_resolve_3179() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_bare_bp_resolve_3179();
+    return run_test_bare_bp_resolve();
 }
 #endif

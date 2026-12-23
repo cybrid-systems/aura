@@ -162,7 +162,7 @@ static void ac1_ac2_enter_exit_query() {
 }
 
 // ── AC4: coexist with #2405 ──
-static void ac4_coexist_2405() {
+static void ac4_coexist() {
     std::println("\n--- AC4: coexist with #2405 estimate ---");
     CompilerService cs;
     CompilerMetrics metrics;
@@ -226,7 +226,7 @@ static void ac5_cas_stress() {
 // holder's success flag). Sleep stands in for a slow llm:chat / rebind.
 extern "C" std::uint64_t aura_mutation_hold_owner_key_now() noexcept;
 
-static void ac_5274_hold_budget_local_hash() {
+static void ac_hold_budget_local_hash() {
     std::println("\n--- #5274: owner key, probe identity, local hash-set! ---");
     mutation_hold_live_reset_for_test();
     aura::compiler::mutation_hold_clear_cancel(
@@ -320,9 +320,9 @@ int run_test_mutation_hold_live() {
     std::println("=== Issue #2517: mutation-hold-live max outermost probe ===");
     ac3_empty_zeros();
     ac1_ac2_enter_exit_query();
-    ac4_coexist_2405();
+    ac4_coexist();
     ac5_cas_stress();
-    ac_5274_hold_budget_local_hash();
+    ac_hold_budget_local_hash();
     mutation_hold_live_reset_for_test();
     std::println("\n=== #2517: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

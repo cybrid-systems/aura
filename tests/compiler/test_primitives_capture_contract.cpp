@@ -19,7 +19,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_751_detail {
+namespace aura_test_detail_ak {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
@@ -99,21 +99,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(registry && is_hash(*registry), "primitives-registry-stats regression");
 }
 
-} // namespace aura_issue_751_detail
+} // namespace aura_test_detail_ak
 
-int aura_issue_primitives_capture_contract_run() {
+int aura_test_primitives_capture_contract_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_751_detail::run_matrix(cs);
+    aura_test_detail_ak::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_primitives_capture_contract_run();
+    return aura_test_primitives_capture_contract_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

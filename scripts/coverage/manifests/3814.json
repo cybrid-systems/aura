@@ -15,7 +15,7 @@
     },
     {
       "ac": "AC4-tests",
-      "path": "tests/compiler/test_issue_3096.cpp",
+      "path": "tests/compiler/test_residual_force_auto_heal.cpp",
       "contains": ["ac3814_sticky_force_empty_residual_heal"]
     },
     {

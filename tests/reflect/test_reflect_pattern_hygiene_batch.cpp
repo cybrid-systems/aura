@@ -25,8 +25,8 @@ import aura.core.ast;
 
 
 // ─── from test_query_pattern_hygiene_mandate.cpp →
-// aura_edsl_run_mandate_1636_1892::run_mandate_1636_1892 ───
-namespace aura_edsl_run_mandate_1636_1892 {
+// aura_edsl_run_mandate::run_mandate ───
+namespace aura_edsl_run_mandate {
 // test_query_pattern_hygiene_mandate.cpp — Merged #1636 + #1892 (#1978).
 //
 // Originally test_query_pattern_hygiene_mandate_1636.cpp + _1892.cpp.
@@ -102,7 +102,7 @@ namespace {
     }
 
     // ───── #1636 AC1: default skip MacroIntroduced ─────
-    static void ac1_1636() {
+    static void ac1_a() {
         std::println("\n--- #1636 AC1: default skip MacroIntroduced ---");
         CompilerService cs;
         if (!setup_macro_ws(cs)) {
@@ -128,7 +128,7 @@ namespace {
     }
 
     // ───── #1636 AC2: user-only tag_arity index ─────
-    static void ac2_1636() {
+    static void ac2_a() {
         std::println("\n--- #1636 AC2: user-only tag_arity index (marker dimension) ---");
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (h x) (+ x 1)) (h 1)\")").has_value(), "set-code");
@@ -142,7 +142,7 @@ namespace {
     }
 
     // ───── #1636 AC3: schema 1636 ─────
-    static void ac3_1636() {
+    static void ac3_a() {
         std::println("\n--- #1636 AC3: query:pattern-hygiene-stats schema 1636 ---");
         CompilerService cs;
         auto h = cs.eval("(engine:metrics \"query:pattern-hygiene-stats\")");
@@ -169,7 +169,7 @@ namespace {
     }
 
     // ───── #1636 AC4: no false match ─────
-    static void ac4_1636() {
+    static void ac4_a() {
         std::println("\n--- #1636 AC4: no false match on macro nodes ---");
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (u x) (* x 3)) (u 2)\")").has_value(), "set-code user");
@@ -185,7 +185,7 @@ namespace {
     }
 
     // ───── #1636 AC5: 200× pattern stress ─────
-    static void ac5_1636() {
+    static void ac5_a() {
         std::println("\n--- #1636 AC5: 200× pattern stress ---");
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (s x) x) (s 1) (s 2)\")").has_value(), "set-code");
@@ -206,7 +206,7 @@ namespace {
     }
 
     // ───── #1636 AC6: #1609 lineage fields ─────
-    static void ac6_1636() {
+    static void ac6() {
         std::println("\n--- #1636 AC6: #1609 lineage fields ---");
         CompilerService cs;
         CHECK(href(cs, "query:pattern-hygiene-stats", "root-skips") >= 0, "root-skips");
@@ -218,7 +218,7 @@ namespace {
     }
 
     // ───── #1892 AC1: default never returns MacroIntroduced ─────
-    static void ac1_1892() {
+    static void ac1_b() {
         std::println("\n--- #1892 AC1: default query:pattern never returns MacroIntroduced ---");
         CompilerService cs;
         CHECK(setup_macro_ws(cs), "macro workspace");
@@ -233,7 +233,7 @@ namespace {
     }
 
     // ───── #1892 AC2: skips non-zero ─────
-    static void ac2_1892() {
+    static void ac2_b() {
         std::println("\n--- #1892 AC2: macro_introduced_skipped_in_query_total non-zero ---");
         CompilerService cs;
         CHECK(setup_macro_ws(cs), "macro workspace");
@@ -261,7 +261,7 @@ namespace {
     }
 
     // ───── #1892 AC3: schema 1892 ─────
-    static void ac3_1892() {
+    static void ac3_b() {
         std::println("\n--- #1892 AC3: schema 1892 + keys ---");
         CompilerService cs;
         auto h = cs.eval("(engine:metrics \"query:pattern-hygiene-stats\")");
@@ -287,7 +287,7 @@ namespace {
     }
 
     // ───── #1892 AC4: opt-in ─────
-    static void ac4_1892() {
+    static void ac4_b() {
         std::println("\n--- #1892 AC4: :allow-macro-introduced #t opt-in ---");
         CompilerService cs;
         CHECK(setup_macro_ws(cs), "macro workspace");
@@ -301,7 +301,7 @@ namespace {
     }
 
     // ───── #1892 AC5: 256× self-evo stress ─────
-    static void ac5_1892() {
+    static void ac5_b() {
         std::println("\n--- #1892 AC5: 256× self-evo mutate+query zero leakage ---");
         CompilerService cs;
         CHECK(setup_macro_ws(cs), "macro workspace");
@@ -334,7 +334,7 @@ namespace {
     }
 
     // ───── #1892 AC6: wire flags ─────
-    static void ac6_1892() {
+    static void ac6_a() {
         std::println("\n--- #1892 AC6: wire flags ---");
         CompilerService cs;
         CHECK(href(cs, "query:pattern-hygiene-stats", "core-loop-force-skip-wired") == 1,
@@ -355,31 +355,31 @@ namespace {
 
 } // namespace
 
-int run_mandate_1636_1892() {
+int run_mandate() {
     std::println("=== Merged mandate: #1636 + #1892 ===");
     // #1636 ACs
-    ac1_1636();
-    ac2_1636();
-    ac3_1636();
-    ac4_1636();
-    ac5_1636();
-    ac6_1636();
+    ac1_a();
+    ac2_a();
+    ac3_a();
+    ac4_a();
+    ac5_a();
+    ac6();
     // #1892 ACs
-    ac1_1892();
-    ac2_1892();
-    ac3_1892();
-    ac4_1892();
-    ac5_1892();
-    ac6_1892();
+    ac1_b();
+    ac2_b();
+    ac3_b();
+    ac4_b();
+    ac5_b();
+    ac6_a();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_edsl_run_mandate_1636_1892
+} // namespace aura_edsl_run_mandate
 // ─── end test_query_pattern_hygiene_mandate.cpp ───
 
 // ─── from test_query_pattern_hygiene_index_task1.cpp →
-// aura_edsl_run_index_task1_554::run_index_task1_554 ───
-namespace aura_edsl_run_index_task1_554 {
+// aura_edsl_run_index_task1::run_index_task1 ───
+namespace aura_edsl_run_index_task1 {
 // test_query_pattern_hygiene_index_task1.cpp —
 // Issue #554: query:pattern + tag_arity_index Incremental
 // Maintenance + Full Hygiene (MacroIntroduced) Integration
@@ -411,7 +411,7 @@ namespace aura_edsl_run_index_task1_554 {
 //   - AC9: regression — #547 + #549 + #553 primitives work
 
 
-namespace aura_issue_554_detail {
+namespace aura_test_detail_l {
 
     using aura::compiler::CompilerService;
     using aura::compiler::Evaluator;
@@ -690,19 +690,19 @@ namespace aura_issue_554_detail {
         return RUN_ALL_TESTS();
     }
 
-} // namespace aura_issue_554_detail
+} // namespace aura_test_detail_l
 
-int run_index_task1_554() {
-    return aura_issue_554_detail::run_tests();
+int run_index_task1() {
+    return aura_test_detail_l::run_tests();
 }
 
 
-} // namespace aura_edsl_run_index_task1_554
+} // namespace aura_edsl_run_index_task1
 // ─── end test_query_pattern_hygiene_index_task1.cpp ───
 
-// ─── from test_query_pattern_hygiene_index_sv.cpp → aura_edsl_run_index_sv_547::run_index_sv_547
+// ─── from test_query_pattern_hygiene_index_sv.cpp → aura_edsl_run_index_sv::run_index_sv
 // ───
-namespace aura_edsl_run_index_sv_547 {
+namespace aura_edsl_run_index_sv {
 // test_query_pattern_hygiene_index_sv.cpp — Issue #547:
 // query:pattern + MacroIntroduced Hygiene Filter + Incremental
 // tag_arity_index + DefUseIndex integration for large-scale
@@ -731,7 +731,7 @@ namespace aura_edsl_run_index_sv_547 {
 //   - AC9: Regression — existing primitives still work
 
 
-namespace aura_issue_547_detail {
+namespace aura_test_detail_j {
 
     using aura::compiler::CompilerService;
     using aura::compiler::Evaluator;
@@ -995,7 +995,7 @@ namespace aura_issue_547_detail {
     }
 
     // ── Issue #4933: one parse per pattern text per temp_arena generation ──
-    bool test_query_pattern_parse_cache_4933() {
+    bool test_query_pattern_parse_cache() {
         std::println("\n--- #4933: repeated query:pattern reuses the parsed pattern ---");
         CompilerService cs;
         (void)cs.eval("(set-code \"(define (add4933 x y) (+ x y)) (add4933 1 2)\")");
@@ -1035,7 +1035,7 @@ namespace aura_issue_547_detail {
         std::println("\nLayer 2: query:pattern hygiene + stats primitives");
         test_query_pattern_index_stats();
         test_query_pattern_hygiene_stats();
-        test_query_pattern_parse_cache_4933();
+        test_query_pattern_parse_cache();
         test_respect_hygiene_keyword();
         test_default_filters_macro_introduced();
         std::println("\nLayer 3: stress + regression");
@@ -1045,19 +1045,19 @@ namespace aura_issue_547_detail {
         return RUN_ALL_TESTS();
     }
 
-} // namespace aura_issue_547_detail
+} // namespace aura_test_detail_j
 
-int run_index_sv_547() {
-    return aura_issue_547_detail::run_tests();
+int run_index_sv() {
+    return aura_test_detail_j::run_tests();
 }
 
 
-} // namespace aura_edsl_run_index_sv_547
+} // namespace aura_edsl_run_index_sv
 // ─── end test_query_pattern_hygiene_index_sv.cpp ───
 
 // ─── from test_query_hygiene_provenance.cpp →
-// aura_edsl_run_hygiene_provenance_1914::run_hygiene_provenance_1914 ───
-namespace aura_edsl_run_hygiene_provenance_1914 {
+// aura_edsl_run_hygiene_provenance::run_hygiene_provenance ───
+namespace aura_edsl_run_hygiene_provenance {
 // Issue #1914 (#1978 renamed): issue# moved from filename to header.
 // @category: integration
 // @reason: Issue #1914 — deepen query hygiene / SyntaxMarker + provenance
@@ -1124,7 +1124,7 @@ namespace {
 
 } // namespace
 
-int run_hygiene_provenance_1914() {
+int run_hygiene_provenance() {
     // ── AC1: source surface ──
     {
         std::println("\n--- AC1: hygiene provenance source wiring ---");
@@ -1329,12 +1329,12 @@ int run_hygiene_provenance_1914() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_edsl_run_hygiene_provenance_1914
+} // namespace aura_edsl_run_hygiene_provenance
 // ─── end test_query_hygiene_provenance.cpp ───
 
 // ─── from test_pattern_macro_filter_closed_loop.cpp →
-// aura_edsl_run_pattern_macro_filter_421::run_pattern_macro_filter_421 ───
-namespace aura_edsl_run_pattern_macro_filter_421 {
+// aura_edsl_run_pattern_macro_filter::run_pattern_macro_filter ───
+namespace aura_edsl_run_pattern_macro_filter {
 // Issue #421 (#1978 renamed): issue# moved from filename to header.
 // test_pattern_macro_filter_closed_loop_421.cpp
 // Issue #421: query:pattern recursive MacroIntroduced
@@ -1354,7 +1354,7 @@ namespace aura_edsl_run_pattern_macro_filter_421 {
 // Uses one CompilerService for the integration matrix.
 
 
-namespace aura_421_detail {
+namespace aura_detail_t {
 
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1439,40 +1439,40 @@ namespace aura_421_detail {
         CHECK(mhc && is_int(*mhc), "macro-hygiene-contract-stats regression");
     }
 
-} // namespace aura_421_detail
+} // namespace aura_detail_t
 
-int run_pattern_macro_filter_421() {
+int run_pattern_macro_filter() {
     aura::compiler::CompilerService cs;
-    aura_421_detail::run_matrix(cs);
+    aura_detail_t::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
-} // namespace aura_edsl_run_pattern_macro_filter_421
+} // namespace aura_edsl_run_pattern_macro_filter
 // ─── end test_pattern_macro_filter_closed_loop.cpp ───
 
 int main() {
-    std::println("\n######## run_mandate_1636_1892 ########");
-    if (int rc = aura_edsl_run_mandate_1636_1892::run_mandate_1636_1892(); rc != 0) {
-        std::println("run_mandate_1636_1892 FAILED rc={}", rc);
+    std::println("\n######## run_mandate ########");
+    if (int rc = aura_edsl_run_mandate::run_mandate(); rc != 0) {
+        std::println("run_mandate FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_index_task1_554 ########");
-    if (int rc = aura_edsl_run_index_task1_554::run_index_task1_554(); rc != 0) {
-        std::println("run_index_task1_554 FAILED rc={}", rc);
+    std::println("\n######## run_index_task1 ########");
+    if (int rc = aura_edsl_run_index_task1::run_index_task1(); rc != 0) {
+        std::println("run_index_task1 FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_index_sv_547 ########");
-    if (int rc = aura_edsl_run_index_sv_547::run_index_sv_547(); rc != 0) {
-        std::println("run_index_sv_547 FAILED rc={}", rc);
+    std::println("\n######## run_index_sv ########");
+    if (int rc = aura_edsl_run_index_sv::run_index_sv(); rc != 0) {
+        std::println("run_index_sv FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_hygiene_provenance_1914 ########");
-    if (int rc = aura_edsl_run_hygiene_provenance_1914::run_hygiene_provenance_1914(); rc != 0) {
-        std::println("run_hygiene_provenance_1914 FAILED rc={}", rc);
+    std::println("\n######## run_hygiene_provenance ########");
+    if (int rc = aura_edsl_run_hygiene_provenance::run_hygiene_provenance(); rc != 0) {
+        std::println("run_hygiene_provenance FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_pattern_macro_filter_421 ########");
-    if (int rc = aura_edsl_run_pattern_macro_filter_421::run_pattern_macro_filter_421(); rc != 0) {
-        std::println("run_pattern_macro_filter_421 FAILED rc={}", rc);
+    std::println("\n######## run_pattern_macro_filter ########");
+    if (int rc = aura_edsl_run_pattern_macro_filter::run_pattern_macro_filter(); rc != 0) {
+        std::println("run_pattern_macro_filter FAILED rc={}", rc);
         return rc;
     }
     if (::aura::test::g_failed)

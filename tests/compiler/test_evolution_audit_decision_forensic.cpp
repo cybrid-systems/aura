@@ -165,7 +165,7 @@ static void ac4_capacity_schema() {
 
 // AC5: parallel with #3149 — both in evolution-audit-decision handler,
 // single PR. last-se-reason string still present.
-static void ac5_parallel_with_3149() {
+static void ac5_parallel_with() {
     std::println("\n--- AC5: parallel with #3149 ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("insert_kv_str(\"last-se-reason\", last_se_reason_str)") != std::string::npos,
@@ -185,7 +185,7 @@ static void ac5_parallel_with_3149() {
     }
 }
 
-static void ac6_durable_3205() {
+static void ac6_durable() {
     std::println("\n--- AC6: #3205 :durable point-query ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("Issue #3205") != std::string::npos, "cites #3205");
@@ -198,7 +198,7 @@ static void ac6_durable_3205() {
     CHECK(src.find("production_defaults_active()") != std::string::npos, "production gate on scan");
 }
 
-static void ac7_typed_summary_3242() {
+static void ac7_typed_summary() {
     std::println("\n--- AC7: #3242 typed-summary sidecar ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("Issue #3242") != std::string::npos, "cites #3242");
@@ -217,7 +217,7 @@ static void ac7_typed_summary_3242() {
 // e.mutation_id == join_mid are accepted; if none, se-mid-miss=1 and the
 // SE fields stay 0/"" (never publish a different mid's SE beside a typed
 // hit for mid M). Soft / no :durable stays zero disk I/O.
-static void ac8_3284_se_mid_miss() {
+static void ac8_se_mid_miss() {
     std::println("\n--- AC8: #3284 SE match discipline + se-mid-miss ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("Issue #3284") != std::string::npos, "cites #3284");
@@ -243,7 +243,7 @@ static void ac8_3284_se_mid_miss() {
 }
 
 // AC9 (#3603): :durable window-miss additive key; observe-only stays 1.
-static void ac9_wal_window_miss_3603() {
+static void ac9_wal_window_miss() {
     std::println("\n--- AC9 (#3603): wal-lookup-window-miss additive key ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(!src.empty(), "evaluator_primitives_security.cpp readable");
@@ -273,7 +273,7 @@ static void ac9_wal_window_miss_3603() {
 // :durable) one-query fold runs the same bounded find_recent_* window
 // security-audit uses when BOTH in-memory rings miss; Soft/Off keep zero
 // WAL I/O; typed-trail-miss is never rewritten; observe-only untouched.
-static void ac10_wal_fold_autoscan_3674() {
+static void ac10_wal_fold_autoscan() {
     std::println("\n--- AC10 (#3674): production auto-durable fold ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(!src.empty(), "evaluator_primitives_security.cpp readable");
@@ -321,7 +321,7 @@ static void ac10_wal_fold_autoscan_3674() {
 // audited": a production-only additive arm (prune counters live OR the
 // exhaustive scan exhausted) joins the #4142 evidence and folds
 // suggested-next to inspect-deny (observe-only; never auto-recover).
-static void ac11_wal_prune_fold_4240() {
+static void ac11_wal_prune_fold() {
     std::println("\n--- AC11 (#4240): segment-prune arm in decision fold ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(!src.empty(), "evaluator_primitives_security.cpp readable");
@@ -371,7 +371,7 @@ static void ac11_wal_prune_fold_4240() {
 // mutation provenance WAL) mark exhaustion when the scan-all still
 // missed; the typed-summary sidecar scan (#3242) does not; the
 // cheap-window contract (#3603/#3970) is unchanged.
-static void ac12_full_scan_exhausted_face_4240() {
+static void ac12_full_scan_exhausted_face() {
     std::println("\n--- AC12 (#4240): wal-full-scan-exhausted face ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(!src.empty(), "evaluator_primitives_security.cpp readable");
@@ -407,7 +407,7 @@ static void ac12_full_scan_exhausted_face_4240() {
 // #3838 wrap-evicted fallback; a live overflow row keeps precedence;
 // counters are read lazily inside the production/Full block so Soft /
 // WAL-off / retention=0 keep the #4142 fold unchanged (zero-cost).
-static void ac13_pruned_reason_4240() {
+static void ac13_pruned_reason() {
     std::println("\n--- AC13 (#4240): wal-segment-pruned observe reason ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(!src.empty(), "evaluator_primitives_security.cpp readable");
@@ -434,7 +434,7 @@ static void ac13_pruned_reason_4240() {
 // build.py and listed on the frozen root allowlist; no new query key
 // cites 4240; planned_keys stays 72; no test_issue_4240.cpp (#81934);
 // no docs/design/4240-* markdown (#1655).
-static void ac14_wiring_non_goals_4240() {
+static void ac14_wiring_non_goals() {
     std::println("\n--- AC14 (#4240): linter wiring + non-goals ---");
     auto lint = read_file("../scripts/check_wal_prune_fold_4240.py");
     if (lint.find("check_wal_prune_fold_4240") == std::string::npos)
@@ -460,16 +460,16 @@ static void ac14_wiring_non_goals_4240() {
           "planned_keys is 80 after last-se-op (#4303)");
     // No insert_kv row cites 4240 (suggested-next stays the observable).
     std::size_t p = 0;
-    bool kv_4240 = false;
+    bool kv_a = false;
     while ((p = src.find("insert_kv", p)) != std::string::npos) {
         const auto close = src.find(");", p);
         if (close == std::string::npos)
             break;
         if (src.find("4240", p) < close)
-            kv_4240 = true;
+            kv_a = true;
         p = close;
     }
-    CHECK(!kv_4240, "no insert_kv row cites 4240 (no new query key)");
+    CHECK(!kv_a, "no insert_kv row cites 4240 (no new query key)");
 }
 
 // ── Issue #4647: the observe-only fold must not re-enter the commit mutator ──
@@ -721,16 +721,16 @@ int main() {
     ac2_enum_sentinels();
     ac3_soft_zero_cost();
     ac4_capacity_schema();
-    ac5_parallel_with_3149();
-    ac6_durable_3205();
-    ac7_typed_summary_3242();
-    ac8_3284_se_mid_miss();
-    ac9_wal_window_miss_3603();
-    ac10_wal_fold_autoscan_3674();
-    ac11_wal_prune_fold_4240();
-    ac12_full_scan_exhausted_face_4240();
-    ac13_pruned_reason_4240();
-    ac14_wiring_non_goals_4240();
+    ac5_parallel_with();
+    ac6_durable();
+    ac7_typed_summary();
+    ac8_se_mid_miss();
+    ac9_wal_window_miss();
+    ac10_wal_fold_autoscan();
+    ac11_wal_prune_fold();
+    ac12_full_scan_exhausted_face();
+    ac13_pruned_reason();
+    ac14_wiring_non_goals();
     ac4647_1_fold_does_not_run_commit_mutator();
     ac4647_2_fold_latches_no_residual_face();
     ac4647_3_fold_publishes_stamped_proof_face();

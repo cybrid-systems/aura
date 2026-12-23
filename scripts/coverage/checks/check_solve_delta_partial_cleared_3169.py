@@ -195,7 +195,7 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_5_existing_3003_2963_2913_preserved",
+        r"ac3169_5_existing_preserved",
         "test: AC5 existing 3003/2963/2913 preserved",
     ),
     (
@@ -286,7 +286,7 @@ def _self_test() -> int:
     ac3169_2_soft_zero_extra();
     ac3169_3_quiet_zero_extra();
     ac3169_4_additive_counter_only();
-    ac3169_5_existing_3003_2963_2913_preserved();
+    ac3169_5_existing_preserved();
     ac3169_6_source_and_linter();
     // build.py
     cmd_solve_delta_partial_cleared_3169

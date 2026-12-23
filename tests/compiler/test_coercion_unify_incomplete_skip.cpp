@@ -89,7 +89,7 @@ static FlatAST make_tiny(StringPool& pool, aura::ast::NodeId& lit_out,
     return flat;
 }
 
-static void reset_2620() {
+static void reset_e() {
     reset_for_test();
     reset_coercion_provenance_miss_policy_for_test();
     set_coercion_dual_require(false);
@@ -104,7 +104,7 @@ static void reset_2620() {
 static void ac1_soft_no_incomplete_insert() {
     std::println("\n--- #2620 AC1: Soft incomplete → no CoercionNode ---");
     CHECK(kCoercionUnifyIncompleteSkipIssue == 2620, "AC1: issue stamp");
-    reset_2620();
+    reset_e();
     set_strategy(AuditStrategy::Sampled);
 
     StringPool pool;
@@ -125,7 +125,7 @@ static void ac1_soft_no_incomplete_insert() {
 // ── AC2: Soft arms force-Full ──
 static void ac2_soft_arms_force_full() {
     std::println("\n--- #2620 AC2: Soft observe + arm force-Full ---");
-    reset_2620();
+    reset_e();
     set_strategy(AuditStrategy::Sampled);
 
     StringPool pool;
@@ -150,7 +150,7 @@ static void ac2_soft_arms_force_full() {
 // ── AC3: dual-require production path unchanged ──
 static void ac3_dual_require_unchanged() {
     std::println("\n--- #2620 AC3: dual-require drop still works ---");
-    reset_2620();
+    reset_e();
     set_strategy(AuditStrategy::Full);
     set_coercion_dual_require(true);
     CHECK(coercion_dual_require_active(), "AC3: dual-require active");
@@ -172,7 +172,7 @@ static void ac3_dual_require_unchanged() {
 // ── AC4: canary restores insert ──
 static void ac4_canary_restores_insert() {
     std::println("\n--- #2620 AC4: canary env restores #2317 insert ---");
-    reset_2620();
+    reset_e();
     set_strategy(AuditStrategy::Sampled);
     set_reject_apply_on_provenance_miss(false);
     ::aura::config::test_setenv("AURA_COERCION_SAMPLED_INCOMPLETE_INSERT", "1", 1);

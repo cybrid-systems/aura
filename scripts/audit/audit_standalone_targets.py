@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Audit standalone aura_add_issue_test targets in CMakeLists.txt.
+Audit standalone aura_add_domain_test targets in CMakeLists.txt.
 
 For each of the ~368 calls, produce:
   - profile: which link helper (or "none")
@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 CMAKE = REPO / "CMakeLists.txt"
-BUNDLES_CMAKE = REPO / "cmake" / "AuraIssueBundles.cmake"
+BUNDLES_CMAKE = REPO / "cmake" / "AuraTestBundles.cmake"
 
 
 def parse_cmakelists_adds():
@@ -31,7 +31,7 @@ def parse_cmakelists_adds():
     lines = text.split("\n")
     adds = []
     for i, line in enumerate(lines, 1):
-        m = re.match(r"^\s*aura_add_issue_test\(([a-zA-Z_0-9]+)(.*?)\)\s*(#.*)?$", line)
+        m = re.match(r"^\s*aura_add_domain_test\(([a-zA-Z_0-9]+)(.*?)\)\s*(#.*)?$", line)
         if not m:
             continue
         name = m.group(1)
@@ -42,19 +42,19 @@ def parse_cmakelists_adds():
 
 
 def link_for(name, lines, start_line_idx):
-    """Look ahead for matching aura_issue_test_link_*(name) call within next 8 lines."""
+    """Look ahead for matching aura_domain_test_link_*(name) call within next 8 lines."""
     for j in range(start_line_idx, min(start_line_idx + 8, len(lines))):
-        m = re.match(r"^\s*(aura_issue_test_link_[a-z_]+)\(([a-zA-Z_0-9]+)\)", lines[j])
+        m = re.match(r"^\s*(aura_domain_test_link_[a-z_]+)\(([a-zA-Z_0-9]+)\)", lines[j])
         if m and m.group(2) == name:
             return m.group(1)
     return None
 
 
 def parse_bundle_members():
-    """Return {profile_name: set(members)} for all AURA_ISSUE_BUNDLE_*_MEMBERS."""
+    """Return {profile_name: set(members)} for all AURA_TEST_BUNDLE_*_MEMBERS."""
     text = BUNDLES_CMAKE.read_text()
     out = {}
-    for m in re.finditer(r"^set\(AURA_ISSUE_BUNDLE_([A-Z_0-9]+)_MEMBERS\s+(.*?)\)\s*$", text, re.M):
+    for m in re.finditer(r"^set\(AURA_TEST_BUNDLE_([A-Z_0-9]+)_MEMBERS\s+(.*?)\)\s*$", text, re.M):
         profile = m.group(1)
         items = set(x.strip() for x in m.group(2).split(";") if x.strip())
         out[profile] = items
@@ -70,7 +70,7 @@ def classify_name(name):
         return "issue_NNN_suffixed"
     if re.fullmatch(r"test_(fiber|ir|mutation|observability|persist)\b.*", name):
         return "domain_stub_or_ext"
-    if name.startswith("test_issues_") or name.startswith("test_") and "_batch" in name:
+    if name.startswith("test_bundle_") or name.startswith("test_") and "_batch" in name:
         return "batch_test"
     if "sweep" in name:
         return "production_sweep"
@@ -91,7 +91,7 @@ def resolve_source(name):
 
 
 def profile_from_link(link):
-    return link.replace("aura_issue_test_link_", "") if link else "NONE"
+    return link.replace("aura_domain_test_link_", "") if link else "NONE"
 
 
 def bundle_for(name, bundle_members):
@@ -140,7 +140,7 @@ def main() -> int:
             buckets["(b)_orphan_not_in_bundle"].append(r)
 
     # Report
-    print(f"Total standalone aura_add_issue_test calls: {len(records)}")
+    print(f"Total standalone aura_add_domain_test calls: {len(records)}")
     print()
     profile_dist = Counter(r["profile"] for r in records)
     print("By profile:")

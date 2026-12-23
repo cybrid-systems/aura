@@ -81,7 +81,7 @@ def main() -> int:
     must("never a synthetic process-origin mid", "AC4 no synthetic mid", sec)
 
     must("check_evolution_audit_decision_durable_3205", "AC5 wiring", wired_text)
-    must("ac6_durable_3205", "AC5 forensic AC", forensic)
+    must("ac6_durable", "AC5 forensic AC", forensic)
     must("3205 AC", "AC5 unify tests", unify)
     if (ROOT / "tests" / "compiler" / "test_issue_3205.cpp").is_file():
         fails.append("AC5: tests/compiler/test_issue_3205.cpp")

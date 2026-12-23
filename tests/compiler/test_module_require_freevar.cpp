@@ -520,7 +520,7 @@ static void ac2769_2_denseness_paths_green() {
     CHECK(cs7.eval("(url-encode \"a b\")").has_value(), "AC2: net url-encode");
 }
 
-static void ac2769_3_host_canary_2766() {
+static void ac2769_3_host_canary() {
     std::println("\n--- #2769 AC3: host #2766 free-var canary still present ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("#2766") != std::string::npos, "AC3: eval_flat cites #2766");
@@ -725,7 +725,7 @@ int run_test_module_require_freevar() {
     std::println("\n=== Issue #2769: stdlib require/export form-order audit ===");
     ac2769_1_inventory();
     ac2769_2_denseness_paths_green();
-    ac2769_3_host_canary_2766();
+    ac2769_3_host_canary();
     ac2769_4_form_order_policy();
     ac2769_5_linter();
     std::println("\n=== Issue #3919: std/llm installs http-post ---");

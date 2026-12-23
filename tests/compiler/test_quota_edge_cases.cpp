@@ -27,7 +27,7 @@ import aura.core.error;
 import aura.compiler.evaluator;
 import aura.compiler.service;
 
-namespace aura_issue_1548_edge_detail {
+namespace aura_test_edge_detail {
 
 using aura::ast::ASTArena;
 using aura::compiler::CompilerMetrics;
@@ -210,10 +210,10 @@ static void ac4_setter_checker_race() {
     std::println("  checks={} rejects={} (rejects≤checks)", checks, rejects);
 }
 
-} // namespace aura_issue_1548_edge_detail
+} // namespace aura_test_edge_detail
 
 int main() {
-    using namespace aura_issue_1548_edge_detail;
+    using namespace aura_test_edge_detail;
     std::println("=== Issue #1548: quota edge cases ===");
     ac1_boundary_0_to_1();
     ac2_100k_monotonic();

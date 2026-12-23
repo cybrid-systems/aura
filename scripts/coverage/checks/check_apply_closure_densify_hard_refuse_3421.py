@@ -107,7 +107,7 @@ def main() -> int:
     if "class DensifyClosurePinRegistry" in flat or "g_moving_pin_registry_3421" in flat:
         fails.append("AC4: second pin registry introduced")
 
-    must("ac5_3421_production_hard_refuse", "AC5 test", survive)
+    must("ac5_production_hard_refuse", "AC5 test", survive)
     must("ProdDensifyWindowGuard", "AC5 inject guard", survive)
     must("check_apply_closure_densify_hard_refuse_3421", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

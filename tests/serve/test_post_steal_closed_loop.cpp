@@ -112,7 +112,7 @@ static void ac4_query_schema() {
     CHECK(href(cs, "resume-path-wired") == 1, "resume path wired");
 }
 
-static void ac5_stress_1000() {
+static void ac5_stress_b() {
     std::println("\n--- AC5: 1000-iter concurrent stress ---");
     CompilerService cs;
     seed(cs);
@@ -162,7 +162,7 @@ int main() {
     ac2_stale_refresh();
     ac3_probe_linear();
     ac4_query_schema();
-    ac5_stress_1000();
+    ac5_stress_b();
     ac6_metrics_monotonic();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

@@ -41,7 +41,7 @@
       "ac": "AC4-regression-guard",
       "path": "tests/serve/test_serve_legacy_issue_batch.cpp",
       "contains": [
-        "test_issue_4702_exec_chunk_forms",
+        "test_exec_chunk_forms",
         "AC1: three top-level forms recovered",
         "AC2: an unclosed '(' is rejected",
         "AC3: both defines of the chunk are bound (1 2)",

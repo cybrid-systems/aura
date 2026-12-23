@@ -393,7 +393,7 @@ static void ac3510_depth_zero_negative_authority() {
 // barrier (#3568). Probe (override==0) and depth>0 still refuse.
 // Issue #3983: pending + still-green last-proof refuses even with no TLS.
 
-static bool file_exists_cwd_3579(const char* rel) {
+static bool file_exists_cwd_c(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
@@ -453,11 +453,11 @@ static void ac3579_3_consume_scope_source_cite() {
           "3579 AC3: leftover pending without green is not a depth==0 barrier");
     CHECK(h.find("Do not move the pending check") != std::string::npos,
           "3579 AC3: do not hoist pending above real-quiet return");
-    CHECK(!file_exists_cwd_3579("tests/compiler/test_issue_3579.cpp"),
+    CHECK(!file_exists_cwd_c("tests/compiler/test_issue_3579.cpp"),
           "3579 AC3: no test_issue_3579.cpp");
-    CHECK(!file_exists_cwd_3579("docs/design/3579-pending-consume-scope.md"),
+    CHECK(!file_exists_cwd_c("docs/design/3579-pending-consume-scope.md"),
           "3579 AC3: no docs/design/");
-    CHECK(!file_exists_cwd_3579("scripts/coverage/checks/check_pending_consume_scope_3579.py"),
+    CHECK(!file_exists_cwd_c("scripts/coverage/checks/check_pending_consume_scope_3579.py"),
           "3579 AC3: no check_3579.py");
 }
 

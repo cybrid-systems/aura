@@ -59,7 +59,7 @@ ACs:
        frame_deopt_resumes / frame_deopt_unhosted stats rendered by
        format_stats.
   AC10 Runtime doors: tests/compiler/test_mutate_type_gate.cpp
-       jit_frame_deopt_4600 (stub ABI, unhosted degrade, storm
+       jit_frame_deopt (stub ABI, unhosted degrade, storm
        attribution, host roundtrip) registered in
        run_test_mutate_type_gate; tests/python/test_regression.py
        test_jit_soundness_4567 runs jitf1/jitf2 forced-deopt-at-
@@ -248,8 +248,8 @@ def main() -> int:
 
     # ── AC10: runtime doors ─────────────────────────────────────────
     must(
-        "jit_frame_deopt_4600" in tst and "jit_frame_deopt_4600();" in tst,
-        "AC10: C++ door jit_frame_deopt_4600 registered in the runner",
+        "jit_frame_deopt" in tst and "jit_frame_deopt();" in tst,
+        "AC10: C++ door jit_frame_deopt registered in the runner",
     )
     must(
         '"jitf1"' in pyt and '"jitf2"' in pyt and "AURA_JIT_FORCE_GUARD_DEOPT" in pyt,

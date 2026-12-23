@@ -286,7 +286,7 @@ int run_test_hot_contract_placement() {
         // self-modify preset binaries are implicitly armed without env/HARDEN-flag.
         // Source-level check (mirrors linter scripts/coverage/checks/
         // check_hot_contract_harden_3106.py AC4 closure).
-        auto test_3139_ac4a_probe_consults_production_defaults = []() {
+        auto test_ac4a_probe_consults_production_defaults = []() {
             std::println("3139 AC4a -- probe considers production_defaults_active()");
             std::ifstream in{"src/core/cpp26_contract_stats.h"};
             std::stringstream ss;
@@ -301,7 +301,7 @@ int run_test_hot_contract_placement() {
         // #3139 AC4b: implicit-arm check is gated by parsed==0 (env OFF respected).
         // If parsed was already 1 (env AURA_HOT_HARDEN set), the implicit arm is
         // skipped — env OFF cannot be silently overridden by production_defaults.
-        auto test_3139_ac4b_implicit_arm_gated_by_parsed_zero = []() {
+        auto test_ac4b_implicit_arm_gated_by_parsed_zero = []() {
             std::println("3139 AC4b -- implicit-arm gated by parsed==0");
             std::ifstream in{"src/core/cpp26_contract_stats.h"};
             std::stringstream ss;
@@ -314,7 +314,7 @@ int run_test_hot_contract_placement() {
         // #3139 AC4c: include of typed_mutation_audit.h is at the top of the header
         // (near other plain-header includes) so production_defaults_active() is
         // reachable without crossing module boundaries.
-        auto test_3139_ac4c_include_at_top = []() {
+        auto test_ac4c_include_at_top = []() {
             std::println("3139 AC4c -- include at top of header");
             std::ifstream in{"src/core/cpp26_contract_stats.h"};
             std::stringstream ss;
@@ -325,9 +325,9 @@ int run_test_hot_contract_placement() {
         };
 
         std::println("\n--- #3106 AC1: harden-armed CHECK path ---");
-        test_3139_ac4a_probe_consults_production_defaults();
-        test_3139_ac4b_implicit_arm_gated_by_parsed_zero();
-        test_3139_ac4c_include_at_top();
+        test_ac4a_probe_consults_production_defaults();
+        test_ac4b_implicit_arm_gated_by_parsed_zero();
+        test_ac4c_include_at_top();
         CHECK(aura::core::cpp26::kHotContractHardenIssue == 3106, "3106 AC1: issue constant");
         auto hh = read_file("src/core/cpp26_contract_stats.h");
         CHECK(hh.find("Issue #3106") != std::string::npos, "3106 AC1: policy #3106");

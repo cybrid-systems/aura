@@ -6,7 +6,7 @@
 // batch driver.
 //
 // Per AuraDomainTests.cmake legacy Phase 1 batch convention
-// (test_issues_809_817_batch / test_per_defuse_batch / test_env_lookup_batch /
+// (test_bundle_809_817_batch / test_per_defuse_batch / test_env_lookup_batch /
 // test_fiber_resume_batch / test_compact_sweep_batch / test_incremental_relower_batch /
 // test_macro_reflect_batch / test_incremental_type_batch / test_linear_ownership_batch
 // precedents): single binary with CHECK() + RUN_ALL_TESTS(); per-issue AC blocks
@@ -24,7 +24,7 @@
 //                  query regression + TypeSpec+DCE + multi-round gradual mutate
 //
 // Skip: test_dead_coercion_elision_narrow_evidence.cpp is JIT_LATE2 bundle member
-// (cmake/AuraIssueBundles.cmake:101 LATE2_MEMBERS list) — separate build context,
+// (cmake/AuraTestBundles.cmake:101 LATE2_MEMBERS list) — separate build context,
 // NOT touched.
 
 #include "test_harness.hpp"
@@ -70,7 +70,7 @@ static std::size_t count_cast_ops(const IRModule& mod) {
 // ---------------------------------------------------------------------------
 // Issue #1411: DeadCoercionEliminationPass wire-up contract (5 ACs)
 // ---------------------------------------------------------------------------
-namespace _1411_detail {
+namespace detail_c {
 
     aura::ir::IRModule build_ir_with_5_castops() {
         aura::ir::IRModule mod;
@@ -105,7 +105,7 @@ namespace _1411_detail {
         return mod;
     }
 
-    static void run_1411_dce_contract() {
+    static void run_dce_contract() {
         std::println("\n=== Issue #1411: DeadCoercionEliminationPass wire-up contract ===");
 
         // AC1: DCE run completes + records elapsed_us
@@ -175,12 +175,12 @@ namespace _1411_detail {
         }
     }
 
-} // namespace _1411_detail
+} // namespace detail_c
 
 // ---------------------------------------------------------------------------
 // Issue #629: zero-overhead coercion path (5 ACs)
 // ---------------------------------------------------------------------------
-namespace _629_detail {
+namespace detail_v {
 
     static IRModule make_module_with(std::vector<IRInstruction> instrs,
                                      std::uint32_t local_count = 16) {
@@ -228,7 +228,7 @@ namespace _629_detail {
         return mod;
     }
 
-    static void run_629_zerooverhead() {
+    static void run_zerooverhead() {
         std::println("\n=== Issue #629: zero-overhead coercion path narrow_evidence ===");
 
         // AC1: DCE Rule 6 narrow_evidence identity elision
@@ -332,12 +332,12 @@ namespace _629_detail {
         }
     }
 
-} // namespace _629_detail
+} // namespace detail_v
 
 // ---------------------------------------------------------------------------
 // Issue #574: Task2 dead-coercion elimination + coercion-elim-stats (6 ACs)
 // ---------------------------------------------------------------------------
-namespace _574_detail {
+namespace detail_u {
 
     static std::int64_t coercion_elim_stats(CompilerService& cs) {
         auto r = cs.eval("(engine:metrics \"query:coercion-elim-stats\")");
@@ -346,7 +346,7 @@ namespace _574_detail {
         return as_int(*r);
     }
 
-    static void run_574_task2() {
+    static void run_task2() {
         std::println("\n=== Issue #574: Task2 dead-coercion elimination + coercion-elim-stats ===");
 
         CompilerService cs;
@@ -472,12 +472,12 @@ namespace _574_detail {
         }
     }
 
-} // namespace _574_detail
+} // namespace detail_u
 
 // ---------------------------------------------------------------------------
 // Issue #468: zero-overhead closed loop (8 ACs)
 // ---------------------------------------------------------------------------
-namespace _468_detail {
+namespace detail_s {
 
     static std::size_t zerooverhead_stats(CompilerService& cs) {
         auto r = cs.eval("(hash-ref (engine:metrics \"query:dead-coercion-zerooverhead-stats\") "
@@ -492,7 +492,7 @@ namespace _468_detail {
         return r && is_hash(*r);
     }
 
-    static IRModule make_gradual_workload_468() {
+    static IRModule make_gradual_workload() {
         IRModule mod;
         mod.functions.push_back(IRFunction{.name = "grad468", .local_count = 64});
         mod.functions.back().blocks.push_back({0});
@@ -516,7 +516,7 @@ namespace _468_detail {
         return mod;
     }
 
-    static void run_468_zerooverhead_closed_loop() {
+    static void run_zerooverhead_closed_loop() {
         std::println("\n=== Issue #468: DeadCoercionEliminationPass zero-overhead closed loop ===");
 
         CompilerService cs;
@@ -532,7 +532,7 @@ namespace _468_detail {
         // AC2: gradual workload >60% CastOp reduction (12 → 3)
         {
             std::println("\n--- AC2: gradual workload >60% CastOp reduction ---");
-            auto mod = make_gradual_workload_468();
+            auto mod = make_gradual_workload();
             const auto before = count_cast_ops(mod);
             DeadCoercionEliminationPass dce;
             dce.run(mod);
@@ -646,15 +646,15 @@ namespace _468_detail {
         }
     }
 
-} // namespace _468_detail
+} // namespace detail_s
 
 } // namespace aura_dead_coercion_batch
 
 int main() {
     std::println("=== B pilot #9: dead_coercion family batch (#1411 + #629 + #574 + #468) ===");
-    aura_dead_coercion_batch::_1411_detail::run_1411_dce_contract();
-    aura_dead_coercion_batch::_629_detail::run_629_zerooverhead();
-    aura_dead_coercion_batch::_574_detail::run_574_task2();
-    aura_dead_coercion_batch::_468_detail::run_468_zerooverhead_closed_loop();
+    aura_dead_coercion_batch::detail_c::run_dce_contract();
+    aura_dead_coercion_batch::detail_v::run_zerooverhead();
+    aura_dead_coercion_batch::detail_u::run_task2();
+    aura_dead_coercion_batch::detail_s::run_zerooverhead_closed_loop();
     return RUN_ALL_TESTS();
 }

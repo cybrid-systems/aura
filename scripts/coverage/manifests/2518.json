@@ -74,7 +74,7 @@
       "ac": "AC3",
       "path": "tests/serve/test_steal_safety_ticket.cpp",
       "contains": [
-        "ac3_coexist_2510"
+        "ac3_coexist"
       ]
     },
     {

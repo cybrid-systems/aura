@@ -78,9 +78,9 @@ def main() -> int:
     must("wildcard_strip_tenant_admin_effect_total{0}", "AC4 counter field initializer", meta)
     # Counter must be appended at struct END (after capability_wildcard_write_fence_deny_total
     # which was the latest addition before #3144).
-    pos_3141 = meta.find("capability_wildcard_write_fence_deny_total{0};")
-    pos_3144 = meta.find("wildcard_strip_tenant_admin_effect_total{0};")
-    if pos_3141 == -1 or pos_3144 == -1 or pos_3144 <= pos_3141:
+    pos_c = meta.find("capability_wildcard_write_fence_deny_total{0};")
+    pos_d = meta.find("wildcard_strip_tenant_admin_effect_total{0};")
+    if pos_c == -1 or pos_d == -1 or pos_d <= pos_c:
         fails.append("AC4: #3144 counter not appended at struct END per #2906")
 
     # AC4 source-cite in security_capabilities.h

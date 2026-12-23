@@ -40,7 +40,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_596_detail {
+namespace aura_detail_ao {
 
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -301,20 +301,20 @@ static void ac2765_6_source_and_linter() {
           "AC6: no docs/design/2765-* per #1655");
 }
 
-} // namespace aura_596_detail
+} // namespace aura_detail_ao
 
 int main() {
     using aura::test::g_failed;
     using aura::test::g_passed;
     aura::compiler::CompilerService cs;
-    aura_596_detail::run_matrix(cs);
+    aura_detail_ao::run_matrix(cs);
     std::println("\n=== Issue #2765: Guard success-path reflect validate ===");
-    aura_596_detail::ac2765_1_guard_success_wires_validate();
-    aura_596_detail::ac2765_2_happy_path_bumps_total();
-    aura_596_detail::ac2765_3_flag_off_skips();
-    aura_596_detail::ac2765_4_macro_provenance_integration();
-    aura_596_detail::ac2765_5_observability();
-    aura_596_detail::ac2765_6_source_and_linter();
+    aura_detail_ao::ac2765_1_guard_success_wires_validate();
+    aura_detail_ao::ac2765_2_happy_path_bumps_total();
+    aura_detail_ao::ac2765_3_flag_off_skips();
+    aura_detail_ao::ac2765_4_macro_provenance_integration();
+    aura_detail_ao::ac2765_5_observability();
+    aura_detail_ao::ac2765_6_source_and_linter();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

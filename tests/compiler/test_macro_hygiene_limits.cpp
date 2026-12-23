@@ -874,7 +874,7 @@ static void ac3029_query_and_linter() {
 }
 
 // ── Issue #3543: typed MacroHygiene SE on hygiene fail ──
-static bool ring_has_reason_3543(std::string_view needle) {
+static bool ring_has_reason_b(std::string_view needle) {
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
     auto& ring = g_security_event_ring();
@@ -905,10 +905,10 @@ static void ac3543_four_fail_modes_emit_se() {
         note_hygiene_last_limit_reason(code);
     }
     CHECK(g_hygiene_violation_se_emit_total.load() >= se0 + 4, "3543 AC1: SE counter +4");
-    CHECK(ring_has_reason_3543("hygiene-macro-introduced"), "3543 AC1: hygiene-macro-introduced");
-    CHECK(ring_has_reason_3543("hygiene-gensym-ceiling"), "3543 AC1: hygiene-gensym-ceiling");
-    CHECK(ring_has_reason_3543("hygiene-depth-limit"), "3543 AC1: hygiene-depth-limit");
-    CHECK(ring_has_reason_3543("hygiene-rest-unmarked"), "3543 AC1: hygiene-rest-unmarked");
+    CHECK(ring_has_reason_b("hygiene-macro-introduced"), "3543 AC1: hygiene-macro-introduced");
+    CHECK(ring_has_reason_b("hygiene-gensym-ceiling"), "3543 AC1: hygiene-gensym-ceiling");
+    CHECK(ring_has_reason_b("hygiene-depth-limit"), "3543 AC1: hygiene-depth-limit");
+    CHECK(ring_has_reason_b("hygiene-rest-unmarked"), "3543 AC1: hygiene-rest-unmarked");
     reset_all();
 }
 
@@ -939,7 +939,7 @@ static void ac3543_depth_clone_emits() {
                                 SyntaxMarker::MacroIntroduced);
     (void)cid;
     CHECK(g_hygiene_violation_se_emit_total.load() > se0, "3543 AC2: SE emit on clone deny");
-    CHECK(ring_has_reason_3543("hygiene-depth-limit"), "3543 AC2: SE reason");
+    CHECK(ring_has_reason_b("hygiene-depth-limit"), "3543 AC2: SE reason");
     reset_all();
 }
 
@@ -955,7 +955,7 @@ static void ac3543_soft_no_se() {
               std::string(hygiene_last_limit_reason_string()) == "hygiene-depth-limit",
           "3543 AC3: reason still stamped");
     CHECK(g_hygiene_violation_se_emit_total.load() == se0, "3543 AC3: no SE emit");
-    CHECK(!ring_has_reason_3543("hygiene-depth-limit"), "3543 AC3: ring quiet");
+    CHECK(!ring_has_reason_b("hygiene-depth-limit"), "3543 AC3: ring quiet");
     reset_all();
 }
 
@@ -2123,9 +2123,8 @@ static void ac4101_soft_still_evals() {
 // m_small body: (let ((s 7)) s) — 1 distinct binding (≤ gensym cap 2).
 // m_big body: (let ((a 1)) (let ((b 2)) (let ((c 3)) y))) — 3 distinct
 // bindings (> cap 2 → gensym ceiling when the cap is armed).
-static void fill_4151_bodies(FlatAST& small_flat, StringPool& small_pool,
-                             aura::ast::NodeId& small_body, FlatAST& big_flat, StringPool& big_pool,
-                             aura::ast::NodeId& big_body) {
+static void fill_bodies(FlatAST& small_flat, StringPool& small_pool, aura::ast::NodeId& small_body,
+                        FlatAST& big_flat, StringPool& big_pool, aura::ast::NodeId& big_body) {
     auto s = small_pool.intern("s");
     auto seven = small_flat.add_literal(7);
     auto svar = small_flat.add_variable(s);
@@ -2145,8 +2144,8 @@ static void fill_4151_bodies(FlatAST& small_flat, StringPool& small_pool,
 
 // m_wrap body: (f2 (m_big 4)) — f2 is not a macro; the nested (m_big 4)
 // child hits the gensym ceiling one level below the wrap arm.
-static void fill_4151_wrap_body(FlatAST& wrap_flat, StringPool& wrap_pool,
-                                aura::ast::NodeId& wrap_body) {
+static void fill_wrap_body(FlatAST& wrap_flat, StringPool& wrap_pool,
+                           aura::ast::NodeId& wrap_body) {
     auto f2 = wrap_pool.intern("f2");
     auto m_big = wrap_pool.intern("m_big");
     auto four = wrap_flat.add_literal(4);
@@ -2159,8 +2158,8 @@ static void fill_4151_wrap_body(FlatAST& wrap_flat, StringPool& wrap_pool,
 // Parent with two sibling macro calls: (head (first 1) (second 2)) —
 // head is not a macro, so expand_inner_macros takes the non-macro
 // child walk (the #4151 surface).
-static aura::ast::NodeId add_4151_sibling_root(FlatAST& flat, StringPool& pool, const char* head,
-                                               const char* first, const char* second) {
+static aura::ast::NodeId add_sibling_root(FlatAST& flat, StringPool& pool, const char* head,
+                                          const char* first, const char* second) {
     auto one_id = flat.add_literal(1);
     std::array<aura::ast::NodeId, 1> first_args{one_id};
     auto first_call = flat.add_call(flat.add_variable(pool.intern(first)), first_args);
@@ -2188,7 +2187,7 @@ static void ac4151_sibling_deny_rolls_back_splice() {
     StringPool big_pool;
     aura::ast::NodeId small_body = NULL_NODE;
     aura::ast::NodeId big_body = NULL_NODE;
-    fill_4151_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
+    fill_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
     std::unordered_map<std::string, aura::compiler::macro_exp::MacroExpansionDef,
                        aura::core::TransparentStringHash, std::equal_to<>>
         macros;
@@ -2196,7 +2195,7 @@ static void ac4151_sibling_deny_rolls_back_splice() {
         {"s"}, false, &small_flat, &small_pool, small_body};
     macros["m_big"] =
         aura::compiler::macro_exp::MacroExpansionDef{{"y"}, false, &big_flat, &big_pool, big_body};
-    const auto orig = add_4151_sibling_root(flat, pool, "f", "m_small", "m_big");
+    const auto orig = add_sibling_root(flat, pool, "f", "m_small", "m_big");
     flat.root = orig;
     const auto fp0 = tree_fp(flat, orig);
     const auto size0 = flat.size();
@@ -2226,7 +2225,7 @@ static void ac4151_soft_keeps_sibling_splice() {
     StringPool big_pool;
     aura::ast::NodeId small_body = NULL_NODE;
     aura::ast::NodeId big_body = NULL_NODE;
-    fill_4151_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
+    fill_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
     std::unordered_map<std::string, aura::compiler::macro_exp::MacroExpansionDef,
                        aura::core::TransparentStringHash, std::equal_to<>>
         macros;
@@ -2234,7 +2233,7 @@ static void ac4151_soft_keeps_sibling_splice() {
         {"s"}, false, &small_flat, &small_pool, small_body};
     macros["m_big"] =
         aura::compiler::macro_exp::MacroExpansionDef{{"y"}, false, &big_flat, &big_pool, big_body};
-    const auto orig = add_4151_sibling_root(flat, pool, "f", "m_small", "m_big");
+    const auto orig = add_sibling_root(flat, pool, "f", "m_small", "m_big");
     flat.root = orig;
     const auto fp0 = tree_fp(flat, orig);
     const auto size0 = flat.size();
@@ -2268,8 +2267,8 @@ static void ac4151_nested_cascade_rolls_back() {
     aura::ast::NodeId small_body = NULL_NODE;
     aura::ast::NodeId big_body = NULL_NODE;
     aura::ast::NodeId wrap_body = NULL_NODE;
-    fill_4151_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
-    fill_4151_wrap_body(wrap_flat, wrap_pool, wrap_body);
+    fill_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
+    fill_wrap_body(wrap_flat, wrap_pool, wrap_body);
     std::unordered_map<std::string, aura::compiler::macro_exp::MacroExpansionDef,
                        aura::core::TransparentStringHash, std::equal_to<>>
         macros;
@@ -2279,7 +2278,7 @@ static void ac4151_nested_cascade_rolls_back() {
         aura::compiler::macro_exp::MacroExpansionDef{{"y"}, false, &big_flat, &big_pool, big_body};
     macros["m_wrap"] = aura::compiler::macro_exp::MacroExpansionDef{
         {"w"}, false, &wrap_flat, &wrap_pool, wrap_body};
-    const auto orig = add_4151_sibling_root(flat, pool, "f", "m_small", "m_wrap");
+    const auto orig = add_sibling_root(flat, pool, "f", "m_small", "m_wrap");
     flat.root = orig;
     const auto fp0 = tree_fp(flat, orig);
     const auto size0 = flat.size();
@@ -2313,7 +2312,7 @@ static void ac4151_full_expand_unaffected() {
     StringPool big_pool;
     aura::ast::NodeId small_body = NULL_NODE;
     aura::ast::NodeId big_body = NULL_NODE;
-    fill_4151_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
+    fill_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
     std::unordered_map<std::string, aura::compiler::macro_exp::MacroExpansionDef,
                        aura::core::TransparentStringHash, std::equal_to<>>
         macros;
@@ -2321,7 +2320,7 @@ static void ac4151_full_expand_unaffected() {
         {"s"}, false, &small_flat, &small_pool, small_body};
     macros["m_big"] =
         aura::compiler::macro_exp::MacroExpansionDef{{"y"}, false, &big_flat, &big_pool, big_body};
-    const auto orig = add_4151_sibling_root(flat, pool, "f", "m_small", "m_big");
+    const auto orig = add_sibling_root(flat, pool, "f", "m_small", "m_big");
     flat.root = orig;
     const auto fp0 = tree_fp(flat, orig);
     g_macro_hygiene_last_limit_reason.store(0, std::memory_order_relaxed);
@@ -2578,7 +2577,7 @@ static void ac4511_child_walk_deny_all_predicate() {
     StringPool big_pool;
     aura::ast::NodeId small_body = NULL_NODE;
     aura::ast::NodeId big_body = NULL_NODE;
-    fill_4151_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
+    fill_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
     std::unordered_map<std::string, aura::compiler::macro_exp::MacroExpansionDef,
                        aura::core::TransparentStringHash, std::equal_to<>>
         macros;
@@ -2586,7 +2585,7 @@ static void ac4511_child_walk_deny_all_predicate() {
         {"s"}, false, &small_flat, &small_pool, small_body};
     macros["m_big"] =
         aura::compiler::macro_exp::MacroExpansionDef{{"y"}, false, &big_flat, &big_pool, big_body};
-    const auto orig = add_4151_sibling_root(flat, pool, "f", "m_small", "m_big");
+    const auto orig = add_sibling_root(flat, pool, "f", "m_small", "m_big");
     flat.root = orig;
     const auto fp0 = tree_fp(flat, orig);
     const auto size0 = flat.size();
@@ -2617,7 +2616,7 @@ static void ac4511_child_walk_soft_keeps_splice() {
     StringPool big_pool;
     aura::ast::NodeId small_body = NULL_NODE;
     aura::ast::NodeId big_body = NULL_NODE;
-    fill_4151_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
+    fill_bodies(small_flat, small_pool, small_body, big_flat, big_pool, big_body);
     std::unordered_map<std::string, aura::compiler::macro_exp::MacroExpansionDef,
                        aura::core::TransparentStringHash, std::equal_to<>>
         macros;
@@ -2625,7 +2624,7 @@ static void ac4511_child_walk_soft_keeps_splice() {
         {"s"}, false, &small_flat, &small_pool, small_body};
     macros["m_big"] =
         aura::compiler::macro_exp::MacroExpansionDef{{"y"}, false, &big_flat, &big_pool, big_body};
-    const auto orig = add_4151_sibling_root(flat, pool, "f", "m_small", "m_big");
+    const auto orig = add_sibling_root(flat, pool, "f", "m_small", "m_big");
     flat.root = orig;
     const auto fp0 = tree_fp(flat, orig);
     g_macro_hygiene_last_limit_reason.store(0, std::memory_order_relaxed);
@@ -2979,12 +2978,12 @@ static void ac4309_deny_leaves_caller_arg() {
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" void aura_macro_hygiene_capability_deny_sentinel(void) noexcept;
 
-static std::uint8_t own_fiber_limit_reason_4389() {
+static std::uint8_t own_fiber_limit_reason() {
     return get_fiber_hygiene_metrics(static_cast<std::uint32_t>(aura_fiber_current_id()))
         .last_limit_reason;
 }
 
-static void arm_restricted_no_mse_4389() {
+static void arm_restricted_no_mse() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     reset_capability_effects_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2997,7 +2996,7 @@ static void ac4389_capability_deny_stamps_fiber() {
 
     // Macro-free tree: process sentinel only. Eval of (+ 1 2) continues.
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         StringPool pool;
         FlatAST flat;
         auto plus = flat.add_variable(pool.intern("+"));
@@ -3007,7 +3006,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         const auto root0 = flat.root;
         auto out = macro_expand_all(flat, pool, flat.root, 8);
         CHECK(out == root0 && flat.size() == size0, "4389: macro-free expand returns the root");
-        CHECK(own_fiber_limit_reason_4389() != kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() != kHygieneLimitReasonCapabilityDeny,
               "4389: macro-free deny does not arm the fiber");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 0, "4389: macro-free deny does not block");
         CompilerService cs;
@@ -3022,7 +3021,7 @@ static void ac4389_capability_deny_stamps_fiber() {
 
     // defmacro does not enter clone_macro_body. Same quiet deny.
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         StringPool pool;
         FlatAST flat;
         auto y = pool.intern("y");
@@ -3034,14 +3033,14 @@ static void ac4389_capability_deny_stamps_fiber() {
         const auto size0 = flat.size();
         (void)macro_expand_all(flat, pool, flat.root, 4);
         CHECK(flat.size() == size0, "4389: defmacro deny does not expand");
-        CHECK(own_fiber_limit_reason_4389() != kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() != kHygieneLimitReasonCapabilityDeny,
               "4389: defmacro deny does not arm the fiber");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 0, "4389: defmacro deny does not block");
     }
 
     // define-hygienic-macro in the flat: zero expansion, fiber 7, gate fires.
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         StringPool pool;
         FlatAST flat;
         auto y = pool.intern("y");
@@ -3057,7 +3056,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         CHECK(g_macro_hygiene_last_limit_reason.load(std::memory_order_relaxed) ==
                   kHygieneLimitReasonCapabilityDeny,
               "4389: process sentinel is still 7");
-        CHECK(own_fiber_limit_reason_4389() == kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() == kHygieneLimitReasonCapabilityDeny,
               "4389: expand_all stamps fiber last_limit_reason 7");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 1, "4389: expand_all deny blocks eval");
         const auto* rs = hygiene_last_limit_reason_string();
@@ -3067,7 +3066,7 @@ static void ac4389_capability_deny_stamps_fiber() {
 
     // Direct clone (eval_flat hygienic arm) stamps the same fiber slot.
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         aura::core::reset_mutation_epoch_for_test();
         aura::core::bump_mutation_epoch();
         const auto epoch = aura::core::current_mutation_epoch();
@@ -3087,7 +3086,7 @@ static void ac4389_capability_deny_stamps_fiber() {
                                        SyntaxMarker::MacroIntroduced);
         CHECK(cloned == NULL_NODE, "4389: clone without MacroSelfEvo is NULL");
         CHECK(target.size() == 0, "4389: clone wrote no nodes");
-        CHECK(own_fiber_limit_reason_4389() == kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() == kHygieneLimitReasonCapabilityDeny,
               "4389: clone stamps fiber last_limit_reason 7");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 1, "4389: clone deny blocks eval");
         bool saw = false;
@@ -3126,21 +3125,21 @@ static void ac4389_capability_deny_stamps_fiber() {
         ac4101_bind_flat(ev, flat, pool);
         CHECK(ev.eval_flat(flat, pool, def, ev.top_env()).has_value(), "4389: define registers");
         const auto size0 = flat.size();
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         auto r = ev.eval_flat(flat, pool, call, ev.top_env());
         CHECK(eval_error_has(r, "capability-deny") || eval_error_has(r, "macro-self-evo"),
               "4389: eval_flat returns the macro-self-evo deny");
         CHECK(!(r.has_value() && is_int(*r) && as_int(*r) == 3),
               "4389: eval_flat does not run the unexpanded body");
         CHECK(flat.size() == size0, "4389: eval_flat clone wrote nothing");
-        CHECK(own_fiber_limit_reason_4389() == kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() == kHygieneLimitReasonCapabilityDeny,
               "4389: eval_flat deny left fiber 7");
         ac4101_unbind_flat(ev);
     }
 
     // CompilerService::eval of define-hygienic-macro stops before the call.
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         CompilerService cs;
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
         set_mode(SandboxMode::Restricted);
@@ -3152,7 +3151,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         // symbol (empty), so hygiene_expand_deny_diag_4078 falls back to
         // hygiene-pass-limit. Either text means eval stopped.
         const auto* rs = hygiene_last_limit_reason_string();
-        CHECK(own_fiber_limit_reason_4389() == kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() == kHygieneLimitReasonCapabilityDeny,
               "4389: eval left fiber last_limit_reason 7");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 1, "4389: eval deny blocks");
         CHECK(rs != nullptr && std::string(rs) == "capability-deny",
@@ -3176,7 +3175,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         CHECK(g_macro_hygiene_last_limit_reason.load(std::memory_order_relaxed) ==
                   kHygieneLimitReasonCapabilityDeny,
               "4389: sentinel still stores process 7");
-        CHECK(own_fiber_limit_reason_4389() != kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() != kHygieneLimitReasonCapabilityDeny,
               "4389: sentinel does not arm the fiber (#4149)");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 0, "4389: sentinel alone does not block");
     }
@@ -3222,7 +3221,7 @@ static void ac4389_capability_deny_stamps_fiber() {
     reset_all();
 }
 
-static std::string describe_eval_4390(const aura::compiler::EvalResult& r) {
+static std::string describe_eval_a(const aura::compiler::EvalResult& r) {
     if (!r)
         return r.error().format();
     if (is_int(*r))
@@ -3253,9 +3252,9 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
         // returned the source atom `tmp` unevaluated - the bug #4759 fixed.
         // #4390 still owns here: Off does not deny, and the deny sentinel is
         // not armed by a plain eval.
-        CHECK(ok.has_value() && is_int(*ok) && as_int(*ok) == 2,
-              std::format("4390: Off defmacro evaluates its template (got {})",
-                          describe_eval_4390(ok)));
+        CHECK(
+            ok.has_value() && is_int(*ok) && as_int(*ok) == 2,
+            std::format("4390: Off defmacro evaluates its template (got {})", describe_eval_a(ok)));
         CHECK(!(ok && is_symbol(*ok)), "4390: Off defmacro returns no source symbol");
     }
     {
@@ -3267,7 +3266,7 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
     }
 
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         CompilerService cs;
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
         set_mode(SandboxMode::Restricted);
@@ -3277,7 +3276,7 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
               "4390: eval_ir defmacro is the macro-self-evo deny");
         CHECK(!(denied.has_value() && is_int(*denied) && as_int(*denied) == 2),
               "4390: eval_ir does not return the template value");
-        CHECK(own_fiber_limit_reason_4389() != kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() != kHygieneLimitReasonCapabilityDeny,
               "4390: defmacro deny does not arm the fiber");
         CHECK(aura_hygiene_expand_deny_blocks_eval() == 0,
               "4390: defmacro deny does not block later eval");
@@ -3289,7 +3288,7 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
               "4390: capability reason is capability-not-granted");
     }
     {
-        arm_restricted_no_mse_4389();
+        arm_restricted_no_mse();
         CompilerService cs;
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
         set_mode(SandboxMode::Restricted);
@@ -3299,7 +3298,7 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
               "4390: eval_ir preserved is the macro-self-evo deny");
         CHECK(!(denied.has_value() && is_int(*denied) && as_int(*denied) == 7),
               "4390: preserved call is not evaluated");
-        CHECK(own_fiber_limit_reason_4389() != kHygieneLimitReasonCapabilityDeny,
+        CHECK(own_fiber_limit_reason() != kHygieneLimitReasonCapabilityDeny,
               "4390: preserved deny does not arm the fiber");
     }
 
@@ -3311,9 +3310,9 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
         // Issue #4759: with the grant the walker arm runs the same template to
         // 2; the invariant is that a MacroSelfEvo grant still expands the
         // legacy macro end-to-end (it is not denied).
-        CHECK(ok.has_value() && is_int(*ok) && as_int(*ok) == 2,
-              std::format("4390: a MacroSelfEvo grant still expands (got {})",
-                          describe_eval_4390(ok)));
+        CHECK(
+            ok.has_value() && is_int(*ok) && as_int(*ok) == 2,
+            std::format("4390: a MacroSelfEvo grant still expands (got {})", describe_eval_a(ok)));
     }
 
     {

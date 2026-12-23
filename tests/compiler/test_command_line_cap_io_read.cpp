@@ -427,7 +427,7 @@ static void ac11_read_deny_preserves_stdin() {
 }
 
 // ── #4504 AC12: source cites ──
-static void ac12_source_4504() {
+static void ac12_source() {
     std::println("\n--- #4504 AC12: source cites gate ---");
     auto io_src = read_file("src/compiler/evaluator_primitives_io.cpp");
     CHECK(!io_src.empty(), "AC12: read evaluator_primitives_io.cpp");
@@ -584,7 +584,7 @@ static void ac15_char_ready_deny_does_not_poll() {
 }
 
 // ── #4517 AC16: source cites ──
-static void ac16_source_4517() {
+static void ac16_source() {
     std::println("\n--- #4517 AC16: source cites gate ---");
     auto src = read_file("src/compiler/evaluator_primitives_char.cpp");
     CHECK(!src.empty(), "AC16: read evaluator_primitives_char.cpp");
@@ -623,12 +623,12 @@ int run_test_command_line_cap_io_read() {
     ac9_sandbox_off_passthrough();
     ac10_command_line_unchanged();
     ac11_read_deny_preserves_stdin();
-    ac12_source_4504();
+    ac12_source();
     std::println("\n=== Issue #4517: read-line / read-byte / char-ready? io-read fence ===");
     ac13_read_line_deny_preserves_stdin();
     ac14_read_byte_deny_preserves_stdin();
     ac15_char_ready_deny_does_not_poll();
-    ac16_source_4517();
+    ac16_source();
 
     // #4504 teardown: restore the process-global dev/test face for the
     // later members of this batch. Production defaults arm Hard globals

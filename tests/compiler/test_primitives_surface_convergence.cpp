@@ -28,7 +28,7 @@ using aura::test::g_passed;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issue_1448_detail {
+namespace aura_test_detail_b {
 
 #undef CHECK
 #define CHECK(cond, msg)                                                                           \
@@ -124,10 +124,10 @@ void ac5_engine_metrics_facade() {
     CHECK(is_hash(*r) || !is_void(*r), "(engine:metrics) returns a hash facade (or non-void)");
 }
 
-} // namespace aura_issue_1448_detail
+} // namespace aura_test_detail_b
 
 int main() {
-    using namespace aura_issue_1448_detail;
+    using namespace aura_test_detail_b;
     std::println("=== Issue #1448: SlimSurface surface convergence ===");
     ac1_deprecated_meta_flag();
     ac2_dispatch_bumps_counter();

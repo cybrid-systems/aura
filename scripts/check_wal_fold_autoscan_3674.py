@@ -89,13 +89,13 @@ def check_ac5() -> tuple[bool, str]:
     rsrc = RUNTIME.read_text() if RUNTIME.exists() else ""
     if "#3674" not in fsrc:
         return False, "forensic test must cite #3674 (source-cite AC)"
-    if "ac10_wal_fold_autoscan_3674" not in fsrc:
+    if "ac10_wal_fold_autoscan" not in fsrc:
         return False, "forensic test must carry the #3674 AC function"
     if "#3674" not in rsrc:
         return False, "runtime test must cite #3674 (runtime ACs)"
-    if "ac11_wal_fold_autoscan_3674" not in rsrc:
+    if "ac11_wal_fold_autoscan" not in rsrc:
         return False, "runtime test must carry the runtime auto-durable AC"
-    if "ac12_soft_no_autoscan_3674" not in rsrc:
+    if "ac12_soft_no_autoscan" not in rsrc:
         return False, "runtime test must carry the Soft no-auto-scan AC"
     return True, "tests extended (forensic + runtime, no new test_issue_N.cpp)"
 

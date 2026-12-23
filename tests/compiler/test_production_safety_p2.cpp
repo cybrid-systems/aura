@@ -222,7 +222,7 @@ int emit_to_path(const std::string& bin, const std::string& out_path, std::strin
     return -1;
 }
 
-void check_5214_source() {
+void check_source() {
     std::println("\n--- #5214: shell and bearer argv are gone from the sources ---");
     const std::string bridge = slurp_repo("src/compiler/aura_jit_bridge.cpp");
     const std::string io = slurp_repo("src/compiler/evaluator_primitives_io.cpp");
@@ -249,7 +249,7 @@ void check_5214_source() {
     CHECK(file.find("::pipe2(") != std::string::npos, "5214: command-output capture uses pipe2");
 }
 
-void check_5214_http_post_once() {
+void check_http_post_once() {
     std::println("\n--- #5214: empty libcurl body is a single POST ---");
     const int listener = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     CHECK(listener >= 0, "5214: localhost listener");
@@ -326,7 +326,7 @@ void check_5214_http_post_once() {
           "5214: bearer still reaches the wire");
 }
 
-void check_5214_emit_metacharacters() {
+void check_emit_metacharacters() {
     std::println("\n--- #5214: emit-binary output path is not a shell command ---");
     const std::string bin = find_aura_bin();
     CHECK(!bin.empty(), "5214: aura binary found");
@@ -940,9 +940,9 @@ int run_test_production_safety_p2() {
         CHECK(t && is_int(*t) && as_int(*t) == 3, "1+2=3 pure int");
     }
 
-    check_5214_source();
-    check_5214_http_post_once();
-    check_5214_emit_metacharacters();
+    check_source();
+    check_http_post_once();
+    check_emit_metacharacters();
     check_http_body_and_timeout();
     check_libcurl_unavailable();
 

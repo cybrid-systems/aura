@@ -16,7 +16,7 @@
     {
       "ac": "AC3",
       "path": "tests/core/test_locked_string_heap.cpp",
-      "contains": ["ac6_content_index_5146", "repeated append reuses one slot"]
+      "contains": ["ac6_content_index", "repeated append reuses one slot"]
     }
   ]
 }

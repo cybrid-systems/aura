@@ -29,7 +29,7 @@ gate via :fitness; the default score is NOT task correctness.
 
 Gate contract:
   AC1 doors present — test_fiber_synthesize_batch.cpp hosts
-      run_optimize_score_4267, wired into main(), batch still registered.
+      run_optimize_score, wired into main(), batch still registered.
   AC2 fitness expression is the eval path — the optimize region pushes
       fitness_expr (not src) to the eval primitive; the test pins the
       opposite-ranking flip ((f 3) vs (- 0 (f 3))).
@@ -87,15 +87,15 @@ def main() -> int:
     tc = _read("tests/serve/test_fiber_synthesize_batch.cpp")
     check("#4267" in tc, "AC1: test file cites #4267")
     check(
-        "int run_optimize_score_4267()" in tc,
-        "AC1: run_optimize_score_4267 door present",
+        "int run_optimize_score()" in tc,
+        "AC1: run_optimize_score door present",
     )
     check(
-        "aura_fiber_run_optimize_score_4267::run_optimize_score_4267()" in tc,
+        "aura_fiber_run_optimize_score::run_optimize_score()" in tc,
         "AC1: door invoked from batch main()",
     )
     check(
-        "aura_add_issue_test(test_fiber_synthesize_batch)" in _read("CMakeLists.txt"),
+        "aura_add_domain_test(test_fiber_synthesize_batch)" in _read("CMakeLists.txt"),
         "AC1: batch still registered in CMakeLists.txt",
     )
 

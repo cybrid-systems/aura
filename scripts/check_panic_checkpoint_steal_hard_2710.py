@@ -124,7 +124,7 @@ def main() -> int:
     must("ac2710_1_production_hard_clear_on_ok_path", "AC6", t)
     must("ac2710_2_soft_metric_only", "AC6", t)
     must("ac2710_3_reject_hard_no_orphan_panic_defer", "AC6", t)
-    must("ac2710_4_align_with_densify_audit_2598", "AC6", t)
+    must("ac2710_4_align_with_densify_audit", "AC6", t)
     must("ac2710_5_query_keys_added", "AC6", t)
     must("ac2710_6_source_and_linter", "AC6", t)
     must("check_panic_checkpoint_steal_hard_2710", "AC6", wired_text)

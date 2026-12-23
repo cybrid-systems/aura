@@ -317,7 +317,7 @@ def harness_flags(text: str) -> list[str]:
         flags.append("RUN_ALL_TESTS")
     if re.search(r"\bint\s+main\s*\(", text):
         flags.append("own_main")
-    if "aura_issue_" in text and "_run" in text:
+    if "aura_test_" in text and "_run" in text:
         flags.append("bundle_run_fn")
     return flags
 
@@ -563,7 +563,7 @@ def render_markdown(entries: list[TestEntry]) -> str:
         "CompilerService": "Integration path via `CompilerService` / eval",
         "RUN_ALL_TESTS": "Harness runner main",
         "own_main": "File defines `int main()` (standalone or bundle source)",
-        "bundle_run_fn": "`aura_issue_*_run()` entry for issue bundles",
+        "bundle_run_fn": "`aura_test_*_run()` entry for issue bundles",
     }
     for name, count in coupling["harness"]:  # type: ignore[index]
         a(f"| `{name}` | {count} | {harness_help.get(name, '')} |")

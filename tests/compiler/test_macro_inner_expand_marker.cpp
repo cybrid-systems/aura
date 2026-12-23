@@ -225,23 +225,23 @@ static void ac4_service_level_nested_expand() {
 static void ac5_soft_off_unchanged() {
     std::println("\n--- AC5: Soft / Off unchanged — no new TLS / metrics ---");
     auto mex = read_file("src/compiler/macro_expansion.cpp");
-    auto mex_200 = read_file("src/compiler/macro_expansion.ixx");
+    auto mex_a = read_file("src/compiler/macro_expansion.ixx");
     auto obs = read_file("src/compiler/observability_metrics.h");
     CHECK(!mex.empty(), "macro_expansion.cpp readable");
-    CHECK(!mex_200.empty(), "macro_expansion.ixx readable");
+    CHECK(!mex_a.empty(), "macro_expansion.ixx readable");
     CHECK(!obs.empty(), "observability_metrics.h readable");
 
     std::size_t atomic_count = 0;
     std::size_t search_from = 0;
     while (true) {
-        const auto p = mex_200.find("export extern std::atomic", search_from);
+        const auto p = mex_a.find("export extern std::atomic", search_from);
         if (p == std::string::npos)
             break;
         ++atomic_count;
         search_from = p + 1;
     }
     CHECK(atomic_count > 0, "macro_expansion.ixx still exports file-level atomics");
-    CHECK(mex_200.find("g_3151_") == std::string::npos,
+    CHECK(mex_a.find("g_3151_") == std::string::npos,
           "no new g_3151_* atomic in macro_expansion.ixx (Soft/Off zero-cost preserved)");
     CHECK(mex.find("g_3151_") == std::string::npos,
           "no new g_3151_* atomic in macro_expansion.cpp (Soft/Off zero-cost preserved)");

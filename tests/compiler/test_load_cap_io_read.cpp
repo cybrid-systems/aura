@@ -50,14 +50,14 @@ static void grant_io_cap(CompilerService& cs, const char* cap) {
         ev.capability_tenant_id(), cap, aura::core::capability::effect_for_cap_name(cap), prov);
 }
 
-static std::size_t ring_cursor_4059() {
+static std::size_t ring_cursor() {
     return aura::core::security_event::g_security_event_ring().total.load(
         std::memory_order_relaxed);
 }
 
-static std::size_t find_se_row_4059(std::size_t cursor,
-                                    aura::core::security_event::SecurityEventKind kind,
-                                    std::string_view op_frag, bool denied) {
+static std::size_t find_se_row(std::size_t cursor,
+                               aura::core::security_event::SecurityEventKind kind,
+                               std::string_view op_frag, bool denied) {
     const auto& ring = aura::core::security_event::g_security_event_ring();
     const auto seq = ring.seq.load(std::memory_order_relaxed);
     const std::size_t n = std::min<std::size_t>(seq, ring.ring.size());
@@ -215,7 +215,7 @@ static void ac5_gate() {
 // capability registry + SE ring first — batch members share one process
 // and earlier members' grants/rows must not leak into these faces.
 
-static void ac6_4059_host_path_escape_deny() {
+static void ac6_host_path_escape_deny() {
     std::println("\n--- #4059 AC1: Restricted+MT out-of-root load → tenant-path-escape deny ---");
     aura::core::capability::reset_capability_effects_for_test();
     aura::core::security_event::reset_security_event_ring_for_test();
@@ -245,7 +245,7 @@ static void ac6_4059_host_path_escape_deny() {
     const auto fiber_now = static_cast<std::int64_t>(aura_fiber_current_id());
     const auto* ws0 = ev.workspace_flat();
     const auto heap0 = ev.string_heap().size();
-    const auto cursor0 = ring_cursor_4059();
+    const auto cursor0 = ring_cursor();
     auto r = cs.eval("(load \"/tmp/aura_4059_escape4059.aura\")");
     CHECK(r.has_value() && !is_error(*r), "4059 AC1: deny is a silent void (SE row audits)");
     CHECK(ev.workspace_flat() == ws0, "4059 AC1: workspace pointer unchanged");
@@ -254,7 +254,7 @@ static void ac6_4059_host_path_escape_deny() {
         if (ev.string_heap()[i].find("*escape4059*") != std::string::npos)
             leaked = true;
     CHECK(!leaked, "4059 AC1: out-of-root file content never entered the heap");
-    const auto idx = find_se_row_4059(
+    const auto idx = find_se_row(
         cursor0, aura::core::security_event::SecurityEventKind::IsolationDeny, "load", true);
     CHECK(idx != std::size_t(-1), "4059 AC1: IsolationDeny row present");
     if (idx != std::size_t(-1)) {
@@ -267,7 +267,7 @@ static void ac6_4059_host_path_escape_deny() {
     ::aura::config::test_unsetenv("AURA_TENANT_FS_ROOT");
 }
 
-static void ac7_4059_no_mutate_effect_deny() {
+static void ac7_no_mutate_effect_deny() {
     std::println(
         "\n--- #4059 AC2: in-root load without Mutate → EffectDeny, workspace unchanged ---");
     aura::core::capability::reset_capability_effects_for_test();
@@ -290,17 +290,17 @@ static void ac7_4059_no_mutate_effect_deny() {
     aura::core::provenance::set_multi_tenant_env_active(true);
     grant_io_cap(cs, kCapIoRead); // io ok — Mutate is the missing piece
     const auto* ws0 = ev.workspace_flat();
-    const auto cursor0 = ring_cursor_4059();
+    const auto cursor0 = ring_cursor();
     auto r = cs.eval("(load \"/tmp/aura_4059_tenant_root/t-7/in4059.aura\")");
     CHECK(r.has_value() && is_error(*r), "4059 AC2: load denied (effect-deny error)");
     CHECK(ev.workspace_flat() == ws0, "4059 AC2: workspace pointer unchanged");
-    const auto idx = find_se_row_4059(
-        cursor0, aura::core::security_event::SecurityEventKind::EffectDeny, "load", true);
+    const auto idx = find_se_row(cursor0, aura::core::security_event::SecurityEventKind::EffectDeny,
+                                 "load", true);
     CHECK(idx != std::size_t(-1), "4059 AC2: EffectDeny row present");
     ::aura::config::test_unsetenv("AURA_TENANT_FS_ROOT");
 }
 
-static void ac9_4059_soft_off_unchanged() {
+static void ac9_soft_off_unchanged() {
     std::println("\n--- #4059 AC4: Soft/Off — raw-path load unchanged, zero deny rows ---");
     aura::core::capability::reset_capability_effects_for_test();
     aura::core::security_event::reset_security_event_ring_for_test();
@@ -316,10 +316,10 @@ static void ac9_4059_soft_off_unchanged() {
     write_temp_aura("/tmp/aura_load_cap_4059_soft.aura");
     auto r = cs.eval("(load \"/tmp/aura_load_cap_4059_soft.aura\")");
     CHECK(r.has_value() && !is_error(*r), "4059 AC4: Soft/Off load still works");
-    CHECK(find_se_row_4059(0, aura::core::security_event::SecurityEventKind::EffectDeny, "load",
-                           true) == std::size_t(-1) &&
-              find_se_row_4059(0, aura::core::security_event::SecurityEventKind::IsolationDeny,
-                               "load", true) == std::size_t(-1),
+    CHECK(find_se_row(0, aura::core::security_event::SecurityEventKind::EffectDeny, "load", true) ==
+                  std::size_t(-1) &&
+              find_se_row(0, aura::core::security_event::SecurityEventKind::IsolationDeny, "load",
+                          true) == std::size_t(-1),
           "4059 AC4: no host-path/effect deny rows on the Soft face");
 }
 
@@ -336,9 +336,9 @@ int run_test_load_cap_io_read() {
     ac3_sandbox_off();
     ac4_source();
     ac5_gate();
-    ac6_4059_host_path_escape_deny();
-    ac7_4059_no_mutate_effect_deny();
-    ac9_4059_soft_off_unchanged();
+    ac6_host_path_escape_deny();
+    ac7_no_mutate_effect_deny();
+    ac9_soft_off_unchanged();
     ac4342_unclosed_list_fail_closed();
     ac4348_string_single_unescape();
     std::println("\n=== #2485 results: {} passed, {} failed ===", g_passed, g_failed);

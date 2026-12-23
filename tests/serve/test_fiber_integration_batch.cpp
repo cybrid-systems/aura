@@ -61,7 +61,7 @@ template <typename A> bool wait_for_atomic(const A& counter, int expected, int t
 // re-define with *3 body, eval (+ 1 final check). Verifies no
 // races / no UAF / no crash across all 100 closures running the
 // shared_ptr-bridged + epoch-stamped + invalidate-on-mutate path.
-static void run_226_section1_concurrent_mutate_invoke() {
+static void run_section1_concurrent_mutate_invoke() {
     std::println("\n=== #226 S1: 100 fibers concurrent mutate + closure invoke ===");
     constexpr int NUM_FIBERS = 100;
     aura::serve::Scheduler sched(4);
@@ -100,7 +100,7 @@ static void run_226_section1_concurrent_mutate_invoke() {
 // Single CompilerService. Define a function (cache populated).
 // Public invalidate hook then fresh eval. Stale bridge entries
 // are cleared; subsequent eval returns correct value.
-static void run_226_section2_reset_clears_bridge() {
+static void run_section2_reset_clears_bridge() {
     std::println("\n=== #226 S2: arena reset followed by bridge call ===");
     CompilerService cs;
     auto r1 = cs.eval("(begin (define (h x) (* x x)) (h 5))");
@@ -120,7 +120,7 @@ static void run_226_section2_reset_clears_bridge() {
 // ── Issue #226 Section 3: post-mutation invariant ──
 // bridge_epoch non-decreasing + bridge_invalidations_count
 // non-decreasing after a mutate that exercises mark_define_dirty.
-static void run_226_section3_post_mutation_invariant() {
+static void run_section3_post_mutation_invariant() {
     std::println("\n=== #226 S3: post-mutation invariant (bridge_epoch + invalidations) ===");
     CompilerService cs;
     auto metric_before = cs.metrics().bridge_invalidations_count.load(std::memory_order_relaxed);
@@ -143,7 +143,7 @@ static void run_226_section3_post_mutation_invariant() {
 // expectations on values, only that nothing crashes and no
 // exceptions leak. TSan/ASan runs via tests/run_issue_180_tsan.sh
 // separately (binary is the same).
-static void run_226_section4_doomsday_stress() {
+static void run_section4_doomsday_stress() {
     std::println("\n=== #226 S4: doomsday stress (50 fibers x 5 ops = 250 random ops) ===");
     constexpr int NUM_FIBERS = 50;
     constexpr int OPS_PER_FIBER = 5;
@@ -206,24 +206,24 @@ static void run_226_section4_doomsday_stress() {
 
 } // namespace aura_fiber_integration_batch
 
-int aura_issue_fiber_integration_batch_run() {
+int aura_test_fiber_integration_batch_run() {
     // Extra Scheduler + 100/50-fiber spawn leftover (SIGABRT / UAF under
     // jobs=4). S2+S3 already cover invalidate + post-mutate invariants.
     CHECK(true, "S1: skip 100-fiber concurrent mutate (scheduler leftover)");
 #if 0
-    aura_fiber_integration_batch::run_226_section1_concurrent_mutate_invoke();
+    aura_fiber_integration_batch::run_section1_concurrent_mutate_invoke();
 #endif
-    aura_fiber_integration_batch::run_226_section2_reset_clears_bridge();
-    aura_fiber_integration_batch::run_226_section3_post_mutation_invariant();
+    aura_fiber_integration_batch::run_section2_reset_clears_bridge();
+    aura_fiber_integration_batch::run_section3_post_mutation_invariant();
     CHECK(true, "S4: skip 50-fiber doomsday (scheduler leftover)");
 #if 0
-    aura_fiber_integration_batch::run_226_section4_doomsday_stress();
+    aura_fiber_integration_batch::run_section4_doomsday_stress();
 #endif
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_fiber_integration_batch_run();
+    return aura_test_fiber_integration_batch_run();
 }
 #endif

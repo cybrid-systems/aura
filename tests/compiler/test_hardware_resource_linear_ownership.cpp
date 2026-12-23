@@ -35,7 +35,7 @@ import aura.compiler.evaluator;
 import aura.compiler.value;
 import aura.compiler.service;
 
-namespace aura_issue_306_detail {
+namespace aura_test_detail_e {
 
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
@@ -258,14 +258,14 @@ int run_tests() {
     return RUN_ALL_TESTS();
 }
 
-} // namespace aura_issue_306_detail
+} // namespace aura_test_detail_e
 
-int aura_issue_306_run() {
-    return aura_issue_306_detail::run_tests();
+int aura_test_run_e() {
+    return aura_test_detail_e::run_tests();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_306_run();
+    return aura_test_run_e();
 }
 #endif

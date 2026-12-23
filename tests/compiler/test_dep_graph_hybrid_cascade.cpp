@@ -1651,7 +1651,7 @@ static void ac3486_5_linter_no_invent() {
 // under-cascade on the #3310 face (ub==0 + production=false still
 // allows threshold partial); observation counters stay visible.
 
-static bool file_exists_cwd_3580(const char* rel) {
+static bool file_exists_cwd_d(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
@@ -1837,11 +1837,11 @@ static void ac3580_4_source_cite_no_invent() {
           "3580 AC4: AC2 present");
     CHECK(t.find("ac3580_3_soft_undercascade_counters_visible") != std::string::npos,
           "3580 AC4: AC3 present");
-    CHECK(!file_exists_cwd_3580("tests/compiler/test_issue_3580.cpp"),
+    CHECK(!file_exists_cwd_d("tests/compiler/test_issue_3580.cpp"),
           "3580 AC4: no test_issue_3580.cpp");
-    CHECK(!file_exists_cwd_3580("docs/design/3580-dual-depgraph-divergence.md"),
+    CHECK(!file_exists_cwd_d("docs/design/3580-dual-depgraph-divergence.md"),
           "3580 AC4: no docs/design/");
-    CHECK(!file_exists_cwd_3580("scripts/coverage/checks/check_dual_dep_graph_divergence_3580.py"),
+    CHECK(!file_exists_cwd_d("scripts/coverage/checks/check_dual_dep_graph_divergence_3580.py"),
           "3580 AC4: no check_3580.py");
 }
 
@@ -1914,7 +1914,7 @@ static void ac3657_3_soft_unslotted_continue() {
           "3657 AC3: pending UB 0 when unarmed");
 }
 
-static void ac3657_4_slotted_3165_still_consistent() {
+static void ac3657_4_slotted_still_consistent() {
     std::println("\n--- #3657 AC4: slotted #3165 public_graphs_consistent ---");
     const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
     CHECK(t.find("ac3165_strict_fail_closed_all_callers") != std::string::npos,
@@ -2049,7 +2049,7 @@ int run_test_dep_graph_hybrid_cascade() {
     // Soft keeps continue. #3165 slotted soak stays.
     ac3657_1_unslotted_production_inconsistent();
     ac3657_3_soft_unslotted_continue();
-    ac3657_4_slotted_3165_still_consistent();
+    ac3657_4_slotted_still_consistent();
     ac3657_5_linter_no_invent();
     std::println("\n=== Issue #4331: dropped-__top__ body-slot drain ===");
     ac4331_1_dropped_top_body_slot_drain();

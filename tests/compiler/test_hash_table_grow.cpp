@@ -282,9 +282,9 @@ static void ac4456_vector_ref_index() {
 //     AC (<= 10 us per 64-slot copy) is asserted as well; the relative
 //     contract is asserted on every build configuration.
 #if defined(__OPTIMIZE__)
-#define AURA_4614_OPTIMIZED_BUILD 1
+#define AURA_OPTIMIZED_BUILD 1
 #else
-#define AURA_4614_OPTIMIZED_BUILD 0
+#define AURA_OPTIMIZED_BUILD 0
 #endif
 
 // The interpreted stdlib vector-copy that #4614 replaced (kept inline so
@@ -538,7 +538,7 @@ static void ac4614_vector_copy_timing() {
         return;
     std::println("  64-slot vector-copy: native {:.2f} us/call, interpreted {:.2f} us/call, "
                  "(make-vector 64) {:.2f} us/call, optimized build: {}",
-                 n_us, o_us, m_us, AURA_4614_OPTIMIZED_BUILD ? "yes" : "no");
+                 n_us, o_us, m_us, AURA_OPTIMIZED_BUILD ? "yes" : "no");
     CHECK(n_us * 20.0 <= o_us,
           "4614 AC5: the native vector-copy is at least 20x faster than the interpreted loop");
     // Paired ratio: the separate absolute samples can be skewed by a
@@ -548,7 +548,7 @@ static void ac4614_vector_copy_timing() {
     CHECK(ratio > 0.0, "4614 AC5: native/make-vector ratio measured");
     CHECK(ratio <= 2.0,
           "4614 AC5: the native vector-copy costs at most 2x a bare 64-slot make-vector");
-#if AURA_4614_OPTIMIZED_BUILD
+#if AURA_OPTIMIZED_BUILD
     // Shared runners can be 10-20x slower than the reference box. If a bare
     // 64-slot allocation (the issue's reference op) already costs >= 2 us,
     // the 10 us absolute bound measures machine load, not the copy; the 2x

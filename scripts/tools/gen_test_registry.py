@@ -28,12 +28,12 @@ REASON_RE = re.compile(r"^//\s*@reason:\s*(.+)$", re.M)
 ISSUE_RE = re.compile(r"test_issue_(\d+)")
 PATH_RE = re.compile(r"tests/[A-Za-z0-9_./+-]+\.cpp")
 CALL_RE = re.compile(
-    r"\b(?:aura_add_issue_test|aura_add_issue_test_standalone|"
-    r"aura_add_issue_test_reflect_standalone)\(\s*([A-Za-z0-9_]+)"
+    r"\b(?:aura_add_domain_test|aura_add_domain_test_standalone|"
+    r"aura_add_domain_test_reflect_standalone)\(\s*([A-Za-z0-9_]+)"
 )
-BUNDLE_RE = re.compile(r"\baura_add_issue_bundle\(\s*([A-Za-z0-9_]+)\s*\)")
+BUNDLE_RE = re.compile(r"\baura_add_test_bundle\(\s*([A-Za-z0-9_]+)\s*\)")
 MEMBER_RE = re.compile(
-    r"set\(\s*AURA_ISSUE_BUNDLE_([A-Z0-9_]+)_MEMBERS\s+([^)]*)\)",
+    r"set\(\s*AURA_TEST_BUNDLE_([A-Z0-9_]+)_MEMBERS\s+([^)]*)\)",
     re.S,
 )
 ENTRY_RE = re.compile(r'"([^"\n]+)"')
@@ -118,8 +118,8 @@ def built_cpp_rels() -> tuple[set[str], list[str]]:
         members[prof.lower()] = re.findall(r"\b(test_[A-Za-z0-9_]+)\b", body)
     for prof in enabled:
         stems.update(members.get(prof, []))
-        built.add(f"tests/bundles/test_issues_{prof}_main.cpp")
-        built.add("tests/bundles/issue_bundle_runner.cpp")
+        built.add(f"tests/bundles/test_bundle_{prof}_main.cpp")
+        built.add("tests/bundles/test_bundle_runner.cpp")
     for name in sorted(stems):
         hits = _resolve_stem(name)
         if len(hits) != 1:

@@ -39,7 +39,7 @@ std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key)
 }
 
 // ── #1123_1140 ──────────────────────────────────────────
-static void ac_1123_1140() {
+static void ac_a() {
 
     CompilerService cs;
 
@@ -97,7 +97,7 @@ static void ac_1123_1140() {
 }
 
 // ── #1144_1148 ──────────────────────────────────────────
-static void ac_1144_1148() {
+static void ac_b() {
 
     CompilerService cs;
 
@@ -144,7 +144,7 @@ static void ac_1144_1148() {
 }
 
 // ── #1158_1176 ──────────────────────────────────────────
-static void ac_1158_1176() {
+static void ac_c() {
 
     CompilerService cs;
 
@@ -217,7 +217,7 @@ static void ac_1158_1176() {
 }
 
 // ── #1177_1201 ──────────────────────────────────────────
-static void ac_1177_1201() {
+static void ac_d() {
 
     CompilerService cs;
 
@@ -275,7 +275,7 @@ static void ac_1177_1201() {
 }
 
 // ── #1229_1240 ──────────────────────────────────────────
-static void ac_1229_1240() {
+static void ac_e() {
 
     CompilerService cs;
 
@@ -331,7 +331,7 @@ static void ac_1229_1240() {
 }
 
 // ── #1241_1245 ──────────────────────────────────────────
-static void ac_1241_1245() {
+static void ac_f() {
 
     CompilerService cs;
 
@@ -382,7 +382,7 @@ static void ac_1241_1245() {
 }
 
 // ── #1246_1250 ──────────────────────────────────────────
-static void ac_1246_1250() {
+static void ac_g() {
 
     CompilerService cs;
 
@@ -425,7 +425,7 @@ static void ac_1246_1250() {
 }
 
 // ── #1256_1260 ──────────────────────────────────────────
-static void ac_1256_1260() {
+static void ac_h() {
 
     CompilerService cs;
 
@@ -482,7 +482,7 @@ static void ac_1256_1260() {
 }
 
 // ── #1261_1265 ──────────────────────────────────────────
-static void ac_1261_1265() {
+static void ac_i() {
 
     CompilerService cs;
 
@@ -544,7 +544,7 @@ static void ac_1261_1265() {
 }
 
 // ── #1266_1270 ──────────────────────────────────────────
-static void ac_1266_1270() {
+static void ac_j() {
 
     CompilerService cs;
 
@@ -606,7 +606,7 @@ static void ac_1266_1270() {
 }
 
 // ── #1271_1275 ──────────────────────────────────────────
-static void ac_1271_1275() {
+static void ac_k() {
 
     CompilerService cs;
 
@@ -651,7 +651,7 @@ static void ac_1271_1275() {
 }
 
 // ── #1276_1280 ──────────────────────────────────────────
-static void ac_1276_1280() {
+static void ac_l() {
 
     CompilerService cs;
 
@@ -708,7 +708,7 @@ static void ac_1276_1280() {
 }
 
 // ── #1281_1285 ──────────────────────────────────────────
-static void ac_1281_1285() {
+static void ac_m() {
 
     CompilerService cs;
 
@@ -787,7 +787,7 @@ static void ac_1281_1285() {
 }
 
 // ── #1286_1290 ──────────────────────────────────────────
-static void ac_1286_1290() {
+static void ac_n() {
 
     CompilerService cs;
 
@@ -858,7 +858,7 @@ static void ac_1286_1290() {
 }
 
 // ── #1291_1295 ──────────────────────────────────────────
-static void ac_1291_1295() {
+static void ac_o() {
 
     CompilerService cs;
 
@@ -960,7 +960,7 @@ static void ac_1291_1295() {
 }
 
 // ── #1296_1300 ──────────────────────────────────────────
-static void ac_1296_1300() {
+static void ac_p() {
 
     CompilerService cs;
 
@@ -1069,7 +1069,7 @@ static void ac_1296_1300() {
 }
 
 // ── #1301_1305 ──────────────────────────────────────────
-static void ac_1301_1305() {
+static void ac_q() {
 
     CompilerService cs;
 
@@ -1144,7 +1144,7 @@ static void ac_1301_1305() {
 }
 
 // ── #1306_1310 ──────────────────────────────────────────
-static void ac_1306_1310() {
+static void ac_r() {
 
     CompilerService cs;
 
@@ -1209,7 +1209,7 @@ static void ac_1306_1310() {
 }
 
 // ── #1311_1315 ──────────────────────────────────────────
-static void ac_1311_1315() {
+static void ac_s() {
 
     CompilerService cs;
 
@@ -1237,7 +1237,7 @@ static void ac_1311_1315() {
 }
 
 // ── #1316_1320 ──────────────────────────────────────────
-static void ac_1316_1320() {
+static void ac_t() {
 
     CompilerService cs;
     constexpr auto Q = "query:production-sweep-1316-1320-stats";
@@ -1301,7 +1301,7 @@ static void ac_1316_1320() {
 }
 
 // ── #1321_1324 ──────────────────────────────────────────
-static void ac_1321_1324() {
+static void ac_u() {
 
     CompilerService cs;
     constexpr auto Q = "query:production-sweep-1321-1324-stats";
@@ -1373,7 +1373,7 @@ static void ac_1321_1324() {
 }
 
 // ── #1325_1330 ──────────────────────────────────────────
-static void ac_1325_1330() {
+static void ac_v() {
 
     CompilerService cs;
     constexpr auto Q = "query:production-sweep-1325-1330-stats";
@@ -1454,28 +1454,28 @@ static void ac_1325_1330() {
 } // namespace
 
 int main() {
-    ac_1123_1140();
-    ac_1144_1148();
-    ac_1158_1176();
-    ac_1177_1201();
-    ac_1229_1240();
-    ac_1241_1245();
-    ac_1246_1250();
-    ac_1256_1260();
-    ac_1261_1265();
-    ac_1266_1270();
-    ac_1271_1275();
-    ac_1276_1280();
-    ac_1281_1285();
-    ac_1286_1290();
-    ac_1291_1295();
-    ac_1296_1300();
-    ac_1301_1305();
-    ac_1306_1310();
-    ac_1311_1315();
-    ac_1316_1320();
-    ac_1321_1324();
-    ac_1325_1330();
+    ac_a();
+    ac_b();
+    ac_c();
+    ac_d();
+    ac_e();
+    ac_f();
+    ac_g();
+    ac_h();
+    ac_i();
+    ac_j();
+    ac_k();
+    ac_l();
+    ac_m();
+    ac_n();
+    ac_o();
+    ac_p();
+    ac_q();
+    ac_r();
+    ac_s();
+    ac_t();
+    ac_u();
+    ac_v();
     if (::aura::test::g_failed)
         return 1;
     std::println("=== production sweep #1123-#1343: OK ({} passed) ===", ::aura::test::g_passed);

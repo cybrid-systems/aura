@@ -88,7 +88,7 @@ static std::string read_source(const char* path) {
 
 } // namespace
 
-int run_test_sandbox_mode_authority_2657() {
+int run_test_sandbox_mode_authority_a() {
     std::println("=== Issue #2657: single authority for SandboxMode ===");
 
     // ── AC1: all four stores agree after set_mode(Strict) ───────────
@@ -784,7 +784,7 @@ int run_test_sandbox_mode_authority_2657() {
 }
 
 int run_test_sandbox_mode_authority() {
-    return run_test_sandbox_mode_authority_2657();
+    return run_test_sandbox_mode_authority_a();
 }
 
 #ifndef AURA_ISSUE_BATCH_MEMBER

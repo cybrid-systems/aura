@@ -56,9 +56,9 @@
       "ac": "Test-3139",
       "path": "tests/compiler/test_hot_contract_placement.cpp",
       "contains": [
-        "test_3139_ac4a_probe_consults_production_defaults",
-        "test_3139_ac4b_implicit_arm_gated_by_parsed_zero",
-        "test_3139_ac4c_include_at_top",
+        "test_ac4a_probe_consults_production_defaults",
+        "test_ac4b_implicit_arm_gated_by_parsed_zero",
+        "test_ac4c_include_at_top",
         "3139 AC4a: probe considers production_defaults_active()",
         "3139 AC4b -- implicit-arm gated by parsed==0",
         "3139 AC4c -- include at top of header",

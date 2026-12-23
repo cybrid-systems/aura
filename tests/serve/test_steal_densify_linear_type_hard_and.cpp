@@ -919,7 +919,7 @@ struct ProofCounterBaseline {
         , last_outcome(aura::compiler::typed_audit::last_type_linear_proof_outcome_v_read())
         , rebind_report(aura::compiler::last_ownership_rebind_report_v_read()) {}
 };
-inline void reset_2854_proof_counters_for_test() noexcept {
+inline void reset_proof_counters_for_test() noexcept {
     aura::compiler::typed_audit::reset_type_linear_proof_same_transaction_counters_for_test();
 }
 
@@ -928,7 +928,7 @@ inline void reset_2854_proof_counters_for_test() noexcept {
 // reflects post-remap collect via last_ownership_rebind_report_v_read.
 static void ac2854_1_production_densify_rebind_stamps_success_proof() {
     std::println("\n--- #2854 AC1: production densify rebind → success proof ---");
-    reset_2854_proof_counters_for_test();
+    reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
     aura::compiler::clear_last_ownership_rebind_report_for_test();
     set_env("AURA_SANDBOX", "off");
@@ -943,13 +943,13 @@ static void ac2854_1_production_densify_rebind_stamps_success_proof() {
     // (which sets up actual densify × linear scenarios); here we just
     // verify the helper layer.
     std::vector<std::uint32_t> rebind_roots{1, 2, 3, 5, 7};
-    const bool rebind_ok_2854 = aura::compiler::ownership_rebind_after_remap(
+    const bool rebind_ok_a = aura::compiler::ownership_rebind_after_remap(
         rebind_roots, aura::compiler::RemapReason::Densify);
     const auto post_rebind = aura::compiler::last_ownership_rebind_report_v_read();
     const auto post_stamped =
         aura::compiler::typed_audit::type_linear_proof_stamped_after_rebind_total_v_read();
     const auto post_outcome = aura::compiler::typed_audit::last_type_linear_proof_outcome_v_read();
-    CHECK(rebind_ok_2854, "AC1: rebind returns true on clean path");
+    CHECK(rebind_ok_a, "AC1: rebind returns true on clean path");
     CHECK(post_rebind.had_rebind, "AC1: had_rebind=true (rebind attempted)");
     CHECK(post_rebind.rebind_ok, "AC1: rebind_ok=true (clean path)");
     CHECK(post_rebind.root_count == rebind_roots.size(),
@@ -972,7 +972,7 @@ static void ac2854_1_production_densify_rebind_stamps_success_proof() {
 // last proof stamped Reject. outcome sentinel = Reject (2).
 static void ac2854_2_production_mismatch_stamps_reject_proof() {
     std::println("\n--- #2854 AC2: production mismatch → force rollback + Reject proof ---");
-    reset_2854_proof_counters_for_test();
+    reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
     aura::compiler::clear_last_ownership_rebind_report_for_test();
     set_env("AURA_SANDBOX", "off");
@@ -987,13 +987,13 @@ static void ac2854_2_production_mismatch_stamps_reject_proof() {
     // Production mismatch → rebind returns false, file-scope atomics
     // populated for Reject outcome (rebind_ok=false, had_mismatch=true).
     std::vector<std::uint32_t> rebind_roots_mismatch{0xdeadbeefu, 1, 2};
-    const bool rebind_result_2854 = aura::compiler::ownership_rebind_after_remap(
+    const bool rebind_result_a = aura::compiler::ownership_rebind_after_remap(
         rebind_roots_mismatch, aura::compiler::RemapReason::Densify);
     const auto rebind_report = aura::compiler::last_ownership_rebind_report_v_read();
     // Production mismatch → rebind_ok=false (ownership_rebind_after_remap
     // returns false under production). The Phase-5 stamp uses this to
     // build REJECT proof (would_allow_commit=false, linear_ok=false).
-    CHECK(!rebind_result_2854,
+    CHECK(!rebind_result_a,
           "AC2: production mismatch → rebind returns false (force_linear_rollback contract)");
     CHECK(rebind_report.had_rebind, "AC2: rebind attempted (non-empty span via helper)");
     CHECK(!rebind_report.rebind_ok,
@@ -1026,7 +1026,7 @@ static void ac2854_2_production_mismatch_stamps_reject_proof() {
 // AC3: Soft inject → observe path; no production lock regression.
 static void ac2854_3_soft_inject_observes_with_stamped_proof() {
     std::println("\n--- #2854 AC3: Soft inject → observe path ---");
-    reset_2854_proof_counters_for_test();
+    reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
     aura::compiler::clear_last_ownership_rebind_report_for_test();
     // AC2 armed production defaults (global flag). Reset to dev defaults so
@@ -1041,11 +1041,10 @@ static void ac2854_3_soft_inject_observes_with_stamped_proof() {
     // Soft mismatch → rebind returns true (observe-only per #2673),
     // had_mismatch=true, outcome = Stamped (no force, no Reject).
     std::vector<std::uint32_t> soft_mismatch_roots{0xdeadbeefu, 1};
-    const bool soft_rebind_2854 = aura::compiler::ownership_rebind_after_remap(
+    const bool soft_rebind = aura::compiler::ownership_rebind_after_remap(
         soft_mismatch_roots, aura::compiler::RemapReason::Densify);
     const auto rebind_report = aura::compiler::last_ownership_rebind_report_v_read();
-    CHECK(soft_rebind_2854,
-          "AC3: Soft mismatch observed but rebind returns true (per #2673 contract)");
+    CHECK(soft_rebind, "AC3: Soft mismatch observed but rebind returns true (per #2673 contract)");
     CHECK(rebind_report.had_rebind, "AC3: rebind attempted");
     CHECK(rebind_report.rebind_ok,
           "AC3: Soft mismatch observed but rebind_ok=true (per #2673 contract)");
@@ -1070,7 +1069,7 @@ static void ac2854_3_soft_inject_observes_with_stamped_proof() {
 // sentinel stays Quiet.
 static void ac2854_4_quiet_path_zero_cost_short_circuit() {
     std::println("\n--- #2854 AC4: quiet (no linear roots) → zero-cost preserved ---");
-    reset_2854_proof_counters_for_test();
+    reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
     aura::compiler::clear_last_ownership_rebind_report_for_test();
     set_env("AURA_SANDBOX", "off");
@@ -1096,7 +1095,7 @@ static void ac2854_4_quiet_path_zero_cost_short_circuit() {
 }
 
 // AC5: query surface additive (schema-2854 / issue-2854 / counters).
-static void ac2854_5_query_schema_2854() {
+static void ac2854_5_query_schema() {
     std::println("\n--- #2854 AC5: query surface additive ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
@@ -1226,7 +1225,7 @@ static void ac2854_6_source_cite_and_no_design() {
           "AC6: AC3 test present");
     CHECK(t.find("ac2854_4_quiet_path_zero_cost_short_circuit") != std::string::npos,
           "AC6: AC4 test present");
-    CHECK(t.find("ac2854_5_query_schema_2854") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("ac2854_5_query_schema") != std::string::npos, "AC6: AC5 test present");
     CHECK(t.find("ac2854_6_source_cite_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     // Prior surfaces preserved (regression).
     CHECK(t.find("ac2723_6_source_and_linter") != std::string::npos, "AC6: #2723 tests preserved");
@@ -1279,7 +1278,7 @@ int run_test_steal_densify_linear_type_hard_and() {
     ac2854_2_production_mismatch_stamps_reject_proof();
     ac2854_3_soft_inject_observes_with_stamped_proof();
     ac2854_4_quiet_path_zero_cost_short_circuit();
-    ac2854_5_query_schema_2854();
+    ac2854_5_query_schema();
     ac2854_6_source_cite_and_no_design();
     {
         std::println("\n--- #3416: last-proof stamper identity (steal densify lineage) ---");

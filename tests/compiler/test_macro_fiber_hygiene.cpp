@@ -222,16 +222,16 @@ static void ac3_global_counter() {
 static void ac4_sibling_keep() {
     std::println("\n--- AC4: sibling-keep (source gate) ---");
     auto mex = read_file("src/compiler/macro_expansion.cpp");
-    auto sib_2018 = mex.find("macro_rest_param_hygiene_total") != std::string::npos;
-    auto sib_2019 = mex.find("macro_restamp_after_flat_total") != std::string::npos;
-    auto sib_2021 = mex.find("macro_clone_in_flight") != std::string::npos;
-    auto sib_2096 = mex.find("macro_expand_mutate_restamp_total") != std::string::npos;
-    auto sib_2098 = mex.find("macro_schema_cache_dirty_stamped_total") != std::string::npos;
-    CHECK(sib_2018, "#2018 sibling helper intact (macro_rest_param_hygiene_total)");
-    CHECK(sib_2019, "#2019 sibling helper intact (macro_restamp_after_flat_total)");
-    CHECK(sib_2021, "#2021 sibling helper intact (macro_clone_in_flight)");
-    CHECK(sib_2096, "#2096 sibling helper intact (macro_expand_mutate_restamp_total)");
-    CHECK(sib_2098, "#2098 sibling helper intact (macro_schema_cache_dirty_stamped_total)");
+    auto sib_a = mex.find("macro_rest_param_hygiene_total") != std::string::npos;
+    auto sib_b = mex.find("macro_restamp_after_flat_total") != std::string::npos;
+    auto sib_c = mex.find("macro_clone_in_flight") != std::string::npos;
+    auto sib_d = mex.find("macro_expand_mutate_restamp_total") != std::string::npos;
+    auto sib_e = mex.find("macro_schema_cache_dirty_stamped_total") != std::string::npos;
+    CHECK(sib_a, "#2018 sibling helper intact (macro_rest_param_hygiene_total)");
+    CHECK(sib_b, "#2019 sibling helper intact (macro_restamp_after_flat_total)");
+    CHECK(sib_c, "#2021 sibling helper intact (macro_clone_in_flight)");
+    CHECK(sib_d, "#2096 sibling helper intact (macro_expand_mutate_restamp_total)");
+    CHECK(sib_e, "#2098 sibling helper intact (macro_schema_cache_dirty_stamped_total)");
 
     auto sib2019file = read_file("tests/compiler/test_macro_restamp_after_flat.cpp");
     auto sib2096file = read_file("tests/compiler/test_macro_intro_restamp.cpp");
@@ -282,7 +282,7 @@ static void ac5_query_surface() {
 // Agent self-throttling surface (per-fiber + runtime caps + concurrent +
 // global counters). Verifies all 22 keys are present in the primitive
 // source (cheap, atomic-load only — no heavy allocation).
-static void ac6_extended_hash_source_cite_2174() {
+static void ac6_extended_hash_source_cite() {
     std::println("\n--- AC6: #2174 primitive extended to hash with 22 keys ---");
     auto prim_src = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(!prim_src.empty(), "prim source readable");
@@ -348,7 +348,7 @@ static void ac6_extended_hash_source_cite_2174() {
 // Issue #2174: runtime cap keys + per-fiber keys — Agent self-throttling
 // surface must return live numbers without heavy allocation. Verifies the
 // runtime cap API is callable and the per-fiber map returns sane values.
-static void ac7_runtime_caps_and_per_fiber_2174() {
+static void ac7_runtime_caps_and_per_fiber() {
     std::println("\n--- AC7: #2174 runtime caps + per-fiber keys ---");
     using aura::compiler::macro_exp::effective_hygiene_depth_limit;
     using aura::compiler::macro_exp::effective_hygiene_pass_cap;
@@ -387,7 +387,7 @@ static void ac7_runtime_caps_and_per_fiber_2174() {
 // Issue #2174: concurrent + global counter keys — query observability
 // surface exposes live counters (atomic loads only, no heavy alloc).
 // Verifies the counters advance when the bump sites fire.
-static void ac8_concurrent_and_global_counters_2174() {
+static void ac8_concurrent_and_global_counters() {
     std::println("\n--- AC8: #2174 concurrent + global counter keys ---");
     using aura::compiler::macro_exp::g_fiber_hygiene_query_total;
     using aura::compiler::macro_exp::g_macro_clone_concurrent_fiber_total;
@@ -432,7 +432,7 @@ static void ac8_concurrent_and_global_counters_2174() {
 // gensym-map-size exceeded). Source-cite for the 5 surface changes
 // + runtime check that the 2 v_read C-linkage are callable + atomic-safe.
 // Mirrors the AC4 / AC6 / AC8 sibling-keep source-gate convention.
-static void ac12_self_evo_enforcement_2243() {
+static void ac12_self_evo_enforcement() {
     std::println("\n--- AC12: #2243 MacroSelfEvoPolicy 3 fields + enforcement v_read ---");
 
     // Source-cite: capability_model.hh — MacroSelfEvoPolicy 3 new fields
@@ -862,10 +862,10 @@ int main() {
     ac3_global_counter();
     ac4_sibling_keep();
     ac5_query_surface();
-    ac6_extended_hash_source_cite_2174();
-    ac7_runtime_caps_and_per_fiber_2174();
-    ac8_concurrent_and_global_counters_2174();
-    ac12_self_evo_enforcement_2243();
+    ac6_extended_hash_source_cite();
+    ac7_runtime_caps_and_per_fiber();
+    ac8_concurrent_and_global_counters();
+    ac12_self_evo_enforcement();
     ac3341_per_fiber_last_limit_reason();
     ac3575_fiber_hygiene_map_cap();
     ac4716_fiber_execution_context();

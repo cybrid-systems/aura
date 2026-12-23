@@ -84,6 +84,6 @@ int main() {
           "display of the inline-computed list is printed (not dropped)");
 
     if (g_failed == 0)
-        std::printf("test_display_cache_5373: all checks passed\n");
+        std::printf("test_display_cache: all checks passed\n");
     return g_failed == 0 ? 0 : 1;
 }

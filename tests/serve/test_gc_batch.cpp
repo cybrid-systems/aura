@@ -11,7 +11,7 @@
 // It uses a custom add_executable + add_test + custom target_sources
 // (src/core/contract_handler.cpp + src/core/contract_stub.cpp) integration
 // build pattern at CMakeLists.txt:725-803 — converting it to a standard
-// aura_add_issue_test batch would break its custom build settings and lose
+// aura_add_domain_test batch would break its custom build settings and lose
 // coverage of the GC hook + flush_gc_roots + compact_sweep API surface.
 //
 // Per AuraDomainTests.cmake legacy Phase 1 batch convention (per_defuse_batch /
@@ -77,7 +77,7 @@ static std::string read_file(const char* path) {
 }
 
 // ── Issue #1667 — PanicCheckpoint GC defer dtor exception-safety ──
-static void run_1667_arm_release_roundtrip() {
+static void run_arm_release_roundtrip() {
     std::println("\n--- AC1 (#1667): arm/release roundtrip ---");
     Evaluator ev;
     const auto d0 = aura::gc_hooks::gc_defer_pending_panic_depth();
@@ -90,7 +90,7 @@ static void run_1667_arm_release_roundtrip() {
     CHECK(aura::gc_hooks::gc_defer_pending_panic_depth() == d0, "depth restored");
 }
 
-static void run_1667_dtor_releases_armed() {
+static void run_dtor_releases_armed() {
     std::println("\n--- AC2 (#1667): ~Evaluator releases armed defer ---");
     const auto d0 = aura::gc_hooks::gc_defer_pending_panic_depth();
     {
@@ -105,7 +105,7 @@ static void run_1667_dtor_releases_armed() {
           "no spurious process-wide defer from this Evaluator");
 }
 
-static void run_1667_commit_then_dtor() {
+static void run_commit_then_dtor() {
     std::println("\n--- AC3 (#1667): commit releases; dtor idempotent ---");
     const auto d0 = aura::gc_hooks::gc_defer_pending_panic_depth();
     {
@@ -119,7 +119,7 @@ static void run_1667_commit_then_dtor() {
     CHECK(aura::gc_hooks::gc_defer_pending_panic_depth() == d0, "depth after dtor (idempotent)");
 }
 
-static void run_1667_cs_save_destroy_no_commit() {
+static void run_cs_save_destroy_no_commit() {
     std::println("\n--- AC4 (#1667): CompilerService save then destroy without commit ---");
     const auto d0 = aura::gc_hooks::gc_defer_pending_panic_depth();
     {
@@ -136,7 +136,7 @@ static void run_1667_cs_save_destroy_no_commit() {
           "depth restored after CS dtor without commit");
 }
 
-static void run_1667_double_release_idempotent() {
+static void run_double_release_idempotent() {
     std::println("\n--- AC5 (#1667): double release / arm idempotent ---");
     Evaluator ev;
     const auto d0 = aura::gc_hooks::gc_defer_pending_panic_depth();
@@ -148,7 +148,7 @@ static void run_1667_double_release_idempotent() {
     CHECK(aura::gc_hooks::gc_defer_pending_panic_depth() == d0, "double release safe");
 }
 
-static void run_1667_safepoint_after_dtor() {
+static void run_safepoint_after_dtor() {
     std::println("\n--- AC6 (#1667): safepoint immediate after dtor mid-window release ---");
     const auto d0 = aura::gc_hooks::gc_defer_pending_panic_depth();
     {
@@ -166,7 +166,7 @@ static void run_1667_safepoint_after_dtor() {
 }
 
 // ── Issue #1734 — gc_roots_bridge_epoch_drift ──
-static void run_1734_source_metric() {
+static void run_source_metric() {
     std::println("\n--- AC1/AC2 (#1734): drift check + metric ---");
     std::string gc;
     for (const char* p : {"src/compiler/gc_roots.cpp", "../src/compiler/gc_roots.cpp"}) {
@@ -190,7 +190,7 @@ static void run_1734_source_metric() {
           "metric field declared");
 }
 
-static void run_1734_matching_snapshot() {
+static void run_matching_snapshot() {
     std::println("\n--- AC3 (#1734): matching snapshot ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -212,7 +212,7 @@ static void run_1734_matching_snapshot() {
     CHECK(!cl_roots.empty() || live == 0, "collected roots or tracking inactive");
 }
 
-static void run_1734_mismatched_snapshot() {
+static void run_mismatched_snapshot() {
     std::println("\n--- AC4 (#1734): mismatched snapshot bumps drift ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -244,7 +244,7 @@ static std::string read_first(std::initializer_list<const char*> paths) {
     return {};
 }
 
-static void run_1864_source() {
+static void run_source_e() {
     std::println("\n--- AC1 (#1864): gc_root_count shared_lock closures_mtx_ ---");
     auto src = read_first({"src/compiler/gc_roots.cpp", "../src/compiler/gc_roots.cpp"});
     auto ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
@@ -259,7 +259,7 @@ static void run_1864_source() {
     CHECK(!ixx.empty() && ixx.find("#1864") != std::string::npos, "ixx cites #1864");
 }
 
-static void run_1864_sequential() {
+static void run_sequential() {
     std::println("\n--- AC2 (#1864): sequential register + gc_root_count ---");
     Evaluator ev;
     auto n0 = ev.gc_root_count();
@@ -275,7 +275,7 @@ static void run_1864_sequential() {
     CHECK(n2 == n1, "stable under sequential re-call");
 }
 
-static void run_1864_concurrent() {
+static void run_concurrent() {
     std::println("\n--- AC3 (#1864): concurrent gc_root_count + register_active_closure ---");
     Evaluator ev;
     std::atomic<bool> start{false};
@@ -325,7 +325,7 @@ static void run_1864_concurrent() {
 
 // ── Wave 5 (#204 GC mark_env_frame_roots + #205 caller-side env_frames_ walk) ──
 
-static void run_204_mark_env_frame_roots() {
+static void run_mark_env_frame_roots() {
     std::println("\n=== #204: GCCollector::mark_env_frame_roots (EnvFrame SoA arena) ===");
     // T1: mark_env_frame_roots sets bits for env-walk pair/closure indices
     {
@@ -380,7 +380,7 @@ static void run_204_mark_env_frame_roots() {
     }
 }
 
-static void run_205_env_walk_callback() {
+static void run_env_walk_callback() {
     std::println("\n=== #205: GCCollector::register_env_walk_fn callback wire-up ===");
     // T1: register_env_walk_fn compiles + stores callback (not invoked yet)
     {
@@ -442,7 +442,7 @@ static void run_205_env_walk_callback() {
 // standalone TU (production types guarded against GCC 16.1 std module +
 // P2996 reflection conflict in test_issue_223.cpp).
 
-namespace test_223_bridge {
+namespace test_bridge {
     struct ClosureBridgeData {
         const void* flat = nullptr;
         const void* pool = nullptr;
@@ -471,10 +471,10 @@ namespace test_223_bridge {
             return false; // legacy: trust
         return bridge_epoch != current_epoch;
     }
-} // namespace test_223_bridge
+} // namespace test_bridge
 
-static void run_223_closure_bridge_epoch() {
-    using namespace test_223_bridge;
+static void run_closure_bridge_epoch() {
+    using namespace test_bridge;
     std::println("\n=== #223: closure-bridge epoch counter ===");
     // T1: bridge_epoch() / reset() / bump_bridge_epoch() basics
     {
@@ -593,7 +593,7 @@ static void run_223_closure_bridge_epoch() {
 // Cycle 2: std::shared_ptr<const ast::FlatAST> keeps the FlatAST alive
 // as long as the bridge exists, even after the lowering arena resets.
 
-static void run_224_closure_bridge_shared_ptr() {
+static void run_closure_bridge_shared_ptr() {
     std::println("\n=== #224: closure-bridge shared_ptr-based ownership ===");
     // T1.1: shared_ptr keeps FlatAST alive (refcount semantics)
     {
@@ -680,22 +680,22 @@ int main() {
     std::println("(test_gc_evaluator_integration.cpp NOT included: custom CMake");
     std::println(" integration test with add_executable + add_test + custom contract_handler/stub");
     std::println(" target_sources — out of scope for batch consolidation)");
-    run_1667_arm_release_roundtrip();
-    run_1667_dtor_releases_armed();
-    run_1667_commit_then_dtor();
-    run_1667_cs_save_destroy_no_commit();
-    run_1667_double_release_idempotent();
-    run_1667_safepoint_after_dtor();
-    run_1734_source_metric();
-    run_1734_matching_snapshot();
-    run_1734_mismatched_snapshot();
-    run_1864_source();
-    run_1864_sequential();
-    run_1864_concurrent();
-    run_204_mark_env_frame_roots();
-    run_205_env_walk_callback();
-    run_223_closure_bridge_epoch();
-    run_224_closure_bridge_shared_ptr();
+    run_arm_release_roundtrip();
+    run_dtor_releases_armed();
+    run_commit_then_dtor();
+    run_cs_save_destroy_no_commit();
+    run_double_release_idempotent();
+    run_safepoint_after_dtor();
+    run_source_metric();
+    run_matching_snapshot();
+    run_mismatched_snapshot();
+    run_source_e();
+    run_sequential();
+    run_concurrent();
+    run_mark_env_frame_roots();
+    run_env_walk_callback();
+    run_closure_bridge_epoch();
+    run_closure_bridge_shared_ptr();
     std::println("\n=== GC batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

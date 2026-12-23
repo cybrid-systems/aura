@@ -211,8 +211,8 @@ int run_test_occurrence_persist_rehydrate() {
         } else {
             CHECK(false, "3614 AC1: gate before persist (order)");
         }
-        const auto issue_3472 = emb.find("Issue #3472");
-        CHECK(issue_3472 != std::string::npos && issue_3472 > persist_call,
+        const auto legacy_case_z = emb.find("Issue #3472");
+        CHECK(legacy_case_z != std::string::npos && legacy_case_z > persist_call,
               "3614 AC1: #3472 belt-and-suspenders retained after persist");
         CHECK(emb.find("abort_restore_3614") == std::string::npos,
               "3614 AC1: no second restore helper");

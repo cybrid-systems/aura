@@ -141,7 +141,7 @@ static void ac3_enforce_boundary() {
     CHECK(load_u64(m->linear_force_drop_total) >= 1, "force_drop API works");
 }
 
-static void ac4_schema_1895() {
+static void ac4_schema_d() {
     std::println("\n--- AC4: schema 1895 + wire flags ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:linear-boundary-consistency-stats\")");
@@ -214,7 +214,7 @@ int main() {
     ac1_walk();
     ac2_force_drop();
     ac3_enforce_boundary();
-    ac4_schema_1895();
+    ac4_schema_d();
     ac5_materialize_null_env();
     ac6_stress();
     std::println("\n=== #1895: {} passed, {} failed ===", g_passed, g_failed);

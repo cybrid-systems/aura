@@ -319,7 +319,7 @@ static void ac5_query_schema() {
 // `occurrence-goal-sole-authority-wired` is reachable in
 // query:type-incremental-fidelity-stats (proves the #2307 refactor
 // landed + Agents can confirm the new code path is wired).
-static void ac6_2307_sole_authority_sentinel() {
+static void ac6_sole_authority_sentinel() {
     std::println("\n--- AC6 (#2307): occurrence-goal-sole-authority-wired sentinel ---");
     CompilerService cs;
     // Touch metrics so the hash isn't empty for unrelated reasons.
@@ -341,7 +341,7 @@ static void ac6_2307_sole_authority_sentinel() {
 // accessors expose the captured value, (c) goals are simultaneously
 // preserved (proves the new dual-track is consistent — both forensic
 // capture and live goal table survive the clear).
-static void ac7_2307_retained_capture_forensic_only() {
+static void ac7_retained_capture_forensic_only() {
     std::println("\n--- AC7 (#2307): retained_* capture is forensic-only ---");
     UnitCs u;
     u.cs.set_active_mutation_id(2307);
@@ -384,7 +384,7 @@ static void ac7_2307_retained_capture_forensic_only() {
 // alias). Verifies (a) the counter exists on CompilerMetrics struct,
 // (b) it starts at 0 on a fresh service, (c) the kebab + snake keys
 // in the query hash both return non-negative values (0 on no-drift).
-static void ac8_2321_counter_initialized() {
+static void ac8_counter_initialized() {
     std::println("\n--- AC8 (#2321): occurrence_goal_refined_drift_total initialised ---");
     CompilerService cs;
     // Touch metrics so the hash isn't empty for unrelated reasons.
@@ -405,7 +405,7 @@ static void ac8_2321_counter_initialized() {
 // sentinel are reachable via query:type-incremental-fidelity-stats.
 // Proves the #2321 refactor landed and Agents can confirm the drift gate
 // is integrated end-to-end (not just the C++ struct field).
-static void ac9_2321_schema_sentinels() {
+static void ac9_schema_sentinels() {
     std::println("\n--- AC9 (#2321): schema-2321 + issue-2321 + drift-wired sentinels ---");
     CompilerService cs;
     (void)cs.eval("(let ((z 11)) z)");
@@ -428,7 +428,7 @@ static void ac9_2321_schema_sentinels() {
 // Verifies (a) the drift gate does NOT false-positive on
 // well-formed goals, (b) replay_total still increments for
 // well-formed goals, (c) only stale / drifted goals are dropped.
-static void ac10_2321_gradual_dynamic_no_drift() {
+static void ac10_gradual_dynamic_no_drift() {
     std::println("\n--- AC10 (#2321): gradual Dynamic survival — no false-positive drift ---");
     UnitCs u;
     u.cs.set_current_epoch(1);
@@ -911,11 +911,11 @@ int run_test_occurrence_goal_epoch_table() {
     ac3_zero_extra_work();
     ac4_multi_round();
     ac5_query_schema();
-    ac6_2307_sole_authority_sentinel();
-    ac7_2307_retained_capture_forensic_only();
-    ac8_2321_counter_initialized();
-    ac9_2321_schema_sentinels();
-    ac10_2321_gradual_dynamic_no_drift();
+    ac6_sole_authority_sentinel();
+    ac7_retained_capture_forensic_only();
+    ac8_counter_initialized();
+    ac9_schema_sentinels();
+    ac10_gradual_dynamic_no_drift();
     ac4533_restamp_persist_mid();
     ac4534_capacity_and_proof_face();
 

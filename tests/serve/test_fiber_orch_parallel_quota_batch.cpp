@@ -200,8 +200,8 @@ int run_parallel_intend() {
 } // namespace aura_fiber_run_parallel_intend
 // ─── end test_parallel_intend_primitive.cpp ───
 
-// ─── from test_parallel_orch.cpp → aura_fiber_run_parallel_orch_1586::run_parallel_orch_1586 ───
-namespace aura_fiber_run_parallel_orch_1586 {
+// ─── from test_parallel_orch.cpp → aura_fiber_run_parallel_orch::run_parallel_orch ───
+namespace aura_fiber_run_parallel_orch {
 // @category: integration
 // @reason: Issue #1586 — parallel_orch / parallel_intend: concurrency cap,
 // timeout, fail-fast, result aggregate, mailbox fan-in, throughput vs sequential.
@@ -731,7 +731,7 @@ namespace {
 
 } // namespace
 
-int run_parallel_orch_1586() {
+int run_parallel_orch() {
     std::println("=== test_parallel_orch (#1586) ===");
     ac1_policy();
     ac2_parallel_ok();
@@ -747,7 +747,7 @@ int run_parallel_orch_1586() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_fiber_run_parallel_orch_1586
+} // namespace aura_fiber_run_parallel_orch
 // ─── end test_parallel_orch.cpp ───
 
 // ─── from test_parallel_orchestration_stress.cpp →
@@ -1810,7 +1810,7 @@ namespace aura_fiber_run_resource_quota {
 //        (NOT on pass-through)
 
 
-namespace aura_issue_1481_detail {
+namespace aura_test_detail_c {
 
 // test_harness.hpp defines CHECK (line ~127). Undefine + redefine to
 // match test_issue_1476 formatting (cout/cerr stream + thread-safe counters).
@@ -1826,10 +1826,10 @@ namespace aura_issue_1481_detail {
         }                                                                                          \
     } while (0)
 
-} // namespace aura_issue_1481_detail
+} // namespace aura_test_detail_c
 
-int aura_issue_1481_run() {
-    using namespace aura_issue_1481_detail;
+int aura_test_run_c() {
+    using namespace aura_test_detail_c;
 
     using aura::core::AuraErrorKind;
 
@@ -1984,7 +1984,7 @@ int aura_issue_1481_run() {
 }
 
 int run_resource_quota() {
-    return aura_issue_1481_run();
+    return aura_test_run_c();
 }
 
 } // namespace aura_fiber_run_resource_quota
@@ -2166,7 +2166,7 @@ int run_resource_quota_module() {
 // ─── end test_resource_quota_module.cpp ───
 
 // ─── from #2079 structured quota-reject fields ───
-namespace aura_fiber_run_orch_quota_structured_2079 {
+namespace aura_fiber_run_orch_quota_structured {
 // @category: unit
 // @reason: Issue #2079 — structured quota-reject fields on
 // orch:spawn-agent / AgentHandle (machine-readable per Agent spec;
@@ -2243,7 +2243,7 @@ namespace {
 
 } // namespace
 
-int run_orch_quota_structured_2079() {
+int run_orch_quota_structured() {
     using namespace aura::core::resource_quota;
 
     // ── AC1: memory preflight → AgentHandle has structured fields ──
@@ -2344,9 +2344,9 @@ int run_orch_quota_structured_2079() {
             cs,
             R"((if (hash-ref (orch:spawn-agent "q2079y" (lambda () 1)) "quota-exceeded") 1 0))");
         CHECK(qe == 1, "hash \"quota-exceeded\" is #t");
-        const std::int64_t schema_2079 =
+        const std::int64_t schema_a =
             href_int(cs, R"((hash-ref (orch:spawn-agent "q2079z" (lambda () 1)) "schema-2079"))");
-        CHECK(schema_2079 == 2079, "hash \"schema-2079\" == 2079");
+        CHECK(schema_a == 2079, "hash \"schema-2079\" == 2079");
         const std::string qdim = href_str(
             cs, R"((hash-ref (orch:spawn-agent "q2079d" (lambda () 1)) "quota-dimension"))");
         CHECK(qdim == "memory", "hash \"quota-dimension\" == \"memory\"");
@@ -2445,11 +2445,11 @@ int run_orch_quota_structured_2079() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_fiber_run_orch_quota_structured_2079
+} // namespace aura_fiber_run_orch_quota_structured
 // ─── end #2079 ───
 
 // ─── from #2082 join-timeout cancel+drain before release ───
-namespace aura_fiber_run_join_timeout_2082 {
+namespace aura_fiber_run_join_timeout {
 // @category: integration
 // @reason: Issue #2082 — On Timeout / Cancelled / Invalid join outcomes,
 // cancel residual fibers + best-effort short secondary join BEFORE
@@ -2494,7 +2494,7 @@ namespace {
 
 } // namespace
 
-int run_join_timeout_2082() {
+int run_join_timeout() {
     // AC1 + AC2: spinning body + short timeout → cancel requested, fiber
     // reaches Done, arena reservation released (no permanent leak).
     {
@@ -2642,7 +2642,7 @@ int run_join_timeout_2082() {
     return g_failed == 0 ? 0 : 1;
 }
 
-} // namespace aura_fiber_run_join_timeout_2082
+} // namespace aura_fiber_run_join_timeout
 // ─── end #2082 ───
 int main() {
     std::println("\n######## run_parallel_intend ########");
@@ -2650,9 +2650,9 @@ int main() {
         std::println("run_parallel_intend FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_parallel_orch_1586 ########");
-    if (int rc = aura_fiber_run_parallel_orch_1586::run_parallel_orch_1586(); rc != 0) {
-        std::println("run_parallel_orch_1586 FAILED rc={}", rc);
+    std::println("\n######## run_parallel_orch ########");
+    if (int rc = aura_fiber_run_parallel_orch::run_parallel_orch(); rc != 0) {
+        std::println("run_parallel_orch FAILED rc={}", rc);
         return rc;
     }
     std::println("\n######## run_parallel_orch_stress ########");
@@ -2688,15 +2688,15 @@ int main() {
         std::println("run_resource_quota_module FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_orch_quota_structured_2079 ########");
-    if (int rc = aura_fiber_run_orch_quota_structured_2079::run_orch_quota_structured_2079();
+    std::println("\n######## run_orch_quota_structured ########");
+    if (int rc = aura_fiber_run_orch_quota_structured::run_orch_quota_structured();
         rc != 0) {
-        std::println("run_orch_quota_structured_2079 FAILED rc={}", rc);
+        std::println("run_orch_quota_structured FAILED rc={}", rc);
         return rc;
     }
-    std::println("\n######## run_join_timeout_2082 ########");
-    if (int rc = aura_fiber_run_join_timeout_2082::run_join_timeout_2082(); rc != 0) {
-        std::println("run_join_timeout_2082 FAILED rc={}", rc);
+    std::println("\n######## run_join_timeout ########");
+    if (int rc = aura_fiber_run_join_timeout::run_join_timeout(); rc != 0) {
+        std::println("run_join_timeout FAILED rc={}", rc);
         return rc;
     }
     if (::aura::test::g_failed)

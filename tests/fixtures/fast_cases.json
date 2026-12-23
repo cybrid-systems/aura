@@ -2,9 +2,9 @@
   "description": "PR/fast CI: domain suites + the enabled link-profile bundles. Prefer extending these over adding targets here.",
   "targets": [
     "test_obs_schema_matrix",
-    "test_issues_light",
-    "test_issues_jit_late1",
-    "test_issues_light_late",
+    "test_bundle_light",
+    "test_bundle_jit_late1",
+    "test_bundle_light_late",
     "test_densify_pin_batch",
     "test_orch_agent_batch"
   ]

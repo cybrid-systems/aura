@@ -40,7 +40,7 @@ import aura.compiler.value;
 extern "C" void aura_evaluator_test_push_mutation_checkpoint();
 extern "C" void aura_evaluator_test_pop_mutation_checkpoint();
 
-namespace aura_653_detail {
+namespace aura_detail_bb {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -200,16 +200,16 @@ static void run_matrix(CompilerService& cs) {
     CHECK(panic && is_hash(*panic), "panic-checkpoint-fiber-stats regression");
 }
 
-} // namespace aura_653_detail
+} // namespace aura_detail_bb
 
-int aura_issue_aot_bridge_checkpoint_version_steal_run() {
+int aura_test_aot_bridge_checkpoint_version_steal_run() {
     aura::compiler::CompilerService cs;
-    aura_653_detail::run_matrix(cs);
+    aura_detail_bb::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_aot_bridge_checkpoint_version_steal_run();
+    return aura_test_aot_bridge_checkpoint_version_steal_run();
 }
 #endif

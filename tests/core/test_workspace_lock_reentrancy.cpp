@@ -125,9 +125,9 @@ int main() {
         CompilerService cs;
         // C++ \\\" → runtime \" → aura escaped quote inside the set-code
         // string literal (matches the oneshot/serve e2e escaping for #4264).
-        const std::string src_4264 = "(require \\\"std/hash\\\" all:) (define h (make-hash)) "
-                                     "(hash-set! h 7 42) (hash-ref h 7 -1)";
-        auto sc = cs.eval("(set-code \"" + src_4264 + "\")");
+        const std::string src_d = "(require \\\"std/hash\\\" all:) (define h (make-hash)) "
+                                  "(hash-set! h 7 42) (hash-ref h 7 -1)";
+        auto sc = cs.eval("(set-code \"" + src_d + "\")");
         CHECK(sc.has_value(), "AC6: set-code of require-using source");
         auto r = cs.eval("(eval-current)");
         CHECK(r.has_value(), "AC6: eval-current completes require + hash program (no EDEADLK)");

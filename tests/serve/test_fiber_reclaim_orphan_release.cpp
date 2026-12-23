@@ -62,7 +62,7 @@ static void yielding_body_fn(Fiber* /*self*/, int /*unused*/) {
 }
 
 // ── AC1: Hard reclaim → orphan roots released, no unbounded growth ──
-static void ac6_3438_scoped_linear_drain() {
+static void ac6_scoped_linear_drain() {
     std::println("\n--- AC6 (#3438): scoped linear drain — siblings survive ---");
     const auto fh = read_file("src/serve/fiber.cpp");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
@@ -459,7 +459,7 @@ int run_test_fiber_reclaim_orphan_release() {
     ac3_reclaim_distinguishable_and_metrics();
     ac4_cancel_storm_stress();
     ac5_source_cite_and_linter();
-    ac6_3438_scoped_linear_drain();
+    ac6_scoped_linear_drain();
     ac4031_owner_scoped_linear_drain();
     ac4069_reclaimed_live_body_keeps_linear_root();
     std::println("\n=== #2498/#4031: see per-AC results above ===");

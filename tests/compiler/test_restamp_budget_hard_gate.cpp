@@ -301,7 +301,7 @@ namespace {
 // Issue #3309: abort / steal-complete / densify restamp single entry —
 // the shared unified_restamp_after_boundary must own every triad pairing
 // (mirrors scripts/check_unified_restamp_single_entry_3309.py).
-void test_3309_unified_restamp_single_entry() {
+void test_unified_restamp_single_entry() {
     auto read_source = [](std::string_view rel) -> std::string { return read_repo_source(rel); };
     const auto mb = read_source("src/compiler/evaluator_mutation_boundary.cpp");
     expect_true("#3309: boundary source read", !mb.empty());
@@ -352,7 +352,7 @@ void test_3309_unified_restamp_single_entry() {
 //   AC5: Source-cite only. No tests/issues/test_issue_3386.cpp (#81967);
 //        no docs/design/3386-* (#1655). Existing #3100/#3138/#3230/#3287
 //        suites green (regression-guard ACs above).
-void test_3386_query_stable_hard_reject_torn_latch() {
+void test_query_stable_hard_reject_torn_latch() {
     auto read_source = [](std::string_view rel) -> std::string { return read_repo_source(rel); };
     const auto sec = read_source("src/compiler/evaluator_security.cpp");
     expect_true("#3386: evaluator_security.cpp read", !sec.empty());
@@ -404,7 +404,7 @@ void test_3386_query_stable_hard_reject_torn_latch() {
     }
 }
 
-NodeId first_live_3426(FlatAST& ws) {
+NodeId first_live_a(FlatAST& ws) {
     for (NodeId id = 1; id < ws.size(); ++id) {
         if (ws.is_live_node(id) && !ws.is_free_slot(id))
             return id;
@@ -414,7 +414,7 @@ NodeId first_live_3426(FlatAST& ws) {
 
 // Issue #3426: held-cap overflow fail-closes the whole held set.
 
-void test_3426_ac1_held_overflow_fail_closed() {
+void test_ac1_held_overflow_fail_closed() {
     std::print("AC3426/AC1 -- held set 65 + over-budget: whole batch stale\n");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::clear_restamp_hot_cone_held_for_test;
@@ -443,7 +443,7 @@ void test_3426_ac1_held_overflow_fail_closed() {
     expect_true("3426 AC1: workspace", ws != nullptr);
     if (!ws)
         return;
-    const auto held = first_live_3426(*ws);
+    const auto held = first_live_a(*ws);
     expect_true("3426 AC1: live node", held != NULL_NODE);
     for (std::uint32_t i = 1; i <= static_cast<std::uint32_t>(kRestampHotConeHeldCap) + 1; ++i)
         note_restamp_hot_cone_held_node(i);
@@ -467,7 +467,7 @@ void test_3426_ac1_held_overflow_fail_closed() {
     clear_restamp_hot_cone_held_for_test();
 }
 
-void test_3426_ac2_held_fits_still_exportable() {
+void test_ac2_held_fits_still_exportable() {
     std::print("AC3426/AC2 -- held ≤64 + node in cone still exportable\n");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::clear_restamp_hot_cone_held_for_test;
@@ -487,7 +487,7 @@ void test_3426_ac2_held_fits_still_exportable() {
     expect_true("3426 AC2: workspace", ws != nullptr);
     if (!ws)
         return;
-    const auto held = first_live_3426(*ws);
+    const auto held = first_live_a(*ws);
     expect_true("3426 AC2: live node", held != NULL_NODE);
     note_restamp_hot_cone_held_node(static_cast<std::uint32_t>(held));
     apply_production_audit_defaults();
@@ -503,7 +503,7 @@ void test_3426_ac2_held_fits_still_exportable() {
     clear_restamp_hot_cone_held_for_test();
 }
 
-void test_3426_ac3_soft_zero_extra() {
+void test_ac3_soft_zero_extra() {
     std::print("AC3426/AC3 -- Soft / unlatched: overflow does not fail-close export\n");
     using aura::ast::clear_restamp_hot_cone_held_for_test;
     using aura::ast::kRestampHotConeHeldCap;
@@ -519,7 +519,7 @@ void test_3426_ac3_soft_zero_extra() {
     expect_true("3426 AC3: workspace", ws != nullptr);
     if (!ws)
         return;
-    const auto live = first_live_3426(*ws);
+    const auto live = first_live_a(*ws);
     expect_true("3426 AC3: live", live != NULL_NODE);
     for (std::uint32_t i = 1; i <= static_cast<std::uint32_t>(kRestampHotConeHeldCap) + 1; ++i)
         note_restamp_hot_cone_held_node(i);
@@ -528,7 +528,7 @@ void test_3426_ac3_soft_zero_extra() {
     clear_restamp_hot_cone_held_for_test();
 }
 
-void test_3426_ac4_non_regress() {
+void test_ac4_non_regress() {
     std::print("AC3426/AC4 -- #3327 union + #3386 probe + #3389 build cap\n");
     const auto impl = read_repo_source("src/core/ast_impl.cpp");
     const auto sec = read_repo_source("src/compiler/evaluator_security.cpp");
@@ -542,7 +542,7 @@ void test_3426_ac4_non_regress() {
     expect_true("3426 AC4: Issue #3426 cite", restamp.find("Issue #3426") != std::string::npos);
 }
 
-void test_3426_ac5_linter_after_3327() {
+void test_ac5_linter_after() {
     std::print("AC3426/AC5 -- linter after #3327, no invent\n");
     const auto build = read_repo_source("build.py");
     expect_true("3426 AC5: linter wired",
@@ -652,7 +652,7 @@ bool sentinel_intact4633(const StackSentinel4633& s) noexcept {
     return true;
 }
 
-std::size_t count_live_4633(const FlatAST& ws) {
+std::size_t count_live(const FlatAST& ws) {
     std::size_t live = 0;
     for (NodeId id = 0; id < ws.size(); ++id) {
         if (ws.is_live_node(id) && !ws.is_free_slot(id))
@@ -661,7 +661,7 @@ std::size_t count_live_4633(const FlatAST& ws) {
     return live;
 }
 
-void test_4633_held_set_bounded_and_lossless() {
+void test_held_set_bounded_and_lossless() {
     std::print("AC4633/AC1+AC2 -- held-set write site bounded + lossless\n");
     using aura::ast::clear_restamp_hot_cone_held_for_test;
     using aura::ast::kRestampHotConeHeldCap;
@@ -709,7 +709,7 @@ void test_4633_held_set_bounded_and_lossless() {
     clear_restamp_hot_cone_held_for_test();
 }
 
-void test_4633_over_budget_restamp_cycle_no_data_loss() {
+void test_over_budget_restamp_cycle_no_data_loss() {
     std::print("AC4633/AC3 -- over-budget restamp cycle: no smash, no data loss\n");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::clear_restamp_hot_cone_held_for_test;
@@ -733,7 +733,7 @@ void test_4633_over_budget_restamp_cycle_no_data_loss() {
     if (!ws)
         return;
 
-    const auto live_before = count_live_4633(*ws);
+    const auto live_before = count_live(*ws);
     expect_true("4633 AC3: workspace has live nodes", live_before > 0);
     const auto exceeded_before = ws->restamp_budget_exceeded_total();
 
@@ -766,14 +766,14 @@ void test_4633_over_budget_restamp_cycle_no_data_loss() {
     // must never reclaim or drop a live node.
     expect_eq_i64("4633 AC3: live node count invariant across the cycles",
                   static_cast<std::int64_t>(live_before),
-                  static_cast<std::int64_t>(count_live_4633(*ws)));
+                  static_cast<std::int64_t>(count_live(*ws)));
 
     apply_dev_audit_defaults();
     clear_restamp_budget_nodes_override_for_test();
     clear_restamp_hot_cone_held_for_test();
 }
 
-void test_4633_stable_ref_wire_lossless() {
+void test_stable_ref_wire_lossless() {
     std::print("AC4633/AC4 -- StableNodeRef wire record lossless (56-byte stack write)\n");
     FlatAST flat{};
     FlatAST::StableNodeRef in{};
@@ -830,7 +830,7 @@ void test_4633_stable_ref_wire_lossless() {
     expect_true("4633 AC4: boundary_pinned", out.boundary_pinned == in.boundary_pinned);
 }
 
-void test_4633_bounded_write_sites_source_cite() {
+void test_bounded_write_sites_source_cite() {
     std::print("AC4633/AC5 -- source-cite pin on the bounded write sites\n");
     const auto restamp = read_repo_source("src/core/flatast_restamp.hh");
     const auto stability = read_repo_source("src/core/ast_stability.cpp");
@@ -873,17 +873,17 @@ int main() {
     test_regression_soft_degrade();
     test_ac10_recovery_hint_in_restamp_lag();
     test_ac11_status_surface_exposes_budget_fields();
-    test_3309_unified_restamp_single_entry();
-    test_3386_query_stable_hard_reject_torn_latch();
-    test_3426_ac1_held_overflow_fail_closed();
-    test_3426_ac2_held_fits_still_exportable();
-    test_3426_ac3_soft_zero_extra();
-    test_3426_ac4_non_regress();
-    test_3426_ac5_linter_after_3327();
-    test_4633_held_set_bounded_and_lossless();
-    test_4633_over_budget_restamp_cycle_no_data_loss();
-    test_4633_stable_ref_wire_lossless();
-    test_4633_bounded_write_sites_source_cite();
+    test_unified_restamp_single_entry();
+    test_query_stable_hard_reject_torn_latch();
+    test_ac1_held_overflow_fail_closed();
+    test_ac2_held_fits_still_exportable();
+    test_ac3_soft_zero_extra();
+    test_ac4_non_regress();
+    test_ac5_linter_after();
+    test_held_set_bounded_and_lossless();
+    test_over_budget_restamp_cycle_no_data_loss();
+    test_stable_ref_wire_lossless();
+    test_bounded_write_sites_source_cite();
     std::print("All #3104 + #3138 + #3309 + #3386 + #3426 + #3487 + #4633 AC tests PASSED\n");
     return 0;
 }

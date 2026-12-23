@@ -73,7 +73,7 @@ def main() -> int:
     must("ac3657_3_soft_unslotted_continue", "AC3 hybrid test", hy)
 
     must("ac3165_strict_fail_closed_all_callers", "AC4 #3165 stays", hy)
-    must("ac3657_4_slotted_3165_still_consistent", "AC4 slotted soak", hy)
+    must("ac3657_4_slotted_still_consistent", "AC4 slotted soak", hy)
 
     must("check_unslotted_string_edge_parity_3657", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

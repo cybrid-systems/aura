@@ -93,7 +93,7 @@ def main() -> int:
         must("object_remap_size", "AC1 FFI empty-remap", ffi)
         must_not("g_last_objects_moved", "AC1 FFI no moved early return", ffi)
 
-    must("ac16_3848_zero_move_publish_still_refuse();", "AC2 densify-stale suite", survive)
+    must("ac16_zero_move_publish_still_refuse();", "AC2 densify-stale suite", survive)
     must("zero-move publish still refuses densify-old flat*", "AC2 refuse AC", survive)
     must("ac3848_1_source_cite_no_moved_early_return();", "AC2 fail_closed suite", failc)
     must("ac3848_2_zero_move_publish_keeps_tombstones();", "AC2 tombstone AC", failc)

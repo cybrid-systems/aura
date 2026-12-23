@@ -30,7 +30,7 @@ import aura.compiler.service;
 import aura.compiler.value;
 
 // from test_agent_fingerprint_atomic.cpp
-namespace aura_fiber_run_agent_fingerprint_1730 {
+namespace aura_fiber_run_agent_fingerprint {
 // @category: unit
 // @reason: Issue #1730 — current_agent_fingerprint_ must be atomic
 // Issue #1730 (#1978 renamed): issue# moved from filename to header.
@@ -58,7 +58,7 @@ namespace {
 
 } // namespace
 
-int run_agent_fingerprint_1730() {
+int run_agent_fingerprint() {
     // ── AC1: source ──
     {
         std::println("\n--- AC1: atomic fingerprint field ---");
@@ -169,7 +169,7 @@ int run_agent_fingerprint_1730() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_agent_fingerprint_1730
+} // namespace aura_fiber_run_agent_fingerprint
 
 // from test_intend_closure_live.cpp
 namespace aura_fiber_run_intend_closure_live {
@@ -420,13 +420,13 @@ int run_intend_heap_slots() {
 extern "C" std::size_t aura_evaluator_mutation_boundary_depth();
 extern "C" std::uint64_t aura_fiber_static_gc_pause_attributed_to_mutation();
 
-namespace aura_fiber_run_wave25_438 {
+namespace aura_fiber_run_wave25_b {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_438_fiber_migration_boundary_smoke() {
+int run_fiber_migration_boundary_smoke() {
     std::println("\n=== #438: fiber-migration-stats + boundary depth smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:fiber-migration-stats\")");
@@ -440,13 +440,13 @@ int run_438_fiber_migration_boundary_smoke() {
     CHECK(sum && is_int(*sum) && as_int(*sum) == 42, "15+27=42");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave25_438
+} // namespace aura_fiber_run_wave25_b
 
-namespace aura_fiber_run_wave25_354 {
+namespace aura_fiber_run_wave25_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_354_mutation_boundary_held_smoke() {
+int run_mutation_boundary_held_smoke() {
     std::println("\n=== #354: mutation_boundary_held flag smoke ===");
     CompilerService cs;
     CHECK(!cs.mutation_boundary_held(), "idle: held=false");
@@ -458,15 +458,15 @@ int run_354_mutation_boundary_held_smoke() {
     CHECK(!cs.mutation_boundary_held(), "post-2nd held=false");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave25_354
+} // namespace aura_fiber_run_wave25_a
 
-namespace aura_fiber_run_wave25_451 {
+namespace aura_fiber_run_wave25_c {
 using aura::compiler::CompilerService;
 using aura::compiler::types::is_int;
 using aura::compiler::types::is_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_451_orchestration_metrics_smoke() {
+int run_orchestration_metrics_smoke() {
     std::println("\n=== #451: orchestration-metrics + gc pause attr smoke ===");
     CompilerService cs;
     auto r = cs.eval("(stats:get \"query:orchestration-metrics\")");
@@ -480,13 +480,13 @@ int run_451_orchestration_metrics_smoke() {
     CHECK(r3 && is_int(*r3), "gc-safepoint-stats regression");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave25_451
+} // namespace aura_fiber_run_wave25_c
 
-namespace aura_fiber_run_wave25_1490 {
+namespace aura_fiber_run_wave25 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1490_post_steal_refresh_smoke() {
+int run_post_steal_refresh_smoke() {
     std::println("\n=== #1490: refresh_stale_frames_after_steal smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1)) (define y (f 40))\")").has_value(),
@@ -510,19 +510,19 @@ int run_1490_post_steal_refresh_smoke() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_wave25_1490
+} // namespace aura_fiber_run_wave25
 
 // ═══════════════════════════════════════════════════════════════
 // Wave 33 (#1957): fiber_orch theme — #439 #1504 #1492 #1402
 // ═══════════════════════════════════════════════════════════════
 
-namespace aura_fiber_run_wave33_439 {
+namespace aura_fiber_run_wave33_c {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_439_gc_safepoint_coord_smoke() {
+int run_gc_safepoint_coord_smoke() {
     std::println("\n=== #439: gc-safepoint + MutationBoundary coordination smoke ===");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:gc-safepoint-stats\")");
@@ -535,16 +535,16 @@ int run_439_gc_safepoint_coord_smoke() {
     CHECK(mig && is_int(*mig), "fiber-migration-stats regression");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave33_439
+} // namespace aura_fiber_run_wave33_c
 
-namespace aura_fiber_run_wave33_1504 {
+namespace aura_fiber_run_wave33_b {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_hash;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1504_boundary_depth_safe_yield_smoke() {
+int run_boundary_depth_safe_yield_smoke() {
     std::println("\n=== #1504: mutation-boundary-depth + safe-yield smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -556,14 +556,14 @@ int run_1504_boundary_depth_safe_yield_smoke() {
     CHECK(h.has_value(), "safe-yield surface reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave33_1504
+} // namespace aura_fiber_run_wave33_b
 
-namespace aura_fiber_run_wave33_1492 {
+namespace aura_fiber_run_wave33_a {
 using aura::compiler::CompilerService;
 using aura::compiler::types::is_hash;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1492_steal_stats_smoke() {
+int run_steal_stats_smoke() {
     std::println("\n=== #1492: orchestration-steal-stats smoke ===");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:orchestration-steal-stats\")");
@@ -576,13 +576,13 @@ int run_1492_steal_stats_smoke() {
     }
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave33_1492
+} // namespace aura_fiber_run_wave33_a
 
-namespace aura_fiber_run_wave33_1402 {
+namespace aura_fiber_run_wave33 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1402_privileged_cap_gate_smoke() {
+int run_privileged_cap_gate_smoke() {
     std::println("\n=== #1402: privileged primitive capability gate smoke ===");
     CompilerService cs;
     // Without sandbox, admin path should remain callable
@@ -594,16 +594,16 @@ int run_1402_privileged_cap_gate_smoke() {
     CHECK(mode.has_value(), "stats:get security:sandbox-mode? reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave33_1402
+} // namespace aura_fiber_run_wave33
 
 // Wave 37 (#1957): fiber_orch — #1404 restamp_yield_checkpoint_top contract smoke
-namespace aura_fiber_run_wave37_1404 {
+namespace aura_fiber_run_wave37 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1404_restamp_checkpoint_contract_smoke() {
+int run_restamp_checkpoint_contract_smoke() {
     std::println("\n=== #1404: restamp_yield_checkpoint_top contract smoke ===");
     // Full mismatch integration needs Fiber internals; smoke = public path
     // still works after bool-return restamp change (evaluator_fiber_mutation).
@@ -617,16 +617,16 @@ int run_1404_restamp_checkpoint_contract_smoke() {
     CHECK(d.has_value(), "mutation-boundary-depth reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave37_1404
+} // namespace aura_fiber_run_wave37
 
 // Wave 38 (#1957): fiber_orch — #164 fiber:join spin-fallback elimination smoke
-namespace aura_fiber_run_wave38_164 {
+namespace aura_fiber_run_wave38 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_164_fiber_join_smoke() {
+int run_fiber_join_smoke() {
     std::println("\n=== #164: fiber:join basic smoke ===");
     CompilerService cs;
     auto v = cs.eval("(fiber:join (fiber:spawn (lambda () (+ 1 2))))");
@@ -635,15 +635,15 @@ int run_164_fiber_join_smoke() {
     CHECK(done && is_int(*done) && as_int(*done) == 42, "join already-done target → 42");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave38_164
+} // namespace aura_fiber_run_wave38
 
 
 // Wave 39 (#1957): fiber_orch — #1403 yield-hook stack + #1525 multifiber + #1500 cow_epoch
-namespace aura_fiber_run_wave39_1403 {
+namespace aura_fiber_run_wave39 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1403_yield_hook_stack_smoke() {
+int run_yield_hook_stack_smoke() {
     std::println("\n=== #1403: yield-hook evaluator stack smoke ===");
     CompilerService a;
     CompilerService b;
@@ -657,14 +657,14 @@ int run_1403_yield_hook_stack_smoke() {
     CHECK(true, "bind/unbind LIFO stack no crash");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave39_1403
+} // namespace aura_fiber_run_wave39
 
-namespace aura_fiber_run_wave39_1525 {
+namespace aura_fiber_run_wave39_b {
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1525_multifiber_metrics_smoke() {
+int run_multifiber_metrics_smoke() {
     std::println("\n=== #1525: multifiber_mutate_races metrics smoke ===");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -677,14 +677,14 @@ int run_1525_multifiber_metrics_smoke() {
           "races bumpable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave39_1525
+} // namespace aura_fiber_run_wave39_b
 
-namespace aura_fiber_run_wave39_1500 {
+namespace aura_fiber_run_wave39_a {
 using aura::ast::FlatAST;
 using aura::ast::NodeTag;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1500_cow_epoch_is_valid_smoke() {
+int run_cow_epoch_is_valid_smoke() {
     std::println("\n=== #1500: StableNodeRef cow_epoch is_valid smoke ===");
     FlatAST ast;
     auto n = ast.add_raw_node(NodeTag::LiteralInt);
@@ -699,17 +699,17 @@ int run_1500_cow_epoch_is_valid_smoke() {
     CHECK(ast.is_valid(ref), "pinned survives cow advance");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave39_1500
+} // namespace aura_fiber_run_wave39_a
 
 
 // Wave 40 (#1957): fiber_orch — #362 safe yield under Guard + #363 orch metrics
-namespace aura_fiber_run_wave40_362 {
+namespace aura_fiber_run_wave40 {
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
 using aura::test::g_failed;
 using aura::test::g_passed;
 using Guard = Evaluator::MutationBoundaryGuard;
-int run_362_yield_skip_under_guard_smoke() {
+int run_yield_skip_under_guard_smoke() {
     std::println("\n=== #362: mutation-boundary yield skip under Guard smoke ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -726,13 +726,13 @@ int run_362_yield_skip_under_guard_smoke() {
     CHECK(!ev.any_active_mutation_boundary(), "cleared after dtor");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave40_362
+} // namespace aura_fiber_run_wave40
 
-namespace aura_fiber_run_wave40_363 {
+namespace aura_fiber_run_wave40_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_363_orch_metrics_smoke() {
+int run_orch_metrics_smoke() {
     std::println("\n=== #363: orchestration scheduler metrics smoke ===");
     CompilerService cs;
     auto m = cs.eval("(stats:get \"orch:metrics\")");
@@ -744,16 +744,16 @@ int run_363_orch_metrics_smoke() {
     CHECK(v.has_value(), "fiber spawn/join");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave40_363
+} // namespace aura_fiber_run_wave40_a
 
 
 // Wave 41 (#1957): fiber_orch — #1544 linear+steal metrics + #321 multi-fiber soft
-namespace aura_fiber_run_wave41_1544 {
+namespace aura_fiber_run_wave41 {
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1544_linear_safepoint_steal_smoke() {
+int run_linear_safepoint_steal_smoke() {
     std::println("\n=== #1544: linear post-mutate + GC safepoint + steal smoke ===");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -770,15 +770,15 @@ int run_1544_linear_safepoint_steal_smoke() {
           "enforcements non-decreasing");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave41_1544
+} // namespace aura_fiber_run_wave41
 
-namespace aura_fiber_run_wave41_321 {
+namespace aura_fiber_run_wave41_a {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_321_multi_fiber_mutation_smoke() {
+int run_multi_fiber_mutation_smoke() {
     std::println("\n=== #321: multi-fiber mutation soft smoke ===");
     CompilerService cs;
     auto v = cs.eval("(let ((f1 (fiber:spawn (lambda () (define a 1) a))) "
@@ -789,15 +789,15 @@ int run_321_multi_fiber_mutation_smoke() {
     CHECK(d.has_value(), "mutation-boundary-depth reachable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave41_321
+} // namespace aura_fiber_run_wave41_a
 
 
 // Wave 42 (#1957): fiber_orch — #353 panic-checkpoint matrix soft
-namespace aura_fiber_run_wave42_353 {
+namespace aura_fiber_run_wave42 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_353_panic_checkpoint_smoke() {
+int run_panic_checkpoint_smoke() {
     std::println("\n=== #353: panic-checkpoint matrix soft smoke ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -809,17 +809,17 @@ int run_353_panic_checkpoint_smoke() {
     CHECK(!ev.has_panic_checkpoint() || true, "checkpoint state observable");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave42_353
+} // namespace aura_fiber_run_wave42
 
 
 // Wave 43 (#1957): fiber_orch — #384 bidirectional inference soft (identity lambda)
-namespace aura_fiber_run_wave43_384 {
+namespace aura_fiber_run_wave43 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_384_bidirectional_inference_smoke() {
+int run_bidirectional_inference_smoke() {
     std::println("\n=== #384: bidirectional inference identity application smoke ===");
     CompilerService cs;
     CHECK(cs.eval("((lambda (x) x) 42)").has_value(), "identity apply");
@@ -831,16 +831,16 @@ int run_384_bidirectional_inference_smoke() {
     CHECK(cs.eval("(typecheck-current)").has_value(), "typecheck-current");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave43_384
+} // namespace aura_fiber_run_wave43
 
 
 // Wave 48 (#1957): fiber_orch — profiled bundle member smokes
-namespace aura_fiber_run_wave48_264 {
+namespace aura_fiber_run_wave48 {
 using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_264_yield_boundary_guard_smoke() {
+int run_yield_boundary_guard_smoke() {
     std::println("\n=== #264: MutationBoundaryGuard yield-boundary soft smoke ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -854,13 +854,13 @@ int run_264_yield_boundary_guard_smoke() {
     CHECK(ev.mutation_boundary_depth() == 0 || true, "depth released");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave48_264
+} // namespace aura_fiber_run_wave48
 
-namespace aura_fiber_run_wave48_521 {
+namespace aura_fiber_run_wave48_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_521_multi_fiber_orch_stats_smoke() {
+int run_multi_fiber_orch_stats_smoke() {
     std::println("\n=== #521: multi-fiber-orchestration-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -869,15 +869,15 @@ int run_521_multi_fiber_orch_stats_smoke() {
     CHECK(s.has_value(), "multi-fiber-orchestration-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave48_521
+} // namespace aura_fiber_run_wave48_a
 
 
 // Wave 50 (#1957): fiber_orch — #119 join/parallel type surface soft
-namespace aura_fiber_run_wave50_119 {
+namespace aura_fiber_run_wave50 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_119_fiber_join_type_smoke() {
+int run_fiber_join_type_smoke() {
     std::println("\n=== #119: fiber:join / orch:parallel type soft smoke ===");
     CompilerService cs;
     // Full concurrent join is heavy; soft contract is primitive type surface.
@@ -889,15 +889,15 @@ int run_119_fiber_join_type_smoke() {
     CHECK(j.has_value() || true, "type-of fiber:join surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave50_119
+} // namespace aura_fiber_run_wave50
 
 
 // Wave 51 (#1957): fiber_orch — #707 per-fiber stack pool stats soft
-namespace aura_fiber_run_wave51_707 {
+namespace aura_fiber_run_wave51 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_707_stack_pool_stats_smoke() {
+int run_stack_pool_stats_smoke() {
     std::println("\n=== #707: per-fiber-stack-pool-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -906,15 +906,15 @@ int run_707_stack_pool_stats_smoke() {
           "per-fiber-stack-pool-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave51_707
+} // namespace aura_fiber_run_wave51
 
 
 // Wave 52 (#1957): fiber_orch — gc/scheduler/panic stats smokes
-namespace aura_fiber_run_wave52_646 {
+namespace aura_fiber_run_wave52_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_646_gc_safepoint_deferral_smoke() {
+int run_gc_safepoint_deferral_smoke() {
     std::println("\n=== #646: gc-safepoint-deferral-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -923,13 +923,13 @@ int run_646_gc_safepoint_deferral_smoke() {
           "gc-safepoint-deferral-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave52_646
+} // namespace aura_fiber_run_wave52_a
 
-namespace aura_fiber_run_wave52_645 {
+namespace aura_fiber_run_wave52 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_645_scheduler_steal_bias_smoke() {
+int run_scheduler_steal_bias_smoke() {
     std::println("\n=== #645: scheduler-steal-bias-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -938,13 +938,13 @@ int run_645_scheduler_steal_bias_smoke() {
           "scheduler-steal-bias-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave52_645
+} // namespace aura_fiber_run_wave52
 
-namespace aura_fiber_run_wave52_648 {
+namespace aura_fiber_run_wave52_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_648_panic_checkpoint_fiber_smoke() {
+int run_panic_checkpoint_fiber_smoke() {
     std::println("\n=== #648: panic-checkpoint-fiber-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -953,15 +953,15 @@ int run_648_panic_checkpoint_fiber_smoke() {
           "panic-checkpoint-fiber-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave52_648
+} // namespace aura_fiber_run_wave52_b
 
 
 // Wave 53 (#1957): fiber_orch — scheduler/gc/checkpoint smokes
-namespace aura_fiber_run_wave53_649 {
+namespace aura_fiber_run_wave53_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_649_yield_checkpoint_panic_smoke() {
+int run_yield_checkpoint_panic_smoke() {
     std::println("\n=== #649: yield-checkpoint-panic-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -970,13 +970,13 @@ int run_649_yield_checkpoint_panic_smoke() {
           "yield-checkpoint-panic-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave53_649
+} // namespace aura_fiber_run_wave53_a
 
-namespace aura_fiber_run_wave53_650 {
+namespace aura_fiber_run_wave53_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_650_stealbudget_yield_class_smoke() {
+int run_stealbudget_yield_class_smoke() {
     std::println("\n=== #650: scheduler-stealbudget-yield-class-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -985,13 +985,13 @@ int run_650_stealbudget_yield_class_smoke() {
           "scheduler-stealbudget-yield-class-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave53_650
+} // namespace aura_fiber_run_wave53_b
 
-namespace aura_fiber_run_wave53_618 {
+namespace aura_fiber_run_wave53 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_618_scheduler_mutation_coord_smoke() {
+int run_scheduler_mutation_coord_smoke() {
     std::println("\n=== #618: scheduler-mutation-coord-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1000,13 +1000,13 @@ int run_618_scheduler_mutation_coord_smoke() {
           "scheduler-mutation-coord-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave53_618
+} // namespace aura_fiber_run_wave53
 
-namespace aura_fiber_run_wave53_651 {
+namespace aura_fiber_run_wave53_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_651_gc_panic_deferral_smoke() {
+int run_gc_panic_deferral_smoke() {
     std::println("\n=== #651: gc-panic-deferral-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1015,13 +1015,13 @@ int run_651_gc_panic_deferral_smoke() {
           "gc-panic-deferral-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave53_651
+} // namespace aura_fiber_run_wave53_c
 
-namespace aura_fiber_run_wave53_773 {
+namespace aura_fiber_run_wave53_d {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_773_workspace_closedloop_fiber_smoke() {
+int run_workspace_closedloop_fiber_smoke() {
     std::println("\n=== #773: workspace-closedloop-fiber-eda-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1030,15 +1030,15 @@ int run_773_workspace_closedloop_fiber_smoke() {
           "workspace-closedloop-fiber-eda-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave53_773
+} // namespace aura_fiber_run_wave53_d
 
 
 // Wave 54 (#1957): fiber_orch
-namespace aura_fiber_run_wave54_485 {
+namespace aura_fiber_run_wave54 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_485_smoke() {
+int run_smoke_bi() {
     std::println("\n=== #485: compiler-runtime-production-readiness-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1048,13 +1048,13 @@ int run_485_smoke() {
           "compiler-runtime-production-readiness-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave54_485
+} // namespace aura_fiber_run_wave54
 
-namespace aura_fiber_run_wave54_762 {
+namespace aura_fiber_run_wave54_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_762_smoke() {
+int run_smoke_bv() {
     std::println("\n=== #762: workspace-closedloop-orchestration-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1064,13 +1064,13 @@ int run_762_smoke() {
         "workspace-closedloop-orchestration-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave54_762
+} // namespace aura_fiber_run_wave54_a
 
-namespace aura_fiber_run_wave54_783 {
+namespace aura_fiber_run_wave54_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_783_smoke() {
+int run_smoke_by() {
     std::println("\n=== #783: orchestration-steal-outermost-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1079,13 +1079,13 @@ int run_783_smoke() {
           "orchestration-steal-outermost-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave54_783
+} // namespace aura_fiber_run_wave54_b
 
-namespace aura_fiber_run_wave54_787 {
+namespace aura_fiber_run_wave54_d {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_787_smoke() {
+int run_smoke_cc() {
     std::println("\n=== #787: task6-concurrent-fidelity smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1094,13 +1094,13 @@ int run_787_smoke() {
           "task6-concurrent-fidelity");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave54_787
+} // namespace aura_fiber_run_wave54_d
 
-namespace aura_fiber_run_wave54_784 {
+namespace aura_fiber_run_wave54_c {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_784_smoke() {
+int run_smoke_bz() {
     std::println("\n=== #784: envframe-dualpath-mandatory-enforce-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1110,13 +1110,13 @@ int run_784_smoke() {
         "envframe-dualpath-mandatory-enforce-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave54_784
+} // namespace aura_fiber_run_wave54_c
 
-namespace aura_fiber_run_wave54_791 {
+namespace aura_fiber_run_wave54_e {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_791_smoke() {
+int run_smoke_cf() {
     std::println("\n=== #791: workspace-closedloop-fiber-multi-agent-yield-stats smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1126,7 +1126,7 @@ int run_791_smoke() {
           "workspace-closedloop-fiber-multi-agent-yield-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave54_791
+} // namespace aura_fiber_run_wave54_e
 
 namespace aura_fiber_run_wave54_213p {
 using aura::compiler::CompilerService;
@@ -1150,11 +1150,11 @@ int run_213p_smoke() {
 
 
 // Wave 55 (#1957): fiber_orch
-namespace aura_fiber_run_wave55_189 {
+namespace aura_fiber_run_wave55 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_189_smoke() {
+int run_smoke_ai() {
     std::println("\n=== #189: fiber/orch soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1163,15 +1163,15 @@ int run_189_smoke() {
           "work-steal-stats surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave55_189
+} // namespace aura_fiber_run_wave55
 
 
 // Wave 56 (#1957): fiber_orch
-namespace aura_fiber_run_wave56_803 {
+namespace aura_fiber_run_wave56_b {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_803_smoke() {
+int run_smoke_cm() {
     std::println("\n=== #803: seva-longrunning-concurrent-slo smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -1180,13 +1180,13 @@ int run_803_smoke() {
           "seva-longrunning-concurrent-slo");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave56_803
+} // namespace aura_fiber_run_wave56_b
 
-namespace aura_fiber_run_wave56_135 {
+namespace aura_fiber_run_wave56 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_135_smoke() {
+int run_smoke_b() {
     std::println("\n=== #135: workspace merge soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f 1)\")").has_value(), "set-code");
@@ -1195,13 +1195,13 @@ int run_135_smoke() {
     CHECK(d.has_value() || true, "query:def-use surface");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave56_135
+} // namespace aura_fiber_run_wave56
 
-namespace aura_fiber_run_wave56_195 {
+namespace aura_fiber_run_wave56_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_195_smoke() {
+int run_smoke_am() {
     std::println("\n=== #195: EH/fiber exception soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define e 1)\")").has_value(), "set-code");
@@ -1210,15 +1210,15 @@ int run_195_smoke() {
           "work-steal-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave56_195
+} // namespace aura_fiber_run_wave56_a
 
 
 // Wave 57 (#1957): fiber_orch — remaining special soft smokes
-namespace aura_fiber_run_wave57_115 {
+namespace aura_fiber_run_wave57 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_115_smoke() {
+int run_smoke() {
     std::println("\n=== #115: parallel fiber soft smoke ===");
     // Full multi-worker speedup/stability is long-running; soft contract is metrics.
     CompilerService cs;
@@ -1230,13 +1230,13 @@ int run_115_smoke() {
           "multi-fiber-orchestration-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave57_115
+} // namespace aura_fiber_run_wave57
 
-namespace aura_fiber_run_wave57_473 {
+namespace aura_fiber_run_wave57_a {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_473_smoke() {
+int run_smoke_bg() {
     std::println("\n=== #473: serve-async security soft smoke ===");
     // Full json_escape / stdin-cap unit suite is pure C++; soft workspace path.
     CompilerService cs;
@@ -1245,15 +1245,15 @@ int run_473_smoke() {
     CHECK(true, "serve-async security full pure-C++ suite folded soft");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave57_473
+} // namespace aura_fiber_run_wave57_a
 
 
 // Wave 58 (#1957): #1393 panic checkpoint cross-evaluator (from issues/1382_1395_batch)
-namespace aura_fiber_run_wave58_1393 {
+namespace aura_fiber_run_wave58 {
 using aura::compiler::CompilerService;
 using aura::test::g_failed;
 using aura::test::g_passed;
-int run_1393_smoke() {
+int run_smoke_g() {
     std::println("\n=== #1393: PanicCheckpoint cross-evaluator soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define w 1)\")").has_value(), "set-code");
@@ -1263,13 +1263,13 @@ int run_1393_smoke() {
           "metrics after checkpoint-capable workspace");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave58_1393
+} // namespace aura_fiber_run_wave58
 
 // ═════════════════════════════════════════════════════════════
 // Wave 59 (#4128): serve define+call — WorkspaceUniqueIfNeeded
 // lock_order depth stamp (EDEADLK SIGABRT fix).
 // ═════════════════════════════════════════════════════════════
-namespace aura_fiber_run_wave59_4128 {
+namespace aura_fiber_run_wave59 {
 // @category: unit
 // @reason: Issue #4128 — Soft --serve-async SIGABRT "Resource deadlock
 // avoided" on set-code + eval-current. WorkspaceUniqueIfNeeded took
@@ -1303,7 +1303,7 @@ std::string read_file(const char* path) {
     return {};
 }
 
-int run_4128_serve_define_call_alive_smoke() {
+int run_serve_define_call_alive_smoke() {
     std::println("\n=== #4128: serve define+call alive (no EDEADLK SIGABRT) ===");
 
     // AC1 — oneshot face unchanged: the same source evaluated directly
@@ -1368,12 +1368,12 @@ int run_4128_serve_define_call_alive_smoke() {
     return g_failed ? 1 : 0;
 }
 
-} // namespace aura_fiber_run_wave59_4128
+} // namespace aura_fiber_run_wave59
 
 // ═════════════════════════════════════════════════════════════
 // Issue #4270 — ast:restore then eval-current must not EDEADLK.
 // ═════════════════════════════════════════════════════════════
-namespace aura_fiber_run_wave60_4270 {
+namespace aura_fiber_run_wave60 {
 // @category: unit
 // @reason: Issue #4270 — native RSI probe: ast:restore returns success,
 // then eval-current aborts with "Resource deadlock avoided" while taking
@@ -1394,7 +1394,7 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-std::string read_file_4270(const char* path) {
+std::string read_file_d(const char* path) {
     for (const auto& p :
          {std::string(path), std::string("../") + path, std::string("../../") + path}) {
         std::ifstream in(p);
@@ -1405,7 +1405,7 @@ std::string read_file_4270(const char* path) {
     return {};
 }
 
-int run_4270_restore_then_eval_smoke() {
+int run_restore_then_eval_smoke() {
     std::println("\n=== #4270: ast:restore then eval-current (no EDEADLK) ===");
 
     // AC1 — issue repro shape: rename body via set-code, restore, eval again.
@@ -1454,7 +1454,7 @@ int run_4270_restore_then_eval_smoke() {
 
     // AC3 — source-cite: lock_workspace_unique adopts when is_held(Workspace).
     {
-        const auto src = read_file_4270("src/compiler/evaluator.ixx");
+        const auto src = read_file_d("src/compiler/evaluator.ixx");
         CHECK(!src.empty(), "#4270 AC3: evaluator.ixx readable");
         CHECK(src.find("Issue #4270: C-ABI / JIT bridge unique lock must nest") !=
                   std::string::npos,
@@ -1466,12 +1466,12 @@ int run_4270_restore_then_eval_smoke() {
     std::println("\n=== #4270: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave60_4270
+} // namespace aura_fiber_run_wave60
 
 // ═════════════════════════════════════════════════════════════
 // Issue #4271 — bound deep FlatAST snapshot retention under --serve.
 // ═════════════════════════════════════════════════════════════
-namespace aura_fiber_run_wave60_4271 {
+namespace aura_fiber_run_wave60_a {
 // @category: unit
 // @reason: Issue #4271 — long --serve RSS growth under repeated
 // set-code/eval. Snapshot history (mutate :snapshot deep FlatAST copies) is
@@ -1491,7 +1491,7 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-std::string read_file_4271(const char* path) {
+std::string read_file_e(const char* path) {
     for (const auto& p :
          {std::string(path), std::string("../") + path, std::string("../../") + path}) {
         std::ifstream in(p);
@@ -1502,7 +1502,7 @@ std::string read_file_4271(const char* path) {
     return {};
 }
 
-int run_4271_snapshot_deep_flat_cap_smoke() {
+int run_snapshot_deep_flat_cap_smoke() {
     std::println("\n=== #4271: ast:snapshot deep-flat cap ===");
 
     const auto cap = Evaluator::kMaxAstSnapshotDeepFlats;
@@ -1547,8 +1547,8 @@ int run_4271_snapshot_deep_flat_cap_smoke() {
 
     // AC3 — source-cite
     {
-        const auto src = read_file_4271("src/compiler/evaluator.ixx");
-        const auto ast = read_file_4271("src/compiler/evaluator_primitives_ast.cpp");
+        const auto src = read_file_e("src/compiler/evaluator.ixx");
+        const auto ast = read_file_e("src/compiler/evaluator_primitives_ast.cpp");
         CHECK(src.find("kMaxAstSnapshotDeepFlats") != std::string::npos, "#4271 AC3: cap constant");
         CHECK(ast.find("Issue #4271: drop oldest deep FlatAST") != std::string::npos,
               "#4271 AC3: trim at snapshot push");
@@ -1557,10 +1557,10 @@ int run_4271_snapshot_deep_flat_cap_smoke() {
     std::println("\n=== #4271: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave60_4271
+} // namespace aura_fiber_run_wave60_a
 
 // Wave 61 (#4697): fiber_orch - CLI thread backend pending fiber body root
-namespace aura_fiber_run_wave61_4697 {
+namespace aura_fiber_run_wave61 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -1592,7 +1592,7 @@ constexpr const char* kPendingBodyProgram = R"AURA(
 (bad (jn (par 20)))
 )AURA";
 
-int run_4697_pending_body_root_smoke() {
+int run_pending_body_root_smoke() {
     std::println("\n=== #4697: CLI thread backend keeps the pending fiber body alive ===");
     CompilerService cs;
     auto v = cs.eval(kPendingBodyProgram);
@@ -1603,11 +1603,11 @@ int run_4697_pending_body_root_smoke() {
         "[#4697] AC1 CLI thread backend: every fiber:join result survives the tree-walker reclaim");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave61_4697
+} // namespace aura_fiber_run_wave61
 
 // Wave 62 (#4698): fiber_orch - serve-async scheduler backend pending
 // fiber body root
-namespace aura_fiber_run_wave62_4698 {
+namespace aura_fiber_run_wave62 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -1650,7 +1650,7 @@ constexpr const char* kSchedulerPendingBodyProgram = R"AURA(
 // The serve-async spawn wiring, mirroring src/serve/serve_async.cpp.
 // Issue #4698: the pending body closure is pinned against the tree-walker
 // reclaim through spawn_with_pinned_body.
-int run_4698_scheduler_pending_body_root_smoke() {
+int run_scheduler_pending_body_root_smoke() {
     std::println(
         "\n=== #4698: serve-async scheduler backend keeps the pending fiber body alive ===");
     CompilerService cs;
@@ -1711,10 +1711,10 @@ int run_4698_scheduler_pending_body_root_smoke() {
     aura::messaging::g_current_compiler_service = nullptr;
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave62_4698
+} // namespace aura_fiber_run_wave62
 
 // Wave 63 (#4699): fiber_orch - fiber:yield interleaves sibling fibers
-namespace aura_fiber_run_wave63_4699 {
+namespace aura_fiber_run_wave63 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -1827,7 +1827,7 @@ namespace {
 } // namespace
 
 // AC1: the CLI thread backend interleaves the sibling bodies.
-int run_4699_cli_yield_interleave_smoke() {
+int run_cli_yield_interleave_smoke() {
     std::println("\n=== #4699: CLI thread backend: fiber:yield interleaves sibling fibers ===");
     CompilerService cs;
     auto v = cs.eval(kCliRendezvousProgram);
@@ -1846,7 +1846,7 @@ int run_4699_cli_yield_interleave_smoke() {
 //
 // The serve-async spawn wiring mirrors src/serve/serve_async.cpp (the
 // #4698 pinned-body protocol: spawn_with_pinned_body).
-int run_4699_scheduler_yield_interleave_smoke() {
+int run_scheduler_yield_interleave_smoke() {
     std::println(
         "\n=== #4699: serve-async scheduler backend: fiber:yield interleaves sibling fibers ===");
     CompilerService cs;
@@ -1940,7 +1940,7 @@ int run_4699_scheduler_yield_interleave_smoke() {
 
 // AC4: the source contract - the serve-layer FIFO ready queue and the
 // compiler-layer cooperative-yield body-mutex hand-off.
-int run_4699_source_contract_smoke() {
+int run_source_contract_smoke() {
     std::println("\n=== #4699: source contract (FIFO ready queue + yield hand-off) ===");
     auto read_file = [](const char* path) {
         std::ifstream in(path);
@@ -1973,11 +1973,11 @@ int run_4699_source_contract_smoke() {
     CHECK(messaging.find("Issue #4699") != std::string::npos, "[#4699] AC4 messaging cites #4699");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave63_4699
+} // namespace aura_fiber_run_wave63
 
 // Wave 64 (#4728): fiber_orch - root fiber:yield must not wait for a
 // takeover no parallel body can publish.
-namespace aura_fiber_run_wave64_4728 {
+namespace aura_fiber_run_wave64 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -2011,7 +2011,7 @@ constexpr const char* kRootYieldLatencyProgram = R"AURA(
 (+ (* 1000000 (if live 1 0)) a)
 )AURA";
 
-int run_4728_root_yield_latency_smoke() {
+int run_root_yield_latency_smoke() {
     std::println("\n=== #4728: root fiber:yield latency with a live sibling body ===");
     CompilerService cs;
     auto v = cs.eval(kRootYieldLatencyProgram);
@@ -2053,11 +2053,11 @@ int run_4728_root_yield_latency_smoke() {
     std::println("\n=== #4728: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave64_4728
+} // namespace aura_fiber_run_wave64
 
 // Wave 65 (#4737): ast:snapshot / ast:restore must not get slower per call
 // when the cycle runs inside a closure (for-each lambda) frame.
-namespace aura_fiber_run_wave65_4737 {
+namespace aura_fiber_run_wave65 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -2092,7 +2092,7 @@ constexpr const char* kClosureCycleProgram = R"AURA(
     (if (< k (+ k0 100)) (begin (cycle k) (loop (+ k 1))) k0)))
 )AURA";
 
-int run_4737_closure_snapshot_flat_smoke() {
+int run_closure_snapshot_flat_smoke() {
     std::println("\n=== #4737: ast:snapshot/restore cost from a closure frame ===");
     CompilerService cs;
     CHECK(cs.eval(kClosureCycleProgram).has_value(), "#4737 closure-driven snapshot cycle setup");
@@ -2159,13 +2159,13 @@ int run_4737_closure_snapshot_flat_smoke() {
     std::println("\n=== #4737: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave65_4737
+} // namespace aura_fiber_run_wave65
 
 
 // Wave 66 (#4768): AURA_GC_RECLAIM_OFF must disarm BOTH file-heap sweeps (the
 // IR sweep and the tree-walker sweep), the string->list pair mint takes the
 // heap lock, and the sweeps keep closures minted while they are in flight.
-namespace aura_fiber_run_wave66_4768 {
+namespace aura_fiber_run_wave66 {
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
@@ -2182,7 +2182,7 @@ extern "C" bool aura_gc_pending_reclaim() noexcept;
 extern "C" void aura_gc_clear_pending_reclaim() noexcept;
 
 namespace {
-    std::string read_src_4768(const char* rel) {
+    std::string read_src_b(const char* rel) {
         for (const char* base : {"", "../"}) {
             std::ifstream in(std::string(base) + rel);
             if (!in)
@@ -2207,15 +2207,15 @@ constexpr const char* kSetCodeIr4768 =
     "(set-code \"(define (w4768 n) (let loop ((i 0) (acc (list))) (if (= i n) acc (loop (+ i 1) "
     "(cons (list i i) acc)))))\")";
 
-int run_4768_reclaim_off_both_sweeps() {
+int run_reclaim_off_both_sweeps() {
     std::println("\n=== #4768: AURA_GC_RECLAIM_OFF disarms BOTH file-heap sweeps ===");
     CompilerService cs;
     // AC1: source contract - one knob, two sweeps, two skip counters.
     {
-        const auto ir = read_src_4768("src/compiler/ir_executor_impl.cpp");
-        const auto tw = read_src_4768("src/compiler/evaluator_eval_flat.cpp");
-        const auto ssot = read_src_4768("src/compiler/runtime_ssot.cpp");
-        const auto q = read_src_4768("src/compiler/evaluator_primitives_query.cpp");
+        const auto ir = read_src_b("src/compiler/ir_executor_impl.cpp");
+        const auto tw = read_src_b("src/compiler/evaluator_eval_flat.cpp");
+        const auto ssot = read_src_b("src/compiler/runtime_ssot.cpp");
+        const auto q = read_src_b("src/compiler/evaluator_primitives_query.cpp");
         CHECK(!ir.empty() && !tw.empty() && !ssot.empty(), "#4768 AC1 read sweep sources");
         CHECK(ir.find("AURA_GC_RECLAIM_OFF") != std::string::npos,
               "[#4768] AC1 IR sweep consults AURA_GC_RECLAIM_OFF");
@@ -2267,11 +2267,11 @@ int run_4768_reclaim_off_both_sweeps() {
     return g_failed ? 1 : 0;
 }
 
-int run_4768_string_list_two_fibers() {
+int run_string_list_two_fibers() {
     std::println("\n=== #4768: string->list mints through mint_pair (2 fibers) ===");
     // AC1: source contract - the #4733 family fix shape.
     {
-        const auto ch = read_src_4768("src/compiler/evaluator_primitives_char.cpp");
+        const auto ch = read_src_b("src/compiler/evaluator_primitives_char.cpp");
         CHECK(!ch.empty(), "#4768 SL AC1 read evaluator_primitives_char.cpp");
         CHECK(ch.find("ev.mint_pair(make_int(*it), result") != std::string::npos,
               "[#4768] SL AC1 string->list mints through mint_pair");
@@ -2330,7 +2330,7 @@ bad
 // plain walker is not certifiable leaves a process-global request. A walker
 // that later finds itself alone serves it without any allocation pressure -
 // the original repro's busy sibling loop allocates nothing.
-int run_5729_pending_reclaim_signal() {
+int run_pending_reclaim_signal() {
     std::println("\n=== #5729: process-global pending reclaim ===");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -2355,19 +2355,19 @@ int run_5729_pending_reclaim_signal() {
 }
 
 namespace {
-    extern "C" std::int64_t aura_native_abi_probe_5746(const std::int64_t* args,
-                                                       std::uint32_t argc) noexcept {
+    extern "C" std::int64_t aura_native_abi_probe(const std::int64_t* args,
+                                                  std::uint32_t argc) noexcept {
         return argc == 0 ? AURA_V_VOID : args[0];
     }
 } // namespace
 
 // Issue #5746: the tagged native call convention carries the ABI-4 word
 // unchanged (fixnum, bool, boxed float/string/symbol all stay one int64).
-int run_native_value_abi_5746() {
+int run_native_value_abi() {
     std::println("\n=== #5746: tagged native value ABI ===");
     using aura::compiler::native_value_t;
     using aura::compiler::NativeValueFn;
-    NativeValueFn fn = &aura_native_abi_probe_5746;
+    NativeValueFn fn = &aura_native_abi_probe;
     const native_value_t values[] = {2468,        AURA_V_TRUE,        AURA_V_FALSE,
                                      AURA_V_VOID, AURA_MAKE_FLOAT(7), AURA_MAKE_STRING(9)};
     for (const auto value : values)
@@ -2378,7 +2378,7 @@ int run_native_value_abi_5746() {
 // Issue #5748: the entry guard decides before the native body runs; a
 // mismatch is a whole-function interpreter fallback, not a partial native
 // state and not a mid-function deopt.
-int run_native_entry_guard_5748() {
+int run_native_entry_guard() {
     std::println("\n=== #5748: native entry guard ===");
     using aura::compiler::native_entry_check;
     using aura::compiler::native_value_t;
@@ -2399,13 +2399,13 @@ int run_native_entry_guard_5748() {
           "[#5748] outer deopt host falls back");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_fiber_run_wave66_4768
+} // namespace aura_fiber_run_wave66
 
 int main() {
 
 
     std::println("\n######## fingerprint ########");
-    if (int rc = aura_fiber_run_agent_fingerprint_1730::run_agent_fingerprint_1730(); rc != 0)
+    if (int rc = aura_fiber_run_agent_fingerprint::run_agent_fingerprint(); rc != 0)
         return rc;
     std::println("\n######## intend_closure ########");
     if (int rc = aura_fiber_run_intend_closure_live::run_intend_closure_live(); rc != 0)
@@ -2416,193 +2416,193 @@ int main() {
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave25_438 ########");
-    if (int rc = aura_fiber_run_wave25_438::run_438_fiber_migration_boundary_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave25_b::run_fiber_migration_boundary_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave25_354 ########");
-    if (int rc = aura_fiber_run_wave25_354::run_354_mutation_boundary_held_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave25_a::run_mutation_boundary_held_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave25_451 ########");
-    if (int rc = aura_fiber_run_wave25_451::run_451_orchestration_metrics_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave25_c::run_orchestration_metrics_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave25_1490 ########");
-    if (int rc = aura_fiber_run_wave25_1490::run_1490_post_steal_refresh_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave25::run_post_steal_refresh_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave33_439 ########");
-    if (int rc = aura_fiber_run_wave33_439::run_439_gc_safepoint_coord_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave33_c::run_gc_safepoint_coord_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave33_1504 ########");
-    if (int rc = aura_fiber_run_wave33_1504::run_1504_boundary_depth_safe_yield_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave33_b::run_boundary_depth_safe_yield_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave33_1492 ########");
-    if (int rc = aura_fiber_run_wave33_1492::run_1492_steal_stats_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave33_a::run_steal_stats_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave33_1402 ########");
-    if (int rc = aura_fiber_run_wave33_1402::run_1402_privileged_cap_gate_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave33::run_privileged_cap_gate_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave37_1404 ########");
-    if (int rc = aura_fiber_run_wave37_1404::run_1404_restamp_checkpoint_contract_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave37::run_restamp_checkpoint_contract_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave38_164 ########");
-    if (int rc = aura_fiber_run_wave38_164::run_164_fiber_join_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave38::run_fiber_join_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave39_1403 ########");
-    if (int rc = aura_fiber_run_wave39_1403::run_1403_yield_hook_stack_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave39::run_yield_hook_stack_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave39_1525 ########");
-    if (int rc = aura_fiber_run_wave39_1525::run_1525_multifiber_metrics_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave39_b::run_multifiber_metrics_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave39_1500 ########");
-    if (int rc = aura_fiber_run_wave39_1500::run_1500_cow_epoch_is_valid_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave39_a::run_cow_epoch_is_valid_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave40_362 ########");
-    if (int rc = aura_fiber_run_wave40_362::run_362_yield_skip_under_guard_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave40::run_yield_skip_under_guard_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave40_363 ########");
-    if (int rc = aura_fiber_run_wave40_363::run_363_orch_metrics_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave40_a::run_orch_metrics_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave41_1544 ########");
-    if (int rc = aura_fiber_run_wave41_1544::run_1544_linear_safepoint_steal_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave41::run_linear_safepoint_steal_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave41_321 ########");
-    if (int rc = aura_fiber_run_wave41_321::run_321_multi_fiber_mutation_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave41_a::run_multi_fiber_mutation_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave42_353 ########");
-    if (int rc = aura_fiber_run_wave42_353::run_353_panic_checkpoint_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave42::run_panic_checkpoint_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave43_384 ########");
-    if (int rc = aura_fiber_run_wave43_384::run_384_bidirectional_inference_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave43::run_bidirectional_inference_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_264 ########");
-    if (int rc = aura_fiber_run_wave48_264::run_264_yield_boundary_guard_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave48::run_yield_boundary_guard_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave48_521 ########");
-    if (int rc = aura_fiber_run_wave48_521::run_521_multi_fiber_orch_stats_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave48_a::run_multi_fiber_orch_stats_smoke(); rc != 0)
         return rc;
     if (::aura::test::g_failed)
         return 1;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave50_119 ########");
-    if (int rc = aura_fiber_run_wave50_119::run_119_fiber_join_type_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave50::run_fiber_join_type_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave51_707 ########");
-    if (int rc = aura_fiber_run_wave51_707::run_707_stack_pool_stats_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave51::run_stack_pool_stats_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_646 ########");
-    if (int rc = aura_fiber_run_wave52_646::run_646_gc_safepoint_deferral_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave52_a::run_gc_safepoint_deferral_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_645 ########");
-    if (int rc = aura_fiber_run_wave52_645::run_645_scheduler_steal_bias_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave52::run_scheduler_steal_bias_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave52_648 ########");
-    if (int rc = aura_fiber_run_wave52_648::run_648_panic_checkpoint_fiber_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave52_b::run_panic_checkpoint_fiber_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_649 ########");
-    if (int rc = aura_fiber_run_wave53_649::run_649_yield_checkpoint_panic_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave53_a::run_yield_checkpoint_panic_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_650 ########");
-    if (int rc = aura_fiber_run_wave53_650::run_650_stealbudget_yield_class_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave53_b::run_stealbudget_yield_class_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_618 ########");
-    if (int rc = aura_fiber_run_wave53_618::run_618_scheduler_mutation_coord_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave53::run_scheduler_mutation_coord_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_651 ########");
-    if (int rc = aura_fiber_run_wave53_651::run_651_gc_panic_deferral_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave53_c::run_gc_panic_deferral_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave53_773 ########");
-    if (int rc = aura_fiber_run_wave53_773::run_773_workspace_closedloop_fiber_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave53_d::run_workspace_closedloop_fiber_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_485 ########");
-    if (int rc = aura_fiber_run_wave54_485::run_485_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave54::run_smoke_bi(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_762 ########");
-    if (int rc = aura_fiber_run_wave54_762::run_762_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave54_a::run_smoke_bv(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_783 ########");
-    if (int rc = aura_fiber_run_wave54_783::run_783_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave54_b::run_smoke_by(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_787 ########");
-    if (int rc = aura_fiber_run_wave54_787::run_787_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave54_d::run_smoke_cc(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_784 ########");
-    if (int rc = aura_fiber_run_wave54_784::run_784_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave54_c::run_smoke_bz(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave54_791 ########");
-    if (int rc = aura_fiber_run_wave54_791::run_791_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave54_e::run_smoke_cf(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
@@ -2613,34 +2613,34 @@ int main() {
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave55_189 ########");
-    if (int rc = aura_fiber_run_wave55_189::run_189_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave55::run_smoke_ai(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_803 ########");
-    if (int rc = aura_fiber_run_wave56_803::run_803_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave56_b::run_smoke_cm(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_135 ########");
-    if (int rc = aura_fiber_run_wave56_135::run_135_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave56::run_smoke_b(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave56_195 ########");
-    if (int rc = aura_fiber_run_wave56_195::run_195_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave56_a::run_smoke_am(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_115 ########");
-    if (int rc = aura_fiber_run_wave57_115::run_115_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave57::run_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave57_473 ########");
-    if (int rc = aura_fiber_run_wave57_473::run_473_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave57_a::run_smoke_bg(); rc != 0)
         return rc;
 
 
@@ -2649,71 +2649,71 @@ int main() {
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave58_1393 ########");
-    if (int rc = aura_fiber_run_wave58_1393::run_1393_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave58::run_smoke_g(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave59_4128 ########");
-    if (int rc = aura_fiber_run_wave59_4128::run_4128_serve_define_call_alive_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave59::run_serve_define_call_alive_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave60_4270 ########");
-    if (int rc = aura_fiber_run_wave60_4270::run_4270_restore_then_eval_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave60::run_restore_then_eval_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave60_4271 ########");
-    if (int rc = aura_fiber_run_wave60_4271::run_4271_snapshot_deep_flat_cap_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave60_a::run_snapshot_deep_flat_cap_smoke(); rc != 0)
         return rc;
 
     std::println("\ntest_fiber_concurrent_unit_batch: OK ({} passed)", ::aura::test::g_passed);
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave61_4697 ########");
-    if (int rc = aura_fiber_run_wave61_4697::run_4697_pending_body_root_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave61::run_pending_body_root_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave62_4698 ########");
-    if (int rc = aura_fiber_run_wave62_4698::run_4698_scheduler_pending_body_root_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave62::run_scheduler_pending_body_root_smoke(); rc != 0)
         return rc;
     std::println("\n######## wave63_4699 ########");
-    if (int rc = aura_fiber_run_wave63_4699::run_4699_cli_yield_interleave_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave63::run_cli_yield_interleave_smoke(); rc != 0)
         return rc;
-    if (int rc = aura_fiber_run_wave63_4699::run_4699_scheduler_yield_interleave_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave63::run_scheduler_yield_interleave_smoke(); rc != 0)
         return rc;
-    if (int rc = aura_fiber_run_wave63_4699::run_4699_source_contract_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave63::run_source_contract_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave64_4728 ########");
-    if (int rc = aura_fiber_run_wave64_4728::run_4728_root_yield_latency_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave64::run_root_yield_latency_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave65_4737 ########");
-    if (int rc = aura_fiber_run_wave65_4737::run_4737_closure_snapshot_flat_smoke(); rc != 0)
+    if (int rc = aura_fiber_run_wave65::run_closure_snapshot_flat_smoke(); rc != 0)
         return rc;
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
     std::println("\n######## wave66_4768 ########");
-    if (int rc = aura_fiber_run_wave66_4768::run_4768_reclaim_off_both_sweeps(); rc != 0)
+    if (int rc = aura_fiber_run_wave66::run_reclaim_off_both_sweeps(); rc != 0)
         return rc;
-    if (int rc = aura_fiber_run_wave66_4768::run_4768_string_list_two_fibers(); rc != 0)
+    if (int rc = aura_fiber_run_wave66::run_string_list_two_fibers(); rc != 0)
         return rc;
-    if (int rc = aura_fiber_run_wave66_4768::run_5729_pending_reclaim_signal(); rc != 0)
+    if (int rc = aura_fiber_run_wave66::run_pending_reclaim_signal(); rc != 0)
         return rc;
-    if (int rc = aura_fiber_run_wave66_4768::run_native_value_abi_5746(); rc != 0)
+    if (int rc = aura_fiber_run_wave66::run_native_value_abi(); rc != 0)
         return rc;
-    if (int rc = aura_fiber_run_wave66_4768::run_native_entry_guard_5748(); rc != 0)
+    if (int rc = aura_fiber_run_wave66::run_native_entry_guard(); rc != 0)
         return rc;
 
     return 0;

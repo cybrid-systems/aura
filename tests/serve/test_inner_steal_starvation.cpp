@@ -92,7 +92,7 @@ static void ac2_long_mutation_held() {
     f.clear_steal_priority_boost();
 }
 
-static void ac3_schema_1633() {
+static void ac3_schema_a() {
     std::println("\n--- AC3: query schema 1633 ---");
     CompilerService cs;
     CHECK(href(cs, "schema") == 1633, "schema 1633");
@@ -209,7 +209,7 @@ static void ac5_fifty_fiber_stress() {
     CHECK(href(cs, "schema") == 1633, "schema holds after stress");
 }
 
-static void ac6_lineage_1492() {
+static void ac6_lineage_b() {
     std::println("\n--- AC6: #1492 priority boost lineage ---");
     Fiber f([] {}, 64 * 1024);
     f.set_yield_reason(YieldReason::Explicit);
@@ -227,10 +227,10 @@ int main() {
     std::println("=== Issue #1633: inner steal starvation mitigation mandate ===");
     ac1_wire_flags();
     ac2_long_mutation_held();
-    ac3_schema_1633();
+    ac3_schema_a();
     ac4_nested_guard_concurrent();
     ac5_fifty_fiber_stress();
-    ac6_lineage_1492();
+    ac6_lineage_b();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

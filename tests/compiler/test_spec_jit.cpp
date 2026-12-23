@@ -77,10 +77,10 @@ struct MockSpecJIT {
 // Defined at file scope (not in block) because block-scope function
 // definitions are not allowed in standard C++. Used as the fn_ptr
 // argument to SpecJITController::install_specialization.
-static int64_t spec_jit_2276_stub_fn_a(int64_t*, uint32_t) {
+static int64_t spec_jit_stub_fn_a(int64_t*, uint32_t) {
     return 1;
 }
-static int64_t spec_jit_2276_stub_fn_b(int64_t*, uint32_t) {
+static int64_t spec_jit_stub_fn_b(int64_t*, uint32_t) {
     return 2;
 }
 
@@ -321,8 +321,8 @@ int main() {
     {
         aura::jit::AuraJIT jit;
         SpecJITController ctl(jit);
-        constexpr aura::jit::ScalarFn kFnA = &spec_jit_2276_stub_fn_a;
-        constexpr aura::jit::ScalarFn kFnB = &spec_jit_2276_stub_fn_b;
+        constexpr aura::jit::ScalarFn kFnA = &spec_jit_stub_fn_a;
+        constexpr aura::jit::ScalarFn kFnB = &spec_jit_stub_fn_b;
         constexpr ShapeID kShape = SHAPE_INT;
 
         // 4a: empty ctl — both lookups miss
@@ -409,8 +409,8 @@ int main() {
     {
         aura::jit::AuraJIT jit;
         SpecJITController ctl(jit);
-        constexpr aura::jit::ScalarFn kFnA = &spec_jit_2276_stub_fn_a;
-        constexpr aura::jit::ScalarFn kFnB = &spec_jit_2276_stub_fn_b;
+        constexpr aura::jit::ScalarFn kFnA = &spec_jit_stub_fn_a;
+        constexpr aura::jit::ScalarFn kFnB = &spec_jit_stub_fn_b;
         constexpr ShapeID kShape = SHAPE_INT;
 
         // 4i: empty ctl → on_deopt_storm() is safe, no entries

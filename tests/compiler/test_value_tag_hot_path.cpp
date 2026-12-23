@@ -189,7 +189,7 @@ static void ac5_eval_semantics() {
 
 // ── Issue #4524: classify order + interpreter float-local slots ─────
 
-static void ac6_classify_order_4524() {
+static void ac6_classify_order() {
     std::println("\n--- AC6 (#4524): fixnum-first single-branch hot tests match classify ---");
     // Static: the single-branch forms agree with the classifier at the
     // canonical encodings (the header carries more static_asserts).
@@ -250,7 +250,7 @@ static std::int64_t float_pool_allocs_since(double probe, std::uint64_t pre) {
     return static_cast<std::int64_t>(aura_jit_float_box_count() - pre);
 }
 
-static void ac7_float_local_loop_4524() {
+static void ac7_float_local_loop() {
     std::println("\n--- AC7 (#4524): interpreter float micro-loop alloc churn ---");
     CompilerService cs;
     // Top-level named-let expressions run the eval_flat interpreter TCO
@@ -349,7 +349,7 @@ static void ac7_float_local_loop_4524() {
 // #5304: a named-let whose step calls a primitive or a literal function stays
 // on the integer loop after the 16-site table is full, and a side-effecting
 // call still runs once per step.
-static void ac8_named_let_calls_5304() {
+static void ac8_named_let_calls() {
     std::println("\n--- AC8 (#5304): named-let calls stay on the integer loop ---");
     CompilerService cs;
     std::int64_t mod20 = 0;
@@ -494,7 +494,7 @@ static void ac8_named_let_calls_5304() {
 
 // #5307: hash-ref of a literal key in a named let is one copy. A vector
 // value with a varying index re-reads that slot. A missing key still errors.
-static void ac9_named_let_hash_ref_5307() {
+static void ac9_named_let_hash_ref() {
     std::println("\n--- AC9 (#5307): named-let hash-ref stays on the numeric loop ---");
     CompilerService cs;
     constexpr int kSteps = 200000;
@@ -603,10 +603,10 @@ int run_test_value_tag_hot_path() {
     ac3_contracts_present();
     ac4_metrics();
     ac5_eval_semantics();
-    ac6_classify_order_4524();
-    ac7_float_local_loop_4524();
-    ac8_named_let_calls_5304();
-    ac9_named_let_hash_ref_5307();
+    ac6_classify_order();
+    ac7_float_local_loop();
+    ac8_named_let_calls();
+    ac9_named_let_hash_ref();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

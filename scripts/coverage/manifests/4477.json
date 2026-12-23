@@ -21,9 +21,9 @@
       "ac": "AC2-tests",
       "path": "tests/compiler/test_primcall_narg.cpp",
       "contains": [
-        "ac24_user_define_prim_shadow_4477",
-        "ac25_module_export_prim_shadow_4477",
-        "ac26_source_gate_4477",
+        "ac24_user_define_prim_shadow",
+        "ac25_module_export_prim_shadow",
+        "ac26_source_gate",
         "#4477"
       ]
     },

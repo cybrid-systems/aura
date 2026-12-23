@@ -20,7 +20,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_1446_detail {
+namespace aura_detail_a {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -78,10 +78,10 @@ static bool ac6_stable_ref_baseline(CompilerService& cs) {
     return true;
 }
 
-} // namespace aura_1446_detail
+} // namespace aura_detail_a
 
 int main() {
-    using namespace aura_1446_detail;
+    using namespace aura_detail_a;
     bool ok = true;
     {
         CompilerService cs;

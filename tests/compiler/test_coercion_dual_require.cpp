@@ -100,7 +100,7 @@ static FlatAST make_tiny(StringPool& pool, aura::ast::NodeId& lit_out,
     return flat;
 }
 
-static void reset_2562() {
+static void reset_b() {
     reset_coercion_provenance_miss_policy_for_test();
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Sampled);
@@ -113,7 +113,7 @@ static void reset_2562() {
 // ── AC1: dual-require drop on incomplete ──
 static void ac1_production_dual_drop() {
     std::println("\n--- #2562 AC1: dual-require + incomplete → drop ---");
-    reset_2562();
+    reset_b();
     set_strategy(AuditStrategy::Sampled);
     set_coercion_dual_require(true);            // process flag (production path)
     set_reject_apply_on_provenance_miss(false); // dual-require alone must drop
@@ -137,7 +137,7 @@ static void ac1_production_dual_drop() {
     CHECK(g_coercion_dual_require_drop_total.load() > drop0, "AC1: drop_total bumped");
 
     // Full strategy also enables dual-require without process flag.
-    reset_2562();
+    reset_b();
     set_strategy(AuditStrategy::Full);
     CHECK(coercion_dual_require_active(), "AC1: Full enables dual-require");
     auto flat2 = make_tiny(pool, lit, call);
@@ -149,19 +149,19 @@ static void ac1_production_dual_drop() {
     CHECK(g_coercion_dual_require_drop_total.load() > drop1, "AC1: Full drop_total++");
 
     // Env force-on.
-    reset_2562();
+    reset_b();
     set_strategy(AuditStrategy::Sampled);
     ::aura::config::test_setenv("AURA_COERCION_DUAL_REQUIRE", "1", 1);
     CHECK(coercion_dual_require_active(), "AC1: env=1 enables");
     ::aura::config::test_unsetenv("AURA_COERCION_DUAL_REQUIRE");
-    reset_2562();
+    reset_b();
 }
 
 // ── AC2: Soft incomplete → #2620 skip (no dual drop); canary restores #2317 ──
 // Renamed from soft_insert_no_drop: #2620 unifies Soft/prod — no incomplete insert.
 static void ac2_soft_insert_no_drop() {
     std::println("\n--- #2562 AC2: Soft incomplete → #2620 skip; dual drop=0 ---");
-    reset_2562();
+    reset_b();
     ::aura::config::test_unsetenv("AURA_COERCION_SAMPLED_INCOMPLETE_INSERT");
     set_strategy(AuditStrategy::Sampled);
     set_reject_apply_on_provenance_miss(false);
@@ -189,7 +189,7 @@ static void ac2_soft_insert_no_drop() {
 // ── AC3: complete dual + identity elision ──
 static void ac3_complete_and_elision() {
     std::println("\n--- #2562 AC3: complete dual zero drop; identity elision ---");
-    reset_2562();
+    reset_b();
     set_strategy(AuditStrategy::Full); // dual-require active
     set_coercion_active_mutation_context(/*mutation_id=*/9001, /*predicate=*/77);
 
@@ -217,7 +217,7 @@ static void ac3_complete_and_elision() {
     clear_coercion_active_mutation_context();
 
     // Identity elision still fires when type already matches.
-    reset_2562();
+    reset_b();
     set_strategy(AuditStrategy::Full);
     auto flat2 = make_tiny(pool, lit, call);
     flat2.set_type(lit, 42); // match type_id
@@ -231,7 +231,7 @@ static void ac3_complete_and_elision() {
     CHECK(g_coercion_dual_require_drop_total.load() == drop1, "AC3: elision not a dual drop");
 
     // Stamp completeness gate for Agents.
-    reset_2562();
+    reset_b();
     set_coercion_active_mutation_context(55, 33);
     CoercionEntry se{};
     se.original_child = 1;
@@ -262,7 +262,7 @@ static void ac4_schema_source() {
     CHECK(q.find("coercion-dual-require-drop-total") != std::string::npos, "AC4: drop key");
     CHECK(q.find("coercion-dual-require-enabled") != std::string::npos, "AC4: enabled key");
 
-    reset_2562();
+    reset_b();
     CompilerService cs;
     CHECK(href(cs, "schema-2562") == 2562, "AC4: live fidelity schema-2562");
     CHECK(href(cs, "coercion-dual-require-drop-total") >= 0, "AC4: drop queryable");
@@ -282,7 +282,7 @@ static void ac5_authority() {
     (void)g_coercion_provenance_miss_total.load();
     (void)g_coercion_provenance_complete_total.load();
     // Dual-require does not redefine completeness_bp — fill still bumps miss/complete.
-    reset_2562();
+    reset_b();
     set_coercion_dual_require(true);
     StringPool pool;
     aura::ast::NodeId lit = 0, call = 0;
@@ -306,7 +306,7 @@ int run_test_coercion_dual_require() {
     ac4_schema_source();
     ac5_authority();
     apply_dev_audit_defaults();
-    reset_2562();
+    reset_b();
     std::println("\n=== #2562: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

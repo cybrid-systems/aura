@@ -65,8 +65,8 @@ def main() -> None:
     check("set-code rejects" in ws or "extra close-paren" in ws, "AC2b: AC8 set-code reject door")
 
     tc = (ROOT / "tests/compiler/test_primcall_narg.cpp").read_text(encoding="utf-8")
-    check("ac23_pick_best_prim_shadow_4273" in tc, "AC3: AC23 door present")
-    check("ac23_pick_best_prim_shadow_4273();" in tc, "AC3: AC23 invoked from run_test")
+    check("ac23_pick_best_prim_shadow" in tc, "AC3: AC23 door present")
+    check("ac23_pick_best_prim_shadow();" in tc, "AC3: AC23 invoked from run_test")
     check("#4273" in tc, "AC3: test cites #4273")
 
     ev = (ROOT / "src/compiler/evaluator_primitives_eval.cpp").read_text(encoding="utf-8")

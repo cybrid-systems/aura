@@ -321,7 +321,7 @@ static void ac6_source_wiring() {
 // to confirm AOT passes preserve the MacroIntroduced marker end-to-end,
 // and aot-macro-marker-stripped-total as a guard metric for silent
 // marker loss regressions.
-static void ac7_aot_marker_parity_2177() {
+static void ac7_aot_marker_parity() {
     std::println("\n--- AC7: #2177 AOT marker propagation parity ---");
     const auto ab_contents = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(ab_contents.find("aura_2177_aot_macro_marker_propagated_total") != std::string::npos,
@@ -553,7 +553,7 @@ static void ac3263_2_no_stripped_on_null_flat() {
           "3263 AC2: no record(0)");
 }
 
-static void ac3263_3_keep_2177_record_one() {
+static void ac3263_3_keep_record_one() {
     std::println("\n--- #3263 AC3: MacroIntroduced still record(1) ---");
     const auto lo = read_file("src/compiler/lowering_impl.cpp");
     auto pos = lo.find("Issue #3263: propagate SyntaxMarker");
@@ -695,7 +695,7 @@ int run_test_jit_macro_deopt_hygiene() {
     ac4_schema_metrics();
     ac5_blame_after_deopt();
     ac6_source_wiring();
-    ac7_aot_marker_parity_2177();
+    ac7_aot_marker_parity();
     std::println("\n=== Issue #2764: residual IR/JIT MacroIntroduced enforcement ===");
     ac2764_1_propagate_and_inline_hard_filter();
     ac2764_2_deopt_restore_fidelity();
@@ -706,7 +706,7 @@ int run_test_jit_macro_deopt_hygiene() {
     std::println("\n=== Issue #3263: quote_lambda marker sample-once ===");
     ac3263_1_marker_sampled_once();
     ac3263_2_no_stripped_on_null_flat();
-    ac3263_3_keep_2177_record_one();
+    ac3263_3_keep_record_one();
     ac3263_4_quiet_zero_extra();
     ac3263_5_source_and_linter();
     std::println("\n=== Issue #3475: production MacroIntroduced refuse native ===");

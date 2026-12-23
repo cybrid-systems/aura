@@ -151,7 +151,7 @@ static void ac3_composite_forces_audit() {
           "invariant suite non-decreasing");
 }
 
-static void ac4_query_schema_2027() {
+static void ac4_query_schema_a() {
     std::println("\n--- AC4: trail schema-2027 + composite keys ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
@@ -257,7 +257,7 @@ int main() {
     ac1_source();
     ac2_composite_mode_counters();
     ac3_composite_forces_audit();
-    ac4_query_schema_2027();
+    ac4_query_schema_a();
     ac5_partial_recover_wired();
     ac6_fine_rollback_consistency();
     ac7_service_smoke();

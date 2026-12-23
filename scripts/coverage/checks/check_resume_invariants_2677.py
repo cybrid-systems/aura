@@ -19,7 +19,7 @@ Contract:
   AC4 Unit tests inject mid-window Guard enter/exit between sample
      and resume. Soft observes mismatch counter only, production
      forces deopt / hard-fail. Existing #2518 / #2346 tests remain
-     green (test_resume_invariants_2677 extends existing
+     green (test_resume_invariants extends existing
      test_fiber_mutation_steal_safety.cpp per #81967).
   AC5 Additive metrics (ticket-mismatch, force-deopt, hard-fail
      already present; LayoutStamp-mismatch newly added as Fiber static
@@ -104,10 +104,10 @@ def main() -> int:
     must("orch_soft_boundary_enter", "AC3", ev_fiber)
     must("orch_soft_boundary_exit", "AC3", ev_fiber)
 
-    # AC4: test_resume_invariants_2677() exists in
+    # AC4: test_resume_invariants() exists in
     # tests/serve/test_fiber_mutation_steal_safety.cpp (per #81967
     # extend existing file).
-    must("test_resume_invariants_2677", "AC4", test)
+    must("test_resume_invariants", "AC4", test)
     must("aura_evaluator_check_resume_layout_stamp", "AC4", test)
     must("set_steal_snapshot_soft_for_test", "AC4", test)
     must("current_safety_ticket", "AC4", test)

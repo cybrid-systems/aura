@@ -414,7 +414,7 @@ static void ac2855_4_concurrent_reentry() {
 }
 
 // AC5: query schema-2855 + counters + wired sentinel live.
-static void ac2855_5_query_schema_2855() {
+static void ac2855_5_query_schema() {
     std::println("\n--- #2855 AC5: query schema-2855 ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm eval");
@@ -504,7 +504,7 @@ static void ac2855_6_source_cite_and_no_design() {
     CHECK(t.find("ac2855_3_steal_complete_no_force_drain") != std::string::npos,
           "AC6: AC3 present");
     CHECK(t.find("ac2855_4_concurrent_reentry") != std::string::npos, "AC6: AC4 present");
-    CHECK(t.find("ac2855_5_query_schema_2855") != std::string::npos, "AC6: AC5 present");
+    CHECK(t.find("ac2855_5_query_schema") != std::string::npos, "AC6: AC5 present");
     CHECK(t.find("ac2855_6_source_cite_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(t.find("ac1_default_defer") != std::string::npos, "AC6: #2208 tests preserved");
     CHECK(t.find("ac5_inside_fast_path") != std::string::npos, "AC6: #2208 AC5 preserved");
@@ -528,7 +528,7 @@ int run_test_reemit_production_default_defer_v2() {
     ac2855_2_deadline_zero_disabled();
     ac2855_3_steal_complete_no_force_drain();
     ac2855_4_concurrent_reentry();
-    ac2855_5_query_schema_2855();
+    ac2855_5_query_schema();
     ac2855_6_source_cite_and_no_design();
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     aura_set_reemit_candidate_fn(nullptr, nullptr);

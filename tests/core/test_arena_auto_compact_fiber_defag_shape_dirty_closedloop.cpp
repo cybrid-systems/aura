@@ -1,5 +1,5 @@
 // NOTE: This file is a jit_late3 bundle member
-// (aura_issue_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run). Stays at tests/core/ per
+// (aura_test_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run). Stays at tests/core/ per
 // the src/-aligned layout (no tests/domain/arena/ — that pilot was abandoned in R1).
 //
 // the src/-aligned layout (no tests/domain/arena/ — that pilot was abandoned in R1).
@@ -44,7 +44,7 @@ extern "C" void aura_evaluator_test_pop_mutation_checkpoint();
 extern "C" void aura_evaluator_resume_fiber_migration();
 extern "C" void aura_evaluator_probe_linear_on_steal();
 
-namespace aura_issue_743_detail {
+namespace aura_test_detail_af {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -177,21 +177,21 @@ static void run_matrix(CompilerService& cs) {
     CHECK(acdf && is_hash(*acdf), "arena-auto-compact-defrag-stats regression");
 }
 
-} // namespace aura_issue_743_detail
+} // namespace aura_test_detail_af
 
-int aura_issue_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run() {
+int aura_test_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run() {
     aura::compiler::CompilerService cs;
-    aura_issue_743_detail::run_matrix(cs);
+    aura_test_detail_af::run_matrix(cs);
     return RUN_ALL_TESTS();
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+#ifndef AURA_TEST_BUNDLE_MEMBER
 // Bundle guard: skip standalone main() when compiled as a bundle member
-// (AURA_ISSUE_BUNDLE_MEMBER=1).
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
+// (AURA_TEST_BUNDLE_MEMBER=1).
+#ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
-    return aura_issue_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run();
+    return aura_test_arena_auto_compact_fiber_defag_shape_dirty_closedloop_run();
 }
 #endif
 
-#endif // AURA_ISSUE_BUNDLE_MEMBER
+#endif // AURA_TEST_BUNDLE_MEMBER

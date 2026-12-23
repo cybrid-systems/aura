@@ -127,7 +127,7 @@ static void ac3_production_hard_policy() {
 }
 
 // ── AC4: post_mutation + #2108 retained ──
-static void ac4_post_mutation_and_2108() {
+static void ac4_post_mutation_and() {
     std::println("\n--- AC4: post_mutation_invariant + #2108 retained ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     const auto tch = read_file("src/compiler/type_checker.ixx");
@@ -180,7 +180,7 @@ int run_test_linear_synth_violation() {
     ac1_double_move_first_class();
     ac2_valid_move_and_escape_gate();
     ac3_production_hard_policy();
-    ac4_post_mutation_and_2108();
+    ac4_post_mutation_and();
     apply_dev_audit_defaults(); // leave process soft
     std::println("\n=== #2357: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

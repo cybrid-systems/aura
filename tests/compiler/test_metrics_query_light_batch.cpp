@@ -1,4 +1,4 @@
-// test_issues_819_829_batch.cpp — Phase 1 close for Issues #819–#829.
+// test_bundle_819_829_batch.cpp — Phase 1 close for Issues #819–#829.
 //
 // Metrics + query surfaces + light production wiring:
 //   #819 pattern-hygiene-provenance-stats
@@ -23,7 +23,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_issues_819_829 {
+namespace aura_issues_a {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -190,10 +190,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(c && is_int(*c) && as_int(*c) == 42, "classic eval");
 }
 
-} // namespace aura_issues_819_829
+} // namespace aura_issues_a
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_issues_819_829::run_matrix(cs);
+    aura_issues_a::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

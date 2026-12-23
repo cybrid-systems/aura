@@ -17,7 +17,7 @@
       "path": "tests/core/test_audit_replay_join.cpp",
       "contains": [
         "3879 AC1: Typed correlate before WAL-miss return false",
-        "ac19_wal_miss_typed_correlate_3879"
+        "ac19_wal_miss_typed_correlate"
       ]
     },
     {

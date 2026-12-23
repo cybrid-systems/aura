@@ -118,7 +118,7 @@ static std::string merr_kind(CompilerService& cs, const EvalValue& v) {
 // workspace-isolation tenant, grants while sandbox is Off (#3141 fence),
 // arm Restricted via the Evaluator setter, re-grant with caller_principal=1
 // (#3409) so bound_mutation_id matches require_effect's fail-closed join.
-static void grant_production_3793(CompilerService& cs) {
+static void grant_production(CompilerService& cs) {
     using aura::core::capability::g_capability_registry;
     auto& ev = cs.evaluator();
     aura::core::capability::reset_capability_effects_for_test();
@@ -252,7 +252,7 @@ static void ac4_mse_fence_intact() {
             return;
         }
         const auto deny0 = g_capability_effect_metrics().macro_mutate_capability_deny_total.load();
-        grant_production_3793(cs);
+        grant_production(cs);
         // Strictness (#3650 AC1): revoke TenantAdmin so ONLY the missing
         // MacroSelfEvo can explain the deny.
         g_capability_registry().revoke(cs.evaluator().capability_tenant_id(), "tenant-admin");
@@ -283,7 +283,7 @@ static void ac4_mse_fence_intact() {
             aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
             return;
         }
-        grant_production_3793(cs);
+        grant_production(cs);
         const auto tenant = cs.evaluator().capability_tenant_id();
         g_capability_registry().grant_macro_self_evo(tenant, MacroSelfEvoPolicy{},
                                                      aura_test_grant_prov(), tenant);

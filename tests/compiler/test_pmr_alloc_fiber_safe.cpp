@@ -1203,7 +1203,7 @@ static std::string defs_program(int k, int iters, const char* body) {
     return src;
 }
 
-static void ac4350_4474_top_level_capture() {
+static void ac4350_top_level_capture() {
     std::println("\n--- #4350/#4474: top-level closures capture live top_ ---");
     constexpr int kDefs = 2000;
     // AC1: frame bindings stay O(K), not O(K^2).
@@ -1603,7 +1603,7 @@ static void ac4611_prim_call_arg_rooting() {
 // under ONE narrow lock (copy-on-send), and an unpublishing exit drops
 // the whole arena. AC1 is a MEASUREMENT: the counter increments inside
 // LockedStringHeap::Guard, and a bound-heap control proves it fires.
-static std::size_t rss_kb_4714() {
+static std::size_t rss_kb() {
     std::ifstream in("/proc/self/status");
     std::string line;
     while (std::getline(in, line)) {
@@ -1764,7 +1764,7 @@ static void ac4714_fiber_string_arena() {
     std::println(
         "    4714 AC3: 10k nursery mints = {} us, promotion = {} us (fresh-heap control {} us, "
         "RSS {} KiB)",
-        mint_us, promote_us, fresh_us, rss_kb_4714());
+        mint_us, promote_us, fresh_us, rss_kb());
 
     // The hard row: join of a 10k-entry hash. The body returns an
     // already-built 10k hash, so the measured window is the join + the
@@ -1825,11 +1825,11 @@ static void ac4714_fiber_string_arena() {
     std::println("    4714 AC3: fiber:join of a 10k-entry hash = {} us", join_us);
 
     std::println("\n--- #4714 AC4: fiber exit without publish drops the arena wholesale ---");
-    const auto rss0 = rss_kb_4714();
+    const auto rss0 = rss_kb();
     const std::uint64_t fidDrop = 471430;
     for (int i = 0; i < 100000; ++i)
         (void)ev.fiber_arena_mint(fidDrop, "drop-" + std::to_string(i));
-    const auto rss1 = rss_kb_4714();
+    const auto rss1 = rss_kb();
     const auto td0 = std::chrono::steady_clock::now();
     ev.drop_fiber_string_arena(fidDrop);
     const auto drop_us = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1839,7 +1839,7 @@ static void ac4714_fiber_string_arena() {
     CHECK(drop_us < 5000, "4714 AC4: 100k-slot arena release is wholesale (measured " +
                               std::to_string(drop_us) + " us)");
     std::println("    4714 AC4: 100k slots held {} KiB, released in {} us (RSS {} -> {} KiB)",
-                 rss1 - rss0, drop_us, rss1, rss_kb_4714());
+                 rss1 - rss0, drop_us, rss1, rss_kb());
     CHECK(ev.fiber_arena_string(fidDrop, 0).empty(), "4714 AC4: the dropped arena is unreachable");
 
     std::println("\n--- #4714 AC5: source cites ---");
@@ -2746,7 +2746,7 @@ int run_test_pmr_alloc_fiber_safe() {
     ac4480_map_accumulator_pinned();
     ac4492_nested_map_filter_pinned();
     ac4525_burst_rebalance();
-    ac4350_4474_top_level_capture();
+    ac4350_top_level_capture();
     ac4599_call_resolve_cache();
     ac4611_prim_call_arg_rooting();
     ac4714_fiber_string_arena();

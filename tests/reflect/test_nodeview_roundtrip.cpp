@@ -1,17 +1,17 @@
 // @category: unit
 // @reason: no CompilerService usage; pure C++ test
-// test_issue_178.cpp — Issue #178 / #268: production NodeView
+// test_nodeview_roundtrip.cpp — Issue #178 / #268: production NodeView
 // roundtrip via reflect_members + auto_serialize.
 //
 // #2290: this TU imports std / aura.core.ast — cannot also include
 // reflect.hh (<meta>). Real NodeView lives here; P2996 roundtrip
-// runs in test_issue_178_reflect.cpp. Bridge decls by hand below
-// (sync with test_issue_178_bridge.h).
+// runs in test_nodeview_roundtrip_reflect.cpp. Bridge decls by hand below
+// (sync with test_nodeview_roundtrip_bridge.h).
 
 import std;
 import aura.core.ast;
 
-// Keep in sync with tests/reflect/test_issue_178_bridge.h
+// Keep in sync with tests/reflect/test_nodeview_roundtrip_bridge.h
 void issue178_reset_counters();
 int issue178_failed_count();
 void issue178_run_reflect_member_tests();
@@ -33,7 +33,7 @@ using aura::ast::NodeView;
 using aura::ast::SymId;
 using aura::ast::SyntaxMarker;
 
-int aura_issue_178_run() {
+int aura_test_nodeview_roundtrip_run() {
     issue178_reset_counters();
     issue178_run_reflect_member_tests();
     issue178_run_ir_roundtrip_tests();
@@ -86,14 +86,14 @@ int aura_issue_178_run() {
     return issue178_failed_count() > 0 ? 1 : 0;
 }
 
-#ifndef AURA_ISSUE_BUNDLE_MEMBER
-int run_test_issue_178() {
-    return aura_issue_178_run();
+#ifndef AURA_TEST_BUNDLE_MEMBER
+int run_nodeview_roundtrip_reflect() {
+    return aura_test_nodeview_roundtrip_run();
 }
 #endif
 
-#if !defined(AURA_ISSUE_BATCH_MEMBER) && !defined(AURA_ISSUE_BUNDLE_MEMBER)
+#if !defined(AURA_ISSUE_BATCH_MEMBER) && !defined(AURA_TEST_BUNDLE_MEMBER)
 int main() {
-    return run_test_issue_178();
+    return run_nodeview_roundtrip_reflect();
 }
 #endif

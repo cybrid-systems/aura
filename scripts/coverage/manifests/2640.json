@@ -77,7 +77,7 @@
       "contains": [
         "ac2640_periodic_walk_clears_stale",
         "ac2640_off_mode_skips_walk",
-        "ac2640_2541_semantics_preserved",
+        "ac2640_semantics_preserved",
         "ac2640_rate_limit_amortizes",
         "ac2640_counters_and_query",
         "ac2640_source_and_linter",

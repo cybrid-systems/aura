@@ -29,7 +29,7 @@ import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
-namespace aura_418_detail {
+namespace aura_detail_q {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_int;
@@ -107,10 +107,10 @@ static void run_matrix(CompilerService& cs) {
     CHECK(mbi && is_int(*mbi), "mutation-boundary-invariant-stats regression");
 }
 
-} // namespace aura_418_detail
+} // namespace aura_detail_q
 
 int main() {
     aura::compiler::CompilerService cs;
-    aura_418_detail::run_matrix(cs);
+    aura_detail_q::run_matrix(cs);
     return RUN_ALL_TESTS();
 }

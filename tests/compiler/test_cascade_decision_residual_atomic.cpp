@@ -15,7 +15,7 @@
 //        partial/full decision). Re-check immediately before peel: if
 //        re-armed since snapshot, force full + mark_all_blocks_dirty.
 //   AC5: No tests/issues/test_issue_3135.cpp (#81967); no docs/design/
-//        3135-* (#1655). Extend existing test_issue_3097 lineage +
+//        3135-* (#1655). Extend existing test_hybrid_deferred_edges_impact lineage +
 //        test_dep_graph_hybrid_cascade.
 
 #include "test_harness.hpp"
@@ -172,7 +172,7 @@ static void ac3257_5_source_and_linter() {
 static void ac3168_1_production_rearm_new_edge_only();
 static void ac3168_2_soft_zero_extra();
 static void ac3168_3_partial_peel_preserved();
-static void ac3168_4_existing_3067_3097_3135_preserved();
+static void ac3168_4_existing_preserved();
 static void ac3168_5_source_and_linter();
 
 // Issue #3283: deferred-hybrid re-arm lag close before partial peel.
@@ -254,7 +254,7 @@ static void ac4930_1_warm_hit_uses_parent_link() {
           "4930: g4930 observes the rebound f (7)");
 }
 
-int run_test_cascade_decision_residual_atomic_3135() {
+int run_test_cascade_decision_residual_atomic() {
     std::println("=== Issue #3135: cascade-decision residual atomic ===");
     CHECK(true, "ac3135: issue stamp");
 
@@ -417,7 +417,7 @@ int run_test_cascade_decision_residual_atomic_3135() {
     ac3168_1_production_rearm_new_edge_only();
     ac3168_2_soft_zero_extra();
     ac3168_3_partial_peel_preserved();
-    ac3168_4_existing_3067_3097_3135_preserved();
+    ac3168_4_existing_preserved();
     ac3168_5_source_and_linter();
     std::println("\n=== Issue #3257: deferred_hybrid re-arm last-look before peel ===");
     ac3257_1_last_look_source();
@@ -458,7 +458,7 @@ int run_test_cascade_decision_residual_atomic_3135() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_cascade_decision_residual_atomic_3135();
+    return run_test_cascade_decision_residual_atomic();
 }
 
 // ── Issue #3168 ACs ──
@@ -578,7 +578,7 @@ static void ac3168_3_partial_peel_preserved() {
           "3168 AC3: build.py wires #3168 linter (or sibling)");
 }
 
-static void ac3168_4_existing_3067_3097_3135_preserved() {
+static void ac3168_4_existing_preserved() {
     std::println("\n--- #3168 AC4: #3067 / #3097 / #3135 paths preserved ---");
     auto ixx = aura_test::service_module_source();
     // #3067: drain at entry.
@@ -879,9 +879,9 @@ static void ac3611_3_soft_clean_zero_extra() {
     // rearm_observed_mid_loop && want_partial gate (armed != 0 required) —
     // Soft / Off + clean single-fiber never reaches it.
     const auto pos_gate = ixx.find("if (rearm_observed_mid_loop && want_partial) {");
-    const auto pos_3611 = ixx.find("Issue #3611: attribution used to keep the stale");
+    const auto pos_e = ixx.find("Issue #3611: attribution used to keep the stale");
     CHECK(pos_gate != std::string::npos, "3611 AC3: re-arm gate present");
-    CHECK(pos_3611 != std::string::npos && pos_gate != std::string::npos && pos_3611 > pos_gate,
+    CHECK(pos_e != std::string::npos && pos_gate != std::string::npos && pos_e > pos_gate,
           "3611 AC3: #3611 block gated behind armed!=0 re-arm window");
     // No new decision mutex: #3135's cascade_decision_mtx_ stays the only one.
     CHECK(ixx.find("std::mutex cascade_decision_mtx_") != std::string::npos,

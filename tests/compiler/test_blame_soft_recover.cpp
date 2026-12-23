@@ -84,7 +84,7 @@ static std::int64_t href_health(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void reset_2561() {
+static void reset_a() {
     reset_coercion_provenance_miss_policy_for_test();
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Sampled);
@@ -98,7 +98,7 @@ static void reset_2561() {
 // ── AC1: recover success + escalate-on-fail ──
 static void ac1_recover_or_escalate() {
     std::println("\n--- #2561 AC1: Soft recover dual fields OR escalate ---");
-    reset_2561();
+    reset_a();
     set_strategy(AuditStrategy::Sampled);
 
     StringPool pool;
@@ -130,7 +130,7 @@ static void ac1_recover_or_escalate() {
     CHECK(flat.provenance(lit) != 0, "AC1: provenance column re-stamped");
 
     // Fail path: mid with no matching log sites → fail + escalate when env on.
-    reset_2561();
+    reset_a();
     set_strategy(AuditStrategy::Sampled);
     // Unset escalate env for pure Soft observe first.
     ::aura::config::test_unsetenv("AURA_BLAME_SOFT_ESCALATE");
@@ -160,7 +160,7 @@ static void ac1_recover_or_escalate() {
     ::aura::config::test_unsetenv("AURA_BLAME_SOFT_ESCALATE");
 
     // production_defaults also escalate without env (Sampled host under prod).
-    reset_2561();
+    reset_a();
     apply_production_audit_defaults();    // sets Full + production_defaults_active
     set_strategy(AuditStrategy::Sampled); // Soft path still Sampled; prod flags on
     CHECK(production_defaults_active(), "AC1: production defaults");
@@ -173,13 +173,13 @@ static void ac1_recover_or_escalate() {
     CHECK(blame_soft_escalate_pending_for_boundary(), "AC1: production escalate pending");
     (void)consume_blame_soft_escalate_for_boundary();
     apply_dev_audit_defaults();
-    reset_2561();
+    reset_a();
 }
 
 // ── AC2: complete chain → zero work ──
 static void ac2_complete_zero_work() {
     std::println("\n--- #2561 AC2: complete / no miss → zero recover/escalate ---");
-    reset_2561();
+    reset_a();
     set_strategy(AuditStrategy::Sampled);
     StringPool pool;
     FlatAST flat;
@@ -203,7 +203,7 @@ static void ac2_complete_zero_work() {
 // ── AC3: Full / Soft observe / #2221 preserved ──
 static void ac3_full_and_soft_observe() {
     std::println("\n--- #2561 AC3: Full hard path + Soft observe default ---");
-    reset_2561();
+    reset_a();
     ::aura::config::test_unsetenv("AURA_BLAME_SOFT_ESCALATE");
     CHECK(!blame_soft_escalate_enabled(), "AC3: Soft escalate default off");
 
@@ -260,7 +260,7 @@ static void ac4_schema_source() {
     CHECK(q.find("query:type-incremental-fidelity-stats") != std::string::npos,
           "AC4: fidelity query host");
 
-    reset_2561();
+    reset_a();
     CompilerService cs;
     CHECK(href(cs, "schema-2561") == 2561, "AC4: live fidelity schema-2561");
     CHECK(href(cs, "blame-soft-recover-total") >= 0, "AC4: recover total queryable");
@@ -305,7 +305,7 @@ int run_test_blame_soft_recover() {
     ac4_schema_source();
     ac5_existing_authoritative();
     apply_dev_audit_defaults();
-    reset_2561();
+    reset_a();
     ::aura::config::test_unsetenv("AURA_BLAME_SOFT_ESCALATE");
     std::println("\n=== #2561: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

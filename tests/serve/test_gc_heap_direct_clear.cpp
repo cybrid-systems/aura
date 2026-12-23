@@ -1,4 +1,4 @@
-// test_issue_1993.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
+// test_gc_heap_direct_clear.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
 // path clears module/workspace state without heap_mutex/module_mtx.
 //
 // Fix holds heap_mutex_ + module_mtx_ + workspace_mtx_ atomically
@@ -38,7 +38,7 @@ constexpr int kThreads = 4;
 constexpr int kIterations = 16;
 } // namespace
 
-int run_test_issue_1993() {
+int run_gc_heap_direct_clear() {
     using aura::test::g_failed;
     using aura::test::g_passed;
 
@@ -167,6 +167,6 @@ int run_test_issue_1993() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 int main() {
-    return run_test_issue_1993();
+    return run_gc_heap_direct_clear();
 }
 #endif

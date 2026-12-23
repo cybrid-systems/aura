@@ -104,7 +104,7 @@ static std::string read_file(const char* path) {
 }
 
 // ── Issue #1606 — walk_active_closures + linear live scan ──
-static void run_1606_walk_visits() {
+static void run_walk_visits() {
     std::println("\n--- AC1 (#1606): walk_active_closures visits registered ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -124,7 +124,7 @@ static void run_1606_walk_visits() {
     CHECK(saw, "registered closure visited");
 }
 
-static void run_1606_invalidate_scan() {
+static void run_invalidate_scan() {
     std::println("\n--- AC2 (#1606): invalidate_function pre-cascade scan ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -144,7 +144,7 @@ static void run_1606_invalidate_scan() {
           "marked_invalid advanced");
 }
 
-static void run_1606_compact_scan() {
+static void run_compact_scan() {
     std::println("\n--- AC3 (#1606): compact_env_frames pre-compact scan ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -161,7 +161,7 @@ static void run_1606_compact_scan() {
         CHECK(true, "reclaimed ok");
 }
 
-static void run_1606_jit_resource_tracker() {
+static void run_jit_resource_tracker() {
     std::println("\n--- AC4 (#1606): JIT ResourceTracker pre-evict scan ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -173,7 +173,7 @@ static void run_1606_jit_resource_tracker() {
     CHECK(load_u64(m->linear_live_closure_scans_total) > scans0, "JIT host scan +1");
 }
 
-static void run_1606_metrics_and_query() {
+static void run_metrics_and_query() {
     std::println("\n--- AC5/AC6 (#1606): metrics + schema + safe_fallback ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -220,7 +220,7 @@ static void run_1606_metrics_and_query() {
 }
 
 // ── Issue #1733 — walk_active_closures isolates callback exceptions ──
-static void run_1733_source_shape() {
+static void run_source_shape() {
     std::println("\n--- AC1/AC2 (#1733): source citations + metric field ---");
     std::string env_cpp;
     for (const char* p : {"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"}) {
@@ -248,7 +248,7 @@ static void run_1733_source_shape() {
           "metric field declared");
 }
 
-static void run_1733_throw_continues() {
+static void run_throw_continues() {
     std::println("\n--- AC3 (#1733): throw mid-walk continues enumeration ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -287,7 +287,7 @@ static void run_1733_throw_continues() {
     CHECK(saw_after_throw || visited >= 4, "walk continued past throw site");
 }
 
-static void run_1733_clean_no_bump() {
+static void run_clean_no_bump() {
     std::println("\n--- AC4 (#1733): clean walk does not bump exception metric ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -316,7 +316,7 @@ static std::string walk_window(const std::string& src) {
     return src.substr(begin, end - begin);
 }
 
-static void run_1753_source_shape() {
+static void run_source_shape_a() {
     std::println("\n--- AC1/AC2 (#1753): static_assert, no requires on walk_env_frames ---");
     std::string ixx;
     for (const char* p : {"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"}) {
@@ -337,7 +337,7 @@ static void run_1753_source_shape() {
           "no requires AuraInvocable on walk_env_frames");
 }
 
-static void run_1753_parent_chain() {
+static void run_parent_chain() {
     std::println("\n--- AC3 (#1753): parent chain visited ---");
     Evaluator ev;
     EnvId a = ev.alloc_env_frame(NULL_ENV_ID);
@@ -358,7 +358,7 @@ static void run_1753_parent_chain() {
     CHECK(ev.env_depth(c) == 3, "env_depth matches");
 }
 
-static void run_1754_early_stop() {
+static void run_early_stop() {
     std::println("\n--- AC4 (#1753): false stops walk ---");
     Evaluator ev;
     EnvId a = ev.alloc_env_frame(NULL_ENV_ID);
@@ -377,17 +377,17 @@ static void run_1754_early_stop() {
 int main() {
     using namespace aura_walk_batch;
     std::println("=== Walk batch: #1606 + #1733 + #1753 (14 ACs total) ===");
-    run_1606_walk_visits();
-    run_1606_invalidate_scan();
-    run_1606_compact_scan();
-    run_1606_jit_resource_tracker();
-    run_1606_metrics_and_query();
-    run_1733_source_shape();
-    run_1733_throw_continues();
-    run_1733_clean_no_bump();
-    run_1753_source_shape();
-    run_1753_parent_chain();
-    run_1754_early_stop();
+    run_walk_visits();
+    run_invalidate_scan();
+    run_compact_scan();
+    run_jit_resource_tracker();
+    run_metrics_and_query();
+    run_source_shape();
+    run_throw_continues();
+    run_clean_no_bump();
+    run_source_shape_a();
+    run_parent_chain();
+    run_early_stop();
     std::println("\n=== Walk batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

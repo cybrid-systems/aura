@@ -48,6 +48,6 @@
   "jit_late4": [],
   "jit_late5": [],
   "light_late": [
-    "test_issue_178"
+    "test_nodeview_roundtrip"
   ]
 }

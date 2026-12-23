@@ -312,11 +312,11 @@ static void ac3460_se_sidecar_pairs_force_wal() {
 
     std::println("\n--- #3460 AC3: deny mid survives SE ring wrap under force_wal ---");
     reset_process();
-    auto dir_3460 = std::filesystem::temp_directory_path() / "aura-3460-sidecar";
-    std::error_code ec_3460;
-    std::filesystem::remove_all(dir_3460, ec_3460);
-    std::filesystem::create_directories(dir_3460, ec_3460);
-    set_env("AURA_MUTATION_AUDIT_WAL", dir_3460.string().c_str());
+    auto dir_d = std::filesystem::temp_directory_path() / "aura-3460-sidecar";
+    std::error_code ec_h;
+    std::filesystem::remove_all(dir_d, ec_h);
+    std::filesystem::create_directories(dir_d, ec_h);
+    set_env("AURA_MUTATION_AUDIT_WAL", dir_d.string().c_str());
     set_mode(SandboxMode::Restricted);
     apply_production_security_defaults();
     CHECK(g_mutation_audit_wal().is_enabled(), "3460 AC3: mutation WAL on via defaults");
@@ -325,17 +325,17 @@ static void ac3460_se_sidecar_pairs_force_wal() {
     constexpr std::uint64_t kMid3460 = 3460001;
     aura::compiler::typed_audit::emit_invariant_deny_se(kMid3460, /*tenant_id=*/9, /*fiber_id=*/3,
                                                         /*epoch=*/1, "op-3460", "invariant-denied");
-    int segs_3460 = 0;
-    for (const auto& ent : std::filesystem::directory_iterator(dir_3460, ec_3460)) {
+    int segs_a = 0;
+    for (const auto& ent : std::filesystem::directory_iterator(dir_d, ec_h)) {
         const auto nm = ent.path().filename().string();
         if (nm.rfind("security-event-", 0) == 0 && ent.path().extension() == ".wal")
-            ++segs_3460;
+            ++segs_a;
     }
-    CHECK(segs_3460 >= 1, "3460 AC3: side-car segment present in the same dir");
-    auto hit_3460 = g_security_event_wal().find_recent_by_mutation_id(kMid3460);
-    CHECK(hit_3460.has_value(), "3460 AC3: side-car holds the deny mid");
-    if (hit_3460)
-        CHECK(hit_3460->mutation_id == kMid3460, "3460 AC3: rec mid matches");
+    CHECK(segs_a >= 1, "3460 AC3: side-car segment present in the same dir");
+    auto hit_b = g_security_event_wal().find_recent_by_mutation_id(kMid3460);
+    CHECK(hit_b.has_value(), "3460 AC3: side-car holds the deny mid");
+    if (hit_b)
+        CHECK(hit_b->mutation_id == kMid3460, "3460 AC3: rec mid matches");
     // Ring wrap: fill the 1024-ring with unrelated appends; the mid is
     // gone from the live ring but still found via the side-car.
     for (std::uint64_t i = 0; i < aura::core::security_event::kSecurityEventRingSize + 10; ++i) {
@@ -343,17 +343,17 @@ static void ac3460_se_sidecar_pairs_force_wal() {
             aura::core::security_event::SecurityEventKind::EffectAllow, 9, 900000 + i, 1,
             kEffectMutate, "fill-3460", "fill", false, 3, 0);
     }
-    auto& ring_3460 = g_security_event_ring();
-    (void)ring_3460; // ring wrap semantics covered by #2225 AC1 (wrap counter)
-    hit_3460 = g_security_event_wal().find_recent_by_mutation_id(
+    auto& ring_a = g_security_event_ring();
+    (void)ring_a; // ring wrap semantics covered by #2225 AC1 (wrap counter)
+    hit_b = g_security_event_wal().find_recent_by_mutation_id(
         kMid3460, aura::core::wal_slo::wal_mid_lookup_segments());
-    CHECK(hit_3460.has_value(), "3460 AC3: wrap does not lose the mid while WAL is on");
-    if (hit_3460)
-        CHECK(hit_3460->mutation_id == kMid3460, "3460 AC3: rec mid still matches after wrap");
+    CHECK(hit_b.has_value(), "3460 AC3: wrap does not lose the mid while WAL is on");
+    if (hit_b)
+        CHECK(hit_b->mutation_id == kMid3460, "3460 AC3: rec mid still matches after wrap");
     g_mutation_audit_wal().disable();
     g_security_event_wal().disable();
     clear_env("AURA_MUTATION_AUDIT_WAL");
-    std::filesystem::remove_all(dir_3460, ec_3460);
+    std::filesystem::remove_all(dir_d, ec_h);
     reset_process();
 }
 
