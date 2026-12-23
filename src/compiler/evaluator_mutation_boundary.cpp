@@ -33,10 +33,8 @@
 //   3. THEN record_boundary_deny_after_restore / capture_* / SE
 // Forbidden: Success stamp then rollback; SE deny before restore completes.
 // ═══════════════════════════════════════════════════════════════════════════
-
 module;
 #include "core/scale_constants.hh"
-
 // Issue #221: PCV header in GMF (same as evaluator.ixx) so enter_mutation_boundary
 // can name PersistentChildVector in the checkpoint snapshot type.
 #include "../core/persistent_child_vector.hh"
@@ -47,7 +45,6 @@ module;
 // restamp_all_pins_for_arena; dual include+import makes the call ambiguous.
 #include "../core/workspace_epoch.hh"    // Issue #2170: current_mutation_epoch() for capture
 #include "coercion_provenance_policy.hh" // Issue #2640: g_coercion_provenance_miss_force_audit_total + blame_soft_escalate_* + consume_provenance_miss_for_boundary
-
 #include "observability_metrics.h"
 #include "workspace_concurrent_policy.hh" // Issue #2990 ConcurrentMutationPolicy
 #include "lock_order_audit.h"
@@ -93,14 +90,12 @@ module;
 #include "compiler/mutation_concurrency_health.hh" // Issue #2985: health admit gate
 #include "compiler/castop_density_policy.hh" // Issue #3699: density streak gate reject pending
 #include "core/ownership.hh"                 // Issue #4936: NoCopy
-
 // Issue #3102: import aura.compiler.dirty_propagation. The 3 abort sites plus
 // boundary enter call aura::compiler::dirty::truncate_type_cone_to_size plus
 // force_dead_coercion_elim_into_cone plus bump_dead_coercion_decision_invalidate.
 // Every other .cpp in this project already imports it. Without this import
 // the aura.compiler.dirty namespace is undeclared and the ASAN build fails.
 import aura.compiler.dirty_propagation;
-
 #include "core/cpp26_contract_stats.h"
 #include <chrono>
 #include <ranges>
@@ -118,26 +113,21 @@ import aura.compiler.dirty_propagation;
 #include <utility>
 #include <vector>
 #include "ir_cache_boundary_restamp.hh" // Issue #4377: post-exit defuse on stores
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 // Issue #2678: module import block MUST be contiguous after
 // `module aura.compiler.evaluator;` — see module_import_contiguity.py.
 // Do NOT add blank lines between import statements (triggers module contiguity
 // rule violation + linter reject). Inline comments on the same line are OK.
 import aura.core.lifetime_pin;
-import aura.compiler.coercion_map;        // Issue #2102: provenance-miss force-audit
-import aura.compiler.root_remap_pass;     // Issue #2341: last_root_remap_any_fail
-import aura.compiler.ir_soa;              // Issue #2432: current_ir_soa_generation_fence
-import aura.compiler.type_checker;        // Issue #2608: maybe_persist_occurrence_snapshot
-import aura.compiler.optimization_passes; // Issue #2674: layered evidence-coherence
-
+import aura.compiler.coercion_map;            // Issue #2102: provenance-miss force-audit
+import aura.compiler.root_remap_pass;         // Issue #2341: last_root_remap_any_fail
+import aura.compiler.ir_soa;                  // Issue #2432: current_ir_soa_generation_fence
+import aura.compiler.type_checker;            // Issue #2608: maybe_persist_occurrence_snapshot
+import aura.compiler.optimization_passes;     // Issue #2674: layered evidence-coherence
 #include "compiler/mutation_guard_helpers.hh" // Issue #3122: structured abort result
-
 // Issue #2724 / #2754 counters + regions_disjoint (+ cone mask-AND) live
 // in mutation_hold_budget.h (shared with query:mutation-boundary-hold-stats).
-
 extern "C" void aura_periodic_epoch_invariant_walk_if_due(void);
 // Issue #2928: residual remount tick (aura_jit_runtime.cpp; weak stub light-link).
 extern "C" std::uint64_t aura_residual_remount_budget_default() noexcept;
@@ -150,20 +140,17 @@ extern "C" std::uint64_t aura_pure_anon_bg_pending() noexcept;
 extern "C" std::uint64_t aura_sync_remount_pure_anon_budget_base() noexcept;
 // Issue #3342: production heal amortize on outermost failure.
 extern "C" void aura_pure_anon_maybe_heal_starved(void) noexcept;
-
 // Issue #3194: TLS outermost Guard so same-fiber inbody poll can
 // reuse #3118 force_release_hold_after_cancel_ (unlock + depth 0)
 // without a process-wide Guard pointer (cross-fiber unique_lock
 // unlock is UB). Nested / inert never publish.
 static thread_local aura::compiler::Evaluator::MutationBoundaryGuard* g_tls_outermost_guard =
     nullptr;
-
 // Issue #5274: CLI thread-fiber body id lives in primitives_detail
 // (evaluator_primitives_messaging.cpp). Same module, that namespace.
 namespace aura::compiler::primitives_detail {
 std::int64_t fiber_body_id() noexcept;
 } // namespace aura::compiler::primitives_detail
-
 extern "C" std::uint64_t aura_mutation_hold_owner_key_now() noexcept {
     if (auto* f = aura::serve::g_current_fiber) {
         const auto id = f->id();
@@ -174,11 +161,9 @@ extern "C" std::uint64_t aura_mutation_hold_owner_key_now() noexcept {
         return static_cast<std::uint64_t>(body);
     return aura::compiler::mutation_hold_host_thread_key();
 }
-
 // Defined after force_release_hold_budget_inbody (needs the guard method).
 extern "C" int aura_mutation_hold_poll_host_thread() noexcept;
 extern "C" int aura_mutation_hold_release_before_block() noexcept;
-
 // Issue #5274: a new admit that is over budget must name the recorded
 // owner. Scheduler fibers still get the registry cancel. Host and
 // thread-fiber owners are not in that registry — the cancel token is
@@ -201,7 +186,6 @@ static thread_local bool g_tls_mutation_audit_wal_precommitted = false;
 // can re-seed the thin cone after exit_mutation_boundary (cascade /
 // wrap restamp_all refill the full-tree eager face).
 static thread_local std::size_t g_tls_nested_hot_cone_from = ~std::size_t{0};
-
 // Issue #4259: returns nodes restamped. Production widens thin-cone when
 // nested log delta exceeds cap (covers nested-touched before authority-gap
 // deny storm). Soft/Off: historical (delta > cap → 0).
@@ -222,13 +206,11 @@ static thread_local std::size_t g_tls_nested_hot_cone_from = ~std::size_t{0};
     }
     return ws.restamp_hot_cone_after_budget(use, log_from);
 }
-
 // Issue #2640: production Restricted default periodic epoch-invariant soft walk
 // (gated by mode=Soft + production_defaults_active + steady_ms rate limit;
 // cheap on the quiet path, runs the existing #2541 soft walk when due).
 // Note: do NOT stub TypeChecker here — module import aura.compiler.type_checker
 // is authoritative (#2641 / f0d7ca50).
-
 // Issue #2021: snapshot macro depth / concurrent peak into CompilerMetrics
 // on outermost MutationBoundaryGuard exit (module-safe C entry).
 extern "C" void aura_macro_hygiene_snapshot_metrics(void* metrics_ptr) noexcept;
@@ -240,7 +222,6 @@ extern "C" std::uint64_t aura_jit_equivalence_runs_v_read(void) noexcept;
 extern "C" std::uint64_t aura_jit_equivalence_ok_v_read(void) noexcept;
 extern "C" std::uint64_t aura_jit_equivalence_mismatch_v_read(void) noexcept;
 extern "C" std::uint64_t aura_jit_equivalence_deopt_force_v_read(void) noexcept;
-
 // Issue #2842: freeze Occurrence truth (live_goal_count + bounded fingerprint)
 // from commit TypeChecker CS at stamp sites. Quiet path (no TC / empty goals):
 // both 0, zero extra cost. Fingerprint mixes up to kProofGoalFingerprintMaxGoals
@@ -275,13 +256,11 @@ freeze_proof_goal_truth_from_type_checker(void* tc_handle) noexcept {
     t.goal_fingerprint = (h != 0) ? h : 1;
     return t;
 }
-
 // Issue #3170: C ABI so typed_mutation_audit.h stays TypeChecker-free
 // (global-module header included from contract_handler / value_tags).
 extern "C" std::uint64_t aura_occurrence_goal_fingerprint_tc(void* tc_handle) noexcept {
     return freeze_proof_goal_truth_from_type_checker(tc_handle).goal_fingerprint;
 }
-
 // Issue #3346: re-read live CS fingerprint + live_goal_count for the
 // stamp last-look. SSOT is freeze_proof_goal_truth_from_type_checker.
 extern "C" int aura_stamp_last_look_cs_matches(void* tc_handle, std::uint64_t expected_goals,
@@ -289,33 +268,28 @@ extern "C" int aura_stamp_last_look_cs_matches(void* tc_handle, std::uint64_t ex
     const auto t = freeze_proof_goal_truth_from_type_checker(tc_handle);
     return (t.live_goal_count == expected_goals && t.goal_fingerprint == expected_fp) ? 1 : 0;
 }
-
 extern "C" std::uint64_t aura_clear_occurrence_persist_snapshot_tc(void* tc_handle) noexcept {
     if (!tc_handle)
         return 0;
     auto* tc = static_cast<aura::compiler::TypeChecker*>(tc_handle);
     return static_cast<std::uint64_t>(tc->clear_occurrence_persist_snapshot());
 }
-
 // Issue #3379: live TypeChecker fill for commit_readiness_live_policy.
 // The header stays TypeChecker-free (same separation as
 // aura_occurrence_goal_fingerprint_tc above); this TU owns the cast
 // + the field-by-field copy. Quiet when the live TC handle is null
 // (today's face-only fill stays; no extra CS walk).
-
 // Issue #3380: static TLS for the test-only recover override (see
 // aura_typed_audit_test_install_recover_override / _clear_recover_override
 // below). Production code paths never set these — only hermetic unit tests
 // that previously called install_occurrence_full_solve_recover(fn, ctx).
 static thread_local bool (*g_tls_test_recover_fn)(void* ctx) noexcept = nullptr;
 static thread_local void* g_tls_test_recover_ctx = nullptr;
-
 extern "C" void aura_typed_audit_note_readiness_evaluator(void* ev) noexcept {
     // Variable lives at global scope in typed_mutation_audit.h
     // (above the namespace aura::compiler::typed_audit block).
     ::g_tls_audit_commit_readiness_evaluator = ev;
 }
-
 // Issue #3547: live FlatAST type_id for DeadCoercion dirty-cone re-verify.
 extern "C" std::uint32_t aura_tls_workspace_type_id(std::uint32_t node) noexcept {
     auto* ev = static_cast<aura::compiler::Evaluator*>(::g_tls_audit_commit_readiness_evaluator);
@@ -326,11 +300,9 @@ extern "C" std::uint32_t aura_tls_workspace_type_id(std::uint32_t node) noexcept
         return 0;
     return flat->type_id(node);
 }
-
 extern "C" void aura_typed_audit_clear_readiness_evaluator() noexcept {
     ::g_tls_audit_commit_readiness_evaluator = nullptr;
 }
-
 extern "C" void aura_typed_audit_fill_from_live_tc(
     void* ev, aura::compiler::typed_audit::CommitReadinessInput* out) noexcept {
     if (ev == nullptr || out == nullptr)
@@ -399,7 +371,6 @@ extern "C" void aura_typed_audit_fill_from_live_tc(
     // truncated_reverify alone for the live_policy path; the recover
     // bit is a per-commit decision owned by the caller's hook.
 }
-
 // Issue #3380: live commit TypeChecker lookup + full-solve recover.
 // Replaces the previous process-global g_occurrence_full_solve_recover_fn /
 // _ctx slot, which was last-TC-wins: a stack TypeChecker built in
@@ -420,7 +391,6 @@ extern "C" void* aura_typed_audit_current_commit_type_checker() noexcept {
     auto* evaluator = static_cast<aura::compiler::Evaluator*>(ev);
     return evaluator->commit_type_checker_handle();
 }
-
 extern "C" bool aura_typed_audit_try_occurrence_hard_face_full_solve_recover() noexcept {
     // Test override takes precedence so hermetic unit tests (which previously
     // called install_occurrence_full_solve_recover(fn, ctx)) can drive
@@ -437,7 +407,6 @@ extern "C" bool aura_typed_audit_try_occurrence_hard_face_full_solve_recover() n
     auto* tc = static_cast<aura::compiler::TypeChecker*>(tc_handle);
     return tc->try_occurrence_hard_face_full_solve_recover();
 }
-
 // Issue #4170: post-recover solve-status re-sample for commit_readiness's
 // #3108 re-gate. A real full-solve recover that reached SOLVED stamps
 // last_delta_solve_status_ = SOLVED on the live commit TC (type_checker.ixx),
@@ -456,7 +425,6 @@ extern "C" std::uint8_t aura_typed_audit_recover_live_solve_status() noexcept {
     auto* tc = static_cast<aura::compiler::TypeChecker*>(tc_handle);
     return static_cast<std::uint8_t>(tc->last_delta_solve_status());
 }
-
 // Issue #4170: test-only seed for the live-path ACs — stamps the delta solve
 // status a prior TIMEOUT/CONFLICT delta solve would have left. Production
 // code paths never call this.
@@ -467,7 +435,6 @@ extern "C" void aura_typed_audit_test_seed_commit_solve_status(int status) noexc
     auto* tc = static_cast<aura::compiler::TypeChecker*>(tc_handle);
     tc->note_last_delta_solve_status_for_test(static_cast<aura::compiler::SolveResult>(status));
 }
-
 // Issue #4174: commit_readiness calls this whenever a post-recover gate
 // (#3108 re-gate sites) forces recovered=false after the recover fn already
 // returned true — the recover cleared the CS truncation stamps on the live
@@ -486,7 +453,6 @@ extern "C" bool aura_typed_audit_recover_truncation_rollback() noexcept {
         return false;
     return tc->rollback_occurrence_recover_truncation_clear();
 }
-
 // Test-only: install / clear a recover fn override. Production code paths
 // never call these — only test suites (test_typed_audit_commit_readiness_*,
 // test_partial_cone_commit_gate, test_type_linear_commit_health) that
@@ -497,12 +463,10 @@ extern "C" void aura_typed_audit_test_install_recover_override(bool (*fn)(void* 
     g_tls_test_recover_fn = fn;
     g_tls_test_recover_ctx = ctx;
 }
-
 extern "C" void aura_typed_audit_test_clear_recover_override() noexcept {
     g_tls_test_recover_fn = nullptr;
     g_tls_test_recover_ctx = nullptr;
 }
-
 // Issue #3361 / #3313: densify-entry revalidate without a complete Evaluator
 // type in typed_mutation_audit.h (hot TUs / light-link). Weak no-op lives
 // in fiber.cpp. Path matches the in-header call this C ABI replaced.
@@ -513,7 +477,6 @@ extern "C" void aura_evaluator_enforce_linear_on_densify(void* ev) noexcept {
     (void)evaluator->enforce_linear_boundary_consistency(
         aura::compiler::Evaluator::kLinearGcRootAuditTypedMutate, /*mark_all_linear=*/false);
 }
-
 // Issue #3545: persist-reject undo of apply_coercion_map identity /
 // Dynamic elision. Defined here (Evaluator + CoercionMap + dirty cone
 // already in this TU). Soft/Off: take-and-discard journal (zero extra
@@ -556,7 +519,6 @@ extern "C" void aura_undo_apply_coercion_map_recent(void* ev_ptr, std::uint64_t 
     if ((journal.ast_elided > 0 || journal.eliminated > 0) && journal.last_narrow_evidence == 0)
         ::aura::compiler::g_coercion_provenance_miss_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #3440 / #3545 / #3687 / #3818: shared persist-reject / post-persist
 // deny undo. AST dual-topology (#3687) + CoercionMap journal (#3545) in
 // one transaction. Soft/Off: topology helper no-ops; undo take-and-discards
@@ -575,7 +537,6 @@ static void aura_persist_reject_undo(aura::compiler::Evaluator* ev,
     // reverse eliminated_count_ / g_dead_coercion_ast_elided_*).
     aura::compiler::typed_audit::undo_apply_coercion_map_recent(ev, mutation_id);
 }
-
 // Issue #4666: the #3102 CoercionMap / DeadCoercion / type-cone rewind,
 // factored into one helper so the #3376 fail-closed persist-reject exits
 // run it as well.
@@ -630,7 +591,6 @@ static void rollback_type_state_after_reject(aura::compiler::Evaluator* ev) noex
         (void)aura::compiler::coerced_nodes_tracker_take(); // discard
     }
 }
-
 // Issue #2641 / #2938: C ABI for outermost-success OccurrenceGoal persist
 // (tests + dtor). Soft / env=0 / no type-checker / empty goals → zero cost
 // inside maybe_persist_occurrence_snapshot. Issue #2938: successful commit
@@ -1095,8 +1055,6 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
         ev->clear_type_export_authority();
     }
 }
-
-
 // Issue #3170: clear the occurrence persist buffer C ABI. Called from
 // abort / nested / force-rollback paths and when the outermost-success
 // fingerprint guard rejects the staged snapshot (mismatch -> treat as
@@ -1113,9 +1071,7 @@ extern "C" void aura_clear_occurrence_persist_buffer(void* ev_ptr) noexcept {
         return;
     (void)aura::compiler::typed_audit::clear_occurrence_persist_buffer(tc);
 }
-
 namespace aura::compiler {
-
 // Issue #4357: a one-line Soft rebind already ran finish_mutate_hard_gate
 // in the body. Nested guards are composite, so the success exit would
 // otherwise always pay composite_txn_commit under Sampled. Full strategy,
@@ -1126,13 +1082,11 @@ static bool moving_temp_canary_live_() noexcept {
     std::vector<void*> temps;
     return aura::ast::snapshot_temporary_moving_live_ptrs(temps) > 0;
 }
-
 static bool rebind_light_skip_heavy_exit(const Evaluator& ev) noexcept {
     return ev.rebind_light_path() && !typed_audit::production_defaults_active() &&
            typed_audit::get_strategy() != typed_audit::AuditStrategy::Full &&
            !mutate_type_gate::is_hard();
 }
-
 // Issue #3687: persist-reject must restore AST dual-topology in the same
 // function as CoercionMap undo (before return / any observer). Soft/Off:
 // no extra restore. Idempotent: later exit_mutation_boundary skips
@@ -1180,7 +1134,6 @@ void Evaluator::restore_abort_type_face(MutationCheckpoint& cp) noexcept {
     }
     cp.type_face_restored = true;
 }
-
 // Issue #4540: called from ensure_typechecker. Every open lightweight
 // production/Full checkpoint on this fiber copies the CS high-water of the
 // checker infer is about to write, once per checker. A checker rebuilt
@@ -1208,7 +1161,6 @@ void Evaluator::capture_lightweight_abort_cs(void* type_checker_opaque) noexcept
         }
     }
 }
-
 // Issue #4540: lightweight !success arm. Same restore helper as the
 // GlobalExclusive abort (#4310). If the boundary wrote type columns or a
 // checker's CS, the face must not read SOLVED / exported until the next
@@ -1230,7 +1182,6 @@ void Evaluator::abort_lightweight_type_face(MutationCheckpoint& cp) noexcept {
     }
     end_lightweight_type_face_journal(cp);
 }
-
 void Evaluator::end_lightweight_type_face_journal(MutationCheckpoint& cp) noexcept {
     if (!cp.type_face_journal.armed)
         return;
@@ -1238,13 +1189,11 @@ void Evaluator::end_lightweight_type_face_journal(MutationCheckpoint& cp) noexce
         workspace_flat_->end_type_face_journal(cp.type_face_journal);
     cp.type_face_journal.armed = false;
 }
-
 // Issue #5529 / #4346: an empty children_ snapshot is not a pre-image.
 // Passing it to abort_restore_dual_topology wipes the live tree.
 bool checkpoint_skips_child_restore(const Evaluator::MutationCheckpoint& cp) {
     return cp.children_snapshot.empty() && (cp.heap_slot_only || cp.children_snap_skipped);
 }
-
 void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     if (!(typed_audit::production_defaults_active() ||
           typed_audit::get_strategy() == typed_audit::AuditStrategy::Full))
@@ -1303,7 +1252,6 @@ void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     last_boundary_rollback_stats_ = stats;
     typed_audit::end_mid_abort_authority(cp.audit_mid);
 }
-
 // ── Issue #2137: render hotpath + frame budget ───────────────────────────
 void Evaluator::enter_render_hotpath() const noexcept {
     aura::core::arena_policy::enter_render_hotpath();
@@ -1313,7 +1261,6 @@ void Evaluator::enter_render_hotpath() const noexcept {
         m->render_hotpath_enter_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 void Evaluator::exit_render_hotpath() const noexcept {
     aura::core::arena_policy::exit_render_hotpath();
     frame_budget::exit();
@@ -1329,7 +1276,6 @@ void Evaluator::exit_render_hotpath() const noexcept {
         m->frame_budget_wired.store(1, std::memory_order_relaxed);
     }
 }
-
 // flush_frame_budget_deferred is implemented in service_dirty (needs
 // mark_define_dirty). Evaluator stub leaves deferred names for service drain.
 void Evaluator::flush_frame_budget_deferred() const noexcept {
@@ -1343,12 +1289,10 @@ void Evaluator::flush_frame_budget_deferred() const noexcept {
         m->frame_budget_pending.store(snap.deferred_pending, std::memory_order_relaxed);
     }
 }
-
 // ── enter / exit mutation boundary (Wave 4) ──────────────────────────────
 // Called from MutationBoundaryGuard ctor/dtor. Bodies moved out of
 // evaluator.ixx so the interface unit no longer carries ~370 lines of
 // checkpoint / rollback / typed-audit / impact telemetry.
-
 void Evaluator::enter_mutation_boundary() {
     // Issue #5321: outermost entry snapshots the pre-mutation diagnostic
     // baseline before anything is rewritten.
@@ -1609,7 +1553,6 @@ void Evaluator::enter_mutation_boundary() {
 //
 // Returns the popped checkpoint (or {0} if the stack is
 // empty — a defensive fallback for unbalanced calls).
-
 // Issue #3116: production abort dual-clear — drop TypeChecker residual
 // last_coercions_ and TLS active mid/predicate so a force-rollback after
 // apply_coercion_map cannot leave half-green type authority. Soft/Off:
@@ -1627,7 +1570,6 @@ void Evaluator::dual_clear_coercion_state_on_abort() noexcept {
     aura::compiler::clear_coercion_active_mutation_context();
     aura::compiler::g_coercion_abort_dual_clear_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 types::EvalValue Evaluator::topology_restore_abort_result(types::EvalValue on_fail) {
     using typed_audit::AuditStrategy;
     using typed_audit::get_strategy;
@@ -1636,7 +1578,6 @@ types::EvalValue Evaluator::topology_restore_abort_result(types::EvalValue on_fa
         return on_fail;
     return make_merr(kTopologyRestoreErrorKind, kTopologyRestoreReasonRestored);
 }
-
 // Issue #3122: acquire Guard, insert a child, throw — Production surfaces
 // structured topology-restore; dtor dual-restores children_ + parent_.
 types::EvalValue Evaluator::abort_after_insert_child_for_test(ast::NodeId parent,
@@ -1650,7 +1591,6 @@ types::EvalValue Evaluator::abort_after_insert_child_for_test(ast::NodeId parent
         return types::make_bool(true);
     });
 }
-
 // Issue #4908: set only around maybe_auto_guard_heap_mutate's admit (a
 // language-level set-car! / vector-set! / hash-set! on user data). Such a
 // heap-slot guard never relocates the AST and its exit skips the densify
@@ -1660,10 +1600,8 @@ types::EvalValue Evaluator::abort_after_insert_child_for_test(ast::NodeId parent
 // set-code workspace latched the throttle and the next ordinary set-car!
 // failed as "naked mutate", while sandbox=off ran the same program.
 static thread_local bool t_heap_auto_guard_admit = false;
-
 extern "C" int aura_hash_mutate_operand_is_unpublished();
 extern "C" int aura_vector_mutate_operand_is_unpublished();
-
 Evaluator::HeapMutateGuardHandle Evaluator::maybe_auto_guard_heap_mutate(bool& ok) noexcept {
     ok = true;
     // Issue #5991: exit_mutation_boundary pops its checkpoint before reemit
@@ -1728,7 +1666,6 @@ Evaluator::HeapMutateGuardHandle Evaluator::maybe_auto_guard_heap_mutate(bool& o
                                          static_cast<MutationBoundaryGuard*>(p)};
                                  }};
 }
-
 // Issue #4678: opt-out for the nested-boundary re-lower deferral.
 static bool nested_cascade_relower_forced() noexcept {
     static const bool forced = [] {
@@ -1737,7 +1674,6 @@ static bool nested_cascade_relower_forced() noexcept {
     }();
     return forced;
 }
-
 void Evaluator::rebase_open_mutation_checkpoint_after_flat_replace() noexcept {
     // Issue #4937: ast:restore's direct path replaces every FlatAST column
     // (assign_from_image) while this boundary's enter checkpoint still
@@ -1768,7 +1704,6 @@ void Evaluator::rebase_open_mutation_checkpoint_after_flat_replace() noexcept {
         cp.param_snapshot = workspace_flat_->snapshot_param_columns();
     }
 }
-
 // Issue #5243: was the exit_mutation_boundary lambda; the extracted success
 // arm calls it too, so it becomes a private method with the same body.
 void Evaluator::invalidate_defuse_index_for_nested_() noexcept {
@@ -1779,7 +1714,6 @@ void Evaluator::invalidate_defuse_index_for_nested_() noexcept {
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->nested_observation_window_closed_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #5243: extract-method of exit_mutation_boundary's failure arm.
 // The body moved verbatim (dual-topology abort restore + abort-face
 // clears); control flow and ordering are unchanged.
@@ -1986,8 +1920,6 @@ void Evaluator::exit_rollback_failed_dual_topology_(
     }
     typed_audit::end_mid_abort_authority(cp.audit_mid);
 }
-
-
 // Issue #5243: extract-method of exit_mutation_boundary's success
 // validation arm. The body moved verbatim; the three internal
 // "return cp" sites now return true so the caller performs the same
@@ -2803,8 +2735,6 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
     }
     return false;
 }
-
-
 Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     auto& stack = active_mutation_stack();
     if (stack.empty())
@@ -3396,8 +3326,6 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
         restamp_nested_thin_hot_cone(*workspace_flat_, cp.mutation_log_size);
     return cp;
 }
-
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Issue #2121 / #2523: Region / optimistic workspace write concurrency
 //
@@ -3451,7 +3379,6 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
 // TypedMutationAudit + linear enforce still run in outermost dtor
 // under the held locks.
 // ═══════════════════════════════════════════════════════════════════════════
-
 // Issue #2985: fill live concurrency-health snapshot from existing
 // process counters (same sources as query:mutation-concurrency-health).
 // Test override (armed) skips live loads so inject/clear is hermetic.
@@ -3496,7 +3423,6 @@ capture_mutation_concurrency_health_snapshot(Evaluator& ev) noexcept {
         g_mf_mailbox_stats.mailbox_under_boundary_wait_us_max.load(std::memory_order_relaxed);
     return snap;
 }
-
 // Issue #2985: after hold-budget / security-schedule. Happy path (full
 // health) is snapshot + score only — no extra stores (AC3).
 static std::optional<aura::core::AuraError>
@@ -3527,7 +3453,6 @@ maybe_reject_mutation_concurrency_health(Evaluator& ev, bool region_concurrent) 
                                  std::string("AdmissionRejected: concurrency-health:") +
                                      std::string(h.force_reason));
 }
-
 // Issue #4067: densify-throttle must not lock the next mutate out of the
 // existing recover entry. Production only. One recover attempt; if the
 // throttle is still set afterwards, admit refuses. Soft/Off never calls.
@@ -3541,7 +3466,6 @@ static bool densify_throttle_still_blocks_admit(Evaluator& ev) noexcept {
     (void)ev.recover_moving_sticky_densify_off(true);
     return aura::core::moving_densify_health::agent_throttle_for_moving_densify();
 }
-
 // ── try_acquire (#1547 / #1556 / #1590) ──────────────────────────────
 // Issue #4540 / #4575 (CLI rebind / batch / plain-off variants of the
 // outermost-persist fail-closed family): a set-code re-lower adds
@@ -3606,7 +3530,6 @@ Evaluator::MutationBoundaryGuard::try_acquire(Evaluator& ev, std::uint64_t pendi
     // mailbox-hold-starvation error (#2587 AC1 + AC2 + #2551 closed-loop
     // BP control plane). The TransactionGuard host callback wraps this
     // function (#2555), so TransactionGuard ctor is gated transitively.
-
     // Issue #3775: resolve caller's bp_scope_id from fiber mailbox so
     // starvation throttle is scope-local under production (Soft/Off still
     // process-global inside aura_orch_mailbox_starvation_throttled).
@@ -3821,7 +3744,6 @@ Evaluator::MutationBoundaryGuard::try_acquire(Evaluator& ev, std::uint64_t pendi
         new MutationBoundaryGuard(ev, success_flag, fine_rollback, AcquireTag{},
                                   /*quota_prechecked=*/true, /*region_key=*/std::nullopt));
 }
-
 // ── Issue #4086: process-level region occupancy (not caller TLS) ─────────
 // The shard set is the authority for "who holds a cone right now".
 // Historical last-admit stays per face (production vs Soft) so a released
@@ -3830,9 +3752,7 @@ Evaluator::MutationBoundaryGuard::try_acquire(Evaluator& ev, std::uint64_t pendi
 // happens after the shard mutex is held and clears before it drops.
 // Seqlock is a spin around those atomics — not a new lock_order rank.
 namespace {
-
     constexpr std::size_t kRegionAdmitShards = 8;
-
     struct RegionAdmitState {
         std::atomic<std::uint64_t> seq{0};
         std::atomic<std::uint64_t> prod_last_key{0};
@@ -3844,7 +3764,6 @@ namespace {
         std::atomic<std::uint64_t> live_owner[kRegionAdmitShards]{};
         std::atomic<std::uint32_t> live_occ[kRegionAdmitShards]{};
     };
-
     // Per-thread owner token so a nested admit does not wait on its own
     // outer shard (that would deadlock). Not a region key.
     std::uint64_t region_admit_self_id() noexcept {
@@ -3855,17 +3774,14 @@ namespace {
         }
         return id;
     }
-
     // Shard published by try_acquire before the Guard ctor adopts it.
     // -1 = none. Ctor sets g_region_occ_adopted when it keeps the slot.
     thread_local int g_region_published_shard = -1;
     thread_local bool g_region_occ_adopted = false;
-
     RegionAdmitState& region_admit_state() noexcept {
         static RegionAdmitState state;
         return state;
     }
-
     template <class Fn> void region_admit_exclusive(Fn&& fn) noexcept {
         auto& st = region_admit_state();
         for (;;) {
@@ -3880,20 +3796,16 @@ namespace {
             return;
         }
     }
-
     struct RegionAdmitSnap {
         std::uint64_t key = 0;
         std::uint64_t mask = 0;
         bool have_prior = false;
     };
-
     enum class RegionAdmitKind : std::uint8_t { Admitted, Overlap, Busy };
-
     struct RegionAdmitStep {
         RegionAdmitKind kind = RegionAdmitKind::Admitted;
         RegionAdmitSnap snap{};
     };
-
     bool region_live_overlaps(RegionAdmitState& st, std::uint64_t region_key,
                               std::uint64_t cone_mask, std::uint64_t& out_key,
                               std::uint64_t& out_mask) noexcept {
@@ -3911,7 +3823,6 @@ namespace {
         }
         return false;
     }
-
     // One critical section: read last + live, and on a free shard publish
     // the cone before any peer can observe a hole. Same-thread owner of the
     // shard is the outer Guard — do not wait on it. Another thread's shard
@@ -3975,7 +3886,6 @@ namespace {
         });
         return step;
     }
-
     void region_shard_occ_publish(std::uint32_t shard, std::uint64_t key,
                                   std::uint64_t mask) noexcept {
         if (shard >= kRegionAdmitShards)
@@ -3988,7 +3898,6 @@ namespace {
             st.live_occ[shard].store(1, std::memory_order_relaxed);
         });
     }
-
     void region_shard_occ_clear(std::uint32_t shard) noexcept {
         if (shard >= kRegionAdmitShards)
             return;
@@ -3999,12 +3908,10 @@ namespace {
             st.live_mask[shard].store(0, std::memory_order_relaxed);
         });
     }
-
     void region_occ_note_adopted() noexcept {
         g_region_occ_adopted = true;
         g_region_published_shard = -1;
     }
-
     // Guard ctor did not keep the pre-published slot (nested, fallback to
     // GlobalExclusive, or early inert). Drop it so the shard is not stuck.
     void region_occ_drop_unadopted() noexcept {
@@ -4013,9 +3920,7 @@ namespace {
         g_region_published_shard = -1;
         g_region_occ_adopted = false;
     }
-
 } // namespace
-
 extern "C" void aura_test_reset_region_admit_state() noexcept {
     region_admit_exclusive([](RegionAdmitState& st) noexcept {
         st.prod_last_key.store(0, std::memory_order_relaxed);
@@ -4032,7 +3937,6 @@ extern "C" void aura_test_reset_region_admit_state() noexcept {
         g_region_occ_adopted = false;
     });
 }
-
 // ── try_acquire_for_region (#2121) ───────────────────────────────────────
 aura::core::AuraResult<std::unique_ptr<Evaluator::MutationBoundaryGuard>>
 Evaluator::MutationBoundaryGuard::try_acquire_for_region(Evaluator& ev, std::uint64_t region_key,
@@ -4358,13 +4262,11 @@ Evaluator::MutationBoundaryGuard::try_acquire_for_region(Evaluator& ev, std::uin
     g_region_occ_adopted = false;
     return guard;
 }
-
 // ── legacy ctor (#1547 / #1556 / #1590) ──────────────────────────────────
 Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(Evaluator& ev, bool* success_flag,
                                                         bool fine_rollback) noexcept
     : MutationBoundaryGuard(ev, success_flag, fine_rollback, AcquireTag{},
                             /*quota_prechecked=*/false, /*region_key=*/std::nullopt) {}
-
 // ── shared AcquireTag ctor ───────────────────────────────────────────────
 Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     Evaluator& ev, bool* success_flag, bool fine_rollback, AcquireTag, bool quota_prechecked,
@@ -4855,7 +4757,6 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     if (is_outermost_ && !inert_)
         g_tls_outermost_guard = this;
 }
-
 // Issue #3118: production hold-budget cancel force-unlock + depth clear
 // immediately after abort_restore_dual_topology. Steal/GC/densify see
 // depth==0 && !held without waiting for Phase-1-4. Soft never calls this
@@ -4922,7 +4823,6 @@ void Evaluator::MutationBoundaryGuard::force_release_hold_after_cancel_() noexce
     aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
     cancel_force_released_ = true;
 }
-
 // Issue #3254: same-fiber inbody consume of a runtime-injected cooperative
 // edge. Dual-restore (abort path, same as panic/abort) then unlock + depth 0
 // so densify×steal cannot observe half-topology after the lock drops.
@@ -4931,7 +4831,6 @@ Evaluator::MutationBoundaryGuard*
 Evaluator::MutationBoundaryGuard::this_fiber_outermost() noexcept {
     return g_tls_outermost_guard;
 }
-
 void Evaluator::MutationBoundaryGuard::force_release_hold_budget_inbody() noexcept {
     mark_failed(); // Issue #3268: exchange-false via atomic_ref
     if (ev_ && !inbody_force_exited_) {
@@ -4940,7 +4839,6 @@ void Evaluator::MutationBoundaryGuard::force_release_hold_budget_inbody() noexce
     }
     force_release_hold_after_cancel_();
 }
-
 extern "C" int aura_mutation_hold_poll_host_thread() noexcept {
     using namespace aura::compiler;
     if (!mutation_hold_budget_reject_enabled())
@@ -4958,7 +4856,6 @@ extern "C" int aura_mutation_hold_poll_host_thread() noexcept {
     g_mutation_hold_budget_forced_fail_closed_total.fetch_add(1, std::memory_order_relaxed);
     return 1;
 }
-
 extern "C" int aura_mutation_hold_release_before_block() noexcept {
     auto* g = aura::compiler::Evaluator::MutationBoundaryGuard::this_fiber_outermost();
     if (g == nullptr)
@@ -4971,7 +4868,6 @@ extern "C" int aura_mutation_hold_release_before_block() noexcept {
     g->force_release_hold_budget_inbody();
     return 1;
 }
-
 // Issue #3194 / #3222: same-fiber inbody-window force-release. Reuses
 // #3118 force_release_hold_after_cancel_ (unlock + depth 0). Cross-fiber
 // only re-arms pending-cancel (AC2 — unique_lock is not unlocked from
@@ -5006,14 +4902,12 @@ extern "C" void aura_evaluator_force_release_outermost_holder(std::uint64_t fibe
     if (auto* ev = Evaluator::get_query_evaluator())
         ev->mark_outermost_mutation_failed();
 }
-
 // Issue #3222: sketch-named alias. Poll in fiber.cpp cannot spell
 // "unlock" (#3160 AC12 source-cite); check_gc_safepoint polls the
 // inbody window on the holder so this path runs same-fiber.
 extern "C" void aura_evaluator_force_unlock_outermost_holder(std::uint64_t fiber_id) noexcept {
     aura_evaluator_force_release_outermost_holder(fiber_id);
 }
-
 // ── destructor ───────────────────────────────────────────────────────────
 // Issue #5243: extracted outermost pre-persist gates from the Guard
 // destructor (linear/drain, post-mutate typecheck, occurrence SDO,
@@ -5238,8 +5132,6 @@ bool Evaluator::MutationBoundaryGuard::dtor_outermost_pre_persist_gates(
     }
     return linear_pre_exit_enforced;
 }
-
-
 // Issue #5243: extracted outermost Occurrence persist arm from the
 // Guard destructor. Body moved verbatim; success is passed by
 // reference because a persist reject flips it for the abort SSOT.
@@ -5350,8 +5242,6 @@ void Evaluator::MutationBoundaryGuard::persist_occurrence_on_success(bool& succe
         }
     }
 }
-
-
 Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
     // One pre-cascade audit per boundary exit (cascade marks + BFS drain).
     struct BoundaryPrepBatch : ::aura::core::NoCopy {
@@ -5783,7 +5673,6 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                     m->mutation_hold_duration_us_max.load(std::memory_order_relaxed);
                 b.update_max = (uus > prev_max);
             }
-
             // ── publish common path: ≤6 atomic writes (#1747 / #1931 / #1953) ──
             // 1–4: dual hold counters (legacy #1253 + agent #1373)
             // 5: histogram bucket
@@ -7973,7 +7862,6 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // + note_lifecycle_ir_sync when compact hooks fire.
             close_in.ir_sync_already_done = true;
             close_in.shape_already_done = true;
-
             PostCompactCloseHooks close_hooks{};
             close_hooks.ctx = static_cast<void*>(ev_);
             // Issue #4346: the orchestrator always invokes this hook.
@@ -8275,7 +8163,6 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
     }
     // unique_lock destructor runs automatically here.
 }
-
 // ── enable_fine_rollback (instance) ──────────────────────────────────────
 void Evaluator::MutationBoundaryGuard::enable_fine_rollback() noexcept {
     if (!ev_ || !ev_->workspace_flat_)
@@ -8291,7 +8178,6 @@ void Evaluator::MutationBoundaryGuard::enable_fine_rollback() noexcept {
     cp.param_snapshot = ev_->workspace_flat_->snapshot_param_columns();
     fine_rollback_ = true;
 }
-
 // ── move (#1767) ─────────────────────────────────────────────────────────
 Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& o) noexcept
     : had_panic_checkpoint_(o.had_panic_checkpoint_)
@@ -8359,7 +8245,6 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& 
     if (is_outermost_ && !inert_)
         g_tls_outermost_guard = this;
 }
-
 Evaluator::MutationBoundaryGuard&
 Evaluator::MutationBoundaryGuard::operator=(MutationBoundaryGuard&& o) noexcept {
     if (this != &o) {
@@ -8425,7 +8310,6 @@ Evaluator::MutationBoundaryGuard::operator=(MutationBoundaryGuard&& o) noexcept 
     }
     return *this;
 }
-
 // ── Issue #2099: HygieneCheckpoint save / restore ─────────────────────
 //
 // Agent-visible primitives for what-if / self-evo rollback semantics.
@@ -8460,7 +8344,6 @@ void Evaluator::run_hot_update_recovery_if_needed(bool success,
     // AC3: single-owner — cascade path may have already recovered for this defuse.
     if (hot_update_recovery_done_defuse_ == cur_defuse && !deferred_reemit)
         return;
-
     if (!aura_hot_update_reemit_provider_wired()) {
         aura_hot_update_notify_epoch_bump(aura_aot_func_table_epoch());
         hot_update_recovery_done_defuse_ = cur_defuse;
@@ -8544,7 +8427,6 @@ void Evaluator::run_hot_update_recovery_if_needed(bool success,
     (void)epoch;
     hot_update_recovery_done_defuse_ = cur_defuse;
 }
-
 //   AC1: depth-limit / hygiene-violation expand can call restore
 //        → pre-expand state recovered; partial MacroIntroduced
 //          nodes are un-marked.
@@ -8559,7 +8441,6 @@ void Evaluator::run_hot_update_recovery_if_needed(bool success,
 //        concurrent stress contract holds.
 //   AC5: (query:hygiene-checkpoint-stats) reports the 4 counters
 //        + pending slot count for Agent dashboards.
-
 Evaluator::HygieneCheckpoint Evaluator::save_hygiene_checkpoint() noexcept {
     HygieneCheckpoint cp;
     if (!workspace_flat_) {
@@ -8621,7 +8502,6 @@ Evaluator::HygieneCheckpoint Evaluator::save_hygiene_checkpoint() noexcept {
     }
     return cp;
 }
-
 bool Evaluator::restore_hygiene_checkpoint(const HygieneCheckpoint& cp) noexcept {
     if (!cp.valid) {
         bump_hygiene_checkpoint_restore_fail_total();
@@ -8686,7 +8566,6 @@ bool Evaluator::restore_hygiene_checkpoint(const HygieneCheckpoint& cp) noexcept
     bump_hygiene_checkpoint_restore_success_total();
     return true;
 }
-
 std::uint64_t Evaluator::save_hygiene_checkpoint_handle() noexcept {
     auto cp = save_hygiene_checkpoint();
     if (!cp.valid)
@@ -8725,7 +8604,6 @@ std::uint64_t Evaluator::save_hygiene_checkpoint_handle() noexcept {
     next_hygiene_checkpoint_id_.store(id + 1, std::memory_order_relaxed);
     return id;
 }
-
 bool Evaluator::restore_hygiene_checkpoint_handle(std::uint64_t handle) noexcept {
     if (handle == 0) {
         bump_hygiene_checkpoint_restore_fail_total();
@@ -8745,7 +8623,6 @@ bool Evaluator::restore_hygiene_checkpoint_handle(std::uint64_t handle) noexcept
     held.reset();
     return restore_hygiene_checkpoint(cp);
 }
-
 // Issue #3858: non-consuming peek for the restore MSE gate. Restoring
 // reinstalls the full checkpointed marker column, so a node currently
 // MacroIntroduced whose saved marker differs would be demoted back to
@@ -8778,7 +8655,6 @@ Evaluator::restore_would_demote_macro_introduced(std::uint64_t handle) const noe
     }
     return aura::ast::NULL_NODE;
 }
-
 std::size_t Evaluator::hygiene_checkpoint_pending_count() const noexcept {
     std::size_t n = 0;
     for (const auto& slot : hygiene_checkpoints_) {
@@ -8787,13 +8663,11 @@ std::size_t Evaluator::hygiene_checkpoint_pending_count() const noexcept {
     }
     return n;
 }
-
 void Evaluator::clear_hygiene_checkpoints() noexcept {
     for (auto& slot : hygiene_checkpoints_)
         slot.reset();
     next_hygiene_checkpoint_id_.store(1, std::memory_order_relaxed);
 }
-
 void Evaluator::bump_hygiene_checkpoint_save_total() const noexcept {
     if (compiler_metrics_) {
         auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -8818,7 +8692,6 @@ void Evaluator::bump_hygiene_checkpoint_cross_fiber_reject_total() const noexcep
         m->hygiene_checkpoint_cross_fiber_reject_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 std::uint64_t Evaluator::get_hygiene_checkpoint_save_total() const noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     return m ? m->hygiene_checkpoint_save_total.load(std::memory_order_relaxed) : 0;
@@ -8891,7 +8764,6 @@ Evaluator::get_macro_hygiene_invariant_post_abort_soft_observed_total() const no
                    std::memory_order_relaxed)
              : 0;
 }
-
 // ── Issue #2170: LayoutStamp / unified generation truth-source API ────
 //
 // Single source of truth for all cross-subsystem epoch fields. Each
@@ -8906,7 +8778,6 @@ Evaluator::get_macro_hygiene_invariant_post_abort_soft_observed_total() const no
 // uses a shared_lock internally (the existing per-arena atomics are
 // acq_rel on bump). The captured mutation_epoch is acquire from the
 // process-global atomic — matches current_mutation_epoch().
-
 aura::core::LayoutStamp Evaluator::current_layout_stamp() const noexcept {
     std::uint64_t arena_id = 0;
     std::uint64_t arena_gen = 0;
@@ -8936,7 +8807,6 @@ aura::core::LayoutStamp Evaluator::current_layout_stamp() const noexcept {
                                    aura::core::current_mutation_epoch(), env_gen, dver, sver,
                                    ir_gen);
 }
-
 aura::core::LayoutStamp Evaluator::publish_layout_stamp() noexcept {
     const auto stamp = current_layout_stamp();
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_)) {
@@ -8956,7 +8826,6 @@ aura::core::LayoutStamp Evaluator::publish_layout_stamp() noexcept {
     }
     return stamp;
 }
-
 void Evaluator::bump_layout_stamp_publish_total() const noexcept {
     if (compiler_metrics_) {
         auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -8975,7 +8844,6 @@ std::uint64_t Evaluator::get_layout_stamp_publish_total() const noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     return m ? m->layout_stamp_publish_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #2250: LayoutStamp fence on Fiber resume/steal. Bumped by
 // evaluator_fiber_mutation.cpp when fiber-stored stamp vs
 // current_layout_stamp() mismatches any of the 6 fields. Read by
@@ -8984,7 +8852,6 @@ std::uint64_t Evaluator::get_layout_stamp_resume_mismatch_total() const noexcept
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     return m ? m->layout_stamp_resume_mismatch_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #2351: steal-complete LayoutStamp dual-check counters.
 std::uint64_t Evaluator::get_layout_stamp_steal_mismatch_total() const noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -9002,7 +8869,6 @@ std::uint64_t Evaluator::get_steal_complete_layout_hard_fail_total() const noexc
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     return m ? m->steal_complete_layout_hard_fail_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #2255: ShapeProfiler monotonic generation (7th LayoutStamp
 // field) hard-fence counter. Bumped by
 // evaluator_fiber_mutation.cpp when fiber->resume_shape_version() !=
@@ -9011,23 +8877,19 @@ std::uint64_t Evaluator::get_shape_version_fence_reject_total() const noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     return m ? m->shape_version_fence_reject_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #2432: IR SoA generation fence (8th LayoutStamp field).
 std::uint64_t Evaluator::get_ir_generation_fence_hit_total() const noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     return m ? m->ir_generation_fence_hit_total.load(std::memory_order_relaxed) : 0;
 }
-
 // ── Issue #2555: TransactionGuardHost factories ──────────────────────────
 // Type-erased try_acquire/release so core TransactionGuard never imports
 // Evaluator. Handle is a heap-allocated MutationBoundaryGuard; release
 // deletes it (dtor commits or restores panic via *success_flag).
 namespace {
-
     // Region key for transaction_guard_host_for_region — set by factory
     // immediately before TransactionGuard ctor invokes try_acquire.
     thread_local std::uint64_t g_tg_region_key = 0;
-
     void* transaction_guard_try_acquire(void* ctx, std::uint64_t pending,
                                         bool* success_flag) noexcept {
         auto* ev = static_cast<Evaluator*>(ctx);
@@ -9039,7 +8901,6 @@ namespace {
         // unique_ptr → raw; TransactionGuard::release deletes.
         return (*g).release();
     }
-
     void* transaction_guard_try_acquire_region(void* ctx, std::uint64_t pending,
                                                bool* success_flag) noexcept {
         auto* ev = static_cast<Evaluator*>(ctx);
@@ -9051,14 +8912,11 @@ namespace {
             return nullptr;
         return (*g).release();
     }
-
     void transaction_guard_release(void* /*ctx*/, void* handle) noexcept {
         const std::unique_ptr<Evaluator::MutationBoundaryGuard> owned{
             static_cast<Evaluator::MutationBoundaryGuard*>(handle)};
     }
-
 } // namespace
-
 aura::core::TransactionGuardHost Evaluator::transaction_guard_host(Evaluator& ev) noexcept {
     return aura::core::TransactionGuardHost{
         &ev,
@@ -9071,7 +8929,6 @@ aura::core::TransactionGuardHost Evaluator::transaction_guard_host(Evaluator& ev
         /*host_owns_panic_checkpoint=*/true, // MBG outermost saves panic
     };
 }
-
 aura::core::TransactionGuardHost
 Evaluator::transaction_guard_host_for_region(Evaluator& ev, std::uint64_t region_key) noexcept {
     g_tg_region_key = region_key;
@@ -9086,7 +8943,6 @@ Evaluator::transaction_guard_host_for_region(Evaluator& ev, std::uint64_t region
         /*host_owns_panic_checkpoint=*/true,
     };
 }
-
 // Issue #2935 / #2889 / #3055 / #3057 / #3210: exhaustive known intermediate +
 // compiler root inventory for Moving densify. Shared by densify-entry
 // walk and Agent sticky recovery. #3057 walks FFI opaque_heap_ slots
@@ -9097,7 +8953,6 @@ Evaluator::transaction_guard_host_for_region(Evaluator& ev, std::uint64_t region
 std::size_t Evaluator::densify_external_root_slot_count() const noexcept {
     return arena_ ? arena_->external_root_slots_for_densify_count() : 0;
 }
-
 std::size_t Evaluator::register_known_moving_densify_root_slots() noexcept {
     // Serialize vs set_flat_pool / set_current_* (densify reads *slot).
     std::scoped_lock<std::mutex> mutate_targets_lock(mutate_target_mu_);
@@ -9321,7 +9176,6 @@ std::size_t Evaluator::register_known_moving_densify_root_slots() noexcept {
         arena_group_->note_temporary_moving_live_canaries_all();
     return known_slots.size();
 }
-
 // Issue #2935: Agent recovery after sticky densify-off.
 // (a) re-register known roots (b) clear sticky when armed
 // (c) optional one-shot Moving densify via compact_all_moving_pinned.
@@ -9489,9 +9343,7 @@ Evaluator::recover_moving_sticky_densify_off(bool retry_densify) noexcept {
     out.success = sticky_ok && densify_ok;
     return out;
 }
-
 // Issue #4386: helpers live past the #4143/#4144 fixed windows.
-
 void* Evaluator::densify_rewrite_lookup_locked_(void* p) const noexcept {
     if (!p || densify_moved_rewrite_.empty())
         return p;
@@ -9500,7 +9352,6 @@ void* Evaluator::densify_rewrite_lookup_locked_(void* p) const noexcept {
         return p;
     return it->second;
 }
-
 int Evaluator::densify_unstable_fill_begin() noexcept {
     if (!arena_group_ || aura::ast::moving_compact_feature_enabled() == 0)
         return 0;
@@ -9528,24 +9379,20 @@ int Evaluator::densify_unstable_fill_begin() noexcept {
     densify_closure_value_slots_.clear();
     return 1;
 }
-
 void Evaluator::densify_unstable_note_opaque(void* p) noexcept {
     if (p)
         densify_opaque_value_slots_.push_back(p);
 }
-
 void Evaluator::densify_unstable_note_module(void* p) noexcept {
     if (p)
         densify_modules_value_slots_.push_back(p);
 }
-
 void Evaluator::densify_unstable_note_closure(void* flat, void* pool) noexcept {
     if (flat)
         densify_closure_value_slots_.push_back(flat);
     if (pool)
         densify_closure_value_slots_.push_back(pool);
 }
-
 void Evaluator::densify_unstable_append_value_slots(std::vector<void**>& known, int fill) noexcept {
     if (fill != 1 && fill != 2)
         return;
@@ -9563,7 +9410,6 @@ void Evaluator::densify_unstable_append_value_slots(std::vector<void**>& known, 
     push_vec(densify_modules_value_slots_);
     push_vec(densify_closure_value_slots_);
 }
-
 void Evaluator::densify_forget_value_slots_() noexcept {
     if (!arena_group_)
         return;
@@ -9595,7 +9441,6 @@ void Evaluator::densify_forget_value_slots_() noexcept {
     forget_vec(densify_modules_value_slots_);
     forget_vec(densify_closure_value_slots_);
 }
-
 void Evaluator::fold_remap_(aura::ast::AdaptiveCompactResult& r, bool lcp_blocked) noexcept {
     if (!commit_unstable_densify_root_remap(!lcp_blocked &&
                                             (r.objects_moved_total > 0 || r.moved_live_objects))) {
@@ -9603,11 +9448,9 @@ void Evaluator::fold_remap_(aura::ast::AdaptiveCompactResult& r, bool lcp_blocke
         r.moving_incomplete_remap_any = true;
     }
 }
-
 void Evaluator::end_densify_arm_() noexcept {
     (void)commit_unstable_densify_root_remap(false);
 }
-
 bool Evaluator::densify_apply_container_remap_(const std::unordered_set<void*>& old_set,
                                                std::unordered_map<void*, void*> remap,
                                                bool check_value_slots) noexcept {
@@ -9711,7 +9554,6 @@ bool Evaluator::densify_apply_container_remap_(const std::unordered_set<void*>& 
         return false;
     }
 }
-
 bool Evaluator::rewrite_live_containers_for_arena_(aura::ast::ASTArena* arena) noexcept {
     // Issue #4396: this arena's inflight scratch only. Does not disarm the
     // #4386 value-slot arm and does not stale-check those copies — the slot
@@ -9745,7 +9587,6 @@ bool Evaluator::rewrite_live_containers_for_arena_(aura::ast::ASTArena* arena) n
         return false;
     }
 }
-
 bool Evaluator::densify_rewrite_containers_from_published_() noexcept {
     try {
         if (!arena_group_) {
@@ -9778,7 +9619,6 @@ bool Evaluator::densify_rewrite_containers_from_published_() noexcept {
         return false;
     }
 }
-
 bool Evaluator::commit_unstable_densify_root_remap(bool relocated) noexcept {
     if (!densify_unstable_slots_armed_.load(std::memory_order_acquire))
         return true;
@@ -9819,7 +9659,6 @@ bool Evaluator::commit_unstable_densify_root_remap(bool relocated) noexcept {
         aura::ast::arm_moving_incomplete_remap_sticky();
     return release.ok;
 }
-
 void Evaluator::push_opaque_heap_for_test(void* p) {
     const bool gate = aura::ast::moving_compact_feature_enabled() != 0;
     std::unique_lock<std::recursive_mutex> alloc(alloc_storage_lock_, std::defer_lock);
@@ -9834,7 +9673,6 @@ void Evaluator::push_opaque_heap_for_test(void* p) {
     ffi_runtime_.note_appended_opaque(opaque_heap_);
     // note_ffi_opaque_alias_densify_cover: value-slot cover, not this element.
 }
-
 void Evaluator::push_module_env_for_test(void* p) {
     const bool gate = aura::ast::moving_compact_feature_enabled() != 0;
     std::unique_lock<std::shared_mutex> mod(module_mtx_);
@@ -9847,12 +9685,10 @@ void Evaluator::push_module_env_for_test(void* p) {
         static_cast<Env*>(p)->mark_workspace_root(); // Issue #5532
     modules_.push_back(static_cast<Env*>(p));
 }
-
 std::vector<void*> Evaluator::copy_opaque_heap_for_test() const {
     std::scoped_lock<std::recursive_mutex> alloc(alloc_storage_lock_);
     return opaque_heap_;
 }
-
 std::vector<void*> Evaluator::copy_module_ptrs_for_test() const {
     std::shared_lock<std::shared_mutex> mod(module_mtx_);
     std::vector<void*> out;
@@ -9861,7 +9697,6 @@ std::vector<void*> Evaluator::copy_module_ptrs_for_test() const {
         out.push_back(m);
     return out;
 }
-
 std::vector<void*> Evaluator::copy_closure_body_ptrs_for_test() const {
     std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> rlock;
     for (std::size_t i = 0; i < kClosuresShardCount; ++i)
@@ -9878,9 +9713,7 @@ std::vector<void*> Evaluator::copy_closure_body_ptrs_for_test() const {
     }
     return out;
 }
-
 } // namespace aura::compiler
-
 // Issue #4046: native dispatch reads the Guard identity from this TU.
 // Header TLS is per-TU under module linkage (#3640); the setter above
 // and this getter share the module copy.

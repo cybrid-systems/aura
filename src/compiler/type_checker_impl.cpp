@@ -11,8 +11,7 @@ module;
 #include "compiler/typed_mutation_audit.h" // Issue #2277: typed_audit namespace + g_typed_mutation_audit_counters (C++20 modules do NOT transit .ixx purview includes to .cpp impl units, so include directly here).
 #include "compiler/mutate_type_gate.hh"    // Issue #4363: GMF so is_hard() shares the process gate
 #include "compiler/arith_prim_names.hh"    // Issue #4936: constexpr + - * / and comparisons
-
-#include "hash_meta.h" // FNV constants (#901)
+#include "hash_meta.h"                     // FNV constants (#901)
 #include "core/runtime_config.hh"
 module aura.compiler.type_checker;
 import std;
@@ -25,9 +24,7 @@ import aura.compiler.dirty_propagation; // Issue #2191: type cone ↔ DepGraph
 // for O(uses) re-inference routing. The header is shared
 // with CompilerService (see per_defuse_index.h).
 #include "per_defuse_index.h"
-
 extern "C" std::size_t aura_evaluator_mutation_boundary_depth();
-
 // Issue #409: full CompilerMetrics definition so
 // solve_delta_impl can bump the new per-#409 counters
 // (delta_constraints_processed_total /
@@ -38,7 +35,6 @@ extern "C" std::size_t aura_evaluator_mutation_boundary_depth();
 #include "observability_metrics.h"
 #include "ownership_escape_lowering_gate.h" // Issue #2263: set_escape_move_elision_gate
 // Issue #1872: shared LRU victim helper for predicate_memo_ overflow.
-
 // Issue #3557: production force-escalate on cap-hit residual (sibling of
 // TypedMutationAuditCounters::solver_budget_full_escalate_total; file-scope
 // only — NOT inserted in CompilerMetrics or TypedMutationAuditCounters
@@ -63,7 +59,6 @@ void reset_solve_delta_full_solve_force_escalate_total_for_test() noexcept {
     g_solve_delta_full_solve_force_escalate_total.store(0, std::memory_order_relaxed);
 }
 } // namespace aura_test_solve_delta
-
 // ── Issue #2560: partial re-infer cone soft/hard caps ───────────────────
 // Env: AURA_PARTIAL_CONE_SOFT (default 256), AURA_PARTIAL_CONE_HARD (2048),
 // AURA_TYPE_DEP_FANOUT_CAP (default 64 per TypeId expand step).
@@ -113,7 +108,6 @@ namespace {
     }();
     return v;
 }
-
 // Seed-preserving deterministic truncate: keep seeds first, then fill to
 // limit with remaining nodes in stable order. Returns nodes dropped.
 std::size_t truncate_partial_cone_seed_preserving(std::vector<aura::ast::NodeId>& affected,
@@ -159,24 +153,19 @@ std::size_t truncate_partial_cone_seed_preserving(std::vector<aura::ast::NodeId>
 #include "core/provenance_tracker.hh"
 // Issue #1884: C bridge (avoid <mutex> from typed_mutation_audit.h in this module).
 extern "C" void aura_typed_audit_note_predicate_memo_eviction(std::uint64_t n);
-
 namespace aura::compiler {
-
 using namespace aura::ast;
 using namespace aura::core;
 using namespace aura::diag;
-
 static void collect_linear_bindings_under_nodes(
     const FlatAST& flat, const StringPool& pool, const std::vector<NodeId>& nodes,
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out);
-
 static void bump_linear_occurrence_predicate_safe(void* metrics) {
     if (!metrics)
         return;
     static_cast<struct CompilerMetrics*>(metrics)->linear_occurrence_predicate_safe_total.fetch_add(
         1, std::memory_order_relaxed);
 }
-
 bool subtree_has_linear_ops(const FlatAST& flat, NodeId root) {
     // Issue #4682 step 5b: exact short-circuit on the #4598 live counter.
     if (!flat.has_linear_ops_live())
@@ -197,7 +186,6 @@ bool subtree_has_linear_ops(const FlatAST& flat, NodeId root) {
     };
     return walk(root);
 }
-
 // ── Edit distance for "did you mean" suggestions ────────────────
 static std::size_t edit_distance(std::string_view a, std::string_view b) {
     auto m = a.size(), n = b.size();
@@ -218,7 +206,6 @@ static std::size_t edit_distance(std::string_view a, std::string_view b) {
     }
     return prev[n];
 }
-
 // Issue #102: Type hole detection. The two sentinels we accept
 // in a TypeAnnotation's sym_id position: `_` and `:?`. Both are
 // LLM-friendly ways to say "infer this type from context". Returns
@@ -234,10 +221,8 @@ static bool is_type_hole(std::string_view type_name) {
         return true;
     return false;
 }
-
 // Issue #3698: TypeAnnotation on a let/define value is the binder sig.
 // Holes (`_` / `:?`) are not a declared sig — caller synthesizes.
-
 // #5279 pre-binds every lambda define to a naked type variable, so a
 // recursive call never sees a parameter annotation and
 // `(define (g (: x Int)) (g "s"))` typechecks. When a parameter
@@ -284,7 +269,6 @@ static TypeId annotated_lambda_forward_type(ConstraintSystem& solver, TypeEnv& e
     const bool dotted = lambda_node.int_value != 0;
     return registry.register_func(std::move(param_types), solver.fresh_var(), dotted);
 }
-
 // Issue #5937: forward binding must be callable even with unannotated
 // parameters; an unconstrained TYPE_VAR callee answers Any.
 static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRegistry& registry,
@@ -304,7 +288,6 @@ static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRe
         name_recursive_return ? solver.fresh_var_named("__letrec_ret") : solver.fresh_var();
     return registry.register_func(std::move(params), ret, lambda_node.int_value != 0);
 }
-
 // Issue #5940: user-facing diagnostic type names never leak a solver
 // type-variable name (a parameter hint like `acc`, or `?`). An unresolved
 // variable renders as Any; composite types recurse so a function or Variant
@@ -364,7 +347,6 @@ static std::string diagnostic_type_name(TypeRegistry& reg, ConstraintSystem& cs,
             return std::string(reg.format_type(t));
     }
 }
-
 static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& pool, NodeId id,
                                       std::string_view name);
 static bool has_preceding_type_signature(const FlatAST& flat, NodeId id, SymId sym);
@@ -386,7 +368,6 @@ static std::string closest_match(std::string_view name, const std::vector<std::s
     }
     return best;
 }
-
 // ── Gradual typing: type_tag for CoercionNode ────────────
 // Maps types to coercion tags used by CastOp at runtime.
 // 0=Int, 1=String, 2=Bool, 3=Dynamic, 4=Float
@@ -408,16 +389,13 @@ static std::uint32_t type_tag_for_coercion(aura::core::TypeId tid,
             return 3; // DYNAMIC / unknown
     }
 }
-
 // ═══════════════════════════════════════════════════════════
 // TypeEnv
 // ═══════════════════════════════════════════════════════════
-
 TypeEnv::TypeEnv(TypeRegistry& reg)
     : reg_(reg) {
     scopes_.emplace_back();
 }
-
 void TypeEnv::push_scope() {
     scopes_.emplace_back();
 }
@@ -425,7 +403,6 @@ void TypeEnv::pop_scope() {
     if (scopes_.size() > 1)
         scopes_.pop_back();
 }
-
 void TypeEnv::bind(std::string name, TypeId type) {
     // Issue #71: auto-detect polymorphism. If the bound type is a
     // Forall wrapper, mark the binding as polymorphic so lookup
@@ -433,7 +410,6 @@ void TypeEnv::bind(std::string name, TypeId type) {
     bool is_poly = reg_.forall_of(type) != nullptr;
     scopes_.back()[std::move(name)] = Binding{type, is_poly, {}};
 }
-
 std::vector<std::pair<std::string, TypeId>> TypeEnv::top_bindings() const {
     std::vector<std::pair<std::string, TypeId>> out;
     if (scopes_.empty())
@@ -447,7 +423,6 @@ std::vector<std::pair<std::string, TypeId>> TypeEnv::top_bindings() const {
                 out.emplace_back(n, b.type);
     return out;
 }
-
 std::shared_ptr<const void> TypeEnv::snapshot_top_as_base() const {
     auto m = std::make_shared<ScopeMap>();
     if (base_)
@@ -457,7 +432,6 @@ std::shared_ptr<const void> TypeEnv::snapshot_top_as_base() const {
             (*m)[n] = b;
     return m;
 }
-
 TypeId TypeEnv::lookup(const std::string& name) {
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
         auto f = it->find(name);
@@ -482,7 +456,6 @@ TypeId TypeEnv::lookup(const std::string& name) {
         return host_fallback_type_;
     return TypeId{}; // invalid = not found
 }
-
 bool TypeEnv::is_bound(const std::string& name) const {
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it)
         if (it->count(name))
@@ -491,7 +464,6 @@ bool TypeEnv::is_bound(const std::string& name) const {
         return true;
     return host_fallback_ && host_fallback_->contains(name);
 }
-
 bool TypeEnv::is_host_fallback_name(const std::string& name) const {
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it)
         if (it->contains(name))
@@ -500,14 +472,12 @@ bool TypeEnv::is_host_fallback_name(const std::string& name) const {
         return false;
     return host_fallback_ && host_fallback_->contains(name);
 }
-
 bool TypeEnv::bound_in_inner_scope(const std::string& name) const {
     for (std::size_t i = 1; i < scopes_.size(); ++i)
         if (scopes_[i].contains(name))
             return true;
     return false;
 }
-
 void TypeEnv::collect_names(std::vector<std::string>& out) const {
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it)
         for (auto& [name, _] : *it)
@@ -526,14 +496,11 @@ void TypeEnv::collect_names(std::vector<std::string>& out) const {
         }
     }
 }
-
 // ═══════════════════════════════════════════════════════════
 // ConstraintSystem — Union-Find based
 // ═══════════════════════════════════════════════════════════
-
 ConstraintSystem::ConstraintSystem(TypeRegistry& reg)
     : reg_(reg) {}
-
 void ConstraintSystem::add(Constraint c) {
     const auto lhs = c.lhs;
     const auto rhs = c.rhs;
@@ -557,7 +524,6 @@ void ConstraintSystem::add(Constraint c) {
         var_to_constraints_[rep].push_back(new_idx);
     }
 }
-
 // Issue #148: incremental constraint add. Same as add() but
 // marks the new constraint dirty so solve_delta can pick it
 // up. The dirty flag is append-only (no tombstoning); the
@@ -582,14 +548,12 @@ std::uint32_t ConstraintSystem::union_find_rep_index(TypeId id) const {
     }
     return p;
 }
-
 void ConstraintSystem::note_touched_var(TypeId id) {
     const auto rep = union_find_rep_index(id);
     if (rep == UINT32_MAX)
         return;
     touched_roots_.insert(rep);
 }
-
 void ConstraintSystem::mark_touched_on_delta(TypeId var, bool occurrence_narrow, bool record_goal) {
     note_touched_var(var);
     if (occurrence_narrow && metrics_ && aura_evaluator_mutation_boundary_depth() > 0) {
@@ -623,7 +587,6 @@ void ConstraintSystem::mark_touched_on_delta(TypeId var, bool occurrence_narrow,
         }
     }
 }
-
 void ConstraintSystem::note_occurrence_goal(TypeId var, TypeId refined, std::uint32_t pred,
                                             std::uint64_t mut, std::uint64_t epoch) noexcept {
     OccurrenceGoal g;
@@ -634,7 +597,6 @@ void ConstraintSystem::note_occurrence_goal(TypeId var, TypeId refined, std::uin
     g.epoch = epoch;
     occurrence_goals_.push_back(g);
 }
-
 // Issue #2564: default cap matches #2560 soft cone (256). Env override.
 std::size_t ConstraintSystem::adt_goal_table_cap() noexcept {
     static const std::size_t v = []() noexcept -> std::size_t {
@@ -649,7 +611,6 @@ std::size_t ConstraintSystem::adt_goal_table_cap() noexcept {
     }();
     return v;
 }
-
 void ConstraintSystem::note_adt_match_goal(std::uint32_t match_node, std::uint32_t adt_type_id,
                                            std::uint64_t covered_variants_hash) noexcept {
     if (match_node == 0)
@@ -688,7 +649,6 @@ void ConstraintSystem::note_adt_match_goal(std::uint32_t match_node, std::uint32
         m->adt_goal_note_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 std::size_t ConstraintSystem::invalidate_adt_goals_for(std::uint32_t adt_type_id) noexcept {
     if (adt_type_id == 0 || adt_match_goals_.empty())
         return 0; // AC2: zero cost when no goals
@@ -707,7 +667,6 @@ std::size_t ConstraintSystem::invalidate_adt_goals_for(std::uint32_t adt_type_id
     // invalidate_match_exhaust_for_adt_type (no double-count when both run).
     return n;
 }
-
 std::vector<std::uint32_t> ConstraintSystem::drain_adt_reverify_roots() noexcept {
     std::vector<std::uint32_t> out;
     out.reserve(adt_reverify_roots_.size());
@@ -716,7 +675,6 @@ std::vector<std::uint32_t> ConstraintSystem::drain_adt_reverify_roots() noexcept
     adt_reverify_roots_.clear();
     return out;
 }
-
 // Issue #3005: pattern-node mutate — match sites already in the dirty
 // set must re-enter reverify roots even when the ADT type id is unchanged.
 std::size_t ConstraintSystem::seed_adt_reverify_from_match_nodes(
@@ -732,7 +690,6 @@ std::size_t ConstraintSystem::seed_adt_reverify_from_match_nodes(
     }
     return n;
 }
-
 void ConstraintSystem::note_adt_exhaust_dirty_type(std::uint32_t adt_type_id) noexcept {
     if (adt_type_id == 0)
         return;
@@ -744,7 +701,6 @@ void ConstraintSystem::note_adt_exhaust_dirty_type(std::uint32_t adt_type_id) no
     else
         pending_full_solve_roots_.insert(adt_type_id);
 }
-
 // Issue #3045: under-mark force — same insert as seed, distinct metric.
 // Empty input → 0 (Quiet / AC3).
 std::size_t ConstraintSystem::force_adt_exhaust_undermark_from_match_nodes(
@@ -758,7 +714,6 @@ std::size_t ConstraintSystem::force_adt_exhaust_undermark_from_match_nodes(
     }
     return n;
 }
-
 // Issue #3083: complete seed from mutated ADT types. Listed match
 // nodes may omit siblings of the same type; this inserts every goal
 // whose adt_type_id is in the set and notes each type into
@@ -792,19 +747,16 @@ std::size_t ConstraintSystem::seed_adt_matches_for_dirty_types(
     }
     return n;
 }
-
 // Issue #2564: TLS pending match reverify roots filled by static ADT
 // invalidate path (no CS* required). Absorbed into CS on partial/delta.
 namespace {
     thread_local std::vector<std::uint32_t> g_adt_reverify_pending_tls;
 } // namespace
-
 void ConstraintSystem::absorb_pending_adt_reverify_roots() noexcept {
     for (auto id : g_adt_reverify_pending_tls)
         adt_reverify_roots_.insert(id);
     g_adt_reverify_pending_tls.clear();
 }
-
 std::size_t ConstraintSystem::prune_occurrence_goals(std::uint64_t min_epoch) noexcept {
     if (min_epoch == 0)
         return 0; // sentinel: don't touch untagged goals (preserves
@@ -823,7 +775,6 @@ std::size_t ConstraintSystem::prune_occurrence_goals(std::uint64_t min_epoch) no
     }
     return dropped;
 }
-
 // Issue #2622: drop goals keyed by dirty predicate_cond_node (memo joint).
 std::size_t ConstraintSystem::drop_occurrence_goals_for_conds(
     std::span<const std::uint32_t> cond_nodes) noexcept {
@@ -851,7 +802,6 @@ std::size_t ConstraintSystem::drop_occurrence_goals_for_conds(
     }
     return dropped;
 }
-
 // Issue #3408: drop goals whose var field equals the given TypeId.
 // Used by Set assignment hygiene to clear stale refinements of the
 // assigned name (I4 «过期窄化仍能用» after set!). Bumps the same
@@ -873,7 +823,6 @@ ConstraintSystem::drop_occurrence_goals_for_var_type(aura::core::TypeId var_type
     }
     return dropped;
 }
-
 // Issue #2608 / #2641 / #2896 / #2910: Soft default OFF (zero cost quiet).
 // Soft vs production decision table (#2910 AC6 — code comments only):
 //   Soft + goals        → opt-in only (env=1); default OFF zero writes
@@ -895,7 +844,6 @@ bool ConstraintSystem::occurrence_persist_enabled() noexcept {
            aura::compiler::typed_audit::get_strategy() ==
                aura::compiler::typed_audit::AuditStrategy::Full;
 }
-
 std::size_t ConstraintSystem::occurrence_persist_cap() noexcept {
     static const std::size_t v = []() noexcept -> std::size_t {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_OCCURRENCE_PERSIST_CAP);
@@ -909,7 +857,6 @@ std::size_t ConstraintSystem::occurrence_persist_cap() noexcept {
     }();
     return v;
 }
-
 // Issue #4533: occurrence goals are noted under the AST mutation-log id
 // (InferenceEngine::set_active_mutation_id(rec.mutation_id) on the
 // post-mutate reanalyze path), but the persist rows must join the session
@@ -926,7 +873,6 @@ void ConstraintSystem::restamp_occurrence_goals_for_persist(std::uint64_t mid) n
         if (g.source_mutation_id != 0)
             g.source_mutation_id = mid;
 }
-
 std::size_t ConstraintSystem::append_occurrence_snapshot(std::uint64_t mutation_id) noexcept {
     if (!occurrence_persist_enabled())
         return 0; // AC2: soft zero cost
@@ -977,7 +923,6 @@ std::size_t ConstraintSystem::append_occurrence_snapshot(std::uint64_t mutation_
     aura::compiler::typed_audit::occurrence_persist_seq_end_write();
     return written;
 }
-
 std::size_t
 ConstraintSystem::rehydrate_occurrence_from_persist(std::uint64_t preferred_mid) noexcept {
     if (!occurrence_persist_enabled())
@@ -1076,7 +1021,6 @@ ConstraintSystem::rehydrate_occurrence_from_persist(std::uint64_t preferred_mid)
     }
     return n;
 }
-
 std::size_t ConstraintSystem::discard_provisional_occurrence_goals() noexcept {
     const auto dropped = occurrence_goals_.size();
     if (dropped == 0)
@@ -1087,7 +1031,6 @@ std::size_t ConstraintSystem::discard_provisional_occurrence_goals() noexcept {
     (void)rehydrate_occurrence_from_persist(0);
     return dropped;
 }
-
 // Issue #3170: clear the long-lived occurrence persist buffer (live
 // occurrence_goals_ untouched). Called on abort / nested / force-rollback
 // paths and when the outermost-success fingerprint guard rejects the
@@ -1100,7 +1043,6 @@ std::size_t ConstraintSystem::clear_occurrence_persist_snapshot() noexcept {
     occurrence_persist_log_.clear();
     return dropped;
 }
-
 void ConstraintSystem::mark_let_poly_dirty(TypeId var) {
     // Issue #1617: Let-Poly free / instantiation vars need
     // re-generalization priority in solve_delta + reverify.
@@ -1115,7 +1057,6 @@ void ConstraintSystem::mark_let_poly_dirty(TypeId var) {
         }
     }
 }
-
 std::size_t ConstraintSystem::effective_reverify_limit() const noexcept {
     // Issue #2146: test-only pin for truncation drain ACs.
     if (force_reverify_limit_ > 0)
@@ -1134,7 +1075,6 @@ std::size_t ConstraintSystem::effective_reverify_limit() const noexcept {
     const std::size_t scaled = std::max(kReverifyCleanScanLimit, impact);
     return std::min(scaled, kReverifyCleanScanMax);
 }
-
 void ConstraintSystem::update_blame_chain_completeness_rate() noexcept {
     // Issue #1873: 0–100 rate = rich_complete / (rich_complete + incomplete).
     if (!metrics_)
@@ -1146,7 +1086,6 @@ void ConstraintSystem::update_blame_chain_completeness_rate() noexcept {
     const std::uint64_t rate = denom > 0 ? (rich * 100u) / denom : 0;
     m->blame_chain_completeness_rate.store(rate, std::memory_order_relaxed);
 }
-
 void ConstraintSystem::record_cross_delta_blame_hit() {
     // Issue #1529 / #1873 / #2024: build a dumpable blame chain from stamped
     // delta constraints + active occurrence context, then bump
@@ -1162,7 +1101,6 @@ void ConstraintSystem::record_cross_delta_blame_hit() {
     last_blame_chain_.root_mutation_id = eff_mut;
     last_blame_chain_.truncated_reverify = last_reverify_truncated_;
     last_blame_chain_.unscanned_constraint_count = last_reverify_unscanned_;
-
     auto push_frame = [&](std::uint64_t mut, std::uint32_t pred, std::uint32_t node,
                           std::uint32_t cidx, std::uint8_t kind) {
         DeltaBlameFrame f;
@@ -1177,7 +1115,6 @@ void ConstraintSystem::record_cross_delta_blame_hit() {
         if (mut == 0 || pred == 0 || node == 0)
             ++last_blame_chain_.missing_provenance_frames;
     };
-
     // Prefer dirty constraints that already carry provenance.
     for (std::size_t i = 0; i < constraints_.size(); ++i) {
         const auto& c = constraints_[i];
@@ -1208,7 +1145,6 @@ void ConstraintSystem::record_cross_delta_blame_hit() {
         push_frame(0, eff_pred, active_affected_node_, UINT32_MAX, 0);
         last_blame_chain_.partial = true;
     }
-
     bool has_mut = last_blame_chain_.root_mutation_id != 0;
     bool has_pred = false;
     bool has_node = false;
@@ -1225,7 +1161,6 @@ void ConstraintSystem::record_cross_delta_blame_hit() {
     // Issue #1873: partial when missing triple, truncated, or missing frames.
     last_blame_chain_.partial = !last_blame_chain_.complete || last_reverify_truncated_ ||
                                 last_blame_chain_.missing_provenance_frames > 0;
-
     if (!metrics_)
         return;
     auto* m = static_cast<struct CompilerMetrics*>(metrics_);
@@ -1235,7 +1170,6 @@ void ConstraintSystem::record_cross_delta_blame_hit() {
     if (last_reverify_truncated_) {
         m->reverify_truncation_partial_blame_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     if (eff_mut == 0) {
         m->constraint_stale_blame_invalidation_total.fetch_add(1, std::memory_order_relaxed);
         m->cross_delta_blame_incomplete_total.fetch_add(1, std::memory_order_relaxed);
@@ -1264,7 +1198,6 @@ void ConstraintSystem::record_cross_delta_blame_hit() {
     (void)has_node;
     update_blame_chain_completeness_rate();
 }
-
 void ConstraintSystem::record_truncated_partial_blame(std::size_t scanned, std::size_t candidates) {
     // Issue #1873: reverify hit the scan cap without a hard CONFLICT.
     // Still append a dumpable partial chain so AI self-repair can see
@@ -1284,7 +1217,6 @@ void ConstraintSystem::record_truncated_partial_blame(std::size_t scanned, std::
     last_blame_chain_.truncated_reverify = true;
     last_blame_chain_.unscanned_constraint_count = last_reverify_unscanned_;
     last_blame_chain_.complete = false;
-
     DeltaBlameFrame f;
     f.source_mutation_id = active_mutation_id_;
     f.predicate_cond_node = active_predicate_cond_node_;
@@ -1303,7 +1235,6 @@ void ConstraintSystem::record_truncated_partial_blame(std::size_t scanned, std::
         af.constraint_index = UINT32_MAX;
         last_blame_chain_.frames.push_back(af);
     }
-
     // Issue #1877: if a recent MacroIntroduced hygiene→provenance stamp
     // exists, append a hygiene frame so truncated reverify remains
     // traceable across hygiene gates (AI self-modify multi-tenant).
@@ -1327,7 +1258,6 @@ void ConstraintSystem::record_truncated_partial_blame(std::size_t scanned, std::
             last_blame_chain_.append_hygiene_frame(hy_node, hy_mut);
         }
     }
-
     if (!metrics_)
         return;
     auto* m = static_cast<struct CompilerMetrics*>(metrics_);
@@ -1341,7 +1271,6 @@ void ConstraintSystem::record_truncated_partial_blame(std::size_t scanned, std::
                                                 std::memory_order_relaxed);
     update_blame_chain_completeness_rate();
 }
-
 void ConstraintSystem::append_hygiene_blame_frame(std::uint32_t node_id,
                                                   std::uint64_t mutation_id) {
     // Issue #1877: explicit hygiene frame for mutate gate / tests.
@@ -1356,7 +1285,6 @@ void ConstraintSystem::append_hygiene_blame_frame(std::uint32_t node_id,
     m->blame_hygiene_frames_total.fetch_add(1, std::memory_order_relaxed);
     m->constraint_blame_chain_length_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 int ConstraintSystem::constraint_reverify_priority(std::size_t idx) const {
     if (idx >= constraints_.size())
         return 0;
@@ -1398,7 +1326,6 @@ int ConstraintSystem::constraint_reverify_priority(std::size_t idx) const {
     score_var(c.rhs);
     return pri;
 }
-
 bool ConstraintSystem::constraint_references_touched(const Constraint& c) const {
     auto refs_touched = [&](TypeId id) {
         if (!id.valid())
@@ -1413,7 +1340,6 @@ bool ConstraintSystem::constraint_references_touched(const Constraint& c) const 
     };
     return refs_touched(c.lhs) || refs_touched(c.rhs);
 }
-
 std::unordered_set<std::size_t> ConstraintSystem::collect_reverify_closure(std::size_t scan_limit) {
     std::unordered_set<std::size_t> to_check;
     to_check.reserve(std::min(scan_limit, static_cast<std::size_t>(::aura::scale::kBits64)));
@@ -1437,7 +1363,6 @@ std::unordered_set<std::size_t> ConstraintSystem::collect_reverify_closure(std::
     // (was previously only used for limit scaling, not collection).
     for (auto root : pending_full_solve_roots_)
         seed_root(root);
-
     std::size_t closure_nodes = 0;
     std::size_t closure_edges = 0;
     bool closure_cap_hit = false;
@@ -1539,7 +1464,6 @@ std::unordered_set<std::size_t> ConstraintSystem::collect_reverify_closure(std::
             break;
         }
     }
-
     // Issue #1873 / #2939: cap hit is truncation for blame + anti-starve.
     const bool truncated = closure_cap_hit;
     if (truncated) {
@@ -1549,7 +1473,6 @@ std::unordered_set<std::size_t> ConstraintSystem::collect_reverify_closure(std::
         if (last_reverify_unscanned_ == 0)
             last_reverify_unscanned_ = std::max<std::size_t>(1, pending_full_solve_roots_.size());
     }
-
     if (metrics_) {
         auto* m = static_cast<struct CompilerMetrics*>(metrics_);
         m->delta_conflict_reverify_total.fetch_add(1, std::memory_order_relaxed);
@@ -1585,23 +1508,18 @@ std::unordered_set<std::size_t> ConstraintSystem::collect_reverify_closure(std::
     }
     return to_check;
 }
-
 bool ConstraintSystem::reverify_clean_constraints_for_touched() {
     // Issue #2939: empty seeds (incl. pending) → zero cost.
     if (touched_roots_.empty() && occurrence_priority_roots_.empty() &&
         let_poly_dirty_roots_.empty() && pending_full_solve_roots_.empty())
         return true;
-
     // Issue #1873: reset truncation markers for this reverify pass.
     last_reverify_truncated_ = false;
     last_reverify_unscanned_ = 0;
-
     const bool saved_record = delta_record_mode_;
     delta_record_mode_ = false;
-
     const auto scan_limit = effective_reverify_limit();
     last_reverify_limit_used_ = scan_limit; // Issue #2146 Agent surface
-
     // Issue #2939: bounded dependency closure over var_to_constraints_ +
     // UF reps — not an unbounded collect of all clean constraints on seeds
     // that can explode under dense AI mutate and force anti-starve full solve.
@@ -1613,14 +1531,12 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
     // last_reverify_truncated_ (cleared just above) and later passes may
     // change that member; this local stays the cap result.
     const bool truncated = last_reverify_truncated_;
-
     std::vector<std::pair<int, std::size_t>> ordered;
     ordered.reserve(to_check.size());
     for (auto idx : to_check)
         ordered.emplace_back(constraint_reverify_priority(idx), idx);
     std::sort(ordered.begin(), ordered.end(),
               [](const auto& a, const auto& b) { return a.first > b.first; });
-
     auto refs_let_poly = [&](const Constraint& c) {
         auto check = [&](TypeId id) {
             if (!id.valid() || !reg_.is_var(id))
@@ -1630,7 +1546,6 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
         };
         return check(c.lhs) || check(c.rhs);
     };
-
     auto reverify_one = [&](int pri, std::size_t idx) -> bool {
         const auto& c = constraints_[idx];
         if (pri >= 4 && metrics_) {
@@ -1691,7 +1606,6 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
         }
         return true;
     };
-
     std::size_t scanned = 0;
     std::unordered_set<std::size_t> scanned_set;
     for (const auto& [pri, idx] : ordered) {
@@ -1704,7 +1618,6 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
             return false;
         }
     }
-
     // Issue #2356 / #1617: truncated reverify one-shot expand for
     // occurrence / let-poly priority roots. When the adaptive scan hits
     // the cap AND priority roots are non-empty, run exactly one expanded
@@ -1755,7 +1668,6 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
             last_reverify_unscanned_ = std::max<std::size_t>(1, pending_full_solve_roots_.size());
         // AC3: do not re-enter expand — single if-block, no loop.
     }
-
     // Issue #2146 Phase B: on truncation, merge unscanned clean candidates'
     // Union-Find roots into pending_full_solve_roots_ so the next solve_delta
     // drains residual (no silent drop / starvation). Do not wholesale-clear.
@@ -1801,14 +1713,12 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
             }
         }
     }
-
     // Issue #1873: truncated reverify with no hard CONFLICT still
     // leaves a partial blame trail (scanned vs unscanned) so AI
     // self-repair can observe the cap rather than a silent success.
     if (truncated) {
         record_truncated_partial_blame(scanned_set.size(), to_check.size());
     }
-
     // Issue #2146: always publish last pending size for Agent query.
     if (metrics_) {
         auto* m = static_cast<struct CompilerMetrics*>(metrics_);
@@ -1820,11 +1730,9 @@ bool ConstraintSystem::reverify_clean_constraints_for_touched() {
         m->solve_delta_unscanned_last.store(static_cast<std::uint64_t>(last_reverify_unscanned_),
                                             std::memory_order_relaxed);
     }
-
     delta_record_mode_ = saved_record;
     return true;
 }
-
 void ConstraintSystem::add_delta(Constraint c) {
     // Issue #1529: stamp active blame context when callers
     // (unit tests / synthesize) did not set provenance fields.
@@ -1841,7 +1749,6 @@ void ConstraintSystem::add_delta(Constraint c) {
         static_cast<struct CompilerMetrics*>(metrics_)
             ->blame_provenance_missing_warning_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     const auto lhs = c.lhs;
     const auto rhs = c.rhs;
     if (delta_record_mode_) {
@@ -1869,7 +1776,6 @@ void ConstraintSystem::add_delta(Constraint c) {
         var_to_constraints_[rep].push_back(new_idx);
     }
 }
-
 // Issue #4557: same Union-Find setup as fresh_var_named for a var a
 // previous ConstraintSystem allocated (shared primitive env).
 void ConstraintSystem::adopt_var(TypeId id, bool unnamed) {
@@ -1880,11 +1786,9 @@ void ConstraintSystem::adopt_var(TypeId id, bool unnamed) {
     if (first_free_var_ == 0 || id.index < first_free_var_)
         first_free_var_ = id.index;
 }
-
 TypeId ConstraintSystem::fresh_var() {
     return fresh_var_named("");
 }
-
 TypeId ConstraintSystem::fresh_var_named(std::string_view hint) {
     // Issue #79: if a hint is provided, use it (sanitized) as the var name
     // so error messages show the user's variable name. Otherwise fall back
@@ -1912,7 +1816,6 @@ TypeId ConstraintSystem::fresh_var_named(std::string_view hint) {
         fresh_log_->push_back(id);
     return id;
 }
-
 // Find representative with path compression
 std::int64_t find_rep(const std::vector<std::int64_t>& parent, std::int64_t idx) {
     while (idx >= 0 && static_cast<std::size_t>(idx) < parent.size() &&
@@ -1922,7 +1825,6 @@ std::int64_t find_rep(const std::vector<std::int64_t>& parent, std::int64_t idx)
     }
     return idx;
 }
-
 TypeId ConstraintSystem::find_var(TypeId id) {
     if (!reg_.is_var(id))
         return id;
@@ -1957,7 +1859,6 @@ TypeId ConstraintSystem::find_var(TypeId id) {
         return bit->second.binding;
     return TypeId{root, id.generation};
 }
-
 // Find with full type resolution (normalize via Union-Find)
 TypeId ConstraintSystem::find(TypeId id) {
     if (reg_.is_var(id)) {
@@ -2022,18 +1923,15 @@ TypeId ConstraintSystem::find(TypeId id) {
     }
     return id;
 }
-
 TypeId ConstraintSystem::normalize(TypeId id) {
     return find(id);
 }
-
 bool ConstraintSystem::occurs_check(TypeId var, TypeId ty) {
     if (!reg_.is_var(var))
         return false;
     ty = find(ty);
     if (var == ty)
         return true;
-
     // FuncType
     if (auto* f = reg_.func_of(ty)) {
         for (auto a : f->args)
@@ -2041,24 +1939,20 @@ bool ConstraintSystem::occurs_check(TypeId var, TypeId ty) {
                 return true;
         return occurs_check(var, f->ret);
     }
-
     // ForallType
     if (auto* ft = reg_.forall_of(ty)) {
         return occurs_check(var, ft->body);
     }
-
     // LinearType
     if (auto* lt = reg_.linear_of(ty)) {
         return occurs_check(var, lt->inner);
     }
-
     // ModuleType
     if (auto* mt = reg_.module_of(ty)) {
         for (auto& [name, t] : mt->members)
             if (occurs_check(var, t))
                 return true;
     }
-
     // VariantType
     if (auto* vt = reg_.variant_of(ty)) {
         for (auto& [name, args] : vt->variants)
@@ -2066,17 +1960,14 @@ bool ConstraintSystem::occurs_check(TypeId var, TypeId ty) {
                 if (occurs_check(var, a))
                     return true;
     }
-
     // RecordType
     if (auto* rt = reg_.record_of(ty)) {
         for (auto& [name, t] : rt->fields)
             if (occurs_check(var, t))
                 return true;
     }
-
     return false;
 }
-
 // Issue #5782: how many leading parameter slots two function types share,
 // or nullopt when their arities cannot meet. FuncType.variadic marks a
 // dotted/optional tail (#2578): the value accepts args.size()-1 or more
@@ -2106,13 +1997,11 @@ static std::optional<std::size_t> shared_func_slots(const FuncType& value, const
         return std::nullopt;
     return std::min(fixed_side.args.size(), var_side.args.size());
 }
-
 bool ConstraintSystem::unify(TypeId t1, TypeId t2) {
     t1 = find(t1);
     t2 = find(t2);
     if (t1 == t2)
         return true;
-
     // Assign variable to type
     if (reg_.is_var(t1)) {
         if (occurs_check(t1, t2))
@@ -2213,7 +2102,6 @@ bool ConstraintSystem::unify(TypeId t1, TypeId t2) {
     }
     if (reg_.is_var(t2))
         return unify(t2, t1);
-
     // Function type decomposition
     auto* f1 = reg_.func_of(t1);
     auto* f2 = reg_.func_of(t2);
@@ -2226,11 +2114,9 @@ bool ConstraintSystem::unify(TypeId t1, TypeId t2) {
                 return false;
         return unify(f1->ret, f2->ret);
     }
-
     // Nominal equality for non-variable, non-function types
     return t1 == t2;
 }
-
 // Issue #4409: same-tag grounds whose identity is the payload, not the tag.
 // Scalar leaves stay out: type_equals' default is false when the ids differ,
 // which would reject distinct interned Int/Bool/String ids. FORALL stays on
@@ -2248,7 +2134,6 @@ static bool structural_same_tag_ground(TypeTag tag) noexcept {
             return false;
     }
 }
-
 bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
     // Issue #383: bump the consistent_unify counter
     // for observability. Every call (success or
@@ -2275,7 +2160,6 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         add_delta(Constraint{Constraint::CONSISTENT, orig_lhs, orig_rhs});
     t1 = find(t1);
     t2 = find(t2);
-
     // Issue #117: reject Any ~ Linear. Linear resources must
     // be statically tracked from allocation to consumption;
     // allowing them to flow through a Dynamic boundary would
@@ -2288,7 +2172,6 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
             return false;
         }
     }
-
     // Any consistent with everything (sound gradual core)
     if (t1 == reg_.dynamic_type() || t2 == reg_.dynamic_type()) {
         // Issue #3622: Production face — Dynamic ~ T is not a silent
@@ -2332,11 +2215,9 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         }
         return true;
     }
-
     // Nominal equality
     if (t1 == t2)
         return true;
-
     // Issue #5939: Vector<Int> / Hash<String,Int> are instances of the
     // base Vector / Hash type. Strict mode must not reject passing an
     // instance where the generic container is expected.
@@ -2354,11 +2235,9 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         if ((base_a && inst_b) || (base_b && inst_a))
             return true;
     }
-
     // Strict unify for variables (via Union-Find)
     if (reg_.is_var(t1) || reg_.is_var(t2))
         return unify(t1, t2);
-
     // Function type decomposition (consistent)
     // Uses consistent_subtype with proper variance:
     //   (-> T1 T2) ~ (-> T1' T2')   when   T1' <:sub T1  AND  T2 <:sub T2'
@@ -2376,7 +2255,6 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         // Return covariance: T1_ret <:sub T2_ret
         return consistent_subtype(f1->ret, f2->ret);
     }
-
     // Issue #4748: the polymorphic car/cdr binding models a pair as a
     // two-slot function type (env_.bind("car", forall a b. (a -> b) -> a) in
     // the primitive table), while `pair?` occurrence narrowing refines the
@@ -2398,7 +2276,6 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
             return true;
         }
     }
-
     // Ground type consistency: any two ground/base types are CONSISTENT
     // (they may need runtime coercion, but the type system allows it).
     // Issue #3202: Production + Strict hard-reject Int~String (and similar
@@ -2444,10 +2321,8 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         // successful unify at check/call sites.
         return true;
     }
-
     return false;
 }
-
 bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
     // Issue #383: bump the consistent_subtype
     // counter for observability. See consistent_unify
@@ -2458,12 +2333,10 @@ bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
     }
     sub = find(sub);
     sup = find(sup);
-
     // Reflexivity first so Dynamic <: Dynamic stays true under production
     // (Issue #3768). Do not treat Dynamic as gradual top after find.
     if (sub == sup)
         return true;
-
     const bool dyn_sub = sub == reg_.dynamic_type();
     const bool dyn_sup = sup == reg_.dynamic_type();
     // Issue #4317: production_hard_face (Full before defaults) matches
@@ -2491,11 +2364,9 @@ bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
         }
         return true;
     }
-
     // Type variables: unify them (consistent assignment)
     if (reg_.is_var(sub) || reg_.is_var(sup))
         return unify(sub, sup);
-
     // Function subtype with variance
     auto* f_sub = reg_.func_of(sub);
     auto* f_sup = reg_.func_of(sup);
@@ -2510,7 +2381,6 @@ bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
         // Return covariance: sub.ret <:sub sup.ret
         return consistent_subtype(f_sub->ret, f_sup->ret);
     }
-
     // Issue #4317: non-function grounds are not silently consistent.
     // Function decomposition above calls this function, so unequal
     // parameter/return grounds (String vs Int) fail closed here.
@@ -2533,7 +2403,6 @@ bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
     }
     return true;
 }
-
 // Issue #2607: INSTANCE — peel ∀ from either side (bounded) then unify
 // with the monomorphic counterpart. Depth cap does NOT return conflict;
 // callers re-queue so solve/solve_delta end TIMEOUT with unresolved export.
@@ -2551,7 +2420,6 @@ bool ConstraintSystem::consistent_instance(TypeId poly_or_lhs, TypeId mono_or_rh
     }
     TypeId lhs = find(poly_or_lhs);
     TypeId rhs = find(mono_or_rhs);
-
     // Peel ∀ from whichever side carries a scheme. Prefer lhs (scheme
     // INSTANCE mono) then rhs (mono INSTANCE scheme — rare but allowed).
     auto* fl = reg_.forall_of(lhs);
@@ -2585,13 +2453,11 @@ bool ConstraintSystem::consistent_instance(TypeId poly_or_lhs, TypeId mono_or_rh
             return consistent_instance(peel(lhs), rhs, depth + 1, depth_capped_out, hint_out);
         return consistent_instance(lhs, peel(rhs), depth + 1, depth_capped_out, hint_out);
     }
-
     // No residual ∀: unify (strict) so Int INSTANCE Bool conflicts.
     // Use unify (not consistent_unify) so ground mismatch fails closed
     // for INSTANCE goals (polymorphic call-site correctness).
     return unify(lhs, rhs);
 }
-
 // Issue #118: returns SolveResult instead of bool. Distinguishes
 // the three outcomes (SOLVED / CONFLICT / TIMEOUT) so the caller
 // can react appropriately. On TIMEOUT, `unresolved_out` (if
@@ -2602,7 +2468,6 @@ SolveResult ConstraintSystem::solve(std::vector<Constraint>* unresolved_out) {
     std::vector<std::size_t> worklist;
     for (std::size_t i = 0; i < constraints_.size(); i++)
         worklist.push_back(i);
-
     std::size_t max_passes = 10; // prevent infinite loops
     while (!worklist.empty() && max_passes-- > 0) {
         auto current = std::move(worklist);
@@ -2638,7 +2503,6 @@ SolveResult ConstraintSystem::solve(std::vector<Constraint>* unresolved_out) {
         // unless there's a specific need. For completeness, we check if
         // any constraint's variables now resolve differently.
     }
-
     // Issue #118: distinguish TIMEOUT from SOLVED. Previously the
     // function returned `true` regardless of whether the worklist
     // was empty or not, which silently masked partial / under-
@@ -2656,7 +2520,6 @@ SolveResult ConstraintSystem::solve(std::vector<Constraint>* unresolved_out) {
     }
     return SolveResult::SOLVED;
 }
-
 // Issue #148: incremental solve. Iterates only the dirty
 // subset of constraints_ (those added via add_delta since the
 // last mark_clean / clear). Issue #432 / #466: post-pass
@@ -2675,7 +2538,6 @@ bool ConstraintSystem::try_goal_priority_reverify_before_full() noexcept {
                             !pending_full_solve_roots_.empty();
     if (!have_goals && !have_roots)
         return false;
-
     // Replay live OccurrenceGoal vars into priority roots (sole authority
     // #2278 / #2307 — same filter as solve_delta_occurrence).
     if (have_goals) {
@@ -2702,18 +2564,15 @@ bool ConstraintSystem::try_goal_priority_reverify_before_full() noexcept {
     // collects clean constraints for residual unscanned roots (#2146).
     for (auto r : pending_full_solve_roots_)
         touched_roots_.insert(r);
-
     if (metrics_) {
         auto* m = static_cast<CompilerMetrics*>(metrics_);
         m->delta_truncate_goal_priority_reverify_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Elevate clean-reverify budget to Max for this one pass (still ≤ Max).
     const auto saved_limit = force_reverify_limit_;
     force_reverify_limit_ = kReverifyCleanScanMax;
     const bool ok = reverify_clean_constraints_for_touched();
     force_reverify_limit_ = saved_limit;
-
     if (!ok) {
         // Conflict during goal reverify — leave truncated flag as-is /
         // conflict will surface via full solve path if needed.
@@ -2729,7 +2588,6 @@ bool ConstraintSystem::try_goal_priority_reverify_before_full() noexcept {
     }
     return false;
 }
-
 // Issue #2318 / #2508: streak gate after solve_delta_impl.
 // Returns true when caller should replace `prior` with `out_result`
 // (force-full or goal-recovery). Returns false to keep `prior` unchanged
@@ -2755,7 +2613,6 @@ bool ConstraintSystem::check_truncate_anti_starve_impl(std::vector<Constraint>* 
     }
     if (truncate_streak_ < delta_truncate_streak_threshold())
         return false; // keep prior; streak counting only
-
     // Streak at threshold: try goal-priority reverify first (#2508).
     if (try_goal_priority_reverify_before_full()) {
         truncate_streak_ = 0;
@@ -2772,7 +2629,6 @@ bool ConstraintSystem::check_truncate_anti_starve_impl(std::vector<Constraint>* 
     out_result = solve(unresolved_out);
     return true;
 }
-
 // Public declaration wrapper (tests source-cite check_truncate_anti_starve).
 SolveResult ConstraintSystem::check_truncate_anti_starve(std::vector<Constraint>* unresolved_out) {
     SolveResult out = SolveResult::SOLVED;
@@ -2780,7 +2636,6 @@ SolveResult ConstraintSystem::check_truncate_anti_starve(std::vector<Constraint>
         return out;
     return SolveResult::SOLVED;
 }
-
 SolveResult ConstraintSystem::solve_delta(std::vector<Constraint>* unresolved_out) {
     // Issue #258: time the delta solve into CompilerMetrics::delta_solve_time_us.
     // Issue #2318 / #2508: anti-starve streak + goal-priority reverify gate.
@@ -2831,7 +2686,6 @@ SolveResult ConstraintSystem::solve_delta(std::vector<Constraint>* unresolved_ou
     }
     return result;
 }
-
 // Issue #258: solve_delta() body split out so the timer wrapper
 // above can wrap it cleanly. The actual algorithm is unchanged
 // from Issue #148 Phase 2 — only the structure is different
@@ -2850,12 +2704,10 @@ ConstraintSystem::DeltaWorklist ConstraintSystem::build_delta_worklist() {
     std::size_t pruned = 0;
     std::vector<bool> seen;
     seen.resize(std::max(constraints_.size(), constraint_dirty_.size()), false);
-
     auto ensure_seen = [&](std::size_t idx) {
         if (idx >= seen.size())
             seen.resize(idx + 1, false);
     };
-
     auto push_dirty = [&](std::size_t idx) {
         if (idx >= constraints_.size() || idx >= constraint_dirty_.size())
             return;
@@ -2865,11 +2717,9 @@ ConstraintSystem::DeltaWorklist ConstraintSystem::build_delta_worklist() {
         worklist.push_back(idx);
         seen[idx] = true;
     };
-
     const bool have_local_roots = !touched_roots_.empty() || !occurrence_priority_roots_.empty() ||
                                   !let_poly_dirty_roots_.empty() ||
                                   !pending_full_solve_roots_.empty();
-
     if (have_local_roots && !var_to_constraints_.empty()) {
         // Issue #1528 / #1617: primary worklist = dirty constraints on
         // occurrence-priority + Let-Poly roots first, then touched roots.
@@ -2988,7 +2838,6 @@ ConstraintSystem::DeltaWorklist ConstraintSystem::build_delta_worklist() {
                 push_dirty(i);
         }
     }
-
     // Issue #1528: process high-priority (occurrence / touched)
     // constraints first so fixpoint converges on the local delta.
     if (worklist.size() > 1) {
@@ -3011,7 +2860,6 @@ ConstraintSystem::DeltaWorklist ConstraintSystem::build_delta_worklist() {
     out.have_local_roots = have_local_roots;
     return out;
 }
-
 std::optional<SolveResult>
 ConstraintSystem::run_delta_worklist(DeltaWorklist& dw, std::vector<Constraint>* unresolved_out) {
     auto& worklist = dw.worklist;
@@ -3185,7 +3033,6 @@ ConstraintSystem::run_delta_worklist(DeltaWorklist& dw, std::vector<Constraint>*
     }
     return std::nullopt;
 }
-
 SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolved_out) {
     // Issue #4682: live constraint gauge (regression guard for the
     // per-rebind accumulation fixed by the solve_delta retract).
@@ -3237,7 +3084,6 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
                                 !pending_full_solve_roots_.empty() || !touched_roots_.empty();
         if (!live_goals && !have_roots)
             return SolveResult::SOLVED; // AC4: zero extra reverify
-
         if (metrics_full()) {
             auto* m = static_cast<CompilerMetrics*>(metrics_);
             m->occurrence_goal_forced_reverify_total.fetch_add(1, std::memory_order_relaxed);
@@ -3266,15 +3112,12 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
         }
         return SolveResult::TIMEOUT;
     }
-
     // Issue #1873: truncation markers are only meaningful for the
     // reverify pass of this solve; clear so dirty-worklist conflicts
     // don't inherit a stale truncated_reverify flag.
     last_reverify_truncated_ = false;
     last_reverify_unscanned_ = 0;
-
     auto delta_work = build_delta_worklist();
-
     // Issue #2107: synthetic TIMEOUT for Agent self-repair tests —
     // export the built worklist as unresolved without processing.
     if (force_next_delta_timeout_) {
@@ -3304,7 +3147,6 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
         forced_timeout_this_call_ = true;
         return SolveResult::TIMEOUT;
     }
-
     // Process the delta worklist. Same pass-limit heuristic as
     // solve() — the delta set is small, so 10 passes is enough
     // for fixpoint in practice. If a delta is large enough to
@@ -3317,7 +3159,6 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
     // signal but not surfaced.
     if (auto stopped = run_delta_worklist(delta_work, unresolved_out))
         return *stopped;
-
     // Issue #466: lightweight re-verify of clean constraints
     // whose vars intersect touched_roots_. Catches cross-delta
     // conflicts that dirty-only processing can miss.
@@ -3355,7 +3196,6 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
         }
     }
     clear_touched_roots();
-
     // Mark dirty constraints clean. Issue #1528: when the local
     // worklist pruned non-local dirty constraints, only clear
     // the indices we actually processed (seen[]), so pruned
@@ -3372,7 +3212,6 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
         // Full delta commit — no remaining local prune.
         mark_clean();
     }
-
     if (!delta_work.worklist.empty()) {
         if (unresolved_out) {
             for (auto idx : delta_work.worklist) {
@@ -3390,7 +3229,6 @@ SolveResult ConstraintSystem::solve_delta_impl(std::vector<Constraint>* unresolv
     }
     return SolveResult::SOLVED;
 }
-
 // Issue #2963: local instance repair over dirty + pending_full_solve roots.
 // No full constraint scan — only dirty worklist for local roots (or all
 // residual dirty when no local roots). Zero-cost when no dirty and no
@@ -3434,12 +3272,10 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
     // AC4: zero cost when no TIMEOUT residual work.
     if (dirty_count_ == 0 && !have_local_roots)
         return SolveResult::TIMEOUT;
-
     std::vector<std::size_t> worklist;
     worklist.reserve(dirty_count_ > 0 ? dirty_count_ : 8);
     std::vector<bool> seen;
     seen.resize(std::max(constraints_.size(), constraint_dirty_.size()), false);
-
     auto push_dirty = [&](std::size_t idx) {
         if (idx >= constraints_.size() || idx >= constraint_dirty_.size())
             return;
@@ -3448,7 +3284,6 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
         worklist.push_back(idx);
         seen[idx] = true;
     };
-
     if (have_local_roots && !var_to_constraints_.empty()) {
         auto collect_for_root = [&](std::uint32_t root) {
             auto it = var_to_constraints_.find(root);
@@ -3476,10 +3311,8 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
                 push_dirty(i);
         }
     }
-
     if (worklist.empty())
         return SolveResult::TIMEOUT;
-
     if (worklist.size() > 1) {
         // Issue #4681: score each constraint once (the comparator used to
         // recompute priority - hash probes + union-find - O(n log n) times).
@@ -3493,11 +3326,9 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
         for (std::size_t k = 0; k < keyed.size(); ++k)
             worklist[k] = keyed[k].second;
     }
-
     std::size_t max_passes = solver_budget_.max_delta_passes > 0
                                  ? static_cast<std::size_t>(solver_budget_.max_delta_passes)
                                  : std::size_t{10};
-
     while (!worklist.empty() && max_passes-- > 0) {
         auto current = std::move(worklist);
         worklist.clear();
@@ -3538,7 +3369,6 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
             }
         }
     }
-
     if (!worklist.empty()) {
         if (unresolved_out) {
             unresolved_out->clear();
@@ -3549,7 +3379,6 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
         }
         return SolveResult::TIMEOUT;
     }
-
     // Issue #3253: worklist empty is not finally SOLVED if dirty bits
     // stayed off `seen` (re-dirtied after process, remount INSTANCE).
     // Merge residual reps into pending_full_solve_roots_ (no silent drop).
@@ -3577,7 +3406,6 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
     if (unprocessed) {
         return SolveResult::TIMEOUT;
     }
-
     // Issue #3511: local cone SOLVED is not finally SOLVED until clean
     // dep-closure reverify. Keep pending/touched as reverify seeds.
     // Soft: truncated reverify still SOLVED (observe). Production/Full:
@@ -3587,14 +3415,12 @@ ConstraintSystem::try_instance_repair_before_full(std::vector<Constraint>* unres
         return SolveResult::CONFLICT;
     if (hard && (last_reverify_truncated_ || !pending_full_solve_roots_.empty()))
         return SolveResult::TIMEOUT;
-
     // Local cone + clean closure cleared — commit dirty bits and drain pending.
     mark_clean();
     pending_full_solve_roots_.clear();
     clear_touched_roots();
     return SolveResult::SOLVED;
 }
-
 // Issue #2277: production-default TIMEOUT escalation (Option A — issue body).
 // If `prior` is SolveResult::TIMEOUT AND production_defaults_active(),
 // attempt one-shot full fixpoint (this->solve(unresolved_out)); if still
@@ -3621,7 +3447,6 @@ SolveResult ConstraintSystem::escalate_if_production(SolveResult prior,
     auto& c = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const bool prod = aura::compiler::typed_audit::production_defaults_active();
     const auto budget = solver_budget_;
-
     // Soft + allow_timeout_commit: explicit TIMEOUT export, never SOLVED.
     // Production ignores allow_timeout_commit (cannot ship half-solved).
     // Issue #3081: infer_flat / query:type must treat this TIMEOUT as
@@ -3649,10 +3474,8 @@ SolveResult ConstraintSystem::escalate_if_production(SolveResult prior,
         soft_quarantine_partial_goals_after_timeout();
         return SolveResult::TIMEOUT; // AC1: not SOLVED; unresolved already exported
     }
-
     if (!prod)
         return prior; // Soft default: pure pass-through (#2277 AC3 / #2963 AC2)
-
     // Production: prefer local instance repair before full-solve (#2963).
     // Soft path above already returned — repair never runs under Soft.
     if (budget.prefer_instance_repair_before_full) {
@@ -3713,7 +3536,6 @@ SolveResult ConstraintSystem::escalate_if_production(SolveResult prior,
             }
         }
     }
-
     // Production: always escalate full when residual remains (budget cannot
     // disable / allow half-solved). Non-default budget notes Agent override.
     if (!budget.is_default()) {
@@ -3749,7 +3571,6 @@ SolveResult ConstraintSystem::escalate_if_production(SolveResult prior,
     }
     return full;
 }
-
 // Issue #2913: solve_delta locality SLO (anti silent under-constrain).
 // Soft vs production table:
 //   Soft + residual          → observe + allow (return prior SOLVED)
@@ -3775,7 +3596,6 @@ void ConstraintSystem::handoff_locality_residual_to_pending() {
         note(constraints_[i].rhs);
     }
 }
-
 // Issue #3169: production fail-closed after TIMEOUT / instance-repair
 // failure — clear any partial goal / unresolved state that would
 // otherwise leak into subsequent query:type / Agent loops. Called from
@@ -3804,7 +3624,6 @@ void ConstraintSystem::clear_partial_goals_and_unresolved() noexcept {
             1, std::memory_order_relaxed);
     }
 }
-
 // Issue #3331: Soft + allow_timeout_commit TIMEOUT must not leave
 // priority/pending/touched/let-poly roots Agent-observable as live
 // work. Same four sets as #3169 Production clear, plus dirty_count_.
@@ -3837,7 +3656,6 @@ void ConstraintSystem::soft_quarantine_partial_goals_after_timeout() noexcept {
             ->solve_delta_soft_timeout_quarantine_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 SolveResult
 ConstraintSystem::escalate_locality_slo_if_production(SolveResult prior,
                                                       std::vector<Constraint>* unresolved_out) {
@@ -3846,12 +3664,10 @@ ConstraintSystem::escalate_locality_slo_if_production(SolveResult prior,
         return prior;
     if (last_locality_pruned_ == 0 && dirty_count_ == 0)
         return prior;
-
     auto& c = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const bool hard = aura::compiler::typed_audit::production_defaults_active() ||
                       aura::compiler::typed_audit::get_strategy() ==
                           aura::compiler::typed_audit::AuditStrategy::Full;
-
     if (!hard) {
         // Soft: observe residual under-constrain, allow SOLVED (Agents may
         // drain pending_full_solve_roots_ on a later delta — #1871).
@@ -3862,7 +3678,6 @@ ConstraintSystem::escalate_locality_slo_if_production(SolveResult prior,
         }
         return prior;
     }
-
     // Issue #2994: production residual ≤ Agent budget → keep SOLVED and
     // hand off roots to pending_full_solve (next solve_delta consumes).
     // budget 0 = #2913 compat (always escalate). No half-solved ship:
@@ -3908,7 +3723,6 @@ ConstraintSystem::escalate_locality_slo_if_production(SolveResult prior,
                 ->delta_locality_budget_escalate_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // production / Full: escalate to full solve — never silent-green residual.
     production_escalated_ = true;
     c.solve_delta_locality_escalate_total.fetch_add(1, std::memory_order_relaxed);
@@ -3930,7 +3744,6 @@ ConstraintSystem::escalate_locality_slo_if_production(SolveResult prior,
     }
     return full;
 }
-
 SolveResult
 ConstraintSystem::drain_pending_full_solve_before_commit(std::vector<Constraint>* unresolved_out) {
     using namespace aura::compiler::typed_audit;
@@ -3965,7 +3778,6 @@ ConstraintSystem::drain_pending_full_solve_before_commit(std::vector<Constraint>
         note_pending_full_solve_residual(dirty_residual > 0 ? dirty_residual : 1, true);
         return SolveResult::TIMEOUT;
     }
-
     const auto residual = pending + loc + dirty_count_;
     const bool hard = production_defaults_active() || get_strategy() == AuditStrategy::Full;
     if (!hard) {
@@ -3993,7 +3805,6 @@ ConstraintSystem::drain_pending_full_solve_before_commit(std::vector<Constraint>
     note_pending_full_solve_residual(residual > 0 ? residual : 1, true);
     return r == SolveResult::CONFLICT ? r : SolveResult::TIMEOUT;
 }
-
 // Issue #2308: Agent-stable SolverSnapshot — pure read of cs state.
 // Mirrors SolveDeltaOccurrenceResult::unresolved_affected_nodes sample
 // cap (kAffectedSampleCap = 16) so repair_nodes stays small enough for
@@ -4002,7 +3813,6 @@ ConstraintSystem::drain_pending_full_solve_before_commit(std::vector<Constraint>
 // from the live CS state (useful for boundary type-proof gates that
 // haven't called solve_delta_occurrence yet).
 constexpr std::size_t kSolverSnapshotRepairCap = 16;
-
 SolverSnapshot snapshot_constraint_system(ConstraintSystem& cs,
                                           const SolveDeltaOccurrenceResult* last) {
     SolverSnapshot s;
@@ -4038,7 +3848,6 @@ SolverSnapshot snapshot_constraint_system(ConstraintSystem& cs,
     }
     return s;
 }
-
 // Issue #2458: Soft observe vs production full-solve/reject on truncated
 // reverify or incomplete non-vacuous blame (anti half-green commit).
 TruncateCommitGateResult commit_ok_after_delta_snapshot(ConstraintSystem& cs,
@@ -4092,7 +3901,6 @@ TruncateCommitGateResult commit_ok_after_delta_snapshot(ConstraintSystem& cs,
     }
     return r;
 }
-
 // Issue #1414: hash helpers for solved_delta_cache_ in
 // CompilerService. FNV-1a 64-bit hash, deterministic across
 // processes (no address-based mixing).
@@ -4129,7 +3937,6 @@ std::uint64_t ConstraintSystem::compute_dirty_set_hash() const {
     }
     return h;
 }
-
 std::uint64_t ConstraintSystem::compute_vars_hash() const {
     std::uint64_t h = 1469598103934665603ull;
     auto mix = [&h](std::uint64_t v) {
@@ -4164,7 +3971,6 @@ std::uint64_t ConstraintSystem::compute_vars_hash() const {
     }
     return h;
 }
-
 void ConstraintSystem::clear() {
     constraints_.clear();
     // Issue #4598: solver slots. parent_ stays the test mirror; its
@@ -4192,7 +3998,6 @@ void ConstraintSystem::clear() {
     fresh_counter_ = 0;
     first_free_var_ = 0;
 }
-
 // Issue #2180 / #2262: absorb post-partial delta state into the long-lived
 // TypeChecker::solve_delta_cs_ (single fact source for all typed_mutate /
 // composite_txn_commit paths — not a process-global singleton).
@@ -4277,11 +4082,9 @@ TypeSink::TypeSink(TypeRegistry& base, TypeRegistry& overlay, bool enabled)
     : base_(base)
     , overlay_(overlay)
     , enabled_(enabled) {}
-
 void TypeSink::set_normalizer(std::function<TypeId(TypeId)> fn) {
     normalizer_ = std::move(fn);
 }
-
 TypeId TypeSink::canonical_bound(std::uint32_t depth) {
     if (depth >= canonical_.size())
         canonical_.resize(depth + 1);
@@ -4289,7 +4092,6 @@ TypeId TypeSink::canonical_bound(std::uint32_t depth) {
         canonical_[depth] = base_.canonical_bound_var(depth);
     return canonical_[depth];
 }
-
 TypeId TypeSink::map(TypeId id) {
     if (!enabled_ || !id.valid() || !overlay_.is_scratch_index(id.index))
         return id;
@@ -4299,7 +4101,6 @@ TypeId TypeSink::map(TypeId id) {
         return id;
     return map_impl(id, 0);
 }
-
 TypeId TypeSink::map_var_identity(TypeId id) {
     if (!enabled_ || !id.valid() || !overlay_.is_scratch_index(id.index))
         return id;
@@ -4321,14 +4122,12 @@ TypeId TypeSink::map_var_identity(TypeId id) {
     }
     return map(id);
 }
-
 std::uint32_t TypeSink::map_index(std::uint32_t index) {
     if (!enabled_ || !overlay_.is_scratch_index(index))
         return index;
     const auto mapped = map(TypeId{index, overlay_.generation()});
     return mapped.valid() ? mapped.index : 0;
 }
-
 std::optional<std::uint32_t> TypeSink::map_var_index(std::uint32_t index) {
     if (!enabled_ || !overlay_.is_scratch_index(index))
         return index;
@@ -4336,7 +4135,6 @@ std::optional<std::uint32_t> TypeSink::map_var_index(std::uint32_t index) {
         return it->second.index;
     return std::nullopt;
 }
-
 TypeId TypeSink::map_impl(TypeId id, std::uint32_t depth) {
     if (normalizer_) {
         const TypeId normalized = normalizer_(id);
@@ -4454,7 +4252,6 @@ TypeId TypeSink::map_impl(TypeId id, std::uint32_t depth) {
     ++mapped_total_;
     return out;
 }
-
 void TypeSink::rewrite_flat(aura::ast::FlatAST& flat) {
     if (!enabled_)
         return;
@@ -4472,7 +4269,6 @@ void TypeSink::rewrite_flat(aura::ast::FlatAST& flat) {
         }
     }
 }
-
 void TypeSink::clear_flat(aura::ast::FlatAST& flat) {
     if (!enabled_)
         return;
@@ -4489,7 +4285,6 @@ void TypeSink::clear_flat(aura::ast::FlatAST& flat) {
         }
     }
 }
-
 void TypeSink::rewrite_coercions(CoercionMap& map) {
     if (!enabled_)
         return;
@@ -4498,7 +4293,6 @@ void TypeSink::rewrite_coercions(CoercionMap& map) {
             entry.type_id = map_index(entry.type_id);
     }
 }
-
 TypeScratchScope::TypeScratchScope(TypeRegistry& base, aura::ast::FlatAST& flat,
                                    bool enable_partial_scratch)
     : base_(&base)
@@ -4529,7 +4323,6 @@ TypeScratchScope::TypeScratchScope(TypeRegistry& base, aura::ast::FlatAST& flat,
         sink_ = std::make_unique<TypeSink>(base, base, false);
     }
 }
-
 TypeScratchScope::~TypeScratchScope() {
     if (!active_ || committed_)
         return;
@@ -4539,15 +4332,12 @@ TypeScratchScope::~TypeScratchScope() {
         // [SILENCE-PRIM-#1769] scope destructor must never throw.
     }
 }
-
 TypeRegistry& TypeScratchScope::types() {
     return active_ ? *overlay_ : *base_;
 }
-
 TypeSink& TypeScratchScope::sink() {
     return *sink_;
 }
-
 void TypeScratchScope::commit() {
     if (!active_ || committed_)
         return;
@@ -4555,7 +4345,6 @@ void TypeScratchScope::commit() {
     overlay_->reclaim_to(empty_cp_);
     committed_ = true;
 }
-
 void TypeScratchScope::abandon() {
     if (!active_ || committed_)
         return;
@@ -4563,7 +4352,6 @@ void TypeScratchScope::abandon() {
     overlay_->reclaim_to(empty_cp_);
     committed_ = true;
 }
-
 void ConstraintSystem::import_delta_marks_from(ConstraintSystem& src, TypeSink& sink) {
     if (this == &src)
         return;
@@ -4626,7 +4414,6 @@ void ConstraintSystem::import_delta_marks_from(ConstraintSystem& src, TypeSink& 
 } // ═══════════════════════════════════════════════════════════
 // InferenceEngine
 // ═══════════════════════════════════════════════════════════
-
 InferenceEngine::InferenceEngine(TypeRegistry& reg, DiagnosticCollector& diag)
     : reg_(reg)
     , diag_(diag)
@@ -4648,7 +4435,6 @@ InferenceEngine::InferenceEngine(TypeRegistry& reg, DiagnosticCollector& diag)
     // (The __decl_ scan is intentionally removed; the registry
     // names are now purely for formatting / debugging.)
 }
-
 void InferenceEngine::bind_declared_sigs() {
     // Bind each declared name to its TypeId in the env. Called by
     // TypeChecker::infer_flat after constructing the engine, so
@@ -4663,7 +4449,6 @@ void InferenceEngine::bind_declared_sigs() {
         }
     }
 }
-
 void InferenceEngine::apply_declared_sigs(const DeclaredModuleMap& module_src,
                                           const DeclaredSigMap& sigs, DeclaredSigBase* cache) {
     declared_modules_ = &module_src;
@@ -4682,7 +4467,6 @@ void InferenceEngine::apply_declared_sigs(const DeclaredModuleMap& module_src,
         cache->gen = gen;
     }
 }
-
 void InferenceEngine::seed_workspace_value_defines(FlatAST& flat, StringPool& pool) {
     // Issue #4363: only direct children of the root (a Begin of defines).
     // Lambda bodies stay on the sequential walk. Literals need no synth,
@@ -4758,8 +4542,6 @@ void InferenceEngine::seed_workspace_value_defines(FlatAST& flat, StringPool& po
         seeded_host_dyn_.insert(host_name);
     }
 }
-
-
 void TypeChecker::publish_delta_scope(const FlatAST& flat, std::uint32_t target_node,
                                       std::uint32_t parent_node,
                                       const std::vector<NodeId>& affected) {
@@ -4818,7 +4600,6 @@ void TypeChecker::publish_delta_scope(const FlatAST& flat, std::uint32_t target_
     }
     delta_scope_active_ = true;
 }
-
 std::uint64_t TypeChecker::diag_fingerprint(const aura::diag::Diagnostic& d) {
     // Message-only: positions are not stable across passes (a set-code
     // workspace reports the same join with and without a source position),
@@ -4846,12 +4627,10 @@ std::uint64_t TypeChecker::diag_fingerprint(const aura::diag::Diagnostic& d) {
     }
     return h;
 }
-
 bool TypeChecker::diag_is_baseline(const aura::diag::Diagnostic& d) const {
     const auto it = baseline_diag_counts_.find(diag_fingerprint(d));
     return it != baseline_diag_counts_.end() && it->second != 0;
 }
-
 void TypeChecker::record_baseline_diagnostics(std::span<const aura::diag::Diagnostic> diags,
                                               std::size_t from) {
     for (std::size_t i = from; i < diags.size(); ++i)
@@ -4860,7 +4639,6 @@ void TypeChecker::record_baseline_diagnostics(std::span<const aura::diag::Diagno
         std::fprintf(stderr, "[gate] baseline diags=%zu unique=%zu\n", diags.size() - from,
                      baseline_diag_counts_.size());
 }
-
 bool TypeChecker::delta_scope_allows(std::uint32_t node_id, std::uint64_t loc_key) const {
     if (!delta_scope_active_)
         return true;
@@ -4870,7 +4648,6 @@ bool TypeChecker::delta_scope_allows(std::uint32_t node_id, std::uint64_t loc_ke
         return true; // unknown position: fail closed (keep the diagnostic)
     return delta_scope_locs_.count(loc_key) != 0;
 }
-
 bool InferenceEngine::is_coercible(TypeId from, TypeId to) {
     if (from == to)
         return true;
@@ -4998,7 +4775,6 @@ bool InferenceEngine::is_coercible(TypeId from, TypeId to) {
     }
     return false;
 }
-
 // Issue #2992 / #3202: Agent-facing diagnostic after a successful
 // consistent_unify of two concrete primitive grounds. Soft / balanced
 // unify stays true (program continues). Production+Strict hard-rejects
@@ -5059,7 +4835,6 @@ void InferenceEngine::maybe_report_ground_inconsistency(TypeId inferred, TypeId 
     if ((from_tag == TypeTag::INT && to_tag == TypeTag::FLOAT) ||
         (from_tag == TypeTag::FLOAT && to_tag == TypeTag::INT))
         return;
-
     auto msg = "incompatible ground types: expected " + diagnostic_type_name(reg_, cs_, expected) +
                ", got " + diagnostic_type_name(reg_, cs_, inferred);
     const bool hard = (mode == GradualPermissiveness::Strict);
@@ -5078,13 +4853,11 @@ void InferenceEngine::maybe_report_ground_inconsistency(TypeId inferred, TypeId 
                                              std::memory_order_relaxed);
     }
 }
-
 void InferenceEngine::register_primitive(std::string name, std::vector<TypeId> param_types,
                                          TypeId ret_type, bool variadic) {
     auto func_type = reg_.register_func(std::move(param_types), ret_type, variadic);
     env_.bind(std::move(name), func_type);
 }
-
 void InferenceEngine::register_poly_primitive(std::string name, std::vector<TypeId> param_types,
                                               TypeId ret_type, std::vector<TypeId> type_vars,
                                               bool variadic) {
@@ -5093,7 +4866,6 @@ void InferenceEngine::register_poly_primitive(std::string name, std::vector<Type
         func_type = reg_.register_forall(*it, func_type);
     env_.bind(std::move(name), func_type);
 }
-
 namespace {
     // Issue #4557: the primitive environment every InferenceEngine starts
     // from. Building it registers ~280 types and a dozen fresh type vars;
@@ -5104,7 +4876,6 @@ namespace {
         std::vector<TypeId> cs_vars;      // made by cs_.fresh_var() (unnamed)
     };
 } // namespace
-
 void InferenceEngine::init_primitive_env() {
     if (auto cached = reg_.prim_env_cache()) {
         const auto* c = static_cast<const PrimEnvCache*>(cached.get());
@@ -5123,7 +4894,6 @@ void InferenceEngine::init_primitive_env() {
     // reclaim. Note the watermark after the init-time vars, not before.
     reg_.note_reusable_prefix();
 }
-
 void InferenceEngine::init_primitive_env_uncached() {
     auto Int = reg_.int_type();
     auto Bool = reg_.bool_type();
@@ -5134,7 +4904,6 @@ void InferenceEngine::init_primitive_env_uncached() {
     auto Void = reg_.void_type();
     auto Vector = reg_.lookup_type("Vector");
     auto Hash = reg_.lookup_type("Hash");
-
     // ── Capability Effects（#9 Agent OS 安全） ────────────
     auto EffIO = reg_.register_effect("IO");
     auto EffMutation = reg_.register_effect("Mutation");
@@ -5148,13 +4917,11 @@ void InferenceEngine::init_primitive_env_uncached() {
     (void)EffFileWrite;
     (void)EffNetwork;
     (void)EffAgentMsg;
-
     // Mutation primitives 带效果标注
     init_primitive_env_part0(Int, Bool, Float, String, Dyn, Void, Vector, Hash); // Issue #903
     init_primitive_env_part1(Int, Bool, Float, String, Dyn, Void, Vector, Hash); // Issue #903
     init_primitive_env_part2(Int, Bool, Float, String, Dyn, Void, Vector, Hash); // Issue #903
 }
-
 void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId Float, TypeId String,
                                                TypeId Dyn, TypeId Void, TypeId Vector,
                                                TypeId Hash) {
@@ -5170,43 +4937,36 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     register_primitive("mutate:wrap", {Int, String}, Dyn);
     // #4738: second arg is a delta (Int) or a relative factor (Float).
     register_primitive("mutate:tweak-literal", {Int, Dyn}, Dyn);
-
     // IO/网络原语
     register_primitive("load-module", {String}, Dyn);
     // Issue #4917: 1 on success, an io error value on failure (never ()).
     register_primitive("write-file", {String, String}, Int);
     register_primitive("make-directory", {String}, Int);
     register_primitive("read-file", {String}, String);
-
     // Arithmetic: (Number, Number) -> Number (Int or Float promotion)
     register_primitive("+", {Dyn, Dyn}, Dyn);
     register_primitive("-", {Dyn, Dyn}, Dyn);
     register_primitive("*", {Dyn, Dyn}, Dyn);
     register_primitive("/", {Dyn, Dyn}, Dyn);
-
     // Comparison: (Number, Number) -> Bool
     register_primitive("=", {Dyn, Dyn}, Bool);
     register_primitive("<", {Dyn, Dyn}, Bool);
     register_primitive(">", {Dyn, Dyn}, Bool);
     register_primitive("<=", {Dyn, Dyn}, Bool);
     register_primitive(">=", {Dyn, Dyn}, Bool);
-
     // Issue #4397: apply is (fn, arg-list) -> Dyn, matching the evaluator
     // (a[0] function, a[1] list). while calls are a special form; this
     // signature binds a first-class reference so it is not unbound.
     register_primitive("apply", {Dyn, Dyn}, Dyn);
     register_primitive("while", {Dyn, Dyn}, Void);
-
     // Boolean logic: runtime #t/#f are lexed as Int 0/1, so
     // truthiness-checking ops work on any value.
     // and/or are variadic — minimal signature uses 2 args
     register_primitive("and", {Dyn, Dyn}, Dyn);
     register_primitive("or", {Dyn, Dyn}, Dyn);
-
     // not: works on any value; only #f is false (Issue #4491)
     register_primitive("not", {Dyn}, Bool);
     register_primitive("eq?", {Dyn, Dyn}, Bool);
-
     // Type predicates return Bool
     register_primitive("number?", {Dyn}, Bool);
     register_primitive("string?", {Dyn}, Bool);
@@ -5216,7 +4976,6 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     register_primitive("procedure?", {Dyn}, Bool);
     register_primitive("list?", {Dyn}, Bool);
     register_primitive("equal?", {Dyn, Dyn}, Bool);
-
     // String operations
     // Issue #4398: evaluator string-append is (...strings) -> string, not
     // a fixed pair. Dotted rest: one String required, further args allowed.
@@ -5270,7 +5029,6 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // every call came back Any and a format result passed to a String slot
     // (mutate :rebind's second argument) printed a false gradual warning.
     register_primitive("format", {String, Dyn}, String, true);
-
     // Pair operations
     register_primitive("cons", {Dyn, Dyn}, Dyn);
     register_primitive("car", {Dyn}, Dyn);
@@ -5290,7 +5048,6 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
         auto cdr_type = reg_.register_func({pair_type}, b);
         env_.bind("cdr", reg_.register_forall(a, reg_.register_forall(b, cdr_type)));
     }
-
     // Cadr/Caddr shorthands
     register_primitive("caar", {Dyn}, Dyn);
     register_primitive("cadr", {Dyn}, Dyn);
@@ -5321,11 +5078,9 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     register_primitive("cddadr", {Dyn}, Dyn);
     register_primitive("cdddar", {Dyn}, Dyn);
     register_primitive("cddddr", {Dyn}, Dyn);
-
     // Mutable pair operations
     register_primitive("set-car!", {Dyn, Dyn}, Void);
     register_primitive("set-cdr!", {Dyn, Dyn}, Void);
-
     // List operations
     register_primitive("list", {Dyn}, Dyn); // varargs — minimal
     register_primitive("length", {Dyn}, Int);
@@ -5350,7 +5105,6 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
         env_.bind("map", forall_map);
         env_.bind("filter", forall_map);
     }
-
     // I/O — #3921: ∀a. a → Void. Production Dynamic~T (#3622) used to
     // reject (display "hello") / (display #t) as "expected Any, got
     // String/Bool". Sandbox on vs off must not change display's type.
@@ -5368,12 +5122,10 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // Issue #5939: raise is a runtime builtin; it returns no value.
     register_primitive("raise", {Dyn}, Void);
     register_primitive("assert", {Dyn}, Void);
-
     // Introspection
     register_primitive("type-of", {Dyn}, reg_.type_type());
     register_primitive("type?", {Dyn, String}, Bool);
 }
-
 void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId Float, TypeId String,
                                                TypeId Dyn, TypeId Void, TypeId Vector,
                                                TypeId Hash) {
@@ -5386,7 +5138,6 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     // Issue #4919: file-exists? is Bool in the prim, here and in std/fs.
     register_primitive("file-exists?", {String}, Bool);
     register_primitive("gensym", {}, String);
-
     // Typed mutation operators (runtime-only, minimal type info)
     register_primitive("mutate:replace-type", {Dyn, String}, Dyn);
     register_primitive("mutate:record-patch", {Dyn, String, String}, Dyn);
@@ -5405,7 +5156,6 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     register_primitive("vector-copy", {Vector}, Vector, true);
     register_primitive("vector-fill!", {Vector, Dyn}, Vector);
     // List<->Vector conversion
-
     // Hash primitives
     register_primitive("hash", {Dyn}, Hash);
     // Issue #4545: optional default. Dotted rest so (hash-ref h k) and
@@ -5421,7 +5171,6 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     // Issue #4614: copy-on-write table copy (behind std/hash hash-set /
     // hash-remove, which now return a fresh table).
     register_primitive("hash-copy", {Hash}, Hash);
-
     // Numeric extension primitives
     register_primitive("modulo", {Int, Int}, Int);
     register_primitive("quotient", {Int, Int}, Int);
@@ -5432,7 +5181,6 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     // Issue #4398: evaluator min/max are (...numbers) -> number.
     register_primitive("min", {Dyn, Dyn}, Dyn, true);
     register_primitive("max", {Dyn, Dyn}, Dyn, true);
-
     // Character primitives
     register_primitive("char?", {Dyn}, Bool);
     register_primitive("char->integer", {Dyn}, Int);
@@ -5443,15 +5191,12 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     register_primitive("read-byte", {}, Int);
     register_primitive("char-ready?", {}, Bool);
     register_primitive("eof-object?", {Dyn}, Bool);
-
     // Additional type predicates
     register_primitive("integer?", {Dyn}, Bool);
     register_primitive("float?", {Dyn}, Bool);
-
     // Missing list/vector conversions
     register_primitive("list->vector", {Dyn}, Vector);
     register_primitive("vector->list", {Vector}, Dyn);
-
     // ── Stdlib type signatures ────────────────────────────
     // Generic type parameters for polymorphic stdlib functions
     auto _a = reg_.make_var("a");
@@ -5459,7 +5204,6 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     auto _c = reg_.make_var("c");
     auto _d = reg_.make_var("d");
     auto _num = reg_.make_var("num");
-
     // std/list: (a -> b) -> (list a) -> (list b)
     register_poly_primitive("map", {reg_.register_func({_a}, _b), Dyn}, Dyn, {_a, _b});
     register_poly_primitive("filter", {reg_.register_func({_a}, Bool), Dyn}, Dyn, {_a});
@@ -5482,12 +5226,10 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     // scheme has to stay dotted-rest or the gate still sees arity 2.
     register_poly_primitive("append", {Dyn, Dyn}, Dyn, {_a}, true);
     register_poly_primitive("member", {Dyn, Dyn}, Bool, {_a});
-
     // std/string
     register_primitive("string-split", {String, String}, Dyn);
     register_primitive("string-trim", {String}, String);
     register_primitive("string-join", {Dyn, String}, String);
-
     // std/hash
     register_primitive("hash-keys", {Dyn}, Dyn);
     register_primitive("hash-values", {Dyn}, Dyn);
@@ -5496,11 +5238,9 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     register_primitive("hash-set!", {Dyn, Dyn, Dyn}, Void);
     register_primitive("hash-length", {Dyn}, Int);
     register_primitive("hash-count", {Dyn}, Int);
-
     // std/iter
     register_primitive("for-each", {reg_.register_func({_a}, Dyn), Dyn}, Void);
     register_primitive("for", {Dyn, reg_.register_func({_a}, Dyn)}, Void);
-
     // std/math
     register_poly_primitive("square", {_num}, _num, {_num});
     register_poly_primitive("sqrt", {_num}, _num, {_num});
@@ -5527,7 +5267,6 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     register_primitive("product", {Dyn}, Int);
     register_primitive("factorial", {Int}, Int);
 }
-
 void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId Float, TypeId String,
                                                TypeId Dyn, TypeId Void, TypeId Vector,
                                                TypeId Hash) {
@@ -5536,7 +5275,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     auto _c = reg_.make_var("c");
     auto _d = reg_.make_var("d");
     auto _num = reg_.make_var("num");
-
     // std/io — return types match evaluator partition primitives (Int 0/1 for
     // success/failure). Issue #4919: file-exists? is a predicate (Bool).
     register_primitive("file-exists?", {String}, Bool);
@@ -5549,14 +5287,12 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("file->string", {String}, String);
     register_primitive("string->file", {String, String}, Void);
     register_primitive("file->lines", {String}, Dyn);
-
     // std/data (trie)
     register_primitive("make-trie", {}, Dyn);
     register_primitive("trie-insert", {Dyn, String}, Dyn);
     register_primitive("trie-search", {Dyn, String}, Bool);
     register_primitive("trie-prefix?", {Dyn, String}, Bool);
     register_primitive("trie-keys", {Dyn}, Dyn);
-
     // std/csv
     register_primitive("csv-parse", {String}, Dyn);
     register_primitive("csv->rows", {String}, Dyn);
@@ -5581,7 +5317,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     // csv->table, csv-select, csv-filter).
     // Related: B9a / B9d (engine dispatcher hijacks json-stringify +
     // json-value - same bug family, pending in #1906 follow-ups).
-
     // std/json
     // Issue #4796 (closes the B9a/B9d follow-up above): only json-parse /
     // json-encode are engine primitives. json-stringify, json-value,
@@ -5592,7 +5327,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     // at runtime with "unbound variable". Same class as #1906 B5 /
     // #1911 B8: drop the stale registrations.
     register_primitive("json-parse", {String}, Dyn);
-
     // std/socket (#1975 client; #2771 server listen/accept)
     register_primitive("tcp-connect", {String, Int}, Dyn);
     // Optional IPv4 host. One argument stays 127.0.0.1.
@@ -5616,7 +5350,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     // Issue #5450: shutdown(SHUT_WR) + drain + close for refusal responses.
     register_primitive("tcp-close-graceful", {Dyn, Int}, Void);
     register_primitive("tcp-close", {Dyn}, Void);
-
     // Issue #5723: native Aho-Corasick multi-pattern matching & f32/f64 batch top-k.
     register_primitive("ac:build", {Dyn}, Dyn, true);
     register_primitive("ac:find-all", {Int, String}, Dyn);
@@ -5634,7 +5367,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("vec:norm", {Dyn}, Dyn);
     register_primitive("vec:axpy", {Dyn, Dyn, Dyn}, Dyn);
     register_primitive("vec:release!", {Int}, Bool);
-
     // std/algorithm
     register_poly_primitive("sorted?", {Dyn, reg_.register_func({_a, _a}, Bool)}, Bool, {_a});
     register_poly_primitive("sort-by", {Dyn, reg_.register_func({_a}, _b)}, Dyn, {_a, _b});
@@ -5645,7 +5377,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_poly_primitive("permutations", {Dyn}, Dyn, {_a});
     register_poly_primitive("merge-sorted", {Dyn, Dyn, reg_.register_func({_a, _a}, Bool)}, Dyn,
                             {_a});
-
     // std/combinators
     register_poly_primitive("identity", {_a}, _a, {_a});
     register_poly_primitive("const", {_a, _b}, _a, {_a, _b});
@@ -5655,7 +5386,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
                             reg_.register_func({_a}, _c), {_a, _b, _c});
     register_poly_primitive("complement", {reg_.register_func({_a}, Bool)},
                             reg_.register_func({_a}, Bool), {_a});
-
     // std/datetime
     // Core wall-clock decomposers: pure Aura in lib/std/datetime.aura.
     // Keep type-checker registrations only for names that still need
@@ -5686,7 +5416,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     // Drop both registrations; leave the remaining timestamp-* arity
     // hints (still useful for free-standing typecheck before require).
     // Related: B9a/B9d json-stringify/json-value (same family).
-
     // std/random
     register_primitive("make-random", {}, Dyn);
     register_primitive("random-next", {Dyn}, Dyn);
@@ -5694,7 +5423,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("random-float", {Dyn}, Float);
     register_primitive("random-range", {Int, Int, Dyn}, Int);
     register_primitive("shuffle", {Dyn, Dyn}, Dyn);
-
     // std/set
     register_primitive("set", {Dyn}, Dyn);
     register_primitive("set-add", {Dyn, Dyn}, Dyn);
@@ -5709,7 +5437,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("set-size", {Dyn}, Int);
     register_primitive("set-subset?", {Dyn, Dyn}, Bool);
     register_primitive("set-equal?", {Dyn, Dyn}, Bool);
-
     // std/queue
     register_primitive("make-queue", {}, Dyn);
     register_primitive("enqueue", {Dyn, Dyn}, Dyn);
@@ -5720,7 +5447,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("queue-length", {Dyn}, Int);
     register_primitive("queue->list", {Dyn}, Dyn);
     register_primitive("list->queue", {Dyn}, Dyn);
-
     // std/stack
     register_primitive("make-stack", {}, Dyn);
     register_primitive("stack-push", {Dyn, Dyn}, Dyn);
@@ -5730,7 +5456,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("stack-length", {Dyn}, Int);
     register_primitive("stack->list", {Dyn}, Dyn);
     register_primitive("list->stack", {Dyn}, Dyn);
-
     // std/evolve
     // Issue #63 Phase 3: evolve-strategy now returns the new strategy name (String).
     register_primitive("evolve-strategy", {String}, String);
@@ -5739,7 +5464,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("strategy-field", {String, String}, Dyn);
     register_primitive("strategy-set-field!", {String, String, Dyn}, Bool);
     register_primitive("strategy-inspect", {String}, String);
-
     // ── Capability primitives ──
     register_primitive("with-capability", {String, Dyn}, Dyn);
     register_primitive("with-request-arena", {Dyn}, Dyn);
@@ -5747,7 +5471,6 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("check-capability", {String}, Bool);
     register_primitive("capability-stack", {}, Dyn);
 }
-
 TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     last_join_gate_error_ = false;
     if (a == b)
@@ -5823,12 +5546,10 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     // reported (last_type_export_authoritative_).
     if (!production_join)
         return reg_.dynamic_type(); // safe fallback
-
     a = cs_.normalize(a);
     b = cs_.normalize(b);
     if (a == b)
         return a;
-
     // Issue #5363: Void is "no value", not a ground a gradual join can
     // contradict. `(if p 1 (display …))`, a cond arm whose body is a
     // statement, and an if with no else (its implicit Void arm) all join a
@@ -5840,7 +5561,6 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     const auto void_ty = reg_.void_type();
     if (a == void_ty || b == void_ty)
         return a == void_ty ? b : a;
-
     const auto dyn_ty = reg_.dynamic_type();
     auto project = [&](TypeId t) -> TypeId {
         if (!reg_.is_var(t))
@@ -5886,7 +5606,6 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     };
     const bool a_var = reg_.is_var(a);
     const bool b_var = reg_.is_var(b);
-
     // A remembered numeric join promotes the same way two grounds do.
     // The variable side stays a float-join so the parameter is not collapsed.
     if ((pa == int_ty && pb == float_ty) || (pa == float_ty && pb == int_ty)) {
@@ -5894,7 +5613,6 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
             return remember(aura::core::TypeTag::FLOAT);
         return float_ty;
     }
-
     const bool pa_var = reg_.is_var(pa);
     const bool pb_var = reg_.is_var(pb);
     // Different concrete grounds, including a join var whose remembered
@@ -5926,7 +5644,6 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
         // without publishing an authoritative Dynamic (#4107).
         return cs_.fresh_var();
     }
-
     // Same concrete type, but one side is still a variable (a parameter
     // or a prior join of one). Stay gradual instead of publishing Dynamic.
     if (pa == pb && (a_var || b_var)) {
@@ -5938,7 +5655,6 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     }
     if (pa == pb)
         return pa;
-
     // Issue #5279: car/cdr results are named list-elem vars. Joining one
     // with a ground must stay an unconstrained variable, or the outer if
     // sees Dynamic and trips the #4684 gate.
@@ -5947,7 +5663,6 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     };
     if (list_elem(a) || list_elem(b) || list_elem(pa) || list_elem(pb))
         return cs_.fresh_var();
-
     // var ∪ Dynamic stays Dynamic, so a later ground join still hits #4684.
     if (pa == dyn_ty || pb == dyn_ty)
         return dyn_ty;
@@ -5961,22 +5676,18 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
         return cs_.fresh_var();
     return dyn_ty;
 }
-
 // ═══════════════════════════════════════════════════════════
 // FlatAST Inference (bypasses Expr* reconstruction)
 // ═══════════════════════════════════════════════════════════
-
 // FlatAST version of analyze_predicate
 // Issue #281: OccurrenceInfoFlat moved to the module interface
 // (type_checker.ixx) so the InferenceEngine's predicate memo
 // can use it as a value type.
-
 // Forward decl for #280 follow-up #1: combine-bits path uses
 // compute_narrowing_evidence to walk each or-branch predicate.
 static std::optional<std::uint32_t> compute_narrowing_evidence(const FlatAST& flat,
                                                                const StringPool& pool,
                                                                NodeId cond_id, TypeRegistry& reg);
-
 static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& flat,
                                                                 const StringPool& pool,
                                                                 NodeId cond_id, TypeRegistry& reg,
@@ -5986,10 +5697,8 @@ static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& f
     auto cond = flat.get(cond_id);
     if (cond.tag != NodeTag::Call || cond.children.empty())
         return std::nullopt;
-
     auto fn_id = cond.child(0);
     auto fn = flat.get(fn_id);
-
     // Check for (not p)
     if (fn.tag == NodeTag::Variable) {
         auto fn_name = pool.resolve(fn.sym_id);
@@ -6006,7 +5715,6 @@ static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& f
             }
             return std::nullopt;
         }
-
         // Check for (and p1 p2) — combine predicates for the same variable
         if (fn_name == "and") {
             std::optional<OccurrenceInfoFlat> result;
@@ -6059,7 +5767,6 @@ static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& f
             }
             return result;
         }
-
         // Check for (or p1 p2) — conservative LUB over the same variable.
         // Issue #279: previously took the first match, which is too narrow
         // when the second branch narrows to a different type. Now we
@@ -6134,7 +5841,6 @@ static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& f
             (void)combined_evidence;
             return result;
         }
-
         // Check for (type? x "TypeName")
         if (fn_name == "type?" && cond.children.size() == 3) {
             auto var_id = cond.child(1);
@@ -6159,7 +5865,6 @@ static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& f
             }
             return std::nullopt;
         }
-
         // Must be a predicate call: (pred? x)
         if (cond.children.size() == 2) {
             auto arg_id = cond.child(1);
@@ -6238,10 +5943,8 @@ static std::optional<OccurrenceInfoFlat> analyze_predicate_flat(const FlatAST& f
             }
         }
     }
-
     return std::nullopt;
 }
-
 void InferenceEngine::add_deferred_coercion(const FlatAST& flat, NodeId parent,
                                             std::uint32_t child_index, NodeId original_child,
                                             std::uint32_t type_tag, std::uint32_t type_id,
@@ -6291,7 +5994,6 @@ void InferenceEngine::add_deferred_coercion(const FlatAST& flat, NodeId parent,
         if (pin.narrowing_pred != 0 && (session == 0 || pin.narrowing_mid == session))
             break;
     }
-
     aura::compiler::CoercionEntry draft{};
     draft.parent_id = static_cast<std::uint32_t>(parent);
     draft.original_child = static_cast<std::uint32_t>(original_child);
@@ -6299,7 +6001,6 @@ void InferenceEngine::add_deferred_coercion(const FlatAST& flat, NodeId parent,
     const auto cond_node = draft.predicate_cond_node;
     const auto mutation_id = draft.source_mutation_id;
     const auto narrow_ev = draft.narrow_evidence;
-
     // Issue #2991 post-condition: under a non-zero session, mid is non-zero.
     if (session != 0 && mutation_id == 0) {
         if (cs_.metrics_) {
@@ -6310,14 +6011,12 @@ void InferenceEngine::add_deferred_coercion(const FlatAST& flat, NodeId parent,
         auto* m = static_cast<struct CompilerMetrics*>(cs_.metrics_);
         m->coercion_blame_chain_complete_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     if (original_child != aura::ast::NULL_NODE)
         cs_.push_blame_affected_node(static_cast<std::uint32_t>(original_child));
     if (parent != aura::ast::NULL_NODE)
         cs_.push_blame_affected_node(static_cast<std::uint32_t>(parent));
     if (cs_.active_affected_node() == 0 && original_child != aura::ast::NULL_NODE)
         cs_.set_active_blame_context(cond_node, static_cast<std::uint32_t>(original_child));
-
     coercions_.add(parent, child_index, original_child, type_tag, type_id, src_line, src_col,
                    cond_node, mutation_id, narrow_ev);
     if (cs_.metrics_) {
@@ -6341,7 +6040,6 @@ void InferenceEngine::add_deferred_coercion(const FlatAST& flat, NodeId parent,
         }
     }
 }
-
 void InferenceEngine::seed_mutation_touched_roots(const FlatAST& flat, const StringPool& pool,
                                                   const std::vector<NodeId>& occurrence_targets,
                                                   std::uint64_t mutation_id) {
@@ -6413,7 +6111,6 @@ void InferenceEngine::seed_mutation_touched_roots(const FlatAST& flat, const Str
         }
     }
 }
-
 // Issue #4682 step 5c: set while infer_flat_partial's affected loop runs,
 // after its own seed_workspace_value_defines.
 namespace {
@@ -6431,16 +6128,13 @@ namespace {
         SeededPassMarker4682& operator=(SeededPassMarker4682&&) = delete;
     };
 } // namespace
-
 TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, bool preserve_cs) {
     if (id == NULL_NODE || id >= flat.size() || flat.is_free_slot(id))
         return reg_.dynamic_type();
-
     // Issue #5533: one shared hold for this call. tag_of / func_of / is_var
     // nest on the fiber frame. init_primitive_env already ran in the ctor,
     // so the ~280 primitive registrations do not upgrade this hold.
     aura::core::TypeRegistry::ReadGuard reg_read(reg_);
-
     // Issue #168 Phase 1: epoch gate. If the cache epoch has
     // advanced since the last inference (i.e., a mutation
     // happened that the type system might not have observed
@@ -6462,7 +6156,6 @@ TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, b
         // Same-epoch multi-site hits on unchanged predicates survive.
         evict_predicate_memo_if_over_capacity();
     }
-
     if (!preserve_cs)
         cs_.clear();
     cs_.set_delta_record_mode(incremental_delta_record_);
@@ -6594,7 +6287,6 @@ TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, b
             }
             unresolved_str += ")";
         }
-
         // Issue #103: LLM-friendly error recovery. When the
         // constraint solver fails AND we're not in strict mode AND
         // permissive mode is on, don't fail the whole inference —
@@ -6678,15 +6370,12 @@ TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, b
     flat.clear_dirty(id);
     return normalized;
 }
-
 // Issue #4316: the Call arm must stay short. #3044's linter only scans
 // the first 8000 bytes of this function, and Class is the last tag.
 bool call_ground_type_error(const FlatAST& flat, NodeId id) noexcept {
     return flat.node_error(id) == static_cast<std::uint8_t>(ErrorKind::TypeError);
 }
-
 static bool is_syntactic_value(NodeId id, const FlatAST& flat);
-
 TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId id, NodeView v) {
     // Issue #5321: attribute diagnostics reported while typing this node.
     struct CurNodeGuard {
@@ -6698,7 +6387,6 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
     // resolved to the entry program, so a set-code workspace (or a module)
     // reported its warnings at the outer probe file's line.
     cur_loc_ = {v.line, v.col, aura::diag::source_file_for_flat(&flat)};
-
     if (auto cached = synthesize_flat_try_cache(flat, id)) // Issue #903
         return *cached;
     using Tag = NodeTag;
@@ -6964,7 +6652,6 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
             break;
         }
     }
-
     // Cache result for future incremental calls.
     // Store the type index even if it's a fresh var — after constraint solving
     // in infer_flat, the root's cache will be updated with the normalized type.
@@ -6987,13 +6674,11 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
     flat.clear_dirty(id);
     return result;
 }
-
 TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& pool, NodeView v) {
     TypeId result = reg_.void_type();
     // (define-type (Name params...) (Ctor fields...) ...)
     // Register the type and bind constructors with proper function types.
     auto type_name = std::string(pool.resolve(v.sym_id));
-
     // Create type variables for type parameters
     std::vector<TypeId> type_params;
     for (auto pid : v.params) {
@@ -7001,7 +6686,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         auto tv = cs_.fresh_var();
         type_params.push_back(tv);
     }
-
     // Create the variant type itself (parametric if needed)
     // For now, use the registry to create a named type entry
     TypeId variant_type;
@@ -7024,7 +6708,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         // Multi-param: use first param as marker for now
         variant_type = type_params[0];
     }
-
     // Issue #5938: constructors are non-curried n-ary functions. Parse
     // every constructor first so the ADT instance carries the complete
     // variant table (match exhaustiveness and field extraction read it).
@@ -7042,7 +6725,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         auto quoted = cv.child(0);
         if (quoted >= flat.size())
             continue;
-
         // Extract constructor name and field types from the quoted list
         // Format: (cons 'ctor-name (cons 'ft1 (cons 'ft2 ...)))
         ParsedCtor parsed;
@@ -7055,7 +6737,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
             auto cdr_id = nv.child(1);
             if (car_id >= flat.size())
                 break;
-
             auto car_v = flat.get(car_id);
             if (car_v.tag == aura::ast::NodeTag::Variable && parsed.name.empty()) {
                 parsed.name = std::string(pool.resolve(car_v.sym_id));
@@ -7079,7 +6760,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         if (!parsed.name.empty())
             ctors.push_back(std::move(parsed));
     }
-
     // Issue #5938: a non-parametric ADT is one structural Variant instance.
     // Parametric ADTs get a fresh instance per constructor call below.
     if (type_params.empty()) {
@@ -7096,7 +6776,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
             adt_instances_[type_name] = variant_type;
         }
     }
-
     // Issue #5938: remember each constructor's definition so a call site
     // can instantiate the parametric instance instead of treating the
     // constructor as a curried chain.
@@ -7118,7 +6797,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         def.variant_names = variant_names;
         def.variant_fields = variant_fields;
         ctor_defs_[c.name] = std::move(def);
-
         // First-class constructor value: n-ary function. A parametric ADT
         // cannot be instantiated without arguments, so it keeps the named
         // ADT as its return marker; call sites go through the instance path.
@@ -7133,7 +6811,6 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
     result = reg_.void_type();
     return result;
 }
-
 // Issue #5938: instantiate an ADT constructor at its call site. The
 // constructor is n-ary (arity checked here), and a parametric ADT gets a
 // concrete Variant instance whose field types are the argument types.
@@ -7148,7 +6825,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& fl
     if (ctor_it == ctor_defs_.end())
         return std::nullopt;
     const AdtCtorDef& def = ctor_it->second;
-
     const std::size_t num_args = v.children.size() > 1 ? v.children.size() - 1 : 0;
     std::vector<TypeId> arg_types;
     arg_types.reserve(num_args);
@@ -7163,7 +6839,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& fl
         diag_.report(Diagnostic(ErrorKind::ArityMismatch, std::move(msg), cur_loc_));
         flat.set_node_error(v.id, static_cast<std::uint8_t>(ErrorKind::ArityMismatch));
     }
-
     // Non-parametric ADTs share the instance registered by define-type.
     if (def.param_vars.empty()) {
         const auto direct = adt_instances_.find(def.adt_name);
@@ -7171,7 +6846,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& fl
             return direct->second;
         return reg_.dynamic_type();
     }
-
     // Bind each type parameter from the field it appears in. A parameter
     // that no field mentions has no evidence at this call site.
     std::unordered_map<std::uint32_t, TypeId> subst;
@@ -7195,7 +6869,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& fl
     }
     if (auto hit = adt_instances_.find(key); hit != adt_instances_.end())
         return hit->second;
-
     auto resolve_field = [&](TypeId ft) -> TypeId {
         for (std::size_t pi = 0; pi < def.param_vars.size(); ++pi)
             if (def.param_vars[pi] == ft)
@@ -7217,7 +6890,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& fl
     adt_instances_[key] = instance;
     return instance;
 }
-
 // Issue #5938: a constructor pattern binding reads its field type from the
 // enclosing match subject's Variant table, not from the compiler-generated
 // tag-list extraction expression (which is Dynamic-typed at runtime).
@@ -7229,7 +6901,6 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
     const auto nv = flat.get(node_id);
     if (nv.tag != NodeTag::Let || nv.children.empty())
         return std::nullopt;
-
     // Nearest IfExpr ancestor entered through its then-branch is the
     // clause this binding lives in.
     NodeId cond = NULL_NODE;
@@ -7247,7 +6918,6 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
     }
     if (cond == NULL_NODE || cond >= flat.size())
         return std::nullopt;
-
     // Constructor name: the tag test is (string=? (car tmp) "Ctor").
     std::string ctor;
     std::vector<NodeId> stack{cond};
@@ -7271,7 +6941,6 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
     }
     if (ctor.empty())
         return std::nullopt;
-
     // Extraction shape: (car (cdr ... tmp)); N cdrs => field N-1.
     NodeId val = nv.child(0);
     if (val == NULL_NODE || val >= flat.size())
@@ -7307,7 +6976,6 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
         pool.resolve(tmp.sym_id) != "__match_tmp")
         return std::nullopt;
     const std::size_t field_index = cdrs - 1;
-
     TypeId subject = active_match_subjects_.back();
     if (reg_.tag_of(subject) == TypeTag::FUNC) {
         if (auto* f = reg_.func_of(subject))
@@ -7325,7 +6993,6 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
     }
     return std::nullopt;
 }
-
 // Issue #5941: canonical type-expression parser / resolver.
 namespace {
     struct TypeSpecNode {
@@ -7334,7 +7001,6 @@ namespace {
         std::string head;
         std::vector<TypeSpecNode> args;
     };
-
     bool parse_type_spec_node(std::string_view spec, std::size_t& pos, TypeSpecNode& out,
                               int depth) {
         if (depth > ::aura::scale::kBits32)
@@ -7379,7 +7045,6 @@ namespace {
         }
     }
 } // namespace
-
 TypeId InferenceEngine::instantiate_adt_instance(const AdtCtorDef& def,
                                                  const std::vector<TypeId>& args) {
     std::vector<TypeId> bound;
@@ -7416,7 +7081,6 @@ TypeId InferenceEngine::instantiate_adt_instance(const AdtCtorDef& def,
     adt_instances_[key] = instance;
     return instance;
 }
-
 std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, bool report,
                                                          aura::diag::SourceLocation loc) {
     TypeSpecNode root;
@@ -7442,7 +7106,6 @@ std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, 
     };
     if (!parse_type_spec_node(spec, pos, root, 0))
         return report_unknown(spec);
-
     std::function<std::optional<TypeId>(const TypeSpecNode&)> resolve =
         [&](const TypeSpecNode& n) -> std::optional<TypeId> {
         if (!n.compound) {
@@ -7507,7 +7170,6 @@ std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, 
     };
     return resolve(root);
 }
-
 TypeId InferenceEngine::annotation_type(FlatAST& flat, StringPool& pool, NodeId id, bool report) {
     if (id == NULL_NODE || id >= flat.size())
         return {};
@@ -7520,11 +7182,9 @@ TypeId InferenceEngine::annotation_type(FlatAST& flat, StringPool& pool, NodeId 
     auto tid = resolve_type_spec(spec, report, cur_loc_);
     return tid ? *tid : TypeId{};
 }
-
 TypeId InferenceEngine::annotation_type_of(FlatAST& flat, StringPool& pool, NodeId node_id) {
     return annotation_type(flat, pool, node_id, true);
 }
-
 // Issue #5939: nominal Vector/Hash instances carry their element (and
 // key/value) types in the engine side table, keyed by TypeId.index.
 TypeId InferenceEngine::container_instance_type(TypeTag tag, std::string_view prefix,
@@ -7533,7 +7193,6 @@ TypeId InferenceEngine::container_instance_type(TypeTag tag, std::string_view pr
     name += suffix;
     return reg_.register_type(tag, std::move(name));
 }
-
 // Issue #5939: re-infer list/vector/hash element types so `car`,
 // `list-ref`, `vector-ref` and `hash-ref` do not degrade to Any, and
 // `hash-set!` / `vector-set!` reject a value that contradicts the
@@ -7564,7 +7223,6 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                          .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
     };
-
     if (name == "list") {
         // Function-encoded pair chain: (elem -> (elem -> ... -> Any)).
         TypeId chain = reg_.dynamic_type();
@@ -7709,7 +7367,6 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
     }
     return std::nullopt;
 }
-
 std::optional<TypeId> InferenceEngine::synthesize_flat_try_cache(FlatAST& flat, NodeId id) {
     // Incremental: if node is clean AND has a resolved cached type, return cached result.
     // Dirty propagation ensures ancestors of mutated nodes are marked dirty,
@@ -7811,12 +7468,9 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_try_cache(FlatAST& flat, 
         ++stats_.cache_misses;
         // Clean but not cached / stale cache: fall through to recompute
     }
-
     TypeId result;
     return std::nullopt;
 }
-
-
 TypeId InferenceEngine::synthesize_flat_macro_def(FlatAST& flat, StringPool& pool, NodeView v) {
     TypeId result = reg_.void_type();
     env_.push_scope();
@@ -7836,8 +7490,6 @@ TypeId InferenceEngine::synthesize_flat_macro_def(FlatAST& flat, StringPool& poo
     result = reg_.register_func(std::move(param_types), body_type);
     return result;
 }
-
-
 TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool& pool, NodeView v) {
     TypeId result = reg_.void_type();
     // (define-module (Name :T ...) body...)
@@ -7847,7 +7499,6 @@ TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool&
     std::unordered_set<std::string> exports;
     std::vector<std::string> type_param_names;
     std::vector<TypeId> type_param_vars;
-
     // Push scope for type param bindings
     env_.push_scope();
     for (auto sym : v.params) {
@@ -7859,7 +7510,6 @@ TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool&
         // so body function signatures can reference it.
         env_.bind(pname, tv);
     }
-
     for (auto cid : v.children) {
         auto cv = flat.get(cid);
         if (cv.tag == NodeTag::Define && cv.sym_id != INVALID_SYM) {
@@ -7887,14 +7537,12 @@ TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool&
         }
     }
     env_.pop_scope();
-
     // Only include exported members in ModuleType
     std::vector<std::pair<std::string, TypeId>> export_members;
     for (auto& [name, ty] : members) {
         if (exports.empty() || exports.count(name))
             export_members.push_back({name, ty});
     }
-
     ModuleType mt{std::move(export_members)};
     mt.type_params = std::move(type_param_names);
     mt.type_param_vars = std::move(type_param_vars);
@@ -7903,8 +7551,6 @@ TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool&
     result = mt_id;
     return result;
 }
-
-
 TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, NodeId id,
                                             NodeView v) {
     auto name = pool.resolve(v.sym_id);
@@ -7923,7 +7569,6 @@ TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, Nod
     if (name[0] == ':')
         return reg_.dynamic_type();
     std::string var_name(name);
-
     // Module member access: name:member → look up module type, extract member type
     auto colon = var_name.find(':');
     if (colon != std::string::npos && colon > 0) {
@@ -7961,7 +7606,6 @@ TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, Nod
         }
         // Module not found — fall through to normal variable lookup
     }
-
     auto ty_raw = env_.lookup(var_name);
     if (!ty_raw.valid()) {
         // Issue #4397: evaluator-registered primitive with no checker
@@ -7973,7 +7617,6 @@ TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, Nod
         std::vector<std::string> candidates;
         env_.collect_names(candidates);
         auto best = closest_match(var_name, candidates);
-
         // 跨模块错误定位：检查是否从 .aura-type 声明了此函数
         std::string mod_info;
         if (declared_modules_) {
@@ -7981,11 +7624,9 @@ TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, Nod
             if (mod_it != declared_modules_->end())
                 mod_info = " (from module '" + mod_it->second + "')";
         }
-
         auto msg = var_name;
         if (!mod_info.empty())
             msg += mod_info;
-
         // #5235: the runtime face has a hand-written hint for the common
         // R7RS procedures Aura does not provide. Use the same text here so
         // --typecheck and file mode agree (memq previously suggested 'mean').
@@ -8024,7 +7665,6 @@ TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, Nod
     }
     return ty_raw;
 }
-
 // Issue #5052 / #4316: true when the callee names a letrec binding whose
 // value (child 0) is still being synthesized above this call — the recursive
 // forward-reference shape. Issue #5279: `(define (walk xs) …)` is a Define
@@ -8057,13 +7697,11 @@ static bool call_is_letrec_forward_ref(const FlatAST& flat, const StringPool& po
     }
     return false;
 }
-
 TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, NodeView v) {
     // v.child(0) = function, v.child(1..n) = args
     // Issue #3518: empty Call is incomplete, not Any (same as empty Pair).
     if (v.children.empty())
         return cs_.fresh_var();
-
     // Issue #4397: try / while before callee synthesis. Otherwise `try`,
     // `catch`, and `while` are UnboundVariable, and the catch binder is too.
     {
@@ -8084,11 +7722,9 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             }
         }
     }
-
     // Issue #5938: ADT constructor call — n-ary arity + parametric instance.
     if (auto ctor_result = synthesize_flat_adt_ctor_call(flat, pool, v))
         return *ctor_result;
-
     // Issue #5938: car/cdr over the compiler-generated tag-list extraction
     // of an ADT match subject. The representation is a runtime tagged list
     // built from pairs, not a function-shaped Pair, so a non-function
@@ -8135,11 +7771,9 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             }
         }
     }
-
     // Issue #5939: list/vector/hash constructors and their element refs.
     if (auto container_result = synthesize_flat_container_call(flat, pool, v))
         return *container_result;
-
     auto func_id = v.child(0);
     // #5362: the call's own position, in case the callee has none either.
     const auto call_loc = cur_loc_;
@@ -8151,7 +7785,6 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
     // `file:line:col`. The callee's name is what the runtime face points at
     // ("2:11: arity mismatch: two expects 2 arguments, got 1").
     const auto arity_loc = cur_loc_.valid() ? cur_loc_ : call_loc;
-
     // Special inference for arithmetic primitives: constrain return via arg types.
     // This gives us (Int, Int) -> Int inference inside lambdas where args are type vars,
     // and (Float, x) -> Float promotion without losing specificity to Dyn.
@@ -8160,7 +7793,6 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
         // Mark args as checked (synthesize_flat already processed them)
         return *arith_result;
     }
-
     // Instantiate Forall types before extracting function signature.
     // This is needed for Let-Polymorphism: (let ((f (lambda (x) ...))) (f 42))
     // where f's type is generalized to ∀t. (t -> ret)
@@ -8179,13 +7811,11 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
         return self(inst, depth - 1);
     };
     func_type = instantiate_all_direct(func_type, ::aura::scale::kBits32);
-
     // COPY func type before processing args — synthesize_flat may call
     // register_func which can reallocate entries_, invalidating func_of* pointers.
     std::optional<FuncType> f_ty_copy;
     if (auto* ft = reg_.func_of(func_type))
         f_ty_copy = *ft;
-
     if (f_ty_copy) {
         auto& ft = *f_ty_copy;
         auto saved_loc = cur_loc_;
@@ -8456,7 +8086,6 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                 flat.set_node_error(v.id, static_cast<std::uint8_t>(ErrorKind::ArityMismatch));
             }
         }
-
         // Issue #5279: the primitive table binds car/cdr to a forall whose
         // instantiated return is a fresh var (the earlier Dyn registration
         // is overwritten). That var joins a ground as Dynamic, and the
@@ -8471,7 +8100,6 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
         }
         return ft.ret;
     }
-
     // Module type: functor call (Stack Int) → return the ModuleType
     // With type annotations on lambda params, the member types reference the formal
     // type param vars directly. Substitution replaces them with concrete arg types.
@@ -8508,11 +8136,9 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
         }
         return func_type;
     }
-
     // Unknown function type: check args dynamically
     for (std::size_t i = 1; i < v.children.size(); i++)
         synthesize_flat(flat, pool, v.child(i), flat.get(v.child(i)));
-
     // Issue #4316: a concrete non-function callee is not a gradual
     // success under the production hard face. Type variables and
     // Dynamic stay on the return below (var ~ Dynamic binds Any).
@@ -8573,7 +8199,6 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
     }
     return reg_.dynamic_type();
 }
-
 TypeId InferenceEngine::synthesize_flat_require_form(FlatAST& flat, StringPool& pool, NodeView v) {
     // Issue #5090: do not synthesize the require/import callee, string
     // paths, or the all: keyword. Those are not variable references.
@@ -8595,7 +8220,6 @@ TypeId InferenceEngine::synthesize_flat_require_form(FlatAST& flat, StringPool& 
     }
     return reg_.dynamic_type();
 }
-
 TypeId InferenceEngine::synthesize_flat_try_form(FlatAST& flat, StringPool& pool, NodeView v) {
     // Issue #4397: (try body (catch (var) handler) ...) and (catch var handler).
     // catch is not a primitive. Bind the catch variable as Dynamic and join
@@ -8672,7 +8296,6 @@ TypeId InferenceEngine::synthesize_flat_try_form(FlatAST& flat, StringPool& pool
     }
     return have ? result : reg_.dynamic_type();
 }
-
 TypeId InferenceEngine::synthesize_flat_while_form(FlatAST& flat, StringPool& pool, NodeView v) {
     // Issue #4397: statement (while cond body) and thunk
     // (while (lambda () pred) (lambda () body)). Both return void.
@@ -8685,10 +8308,8 @@ TypeId InferenceEngine::synthesize_flat_while_form(FlatAST& flat, StringPool& po
     }
     return reg_.void_type();
 }
-
 std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat, StringPool& pool,
                                                                   NodeView v, NodeId func_id) {
-
     auto callee_of_func = flat.get(func_id);
     if (callee_of_func.tag != NodeTag::Variable || callee_of_func.sym_id == INVALID_SYM)
         return std::nullopt;
@@ -8771,7 +8392,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
     }
     if (!is_arith)
         return std::nullopt;
-
     // Issue #4581: arith primitives are named-variadic at runtime but are
     // registered with a fixed 2-arg signature; operands past the second
     // were never synthesized, so a free name in operand 3+ passed the
@@ -8784,7 +8404,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
             continue;
         (void)synthesize_flat(flat, pool, tail_id, flat.get(tail_id));
     }
-
     // Variadic arith with 0 or 1 args
     // (+) → Int, (+ x) → type of x (or Int if unknown)
     if (v.children.size() < 3) {
@@ -8819,7 +8438,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
         }
         return reg_.int_type();
     }
-
     // Synthesize arg types (pure lookup for variables, no side effects)
     TypeId t0 = synthesize_flat(flat, pool, v.child(1), flat.get(v.child(1)));
     TypeId t1 = synthesize_flat(flat, pool, v.child(2), flat.get(v.child(2)));
@@ -8827,7 +8445,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
     t1 = cs_.normalize(t1);
     auto tag0 = reg_.tag_of(t0);
     auto tag1 = reg_.tag_of(t1);
-
     // Both concrete: return the wider type
     if (tag0 == TypeTag::INT && tag1 == TypeTag::INT)
         return reg_.int_type();
@@ -8842,7 +8459,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
             cs_.consistent_unify(t1, reg_.lookup_type("Float"));
         return reg_.lookup_type("Float");
     }
-
     // Both concrete but not INT/FLOAT: runtime will coerce to numeric
     // e.g., (+ "42" 1) → String coerce to Int at runtime.
     // Issue #4107: under the production face a pair of ground non-numeric
@@ -8872,7 +8488,6 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
         // Return Int for arithmetic (runtime handles coercion)
         return reg_.int_type();
     }
-
     // At least one is a type variable: create a fresh result var and constrain.
     // Issue #4363: a value define's ground type (String `pet`) arrives as
     // one concrete operand next to the lambda param's type variable.
@@ -8904,14 +8519,11 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
     cs_.consistent_unify(t1, result);
     return result;
 }
-
-
 TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, StringPool& pool, NodeView v,
                                                TypeId expected_type) {
     // body = v.child(0), params = v.params (span of SymId)
     env_.push_scope();
     ownership_env_.push_scope();
-
     // Issue #384 (first slice): bidirectional check-mode plumbing.
     // If the caller passed a function-shaped expected type with the
     // same arity as this lambda, extract its param / return types
@@ -8939,7 +8551,6 @@ TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, StringPool& pool, 
             }
         }
     }
-
     std::vector<TypeId> param_types;
     for (std::size_t pi = 0; pi < v.params.size(); ++pi) {
         auto sym = v.params[pi];
@@ -9034,8 +8645,6 @@ static std::uint32_t narrowing_bit_for(const std::string& pred_name) {
         return 1u << 10; // kNarrowCustom
     return 0;            // unknown / unrecognized predicate
 }
-
-
 // Issue #280 follow-up #1: compute the narrowing-evidence bitmask
 // for a single predicate cond node. Walks the same not-wrappers
 // as the single-predicate case, then maps the predicate name to
@@ -9071,7 +8680,6 @@ static std::optional<std::uint32_t> compute_narrowing_evidence(const FlatAST& fl
         return std::nullopt;
     return narrowing_bit_for(pred_name);
 }
-
 // Issue #639: detect stale narrowing records at if-context use.
 // Invalidates predicate memo and emits blame diagnostic.
 static bool handle_stale_narrowing_at_if(aura::ast::FlatAST& flat, aura::ast::NodeId if_id,
@@ -9105,7 +8713,6 @@ static bool handle_stale_narrowing_at_if(aura::ast::FlatAST& flat, aura::ast::No
     }
     return true;
 }
-
 // Issue #689: true when cond is (and ...), (or ...), or (not ...).
 static bool is_deep_predicate_cond_node(const FlatAST& flat, const StringPool& pool,
                                         NodeId cond_id) {
@@ -9120,7 +8727,6 @@ static bool is_deep_predicate_cond_node(const FlatAST& flat, const StringPool& p
     const auto name = pool.resolve(fn.sym_id);
     return name == "and" || name == "or" || name == "not";
 }
-
 // Issue #689: collect IfExpr nodes whose cond uses deep and/or/not
 // predicates anywhere in `root`'s subtree (mutation-affected paths).
 static void collect_deep_predicate_if_exprs_in_subtree(
@@ -9155,7 +8761,6 @@ static void collect_deep_predicate_if_exprs_in_subtree(
         }
     }
 }
-
 // Issue #518: collect IfExpr nodes in `root`'s subtree that
 // carry kOccurrenceDirty or the occurrence-stale column.
 static void collect_occurrence_dirty_if_exprs_in_subtree(
@@ -9193,7 +8798,6 @@ static void collect_occurrence_dirty_if_exprs_in_subtree(
         }
     }
 }
-
 // Issue #537 / #518 Phase 2: record refreshed narrowing
 // provenance after post-mutation re-narrow. Appends a new
 // NarrowingRecord with capture_epoch + source_mutation_id.
@@ -9251,7 +8855,6 @@ static void record_refreshed_narrowing_provenance(FlatAST& flat, StringPool& poo
     // subsequent CoercionEntry / apply_coercion_map can recover it.
     if (if_id < flat.size() && rec.cond_node != 0 && flat.provenance(if_id) == 0)
         flat.set_provenance(if_id, rec.cond_node);
-
     if (metrics) {
         auto* m = static_cast<struct CompilerMetrics*>(metrics);
         m->occurrence_stale_refreshes_total.fetch_add(1, std::memory_order_relaxed);
@@ -9279,7 +8882,6 @@ static void record_refreshed_narrowing_provenance(FlatAST& flat, StringPool& poo
         }
     }
 }
-
 // Issue #518 P0 Phase 1: refresh OccurrenceInfoFlat for dirty
 // if-contexts and clear per-node occurrence dirty/stale bits.
 std::size_t
@@ -9301,12 +8903,10 @@ InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, StringPool& pool,
         const auto cond_id = v.child(0);
         if (cond_id == NULL_NODE)
             continue;
-
         // Force a fresh predicate walk (invalidate memo entry).
         predicate_memo_.erase(cond_id);
         ++stats_.narrowing_reanalyzed;
         ++stats_.narrowing_dirty_recovery;
-
         bool meet_used = false;
         bool join_used = false;
         auto occ = analyze_predicate_flat(flat, pool, cond_id, reg_, meet_used, join_used);
@@ -9380,13 +8980,11 @@ InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, StringPool& pool,
             }
         }
         evict_predicate_memo_if_over_capacity();
-
         flat.clear_dirty_for(id, kOccurrenceBit);
         flat.clear_occurrence_stale(id);
         // Issue #1455: clear historical NarrowingRecord.stale for
         // this if so has_stale_narrowing_for_if trusts the refresh.
         (void)flat.clear_stale_narrowings_for_if(id, cache_epoch_);
-
         // Issue #537 Phase 2: refresh narrowing provenance log.
         std::uint32_t narrow_ev = 0;
         if (occ)
@@ -9394,9 +8992,7 @@ InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, StringPool& pool,
         if (occ)
             record_refreshed_narrowing_provenance(flat, pool, reg_, id, cond_id, *occ, narrow_ev,
                                                   cache_epoch_, cs_.metrics_);
-
         ++refreshed;
-
         if (on_narrowing_refresh_)
             on_narrowing_refresh_();
         if (on_selective_recheck_)
@@ -9404,7 +9000,6 @@ InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, StringPool& pool,
     }
     return refreshed;
 }
-
 // Issue #1872: partial LRU eviction when predicate_memo_ exceeds
 // PREDICATE_MEMO_MAX_ENTRIES. Pre-#1872 cleared the whole map on
 // overflow (hot entries lost under high-mutation thrash). Now we
@@ -9427,7 +9022,6 @@ void InferenceEngine::evict_predicate_memo_if_over_capacity() {
         aura_typed_audit_note_predicate_memo_eviction(static_cast<std::uint64_t>(n));
     }
 }
-
 // Issue #1923: erase memo entries whose stored epoch != current cache_epoch_.
 void InferenceEngine::prune_predicate_memo_stale_epochs() {
     if (predicate_memo_.empty())
@@ -9447,7 +9041,6 @@ void InferenceEngine::prune_predicate_memo_stale_epochs() {
         aura_typed_audit_note_predicate_memo_eviction(static_cast<std::uint64_t>(n));
     }
 }
-
 // Issue #1923: targeted invalidation for affected cond / If nodes only.
 void InferenceEngine::invalidate_predicate_memo_for_nodes(std::span<const aura::ast::NodeId> nodes,
                                                           const aura::ast::FlatAST* flat) {
@@ -9476,7 +9069,6 @@ void InferenceEngine::invalidate_predicate_memo_for_nodes(std::span<const aura::
         aura_typed_audit_note_predicate_memo_eviction(static_cast<std::uint64_t>(n));
     }
 }
-
 // Issue #2622: single dirty-key authority — memo invalidate + goal drop.
 std::size_t
 InferenceEngine::sync_occurrence_after_dirty(std::span<const aura::ast::NodeId> affected,
@@ -9543,7 +9135,6 @@ InferenceEngine::sync_occurrence_after_dirty(std::span<const aura::ast::NodeId> 
     }
     return goals_dropped;
 }
-
 // Issue #2068: selective predicate-memo invalidation by affected var_names.
 // Walks the memo table and drops entries whose captured_var_names intersect
 // the affected set (cheap O(N) walk + per-entry var_name intersection check).
@@ -9576,7 +9167,6 @@ std::size_t InferenceEngine::invalidate_predicate_memo_for_var_names(
     }
     return n;
 }
-
 // Issue #2068: drop predicate-memo entries with epoch < min_gen. The epoch
 // field already tracks the cache_epoch_ at insertion; entries with epoch <
 // min_gen are guaranteed stale (capture generation older than the current
@@ -9601,8 +9191,6 @@ std::size_t InferenceEngine::invalidate_predicate_memo_for_min_gen(std::uint64_t
     }
     return n;
 }
-
-
 // Issue #518 P0 Phase 1: after occurrence refresh, ensure
 // narrowed-variable use-sites in the if branches are in the
 // affected set for the subsequent infer loop.
@@ -9615,7 +9203,6 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
         if (in_affected.insert(nid).second)
             affected.push_back(nid);
     };
-
     auto collect_var_uses = [&](NodeId root, SymId target_sym) {
         if (root == NULL_NODE || root >= flat.size() || target_sym == INVALID_SYM)
             return;
@@ -9633,7 +9220,6 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
                 stack.push_back(c);
         }
     };
-
     const auto snapshot = affected;
     for (auto id : snapshot) {
         if (id == NULL_NODE || id >= flat.size())
@@ -9645,7 +9231,6 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
         const auto cond_id = flat.get(id).child(0);
         if (cond_id == NULL_NODE)
             continue;
-
         std::optional<OccurrenceInfoFlat> occ;
         if (auto memo_it = predicate_memo_.find(cond_id);
             memo_it != predicate_memo_.end() && memo_it->second.epoch == cache_epoch_) {
@@ -9657,17 +9242,14 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
         }
         if (!occ || occ->is_negation)
             continue;
-
         const auto target_sym = pool.find_by_name(occ->var_name);
         if (!target_sym || *target_sym == INVALID_SYM)
             continue;
-
         const auto& if_v = flat.get(id);
         if (if_v.children.size() >= 2 && if_v.child(1) != NULL_NODE)
             collect_var_uses(if_v.child(1), *target_sym);
         if (if_v.children.size() >= 3 && if_v.child(2) != NULL_NODE)
             collect_var_uses(if_v.child(2), *target_sym);
-
         // Issue #1617: when the if lives under a Let/LetRec, also
         // pull uses of the Let-bound name from the enclosing body so
         // occurrence narrowing under Let-Poly bindings re-infers
@@ -9699,7 +9281,6 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
             cur = flat.parent_of(cur);
         }
     }
-
     // Issue #1617: Let/LetRec in the affected set → pull body uses of
     // the bound name so poly instantiation sites re-check after mutate.
     for (auto id : snapshot) {
@@ -9729,7 +9310,6 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
         }
     }
 }
-
 std::uint32_t
 InferenceEngine::compute_if_narrowing_evidence_mask(const FlatAST& flat, const StringPool& pool,
                                                     NodeId cond_id,
@@ -9773,7 +9353,6 @@ InferenceEngine::compute_if_narrowing_evidence_mask(const FlatAST& flat, const S
     }
     return narrowing_bit_for(pred_name);
 }
-
 InferenceEngine::IfPredicateResolve
 InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool, NodeId if_id,
                                                  NodeId cond_id, bool check_mode) {
@@ -9784,7 +9363,6 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
         handle_stale_narrowing_at_if(flat, if_id, cache_epoch_, cs_, diag_, cur_loc_);
     if (out.stale_narrowing)
         predicate_memo_.erase(cond_id);
-
     // Issue #1455: stale NarrowingRecords OR occ_stale_/kOccurrenceDirty
     // OR dirty cond always force a fresh predicate walk — never trust
     // memoized OccurrenceInfoFlat across a predicate-affecting mutate.
@@ -9795,7 +9373,6 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
         (cond_id < flat.size() && flat.is_dirty(cond_id));
     if (force_reanalyze)
         predicate_memo_.erase(cond_id);
-
     std::optional<OccurrenceInfoFlat> occ;
     // Issue #2461: stable key (cond_shape_hash × epoch × refined).
     // Reuse TypeChecker::hash_node_shape so structural cond edits mid-epoch
@@ -9911,7 +9488,6 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
             }
         }
     }
-
     // Safe fallback only when still stale after analysis (e.g.
     // analyze_predicate_flat failed while records remain stale).
     // #1455: do not require is_occurrence_stale alone — rec.stale
@@ -9933,7 +9509,6 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
     } else {
         last_if_narrowing_ = 0;
     }
-
     // Issue #1924: never drop cond_id — source_cond_id preferred, else
     // the if's cond child. Zero here is a classic blame 断裂 source for
     // add_deferred_coercion / CoercionMap provenance.
@@ -9964,7 +9539,6 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
     out.occ = occ;
     return out;
 }
-
 TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, NodeId if_id,
                                            NodeView v) {
     // children: 0=condition, 1=then_branch, 2=else_branch (can be NULL_NODE)
@@ -9972,7 +9546,6 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
         last_if_narrowing_ = 0;
         return reg_.void_type();
     }
-
     auto cond_id = v.child(0);
     // Issue #5056: an if condition is a truthiness position — the runtime
     // treats only #f as false, so any value type is usable. Requiring Bool
@@ -9983,7 +9556,6 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
     // check-mode pass (nested diagnostics + the #627 switch/narrow counters
     // that incremental mutation health reads).
     check_flat(flat, pool, cond_id, cs_.fresh_var());
-
     if (v.children.size() < 2) {
         last_if_narrowing_ = 0;
         return reg_.void_type();
@@ -9993,18 +9565,15 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
         last_if_narrowing_ = 0;
         return reg_.void_type();
     }
-
     // Issue #280: reset the narrowing capture at the start of each
     // IfExpr. Any predicate call in the condition will overwrite it
     // below.
     last_if_narrowing_ = 0;
-
     // Issue #627: shared predicate memo/epoch + narrow_evidence
     // resolution (also used by check_flat).
     const auto pred = resolve_if_predicate_occurrence(flat, pool, if_id, cond_id,
                                                       /*check_mode=*/false);
     auto occ = pred.occ;
-
     if (occ && !occ->is_negation) {
         // Then-branch: variable has refined type
         env_.push_scope();
@@ -10045,7 +9614,6 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
         TypeId then_type = synthesize_flat(flat, pool, then_id, flat.get(then_id));
         ownership_env_.pop_scope();
         env_.pop_scope();
-
         // Else-branch: no refinement (keeps original type)
         TypeId else_type = reg_.void_type();
         if (v.children.size() >= 3 && v.child(2) != NULL_NODE)
@@ -10117,11 +9685,9 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
         }
         return lub(then_type, else_type);
     }
-
     if (occ && occ->is_negation) {
         // Then-branch: no refinement
         TypeId then_type = synthesize_flat(flat, pool, then_id, flat.get(then_id));
-
         // Else-branch: variable has refined type
         TypeId else_type = reg_.void_type();
         env_.push_scope();
@@ -10139,7 +9705,6 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
         env_.pop_scope();
         return lub(then_type, else_type);
     }
-
     // No predicate found: standard if typing
     TypeId then_type = synthesize_flat(flat, pool, then_id, flat.get(then_id));
     TypeId else_type = reg_.void_type();
@@ -10147,7 +9712,6 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
         else_type = synthesize_flat(flat, pool, v.child(2), flat.get(v.child(2)));
     return lub(then_type, else_type);
 }
-
 // Value restriction (design §13.4 T-Let-Poly-Gradual):
 // In gradual context, only syntactic values are generalized.
 // Non-value lets (calls, if, etc.) stay monomorphic to avoid
@@ -10176,7 +9740,6 @@ static bool is_syntactic_value(NodeId id, const FlatAST& flat) {
             return false;
     }
 }
-
 // Issue #260: shared ADT exhaustiveness logic for typecheck + post-mutation.
 static std::vector<std::string> adt_match_missing_constructors(TypeRegistry& reg,
                                                                const StringPool& pool,
@@ -10184,12 +9747,10 @@ static std::vector<std::string> adt_match_missing_constructors(TypeRegistry& reg
                                                                TypeId subject_type) {
     if (minfo.has_wildcard)
         return {};
-
     if (reg.tag_of(subject_type) == TypeTag::FUNC) {
         if (auto* f = reg.func_of(subject_type))
             subject_type = f->ret;
     }
-
     const std::vector<std::string>* ctors = reg.get_adt_constructors(subject_type);
     if (!ctors && reg.tag_of(subject_type) == TypeTag::TYPE_VAR) {
         for (auto sid : minfo.used_constructors) {
@@ -10235,7 +9796,6 @@ static std::vector<std::string> adt_match_missing_constructors(TypeRegistry& reg
     }
     if (!ctors)
         return {};
-
     std::vector<std::string> used_eff;
     used_eff.reserve(minfo.used_constructors.size() + minfo.candidate_constructors.size());
     for (auto sid : minfo.used_constructors)
@@ -10245,7 +9805,6 @@ static std::vector<std::string> adt_match_missing_constructors(TypeRegistry& reg
         if (std::find(ctors->begin(), ctors->end(), cname) != ctors->end())
             used_eff.push_back(std::move(cname));
     }
-
     std::vector<std::string> missing;
     for (auto& cname : *ctors) {
         if (std::find(used_eff.begin(), used_eff.end(), cname) == used_eff.end())
@@ -10253,12 +9812,10 @@ static std::vector<std::string> adt_match_missing_constructors(TypeRegistry& reg
     }
     return missing;
 }
-
 std::vector<std::string> analyze_match_exhaustiveness(const FlatAST& flat, const StringPool& pool,
                                                       TypeRegistry& reg, NodeId let_node) {
     return check_match_exhaustiveness(flat, pool, reg, let_node).missing_constructors;
 }
-
 // Issue #1532: structured exhaustiveness check.
 MatchExhaustivenessResult check_match_exhaustiveness(const FlatAST& flat, const StringPool& pool,
                                                      TypeRegistry& reg, NodeId let_node) {
@@ -10321,7 +9878,6 @@ MatchExhaustivenessResult check_match_exhaustiveness(const FlatAST& flat, const 
     }
     return r;
 }
-
 std::string format_match_exhaustiveness_message(const MatchExhaustivenessResult& r) {
     if (r.via_dynamic && (r.exhaustive || r.missing_constructors.empty())) {
         std::string msg = "match: exhaustiveness unproven (Dynamic subject)";
@@ -10346,15 +9902,12 @@ std::string format_match_exhaustiveness_message(const MatchExhaustivenessResult&
         msg += " in " + r.subject_type_name;
     return msg;
 }
-
 TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
                                             aura::ast::NodeId node_id, NodeView v, bool is_rec) {
     // children: 0=value, 1=body, name from v.sym_id
-
     // If is_rec, the binding is visible in the value expression too
     auto name = pool.resolve(v.sym_id);
     std::string var_name(name);
-
     if (is_rec) {
         env_.push_scope();
         ownership_env_.push_scope();
@@ -10369,15 +9922,12 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
         if (!fwd_var.valid())
             fwd_var = cs_.fresh_var();
         env_.bind(var_name, fwd_var);
-
         // Evaluate the value expression with the binding in scope
         TypeId val_type = reg_.void_type();
         if (!v.children.empty() && v.child(0) != NULL_NODE)
             val_type = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
-
         // Unify forward reference with the actual value type
         cs_.consistent_unify(fwd_var, val_type);
-
         // Body type (fact is now resolved via the type variable)
         TypeId body_type = reg_.void_type();
         if (v.children.size() >= 2 && v.child(1) != NULL_NODE)
@@ -10386,7 +9936,6 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
         env_.pop_scope();
         return body_type;
     }
-
     env_.push_scope();
     ownership_env_.push_scope();
     TypeId val_type = reg_.void_type();
@@ -10397,7 +9946,6 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     } else if (!v.children.empty() && v.child(0) != NULL_NODE) {
         val_type = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
     }
-
     // Value Restriction (design §13.4):
     // Only generalize syntactic values. Non-value lets (calls, if, etc.)
     // stay monomorphic to prevent type pollution from cast/Any.
@@ -10422,7 +9970,6 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
         // Non-syntactic value: bind monomorphically (no generalization)
         env_.bind(var_name, val_norm);
     }
-
     // ── Match exhaustiveness check (Issue #260: shared with post-mutation) ──
     bool pushed_match_subject = false;
     auto let_name = std::string(pool.resolve(v.sym_id));
@@ -10575,7 +10122,6 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
             }
         }
     }
-
     TypeId body_type = reg_.void_type();
     if (v.children.size() >= 2 && v.child(1) != NULL_NODE)
         body_type = synthesize_flat(flat, pool, v.child(1), flat.get(v.child(1)));
@@ -10585,7 +10131,6 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     env_.pop_scope();
     return body_type;
 }
-
 // Issue #5941/#4362: true when a top-level (: f (-> …)) declaration precedes
 // this Define in the same Begin. Only that explicit signature may seed a
 // self-recursive Define's forward type; the Begin lambda_forward_type pre-bind
@@ -10610,7 +10155,6 @@ static bool has_preceding_type_signature(const FlatAST& flat, NodeId id, SymId s
     }
     return false;
 }
-
 // Issue #5944: true when a later sibling Define/Set in the enclosing Begin
 // binds the same global name. Its final type must govern uses in between.
 static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& pool, NodeId id,
@@ -10636,7 +10180,6 @@ static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& poo
     }
     return false;
 }
-
 static bool subtree_references_sym(const FlatAST& flat, NodeId root, SymId sym, int depth = 0) {
     if (root == NULL_NODE || root >= flat.size() || depth > ::aura::scale::kBits64)
         return false;
@@ -10648,7 +10191,6 @@ static bool subtree_references_sym(const FlatAST& flat, NodeId root, SymId sym, 
             return true;
     return false;
 }
-
 TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, StringPool& pool, NodeView v) {
     if (v.children.empty())
         return reg_.void_type();
@@ -10720,7 +10262,6 @@ TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, StringPool& pool, N
         last = synthesize_flat(flat, pool, child_id, flat.get(child_id));
     return last;
 }
-
 TypeId InferenceEngine::synthesize_flat_annotation(FlatAST& flat, StringPool& pool, NodeView v) {
     // child(0) = inner_expr, sym_id = type name string
     // Issue #3830: empty TypeAnnotation is incomplete, not Dynamic
@@ -10732,7 +10273,6 @@ TypeId InferenceEngine::synthesize_flat_annotation(FlatAST& flat, StringPool& po
         return cs_.fresh_var();
     auto inner_id = v.child(0);
     TypeId inner_type = synthesize_flat(flat, pool, inner_id, flat.get(inner_id));
-
     auto type_name = pool.resolve(v.sym_id);
     if (!type_name.empty()) {
         if (is_type_hole(type_name)) {
@@ -10757,7 +10297,6 @@ TypeId InferenceEngine::synthesize_flat_annotation(FlatAST& flat, StringPool& po
     }
     return inner_type;
 }
-
 // Issue #2357 Phase 1: first-class linear Move/Drop/MutBorrow violations
 // during synthesize. production_defaults || strict_ → TypeError (hard);
 // non-strict non-production → Warning (documented AC3 soft path).
@@ -10793,7 +10332,6 @@ bool InferenceEngine::note_linear_synth_violation(FlatAST& flat, NodeId node_id,
     (void)violation_kind;
     return hard;
 }
-
 // Issue #3044 / #3330: synthesize_flat default — Production/strict TypeError;
 // Soft Warning + counter only (unit tests unchanged). Covered tags never
 // enter this helper (zero extra cost on the quiet path). Returns hard so
@@ -10823,7 +10361,6 @@ bool InferenceEngine::note_uncovered_bidirectional_tag(FlatAST& flat, NodeId nod
     }
     return hard;
 }
-
 // Issue #3700: Quote peel — Production walks inner Calls/Lets so a
 // mutate under Quote re-infers; caches fresh_var (not Dynamic). Soft
 // keeps Dynamic and does not require a child walk.
@@ -10832,7 +10369,6 @@ static void quote_queue_children(const NodeView& nv, std::vector<NodeId>& work) 
     for (std::size_t j = nv.children.size(); j-- > 0;)
         work.push_back(nv.child(static_cast<std::uint32_t>(j)));
 }
-
 // Issue #4914: is the quoted node `id` an application (typed by the #3700
 // production walk) or data? A head that is a lambda, a symbol that names a
 // binding or primitive, or a call whose own head is an application makes an
@@ -10857,7 +10393,6 @@ static bool quote_is_application(const FlatAST& flat, StringPool& pool, NodeId i
         return quote_is_application(flat, pool, hv.child(0), env, probe, probe_ctx, depth + 1);
     return false;
 }
-
 // Issue #4914: true when quoted `id` needs no typing as a whole: it is
 // absent, a symbol, or data whose children were queued on `work` (in order).
 template <class Env, class Probe>
@@ -10877,7 +10412,6 @@ static bool quote_datum_children(const FlatAST& flat, StringPool& pool, NodeId i
     quote_queue_children(cv, work);
     return true;
 }
-
 TypeId InferenceEngine::synthesize_flat_quote(FlatAST& flat, StringPool& pool, NodeView v) {
     // Issue #3700 (#4914: quoted data is walked as data)
     if (!aura::compiler::typed_audit::production_defaults_active())
@@ -10893,7 +10427,6 @@ TypeId InferenceEngine::synthesize_flat_quote(FlatAST& flat, StringPool& pool, N
     }
     return cs_.fresh_var();
 }
-
 // Issue #903 Phase 1: ownership-op peels from synthesize_flat switch.
 // Issue #2357: Move/Drop/MutBorrow violations fail synthesize hard under
 // production/strict (not only post-mutate audit).
@@ -10926,7 +10459,6 @@ TypeId InferenceEngine::synthesize_flat_move(FlatAST& flat, StringPool& pool, No
         inner_type = lt->inner;
     return inner_type;
 }
-
 TypeId InferenceEngine::synthesize_flat_borrow(FlatAST& flat, StringPool& pool, NodeView v) {
     // (& e): immutable borrow, mark Borrowed
     TypeId inner_type = reg_.void_type();
@@ -10954,7 +10486,6 @@ TypeId InferenceEngine::synthesize_flat_borrow(FlatAST& flat, StringPool& pool, 
     }
     return inner_type;
 }
-
 TypeId InferenceEngine::synthesize_flat_mut_borrow(FlatAST& flat, StringPool& pool, NodeView v) {
     // (&mut e): mutable borrow, exclusive access
     TypeId inner_type = reg_.void_type();
@@ -10982,7 +10513,6 @@ TypeId InferenceEngine::synthesize_flat_mut_borrow(FlatAST& flat, StringPool& po
     }
     return inner_type;
 }
-
 TypeId InferenceEngine::synthesize_flat_drop(FlatAST& flat, StringPool& pool, NodeView v) {
     // (drop e): consume inner, return Void
     if (!v.children.empty()) {
@@ -11007,7 +10537,6 @@ TypeId InferenceEngine::synthesize_flat_drop(FlatAST& flat, StringPool& pool, No
     }
     return reg_.void_type();
 }
-
 void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, TypeId expected) {
     if (id == NULL_NODE || id >= flat.size())
         return;
@@ -11017,7 +10546,6 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
     }
     auto v = flat.get(id);
     cur_loc_ = {v.line, v.col, aura::diag::source_file_for_flat(&flat)};
-
     if (v.tag == NodeTag::Call)
         check_flat_call(flat, pool, v, expected);
     else if (v.tag == NodeTag::Lambda)
@@ -11360,7 +10888,6 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         }
     }
 }
-
 void InferenceEngine::check_flat_if(FlatAST& flat, StringPool& pool, NodeId id, NodeView v,
                                     TypeId expected) {
     // If in check mode: check condition is Bool, check both branches
@@ -11392,7 +10919,6 @@ void InferenceEngine::check_flat_if(FlatAST& flat, StringPool& pool, NodeId id, 
     // (preserves legacy behavior). Default true.
     check_flat_if_narrowing(flat, pool, id, v, expected, cond_id, then_id);
 }
-
 void InferenceEngine::check_flat_if_narrowing(FlatAST& flat, StringPool& pool, NodeId id,
                                               NodeView v, TypeId expected, NodeId cond_id,
                                               NodeId then_id) {
@@ -11521,7 +11047,6 @@ void InferenceEngine::check_flat_if_narrowing(FlatAST& flat, StringPool& pool, N
         }
     } // end bidirectional_mode_ opt-out
 }
-
 // Issue #2348: bidirectional check-mode for desugared ADT match.
 // Layout: (let ((__match_tmp subject)) if-chain-of-clauses) with
 // MatchClauseInfo on the Let. When bidirectional_mode_ is false, fall
@@ -11555,7 +11080,6 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
         env_.pop_scope();
         return;
     }
-
     if (metrics_) {
         static_cast<struct CompilerMetrics*>(metrics_)->bidirectional_match_check_total.fetch_add(
             1, std::memory_order_relaxed);
@@ -11563,10 +11087,8 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
         static_cast<struct CompilerMetrics*>(cs_.metrics_)
             ->bidirectional_match_check_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     env_.push_scope();
     ownership_env_.push_scope();
-
     // 1. Subject type (synthesize; env-narrowed if Variable under occurrence).
     TypeId subject_type = reg_.void_type();
     if (!v.children.empty() && v.child(0) != NULL_NODE) {
@@ -11588,7 +11110,6 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
             subject_norm = f->ret;
     }
     env_.bind("__match_tmp", subject_norm);
-
     // 2. Pattern membership / ctor arity vs subject ADT (AC1.1).
     const auto* ctors = reg_.get_adt_constructors(subject_norm);
     bool refined = ctors != nullptr && !ctors->empty();
@@ -11655,7 +11176,6 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
                 ->bidirectional_match_refined_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // 3. Exhaustiveness (shared with synthesize_flat_let / #2288 selective).
     if (cs_.metrics_) {
         auto* m = static_cast<struct CompilerMetrics*>(cs_.metrics_);
@@ -11698,16 +11218,13 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
             diag_.report(Diagnostic(kind, msg, cur_loc_).with_suggestion(suggest));
         }
     }
-
     // 4. Clause bodies (if-chain) checked under expected (AC1.2).
     // Nested IfExpr uses check_flat_if → occurrence narrowing for GuardShape.
     if (v.children.size() >= 2 && v.child(1) != NULL_NODE)
         check_flat(flat, pool, v.child(1), expected);
-
     ownership_env_.pop_scope();
     env_.pop_scope();
 }
-
 void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView v,
                                       TypeId expected) {
     // Issue #1420 AC3: bump entry counter for
@@ -11768,7 +11285,6 @@ void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView 
         }
     }
 }
-
 void InferenceEngine::check_flat_lambda(FlatAST& flat, StringPool& pool, NodeView v,
                                         TypeId expected) {
     auto* f_ty = reg_.func_of(expected);
@@ -11799,11 +11315,9 @@ void InferenceEngine::check_flat_lambda(FlatAST& flat, StringPool& pool, NodeVie
         check_flat(flat, pool, v.child(0), f_ty->ret);
     env_.pop_scope();
 }
-
 // ═══════════════════════════════════════════════════════════
 // TypeChecker — Public API
 // ═══════════════════════════════════════════════════════════
-
 void TypeChecker::inject_type_sigs(
     const std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                              std::equal_to<>>& sigs,
@@ -11981,15 +11495,12 @@ void TypeChecker::inject_type_sigs(
         }
     }
 }
-
 std::string TypeChecker::declared_type_module(const std::string& name) const {
     auto it = type_module_src_.find(name);
     if (it != type_module_src_.end())
         return it->second;
     return "";
 }
-
-
 TypeId TypeChecker::infer_flat(FlatAST& flat, StringPool& pool, NodeId node,
                                DiagnosticCollector& diag) {
     // Issue #1407 R1: ConstraintSolver engine-level cache.
@@ -12112,7 +11623,6 @@ TypeId TypeChecker::infer_flat(FlatAST& flat, StringPool& pool, NodeId node,
     }
     return r.inferred_type;
 }
-
 // Issue #212 Phase 1d: pure-function entry point for type
 // checking. Mirrors the pattern of constant_fold_function /
 // compute_kind / check_arity — takes all dependencies as
@@ -12204,7 +11714,6 @@ TypeCheckResult type_check_flat_pure(
     }
     return result;
 }
-
 // Issue #148 Phase 4b: actual per-node re-inference. We
 // spin up a per-call InferenceEngine (the existing pattern
 // from TypeChecker::infer_flat), iterate the affected set,
@@ -12282,7 +11791,6 @@ static void collect_linear_bindings_under_nodes(
     for (auto id : nodes)
         walk(id);
 }
-
 // Issue #1458: public helper for mutate:rebind / set-body to
 // discover linear bindings under a define/subtree root.
 void discover_linear_bindings_in_subtree(
@@ -12292,7 +11800,6 @@ void discover_linear_bindings_in_subtree(
         return;
     collect_linear_bindings_under_nodes(flat, pool, {root}, out);
 }
-
 // (cache_hits/cache_misses) is updated as a side effect
 // on `stats_`.
 // Issue #4682 header batch: dense NodeId membership for infer_flat_partial's
@@ -12342,16 +11849,13 @@ namespace {
         bool null_in = false;
     };
 } // namespace
-
 std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
                                             const aura::ast::StringPool& pool,
                                             const aura::ast::MutationRecord& rec,
                                             aura::diag::DiagnosticCollector& diag) {
     return infer_flat_partial(flat, pool, rec, diag, /*per_defuse_index_tracker=*/nullptr);
 }
-
 namespace {
-
     // Working state for TypeChecker::infer_flat_partial. The engine stays on
     // the caller's stack; these helpers only borrow it. Splitting does not
     // allocate, reorder diagnostics, or change which nodes are re-inferred.
@@ -12380,7 +11884,6 @@ namespace {
         const void*& registered_prim_ctx;
         std::vector<std::string>& host_visible_names;
         std::shared_ptr<const TypeEnv::HostNameSet>& host_name_set;
-
         std::vector<aura::ast::NodeId> affected;
         bool per_defuse_index_used = false;
         bool per_symbol_used = false;
@@ -12391,7 +11894,6 @@ namespace {
         std::size_t re_inferred = 0;
         std::uint32_t max_narrow_evidence = 0;
         std::vector<aura::ast::NodeId> boundary_inferred_roots;
-
         InferFlatPartialState(
             TypeChecker& tc_in, aura::core::TypeRegistry& types_in, TypeSink& sink_in,
             aura::ast::FlatAST& flat_in, const aura::ast::StringPool& pool_in,
@@ -12428,7 +11930,6 @@ namespace {
             , host_name_set(host_set_in)
             , occurrence_linear_dirty() {}
     };
-
     // Build the primary affected cone (DefUse index, per-symbol walk, ancestor fallback, extra
     // Guard records). Returns true when the cone is empty and the caller must return 0. Same order
     // and diagnostics as the former body of TypeChecker::infer_flat_partial.
@@ -12708,7 +12209,6 @@ namespace {
         }
         return false;
     }
-
     // Expand the cone through type_dep, cascade dirty nodes, and top-level caller forms.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_expand_affected_cone(InferFlatPartialState& st) {
@@ -12783,7 +12283,6 @@ namespace {
                                                                      std::memory_order_relaxed);
             }
         }
-
         // Issue #2191: pull IR/cascade-marked AST dep nodes into the type
         // affected set (reverse unify). Preserves #1456 locality — only
         // nodes already in g_global_dirty / pending cascade roots as
@@ -12801,7 +12300,6 @@ namespace {
                 }
             }
         }
-
         // Issue #518 P0 Phase 1: collect dirty if-contexts from the
         // affected set plus the mutation target subtree (rebind
         // auto-wires kOccurrenceDirty on if-nodes in the new body
@@ -12957,7 +12455,6 @@ namespace {
             }
         }
     }
-
     // Collect occurrence-dirty ifs, deep predicates, and type-id dependents into the cone.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_collect_occurrence_targets(InferFlatPartialState& st) {
@@ -13030,7 +12527,6 @@ namespace {
                     continue;
                 add_tid_from_node(extra.target_node);
             }
-
             if (!touched_type_ids.empty()) {
                 DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
                 std::uint64_t nodes_added = 0;
@@ -13070,7 +12566,6 @@ namespace {
             }
         }
     }
-
     // Apply the partial-cone SLA, then drop stale type_dep edges for the seeds (#2516 phase 1).
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_truncate_cone_and_invalidate(InferFlatPartialState& st) {
@@ -13109,12 +12604,10 @@ namespace {
                 push_seed(extra.parent_id);
             }
             const auto seeds = std::span<const aura::ast::NodeId>(seed_buf.data(), seed_buf.size());
-
             const auto orig_sz = st.affected.size();
             if (m)
                 m->partial_cone_last_size.store(static_cast<std::uint64_t>(orig_sz),
                                                 std::memory_order_relaxed);
-
             // Counters use pre-truncate size so Agents see true fan-out pressure.
             if (orig_sz > soft) {
                 if (m)
@@ -13146,7 +12639,6 @@ namespace {
             st.tc.last_partial_cone_truncated_ = truncated;
             st.tc.last_partial_cone_dropped_ = static_cast<std::uint64_t>(dropped);
         }
-
         // ── Issue #2516 dirty txn (single ordered sequence; all partial paths) ──
         // Phase order (AC1 source-cite; do not reorder without updating tests):
         //   1. invalidate_type_dep_for_nodes(dirty seeds)  — drop stale edges
@@ -13176,7 +12668,6 @@ namespace {
             }
         }
     }
-
     // Mark linear bindings under occurrence-dirty ifs so the later ownership re-sim sees them.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_note_linear_occurrence(InferFlatPartialState& st) {
@@ -13193,7 +12684,6 @@ namespace {
                 bump_linear_occurrence_predicate_safe(st.tc.metrics_);
         }
     }
-
     // Copy the checker's host, strictness, epoch, and observability hooks onto the per-call engine.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_bind_partial_engine(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -13225,7 +12715,6 @@ namespace {
                                                    st.tc.on_cross_delta_conflict_);
         engine.set_active_mutation_id(st.rec.mutation_id);
     }
-
     // Stamp blame, invalidate predicate memo for the dirty names, and record the affected prefix.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_blame_and_selective_invalidate(InferFlatPartialState& st,
@@ -13420,7 +12909,6 @@ namespace {
             }
         }
     }
-
     // Re-narrow dirty ifs, seed ADT exhaustiveness, and drop nodes unreachable from the live root.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_renarrow_and_seed_adt(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -13440,7 +12928,6 @@ namespace {
         }
         if (st.tc.on_touched_roots_snapshot_)
             st.tc.on_touched_roots_snapshot_(engine.constraint_touched_roots_size());
-
         // Issue #518: re-narrow dirty if-contexts before the infer
         // loop, then propagate narrowed-variable use-sites into the
         // affected set.
@@ -13594,7 +13081,6 @@ namespace {
         }
         if (st.tc.on_touched_roots_snapshot_)
             st.tc.on_touched_roots_snapshot_(engine.constraint_touched_roots_size());
-
         // Issue #4363: a rejected rebind frees or unlinks the new body, but the
         // slot keeps its tag, type id, and source column. Drop anything that is
         // not reachable from the live root so the report describes the restored
@@ -13642,7 +13128,6 @@ namespace {
             st.affected.swap(live);
         }
     }
-
     // Re-infer each affected root once, skipping ancestors already in the cone and quoted datum.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_reinfer_affected_roots(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -13658,7 +13143,6 @@ namespace {
         SeededPassMarker4682 seeded_marker(&engine);
         std::vector<std::uint8_t> anc_memo(st.flat.size(), 0);
         std::vector<NodeId> anc_path;
-
         // Issue #4527: roots actually re-inferred by this boundary (after
         // the ancestor dedupe). If the boundary demotes the production
         // export authority, these are exactly the subtrees that must not
@@ -13745,7 +13229,6 @@ namespace {
             }
         }
     }
-
     // Fail-closed on dirty exhaustiveness, re-dirty demoted roots, and mirror the post-infer cone.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_post_infer_mirror(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -13787,7 +13270,6 @@ namespace {
             if (production_adt_fail)
                 st.tc.last_type_export_authoritative_ = false;
         }
-
         // Issue #4527: a production-face boundary that demoted the engine
         // type-export authority (the preserve_cs ground-join TypeError —
         // sticky AND — a first-node synthesis TypeError, or not-SOLVED)
@@ -13806,7 +13288,6 @@ namespace {
                     st.flat.mark_subtree_dirty(root_id);
             }
         }
-
         // Issue #2516 phase 2 complete: re-infer finished; type_dep re-recorded
         // for visited nodes. Phase 3 mirror must see this post-infer cone.
         if (st.tc.metrics_) {
@@ -13815,7 +13296,6 @@ namespace {
         }
         if (st.tc.on_touched_roots_snapshot_)
             st.tc.on_touched_roots_snapshot_(engine.constraint_touched_roots_size());
-
         // Issue #2516 phase 3 / #2191: mirror type cone (affected ∪ occurrence
         // Ifs) into dirty::DepGraph cascade AFTER re-infer so cascade sees the
         // post-infer affected set (not pre-invalidate stale). Empty cone →
@@ -13930,7 +13410,6 @@ namespace {
             }
         }
     }
-
     // Fold the short-lived engine's stats into the checker and import its constraint delta.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_accumulate_and_import(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -13981,7 +13460,6 @@ namespace {
         // call (at the top of the function). The per-call
         // engine doesn't carry the per_symbol / ancestor
         // counts; we accumulate them on stats_ directly here.
-
         // Issue #627: capture narrowing evidence for post-mutate
         // lowering freshness + consistency observability.
         st.tc.last_partial_narrowing_evidence_ = st.max_narrow_evidence;
@@ -13990,7 +13468,6 @@ namespace {
             static_cast<struct CompilerMetrics*>(st.tc.metrics_)
                 ->post_mutate_narrow_consistency_total.fetch_add(1, std::memory_order_relaxed);
         }
-
         // Issue #2180 / #2262: after EVERY successful infer_flat_partial,
         // import engine CS delta into the long-lived solve_delta_cs_ and
         // stash occurrence TypeIds. This is the single source of truth for
@@ -14046,7 +13523,6 @@ namespace {
             }
         }
     }
-
     // Re-simulate linear ownership on the dirty cone, then the full walk when production requires
     // it. Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_revalidate_linear_ownership(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -14156,7 +13632,6 @@ namespace {
                 }
             }
         }
-
         // Issue #3295: dirty-only re-sim can miss cross-function / closure
         // linear flows (callee locals / closure captures outside the dirty
         // set). Production/Full forces the full ownership walk when the
@@ -14210,7 +13685,6 @@ namespace {
             }
         }
     }
-
     // Re-validate ADT exhaustiveness and publish the incremental recheck metrics.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_finish_adt_and_metrics(InferFlatPartialState& st, InferenceEngine& engine) {
@@ -14228,7 +13702,6 @@ namespace {
             revalidate_adt_typed_mutation_scope(st.flat, st.pool, st.types, adt_roots, st.rec,
                                                 st.cache_epoch, st.tc.metrics_);
         }
-
         // Issue #1528 / #1923: lifetime re-infer node counter for O(delta)
         // dashboards (pairs with type_dep_graph expand + solve_delta
         // worklist prune metrics). Also record recheck ratio vs workspace
@@ -14262,7 +13735,6 @@ namespace {
         }
     }
 } // namespace
-
 std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
                                             const aura::ast::StringPool& pool,
                                             const aura::ast::MutationRecord& rec,
@@ -14334,8 +13806,6 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
     scope.commit();
     return st.re_inferred;
 }
-
-
 // ── Ownership Validation ────────────────────────────────────────
 //
 // Walks the AST post-mutation, re-simulates ownership flow for bindings
@@ -14372,7 +13842,6 @@ bool OwnershipEnv::validate_ownership(
         analyze_linear_escape_for_dirty(flat, pool, root, dirty_bindings, notes_out, esc);
     return own_ok && esc_ok;
 }
-
 // Issue #1531: AST-level escape re-analysis for dirty linear bindings.
 // Simulates ownership state while walking, and flags escape sites:
 //   - Variable used as Call/Apply arg while Borrowed/MutBorrowed
@@ -14388,24 +13857,19 @@ bool analyze_linear_escape_for_dirty(
     out = {};
     if (dirty_bindings.empty() || root == NULL_NODE || root >= flat.size())
         return true;
-
     out.bindings_scanned = dirty_bindings.size();
     out.dirty_revalidate_hits = dirty_bindings.size();
     out.escape_reanalysis_hits = 1;
-
     // Issue #4682 step 5: every state starts Owned and only Move/Borrow/
     // MutBorrow/Drop nodes change it, so with no live linear-op node (the
     // #4598 counter is a superset of what the walk can reach) no escape can
     // be reported. Skip the O(W) walk.
     if (!flat.has_linear_ops_live())
         return true;
-
     OwnershipEnv tmp;
     for (const auto& name : dirty_bindings)
         tmp.mark(name, OwnershipState::Owned);
-
     bool all_pass = true;
-
     auto note_escape = [&](NodeId id, const std::string& name, OwnershipState st,
                            const char* kind) {
         notes_out.push_back(
@@ -14420,7 +13884,6 @@ bool analyze_linear_escape_for_dirty(
         }
         ++out.escape_sites;
     };
-
     auto apply_own = [&](NodeTag tag, const std::string& name) {
         switch (tag) {
             case NodeTag::Move:
@@ -14439,7 +13902,6 @@ bool analyze_linear_escape_for_dirty(
                 break;
         }
     };
-
     auto check_escape_use = [&](NodeId id, const std::string& name) {
         if (dirty_bindings.count(name) == 0)
             return;
@@ -14452,12 +13914,10 @@ bool analyze_linear_escape_for_dirty(
         // Owned at escape site is a transfer (OK for Call) or
         // leak detection is handled by validate_ownership_impl.
     };
-
     auto walk = [&](this const auto& self, NodeId id) -> void {
         if (id == NULL_NODE || id >= flat.size())
             return;
         auto v = flat.get(id);
-
         // Ownership ops first (update state, do not treat as escape).
         if (v.tag == NodeTag::Move || v.tag == NodeTag::Borrow || v.tag == NodeTag::MutBorrow ||
             v.tag == NodeTag::Drop) {
@@ -14473,7 +13933,6 @@ bool analyze_linear_escape_for_dirty(
             }
             return;
         }
-
         // Call application: (f a b ...) — args escape.
         if (v.tag == NodeTag::Call) {
             // children[0] = callee; [1..] = args (escape sites).
@@ -14495,7 +13954,6 @@ bool analyze_linear_escape_for_dirty(
             }
             return;
         }
-
         // Lambda body: last expression is the return escape site.
         if (v.tag == NodeTag::Lambda) {
             // Body is typically children[0] (params in param_data_).
@@ -14517,18 +13975,15 @@ bool analyze_linear_escape_for_dirty(
             }
             return;
         }
-
         // Generic walk children.
         for (auto cid : v.children) {
             if (cid != NULL_NODE)
                 self(cid);
         }
     };
-
     walk(root);
     return all_pass;
 }
-
 // Issue #2563 / #2612 / #2623: cone-capped cross-closure linear escape discovery.
 // Free use of a dirty linear binding inside a Lambda body (not a param) is an
 // escape site. Depth 0 disables (zero cost). Depth 1 skips nested Lambda enter
@@ -14551,7 +14006,6 @@ bool discover_cross_closure_linear_escapes(
     const std::size_t limit = cone_cap == 0 ? flat.size() : std::min(flat.size(), cone_cap);
     if (cone_cap != 0 && flat.size() > cone_cap)
         out.cap_truncations = 1;
-
     // Frame: body root + param set + remaining depth budget for nested entry.
     // depth=1 → skip nested Lambda (legacy #2563 one-level).
     // depth>=2 → enter nested Lambda bodies while depth_remaining >= 2
@@ -14562,7 +14016,6 @@ bool discover_cross_closure_linear_escapes(
         int depth_remaining = 1;
         bool is_nested_entry = false; // true when entered via nested Lambda
     };
-
     auto walk_body = [&](NodeId body, std::unordered_set<std::string> params, int depth_remaining) {
         std::vector<WalkFrame> stack;
         if (body != NULL_NODE && body < flat.size())
@@ -14621,7 +14074,6 @@ bool discover_cross_closure_linear_escapes(
             }
         }
     };
-
     for (NodeId id = 0; id < limit; ++id) {
         auto v = flat.get(id);
         if (v.tag != NodeTag::Lambda)
@@ -14638,7 +14090,6 @@ bool discover_cross_closure_linear_escapes(
     }
     return out.escape_sites == 0;
 }
-
 // Issue #117: full re-simulation mode. Walks the AST to
 // discover ALL linear-typed bindings (not just dirty ones)
 // and validates them as a single pass. Catches cross-function
@@ -14667,7 +14118,6 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
         aura::core::TypeId ty_id{raw_tid};
         return reg.linear_of(ty_id) != nullptr;
     };
-
     // Issue #1417: does this expression node carry a linear type?
     // Covers stamped type_id, TypeAnnotation name lookup, and
     // nested TypeAnnotation inner types.
@@ -14694,7 +14144,6 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
         }
         return false;
     };
-
     // Issue #4682: discovery can only find Let bindings whose value is a
     // syntactic Linear node (counted by the #4598 live counter) or carries a
     // registered Linear type. With neither, it finds nothing → true.
@@ -14740,12 +14189,10 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
             self(c);
     };
     discover(root);
-
     if (linear_bindings.empty())
         return true;
     return validate_ownership_impl(flat, pool, root, linear_bindings, notes_out);
 }
-
 // Shared implementation of the post-hoc ownership walk.
 // The original `validate_ownership` and the new
 // `validate_ownership_full` both call this; the difference is
@@ -14768,7 +14215,6 @@ bool OwnershipEnv::validate_ownership_impl(
     for (auto& name : dirty_bindings) {
         tmp_env.mark(name, OwnershipState::Owned);
     }
-
     // Issue #74: scope-aware tracking. The previous implementation
     // walked ops in a flat list, ignoring scope nesting. As a result,
     // a linear resource declared in a let body that was never moved
@@ -14790,9 +14236,7 @@ bool OwnershipEnv::validate_ownership_impl(
     };
     std::vector<ScopeInfo> scope_stack;
     scope_stack.push_back({root, {}}); // root scope ends at root
-
     bool all_pass = true;
-
     // Helper: process an op and update state.
     auto apply_op = [&](NodeId op_node, NodeTag op_type, const std::string& target_var) -> void {
         switch (op_type) {
@@ -14852,7 +14296,6 @@ bool OwnershipEnv::validate_ownership_impl(
                 break;
         }
     };
-
     // Helper: pop a scope and check for leaks.
     auto pop_scope = [&]() -> void {
         if (scope_stack.size() <= 1)
@@ -14876,7 +14319,6 @@ bool OwnershipEnv::validate_ownership_impl(
             }
         }
     };
-
     // Issue #5946: interprocedural "consumes parameter i" summaries,
     // recursive-lambda detection (named let / letrec), and loop-move checks.
     std::unordered_map<std::string, std::vector<std::pair<std::size_t, std::string>>> fn_params;
@@ -14983,7 +14425,6 @@ bool OwnershipEnv::validate_ownership_impl(
         if (refs(lr.child(0)))
             recursive_lambdas.insert(lr.child(0));
     }
-
     std::vector<std::uint8_t> sym_dirty_memo; // 0 unknown, 1 no, 2 yes
     auto sym_is_dirty = [&](SymId sym) -> bool {
         const auto i = static_cast<std::size_t>(sym);
@@ -14996,13 +14437,11 @@ bool OwnershipEnv::validate_ownership_impl(
         }
         return m == 2;
     };
-
     // Recursive walker.
     auto walk = [&](this const auto& self, NodeId id) -> void {
         if (id >= flat.size())
             return;
         auto v = flat.get(id);
-
         // Process op nodes (Move/Borrow/MutBorrow/Drop).
         // Issue #1458: do not fall through to Variable "use"
         // checks on the move target — that would false-positive
@@ -15023,7 +14462,6 @@ bool OwnershipEnv::validate_ownership_impl(
             }
             return;
         }
-
         // Issue #1458: Variable use of a moved linear binding.
         // can_use allows Owned | Borrowed; Moved / MutBorrowed fail.
         if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM) {
@@ -15043,7 +14481,6 @@ bool OwnershipEnv::validate_ownership_impl(
             }
             return;
         }
-
         // Issue #5946: calls to a function that consumes a parameter move
         // the corresponding linear argument at the call site.
         if (v.tag == NodeTag::Call && !v.children.empty()) {
@@ -15095,7 +14532,6 @@ bool OwnershipEnv::validate_ownership_impl(
             }
             return;
         }
-
         // Handle scope-introducing nodes.
         if (v.tag == NodeTag::Let) {
             // add_let layout: children = [val, body]; name in sym_id_
@@ -15198,7 +14634,6 @@ bool OwnershipEnv::validate_ownership_impl(
             }
             return;
         }
-
         // Default: recurse into children in current scope.
         for (auto c : v.children) {
             if (c != NULL_NODE)
@@ -15206,10 +14641,8 @@ bool OwnershipEnv::validate_ownership_impl(
         }
     };
     walk(root);
-
     return all_pass;
 }
-
 // ═══════════════════════════════════════════════════════════
 // Issue #147: post-mutation invariant check.
 //
@@ -15233,9 +14666,7 @@ bool OwnershipEnv::validate_ownership_impl(
 // for both classes. Phase 3 (typed_mutate integration) decides whether
 // to block execution based on InvariantCheckMode.
 //
-
 namespace {
-
     // Collect all descendant NodeIds rooted at `id` (including `id` itself).
     // Walks via FlatAST::get(id).children. O(size of subtree).
     static void collect_descendants(const FlatAST& flat, NodeId id, std::vector<NodeId>& out) {
@@ -15248,7 +14679,6 @@ namespace {
                 collect_descendants(flat, c, out);
         }
     }
-
     // Issue #5893: a quoted list is datum. Quote types the whole literal
     // (#4914); the nested calls inside it are not code to re-infer. Walking
     // them put a large nested literal over the partial-cone soft cap, armed
@@ -15265,7 +14695,6 @@ namespace {
                 collect_code_descendants(flat, c, out);
         }
     }
-
     // Walk `nodes` and collect linear-related binding names.
     // Issue #1458: use the same multi-pattern discoverer as
     // collect_linear_bindings_under_nodes (Linear wrapper +
@@ -15276,7 +14705,6 @@ namespace {
         std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out) {
         collect_linear_bindings_under_nodes(flat, pool, nodes, out);
     }
-
     // Walk `nodes` looking for IfExpr expressions whose predicate yields
     // a non-empty occurrence narrowing. For each such occurrence context,
     // emit an OwnershipNote tagged "invalidated-occurrence-narrowing" so
@@ -15357,12 +14785,10 @@ namespace {
             notes_out.push_back(std::move(note));
         }
     }
-
     static void attach_mutation_blame(OwnershipNote& note, const MutationRecord& rec) {
         note.source_mutation_id = rec.mutation_id;
         note.blame = BlameInfo{BlameParty::System, rec.operator_name, "mutation"};
     }
-
     // Issue #612: collect constructor names from a DefineType node.
     static std::vector<std::string>
     collect_define_type_ctor_names(const FlatAST& flat, const StringPool& pool, NodeId id) {
@@ -15396,7 +14822,6 @@ namespace {
         }
         return ctors;
     }
-
     static void invalidate_match_exhaust_for_adt_type(FlatAST& flat, TypeId adt_tid, void* metrics,
                                                       ConstraintSystem* cs = nullptr) {
         auto* m = static_cast<CompilerMetrics*>(metrics);
@@ -15432,7 +14857,6 @@ namespace {
         if (cs && adt_tid.valid())
             (void)cs->invalidate_adt_goals_for(adt_tid.index);
     }
-
     // Issue #260: re-run ADT exhaustiveness on dirty __match_tmp lets
     // (including nested matches — each match is its own let node).
     static void recheck_match_exhaustiveness_in_dirty_scope(
@@ -15544,7 +14968,6 @@ namespace {
             }
         }
     }
-
     // Issue #3045: walk *ancestors* of dirty constructor / match-arm
     // nodes so a Variant add or arm delete that only marked the child
     // still finds containing DefineType / match sites. Empty dirty →
@@ -15583,7 +15006,6 @@ namespace {
             }
         }
     }
-
     // Issue #3083: every match whose subject ADT type is in the
     // mutated set. Empty types → no walk (AC4).
     static void collect_match_sites_for_adt_types(const FlatAST& flat,
@@ -15602,7 +15024,6 @@ namespace {
                 match_lets.push_back(id);
         }
     }
-
     static void collect_adt_nodes_in_subtrees(const FlatAST& flat, const StringPool& pool,
                                               const std::vector<NodeId>& roots,
                                               std::vector<NodeId>& define_types,
@@ -15633,7 +15054,6 @@ namespace {
             }
         }
     }
-
     static void record_match_pattern_narrowing_provenance(FlatAST& flat, const StringPool& pool,
                                                           TypeRegistry& reg, NodeId match_let,
                                                           std::uint64_t mutation_id,
@@ -15684,7 +15104,6 @@ namespace {
         if (mutation_id != 0 && !refined_str.empty() && !mi->used_constructors.empty())
             m->adt_pattern_provenance_complete_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     static void refresh_adt_constructors_for_dirty_define_types_impl(
         FlatAST& flat, const StringPool& pool, TypeRegistry& reg,
         const std::vector<NodeId>& dirty_nodes, void* metrics) {
@@ -15716,16 +15135,13 @@ namespace {
             invalidate_match_exhaust_for_adt_type(flat, tid, metrics);
         }
     }
-
 } // anonymous namespace
-
 void refresh_adt_constructors_for_dirty_define_types(FlatAST& flat, const StringPool& pool,
                                                      TypeRegistry& reg,
                                                      const std::vector<NodeId>& dirty_nodes,
                                                      void* metrics) {
     refresh_adt_constructors_for_dirty_define_types_impl(flat, pool, reg, dirty_nodes, metrics);
 }
-
 // Issue #3358: cone expansion of 1 for ReplaceType / structural mutate
 // of Match / Variant / constructor. Quiet: not ADT-related → 0 extra.
 std::size_t force_enclosing_match_parent_into_cone(FlatAST& flat, NodeId node) {
@@ -15747,7 +15163,6 @@ std::size_t force_enclosing_match_parent_into_cone(FlatAST& flat, NodeId node) {
         sites[n++] = static_cast<dirty::NodeId>(parent); // cone expansion of 1
     return dirty::force_adt_exhaust_sites_into_cone(std::span<const dirty::NodeId>(sites, n));
 }
-
 // Issue #3045 / #3083: under-mark force. Walk ancestors of dirty
 // constructor / match-arm nodes; refresh DefineType ctor lists;
 // complete-seed every match of the mutated ADT types; seed sites into
@@ -15858,7 +15273,6 @@ std::size_t force_adt_exhaust_undermark_into_cone(FlatAST& flat, const StringPoo
     }
     return n;
 }
-
 // Issue #3317: outermost-success TypeLinearCommitProof gate. Concurrent
 // variant add / arm delete can under-seed match sites so #3236's
 // composite_txn_commit walk never saw them. Quiet: empty goals + empty
@@ -15941,7 +15355,6 @@ bool recheck_all_live_adt_exhaust_before_proof(FlatAST* flat, const StringPool* 
     }
     return true;
 }
-
 void revalidate_adt_typed_mutation_scope(FlatAST& flat, const StringPool& pool, TypeRegistry& reg,
                                          const std::vector<NodeId>& subtree_roots,
                                          const MutationRecord& rec, std::uint64_t cache_epoch,
@@ -15996,7 +15409,6 @@ void revalidate_adt_typed_mutation_scope(FlatAST& flat, const StringPool& pool, 
                                                   metrics);
     }
 }
-
 void record_linear_ownership_mutation_metrics(void* metrics, bool revalidated,
                                               const std::vector<OwnershipNote>& ownership_notes,
                                               bool pass) {
@@ -16041,7 +15453,6 @@ void record_linear_ownership_mutation_metrics(void* metrics, bool revalidated,
             m->linear_escape_after_move_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #1615: post-coercion linear ownership revalidation + narrow_evidence
 // propagation accounting. Called after apply_coercion_map so Linear ~ Dynamic
 // rejections are not the only linear/coercion safety net.
@@ -16052,12 +15463,10 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
     std::vector<OwnershipNote> local_notes;
     auto& notes = notes_out ? *notes_out : local_notes;
     const auto notes_before = notes.size();
-
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
         linear_bindings;
     std::size_t narrow_propagated = 0;
     std::size_t sites = 0;
-
     auto consider_node = [&](NodeId nid) {
         if (nid == NULL_NODE || nid >= flat.size() || flat.is_free_slot(nid))
             return;
@@ -16070,7 +15479,6 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
                 ++narrow_propagated;
         }
     };
-
     for (const auto& e : map.entries()) {
         consider_node(static_cast<NodeId>(e.original_child));
         if (e.parent_id != NULL_NODE)
@@ -16078,7 +15486,6 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
         if (e.narrow_evidence != 0)
             ++narrow_propagated;
     }
-
     // Also scan existing Coercion nodes (idempotent re-apply / post-mutate).
     for (NodeId id = 0; id < flat.size(); ++id) {
         if (!flat.is_live_node(id))
@@ -16087,13 +15494,11 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
             continue;
         consider_node(id);
     }
-
     bool ownership_pass = true;
     if (!linear_bindings.empty() && flat.root != NULL_NODE && flat.root < flat.size()) {
         ownership_pass =
             OwnershipEnv::validate_ownership(flat, pool, flat.root, linear_bindings, notes);
     }
-
     std::vector<OwnershipNote> ownership_notes;
     if (notes.size() > notes_before) {
         ownership_notes.assign(notes.begin() + static_cast<std::ptrdiff_t>(notes_before),
@@ -16101,7 +15506,6 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
     }
     record_linear_ownership_mutation_metrics(metrics, /*revalidated=*/true, ownership_notes,
                                              ownership_pass);
-
     if (auto* m = static_cast<CompilerMetrics*>(metrics)) {
         m->linear_coercion_reval_count.fetch_add(1, std::memory_order_relaxed);
         if (sites > 0)
@@ -16116,7 +15520,6 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
     }
     return notes.size() - notes_before;
 }
-
 aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& flat,
                                                          const StringPool& pool, TypeRegistry& reg,
                                                          const aura::ast::MutationRecord& rec,
@@ -16127,7 +15530,6 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
         auto* m = static_cast<struct CompilerMetrics*>(metrics);
         m->linear_post_mutation_checks_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Pick a root to walk. For target_node mutations we use the
     // target subtree plus the dirty-upward chain (mark_dirty_upward
     // marked every ancestor of target_node). For subtree-level
@@ -16139,7 +15541,6 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
         walk_root = rec.parent_id;
     else if (rec.target_node != NULL_NODE)
         walk_root = rec.target_node;
-
     if (walk_root == NULL_NODE || walk_root >= flat.size()) {
         if (metrics) {
             auto* m = static_cast<struct CompilerMetrics*>(metrics);
@@ -16151,7 +15552,6 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
         }
         return aura::ast::InvariantStatus::NotChecked;
     }
-
     // Build the dirty node set: descendants of walk_root + ancestors
     // of rec.target_node. The ancestor walk uses FlatAST::parent_of
     // (public) for safe access.
@@ -16177,7 +15577,6 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
             cur = parent;
         }
     }
-
     if (dirty_nodes.empty()) {
         if (metrics) {
             auto* m = static_cast<struct CompilerMetrics*>(metrics);
@@ -16189,7 +15588,6 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
         }
         return aura::ast::InvariantStatus::NotChecked;
     }
-
     // ── Ownership re-validation on dirty linear bindings ─────────
     // Issue #1875: dirty-path + full re-sim so mutation-after linear
     // violations are not missed when dirty discovery is incomplete.
@@ -16299,7 +15697,6 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
         // cross-block (#2274 / #2275 lineage).
         publish_escape_move_elision_gate_for_key(metrics, cache_epoch, true, blocked);
     }
-
     // Issue #1615: dirty Coercion nodes → post-coercion linear reval +
     // narrow_evidence accounting (closes linear/coercion blind spot).
     {
@@ -16323,19 +15720,15 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
             (void)revalidate_linear_after_coercion(flat, pool, reg, coercion_sites, &notes_out,
                                                    metrics);
     }
-
     // ── Occurrence-narrowing re-check on dirty nodes ─────────────
     find_occurrence_contexts(flat, pool, reg, dirty_nodes, notes_out);
-
     // Issue #612: refresh ADT ctor lists from mutated DefineType
     // nodes before re-running exhaustiveness (prevents stale
     // TypeRegistry entries after variant add/remove).
     refresh_adt_constructors_for_dirty_define_types_impl(flat, pool, reg, dirty_nodes, metrics);
-
     // Issue #260: nested match exhaustiveness + conservative fallback.
     recheck_match_exhaustiveness_in_dirty_scope(flat, pool, reg, dirty_nodes, rec, notes_out,
                                                 metrics);
-
     // Issue #1617: Let-Poly / ADT targeted fallback when dirty scope
     // contains Let/LetRec (or reverify was truncated under guard).
     // Complements solve_delta's let_poly_truncation_fallback path.
@@ -16384,19 +15777,16 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
             }
         }
     }
-
     for (auto& note : notes_out) {
         if (!note.source_mutation_id)
             note.source_mutation_id = rec.mutation_id;
         if (!note.blame)
             note.blame = BlameInfo{BlameParty::System, rec.operator_name, "mutation"};
     }
-
     if (notes_out.empty())
         return aura::ast::InvariantStatus::Ok;
     return aura::ast::InvariantStatus::Warnings;
 }
-
 // Issue #148 Phase 3 / #1456: identify the affected node set
 // for a mutation. Used by TypeChecker::infer_flat_partial to
 // scope partial re-inference.
@@ -16427,7 +15817,6 @@ std::vector<aura::ast::NodeId>
 affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
                                const aura::ast::MutationRecord& rec) {
     using namespace aura::ast;
-
     auto is_locality_boundary = [](NodeTag t) noexcept {
         // Stop dirty-upward at binding / module-ish roots so a
         // rebind inside one Define does not re-infer siblings
@@ -16435,24 +15824,20 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
         return t == NodeTag::Define || t == NodeTag::Let || t == NodeTag::LetRec ||
                t == NodeTag::DefineModule || t == NodeTag::Interface || t == NodeTag::Begin;
     };
-
     auto is_leafish_primary = [](NodeTag t) noexcept {
         // Expression-level mutations: no full binding rebind.
         return t == NodeTag::Variable || t == NodeTag::LiteralInt || t == NodeTag::LiteralFloat ||
                t == NodeTag::LiteralString || t == NodeTag::Call || t == NodeTag::IfExpr ||
                t == NodeTag::TypeAnnotation || t == NodeTag::Coercion || t == NodeTag::Pair;
     };
-
     // #1456: target first (precise), parent only as fallback.
     NodeId primary = NULL_NODE;
     if (rec.target_node != NULL_NODE && rec.target_node < flat.size())
         primary = rec.target_node;
     else if (rec.parent_id != NULL_NODE && rec.parent_id < flat.size())
         primary = rec.parent_id;
-
     if (primary == NULL_NODE)
         return {};
-
     // Issue #5893: a mutation aimed inside a quoted literal (or a define
     // whose new body is one) must not pull the datum into the code cone.
     // Retarget to the Quote; collect_code_descendants then stops there.
@@ -16467,7 +15852,6 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
             cur = flat.parent_of(cur);
         }
     }
-
     std::vector<NodeId> affected;
     std::unordered_set<NodeId> seen;
     // Issue #4682 (typecheck cone): the program-root Begin is never an
@@ -16492,7 +15876,6 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
         if (seen.insert(id).second)
             affected.push_back(id);
     };
-
     // Primary subtree. Quote interiors stay out (#5893).
     {
         std::vector<NodeId> sub;
@@ -16500,14 +15883,11 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
         for (auto id : sub)
             add(id);
     }
-
     // Parent as attachment context only (no sibling flood).
     if (rec.parent_id != NULL_NODE && rec.parent_id < flat.size() && rec.parent_id != primary)
         add(rec.parent_id);
-
     const auto primary_tag = flat.get(primary).tag;
     const bool leafish = is_leafish_primary(primary_tag) && !is_locality_boundary(primary_tag);
-
     // Issue #1923: leaf/expression primary → parent only (no climb).
     if (leafish) {
         NodeId par = flat.parent_of(primary);
@@ -16515,7 +15895,6 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
             add(par);
         return affected;
     }
-
     // Bounded dirty-upward climb from primary (binding / structure).
     {
         NodeId cur = flat.parent_of(primary);
@@ -16528,7 +15907,6 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
             cur = flat.parent_of(cur);
         }
     }
-
     // Also climb from parent when parent was set but primary is a
     // new subtree root not yet linked (replace-subtree) — still
     // stop at the first locality boundary.
@@ -16543,10 +15921,8 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
             cur = flat.parent_of(cur);
         }
     }
-
     return affected;
 }
-
 // Issue #410: per-symbol affected subtree (foundation only —
 // this is the observability helper, not the fast path yet).
 // Walks the entire flat looking for Variable nodes whose
@@ -16588,7 +15964,6 @@ std::vector<aura::ast::NodeId> affected_subtree_for_symbol(const aura::ast::Flat
     }
     return affected;
 }
-
 // ── Issue #1407 R1: ConstraintSolver engine-level cache helpers ──
 // hash_node_shape / hash_node_shape_recursive compute an FNV-1a
 // 64-bit fingerprint over the type-relevant shape of an AST node
@@ -16606,14 +15981,12 @@ namespace aura_detail_bj {
     constexpr std::uint64_t kFnvPrime = ::aura::compiler::hash::kFnvPrime;
     constexpr std::uint32_t kMaxShapeDepth = 8;
 } // namespace aura_detail_bj
-
 uint64_t TypeChecker::hash_node_shape(const aura::ast::FlatAST& flat, aura::ast::NodeId id,
                                       std::uint32_t depth) noexcept {
     if (id == aura::ast::NULL_NODE || id >= flat.size())
         return aura_detail_bj::kFnvOffset;
     return hash_node_shape_recursive(flat, flat.get(id), depth);
 }
-
 uint64_t TypeChecker::hash_node_shape_recursive(const aura::ast::FlatAST& flat,
                                                 const aura::ast::NodeView& v,
                                                 std::uint32_t depth) noexcept {
@@ -16647,9 +16020,7 @@ uint64_t TypeChecker::hash_node_shape_recursive(const aura::ast::FlatAST& flat,
     }
     return h;
 }
-
 // ── Issue #2028: stable constraint solver surface ─────────────────────────
-
 // Issue #2343 / #2548: bounded var↔constraint subgraph for Agent self-repair.
 // Seeds UF reps from live root sets + unresolved endpoints + occurrence
 // goal replay misses, then walks var_to_constraints_ under a hard edge
@@ -16669,7 +16040,6 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
         suggested_root_degrees_out->clear();
     if (edge_cap == 0)
         return;
-
     // Best reason per seed rep (higher SuggestedRootReason wins).
     std::unordered_map<std::uint32_t, std::uint8_t> seed_reason;
     seed_reason.reserve(touched_roots_.size() + occurrence_priority_roots_.size() +
@@ -16681,7 +16051,6 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
         if (it == seed_reason.end() || it->second < w)
             seed_reason[rep] = w;
     };
-
     for (auto r : touched_roots_)
         note_seed(r, SuggestedRootReason::Touched);
     for (auto r : occurrence_priority_roots_)
@@ -16734,12 +16103,10 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
     }
     if (seed_reason.empty())
         return;
-
     std::unordered_map<std::uint32_t, std::size_t> degree;
     std::unordered_set<std::uint64_t> seen_edge;
     degree.reserve(seed_reason.size());
     seen_edge.reserve(edge_cap * 2);
-
     for (const auto& [rep, _] : seed_reason) {
         auto it = var_to_constraints_.find(rep);
         if (it == var_to_constraints_.end())
@@ -16766,7 +16133,6 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
         if (edges_out.size() >= edge_cap)
             break;
     }
-
     if (root_cap == 0)
         return;
     // Include seeds with degree 0 (no reverse edges) so occurrence /
@@ -16777,7 +16143,6 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
     }
     if (degree.empty())
         return;
-
     // Rank: degree DESC, then reason DESC (occurrence/let-poly preferred),
     // then rep ASC for stability.
     struct Ranked {
@@ -16817,7 +16182,6 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
             suggested_root_degrees_out->push_back(static_cast<std::uint32_t>(ranked[i].degree));
     }
 }
-
 SolveDeltaOccurrenceResult solve_delta_occurrence(ConstraintSystem& cs,
                                                   std::span<const TypeId> occurrence_vars,
                                                   std::vector<Constraint>* unresolved_out,
@@ -17141,7 +16505,6 @@ SolveDeltaOccurrenceResult solve_delta_occurrence(ConstraintSystem& cs,
     }
     return r;
 }
-
 TypeId let_poly_instantiate_with_provenance(ConstraintSystem& cs, TypeRegistry& reg,
                                             TypeId forall_id, std::uint64_t mutation_id,
                                             std::uint32_t provenance_node, void* metrics) {
@@ -17173,7 +16536,6 @@ TypeId let_poly_instantiate_with_provenance(ConstraintSystem& cs, TypeRegistry& 
     }
     return inst;
 }
-
 std::size_t selective_adt_guardshape_renarrow(FlatAST& flat, const StringPool& pool,
                                               TypeRegistry& reg,
                                               const std::vector<NodeId>& dirty_roots,
@@ -17182,11 +16544,9 @@ std::size_t selective_adt_guardshape_renarrow(FlatAST& flat, const StringPool& p
         return 0;
     // Refresh ADT ctor lists for any dirty DefineType roots first.
     refresh_adt_constructors_for_dirty_define_types(flat, pool, reg, dirty_roots, metrics);
-
     std::size_t sites = 0;
     std::unordered_set<NodeId> visited;
     visited.reserve(dirty_roots.size() * 2);
-
     auto consider = [&](NodeId id) {
         if (id == NULL_NODE || id >= flat.size())
             return;
@@ -17226,7 +16586,6 @@ std::size_t selective_adt_guardshape_renarrow(FlatAST& flat, const StringPool& p
             }
         }
     };
-
     for (const auto root : dirty_roots) {
         consider(root);
         if (root == NULL_NODE || root >= flat.size())
@@ -17236,14 +16595,12 @@ std::size_t selective_adt_guardshape_renarrow(FlatAST& flat, const StringPool& p
         for (const auto c : flat.get(root).children)
             consider(c);
     }
-
     if (metrics && sites > 0) {
         auto* m = static_cast<CompilerMetrics*>(metrics);
         m->adt_guardshape_selective_renarrow_total.fetch_add(sites, std::memory_order_relaxed);
     }
     return sites;
 }
-
 // Issue #2644: batch-level TypeVar refined consistency (anti SOLVED-but-drift).
 // Groups occurrence_goals_ by UF rep, checks pairwise consistent_unify both
 // directions. AC4 zero cost on empty table. Returns true when every pair
@@ -17279,7 +16636,6 @@ bool ConstraintSystem::check_occurrence_refined_consistency() noexcept {
     }
     return true;
 }
-
 // Issue #2672: drift-injection soak for #2646 cone-truncate outside-cone
 // invalidate. Test-only helper — forces the per-Engine-state that
 // infer_flat_partial would set when its partial cone is truncated
@@ -17302,5 +16658,4 @@ void TypeChecker::force_partial_cone_truncate_for_test(std::uint64_t dropped_cou
     aura::compiler::typed_audit::publish_partial_cone_truncate(/*truncated=*/true, dropped_count,
                                                                /*fanout=*/0);
 }
-
 } // namespace aura::compiler

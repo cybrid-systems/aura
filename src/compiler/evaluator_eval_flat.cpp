@@ -1,6 +1,5 @@
 // evaluator_eval_flat.cpp — P1-b: apply_closure, eval_flat, macro expansion
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
 #include "compiler/ext_host_frame.hh"     // Issue #6164: fiber-local ext host frame
@@ -17,7 +16,6 @@ module;
 #include <unistd.h>                 // Issue #5791: read() between poll slices
 #include "compiler/tw_plain_park.h" // Issue #5791: certify the plain segment across the wait
 #include "../../include/aura_ext.h" // Issue #5702: AURA_EXT_BLOCKING
-
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
 #include "observability_metrics.h"
@@ -52,18 +50,14 @@ module;
 #include "compiler/env_frame_arena.hh"        // Issue #5057: catchable arena exhaustion
 #include "compiler/cct_probe.hh"              // Issue #5122: live calling-context samples
 #include "compiler/ir_inflight_roots.hh"      // Issue #4617: IR in-flight roots for the TW sweep
-
-#include "core/gc_pause_trace.hh"     // Issue #5713: runtime STW pause trace
-#include "codec_inflight_roots.hh"    // Issue #5294: defer marks during a codec decode
-#include "core/ownership.hh"          // #4936 immortal<T>
-#include "compiler/aot_host_abi.h"    // Issue #5561: host-slot dispatch
-#include "compiler/aura_jit_bridge.h" // Issue #5561: probe / stable id
-#include "compiler/hash_meta.h"       // #5307: same FNV probe as hash-ref
-
-
+#include "core/gc_pause_trace.hh"             // Issue #5713: runtime STW pause trace
+#include "codec_inflight_roots.hh"            // Issue #5294: defer marks during a codec decode
+#include "core/ownership.hh"                  // #4936 immortal<T>
+#include "compiler/aot_host_abi.h"            // Issue #5561: host-slot dispatch
+#include "compiler/aura_jit_bridge.h"         // Issue #5561: probe / stable id
+#include "compiler/hash_meta.h"               // #5307: same FNV probe as hash-ref
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.arena; // Issue #3210: TemporaryMovingLivePtrCanary
@@ -77,7 +71,6 @@ import aura.compiler.macro_expansion;
 import aura.diag;
 import aura.parser.parser;
 import aura.compiler.soa_view;
-
 // Issue #5699: tagged aura_ext call. Defined in ffi_primitives_impl.cpp.
 extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
                                std::int64_t* out, char* err, std::size_t err_cap);
@@ -86,7 +79,6 @@ extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std:
                                         std::int64_t* out, char* err, std::size_t err_cap);
 // Issue #6010 / #6164: per-evaluator ext host binding scope (ext_host_frame.hh).
 extern "C" int aura_fiber_cancel_take_current() noexcept;
-
 // Issue #6019: cooperative scheduler-fiber time slice. Called from hot
 // interpreter loops; yields at most once per ~1 ms when the current fiber is
 // owned by an M:N scheduler so IO/health/offload completions are not starved.
@@ -118,7 +110,6 @@ extern "C" void aura_scheduler_fiber_preempt_poll() noexcept {
     aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
     fiber->set_soft_window_yield_allowed(prev_soft);
 }
-
 namespace {
 // Issue #6018: throttle the O(live closures) closure-stamp backstop scan to at
 // most one per second; eager SweptClosureStamps drops cover normal sweeps.
@@ -130,7 +121,6 @@ namespace {
         return false;
     return last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed);
 }
-
 // Issue #5477: a rebind can recycle the callee's nodes before eval-current
 // publishes the replacement closure. The caller must not walk those slots.
 // Same-thread fiber yield is not used here: the retry depth is thread-local,
@@ -144,7 +134,6 @@ void yield_for_rebind_publish(int spin) {
     }
     poll(nullptr, 0, 1);
 }
-
 // Pairs the #5477 Dekker handshake with the reads that follow. enter happens
 // before the epoch load; the destructor drops the reader on every return,
 // including the mismatch path that falls through to the slow inline.
@@ -159,7 +148,6 @@ struct WorkspaceBodyReader5477 {
     WorkspaceBodyReader5477& operator=(const WorkspaceBodyReader5477&) = delete;
 };
 } // namespace
-
 namespace {
 class EvaluatorExtHostScope6010 {
 public:
@@ -178,7 +166,6 @@ private:
     bool pushed_ = false;
 };
 } // namespace
-
 // Issue #4747: bodies inside an IR drain on other threads (see the definition
 // in runtime_ssot.cpp). Their IR frame set is published only through the
 // thread-local ir_inflight provider stack, which this thread cannot read.
@@ -216,23 +203,17 @@ extern "C" void aura_gc_clear_pending_reclaim() noexcept;
 // Issue #4078: production expand deny must not eval the require import form.
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcept;
-
 namespace aura::compiler {
-
 using aura::compiler::macro_exp::inner_expand_production_limit_deny;
 using aura::compiler::macro_exp::stamp_rest_param_hygiene;
-
 namespace primitives_detail {
-
     void bump_prim_error_unified_total() noexcept {
         if (auto* qev = Evaluator::get_query_evaluator()) {
             if (auto* m = static_cast<CompilerMetrics*>(qev->compiler_metrics()))
                 m->prim_error_unified_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
 } // namespace primitives_detail
-
 using macro_exp::clone_macro_body;
 using macro_exp::expand_inner_macros;
 using macro_exp::g_macro_clone_last_reject_reason;
@@ -240,7 +221,6 @@ using macro_exp::g_macro_self_evo_denied_total;
 using macro_exp::kHygieneLimitReasonMacroIntroduced;
 using macro_exp::MacroExpansionDef;
 using macro_exp::note_hygiene_last_limit_reason;
-
 static std::unordered_map<std::string, MacroExpansionDef, aura::core::TransparentStringHash,
                           std::equal_to<>>
 as_expansion_registry(
@@ -255,9 +235,7 @@ as_expansion_registry(
     }
     return out;
 }
-
 using aura::compiler::pure::is_truthy;
-
 // Issue #4649: truncate_to is not the only undo for a child slot BELOW
 // the clone floor. truncate_to(clone_ckpt) drops the tail; a slot the
 // CALLER owns (below the floor) that the expand rewrote keeps an id
@@ -291,7 +269,6 @@ static void restore_caller_slot_before_truncate(aura::ast::FlatAST& flat,
         }
     }
 }
-
 using types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -338,18 +315,15 @@ using types::make_void;
 // Issue #918: use aura::diag:: prefix
 using aura::diag::Diagnostic;
 using aura::diag::ErrorKind;
-
 static std::string closest_match(std::string_view name, std::span<const std::string> candidates,
                                  std::size_t max_dist = 3) {
     return aura::compiler::pure::closest_match_pure(name, candidates, max_dist);
 }
-
 // Issue #4916: the file a node of `flat` came from (0 = entry program).
 // Only called on error paths: a short locked scan of the module table.
 static std::uint32_t diag_fid(const aura::ast::FlatAST* flat) {
     return aura::diag::source_file_for_flat(flat);
 }
-
 // Issue #4796: names that exist only as std/json defines (not engine
 // primitives). Without (require "std/json") they are unbound; point the
 // caller at the builtin or the module instead of an unrelated
@@ -390,7 +364,6 @@ static std::string_view stdlib_only_unbound_hint(std::string_view name) {
                "provided)";
     return {};
 }
-
 #define EVAL_CACHE_RETURN(expr)                                                                    \
     do {                                                                                           \
         auto _er_ = (expr);                                                                        \
@@ -399,14 +372,12 @@ static std::string_view stdlib_only_unbound_hint(std::string_view name) {
         }                                                                                          \
         return _er_;                                                                               \
     } while (0)
-
 #define EVAL_CACHE_RETURN_VAL(expr)                                                                \
     do {                                                                                           \
         auto _ev_ = (expr);                                                                        \
         f->set_cached_value(current_id, _ev_.val);                                                 \
         return _ev_;                                                                               \
     } while (0)
-
 // Issue #3693: production hold-budget consume on the holder thread
 // during eval_flat / lockless mutate bodies. Soft/Off: peek-only.
 // After consume, callers must not keep writing — return the Diagnostic.
@@ -418,7 +389,6 @@ static std::string_view stdlib_only_unbound_hint(std::string_view name) {
 // Issue #3988 / #4032: fiber.h nests the poll ABI in aura::serve;
 // keep the global extern "C" the same way ir_executor / jit_runtime do.
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
-
 [[nodiscard]] static std::optional<Diagnostic> eval_flat_hold_budget_safepoint_poll() noexcept {
     // Shared #3988 ABI (force-safepoint / cancel / urgent). Soft/Off: 0.
     if (aura_jit_poll_hold_budget_safepoint() != 0) {
@@ -426,7 +396,6 @@ extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
     }
     return std::nullopt;
 }
-
 #define EVAL_FLAT_HOLD_BUDGET_POLL()                                                               \
     do {                                                                                           \
         /* Issue #5042: a REPL proposal arms a step budget and an interrupt flag. */               \
@@ -443,7 +412,6 @@ extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
                 return std::unexpected(*_hb3693);                                                  \
         }                                                                                          \
     } while (0)
-
 // Issue #739: acquire fence before epoch load so invalidate_function's
 // release bump is visible to fibers executing stolen closure work.
 std::uint64_t Evaluator::current_bridge_epoch() const noexcept {
@@ -457,14 +425,12 @@ std::uint64_t Evaluator::current_bridge_epoch() const noexcept {
     }
     return 0;
 }
-
 static void record_epoch_stale_steal_caught(CompilerMetrics* m) {
     if (!m)
         return;
     m->epoch_stale_steal_caught.fetch_add(1, std::memory_order_relaxed);
     m->linear_violation_prevented_epoch_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #1655: file-local single-source-of-truth predicate for the
 // "is this closure epoch-or-env stale?" check that gates the
 // closure_epoch_mismatch_fallback metric. Mirrors the logic of
@@ -492,7 +458,6 @@ static bool closure_is_epoch_stale(const Evaluator& ev, const Closure& cl) noexc
         return true;
     return false;
 }
-
 // Issue #681 / #1287 / #1491 / #1632 / #1660: pre-call epoch/version
 // enforcement for live closures held across mutate:rebind /
 // invalidate_function. Dual-path apply_closure (map + bridge) MUST treat
@@ -589,7 +554,6 @@ static bool closure_needs_safe_fallback(const Evaluator& ev, const Closure& cl,
     }
     return stale;
 }
-
 // Issue #3421: production apply_closure hard-refuses densify-stale closures.
 // #2569 restamp is not a remap — it does not rewrite EnvFrame / capture
 // cells via last_object_remap_, and must not eval_flat a densify-old
@@ -607,7 +571,6 @@ static bool closure_needs_safe_fallback(const Evaluator& ev, const Closure& cl,
 // resolve_object_remap(A) still hits after A→B then B→C. This helper
 // predicate is unchanged (resolve hit ⇒ refuse).
 inline constexpr int kApplyClosureDensifyHardRefuseIssue = 3421;
-
 // Issue #4006: TLS seq sampled on last full window consult. Happy path
 // (local_seq == published_seq && quiet && remap empty) skips the five
 // process-wide window atomics and the remap walk. Seq mismatch (Moving
@@ -618,14 +581,11 @@ struct ApplyDensifySeqTls {
     bool window_green = false;
     bool quiet = false; // green && !moved at sample
 };
-
 static ApplyDensifySeqTls& apply_densify_seq_tls() noexcept {
     thread_local ApplyDensifySeqTls t{};
     return t;
 }
-
 enum class DensifySeqSkip : std::int8_t { Miss = 0, Allow = 1, Refuse = 2 };
-
 static DensifySeqSkip densify_refuse_seq_skip(ast::ASTArena* ar) noexcept {
     const auto pub =
         aura::core::moving_densify_health::g_last_window_seq.load(std::memory_order_relaxed);
@@ -638,7 +598,6 @@ static DensifySeqSkip densify_refuse_seq_skip(ast::ASTArena* ar) noexcept {
         return DensifySeqSkip::Allow;
     return DensifySeqSkip::Miss;
 }
-
 static void densify_refuse_seq_note(bool window_green, bool quiet) noexcept {
     auto& t = apply_densify_seq_tls();
     t.sampled_seq =
@@ -646,7 +605,6 @@ static void densify_refuse_seq_note(bool window_green, bool quiet) noexcept {
     t.window_green = window_green;
     t.quiet = quiet;
 }
-
 static bool production_apply_closure_densify_hard_refuse(ast::ASTArena* arena, const Closure& cl,
                                                          const void* eval_id) noexcept {
     if (!aura::compiler::typed_audit::production_defaults_active())
@@ -737,7 +695,6 @@ static bool production_apply_closure_densify_hard_refuse(ast::ASTArena* arena, c
         return true;
     return false;
 }
-
 // Issue #4928: see primitives_detail.h. Thread-local so a fiber's refuse is
 // only read by the callback caller on the same thread.
 namespace {
@@ -751,7 +708,6 @@ extern "C" bool aura_take_apply_densify_refuse() noexcept {
     t_apply_densify_refused = false;
     return r;
 }
-
 static void note_apply_closure_densify_hard_refuse(CompilerMetrics* metrics,
                                                    Evaluator& ev) noexcept {
     t_apply_densify_refused = true;
@@ -759,7 +715,6 @@ static void note_apply_closure_densify_hard_refuse(CompilerMetrics* metrics,
         metrics->closure_stale_returns.fetch_add(1, std::memory_order_relaxed);
     ev.bump_compiler_root_dangling_prevented();
 }
-
 // Issue #3948: native dispatch consults the same refuse helper as
 // apply_closure (no second densify model; not keyed on JIT table epoch).
 // Empty Closure: window + LCP still fire; remap of null flat/pool is a
@@ -769,7 +724,6 @@ extern "C" int aura_production_densify_stale_refuse(void* eval_id) noexcept {
     Closure cl{};
     return production_apply_closure_densify_hard_refuse(nullptr, cl, eval_id) ? 1 : 0;
 }
-
 // Issue #3946: C ABI for the #3210 / #3857 temp-canary inventory so JIT
 // native (non-module TU) can hold Moving while mid-call. Soft / !Moving:
 // note_temporary_moving_live_ptr is one atomic load.
@@ -779,7 +733,6 @@ extern "C" void aura_note_temporary_moving_live_ptr(void* p) noexcept {
 extern "C" void aura_unnote_temporary_moving_live_ptr(void* p) noexcept {
     aura::ast::unnote_temporary_moving_live_ptr(p);
 }
-
 // Issue #3688: Production/Full apply_closure / eval_flat of workspace
 // Apply/Call must refuse when IR/JIT typed-entry would refuse at the
 // same depth (persist-reject / mid-boundary Reject / would_allow==0).
@@ -787,7 +740,6 @@ extern "C" void aura_unnote_temporary_moving_live_ptr(void* p) noexcept {
 // load on the apply hot path. query:* / engine:metrics at depth==0 stay
 // on the existing #3568 quiet allow (helper, not a second proof model).
 inline constexpr int kEvalFlatCommitReadinessIssue = 3688;
-
 static bool production_eval_flat_commit_readiness_refuse(CompilerMetrics* metrics) noexcept {
     if (!aura::compiler::typed_audit::production_hard_face_active())
         return false;
@@ -797,11 +749,9 @@ static bool production_eval_flat_commit_readiness_refuse(CompilerMetrics* metric
         metrics->linear_post_mutate_force_rollback_total.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 static EvalResult eval_flat_commit_readiness_refused() {
     return std::unexpected(Diagnostic{ErrorKind::TypeError, "commit-readiness-refused"});
 }
-
 // Issue #3602: the FFI return path shares the #3421 predicate. The TW/IR
 // arms hard-refuse densify-stale closures; this arm marshaled + called
 // native without consulting last_object_remap_. Opaque args resolve through
@@ -898,7 +848,6 @@ static bool production_ffi_apply_densify_hard_refuse(ast::ASTArena* arena, const
     }
     return false;
 }
-
 // Issue #5561: a reloaded host slot. The noted arity is what the .so was
 // frozen with; a mismatch falls through so the interpreter still reports
 // the arity error. A stale or missing slot falls through too, which is the
@@ -931,7 +880,6 @@ static std::optional<EvalValue> try_aot_host_slot(void* ev, const char* name,
     aura_host_note_dispatch();
     return EvalValue(result);
 }
-
 // Issue #1511: dual-check gate for every closure_bridge() dispatch.
 // Covers (1) local-map stale recovery and (2) local-miss IR bridge.
 // When provenance is available (local Closure copy), enforces the same
@@ -948,7 +896,6 @@ invoke_closure_bridge_checked(Evaluator& ev, const Evaluator::ClosureBridgeFn& b
         return std::nullopt;
     if (metrics)
         metrics->closure_bridge_calls.fetch_add(1, std::memory_order_relaxed);
-
     bool stale = false;
     if (provenance) {
         // Issue #1511 / #1626: forced dual-check + linear arm —
@@ -972,7 +919,6 @@ invoke_closure_bridge_checked(Evaluator& ev, const Evaluator::ClosureBridgeFn& b
             }
         }
     }
-
     if (stale) {
         if (metrics) {
             metrics->closure_bridge_fallback_stale_total.fetch_add(1, std::memory_order_relaxed);
@@ -985,9 +931,7 @@ invoke_closure_bridge_checked(Evaluator& ev, const Evaluator::ClosureBridgeFn& b
             ev.refresh_stale_frame_in_walk(provenance->env_id, "closure_bridge");
         }
     }
-
     auto result = bridge(cid, args);
-
     if (stale && metrics) {
         // Safe recovery completed (bridge returned a value or nullopt —
         // either way we did not eval the stale local Closure body).
@@ -998,7 +942,6 @@ invoke_closure_bridge_checked(Evaluator& ev, const Evaluator::ClosureBridgeFn& b
     }
     return result;
 }
-
 // Issue #3021: apply/use-site lifetime protocol. Freed/tombstone →
 // reject (same skip as scan_skip_freed). Soft extra cost is one
 // lifetime_version load — no Guard, no live-closure walk.
@@ -1008,7 +951,6 @@ bool Evaluator::closure_apply_use_site_ok(const Closure& cl) noexcept {
     g_closure_apply_use_site_reject_total.fetch_add(1, std::memory_order_relaxed);
     return false;
 }
-
 // Issue #3832: epoch-local TLS cache of last-N Closure copies for the
 // apply_closure happy path. Multi-fiber high-rate apply skips the
 // process-wide closures_mtx_ shared_lock on hit. Invalidated when
@@ -1024,7 +966,6 @@ inline constexpr int kApplyClosureTlsCacheIssue = 3832;
 // with a shard shared_lock + densify refuse-consult storm.
 inline constexpr int kApplyClosureTlsSeqSurviveIssue = 4169;
 inline constexpr std::size_t kApplyClosureTlsCacheSlots = 8;
-
 struct ApplyClosureTlsSlot {
     std::uint64_t instance_id = 0;
     ClosureId cid = 0;
@@ -1033,21 +974,17 @@ struct ApplyClosureTlsSlot {
     Closure cl{};
     bool occupied = false;
 };
-
 struct ApplyClosureTlsCache {
     ApplyClosureTlsSlot slots[kApplyClosureTlsCacheSlots]{};
     std::size_t clock = 0;
 };
-
 static ApplyClosureTlsCache& apply_closure_tls_cache() noexcept {
     thread_local ApplyClosureTlsCache cache{};
     return cache;
 }
-
 static std::uint64_t densify_window_seq_relaxed() noexcept {
     return aura::core::moving_densify_health::g_last_window_seq.load(std::memory_order_relaxed);
 }
-
 // Returns true on usable cache hit (cl_out filled). tombstoned_out set when
 // a matching slot fails use-site OK (treated as refuse; slot dropped).
 // Issue #4169: a densify window_seq bump no longer drops the slot. The
@@ -1073,7 +1010,6 @@ namespace {
         std::uint32_t hits = 0;
     };
     thread_local ApplyMeter5520 tls_apply_meter;
-
     void flush_apply_meter(const Evaluator* expected = nullptr) noexcept {
         auto& t = tls_apply_meter;
         // Issue #6137: a thread reused by another Evaluator must never
@@ -1089,7 +1025,6 @@ namespace {
         t.hits = 0;
         t.soa = 0;
     }
-
     void bind_apply_meter(Evaluator& ev, ApplyMeter5520& t) noexcept {
         if (t.ev != &ev || t.instance_id != ev.instance_id()) {
             t = ApplyMeter5520{};
@@ -1097,7 +1032,6 @@ namespace {
             t.instance_id = ev.instance_id();
         }
     }
-
     void note_apply_hit(Evaluator& ev) noexcept {
         auto& t = tls_apply_meter;
         bind_apply_meter(ev, t);
@@ -1105,7 +1039,6 @@ namespace {
         if (t.hits + t.soa >= ::aura::scale::kTwoHundredFiftySix)
             flush_apply_meter(&ev);
     }
-
     void note_soa_apply(Evaluator& ev) noexcept {
         auto& t = tls_apply_meter;
         bind_apply_meter(ev, t);
@@ -1114,7 +1047,6 @@ namespace {
             flush_apply_meter(&ev);
     }
 } // namespace
-
 static bool try_apply_closure_tls_lookup(Evaluator& ev, ClosureId cid, Closure& cl_out,
                                          bool& tombstoned_out) {
     tombstoned_out = false;
@@ -1154,7 +1086,6 @@ static bool try_apply_closure_tls_lookup(Evaluator& ev, ClosureId cid, Closure& 
     }
     return false;
 }
-
 static void store_apply_closure_tls(Evaluator& ev, ClosureId cid, const Closure& cl) {
     auto& cache = apply_closure_tls_cache();
     auto& s = cache.slots[cache.clock++ % kApplyClosureTlsCacheSlots];
@@ -1165,7 +1096,6 @@ static void store_apply_closure_tls(Evaluator& ev, ClosureId cid, const Closure&
     s.cl = cl;
     s.occupied = true;
 }
-
 // 2026-12-09 review: the name-resolution memo cap scales with the process
 // heap budget (budget/16 clamped to [8 MiB, 32 MiB]). Defined here rather
 // than in the interface: reading the budget needs core/heap_budget.hh, and
@@ -1180,7 +1110,6 @@ void Evaluator::sample_name_res_cap_once() const noexcept {
         cap = kNameResMaxBytesCeiling;
     name_res_max_bytes_ = cap;
 }
-
 void Evaluator::drop_apply_closure_tls() noexcept {
     auto& cache = apply_closure_tls_cache();
     const auto iid = instance_id();
@@ -1192,7 +1121,6 @@ void Evaluator::drop_apply_closure_tls() noexcept {
         }
     }
 }
-
 // Issue #4459: tree-walker safepoint roots. Every eval_flat_body
 // pushes its env (the go loop is nested under display's arg eval).
 // Value pins cover closures that live only in an argument temporary
@@ -1232,7 +1160,6 @@ struct TwFrame {
 // so a body stuck in one long primitive costs a skipped reclaim, never
 // correctness.
 constexpr std::uint64_t kTwQuiescent = ~static_cast<std::uint64_t>(0);
-
 struct TwSpanRoot {
     const types::EvalValue* data = nullptr;
     // Issue #4611: a live count lets a partially filled buffer stay a
@@ -1246,7 +1173,6 @@ struct TwSpanRoot {
         return n_live != nullptr ? *n_live : n_fixed;
     }
 };
-
 struct TwRootSet {
     std::vector<TwFrame> frames;
     std::vector<const EvalResult*> results;
@@ -1283,12 +1209,10 @@ struct TwRootSet {
     std::uint64_t cached_resume_epoch{0};
     std::vector<const Env*> cached_envs;
     std::vector<types::EvalValue> cached_held;
-
     [[nodiscard]] bool empty() const noexcept {
         return frames.empty() && results.empty() && vecs.empty() && spans.empty();
     }
 };
-
 // Issue #5274: may a collector read and mark this segment right now? A fiber
 // segment certifies through the STW epoch (parked_epoch); a PLAIN segment has
 // no park hook of its own and certifies only through a bracketed park
@@ -1296,7 +1220,6 @@ struct TwRootSet {
 [[nodiscard]] inline bool tw_segment_markable(const TwRootSet* set) noexcept {
     return set->fiber_owned || set->plain_parked.load(std::memory_order_acquire);
 }
-
 // Issue #5754: markability inside one STW epoch. On top of tw_segment_markable
 // a walking PLAIN segment is markable when its owner parked on exactly this
 // epoch: the owner spins at the node-entry safepoint (or in the walk-entry
@@ -1310,9 +1233,7 @@ struct TwRootSet {
     return set->plain_walking.load(std::memory_order_acquire) &&
            set->parked_epoch.load(std::memory_order_acquire) == epoch;
 }
-
 namespace {
-
     // Issue #5991: keep a failed STW attempt bounded. A blocked peer inside
     // a C++ lock/JIT wait cannot park; holding the sweep gate for 60 ms made
     // every plain_park_end waiter spin on the gate. Issue #5754/#5920: a
@@ -1320,12 +1241,10 @@ namespace {
     // on a loaded runner and starved incremental GC; 8 ms stays far below
     // the old 60 ms budget while letting a normal safepoint park in time.
     constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(8);
-
     [[nodiscard]] constexpr std::chrono::milliseconds tw_stw_wait_budget() noexcept {
         return kTwStwWaitBudget;
     }
     constexpr auto kTwStwInflightBudget = std::chrono::milliseconds(250);
-
     std::mutex g_tw_reg_mu;
     std::vector<std::shared_ptr<TwRootSet>> g_tw_registry;
     // Issue #5739: incremental root-scan chunk state (guarded by g_tw_collect_mu)
@@ -1381,7 +1300,6 @@ namespace {
     std::atomic<int> g_tw_plain_parked_now{0};
     std::atomic<std::uint64_t> g_tw_registry_reclaims{0};
     std::atomic<std::uint64_t> g_tw_registry_cross_marks{0};
-
     // Issue #4713: this thread's plain segment. Registered lazily on the
     // first walk and dropped at thread exit so the registry never keeps a
     // pointer into a dead thread's storage.
@@ -1401,7 +1319,6 @@ namespace {
             });
         }
     };
-
     thread_local TwRootSet* t_tw_cur = nullptr;
     thread_local TwThreadDefaultSeg t_tw_default;
     thread_local std::vector<TwRootSet*> t_tw_prev;
@@ -1432,7 +1349,6 @@ namespace {
     // reclaim must leave the flag reset (the RAII guard below).
     thread_local bool t_inject_badalloc_on_reclaim = false;
     thread_local std::uint64_t t_gc_budget_force_sample_us = 0;
-
     // Issue #5927: F5. The forced reclaim throws std::bad_alloc near OOM, so
     // a plain `flag = true; call; flag = false` leaves the thread permanently
     // unable to force a reclaim. The destructor resets even on unwind.
@@ -1450,7 +1366,6 @@ namespace {
     private:
         const bool previous;
     };
-
     TwRootSet& tw_new_segment(bool fiber_owned) {
         auto sp = std::make_shared<TwRootSet>();
         sp->fiber_owned = fiber_owned;
@@ -1459,13 +1374,11 @@ namespace {
         g_tw_registry.push_back(std::move(sp));
         return *raw;
     }
-
     TwRootSet& tw_default_roots() {
         if (!t_tw_default.seg)
             t_tw_default.seg = &tw_new_segment(false);
         return *t_tw_default.seg;
     }
-
     // Issue #5754: walk-entry handshake for a plain segment. The walking flag
     // is published (seq_cst) before the epoch is read (seq_cst), and a
     // collector bumps the epoch (seq_cst) before it snapshots the registry and
@@ -1497,7 +1410,6 @@ namespace {
                 return;
         }
     }
-
     void tw_mark_plain_walking(bool walking) {
         if (t_tw_default.walking == walking)
             return;
@@ -1522,9 +1434,7 @@ namespace {
             seg.plain_walking.store(false, std::memory_order_release);
         }
     }
-
 } // namespace
-
 // Issue #4713: the segment this thread's pushes/pops land in — the fiber
 // segment while a fiber body runs, the thread's plain segment otherwise.
 TwRootSet& tw_current_roots() {
@@ -1532,7 +1442,6 @@ TwRootSet& tw_current_roots() {
         return *t_tw_cur;
     return tw_default_roots();
 }
-
 std::vector<TwFrame>& tw_frames() {
     return tw_current_roots().frames;
 }
@@ -1545,7 +1454,6 @@ std::vector<const std::vector<types::EvalValue>*>& tw_vecs() {
 std::vector<TwSpanRoot>& tw_spans() {
     return tw_current_roots().spans;
 }
-
 struct TwPinResult {
     explicit TwPinResult(const EvalResult& r) { tw_results().push_back(&r); }
     ~TwPinResult() {
@@ -1557,7 +1465,6 @@ struct TwPinResult {
     TwPinResult(TwPinResult&&) = delete;
     TwPinResult& operator=(TwPinResult&&) = delete;
 };
-
 struct TwPinMany {
     explicit TwPinMany(const std::vector<types::EvalValue>& v) { tw_vecs().push_back(&v); }
     ~TwPinMany() {
@@ -1571,8 +1478,6 @@ struct TwPinMany {
 };
 // Issue #4599: a stack argument buffer is not a std::vector, so the
 // reclaim mark would miss it. Pin the span for the duration of the prim.
-
-
 struct TwPinSpan {
     explicit TwPinSpan(const types::EvalValue* data, std::size_t n) {
         tw_spans().push_back(TwSpanRoot{data, nullptr, n});
@@ -1606,14 +1511,12 @@ struct TwSmallArgs {
     // the thread-local pin stacks at all.
     std::optional<TwPinSpan> pin_in;
     std::optional<TwPinMany> pin_over;
-
     TwSmallArgs() = default;
     ~TwSmallArgs() = default;
     TwSmallArgs(const TwSmallArgs&) = delete;
     TwSmallArgs& operator=(const TwSmallArgs&) = delete;
     TwSmallArgs(TwSmallArgs&&) = delete;
     TwSmallArgs& operator=(TwSmallArgs&&) = delete;
-
     [[nodiscard]] std::size_t size() const noexcept { return spilled ? over.size() : n_in; }
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
     [[nodiscard]] types::EvalValue* data() noexcept { return spilled ? over.data() : in.data(); }
@@ -1678,7 +1581,6 @@ struct TwCallMeta {
     // and a sweep erases an unreferenced closure. Copying the owner here
     // keeps the flat alive for the stack copy of this meta.
     std::shared_ptr<EvalProgram> program;
-
     [[nodiscard]] Closure to_closure() const {
         Closure c;
         c.name = name;
@@ -1700,7 +1602,6 @@ struct TwCallMeta {
         c.program = program;
         return c;
     }
-
     // Issue #5838: materialize_call_env reads env_id, pool, flat, body_id,
     // bridge_epoch and linear_state only. The per-call Closure skips the
     // params vector (a malloc), the name copy and the program refcount; this
@@ -1723,7 +1624,6 @@ struct TwCallMeta {
         c.hot_source_node = hot_source_node;
         return c;
     }
-
     void assign(const Closure& c) {
         name = c.name;
         flat = c.flat;
@@ -1751,7 +1651,6 @@ struct TwCallMeta {
         }
     }
 };
-
 // #5066: the tree-walker self-call used to shared_lock the closure shard
 // and fetch_add two process-wide counters on every named-let iteration.
 // All fibers then bounced those lines and the curve flattened near 2×.
@@ -1759,7 +1658,6 @@ struct TwCallMeta {
 // moves (erase / unique-write). The counters accumulate on this thread
 // and publish in batches, and again when the outermost eval returns.
 namespace {
-
     struct TwMeter5066 {
         CompilerMetrics* m = nullptr;
         const Evaluator* owner = nullptr;
@@ -1768,7 +1666,6 @@ namespace {
         std::uint32_t tw = 0;
     };
     thread_local TwMeter5066 tls_tw_meter;
-
     void flush_tw_meter(const Evaluator* expected = nullptr) noexcept {
         auto& t = tls_tw_meter;
         if (expected != nullptr && t.owner != nullptr && t.owner != expected) {
@@ -1786,7 +1683,6 @@ namespace {
         t.calls = 0;
         t.tw = 0;
     }
-
     void bind_tw_meter(CompilerMetrics* m, const Evaluator* owner) noexcept {
         auto& t = tls_tw_meter;
         if (owner != nullptr && t.owner != nullptr && t.owner != owner) {
@@ -1802,7 +1698,6 @@ namespace {
             t.owner_instance = owner->instance_id();
         }
     }
-
     void note_tw_closure_call(CompilerMetrics* m, const Evaluator* owner = nullptr) noexcept {
         if (m == nullptr)
             return;
@@ -1813,19 +1708,16 @@ namespace {
         if (t.calls >= ::aura::scale::kOneTwentyEight)
             flush_tw_meter(owner);
     }
-
     // Issue #5532: one slot misses on every alternating pair (f, map, f, map).
     // Eight slots, same shape as the #3832 apply cache. A fresh closure
     // insert does not bump closures_apply_epoch_, so these slots stay valid
     // until an erase or a unique write of a cid they hold.
     inline constexpr std::size_t kTwMetaCacheSlots5066 = 8;
-
     struct FbHotState5838 {
         std::uint64_t cooled_epoch = 0;
         std::uint64_t mono_epoch = 0;
         std::array<std::uint8_t, feedback::kMaxUserArgs> mono_lats{};
         std::uint8_t mono_argc = 0;
-
         void reset() noexcept {
             cooled_epoch = 0;
             mono_epoch = 0;
@@ -1833,7 +1725,6 @@ namespace {
             mono_argc = 0;
         }
     };
-
     struct TwMetaSlot5066 {
         std::uint64_t instance_id = 0;
         std::uint64_t cid = 0;
@@ -1843,7 +1734,6 @@ namespace {
         bool tier_ineligible = false;
         TwCallMeta cl;
     };
-
     struct TwMetaCache5066 {
         TwMetaSlot5066 slots[kTwMetaCacheSlots5066]{};
         std::uint32_t clock = 0;
@@ -1851,7 +1741,6 @@ namespace {
         std::uint32_t lookups = 0;
     };
     thread_local TwMetaCache5066 tls_tw_meta;
-
     TwMetaSlot5066* tw_meta_lookup(std::uint64_t instance, std::uint64_t cid,
                                    std::uint64_t epoch) noexcept {
         for (auto& s : tls_tw_meta.slots) {
@@ -1869,7 +1758,6 @@ namespace {
         }
         return nullptr;
     }
-
     void tw_meta_drop_cid(std::uint64_t instance, std::uint64_t cid) noexcept {
         for (auto& s : tls_tw_meta.slots) {
             if (s.instance_id == instance && s.cid == cid) {
@@ -1880,7 +1768,6 @@ namespace {
             }
         }
     }
-
     void tw_meta_store(std::uint64_t instance, std::uint64_t cid, std::uint64_t epoch,
                        const Closure& src, std::vector<std::uint8_t> tags) {
         auto& cache = tls_tw_meta;
@@ -1914,7 +1801,6 @@ namespace {
         slot->fb_state.reset();
         slot->ok = true;
     }
-
     // Publish the thread-local burst. The probe flushes at 256 so a long
     // run does not sit on a uint32. The depth-0 cache clear does not call
     // this: the measured eval's counts have to survive until the caller
@@ -1932,7 +1818,6 @@ namespace {
         c.hits = 0;
         c.lookups = 0;
     }
-
     // The cache owns its param span. A nested call on this thread assigns
     // into the same slot, so the caller must take a stack copy (span
     // re-seated) before evaluating arguments.
@@ -1943,12 +1828,10 @@ namespace {
     // a real root id.
     thread_local bool tls_inline_package_arm = false;
     thread_local std::uint16_t tls_inline_package_id = 0;
-
     void arm_inline_package(std::uint16_t frame_id) noexcept {
         tls_inline_package_arm = true;
         tls_inline_package_id = frame_id;
     }
-
     void copy_tw_meta(TwCallMeta& dst, const TwCallMeta& src) {
         dst.name = src.name;
         dst.flat = src.flat;
@@ -1979,44 +1862,35 @@ namespace {
                 std::span<const aura::ast::SymId>(dst.heap_params.data(), dst.heap_params.size());
         }
     }
-
     // Issue #6025: unified hotness counting helpers (TW call sites).
     inline hotness::UnitKey tw_hot_key_(const Closure& cl) noexcept {
         return hotness::UnitKey{cl.hot_source_id, cl.hot_define_sym, cl.hot_source_node,
                                 static_cast<std::uint32_t>(cl.body_id)};
     }
-
     inline hotness::UnitKey tw_hot_key_(const TwCallMeta& cl) noexcept {
         return hotness::UnitKey{cl.hot_source_id, cl.hot_define_sym, cl.hot_source_node,
                                 static_cast<std::uint32_t>(cl.body_id)};
     }
-
     inline bool tw_hot_valid_(std::uint64_t source_id, aura::ast::NodeId body_id) noexcept {
         return source_id != 0 && body_id != aura::ast::NULL_NODE;
     }
-
     inline void tw_hot_call_(const Closure& cl) noexcept {
         if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
             (void)hotness::record_call(tw_hot_key_(cl));
     }
-
     inline void tw_hot_call_(const TwCallMeta& cl) noexcept {
         if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
             (void)hotness::record_call(tw_hot_key_(cl));
     }
-
     inline void tw_hot_backedge_(const Closure& cl) noexcept {
         if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
             (void)hotness::record_backedge(tw_hot_key_(cl));
     }
-
     inline void tw_hot_backedge_(const TwCallMeta& cl) noexcept {
         if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
             (void)hotness::record_backedge(tw_hot_key_(cl));
     }
-
 } // namespace
-
 void Evaluator::flush_tw_meta_counts() noexcept {
     auto& c = tls_tw_meta;
     if (c.hits != 0)
@@ -2026,7 +1900,6 @@ void Evaluator::flush_tw_meta_counts() noexcept {
     c.hits = 0;
     c.lookups = 0;
 }
-
 void Evaluator::note_tw_tier_ineligible(std::uint64_t closure_id) noexcept {
     const auto inst = instance_id();
     for (auto& slot : tls_tw_meta.slots) {
@@ -2034,7 +1907,6 @@ void Evaluator::note_tw_tier_ineligible(std::uint64_t closure_id) noexcept {
             slot.tier_ineligible = true;
     }
 }
-
 // Issue #4480: public root for primitive-local EvalValue vectors (map's
 // accumulator). Erases the matching entry so an unbalanced pop cannot
 // drop a foreign pin when nesting ever goes out of LIFO order.
@@ -2052,9 +1924,7 @@ Evaluator::TwVecPin::~TwVecPin() {
         }
     }
 }
-
 namespace {
-
     // Mark roots of one segment: env pointers for the reclaim, values for the
     // pinned results / vectors / spans.
     template <class Frames, class Results, class Vecs, class Spans>
@@ -2098,7 +1968,6 @@ namespace {
             }
         }
     }
-
     // Issue #6089 (G5): reuse deduplicated root cache for quiescent parked
     // fibers whose resume_epoch has not advanced since the last scan. Under
     // AURA_GC_VERIFY=1, cross-check cached roots against a full fresh scan.
@@ -2107,7 +1976,6 @@ namespace {
         std::uint64_t skipped_clean = 0;
         std::uint64_t cached_reused = 0;
     };
-
     void collect_tw_root_segment_cached(TwRootSet* set, bool verify_mode,
                                         std::vector<const Env*>& envs,
                                         std::vector<types::EvalValue>& held,
@@ -2173,7 +2041,6 @@ namespace {
         set->dirty_since_mark.store(false, std::memory_order_release);
         ++counters.scanned;
     }
-
     // Flattened form for the IR-side sweep (#4481): envs expanded to bindings.
     template <class Frames, class Results, class Vecs, class Spans>
     void collect_tw_root_values(const Frames& frames, const Results& results, const Vecs& vecs,
@@ -2216,7 +2083,6 @@ namespace {
                 out.push_back(sp.data[i]);
         }
     }
-
     // Issue #4713: park this thread's fiber segment for a collector that
     // requested a newer epoch. Fast path (no epoch in flight): one atomic
     // load + compare; the fiber's own segment is the only one that parks.
@@ -2262,7 +2128,6 @@ namespace {
                 return;
         }
     }
-
     // Issue #5991: tier/JIT hook blocking-region marker.
     struct TwTierHookBlockingGuard {
         TwTierHookBlockingGuard() noexcept {
@@ -2274,13 +2139,11 @@ namespace {
         TwTierHookBlockingGuard(const TwTierHookBlockingGuard&) = delete;
         TwTierHookBlockingGuard& operator=(const TwTierHookBlockingGuard&) = delete;
     };
-
     // Issue #4713: one collector at a time. A concurrent collector would wait
     // on this one for an epoch the first can never release, so the second
     // skips instead (reclaim is opportunistic).
     struct TwStwHandle;
     void tw_stw_end(TwStwHandle& h);
-
     struct TwStwHandle {
         std::vector<std::shared_ptr<TwRootSet>> snapshot;
         std::uint64_t epoch = 0;
@@ -2298,7 +2161,6 @@ namespace {
                 tw_stw_end(*this);
         }
     };
-
     // Snapshot modes for tw_stw_begin (#5739):
     //   0 = active-only (Marking/Sweeping slices: skip cloning quiescent segments)
     //   1 = full snapshot (Idle root snapshot: all markable segments)
@@ -2477,7 +2339,6 @@ namespace {
             tw_stw_end(h);
         return h.ok;
     }
-
     // Issue #5761: let the parked threads run again but keep the collect
     // mutex, so no other collector starts an epoch while this one still
     // finishes work outside the stop (the closure sweep). tw_stw_end then
@@ -2493,7 +2354,6 @@ namespace {
         h.released = true;
         g_tw_stw_wait_cv.notify_all();
     }
-
     void tw_stw_end(TwStwHandle& h) {
         if (h.epoch == 0)
             return;
@@ -2502,15 +2362,12 @@ namespace {
         g_tw_collect_mu.unlock();
         g_tw_collect_held.store(false, std::memory_order_release);
     }
-
 } // namespace
-
 // Issue #5722 soak probe: the collect mutex is process-wide; true means a
 // collector is inside a stop-the-world epoch right now.
 extern "C" bool aura_tw_collect_held_probe() noexcept {
     return g_tw_collect_held.load(std::memory_order_acquire);
 }
-
 // Issue #4713: a fiber's root segment, registered on spawn so a reclaim on
 // any thread can see it. The handle is stable for the fiber's whole life.
 extern "C" void* aura_tw_roots_new() noexcept {
@@ -2523,7 +2380,6 @@ extern "C" void* aura_tw_roots_new() noexcept {
         return nullptr;
     }
 }
-
 // Issue #4713: install the fiber's segment on the thread that is about to run
 // it. The handshake publishes quiescence at the CURRENT epoch, re-reads to
 // make sure no request raced the publish, and waits for the release before
@@ -2563,7 +2419,6 @@ extern "C" void aura_tw_roots_attach(void* state) noexcept {
     set->dirty_since_mark.store(true, std::memory_order_release);
     t_tw_cur = set;
 }
-
 // Issue #4713: the fiber is parked (yield / join / channel wait). Its segment
 // stays where it is — only the cached thread pointer moves back — so nothing
 // can be stranded on the yielding thread. kTwQuiescent makes the segment
@@ -2581,7 +2436,6 @@ extern "C" void* aura_tw_roots_detach() noexcept {
     set->parked_epoch.store(kTwQuiescent, std::memory_order_release);
     return set->fiber_owned ? set : nullptr;
 }
-
 // Issue #4713: drop the segment of a fiber that is finishing or was destroyed
 // while parked, so the registry never points into a stack that is gone.
 extern "C" void aura_tw_roots_free(void* state) noexcept {
@@ -2597,13 +2451,11 @@ extern "C" void aura_tw_roots_free(void* state) noexcept {
     std::erase_if(g_tw_registry,
                   [set](const std::shared_ptr<TwRootSet>& sp) { return sp.get() == set; });
 }
-
 // Issue #4713: safepoint face for the walker back-edge / fiber yield /
 // join-wait loops (C linkage so serve/ can poll without the module).
 extern "C" void aura_tw_safepoint() noexcept {
     tw_stw_safepoint();
 }
-
 // Issue #4747: how many OTHER threads are inside the tree walker without a
 // certified fiber segment. This thread's own plain share is excluded, so a
 // single-threaded program reads 0.
@@ -2627,17 +2479,14 @@ extern "C" int aura_tw_plain_walkers_other() noexcept {
         (t_tw_cur == nullptr && t_tw_default.walking && !t_tw_plain_parked) ? 1 : 0;
     return g_tw_plain_walkers.load(std::memory_order_acquire) - self_plain;
 }
-
 // Issue #5274: how many plain segments were certified parked so far, and how
 // many are markable right now (query:tw-plain-parks / the park gauge).
 extern "C" std::uint64_t aura_tw_plain_park_total() noexcept {
     return g_tw_plain_parks.load(std::memory_order_relaxed);
 }
-
 extern "C" int aura_tw_plain_parked_now() noexcept {
     return g_tw_plain_parked_now.load(std::memory_order_relaxed);
 }
-
 // Issue #5274: the control arm for this certification. With it set the park is
 // a no-op — the pre-fix behaviour, where a parked body keeps both stand-down
 // counters — so one binary can show that the park (and not some other change)
@@ -2649,7 +2498,6 @@ static bool tw_plain_park_disabled() noexcept {
     }();
     return off;
 }
-
 // Issue #5274: certify this thread's plain segment for the span of a blocking
 // primitive. See tw_plain_park.h for why only a blocked walker may call this.
 extern "C" int aura_tw_plain_park_begin() noexcept {
@@ -2689,7 +2537,6 @@ extern "C" int aura_tw_plain_park_begin() noexcept {
     t_tw_park_outer_code = 1;
     return 1;
 }
-
 extern "C" void aura_tw_plain_park_end(int parked) noexcept {
     if (t_tw_plain_park_depth <= 0)
         return;
@@ -2747,18 +2594,15 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
     t_tw_plain_parked = false;
     g_tw_plain_parked_now.fetch_sub(1, std::memory_order_relaxed);
 }
-
 // Issue #4713: observability — reclaims that ran with registered fiber
 // segments, and foreign segments marked by one (proves the cross-thread mark
 // path actually executes; used by the issue's AC probe).
 extern "C" std::uint64_t aura_tw_registry_reclaim_total() noexcept {
     return g_tw_registry_reclaims.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_tw_registry_cross_marks_total() noexcept {
     return g_tw_registry_cross_marks.load(std::memory_order_relaxed);
 }
-
 namespace {
     // Issue #5732: the next periodic mark may start after this many of the
     // last mark's durations (a 12.5% GC duty cycle on the periodic path).
@@ -2768,7 +2612,6 @@ namespace {
     // keeps the old cadence; throttling it only delays freeing a step's
     // garbage and regressed reg_soa_leak's closure bound.
     constexpr std::uint64_t kTwPauseBudgetMinLive = 10000;
-
     // Issue #5732: per-thread CPU time (excludes scheduler preemption).
     std::uint64_t thread_cpu_us() noexcept {
         timespec ts{};
@@ -2776,7 +2619,6 @@ namespace {
         return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
                static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
     }
-
     // Issue #5715 / #5739: incremental slice pacing & Go-style adaptive GC pacer.
     constexpr std::uint64_t kIncSliceAllocStride = 4096;
     constexpr std::uint64_t kIncSliceClosureStride = 64;
@@ -2814,13 +2656,11 @@ namespace {
     [[nodiscard]] std::size_t cell_freelist_reserve(std::size_t pool_slots) noexcept {
         return std::max(kCellFreelistReserve6060, pool_slots * 3 / 4);
     }
-
     struct GcPaceConfig5739 {
         bool enabled = true;
         std::uint32_t target_cpu_pct = 5;     // default <5% GC CPU share (#5739)
         std::uint64_t target_pause_us = 8000; // #5923: finish remark/mark under offload load
     };
-
     [[nodiscard]] bool inc_gc_enabled() noexcept {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_INCREMENTAL);
         if (!raw || raw[0] == '\0')
@@ -2828,7 +2668,6 @@ namespace {
         const std::string_view v(raw);
         return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
     }
-
     [[nodiscard]] GcPaceConfig5739 gc_pace_config() noexcept {
         GcPaceConfig5739 cfg;
         const char* raw_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
@@ -2884,7 +2723,6 @@ namespace {
         }
         return cfg;
     }
-
     [[nodiscard]] std::uint64_t inc_gc_slice_budget_us() noexcept {
         const auto base_us = gc_pace_config().target_pause_us;
         const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
@@ -2893,19 +2731,15 @@ namespace {
         return aura::gc_slo::global_pacer().effective_slice_budget_us(base_us);
     }
 } // namespace
-
 bool Evaluator::gc_pacer_enabled() const noexcept {
     return gc_pace_config().enabled;
 }
-
 std::uint32_t Evaluator::gc_pacer_target_cpu_pct() const noexcept {
     return gc_pace_config().target_cpu_pct;
 }
-
 std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
     return gc_pace_config().target_pause_us;
 }
-
 // Issue #5761: the accept-slice collector. A running CLI body stays
 // uncertified so a busy mutator (the #4768 cons spin) does not sweep under
 // JIT frames the segment does not root. This waiter is idle and holds the
@@ -2917,30 +2751,24 @@ thread_local bool t_tw_blocked_wait_collect = false;
 // body runs (#5292 exit-mark high-water). Server accept/channel waits reclaim
 // pair slots normally while their bodies run (#5761).
 thread_local bool t_tw_blocked_wait_keep_pairs = false;
-
 struct BlockedWaitCollectGuard {
     BlockedWaitCollectGuard() noexcept { t_tw_blocked_wait_collect = true; }
     ~BlockedWaitCollectGuard() noexcept { t_tw_blocked_wait_collect = false; }
     BlockedWaitCollectGuard(const BlockedWaitCollectGuard&) = delete;
     BlockedWaitCollectGuard& operator=(const BlockedWaitCollectGuard&) = delete;
 };
-
 extern "C" int aura_tw_blocked_wait_collect_active() noexcept {
     return t_tw_blocked_wait_collect ? 1 : 0;
 }
-
 extern "C" int aura_tw_blocked_wait_keep_pairs_active() noexcept {
     return t_tw_blocked_wait_keep_pairs ? 1 : 0;
 }
-
 extern "C" void aura_tw_blocked_wait_keep_pairs_begin() noexcept {
     t_tw_blocked_wait_keep_pairs = true;
 }
-
 extern "C" void aura_tw_blocked_wait_keep_pairs_end() noexcept {
     t_tw_blocked_wait_keep_pairs = false;
 }
-
 // Issue #5761: the collection a plain thread takes while it waits in a
 // blocking primitive (script-mode tcp-accept between poll slices): a full
 // cycle when the shared window is due or a stood-down body left it pending. Only a
@@ -2950,7 +2778,6 @@ extern "C" void aura_tw_blocked_wait_keep_pairs_end() noexcept {
 bool Evaluator::tw_blocked_wait_reclaim_due() const noexcept {
     return tw_reclaim_due() || aura_gc_pending_reclaim();
 }
-
 void Evaluator::reclaim_tw_at_blocked_wait() {
     if (t_tw_cur != nullptr || !t_tw_default.walking || t_tw_default.seg == nullptr)
         return;
@@ -2985,7 +2812,6 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     }
     (void)reclaim_tw_unreachable_now();
 }
-
 // Issue #5099/#5920: a finished thread-backend fiber body used to take a
 // full STW here to free its capture frames. While the parent sits in a
 // blocked wait (join/sleep/accept/shell), that full mark bypassed the
@@ -3010,11 +2836,9 @@ bool Evaluator::reclaim_tw_fiber_exit_slices() {
     }
     return any;
 }
-
 // Issue #5791: 20 ms matches fiber:join's wait slice. Shorter burns the
 // wakeups; longer leaves a stood-down body unreclaimed for that long.
 constexpr int kBlockedWaitSliceMs = 20;
-
 int Evaluator::waitpid_reclaiming(int child_pid, int& exit_status) {
     if (child_pid <= 0)
         return -1;
@@ -3037,7 +2861,6 @@ int Evaluator::waitpid_reclaiming(int child_pid, int& exit_status) {
             continue;
     }
 }
-
 void Evaluator::read_fd_reclaiming(int source_fd, std::string& captured) {
     if (source_fd < 0)
         return;
@@ -3073,7 +2896,6 @@ void Evaluator::read_fd_reclaiming(int source_fd, std::string& captured) {
         return;
     }
 }
-
 void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
                                                std::uint64_t hold_us) noexcept {
     if (trigger < kReclaimTriggerFloor)
@@ -3092,7 +2914,6 @@ void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
     const auto now = aura::gc_trace::now_steady_us();
     tw_next_mark_ok_us_.store(now + hold_us, std::memory_order_relaxed);
 }
-
 void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #6107: startup phase defers all young/full GC; the arena is
     // promoted once at phase end and normal reclamation resumes. A long
@@ -3319,7 +3140,6 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         restore_pressure();
         return;
     }
-
     // Issue #5732 / #5739: Go-style adaptive CPU-budget pacer.
     // Prevents high-allocation ticks from thrashing into per-tick full GCs while
     // overriding cooldown under genuine hard memory pressure (10x burst / closure flood)
@@ -3444,7 +3264,6 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         (void)reclaim_tw_unreachable_now();
     }
 }
-
 bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget_override_us) {
     const aura::gc_trace::ScopedCycleContext gc_cycle_ctx{};
     // Issue #5743: the LBO baseline never runs collector work, including the
@@ -4044,7 +3863,6 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     }
     return stepped;
 }
-
 // Issue #4816: the tree-walker sweep without the allocation trigger, shared
 // by the trigger above and an explicit (gc-heap) under --load. True = the
 // mark/sweep ran; false = it stood down (gate held, uncertified body, knob).
@@ -4335,7 +4153,6 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     deferred_frees.closures.clear();
     return swept;
 }
-
 void Evaluator::collect_tw_inflight_roots(std::vector<types::EvalValue>& out) {
     // Issue #4481: TW-side in-flight roots for reclaim_file_mode_unreachable.
     // The IR-loop sweep runs at instruction boundaries that can be nested
@@ -4410,7 +4227,6 @@ void Evaluator::collect_tw_inflight_roots(std::vector<types::EvalValue>& out) {
         }
     }
 }
-
 // Issue #5057: the EnvId side of collect_tw_inflight_roots. Same segment
 // set the value collector walks -- this thread's current segment, its
 // default segment, and every registered fiber segment parked for the STW
@@ -4442,7 +4258,6 @@ void Evaluator::collect_tw_inflight_envs(std::vector<const Env*>& out) {
         tw_stw_end(stw);
     }
 }
-
 // Issue #4568: file and stdin eval never enter IRInterpreter::run_function.
 // Record before the body runs. TLS keeps the row after this returns, so
 // the TCO `continue` below can still note while-edges on the callee.
@@ -4479,7 +4294,6 @@ static feedback::ValueSample feedback_value_sample(const EvalValue& v,
     }
     return sample;
 }
-
 static feedback::CallTarget feedback_call_target(std::uint32_t target_id,
                                                  const hotness::UnitKey& unit,
                                                  std::string_view define_name) noexcept {
@@ -4493,7 +4307,6 @@ static feedback::CallTarget feedback_call_target(std::uint32_t target_id,
     }
     return target;
 }
-
 static std::string_view feedback_call_head_name(const aura::ast::FlatAST& flat,
                                                 const aura::ast::StringPool& pool,
                                                 aura::ast::NodeId call_id) noexcept {
@@ -4507,7 +4320,6 @@ static std::string_view feedback_call_head_name(const aura::ast::FlatAST& flat,
         return {};
     return pool.resolve(head.sym_id);
 }
-
 static std::string_view feedback_call_name(std::string_view closure_name,
                                            const aura::ast::FlatAST& flat,
                                            const aura::ast::StringPool& pool,
@@ -4516,14 +4328,12 @@ static std::string_view feedback_call_name(std::string_view closure_name,
         return closure_name;
     return feedback_call_head_name(flat, pool, call_id);
 }
-
 struct FbEnterResult5838 {
     bool saturated = false;
     bool mono_ready = false;
     std::uint8_t mono_argc = 0;
     std::array<std::uint8_t, feedback::kMaxUserArgs> mono_lats{};
 };
-
 static FbEnterResult5838 feedback_enter_call(std::uint64_t cid, std::string_view name,
                                              const EvalValue* args, std::uint32_t nargs,
                                              const Evaluator* ev,
@@ -4608,7 +4418,6 @@ static FbEnterResult5838 feedback_enter_call(std::uint64_t cid, std::string_view
     }
     return result;
 }
-
 // Issue #5838 + #4568 + #6096: fast epoch-gated feedback check for hot closures.
 // Issue #6026: argument/value profiling survives entry-budget cooling until all
 // user arguments reach terminal (Other, Multi); once saturated, cooled_epoch
@@ -4650,19 +4459,15 @@ static inline void feedback_enter_call_hot(std::uint64_t cid, std::string_view n
         fb_state.mono_lats = res.mono_lats;
     }
 }
-
 namespace {
-
     struct FfiApplyHandleProbe {
         FFIRuntime* rt = nullptr;
         const std::vector<void*>* oh = nullptr;
     };
-
     bool ffi_apply_handle_probe(void* ctx, std::uint64_t packed, std::string_view tag, void*& ptr) {
         auto* c = static_cast<FfiApplyHandleProbe*>(ctx);
         return c->rt->live_tagged_handle(*c->oh, packed, tag, ptr);
     }
-
     // Issue #4551 / #4597. Sentences stay exact: arity, stale opaque, Handle:<tag>.
     std::string ffi_marshal_reject_message(std::string_view name, const auto& marshalled,
                                            std::span<const int> arg_types,
@@ -4685,26 +4490,20 @@ namespace {
                            aura::compiler::pure::ffi_kind_name(marshalled.bad_kind),
                            aura::compiler::pure::ffi_value_kind_name(args[bi]));
     }
-
 } // namespace
-
 namespace {
-
     // Issue #4690: apply_closure returns optional, so a Diagnostic raised
     // inside a thunk (closure-form while) used to vanish. Park it here.
     // The while primitive stops without calling apply_closure again, and
     // the prim call site returns the parked diagnostic. Any other primitive
     // clears it, so a soft nullopt stays a soft miss.
     thread_local std::optional<aura::diag::Diagnostic> pending_apply_diagnostic;
-
     void clear_pending_apply_diagnostic() noexcept {
         pending_apply_diagnostic.reset();
     }
-
     void park_pending_apply_diagnostic(aura::diag::Diagnostic d) {
         pending_apply_diagnostic = std::move(d);
     }
-
     std::optional<aura::diag::Diagnostic> take_pending_apply_diagnostic() {
         if (!pending_apply_diagnostic)
             return std::nullopt;
@@ -4712,7 +4511,6 @@ namespace {
         pending_apply_diagnostic.reset();
         return out;
     }
-
     // Common case is an empty park: one thread_local check, no name compare.
     // Issue #5308: a map/filter/fold callback hits the walker C-stack guard
     // and apply_closure turns that diagnostic into an error value so try can
@@ -4735,9 +4533,7 @@ namespace {
         pending_apply_diagnostic.reset();
         return value;
     }
-
 } // namespace
-
 // Issue #4624: the diagnostic the last apply_closure parked when the
 // closure body RAISED one. A caller that must fail loudly on a raised
 // diagnostic (the IR faces) takes it here; a caller that propagates the
@@ -4745,11 +4541,9 @@ namespace {
 std::optional<aura::diag::Diagnostic> Evaluator::take_raised_diagnostic() {
     return take_pending_apply_diagnostic();
 }
-
 void Evaluator::park_raised_diagnostic(aura::diag::Diagnostic d) {
     park_pending_apply_diagnostic(std::move(d));
 }
-
 // Issue #5699: the integer loop calls a PURE aura_ext primitive in place.
 // BLOCKING (offload pool) and FIBER_AWARE (wait_fd) rows keep apply_closure.
 std::optional<Evaluator::ExtInlineCallee>
@@ -4767,7 +4561,6 @@ Evaluator::ext_inline_callee(ClosureId cid) const noexcept {
         return std::nullopt;
     return ExtInlineCallee{ff.fn_ptr, ff.ext_nargs};
 }
-
 // apply_closure — looks up closures_, foreign functions, or IR bridge
 std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const EvalValue> args) {
     const EvaluatorExtHostScope6010 ext_host_scope(&ffi_runtime_, &string_heap_, &opaque_heap_);
@@ -4819,7 +4612,6 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
             void* fn_ptr = ff.fn_ptr;
             int ret_type = ff.ret_type;
             auto& arg_types = ff.arg_types;
-
             // Issue #5699: aura_ext primitives pass tagged words. Branch
             // before marshal so a c-func row stays on the unboxed path.
             if (ff.convention == 1) {
@@ -4863,7 +4655,6 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
                 }
                 return types::EvalValue{raw};
             }
-
             // Issue #146 Phase 5: FFI marshalling is now a pure
             // function (aura::compiler::pure::ffi_marshal_args_pure)
             // that takes all dependencies as spans. The legacy
@@ -4884,7 +4675,6 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
             if (!marshalled.ok())
                 return make_arith_type_error(
                     ffi_marshal_reject_message(ff.name, marshalled, arg_types, args));
-
             // Issue #3602: FFI arm shares the #3421 densify-stale refuse.
             // The TW/IR arms hard-refuse; this return path marshaled +
             // called native with no consult. Reuses closure_stale_returns
@@ -4897,9 +4687,7 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
                     static_cast<struct CompilerMetrics*>(compiler_metrics_), *this);
                 return std::nullopt;
             }
-
             std::int64_t result_i = 0;
-
             // Issue #4531: per DECLARED slot class — integer-class slots
             // (Int / String / Opaque) go to the integer registers in
             // declared order, Float slots to the SSE registers in declared
@@ -4997,7 +4785,6 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
         }
         return std::nullopt;
     }
-
     // Try tree-walker closures first
     // Issue #145 P0 follow-up + Wave2: shared lock on closures_mtx_
     // for lookup + lifetime gate + copy in ONE critical section.
@@ -5099,7 +4886,6 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
                                     aura::diag::ErrorKind::InternalError);
         return apply_closure_tw(cid, args, cl_copy, snap_flat, snap_pool, metrics);
     }
-
     // Try IR bridge (local-map miss). Issue #1511: still go through
     // dual-check helper (provenance=null → no local epoch to check;
     // bridge_calls metric still bumped; IR path has its own checks).
@@ -5109,10 +4895,8 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
         return invoke_closure_bridge_checked(*this, closure_bridge(), cid, args, metrics,
                                              /*provenance=*/nullptr);
     }
-
     return std::nullopt;
 }
-
 std::optional<EvalValue> Evaluator::apply_closure_tw(ClosureId cid, std::span<const EvalValue> args,
                                                      Closure& cl_copy,
                                                      const aura::ast::FlatAST* snap_flat,
@@ -5158,7 +4942,6 @@ std::optional<EvalValue> Evaluator::apply_closure_tw(ClosureId cid, std::span<co
     }
     return apply_closure_eval_body(cid, args, cl_copy, snap_flat, snap_pool, metrics);
 }
-
 bool Evaluator::apply_closure_must_deopt(ClosureId cid, std::span<const EvalValue> args,
                                          Closure& cl_copy, CompilerMetrics* metrics,
                                          std::optional<EvalValue>& out) {
@@ -5295,7 +5078,6 @@ bool Evaluator::apply_closure_must_deopt(ClosureId cid, std::span<const EvalValu
     }
     return false;
 }
-
 bool Evaluator::apply_closure_safe_fallback(ClosureId cid, std::span<const EvalValue> args,
                                             Closure& cl_copy, CompilerMetrics* metrics,
                                             std::optional<EvalValue>& out) {
@@ -5404,11 +5186,9 @@ bool Evaluator::apply_closure_safe_fallback(ClosureId cid, std::span<const EvalV
     }
     return false;
 }
-
 // Issue #5933: CastOp-style tag codes shared with the IR lowering:
 // 0=Int, 1=String, 2=Bool, 3=Dynamic, 4=Float. 255 = no annotation.
 static constexpr std::uint8_t kNoAnnotationTag = 255;
-
 static std::uint8_t runtime_tag_code(const types::EvalValue& v) {
     if (types::is_int(v))
         return 0;
@@ -5420,7 +5200,6 @@ static std::uint8_t runtime_tag_code(const types::EvalValue& v) {
         return 4;
     return 3; // Dynamic / structural
 }
-
 static std::uint8_t annotation_tag_from_name(std::string_view name) {
     if (name == "Int")
         return 0;
@@ -5434,7 +5213,6 @@ static std::uint8_t annotation_tag_from_name(std::string_view name) {
         return 3;
     return kNoAnnotationTag;
 }
-
 static const char* annotation_tag_name(std::uint8_t tag) {
     switch (tag) {
         case 0:
@@ -5449,7 +5227,6 @@ static const char* annotation_tag_name(std::uint8_t tag) {
             return "Value";
     }
 }
-
 // Issue #5933: per-closure parameter annotation tags. Kept outside
 // Closure/Evaluator so the GC-visible footprint is unchanged.
 struct ClosureTagsTls5933 {
@@ -5477,7 +5254,6 @@ static std::vector<std::uint8_t> closure_tags(std::uint64_t instance, std::uint6
     auto it = tls.tags.find(cid);
     return it == tls.tags.end() ? std::vector<std::uint8_t>{} : it->second;
 }
-
 // Issue #5935: runtime borrow scopes. A borrow is active while the
 // nearest enclosing let form still encloses the use. This keeps
 // (borrow x) in an inner let from leaking into a later move after that
@@ -5498,7 +5274,6 @@ struct LinearBorrowRecord {
     bool mut = false;
 };
 thread_local std::vector<LinearBorrowRecord> tls_linear_borrows;
-
 static aura::ast::NodeId linear_borrow_scope(const aura::ast::FlatAST& flat,
                                              aura::ast::NodeId node) {
     using aura::ast::NodeTag;
@@ -5514,7 +5289,6 @@ static aura::ast::NodeId linear_borrow_scope(const aura::ast::FlatAST& flat,
     }
     return aura::ast::NULL_NODE;
 }
-
 static bool linear_scope_encloses(const aura::ast::FlatAST& flat, aura::ast::NodeId node,
                                   aura::ast::NodeId scope) {
     if (scope == aura::ast::NULL_NODE)
@@ -5530,14 +5304,12 @@ static bool linear_scope_encloses(const aura::ast::FlatAST& flat, aura::ast::Nod
     }
     return false;
 }
-
 static void linear_clear_borrows_for_cell(std::size_t cell_id) {
     if (tls_linear_borrows.empty())
         return;
     std::erase_if(tls_linear_borrows,
                   [&](const LinearBorrowRecord& r) { return r.is_cell && r.cell_id == cell_id; });
 }
-
 static void linear_release_borrows_in_subtree(const aura::ast::FlatAST& flat,
                                               aura::ast::NodeId root_id) {
     if (tls_linear_borrows.empty() || root_id == aura::ast::NULL_NODE)
@@ -5548,7 +5320,6 @@ static void linear_release_borrows_in_subtree(const aura::ast::FlatAST& flat,
                linear_scope_encloses(flat, r.scope, root_id);
     });
 }
-
 static bool linear_has_active_borrow_cell(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
                                           std::size_t cell_id, bool mut_only = false) {
     if (tls_linear_borrows.empty())
@@ -5564,7 +5335,6 @@ static bool linear_has_active_borrow_cell(const aura::ast::FlatAST& flat, aura::
     }
     return false;
 }
-
 static bool linear_has_active_borrow_local(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
                                            const Env* env, aura::ast::SymId sym,
                                            bool mut_only = false) {
@@ -5582,7 +5352,6 @@ static bool linear_has_active_borrow_local(const aura::ast::FlatAST& flat, aura:
     }
     return false;
 }
-
 static void linear_note_borrow_cell(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
                                     std::size_t cell_id, bool mut) {
     const auto gen = static_cast<std::uint64_t>(flat.generation());
@@ -5596,7 +5365,6 @@ static void linear_note_borrow_cell(const aura::ast::FlatAST& flat, aura::ast::N
     tls_linear_borrows.push_back({&flat, gen, linear_borrow_scope(flat, at), cell_id, nullptr,
                                   aura::ast::INVALID_SYM, true, mut});
 }
-
 static void linear_note_borrow_local(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
                                      const Env* env, aura::ast::SymId sym, bool mut) {
     const auto gen = static_cast<std::uint64_t>(flat.generation());
@@ -5610,7 +5378,6 @@ static void linear_note_borrow_local(const aura::ast::FlatAST& flat, aura::ast::
     tls_linear_borrows.push_back(
         {&flat, gen, linear_borrow_scope(flat, at), 0, env, sym, false, mut});
 }
-
 static std::optional<std::size_t>
 resolve_linear_cell_id(const Env& env, const aura::ast::StringPool* pool, aura::ast::SymId sym) {
     if (sym == aura::ast::INVALID_SYM)
@@ -5631,8 +5398,6 @@ resolve_linear_cell_id(const Env& env, const aura::ast::StringPool* pool, aura::
     }
     return std::nullopt;
 }
-
-
 std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
                                                             std::span<const EvalValue> args,
                                                             Closure& cl_copy,
@@ -5736,7 +5501,6 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
     // no-capture closures; set owner so eval_flat's primitive dispatch
     // (eval_env.owner()->bump_primitive_call_count()) has a valid this.
     ne.set_owner(this);
-
     // Issue #145 / #1482 restore: set the pool so bind_symid can
     // mirror lambda params into the string-keyed bindings_ array
     // (so body code's lookup(name) still finds them). Prefer the
@@ -6025,7 +5789,6 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
     }
     return std::nullopt;
 }
-
 // ── ast_to_data: convert AST subtree to EvalValue data ───────
 // Issue #4727: the datum flag marks a quoted-datum conversion. In datum
 // context every identifier atom becomes an interned symbol (make_symbol);
@@ -6051,7 +5814,6 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
         pairs_.push_back({head, args});
         return types::make_pair(pi);
     };
-
     // Issue #5755: datum mode is what a legacy defmacro argument goes through
     // (#4759): the template result is printed with datum->string and re-read
     // as code. The binding-form encodings below - (let ("a" . 5) . body),
@@ -6132,7 +5894,6 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
                 break;
         }
     }
-
     switch (v.tag) {
         case ast::NodeTag::LiteralInt:
             // Issue #4490: #t / #f are LiteralInt 1/0 with the BoolLiteral
@@ -6451,10 +6212,8 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
         auto pair_idx = as_pair_idx(data);
         if (pair_idx >= pairs_.size())
             return ast::NULL_NODE;
-
         auto car_data = pairs_.load_car(PairSlotId::from_size(pair_idx));
         auto cdr_data = pairs_.load_cdr(PairSlotId::from_size(pair_idx));
-
         // Issue #4727: a quoted form head is an interned symbol; the form
         // dispatch below reads its text, so project it back to the
         // string-heap shape once.
@@ -6464,16 +6223,13 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
                 car_data =
                     make_string(static_cast<std::uint64_t>(push_string_heap(symbol_table_[hidx])));
         }
-
         if (is_string(car_data)) {
             auto fn_idx = as_string_idx(car_data);
             auto fn_name = string_at_or(fn_idx);
-
             if (auto named =
                     data_to_flat_named_form(flat, pool, depth, fn_name, car_data, cdr_data))
                 return *named;
         }
-
         // General function call: build Call(node func, [args...])
         auto func_node = data_to_flat(car_data, flat, pool, depth);
         if (func_node == ast::NULL_NODE)
@@ -6521,7 +6277,6 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
     }
     return ast::NULL_NODE;
 }
-
 // Issue #4759: legacy defmacro call-site expansion cache. Key = evaluator,
 // flat, call node, macro body and the printed argument data; value = the
 // expansion parsed into its OWN flat + pool. Parsing into the caller's flat
@@ -6591,7 +6346,6 @@ namespace {
         LegacyMacroFrameGuard4775& operator=(LegacyMacroFrameGuard4775&&) = delete;
     };
 } // namespace
-
 // Issue #4390: preserved, legacy defmacro, and eval_data_as_code share
 // macro_expand_all's MacroSelfEvo face. Deny before template eval, tail
 // bind, or data_to_flat. check_macro_self_evo already stores the process
@@ -6617,7 +6371,6 @@ legacy_eval_macro_self_evo_deny(bool stdlib_macro = false, aura::diag::SourceLoc
     return Diagnostic{ErrorKind::TypeError,
                       std::string(aura::compiler::security::kMacroSelfEvoDenyMessage), loc};
 }
-
 // Issue #4876: a hygiene limit Diagnostic. The capability deny is a policy
 // refusal (TypeError, like every effect-denied), not an internal error.
 [[nodiscard]] Diagnostic macro_limit_diag(const char* why, std::string_view fallback) {
@@ -6627,7 +6380,6 @@ legacy_eval_macro_self_evo_deny(bool stdlib_macro = false, aura::diag::SourceLoc
     const ErrorKind k = deny ? ErrorKind::EffectDenied : ErrorKind::InternalError;
     return Diagnostic{k, aura::compiler::security::macro_limit_user_reason(why, fallback)};
 }
-
 // ── eval_data_as_code: evaluate macro-expanded data as code ──
 // Macro bodies produce data (lists) via cons/quote chains.
 // This function interprets that data as code and evaluates it.
@@ -6641,15 +6393,12 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
         // Strings are literal symbols/data, return as-is
         return data;
     }
-
     // Pair: (fn arg1 arg2 ...) or (special-form arg ...)
     auto pair_idx = types::as_pair_idx(data);
     if (pair_idx >= pairs_.size())
         return make_void();
-
     auto car_val = pairs_.load_car(PairSlotId::from_size(pair_idx));
     auto cdr_val = pairs_.load_cdr(PairSlotId::from_size(pair_idx));
-
     // Issue #4727: quoted data now carries interned symbols for identifiers.
     // Everything below keys on the operator/name TEXT (string-heap index),
     // so project a symbol back to that shape once, at the entry: eval of a
@@ -6664,12 +6413,10 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
             static_cast<std::uint64_t>(push_string_heap(symbol_table_[sidx])));
     };
     car_val = ident_text_value(car_val);
-
     // Handle special forms by name
     if (types::is_string(car_val)) {
         auto fn_idx = types::as_string_idx(car_val);
         auto fn_name = string_at_or(fn_idx);
-
         if (auto spec = eval_data_forms_control(data, env, flat, pool, car_val, cdr_val, fn_name))
             return *spec;
         if (auto spec = eval_data_forms_bind(data, env, flat, pool, car_val, cdr_val, fn_name))
@@ -6677,7 +6424,6 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
         if (auto spec = eval_data_forms_apply(data, env, flat, pool, car_val, cdr_val, fn_name))
             return *spec;
     }
-
     // Not a string function name — evaluate car and cdr, apply
     auto fn = eval_data_as_code(car_val, env, flat, pool);
     if (!fn)
@@ -6698,7 +6444,6 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
         if (production_eval_flat_commit_readiness_refuse(
                 static_cast<CompilerMetrics*>(compiler_metrics_)))
             return eval_flat_commit_readiness_refused();
-
         // Fallback: manual closure apply via eval_flat.
         // Issue #3021: never re-apply a slot apply_closure already
         // rejected as freed/tombstone (bare-apply UAF window).
@@ -6720,7 +6465,6 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
             }
             Env tail_env = materialize_call_env(cl);
             tail_env.set_primitives(&primitives_);
-
             // Issue #145: set the pool so bind_symid can mirror
             if (cl.pool)
                 tail_env.set_pool(cl.pool);
@@ -6741,7 +6485,6 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
                                  tail_env);
         }
     }
-
     // Issue #4900: a macro body whose evaluated value is a DATA list (for
     // example the dotted-rest body "rest", which substitutes the list of
     // remaining arguments) is not a form to call. Returning void here made
@@ -6771,9 +6514,7 @@ static aura::core::TypeTag runtime_type_tag(const types::EvalValue& v) {
         return aura::core::TypeTag::HASH;
     return aura::core::TypeTag::DYNAMIC;
 }
-
 // ── Phase 4: FlatAST tree-walker evaluator (EvalValue) ───────
-
 // Issue #373 / #3213: shared `:allow-macro? #t` parse for lockless
 // eval_flat_apply_mutate_* and (via thin wrap) public mutate prims.
 // Keyword-table scan is ~10-30 entries; callers short-circuit with
@@ -6801,7 +6542,6 @@ bool Evaluator::parse_allow_macro_opt_out(std::span<const types::EvalValue> args
     }
     return false;
 }
-
 // Issue #236: helper implementations for mutate:atomic-batch.
 // The existing atomic-batch (line ~9071) called the sub-primitive
 // via primitives_.lookup which re-enters MutationBoundaryGuard
@@ -6853,7 +6593,6 @@ static bool deny_macro_opt_out_without_mse(Evaluator& ev, aura::ast::NodeId id) 
     }
     return true;
 }
-
 EvalResult Evaluator::eval_flat_apply_mutate_rebind(std::span<const types::EvalValue> a) {
     EVAL_FLAT_HOLD_BUDGET_POLL();
     if (a.size() < 2 || !is_string(a[0]) || !is_string(a[1]))
@@ -7118,7 +6857,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_rebind(std::span<const types::EvalV
         mark_define_dirty_fn_(name);
     return make_int(static_cast<std::int64_t>(mid));
 }
-
 bool Evaluator::publish_define_scalar_cell(ast::NodeId node, types::EvalValue published) {
     // Issue #4323. replace-value rewrites the FlatAST literal and used to
     // leave the top-level cell at the old scalar until a later eval-current.
@@ -7156,7 +6894,6 @@ bool Evaluator::publish_define_scalar_cell(ast::NodeId node, types::EvalValue pu
     cells()[ci] = published;
     return true;
 }
-
 EvalResult Evaluator::eval_flat_apply_mutate_replace_value(std::span<const types::EvalValue> a) {
     EVAL_FLAT_HOLD_BUDGET_POLL();
     if (a.size() < 3 || !is_int(a[0]) || !is_string(a[2]))
@@ -7288,7 +7025,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_value(std::span<const types
                     std::to_string(static_cast<int>(nv.tag)) + ")"});
     }
 }
-
 EvalResult Evaluator::eval_flat_apply_mutate_tweak_literal(std::span<const types::EvalValue> a) {
     EVAL_FLAT_HOLD_BUDGET_POLL();
     if (a.size() < 2 || !is_int(a[0]) || !is_int(a[1]) || !workspace_flat_)
@@ -7354,7 +7090,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_tweak_literal(std::span<const types
     flat.mark_dirty_upward_fast(node);
     return make_int(static_cast<std::int64_t>(new_val));
 }
-
 // Issue #396 Phase 2: lockless variant of (mutate :remove-node).
 // Replicates the inner logic of the wrapper primitive but skips
 // the MutationBoundaryGuard + fiber-yield + read-only check (the
@@ -7427,7 +7162,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_remove_node(std::span<const types::
                                                           std::string(result.error().message)});
     return make_bool(true);
 }
-
 // Issue #396 Phase 2: lockless variant of (mutate :insert-child).
 // Replicates the inner logic but skips the guard + fiber-yield
 // + read-only check. Parses the code-string into the workspace
@@ -7518,7 +7252,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_insert_child(std::span<const types:
         primitives_detail::propagate_macro_introduced_marker(*this, flat, pr.root);
     return make_int(static_cast<std::int64_t>(pr.root));
 }
-
 // Issue #1900: lockless variant of (mutate :set-body). Inner logic
 // from the wrapper primitive stripped of Guard + fiber-yield +
 // read-only + hygiene + lazy COW + dep-graph query + typecheck +
@@ -7710,7 +7443,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_set_body(std::span<const types::Eva
                                             aura::ast::FlatAST::kConstraintDirty);
     return make_bool(true);
 }
-
 // Issue #1900: lockless variant of (mutate :replace-pattern). Inner
 // logic stripped of Guard + fiber-yield + read-only + hygiene.
 // Single-subtree wildcard match (no Kleene capture substitution
@@ -7793,7 +7525,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_pattern(std::span<const typ
         return std::unexpected(aura::diag::Diagnostic{
             aura::diag::ErrorKind::ParseError, "batch :replace-pattern: pattern parse failed"});
     auto wildcard_sym = pat_pool->intern("...");
-
     // Issue #3664: recursive matcher without type-erased callable
     // (no heap closure, no indirect call per node). Wildcard `...`,
     // tag/sym equality, and per-child walk are unchanged. Soft/Off
@@ -7826,7 +7557,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_pattern(std::span<const typ
         }
     };
     const MatchSub match_sub{&flat, pat_flat, wildcard_sym};
-
     // ── Phase 1 (#2800): collect StableNodeRef before any workspace parse ──
     // Snapshot end_id so match scan does not extend into later replacements.
     // make_ref_layout + stamp captures gen; apply re-checks is_valid_in.
@@ -7875,11 +7605,9 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_pattern(std::span<const typ
         return std::unexpected(aura::diag::Diagnostic{
             aura::diag::ErrorKind::InternalError,
             "batch :replace-pattern: no matches found (or all parse-failed)"});
-
     return apply_replace_pattern_matches(flat, matches, pattern_str, repl_template, summary, a,
                                          end_id);
 }
-
 EvalResult Evaluator::apply_replace_pattern_matches(
     aura::ast::FlatAST& flat, std::vector<aura::ast::FlatAST::StableNodeRef>& matches,
     const std::string& pattern_str, const std::string& repl_template, const std::string& summary,
@@ -7901,7 +7629,6 @@ EvalResult Evaluator::apply_replace_pattern_matches(
         }
         return std::nullopt;
     };
-
     // ── Phase 2 (#2800): apply with is_valid_in + reverse parent checks ──
     // Issue #2802: when already under mutate:atomic-batch, outer owns
     // begin/commit/rollback. Nested begin+commit would clear the outer
@@ -8066,7 +7793,6 @@ EvalResult Evaluator::apply_replace_pattern_matches(
     flat.add_mutation(aura::ast::NULL_NODE, "replace-pattern", pattern_str, repl_template, summary);
     return make_bool(true);
 }
-
 // Issue #1900: lockless variant of (mutate :replace-subtree).
 // Hygiene gate kept inline (per-#142 contract).
 EvalResult Evaluator::eval_flat_apply_mutate_replace_subtree(std::span<const types::EvalValue> a) {
@@ -8247,7 +7973,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_subtree(std::span<const typ
             *this, flat, pr.root, primitives_detail::parse_no_auto_restamp_opt_out(*this, a));
     return make_bool(true);
 }
-
 // Issue #1900: lockless variant of (mutate :splice).
 EvalResult Evaluator::eval_flat_apply_mutate_splice(std::span<const types::EvalValue> a) {
     EVAL_FLAT_HOLD_BUDGET_POLL();
@@ -8346,7 +8071,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_splice(std::span<const types::EvalV
     }
     return reversed;
 }
-
 // Issue #1900: lockless variant of (mutate :wrap).
 // Issue #1700: re-validate parent_of_target after parse; resolve parents
 // via parent_of (not O(N×C)); is_live_node not is_valid_in post-restamp.
@@ -8492,7 +8216,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_wrap(std::span<const types::EvalVal
     flat.mark_dirty_upward_fast(parent_of_target);
     return make_int(static_cast<std::int64_t>(pr.root));
 }
-
 // Issue #1900: lockless variant of (mutate :rename-symbol).
 // Issue #2961 / Issue #3213: MacroIntroduced / MacroDef sites default-reject;
 // :allow-macro? #t or global allow unlocks. mark_dirty_upward + restamp
@@ -8595,7 +8318,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_rename_symbol(std::span<const types
     flat.add_mutation(aura::ast::NULL_NODE, "rename-symbol", old_name, new_name, summary);
     return make_bool(true);
 }
-
 // Issue #1900: lockless variant of (mutate :move-node).
 // Issue #2801 / #142: MacroIntroduced target rejected (parity with
 // replace-subtree). Moving a macro-internal node into a non-macro
@@ -8733,7 +8455,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_move_node(std::span<const types::Ev
     flat.mark_dirty_upward_fast(new_parent);
     return make_bool(true);
 }
-
 // Issue #1900: lockless variant of (mutate :inline-call).
 EvalResult Evaluator::eval_flat_apply_mutate_inline_call(std::span<const types::EvalValue> a) {
     EVAL_FLAT_HOLD_BUDGET_POLL();
@@ -8993,7 +8714,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_inline_call(std::span<const types::
     flat.restamp_all_node_generations();
     return make_bool(true);
 }
-
 // Issue #4465: file mode. The cause string already names the primitive
 // ("vector-ref: index out of bounds", "car: not a pair").
 static EvalResult file_mode_escaped_primitive(Evaluator& ev, const EvalValue& err,
@@ -9014,7 +8734,6 @@ static EvalResult file_mode_escaped_primitive(Evaluator& ev, const EvalValue& er
     // effect-denied; only the rest is a type error.
     return std::unexpected(Diagnostic{ev.error_value_kind(err), std::move(msg), *loc, form});
 }
-
 // ── Phase 4: FlatAST tree-walker evaluator (EvalValue) ───────
 // Issue #4454: trip the C-stack guard before the fat frame exists.
 // The body prologue is ~12KB (aarch64 `sub sp, #0x3060` plus the
@@ -9049,7 +8768,6 @@ static EvalResult file_mode_escaped_primitive(Evaluator& ev, const EvalValue& er
 // stale arm after a fiber switch can only ENABLE the fast path for an
 // unarmed call — the arithmetic is bit-exact either way, never unsound.
 namespace {
-
     struct FloatLocalArmStack {
         static constexpr std::size_t kMaxDepth = 16;
         std::array<aura::ast::NodeId, kMaxDepth> nodes{};
@@ -9066,9 +8784,7 @@ namespace {
             return depth > 0 && nodes[depth - 1] == n;
         }
     };
-
     thread_local FloatLocalArmStack g_float_local_arm;
-
     struct FloatLocalArmGuard {
         explicit FloatLocalArmGuard(aura::ast::NodeId n) { g_float_local_arm.push(n); }
         ~FloatLocalArmGuard() { g_float_local_arm.pop(); }
@@ -9077,9 +8793,7 @@ namespace {
         FloatLocalArmGuard(FloatLocalArmGuard&&) = delete;
         FloatLocalArmGuard& operator=(FloatLocalArmGuard&&) = delete;
     };
-
 } // namespace
-
 std::uint8_t Evaluator::let_bind_kind_cached(aura::ast::FlatAST& flat, aura::ast::NodeId id,
                                              aura::ast::SymId name, aura::ast::NodeId body) {
     // Issue #5659: the decision lives on the FlatAST, keyed by the flat's
@@ -9088,7 +8802,6 @@ std::uint8_t Evaluator::let_bind_kind_cached(aura::ast::FlatAST& flat, aura::ast
     // ticks read the cached cell. A no-Define Let reads as 2 (cell).
     return flat.let_bind_kind(id, body, name);
 }
-
 void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym, const Env& env,
                                       const types::EvalValue& bound) {
     // Host only. A fiber must keep Env::lookup's #4595 gate, and the
@@ -9189,7 +8902,6 @@ void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym
             store(NameResEntry::Kind::Prim, static_cast<std::uint32_t>(slot));
     }
 }
-
 // #5066: integer primitive calls inside a CLI fiber body. The per-node
 // PrimCall memo refuses call frames (parent() != nullptr) and every hit
 // still goes through invoke_prim_with_telemetry_at, which fetch_adds a
@@ -9202,9 +8914,7 @@ void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym
 // top-level binding changes. Overflow, non-ints, and a local shadow
 // fall through to the exact primitive.
 namespace {
-
     enum class FastIOp : std::uint8_t { Add, Sub, Mul, Mod, Ge, Gt, Le, Lt };
-
     struct FastISite {
         const aura::ast::FlatAST* flat = nullptr;
         std::uint64_t flat_uid = 0; // Issue #6137: guards address reuse across Evaluators.
@@ -9235,7 +8945,6 @@ namespace {
         std::uint8_t arg_cell = 0;  // reserved: cell id was not a safe hot-path key
         std::uint8_t arg_miss = 0;  // not a fast int; don't lock again this gen
     };
-
     // #5297: one captured integer for THIS named-let call. The site table
     // must not keep it (#5116: the next call's frame is a different value).
     // dgen is the cell-store generation at the snapshot. A later set! makes
@@ -9245,19 +8954,15 @@ namespace {
         std::int64_t value = 0;
         std::uint64_t dgen = 0;
     };
-
     enum class FreeReadKind : std::uint8_t { Int, Cell, Other };
-
     struct FreeRead5066 {
         FreeReadKind kind = FreeReadKind::Other;
         std::int64_t value = 0;
         bool top_cell = false;
     };
-
     // Bumped by set! (eval_flat_on_set). Not defuse_version_: that epoch
     // also gates self-TCO frame reuse.
     std::atomic<std::uint64_t> g_cell_store_gen{1};
-
     // #5433 follow-up: the set! cell-index lookup was the remaining
     // double-digit runner hotspot. A set! site resolves the same name in
     // the same Env every iteration; top_bind_gen_, the binding count and
@@ -9310,7 +9015,6 @@ namespace {
                                         (kTopCellCacheSize6073 - 1));
     }
     thread_local std::array<TopCellSite5066, kTopCellCacheSize6073> tls_top_cell_var{};
-
     // Issue #5838 phase 3/4: direct-mapped 64-entry TLS call-site cache for
     // user closures. Indexed by (NodeId & 63) for O(1) dispatch without
     // scanning tls_top_cell_var, tls_tw_meta, or name_res_by_node().
@@ -9332,12 +9036,10 @@ namespace {
         std::array<aura::ast::NodeId, 8> child{};
     };
     thread_local std::array<CallClosureSite5838, ::aura::scale::kBits64> tls_call_closure{};
-
     inline void tls_call_closure_clear() noexcept {
         for (auto& s : tls_call_closure)
             s.flat = nullptr;
     }
-
     // Issue #5838 phase 3: thread-local reusable Env call-frame pool.
     // Retains vector capacities across non-TCO closure calls (zero malloc/free,
     // zero unordered_map ctor/dtor on the call path).
@@ -9347,7 +9049,6 @@ namespace {
         std::size_t depth = 0;
     };
     thread_local CallEnvPool5838 tls_call_env_pool;
-
     struct CallEnvLease5838 {
         Env* env = nullptr;
         CallEnvLease5838() noexcept {
@@ -9363,9 +9064,7 @@ namespace {
         CallEnvLease5838(const CallEnvLease5838&) = delete;
         CallEnvLease5838& operator=(const CallEnvLease5838&) = delete;
     };
-
     thread_local std::uint32_t tls_hot_arg_depth = 0;
-
     struct HotArgDepthGuard5838 {
         bool ok = false;
         HotArgDepthGuard5838() noexcept {
@@ -9381,11 +9080,9 @@ namespace {
         HotArgDepthGuard5838(const HotArgDepthGuard5838&) = delete;
         HotArgDepthGuard5838& operator=(const HotArgDepthGuard5838&) = delete;
     };
-
     inline bool eval_val_is_immediate(const types::EvalValue& v) noexcept {
         return types::is_int(v) || types::is_bool(v) || types::is_void(v);
     }
-
     // Issue #5838 phase 3: inline SymId scan for small private frames (<= 8
     // bindings, covering virtually every closure/let call frame) — avoids the
     // cross-TU call into Env::local_symid_last -> find_symid_slot (~150 Ir).
@@ -9432,7 +9129,6 @@ namespace {
                                         (kPrimCallCacheSize6073 - 1));
     }
     thread_local std::array<PrimCallSite5066, kPrimCallCacheSize6073> tls_prim_call{};
-
     thread_local FastISite tls_fast_i[16];
     thread_local int tls_fast_i_n = 0;
     thread_local const aura::ast::FlatAST* tls_fast_flat = nullptr;
@@ -9440,7 +9136,6 @@ namespace {
     // rest so a later loop can record `modulo` instead of retrying the shape
     // check on every iteration.
     thread_local std::uint8_t tls_fast_keep[16] = {};
-
     // A pure call folded to one number for this named-let entry: a literal
     // zero-arg function, a constant vector-ref, list-ref of a literal list,
     // or hash-ref of a literal key (#5307).
@@ -9468,7 +9163,6 @@ namespace {
     // collect_free_int failed on a call that will not become a site. Latch
     // that shape. A free-var miss stays unlatched (#5297).
     thread_local bool tls_structural_miss = false;
-
     const Invar5304* find_invar(aura::ast::NodeId node) noexcept {
         for (int i = 0; i < tls_invar_n; ++i) {
             if (tls_invar_p[i].call == node)
@@ -9476,7 +9170,6 @@ namespace {
         }
         return nullptr;
     }
-
     const VecRef5304* find_vecref(aura::ast::NodeId node) noexcept {
         for (int i = 0; i < tls_vecref_n; ++i) {
             if (tls_vecref_p[i].call == node)
@@ -9484,7 +9177,6 @@ namespace {
         }
         return nullptr;
     }
-
     // #5699: (f <int>...) where f is a free variable bound to a PURE aura_ext
     // primitive. The callee is resolved once per loop entry; the arguments
     // are integer operands evaluated every step. The primitive gets tagged
@@ -9502,7 +9194,6 @@ namespace {
     thread_local int tls_extcall_n = 0;
     // closure_ffi_calls for the in-place calls (apply_closure bumps it too).
     thread_local std::atomic<std::uint64_t>* tls_extcall_counter = nullptr;
-
     const ExtCall5699* find_extcall(aura::ast::NodeId node) noexcept {
         for (int i = 0; i < tls_extcall_n; ++i) {
             if (tls_extcall_p[i].call == node)
@@ -9510,7 +9201,6 @@ namespace {
         }
         return nullptr;
     }
-
     // Re-index every step. Do not keep a pointer into the heap: a safepoint
     // can move the outer vector. No heap lock — vector-ref does not take one.
     bool read_vec_slot_int(const Env& env, std::uint64_t slot, std::int64_t pos,
@@ -9530,11 +9220,9 @@ namespace {
         out = types::as_int(elem);
         return true;
     }
-
     void tls_fast_i_clear() noexcept {
         tls_fast_i_n = 0;
     }
-
     std::optional<FastIOp> fast_iop(std::string_view name) {
         if (name == "+")
             return FastIOp::Add;
@@ -9554,7 +9242,6 @@ namespace {
             return FastIOp::Lt;
         return std::nullopt;
     }
-
     bool load_fast_operand(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                            const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                            const Env& env, FastISite& site, int which, std::int64_t& out, int depth,
@@ -9566,12 +9253,10 @@ namespace {
                          const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                          const Env& env, aura::ast::NodeId node, std::int64_t& out, int depth,
                          std::span<const FreeInt5066> frees);
-
     bool eval_extcall(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                       const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                       const Env& env, const ExtCall5699& call, std::int64_t& out, int depth,
                       std::span<const FreeInt5066> frees);
-
     std::optional<EvalValue> eval_fast_site(const std::atomic<std::uint64_t>& top_gen,
                                             std::uint64_t defuse, const aura::ast::FlatAST& flat,
                                             const aura::ast::StringPool& pool, const Env& env,
@@ -9590,7 +9275,6 @@ namespace {
             return std::nullopt;
         return eval_fast_iop(site.op, x, y);
     }
-
     std::optional<FreeRead5066> read_free_int(const aura::ast::StringPool& pool, const Env& env,
                                               aura::ast::SymId sym) {
         // Same probe as the slow Variable path. A captured parameter is not
@@ -9628,7 +9312,6 @@ namespace {
             return FreeRead5066{FreeReadKind::Other, 0, false};
         return FreeRead5066{FreeReadKind::Int, types::as_int(*bound), top_cell};
     }
-
     bool load_fast_operand(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                            const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                            const Env& env, FastISite& site, int which, std::int64_t& out, int depth,
@@ -9767,7 +9450,6 @@ namespace {
         }
         return true;
     }
-
     std::optional<EvalValue> eval_fast_iop(FastIOp op, std::int64_t x, std::int64_t y) {
         std::int64_t next = 0;
         switch (op) {
@@ -9804,7 +9486,6 @@ namespace {
         }
         return std::nullopt;
     }
-
     // Publish `n` tree-walker closure calls without a shared RMW per call.
     // The steady-state integer loop below folds those calls into one C++ loop.
     void add_tw_closure_calls(CompilerMetrics* m, std::uint64_t n,
@@ -9825,7 +9506,6 @@ namespace {
                 flush_tw_meter(owner);
         }
     }
-
     FastISite* find_fast_site(const aura::ast::FlatAST& flat, aura::ast::NodeId node) noexcept {
         const auto flat_uid = flat.name_res_uid();
         for (int i = 0; i < tls_fast_i_n; ++i) {
@@ -9836,7 +9516,6 @@ namespace {
         }
         return nullptr;
     }
-
     // Index of a per-step vector-ref: a loop variable, a captured integer,
     // a literal, or an arithmetic site. A float index is the primitive's
     // error, so it misses and the interpreter reports it.
@@ -9892,7 +9571,6 @@ namespace {
         }
         return false;
     }
-
     bool eval_vecref_int(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                          const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                          const Env& env, aura::ast::NodeId node, std::int64_t& out, int depth,
@@ -9905,7 +9583,6 @@ namespace {
             return false;
         return read_vec_slot_int(env, vr->slot, ix, out);
     }
-
     bool eval_extcall(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                       const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                       const Env& env, const ExtCall5699& call, std::int64_t& out, int depth,
@@ -9933,7 +9610,6 @@ namespace {
         out = types::as_int(result);
         return true;
     }
-
     int param_index_a(std::span<const aura::ast::SymId> params, aura::ast::SymId sym) noexcept {
         for (std::size_t i = 0; i < params.size(); ++i) {
             if (params[i] == sym)
@@ -9941,7 +9617,6 @@ namespace {
         }
         return -1;
     }
-
     bool accel_arg_ok(const aura::ast::FlatAST& flat, aura::ast::NodeId node,
                       std::span<const aura::ast::SymId> params) noexcept {
         if (node >= flat.size())
@@ -9962,7 +9637,6 @@ namespace {
             return find_fast_site(flat, node) != nullptr || find_extcall(node) != nullptr;
         return false;
     }
-
     // #5302: `(car (list a …))` / `(car (cons a d))` in a numeric named let
     // is the car. The pair does not escape, so the loop must not mint it
     // (that mint takes the process-wide alloc lock and stops fiber scaling).
@@ -9972,7 +9646,6 @@ namespace {
         std::array<aura::ast::NodeId, 6> extra{};
         int nextra = 0;
     };
-
     const CarFold5066* find_car_fold(std::span<const CarFold5066> folds,
                                      aura::ast::NodeId node) noexcept {
         for (const auto& f : folds) {
@@ -9981,7 +9654,6 @@ namespace {
         }
         return nullptr;
     }
-
     bool callee_is_prim(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                         const Env& env, aura::ast::NodeId callee, std::string_view name) {
         if (callee >= flat.size() || flat.tag(callee) != aura::ast::NodeTag::Variable)
@@ -10001,7 +9673,6 @@ namespace {
         return slot < owner->primitives().slot_count() &&
                owner->primitives().name_for_slot(slot) == name;
     }
-
     std::optional<CarFold5066> match_car_fold(const aura::ast::FlatAST& flat,
                                               const aura::ast::StringPool& pool, const Env& env,
                                               aura::ast::NodeId node) {
@@ -10036,25 +9707,21 @@ namespace {
         }
         return fold;
     }
-
     // #5302: a float named-let accumulator stays a raw double for the whole
     // C++ loop. Boxing it on every step took g_float_pool_mtx and made eight
     // fibers share one lock. The result is boxed once, on the way out.
     enum class NumKind5302 : std::uint8_t { Int, Float, Box };
-
     struct Num5302 {
         NumKind5302 k = NumKind5302::Int;
         std::int64_t i = 0;
         double d = 0.0;
         types::EvalValue box{};
     };
-
     struct FreeNum5302 {
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         Num5302 num{};
         std::uint64_t dgen = 0;
     };
-
     types::EvalValue box_num(const Num5302& n) {
         if (n.k == NumKind5302::Float)
             return make_float(n.d);
@@ -10062,7 +9729,6 @@ namespace {
             return n.box;
         return make_int(n.i);
     }
-
     std::optional<Num5302> num_from_value(const types::EvalValue& v) {
         if (types::is_int(v))
             return Num5302{NumKind5302::Int, types::as_int(v), 0.0, {}};
@@ -10070,7 +9736,6 @@ namespace {
             return Num5302{NumKind5302::Float, 0, types::as_float(v), {}};
         return Num5302{NumKind5302::Box, 0, 0.0, v};
     }
-
     // #5304: live element. A non-number misses so the interpreter runs it.
     std::optional<Num5302> read_vec_slot_num(const Env& env, std::uint64_t slot, std::int64_t pos) {
         if (pos < 0)
@@ -10087,7 +9752,6 @@ namespace {
             return std::nullopt;
         return num;
     }
-
     // Same probe as read_free_int, keeping a float instead of rejecting it.
     std::optional<Num5302> read_free_num(const aura::ast::StringPool& pool, const Env& env,
                                          aura::ast::SymId sym) {
@@ -10112,11 +9776,9 @@ namespace {
             return std::nullopt;
         return num_from_value(*bound);
     }
-
     double num_as_double(const Num5302& n) noexcept {
         return n.k == NumKind5302::Float ? n.d : static_cast<double>(n.i);
     }
-
     std::optional<Num5302> apply_num_op(FastIOp op, const Num5302& a, const Num5302& b) {
         if (a.k == NumKind5302::Box || b.k == NumKind5302::Box)
             return std::nullopt;
@@ -10168,7 +9830,6 @@ namespace {
             return std::nullopt;
         return Num5302{NumKind5302::Int, types::as_int(*iv), 0.0, {}};
     }
-
     // Walk one recorded integer expression. A variable that is not a named-let
     // parameter is a capture: read it once into `store` (#5297). The site
     // table must not keep that integer (#5116).
@@ -10256,7 +9917,6 @@ namespace {
                collect_free_int(flat, pool, env, params, site->arg1, depth + 1, store, nfree,
                                 store_gen, folds);
     }
-
     // #5302: raw numeric named-let. Floats stay unboxed until the loop
     // returns; a failing step writes the slots back and the interpreter
     // continues from that iteration.
@@ -10442,7 +10102,6 @@ namespace {
                 tw_stw_safepoint();
         }
     }
-
     // #5304: install this loop's arithmetic sites, evicting ones that belong
     // to an earlier loop. The 16-slot table used to keep `(+ s (modulo i 7))`
     // and drop the inner `modulo`, and the shape check then ran on every
@@ -10460,7 +10119,6 @@ namespace {
             return std::nullopt;
         return op;
     }
-
     void record_fast_site(const aura::ast::FlatAST& flat, const std::atomic<std::uint64_t>& top_gen,
                           aura::ast::NodeId node, aura::ast::SymId sym, FastIOp op,
                           aura::ast::NodeId a0, aura::ast::NodeId a1) {
@@ -10507,7 +10165,6 @@ namespace {
             site.cgen = 0;
         }
     }
-
     void ensure_fast_sites(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                            const Env& env, const std::atomic<std::uint64_t>& top_gen,
                            aura::ast::NodeId node, int depth) {
@@ -10531,7 +10188,6 @@ namespace {
             return;
         record_fast_site(flat, top_gen, node, flat.sym_id(callee), *op, args[0], args[1]);
     }
-
     std::optional<EvalValue> read_any(const aura::ast::StringPool& pool, const Env& env,
                                       aura::ast::SymId sym) {
         std::optional<EvalValue> bound = env.lookup_by_symid(sym);
@@ -10555,7 +10211,6 @@ namespace {
             return std::nullopt;
         return bound;
     }
-
     bool plain_num_lit(const aura::ast::FlatAST& flat, aura::ast::NodeId node, bool& is_float,
                        std::int64_t& i, double& d) {
         if (node >= flat.size())
@@ -10575,7 +10230,6 @@ namespace {
         i = flat.int_val(node);
         return true;
     }
-
     // #5307: one hash-ref of a literal key. The table is not a named-let
     // parameter, so this call's value is stable. A miss, a deny, or a
     // non-number stays out of the fold and the interpreter reports it.
@@ -10628,7 +10282,6 @@ namespace {
         }
         return std::nullopt;
     }
-
     std::optional<EvalValue> resolve_hash_ref_call(const aura::ast::FlatAST& flat,
                                                    const aura::ast::StringPool& pool,
                                                    const Env& env,
@@ -10657,7 +10310,6 @@ namespace {
             return std::nullopt;
         return lookup_hash_literal(*owner, *table, {}, /*key_is_int=*/true, lit_i);
     }
-
     std::optional<Invar5304> invar_from_num(aura::ast::NodeId call, const EvalValue& v) {
         Invar5304 inv;
         inv.call = call;
@@ -10671,7 +10323,6 @@ namespace {
         inv.i = as_int(v);
         return inv;
     }
-
     // (vector-ref v k) with k a literal and v not a loop parameter, (list-ref
     // (list <number lits>) k), hash-ref of a literal key, vector-ref of that
     // hash value, or a zero-arg closure whose body is a number literal. The
@@ -10826,7 +10477,6 @@ namespace {
         inv.d = lit_d;
         return inv;
     }
-
     // (vector-ref v <index>) with a non-literal index. v is a variable or a
     // literal-key hash-ref, resolved once. The element is read again each
     // step. A literal index stays in match_invar.
@@ -10870,7 +10520,6 @@ namespace {
         vr.elem_float = !heap[vi].empty() && is_float(heap[vi][0]);
         return vr;
     }
-
     // #5699: a call whose callee is a free variable bound to an inline-able
     // aura_ext primitive (Evaluator::ext_inline_callee) with the arity it
     // was registered with. A named-let parameter in callee position varies
@@ -10903,7 +10552,6 @@ namespace {
             call.args[i - 1] = kids[i];
         return call;
     }
-
     struct ExtScope5699 {
         ExtScope5699(const ExtCall5699* p, int n, std::atomic<std::uint64_t>* counter) noexcept {
             tls_extcall_p = p;
@@ -10918,7 +10566,6 @@ namespace {
         ExtScope5699(const ExtScope5699&) = delete;
         ExtScope5699& operator=(const ExtScope5699&) = delete;
     };
-
     struct InvarScope5304 {
         InvarScope5304(const Invar5304* p, int n) noexcept {
             tls_invar_p = p;
@@ -10931,7 +10578,6 @@ namespace {
         InvarScope5304(const InvarScope5304&) = delete;
         InvarScope5304& operator=(const InvarScope5304&) = delete;
     };
-
     struct VecScope5304 {
         VecScope5304(const VecRef5304* p, int n) noexcept {
             tls_vecref_p = p;
@@ -10944,7 +10590,6 @@ namespace {
         VecScope5304(const VecScope5304&) = delete;
         VecScope5304& operator=(const VecScope5304&) = delete;
     };
-
     // #5066: once a named-let body is an integer compare whose arms are a
     // result (param or literal) and `(self <int-args>...)`, in either order,
     // run the rest of the loop without re-entering eval_flat. Captured
@@ -10964,7 +10609,6 @@ namespace {
         bool fail = false;
     };
     thread_local AccelLatch5066 tls_accel_latch;
-
     // Issue #5642: a tail call wrapped in a trivial `(begin …)` is the same
     // loop shape. `(if c (begin (loop …)) s)` — and the common macro
     // expansion `(begin <literals> (loop …))` — ran the generic call path
@@ -11000,7 +10644,6 @@ namespace {
         }
         return node;
     }
-
     std::optional<EvalValue>
     try_named_let_int_loop(CompilerMetrics* metrics, const std::atomic<std::uint64_t>& top_gen,
                            Env& env, const aura::ast::FlatAST& flat,
@@ -11517,9 +11160,7 @@ namespace {
                 tw_stw_safepoint();
         }
     }
-
 } // namespace
-
 std::optional<types::EvalValue>
 Evaluator::literal_nullary_closure_value(std::uint64_t closure_id) const {
     if (types::is_ffi_closure_id(closure_id))
@@ -11555,7 +11196,6 @@ Evaluator::literal_nullary_closure_value(std::uint64_t closure_id) const {
         return std::nullopt;
     return make_int(f->int_val(body));
 }
-
 void Evaluator::remember_prim_call(aura::ast::NodeId call_id, aura::ast::NodeId callee_id,
                                    aura::ast::SymId sym, std::uint32_t slot, const Env& env,
                                    std::span<const aura::ast::NodeId> children) {
@@ -11635,7 +11275,6 @@ void Evaluator::remember_prim_call(aura::ast::NodeId call_id, aura::ast::NodeId 
     cv.cap = cap;
     cv.nchild = 0;
 }
-
 void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym, const Env& env,
                                       const std::optional<types::EvalValue>& bound,
                                       std::string_view cname,
@@ -11703,7 +11342,6 @@ void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym
         e.nchild = 0;
     }
 }
-
 void Evaluator::remember_short_circuit(aura::ast::NodeId id, aura::ast::SymId sym, bool is_and,
                                        std::span<const aura::ast::NodeId> clauses) {
     // Host only. No env guards: the and/or decision is the name table's,
@@ -11730,7 +11368,6 @@ void Evaluator::remember_short_circuit(aura::ast::NodeId id, aura::ast::SymId sy
     for (std::size_t i = 0; i < clauses.size(); ++i)
         e.child[i] = clauses[i];
 }
-
 std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                                        aura::ast::StringPool& pool,
                                                        aura::ast::NodeId id, const Env& env) {
@@ -12548,7 +12185,6 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                 return (*pfn)(std::span<const types::EvalValue>(buf.data(), nargs));
                             }));
 }
-
 EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                 aura::ast::NodeId id, const Env& env, bool allow_file_diag_arm) {
     const EvaluatorExtHostScope6010 ext_host_scope(&ffi_runtime_, &string_heap_, &opaque_heap_);
@@ -12685,7 +12321,6 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
         return file_mode_escaped_primitive(*this, *result, flat, id);
     return result;
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_linear_move(EvalFlatCursor& cur,
                                                         const aura::ast::NodeView& v,
                                                         const Env& eval_env) {
@@ -12749,10 +12384,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_linear_move(EvalFlatCursor& cur,
         (void)mark_linear_binding_moved(eval_env.mutable_view_for_eval(), sym);
     }
     return FlatStep::ret(result);
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
                                                      const aura::ast::NodeView& v,
                                                      const Env& eval_env) {
@@ -12772,7 +12405,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
     auto body_id = v.children.empty() ? aura::ast::NULL_NODE : v.child(0);
     if (body_id == aura::ast::NULL_NODE)
         return FlatStep::ret(EvalResult(make_void()));
-
     // ── Warn: unused macro parameters ──────────────────────────
     // Scan the body for variable references and compare with params.
     {
@@ -12789,7 +12421,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
                 self(c);
         };
         collect_vars(body_id);
-
         int used_count = 0;
         for (auto& pn : param_names) {
             if (used_vars.count(pn) == 0) {
@@ -12804,7 +12435,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
                          std::string(name));
         }
     }
-
     // Store macro definition with proper dotted flag
     // Issue #120: dotted is bit 0, hygienic is bit 1 of
     // int_val_ (encoded by add_macrodef in parser_impl.cpp).
@@ -12834,10 +12464,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
     note_macro_def(std::string(name)); // Issue #4901
     macros_epoch.fetch_add(1, std::memory_order_acq_rel);
     return FlatStep::ret(EvalResult(make_void()));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
                                                            const aura::ast::NodeView& v,
                                                            const Env& eval_env) {
@@ -12862,7 +12490,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
         auto var_name = p->resolve(static_cast<aura::ast::SymId>(v.int_value));
         if (!var_name.empty()) {
             auto& me = eval_env.mutable_view_for_eval();
-
             auto ci = alloc_cell(*child_result);
             if (types::is_void(*child_result))
                 note_cell_nil_assigned(ci); // Issue #4789
@@ -12946,10 +12573,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
         }
     }
     return FlatStep::ret(child_result);
-
     return FlatStep::fall();
 }
-
 // Issue #5933: the default tree walker had no Coercion arm, so every
 // non-literal `(cast e T)` died with "eval_flat: unsupported node type".
 // Explicit casts keep conversion semantics; a failed conversion is a
@@ -13046,7 +12671,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_coercion(EvalFlatCursor& cur,
             return FlatStep::ret(child_result);
     }
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_quote(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                   const Env& eval_env) {
     auto& f = cur.f;
@@ -13070,10 +12694,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_quote(EvalFlatCursor& cur, const aur
     // Issue #4727: quoted data materializes identifier atoms
     // as interned symbols (datum context).
     return FlatStep::ret(EvalResult(ast_to_data(*f, *p, v.child(0), /*datum=*/true)));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                 const Env& eval_env) {
     auto& f = cur.f;
@@ -13439,10 +13061,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         Diagnostic{ErrorKind::UnboundVariable, "set!: " + std::string(name),
                    aura::diag::SourceLocation{f->line(current_id), f->col(current_id), diag_fid(f)},
                    current_id}));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_export(EvalFlatCursor& cur,
                                                    const aura::ast::NodeView& v,
                                                    const Env& eval_env) {
@@ -13468,10 +13088,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_export(EvalFlatCursor& cur,
         }
     }
     return FlatStep::ret(types::make_void());
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
                                                          const aura::ast::NodeView& v,
                                                          const Env& eval_env) {
@@ -13486,7 +13104,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
     // Store module template and bind Name to functor
     auto mod_name = std::string(p->resolve(v.sym_id));
     ModuleTemplate mt;
-
     // Extract type parameter names from AST params metadata
     // (type params = all params minus cap params)
     auto num_cap_params = f->cap_require_count(v.id);
@@ -13504,7 +13121,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
             mt.cap_param_names.push_back(std::string(p->resolve(pid)));
         }
     }
-
     // Serialize body expressions to source strings (for cross-eval instantiation)
     // Build a node-to-source serializer using the current FlatAST
     std::function<std::string(aura::ast::NodeId)> node_source;
@@ -13581,7 +13197,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
                 return "()";
         }
     };
-
     // Serialize each body expression
     std::string body_src;
     for (auto cid : v.children) {
@@ -13593,7 +13208,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
         }
     }
     mt.body_source = std::move(body_src);
-
     // Scan body for `:require` directives
     // Format: ((:require FileRead FileWrite) ...) or ((:require FileRead) ...)
     for (auto cid : v.children) {
@@ -13630,21 +13244,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
             }
         }
     }
-
     module_templates_[mod_name] = std::move(mt);
-
     // Bind Name in the current env (as a cell with functor marker)
     Env& me = eval_env.mutable_view_for_eval();
-
     auto ci = alloc_cell(make_void());
     auto sidx = push_string_heap("%functor");
     me.bind(mod_name, make_cell(ci));
     (void)cells_.store_slot(CellSlotId::from_size(ci), make_string(sidx));
     return FlatStep::ret(make_string(sidx));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
                                                    const aura::ast::NodeView& v,
                                                    const Env& eval_env) {
@@ -13665,7 +13274,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     // (closure capture PRIMARY) + string mirror for set!/lookup.
     if (p)
         me.set_pool(p);
-
     // Issue #6102: Pure-Init warm restore. The module body still runs as
     // one Begin; a pure define with a snapshot entry binds the restored value
     // instead of re-evaluating its initializer.
@@ -13683,7 +13291,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
             return FlatStep::ret(value);
         }
     }
-
     // Check if already bound as a cell — update existing cell to maintain
     // sequential define chains across multiple eval calls
     // Use lookup_binding to get the raw cell sentinel (not dereferenced value)
@@ -13758,7 +13365,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
         }
         return FlatStep::ret(*vv);
     }
-
     // Issue #2872: Lambda RHS needs a pre-bound cell so
     // `(define f (lambda () f))` / `(define (f) …)` capture
     // the name for self-reference. Non-lambda RHS must NOT
@@ -13767,7 +13373,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     // a stale alias, and multi-define chains looked wiped.
     const bool rhs_is_lambda = val_id != aura::ast::NULL_NODE && val_id < f->size() &&
                                f->get_core(val_id).tag == aura::ast::NodeTag::Lambda;
-
     if (!rhs_is_lambda) {
         // Eval first; bind only on success.
         auto vv = (val_id == aura::ast::NULL_NODE) ? EvalResult(make_void())
@@ -13830,7 +13435,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
         }
         return FlatStep::ret(*vv);
     }
-
     // Lambda: pre-bind void cell, eval, commit or roll back.
     // Issue #6085 (G1): root-env lambda define cell must live on the shared heap.
     std::optional<aura::req_arena::GlobalAllocGuard> lambda_root_guard;
@@ -13875,10 +13479,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
             retire_superseded_define_closure(name, as_closure_id(*vv));
     }
     return FlatStep::ret(*vv);
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
                                                        const aura::ast::NodeView& v,
                                                        const Env& eval_env) {
@@ -13895,8 +13497,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
     // This avoids C++ complexity and works with existing pair infrastructure.
     auto type_name = p->resolve(v.sym_id);
     Env& me = eval_env.mutable_view_for_eval();
-
-
     for (auto cid : v.children) {
         if (cid >= f->size())
             continue;
@@ -13922,12 +13522,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
         }
         if (ctor_name.empty())
             continue;
-
         // Register constructor as a primitive that creates tagged lists:
         // (Ctor arg1 arg2 ...) → (cons 'Ctor (cons arg1 (cons arg2 ...)))
         auto tag_slot = push_string_heap(ctor_name);
         auto tag_str = make_string(tag_slot);
-
         // Count fields to determine if zero-arg constructor
         int field_count = 0;
         // Issue #5933: remember each declared field type so construction
@@ -13961,10 +13559,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
         }
     }
     return FlatStep::ret(EvalResult(make_void()));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
                                                        const aura::ast::NodeView& v,
                                                        const Env& eval_env) {
@@ -14001,7 +13597,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
         // (gradual fact_5 / suite letrec).
         if (p)
             tail_env->set_pool(p);
-
         // Issue #232 fix: register parent in env_frames_
         // (always, not just when parent_id_ is NULL), then
         // set tail_env's parent_id_ to parent's id. The
@@ -14050,7 +13645,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
             letrec_parent.mutable_view_for_eval().set_parent_id(new_id);
         }
         tail_env->set_parent_id(letrec_parent.parent_id());
-
         auto ci = alloc_cell(make_void());
         // SymId primary (captured by alloc_env_frame_from_env) +
         // string mirror via bind_symid when pool_ is set. Parity
@@ -14100,7 +13694,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
         // error in the init aborts before the body.
         if (is_error(*vv))
             return FlatStep::ret(vv);
-
         // ── Match exhaustiveness check (tree-walker path) ──
         // At runtime we don't have static type info, so we resolve the
         // target ADT by finding which ADT in the registry contains the
@@ -14190,7 +13783,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
                 }
             }
         }
-
         // Issue #1539: stamp Owned when init is Linear e.
         // State lives on Env.bindings_linear_ownership_state_ and is
         // copied into EnvFrame by alloc_env_frame_from_env (closure capture).
@@ -14274,10 +13866,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
         }
         return FlatStep::ret(make_void());
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
                                                           const aura::ast::NodeView& v,
                                                           const Env& eval_env) {
@@ -14301,7 +13891,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
     auto* target = (temp_arena_ && in_task_context_) ? temp_arena_ : arena_;
     auto cid = next_id();
     auto body_id = v.children.empty() ? aura::ast::NULL_NODE : v.child(0);
-
     // P0: legacy env pointer removed. Register captured env in SoA for this
     // closure.
     // Issue #4350 / #4474: a closure created directly in top_
@@ -14454,10 +14043,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
         // variables).
         return FlatStep::ret(make_closure(cid));
     }
-
     return FlatStep::fall();
 }
-
 namespace {
     bool fast_literal_value(const aura::ast::NodeView& v, types::EvalValue& out) {
         switch (v.tag) {
@@ -14477,7 +14064,6 @@ namespace {
         }
     }
 } // namespace
-
 bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
                                            const aura::ast::StringPool* pool,
                                            aura::ast::SymId sym_id, const Env& eval_env,
@@ -14542,14 +14128,12 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
     }
     return false;
 }
-
 bool Evaluator::try_fast_variable_read(const aura::ast::FlatAST* flat,
                                        const aura::ast::StringPool* pool,
                                        const aura::ast::NodeView& v, const Env& eval_env,
                                        types::EvalValue& out) const {
     return try_fast_variable_read_sym(flat, pool, v.sym_id, eval_env, out);
 }
-
 bool Evaluator::try_fast_call_arg(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
                                   aura::ast::NodeId id, const Env& eval_env,
                                   types::EvalValue& out) const {
@@ -14570,7 +14154,6 @@ bool Evaluator::try_fast_call_arg(const aura::ast::FlatAST* flat, const aura::as
     }
     return false;
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                                                      const aura::ast::NodeView& v,
                                                      const Env& eval_env) {
@@ -14581,7 +14164,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     auto& tail_env = cur.tail_env;
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
-
     // Issue #5740/#5838 phase 2: local/top cell leaf read without the
     // string resolve or a reevaluation of this node.
     {
@@ -15089,10 +14671,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     else if (!best.empty())
         d.with_suggestion("did you mean '" + best + "'?");
     return FlatStep::ret(std::unexpected(std::move(d)));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_literalint_literalfloat_literalstring(
     EvalFlatCursor& cur, const aura::ast::NodeView& v, const Env& eval_env) {
     auto& p = cur.p;
@@ -15167,7 +14747,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_literalint_literalfloat_literalstrin
         short_str_cache_.emplace(std::string(raw_sv), val);
     return FlatStep::ret(val);
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_prim_value(EvalFlatCursor& cur,
                                                        const aura::ast::NodeView& v,
                                                        const Env& eval_env, const EvalResult& fn) {
@@ -15218,10 +14797,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_prim_value(EvalFlatCursor& cur,
             }
         }
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                                                     const aura::ast::NodeView& v,
                                                     const Env& eval_env, const EvalResult& fn,
@@ -15254,15 +14831,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                 if (cache_it != functor_instance_cache_.end()) {
                     return FlatStep::ret(types::make_module(cache_it->second));
                 }
-
                 // 使用 ModuleTemplate 中缓存的参数名（避免跨 FlatAST 扫描）
                 auto& param_names = tpl_it->second.type_param_names;
-
                 // 创建隔离环境
                 Env mod_env(&eval_env);
                 mod_env.set_primitives(&primitives_);
-
-
                 // 绑定类型参数到环境（按原始参数名）
                 for (std::size_t ai = 1; ai < v.children.size(); ++ai) {
                     auto arg_v = f->get_core(v.child(ai));
@@ -15282,7 +14855,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                         mod_env.bind(pname, *ar);
                     }
                 }
-
                 // Capability requirement check
                 if (!tpl_it->second.cap_require.empty()) {
                     // Find the capability argument
@@ -15335,7 +14907,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                         return FlatStep::ret(make_error(ev));
                     }
                 }
-
                 // Eval body by re-parsing the serialized source
                 EvalResult last = make_void();
                 TwPinResult pin_last(last);
@@ -15404,7 +14975,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                     aura::core::TypeRegistry tc_reg;
                     aura::compiler::TypeChecker functor_tc(tc_reg);
                     aura::diag::DiagnosticCollector tc_diag;
-
                     std::string tc_wrapped = "(begin " + body_src + ")";
                     aura::ast::ASTArena tc_arena;
                     auto tc_alloc = tc_arena.allocator();
@@ -15416,13 +14986,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                         tc_flat.root = tc_root;
                         // Type-check the whole body to populate func types
                         functor_tc.infer_flat(tc_flat, tc_pool, tc_root, tc_diag);
-
                         // Scan body for export functions and extract their types
                         for (auto& en : export_names) {
                             std::string sig_key = cache_key + "/" + en;
                             if (declared_type_sigs_.find(sig_key) != declared_type_sigs_.end())
                                 continue;
-
                             // Find the Define node for this export
                             bool found = false;
                             std::string type_str = "Any|Any";
@@ -15455,7 +15023,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                                     break;
                                 }
                             }
-
                             declared_type_sigs_[sig_key] = {.type_str = type_str,
                                                             .module_file = "%functor:" + tpl_name,
                                                             .resolved = found};
@@ -15474,16 +15041,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                         }
                     }
                 }
-
                 return eval_flat_publish_functor_instance(cache_key, mod_env);
             }
         }
         return FlatStep::ret(make_void());
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                                                     const aura::ast::NodeView& v,
                                                     const Env& eval_env, const EvalResult& fn,
@@ -16038,7 +15602,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (!fast_bound) {
                 tail_env = materialize_call_env(cl.call_env_view());
                 tail_env->set_primitives(&primitives_);
-
                 // Issue #145: set the pool so bind_symid can mirror
                 if (cl.pool)
                     tail_env->set_pool(cl.pool);
@@ -16150,10 +15713,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         }
         return FlatStep::ret(make_void());
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep
 Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                   const Env& eval_env, const aura::ast::NodeView& callee,
@@ -16474,10 +16035,8 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             return FlatStep::ret(finish_prim_call(cname, prim_result));
         }
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_and_or(EvalFlatCursor& cur,
                                                    const aura::ast::NodeView& v,
                                                    const Env& eval_env,
@@ -16599,10 +16158,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_and_or(EvalFlatCursor& cur,
             }
         }
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                 const Env& eval_env, const std::string& cname,
                                                 const aura::ast::NodeView& callee) {
@@ -16729,10 +16286,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
         // No matching catch — propagate original failure
         return FlatStep::ret(result);
     }
-
     return FlatStep::fall();
 }
-
 // Issue #5730: (guard (var clause...) body...) evaluated from the caller's
 // AST. A legacy defmacro expansion loses caller locals (identifiers become
 // strings), so a guard wrapping a blocking tcp-recv inside a fiber dropped
@@ -16818,7 +16373,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_guard(EvalFlatCursor& cur, const aur
     }
     return FlatStep::ret(result);
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                   const Env& eval_env, const std::string& cname,
                                                   const aura::ast::NodeView& callee) {
@@ -16922,10 +16476,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
             return FlatStep::ret(make_void());
         }
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_check_capability(EvalFlatCursor& cur,
                                                              const aura::ast::NodeView& v,
                                                              const Env& eval_env,
@@ -16950,10 +16502,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_check_capability(EvalFlatCursor& cur
         auto val = eval_env.lookup("%cap:" + cap_name);
         return FlatStep::ret(val.has_value() ? make_bool(true) : make_bool(false));
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_with_capability(EvalFlatCursor& cur,
                                                             const aura::ast::NodeView& v,
                                                             const Env& eval_env,
@@ -16991,7 +16541,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_with_capability(EvalFlatCursor& cur,
         // Create child env with %cap:name bindings
         tail_env.emplace(&eval_env);
         tail_env->set_primitives(&primitives_);
-
         for (auto& cap : caps)
             tail_env->bind("%cap:" + cap, make_bool(true));
         // Push to capability_stack_ for capability-stack readout.
@@ -17012,10 +16561,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_with_capability(EvalFlatCursor& cur,
         capability_stack_.pop_back();
         return FlatStep::ret(last);
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_evolution_region(EvalFlatCursor& cur,
                                                              const aura::ast::NodeView& v,
                                                              const Env& eval_env,
@@ -17037,10 +16584,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_evolution_region(EvalFlatCursor& cur
         }
         return FlatStep::ret(last);
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_performance_region(EvalFlatCursor& cur,
                                                                const aura::ast::NodeView& v,
                                                                const Env& eval_env,
@@ -17062,10 +16607,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_performance_region(EvalFlatCursor& c
         }
         return FlatStep::ret(last);
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_with_arena(EvalFlatCursor& cur,
                                                        const aura::ast::NodeView& v,
                                                        const Env& eval_env,
@@ -17126,10 +16669,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_with_arena(EvalFlatCursor& cur,
         tl_arena_pop(&g_tl_arena);
         return FlatStep::ret(last_result);
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_unless(EvalFlatCursor& cur,
                                                    const aura::ast::NodeView& v,
                                                    const Env& eval_env, const std::string& cname) {
@@ -17166,10 +16707,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_unless(EvalFlatCursor& cur,
         current_id = v.child(v.children.size() - 1);
         return FlatStep::cont();
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_when(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                  const Env& eval_env, const std::string& cname) {
     auto& f = cur.f;
@@ -17207,10 +16746,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_when(EvalFlatCursor& cur, const aura
         current_id = v.child(v.children.size() - 1);
         return FlatStep::cont();
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
                                                     const aura::ast::NodeView& v,
                                                     const Env& eval_env,
@@ -17267,7 +16804,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
                     mod_names.push_back(std::string(p->resolve(arg_v.sym_id)));
                 }
             }
-
             // Load all modules in sequence
             if (!arena_)
                 return FlatStep::ret(make_void());
@@ -17282,7 +16818,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
                         (slash == std::string::npos) ? mod_path : mod_path.substr(slash + 1);
                     prefix = base + ":";
                 }
-
                 // Build (import "path" "prefix:") or (import "path")
                 std::string import_expr;
                 if (prefix.empty()) {
@@ -17290,7 +16825,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
                 } else {
                     import_expr = std::string("(import \"") + mod_path + "\" \"" + prefix + "\")";
                 }
-
                 // Use temp_arena_ so (gc-temp) reclaims the
                 // parse state for each (require ...) call.
                 auto alloc = temp_arena_->allocator();
@@ -17414,10 +16948,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
             return FlatStep::ret(last);
         }
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep
 Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                        const Env& eval_env, const std::string& cname, MacroDef& md,
@@ -17715,10 +17247,8 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
             return FlatStep::ret(hygienic_result);
         return FlatStep::ret(eval_data_as_code(*hygienic_result, eval_env, f, p));
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep
 Evaluator::eval_flat_on_macro_preserved(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                         const Env& eval_env, const std::string& cname, MacroDef& md,
@@ -17792,10 +17322,8 @@ Evaluator::eval_flat_on_macro_preserved(EvalFlatCursor& cur, const aura::ast::No
                                        "data_to_flat returned NULL for env-binding macro body"}));
         return FlatStep::ret(eval_flat(*f, *p, ast_root, eval_env));
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_inline_lambda(EvalFlatCursor& cur,
                                                           const aura::ast::NodeView& v,
                                                           const Env& eval_env,
@@ -17927,10 +17455,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_inline_lambda(EvalFlatCursor& cur,
         }
         return FlatStep::ret(make_void());
     }
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_cannot_call(EvalFlatCursor& cur,
                                                         const aura::ast::NodeView& v,
                                                         const Env& eval_env,
@@ -17975,10 +17501,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_cannot_call(EvalFlatCursor& cur,
                                               diag_fid(f)},
                    current_id}
             .with_suggestion(std::move(suggestion))));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep
 Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                      const Env& eval_env, const std::string& cname, MacroDef& md,
@@ -18026,15 +17550,12 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
         }
         return ast_to_data(*f, *p, arg, /*datum=*/true);
     };
-
-
     for (std::size_t i = 0; i < regular_count && i + 1 < v.children.size(); ++i) {
         // Issue #4759: macro arguments are syntax data — identifiers
         // are symbols, string literals stay strings — so the
         // printed expansion re-reads as the same code.
         macro_env->bind(md.params[i], legacy_macro_arg(v.child(i + 1)));
     }
-
     // Rest param: collect remaining args as a list
     if (is_rest) {
         auto& rest_name = md.params.back();
@@ -18157,10 +17678,8 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     // (issue 334), not a refactor of the
     // defmacro expansion here.
     return FlatStep::ret(eval_data_as_code(*template_result, eval_env, f, p));
-
     return FlatStep::fall();
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                   const Env& eval_env) {
     auto& f = cur.f;
@@ -18173,7 +17692,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
     auto count = v.children.size();
     if (count == 0)
         return FlatStep::ret(EvalResult(make_void()));
-
     // Issue #4465: file-mode root only. A primitive error that
     // escapes a direct child is a located diagnostic, so the
     // oneshot runner reports it and resumes later forms.
@@ -18247,7 +17765,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
             saw_non_define = true;
         }
     }
-
     // Skip NULL_NODE children (left by mutate:move-node / mutate:remove-node)
     std::size_t effective_count = 0;
     for (std::size_t ci = 0; ci < count; ++ci) {
@@ -18284,7 +17801,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
             }
         }
     }
-
     if (has_multiple_defs && !define_after_expr) {
         // Issue #2766 Phase 0: module prologue first so
         // (require …)/(import …) inject bindings before
@@ -18352,7 +17868,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
                 return FlatStep::ret(std::move(*step.value));
         }
     }
-
     // Single define (or no defines) — sequential evaluation
     for (std::size_t i = 0; i < count - 1; ++i) {
         auto cid = v.child(i);
@@ -18380,10 +17895,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
         return FlatStep::ret(
             finish_begin_child(eval_flat(*f, *p, current_id, eval_env), current_id, file_root, f));
     return FlatStep::cont(); // TCO: last expression in begin
-
     return FlatStep::fall();
 }
-
 namespace {
     // Issue #5838: the exact callee spellings eval_flat_on_call's probe chain
     // handles (guard, require, when, unless, with-arena, performance-region,
@@ -18419,7 +17932,6 @@ namespace {
                   is_flat_walker_special_form("check-capability") &&
                   !is_flat_walker_special_form("abs") && !is_flat_walker_special_form(""));
 } // namespace
-
 Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                  const Env& eval_env) {
     auto& f = cur.f;
@@ -18529,7 +18041,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
                         (singular ? "" : "s") + ", got " + std::to_string(provided_args),
                     aura::diag::SourceLocation{arity_line, arity_col, diag_fid(f)}, current_id}));
             }
-
             // Issue #334: env-binding path for
             // `define-hygienic-macro*` (md.preserved).
             // The macro args are bound in a child env
@@ -18550,7 +18061,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
                 if (step.kind == FlatStep::Kind::Ret)
                     return FlatStep::ret(std::move(*step.value));
             }
-
             // Issue #120: hygienic macros use clone_macro_body
             // with a name_map (single-eval AST substitution +
             // automatic gensym for template-introduced
@@ -18571,7 +18081,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
                 if (step.kind == FlatStep::Kind::Ret)
                     return FlatStep::ret(std::move(*step.value));
             }
-
             {
                 auto step = eval_flat_on_macro_legacy(cur, v, eval_env, cname, md, is_rest, callee);
                 if (step.kind == FlatStep::Kind::Cont)
@@ -18653,7 +18162,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
             if (step.kind == FlatStep::Kind::Ret)
                 return FlatStep::ret(std::move(*step.value));
         }
-
         // while: (while cond body ...) — re-evaluate cond, then every
         // body form in order (Issue #4466). Repeat.
         {
@@ -18663,7 +18171,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
             if (step.kind == FlatStep::Kind::Ret)
                 return FlatStep::ret(std::move(*step.value));
         }
-
         {
             auto step = eval_flat_on_try(cur, v, eval_env, cname, callee);
             if (step.kind == FlatStep::Kind::Cont)
@@ -18671,7 +18178,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
             if (step.kind == FlatStep::Kind::Ret)
                 return FlatStep::ret(std::move(*step.value));
         }
-
         // Issue #5730: guard from the caller's AST.
         {
             auto step = eval_flat_on_guard(cur, v, eval_env, cname, callee);
@@ -18681,7 +18187,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
                 return FlatStep::ret(std::move(*step.value));
         }
     }
-
     if (!fast_known_closure_call) {
         {
             auto step = eval_flat_on_and_or(cur, v, eval_env, callee);
@@ -18690,7 +18195,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
             if (step.kind == FlatStep::Kind::Ret)
                 return FlatStep::ret(std::move(*step.value));
         }
-
         // Primitive call (all arg evals are recursive).
         // Issue #2873: only take the prim fast-path when the name is
         // not shadowed by an env binding. Env::lookup returns a
@@ -18737,7 +18241,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
         if (step.kind == FlatStep::Kind::Ret)
             return FlatStep::ret(std::move(*step.value));
     }
-
     // Primitive value call: callee is a PrimitiveRef (passed as value, not a
     // Variable node)
     {
@@ -18756,7 +18259,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     }
     return FlatStep::fall();
 }
-
 EvalResult Evaluator::finish_begin_child(EvalResult r, aura::ast::NodeId form, bool file_root,
                                          aura::ast::FlatAST* flat) {
     if (r && file_root && is_error(*r) && !is_string(*r))
@@ -18770,7 +18272,6 @@ EvalResult Evaluator::finish_begin_child(EvalResult r, aura::ast::NodeId form, b
     }
     return r;
 }
-
 void Evaluator::eval_flat_sample_memory() {
     // ── Memory pressure auto-governance sampling (P1) ─────────
     // Every sample_every_ calls to eval_flat, recompute pressure
@@ -18819,7 +18320,6 @@ void Evaluator::eval_flat_sample_memory() {
             level = "high";
         else if (overall >= 60)
             level = "medium";
-
         // Log warning on level transitions (avoid spam — only log when
         // the level string changes from the last warned one).
         if (level != t_last_warn_level && (level == "high" || level == "critical")) {
@@ -18830,7 +18330,6 @@ void Evaluator::eval_flat_sample_memory() {
         } else if (level == "low" || level == "medium") {
             t_last_warn_level = level;
         }
-
         // Auto-gc: only at critical AND policy enabled AND cooldown elapsed.
         if (memory_policy_.auto_gc && level == "critical" &&
             eval_depth_ctx() - t_last_auto_gc_eval_depth > memory_policy_.cooldown_evals) {
@@ -18856,7 +18355,6 @@ void Evaluator::eval_flat_sample_memory() {
         }
     }
 }
-
 void Evaluator::sample_heap_budget(bool force, bool stride_checked) {
     if (force) {
         // A native/IR/scheduler caller may arrive far more often than a node
@@ -18910,7 +18408,6 @@ void Evaluator::sample_heap_budget(bool force, bool stride_checked) {
     if (budget.exceeded)
         force_reclaim_on_budget_exceeded(budget.budget, budget.aura_rss);
 }
-
 void Evaluator::force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes,
                                                  std::uint64_t aura_rss) {
     if (budget_bytes == 0)
@@ -18956,20 +18453,16 @@ void Evaluator::force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes,
                      static_cast<unsigned long long>(budget_bytes >> 20));
     }
 }
-
 void Evaluator::run_budget_force_reclaim_for_test(std::uint64_t budget_bytes,
                                                   std::uint64_t aura_rss) {
     force_reclaim_on_budget_exceeded(budget_bytes, aura_rss);
 }
-
 bool Evaluator::tw_budget_force_reclaim_probe_for_test() const noexcept {
     return t_budget_force_reclaim;
 }
-
 void Evaluator::arm_reclaim_badalloc_for_test() noexcept {
     t_inject_badalloc_on_reclaim = true;
 }
-
 std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur,
                                                              std::uint16_t& body_gen,
                                                              aura::ast::FlatAST*& body_gen_flat,
@@ -19177,10 +18670,8 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
         }
     }
     auto v = f->get_core(current_id);
-
     // Issue #5532: the clean-cache test above already returned. Repeating
     // it on v.tag walked the same columns get() just assembled.
-
     // Issue #5477: own the borrowed SoA spans before dispatch. A sibling
     // workspace mutation can append/reallocate children_/params_ while
     // this frame evaluates the node's arguments; the NodeView's spans
@@ -19221,11 +18712,9 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
                 std::span<const aura::ast::NodeId>(cur.ws_ann_heap.data(), cur.ws_ann_heap.size());
         }
     }
-
     out = v;
     return std::nullopt;
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
     EvalFlatCursor& cur, const aura::ast::NodeView& v, const Env& eval_env,
     std::vector<std::pair<std::size_t, aura::ast::NodeId>>& deferred_requires,
@@ -19276,7 +18765,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         // recursive helpers like seen? in tools/ast-viz.aura).
         if (p)
             mutable_env.set_pool(p);
-
         // #4679: index last local cell per name once (was an
         // O(W*bindings) scan).
         constexpr std::size_t kLetrecIndexMin = 16;
@@ -19404,7 +18892,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         // frame per define per eval-current (O(W) closures).
         // Rebinds dirty their own subtree (and cascaded
         // callers), so those still rebuild.
-
         if (&eval_env == &top_ && !f->has_dirty_subtree(d.second) && cell_ids[i] < cells_.size() &&
             is_closure(cells_.load_slot(CellSlotId::from_size(cell_ids[i])))) {
             const auto rcid = as_closure_id(cells_.load_slot(CellSlotId::from_size(cell_ids[i])));
@@ -19553,10 +19040,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             finish_begin_child(eval_flat(*f, *p, last_expr, eval_env), last_expr, file_root, f));
     current_id = last_expr;
     return FlatStep::cont();
-
     return FlatStep::fall();
 }
-
 std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST& flat,
                                                               aura::ast::StringPool& pool,
                                                               int depth, const std::string& fn_name,
@@ -19572,32 +19057,27 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
             return flat.add_quote(quoted_node);
         return flat.add_literal(0); // fallback
     }
-
     // Quasiquote: (quasiquote expr)
     if (fn_name == "quasiquote" && is_pair(cdr_data)) {
         auto qp = as_pair_idx(cdr_data);
         auto quoted = pairs_.load_car(PairSlotId::from_size(qp));
         return data_to_flat(quoted, flat, pool, depth + 1);
     }
-
     // Unquote: (unquote expr) — just convert the inner expression
     if (fn_name == "unquote" && is_pair(cdr_data)) {
         auto qp = as_pair_idx(cdr_data);
         auto inner = pairs_.load_car(PairSlotId::from_size(qp));
         return data_to_flat(inner, flat, pool, depth + 1);
     }
-
     // Define-type: (define-type (type-name params...) (ctor1 ctor2 ...))
     if (fn_name == "define-type") {
         if (is_pair(cdr_data)) {
             auto np = as_pair_idx(cdr_data);
             auto type_name_data = pairs_.load_car(PairSlotId::from_size(np));
             auto ctor_rest = pairs_.load_cdr(PairSlotId::from_size(np));
-
             aura::ast::SymId type_name_val = 0;
             std::vector<aura::ast::SymId> params;
             std::vector<ast::NodeId> ctors;
-
             if (is_pair(type_name_data)) {
                 auto tnp = as_pair_idx(type_name_data);
                 if (is_string(pairs_.load_car(PairSlotId::from_size(tnp)))) {
@@ -19620,14 +19100,12 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
                 auto ts = string_at_or(ti);
                 type_name_val = pool.intern(ts);
             }
-
             if (type_name_val != 0) {
                 auto cur = ctor_rest;
                 while (is_pair(cur)) {
                     auto cp = as_pair_idx(cur);
                     auto ctor_form = pairs_.load_car(PairSlotId::from_size(cp));
                     cur = pairs_.load_cdr(PairSlotId::from_size(cp));
-
                     if (is_pair(ctor_form)) {
                         auto ctor_pair = as_pair_idx(ctor_form);
                         auto ctor_car = pairs_.load_car(PairSlotId::from_size(ctor_pair));
@@ -19661,7 +19139,6 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         }
         return ast::NULL_NODE;
     }
-
     // Begin: (begin ...)
     if (fn_name == "begin") {
         std::vector<ast::NodeId> exprs;
@@ -19676,7 +19153,6 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         }
         return flat.add_begin(exprs);
     }
-
     // If: (if cond then else)
     if (fn_name == "if") {
         ast::NodeId cond_node = ast::NULL_NODE, then_node = ast::NULL_NODE,
@@ -19705,14 +19181,12 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
             return flat.add_if(cond_node, then_node, flat.add_literal(0));
         return cond_node != ast::NULL_NODE ? cond_node : flat.add_literal(0);
     }
-
     // Lambda: (lambda (args) body)
     if (fn_name == "lambda") {
         if (is_pair(cdr_data)) {
             auto params_pair = as_pair_idx(cdr_data);
             auto params_data = pairs_.load_car(PairSlotId::from_size(params_pair));
             auto body_rest = pairs_.load_cdr(PairSlotId::from_size(params_pair));
-
             std::vector<ast::SymId> params;
             auto args_data = params_data;
             while (is_pair(args_data)) {
@@ -19725,7 +19199,6 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
                 }
                 args_data = pairs_.load_cdr(PairSlotId::from_size(ap));
             }
-
             ast::NodeId body_node = ast::NULL_NODE;
             if (is_pair(body_rest)) {
                 auto bp = as_pair_idx(body_rest);
@@ -19738,14 +19211,12 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         }
         return ast::NULL_NODE;
     }
-
     // Define: (define name value)
     if (fn_name == "define") {
         if (is_pair(cdr_data)) {
             auto np = as_pair_idx(cdr_data);
             auto name_data = pairs_.load_car(PairSlotId::from_size(np));
             auto val_rest = pairs_.load_cdr(PairSlotId::from_size(np));
-
             if (is_string(name_data) && is_pair(val_rest)) {
                 auto ni = as_string_idx(name_data);
                 auto ns = string_at_or(ni);
@@ -19757,7 +19228,6 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         }
         return ast::NULL_NODE;
     }
-
     // Issue #150 Phase 1: performance-region / evolution-region
     // wrappers. The forms are:
     //   (performance-region (define f ...))
@@ -19806,7 +19276,6 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         }
         return ast::NULL_NODE;
     }
-
     // Set!: (set! name value)
     if (fn_name == "set!") {
         if (is_pair(cdr_data)) {
@@ -19824,17 +19293,14 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         }
         return ast::NULL_NODE;
     }
-
     // Let: (let ((x val)) body)
     if (fn_name == "let") {
         // For data_to_flat, let is just a call node
         // (let ((x val)) body) is sugar and should already be expanded
         // Just treat as a general call
     }
-
     return std::nullopt;
 }
-
 std::optional<EvalResult>
 Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env, ast::FlatAST* flat,
                                    ast::StringPool* pool, const types::EvalValue& car_val,
@@ -19868,7 +19334,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         }
         return make_void();
     }
-
     // ── when: (when cond body...) — like (if cond (begin body...) (void))
     if (fn_name == "when" || fn_name == "unless") {
         if (types::is_pair(cdr_val)) {
@@ -19906,7 +19371,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         }
         return types::make_unspecified(); // #4502 step 4: when/unless miss
     }
-
     // ── lambda: (lambda (params) body) ──
     // Needs flat/pool to create an AST closure
     if (fn_name == "lambda") {
@@ -19919,7 +19383,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
             auto params_data =
                 pairs_.load_car(PairSlotId::from_size(params_pair));              // (arg1 arg2 ...)
             auto body_rest = pairs_.load_cdr(PairSlotId::from_size(params_pair)); // (body ...)
-
             // Extract param names
             std::vector<ast::SymId> param_syms;
             auto args_data = params_data;
@@ -19933,7 +19396,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
                 }
                 args_data = pairs_.load_cdr(PairSlotId::from_size(ap));
             }
-
             // Extract and convert body data to FlatAST
             ast::NodeId body_node = ast::NULL_NODE;
             if (types::is_pair(body_rest)) {
@@ -19943,7 +19405,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
             }
             if (body_node == ast::NULL_NODE)
                 body_node = flat->add_literal(0);
-
             // Create lambda node and closure
             auto lambda_id = flat->add_lambda(param_syms, body_node);
             auto cid = next_id();
@@ -20022,7 +19483,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         }
         return make_void();
     }
-
     // ── begin: (begin expr1 expr2 ...) ──
     if (fn_name == "begin") {
         auto current = cdr_val;
@@ -20038,7 +19498,6 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         }
         return last;
     }
-
     // ── quote: (quote expr) ──
     if (fn_name == "quote") {
         if (types::is_pair(cdr_val)) {
@@ -20048,11 +19507,8 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         }
         return make_void();
     }
-
-
     return std::nullopt;
 }
-
 std::optional<EvalResult>
 Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, ast::FlatAST* flat,
                                 ast::StringPool* pool, const types::EvalValue& car_val,
@@ -20073,7 +19529,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
             auto name_pair = types::as_pair_idx(cdr_val);
             auto name_val = ident_text_value(pairs_.load_car(PairSlotId::from_size(name_pair)));
             auto val_rest = pairs_.load_cdr(PairSlotId::from_size(name_pair));
-
             // (define name value)
             if (types::is_string(name_val) && types::is_pair(val_rest)) {
                 auto val_pair = types::as_pair_idx(val_rest);
@@ -20089,7 +19544,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                 }
                 return val;
             }
-
             // (define (name args...) body) — function shorthand
             if (types::is_pair(name_val) && types::is_pair(val_rest) && flat && pool) {
                 auto fn_pair = types::as_pair_idx(name_val);
@@ -20100,7 +19554,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                 auto fn_name_data =
                     ident_text_value(pairs_.load_car(PairSlotId::from_size(fn_pair)));
                 auto fn_args_data = pairs_.load_cdr(PairSlotId::from_size(fn_pair));
-
                 if (types::is_string(fn_name_data)) {
                     // Issue #4421: shorthand define add_lambda's a
                     // closure with no mark_dirty and no proof update.
@@ -20111,7 +19564,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                         return eval_flat_commit_readiness_refused();
                     auto ni = types::as_string_idx(fn_name_data);
                     auto fn_str = string_at_or(ni);
-
                     // Extract param names from (arg1 arg2 ...)
                     std::vector<ast::SymId> param_syms;
                     auto args_data = fn_args_data;
@@ -20127,7 +19579,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                         }
                         args_data = pairs_.load_cdr(PairSlotId::from_size(ap));
                     }
-
                     // Extract and convert body data
                     ast::NodeId body_node = ast::NULL_NODE;
                     if (types::is_pair(val_rest)) {
@@ -20137,7 +19588,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                     }
                     if (body_node == ast::NULL_NODE)
                         body_node = flat->add_literal(0);
-
                     // Create lambda node and closure
                     auto lambda_id = flat->add_lambda(param_syms, body_node);
                     auto cid = next_id();
@@ -20168,7 +19618,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                         publish_closure_locked(cid, std::move(cl));
                     }
                     note_tw_closure_alloc();
-
                     // Bind in env
                     auto ci = alloc_cell(make_void());
                     env.mutable_view_for_eval().bind(fn_str, make_cell(ci));
@@ -20185,7 +19634,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
         }
         return make_void();
     }
-
     // ── set!: (set! name value) ──
     if (fn_name == "set!") {
         if (types::is_pair(cdr_val)) {
@@ -20209,7 +19657,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
         }
         return make_void();
     }
-
     // ── let: (let ((x val)) body) ──
     if (fn_name == "let") {
         if (types::is_pair(cdr_val)) {
@@ -20242,7 +19689,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
             // Create new env and bind
             Env new_env(&env);
             new_env.set_primitives(&primitives_);
-
             for (auto& [n, v] : bindings)
                 new_env.bind(n, v);
             // Evaluate body in new env
@@ -20261,10 +19707,8 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
         }
         return make_void();
     }
-
     return std::nullopt;
 }
-
 std::optional<EvalResult>
 Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, ast::FlatAST* flat,
                                  ast::StringPool* pool, const types::EvalValue& car_val,
@@ -20299,7 +19743,6 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
         return finish_prim_call(
             fn_name, invoke_prim_with_telemetry(fn_name, args, [&]() { return (*prim)(args); }));
     }
-
     // Issue #158: macro expansion in eval_data_as_code. The
     // cons-chain result of a legacy `defmacro` body is
     // re-evaluated here. If the head of the list is itself a
@@ -20339,7 +19782,6 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
         // Build tail env with regular params bound.
         Env tail_env(&env);
         tail_env.set_primitives(&primitives_);
-
         if (md.pool)
             tail_env.set_pool(md.pool);
         for (std::size_t i = 0; i < md.params.size() && i < cargs.size(); ++i) {
@@ -20358,7 +19800,6 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
         // contain another macro call.
         return eval_data_as_code(*template_result, env, flat, pool);
     }
-
     // Look up in environment. Phase 2.5.0: route through
     // lookup_by_intern (SymId-first). canonical_pool() is
     // the long-lived workspace pool; env.pool_ is the
@@ -20404,7 +19845,6 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
                 // Create tail env and apply
                 Env tail_env = materialize_call_env(cl);
                 tail_env.set_primitives(&primitives_);
-
                 // Issue #145: set the pool so bind_symid can mirror
                 if (cl.pool)
                     tail_env.set_pool(cl.pool);
@@ -20427,8 +19867,6 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
     }
     return std::nullopt;
 }
-
-
 Evaluator::FlatStep Evaluator::eval_flat_publish_functor_instance(const std::string& cache_key,
                                                                   Env& mod_env) {
     // 缓存实例化结果 — per-instance arena so the
@@ -20492,7 +19930,6 @@ Evaluator::FlatStep Evaluator::eval_flat_publish_functor_instance(const std::str
     functor_instance_cache_[cache_key] = mod_idx;
     return FlatStep::ret(types::make_module(mod_idx));
 }
-
 void Evaluator::EvalFlatCursor::pin_if_current_in_tail() {
     // Issue #2871: an Env that is still a raw parent_ must outlive the
     // tail_env emplace that would otherwise move it out from under the child.
@@ -20504,7 +19941,6 @@ void Evaluator::EvalFlatCursor::pin_if_current_in_tail() {
         current_env = tco_pinned.back().get();
     }
 }
-
 Evaluator::FlatStep Evaluator::eval_flat_on_if(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                const Env& eval_env) {
     auto& f = cur.f;
@@ -20532,7 +19968,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_if(EvalFlatCursor& cur, const aura::
     current_id = is_truthy(*c) ? v.child(1) : v.child(2);
     return FlatStep::cont(); // TCO: branch
 }
-
 // Issue #4454: noinline so this ~12KB frame stays out of eval_flat.
 __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAST& flat,
                                                                aura::ast::StringPool& pool,
@@ -20607,16 +20042,13 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
         EvalFlatCursor cursor{f,        p,          current_env, current_id,
                               tail_env, tco_pinned, tco,         ws_reader_flat};
         auto pin_if_current_in_tail = [&]() { cursor.pin_if_current_in_tail(); };
-
         // Issue #4454: C-stack depth is checked in the eval_flat wrapper
         // before this frame is allocated. Do not count again here.
         // eval_depth_ below is a different signal (auto-gc sampling).
-
         if (++tco.mem_sample_counter >= memory_policy_.sample_every) {
             tco.mem_sample_counter = 0;
             eval_flat_sample_memory();
         }
-
         struct TwFrameReg {
             std::vector<TwFrame>& frames;
             TwFrameReg(TwRootSet& roots, const Env** c, std::optional<Env>* t,
@@ -20640,7 +20072,6 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             TwFrameReg(TwFrameReg&&) = delete;
             TwFrameReg& operator=(TwFrameReg&&) = delete;
         } tw_frame_reg(tw_current_roots(), &current_env, &tail_env, &tco_pinned);
-
         // Issue #5700: one package slot for every closure body this frame
         // tail-continues into. Nested calls get their own frame. A root
         // body on an empty stack does not push — depth 0 is already root.
@@ -20682,14 +20113,12 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                                      frame_id);
             return std::nullopt;
         };
-
         while (true) {
             EVAL_FLAT_HOLD_BUDGET_POLL();
             const Env& eval_env = *current_env;
             aura::ast::NodeView v;
             if (auto early = eval_flat_prepare_visit(cursor, body_gen, body_gen_flat, eval_env, v))
                 return std::move(*early);
-
             switch (v.tag) {
                 case aura::ast::NodeTag::LiteralInt:
                 case aura::ast::NodeTag::LiteralFloat:
@@ -20766,7 +20195,6 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                         break;
                     }
                 }
-
                 case aura::ast::NodeTag::Define: {
                     {
                         auto step = eval_flat_on_define(cursor, v, eval_env);
@@ -20969,8 +20397,6 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
     }
 #endif
 }
-
-
 // Issue #165 Phase 1B: post-mutation macro re-expansion.
 //
 // Walks the mutation's affected subtree and re-expands any
@@ -21014,13 +20440,11 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
                                                     aura::ast::StringPool& pool,
                                                     const aura::ast::MutationRecord& rec) {
     using namespace aura::ast;
-
     std::size_t re_expanded = 0;
     if (rec.target_node == NULL_NODE && rec.parent_id == NULL_NODE)
         return 0;
     if (macros_.empty())
         return 0; // no macros registered, nothing to do (quiet path)
-
     // Issue #3132: MacroSelfEvo chokepoint at the outermost
     // post_mutation entry. Without this, the reexpand path could
     // re-enter clone_macro_body + expand_inner_macros without a
@@ -21052,7 +20476,6 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
             return 0;
         }
     }
-
     // Collect affected node IDs: descendants of target_node
     // + parent_id + dirty-upward chain. This is a conservative
     // set — we may visit nodes that aren't actually affected
@@ -21091,7 +20514,6 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
     };
     add_subtree(rec.target_node);
     add_subtree(rec.parent_id);
-
     // Climb parent_of chain for dirty-upward ancestors.
     // Safety-bounded to defend against cycles in malformed
     // FlatASTs.
@@ -21106,7 +20528,6 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
             break;
         }
     }
-
     // Issue #2762: which registered macros had their body / MacroDef
     // definition mutated? Those need workspace-wide call-site re-expand
     // (call sites may lie outside the local dirty cone).
@@ -21124,13 +20545,11 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
                 macros_body_dirty.insert(std::string(pool.resolve(v.sym_id)));
         }
     }
-
     // Issue #5530: one child -> live-parent map for every splice this
     // mutation performs (the local cone and the workspace-wide walk).
     // The helper fills it on the first lookup and updates it on each
     // splice, so fill_live_slot_cache runs once instead of once per Call.
     std::unordered_map<NodeId, NodeId> reexpand_live_slots;
-
     // Re-expand one Call site: clone + expand_inner + splice into parent.
     aura::ast::NodeId last_expanded = aura::ast::NULL_NODE;
     auto reexpand_call = [&](NodeId call_id) -> bool {
@@ -21150,11 +20569,9 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
         if (macro_it == macros_.end())
             return false;
         const auto& md = macro_it->second;
-
         std::vector<aura::ast::NodeId> call_args;
         for (std::size_t i = 1; i < v.children.size(); ++i)
             call_args.push_back(v.child(i));
-
         std::unordered_map<std::string, aura::ast::NodeId, aura::core::TransparentStringHash,
                            std::equal_to<>>
             subst_map;
@@ -21193,7 +20610,6 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
             }
             subst_map[md.params.back()] = list_end;
         }
-
         auto* src_pool = md.pool ? md.pool : &pool;
         auto* src_flat = md.flat ? md.flat : &flat;
         // Issue #3979: snapshot before clone so inner-deny can truncate the
@@ -21240,7 +20656,6 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
             flat.truncate_to(clone_ckpt);
             return false;
         }
-
         // Issue #2762: splice expanded root into the Call's parent slot
         // so subsequent eval-current / IR lower sees the hygienic tree.
         // Issue #4687: the slot is the LIVE node that lists the Call. The
@@ -21255,13 +20670,11 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
         last_expanded = expanded;
         return true;
     };
-
     // (b) Call sites inside the local dirty cone.
     for (auto id : affected) {
         if (reexpand_call(id))
             ++re_expanded;
     }
-
     // (a) MacroDef body mutated → re-expand every live Call to that
     // macro (workspace-wide). Only runs when macros_body_dirty is
     // non-empty (zero cost on pure non-macro-def mutates).
@@ -21287,7 +20700,6 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
                 ++re_expanded;
         }
     }
-
     // Issue #2019 / #2096 / #2762: after re-expand, restamp MacroIntroduced
     // gens so subsequent mutate/query/JIT see stable markers.
     if (re_expanded > 0) {
@@ -21305,10 +20717,8 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
                 (void)flat.restamp_macro_introduced_subtree(id);
         }
     }
-
     return re_expanded;
 }
-
 // Issue #488 / #1611: post-mutate reflect validation hook for Guard success path.
 // Integrates reflect.hh hygiene-aware MutationReflectHealth (default rejects
 // MacroIntroduced schema evolution without allow_macro_mutate).
@@ -21321,7 +20731,6 @@ bool Evaluator::post_mutation_reflect_validate() const noexcept {
     }
     using aura::ast::FlatAST;
     using aura::ast::NodeId;
-
     // Issue #1611: use reflect.hh MutationReflectHealth as the
     // authoritative post-mutate hygiene probe.
     aura::reflect::MutationReflectHealth health;
@@ -21391,7 +20800,6 @@ bool Evaluator::post_mutation_reflect_validate() const noexcept {
     (void)called_macro_validate;
     set_dirty_nodes_in_snapshot(health.dirty_nodes);
     set_macro_markers_in_snapshot(health.macro_markers);
-
     // Issue #1611: single path through reflect.hh hygiene gate.
     std::string reflect_err;
     const bool ok = aura::reflect::validate_mutation_reflect_health(health, &reflect_err);
@@ -21436,7 +20844,6 @@ bool Evaluator::post_mutation_reflect_validate() const noexcept {
     (void)reflect_err;
     return ok;
 }
-
 std::int64_t Evaluator::capture_workspace_snapshot_under_lock(std::string_view name) noexcept {
     if (!workspace_flat_ || !workspace_pool_)
         return -1;
@@ -21483,7 +20890,6 @@ std::int64_t Evaluator::capture_workspace_snapshot_under_lock(std::string_view n
     trim_ast_snapshot_images();
     return static_cast<std::int64_t>(id);
 }
-
 void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
     if (!workspace_flat_ || !workspace_pool_)
         return;
@@ -21538,7 +20944,6 @@ void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
         // failed batch's destructor. Leave the cells unchanged.
     }
 }
-
 // Issue #5477: adopt the live workspace epoch on top_env closures that
 // still point at the current workspace flat after a hold bumped the epoch
 // without rebuilding them (rollback restore or eval-current cache hit).
@@ -21565,7 +20970,6 @@ void Evaluator::restamp_top_workspace_closures_current_epoch() noexcept {
             it->second.workspace_epoch = live_epoch;
     }
 }
-
 // Issue #5411 / #4682: a failed mutate:rebind must not re-evaluate the
 // target from the script env. rebind_refresh_env runs only after every gate,
 // and sync_workspace_value_cells does not overwrite bindings, so the
@@ -21582,14 +20986,11 @@ void Evaluator::rebind_workspace_define_after_rollback(const std::string& name) 
     // workspace epoch instead so the next call does not fail closed as stale.
     restamp_top_workspace_closures_current_epoch();
 }
-
 namespace {
-
     std::uint64_t mix_switch_define_fp(std::uint64_t h, std::uint64_t v) noexcept {
         h ^= v + 0x9E3779B97F4A7C15ULL + (h << 6) + (h >> 2);
         return h;
     }
-
     bool flat_defines_name(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
                            std::string_view name) {
         if (flat == nullptr || pool == nullptr || name.empty())
@@ -21616,9 +21017,7 @@ namespace {
         }
         return false;
     }
-
 } // namespace
-
 void Evaluator::snapshot_shadowed_import_cell(const std::string& name, std::uint64_t cell) {
     if (name.empty() || workspace_tree_ == nullptr)
         return;
@@ -21657,7 +21056,6 @@ void Evaluator::snapshot_shadowed_import_cell(const std::string& name, std::uint
     }
     import_cell_shadows.emplace(name, std::move(row));
 }
-
 void Evaluator::restore_shadowed_import_cells() noexcept {
     if (import_cell_shadows.empty())
         return;
@@ -21704,7 +21102,6 @@ void Evaluator::restore_shadowed_import_cells() noexcept {
         // written. The caller is a workspace switch.
     }
 }
-
 bool Evaluator::try_restore_switch_define_snap() {
     auto* flat = workspace_flat_;
     auto* pool = workspace_pool_;
@@ -21767,7 +21164,6 @@ bool Evaluator::try_restore_switch_define_snap() {
         sync_workspace_value_cells_fn_();
     return true;
 }
-
 void Evaluator::drop_switch_define_snap(const aura::ast::FlatAST* flat) noexcept {
     if (flat == nullptr)
         return;
@@ -21784,7 +21180,6 @@ void Evaluator::drop_switch_define_snap(const aura::ast::FlatAST* flat) noexcept
     if (defines_bound_flat_ == flat)
         defines_bound_flat_ = nullptr;
 }
-
 void Evaluator::rebind_workspace_defines_on_switch() noexcept {
     // Issue #5314: put imported module closures back before any snap
     // reinstall. The parent flat does not define those names, so the
@@ -21940,7 +21335,6 @@ void Evaluator::rebind_workspace_defines_on_switch() noexcept {
         // switch primitive. Leave the cells unchanged.
     }
 }
-
 // Issue #5476: set-code writes the pending parse failure inside a
 // mutation boundary while eval-current/(load ...)/query readers move it
 // on another fiber. The strings own heap buffers, so every access goes
@@ -21960,26 +21354,22 @@ Evaluator::HeapSizes Evaluator::heap_sizes_snapshot() const {
     s.opaque = opaque_heap_.size();
     return s;
 }
-
 void Evaluator::set_set_code_error(std::string kind, std::string msg) {
     std::scoped_lock lock(set_code_error_mtx_);
     last_set_code_error_kind_ = std::move(kind);
     last_set_code_error_msg_ = std::move(msg);
 }
-
 void Evaluator::clear_set_code_error() {
     std::scoped_lock lock(set_code_error_mtx_);
     last_set_code_error_kind_.clear();
     last_set_code_error_msg_.clear();
 }
-
 std::optional<std::string> Evaluator::take_set_code_error_msg() {
     std::scoped_lock lock(set_code_error_mtx_);
     if (last_set_code_error_kind_.empty())
         return std::nullopt;
     return std::move(last_set_code_error_msg_);
 }
-
 std::pair<std::string, std::string> Evaluator::take_set_code_error() {
     std::scoped_lock lock(set_code_error_mtx_);
     if (last_set_code_error_kind_.empty())
@@ -21990,7 +21380,6 @@ std::pair<std::string, std::string> Evaluator::take_set_code_error() {
     last_set_code_error_msg_.clear();
     return {std::move(kind), std::move(msg)};
 }
-
 bool Evaluator::restore_workspace_snapshot_under_lock(std::size_t id) noexcept {
     if (!snapshot_exists(id) || workspace_read_only_ || !workspace_flat_ || !workspace_pool_)
         return false;
@@ -22031,14 +21420,12 @@ bool Evaluator::restore_workspace_snapshot_under_lock(std::size_t id) noexcept {
     }
     return false;
 }
-
 Evaluator::MutationImpactEntry Evaluator::get_latest_mutation_impact_entry() const noexcept {
     const auto seq = mutation_impact_ring_seq_.load(std::memory_order_acquire);
     if (seq == 0)
         return {};
     return mutation_impact_ring_[(seq - 1) % kMutationImpactRingSize];
 }
-
 // Issue #420: end-to-end MacroIntroduced hygiene contract.
 // clone_macro_body / expand_inner_macros stamp both
 // SyntaxMarker::MacroIntroduced and kMacroExpansion on
@@ -22070,7 +21457,6 @@ void Evaluator::ensure_macro_hygiene_contract() const noexcept {
         }
     }
 }
-
 bool Evaluator::queue_workspace_source_patch_for_define(const std::string& new_code,
                                                         aura::ast::NodeId define_node) {
     if (workspace_source_text_valid_ == false || workspace_source_text_.empty() ||
@@ -22127,7 +21513,6 @@ bool Evaluator::queue_workspace_source_patch_for_define(const std::string& new_c
     pending_workspace_source_patch_valid_ = true;
     return true;
 }
-
 bool Evaluator::queue_workspace_source_append_define(const std::string& name,
                                                      const std::string& new_code) {
     if (!workspace_source_text_valid_ || workspace_source_text_.empty() ||
@@ -22143,7 +21528,6 @@ bool Evaluator::queue_workspace_source_append_define(const std::string& name,
     pending_workspace_source_patch_valid_ = true;
     return true;
 }
-
 bool Evaluator::commit_pending_workspace_source_patch() {
     if (pending_workspace_source_patch_valid_ == false)
         return false;
@@ -22157,18 +21541,14 @@ bool Evaluator::commit_pending_workspace_source_patch() {
     pending_workspace_source_patch_.clear();
     return true;
 }
-
 void Evaluator::discard_pending_workspace_source_patch() noexcept {
     pending_workspace_source_patch_valid_ = false;
     pending_workspace_source_patch_.clear();
 }
-
 void Evaluator::bump_cell_store_gen() noexcept {
     g_cell_store_gen.fetch_add(1, std::memory_order_release);
 }
-
 std::uint64_t Evaluator::cell_store_gen() const noexcept {
     return g_cell_store_gen.load(std::memory_order_acquire);
 }
-
 } // namespace aura::compiler

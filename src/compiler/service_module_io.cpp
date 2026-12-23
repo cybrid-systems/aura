@@ -1,10 +1,8 @@
 // service_module_io.cpp - CompilerService::cache_module and
 // CompilerService::compile_module moved out of the module interface (#5242).
 // Move-only: the bodies are unchanged.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh"
 #include "compiler/module_fingerprint.hh"
@@ -15,15 +13,10 @@ module;
 #include "core/transparent_string_hash.hh" // TransparentStringHash
 #include <sys/stat.h>
 #include <unistd.h>
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 namespace {
-
     std::uint64_t current_macro_expand_fingerprint() noexcept {
         std::uint64_t fp = 0x6100u;
         if (aura::core::sandbox::is_sandbox_active())
@@ -33,7 +26,6 @@ namespace {
         }
         return fp;
     }
-
     // Issue #6103 (I5): recursively hash a normalized AST subtree for
     // macro bodies, type annotations, and ADT/struct definitions.
     void hash_ast_subtree(std::uint64_t& hash, const aura::ast::FlatAST& flat,
@@ -76,7 +68,6 @@ namespace {
             hash_ast_subtree(hash, flat, pool, cid, depth + 1);
         }
     }
-
     void collect_top_level_nodes(const aura::ast::FlatAST& flat, aura::ast::NodeId node_id,
                                  std::vector<aura::ast::NodeId>& out, int depth = 0) {
         if (depth > ::aura::scale::kBits32 || node_id == aura::ast::NULL_NODE ||
@@ -91,7 +82,6 @@ namespace {
         }
         out.push_back(node_id);
     }
-
     struct ScopedSuppressModuleDirty {
         bool& flag;
         bool prev;
@@ -104,10 +94,7 @@ namespace {
         ScopedSuppressModuleDirty(const ScopedSuppressModuleDirty&) = delete;
         ScopedSuppressModuleDirty& operator=(const ScopedSuppressModuleDirty&) = delete;
     };
-
 } // namespace
-
-
 namespace {
     aura::compiler::bundle::SuperBundleReader::DecodeFn make_super_bundle_decoder() {
         return [](const void* data, std::size_t size,
@@ -122,7 +109,6 @@ namespace {
         };
     }
 } // namespace
-
 void CompilerService::ensure_super_bundle_loaded_() {
     if (super_bundle_init_attempted_)
         return;
@@ -139,7 +125,6 @@ void CompilerService::ensure_super_bundle_loaded_() {
     }
     super_bundle_reader_.start_wave_predecode(make_super_bundle_decoder());
 }
-
 bool CompilerService::flush_super_bundle(bool read_only_deploy, const std::string& explicit_path) {
     if (!super_bundle_enabled())
         return false;
@@ -166,7 +151,6 @@ bool CompilerService::flush_super_bundle(bool read_only_deploy, const std::strin
     }
     return built;
 }
-
 void CompilerService::maybe_flush_super_bundle_on_exit_() {
     if (!super_bundle_enabled() || !coload_tracker_.dirty())
         return;
@@ -185,7 +169,6 @@ void CompilerService::maybe_flush_super_bundle_on_exit_() {
         !st.open || st.misses > 0 || records.size() > static_cast<std::size_t>(st.entry_count);
     if (!needs_rebuild)
         return;
-
     // Issue #6118: when an existing writable base .abfb is large enough and
     // only a small subset of modules changed/added since the base was built,
     // write an O(changed) atomic .abfb.delta overlay instead of synchronously
@@ -237,10 +220,8 @@ void CompilerService::maybe_flush_super_bundle_on_exit_() {
             }
         }
     }
-
     (void)flush_super_bundle(/*read_only_deploy=*/false);
 }
-
 bool CompilerService::try_preload_module_cache(const std::string& path, const std::string& source,
                                                aura::ast::FlatAST& flat,
                                                aura::ast::StringPool& pool,
@@ -254,7 +235,6 @@ bool CompilerService::try_preload_module_cache(const std::string& path, const st
         env != nullptr && env[0] == '0' && env[1] == '\0') {
         return false;
     }
-
     std::shared_ptr<aura::compiler::cache::MappedCache> mc;
     // Issue #6104 (I6): check single-mmap .abfb super-bundle first (with
     // wave-parallel offload:* pre-decoding) to avoid per-module open/mmap.
@@ -273,7 +253,6 @@ bool CompilerService::try_preload_module_cache(const std::string& path, const st
             metrics_.super_bundle_misses.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     if (!mc || !mc->valid() || !mc->has_v7_ast()) {
         const auto disk_path = module_cache_path(path, source);
         if (disk_path.empty())
@@ -300,12 +279,10 @@ bool CompilerService::try_preload_module_cache(const std::string& path, const st
     out_handle = std::move(mc);
     return true;
 }
-
 void CompilerService::cache_module(const std::string& content, const std::string& path,
                                    aura::compiler::Env* module_env, const ModuleSourceAst* parsed) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     // don't survive re-evaluation via cache_define.
-
     const auto disk_path = module_cache_path(path, content);
     std::shared_ptr<aura::compiler::cache::MappedCache> preloaded_mc;
     if (parsed && parsed->preloaded_cache) {
@@ -337,7 +314,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
             disk_lowered.insert(bare);
         }
     }
-
     // Issue #5539 / #6100: on a disk hit with no module env, all lowered IR
     // bundles are already registered above — skip redundant AST scanning and
     // per-define re-checks.
@@ -347,7 +323,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
                                    : aura::compiler::fingerprint::compute_body_hash(content);
         coload_tracker_.record(path, disk_path, body_hash, disk_mc->interface_hash());
     }
-
     if (disk_hit && module_env == nullptr) {
         if (!disk_lowered.empty()) {
             auto shared_src = std::make_shared<const std::string>(content);
@@ -368,7 +343,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
         }
         return;
     }
-
     const bool have_parsed =
         parsed != nullptr && parsed->flat != nullptr && parsed->pool != nullptr;
     aura::ast::StringPool* pool_ptr = nullptr;
@@ -397,16 +371,13 @@ void CompilerService::cache_module(const std::string& content, const std::string
         if (aura_hygiene_expand_deny_blocks_eval())
             return;
     }
-
     auto& flat = *flat_ptr;
     auto& pool = *pool_ptr;
     auto shared_src = std::make_shared<const std::string>(content);
-
     // Walk top-level expressions to find (define ...) forms.
     // Issue #132: extracted to aura::compiler.find_top_level_defines
     // (was the inline DefineFinder struct in cache_define).
     auto finder = aura::compiler::find_top_level_defines(flat, pool, expanded);
-
     // Issue #5488: the module-env binding must not publish a body that the
     // IR lowering cannot represent. #4618: a non-local set! has no store in
     // IR Set. #4372: a lambda-form while applies closures from the
@@ -450,7 +421,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
         lambda_while.walk(def_id);
         return !lambda_while.hit;
     };
-
     // Issue #5281: export filtering removes an unexported define from
     // the importer's env, so the tree walker still sees the primitive.
     // The global IR cache is keyed by bare name and does not. std/hash
@@ -483,7 +453,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
                 module_exports.emplace(exported_name);
         }
     }
-
     // Issue #5488: module-env binding is for the library/exported face.
     // A project-private src/ module keeps the tree-walker closure, so a
     // type error in its body reports at the define instead of the call
@@ -492,7 +461,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
     Env* binding_env = nullptr;
     if (module_env != nullptr && (module_has_export || path.find("/lib/") != std::string::npos))
         binding_env = module_env;
-
     // Cache each define (IR only — tree-walker already evaluated the module)
     for (auto& [name, node_id] : finder) {
         if (has_ir_cached_(name)) {
@@ -525,7 +493,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
                 module_names.push_back(name);
             continue; // already cached
         }
-
         // Skip value defines (e.g., (define pi 3.14)) — only cache function defines
         // A function define's body is a Lambda node
         auto define_node = flat.get(node_id);
@@ -534,13 +501,11 @@ void CompilerService::cache_module(const std::string& content, const std::string
         auto body_node = flat.get(define_node.child(0));
         if (body_node.tag != aura::ast::NodeTag::Lambda)
             continue;
-
         // Issue #5281: private primitive shadow. See the export scan above.
         if (module_has_export && module_exports.count(name) == 0 &&
             evaluator_.primitives().slot_for_name(name) < evaluator_.primitives().slot_count()) {
             continue;
         }
-
         // Check: can this function be lowered to IR?
         // We skip functions where any variable reference in the body
         // isn't resolvable: not a parameter, not a primitive, not in ir_cache_.
@@ -555,7 +520,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
             std::unordered_set<std::string> param_names;
             for (auto pid : params_span)
                 param_names.insert(std::string(pool.resolve(pid)));
-
             struct FnCheck {
                 const aura::ast::FlatAST& f;
                 const aura::ast::StringPool& p;
@@ -568,7 +532,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
                 const Env* module_env;
                 bool skip = false;
                 std::vector<std::unordered_set<std::string>> scopes;
-
                 [[nodiscard]] bool local_bound(const std::string& nm) const {
                     for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
                         if (it->count(nm) != 0)
@@ -680,13 +643,11 @@ void CompilerService::cache_module(const std::string& content, const std::string
         if (skip_ir_cache_fn) {
             continue;
         }
-
         // Issue #5488: the FnCheck only sees names; the body gate sees the
         // #4618 non-local set! and #4372 lambda-while shapes that lowering
         // cannot represent. Keep the tree-walker closure for those.
         if (!body_ir_safe(node_id, name))
             continue;
-
         // Skip functions with internal (define ...) — their cell setup is
         // in __top__ which isn't cached; the cached lambda can't create cells.
         bool has_nested_defines = false;
@@ -711,19 +672,16 @@ void CompilerService::cache_module(const std::string& content, const std::string
         }
         if (has_nested_defines)
             continue;
-
         // Create a temporary flat with just this define as root
         auto def_alloc = arena_.allocator();
         aura::ast::FlatAST def_flat(def_alloc);
         aura::ast::StringPool def_pool(def_alloc);
-
         // Re-parse just the define expression for a clean flat
         // We use define source extraction: walk the content s-exprs
         // Actually, easier: use the existing define by setting flat.root to the define node
         // lower_to_ir_with_cache starts from flat.root
         aura::ast::NodeId saved_root = flat.root;
         flat.root = node_id;
-
         bool is_redefine = has_ir_cached_(name);
         auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
@@ -732,7 +690,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
             flat, pool, arena_, cache_ptr, &cache_hits, &evaluator_.primitives(), nullptr,
             cache_strings_ptr, &name, &type_registry_, value_cells_for_lowering());
         flat.root = saved_root; // restore
-
         // Run passes
         {
             aura::compiler::ComputeKindWrap ck_pass;
@@ -744,7 +701,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
                 cf_pass.fold_function(func);
             }
         }
-
         // Cache bundle
         std::vector<aura::ir::IRFunction> bundle;
         std::vector<aura::ir::ClosureBridgeData> bridge_bundle;
@@ -802,13 +758,11 @@ void CompilerService::cache_module(const std::string& content, const std::string
         // function in the bundle so the disk loader can group it back.
         if (!disk_hit)
             ir_disk_snapshots_[name] = disk_bundle_for(name, ir_cache_[name]);
-
         for (auto& cn : cache_hits)
             record_dependency(name, cn);
         if (is_redefine)
             invalidate_function(name);
     }
-
     // Issue #5374: write the require-path disk cache on a miss. Only the
     // bundles lowered in THIS load are written; a hit never rewrites.
     if (!disk_hit && !disk_path.empty() && ensure_cache_dir()) {
@@ -856,8 +810,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
         }
     }
 }
-
-
 aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_fingerprints(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
     std::string_view source,
@@ -865,10 +817,8 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
     using namespace aura::compiler::fingerprint;
     ModuleFingerprints result;
     result.body_hash = compute_body_hash(source);
-
     std::vector<aura::ast::NodeId> top_nodes;
     collect_top_level_nodes(flat, root, top_nodes);
-
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
         explicit_exports;
     std::unordered_set<std::string> required_set;
@@ -912,13 +862,11 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
             }
         }
     }
-
     auto is_exported = [&](std::string_view item_name) -> bool {
         if (!result.has_explicit_exports)
             return true;
         return explicit_exports.find(item_name) != explicit_exports.end();
     };
-
     // Detect if any MacroDef is exported; if so, all MacroDefs in the module
     // are included in interface_hash (in case an exported macro calls a helper macro).
     for (const auto nid : top_nodes) {
@@ -930,13 +878,11 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
             }
         }
     }
-
     // Collect canonical per-item hashes so ordering of independent top-level
     // items does not cause spurious interface invalidation.
     std::vector<std::pair<std::string, std::uint64_t>> iface_items;
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
         exported_names_set = explicit_exports;
-
     for (const auto nid : top_nodes) {
         const auto view = flat.get(nid);
         if (view.tag == aura::ast::NodeTag::Define && view.sym_id != aura::ast::INVALID_SYM) {
@@ -944,12 +890,10 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
             if (!is_exported(def_name))
                 continue;
             exported_names_set.insert(def_name);
-
             std::uint64_t item_hash = kFnvOffsetBasis;
             mix_bytes(item_hash, "define");
             mix_bytes(item_hash, def_name);
             mix_u64(item_hash, static_cast<std::uint64_t>(view.type_id));
-
             if (!view.children.empty()) {
                 auto rhs_id = view.child(0);
                 // Unwrap TypeAnnotation around RHS, hashing its type annotation first.
@@ -1043,13 +987,11 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
             }
         }
     }
-
     std::sort(iface_items.begin(), iface_items.end());
     result.exported_names.assign(exported_names_set.begin(), exported_names_set.end());
     std::sort(result.exported_names.begin(), result.exported_names.end());
     result.required_modules.assign(required_set.begin(), required_set.end());
     std::sort(result.required_modules.begin(), result.required_modules.end());
-
     std::uint64_t iface_hash = kFnvOffsetBasis;
     mix_bytes(iface_hash, "AURA-IFACE-v1");
     mix_u64(iface_hash, result.has_explicit_exports ? 1ull : 0ull);
@@ -1071,7 +1013,6 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
     result.interface_hash = iface_hash == 0 ? 1ull : iface_hash;
     return result;
 }
-
 bool CompilerService::verify_module_green_impl_(const std::string& name,
                                                 std::unordered_set<std::string>& visiting) {
     auto it = module_states_.find(name);
@@ -1084,7 +1025,6 @@ bool CompilerService::verify_module_green_impl_(const std::string& name,
         return false;
     if (!visiting.insert(name).second)
         return false;
-
     for (const auto& [dep_mod, recorded_hash] : state.dep_interface_hashes) {
         auto dit = module_states_.find(dep_mod);
         if (dit == module_states_.end()) {
@@ -1106,14 +1046,12 @@ bool CompilerService::verify_module_green_impl_(const std::string& name,
             return false;
         }
     }
-
     visiting.erase(name);
     state.dirty = false;
     state.color = ModuleState::Color::Green;
     state.verified_at_rev = module_revision_;
     return true;
 }
-
 void CompilerService::propagate_module_interface_change_(
     const std::string& changed_mod,
     const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
@@ -1141,7 +1079,6 @@ void CompilerService::propagate_module_interface_change_(
             metrics_.module_interface_invalidations.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // Mark transitive dependents MaybeDirty so Salsa Dirty-Verify-Clean can
     // early-cutoff if a direct dependent's own interface_hash stays unchanged.
     std::queue<std::string> worklist;
@@ -1149,7 +1086,6 @@ void CompilerService::propagate_module_interface_change_(
     visited.insert(changed_mod);
     for (const auto& dep : direct_dependents)
         worklist.push(dep);
-
     while (!worklist.empty()) {
         const std::string cur = std::move(worklist.front());
         worklist.pop();
@@ -1181,7 +1117,6 @@ void CompilerService::propagate_module_interface_change_(
         }
     }
 }
-
 bool CompilerService::save_module_fingerprint_index() const {
     const auto idx_path = module_fingerprint_index_path();
     if (idx_path.empty() || !ensure_cache_dir())
@@ -1199,7 +1134,6 @@ bool CompilerService::save_module_fingerprint_index() const {
     }
     return aura::compiler::fingerprint::FingerprintIndex::save(idx_path, entries);
 }
-
 bool CompilerService::load_module_fingerprint_index() {
     const auto idx_path = module_fingerprint_index_path();
     if (idx_path.empty())
@@ -1222,7 +1156,6 @@ bool CompilerService::load_module_fingerprint_index() {
     }
     return true;
 }
-
 EvalResult CompilerService::compile_module(const std::string& name, const std::string& source) {
     const std::uint64_t new_body_hash = aura::compiler::fingerprint::compute_body_hash(source);
     const auto prev_it = module_states_.find(name);
@@ -1232,7 +1165,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
         prev_exports = had_prev ? prev_it->second.exported_names
                                 : std::unordered_set<std::string, aura::core::TransparentStringHash,
                                                      std::equal_to<>>{};
-
     // Issue #6103 (I5): comment/whitespace-only edit fast path. If normalized
     // body_hash is unchanged and all upstream dependency interface hashes match,
     // skip parsing/lowering completely (0 recompiles, 0 downstream invalidations).
@@ -1254,13 +1186,10 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             return EvalResult(types::make_void());
         }
     }
-
     // Save source for future dirty checks / reloads
     module_states_[name].source = source;
-
     auto& mod_arena = arena_group_.module_arena(name);
     mod_arena.reset();
-
     auto alloc = mod_arena.allocator();
     aura::ast::StringPool* pool_ptr = nullptr;
     aura::ast::FlatAST* flat_ptr = nullptr;
@@ -1275,21 +1204,17 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
         return std::unexpected(parse_error_diag(pr));
     }
     flat_ptr->root = pr.root;
-
     auto& flat = *flat_ptr;
     auto& pool = *pool_ptr;
-
     // Macro expand
     auto expanded = aura::compiler::macro_expand_all(flat, pool, flat.root);
     // Issue #4078: do not cache or lower a refused half-expand.
     if (aura_hygiene_expand_deny_blocks_eval())
         return std::unexpected(hygiene_expand_deny_diag(&flat));
-
     // Walk top-level defines. Issue #132: extracted to
     // aura::compiler.find_top_level_defines (was the
     // inline DefFinder struct in compile_module).
     auto finder = aura::compiler::find_top_level_defines(flat, pool, expanded);
-
     // Issue #6103 (I5): compute Salsa Red-Green interface & body fingerprints.
     std::vector<std::pair<std::string, std::uint64_t>> dep_iface_pairs;
     if (auto sit = module_states_.find(name); sit != module_states_.end()) {
@@ -1303,7 +1228,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
     const auto mod_fp = compute_module_fingerprints(flat, pool, expanded, source, dep_iface_pairs);
     const bool interface_unchanged = had_prev && (prev_interface_hash == mod_fp.interface_hash);
     const bool is_recompile = had_prev;
-
     // On recompile, drop this module's previously cached IR so the updated
     // implementation actually re-lowers and rebinds.
     if (is_recompile) {
@@ -1318,14 +1242,12 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             mfit->second.clear();
         }
     }
-
     // When interface_hash is unchanged (body-only edit), suppress cascading
     // mark_module_dirty calls during this module's own re-lowering so downstream
     // modules stay Green (Early-Cutoff).
     std::optional<ScopedSuppressModuleDirty> early_cutoff_guard;
     if (interface_unchanged)
         early_cutoff_guard.emplace(suppress_module_dirty_cascade_);
-
     // Try disk cache: load cached IR bundles to skip lowering.
     // An empty path (HOME and XDG unset) is a miss, not /tmp.
     auto cache_path = module_cache_path(name, source);
@@ -1375,7 +1297,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             user_bindings_.insert(fname);
         }
     }
-
     // Cache each define (only if not loaded from disk cache)
     if (!cache_hit) {
         for (auto& [fname, node_id] : finder) {
@@ -1385,7 +1306,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             auto body_id = def_node.child(0);
             if (body_id >= flat.size())
                 continue;
-
             if (flat.get(body_id).tag == aura::ast::NodeTag::Lambda) {
                 if (has_ir_cached_(fname))
                     continue;
@@ -1397,7 +1317,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
                 user_bindings_.insert(fname);
                 continue;
             }
-
             // Issue #272 Cycle 3: value defines via IR when lowerable.
             if (!define_body_needs_tree_walker_fallback(flat, pool, body_id, fname) &&
                 bind_value_define_via_ir(flat, pool, node_id, fname)) {
@@ -1409,12 +1328,9 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             user_bindings_.insert(fname);
         }
     } // if (!cache_hit) — skip lowering when loaded from disk
-
     // Mark module as loaded
     loaded_modules_.insert(name);
-
     early_cutoff_guard.reset();
-
     // Mark module clean and record dependencies from dep_graph_
     auto& state = module_states_[name];
     state.dirty = false;
@@ -1469,7 +1385,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             state.dep_interface_hashes[dep_mod] = dit->second.interface_hash;
         }
     }
-
     if (is_recompile) {
         if (interface_unchanged) {
             state.verified_at_rev = module_revision_;
@@ -1493,7 +1408,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
         state.changed_at_rev = module_revision_;
         state.verified_at_rev = module_revision_;
     }
-
     // Write disk cache (only when not loaded from cache).
     // Issue #272 Cycle 4: use pre-bind snapshots (captured in cache_define).
     if (!cache_hit && ensure_cache_dir()) {
@@ -1530,8 +1444,6 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
                                            disk_mod.functions.empty() ? nullptr : &disk_mod,
                                            sig_embed.empty() ? nullptr : &sig_embed, &wopts);
     }
-
     return EvalResult(types::make_void());
 }
-
 } // namespace aura::compiler

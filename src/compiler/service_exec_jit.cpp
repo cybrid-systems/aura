@@ -1,9 +1,7 @@
 // service_exec_jit.cpp — CompilerService::exec_jit moved out of the module
 // interface (#5242). Move-only: the body is unchanged.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "aura_jit.h"                      // aura::jit
 #include "aura_jit_bridge.h"               // deopt-pending / AOT table epoch
 #include "runtime_shared.h"                // g_use_arena
@@ -17,20 +15,14 @@ module;
 #include "core/workspace_epoch.hh"         // current_mutation_epoch
 #include "core/runtime_config.hh"          // #5568 specialization switches
 #include "lock_order_audit.h"              // lock_order
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 // Issue #5686: the primitive-value allowlist lives in service.ixx next to
 // the dispatch it guards; the C shim keeps this TU independent of the
 // module-internal helper.
 extern "C" int aura_jit_prim_value_dispatch_safe(const char* name, std::size_t len);
-
 namespace {
-
     // Issue #5686: lowering represents a primitive name used as a value
     // (append, map, modulo, string?, ...) as an OpPrimitive constant; the
     // call then reaches the native primitive-VALUE dispatch. When that
@@ -96,7 +88,6 @@ namespace {
         }
         return false;
     }
-
     // Issue #5568: map a proven static TypeTag to the JIT's shape code.
     // 0 means "no shape assumption": records/variants and every unknown
     // tag stay generic rather than guessing.
@@ -125,7 +116,6 @@ namespace {
                 return 0;
         }
     }
-
     // Issue #5568: build the speculative shape map from the #5567 slot
     // type column. Only slots whose type is proven are filled; Dynamic
     // slots stay 0. The JIT emits an entry guard for OpArg dests and
@@ -168,7 +158,6 @@ namespace {
             out.clear();
         return out;
     }
-
     bool jit_spec_trace_enabled() {
         static const bool enabled = [] {
             const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
@@ -176,7 +165,6 @@ namespace {
         }();
         return enabled;
     }
-
     bool jit_force_generic_enabled() {
         static const bool enabled = [] {
             const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_FORCE_GENERIC);
@@ -184,7 +172,6 @@ namespace {
         }();
         return enabled;
     }
-
     // AURA_JIT_L1=0 is the documented baseline-lowering switch. The static
     // shape map is L1 speculation, so it must not be installed then either.
     bool jit_l1_disabled_by_env() {
@@ -194,7 +181,6 @@ namespace {
         }();
         return disabled;
     }
-
     bool jit_force_specialize_enabled() {
         static const bool enabled = [] {
             const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_FORCE_SPECIALIZE);
@@ -202,7 +188,6 @@ namespace {
         }();
         return enabled;
     }
-
     // ── Issue #4600 §1/§2 (phase 2): frame-state deopt host ──
     // Armed by exec_jit around the entry native call. A JIT guard exit
     // calls the bridge stub aura_jit_deopt_frame, which dispatches here:
@@ -224,7 +209,6 @@ namespace {
         aura::jit::AuraJIT* jit = nullptr;
     };
     thread_local JitDeoptHostState t_jit_deopt_host;
-
     std::int64_t jit_deopt_frame_host_impl(const char* fn_name, std::uint32_t block,
                                            std::uint32_t instr, const std::int64_t* slots,
                                            std::uint32_t nslots, std::uint32_t argc) {
@@ -292,7 +276,6 @@ namespace {
             return degrade();
         return static_cast<std::int64_t>(*res);
     }
-
     // Issue #4600 §3 (phase 3): named-let OSR host. Calls the fn's
     // REGISTERED native ScalarFn with the pended frame's env+args — no
     // compile (the code already exists; exec_jit registered every module
@@ -346,7 +329,6 @@ namespace {
         *out_value = v;
         return 1;
     }
-
     // RAII arm: install the host for the duration of one exec_jit native
     // call (the IRModule is a local there). Restores the previous host on
     // unwind so nested/re-entrant exec_jit stays correct.
@@ -373,7 +355,6 @@ namespace {
             }
         }
     };
-
 } // namespace
 [[nodiscard]] EvalResult CompilerService::exec_jit(std::string_view input) {
     // Issue #411: snapshot mutation_log_ size at entry. See
@@ -381,10 +362,8 @@ namespace {
     cs_eval_mutation_log_size_at_entry_ = 0;
     if (auto* ws = evaluator_.workspace_flat())
         cs_eval_mutation_log_size_at_entry_ = ws->all_mutations().size();
-
     // Issue #411: RAII guard. See eval() above.
     PostEvalAutoInvokeGuard post_eval_guard(this, cs_eval_mutation_log_size_at_entry_);
-
     // Issue #5935: the JIT's linear ops are lowering-level no-ops; a
     // program that mentions an ownership form runs on the checked IR
     // executor so --jit agrees with --ir and plain.
@@ -398,7 +377,6 @@ namespace {
             return eval_ir(input);
         }
     }
-
 #ifdef AURA_HAVE_LLVM
     // Issue #59 Iter 3: shared-lock the Mutation Lock for the
     // duration of the JIT compile path. Compiles can run
@@ -408,7 +386,6 @@ namespace {
     lock_order::OrderedSharedLock<std::shared_mutex> mutate_read =
         lock_order::OrderedSharedLock<std::shared_mutex>::acquire_if_needed(
             mutate_mtx_, lock_order::Level::Mutate);
-
     // Issue #4600 §8 (phase 4): session lowering memo. A re-run of the
     // identical program text whose own define names have not moved
     // reuses its post-pipeline IRModule: parse, typecheck, lowering,
@@ -431,7 +408,6 @@ namespace {
                                                                          std::memory_order_relaxed);
         }
     }
-
     if (!memo_hit) {
         // Parse expression
         auto alloc = arena_.allocator();
@@ -455,7 +431,6 @@ namespace {
         evaluator_.set_flat_pool(flat_ptr, pool_ptr);
         evaluator_.set_current_flat(flat_ptr);
         evaluator_.set_current_pool(pool_ptr);
-
         // Issue #73 Phase 5: run typecheck before lowering so the
         // FlatAST's type_id column is populated. Without this, the
         // JIT path compiles type-blind IR (every instruction's
@@ -488,7 +463,6 @@ namespace {
             }
         }
     }
-
     // Issue #4338: capture the mutation epoch the IR is sampled
     // under. A Workspace-rank EDSL mutate skips mutate_mtx_, so the
     // shared lock below does not exclude it: the epoch can advance
@@ -502,7 +476,6 @@ namespace {
     // rule as jit_sample_epoch, for DefineVersion dependencies).
     const std::uint64_t jit_sample_clock =
         aura::compiler::jit_assume::define_clock().load(std::memory_order_acquire);
-
     // Lower to IR
     // Issue #4607: the lowering reports the name references it could
     // not resolve (an unbound global). The eval face never compiles
@@ -552,7 +525,6 @@ namespace {
             return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root_a,
                                         evaluator_.top_env());
         }
-
         // Run passes
         {
             aura::compiler::TypeSpecializationWrap ts(&type_registry_);
@@ -586,7 +558,6 @@ namespace {
                                                       std::memory_order_relaxed);
             }
         }
-
         // ── Issue #5571: inline + closure elimination ─────────
         // Runs after the pure pass pack, before escape analysis, so both the
         // JIT and AOT-C consume the same transformed IR. AURA_INLINE=0 and
@@ -603,11 +574,9 @@ namespace {
                 inl.run(ir_mod);
             }
         }
-
         // ── Run escape analysis pass (#5735 3-tier) ────────
         escape_pass.set_primitives(&evaluator_.primitives());
         escape_pass.run(ir_mod);
-
         // Issue #5686: do not start a native run that is known to leave
         // native mid-program. Running the IR once is the issue's
         // "refuse before executing" option; the alternative replays the
@@ -618,25 +587,19 @@ namespace {
             mutate_read.release();
             return eval_ir(input);
         }
-
         if (ir_mod.functions.empty()) {
             return EvalResult(types::make_void());
         }
     } // !memo_hit
-
-
     // Register primitives with JIT runtime (first call only)
     if (!jit_initialized_) {
         register_jit_primitives();
         jit_initialized_ = true;
     }
-
     // Pass string pool to JIT compiler for OpConstString support
     jit_.set_string_pool(&ir_mod.string_pool);
-
     // Shape map storage for specialized compilation
     std::vector<std::uint8_t> current_shape_map;
-
     // Helper: convert IR function to FlatFunction
     // Optionally includes shape_map for L1 specialization.
     struct FlatFnBuilder {
@@ -648,7 +611,6 @@ namespace {
         std::vector<std::uint8_t> shape_map_storage;
         std::vector<std::uint8_t> escape_map_storage;
         const aura::ir::IRFunction* ir_fn_ = nullptr;
-
         // Build from IR function, optionally accepting pre-computed escape map.
         FlatFnBuilder(const aura::ir::IRFunction& ir_fn,
                       const std::uint8_t* precomputed_escape = nullptr,
@@ -658,7 +620,6 @@ namespace {
             ir_fn_ = &ir_fn;
             flat_instrs.resize(ir_fn.blocks.size());
             flat_blocks.resize(ir_fn.blocks.size());
-
             for (std::size_t bi = 0; bi < ir_fn.blocks.size(); ++bi) {
                 auto& block = ir_fn.blocks[bi];
                 std::size_t inst_base = 0;
@@ -695,7 +656,6 @@ namespace {
                 flat_blocks[bi] = {block.id, flat_instrs[bi].data(),
                                    static_cast<std::uint32_t>(flat_instrs[bi].size())};
             }
-
             name_storage = ir_fn.name;
             flat_fn.name = name_storage.c_str();
             flat_fn.entry_block = ir_fn.entry_block;
@@ -735,7 +695,6 @@ namespace {
                 if (flat_fn.source_marker == 1 && flat_fn.provenance != 0)
                     break;
             }
-
             // Apply pre-computed escape map, or run analysis inline
             if (g_use_arena) {
                 if (precomputed_escape && precomputed_size >= ir_fn.local_count) {
@@ -752,7 +711,6 @@ namespace {
                 }
             }
         }
-
         // Issue #4567: do not stamp a function-level dominant shape onto
         // every local. Issue #4568: install JIT codes 1/2 only for
         // monomorphic user OpArg dests. Other, unseen, macro-origin,
@@ -853,7 +811,6 @@ namespace {
             return true;
         }
     };
-
     // Compile ALL functions (with JIT cache) and register with runtime
     int64_t entry_func_id = -1;
     bool entry_cache_hit = false;
@@ -900,10 +857,8 @@ namespace {
                 candidate += "#";
             ir_fn.name = candidate;
         }
-
         // env_count = number of captured free variables
         std::uint32_t env_count = static_cast<std::uint32_t>(ir_fn.free_vars.size());
-
         // Check JIT cache (shared lock for read, unique for write).
         aura::jit::ScalarFn fn_ptr = nullptr;
         bool is_top_level = (ir_fn.name == "__top__");
@@ -1125,11 +1080,9 @@ namespace {
             metrics_.opcode_cov_hits_total.fetch_add(1, std::memory_order_relaxed);
             // Success counter
             metrics_.jit_compilations.fetch_add(1, std::memory_order_relaxed);
-
             // Issue #4567: do not seed ShapeProfiler. A specialization
             // has to come from real per-arg feedback (#4568) or from
             // static types, and every speculated slot needs a guard.
-
             // Cache compiled function (skip __top__ — IR varies per eval)
             if (ir_fn.name != "__top__") {
                 std::unique_lock cache_write(jit_cache_mtx_);
@@ -1158,7 +1111,6 @@ namespace {
                 note_adaptive_jit_unit_(ir_fn, builder.flat_fn, fn_ptr, it->second.deps_, akey.fp);
             }
         }
-
         // Issue #4388: same republish gate as try_jit_execute. No test hook.
         if (cache_hit && aura::compiler::typed_audit::production_defaults_active() &&
             !jit_cache_hit_still_current_(ir_fn.name, fn_ptr, hit_epoch, hit_drop_gen)) {
@@ -1167,7 +1119,6 @@ namespace {
             fn_ptr = nullptr;
             cache_hit = false;
         }
-
         // Register with runtime for closure calls.
         // Issue #660 Option 1: pass ir_fn.name so the runtime can
         // register the function by name (for cross-module closure
@@ -1214,7 +1165,6 @@ namespace {
             entry_hit_drop_gen = hit_drop_gen;
         }
     }
-
     // Issue #4600 §8 (phase 4): publish the lowering memo for the next
     // run of this exact text. Stored after the loop so the uniquified
     // function names (__lambda__#N) and the finalized entry id are the
@@ -1232,7 +1182,6 @@ namespace {
         memo->deps = jit_program_deps_(jit_program_dep_names_(ir_mod));
         jit_program_memo_ = std::move(memo);
     }
-
     // Find entry function and execute it
     auto entry_it = std::find_if(
         ir_mod.functions.begin(), ir_mod.functions.end(),
@@ -1241,7 +1190,6 @@ namespace {
         return std::unexpected(aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
                                                       "Entry function not found"});
     }
-
     auto& entry = *entry_it;
     std::vector<std::int64_t> locals(entry.local_count, 0);
     // Issue #3758: execute catalog before ScalarFn (exec_jit has no
@@ -1263,7 +1211,6 @@ namespace {
         return std::unexpected(aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
                                                       "JIT entry function lookup failed"});
     }
-
     (void)aura_jit_take_prologue_deopt_sentinel();
     // Issue #5174: a stale depth flag from another host must not
     // refuse this call. A hit after the native call is real.
@@ -1302,7 +1249,6 @@ namespace {
     if (aura_jit_take_prologue_deopt_sentinel() != 0) {
         return eval_ir(input);
     }
-
     // ── Convert JIT result to proper EvalValue type ──
     // Issue #5175: the native word is already the value. Classify it
     // from the ENTRY function only. A nested lambda's NewCell shares
@@ -1318,7 +1264,6 @@ namespace {
         for (auto& instr : block.instructions)
             if (instr.opcode == aura::ir::IROpcode::Return)
                 ret_slot = instr.operands[0];
-
     enum class JitProd : std::uint8_t { Word, Bool, Void, Pair, Cell, Closure };
     auto result_operand = [](aura::ir::IROpcode op) -> int {
         using aura::ir::IROpcode;
@@ -1415,7 +1360,6 @@ namespace {
             break;
         }
     }
-
     // Copy a JIT pair chain into the evaluator pair vector so the
     // CLI printer walks it. Prelude pairs keep their own indices:
     // a tagged word whose index is already in pairs_ is left as-is
@@ -1442,7 +1386,6 @@ namespace {
         pv[static_cast<std::size_t>(idx)].cdr = self(self, cdr_w, depth + 1, memo);
         return types::make_pair(idx);
     };
-
     const bool pair_word = types::is_pair(types::EvalValue(raw_result));
     const auto pair_id = pair_word ? types::as_pair_idx(types::EvalValue(raw_result)) : 0;
     const bool pair_in_eval = pair_word && pair_id < evaluator_.pairs().size();
@@ -1513,5 +1456,4 @@ namespace {
                                                   "JIT not available — rebuild with LLVM"});
 #endif
 }
-
 } // namespace aura::compiler

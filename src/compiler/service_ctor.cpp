@@ -1,9 +1,7 @@
 // service_ctor.cpp - CompilerService::CompilerService moved out of the module
 // interface (#5242). Move-only: the body is unchanged.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "compiler/ir_cache_boundary_restamp.hh"      // push_ir_cache_boundary_restamp
 #include "compiler/messaging_bridge.h"                // g_messaging_bridge / g_mailbox_*
 #include "compiler/hot_update_registry.hh"            // hot_update_registry()
@@ -15,17 +13,12 @@ module;
 #include "lock_order_audit.h"                         // lock_order
 #include "runtime_shared.h"                           // aura_set_aot_metrics
 #include <cstdlib>
-
 module aura.compiler.service;
-
 import std;
-
 // Issue #3680: same weak probe declaration the interface carries, so
 // the null-check below stays valid in this unit.
 extern "C" int aura_production_defaults_active_probe() noexcept __attribute__((weak));
-
 namespace aura::compiler {
-
 CompilerService::CompilerService()
     : user_bindings_{"#t", "#f", "nil"}
     , session_id_("default") {
@@ -217,7 +210,6 @@ CompilerService::CompilerService()
         static_cast<CompilerService*>(svc)->refresh_adt_constructors_from_workspace();
     });
     evaluator_.set_session_id(session_id_);
-
     // Issue #272: route cached-define closures through persistent IR runtimes.
     install_persistent_define_closure_bridge();
     // Phase 2: EDSL IR cache V2 hooks. Let evaluator partition TUs mark
@@ -686,7 +678,6 @@ CompilerService::CompilerService()
             return;
         static_cast<CompilerService*>(svc)->reset();
     };
-
     aura::messaging::g_mailbox_read = [](void* svc, int timeout_ms) -> std::optional<std::string> {
         if (!svc)
             return std::nullopt;
@@ -725,7 +716,6 @@ CompilerService::CompilerService()
             return try_preload_module_cache(path, source, flat, pool, out_expanded_valid,
                                             out_expanded, out_handle);
         });
-
     // Cache module defines in IR after each import (incl. recursive fns)
     evaluator_.set_module_loaded_callback(
         [this](const std::string& content, const std::string& path, aura::compiler::Env* module_env,
@@ -736,13 +726,11 @@ CompilerService::CompilerService()
             ModuleSourceAst parsed{flat, pool, expanded, std::move(preloaded_cache)};
             cache_module(content, path, bind_module_env ? module_env : nullptr, &parsed);
         });
-
     // Issue #97 Action 1: hot-swap callback. Allows (mutate :hot-swap-fn "name" "new-src")
     // primitive to replace a function's body while keeping its id.
     evaluator_.set_hot_swap_fn([this](const std::string& name, const std::string& new_source) {
         return hot_swap_function_impl(name, new_source);
     });
-
     // Issue #2301 / #2370: wire SpecJIT as a deopt-storm listener.
     // HotUpdateRegistry::notify_deopt_storm_locked fans out
     // to storm_listeners_ while eval_mutex_ is held (the
@@ -762,5 +750,4 @@ CompilerService::CompilerService()
             spec_jit_.on_deopt_storm();
         });
 }
-
 } // namespace aura::compiler

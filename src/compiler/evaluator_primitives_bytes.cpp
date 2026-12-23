@@ -9,30 +9,22 @@
 //
 // The surface is installed by (require "std/bytes"): no effect is needed,
 // and the names stay out of the core public budget like std/ffi's c-*.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "primitives_detail.h"
 #include "compiler/value_tags.h"
 #include "ffi_addr.hh" // void_from_fn
 #include "utf8_scalar.hh"
-
 #include <cstdlib>
 #include <cstring>
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
 import aura.core.lifetime_pin; // note_ffi_opaque_create_exempt (#3291)
-
 extern "C" void aura_bytes_block_free(void* p) {
     std::free(p);
 }
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
 using types::as_float;
@@ -55,7 +47,6 @@ using types::make_pair;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 namespace {
     using ViewKind = FFIRuntime::ViewKind;
     using NativeView = FFIRuntime::NativeView;
@@ -69,13 +60,11 @@ namespace {
     }
     // A bytes value never exceeds this; it keeps size arithmetic in range.
     constexpr std::int64_t kBytesMax = std::int64_t{1} << 40;
-
     enum class Scalar : std::uint8_t { U8, I8, U16, I16, U32, I32, U64, I64, F32, F64 };
     struct Kind {
         Scalar s = Scalar::U8;
         bool big = false;
     };
-
     [[nodiscard]] std::size_t scalar_width(Scalar s) noexcept {
         switch (s) {
             case Scalar::U8:
@@ -95,7 +84,6 @@ namespace {
         }
         return 1;
     }
-
     // u8 i8 u16le u16be i16le ... f64be.
     [[nodiscard]] bool parse_kind(std::string_view name, Kind& out) noexcept {
         static constexpr std::array<std::pair<std::string_view, Scalar>, 10> kBase{{
@@ -128,14 +116,12 @@ namespace {
         }
         return false;
     }
-
     // Bytes in native order <-> wire order.
     void order(unsigned char* p, std::size_t w, bool big) noexcept {
         if (big != (std::endian::native == std::endian::big))
             std::reverse(p, p + w);
     }
 } // namespace
-
 namespace {
     // Live bytes view -> first byte and length. Caller holds the alloc lock.
     [[nodiscard]] bool resolve_bytes(FFIRuntime& rt, const std::vector<void*>& oh,
@@ -158,7 +144,6 @@ namespace {
             *meta = m;
         return true;
     }
-
     // Mint a view slot onto owner. Caller holds the alloc lock.
     [[nodiscard]] EvalValue mint_bytes_view(FFIRuntime& rt, std::vector<void*>& oh,
                                             std::size_t owner, std::uint32_t owner_gen,
@@ -178,7 +163,6 @@ namespace {
                            NativeView{owner, off, count, ViewKind::U8, owner_gen});
         return types::make_opaque(vpacked);
     }
-
     // A new zeroed owner block of n bytes and its full view. Caller holds
     // the alloc lock. data_out stays null when out of memory.
     [[nodiscard]] EvalValue mint_bytes_block(FFIRuntime& rt, std::vector<void*>& oh, std::size_t n,
@@ -202,7 +186,6 @@ namespace {
         return mint_bytes_view(rt, oh, hslot, types::opaque_generation_of(hpacked), 0, n);
     }
 } // namespace
-
 EvalValue RegSplitParts::bytes_mint_copy(Evaluator& ev, const unsigned char* p, std::size_t n) {
     std::scoped_lock lock(ev.alloc_storage_lock_);
     unsigned char* data = nullptr;
@@ -213,7 +196,6 @@ EvalValue RegSplitParts::bytes_mint_copy(Evaluator& ev, const unsigned char* p, 
         std::memcpy(data, p, n);
     return out;
 }
-
 bool RegSplitParts::bytes_copy_out(Evaluator& ev, const EvalValue& v, std::string& out) {
     std::scoped_lock lock(ev.alloc_storage_lock_);
     unsigned char* b = nullptr;
@@ -223,7 +205,6 @@ bool RegSplitParts::bytes_copy_out(Evaluator& ev, const EvalValue& v, std::strin
     out.assign(reinterpret_cast<const char*>(b), n);
     return true;
 }
-
 bool RegSplitParts::bytes_store(Evaluator& ev, const EvalValue& v, std::size_t off,
                                 const unsigned char* p, std::size_t n) {
     std::scoped_lock lock(ev.alloc_storage_lock_);
@@ -236,7 +217,6 @@ bool RegSplitParts::bytes_store(Evaluator& ev, const EvalValue& v, std::size_t o
         std::memcpy(b + off, p, n);
     return true;
 }
-
 int RegSplitParts::bytes_equal(Evaluator& ev, const EvalValue& x, const EvalValue& y) {
     std::scoped_lock lock(ev.alloc_storage_lock_);
     unsigned char *xb = nullptr, *yb = nullptr;
@@ -246,7 +226,6 @@ int RegSplitParts::bytes_equal(Evaluator& ev, const EvalValue& x, const EvalValu
         return -1;
     return (xn == yn && (xn == 0 || std::memcmp(xb, yb, xn) == 0)) ? 1 : 0;
 }
-
 void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     auto err = [&ev](std::string msg) -> EvalValue {
         return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
@@ -267,7 +246,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         }
         return false;
     };
-
     // Caller holds the alloc lock for all three.
     auto resolve = [&ev](const EvalValue& v, unsigned char*& base, std::size_t& len,
                          NativeView* meta = nullptr) -> bool {
@@ -317,7 +295,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     auto mint_bytes = [&ev](std::size_t n, unsigned char*& data_out) -> EvalValue {
         return mint_bytes_block(ev.ffi_runtime_, ev.opaque_heap_, n, data_out);
     };
-
     auto byte_of = [](const EvalValue& v, unsigned char& out) -> bool {
         if (!is_int(v))
             return false;
@@ -327,7 +304,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         out = static_cast<unsigned char>(x);
         return true;
     };
-
     // (make-bytes n [fill]) | (make-bytes list-or-vector-of-u8) → bytes
     ev.defer_std_host_prim(
         "make-bytes", [&ev, err, mint_bytes, byte_of](const auto& a) -> EvalValue {
@@ -387,7 +363,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                 std::memset(data, fill, n);
             return out;
         });
-
     ev.defer_std_host_prim("bytes?", [resolve_fast](const auto& a) -> EvalValue {
         if (a.empty())
             return make_bool(false);
@@ -395,7 +370,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         std::size_t n = 0;
         return make_bool(resolve_fast(a[0], b, n));
     });
-
     ev.defer_std_host_prim("bytes-length", [err, resolve_fast](const auto& a) -> EvalValue {
         unsigned char* b = nullptr;
         std::size_t n = 0;
@@ -403,7 +377,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             return err("bytes-length: expected bytes");
         return make_int(static_cast<std::int64_t>(n));
     });
-
     // (bytes-ref b offset [kind]) → int | float. kind defaults to u8.
     ev.defer_std_host_prim(
         "bytes-ref", [err, resolve_fast, symbol_name](const auto& a) -> EvalValue {
@@ -479,7 +452,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             }
             return make_void();
         });
-
     // (bytes-set! b offset value [kind]) → void.
     ev.defer_std_host_prim(
         "bytes-set!", [err, resolve_fast, symbol_name](const auto& a) -> EvalValue {
@@ -537,7 +509,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             std::memcpy(b + off, buf.data(), w);
             return make_void();
         });
-
     auto numeric_elements = [&ev, err](const EvalValue& v, const char* prim,
                                        std::vector<EvalValue>& out) -> bool {
         if (is_vector(v)) {
@@ -572,7 +543,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         err(std::format("{}: expected a numeric vector or list", prim));
         return false;
     };
-
     // Issue #6055: bulk vector/list → typed bytes write. This is the native
     // equivalent of the per-element bytes-set! loop used by wire encoders
     // (512-d pgvector f32be). Returns the number of bytes written.
@@ -652,7 +622,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             }
             return make_int(static_cast<std::int64_t>(total));
         });
-
     auto read_vector_impl = [&ev, err, resolve_fast, symbol_name](const auto& a,
                                                                   const char* prim) -> EvalValue {
         Kind k;
@@ -764,7 +733,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     ev.defer_std_host_prim("bytes->f64vector", [read_vector_impl](const auto& a) -> EvalValue {
         return read_vector_impl(a, "bytes->f64vector");
     });
-
     // Issue #6054: native mutable string builder. The builder is an opaque
     // native handle (owner block + finalizer), so writes append to one
     // contiguous std::string instead of consing a pair per segment.
@@ -847,7 +815,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             }
             return make_string(ev.string_heap_mut().mint(std::move(text)));
         });
-
     // (bytes-slice b start [end]) → bytes sharing b's memory (no copy).
     ev.defer_std_host_prim(
         "bytes-slice", [&ev, err, resolve, mint_view](const auto& a) -> EvalValue {
@@ -867,7 +834,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             return mint_view(m.owner, m.owner_gen, m.offset + static_cast<std::size_t>(s),
                              static_cast<std::size_t>(e - s));
         });
-
     // (bytes-append b ...) → new bytes (a copy, also of a single argument).
     ev.defer_std_host_prim("bytes-append",
                            [&ev, err, resolve, mint_bytes](const auto& a) -> EvalValue {
@@ -898,7 +864,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                                }
                                return out;
                            });
-
     // (bytes-copy! dst at src) → void; overlapping ranges are fine.
     ev.defer_std_host_prim("bytes-copy!", [err, resolve_fast](const auto& a) -> EvalValue {
         if (a.size() < 3 || !is_int(a[1]))
@@ -914,7 +879,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             std::memmove(d + at, s, sn);
         return make_void();
     });
-
     // (bytes-compare a b) → -1 | 0 | 1, unsigned lexicographic.
     ev.defer_std_host_prim("bytes-compare", [err, resolve_fast](const auto& a) -> EvalValue {
         unsigned char *x = nullptr, *y = nullptr;
@@ -927,7 +891,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             return make_int(c < 0 ? -1 : 1);
         return make_int(xn == yn ? 0 : (xn < yn ? -1 : 1));
     });
-
     ev.defer_std_host_prim("bytes=?", [err, resolve_fast](const auto& a) -> EvalValue {
         unsigned char *x = nullptr, *y = nullptr;
         std::size_t xn = 0, yn = 0;
@@ -935,7 +898,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             return err("bytes=?: expected two bytes");
         return make_bool(xn == yn && (xn == 0 || std::memcmp(x, y, xn) == 0));
     });
-
     // (bytes->list b) → list of u8.
     ev.defer_std_host_prim("bytes->list", [&ev, err, resolve](const auto& a) -> EvalValue {
         std::vector<unsigned char> copy;
@@ -952,7 +914,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             out = make_pair(ev.mint_pair(make_int(*it), out, false));
         return out;
     });
-
     // (string->bytes s) → UTF-8 bytes of s.
     ev.defer_std_host_prim("string->bytes", [&ev, err, mint_bytes](const auto& a) -> EvalValue {
         if (a.empty() || !is_string(a[0]))
@@ -969,7 +930,6 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             std::memcpy(data, text.data(), text.size());
         return out;
     });
-
     // (bytes->string b) → string; ill-formed UTF-8 is an error that names
     // the first bad offset.
     ev.defer_std_host_prim("bytes->string", [&ev, err, resolve](const auto& a) -> EvalValue {
@@ -1024,5 +984,4 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         return make_string(ev.string_heap_mut().mint(std::move(text)));
     });
 }
-
 } // namespace aura::compiler::primitives_detail

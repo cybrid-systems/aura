@@ -82,7 +82,6 @@ module;
 #include "pipeline_policy.hh"           // Issue #2213: tree-walker fallback production gate
 #include "ir_cache_boundary_restamp.hh" // Issue #4377: boundary-exit defuse restamp
 #include "jit_assumptions.hh"           // Issue #4569: assumption-based JIT invalidation
-
 #include "core/runtime_config.hh"
 export module aura.compiler.service;
 import std;
@@ -108,23 +107,19 @@ import aura.compiler.value;
 import aura.compiler.cache;
 import aura.diag;
 import aura.core.error; // Issue #807/#808: AuraResult bridge
-
 // Issue #3680: weak probe — JIT-less links may not resolve the strong
 // definition (typed_mutation_audit_hooks.cpp); null ⇒ fail open to the
 // joint bump (Soft/Off semantics). Purview placement AFTER the contiguous
 // import block (post-module-declaration imports must be contiguous), not
 // the GMF (only preprocessor inclusions allowed there).
 extern "C" int aura_production_defaults_active_probe() noexcept __attribute__((weak));
-
 // Issue #4078: production pass/depth/gensym/steal/cap must not typecheck
 // or eval the flat macro_expand_all just returned. Strong def in
 // macro_expansion.cpp. Soft/Off returns 0 (historical half-expand).
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
-
 // Issue #4083: partial-relower success drops installed ScalarFn rows
 // after ORC prefix removal. Strong def in aura_jit_runtime.cpp.
 extern "C" void aura_drop_jit_fn_native_for_define(const char* name);
-
 // Issue #4709: per-thread IR cache gate ownership. The JIT native drop
 // parks the gate instead of waiting for the workspace mutex under it
 // (workspace_mtx_ <-> ir_cache_gate_ ABBA with eval-current). Strong defs
@@ -133,7 +128,6 @@ extern "C" void aura_ir_gate_note_acquire(std::recursive_mutex* m) noexcept;
 extern "C" void aura_ir_gate_note_release(std::recursive_mutex* m) noexcept;
 // Issue #4709: opt this scope into parking the gate in the native drop.
 extern "C" bool aura_jit_drop_park_scope(bool enable) noexcept;
-
 // Issue #4388: cache-hit republish samples epoch + define-drop generation.
 // Strong defs in aura_jit_runtime.cpp.
 extern "C" void aura_jit_cache_hit_republish_arm(std::uint64_t epoch, std::uint64_t drop_gen);
@@ -150,7 +144,6 @@ extern "C" void aura_register_fn_named(const char* name, std::int64_t func_id,
                                        std::int64_t (*fn_ptr)(std::int64_t*, std::uint32_t),
                                        std::int32_t local_count, std::int32_t arg_count,
                                        std::int32_t env_count);
-
 // Issue #4084: prologue deopt returns fixnum 0. Take-and-clear the
 // thread-local sentinel so try_jit_execute does not publish that 0.
 // Strong def in aura_jit_bridge.cpp; weak 0 in the light stub.
@@ -166,7 +159,6 @@ extern "C" std::int64_t aura_jit_exchange_native_self_id(std::int64_t self_id) n
 extern "C" void aura_jit_set_linear_env_none(void);
 extern "C" void aura_jit_tier_self_cell_swap(std::int64_t* idx, std::int64_t* word) noexcept;
 extern "C" void aura_jit_suppress_runtime_reset_this_thread(int enable) noexcept;
-
 [[nodiscard]] inline aura::diag::Diagnostic
 hygiene_expand_deny_diag(const aura::ast::FlatAST* flat = nullptr) {
     // Issue #4876: the sentinel code is not a user-facing explanation.
@@ -194,7 +186,6 @@ hygiene_expand_deny_diag(const aura::ast::FlatAST* flat = nullptr) {
     }
     return aura::diag::Diagnostic{kind, std::move(reason), loc, node_id};
 }
-
 // ── Issue #4711: eval-mutex (M1) release across a blocking wait ───────
 //
 // Single lock order, never reversed: body mutex M0 (the CLI/denseness
@@ -234,7 +225,6 @@ struct EvalMutexWaitTls {
     bool exec_released = false;
 };
 static thread_local EvalMutexWaitTls t_eval_mutex_wait_tls;
-
 static void* eval_mutex_wait_release_impl() {
     EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
     if (t.exec_released)
@@ -260,7 +250,6 @@ static void* eval_mutex_wait_release_impl() {
     // Non-zero whenever anything was dropped (n can be 0 with only M2 held).
     return reinterpret_cast<void*>(static_cast<std::intptr_t>(n) + 1);
 }
-
 static void eval_mutex_wait_reacquire_impl(void* token) {
     EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
     const int raw = static_cast<int>(reinterpret_cast<std::intptr_t>(token)) - 1;
@@ -280,7 +269,6 @@ static void eval_mutex_wait_reacquire_impl(void* token) {
             h.m->lock();
     }
 }
-
 // Publish the eval mutex this scope holds in the TLS slot the wait hooks
 // read. Nested eval (Path B) stacks: the enclosing scope is restored on
 // exit, and a wait/re-acquire inside the inner scope unwinds the full
@@ -305,7 +293,6 @@ struct EvalMutexWaitPublishScope {
         t_eval_mutex_wait_tls.depth = prev_depth;
     }
 };
-
 // Issue #4717 follow-up: publish an interpreter execution mutex (M2) for the duration of
 // the run so a blocking wait inside the body drops it too (see
 // EvalMutexWaitTls::exec_holds for the order).
@@ -325,7 +312,6 @@ struct ExecMutexWaitPublishScope {
             holds.pop_back();
     }
 };
-
 // Issue #4765: the registry walks (expire_stale_live_closures_, restamp,
 // poison, GC-root collect, env-id remap) hold the IR cache gate and take each
 // define's exec_mtx. A body running on that define holds exec_mtx and, when
@@ -348,7 +334,6 @@ struct ExecParkState4765 {
     int walking = 0; // walkers currently inside the interpreter unlocked
 };
 static std::unordered_map<const std::recursive_mutex*, ExecParkState4765> g_exec_parked;
-
 // Park every exec_mtx this thread holds (it is about to block).
 static bool park_exec_holds() {
     EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
@@ -359,7 +344,6 @@ static bool park_exec_holds() {
         ++g_exec_parked[h.m].parked;
     return true;
 }
-
 // Unpark after the wait: no new walker may start, and the thread does not
 // resume the body until every walker already inside one of its
 // interpreters has left.
@@ -385,7 +369,6 @@ static void unpark_exec_holds() {
             g_exec_parked.erase(it);
     }
 }
-
 // Blocking acquisition from a thread that may hold exec mutexes (the IR
 // cache gate, or another define's exec_mtx): park while blocked.
 static void lock_park_aware(std::recursive_mutex& m) {
@@ -398,12 +381,10 @@ static void lock_park_aware(std::recursive_mutex& m) {
     m.lock();
     unpark_exec_holds();
 }
-
 static void lock_ir_gate_body_safe(std::recursive_mutex& gate) {
     lock_park_aware(gate);
     aura_ir_gate_note_acquire(&gate); // #4709 per-thread gate depth
 }
-
 // Issue #4765: exec_mtx taken by a walker that HOLDS the IR cache gate.
 // Owns the lock when it is free (or held by this thread); otherwise, once
 // the owner is parked (blocked, see above), borrows the interpreter for the
@@ -452,7 +433,6 @@ struct ExecUnderGate4765 {
         }
     }
 };
-
 // lock_guard-shaped exec_mtx acquisition for a body run (parks while blocked).
 struct ExecRunLock4765 {
     std::recursive_mutex& m;
@@ -466,7 +446,6 @@ struct ExecRunLock4765 {
     ExecRunLock4765& operator=(ExecRunLock4765&&) = delete;
     ~ExecRunLock4765() { m.unlock(); }
 };
-
 // #5242: eval lives in its own TU now; the hook wiring stays here with its
 // TU-local statics and eval reaches it through this member.
 static void wire_eval_mutex_wait_hooks() {
@@ -475,7 +454,6 @@ static void wire_eval_mutex_wait_hooks() {
         aura::messaging::g_eval_mutex_wait_reacquire = &eval_mutex_wait_reacquire_impl;
     }
 }
-
 // Issue #1885: CompilerService is the primary Compiler-layer entry.
 // Dependency direction: Compiler → Core + Parser (not reverse).
 // Layering authority: src/core/module_boundary.ixx — update it when
@@ -490,13 +468,11 @@ static_assert(!aura::core::boundary::layer_may_depend_on(
 static_assert(aura::compiler::opt_registry::kDefaultOptPipelineAosDeleted,
               "Issue #4007: production TUs delete the AoS named factory");
 #endif
-
 // ── JIT primitive call dispatcher ────────────────────────
 // Bridges OpPrimCall/OpPrimitive from JIT code to evaluator PrimFn table.
 // The PrimId enum value is used as an index into kPrimNames to find
 // the primitive name, then looked up in the evaluator's primitives table.
 // Uses a global primitives pointer set by CompilerService::register_jit_primitives().
-
 // PrimId name table (mirrors ir.ixx kPrimNames — must stay in sync)
 static constexpr const char* kPrimNameTable[] = {
     "hash",
@@ -548,16 +524,13 @@ static constexpr const char* kPrimNameTable[] = {
     "string>=?",
     "string<=?",
 };
-
 static std::atomic<const aura::compiler::Primitives*> g_jit_prim_ctx{nullptr};
-
 // Issue #3593: the Evaluator that owns the wired prim table — the same
 // owner the IR executor uses for invoke_prim_with_telemetry
 // (ir_executor_impl.cpp context_.evaluator). Null when the JIT link is
 // stubbed / unwired -> aura_jit_prim_dispatch fails closed (no silent
 // exec), same shape as the #3275 weak-abort rule.
 static std::atomic<aura::compiler::Evaluator*> g_jit_prim_owner{nullptr};
-
 // Issue #3593: resolve the owner Evaluator for the wired table. The ctx
 // must still point at prims (stale prims pointer -> no exec).
 static aura::compiler::Evaluator*
@@ -566,7 +539,6 @@ owner_evaluator(const aura::compiler::Primitives* prims) noexcept {
         return g_jit_prim_owner.load(std::memory_order_acquire);
     return nullptr;
 }
-
 // Nested CompilerService last-writer-wins: inner ctor overwrites process-wide
 // linear / lock / top-cell wires with &evaluator_. A thread_local stack
 // restores the previous Evaluator* on ~inner so ~outer is not left with
@@ -574,7 +546,6 @@ owner_evaluator(const aura::compiler::Primitives* prims) noexcept {
 // "corrupted double-linked list" / SIGBUS in aura_alloc_closure).
 inline thread_local std::vector<aura::compiler::Evaluator*> g_linear_hook_eval_stack;
 static thread_local std::vector<aura::compiler::Evaluator*> g_lock_hook_eval_stack;
-
 inline void install_linear_hooks_for_eval(aura::compiler::Evaluator* ev) {
     aura_set_linear_post_mutate_enforce_fn(
         [](void* user, std::uint32_t env_id) -> int {
@@ -593,7 +564,6 @@ inline void install_linear_hooks_for_eval(aura::compiler::Evaluator* ev) {
         },
         ev);
 }
-
 static void pop_linear_hooks_for_eval(aura::compiler::Evaluator* ev) {
     if (!g_linear_hook_eval_stack.empty() && g_linear_hook_eval_stack.back() == ev)
         g_linear_hook_eval_stack.pop_back();
@@ -604,13 +574,11 @@ static void pop_linear_hooks_for_eval(aura::compiler::Evaluator* ev) {
         install_linear_hooks_for_eval(g_linear_hook_eval_stack.back());
     }
 }
-
 extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
 extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr);
 extern "C" std::uint64_t aura_pair_jit_base();
 inline bool is_str_val(std::int64_t val);
 inline std::int64_t convert_str_for_eval(std::int64_t val, const aura::compiler::Primitives* prims);
-
 // Issue #6181: convert one native value (JIT string pool / JIT pair heap) to
 // the evaluator representation for a tree-walker closure call. Pairs created
 // by native code (ids at/above aura_pair_jit_base) are recursively rebuilt on
@@ -638,7 +606,6 @@ static std::int64_t jit_arg_to_eval(std::int64_t val, const aura::compiler::Prim
     }
     return val;
 }
-
 static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* ev) {
     aura_set_lock_hooks(
         [](void* e) { static_cast<aura::compiler::Evaluator*>(e)->lock_workspace_shared(); },
@@ -728,7 +695,6 @@ static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* e
         },
         static_cast<void*>(ev));
 }
-
 static void pop_lock_hooks_for_eval(aura::compiler::Evaluator* ev) {
     if (!g_lock_hook_eval_stack.empty() && g_lock_hook_eval_stack.back() == ev)
         g_lock_hook_eval_stack.pop_back();
@@ -738,18 +704,14 @@ static void pop_lock_hooks_for_eval(aura::compiler::Evaluator* ev) {
         install_lock_and_topcell_hooks_for_eval(g_lock_hook_eval_stack.back());
     }
 }
-
 // ── Dual string heaps (Issue #2575 / #181) ───────────────────
 // JIT ConstString → g_string_pool via aura_alloc_string.
 // Evaluator prims → Primitives::string_heap / Evaluator::string_heap_.
 // Same v2 encoding; PrimCall must re-intern at the boundary.
-
 // Issue #181 Cycle 2: STRING_BIAS_VAL_2 is the v2 string range upper bound.
-
 inline bool is_str_val(std::int64_t val) {
     return aura::compiler::types::is_string_raw_v2(val);
 }
-
 // JIT string pool access (defined in aura_jit_runtime.cpp)
 extern "C" std::size_t aura_jit_pool_size();
 extern "C" const char* aura_jit_pool_string(std::size_t idx);
@@ -759,13 +721,11 @@ extern "C" void aura_set_hash_str_eq_callback(std::int64_t (*fn)(std::int64_t, s
 extern "C" std::int64_t aura_hash_string_cmp_fn(std::int64_t, std::int64_t);
 extern "C" void aura_set_hash_str_convert_callback(std::int64_t (*fn)(std::int64_t));
 extern "C" std::int64_t aura_hash_string_convert_fn(std::int64_t);
-
 // Issue #2100: MacroIntroduced deopt → AST restore hook (aura_jit_runtime.cpp).
 extern "C" void aura_jit_set_macro_deopt_restore_fn(std::uint64_t (*fn)() noexcept);
 extern "C" void aura_jit_macro_introduced_preserved_inc(std::uint64_t n);
 extern "C" void aura_jit_macro_introduced_lost_inc(std::uint64_t n);
 extern "C" void aura_multi_eval_macro_marker_preserved_inc(std::uint64_t n); // #2764
-
 // Issue #6009: JIT-idx → last eval-heap index cache is per-thread and keyed
 // by the current Primitives/Evaluator. It used to be an inline global map
 // read/written by concurrent JIT workers (unordered_map race/rehash UB) and
@@ -784,7 +744,6 @@ jit_to_eval_cache(const aura::compiler::Primitives* prims) {
     }
     return state.g_jit_idx_to_eval_idx;
 }
-
 // JIT-pool string → evaluator heap (PrimCall args).
 // OOB of JIT pool → pass through (already evaluator-indexed).
 // Issue #2577: content intern + jit-idx cache (no O(N) growth for fixed args).
@@ -825,7 +784,6 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
     cache[idx] = new_idx;
     return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(new_idx));
 }
-
 // Evaluator-heap string → JIT g_string_pool (PrimCall results).
 // Issue #2577: aura_alloc_string content-interns, so identical results share a slot.
 static std::int64_t convert_str_for_jit(std::int64_t val, const aura::compiler::Primitives* prims) {
@@ -838,7 +796,6 @@ static std::int64_t convert_str_for_jit(std::int64_t val, const aura::compiler::
     const std::string_view content = eval_heap.view_at(static_cast<std::size_t>(idx));
     return aura_alloc_string_len(content.data(), content.size());
 }
-
 // Key equality callback for JIT hash scan loop (Phase 4b)
 // Compares two string-encoded values, handling both JIT and evaluator string encoding.
 extern "C" std::int64_t aura_hash_callback_key_eq(std::int64_t stored_key,
@@ -871,27 +828,23 @@ extern "C" std::int64_t aura_hash_callback_key_eq(std::int64_t stored_key,
     }
     return 0;
 }
-
 // Issue #3593: internal dispatch body — anonymous namespace gives internal
 // linkage, so the compile-time call binding below cannot be interposed by
 // the weak aura_jit_prim_dispatch stub in aura_jit_light_test_objects
 // (.so link-order shadow intercepts even intra-TU extern "C" calls).
 namespace aura::compiler {
 namespace {
-
     std::int64_t jit_prim_dispatch_impl(std::int64_t prim_id, std::int64_t* args,
                                         std::int32_t argc) {
         auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
         if (!prims)
             return 0;
-
         // Look up primitive by PrimId → kPrimNameTable → evaluator name
         std::string_view pname;
         if (prim_id >= 0 && static_cast<std::size_t>(prim_id) < std::size(kPrimNameTable))
             pname = kPrimNameTable[static_cast<std::size_t>(prim_id)];
         if (pname.empty())
             return 0;
-
         auto pfn = prims->lookup(pname);
         if (!pfn)
             return 0;
@@ -911,7 +864,6 @@ namespace {
                 return aura::compiler::types::make_bool(true).val;
             }
         }
-
         // Issue #5684: no heap on the primitive fast path. The old body
         // built a std::string for the lookup and a std::vector for the
         // args on EVERY vector-ref / vector-set! call, which dominated
@@ -930,7 +882,6 @@ namespace {
         }
         const std::span<const aura::compiler::types::EvalValue> eval_args(
             arg_buf.data(), static_cast<std::size_t>(nargs));
-
         // Issue #3593: route through the same Evaluator choke point the
         // interpreter + IR use (#2152/#2583 dispatch require_effect, #3235
         // heap-mutate Guard, #2490/#3526 isolation auto-gate). The JIT C ABI
@@ -938,16 +889,12 @@ namespace {
         // prim could exec with zero cap + isolation check.
         auto result =
             owner->invoke_prim_with_telemetry(pname, eval_args, [&] { return (*pfn)(eval_args); });
-
         if (is_str_val(result.val))
             return convert_str_for_jit(result.val, prims);
         return result.val;
     }
-
-
 } // namespace
 } // namespace aura::compiler
-
 // Issue #5685: a primitive VALUE called from a native frame — the
 // OpPrimitive constant + OpCall shape lowering gives every name outside
 // prim_call_map (modulo, string?, ...) — used to leave native unless it was
@@ -1140,13 +1087,10 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
     };
     return kSafe.contains(name);
 }
-
 extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) __attribute__((weak));
-
 extern "C" int aura_jit_prim_value_dispatch_safe(const char* name, std::size_t len) {
     return jit_prim_value_dispatch_safe(std::string_view(name, len)) ? 1 : 0;
 }
-
 // Issue #5640: dynamic primitive dispatch by the primitive VALUE's slot (the
 // IR `Primitive` opcode index), not the kPrimNameTable PrimId the OpPrimCall
 // fast path uses. The interpreter's Call arm resolves a RefPrimitive callee
@@ -1167,7 +1111,6 @@ extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst);
 extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr);
 extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr);
 extern "C" std::uint64_t aura_pair_jit_base();
-
 namespace {
 [[nodiscard]] bool jit_is_hot_prim(std::string_view name) noexcept {
     return name == "ac:build" || name == "ac:find-all" || name == "ac:pattern-count" ||
@@ -1176,7 +1119,6 @@ namespace {
            name == "vec:cosine" || name == "vec:l2" || name == "vec:release!" ||
            name == "vec:dot" || name == "vec:norm" || name == "vec:axpy";
 }
-
 // Issue #5723: convert JIT pair lists & vectors containing JIT strings into
 // evaluator values before invoking the shared hot-prim implementation.
 std::int64_t jit_hot_val_to_eval(std::int64_t v, const aura::compiler::Primitives* prims,
@@ -1230,7 +1172,6 @@ std::int64_t jit_hot_val_to_eval(std::int64_t v, const aura::compiler::Primitive
     }
     return v;
 }
-
 // Convert evaluator pairs (e.g. list of (a . b) returned by ac:find-all / vec:top-k)
 // into JIT g_pair_slots pairs so native JIT car/cdr/length/display read them cleanly.
 std::int64_t eval_hot_val_to_jit(aura::compiler::types::EvalValue v,
@@ -1261,7 +1202,6 @@ std::int64_t eval_hot_val_to_jit(aura::compiler::types::EvalValue v,
     return v.val;
 }
 } // namespace
-
 extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* args,
                                             std::int32_t argc, std::int64_t* out) {
     if (!out)
@@ -1331,7 +1271,6 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     auto pfn = prims->lookup(pname);
     if (!pfn)
         return 0;
-
     // Issue #5685: no heap on this path either (same reasoning as the
     // OpPrimCall dispatcher). Eight inline slots cover the predicate /
     // arithmetic shapes that reach a primitive value; larger arities
@@ -1366,7 +1305,6 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     }
     const std::span<const aura::compiler::types::EvalValue> eval_args(
         buf, static_cast<std::size_t>(nargs));
-
     auto result =
         owner->invoke_prim_with_telemetry(pname, eval_args, [&] { return (*pfn)(eval_args); });
     if (is_hot)
@@ -1375,7 +1313,6 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
         *out = is_str_val(result.val) ? convert_str_for_jit(result.val, prims) : result.val;
     return 1;
 }
-
 // Issue #5714: JIT bridge for request-level arena push/pop + write-barrier promotion.
 // Issue #6181: evaluator tree-walker closure call bridge. Native OpCall /
 // OpApply on a tagged RefClosure word enters here; arguments are converted
@@ -1416,14 +1353,12 @@ extern "C" int aura_jit_call_tw_closure(std::int64_t closure_val, const std::int
     *out = outv;
     return 1;
 }
-
 extern "C" void aura_jit_ev_req_arena_push() {
     auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
     auto* owner = owner_evaluator(prims);
     if (owner)
         (void)owner->enter_request_arena();
 }
-
 extern "C" std::int64_t aura_jit_ev_req_arena_pop(std::int64_t raw_res) {
     auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
     auto* owner = owner_evaluator(prims);
@@ -1436,7 +1371,6 @@ extern "C" std::int64_t aura_jit_ev_req_arena_pop(std::int64_t raw_res) {
         owner->exit_request_arena(frame, aura::compiler::types::EvalValue(raw_res));
     return promoted.val;
 }
-
 extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site) {
     if (!aura::req_arena::current_frame())
         return;
@@ -1445,7 +1379,6 @@ extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const ch
     if (owner)
         owner->arena_promote_value(aura::compiler::types::EvalValue(raw_val), site);
 }
-
 extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int64_t raw_key,
                                                    std::int64_t raw_val) {
     auto* frame = aura::req_arena::current_frame();
@@ -1460,7 +1393,6 @@ extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int6
         owner->arena_promote_value(aura::compiler::types::EvalValue(raw_val), "hash-set");
     }
 }
-
 // Issue #5717: fallback FFI closure dispatch for native JIT frames when an FFI
 // call uses Opaque/Handle arguments, returns Opaque, or needs interpreter-exact
 // argument type-error diagnostics. Hot Int/Float/String calls hit the lock-free
@@ -1497,14 +1429,12 @@ extern "C" int aura_jit_call_ffi_closure(std::uint64_t fidx, std::int64_t* args,
     *out = is_str_val(res->val) ? convert_str_for_jit(res->val, prims) : res->val;
     return 1;
 }
-
 extern "C" std::int64_t aura_jit_prim_dispatch(std::int64_t prim_id, std::int64_t* args,
                                                std::int32_t argc) {
     // Issue #3593: thin C ABI entry — the body lives in
     // jit_prim_dispatch_impl (internal linkage, interposition-proof).
     return aura::compiler::jit_prim_dispatch_impl(prim_id, args, argc);
 }
-
 // Issue #5175: OpHashRef's inline scan only accepts the JIT 0x80 marker.
 // An evaluator `(hash ...)` table uses fingerprint metas, so the scan
 // misses and used to raise "key not found" for a key that is present.
@@ -1531,7 +1461,6 @@ extern "C" std::int64_t aura_jit_eval_hash_ref(std::int64_t hash_val, std::int64
         return convert_str_for_jit(result.val, prims);
     return result.val;
 }
-
 // Issue #3720 / #4018: JIT hash-set! / hash-remove! / cell-set! C ABI
 // (aura_hash_set / aura_hash_remove / aura_cell_set) must share
 // require_effect with interpreter + IR telemetry. Same owner as
@@ -1545,7 +1474,6 @@ extern "C" int aura_jit_owner_require_effect(std::uint16_t bits, const char* op)
         return 0;
     return owner->require_effect(bits, op ? std::string_view(op) : "hash-set!") ? 1 : 0;
 }
-
 // Issue #4036: owner-Evaluator principal for closure slot tenant stamps —
 // the same capability_tenant_id_ require_effect records. Same owner wiring
 // as aura_jit_owner_require_effect; unwired owner → 0 (unstamped). Weak
@@ -1557,7 +1485,6 @@ extern "C" std::uint64_t aura_jit_owner_capability_tenant(void) noexcept {
         return 0;
     return owner->capability_tenant_id();
 }
-
 // Owner-Evaluator principal for a float-pool slot. Same wiring as
 // aura_jit_owner_capability_tenant, but falls back to the thread's
 // query-evaluator when the JIT prim ctx is not wired: a pure tree-walker
@@ -1575,7 +1502,6 @@ extern "C" std::uint64_t aura_jit_float_owner_tenant(void) noexcept {
         return 0;
     return owner->capability_tenant_id();
 }
-
 // Charge the owner Evaluator's file-heap reclaim window for a runtime float
 // mint. Same owner resolution as aura_jit_float_owner_tenant. Weak stub no-op.
 extern "C" void aura_jit_note_float_mint(void) noexcept {
@@ -1586,7 +1512,6 @@ extern "C" void aura_jit_note_float_mint(void) noexcept {
     if (owner)
         owner->note_runtime_float_mint();
 }
-
 // Issue #4093: owner sandbox mode for the JIT cell/hash/pair tenant gate —
 // the same owner wiring as aura_jit_owner_require_effect. Unwired owner → 0
 // (production face off; Soft/Off zero-cost contract keeps the tenant arrays
@@ -1598,7 +1523,6 @@ extern "C" int aura_jit_owner_sandbox_mode(void) noexcept {
         return 0;
     return owner->effect_sandbox_mode();
 }
-
 // Issue #4093: emit the IsolationDeny through the owner's
 // check_workspace_isolation (fiber id + Mutation epoch, #2388 single
 // record_audit path — no second audit writer). Returns 1 on allow,
@@ -1627,7 +1551,6 @@ extern "C" int aura_jit_owner_check_isolation(std::uint64_t target_tenant, std::
                ? 1
                : 0;
 }
-
 // Issue #3593: test hook — drive the JIT C ABI dispatch entry directly.
 // Light-test links can bind a bare aura_jit_prim_dispatch reference to the
 // weak stub in aura_jit_light_test_objects (.so), silently bypassing the
@@ -1638,15 +1561,11 @@ extern "C" std::int64_t aura_test_jit_prim_dispatch(std::int64_t prim_id, std::i
                                                     std::int32_t argc) {
     return aura::compiler::jit_prim_dispatch_impl(prim_id, args, argc);
 }
-
 // ── Hash operation dispatch ──────────────────────────────
 // Bridges OpHashRef/OpHashSet/OpHashRemove from JIT code to evaluator's hash primitives.
 // These are separate from kPrimNameTable (which covers PrimCall-level primitives)
 // because hash ops have dedicated IROpcodes for inline dispatch.
-
 namespace aura::compiler {
-
-
 // Convert FlatParseResult to Diagnostic with structured location.
 // Falls back to a generic parse error if no structured errors exist.
 inline aura::diag::Diagnostic parse_error_diag(const aura::parser::FlatParseResult& pr) {
@@ -1655,12 +1574,10 @@ inline aura::diag::Diagnostic parse_error_diag(const aura::parser::FlatParseResu
     }
     return {aura::diag::ErrorKind::ParseError, pr.error.empty() ? "parse error" : pr.error};
 }
-
 // Issue #3795: SoA dirty entry declared before Wrap so run_on_dirty_blocks_only
 // can delegate to the columnar helper (defined below).
 export inline std::size_t run_dirty_escape_on_soa(IRModuleV2& soa_mod,
                                                   std::vector<std::vector<std::uint8_t>>& maps);
-
 // ── EscapeAnalysisWrap — IR pass that computes per-function escape info ───
 // Runs after lowering, before JIT codegen. Stores escape maps per function.
 // JIT and IR interpreter read the results to select arena vs heap allocation.
@@ -1675,19 +1592,16 @@ export struct EscapeAnalysisWrap {
     std::vector<aura::escape::FuncEscapeSummary> summaries;
     BlockDirtyPred block_dirty_pred_;
     const Primitives* primitives_ = nullptr;
-
     void set_primitives(const Primitives* prims) noexcept { primitives_ = prims; }
     void set_block_dirty_pred(BlockDirtyPred pred) noexcept { block_dirty_pred_ = pred; }
     // Issue #3042: test-only function-pointer setter (non-capturing).
     void set_block_dirty_fn(bool (*fn)(std::uint32_t)) noexcept {
         block_dirty_pred_ = BlockDirtyPred{.fn = fn};
     }
-
     // Issue #684: DirtyAwarePass hook for incremental escape analysis.
     [[nodiscard]] bool is_block_dirty(std::uint32_t block_id) const {
         return block_dirty_pred_(block_id);
     }
-
     // Issue #1574 / #5735: unified 3-tier escape analysis (NoEscape/FiberLocal/Escape).
     void run_with_summaries(aura::ir::IRFunction& func,
                             const std::vector<aura::escape::FuncEscapeSummary>* callee_summaries,
@@ -1732,12 +1646,10 @@ export struct EscapeAnalysisWrap {
             callee_summaries, lookup_prim, maps[func.id], out_summary);
         func.escape_map = maps[func.id];
     }
-
     void run(aura::ir::IRFunction& func) { run_with_summaries(func, nullptr, nullptr); }
     void run(aura::ir::BasicBlock& /*block*/) {
         // Escape analysis is whole-function; per-block is a no-op.
     }
-
     void run(aura::ir::IRModule& module) {
         if (!g_use_arena) {
             maps.clear();
@@ -1785,40 +1697,34 @@ export struct EscapeAnalysisWrap {
         }
         aura::escape::global_state().record_static_counts(no_esc_cnt, fiber_loc_cnt, esc_cnt);
     }
-
     // Issue #3795: ProductionPureWrapPass SoA dirty peel (columnar).
     // Soft/unit keep AoS run(IRFunction&) / DirtySoAEntryPass grandfather.
     void run_on_dirty_blocks_only(IRModuleV2& mod) {
         aura::compiler::ir_soa_migration::record_consumer_pass();
         (void)run_dirty_escape_on_soa(mod, maps);
     }
-
     bool has_error() const { return false; }
     std::string_view name() const { return "escape-analysis"; }
     // Issue #2258: HotPassDodCompliant for run_incremental_dirty_pipeline.
     [[nodiscard]] constexpr bool uses_soa_view() const noexcept { return true; }
     static constexpr bool kPureWrap = true;
-
     // Get escape map for a function. Returns nullptr if unavailable.
     const std::uint8_t* get_map(std::uint32_t func_id) const {
         if (func_id < maps.size() && !maps[func_id].empty())
             return maps[func_id].data();
         return nullptr;
     }
-
     std::size_t get_map_size(std::uint32_t func_id) const {
         if (func_id < maps.size())
             return maps[func_id].size();
         return 0;
     }
-
     // Get the full storage (for passing to JIT/IRInterpreter)
     const std::vector<std::vector<std::uint8_t>>& all_maps() const { return maps; }
     std::vector<std::vector<std::uint8_t>> take_maps() { return std::move(maps); }
     const std::vector<aura::escape::FuncEscapeSummary>& all_summaries() const { return summaries; }
     std::vector<aura::escape::FuncEscapeSummary> take_summaries() { return std::move(summaries); }
 };
-
 static_assert(DirtyAwarePass<EscapeAnalysisWrap>,
               "EscapeAnalysisWrap exposes is_block_dirty for IRSoA wiring");
 static_assert(IncrementalPass<EscapeAnalysisWrap>,
@@ -1835,27 +1741,22 @@ static_assert(ProductionPureWrapPass<EscapeAnalysisWrap>,
 // run_dirty_escape_on_soa. Soft keeps the AoS grandfather.
 // Issue #4262: run_dirty_escape_on_soa peels SoA columns in place — no
 // FlatInstruction AoS vector materialize on the production dirty path.
-
 // Issue #4262: columnar escape on dirty SoA blocks — zero AoS instr
 // materialize. Issue #5735 replaced the Soft FlatInstruction grandfather:
 // EscapeAnalysisWrap::run(IRFunction&) calls aura::escape::analyze_function_escape
 // and does not build FlatInstruction vectors.
 export inline constexpr int kEscapeSoaNoFlatMaterializeIssue = 4262;
-
 namespace detail_escape_soa {
-
     inline void mark_escape(std::vector<std::uint8_t>& escape_map, std::uint32_t slot,
                             std::uint32_t local_count) noexcept {
         if (slot < local_count)
             escape_map[slot] = 1;
     }
-
     // First pass + backward prop over dirty-block SoA column spans (no AoS copy).
     inline void run_escape_on_soa_fn(IRFunctionSoA& fn, std::vector<std::uint8_t>& escape_map) {
         using aura::ir::IROpcode;
         const std::uint32_t local_count = fn.local_count;
         escape_map.assign(local_count, 0);
-
         auto op0 = [&](std::uint32_t i) -> std::uint32_t {
             return i < fn.operand0_.size() ? fn.operand0_[i] : 0u;
         };
@@ -1872,7 +1773,6 @@ namespace detail_escape_soa {
         auto ne_at = [&](std::uint32_t i) -> std::uint32_t {
             return i < fn.narrow_evidence_.size() ? fn.narrow_evidence_[i] : 0u;
         };
-
         // Pass 1: mark escape points on dirty blocks only.
         (void)fn.for_each_block(
             [&](std::uint32_t /*bid*/, BasicBlockSoA& block) {
@@ -1933,7 +1833,6 @@ namespace detail_escape_soa {
                 }
             },
             /*dirty_only=*/true);
-
         // Pass 2: backward propagation (dirty blocks; same rules as jit path).
         bool changed = true;
         while (changed) {
@@ -1970,9 +1869,7 @@ namespace detail_escape_soa {
                 /*dirty_only=*/true);
         }
     }
-
 } // namespace detail_escape_soa
-
 export inline std::size_t run_dirty_escape_on_soa(IRModuleV2& soa_mod,
                                                   std::vector<std::vector<std::uint8_t>>& maps) {
     if (!g_use_arena) {
@@ -2007,7 +1904,6 @@ export inline std::size_t run_dirty_escape_on_soa(IRModuleV2& soa_mod,
     }
     return updated;
 }
-
 // CompilerService — owns a full compilation session's lifecycle.
 //
 // Each request creates a fresh AST in the arena; after eval, arena
@@ -2017,7 +1913,6 @@ export inline std::size_t run_dirty_escape_on_soa(IRModuleV2& soa_mod,
 // For multi-module scenarios, use module_arena() to get an isolated
 // arena that can be independently reset.
 //
-
 // Issue #147: post-mutation invariant check mode. Controls how
 // `typed_mutate` reacts to OwnershipNotes emitted by
 // `post_mutation_invariant_check`:
@@ -2034,7 +1929,6 @@ export enum class InvariantCheckMode : std::uint8_t {
     WarningsOnly = 1,
     Strict = 2,
 };
-
 // Issue #169 Phase 1: incremental-strictness config flag.
 // Three modes:
 //   - Conservative: invalidate MORE than strictly necessary
@@ -2057,7 +1951,6 @@ export enum class IncrementalStrictness : std::uint8_t {
     Balanced = 1,
     Aggressive = 2,
 };
-
 // Issue #411: post-mutation auto-incremental typecheck
 // mode. Three modes control whether typed_mutate auto-
 // invokes TypeChecker::infer_flat_partial on the most
@@ -2093,14 +1986,12 @@ export enum class IncrementalTypecheckMode : std::uint8_t {
     Lazy = 1,
     Disabled = 2,
 };
-
 // Issue #4930: define-root consult observability. The parent-link fast path
 // answers the common "cur is a direct child of par" case in O(1); the
 // child-list scan stays as a torn-state fallback. The counters let the
 // regression test prove the warm hit path never re-scans root's children.
 export inline std::atomic<std::uint64_t> g_define_root_parent_link_hits{0};
 export inline std::atomic<std::uint64_t> g_define_root_child_list_scans{0};
-
 export class CompilerService {
 public:
     // Issue #531: closure / EnvFrame / bridge_epoch /
@@ -2230,9 +2121,7 @@ public:
     [[nodiscard]] std::uint64_t get_compiler_gc_safepoint_defer_count() const noexcept {
         return metrics_.compiler_gc_safepoint_defer_count.load(std::memory_order_relaxed);
     }
-
     CompilerService();
-
     // ── Hot-swap implementation (Issue #97 Action 1) ───────────
     // Parse the new source as a single function definition, lower to IR,
     // and replace the existing function (same name) in the current module
@@ -2245,7 +2134,6 @@ public:
             return false;
         // Issue #4936: one checked deref after the guard above.
         auto& live_ir_mod = *last_ir_mod_;
-
         // Issue #1262/#1264: acquire mutation epoch with fence before
         // hot-swap so concurrent invalidate_function / mutate cannot
         // tear bridge_epoch vs mutation_epoch observations.
@@ -2254,7 +2142,6 @@ public:
         // Issue #1262: stamp AOT emit defuse_version for versioned mangle
         // so subsequent AOT reloads enforce current epoch in symbol names.
         aura_set_aot_defuse_version(evaluator_.defuse_version());
-
         // Find existing function by name
         std::uint32_t existing_id = 0xFFFFFFFF;
         for (std::uint32_t i = 0; i < live_ir_mod.functions.size(); ++i) {
@@ -2265,7 +2152,6 @@ public:
         }
         if (existing_id == 0xFFFFFFFF)
             return false;
-
         // Parse the new source in the temp arena (avoids clobbering workspace)
         auto alloc = temp_arena_.allocator();
         aura::ast::StringPool* new_pool = nullptr;
@@ -2280,7 +2166,6 @@ public:
         auto pr = aura::parser::parse_to_flat(new_source, *new_flat, *new_pool);
         if (!pr.success || pr.root == aura::ast::NULL_NODE)
             return false;
-
         // Lower to IR using temp_arena_ — the resulting IRFunction shares
         // no memory with the workspace pool, so it can be moved into the
         // module's existing functions[] without aliasing issues.
@@ -2288,7 +2173,6 @@ public:
             *new_flat, *new_pool, temp_arena_, &evaluator_.primitives(), &type_registry_);
         if (new_mod.functions.empty())
             return false;
-
         // The lowered module has at least one function. Use the first one
         // (or, if multiple, the one with matching name).
         std::uint32_t new_id = 0;
@@ -2300,7 +2184,6 @@ public:
         }
         if (new_id >= new_mod.functions.size() || new_mod.functions[new_id].name != name)
             return false;
-
         // Issue #1264: re-check epoch after lower; concurrent mutation
         // advanced epoch → race detected, refuse hot-swap (caller retries).
         const std::uint64_t epoch_now = aura::core::current_mutation_epoch();
@@ -2309,23 +2192,19 @@ public:
             aura::util::thread_fence(std::memory_order_acq_rel);
             return false;
         }
-
         // Issue #225 cycle 3: invalidate the bridge data for
         // the hot-swapped function. Closures that captured
         // the old bindings will see the new epoch_ and
         // re-parse on next use.
         invalidate_bridge_for(name);
         on_compiler_invalidate_gc_coordination(name);
-
         // Bump epoch after successful invalidation so AOT mangle + JIT
         // caches observe the swap (#1262 versioned symbols).
         aura::core::bump_mutation_epoch();
         metrics_.hot_swap_versioned_mangle_enforced.fetch_add(1, std::memory_order_relaxed);
-
         // Hot-swap: replace in last_ir_mod_ at existing_id, preserving the id
         return live_ir_mod.hot_swap_function(existing_id, std::move(new_mod.functions[new_id]));
     }
-
     // ── Inter-agent messaging (P0) ──────────────────────────
     void set_session_id(const std::string& id) {
         session_id_ = id;
@@ -2343,7 +2222,6 @@ public:
     }
     std::string session_id() const { return session_id_; }
     void set_wake_eventfd(int fd) { wake_eventfd_ = fd; }
-
     void push_message(const std::string& sender, const std::string& msg) {
         // Issue #5507: the sender runs on another session's thread.
         {
@@ -2355,7 +2233,6 @@ public:
             ::write(wake_eventfd_, &_val, sizeof(_val));
         }
     }
-
     std::optional<std::string> pop_message(int timeout_ms = -1) {
         if (auto got = take_mailbox_locked_())
             return got;
@@ -2387,7 +2264,6 @@ public:
         }
         return std::nullopt;
     }
-
     std::string last_sender() const {
         std::lock_guard<std::mutex> lk(mailbox_mu_);
         return last_sender_;
@@ -2396,23 +2272,19 @@ public:
         std::lock_guard<std::mutex> lk(mailbox_mu_);
         return mailbox_.size();
     }
-
     static void register_session(const std::string& id, CompilerService* svc) {
         std::scoped_lock lk(registry_mtx());
         registry()[id] = svc;
     }
-
     static void unregister_session(const std::string& id) {
         std::scoped_lock lk(registry_mtx());
         registry().erase(id);
     }
-
     static CompilerService* lookup(const std::string& id) {
         std::scoped_lock lk(registry_mtx());
         auto it = registry().find(id);
         return it != registry().end() ? it->second : nullptr;
     }
-
     void reset() {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         // Issue #984: clear thread_local lowering hooks on reset so a
@@ -2464,7 +2336,6 @@ public:
         // continues to observe bridge epoch / linear metadata.
         install_lowering_compiler_core_hooks();
     }
-
     // Issue #5633: an offload worker keeps one CompilerService. claim/park
     // hand back the process-wide wires the constructor takes (the session
     // service stays current while this worker is idle). recycle drops
@@ -2481,7 +2352,6 @@ public:
         aura_set_jit_batch_deopt_target(&jit_);
         Evaluator::set_query_evaluator(&evaluator_);
     }
-
     void park_offload_wires() {
         if (aura::messaging::g_current_compiler_service == this)
             aura::messaging::g_current_compiler_service = prev_compiler_service_;
@@ -2492,7 +2362,6 @@ public:
             aura::compiler::dirty::set_cascade_skip_subtree_metrics(nullptr);
         aura_clear_jit_batch_deopt_target(&jit_);
     }
-
     void recycle_offload_job() {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         evaluator_.discard_offload_job_state();
@@ -2537,11 +2406,9 @@ public:
         arena_.reset();
         install_lowering_compiler_core_hooks();
     }
-
     // ---- Strict mode (type errors → rejected) ------------------------
     void set_strict_mode(bool s) { strict_mode_ = s; }
     bool strict_mode() const { return strict_mode_; }
-
     // ---- Issue #283 follow-up #5: bidirectional_mode flag -----------
     // When enabled (default), check_flat's If branch applies
     // Occurrence Typing narrowing the same way synthesize_flat_if
@@ -2560,7 +2427,6 @@ public:
     // tc.set_bidirectional_mode(bidirectional_mode_) at
     // construction (see service.ixx:3291 for one example).
     bool bidirectional_mode() const { return bidirectional_mode_; }
-
     // Issue #2992: AURA_GRADUAL_PERMISSIVENESS=permissive|balanced|strict
     // (default balanced). set_strict_mode(true) still wins at the engine.
     void set_gradual_permissiveness(GradualPermissiveness p) {
@@ -2571,7 +2437,6 @@ public:
     [[nodiscard]] GradualPermissiveness gradual_permissiveness() const noexcept {
         return gradual_permissiveness_;
     }
-
     // Issue #5687: the --jit face inlines the std prelude. Type diagnostics
     // whose location falls inside that prefix are not the user's code, so
     // the face suppresses them; 0 means no floor.
@@ -2579,7 +2444,6 @@ public:
     [[nodiscard]] std::uint32_t jit_type_warning_floor() const noexcept {
         return jit_type_warning_floor_;
     }
-
     // Issue #2993: AURA_TYPECHECK_METRICS=minimal|full (default minimal).
     void set_typecheck_metrics_tier(TypecheckMetricsTier t) {
         aura::compiler::set_typecheck_metrics_tier(t);
@@ -2589,9 +2453,7 @@ public:
     [[nodiscard]] TypecheckMetricsTier typecheck_metrics_tier() const noexcept {
         return aura::compiler::typecheck_metrics_tier();
     }
-
     // ---- Unified evaluation (IR-first with fallback) -----------------
-
     // Issue #2213: production gate on silent tree-walker fallback.
     // When needs_tree_walker_fallback is true:
     //   Allow     → TakeWalker (legacy; unit default)
@@ -2664,7 +2526,6 @@ public:
         // TakeWalker: no extra counter (tree_walker_fallback_total is enough).
         return disp;
     }
-
     // Issue #4478: when the strict #2213 gate refuses the tree-walker
     // fallback for a Call root, the env may already prove the callee is not
     // a procedure. The tree walker would have raised "cannot call" at this
@@ -2701,7 +2562,6 @@ public:
         return aura::diag::Diagnostic{aura::diag::ErrorKind::TypeError, "cannot call: " + name,
                                       aura::diag::SourceLocation{line, col, 0}};
     }
-
     // Check if an expression needs the tree-walker evaluator.
     // IR pipeline cannot handle: EDSL primitives, quoted pairs, special forms,
     // macro definitions, error handling, or non-primitive variable references
@@ -2709,7 +2569,6 @@ public:
     bool needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                                     const aura::ast::StringPool& pool,
                                     aura::ast::NodeId root) const;
-
     // Issue #402: subtree-walked fallback check. Used by
     // the fast path in needs_tree_walker_fallback when
     // summary_flags_ == 0 (no MacroDef/DefineType/etc.
@@ -2723,7 +2582,6 @@ public:
         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
         const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>*
             extra_known = nullptr) const;
-
     // Issue #402: public counter accessor for tests.
     [[nodiscard]] std::uint64_t get_needs_tree_walker_fallback_calls() const noexcept {
         return metrics_.needs_tree_walker_fallback_calls.load(std::memory_order_relaxed);
@@ -2734,7 +2592,6 @@ public:
     [[nodiscard]] std::uint64_t get_needs_tree_walker_slow_path_hits() const noexcept {
         return metrics_.needs_tree_walker_slow_path_hits.load(std::memory_order_relaxed);
     }
-
     // Issue #1284: name is IR-resolvable if present in v1 cache, value-cell
     // bindings, OR ir_cache_v2_ (post-mutate define cache). Counting v2 hits
     // measures how often define-cache avoids tree-walker fallback.
@@ -2747,7 +2604,6 @@ public:
         }
         return false;
     }
-
     // Issue #5241: the one place a diagnostic kind becomes a core
     // AuraErrorKind. A structured switch on the enum — never the display
     // phrase, which is wording and may change.
@@ -2791,7 +2647,6 @@ public:
         }
         return aura::core::AuraErrorKind::EvalError;
     }
-
     // Issue #808 Phase 1: AuraResult-facing eval entry (wraps EvalResult).
     // Hot-path eval_flat still returns EvalResult during migration; this
     // surface makes failure explicit as aura::core::AuraResult without
@@ -2806,7 +2661,6 @@ public:
         const auto& d = r.error();
         return aura::core::make_unexpected(core_kind_of(d.kind), d.message);
     }
-
     // Issue #807/#808/#809: convert an existing EvalResult without re-running eval.
     [[nodiscard]] static aura::core::AuraResult<types::EvalValue>
     eval_result_to_aura(const EvalResult& r) {
@@ -2815,7 +2669,6 @@ public:
         const auto& d = r.error();
         return aura::core::make_unexpected(core_kind_of(d.kind), d.message);
     }
-
     // Issue #4899: file mode (oneshot) turns a top-level statement-position
     // error VALUE that escaped the entry function into a located diagnostic,
     // the shape the tree walker already produces (#4465). Without this the IR
@@ -2881,30 +2734,22 @@ public:
         return std::unexpected(
             aura::diag::Diagnostic{evaluator_.error_value_kind(*r), std::move(msg), *loc, root});
     }
-
     [[nodiscard]] EvalResult eval(std::string_view input);
-
     // #5242: eval's implementation unit reaches the wait-hook wiring (whose
     // helpers stay TU-local here) through this thin member.
     void wire_eval_mutex_wait_hooks_() { wire_eval_mutex_wait_hooks(); }
-
     // ---- IR pipeline ------------------------------------------------
-
     [[nodiscard]] EvalResult eval_ir(std::string_view input);
-
     // ── --jit: compile via LLVM ORC JIT and execute ──────────────
     // --jit: compile via LLVM ORC JIT and execute
     [[nodiscard]] EvalResult exec_jit(std::string_view input);
-
     // ---- Type checking (L6.x) ----------------------------------------
-
     // Run the TypeChecker on a input expression.
     // Returns a string with the inferred type or error messages.
     std::string typecheck(std::string_view input) {
         auto r = typecheck_full(input);
         return r.output;
     }
-
     // Issue #79: structured typecheck result. The `has_errors` flag is the
     // source of truth for "did typecheck find anything wrong?", and the
     // caller (e.g. main.cpp) should use this to set exit code rather than
@@ -2914,13 +2759,11 @@ public:
         bool has_errors = false;
         std::vector<aura::diag::Diagnostic> diagnostics;
     };
-
     // `origins` is the per-file line baseline of a concatenated buffer
     // (#5347). Empty for a single file. The parse error's location stays a
     // buffer line (callers map it); the message text uses the file line.
     TypecheckResult typecheck_full(std::string_view input,
                                    std::span<const aura::parser::SourceLineOrigin> origins = {});
-
     // Issue #148 Phase 5: incremental type inference API.
     // Given a MutationRecord (typically obtained from
     // query_mutation_log()), re-infer the affected subtree
@@ -2941,26 +2784,20 @@ public:
     // via the underlying TypeChecker (not exposed at the
     // CompilerService level yet — Phase 5b).
     std::size_t incremental_infer(const aura::ast::MutationRecord& rec);
-
     // ---- Multi-module arena support ----------------------------------
-
     // ---- Multi-module compilation (ArenaGroup) ----------------------
-
     // Get or create a per-module arena.
     ast::ASTArena& module_arena(const std::string& name,
                                 std::size_t initial_size = 8uz * ::aura::scale::kOneK *
                                                            ::aura::scale::kOneK) {
         return arena_group_.module_arena(name, initial_size);
     }
-
     // Reset a specific module's arena.
     void reset_module(const std::string& name) {
         aura::diag::unbind_source_file_flats(name); // Issue #4916
         arena_group_.reset_module(name);
     }
-
     // ── Module-level state for incremental compilation ──────────────
-
     // Per-module state: source content + dirty flag + dependency set.
     // When any cached function that this module depends on is redefined,
     // the module is marked dirty and will be recompiled on next access.
@@ -2980,9 +2817,7 @@ public:
             exported_names;
         Color color = Color::Red;
     };
-
     // ── Cache helpers ────────────────────────────────────────────
-
     // Leaf directory must be a real directory owned by this euid with no
     // group/other write. A symlink or a shared /tmp directory is a miss.
     static bool module_cache_dir_trusted(const std::string& dir) {
@@ -3003,7 +2838,6 @@ public:
             return false;
         return true;
     }
-
     // $XDG_CACHE_HOME/aura/modules, else $HOME/.cache/aura/modules.
     // Both unset: disk cache disabled (no shared /tmp fallback). #5213
     static std::string module_cache_dir() {
@@ -3013,7 +2847,6 @@ public:
             return std::string(home) + "/.cache/aura/modules/";
         return {};
     }
-
     // Cache file path for a module name + source content hash + build SHA.
     // The hash prevents loading stale cache when source changes. The SHA
     // keeps one binary from executing another's IR (#5213). Empty when the
@@ -3061,7 +2894,6 @@ public:
         }
         return dir + body + tail + ".abfc";
     }
-
     // Create the leaf at 0700. An existing untrusted directory is not
     // chmod'd; the caller skips the write.
     static bool ensure_cache_dir() {
@@ -3083,7 +2915,6 @@ public:
             return false;
         return module_cache_dir_trusted(dir);
     }
-
     // Mark a module dirty when one of its IR dependencies changes.
     void mark_module_dirty(const std::string& changed_fn) {
         if (suppress_module_dirty_cascade_)
@@ -3096,13 +2927,11 @@ public:
             }
         }
     }
-
     // Check if a module is dirty and needs recompilation.
     bool is_module_dirty(const std::string& name) const {
         auto it = module_states_.find(name);
         return it == module_states_.end() || it->second.dirty;
     }
-
     // Issue #6103 (I5): Salsa-style Dirty-Verify-Clean check. If a MaybeDirty
     // module's dependency interface hashes still match their current values,
     // mark it Green without recompiling.
@@ -3110,22 +2939,18 @@ public:
         std::unordered_set<std::string> visiting;
         return verify_module_green_impl_(name, visiting);
     }
-
     [[nodiscard]] std::uint64_t module_interface_hash(const std::string& name) const {
         auto it = module_states_.find(name);
         return it == module_states_.end() ? 0 : it->second.interface_hash;
     }
-
     [[nodiscard]] std::uint64_t module_body_hash(const std::string& name) const {
         auto it = module_states_.find(name);
         return it == module_states_.end() ? 0 : it->second.body_hash;
     }
-
     [[nodiscard]] ModuleState::Color module_color(const std::string& name) const {
         auto it = module_states_.find(name);
         return it == module_states_.end() ? ModuleState::Color::Red : it->second.color;
     }
-
     void record_module_dependency(const std::string& consumer_mod,
                                   const std::string& provider_mod) {
         if (consumer_mod.empty() || provider_mod.empty() || consumer_mod == provider_mod)
@@ -3137,14 +2962,12 @@ public:
             state.dep_interface_hashes[provider_mod] = pit->second.interface_hash;
         }
     }
-
     static std::string module_fingerprint_index_path() {
         const auto dir = module_cache_dir();
         if (dir.empty())
             return {};
         return dir + "module_fingerprints.idx";
     }
-
     static std::string sanitized_build_sha_() {
         std::string sha = AURA_BUILD_GIT_SHA;
         for (auto& c : sha) {
@@ -3155,7 +2978,6 @@ public:
         }
         return sha.empty() ? std::string("unknown") : sha;
     }
-
     static bool super_bundle_enabled() {
         if (const char* env = std::getenv("AURA_SUPER_BUNDLE");
             env != nullptr && env[0] == '0' && env[1] == '\0') {
@@ -3163,7 +2985,6 @@ public:
         }
         return true;
     }
-
     static std::string super_bundle_path() {
         if (const char* env = std::getenv("AURA_SUPER_BUNDLE_PATH");
             env != nullptr && env[0] != '\0') {
@@ -3174,22 +2995,18 @@ public:
             return {};
         return dir + "super_bundle_" + sanitized_build_sha_() + ".abfb";
     }
-
     static std::string coload_profile_path() {
         const auto dir = module_cache_dir();
         if (dir.empty())
             return {};
         return dir + "coload_profile_" + sanitized_build_sha_() + ".prof";
     }
-
     bool save_module_fingerprint_index() const;
     bool load_module_fingerprint_index();
-
     static aura::compiler::fingerprint::ModuleFingerprints compute_module_fingerprints(
         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
         std::string_view source,
         const std::vector<std::pair<std::string, std::uint64_t>>& dep_interface_hashes = {});
-
     // Recompile a module only if it's dirty. The dirty-skip
     // optimization (Issue #125) makes this the primary way to
     // reload a module: callers should call reload_module()
@@ -3219,7 +3036,6 @@ public:
         metrics_.module_dirty_recompiles.fetch_add(1, std::memory_order_relaxed);
         return compile_module(name, it->second.source);
     }
-
     // Compile a module into its own arena. Parses source, finds all
     // top-level (define ...) forms, caches each as IR, and binds env
     // via IRInterpreter when possible (Issue #272).
@@ -3229,7 +3045,6 @@ public:
     // Subsequent calls with the same name will detect dirty state
     // and skip recompilation if nothing changed.
     EvalResult compile_module(const std::string& name, const std::string& source);
-
     // ── EDSL IR cache (Phase 2) ──
     // Per-define IR cache for the (set-code ...) → (eval-current) pipeline.
     // Unlike ir_cache_ above (which is keyed by the script-level entry name),
@@ -3261,7 +3076,6 @@ public:
         CacheEntryVersionStamp version_stamp_{};
         // Issue #1042: access stamp for LRU eviction under long-running serve.
         std::uint64_t last_used = 0;
-
         // Issue #2033 / #2111 / #2183: write stamp after successful lower /
         // store / partial / AOT restamp. Funnel through pure restamp_cache_entry.
         // soa_gen is the live SoA generation fence at store time.
@@ -3271,7 +3085,6 @@ public:
             mutation_count = static_cast<std::size_t>(mut_epoch);
             last_seen_epoch_ = mut_epoch;
         }
-
         // Issue #2111: bump SoA generation fence (module + functions).
         // Called from mark_*_dirty paths so dirty=false + gen advance
         // is still detected by should_relower.
@@ -3339,9 +3152,7 @@ public:
         // define (process-wide name gen from owner-scoped invalidate).
         // lookup_define_v2 must not return clean while live gen > ack.
         std::uint64_t peer_ir_stale_ack_ = 0;
-
         // Issue #196: per-block dirty bitmask helpers.
-
         // Mark every block in every function dirty. Used by
         // mark_define_dirty / mark_all_defines_dirty to
         // signal a full re-lower is needed.
@@ -3367,7 +3178,6 @@ public:
             // no slot stays clean behind a wholesale mark.
             mark_all_instruction_dirty_for_current_layout_();
         }
-
         // Issue #4653: mark every live instruction slot dirty for the
         // CURRENT irs layout.  mark_all_instruction_dirty() only flips the
         // bits the mask already holds, so a layout change (a grown or
@@ -3386,7 +3196,6 @@ public:
                 idf.assign(total, std::uint8_t{1});
             }
         }
-
         // Issue #2034 / #2139: mirror AoS block_dirty_per_func_ into SoA
         // block_dirty_, then force instruction_dirty_ cascade for every
         // dirty block via IRModuleV2::finish_dirty_sync() (single entry).
@@ -3414,7 +3223,6 @@ public:
             // Issue #2139: only production call path into module dirty sync.
             return soa_mod.finish_dirty_sync();
         }
-
         // Mark a single block dirty. Resizes the bitmask
         // for that function if needed (e.g. caller doesn't
         // know the block count up front).
@@ -3425,7 +3233,6 @@ public:
         void mark_block_dirty(std::size_t func_idx, std::uint32_t block_idx) {
             mark_block_dirty_impl(func_idx, block_idx, /*cascade_instrs=*/true);
         }
-
         // Issue #2522: batch mark multiple blocks dirty on one function.
         // AoS bits + instr cascade per block; SoA uses mark_blocks_dirty
         // (single generation / fence advance). Empty span is a no-op.
@@ -3447,7 +3254,6 @@ public:
             if (func_idx < soa_mod.functions.size())
                 soa_mod.functions[func_idx].mark_blocks_dirty(block_idxs);
         }
-
         // Issue #2109: mark block dirty without cascading every instruction
         // dirty — used when ImpactScope has precise affected_instrs so clean
         // instructions inside the block can be skipped on re-emit.
@@ -3455,7 +3261,6 @@ public:
         void mark_block_dirty_bit_only(std::size_t func_idx, std::uint32_t block_idx) {
             mark_block_dirty_impl(func_idx, block_idx, /*cascade_instrs=*/false);
         }
-
         // Issue #2615: multi-block bit-only + one SoA generation fence.
         // AoS block bits set; SoA uses mark_blocks_dirty_bits_only (no instr cascade).
         void mark_blocks_dirty_bit_only(std::size_t func_idx,
@@ -3476,7 +3281,6 @@ public:
             if (func_idx < soa_mod.functions.size())
                 soa_mod.functions[func_idx].mark_blocks_dirty_bits_only(block_idxs);
         }
-
         void mark_block_dirty_impl(std::size_t func_idx, std::uint32_t block_idx,
                                    bool cascade_instrs) {
             if (func_idx >= block_dirty_per_func_.size()) {
@@ -3500,12 +3304,10 @@ public:
                     soa_mod.functions[func_idx].mark_blocks_dirty_bits_only(one);
             }
         }
-
         // Issue #4615: irs layout changed — drop the cached prefix offsets.
         // Call after every write to irs[] (store, clear, per-function
         // replace, __top__ prepend, poison sweep, test plant).
         void invalidate_irs_layout_() noexcept { ++irs_layout_epoch_; }
-
         // Issue #4615: O(1) amortized block→instruction prefix lookup.
         // The whole per-function table is rebuilt once per layout epoch;
         // every cascade / query after that is one indexed read.
@@ -3531,7 +3333,6 @@ public:
                 return kNoOffsets;
             return block_inst_offsets_[func_idx];
         }
-
         // Issue #684: mark every instruction in a block dirty (SoA cascade).
         // Issue #4615: base/total come from the cached prefix — no per-call
         // sum over every block.
@@ -3558,7 +3359,6 @@ public:
                     jit_typed_mutation::record_type_propagation_stamp();
             }
         }
-
         // Issue #4615: batch body mark — one resize + one contiguous fill
         // instead of a per-block cascade whose total/prefix scans were
         // O(B) each (O(B^2) per dirty mark). block_limit is the caller's
@@ -3589,7 +3389,6 @@ public:
                 }
             }
         }
-
         void init_instruction_dirty_from_irs() {
             instruction_dirty_per_func_.clear();
             instruction_dirty_per_func_.reserve(irs.size());
@@ -3600,13 +3399,11 @@ public:
                 instruction_dirty_per_func_.emplace_back(n, std::uint8_t{0});
             }
         }
-
         void clear_all_instruction_dirty() {
             for (auto& idf : instruction_dirty_per_func_)
                 for (auto& b : idf)
                     b = 0;
         }
-
         // Issue #946/#950: full instruction-dirty cascade for define-level mutate.
         void mark_all_instruction_dirty() {
             if (instruction_dirty_per_func_.empty() && !irs.empty())
@@ -3615,7 +3412,6 @@ public:
                 for (auto& b : idf)
                     b = 1;
         }
-
         bool is_instruction_dirty(std::size_t func_idx, std::uint32_t block_idx,
                                   std::uint32_t inst_in_block) const {
             if (func_idx >= irs.size() || func_idx >= instruction_dirty_per_func_.size())
@@ -3633,7 +3429,6 @@ public:
                 return false;
             return idf[idx] != 0;
         }
-
         void mark_instruction_dirty(std::size_t func_idx, std::uint32_t block_idx,
                                     std::uint32_t inst_in_block) {
             if (func_idx >= irs.size())
@@ -3653,7 +3448,6 @@ public:
             if (idx < idf.size())
                 idf[idx] = 1;
         }
-
         void clear_instruction_dirty(std::size_t func_idx, std::uint32_t block_idx,
                                      std::uint32_t inst_in_block) {
             if (func_idx >= instruction_dirty_per_func_.size())
@@ -3672,7 +3466,6 @@ public:
             if (idx < idf.size())
                 idf[idx] = 0;
         }
-
         // Clear a single block's dirty flag (called by the
         // smarter-re-lower after re-lowering the block).
         // No-op if indices out of range.
@@ -3684,7 +3477,6 @@ public:
                 return;
             fb[block_idx] = 0;
         }
-
         // Query: is this (function, block) dirty? Returns
         // false (clean) for out-of-range indices.
         bool is_block_dirty(std::size_t func_idx, std::uint32_t block_idx) const {
@@ -3695,7 +3487,6 @@ public:
                 return false;
             return fb[block_idx] != 0;
         }
-
         // Query: total dirty block count across all
         // functions. Used by the observability primitive.
         std::size_t dirty_block_count() const {
@@ -3707,7 +3498,6 @@ public:
             }
             return n;
         }
-
         // Query: dirty block count for a single function.
         // Returns 0 for out-of-range func_idx.
         std::size_t func_dirty_block_count(std::size_t func_idx) const {
@@ -3719,7 +3509,6 @@ public:
                     ++n;
             return n;
         }
-
         // Issue #1915: true if any block dirty bit is set.
         [[nodiscard]] bool any_block_dirty() const noexcept {
             for (const auto& fb : block_dirty_per_func_) {
@@ -3730,7 +3519,6 @@ public:
             }
             return dirty;
         }
-
         // Issue #2035: map AoS block_dirty_per_func_ / SoA block_dirty_
         // columns into an AOT emit region mask for selective reemit.
         // Partial dirty → Performance bit (1<<1); full dirty adds (1<<3).
@@ -3773,7 +3561,6 @@ public:
                 mask |= (1ULL << 3); // broader reemit for full-function dirty
             return mask;
         }
-
         // Issue #4311: production store_define_v2 / cache_define drop
         // __top__. size>=2 is then [body, nested], not [__top__, body].
         // Only a real leading __top__ shifts the body to index 1.
@@ -3782,7 +3569,6 @@ public:
                 return 1;
             return 0;
         }
-
         // Issue #1915: body-only dirty stamp (prefer partial re-lower).
         // Dual-shape: irs[0]=__top__ (kept clean), irs[1]=body (all blocks dirty).
         // Single-fn and dropped-__top__ production store: body at irs[0].
@@ -3843,12 +3629,10 @@ public:
             content_stored_this_epoch = false;
             return n;
         }
-
         // Issue #1915: mark only the entry/body function of a *caller*
         // (dependent) dirty — nested lambdas stay clean for partial re-lower.
         // Returns # of blocks marked (0 → fallback full mark).
         std::size_t mark_caller_body_dirty() { return mark_body_only_dirty(); }
-
         // Query: total instruction count for a single
         // function. Sum of all instructions across all
         // basic blocks in irs[func_idx]. Returns 0 for
@@ -3863,7 +3647,6 @@ public:
                 n += b.instructions.size();
             return n;
         }
-
         // Issue #293: count of functions that have at least
         // one dirty block. Used by the (query:compiler-cache-
         // stats) 3-tuple primitive.
@@ -3879,7 +3662,6 @@ public:
             }
             return n;
         }
-
         // Issue #293 / #2032: count of functions whose dirty block
         // count falls in the "incremental re-lower" range
         // (1..(T-1) dirty blocks, per estimate_relower_blocks /
@@ -3898,7 +3680,6 @@ public:
             }
             return n;
         }
-
         // Initialize the per-func bitmask to match the
         // current irs[] layout. All blocks start dirty
         // (the entry needs re-lower before use). Called
@@ -3910,7 +3691,6 @@ public:
                 block_dirty_per_func_.emplace_back(fn.blocks.size(), std::uint8_t{1});
             }
         }
-
         // Clear all per-block dirty bits. Called by
         // store_define_v2 after init — the just-stored
         // entry is clean.
@@ -3920,7 +3700,6 @@ public:
                     b = 0;
             }
         }
-
         // Issue #196: public read-only view of the per-block
         // dirty bitmask for the observability layer.
         [[nodiscard]] const std::vector<std::vector<std::uint8_t>>&
@@ -3947,7 +3726,6 @@ public:
     // Evicts dirty-first, then oldest last_used (LRU).
     static constexpr std::size_t kIRCacheV2MaxEntries = 2048;
     std::uint64_t ir_cache_v2_access_clock_ = 0;
-
     void maybe_evict_ir_cache_v2() {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         if (ir_cache_v2_.size() <= kIRCacheV2MaxEntries)
@@ -3998,11 +3776,9 @@ public:
             metrics_.ir_cache_v2_lru_evictions_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // ── EDSL IR cache V2 (Phase 2) public API ──
     // Called from evaluator_primitives_eval.cpp's (eval-current) primitive.
     // See dual-workspace design (archived: docs-archive-pre-2026-06).
-
     // Look up a define in the cache. Returns:
     //   0 = hit, source matches, not dirty → reuse cached IR
     //   1 = source changed OR dirty → needs re-lower
@@ -4111,7 +3887,6 @@ public:
         metrics_.invalidate_early_exit_clean_total.fetch_add(1, std::memory_order_relaxed);
         return 0; // hit
     }
-
     // Store (or replace) a define's IR cache entry. Called after re-lower.
     // Also recomputes the source_hash from the canonical unparse.
     // Issue #196: also rebuilds the per-block dirty bitmask from the
@@ -4217,7 +3992,6 @@ public:
         // Issue #959: enforce max-size policy after store.
         maybe_evict_ir_cache_v2();
     }
-
     // Mark a single define dirty. Called by mutate:rebind, mutate:set-body, etc.
     // When dirty is set, the next (eval-current) will re-lower the define.
     //
@@ -4242,7 +4016,6 @@ public:
         }
         return false;
     }
-
     // Issue #741: selective bridge refresh — only expire shared_ptr views
     // for func indices named in impact_scope; bump epoch on the rest.
     //
@@ -4260,14 +4033,12 @@ public:
             bridges = &vit->second.bridges;
         if (!bridges || bridges->empty())
             return;
-
         std::unordered_set<std::size_t> affected_funcs;
         for (const auto& b : scope.affected_blocks)
             affected_funcs.insert(b.function_index);
         // Issue #2031: also collect funcs touched only via precise instr refs.
         for (const auto& i : scope.affected_instrs)
             affected_funcs.insert(i.function_index);
-
         {
             // Issue #5476: publish an immutable snapshot; lowering keeps its own
             // shared_ptr, so no reader can see a half-assigned hash table.
@@ -4275,7 +4046,6 @@ public:
             std::scoped_lock impact_lock(impact_func_mtx_);
             pending_impact_func_indices_ = std::move(snapshot);
         }
-
         const auto current_epoch = bridge_epoch();
         std::uint64_t impacted = 0;
         for (std::size_t fi = 0; fi < bridges->size(); ++fi) {
@@ -4306,7 +4076,6 @@ public:
                                                                  std::memory_order_relaxed);
         }
     }
-
     // Issue #2031 / #2045: build NodeId → (func, block, instr) from
     // lowered IR source_ast_node_id stamps. Thin wrapper over pure helper
     // so call sites (dirty cascade, impact scope) keep a stable name.
@@ -4314,7 +4083,6 @@ public:
                                                SourceToIrMap& out) {
         populate_source_to_ir_map_from_irs(irs, out);
     }
-
     // Issue #2045: after every (partial or full) re-lower that updates
     // ir_cache_v2_ / SoA, rebuild or incrementally patch source_to_ir_map
     // and run a cheap consistency check (debug/fuzz + metrics).
@@ -4382,7 +4150,6 @@ public:
         (void)assert_source_to_ir_map_consistent(entry.irs, entry.source_to_ir_map);
         metrics_.source_to_ir_map_consistent_checks_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Ensure entry has a usable map (lazy rebuild if empty after load).
     // Issue #3068: emptiness-only. Callers that need a *complete*
     // map before an impact snapshot use prepare_source_to_ir_map_for_partial_.
@@ -4393,7 +4160,6 @@ public:
             return;
         rebuild_or_patch_source_to_ir_map_(entry, std::nullopt);
     }
-
     // Issue #3068: fail-closed map prepare for the partial-relower
     // decision. Same critical section as the threshold consult:
     //   1. ensure (empty → rebuild)
@@ -4469,7 +4235,6 @@ public:
         return source_to_ir_map_is_consistent(entry.irs, entry.source_to_ir_map) &&
                !entry.source_to_ir_map.empty();
     }
-
     // Issue #2034 / #2139: canonical cascade-exit SoA dirty finish.
     // All production mark_define_dirty / invalidate / body-only / impact
     // cascade paths must call this once — no ad-hoc
@@ -4489,7 +4254,6 @@ public:
         entry.bump_soa_generation();
         metrics_.soa_generation_bump_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #2183: unified restamp for IR cache entries — every successful
     // store / true per-fn AST relower / cascade store of stored content
     // calls this so CacheEntryVersionStamp matches live mutation/bridge/
@@ -4521,7 +4285,6 @@ public:
         if (!stored_name.empty() && evaluator_.any_active_mutation_boundary())
             note_ir_cache_stored_inside_boundary(stored_name);
     }
-
     // Issue #4377: outermost boundary success. The exit bump is the legacy
     // second tick of the same boundary, not a later edit of the stored IR.
     // Write that defuse. Leave the sampled mutation epoch (#4341), bridge,
@@ -4544,11 +4307,9 @@ public:
             entry.version_stamp_.defuse_version = live_defuse;
         }
     }
-
     static void restamp_boundary_stored_trampoline(void* ctx) noexcept {
         static_cast<CompilerService*>(ctx)->restamp_defines_after_boundary_exit_();
     }
-
     // Issue #3481: ack peer IR stale + abort-force gen without writing
     // mutation/bridge/defuse/soa to live (content still pre-mutate).
     void ack_cache_entry_fences_live_(IRCacheEntry& entry, const std::string& name) noexcept {
@@ -4556,7 +4317,6 @@ public:
         entry.version_stamp_.abort_force_generation =
             abort_force_generation_.load(std::memory_order_acquire);
     }
-
     // Issue #3481: split ack from content restamp. Returns true iff
     // mutation/bridge/defuse/soa were restamped to live.
     bool maybe_restamp_cache_entry_content_live_(IRCacheEntry& entry, const std::string& name,
@@ -4570,13 +4330,11 @@ public:
         restamp_cache_entry_live_(entry, sampled_mut, name);
         return true;
     }
-
     // Issue #3351: ack process-wide peer IR name gen on local restamp so
     // this eval can clean-hit again without clearing other peers.
     void ack_peer_ir_stale_on_restamp_(IRCacheEntry& entry, const std::string& name) noexcept {
         entry.peer_ir_stale_ack_ = aura_aot_peer_ir_name_stale_gen(name.c_str());
     }
-
     // Issue #3258: gen==0 never-aborted lookup is one acquire. After the
     // first abort, in_progress OR abort_force_generation lag rejects a
     // clean hit (do not serve pre-abort IR / map).
@@ -4592,7 +4350,6 @@ public:
             return true;
         return entry.version_stamp_.abort_force_generation < gen;
     }
-
     // Issue #3117 / Issue #3258: publish abort-force fence *before* dual-topology
     // restore. Bump generation first so a concurrent lookup that observes
     // gen!=0 also applies the lag check even if in_progress is not yet
@@ -4615,7 +4372,6 @@ public:
             deferred_hybrid_gen_.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // Issue #3551: drop pre-abort irs + source_to_ir_map for one define
     // so lookup cannot serve restored-hash / pre-abort IR. Soft/Off:
     // observe only. Production/Full: hard drop. abort_define_set is the
@@ -4636,7 +4392,6 @@ public:
         it->second.source_to_ir_map.clear();
         g_phase5_abort_cache_clear_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #3033 / #3069 / #3117 / #3324: dual-topology abort force-dirty.
     // abort_restore_dual_topology restores AST topology but IR cache
     // stamps / source_to_ir_map can still point at pre-abort IR.
@@ -4647,7 +4402,6 @@ public:
     // Issue #3852: production also force-bumps AOT table epoch so probe
     // cannot return mid-abort native (Soft: AOT untouched).
     void force_ir_cache_dirty_after_abort();
-
     // Issue #3985: Phase-5 Moving densify success relocates FlatAST NodeIds
     // after store_define_v2. source_to_ir_map / content_stored_this_epoch
     // stay pre-densify unless we refuse clean-hit and partial peel.
@@ -4689,7 +4443,6 @@ public:
         // the next production sweep re-notes the live sites.
         aura::compiler::dirty::reset_residual_castop_persist_after_densify();
     }
-
     // Issue #2181: hard-require SoA block↔instr dirty sync before any
     // partial peel (relower_only_dirty_blocks / instr-level / DirtyAware entry
     // via this path). Returns true if partial is safe (desync==0 after sync
@@ -4738,7 +4491,6 @@ public:
         contract_assert(entry.soa_mod.instruction_dirty_synced_with_blocks());
         return true;
     }
-
     // Issue #2127: consult deopt-storm + dirty density + base thr (#2112)
     // for partial/full decision. Records effective thr on CompilerMetrics.
     // Issue #2212: Shape bit widens partial window (prefer partial under
@@ -4797,7 +4549,6 @@ public:
                                                       std::memory_order_relaxed);
         return d;
     }
-
     // Issue #2126: prefer compute_impact_scope instr/block dirty under
     // get_partial_relower_threshold() instead of mark_all_blocks_dirty.
     // Returns true when impact dirty was applied (caller skips full mark).
@@ -4915,7 +4666,6 @@ public:
     std::unordered_map<std::string, aura::ast::NodeId> define_root_cache_;
     const aura::ast::FlatAST* define_root_cache_owner_ = nullptr;
     std::atomic<std::uint64_t> metrics_define_root_cache_hits_{0};
-
     bool try_apply_impact_minimal_dirty_(IRCacheEntry& entry, const std::string& name,
                                          aura::ast::NodeId root_hint = aura::ast::NULL_NODE) {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
@@ -4975,7 +4725,6 @@ public:
         }
         return true;
     }
-
     // Issue #3349: after remirror, mark this entry's IR blocks that
     // DeadCoercion persist AST / encoded blocks map to. Soft / empty
     // persist: caller skips (size 0). Returns true when at least one
@@ -5028,7 +4777,6 @@ public:
             entry.mark_blocks_dirty(fi, blocks);
         return true;
     }
-
     // Issue #3034: upper bound for the partial-relower decision from
     // ImpactScope / hybrid cascade. Reuses the workspace flat +
     // source_to_ir_map + compute_impact_scope walk (same shape as
@@ -5110,7 +4858,6 @@ public:
         }
         return targeted;
     }
-
     // Issue #2133: build [func][block] instruction counts for DefineDirtyMaskView.
     static std::vector<std::vector<std::uint32_t>>
     build_block_instr_counts_(const IRCacheEntry& entry) {
@@ -5124,7 +4871,6 @@ public:
         }
         return counts;
     }
-
     // Issue #2133: when ImpactScope has precise affected_instrs under the
     // partial threshold, run DirtyAware passes on those instructions only
     // (no full-function re-lower from AST). Keeps clean instrs in dirty
@@ -5139,7 +4885,6 @@ public:
                                                      std::memory_order_relaxed);
         // Stamp precise dirty (idempotent if already applied).
         (void)apply_impact_scope_dirty(entry, scope);
-
         // Count clean instrs inside dirty blocks (saved work).
         std::size_t clean_in_dirty = 0;
         std::size_t dirty_instrs = 0;
@@ -5167,7 +4912,6 @@ public:
             metrics_.instr_level_pass_skipped_clean.fetch_add(clean_in_dirty,
                                                               std::memory_order_relaxed);
         }
-
         // Run DirtyAware suite with instr-precision mask (mutates entry.irs).
         // Issue #2907/#3822: under prod_soa, SoA hot pack + dirty-block sync
         // into AoS writeback SSOT (entry.irs); Soft keeps AoS-only suite.
@@ -5191,7 +4935,6 @@ public:
             entry.irs = std::move(mod.functions);
             entry.invalidate_irs_layout_(); // Issue #4615: pass writeback may resize blocks.
         }
-
         // Clear dirty bits after instr-level pass work.
         entry.clear_all_instruction_dirty();
         for (auto& fb : entry.block_dirty_per_func_)
@@ -5206,7 +4949,6 @@ public:
         (void)name;
         return true;
     }
-
     // Issue #2031 / #2109: stamp block + instruction dirty bits from
     // ImpactScope. When precise affected_instrs are present, mark block
     // dirty *without* cascading all instructions so clean slots stay
@@ -5269,7 +5011,6 @@ public:
         }
         return marks;
     }
-
     // Issue #680 / #2031: compute ir_cache_pure impact_scope for a Define
     // mutation root, stamp instruction-level dirty, bump observability.
     void run_define_impact_scope(aura::ast::NodeId root) {
@@ -5335,7 +5076,6 @@ public:
             evaluator_.bump_selfevo_hyg_dirty_hit();
             evaluator_.bump_selfevo_hyg_dirty_savings();
         }
-
         // Issue #741: quote/lambda defines — selective bridge refresh +
         // live EnvFrame version re-stamp for captured closures.
         if (flat_has_quote_or_lambda(*flat)) {
@@ -5351,11 +5091,9 @@ public:
         }
         (void)evaluator_.resync_live_closure_env_versions_on_invalidate();
     }
-
     // atomic_bump_epochs_and_stamp_bridge: defined later
     // (Issue #1522/#1476/#1524/#1496/#1607 — single soft/hard epoch protocol)
     // authoritative helper with AOT table epoch + JIT batch_deopt).
-
     // Issue #1625: does nested IR function reference `mutated_name`?
     // free_vars (capture list) + instruction-level ConstString scan
     // against entry.strings (covers quote/name loads when lowered).
@@ -5382,7 +5120,6 @@ public:
         }
         return false;
     }
-
     // Issue #1625: mark only nested-lambda blocks that reference the
     // mutated name (per-block), not the whole nested function.
     // When free_vars/ConstString say "refs" but no block-level evidence
@@ -5400,7 +5137,6 @@ public:
         auto& fb = entry.block_dirty_per_func_[fi];
         if (fb.size() < nfn.blocks.size())
             fb.resize(nfn.blocks.size(), std::uint8_t{0});
-
         // Collect per-block instruction hits (ConstString → name).
         std::vector<std::uint8_t> hit(nfn.blocks.size(), 0);
         bool any_instr_hit = false;
@@ -5419,7 +5155,6 @@ public:
                 }
             }
         }
-
         std::size_t marked = 0;
         if (any_instr_hit) {
             // Issue #2522: collect hits then batch mark (one fence).
@@ -5454,11 +5189,9 @@ public:
         }
         return marked;
     }
-
     // Issue #2137: drain deferred non-render cascades after present / budget exit.
     // Body in service_dirty.cpp.
     void flush_frame_budget_deferred_();
-
     // Issue #2035: after mark_define_dirty / invalidate_function cascade,
     // fan-out HotUpdateRegistry dirty listeners, derive emit region mask
     // from block_dirty_ / SoA columns, and (when reemit provider is wired)
@@ -5466,20 +5199,17 @@ public:
     // Body in service_dirty.cpp (HotUpdateRegistry link discipline).
     void notify_hot_update_after_cascade_(const std::string& name,
                                           const std::vector<std::string>& dependents = {});
-
     // Wave 5: bodies in service_dirty.cpp (first service module partition).
     void mark_define_dirty(const std::string& name);
     // Mark all defines dirty. Called when (set-code ...) re-parses the whole
     // workspace (which can change any define's body). Issue #196: also flips
     // every block in every entry to dirty. Wave2: bulk jit_.invalidate_all().
     void mark_all_defines_dirty();
-
     // Issue #196: fine-grained per-block dirty marking API.
     // Public hooks so the smarter-re-lower and EDSL code can
     // mark individual blocks dirty without invalidating the
     // whole function. The block is identified by (func_idx,
     // block_idx) within the entry's irs[] / blocks[].
-
     // Mark a single block dirty. Returns true on success,
     // false if the entry doesn't exist or the indices are
     // out of range (with conservative behavior: if the entry
@@ -5518,7 +5248,6 @@ public:
         // invalid (consumers can re-lower just that block).
         return true;
     }
-
     // Clear a single block's dirty bit. Called by the
     // smarter-re-lower after re-lowering a block.
     // Returns true on success, false if the entry doesn't
@@ -5534,7 +5263,6 @@ public:
         entry.clear_block_dirty(func_idx, block_idx);
         return true;
     }
-
     // Query: total dirty block count for an entry. Returns
     // 0 if the entry doesn't exist.
     std::size_t dirty_block_count_v2(const std::string& name) const {
@@ -5543,7 +5271,6 @@ public:
             return 0;
         return it->second.dirty_block_count();
     }
-
     // Query: dirty block count for a specific function in
     // an entry. Returns 0 if the entry or func_idx is
     // out of range.
@@ -5553,7 +5280,6 @@ public:
             return 0;
         return it->second.func_dirty_block_count(func_idx);
     }
-
     // Query: is a specific block dirty? Returns false if
     // the entry, func_idx, or block_idx is out of range.
     bool is_block_dirty_v2(const std::string& name, std::size_t func_idx,
@@ -5563,7 +5289,6 @@ public:
             return false;
         return it->second.is_block_dirty(func_idx, block_idx);
     }
-
     // Issue #224 cycle 2: per-block re-lower consumer.
     // The smarter-re-lower foundation was laid in Issue
     // #196 (per-block dirty bitmask + observability
@@ -5610,11 +5335,9 @@ public:
                                    aura::ast::NodeId expanded_root) {
         return relower_define_blocks(name, source, flat, pool, expanded_root);
     }
-
     bool relower_define_blocks(const std::string& name, std::string_view source,
                                aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                aura::ast::NodeId expanded_root, bool commit_per_fn_partial = true);
-
     // Issue #224 cycle 3: per-function re-lower. Re-lowers a
     // single Lambda AST node and replaces that function in the
     // cached entry's irs[] without touching the rest of the
@@ -5663,7 +5386,6 @@ public:
     bool relower_define_function(const std::string& name, std::size_t func_idx,
                                  aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                  aura::ast::NodeId lambda_node_id);
-
     // Phase 2: walk workspace_flat_'s top-level defines and pre-populate
     // the v2 IR cache. For each define, compute canonical source (unparsed),
     // hash it, and:
@@ -5710,7 +5432,6 @@ public:
             return {};
         return "(define " + name + " " + body_src + ")";
     }
-
     // Issue #4682 step 2: persistent reverse-dep graph. A full populate
     // records the mutation-log position it is in sync with; a single
     // rebind whose log_before matches (nothing else mutated in between)
@@ -5910,7 +5631,6 @@ public:
             }
         }
     }
-
     // Heavy (opt-in) populate of the v2 IR cache. Calls cache_define for
     // each top-level define, which has side effects (eval_flat on top_env).
     // NOT called by default. Future work: re-enable when the side-effect
@@ -5984,13 +5704,11 @@ public:
         // apply_closure misses the stub while let/apply/TW Call stay green.
         sync_soft_tw_export_cells_into_ir_value_bindings_();
     }
-
     // Issue #4632: cursor over the env's append-only binding vector -
     // the Soft export walk registers each binding once, when it appears,
     // instead of re-scanning the whole env on every workspace :switch.
     std::size_t soft_export_bindings_cursor_ = 0;
     std::string soft_export_last_name_;
-
     void sync_soft_tw_export_cells_into_ir_value_bindings_() {
         // Soft (require … all:) injects via Env::bind into legacy string
         // bindings_ (top_ often has no StringPool, so bindings_symid_ /
@@ -6037,7 +5755,6 @@ public:
             evaluator_.top_env().bind(name, types::make_cell(static_cast<std::uint64_t>(ci)));
             ir_value_cell_bindings_[name] = ci;
         };
-
         // Issue #4632: this walk used to re-scan the WHOLE env on every
         // call. A workspace :switch into a workspace that has had one
         // mutate:rebind re-binds that workspace's defines on EVERY switch,
@@ -6087,7 +5804,6 @@ public:
                 try_register(pred, *v);
         }
     }
-
     void populate_ir_cache_v2_from_workspace() {
         // Issue #5472: Mutate before the IR cache gate. cache_define's
         // redefine arm calls invalidate_function, which takes mutate_mtx_
@@ -6199,7 +5915,6 @@ public:
             }
         }
     }
-
     // Issue #3255: Soft dual-graph parity fail must fail-closed before
     // partial peel. Production/Strict already force-dirties all callers
     // at record_dependency / drain (#3187); Soft only rebuilt. A concurrent
@@ -6256,7 +5971,6 @@ public:
         entry.dirty = true;
         metrics_.partial_forced_full_by_impact_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #3255: a Soft NodeId drop can land after the last dirty peel.
     // The helper above returns immediately when want_partial is false, and
     // relower never calls it when the cache is already clean. Dedup
@@ -6302,7 +6016,6 @@ public:
         }
         metrics_.partial_forced_full_by_impact_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #3615: cone-wide dual-graph parity check. Extends #3486 (which
     // only consulted dirty_names.front()) to walk every name in the cone
     // and detect Soft-erased holes: a root whose dep_graph_[root].called_by
@@ -6329,7 +6042,6 @@ public:
     bool
     fail_closed_soft_dual_graph_parity_before_partial_cone_(std::vector<std::string>& cone_names,
                                                             bool& want_partial);
-
     // Issue #1495: walk dirty ir_cache_v2_ entries and prefer
     // partial re-lower (relower_define_blocks → per-function /
     // per-block) before a full cache_define. Called from
@@ -6341,10 +6053,8 @@ public:
     // (or skipped-as-clean). Full-fallback count is already on
     // relower_full_called_count.
     std::size_t relower_dirty_defines_from_workspace();
-
     // Clear the whole EDSL IR cache. Called by --reset-arena / gc.
     void clear_define_cache_v2() { ir_cache_v2_.clear(); }
-
     // Get cached IR for a define (returns nullptr if not cached).
     // Used by (eval-current) to assemble the IRModule.
     const IRCacheEntry* get_define_v2(const std::string& name) const {
@@ -6354,7 +6064,6 @@ public:
             return nullptr;
         return &it->second;
     }
-
     // Issue #2183 test: inject stale stamp (clean dirty, old mutation/bridge)
     // so lookup_define_v2 must force re-lower without dirty bit.
     bool inject_stale_cache_stamp_for_test(const std::string& name) {
@@ -6379,7 +6088,6 @@ public:
         e.last_seen_epoch_ = 0;
         return true;
     }
-
     // Issue #3481 test: clear dirty bits without a content store / restamp
     // so lookup must still refuse a clean hit (content latch + stamp lag).
     bool clear_ir_cache_dirty_bits_for_test(const std::string& name) {
@@ -6392,7 +6100,6 @@ public:
         e.clear_all_instruction_dirty();
         return true;
     }
-
     // Issue #4103: dual-shape body-only dirty. Prepends a clean __top__
     // when the stored bundle dropped it, marks only the body, and
     // optionally poisons operand[3] of every function after the body so
@@ -6450,7 +6157,6 @@ public:
         }
         return entry.irs.size();
     }
-
     // Issue #4103: drive relower_define_blocks from the workspace define
     // whose name matches, using the cached source string.
     bool relower_define_from_workspace_for_test(const std::string& name) {
@@ -6478,7 +6184,6 @@ public:
             return false;
         return relower_define_blocks(name, source, *flat, *pool, lambda);
     }
-
     // Issue #4436: full-arm relower of the live workspace body.
     // commit_per_fn_partial=false so a body-only dirty bundle cannot
     // return from the per-fn arm. Live unparse, not the cached source.
@@ -6510,20 +6215,17 @@ public:
         return relower_define_blocks(name, canonical, *flat, *pool, lambda,
                                      /*commit_per_fn_partial=*/false);
     }
-
     // Issue #4436: #4228 registers a non-high-bit lambda closure as a
     // value cell, so a later lower emits TopCellLoad and never copies
     // ir_cache_. The embed hole is the function-cache copy. Tests drop
     // the cells to reach that copy.
     void clear_ir_value_cells_for_test() { ir_value_cell_bindings_.clear(); }
-
     // Issue #4681: whether `name` is registered as a call slot, i.e. its
     // top-level lambda references lower through a live TopCellLoad. Tests
     // use it to pick the slot face vs the embed face deterministically.
     bool has_call_slot_for_test(const std::string& name) const {
         return ir_call_slots.count(name) > 0;
     }
-
     // Issue #4528: simulate the orphan producer — erase ONLY the name's
     // ir_cache_v2_ row (what pre-#4528 eviction did), leaving the v1 /
     // bridge / strings rows holding the pre-mutate body. Returns true if
@@ -6531,7 +6233,6 @@ public:
     bool erase_ir_cache_v2_row_for_test(const std::string& name) {
         return ir_cache_v2_.erase(name) > 0;
     }
-
     // Issue #3484 test: persist-empty / body-only mark missed. Keep the
     // cache entry so #3381 still unions the caller into dirty_names, but
     // drop irs so mark_caller_body_dirty hits the empty-irs path and
@@ -6551,7 +6252,6 @@ public:
         e.clear_all_instruction_dirty();
         return true;
     }
-
     // Issue #2183 test: force restamp to live counters (monotonic check).
     // Issue #4341: passes the epoch explicitly — sample-at-call == live
     // for this synchronous helper.
@@ -6571,7 +6271,6 @@ public:
         }
         return true;
     }
-
     // Issue #2181 test helper: mark block 0 dirty and clear instruction
     // dirty bits on the cached SoA module so partial entry sees desync.
     // Returns true if a desync was successfully injected.
@@ -6635,7 +6334,6 @@ public:
             b = 0;
         return entry.soa_mod.count_block_instr_dirty_desync() > 0;
     }
-
     // Issue #2181 test: run partial gate on a define; returns gate result.
     // true = partial allowed; false = force full.
     [[nodiscard]] bool gate_partial_soa_dirty_sync_for_test(const std::string& name) {
@@ -6644,7 +6342,6 @@ public:
             return true;
         return gate_partial_soa_dirty_sync_(it->second);
     }
-
     // Issue #2206 test: inject a stale source_to_ir_map entry (invalid block)
     // so partial-path recovery is hard-testable. Also marks block 0 dirty so
     // dirty_count > 0 and should_partial_relower remains true after recover
@@ -6675,7 +6372,6 @@ public:
         entry.dirty = true;
         return !source_to_ir_map_is_consistent(entry.irs, entry.source_to_ir_map);
     }
-
     // Issue #2206 test: run the same recover path as try_partial_invalidate_relower.
     // Returns true when map is consistent after recovery (partial may continue).
     [[nodiscard]] bool recover_source_to_ir_desync_for_test(const std::string& name) {
@@ -6711,7 +6407,6 @@ public:
         }
         return rec.recovered;
     }
-
     // Issue #3068 test: drop instr precision on one reverse-index entry
     // (prefer CastOp) so missing-loc prepare must recover or force full.
     bool inject_source_to_ir_map_drop_instr_loc_for_test(const std::string& name) {
@@ -6752,7 +6447,6 @@ public:
         entry.dirty = true;
         return source_to_ir_map_missing_instr_loc(entry.irs, entry.source_to_ir_map);
     }
-
     // Issue #3068 test: same prepare used by the production decision.
     [[nodiscard]] bool prepare_source_to_ir_map_for_partial_for_test(const std::string& name) {
         auto it = ir_cache_v2_.find(name);
@@ -6760,7 +6454,6 @@ public:
             return true;
         return prepare_source_to_ir_map_for_partial_(it->second);
     }
-
     // Get all cached defines' names (for the (eval-current) full-lower fallback).
     std::vector<std::string> list_cached_defines_v2() const {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
@@ -6770,7 +6463,6 @@ public:
             out.push_back(name);
         return out;
     }
-
     // FNV-1a 64-bit hash, for stable source canonicalization.
     // Public so caller-side debugging can compute the same hash.
     static std::size_t fnv1a_64(const std::string& s) {
@@ -6781,7 +6473,6 @@ public:
         }
         return static_cast<std::size_t>(h);
     }
-
     // Unload a module: reset its arena and remove cached defines.
     // Does NOT remove evaluator env bindings (they persist for the session).
     // Issue #3762: production incremental serve is ir_cache_v2_ +
@@ -6801,13 +6492,11 @@ public:
         IrCacheGate ir_gate(ir_cache_gate_);        // #4717 shared IR/closure cache
         aura::diag::unbind_source_file_flats(name); // Issue #4916
         arena_group_.reset_module(name);
-
         std::vector<std::string> to_remove;
         if (auto it = module_functions_.find(name); it != module_functions_.end()) {
             to_remove = it->second;
             module_functions_.erase(it);
         }
-
         std::unordered_set<std::string> callers_to_dirty;
         {
             OrderedUniqueLock<std::shared_mutex> dep_write(dep_graph_mtx_, Level::DepGraph);
@@ -6841,7 +6530,6 @@ public:
             dep_graph_generation_.fetch_add(1, std::memory_order_release);
             metrics_.dep_graph_generation_total.fetch_add(1, std::memory_order_relaxed);
         }
-
         for (auto& fname : to_remove) {
             ir_cache_.erase(fname);
             lazy_ir_cache_.erase(fname);
@@ -6863,10 +6551,8 @@ public:
                 finish_cascade_soa_dirty_sync_(cit->second);
             }
         }
-
         loaded_modules_.erase(name);
         module_states_.erase(name);
-
         // Remove disk cache (find by name prefix, any hash)
         auto sanitized = name;
         for (auto& c : sanitized) {
@@ -6893,10 +6579,8 @@ public:
             aura::compiler::cache::remove_cache(dir + sanitized + ".abfc");
         }
     }
-
     // Check if a module is loaded
     bool is_module_loaded(const std::string& name) const { return loaded_modules_.count(name) > 0; }
-
     // List loaded module names
     std::vector<std::string> loaded_modules() const {
         std::vector<std::string> result;
@@ -6904,21 +6588,16 @@ public:
             result.push_back(n);
         return result;
     }
-
     // ---- Diagnostics ------------------------------------------------
-
     ast::ArenaStats memory_stats() const {
         auto s = arena_.stats();
         s.merge(arena_group_.total_stats());
         return s;
     }
-
     std::vector<std::pair<std::string, ast::ArenaStats>> module_memory_stats() const {
         return arena_group_.module_stats();
     }
-
     // ---- Hot swap (M2.6) ----------------------------------------------
-
     EvalResult hot_swap(std::string_view new_code) {
         if (!last_ir_mod_) {
             // No cache yet — seed it with a regular eval_ir first
@@ -6926,7 +6605,6 @@ public:
         }
         // Issue #4936: one checked deref; the cache is seeded above.
         auto& live_ir_mod = *last_ir_mod_;
-
         auto alloc = arena_.allocator();
         aura::ast::StringPool pool(alloc);
         aura::ast::FlatAST flat(alloc);
@@ -6935,10 +6613,8 @@ public:
             return std::unexpected(parse_error_diag(pr));
         }
         flat.root = pr.root;
-
         auto new_mod = aura::compiler::lower_to_ir(flat, pool, arena_, &evaluator_.primitives(),
                                                    &type_registry_);
-
         // Hot-swap each function from new_mod into the cached module
         for (auto& new_func : new_mod.functions) {
             auto func_id = new_func.id;
@@ -6950,7 +6626,6 @@ public:
             }
         }
         live_ir_mod.entry_function_id = new_mod.entry_function_id;
-
         // Re-run passes on the hot-swapped module
         TypeSpecializationWrap ts(&type_registry_);
         TypePropagationPass tprop(&type_registry_);
@@ -6976,18 +6651,15 @@ public:
         aura::compiler::run_production_pipeline(live_ir_mod, ts, tprop, ck, ar, cf, dce);
         accumulate_type_propagation_metrics(tprop);
         accumulate_coercion_pass_metrics(ts, dce);
-
         if (ar.has_error()) {
             return std::unexpected(
                 aura::diag::Diagnostic{aura::diag::ErrorKind::ArityMismatch, "arity check failed"});
         }
-
         // Issue #253: accumulate linear-move elision count.
         if (ts.linear_elide_count() > 0) {
             metrics_.linear_elide_count.fetch_add(ts.linear_elide_count(),
                                                   std::memory_order_relaxed);
         }
-
         aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_,
                                       &evaluator_);
         aura::compiler::IRInterpreter ir_interp(live_ir_mod, ctx);
@@ -6995,22 +6667,17 @@ public:
         if (strict_mode_)
             ir_interp.set_strict_mode(true);
         auto result = ir_interp.execute();
-
         last_cells_ = ir_interp.list_cells();
         last_closures_ = ir_interp.list_closures();
         return result;
     }
-
     // ---- Runtime reflection (M3 Phase 2) ------------------------------
-
     // Closures persisted from last IR execution
     std::vector<aura::compiler::ClosureSnapshot> last_closures() const { return last_closures_; }
     std::vector<aura::compiler::CellSnapshot> last_cells() const { return last_cells_; }
     const aura::compiler::EvalStrategy& strategy() const { return strategy_; }
     void set_strategy(const aura::compiler::EvalStrategy& s) { strategy_ = s; }
-
     // ---- Module caching (for on_module_loaded callback) ---------------
-
     // Already-parsed module from load_module_file. cache_module must not
     // parse or expand again when this is set (#5539).
     struct ModuleSourceAst {
@@ -7019,29 +6686,24 @@ public:
         aura::ast::NodeId expanded = aura::ast::NULL_NODE;
         std::shared_ptr<void> preloaded_cache;
     };
-
     // Issue #6100 (I2): pre-parse .abfc v7 lookup before parse_to_flat.
     bool try_preload_module_cache(const std::string& path, const std::string& source,
                                   aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                   bool& out_expanded_valid, aura::ast::NodeId& out_expanded,
                                   std::shared_ptr<void>& out_handle);
-
     // Issue #6104 (I6): Co-Load Super-Bundle (.abfb) flush & observability.
     bool flush_super_bundle(bool read_only_deploy = false, const std::string& explicit_path = {});
     [[nodiscard]] aura::compiler::bundle::SuperBundleStats super_bundle_stats() const {
         return super_bundle_reader_.stats();
     }
     void wait_super_bundle_predecode() { super_bundle_reader_.wait_predecode_idle(); }
-
     // Parse module content and cache all top-level defines in ir_cache_.
     // Called by Evaluator after each successful module load. `parsed` is
     // the AST that load just evaluated; null means this call parses once.
     void cache_module(const std::string& content, const std::string& path,
                       aura::compiler::Env* module_env = nullptr,
                       const ModuleSourceAst* parsed = nullptr);
-
     // ---- Issue #272: IR-native define env binding --------------------
-
     // ── Issue #4682 (6b): background native tier for hot workspace defines ──
     // Default-on; AURA_TIER_JIT=0 disables it. A workspace Lambda
     // define bound via IR (IRDefineEnvBinding) counts the calls that reach
@@ -7596,7 +7258,6 @@ public:
         }();
         return on;
     }
-
     struct IRDefineEnvBinding {
         // Issue #4717 (P4): the interpreter below owns mutable execution
         // state (frames, cells, runtime_closures_, id cursor). It is not
@@ -7630,19 +7291,16 @@ public:
         // this binding (and the Evaluator), so release never touches a dead
         // mutex. The unpinned cell is reclaimed by the next normal sweep.
         std::shared_ptr<GcPinRegistry> tier_pin_registry;
-
         ~IRDefineEnvBinding() {
             if (ir_func_self_cell != UINT32_MAX && tier_pin_registry)
                 Evaluator::unpin_gc_root_cell(tier_pin_registry, ir_func_self_cell);
         }
-
         IRDefineEnvBinding(aura::ir::IRModule mod, aura::compiler::Primitives& prim,
                            const aura::core::TypeRegistry* reg,
                            aura::compiler::CompilerMetrics* metrics, Evaluator* eval)
             : module(std::move(mod))
             , context(prim, reg, metrics, eval) {}
     };
-
     // Issue #4681: memoised SymId -> lowest live Define NodeId, rebuilt from
     // the maintained tag index when the flat / its mutation log moves.
     // AURA_DEFINE_LOOKUP_INDEX=0 restores the per-name O(N) scan.
@@ -7755,7 +7413,6 @@ public:
                 return dispatch_ir_define_closure(cid, args);
             });
     }
-
     // Issue #5420: module envs need the same IR publication as the top
     // env. The cell storage is evaluator-wide; only the binding env differs.
     std::size_t bind_define_value_in_env_at(aura::compiler::Env& env, const std::string& name,
@@ -7790,7 +7447,6 @@ public:
             env.bind(name, types::make_cell(ci));
         return ci;
     }
-
     std::size_t bind_define_value_in_env(const std::string& name, const types::EvalValue& value) {
         // Issue #4715 AC2: a define / rebind evaluated inside a body with an
         // open overlay never reaches the shared env - it lands in the fiber's
@@ -7803,7 +7459,6 @@ public:
             return *private_cell;
         return bind_define_value_in_env_at(evaluator_.top_env(), name, value);
     }
-
     [[nodiscard]] const std::unordered_map<std::string, std::size_t,
                                            aura::core::TransparentStringHash, std::equal_to<>>*
     value_cells_for_lowering() {
@@ -7815,7 +7470,6 @@ public:
             aura::compiler::call_slot_cells() ? &slot_hits_scratch : nullptr;
         return ir_value_cell_bindings_.empty() ? nullptr : &ir_value_cell_bindings_;
     }
-
     [[nodiscard]] bool define_body_needs_tree_walker_fallback(
         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
         aura::ast::NodeId body_id, const std::string& self_name = {},
@@ -7904,7 +7558,6 @@ public:
         bw.walk(body_id);
         return bw.needs_fallback;
     }
-
     // Issue #4621: a lambda with a rest parameter cannot be lowered to IR.
     // The rest parameter is lowered as a single Arg slot, not as a pair
     // list, so the IR closure binds the rest argument AS-IS: the define's
@@ -7942,7 +7595,6 @@ public:
             return false;
         return (bv.int_value & 1) != 0;
     }
-
     // Issue #4618: lowering_impl.cpp's NodeTag::Set path stores only into a
     // lambda scope (BindingKind::Local / Cell) or a captured cell. A target
     // it cannot resolve is returned unchanged, so the store is silently
@@ -7963,7 +7615,6 @@ public:
                                                  const aura::ast::StringPool& pool,
                                                  aura::ast::NodeId root,
                                                  const std::string& self_name = {}) const;
-
     // Disk bundles must survive a round trip through the module cache. The
     // cache loader groups functions by the prefix before '#', so every
     // function in a define's bundle (the define plus the callees it inlines)
@@ -7987,7 +7638,6 @@ public:
             out[i].name = owner + "#" + std::to_string(i);
         return out;
     }
-
     void snapshot_ir_for_disk(const std::string& name) {
         (void)materialize_ir_cached_(name);
         auto it = ir_cache_.find(name);
@@ -7995,7 +7645,6 @@ public:
             return;
         ir_disk_snapshots_[name] = disk_bundle_for(name, it->second);
     }
-
     bool bind_value_define_via_ir(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                   aura::ast::NodeId expanded_root, const std::string& name_str) {
         // Issue #4747: the gate is a RUN-scoped guard here, not a whole-
@@ -8015,7 +7664,6 @@ public:
         auto ir_mod = lower_to_ir_with_cache_tracked(
             flat, pool, arena_, cache_ptr, nullptr, &evaluator_.primitives(), cache_bridge_ptr,
             cache_strings_ptr, nullptr, &type_registry_, value_cells_for_lowering());
-
         // Issue #4815: the value can hold closures this run mints - e.g.
         // (define t (mk 7)) or a vector of (mk i) results. They live in the
         // interpreter's runtime_closures_, so a stack-local interpreter left
@@ -8095,7 +7743,6 @@ public:
         publish_ir_closure_cursor_(binding->interpreter->next_closure_id());
         if (!result)
             return false;
-
         auto ci = bind_define_value_in_env(name_str, *result);
         ir_value_cell_bindings_[name_str] = ci;
         // Issue #4815: one live owner per name; a re-define replaces it, so
@@ -8107,7 +7754,6 @@ public:
         metrics_.value_define_ir_env_bind_count.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
-
     // Issue #4587: true when IR lowering of this define would emit ConstI64 0
     // for a free name. Quote is data. Let binds the name in the body, and
     // letrec also binds it in the init. A syntax callee is not a value load.
@@ -8122,12 +7768,10 @@ public:
         const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
                                  aura::core::TransparentStringHash, std::equal_to<>>* ir_cache,
         EnvId closure_env) const;
-
     // Issue #4357: lower one cached define and bind the IR-interpreter closure.
     // Copies non-entry functions into ir_cache_ first so a later caller lower
     // inlines the new body (the let-loop stays inside one interpreter).
     bool specialize_one_lambda_via_ir(const std::string& name);
-
     // Issue #4357: focus empty = every workspace lambda (at most the
     // specialize cap; a larger workspace stays on the tree walker).
     // Issue #4479: the cap was 8, so a 9th procedure define dropped every
@@ -8258,7 +7902,6 @@ public:
             }
         }
     }
-
     // Issue #272 Cycle 2: bind env from an already-cached define (no cache update).
     // Used by compile_module disk-cache hits where ir_cache_ is pre-populated.
     bool bind_define_env_only(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
@@ -8272,7 +7915,6 @@ public:
             cache_strings_ptr, &name_str, &type_registry_, value_cells_for_lowering());
         return bind_function_define_via_ir(ir_mod, name_str);
     }
-
     bool bind_define_env_only_to_env(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                      aura::ast::NodeId expanded_root, const std::string& name_str,
                                      aura::compiler::Env& target_env) {
@@ -8288,7 +7930,6 @@ public:
         flat.root = saved_root;
         return bind_function_define_via_ir(ir_mod, name_str, &target_env);
     }
-
     bool bind_function_define_via_ir(const aura::ir::IRModule& ir_mod, const std::string& name,
                                      aura::compiler::Env* target_env = nullptr) {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
@@ -8300,7 +7941,6 @@ public:
         if (target_env != nullptr && target_env != &evaluator_.top_env() &&
             ir_define_env_bindings_.count(name) != 0)
             return false;
-
         auto binding = std::make_shared<IRDefineEnvBinding>(
             ir_mod, evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
         binding->interpreter =
@@ -8331,15 +7971,12 @@ public:
         // define dispatched mid-call cannot reuse an id the caller already
         // minted but has not published yet.
         binding->interpreter->set_shared_closure_cursor(&next_ir_define_closure_id_);
-
         auto result = binding->interpreter->execute();
         publish_ir_closure_cursor_(binding->interpreter->next_closure_id());
         if (!result || !types::is_closure(*result))
             return false;
-
         binding->bound_closure = *result;
         binding->closure_id = types::as_closure_id(*result);
-
         // Issue #5420: a cached sibling lowering can leave MakeClosure
         // pointing at a different function than this define's lambda, so
         // executing __top__ returns a foreign closure (observed as
@@ -8367,7 +8004,6 @@ public:
             if (!params_match)
                 return false;
         }
-
         // Publish, then retire (never retire first): a concurrent body that
         // resolves this define's top_env cell holds whatever closure id the
         // CELL publishes at that instant, and it may then park on
@@ -8381,7 +8017,6 @@ public:
         auto old_it = ir_define_env_bindings_.find(name);
         const std::shared_ptr<IRDefineEnvBinding> old_binding =
             old_it != ir_define_env_bindings_.end() ? old_it->second : nullptr;
-
         ir_define_closure_owner_[new_cid] = name;
         if (target_env != nullptr)
             bind_define_value_in_env_at(*target_env, name, binding->bound_closure,
@@ -8393,11 +8028,9 @@ public:
             ir_define_closure_owner_.erase(old_binding->closure_id);
             retire_ir_define_closure_(name, old_binding);
         }
-
         metrics_.define_ir_env_bind_count.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
-
     // Issue #4682 (6b): snapshot an eligible define body for the worker.
     // Returns null when the body is outside the pure subset.
     std::unique_ptr<TierJob4682>
@@ -8411,7 +8044,6 @@ public:
                                    std::uint32_t node_id, std::uint64_t flat_generation);
     int tw_while_tier_try(const Env* env, const void* flat, const void* pool, std::uint32_t node_id,
                           std::uint64_t flat_generation);
-
     // Issue #4682 (6b): tree-walker tier. A workspace over the
     // specialisation cap keeps its defines as TW closures; a hot
     // self-recursive pure define is lowered from its source on the side
@@ -8476,7 +8108,6 @@ public:
         }
     };
     static constexpr std::size_t kTwIneligibleGlobalCap6068 = 8192;
-
     [[nodiscard]] bool tw_ineligible_tls_hit(const void* flat, std::uint32_t body_id,
                                              std::uint64_t lv, std::uint64_t gen,
                                              std::uint8_t kind) const noexcept {
@@ -8487,7 +8118,6 @@ public:
         return ts.svc == this && ts.flat == flat && ts.body_id == body_id && ts.kind == kind &&
                ts.lv == lv && ts.gen == gen;
     }
-
     [[nodiscard]] bool tw_ineligible_global_hit(const void* flat, std::uint32_t body_id,
                                                 std::uint64_t lv, std::uint64_t gen,
                                                 std::uint8_t kind) const {
@@ -8507,7 +8137,6 @@ public:
         }
         return found;
     }
-
     void tw_ineligible_record(const void* flat, std::uint32_t body_id, std::uint64_t lv,
                               std::uint64_t gen, std::uint8_t kind) {
         const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
@@ -8547,7 +8176,6 @@ public:
         }
         return *tier_worker_a;
     }
-
     static std::optional<types::EvalValue>
     tw_tier_hook_thunk(void* ctx, types::EvalValue fn, std::string_view name, const void* flat,
                        const void* pool, std::uint32_t body_id, std::uint64_t lv, EnvId env_id,
@@ -8560,14 +8188,12 @@ public:
             return std::nullopt;
         return svc->tw_tier_try(fn, name, flat, pool, body_id, lv, env_id, args);
     }
-
     static void exit_quiesce_thunk_(void* ctx) noexcept {
         auto* svc = static_cast<CompilerService*>(ctx);
         if (svc == nullptr)
             return;
         svc->quiesce_background_workers();
     }
-
     // Issue #4705: stop+join the background workers before a hard process
     // exit. Idempotent: the tier worker refuses new jobs once stopped, so
     // a second call is a no-op.
@@ -8588,12 +8214,10 @@ public:
         return tw_ineligible_tls_hit(flat, body_id, lv, gen, kind) ||
                tw_ineligible_global_hit(flat, body_id, lv, gen, kind);
     }
-
     void quiesce_background_workers() noexcept {
         if (tier_worker_a)
             tier_worker_a->stop_and_join();
     }
-
     std::unique_ptr<TierJob4682> tw_tier_lower(const std::string& name, types::EvalValue self_word,
                                                TierSlot4682& slot, const void* closure_flat,
                                                const void* closure_pool,
@@ -8736,7 +8360,6 @@ public:
             tw_state().self_cell[name] = {ci, self_word};
         return job;
     }
-
     // The top-level binding of `name` must still be this closure word.
     bool tw_tier_self_bound(std::string_view name, types::EvalValue fnv) {
         auto v = evaluator_.top_env().lookup(name);
@@ -8750,7 +8373,6 @@ public:
         }
         return *v == fnv;
     }
-
     // Issue #6181: resolve the defining name of a closure from its body's
     // enclosing Define node. Module handlers reached through a local alias
     // (handler table lookup) still arrive with the alias call-head name; the
@@ -8779,7 +8401,6 @@ public:
         }
         return {};
     }
-
     // Issue #6181: binding guard for tiered closures. Top-level workspace
     // defines must still be bound to this closure word; module-only exports
     // (not mounted in top_env) are valid while their source row is live and
@@ -8792,7 +8413,6 @@ public:
             return false;
         return function_source_(nm) != nullptr;
     }
-
     // Issue #5760: drop entries whose closure was rebound away (a hot
     // define redefined in a loop, an evo:trial rebind) once the map doubles
     // since the last prune. A queued job keeps its own shared_ptr to the
@@ -8805,7 +8425,6 @@ public:
         });
         tw_state().prune_at = std::max(kTwTierPruneFloor4682, tw_state().entries.size() * 2);
     }
-
     // Issue #5969: one private value-cell map per lowering. The service map
     // is rewritten by other fibers; a compile-time copy under the cache gate
     // keeps the walker and lowering on one stable view.
@@ -8813,7 +8432,6 @@ public:
         IrCacheGate ir_gate(ir_cache_gate_);
         return ir_value_cell_bindings_;
     }
-
     // Issue #5969: lower the define that encloses a named-let loop and pick
     // the loop's IR function. The loop function takes its captured values as
     // leading args (free_vars), so the native call can supply them from the
@@ -8905,7 +8523,6 @@ public:
                          e.self_index);
         return true;
     }
-
     // Issue #5969: native tier for a hot named-let loop closure. The body is
     // one function; env values are read raw (the self binding stays a cell)
     // and passed as the leading args on every call.
@@ -9109,7 +8726,6 @@ public:
             return std::nullopt;
         return tier_run_native(slot, fnv, native_args);
     }
-
     std::optional<types::EvalValue> tw_tier_try(types::EvalValue fnv, std::string_view name,
                                                 const void* flat, const void* pool,
                                                 std::uint32_t body_id, std::uint64_t lv,
@@ -9381,7 +8997,6 @@ public:
                           evaluator_.top_bind_generation(),    slot_ref};
         return tier_run_native(slot, fnv, args);
     }
-
     std::optional<types::EvalValue> tier_try_native(IRDefineEnvBinding& b, const std::string& name,
                                                     std::span<const types::EvalValue> args) {
         if (!b.tier)
@@ -9467,7 +9082,6 @@ public:
         }
         return tier_run_native(slot, b.bound_closure, args);
     }
-
     // Issue #5909 residual: define-tier self cells are scratch slots. They
     // hold this sentinel between calls (never a closure, so nothing is
     // retained) and are pinned only for the duration of a native call. A
@@ -9478,7 +9092,6 @@ public:
     std::uint32_t alloc_tier_self_cell() {
         return static_cast<std::uint32_t>(evaluator_.alloc_scratch_cell(tier_self_sentinel()));
     }
-
     // Issue #5749/#5986: native pair allocation uses the JIT pair heap
     // (g_pair_slots, ids >= aura_pair_jit_base()); the evaluator's list/print/
     // equal?/hash primitives read pairs_. Convert a returned JIT pair graph back
@@ -9860,7 +9473,6 @@ public:
         auto it = memo.find(types::as_pair_idx(root));
         return it != memo.end() ? it->second : root;
     }
-
     // Issue #4682 (6b): run a published native body. Exact: any guard
     // exit, self-cell change or non-scalar result returns nullopt and the
     // caller re-runs the (pure) body on its own interpreter.
@@ -10097,8 +9709,6 @@ public:
         aura_jit_ret_root_clear();
         return rv;
     }
-
-
     // Issue #5491 stage 2: native tier for a named-let loop. The interpreted
     // entry calls the loop closure; this hook compiles that function (a
     // 2-function module, free vars in the env) once it is hot and runs the
@@ -10227,11 +9837,9 @@ public:
         cells[sc] = prev;
         return out;
     }
-
     std::optional<types::EvalValue>
     dispatch_ir_define_closure(aura::compiler::ClosureId cid,
                                std::span<const types::EvalValue> args);
-
     // Issue #4547: true when `name` is a live (define name (lambda ...)) of
     // the current workspace. dep_graph_ also holds module functions
     // (cache_module -> record_dependency); those are not re-specialised
@@ -10278,7 +9886,6 @@ public:
         }
         return false;
     }
-
     // Retirement, not forgetting: the dropped closure id keeps resolving to
     // this define (see retire_ir_define_closure_), so a body that resolved
     // the cell just before the drop still dispatches.
@@ -10314,7 +9921,6 @@ public:
         ir_define_closure_owner_.erase(it->second->closure_id);
         ir_define_env_bindings_.erase(it);
     }
-
     void clear_ir_define_env_binding(const std::string& name) {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         auto it = ir_define_env_bindings_.find(name);
@@ -10327,8 +9933,6 @@ public:
         ir_define_closure_owner_.erase(it->second->closure_id);
         ir_define_env_bindings_.erase(it);
     }
-
-
     // Issue #4753: the define top_env cell publication (env binding ->
     // cell), the same indirection the env read path uses. nullopt when the
     // name has no cell or the cell does not hold a closure.
@@ -10347,18 +9951,14 @@ public:
             return std::nullopt;
         return types::as_closure_id(v);
     }
-
     // Issue #4753: does the define top_env cell still advertise this id?
     bool top_env_cell_holds_closure_(const std::string& name, aura::compiler::ClosureId cid) {
         const auto cell = top_env_cell_closure_(name);
         return cell.has_value() && *cell == cid;
     }
-
     // Issue #4753: retried retired-id resolutions per thread (one hop is
     // the cell publication, a second can be an IR dispatch onto it).
     static inline thread_local std::uint32_t retired_resolve_depth_ = 0;
-
-
     // Issue #4715 regression (agent-fibers-8): a define's superseded closure
     // ids keep resolving to that define.
     //
@@ -10408,7 +10008,6 @@ public:
             order.erase(order.begin());
         }
     }
-
     // Issue #4753: record a dropped tree-walker publication id against its
     // define (see retired_tw_closure_owner_). Called from the evaluator
     // under the closure shard locks, so this takes only the leaf mutex.
@@ -10425,7 +10024,6 @@ public:
             order.pop_front();
         }
     }
-
     std::optional<std::string> retired_tw_closure_name_(aura::compiler::ClosureId cid) {
         std::scoped_lock<std::mutex> lk(retired_tw_closure_mtx_);
         auto it = retired_tw_closure_owner_.find(cid);
@@ -10433,9 +10031,7 @@ public:
             return std::nullopt;
         return it->second;
     }
-
     // ---- Define caching (shared by eval, eval_ir, define_function) -----
-
     // Issue #1506 / #1555: prefer partial re-lower (or clean-hit reuse)
     // when ir_cache_v2_ already has this define. Production eval / eval_ir
     // define paths use this so AI mutate:set-body / re-eval does not always
@@ -10460,7 +10056,6 @@ public:
         const std::string src(source);
         const auto hash = fnv1a_64(src);
         const int st = lookup_define_v2(name_str, hash);
-
         // Issue #1555 AC1: clean hit — reuse cached IR (no full lower).
         if (st == 0) {
             metrics_.relower_skipped_entirely_count.fetch_add(1, std::memory_order_relaxed);
@@ -10474,7 +10069,6 @@ public:
             }
             return EvalResult(types::make_void());
         }
-
         if (st == 1) {
             auto it = ir_cache_v2_.find(name_str);
             // #1623: set-body / rebind change source_hash but mark body
@@ -10565,16 +10159,13 @@ public:
         // st == 2 (miss) or st == 1 fallback
         return cache_define(source, flat, pool, expanded_root, name_str, bind_in_env, module_name);
     }
-
     // Lower a define expression to IR, cache it, and bind env via IR when possible.
     // Falls back to eval_flat on skip_ir_cache or IR bind failure.
     EvalResult cache_define(std::string_view source, aura::ast::FlatAST& flat,
                             aura::ast::StringPool& pool, aura::ast::NodeId expanded_root,
                             const std::string& name_str, bool bind_in_env = true,
                             const std::string& module_name = "__repl__");
-
     // ---- Accessors ---------------------------------------------------
-
     ast::ASTArena& arena() { return arena_; }
     // (Issue #1385: Evaluator& evaluator() public accessor already
     // exists above at line 5733 — see [[nodiscard]] declaration.)
@@ -10586,12 +10177,10 @@ public:
     // monitoring; the underlying flag is an atomic
     // bool on the Evaluator (cheap read).
     bool mutation_boundary_held() const { return evaluator_.mutation_boundary_held(); }
-
     // Issue #62 Iter 1: observability counters accessor.
     // Surfaced via --evo-explain (Iter 3) and AuraQuery (Iter 4).
     CompilerMetrics& metrics() { return metrics_; }
     const CompilerMetrics& metrics() const { return metrics_; }
-
     // Issue #62 Iter 3: a POD snapshot of the observability state
     // for --evo-explain. Atomics are loaded with relaxed order;
     // counts are advisory, not contractual.
@@ -10611,17 +10200,13 @@ public:
             return std::nullopt;
         }
     }
-
     CompilerSnapshot snapshot() const;
     void set_workspace_tree(void* wt) { evaluator_.set_workspace_tree(wt); }
-
     // Return current number of cached define functions
     std::size_t cached_function_count() const { return ir_cache_.size() + lazy_ir_cache_.size(); }
-
     // Inspect support: expose last parsed AST (for --inspect typecheck etc.)
     const aura::ast::FlatAST& last_flat() const { return *current_ast_; }
     const aura::ast::StringPool& last_pool() const { return *current_pool_; }
-
     // Expose evaluator env for --inspect evaluator
     std::string inspect_env() const {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
@@ -10651,15 +10236,12 @@ public:
         }
         return "env: " + std::to_string(count) + " bindings\n" + out;
     }
-
     // Check if a cached function exists
     bool has_cached_function(const std::string& name) const {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         return has_ir_cached_(name);
     }
-
     // ---- Phase 5: serve integration (define/exec JSON protocol) ----
-
     // Define a function: both tree-walker eval (for env persistence) and IR cache.
     // Returns the tree-walker evaluation result (for backward compat).
     // Define a function: both tree-walker eval (for env persistence) and IR cache.
@@ -10689,7 +10271,6 @@ public:
         // Store for mutation targeting
         current_ast_ = flat_ptr;
         current_pool_ = pool_ptr;
-
         // Check if root is a Define node
         if (flat_ptr->get(flat_ptr->root).tag == aura::ast::NodeTag::Define) {
             auto name = pool_ptr->resolve(flat_ptr->get(flat_ptr->root).sym_id);
@@ -10700,18 +10281,14 @@ public:
                                                       std::string(name));
             return result; // tree-walker result (not void — serve protocol needs return value)
         }
-
         // Not a define -- just tree-walker eval
         return evaluator_.eval_flat(*flat_ptr, *pool_ptr, flat_ptr->root, evaluator_.top_env());
     }
-
     EvalResult exec_with_cache(std::string_view code) {
         // Use tree-walker (full language support including strings, modules)
         return eval(code);
     }
-
     // ── Persistent AST for mutation workflows ───────────────────
-
     // Parse input into a persistent AST (stored in the arena).
     // Subsequent typed_mutate / query_mutation_log calls operate on this AST.
     // Call set_code() again to replace the program.
@@ -10734,7 +10311,6 @@ public:
             current_pool_ = nullptr;
         }
     }
-
     // Evaluate the persistent AST (tree-walker only).
     EvalResult eval_current() {
         if (!current_ast_ || !current_pool_ || current_ast_->root == aura::ast::NULL_NODE) {
@@ -10744,7 +10320,6 @@ public:
         return evaluator_.eval_flat(*current_ast_, *current_pool_, current_ast_->root,
                                     evaluator_.top_env());
     }
-
     // Result of a mutation operation.
     struct MutationResult {
         std::uint64_t mutation_id;
@@ -10769,7 +10344,6 @@ public:
         std::uint64_t linear_post_mutate_frames_checked = 0;
         std::string linear_post_mutate_status = "NotRun";
     };
-
     // Issue #147: configure post-mutation invariant check mode.
     // - Disabled: check is skipped (status stays NotChecked, no
     //   diagnostics emitted). Useful for tight loops where the
@@ -10787,7 +10361,6 @@ public:
         }
     }
     InvariantCheckMode invariant_check_mode() const { return invariant_check_mode_; }
-
     // Issue #1383: read accumulated eval-mode warnings. Cleared
     // via clear_eval_warnings(). Includes the one-shot warning
     // emitted when invariant_check_mode is set to Disabled on a
@@ -10798,7 +10371,6 @@ public:
         return mode_warnings_;
     }
     void clear_eval_warnings() noexcept { mode_warnings_.clear(); }
-
     // Issue #411: post-mutation auto-incremental typecheck mode.
     // See the IncrementalTypecheckMode enum above for the three
     // modes and their semantics. Default Eager; switch to Lazy or
@@ -10815,7 +10387,6 @@ public:
     IncrementalTypecheckMode incremental_typecheck_mode() const {
         return incremental_typecheck_mode_;
     }
-
     // Issue #411: auto-invoke helper. Runs
     // TypeChecker::infer_flat_partial on the supplied flat +
     // pool for the given mutation record, accumulates
@@ -10833,7 +10404,6 @@ public:
                                                       const aura::ast::MutationRecord& rec,
                                                       std::uint64_t mutation_id_for_log,
                                                       const char* source);
-
     // Issue #411: RAII guard that fires the post-eval auto-
     // incremental typecheck on scope exit. Constructed at the
     // entry of each public eval method (eval / eval_ir / exec_jit
@@ -10883,7 +10453,6 @@ public:
         PostEvalAutoInvokeGuard(PostEvalAutoInvokeGuard&&) = delete;
         PostEvalAutoInvokeGuard& operator=(PostEvalAutoInvokeGuard&&) = delete;
     };
-
     // Issue #169: incremental-strictness setter/getter.
     // See the IncrementalStrictness enum above for semantics.
     // The default is Balanced (existing behavior). Future
@@ -10892,7 +10461,6 @@ public:
     // minimal invalidation (Aggressive).
     void set_incremental_strictness(IncrementalStrictness s) { incremental_strictness_ = s; }
     IncrementalStrictness incremental_strictness() const { return incremental_strictness_; }
-
     // Mutation log entry (for JSON serialization).
     struct MutationLogEntry {
         std::uint64_t mutation_id;
@@ -10917,7 +10485,6 @@ public:
         // mutation-log JSON ("NotRun" | "Ok" | "Unsafe").
         std::string linear_post_mutate_status = "NotRun";
     };
-
     // RAII transaction guard for mutation operations.
     // Records the current mutation state on construction.
     // If commit() is not called before destruction, automatically
@@ -10926,19 +10493,15 @@ public:
         aura::ast::FlatAST* ast;
         std::uint64_t snapshot_id;
         bool committed = false;
-
         MutationTransaction(aura::ast::FlatAST& a)
             : ast(&a)
             , snapshot_id(a.next_mutation_id()) {}
-
         void commit() { committed = true; }
-
         ~MutationTransaction() {
             if (!committed && ast) {
                 ast->rollback_since(snapshot_id);
             }
         }
-
         // Disallow copy
         MutationTransaction(const MutationTransaction&) = delete;
         MutationTransaction& operator=(const MutationTransaction&) = delete;
@@ -10951,7 +10514,6 @@ public:
             other.ast = nullptr;
         }
     };
-
     // Issue #1408: RAII transaction guard for atomic multi-mutate.
     // Records the current mutation_id on construction. If commit() is
     // not called before destruction, automatically rolls back ALL
@@ -10988,7 +10550,6 @@ public:
                 evaluator_.cells()[ci] = *refreshed;
         }
     }
-
     // Used by typed_mutate_atomic to wrap N typed_mutate calls into
     // a single atomic operation: if any one fails, all prior are
     // rolled back. Distinct from MutationTransaction (which wraps
@@ -11006,7 +10567,6 @@ public:
         std::uint64_t prev_parent = 0;
         std::uint64_t prev_composite = 0;
         bool provenance_active = false;
-
         explicit TypedTransactionGuard(CompilerService* s)
             : svc(s)
             , ws_flat(s->evaluator_.workspace_flat())
@@ -11030,7 +10590,6 @@ public:
                 provenance_active = true;
             }
         }
-
         // Apply one mutation. Returns true on success (records id),
         // false on failure (caller should stop, destructor will roll back).
         bool apply_one(std::string_view sexpr) {
@@ -11044,7 +10603,6 @@ public:
                 ws_flat->set_mutation_parent_mutation_id(result.mutation_id);
             return true;
         }
-
         MutationResult commit() {
             if (committed)
                 return {0, false, "double-commit"};
@@ -11052,7 +10610,6 @@ public:
             restore_provenance();
             return MutationResult{0, true, "", aura::ast::InvariantStatus::Ok, {}};
         }
-
         void restore_provenance() noexcept {
             if (!provenance_active || !ws_flat)
                 return;
@@ -11061,7 +10618,6 @@ public:
             ws_flat->set_mutation_composite_transaction_id(prev_composite);
             provenance_active = false;
         }
-
         ~TypedTransactionGuard() {
             if (!committed && ws_flat && snapshot_id > 0) {
                 // Issue #1408 RAII rollback — two-phase:
@@ -11090,7 +10646,6 @@ public:
             }
             restore_provenance();
         }
-
         // Disallow copy
         TypedTransactionGuard(const TypedTransactionGuard&) = delete;
         TypedTransactionGuard& operator=(const TypedTransactionGuard&) = delete;
@@ -11112,7 +10667,6 @@ public:
             other.provenance_active = false;
         }
     };
-
     // Issue #1408: Atomic multi-mutate. Runs N typed_mutate calls as one
     // transaction — all-or-nothing semantics via TypedTransactionGuard
     // (RAII rollback if any sub-mutation fails).
@@ -11139,7 +10693,6 @@ public:
             return {0, false, "no AST loaded"};
         }
         TypedTransactionGuard guard{this};
-
         // Issue #1415: batch optimization — suppress per-mutation
         // post_mutation_invariant_check during the batch. The
         // combined check on the dirty union runs once at commit
@@ -11148,7 +10701,6 @@ public:
         // the check path itself is not gated.
         const bool prev_suppress = suppress_invariant_check_;
         suppress_invariant_check_ = true;
-
         for (const auto& m : mutations) {
             if (!guard.apply_one(m)) {
                 // Destructor will roll back via TypedTransactionGuard's RAII.
@@ -11158,10 +10710,8 @@ public:
                 return {0, false, "tx_abort"};
             }
         }
-
         // Restore the flag before running the combined check.
         suppress_invariant_check_ = prev_suppress;
-
         auto result = guard.commit();
         if (result.success) {
             // Combined post_mutation_invariant_check on the dirty
@@ -11197,7 +10747,6 @@ public:
         }
         return result;
     }
-
     // Evaluate an S-expression by parsing it INTO persistent AST (current_ast_).
     // Issue #958: also wrap MutationBoundaryGuard (same contract as
     // typed_mutate) so defuse_version_ / workspace_mtx_ stay consistent
@@ -11232,11 +10781,9 @@ public:
         }
         return result;
     }
-
     // Apply a mutation expression by parsing it INTO the persistent AST.
     // Returns the mutation ID (0 on failure).
     [[nodiscard]] MutationResult typed_mutate(std::string_view sexpr);
-
     // Query mutation log for a specific node (or all nodes if NULL_NODE).
     //
     // Issue #147 follow-up: mutation primitives (mutate :rebind,
@@ -11316,11 +10863,9 @@ public:
         }
         return result;
     }
-
     // Get the current persistent AST (for direct inspection).
     aura::ast::FlatAST* current_ast() const { return current_ast_; }
     aura::ast::StringPool* current_pool() const { return current_pool_; }
-
     // Issue #147: accessor for the evaluator's workspace FlatAST.
     // The workspace is where mutation primitives (mutate :rebind,
     // mutate:replace-type, ...) append MutationRecords. Note that
@@ -11329,7 +10874,6 @@ public:
     // Returns nullptr if no workspace is loaded.
     aura::ast::FlatAST* workspace_flat() { return evaluator_.workspace_flat(); }
     aura::ast::StringPool* workspace_pool() { return evaluator_.workspace_pool(); }
-
     // Issue #411 fu1 follow-up #2: per-DefUseIndex caller
     // tracker accessor. The tracker is per-service
     // (lifetime = CompilerService lifetime). Aura
@@ -11346,7 +10890,6 @@ public:
     const per_defuse_index::PerDefUseIndexTracker& per_defuse_index_tracker() const {
         return per_defuse_index_tracker_;
     }
-
     // Get last compiled IR module (for --inspect / --dump-ir).
     const std::optional<aura::ir::IRModule>& last_ir_module() const { return last_ir_mod_; }
     const std::vector<aura::escape::FuncEscapeSummary>& last_escape_summaries() const {
@@ -11369,7 +10912,6 @@ public:
     // without going through the primitive (which would clobber
     // last_ir_mod_ on its own compilation).
     const aura::ir::IRStatsSnapshot& last_ir_stats() const noexcept { return last_ir_stats_; }
-
     // Issue #2100: after JIT deopt of MacroIntroduced code, re-apply
     // IRInstruction::source_marker + provenance (+ source_ast_node_id)
     // onto the workspace FlatAST so Agents still see is_macro_introduced
@@ -11431,12 +10973,10 @@ public:
             aura_jit_macro_introduced_lost_inc(lost);
         return restored;
     }
-
     // Issue #2100: # of durable MacroIntroduced IR attrs retained for deopt.
     std::uint64_t macro_ir_attr_cache_size() const noexcept {
         return static_cast<std::uint64_t>(macro_ir_attr_cache_.size());
     }
-
     // Issue #2100 test/Agent helper: seed durable IR attrs from live
     // MacroIntroduced workspace nodes when natural IR lowering has not
     // yet filled the cache (e.g. tree-walker-only forms). Returns # stamped.
@@ -11483,7 +11023,6 @@ public:
         }
         return n;
     }
-
     // Issue #3124: non-allocating arena compact hook (ShapeProfiler + IR dirty).
     static void on_arena_compact_hook_thunk(void* ctx) noexcept {
         if (ctx)
@@ -11516,7 +11055,6 @@ public:
             shape::deopt_from_arena_compact_total.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
         (void)touched;
-
         if (aura::core::arena_policy::try_render_deopt_throttle(::aura::scale::kFiveHundred)) {
             metrics_.arena_compact_deopt_triggered_total.fetch_add(1, std::memory_order_relaxed);
             aura::core::arena_policy::record_compact_deopt_triggered();
@@ -11568,7 +11106,6 @@ private:
     // Callees precompute marked that were already clean and content-stored.
     // The scheduling mark does not rewrite irs. Not a metric or a query key.
     std::vector<std::string> embed_safe_callees;
-
     void note_macro_ir_attrs_from_module(const aura::ir::IRModule& mod) {
         for (const auto& fn : mod.functions) {
             for (const auto& blk : fn.blocks) {
@@ -11615,7 +11152,6 @@ private:
             static_cast<std::uint64_t>(tp.narrow_propagated()),
             static_cast<std::uint64_t>(tp.extended_ops_propagated()));
     }
-
     // Issue #538: accumulate coercion zero-overhead metrics from a
     // TypeSpecializationWrap + DeadCoercionEliminationPass run.
     void accumulate_coercion_pass_metrics(const aura::compiler::TypeSpecializationWrap& ts,
@@ -11698,7 +11234,6 @@ private:
         }
         metrics_.dead_coercion_narrow_mutation_wired.store(1, std::memory_order_relaxed);
     }
-
     // Issue #2044 / #1574 / #2907 / Issue #3822: full incremental dirty pass suite
     // shared by relower_define_blocks full-fallback and invalidate_function
     // cascade. When mask_ptr is non-null, DirtyAware passes skip clean blocks;
@@ -11716,7 +11251,6 @@ private:
         ConstantFoldingWrap cf_pass;
         TypePropagationPass tp_pass;
         ShapeWrap shape_pass;
-
         // Issue #3454 AC3 grandfather (length-capped 5): ComputeKindWrap,
         // ConstantFoldingWrap, TypePropagationPass, ShapeWrap,
         // EscapeAnalysisWrap. Soft/unit keep AoS DirtySoAEntryPass.
@@ -11769,7 +11303,6 @@ private:
         } else {
             (void)run_dirty_escape_on_soa(*soa_mod, last_escape_maps_);
         }
-
         // Issue #3689: Production/Full partial peel must DCE with the same
         // dirty mask as CK/CF/TP. Unmasked AoS DeadCoercion walked clean
         // blocks against mixed old/new IR (partial relower rewrote only
@@ -11792,7 +11325,6 @@ private:
             // Issue #538 / #611: DCE after re-lower (full fn when no mask).
             run_coercion_elim_on_function(func);
         }
-
         // Issue #3822 / #2907 / #3488: under prod_soa, SoA is sole PureWrap+DCE
         // authority (hot pack). Soft + soa_hot used to run both AoS suite and
         // SoA pack → dual PureWrap with only AoS writeback — gate hot pack on
@@ -11804,7 +11336,6 @@ private:
             (void)aura::compiler::run_production_soa_dirty_hot_pack(*soa_auth, &type_registry_);
             (void)aura::compiler::sync_soa_dirty_blocks_into_aos(*soa_auth, ir_mod);
         }
-
         std::size_t clean_skipped = 0;
         if (mask_ptr && mask_ptr->block_dirty_per_func) {
             const auto total = mask_ptr->total_block_count();
@@ -11814,7 +11345,6 @@ private:
         }
         return clean_skipped;
     }
-
     // Issue #538: TypeSpecialization + DCE on one function after
     // post-mutate re-lower (incremental path).
     //
@@ -11868,7 +11398,6 @@ private:
                 func, &type_registry_, pipeline_epoch);
         }
     }
-
     // Fast eval for primitive literal args inside the workspace-aware
     // call dispatch. Parses just enough to recognize integers/floats/
     // booleans/strings/void and returns the corresponding EvalValue
@@ -11890,7 +11419,6 @@ private:
         if (a >= b)
             return make_void();
         std::string_view t = s.substr(a, b - a);
-
         // Integer?
         if (t.size() > 0 && (std::isdigit((unsigned char)t[0]) ||
                              (t.size() > 1 && t[0] == '-' && std::isdigit((unsigned char)t[1])))) {
@@ -11932,7 +11460,6 @@ private:
         // eval() (recursive under eval_mutex_ / recursive_mutex).
         return EvalValue(0);
     }
-
     // Try to extract a define/let/letrec binding from the FlatAST root.
     // Returns {name, body_node_id} if root is a Define node.
     static std::optional<std::pair<std::string, aura::ast::NodeId>>
@@ -11948,7 +11475,6 @@ private:
         }
         return std::nullopt;
     }
-
     // Issue #2732: (f arg…) where f is a top-level define already bound in
     // top_env / ir_define_env_bindings_ — apply without re-lowering into a
     // fresh module (avoids MakeClosure remap hang on multi-define graphs).
@@ -12000,7 +11526,6 @@ private:
             return EvalResult(*r);
         return std::nullopt;
     }
-
     // Try to evaluate a define value expression at compile time.
     // Returns the value if the expression is a pure constant (no side effects,
     // no runtime dependencies), or nullopt if it needs runtime evaluation.
@@ -12040,7 +11565,6 @@ private:
                 return std::nullopt;
         }
     }
-
     // Check if a node is a require/import/use call.
     static bool is_require_call(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                 aura::ast::NodeId id) {
@@ -12058,7 +11582,6 @@ private:
         auto name = pool.resolve(cv.sym_id);
         return name == "require" || name == "import"; // use returns a value (module object)
     }
-
     // Pre-execute top-level require/import/use calls, removing them from
     // the expression so the remaining body can go through IR without fallback.
     // Returns the new root node (with requires removed), or original root.
@@ -12135,7 +11658,6 @@ private:
             aura::ast::StringPool* pool_;
             bool armed_ = false;
         } restore_current_source{evaluator_, evaluator_.current_flat(), evaluator_.current_pool()};
-
         // Top-level standalone require: execute, no body left.
         // The caller should detect NULL_NODE and skip the rest
         // of the evaluation (or treat it as a no-op).
@@ -12152,7 +11674,6 @@ private:
             }
             return aura::ast::NULL_NODE;
         }
-
         // (begin ...) — scan children, execute requires, rebuild begin
         // with only non-require children. If all children were requires,
         // the stripped begin is empty; we return NULL_NODE.
@@ -12194,10 +11715,8 @@ private:
             // Rebuild the begin with only the non-require children
             return flat.add_begin(non_require_children);
         }
-
         return root;
     }
-
     // ── Compile-time AST validation ───────────────────────────
     // Validates macro-expanded AST for structural correctness.
     // Non-fatal: prints warnings; in strict mode becomes fatal.
@@ -12205,17 +11724,14 @@ private:
         aura::ast::NodeId node;
         std::string message;
     };
-
     void validate_ast(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                       aura::ast::NodeId root) const {
         std::vector<ValidationNote> notes;
-
         // Walk the AST checking structural rules
         auto walk = [&](this const auto& self, aura::ast::NodeId id) -> void {
             if (id >= flat.size())
                 return;
             auto v = flat.get(id);
-
             switch (v.tag) {
                 case aura::ast::NodeTag::IfExpr:
                     if (v.children.size() != 3)
@@ -12224,7 +11740,6 @@ private:
                              "if requires 3 arguments (condition then-branch else-branch), got " +
                                  std::to_string(v.children.size())});
                     break;
-
                 case aura::ast::NodeTag::Lambda:
                     if (v.children.empty())
                         notes.push_back({id, "lambda requires a body expression"});
@@ -12233,7 +11748,6 @@ private:
                         // (lambda () (lambda ...)) — ok
                     }
                     break;
-
                 case aura::ast::NodeTag::Let:
                 case aura::ast::NodeTag::LetRec:
                     if (v.children.size() < 2)
@@ -12241,33 +11755,26 @@ private:
                             {id, std::string(v.tag == aura::ast::NodeTag::Let ? "let" : "letrec") +
                                      " requires a value and body"});
                     break;
-
                 case aura::ast::NodeTag::Define:
                     if (v.children.empty())
                         notes.push_back({id, "define requires a value expression"});
                     break;
-
                 case aura::ast::NodeTag::Set:
                     if (v.children.empty())
                         notes.push_back({id, "set! requires a value expression"});
                     break;
-
                 case aura::ast::NodeTag::Quote:
                     // Quote with no children is valid (quoting empty list)
                     break;
-
                 default:
                     break;
             }
-
             // Recurse into children
             for (auto c : v.children)
                 self(c);
         };
-
         if (root < flat.size())
             walk(root);
-
         // Print warnings (force flush so output is visible before potential crash)
         if (!notes.empty()) {
             for (auto& n : notes) {
@@ -12276,7 +11783,6 @@ private:
             }
         }
     }
-
     // ── Register ADT constructors in TypeRegistry (for match exhaustiveness) ──
     // ── Re-collect match clause metadata from expanded AST (stable node IDs) ──
     // The parser stores match_info on pre-expansion IDs. Macro expansion may shift
@@ -12330,7 +11836,6 @@ private:
         if (root < flat.size())
             walk(root);
     }
-
     void register_adt_from_define_types(const aura::ast::FlatAST& flat,
                                         const aura::ast::StringPool& pool, aura::ast::NodeId root) {
         auto walk = [&](this const auto& self, aura::ast::NodeId id) -> void {
@@ -12379,7 +11884,6 @@ private:
         if (root < flat.size())
             walk(root);
     }
-
     // IR function cache: name → bundle of IR functions for cached defines.
     // The LAST function in the bundle is the user-defined lambda itself.
     // When inlined, all functions are added to the current module in order,
@@ -12387,7 +11891,6 @@ private:
     std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
                        aura::core::TransparentStringHash, std::equal_to<>>
         ir_cache_;
-
     // Issue #6100 (I2): lazy per-bundle IR materialization from mmapped .abfc v7.
     // Warm module load registers only the compact bundle index here (<1ms total)
     // and decodes a bundle on first lookup in ir_cache_.
@@ -12397,16 +11900,13 @@ private:
     };
     std::unordered_map<std::string, LazyIrEntry, aura::core::TransparentStringHash, std::equal_to<>>
         lazy_ir_cache_;
-
     [[nodiscard]] bool has_ir_cached_(std::string_view name) const {
         return ir_cache_.find(name) != ir_cache_.end() ||
                lazy_ir_cache_.find(name) != lazy_ir_cache_.end();
     }
-
     [[nodiscard]] bool ir_cache_any_empty_() const noexcept {
         return ir_cache_.empty() && lazy_ir_cache_.empty();
     }
-
     bool materialize_ir_cached_(std::string_view name) {
         if (ir_cache_.find(name) != ir_cache_.end())
             return true;
@@ -12425,7 +11925,6 @@ private:
         ir_cache_strings_[key] = entry.cache->ir_strings_shared();
         return true;
     }
-
     void materialize_ir_for_ast_(const ast::FlatAST& flat, const ast::StringPool& pool,
                                  ast::NodeId root) {
         if (lazy_ir_cache_.empty() || root == ast::NULL_NODE || root >= flat.size())
@@ -12450,14 +11949,12 @@ private:
                 stack.push_back(cid);
         }
     }
-
     // Issue #272 Cycle 4: pre-bind IR snapshots for disk cache serialization.
     // Captured in cache_define immediately after ir_cache_ is populated,
     // before IRInterpreter env binding can alias/mutate live IR state.
     std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
                        aura::core::TransparentStringHash, std::equal_to<>>
         ir_disk_snapshots_;
-
     // Bridge data cached alongside ir_cache_ (same keys, parallel indices).
     std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                        aura::core::TransparentStringHash, std::equal_to<>>
@@ -12474,7 +11971,6 @@ private:
     std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                        aura::core::TransparentStringHash, std::equal_to<>>
         ir_cache_strings_;
-
     // Issue #272: persistent IR runtimes for function-define env bindings.
     // Issue #4717: shared_ptr (was unique_ptr) — dispatch_ir_define_closure
     // resolves a binding under ir_cache_gate_, then releases the gate to
@@ -12589,7 +12085,6 @@ private:
             aura_ir_gate_note_release(&m); // #4709
         }
     };
-
     std::unordered_map<aura::compiler::ClosureId, std::string> ir_define_closure_owner_;
     // Issue #4715 regression: superseded define-closure ids stay resolvable
     // to the define that published them (see retire_ir_define_closure_).
@@ -12628,7 +12123,6 @@ private:
     // bodies that each mint from the same floor is the per-fiber-minting
     // follow-up, step 3 of #4717 — not a lost update here).
     std::atomic<std::uint64_t> next_ir_define_closure_id_{types::make_ir_closure_id(0)};
-
     // Issue #4895: true when an argument's source text contains a
     // closure-building form head token (lambda / define / delay ...).
     [[nodiscard]] static bool arg_text_builds_closure(std::string_view s) noexcept {
@@ -12666,7 +12160,6 @@ private:
         }
         return false;
     }
-
     // Issue #4895: a top-level expression's IR interpreter mints its
     // closures from the same service-wide cursor as the persistent define
     // bindings. It started at kClosureIdHighBit, so under the form-by-form
@@ -12680,7 +12173,6 @@ private:
         interp.set_next_closure_id(next_ir_define_closure_id_.load(std::memory_order_acquire));
         interp.set_shared_closure_cursor(&next_ir_define_closure_id_);
     }
-
     // Issue #4717: drain an interpreter's advanced id cursor back into the
     // shared monotonic source (release; max-only so a concurrent publish
     // from a sibling body is never lowered).
@@ -12690,7 +12182,6 @@ private:
                               cur, v, std::memory_order_release, std::memory_order_relaxed)) {
         }
     }
-
     // Issue #4717 (P4): run one resolved closure on its PINNED binding with
     // the IR cache gate released. `b` is a shared_ptr copy: a concurrent
     // rebind can replace or clear the registry row without freeing the
@@ -12739,8 +12230,6 @@ private:
         *out = *r;
         return PinnedRun4717::Ok;
     }
-
-
     // Issue #4815: run a closure owned by a retained value-define
     // interpreter (see bind_value_define_via_ir). Same locking as
     // run_pinned_ir_closure_ (exec_mtx, IR cache gate released by caller).
@@ -12768,7 +12257,6 @@ private:
     std::unordered_map<std::string, std::shared_ptr<IRDefineEnvBinding>,
                        aura::core::TransparentStringHash, std::equal_to<>>
         ir_value_define_closure_owners_;
-
     // Source code for each cached function, used for re-lowering on dependency
     // changes. Module defines share one string (#5539); a per-define copy of
     // the whole module was tens of megabytes on a full lib/std load.
@@ -12793,8 +12281,6 @@ private:
     std::unordered_map<std::string, std::shared_ptr<const std::string>,
                        aura::core::TransparentStringHash, std::equal_to<>>
         function_sources_;
-
-
     // Dependency tracking for incremental compilation.
     // DepEntry.calls = functions this one calls; DepEntry.called_by = functions that call this one.
     // When a function is redefined, all transitively dependent functions are invalidated.
@@ -12840,7 +12326,6 @@ private:
     // before peel; if re-armed since snapshot, force full or
     // re-drain + re-consult (bounded once).
     std::mutex cascade_decision_mtx_;
-
     // Issue #2110: dense slot for encode_fn_node (under dep_graph_mtx_).
     [[nodiscard]] std::uint32_t ensure_dep_fn_slot_(const std::string& name) {
         auto it = dep_name_to_slot_.find(name);
@@ -12851,13 +12336,11 @@ private:
         dep_name_to_slot_.emplace(name, slot);
         return slot;
     }
-
     // Issue #2110: after string BFS cascade, run NodeId cascade_mark_dirty
     // from the mutated function root and refine block dirty via body-only
     // marks for any caller still under-invalidated. Returns nodes marked.
     std::size_t hybrid_node_cascade_(const std::string& root_name,
                                      const std::vector<std::string>& string_dependents);
-
     // Issue #3550: mark callees dirty before partial decision so
     // estimate_relower_blocks / impact_checked cannot miss a lockless
     // batch. Reuses cascade_mark_dirty + mark_body_only_dirty (no
@@ -12869,26 +12352,21 @@ private:
     // Issue #3760: production empty source_to_ir_map is also unknown
     // (not 0 / skip cone). Soft still returns 0 at the helper gate.
     std::size_t precompute_callee_cascade_for_partial(const std::string& name);
-
     // Issue #3345: production hybrid depth-1 IR dirty of direct called_by
     // after facade early-return. Soft owns full BFS. Empty IR cache
     // (never-lowered / pure-AOT with no interpreter entries) is a no-op.
     void mark_direct_hybrid_dependents_body_dirty_(const std::string& name);
-
     // Issue #3474: production FIFO called_by cone IR dirty after facade
     // success. Marks every reachable caller (not only direct). Shared
     // lock only — Soft owns exclusive invalidate teardown. Empty IR
     // cache is a no-op.
     void mark_called_by_cone_body_dirty_(const std::string& name);
-
     // Issue #3823: Production mark-time union of node-dep dependents of
     // encode_fn_node(slot(name)) into the same body-dirty set as #3474.
     // Reuses #3761 decode walk. Shared lock only — no remirror/erase.
     // Soft inject remains observe-only (helper only on facade success).
     void mark_node_dep_dependents_body_dirty_(const std::string& name);
-
     void record_dependency(const std::string& caller, const std::string& callee);
-
     // Issue #2187: record a block-level DepGraph edge under dep_graph_mtx_.
     // Dirty propagates encode_fn_node(callee) → encode_block_dep_node(caller,fi,bi).
     // Also ensures the string + fn-level mirror edge exists (idempotent).
@@ -12924,7 +12402,6 @@ private:
         const auto callee_slot = ensure_dep_fn_slot_(callee);
         mirror_block_dep_edge_unlocked_(callee_slot, caller_slot, caller_func_idx, call_block_idx);
     }
-
     // Issue #3067: NodeId fn + body-block 0 mirror. Caller holds exclusive
     // dep_graph_mtx_. Idempotent (DepGraph::add_edge dedups).
     void mirror_fn_dep_edge_unlocked_(const std::string& caller, const std::string& callee) {
@@ -12948,7 +12425,6 @@ private:
             body_fi = 1;
         mirror_block_dep_edge_unlocked_(callee_slot, caller_slot, body_fi, /*block_idx=*/0);
     }
-
     // Issue #3067: drain stale-reject queue. Re-record edges (restores
     // NodeId even on string dedup) then hybrid_node_cascade_ so callers
     // are dirty. Quiet when no reject armed (zero extra).
@@ -13025,7 +12501,6 @@ private:
             }
         }
     }
-
     // Issue #2187: unlocked helper — caller holds exclusive dep_graph_mtx_.
     void mirror_block_dep_edge_unlocked_(std::uint32_t callee_slot, std::uint32_t caller_slot,
                                          std::uint16_t func_idx, std::uint16_t block_idx) {
@@ -13037,7 +12512,6 @@ private:
         if (node_dep_graph_.edge_count() > edges_before)
             metrics_.dep_graph_block_mirror_edges_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Scan FlatAST from the given node for Variable nodes that reference cached functions.
     // Records these as dependencies of `def_name`.
     void track_define_dependencies(const std::string& def_name, aura::ast::FlatAST& flat,
@@ -13045,13 +12519,11 @@ private:
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         if (ir_cache_any_empty_())
             return;
-
         struct DepWalker {
             const std::string& def_name;
             aura::ast::FlatAST& flat;
             aura::ast::StringPool& pool;
             CompilerService* self;
-
             void walk(aura::ast::NodeId id) {
                 if (id == aura::ast::NULL_NODE || id >= flat.size())
                     return;
@@ -13070,10 +12542,8 @@ private:
                     walk(c);
             }
         };
-
         DepWalker{def_name, flat, pool, this}.walk(flat.root);
     }
-
     // Invalidate a function and all its transitive dependents (called_by chain).
     // Instead of removing from cache, re-lowers each dependent with the current cache
     // so they stay resolvable in the IR pipeline with updated dependencies.
@@ -13085,8 +12555,6 @@ private:
     //   Does NOT take workspace_mtx_ / env_frames_mtx_ directly.
     //   invalidate_bridge_for / batch_deopt run under mutate only.
     void invalidate_function(const std::string& name);
-
-
     // Issue #4630: hash-cons the functions of a lowered module.
     //
     // The workspace compile inlines a callee's cached IR bundle at EVERY
@@ -13232,8 +12700,6 @@ private:
             mod.entry_function_id = it->second;
         return duplicates;
     }
-
-
     // Issue #684: lower + absorb SoA dual-emit snapshot.
     aura::ir::IRModule lower_to_ir_with_cache_tracked(
         ast::FlatAST& flat, ast::StringPool& pool, ast::ASTArena& /*arena*/,
@@ -13264,7 +12730,6 @@ private:
         absorb_lower_soa_snapshot();
         return mod;
     }
-
     // Issue #684: absorb dual-emit snapshot after lowering.
     // Issue #1377: no-op when dual-emit is off (snapshot cleared /
     // zero-emitted) — skips metric updates and pending_soa_snapshot_.
@@ -13295,14 +12760,12 @@ private:
             pending_soa_snapshot_ = *snap;
         }
     }
-
     // Issue #683 / #1515 / #2043: LinearOwnershipRevalidate after
     // invalidate/re-lower. Delegates to the atomic linear+GC window
     // (finalize_linear_gc_invalidation_window_) so soft/hard share one path.
     void run_linear_ownership_revalidate_after_invalidate(const std::string& name) {
         finalize_linear_gc_invalidation_window_(name);
     }
-
     // Issue #2043: atomic linear-ownership + GC root window under mutate_mtx_.
     // Must run after dual-epoch bump + live-closure expire, and after any
     // re-lower that may have recreated EnvFrames. Sequence (lock order doc
@@ -13337,7 +12800,6 @@ private:
             }
             boundary_finalize_done_ = true;
         }
-
         // Issue #4683: no binding ever carried a tracked linear state and
         // no linear root is live -> the scans below cannot find anything;
         // each walks every closure / EnvFrame (O(W) per rebind). The
@@ -13355,11 +12817,9 @@ private:
             (void)evaluator_.linear_post_mutate_enforce_all();
         }
         evaluator_.sync_linear_roots_and_bridge_epoch();
-
         const auto ep = evaluator_.bump_linear_ownership_epoch();
         aura_set_linear_ownership_epoch(ep);
         metrics_.linear_ownership_epoch_bumps_total.fetch_add(1, std::memory_order_relaxed);
-
         if (!skip_linear_scans) {
             (void)evaluator_.run_linear_gc_root_audit(Evaluator::kLinearGcRootAuditInvalidate);
             // Issue #2197: post-GC-window linear×type provenance revalidate (R6).
@@ -13374,7 +12834,6 @@ private:
         // Publish complete linear+GC window to concurrent apply / fiber steal.
         aura::util::thread_fence(std::memory_order_release);
     }
-
     // Issue #1385: CountingMR — wraps new_delete_resource and
     // tracks cumulative bytes allocated via do_allocate. Used as
     // arena_'s upstream so fallback allocations beyond the
@@ -13417,15 +12876,12 @@ private:
         last_ir_stats_; // Issue #375: snapshot taken on last_ir_mod_ assignment
     std::vector<std::vector<std::uint8_t>> last_escape_maps_;
     std::vector<aura::escape::FuncEscapeSummary> last_escape_summaries_;
-
     // Set of loaded module names (for ArenaGroup tracking).
     std::unordered_set<std::string> loaded_modules_;
-
     // Reverse map: module_name → set of cached function names from that module.
     std::unordered_map<std::string, std::vector<std::string>, aura::core::TransparentStringHash,
                        std::equal_to<>>
         module_functions_;
-
     // Per-module state for incremental compilation (dirty tracking).
     std::unordered_map<std::string, ModuleState, aura::core::TransparentStringHash, std::equal_to<>>
         module_states_;
@@ -13440,7 +12896,6 @@ private:
             old_exports,
         const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
             new_exports);
-
     // Persistent AST for mutation workflows (set_code / typed_mutate).
     aura::ast::FlatAST* current_ast_ = nullptr;
     // One-shot eval AST. Destroyed on the next pure eval. Retained when
@@ -13450,7 +12905,6 @@ private:
     bool recyclable_eval_escaped_ = false;
     std::vector<std::unique_ptr<aura::ast::FlatAST>> retained_eval_flats_;
     std::vector<std::unique_ptr<aura::ast::StringPool>> retained_eval_pools_;
-
     void release_dead_oneshot_eval_ast() {
         if (!recyclable_eval_flat_)
             return;
@@ -13463,7 +12917,6 @@ private:
         }
         recyclable_eval_escaped_ = false;
     }
-
     void note_oneshot_eval_escaped(const aura::ast::FlatAST& flat, std::size_t closures_before) {
         if (evaluator_.closures_size() != closures_before) {
             recyclable_eval_escaped_ = true;
@@ -13484,7 +12937,6 @@ private:
         }
     }
     aura::ast::StringPool* current_pool_ = nullptr;
-
     // Issue #147: post-mutation invariant check mode. Default
     // WarningsOnly so existing call sites see diagnostics but
     // are not blocked. Can be promoted to Strict via
@@ -13504,7 +12956,6 @@ private:
     // JSON ("Ok" | "Unsafe"). Filled by apply_linear_post_mutate_pipeline_.
     // mutable: query_mutation_log is const but needs read access.
     mutable std::unordered_map<std::uint64_t, std::string> mutation_linear_status_;
-
     // Issue #1383: mode-flip counter + last-disabled-warn flip.
     // Bumped by set_invariant_check_mode on every change. The
     // Disabled branch of typed_mutate consults these to throttle
@@ -13514,21 +12965,18 @@ private:
     std::uint64_t mode_flip_count_ = 0;
     std::uint64_t last_disabled_warn_flip_ = 0;
     std::vector<std::string> mode_warnings_;
-
     // Issue #169: incremental-strictness mode. Default Balanced
     // (= existing behavior). Future Goals 1-4 will read this
     // flag to decide between safe over-invalidation and
     // precise minimal invalidation. The field is private to
     // preserve the invariant; access via set/get above.
     IncrementalStrictness incremental_strictness_ = IncrementalStrictness::Balanced;
-
     // Issue #411: post-mutation auto-incremental typecheck mode.
     // Default Eager so that (query:type <name>) returns up-to-date
     // results immediately after any (mutate:*) call. Set to Lazy
     // (manual (typecheck-incremental) needed) or Disabled (full
     // pre-#411 behavior) via set_incremental_typecheck_mode().
     IncrementalTypecheckMode incremental_typecheck_mode_ = IncrementalTypecheckMode::Eager;
-
     // Issue #411: per-eval mutation_log_ size snapshot. Set at
     // the entry of every public eval method (eval / eval_ir /
     // exec_jit), read at the end to detect whether the eval
@@ -13541,14 +12989,12 @@ private:
     // the auto-invoke check (the mutate:* primitives can be
     // triggered from the workspace-aware eval shortcut paths).
     std::size_t cs_eval_mutation_log_size_at_entry_ = 0;
-
     // Nested CompilerService save/restore (process-wide last-writer wires).
     void* prev_compiler_service_ = nullptr;
     Evaluator::QueryEvaluatorSlots prev_query_evaluator_{}; // Issue #5844
     void* prev_aot_metrics_ = nullptr;
     const Primitives* prev_jit_prim_ctx_ = nullptr;
     Evaluator* prev_jit_prim_owner_ = nullptr; // Issue #3593: owner for the wired ctx
-
 public:
     // Issue #300 follow-up #1: drop per-fiber / main-thread
     // mutation checkpoints before arena teardown so PCV
@@ -13674,7 +13120,6 @@ public:
         // "corrupted double-linked list" / SIGBUS in aura_alloc_closure).
         aura_clear_evaluator_runtime_hooks(static_cast<void*>(&evaluator_));
     }
-
     // Issue #411 fu1 follow-up #2: per-DefUseIndex caller
     // tracker. Per-service state (lifetime = CompilerService
     // lifetime). See per_defuse_index_tracker() accessor
@@ -13683,7 +13128,6 @@ public:
     // primitive and the upcoming (infer_flat_partial)
     // indexed path (#411 fu1 follow-up #3).
     per_defuse_index::PerDefUseIndexTracker per_defuse_index_tracker_;
-
     // Issue #412 follow-up #1: per-binding gen bumps
     // accumulator. snapshot() is const so we can't
     // fetch_add on the CompilerMetrics atomic. Instead,
@@ -13701,7 +13145,6 @@ public:
     // can't fetch_add on a CompilerMetrics atomic.
     mutable std::uint64_t invalidation_trace_records_acc_ = 0;
     mutable std::uint64_t last_invalidation_trace_records_ = 0;
-
     // Issue #225 cycle 3: public test hook for the bridge
     // invalidation helper. Production code triggers this
     // through mark_define_dirty / invalidate_function /
@@ -13720,7 +13163,6 @@ public:
         }
         return n;
     }
-
     // Issue #293: count of functions (across all ir_cache_v2_
     // entries) that have at least one dirty block.
     [[nodiscard]] std::size_t total_dirty_func_count() const noexcept {
@@ -13730,11 +13172,9 @@ public:
         }
         return n;
     }
-
     // Issue #298: total number of cached defines (used as
     // denominator for the recompile-ratio basis-points calc).
     [[nodiscard]] std::size_t ir_cache_v2_size() const noexcept { return ir_cache_v2_.size(); }
-
     // Issue #293: count of functions that are "incremental
     // re-lower" candidates (1..7 dirty blocks per function).
     // Excludes functions with 8+ dirty blocks (full re-lower
@@ -13746,7 +13186,6 @@ public:
         }
         return n;
     }
-
     // Issue #293: read-only view of an ir_cache_v2_ entry.
     // Returns nullptr if the function is not in the cache.
     // Used by (compile:relower-strategy) to look up
@@ -13762,7 +13201,6 @@ public:
             return nullptr;
         return &it->second;
     }
-
     // Issue #1855: coherent dirty_block_count for
     // (compile:relower-strategy). shared_lock pairs with
     // mark_block_dirty_v2 / clear_block_dirty_v2 / invalidate
@@ -13776,14 +13214,12 @@ public:
             return std::nullopt;
         return it->second.dirty_block_count();
     }
-
     // Issue #4357: true when bind_function_define_via_ir owns this name.
     // compile:relower-strategy reports incremental for a clean entry only
     // when this is set. Ordinary clean cache rows stay 'none' (#293).
     [[nodiscard]] bool ir_define_env_bound(const std::string& name) const noexcept {
         return ir_define_env_bindings_.find(name) != ir_define_env_bindings_.end();
     }
-
     // Issue #429: SoA dirty stats aggregate. The hook
     // closure for (query:soa-dirty-stats) reads these
     // 8 fields in one pass. Layout (issue #429 scope-limited
@@ -13965,7 +13401,6 @@ public:
     [[nodiscard]] std::uint64_t public_linear_ownership_epoch_bumps_total() const noexcept {
         return metrics_.linear_ownership_epoch_bumps_total.load(std::memory_order_relaxed);
     }
-
     // Issue #401: public test hook for invalidate_function. Lets tests
     // drive the BFS traversal directly without going through the Aura
     // (mutate :rebind) EDSL surface, which would also rebuild the function
@@ -13985,7 +13420,6 @@ public:
     std::size_t public_relower_dirty_defines_from_workspace() {
         return relower_dirty_defines_from_workspace();
     }
-
     // Issue #3069 / #3117: abort-force fence test hooks.
     void public_begin_abort_ir_cache_force_fence() { begin_abort_ir_cache_force_fence(); }
     void public_force_ir_cache_dirty_after_abort() { force_ir_cache_dirty_after_abort(); }
@@ -14010,7 +13444,6 @@ public:
             return true;
         return source_to_ir_map_is_consistent(it->second.irs, it->second.source_to_ir_map);
     }
-
     // Issue #1378: test accessors for cascade ordering / epoch accounting.
     [[nodiscard]] std::uint64_t public_mutation_epoch() const noexcept {
         return aura::core::current_mutation_epoch();
@@ -14091,7 +13524,6 @@ public:
         }
         return try_jit_scalar_invokes_for_test_.load(std::memory_order_relaxed);
     }
-
     // Issue #4073: seed a jit_cache_ hit, advance the mutation epoch
     // without evict_jit_cache_after_production_facade_ on this name, then
     // try_jit_execute. Returns ScalarFn invoke count. Non-zero sentinels
@@ -14141,7 +13573,6 @@ public:
         }
         return try_jit_scalar_invokes_for_test_.load(std::memory_order_relaxed);
     }
-
     // Issue #4388: low 8 bits are ScalarFn invokes, bit 8 is set when the
     // cache hit was refused before publish / invoke. mode 0 leaves the hit
     // alone. mode 1 bumps the mutation epoch (single-eval face). mode 2
@@ -14195,7 +13626,6 @@ public:
         const auto invokes = try_jit_scalar_invokes_for_test_.load(std::memory_order_relaxed);
         return (invokes & 0xffu) | (try_jit_entry_hit_refused_for_test_ != 0 ? 0x100u : 0u);
     }
-
     // Issue #4388: an armed cache-hit register must not replace a live
     // ScalarFn after the mutation epoch moves or a define drop runs, and
     // a matching sample must still publish. Returns 1 when both hold.
@@ -14211,7 +13641,6 @@ public:
         const int epoch_refused = aura_jit_cache_hit_republish_refused();
         const auto after_epoch = aura_jit_fn_ptr_for_test(kId);
         aura_jit_cache_hit_republish_disarm();
-
         const auto epoch_now = aura::core::current_mutation_epoch();
         const auto gen_now = aura_jit_define_drop_gen();
         aura_jit_cache_hit_republish_arm(epoch_now, gen_now);
@@ -14219,7 +13648,6 @@ public:
         const int fresh_refused = aura_jit_cache_hit_republish_refused();
         const auto published = aura_jit_fn_ptr_for_test(kId);
         aura_jit_cache_hit_republish_disarm();
-
         aura_jit_cache_hit_republish_arm(aura::core::current_mutation_epoch(),
                                          aura_jit_define_drop_gen());
         aura_drop_jit_fn_native_for_define("ac4388_unrelated");
@@ -14228,7 +13656,6 @@ public:
         const auto after_drop = aura_jit_fn_ptr_for_test(kId);
         aura_jit_cache_hit_republish_disarm();
         aura_drop_jit_fn_native_for_define("ac4388_republish");
-
         const auto sentinel_b = reinterpret_cast<std::int64_t>(&ac4388_sentinel_b_);
         if (installed == 0 || after_epoch != installed || epoch_refused == 0)
             return 0;
@@ -14238,7 +13665,6 @@ public:
             return 0;
         return 1;
     }
-
     // Issue #1377: opt-in SoA dual-emit (default off). When false,
     // lower_to_ir skips IRFunctionSoA columns + bridge counters.
     void set_soa_dual_emit(bool enable) noexcept {
@@ -14248,7 +13674,6 @@ public:
     [[nodiscard]] bool soa_dual_emit_enabled() const noexcept {
         return enable_soa_dual_emit_.load(std::memory_order_relaxed);
     }
-
     // Issue #401: public test accessors for the dep_graph_.
     //
     // The dep_graph_ is a private member (no public introspection in the
@@ -14260,19 +13685,16 @@ public:
     // These hooks return only counts and presence — not the underlying
     // vector contents — so test code can verify integrity without leaking
     // the unordered_map layout.
-
     // Number of entries currently in dep_graph_ (post-cleanup state).
     [[nodiscard]] std::size_t public_dep_graph_size() const noexcept {
         std::shared_lock dep_read(dep_graph_mtx_);
         return dep_graph_.size();
     }
-
     // Whether a name is in dep_graph_.
     [[nodiscard]] bool public_dep_graph_contains(const std::string& name) const noexcept {
         std::shared_lock dep_read(dep_graph_mtx_);
         return dep_graph_.find(name) != dep_graph_.end();
     }
-
     // Outgoing-edge count (this name calls N functions).
     [[nodiscard]] std::size_t public_dep_graph_calls_for(const std::string& name) const noexcept {
         std::shared_lock dep_read(dep_graph_mtx_);
@@ -14281,7 +13703,6 @@ public:
             return 0;
         return it->second.calls.size();
     }
-
     // Incoming-edge count (N functions call this name).
     [[nodiscard]] std::size_t
     public_dep_graph_called_by_for(const std::string& name) const noexcept {
@@ -14291,7 +13712,6 @@ public:
             return 0;
         return it->second.called_by.size();
     }
-
     // Whether a directed edge caller → callee is recorded.
     [[nodiscard]] bool public_dep_graph_has_edge(const std::string& caller,
                                                  const std::string& callee) const noexcept {
@@ -14305,7 +13725,6 @@ public:
         }
         return false;
     }
-
     // ast:restore dep-graph upkeep (test hooks): every caller->callee edge,
     // sorted, plus each ir_cache_v2_ shell's source hash ("name#hash") so a
     // test can compare the incremental restore result with a full rebuild.
@@ -14328,12 +13747,10 @@ public:
     [[nodiscard]] std::uint64_t public_restore_dep_graph_names_walked() const noexcept {
         return restore_dep_graph_names_walked_;
     }
-
     // Issue #1376: test hook — route through locked record_dependency.
     void public_record_dependency(const std::string& caller, const std::string& callee) {
         record_dependency(caller, callee);
     }
-
     // Issue #3486: test-only one-sided writes. Do not dual-write, rebuild,
     // or force-dirty — production peel must survive the fork. String graph
     // remains source of truth (rebuild_node_dep_graph_from_string).
@@ -14412,7 +13829,6 @@ public:
             v.erase(std::remove(v.begin(), v.end(), caller), v.end());
         }
     }
-
     // Issue #3067: test hooks — inject stale reject, drain, fork NodeId, parity.
     void public_note_stale_dep_reject(const std::string& caller, const std::string& callee) {
         lock_order::OrderedUniqueLock<std::shared_mutex> write(dep_graph_mtx_,
@@ -14463,14 +13879,12 @@ public:
     [[nodiscard]] std::uint64_t public_dep_graph_edge_reject_stale_total() const noexcept {
         return metrics_.dep_graph_edge_reject_stale_total.load(std::memory_order_relaxed);
     }
-
     // Issue #2187: test hook — block-level DepGraph edge.
     void public_record_block_dependency(const std::string& caller, const std::string& callee,
                                         std::uint16_t caller_func_idx,
                                         std::uint16_t call_block_idx) {
         record_block_dependency(caller, callee, caller_func_idx, call_block_idx);
     }
-
     // Issue #1376: record path counters (for concurrent dedup assertions).
     [[nodiscard]] std::uint64_t public_dep_graph_record_total() const noexcept {
         return metrics_.dep_graph_record_total.load(std::memory_order_relaxed);
@@ -14548,28 +13962,23 @@ public:
             return false;
         return fb[block_idx] != 0;
     }
-
     // Issue #272: test/observability accessor.
     [[nodiscard]] std::uint64_t define_ir_env_bind_count() const noexcept {
         return metrics_.define_ir_env_bind_count.load(std::memory_order_relaxed);
     }
-
     [[nodiscard]] std::uint64_t value_define_ir_env_bind_count() const noexcept {
         return metrics_.value_define_ir_env_bind_count.load(std::memory_order_relaxed);
     }
-
     // Issue #4228: Soft oneshot prelude calls this after require so
     // Soft TW Lambda cells (std/math preds) win TopCellLoad over IR
     // function-cache MakeClosure high-bit stubs.
     void sync_soft_export_cells_for_ir() { sync_soft_tw_export_cells_into_ir_value_bindings_(); }
-
     // Issue #272 Cycle 2: test hook for needs_tree_walker_fallback on defines.
     [[nodiscard]] bool public_needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                                                          const aura::ast::StringPool& pool,
                                                          aura::ast::NodeId root) const {
         return needs_tree_walker_fallback(flat, pool, root);
     }
-
     // Issue #2213: test/Agent hook — consult needs + production policy.
     // disposition is the gate result; metrics always bump on needs=true.
     [[nodiscard]] TreeWalkerFallbackDisposition
@@ -14577,7 +13986,6 @@ public:
                                         const aura::ast::StringPool& pool, aura::ast::NodeId root) {
         return consult_tree_walker_fallback_gate_(flat, pool, root);
     }
-
     // Issue #282: public accessors for the Occurrence Typing
     // provenance log. The Aura primitive (query :provenance-of)
     // uses these under the hood; tests can also use them
@@ -14595,12 +14003,10 @@ public:
             return empty_log;
         return evaluator_.workspace_flat()->all_narrowings();
     }
-
     // Track names defined via value define (tree-walker path) so subsequent
     // expressions referencing them fall back to tree-walker instead of IR.
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
         user_bindings_;
-
     // Strict mode: type errors → rejected instead of warnings only
     bool strict_mode_ = false;
     // Issue #283 follow-up #5: bidirectional Occurrence Typing
@@ -14613,11 +14019,9 @@ public:
     GradualPermissiveness gradual_permissiveness_ = gradual_permissiveness_from_env();
     // Issue #5687: first line of the inlined --jit std prelude (0 = none).
     std::uint32_t jit_type_warning_floor_ = 0;
-
     // Persistent JIT for --jit mode
     aura::jit::AuraJIT jit_;
     bool jit_initialized_ = false;
-
     // JIT function cache — maps function name → compiled function pointer + metadata
     struct JitCachedFn {
         // Issue #59 Iter 4: atomic function pointer. A fiber that
@@ -14651,7 +14055,6 @@ public:
     };
     std::unordered_map<std::string, JitCachedFn, aura::core::TransparentStringHash, std::equal_to<>>
         jit_cache_;
-
     // Issue #4600 §8 (phase 4): session lowering memo. A re-run of the
     // identical program text whose own define names have not moved reuses
     // the post-pipeline IRModule (+ escape maps) and skips parse,
@@ -14672,7 +14075,6 @@ public:
         std::vector<aura::compiler::jit_assume::Dep> deps;
     };
     std::unique_ptr<JitProgramMemo> jit_program_memo_;
-
     static bool jit_reuse_lowering_enabled() {
         static const bool on = [] {
             const char* v = ::aura::config::raw(::aura::config::Key::AURA_JIT_REUSE_LOWERING);
@@ -14715,7 +14117,6 @@ public:
         }
         return deps;
     }
-
     // Issue #4569: per-function assumption key, computed from the IR the
     // cache is probed with. fp covers everything FlatFnBuilder hands the
     // JIT (opcode, operands, type/shape/narrow/linear/marker/provenance
@@ -14868,7 +14269,6 @@ public:
     // map lookup/insert is sub-microsecond), so contention is
     // negligible in the common case.
     mutable std::shared_mutex jit_cache_mtx_;
-
     // Issue #166 Phase 1: global mutation epoch. Incremented
     // atomically on every mutation (in invalidate_function /
     // typed_mutate). Checked by every cache access (IR + JIT)
@@ -14884,7 +14284,6 @@ public:
     //   - apply_closure: load current via bridge_epoch() acquire
     // Legacy field mutation_epoch_ deleted — sole storage is
     // WorkspaceEpoch::Mutation (src/core/workspace_epoch.hh).
-
     // Issue #1414: solved_delta_cache_ — engine-level cache for
     // ConstraintSystem::solve_delta results. Keyed by
     // (dirty_set_hash, vars_hash, cache_epoch). On cache hit,
@@ -14911,7 +14310,6 @@ public:
     std::atomic<std::uint64_t> solve_delta_cache_hits_{0};
     std::atomic<std::uint64_t> solve_delta_cache_misses_{0};
     std::atomic<std::uint64_t> solve_delta_cache_invalidations_{0};
-
     // Issue #223 / #296: bridge_epoch() returns the current
     // epoch for ClosureBridgeData lifetime tracking. The bridge
     // callback (IRExecutor::MakeClosure) and apply_closure
@@ -14946,7 +14344,6 @@ public:
         // canonical; C atom mirrors for lib/runtime.c).
         aura_set_current_bridge_epoch(aura::core::current_mutation_epoch());
     }
-
     // Issue #1414: invalidate the solved_delta_cache_ and
     // bump solve_delta_cache_epoch_. Called from
     // invalidate_function after bump_bridge_epoch() (the
@@ -14959,7 +14356,6 @@ public:
         ++solve_delta_cache_epoch_;
         solve_delta_cache_invalidations_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #1414: observability accessors for the
     // solved_delta_cache_. Exposed via metrics dump / test
     // harness. Read directly from the atomic counters so
@@ -14980,7 +14376,6 @@ public:
     [[nodiscard]] std::uint64_t solve_delta_cache_epoch() const noexcept {
         return solve_delta_cache_epoch_;
     }
-
     // Issue #1414: cached wrapper around
     // ConstraintSystem::solve_delta. Looks up the result in
     // solved_delta_cache_ keyed by
@@ -15012,7 +14407,6 @@ public:
         const auto dirty_set_hash = cs.compute_dirty_set_hash();
         const auto vars_hash = cs.compute_vars_hash();
         const auto epoch = solve_delta_cache_epoch_;
-
         auto it = solved_delta_cache_.find(dirty_set_hash);
         if (it != solved_delta_cache_.end() && it->second.vars_hash == vars_hash &&
             it->second.cache_epoch == epoch) {
@@ -15024,13 +14418,11 @@ public:
                 unresolved_out->clear();
             return it->second.result;
         }
-
         solve_delta_cache_misses_.fetch_add(1, std::memory_order_relaxed);
         auto result = cs.solve_delta(unresolved_out);
         solved_delta_cache_[dirty_set_hash] = CachedSolve{result, vars_hash, epoch};
         return result;
     }
-
     // Issue #225 cycle 3: invalidate the bridge data for a
     // function. Bumps the bridge_epoch_ field on all bridge
     // entries in the entry's ir_cache_bridge_, so any closure
@@ -15061,7 +14453,6 @@ public:
                 return;
             out.compiler_env_roots.push_back(id);
         };
-
         for (const auto& [name, bridges] : ir_cache_bridge_) {
             bool has_live_bridge = false;
             for (const auto& bridge : bridges) {
@@ -15084,7 +14475,6 @@ public:
                                                                   current_epoch);
             }
         }
-
         for (auto& [name, binding] : ir_define_env_bindings_) {
             (void)name;
             if (!binding || !binding->interpreter)
@@ -15103,7 +14493,6 @@ public:
             binding->interpreter->collect_active_gc_roots(out.compiler_closure_roots,
                                                           current_epoch);
         }
-
         std::vector<std::int64_t> tw_cl;
         std::vector<std::int64_t> tw_env;
         evaluator_.collect_compiler_managed_gc_roots(tw_cl, tw_env, current_epoch);
@@ -15111,15 +14500,12 @@ public:
             add_closure(id);
         for (auto id : tw_env)
             add_env(id);
-
         std::unordered_set<std::int64_t> dedup;
         dedup.insert(out.compiler_closure_roots.begin(), out.compiler_closure_roots.end());
         out.compiler_closure_roots.assign(dedup.begin(), dedup.end());
-
         metrics_.ir_closure_roots_registered.store(out.compiler_closure_roots.size(),
                                                    std::memory_order_relaxed);
     }
-
     // Issue #682: invalidate / hot-swap GC coordination — detect
     // missing bridge roots and defer when IR frames are live.
     void on_compiler_invalidate_gc_coordination(const std::string& name) {
@@ -15128,7 +14514,6 @@ public:
         const bool has_binding = ir_define_env_bindings_.count(name) > 0;
         if (!has_bridge && !has_binding)
             metrics_.hotswap_root_miss.fetch_add(1, std::memory_order_relaxed);
-
         for (auto& [bind_name, binding] : ir_define_env_bindings_) {
             if (bind_name != name || !binding || !binding->interpreter)
                 continue;
@@ -15143,7 +14528,6 @@ public:
             }
         }
     }
-
     // Issue #1523 lock order for invalidate_bridge_for:
     //   NO mutex. Safe under mutate_mtx_ held by invalidate_function /
     //   mark_define_dirty. Public entry points must acquire mutate first
@@ -15176,7 +14560,6 @@ public:
         metrics_.compiler_inval_bridge_epoch_total.fetch_add(
             static_cast<std::uint64_t>(bridges->size()), std::memory_order_relaxed);
     }
-
     // Issue #1522 / #1476 / #1524 / #1496: SINGLE AUTHORITATIVE dual-epoch
     // + bridge stamp + JIT soft-deopt protocol.
     //
@@ -15282,7 +14665,6 @@ public:
         (void)evaluator_.run_linear_gc_root_audit(Evaluator::kLinearGcRootAuditInvalidate);
         metrics_.invalidate_pre_cascade_prepare_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #1523 lock order: mutate_mtx_ unique FIRST (if not held),
     // then epoch + bridge stamp (no dep_graph / workspace).
     void atomic_bump_epochs_and_stamp_bridge(const std::string& name) {
@@ -15392,7 +14774,6 @@ public:
         // Mode 2 (hard): same walk + abort on any violation.
         run_epoch_invariant_if_enabled();
     }
-
     // Issue #3975: owner-scoped production facade skipped bump_bridge_epoch
     // so expire_stale_live_closures_(bridge_epoch()) is a no-op
     // (cl.bridge_epoch == cur_epoch). Name-precise MustDeopt + poison
@@ -15448,7 +14829,6 @@ public:
         aura_invalidate_all_closure_caches();
         metrics_.expire_primcall_cache_clear_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #3219: production facade owns C-ABI epochs
     // (g_current_bridge_epoch / g_aot_defuse_version / g_aot_table_epoch).
     // Dual-write Evaluator defuse_version_ + core WorkspaceEpoch +
@@ -15522,7 +14902,6 @@ public:
         }
         run_epoch_invariant_if_enabled();
     }
-
     // Issue #4510: production shape-deopt owner-scoped demotion for the
     // resolved define. The hook must not publish a process C-bridge or
     // Mutation bump under production defaults (#3605 freeze posture): the
@@ -15572,7 +14951,6 @@ public:
         p.schema = kAotReloadConsistencyProofIssue;
         stamp_aot_reload_consistency_proof(p);
     }
-
     // Issue #3749: production facade early-return skipped jit_cache_
     // erase. try_jit_execute then cache-hit pre-mutate ScalarFn.
     // Same jit_cache_mtx_ window as Soft #1378 (erase + AuraJIT
@@ -15601,7 +14979,6 @@ public:
             }
         }
     }
-
     // Issue #4578: shape deopt resolves the bare define (ir_cache_v2_ is
     // searched first) while the live row is name#pos. A resolved bundle
     // key (trailing "#<digits>") strips back to the define so this walk
@@ -15624,7 +15001,6 @@ public:
         std::unique_lock cache_write(jit_cache_mtx_);
         erase_jit_cache_bundle_rows_for_define_(bare);
     }
-
     void evict_jit_cache_after_production_facade_(const std::string& name) {
         {
             std::unique_lock cache_write(jit_cache_mtx_);
@@ -15646,7 +15022,6 @@ public:
         // caller keeps executing pre-mutate native targeting the root.
         drop_cone_jit_after_production_facade_(name);
     }
-
     // Issue #4146: production facade cone JIT drop. The #3188/#3345/#3474/
     // #3823 early-return marks every dependent IR body-dirty, but #3749
     // dropped jit_cache_ + AuraJIT native for the ROOT define only. Under
@@ -15758,7 +15133,6 @@ public:
                 evaluator_.bump_closures_apply_epoch_public();
         }
     }
-
     // Issue #2304 / #2366 / #2501 / #2541: post-bump epoch invariant walk.
     //
     // Mode source: process-level aura_epoch_invariant_mode() (env +
@@ -15786,12 +15160,10 @@ public:
             mode = 2; // local hard enable (tests)
         if (mode == 0)
             return;
-
         const auto cur_epoch = bridge_epoch();
         std::uint64_t violations = 0;
         std::uint64_t slot_stale = 0;
         std::uint64_t closure_must_deopt = 0;
-
         // ── 1. IR cache v2: clean entries must not be generation-behind ──
         // ir_cache_bridge_ is ClosureBridgeData bundles (no version stamp);
         // stamp lives on IRCacheEntry in ir_cache_v2_.
@@ -15805,7 +15177,6 @@ public:
             if (stamp_bridge != cur_epoch)
                 ++violations;
         }
-
         // ── 2. AOT func table: live slots (fn_ptr≠0) must be current gen ──
         // Count then physically null fn_ptr under soft+hard (#2541 soft
         // enforce). Order = #2271: fn_ptr release then generation.
@@ -15816,7 +15187,6 @@ public:
             // Process-wide clear of generation-behind slots (eval_ptr=null).
             (void)aura_aot_invalidate_all_stale_slots_for_eval(nullptr);
         }
-
         // ── 3. Live tree-walker closures: set MustDeopt on gen-behind ──
         // (#2501: enforce, not metric-only count). Already-MustDeopt is OK.
         evaluator_.walk_active_closures([&]([[maybe_unused]] ClosureId id, Closure& cl) {
@@ -15834,14 +15204,12 @@ public:
             ++violations;
             ++closure_must_deopt;
         });
-
         // ── 4. JIT runtime live-closure table (g_closure_*) ──
         // Same MustDeopt contract for AOT/JIT native dispatch path.
         const auto jit_md =
             static_cast<std::uint64_t>(aura_epoch_invariant_must_deopt_stale_live_closures());
         violations += jit_md;
         closure_must_deopt += jit_md;
-
         epoch_invariant_violation_total_.fetch_add(violations, std::memory_order_relaxed);
         epoch_invariant_walks_total_.fetch_add(1, std::memory_order_relaxed);
         if (slot_stale > 0)
@@ -15853,7 +15221,6 @@ public:
         aura_epoch_invariant_note_walk(violations);
         aura_epoch_invariant_note_slot_stale(slot_stale);
         aura_epoch_invariant_note_closure_must_deopt(closure_must_deopt);
-
         // Soft never aborts (#2541 AC / #2501 AC4). Hard aborts only if
         // violations remain after enforcement (stale IR stamps).
         if (violations > 0 && mode >= 2) {
@@ -15868,7 +15235,6 @@ public:
             std::abort();
         }
     }
-
     // Issue #2042: expire every live IRClosure / tree-walker Closure that
     // predates cur_epoch, plus bulk-clear PrimCall g_closure_cache.
     // Atomic w.r.t. apply only when caller holds mutate lock (soft/hard
@@ -15884,7 +15250,6 @@ public:
         metrics_.expire_stale_live_closures_total.fetch_add(1, std::memory_order_relaxed);
         std::size_t ir_expired = 0;
         std::size_t tw_expired = 0;
-
         // ── 1. IR path (all define env bindings; not just the mutated name) ──
         // Issue #2569: previously we cleared flat/pool/body on every
         // epoch-stale IRClosure. That made soft mark_define_dirty (rebind of
@@ -15932,7 +15297,6 @@ public:
         if (ir_expired > 0)
             metrics_.expire_stale_ir_closures_total.fetch_add(ir_expired,
                                                               std::memory_order_relaxed);
-
         // ── 2. Tree-walker / fiber-held Closures ──
         // Issue #2569: soft path restamps unimpacted closures that still have
         // a live body NodeId in their captured flat (top-level helpers). Only
@@ -15967,14 +15331,11 @@ public:
         if (tw_expired > 0)
             metrics_.expire_stale_tree_walker_closures_total.fetch_add(tw_expired,
                                                                        std::memory_order_relaxed);
-
         // ── 3. PrimCall / JIT hot apply inline cache ──
         aura_invalidate_all_closure_caches();
         metrics_.expire_primcall_cache_clear_total.fetch_add(1, std::memory_order_relaxed);
-
         return ir_expired + tw_expired;
     }
-
     // Issue #1523: mirror process-wide lock_order atomics into CompilerMetrics.
     void sync_lock_order_metrics_() noexcept {
         metrics_.lock_inversion_detected_total.store(
@@ -15984,7 +15345,6 @@ public:
             lock_order::g_mutate_mtx_contended_total.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
     }
-
     // Issue #5472: the mutation lock for an outermost MutationBoundaryGuard or
     // a WorkspaceUniqueIfNeeded, taken before workspace_mtx_. A thread that
     // already holds it (typed_mutate's own acquire, a nested scope) gets a
@@ -16041,7 +15401,6 @@ public:
                                                         std::adopt_lock_t{});
         return OrderedUniqueLock<std::shared_mutex>(mutate_mtx_, Level::Mutate);
     }
-
     // Issue #1526: remap IRClosure::env_id through compact_env_frames remap table.
     // Called under compact_env_frames_lock_ before dual-epoch bump.
     void remap_ir_closure_env_ids_on_compact_(const std::int64_t* remap, std::size_t n) {
@@ -16071,7 +15430,6 @@ public:
                     });
             }
     }
-
     // Issue #1526: restamp IRClosure::bridge_epoch after dual-epoch bump.
     // Returns number of restamps for metrics aggregation.
     std::size_t restamp_ir_closure_bridge_epochs_(std::uint64_t new_epoch) {
@@ -16097,7 +15455,6 @@ public:
             }
         return n;
     }
-
     // Issue #1538: combined post-mutation linear pipeline (runtime half).
     // Type-checker half is PostMutationInvariantVisitor /
     // post_mutation_invariant_check. This runs linear_post_mutate_enforce_all
@@ -16142,7 +15499,6 @@ public:
         }
         // GC root audit already run inside enforce_linear_boundary_consistency.
     }
-
     // Issue #1522: notify AuraJIT fn_trackers_ (name + name#*).
     void notify_jit_fn_trackers_batch_deopt_(const std::string& name, std::uint64_t current_epoch) {
         const auto marked = jit_.batch_deopt_for(name.c_str(), current_epoch);
@@ -16170,7 +15526,6 @@ public:
             hot_coord.after_cascade();
         }
     }
-
     // Issue #1536: bulk walk_active_closures after epoch bump / invalidate.
     // Marks every captured fn that is_fn_epoch_stale for deopt-on-next-apply
     // and pairs jit_epoch_stale_check_total with live_closure_stale_prevented.
@@ -16191,7 +15546,6 @@ public:
                                                                     std::memory_order_relaxed);
         }
     }
-
     // Issue #59 Iter 3: Mutation Lock. A mutate:* operation (which
     // mutates a function body and calls invalidate_function) holds
     // this for its duration. The JIT compile path also holds it
@@ -16206,7 +15560,6 @@ public:
     // in the canonical order. Acquire this BEFORE workspace_mtx_,
     // env_frames_mtx_, or dep_graph_mtx_. Reverse is NOT allowed.
     std::shared_mutex mutate_mtx_;
-
     // Issue #1376: protects dep_graph_ (calls / called_by edges).
     // Writers (record_dependency, invalidate_function erase, unload_module)
     // take unique_lock; readers (public_dep_graph_*, get_dependents,
@@ -16215,12 +15568,10 @@ public:
     // the canonical order. Acquire ONLY after mutate_mtx_ +
     // workspace_mtx_ + env_frames_mtx_. Reverse is NOT allowed.
     mutable std::shared_mutex dep_graph_mtx_;
-
     // Issue #1377: SoA dual-emit opt-in (default off). Mirrors the
     // process-wide ir_soa_migration::g_enable_soa_dual_emit flag so
     // per-service set_soa_dual_emit stays discoverable for agents/tests.
     std::atomic<bool> enable_soa_dual_emit_{false};
-
     // Issue #4388: a cache hit that has not yet published or called must
     // still see the sampled mutation epoch, the define-drop generation,
     // and the same jit_cache_ pointer. Workspace-held mark_define_dirty
@@ -16243,7 +15594,6 @@ public:
             return false;
         return it->second.fn_ptr.load(std::memory_order_acquire) == fn;
     }
-
     // Try to execute an IRModule via LLVM JIT
     // Returns EvalResult on success, nullopt on failure (falls back to IR interpreter)
     // escape_maps: optional pre-computed escape maps from EscapeAnalysisWrap pass.
@@ -16251,9 +15601,7 @@ public:
     std::optional<types::EvalValue>
     try_jit_execute(aura::ir::IRModule& ir_mod,
                     const std::vector<std::vector<std::uint8_t>>* escape_maps = nullptr);
-
     // ── Shape profiler integration (#53) ────────────────────────
-
     // Record shape of eval result for profiling.
     // Called after each successful IR interpreter execution.
     // Uses the last module's entry function as the FnKey.
@@ -16262,7 +15610,6 @@ public:
                                   const aura::compiler::IRInterpreter* interp,
                                   const types::EvalValue& result) {
         auto& profiler = shape_profiler_;
-
         if (!mod) {
             // No IR module — record against a generic key
             auto fn_key = shape::make_fn_key(session, "__eval__");
@@ -16271,7 +15618,6 @@ public:
                 sync_shape_ids_for_fn_key(fn_key, "__eval__", shape_id);
             return;
         }
-
         // Record per-function: use IR function name as key
         for (auto& fn : mod->functions) {
             if (fn.id == mod->entry_function_id) {
@@ -16279,33 +15625,28 @@ public:
                 auto shape_id = shape::inline_shape_of(result.val);
                 if (profiler.record_shape(fn_key, shape_id) && profiler.is_stable(fn_key))
                     sync_shape_ids_for_fn_key(fn_key, fn.name, shape_id);
-
                 // Also record argument shapes if we have them
                 // (Phase 2: expand to arg-level shape tracking)
                 break;
             }
         }
     }
-
     // Get shape profiler metrics for a function name.
     // Returns empty metrics if the function hasn't been profiled.
     shape::ShapeFnMetrics shape_metrics(const std::string& name) const {
         auto fn_key = shape::make_fn_key(session_id_, name);
         return shape_profiler_.metrics(fn_key);
     }
-
     // Check if a function's shape has stabilized (for speculative JIT).
     bool is_shape_stable(const std::string& name) const {
         auto fn_key = shape::make_fn_key(session_id_, name);
         return shape_profiler_.is_stable(fn_key);
     }
-
     // Get the dominant shape ID for a function.
     shape::ShapeID dominant_shape(const std::string& name) const {
         auto fn_key = shape::make_fn_key(session_id_, name);
         return shape_profiler_.dominant_shape(fn_key);
     }
-
     // Issue #605: true when a shape-specialized JIT entry is stale
     // because ShapeProfiler bumped version after mutate:*.
     [[nodiscard]] bool jit_cache_shape_version_stale(const JitCachedFn& entry,
@@ -16315,7 +15656,6 @@ public:
         const auto snap = shape_profiler_.current_snapshot(fn_key);
         return entry.compiled_shape_version_ != snap.version;
     }
-
     // Issue #686: mark IR cache dirty for a ShapeProfiler FnKey.
     // Issue #4091: resolve the define via the FnKey → name side index
     // (O(1); the pre-#4090 loop hashed session_id_ + name for every cached
@@ -16339,7 +15679,6 @@ public:
             return;
         }
     }
-
     // Issue #4091: dirty the entry function's result block(s) — the blocks
     // holding Return ops of the define's function — via the
     // mark_blocks_dirty batch entry (#2522 / #2615 discipline; the
@@ -16397,7 +15736,6 @@ public:
         metrics_.irsoa_dirty_cascade_savings.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
-
     // Issue #686: propagate stable dominant shape into IRSoA shape_ids_.
     // Issue #4108: the stable path resolves the define through the #4091
     // FnKey → name side index exactly like mark_shape_dirty_for_fn_key —
@@ -16473,7 +15811,6 @@ public:
         }
         metrics_.shape_ids_sync_hits.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Invalidate shape profile for a function (called after mutate:*).
     void invalidate_shape(const std::string& name) {
         // Issue #4568: drop this define's feedback (and name#* rows).
@@ -16504,7 +15841,6 @@ public:
             }
         }
     }
-
     // Issue #570: ShapeProfiler stability observability accessors.
     [[nodiscard]] std::uint64_t get_shape_stability_hit_count() const noexcept {
         return shape::shape_stability_hit_count.load(std::memory_order_relaxed);
@@ -16519,21 +15855,18 @@ public:
         return shape::mutation_shape_churn_count.load(std::memory_order_relaxed);
     }
     void bump_shape_fiber_refresh() noexcept { shape::record_shape_fiber_refresh(); }
-
     // Issue #2823: policy only — true when a fiber should yield between
     // pass stages. The cooperative yield itself is pipeline_fiber_yield_action
     // (invoked by run_one when this returns true).
     static bool pipeline_yield_trampoline() noexcept {
         return aura::serve::g_current_fiber != nullptr;
     }
-
     // Issue #2823: perform cooperative PassPipeline yield (action half).
     static void pipeline_fiber_yield_action() noexcept {
         if (!aura::serve::g_current_fiber)
             return;
         aura::serve::Fiber::yield(aura::serve::YieldReason::PassPipeline);
     }
-
     // Issue #657 / #984: lowering + JIT compiler-core incremental hooks.
     // install sets thread_local hooks; clear must be called on session
     // teardown / reset so cross-session routing cannot see stale hooks.
@@ -16560,21 +15893,18 @@ public:
         set_lowering_observability_hooks(hooks);
     }
     void clear_lowering_compiler_core_hooks() noexcept { clear_lowering_observability_hooks(); }
-
     static void lowering_bridge_sync_trampoline() noexcept {
         auto* raw = aura::messaging::g_current_compiler_service;
         if (!raw)
             return;
         static_cast<CompilerService*>(raw)->evaluator_.bump_compiler_core_bridge_epoch_sync();
     }
-
     static void lowering_linear_metadata_trampoline() noexcept {
         auto* raw = aura::messaging::g_current_compiler_service;
         if (!raw)
             return;
         static_cast<CompilerService*>(raw)->evaluator_.bump_compiler_core_linear_metadata_flow();
     }
-
     static void lowering_env_version_resync_trampoline() noexcept {
         auto* raw = aura::messaging::g_current_compiler_service;
         if (!raw)
@@ -16582,7 +15912,6 @@ public:
         static_cast<CompilerService*>(raw)
             ->evaluator_.bump_incremental_closure_env_version_resync();
     }
-
     static void lowering_quote_lambda_bridge_trampoline() noexcept {
         auto* raw = aura::messaging::g_current_compiler_service;
         if (!raw)
@@ -16592,7 +15921,6 @@ public:
             1, std::memory_order_relaxed);
         self->evaluator_.bump_incremental_closure_quote_lambda_stale_prevented();
     }
-
     static void jit_unhandled_invalidate_trampoline(const char* fn_name) noexcept {
         (void)fn_name;
         auto* raw = aura::messaging::g_current_compiler_service;
@@ -16601,7 +15929,6 @@ public:
         static_cast<CompilerService*>(raw)
             ->evaluator_.bump_compiler_core_jit_unhandled_invalidate();
     }
-
     // Issue #3271: ShapeProfiler dirty hook trampoline (C fn ptr; no std::function).
     static void shape_dirty_hook_trampoline(shape::FnKey fn_key,
                                             std::uint32_t dirty_scope) noexcept {
@@ -16611,7 +15938,6 @@ public:
             return;
         static_cast<CompilerService*>(raw)->mark_shape_dirty_for_fn_key(fn_key);
     }
-
     // Issue #492: ShapeProfiler deopt hook trampoline (C fn ptr).
     static void shape_deopt_hook_trampoline(shape::FnKey fn_key, std::uint64_t version,
                                             std::uint32_t dirty_scope) noexcept {
@@ -16620,7 +15946,6 @@ public:
             return;
         static_cast<CompilerService*>(raw)->on_shape_deopt_hook(fn_key, version, dirty_scope);
     }
-
     // Issue #492/#1521: JIT/cache eviction + observability on shape deopt.
     // dirty_scope:
     //   1 = stability loss (mutation churn) → storm tally + full JIT evict
@@ -16628,7 +15953,6 @@ public:
     //   3 = ArenaCompact → selective mark-dirty + epoch bump; no storm tally
     void on_shape_deopt_hook(shape::FnKey fn_key, std::uint64_t version,
                              std::uint32_t dirty_scope) noexcept;
-
     // Register evaluator primitives with JIT runtime
     void register_jit_primitives() {
         // Set the global primitives pointer for the JIT dispatcher
@@ -16643,7 +15967,6 @@ public:
         if (aura_jit_set_ffi_fast_owner != nullptr)
             aura_jit_set_ffi_fast_owner(
                 static_cast<const void*>(&evaluator_.primitives().string_heap()));
-
         // Issue #452: wire AOT bridge metrics pointer so
         // aura_reload_aot_module can bump the
         // aot_stale_reject_count_, aot_region_mismatch_,
@@ -16657,7 +15980,6 @@ public:
         if (g_linear_hook_eval_stack.empty() || g_linear_hook_eval_stack.back() != &evaluator_)
             g_linear_hook_eval_stack.push_back(&evaluator_);
         install_linear_hooks_for_eval(&evaluator_);
-
         // Issue #157 Phase 1: bind the lock hooks. Pattern matches
         // the g_prim_dispatcher pattern above — the runtime bridges
         // (aura_alloc_pair, aura_pair_car, aura_prim_call, etc.) call
@@ -16667,7 +15989,6 @@ public:
         if (g_lock_hook_eval_stack.empty() || g_lock_hook_eval_stack.back() != &evaluator_)
             g_lock_hook_eval_stack.push_back(&evaluator_);
         install_lock_and_topcell_hooks_for_eval(&evaluator_);
-
         // Issue #3593: wire the C ABI dispatcher in ALL builds — the
         // telemetry choke point (invoke_prim_with_telemetry) is LLVM-free,
         // and an unarmed dispatcher silently bypasses it in non-LLVM
@@ -16675,19 +15996,14 @@ public:
         // aura_jit_prim_dispatch is defined at file scope (after imports)
         // and aura_set_prim_dispatcher is declared at file scope.
         aura_set_prim_dispatcher(aura_jit_prim_dispatch);
-
 #ifdef AURA_HAVE_LLVM
-
         // Register the hash operation dispatchers (hash-ref, hash-set!, hash-remove!)
         // These are separate from the prim dispatcher because hash ops have dedicated
         // IROpcodes (OpHashRef/OpHashSet/OpHashRemove) for inline dispatch.
-
         aura_set_hash_str_eq_callback(aura_hash_string_cmp_fn);
         aura_set_hash_str_convert_callback(aura_hash_string_convert_fn);
-
 #endif
     }
-
     // ── Messaging (P14) ───────────────────────────────────────
     int wake_eventfd_ = -1;
     // Issue #5507: push_message runs on the sender's thread while the owner
@@ -16708,7 +16024,6 @@ public:
     std::unique_ptr<std::function<bool(const std::string&, const std::string&)>> msg_send_fn_;
     std::unique_ptr<std::function<std::optional<std::string>(int)>> msg_recv_fn_;
     std::unique_ptr<std::function<std::string()>> msg_id_fn_;
-
     // ── Shape profiler (Phase 1, #53) ─────────────────────────
     shape::ShapeProfiler shape_profiler_;
     // Issue #62 Iter 1: observability counters. Thread-safe
@@ -16794,14 +16109,12 @@ public:
     // can unregister (the listener captures `this`; leaving it registered after
     // teardown makes any later deopt storm UAF into the freed controller).
     std::uint64_t storm_listener_id_{0};
-
     // Issue #6104 (I6): Co-Load Super-Bundle (.abfb) tracker & reader.
     void ensure_super_bundle_loaded_();
     void maybe_flush_super_bundle_on_exit_();
     aura::compiler::bundle::CoLoadTracker coload_tracker_;
     aura::compiler::bundle::SuperBundleReader super_bundle_reader_;
     bool super_bundle_init_attempted_ = false;
-
     // ── Static registry ──────────────────────────────────────
     // Using Scott Meyer's singletons to avoid ODR issues with module static members
     static std::unordered_map<std::string, CompilerService*, aura::core::TransparentStringHash,
@@ -16816,7 +16129,6 @@ public:
         static std::mutex mtx;
         return mtx;
     }
-
     // Issue #1385: snapshot env_frames_ + arena metrics into the
     // CompilerMetrics struct. Called by the (compiler:metrics)
     // primitive before serializing. Does NOT touch jit / fiber /
@@ -16828,20 +16140,16 @@ public:
             arena_upstream_mr_.bytes_allocated.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
     }
-
     // Issue #1385: const accessor for the arena's upstream
     // CountingMR (used by tests).
     [[nodiscard]] const CountingMR& arena_upstream_for_test() const noexcept {
         return arena_upstream_mr_;
     }
-
     // Issue #5636: monotonic upstream bytes past the arena's first slab.
     [[nodiscard]] std::uint64_t arena_upstream_bytes_total() const noexcept {
         return arena_upstream_mr_.bytes_allocated.load(std::memory_order_relaxed);
     }
 };
-
-
 extern "C" std::int64_t aura_hash_string_convert_fn(std::int64_t jit_key) {
     // Convert a JIT string pool key to evaluator string heap key.
     // Issue #181 Cycle 2: v2 string encoding.
@@ -16866,7 +16174,6 @@ extern "C" std::int64_t aura_hash_string_convert_fn(std::int64_t jit_key) {
     auto new_idx = sh.mint(std::string_view(content, content_len));
     return make_string_raw_v2(static_cast<std::uint64_t>(new_idx));
 }
-
 extern "C" std::int64_t aura_hash_string_cmp_fn(std::int64_t stored_key, std::int64_t search_key) {
     using aura::compiler::types::is_string_raw_v2;
     using aura::compiler::types::string_idx_raw_v2;
@@ -16882,5 +16189,4 @@ extern "C" std::int64_t aura_hash_string_cmp_fn(std::int64_t stored_key, std::in
         return 0;
     return (sh.view_at(ai) == sh.view_at(bi)) ? 1 : 0;
 }
-
 } // namespace aura::compiler

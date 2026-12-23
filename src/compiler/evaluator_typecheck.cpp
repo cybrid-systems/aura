@@ -1,9 +1,7 @@
 // evaluator_typecheck.cpp — P1-j: inline typecheck helpers
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
-
 #include <optional>
 #include <cstdlib>
 #include <cstdio>
@@ -20,10 +18,8 @@ module;
 #include "ownership_escape_lowering_gate.h" // Issue #2309: aura_escape_move_gate_clear + rollback counter
 #include "match_scan_bound.h"
 #include "core/ownership.hh" // #4936 opaque_ptr
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.type;
@@ -32,9 +28,7 @@ import aura.compiler.coercion_map;
 import aura.compiler.dirty_propagation; // Issue #2610: type_ir_union_cone_nonempty
 import aura.compiler.value;
 import aura.diag;
-
 namespace aura::compiler {
-
 using types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -75,7 +69,6 @@ using types::make_void;
 // Issue #918
 using aura::diag::Diagnostic;
 using aura::diag::ErrorKind;
-
 // Issue #107 part 4 / #1769: inline typecheck helpers. Caller MUST
 // hold workspace_mtx_ (shared or unique). Never throw out — catch,
 // bump inline_typecheck_exception_total, return failure so fuzzer
@@ -87,7 +80,6 @@ namespace {
         static_cast<CompilerMetrics*>(metrics)->inline_typecheck_exception_total.fetch_add(
             1, std::memory_order_relaxed);
     }
-
     // Issue #4397: type checker cannot import the evaluator. Report whether
     // `name` is in this process's primitive table so an unregistered checker
     // signature falls back to Dynamic instead of UnboundVariable.
@@ -97,7 +89,6 @@ namespace {
         const auto* prims = static_cast<const Primitives*>(ctx);
         return prims->slot_for_name(name) < prims->slot_count();
     }
-
     // Issue #5090: names a workspace (require)/(import) would bind. The
     // load is the same one runtime require uses (cached after the first
     // hit). Names are for the typecheck host set only — top_ is not
@@ -121,7 +112,6 @@ namespace {
             Depth(const Depth&) = delete;
             Depth& operator=(const Depth&) = delete;
         } guard{depth};
-
         auto add_name = [&](const std::string& name, const std::string& prefix) {
             if (name.empty() || name[0] == '@' || name[0] == '_' || name[0] == ':')
                 return;
@@ -199,7 +189,6 @@ namespace {
         }
     }
 } // namespace
-
 void Evaluator::snapshot_mutation_type_baseline() {
     // Issue #5321: fingerprint the diagnostics of the PRE-mutation workspace so
     // the delta proof can tell an inherited ground join from a new failure.
@@ -231,7 +220,6 @@ void Evaluator::snapshot_mutation_type_baseline() {
         // [SILENCE-PRIM] Baseline is best-effort: on failure the delta stays fail-closed.
     }
 }
-
 std::string Evaluator::run_typecheck_no_lock() {
     try {
         if (!workspace_flat_ || !workspace_pool_)
@@ -293,7 +281,6 @@ std::string Evaluator::run_typecheck_no_lock() {
         return "typecheck exception";
     }
 }
-
 bool Evaluator::run_typecheck_no_lock_bool() {
     // Same as the string version but returns pass/fail directly
     // without formatting. Cheaper for hot fuzzer loops.
@@ -373,7 +360,6 @@ bool Evaluator::run_typecheck_no_lock_bool() {
         return false;
     }
 }
-
 namespace {
     // Issue #5877: a mutation only needs the Hard full re-infer when it can move
     // match exhaustiveness (ADT/pattern shape) or when the selective pass already
@@ -399,12 +385,10 @@ namespace {
         }
         return false;
     }
-
     bool mutation_touches_adt(const aura::ast::FlatAST& flat,
                               const aura::ast::MutationRecord& rec) {
         return adt_tag_in_subtree(flat, rec.target_node) || adt_tag_in_subtree(flat, rec.parent_id);
     }
-
     // Issue #5879: per-Evaluator mutate type gate override. Applied around the
     // whole post-mutate typecheck (which runs under the mutation lock) and
     // withdrawn on the way out, so two workspaces in one process can differ.
@@ -462,7 +446,6 @@ namespace {
             tl.soft = prev_soft;
         }
     };
-
     // Issue #5877: Hard mode used to latch set_strict(true) on the long-lived
     // checker (never restored). Scope it to the full-recheck block.
     struct StrictScope {
@@ -480,7 +463,6 @@ namespace {
         }
     };
 } // namespace
-
 bool Evaluator::run_post_mutate_typecheck_no_lock() {
     aura::compiler::phase_stats::Scope phase_typecheck(aura::compiler::phase_stats::Typecheck);
     MutateGateOverrideScope gate_override_scope(
@@ -641,7 +623,6 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
         // only on full recheck path below.
         const bool hard_gate = mutate_type_gate::is_hard();
         aura::diag::DiagnosticCollector diag;
-
         const auto& log = workspace_flat_->all_mutations();
         const bool selective = !log.empty();
         if (selective) {
@@ -912,7 +893,6 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
                 return false;
             }
         }
-
         {
             auto cm = tc.take_coercions();
             if (!cm.empty()) {
@@ -944,7 +924,6 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
                 }
             }
         }
-
         std::vector<aura::diag::Diagnostic> local_diags;
         {
             auto span = diag.diagnostics();
@@ -1226,7 +1205,6 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
         return false;
     }
 }
-
 // Issue #2563: reuse #2560 soft cone default for cross-closure discovery cap.
 // Env AURA_PARTIAL_CONE_SOFT when set; else 256. Zero-cost empty dirty path.
 static std::size_t partial_cone_soft_cap_for_linear() noexcept {
@@ -1239,7 +1217,6 @@ static std::size_t partial_cone_soft_cap_for_linear() noexcept {
     }
     return ::aura::scale::kTwoHundredFiftySix;
 }
-
 // Issue #2108: hard-block composite commit when linear escapes across
 // batch boundaries (live Moved roots + AST escape re-analysis).
 // Always runs on composite commit / composite_mode audit — Sampled must
@@ -1260,7 +1237,6 @@ bool Evaluator::hard_block_cross_batch_linear_escape(
     // the futex contention storm with alloc_env_frame under concurrent serve.
     if (!has_linear_rt && !has_linear_ast)
         return false;
-
     bool escape = false;
     // 1) Live Moved roots in env frames (runtime ownership half).
     if (has_linear_rt) {
@@ -1396,7 +1372,6 @@ bool Evaluator::hard_block_cross_batch_linear_escape(
     // without forcing CrossBatchEscape counter path.
     return escape || r.cross_closure_linear_escape;
 }
-
 // Issue #2264: force non-exhaustive ADT result on next invariant audit.
 void Evaluator::inject_adt_non_exhaustive_for_test() noexcept {
     inject_adt_non_exhaustive_.store(1, std::memory_order_relaxed);
@@ -1404,7 +1379,6 @@ void Evaluator::inject_adt_non_exhaustive_for_test() noexcept {
 void Evaluator::clear_adt_non_exhaustive_inject_for_test() noexcept {
     inject_adt_non_exhaustive_.store(0, std::memory_order_relaxed);
 }
-
 void Evaluator::inject_cross_batch_linear_escape_for_test() noexcept {
     std::unique_lock<std::shared_mutex> lock(env_frame_shards_[0].mu); // Issue #3900
     if (env_frames_.empty()) {
@@ -1425,7 +1399,6 @@ void Evaluator::inject_cross_batch_linear_escape_for_test() noexcept {
     // after this in-place write. The fast path would skip the Moved gate.
     drop_cap_snap_cache(0);
 }
-
 // Issue #2105 / #2108: ordered composite / nested / atomic_batch commit barrier.
 // Agent-visible type + linear views must not go clean until this sequence
 // succeeds: solve_delta_occurrence → linear revalidate → escape hard-block →
@@ -1491,7 +1464,6 @@ void Evaluator::composite_commit_recheck_exhaustiveness(
         }
     }
 }
-
 bool Evaluator::composite_commit_required_type_ids(
     bool expected_partial, void* out_commit,
     aura::compiler::typed_audit::CompositeTxnCommitResult& cr) noexcept {
@@ -1562,7 +1534,6 @@ bool Evaluator::composite_commit_required_type_ids(
     }
     return true;
 }
-
 void Evaluator::composite_commit_prepare_sdo(
     bool& expected_partial, bool& has_work, bool& auto_partial_from_cone, bool& cone_dirty,
     bool& require_sdo, aura::compiler::typed_audit::CompositeTxnCommitResult& cr) noexcept {
@@ -1668,8 +1639,6 @@ void Evaluator::composite_commit_prepare_sdo(
     // cone dirty (even if CS empty — greenfield SDO then hard-miss).
     require_sdo = has_work || (auto_partial_from_cone && (cone_dirty || expected_partial));
 }
-
-
 bool Evaluator::composite_commit_full_recover(
     std::uint64_t mutation_id, std::uint32_t target_node, std::uint64_t before_epoch,
     std::uint64_t after_epoch, bool nested, bool batch_active, void* out_commit,
@@ -1811,7 +1780,6 @@ bool Evaluator::composite_commit_full_recover(
     cr.audit = after;
     return false;
 }
-
 void Evaluator::composite_commit_solve_delta(
     std::uint64_t mutation_id, std::uint64_t after_epoch, bool expected_partial, bool has_work,
     bool& sdo_entered, aura::compiler::typed_audit::CompositeTxnCommitResult& cr) noexcept {
@@ -2084,7 +2052,6 @@ void Evaluator::composite_commit_solve_delta(
         c.composite_commit_solve_fail_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view op_name,
                                      std::uint32_t target_node, std::uint64_t before_epoch,
                                      std::uint64_t after_epoch, bool nested, bool batch_active,
@@ -2093,7 +2060,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
     CompositeTxnCommitResult cr{};
     auto& c = g_typed_mutation_audit_counters;
     c.composite_commit_revalidate_total.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #2545: unified linear force entry before composite audit /
     // partial recovery. Synth sticky early-exits without re-running
     // invariant linear walk (no double-count with linear_invariant_fail).
@@ -2105,7 +2071,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
             *static_cast<CompositeTxnCommitResult*>(out_commit) = cr;
         return false;
     }
-
     // Issue #2644: batch-level TypeVar refined consistency (anti
     // SOLVED-but-drift). When occurrence_goals_ has two live goals for
     // the same var_rep whose refined types fail consistent_unify both
@@ -2143,7 +2108,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
             c.composite_type_scheme_drift_observe_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // 1) solve_delta_occurrence (stable constraint surface #2028 / #2180).
     // Prefer stashed post-infer_flat_partial CS + occurrence vars — never
     // rely on a greenfield empty TypeChecker for production composite commit.
@@ -2190,7 +2154,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
                                                                        std::memory_order_relaxed);
         }
     }
-
     // Issue #2983: production default required TypeId set when Agents
     // under-mark (expected_partial + empty span + non-empty touched).
     // Derive-then-check (cap 16). Soft: skip — empty span stays zero-cost.
@@ -2199,7 +2162,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
     // instead of inferring.
     if (!composite_commit_required_type_ids(expected_partial, out_commit, cr))
         return false;
-
     // Issue #2898: explicit required TypeId invariant set (anti under-mark
     // false-green). Agents stage TypeIds via set_composite_required_solved
     // that MUST be concrete after SDO (UF binding not a free var). Empty
@@ -2270,7 +2232,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
             }
         }
     }
-
     // Issue #4294: #4171 vacuous-empty deny, commit-audit consumer only.
     // Empty frames after txn_dirty / commit_cs_has_work / a live
     // occurrence table are not greenfield. Hard switch is
@@ -2296,7 +2257,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
                 m->blame_commit_reject_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // 2) Linear ownership revalidate (dirty/full sweep + boundary consistency).
     // Issue #2559: type-layer inventory site — three-layer linear wire gate.
     {
@@ -2307,7 +2267,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
         if (!cr.linear_ok)
             c.composite_commit_linear_fail_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // 2b) Issue #2108: always hard-block on cross-batch linear escape
     // (independent of Sampled strategy — runs every composite commit).
     InvariantAuditResult escape_probe{};
@@ -2317,7 +2276,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
             m->linear_escape_commit_blocked_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // 3) Invariant audit (type + linear + provenance) under composite_mode.
     InvariantAuditResult audit{};
     cr.audit_ok =
@@ -2338,7 +2296,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
         audit.provenance_ok = false;
     cr.audit = audit;
     record_composite_invariant_audit(nested, batch_active, audit);
-
     const bool first_ok =
         cr.solve_ok && cr.linear_ok && cr.blame_ok && audit.all_ok() && cr.audit_ok;
     if (first_ok) {
@@ -2349,7 +2306,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
             *static_cast<CompositeTxnCommitResult*>(out_commit) = cr;
         return true;
     }
-
     // 4) Full strategy: per-category partial recovery then re-audit (#2029).
     // Issue #2108 AC4: partial recovery linear success only if re-audit
     // all_ok (including !cross_batch_linear_escape); otherwise reject.
@@ -2357,7 +2313,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
         composite_commit_full_recover(mutation_id, target_node, before_epoch, after_epoch, nested,
                                       batch_active, out_commit, audit, cr))
         return true;
-
     // Reject: caller performs structural rollback. Never leave escaped
     // linear live (txn_dirty stays set; clear only on success).
     c.composite_commit_reject_total.fetch_add(1, std::memory_order_relaxed);
@@ -2378,7 +2333,6 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
         *static_cast<CompositeTxnCommitResult*>(out_commit) = cr;
     return false;
 }
-
 // Issue #1614 / #2027: TypedMutationAudit real post-mutation invariant suite.
 // Type (post_mutation_invariant_check), linear (linear_post_mutate_enforce_all),
 // provenance (post_mutation_reflect_validate). Records trail + counters.
@@ -2395,7 +2349,6 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
     auto* flat = workspace_flat_;
     auto* pool = workspace_pool_;
     auto* reg = type_registry_ ? static_cast<aura::core::TypeRegistry*>(type_registry_) : nullptr;
-
     // ── Type revalidation (post_mutation_invariant_check) ──
     if (flat && pool && reg) {
         try {
@@ -2421,7 +2374,6 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
         }
     }
     // No registry/pool: treat as not-applicable (pass).
-
     // ── Linear ownership (runtime env-frame half of #1538) ──
     {
         const auto sweep = linear_post_mutate_enforce_all();
@@ -2429,7 +2381,6 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
         if (sweep.frames_checked == 0)
             r.linear_ok = true; // no frames → N/A pass
     }
-
     // Issue #2027 / #2108: composite / nested / atomic_batch — no dangling
     // Moved live root and no AST escape may survive a batch commit.
     // hard_block_cross_batch_linear_escape runs Moved scan + AST
@@ -2458,7 +2409,6 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
             r.linear_ok = false;
         }
     }
-
     // Issue #2545 / #2563: sticky axes for unified force_linear_rollback
     // classify (pure peek on hard-gate / boundary without re-running walks).
     // Clear on clean so a later force path cannot false-green on stale sticky.
@@ -2474,10 +2424,8 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
         note_cross_closure_escape_fail();
     else
         clear_cross_closure_escape_fail();
-
     // ── Provenance / reflect hygiene (#1611 post_mutation_reflect_validate) ──
     r.provenance_ok = post_mutation_reflect_validate();
-
     // ── Issue #2223 / #2264: ADT match exhaustiveness in workspace match sites ──
     // Soft post-mutate TC may filter "missing constructor" TypeErrors;
     // the invariant suite still requires exhaustive matches under Full
@@ -2524,11 +2472,9 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
         note_adt_non_exhaustive_fail();
     else
         clear_adt_non_exhaustive_fail();
-
     const auto fid = static_cast<std::int64_t>(aura_fiber_current_id());
     typed_audit::record_invariant_audit_result(mutation_id, op_name, r, before_epoch, after_epoch,
                                                target_node, fid, capability_tenant_id());
-
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
         m->typed_mutation_invariant_audits_total.fetch_add(1, std::memory_order_relaxed);
         // #1894 AC aliases on CompilerMetrics
@@ -2579,19 +2525,16 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
         *static_cast<typed_audit::InvariantAuditResult*>(out_result) = r;
     return r.all_ok();
 }
-
 namespace {
     // Issue #2260: inject stamps a same-TU face so the hard-gate cannot
     // silent-green when solve_delta recovers the CS markers.
     thread_local bool g_commit_cs_truncated_inject_pending = false;
 } // namespace
-
 // ── Issue #2260: MutationBoundary type-proof (SOLVED / !truncated) ───────
 //
 // Extends composite commit's SOLVED requirement (#2180) to every hard-gate
 // boundary exit. Soft/Sampled small dirty may continue with truncated_seen
 // metrics only — never leave Full/Strict with partial type-proof live.
-
 bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_present,
                                           std::uint64_t nodes_changed, bool* out_truncated,
                                           bool* out_force_fail) noexcept {
@@ -2602,10 +2545,8 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
         *out_truncated = false;
     if (out_force_fail)
         *out_force_fail = false;
-
     if (hard_gate)
         ac.boundary_solve_hard_gate_total.fetch_add(1, std::memory_order_relaxed);
-
     const bool inject_trunc = g_commit_cs_truncated_inject_pending;
     if (inject_trunc) {
         g_commit_cs_truncated_inject_pending = false;
@@ -2613,7 +2554,6 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
         if (out_truncated)
             *out_truncated = true;
     }
-
     // No type system / no workspace → proof N/A (treat as ok),
     // except an inject truncated face under hard-gate must still
     // force-fail (never silent continue).
@@ -2626,7 +2566,6 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
         }
         return true;
     }
-
     auto run_sdo =
         [&](ConstraintSystem& cs,
             std::span<const aura::core::TypeId> occ) -> aura::compiler::SolveDeltaOccurrenceResult {
@@ -2640,7 +2579,6 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
             return bad;
         }
     };
-
     ConstraintSystem* cs_ptr = nullptr;
     std::span<const aura::core::TypeId> occ_span{};
     if (commit_type_checker_opaque_ && commit_cs_live_) {
@@ -2653,14 +2591,11 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
             occ_span = *occ;
         }
     }
-
     bool solved = true;
     bool truncated = false;
     bool has_unresolved_nodes = false;
-
     if (inject_trunc)
         truncated = true;
-
     if (cs_ptr) {
         if (!truncated && cs_ptr->last_reverify_truncated()) {
             truncated = true;
@@ -2722,12 +2657,10 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
         solved = false;
         truncated = false;
     }
-
     // Hard-gate: prefer full resync when type-only / cheap dirty; else force-fail.
     const auto force_n =
         production_defaults_active() ? kAuditForceNodesChangedProduction : kAuditForceNodesChanged;
     const bool prefer_rollback = linear_ops_present || nodes_changed >= force_n;
-
     if (!prefer_rollback) {
         ac.boundary_solve_full_resync_total.fetch_add(1, std::memory_order_relaxed);
         // Full re-infer (selective empty log → full path inside helper).
@@ -2760,14 +2693,12 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
             return true;
         }
     }
-
     // Force-fail path (AC1: never silent continue under hard-gate).
     ac.boundary_solve_force_rollback_total.fetch_add(1, std::memory_order_relaxed);
     if (out_force_fail)
         *out_force_fail = true;
     return false;
 }
-
 // ── Issue #2514 / #2545: unified linear hard-fail ↔ MutationBoundary ──
 //
 // Exit decision table (single source of truth for Agents) — Issue #2545:
@@ -2793,7 +2724,6 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
 // All hard-gate / outermost boundary exit / composite reject call sites
 // must use force_linear_rollback (Issue #2545 AC6). deny_if_linear_synth
 // is a thin back-compat alias.
-
 bool Evaluator::linear_synth_hard_fail_pending() const noexcept {
     if (linear_synth_hard_fail_pending_.load(std::memory_order_relaxed) != 0)
         return true;
@@ -2816,11 +2746,9 @@ bool Evaluator::linear_synth_hard_fail_pending() const noexcept {
     }
     return false;
 }
-
 void Evaluator::note_linear_synth_hard_fail_pending() noexcept {
     linear_synth_hard_fail_pending_.store(1, std::memory_order_relaxed);
 }
-
 void Evaluator::clear_linear_synth_hard_fail_pending() noexcept {
     std::scoped_lock state_lock(typecheck_state_mtx_);
     linear_synth_hard_fail_pending_.store(0, std::memory_order_relaxed);
@@ -2838,55 +2766,42 @@ void Evaluator::clear_linear_synth_hard_fail_pending() noexcept {
             ->clear_linear_synth_hard_fail();
     }
 }
-
 bool Evaluator::last_post_mutate_linear_fail() const noexcept {
     return last_post_mutate_linear_fail_.load(std::memory_order_relaxed) != 0;
 }
-
 void Evaluator::note_post_mutate_linear_fail() noexcept {
     last_post_mutate_linear_fail_.store(1, std::memory_order_relaxed);
 }
-
 void Evaluator::clear_post_mutate_linear_fail() noexcept {
     last_post_mutate_linear_fail_.store(0, std::memory_order_relaxed);
 }
-
 bool Evaluator::last_cross_batch_escape_fail() const noexcept {
     return last_cross_batch_escape_fail_.load(std::memory_order_relaxed) != 0;
 }
-
 void Evaluator::note_cross_batch_escape_fail() noexcept {
     last_cross_batch_escape_fail_.store(1, std::memory_order_relaxed);
 }
-
 void Evaluator::clear_cross_batch_escape_fail() noexcept {
     last_cross_batch_escape_fail_.store(0, std::memory_order_relaxed);
 }
-
 bool Evaluator::last_cross_closure_escape_fail() const noexcept {
     return last_cross_closure_escape_fail_.load(std::memory_order_relaxed) != 0;
 }
-
 void Evaluator::note_cross_closure_escape_fail() noexcept {
     last_cross_closure_escape_fail_.store(1, std::memory_order_relaxed);
 }
-
 void Evaluator::clear_cross_closure_escape_fail() noexcept {
     last_cross_closure_escape_fail_.store(0, std::memory_order_relaxed);
 }
-
 bool Evaluator::last_adt_non_exhaustive_fail() const noexcept {
     return last_adt_non_exhaustive_fail_.load(std::memory_order_relaxed) != 0;
 }
-
 void Evaluator::note_adt_non_exhaustive_fail() noexcept {
     last_adt_non_exhaustive_fail_.store(1, std::memory_order_relaxed);
 }
-
 void Evaluator::clear_adt_non_exhaustive_fail() noexcept {
     last_adt_non_exhaustive_fail_.store(0, std::memory_order_relaxed);
 }
-
 // Issue #2642: clear pending flag for LinearDensifyRootMismatch authority.
 // Forward-compatible stub — full O(dirty) walk + flag-set site is the
 // follow-up commit; for now this just makes the symbol resolve so the
@@ -2895,7 +2810,6 @@ void Evaluator::clear_linear_densify_root_mismatch_pending() noexcept {
     // No pending flag yet — scan_linear_roots_after_densify returns
     // false under current scaffold (early-return / observe-only).
 }
-
 Evaluator::LinearForceAuthority
 Evaluator::classify_linear_force(const void* precomputed_invariant_result) const noexcept {
     // Synth sticky wins (highest authority — TypeError already published).
@@ -2936,7 +2850,6 @@ Evaluator::classify_linear_force(const void* precomputed_invariant_result) const
         return LinearForceAuthority::AdtNonExhaustive;
     return LinearForceAuthority::None;
 }
-
 // Issue #2642: Phase 5 O(dirty) live linear-root consistency scan.
 // Walks the dirty cone (or live pin set) and re-sims OwnershipEnv
 // against the post-compact addresses; returns true on mismatch (caller
@@ -2981,7 +2894,6 @@ bool Evaluator::scan_linear_roots_after_densify(bool linear_ops_present) noexcep
     // linear_densify_scan_mismatch_total and sets deny_kind.
     return mismatch_detected;
 }
-
 bool Evaluator::force_linear_rollback(std::string_view op,
                                       const void* precomputed_invariant_result) noexcept {
     using namespace aura::compiler::typed_audit;
@@ -3003,7 +2915,6 @@ bool Evaluator::force_linear_rollback(std::string_view op,
     }
     if (auth == LinearForceAuthority::None)
         return false; // zero-cost clean path
-
     auto& ac = g_typed_mutation_audit_counters;
     const char* deny_kind = "linear-force-rollback";
     switch (auth) {
@@ -3057,7 +2968,6 @@ bool Evaluator::force_linear_rollback(std::string_view op,
         case LinearForceAuthority::None:
             return false;
     }
-
     ac.hard_gate_force_rollback_total.fetch_add(1, std::memory_order_relaxed);
     ac.full_strategy_force_rollback_total.fetch_add(1, std::memory_order_relaxed);
     ac.typed_mutation_violations_caught_total.fetch_add(1, std::memory_order_relaxed);
@@ -3094,14 +3004,11 @@ bool Evaluator::force_linear_rollback(std::string_view op,
     dual_clear_coercion_state_on_abort();
     return true;
 }
-
 bool Evaluator::deny_if_linear_synth_hard_fail(std::string_view op) noexcept {
     // Issue #2514 back-compat → Issue #2545 unified entry (synth sticky only).
     return force_linear_rollback(op, /*precomputed=*/nullptr);
 }
-
 // ── Issue #2145: Full/Strict hard-gate before mutate commit ───────────
-
 bool Evaluator::finish_mutate_hard_gate(std::uint64_t nodes_changed, bool linear_ops_present,
                                         std::string_view op) noexcept {
     using namespace aura::compiler::typed_audit;
@@ -3275,7 +3182,6 @@ bool Evaluator::finish_mutate_hard_gate(std::uint64_t nodes_changed, bool linear
     }
     if (ok)
         return true;
-
     // Issue #2545: linear axes force through unified entry (single counter
     // ownership; no double-count with linear_invariant_fail already bumped).
     // Prefer post-recovery sticky/result (classify peeks sticky first).
@@ -3283,7 +3189,6 @@ bool Evaluator::finish_mutate_hard_gate(std::uint64_t nodes_changed, bool linear
         r.cross_batch_linear_escape = true;
     if (force_linear_rollback(op, &r) || force_linear_rollback(op))
         return false;
-
     // Deny: remaining non-linear axes (type / provenance). ADT under
     // production/Full is AdtNonExhaustive in the authority table (#3358);
     // Sampled hard-gate without production still falls through here.
@@ -3328,20 +3233,16 @@ bool Evaluator::finish_mutate_hard_gate(std::uint64_t nodes_changed, bool linear
     }
     return false;
 }
-
 // ── Issue #2144: Guard-exit selective predicate-memo + occurrence ─────
-
 std::uint64_t Evaluator::current_cache_epoch() const noexcept {
     return defuse_version_.load(std::memory_order_relaxed);
 }
-
 void Evaluator::destroy_guard_infer_engine() noexcept {
     // The engine holds a reference to the collector: drop it first.
     guard_infer_engine_opaque_.reset();
     guard_infer_diag_opaque_.reset();
     guard_infer_registry_gen_ = 0;
 }
-
 // Issue #2552: joint OccurrenceGoal + type_dep epoch fence after successful
 // steal restamp or Moving densify. Soft free when no live TypeChecker
 // (single null checks). Advances past current cache_epoch so post-steal
@@ -3366,7 +3267,6 @@ void Evaluator::note_type_freshness_after_steal_or_densify() noexcept {
         persistent_typechecker_opaque_.get() != commit_type_checker_opaque_)
         fence_one(persistent_typechecker_opaque_.get());
 }
-
 // Issue #2609: pure hard-AND residual + linear force + type fence.
 // Priority residual > linear > type (matches issue body). Zero cost when
 // residual_zero && linear None && fence applied (three cheap checks).
@@ -3381,7 +3281,6 @@ Evaluator::evaluate_linear_type_provenance_hard_and(bool residual_zero,
         return LinearTypeProvenanceAxis::TypeFenceMiss;
     return LinearTypeProvenanceAxis::Ok;
 }
-
 // Issue #2180: long-lived TypeChecker for composite commit CS reuse.
 void Evaluator::destroy_commit_type_checker() noexcept {
     // If commit TC is an alias of the #2220 persistent TC, only null the
@@ -3393,7 +3292,6 @@ void Evaluator::destroy_commit_type_checker() noexcept {
     commit_tc_registry_gen_ = 0;
     commit_cs_live_ = false;
 }
-
 // Issue #2220: long-lived TypeChecker for multi-round Agent mutate.
 void Evaluator::destroy_persistent_typechecker() noexcept {
     if (persistent_typechecker_opaque_) {
@@ -3407,7 +3305,6 @@ void Evaluator::destroy_persistent_typechecker() noexcept {
     persistent_tc_registry_gen_ = 0;
     persistent_tc_workspace_gen_ = 0;
 }
-
 void Evaluator::invalidate_persistent_typechecker() noexcept {
     if (!persistent_typechecker_opaque_ && !commit_type_checker_opaque_)
         return;
@@ -3420,7 +3317,6 @@ void Evaluator::invalidate_persistent_typechecker() noexcept {
         m->typecheck_persistent_invalidate_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 void* Evaluator::ensure_typechecker() noexcept {
     try {
         auto* reg_raw = ensure_type_registry();
@@ -3484,7 +3380,6 @@ void* Evaluator::ensure_typechecker() noexcept {
         return nullptr;
     }
 }
-
 std::size_t
 Evaluator::plant_commit_occurrence_preds_for_test(std::span<const std::uint32_t> preds) noexcept {
     auto* reg_raw = ensure_type_registry();
@@ -3510,7 +3405,6 @@ Evaluator::plant_commit_occurrence_preds_for_test(std::span<const std::uint32_t>
         cs.note_occurrence_goal({}, {}, pred, /*mut=*/0, /*epoch=*/0);
     return cs.occurrence_goals_size();
 }
-
 void Evaluator::stash_partial_constraint_state(void* type_checker_opaque) noexcept {
     if (!type_checker_opaque)
         return;
@@ -3577,7 +3471,6 @@ void Evaluator::stash_partial_constraint_state(void* type_checker_opaque) noexce
         // [SILENCE-PRIM] stash is best-effort; commit falls back to empty CS.
     }
 }
-
 // Issue #2223: Full-strategy ADT renarrow + revalidate (partial recovery).
 // Best-effort: renarrow does not synthesize missing match clauses; re-audit
 // must still see adt_ok for commit to continue.
@@ -3612,7 +3505,6 @@ void Evaluator::partial_recover_adt_exhaustiveness(std::uint64_t mutation_id) no
         // [SILENCE-PRIM] ADT recovery best-effort
     }
 }
-
 // Issue #2672: drift-injection soak for #2646 cone-truncate outside-cone
 // invalidate. Test-only helper — drives the process-wide #2621
 // commit_readiness gate via typed_audit::publish_partial_cone_truncate.
@@ -3635,7 +3527,6 @@ void Evaluator::force_partial_cone_truncate_for_test(std::uint64_t dropped_count
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2898: stage free unbound TypeVar as required_solved (AC1 fail path).
 void Evaluator::stage_composite_required_unbound_var_for_test() noexcept {
     try {
@@ -3667,7 +3558,6 @@ void Evaluator::stage_composite_required_unbound_var_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2983: stage unbound touched TypeVar WITHOUT setting required
 // (empty-span under-mark). Production auto-fill should pick it up.
 void Evaluator::stage_composite_touched_unbound_for_test() noexcept {
@@ -3706,7 +3596,6 @@ void Evaluator::stage_composite_touched_unbound_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2983: stage N unbound touched TypeVars (cap / overflow test).
 void Evaluator::stage_composite_touched_n_for_test(std::uint32_t n) noexcept {
     try {
@@ -3748,7 +3637,6 @@ void Evaluator::stage_composite_touched_n_for_test(std::uint32_t n) noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2898: stage TypeVar bound to int as required_solved (green path).
 void Evaluator::stage_composite_required_bound_var_for_test() noexcept {
     try {
@@ -3782,7 +3670,6 @@ void Evaluator::stage_composite_required_bound_var_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2671: drift-injection soak for OccurrenceGoal refined consistency.
 // Hermetic test-only helper — seeds two live OccurrenceGoal rows on the
 // same UF rep (same var) with incompatible refined (int vs string). The
@@ -3828,7 +3715,6 @@ void Evaluator::inject_commit_occurrence_drift_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 void Evaluator::inject_commit_cs_type_conflict_for_test() noexcept {
     try {
         auto* reg_raw = ensure_type_registry();
@@ -3860,7 +3746,6 @@ void Evaluator::inject_commit_cs_type_conflict_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2260: force truncated_reverify on next solve_delta_occurrence.
 // Mirrors test_adaptive_reverify_limit AC2 setup (low limit + clean fan-out).
 void Evaluator::inject_commit_cs_truncated_reverify_for_test() noexcept {
@@ -3920,7 +3805,6 @@ void Evaluator::inject_commit_cs_truncated_reverify_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #2221: seed commit CS with incomplete / complete last_blame_chain.
 void Evaluator::inject_commit_cs_incomplete_blame_for_test() noexcept {
     try {
@@ -3948,7 +3832,6 @@ void Evaluator::inject_commit_cs_incomplete_blame_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 void Evaluator::inject_commit_cs_complete_blame_for_test() noexcept {
     try {
         auto* reg_raw = ensure_type_registry();
@@ -3975,7 +3858,6 @@ void Evaluator::inject_commit_cs_complete_blame_for_test() noexcept {
         // [SILENCE-PRIM] test helper
     }
 }
-
 // Issue #4171: seed live commit TC with an EMPTY last_blame_chain and —
 // by default — residual CS work so commit_cs_has_work() reports the
 // mutated face. This is the vacuous-empty-after-mutate state the live
@@ -4014,7 +3896,6 @@ void Evaluator::inject_commit_cs_empty_blame_for_test(bool with_cs_work) noexcep
         // [SILENCE-PRIM] test helper
     }
 }
-
 void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
                                                  std::uint64_t nodes_changed) noexcept {
     // Issue #2144: never throw into Guard dtor.
@@ -4022,7 +3903,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
         auto* m = compiler_metrics_ ? static_cast<CompilerMetrics*>(compiler_metrics_) : nullptr;
         if (m)
             m->guard_exit_occurrence_refresh_wired.store(1, std::memory_order_relaxed);
-
         if (!workspace_flat_ || !workspace_pool_) {
             if (m)
                 m->guard_exit_occurrence_early_skip_total.fetch_add(1, std::memory_order_relaxed);
@@ -4030,14 +3910,12 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
         }
         auto& flat = *workspace_flat_;
         auto& pool = *workspace_pool_;
-
         // ── Collect dirty var names + occurrence-dirty If nodes ──
         std::unordered_set<std::string> dirty_var_names;
         std::vector<aura::ast::NodeId> occurrence_targets;
         std::unordered_set<aura::ast::NodeId> occurrence_seen;
         constexpr auto kOcc =
             static_cast<std::uint8_t>(aura::ast::FlatAST::DirtyReason::kOccurrenceDirty);
-
         auto note_var = [&](std::string_view nm) {
             if (!nm.empty())
                 dirty_var_names.insert(std::string(nm));
@@ -4077,7 +3955,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
                 }
             }
         };
-
         // Also scan any already-stale Ifs workspace-wide (bounded sample).
         auto collect_existing_stale = [&]() {
             const std::size_t n = flat.size();
@@ -4091,7 +3968,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
                 }
             }
         };
-
         const auto& log = flat.all_mutations();
         if (mutation_log_begin < log.size()) {
             for (std::size_t i = mutation_log_begin; i < log.size(); ++i) {
@@ -4105,12 +3981,10 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
         // Names staged by precise mutates (defuse set).
         for (const auto& n : defuse_affected_syms_)
             note_var(n);
-
         // Always fold leftover stale Ifs (old bodies after rebind, ghost
         // arena nodes). Gating on nodes_changed==0 skipped them on the
         // mutate:rebind path so reanalyze could bump while stale_ifs>0.
         collect_existing_stale();
-
         // AC4: happy-path mutate without if-predicates / dirty names does
         // not pay reanalyze. Selective invalidate alone only runs when a
         // prior Guard exit already built a memo (engine non-null).
@@ -4120,7 +3994,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
                 m->guard_exit_occurrence_early_skip_total.fetch_add(1, std::memory_order_relaxed);
             return;
         }
-
         // ── Ensure long-lived InferenceEngine (memo survives rounds) ──
         void* reg_raw = ensure_type_registry();
         if (!reg_raw) {
@@ -4150,13 +4023,11 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
         }
         eng->set_narrowing_observability_hooks([this]() { bump_narrowing_refresh_count(); },
                                                [this]() { bump_selective_recheck_count(); });
-
         // ── Selective memo invalidate (preserve unrelated entries) ──
         const auto dropped_vars = eng->invalidate_predicate_memo_for_var_names(dirty_var_names);
         const auto epoch = current_cache_epoch();
         const auto dropped_gen = eng->invalidate_predicate_memo_for_min_gen(epoch > 0 ? epoch : 0);
         const auto selective_n = dropped_vars + dropped_gen;
-
         // Issue #2285 Phase 2: selective invalidate from occurrence_targets
         // (broader than dirty_var_names which only walks the target_node
         // subtree). Covers type_dep additions and any If-context that the
@@ -4184,7 +4055,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
                 dropped_affected =
                     eng->invalidate_predicate_memo_for_var_names(guard_affected_names);
         }
-
         // ── Reanalyze dirty if-contexts; clear kOccurrenceDirty / stale ──
         std::size_t refreshed = 0;
         if (!occurrence_targets.empty()) {
@@ -4194,7 +4064,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
             eng->propagate_narrowing_to_uses(flat, pool, affected);
             (void)affected;
         }
-
         // ── Metrics ──
         if (m) {
             m->guard_exit_occurrence_refresh_total.fetch_add(1, std::memory_order_relaxed);
@@ -4230,7 +4099,6 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
             linear_occurrence_mutate::record_linear_occurrence_dirty();
         if (refreshed > 0)
             linear_occurrence_mutate::record_revalidate_hit();
-
         (void)nodes_changed;
     } catch (...) {
         // [SILENCE-PRIM-#1769] Guard dtor must never throw.
@@ -4239,5 +4107,4 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
             m->guard_exit_occurrence_early_skip_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 } // namespace aura::compiler

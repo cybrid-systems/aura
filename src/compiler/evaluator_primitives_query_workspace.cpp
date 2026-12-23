@@ -1,10 +1,8 @@
 // evaluator_primitives_query_workspace.cpp — P0 step 9: workspace AST query primitives
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
-
 module;
 #include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
-
 #include "runtime_shared.h"
 #include "hash_meta.h" // FNV constants (#901)
 #include "observability_metrics.h"
@@ -15,9 +13,7 @@ module;
 #include "reflect/node_tag_names.hh"  // Issue #4345: shared NodeTag names
 #include "core/ownership.hh"          // Issue #4936: NoCopy
 #include "core/lifetime_pin.hh"       // GENERAL_OBJECT_PIN_EXEMPT (#2709)
-
 module aura.compiler.evaluator;
-
 import std;
 #define AURA_HAVE_STD_MODULE 1 // Issue #5269: headers below skip std includes
 import aura.core.ast;
@@ -27,16 +23,12 @@ import aura.core.lifetime_pin; // Issue #2363: GeneralObjectPin adopt on interme
 import aura.compiler.value;
 import aura.compiler.matcher;
 import aura.parser.parser;
-
 // Issue #3424: schema-2 QueryResult hash → node identity (shared with mutate).
 #include "compiler/query_result_decode.hh"
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
 using MakeErrorVal = std::function<EvalValue(const std::string&, const std::string&)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -75,7 +67,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 struct WorkspaceQueryState {
     std::shared_mutex& workspace_mtx;
     aura::ast::FlatAST*& workspace_flat;
@@ -95,7 +86,6 @@ struct WorkspaceQueryState {
     std::function<void()> build_tag_arity_index;
     // Issue #4431: query-result spines share the evaluator pair heap.
     Evaluator& ev;
-
     // Stamp at the push so a foreign set-car! hits the #4298 mismatch arm.
     // Cells this helper never sees may stay record 0.
     void push_stamped_pair(Pair cell) const {
@@ -104,7 +94,6 @@ struct WorkspaceQueryState {
         ev.note_inrange_pair_mint(pid);
     }
 };
-
 // Issue #3354: shared query skip face with mutate default-reject
 // (reject_structural_macro_hygiene). include_kw true if
 // :include-macro-introduced / :allow-macro-introduced / :allow-macro?
@@ -119,13 +108,11 @@ query_hygiene_allow_macro(Evaluator& ev, std::span<const types::EvalValue> args,
         return true;
     return ev.parse_allow_macro_opt_out(args);
 }
-
 // Issue #3175: diagnostic / low-frequency query: names stay compiled
 // but are not registered. SlimSurface scans add() only.
 template <typename... Ts> void sink_query_prim(std::string_view name, Ts&&...) {
     (void)name;
 }
-
 // Issue #3103: hoisted out of the query:pattern lambda (nested function
 // definitions are not C++ — GCC 16 -Wtemplate-body / -Werror rejects them).
 // Returns false if any match fails the Agent export torn/budget gate
@@ -175,7 +162,6 @@ stamp_query_result_full_provenance(aura::core::QueryResult& qr, Evaluator& ev,
     aura::core::note_query_result_full_provenance();
     return true;
 }
-
 // Issue #3424: SSOT is query_result_decode.hh (shared with mutate).
 // Predecessor freshness consults still cited here so #3196/#3231/#3311
 // linters keep grepping this TU (body lives in the header).
@@ -195,7 +181,6 @@ query_result_is_fresh_with_refs(const aura::core::QueryResult& qr, const aura::a
     return aura::compiler::query_result_decode::query_result_is_fresh_with_refs(
         qr, flat, current_tenant_id, current_fiber_id);
 }
-
 // --- Issue #5031: register_workspace_query_primitives phases -----------------
 // The single registration body outgrew the 300-line ceiling. Every phase below
 // is one responsibility family; register_workspace_query_primitives keeps the
@@ -210,7 +195,6 @@ struct BeginWorkspaceQueryEpochFn {
         return impl(flat, workspace_id);
     }
 };
-
 struct EndWorkspaceQueryEpochMaybeResultFn {
     std::function<EvalValue(const aura::core::QueryEpoch&, aura::ast::FlatAST*, EvalValue, bool,
                             bool)>
@@ -220,9 +204,7 @@ struct EndWorkspaceQueryEpochMaybeResultFn {
         return impl(start, flat, ok, as_query_result, pinned);
     }
 };
-
 using StableNodeRef = aura::ast::FlatAST::StableNodeRef;
-
 struct WorkspaceQueryPrims {
     WorkspaceQueryPrims(WorkspaceQueryState state, MakeErrorVal err_fn, Evaluator& evaluator,
                         std::shared_ptr<std::unordered_map<std::string, PrimFn>> impls)
@@ -230,7 +212,6 @@ struct WorkspaceQueryPrims {
         , mev(std::move(err_fn))
         , ev(evaluator)
         , q_impls(std::move(impls)) {}
-
     WorkspaceQueryState ws;
     MakeErrorVal mev;
     Evaluator& ev;
@@ -245,7 +226,6 @@ struct WorkspaceQueryPrims {
     std::function<EvalValue(std::span<const EvalValue>, const char*, bool*, aura::ast::NodeId&)>
         resolve_query_node_arg;
 };
-
 // Issue #5031: QueryEpoch + safe-span pin prelude closures.
 void build_workspace_query_epoch_prims(WorkspaceQueryPrims& P) {
     auto& mev = P.mev;
@@ -276,7 +256,6 @@ void build_workspace_query_epoch_prims(WorkspaceQueryPrims& P) {
     };
     P.end_query_epoch = end_query_epoch;
 }
-
 // Issue #5031: safe-span pin prelude closure.
 // Issue #2989: production query children default is SafePCVSpan
 // (children_columnar). Bans raw children() / NodeView.children on the
@@ -299,7 +278,6 @@ void build_workspace_query_epoch_prims(WorkspaceQueryPrims& P) {
         return kids;
     };
 }
-
 // Issue #5031: QueryResult hash packer prelude closure.
 void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
     // GENERAL_OBJECT_PIN_EXEMPT: query-result-hash
@@ -310,7 +288,6 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
     auto& ws = P.ws;
     auto& mev = P.mev;
     auto& ev = P.ev;
-
     // Issue #2933: wrap a bare match list into a first-class QueryResult
     // hash (schema-2933). Opt-in via :as-query-result / :query-result #t.
     // Default (no keyword) remains the bare list (AC2 Soft regression).
@@ -518,14 +495,12 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
     };
     P.make_query_result_hash = make_query_result_hash;
 }
-
 // Issue #5031: epoch finish + stable-ref unpack prelude closures.
 void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
     auto& ws = P.ws;
     auto& mev = P.mev;
     auto end_query_epoch = P.end_query_epoch;
     auto make_query_result_hash = P.make_query_result_hash;
-
     // Issue #2933: finish epoch then optionally wrap as QueryResult.
     auto end_query_epoch_maybe_result =
         [&mev, end_query_epoch, make_query_result_hash](
@@ -669,7 +644,6 @@ void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
     };
     P.unpack_query_stable_ref = unpack_query_stable_ref;
 }
-
 // Issue #5031: node operand resolver prelude closure.
 void build_workspace_query_resolve_prims(WorkspaceQueryPrims& P) {
     auto& ws = P.ws;
@@ -810,10 +784,8 @@ void build_workspace_query_resolve_prims(WorkspaceQueryPrims& P) {
         out_node = ref.id;
         return make_void();
     };
-
     P.resolve_query_node_arg = resolve_query_node_arg;
 }
-
 // Issue #5249: the program semantic view's engine face.
 //
 // One record per definition, keyed by the name the reader saw. Every record
@@ -853,7 +825,6 @@ static bool is_reachable_from_root(const aura::ast::FlatAST& flat, aura::ast::No
     }
     return false;
 }
-
 static EvalValue build_define_records(WorkspaceQueryState& ws, Evaluator& ev,
                                       aura::ast::SymId only_sym) {
     auto& flat = *ws.workspace_flat;
@@ -1100,8 +1071,6 @@ static EvalValue build_define_records(WorkspaceQueryState& ws, Evaluator& ev,
         records = cons(records, *it);
     return records;
 }
-
-
 // Issue #5031: core registration phase.
 void register_workspace_query_core_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -1236,7 +1205,6 @@ void register_workspace_query_core_parts(WorkspaceQueryPrims& P, PrimRegistrar a
         // Issue #2933: optional QueryResult binding (default bare list).
         return end_query_epoch_maybe_result(qe, &flat, result, as_query_result);
     }};
-
     // (query :children node-id|stable-ref) — Get children node IDs
     // Issue #2186: resolve via ensure_valid_or_refresh (no bare get).
     // Issue #3827: finish via end_query_epoch_maybe_result so Production
@@ -1287,7 +1255,6 @@ void register_workspace_query_core_parts(WorkspaceQueryPrims& P, PrimRegistrar a
         return end_query_epoch_maybe_result(qe, &flat, result, as_query_result);
     }};
 }
-
 // Issue #5031: tree registration phase.
 void register_workspace_query_tree_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -1456,7 +1423,6 @@ void register_workspace_query_tree_parts(WorkspaceQueryPrims& P, PrimRegistrar a
         return end_query_epoch_maybe_result(qe, &flat, make_pair(static_cast<int>(base + 2)),
                                             as_query_result, /*pinned=*/true);
     }};
-
     // Issue #249: (query :parent-stable node-id|stable-ref) — Get the
     // parent as a (node-id . generation) stable-ref pair. Returns
     // an empty list if the node has no parent.
@@ -1516,7 +1482,6 @@ void register_workspace_query_tree_parts(WorkspaceQueryPrims& P, PrimRegistrar a
         return end_query_epoch_maybe_result(qe, &flat, packed, /*as_query_result=*/false);
     }};
 }
-
 // Issue #5031: handle registration phase.
 void register_workspace_query_handle_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -1558,7 +1523,6 @@ void register_workspace_query_handle_parts(WorkspaceQueryPrims& P, PrimRegistrar
             }
             return end_query_epoch(qe, ws.workspace_flat, out);
         });
-
     // Issue #2989: Agent-facing hygiene skip + SafePCVSpan pin counters.
     // Combined skip = root pattern skips + hygiene_skip_total (filter/recursive).
     // Pin count = explicit query-prim pins + FlatAST children_safe_view_count.
@@ -1568,7 +1532,6 @@ void register_workspace_query_handle_parts(WorkspaceQueryPrims& P, PrimRegistrar
     sink_query_prim("query:safe-span-pin-count", [&ev](const auto&) -> EvalValue {
         return make_int(static_cast<std::int64_t>(ev.get_query_safe_span_pin_count()));
     });
-
     // (query :node node-id|stable-ref) — Get node details as list (tag value type sym-id)
     // Issue #2186: resolve via ensure_valid_or_refresh before flat.get.
     (*q_impls)["query:node"] =
@@ -1585,11 +1548,9 @@ void register_workspace_query_handle_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 return err;
             auto& flat = *ws.workspace_flat;
             auto v = flat.get(node);
-
             // Build result: list of (tag-id value sym-name children-count kind-name).
             // Each step prepends, so the first prepended element ends up last.
             EvalValue result = make_void();
-
             // Issue #5249: the kind NAME, appended after the historical fields so
             // (car ...) / positional readers keep their meaning. Agents and the
             // --query CLI must not have to map an integer tag back to a node
@@ -1603,12 +1564,10 @@ void register_workspace_query_handle_parts(WorkspaceQueryPrims& P, PrimRegistrar
             auto pid = ws.pairs.size();
             ws.push_stamped_pair({make_string(ws.string_heap.mint(kind_name)), result});
             result = make_pair(pid);
-
             // children-count
             pid = ws.pairs.size();
             ws.push_stamped_pair({make_int(static_cast<std::int64_t>(v.children.size())), result});
             result = make_pair(pid);
-
             // value (int or string content for string literals)
             if (v.has_int() && v.tag != aura::ast::NodeTag::LiteralString) {
                 pid = ws.pairs.size();
@@ -1621,16 +1580,13 @@ void register_workspace_query_handle_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 ws.push_stamped_pair({make_string(sid), result});
                 result = make_pair(pid);
             }
-
             // tag-id (integer tag == NodeTag enum value)
             pid = ws.pairs.size();
             ws.push_stamped_pair({make_int(static_cast<std::int64_t>(v.tag)), result});
             result = make_pair(pid);
-
             return result;
         }};
 }
-
 // Issue #5031: stable_ref registration phase.
 // Issue #5031: stable-ref export registration phase.
 void register_workspace_query_stable_ref_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
@@ -1767,7 +1723,6 @@ void register_workspace_query_stable_ref_parts(WorkspaceQueryPrims& P, PrimRegis
             return end_query_epoch_maybe_result(qe, &flat, packed, /*as_query_result=*/false);
         });
 }
-
 // Issue #5031: ensure-ref recovery registration phase.
 void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -1793,7 +1748,6 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
             if (!ws.workspace_flat)
                 return mev("no-workspace", "no workspace AST loaded");
             auto& flat = *ws.workspace_flat;
-
             // Issue #4106: shared valid=0 diagnostic face for the production
             // refusals (bare-int occupancy reject in the is_int arm below; packed
             // stale non-refresh at the export site) — exact field set of the
@@ -1857,7 +1811,6 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
                 }
                 return make_hash(hidx);
             };
-
             aura::ast::FlatAST::StableNodeRef held{};
             bool from_packed = false;
             if (is_int(a[0])) {
@@ -1942,7 +1895,6 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
             } else {
                 return mev("bad-arg", "usage: (query :ensure-ref node-id|stable-ref)");
             }
-
             // Issue #3058: over-budget torn — do not stamp-green a
             // pre-restamp gen. Production reject (same restamp-lag face
             // as query:stable-ref). Soft: allow returns true + hash
@@ -2054,7 +2006,6 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
             return make_hash(hidx);
         });
 }
-
 // Issue #5031: ref validity registration phase.
 void register_workspace_query_ref_valid_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -2133,8 +2084,6 @@ void register_workspace_query_ref_valid_parts(WorkspaceQueryPrims& P, PrimRegist
             return make_bool(flat.is_valid_id_gen(id, gen));
         });
 }
-
-
 // Issue #5031: lookup registration phase.
 void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -2228,7 +2177,6 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
             // hash inside end_query_epoch_maybe_result; Soft keeps the bare list.
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
-
     // Issue #278: (query :defines) — return all define
     // sites in the workspace. 0-arg returns every
     // (define ...) node regardless of name. 1-arg
@@ -2302,7 +2250,6 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
 }
-
 // Issue #5031: lookup_nav registration phase.
 void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -2374,7 +2321,6 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
             // end_query_epoch_maybe_result; Soft keeps the bare list.
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
-
     // Issue #4345: (query :code) — return the workspace's authoritative
     // source text (the live reader after any mutate). Editor agents view
     // the loaded buffer without a side channel; empty source is a
@@ -2388,7 +2334,6 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
             return mev("no-workspace", "no workspace source loaded");
         return make_string(ws.string_heap.mint(std::move(text)));
     });
-
     // Issue #4345: (query :node-types) — census of NodeTag kinds in the
     // workspace flat AST as ((tag-name . count) ...) in tag order. The
     // std/query discovery pattern recommended this name but no prim
@@ -2434,11 +2379,9 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
             // end_query_epoch_maybe_result; Soft keeps the bare list.
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
-
     // ═══════════════════════════════════════════════════════════════
     // P1: Query/Transform EDSL 扩展
     // ═══════════════════════════════════════════════════════════════
-
     // (query :parent node-id|stable-ref) — Find parent node IDs (nodes whose children include this
     // ID) Issue #2186: resolve target via ensure_valid_or_refresh.
     // Issue #3827: finish via end_query_epoch_maybe_result (schema-2 under
@@ -2495,16 +2438,13 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
         // Issue #3827: schema-2 under Production via maybe_result.
         return end_query_epoch_maybe_result(qe, &flat, result, as_query_result);
     }};
-
     // Issue #1449 / Tier-1 demotion: (query:siblings) removed from the public
     // engine registry. Compose the engine forms instead (the std/compat
     // shim was removed in #5710):
     //   (filter (lambda (s) (not (= s n))) (query :children (query :parent n)))
-
     // ═══════════════════════════════════════════════════════════════
     // P8a: Query/Transform EDSL — combined filter/where (P1)
     // ═══════════════════════════════════════════════════════════════
-
     // (where :field value) — Create a predicate for query:filter.
     // Supported fields:
     //   :node-type  — match NodeTag name (e.g. 'Call, 'Define, 'LiteralInt)
@@ -2541,20 +2481,17 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
         // drop dead val_sym intern that was never consumed.
         // Issue #5856: mint straight from the slot's view (no temporary).
         auto val_string_idx = ws.string_heap.mint(ws.string_heap.view_at(val_idx));
-
         auto val_pair = ws.pairs.size();
         ws.push_stamped_pair({make_keyword(field_idx), make_string(val_string_idx)});
         return make_pair(val_pair);
     });
 }
-
 // Issue #5031: filter registration phase.
 // Issue #425 / #2525 / #244: parsed (where :field value) predicate for query:filter.
 struct WorkspaceFilterPredicate {
     std::string field;
     std::string value;
 };
-
 // Issue #425 / #2525 / #3354: parse the top-level query:filter keywords and the
 // predicate list. Extracted from the registration lambda (#5031) so the
 // registration body stays under the 300-line ceiling; keyword order, consumed
@@ -2662,10 +2599,8 @@ workspace_filter_parse_args(std::span<const EvalValue> a, const WorkspaceQuerySt
             return mev("bad-arg", "predicate field/value out of range");
         predicates.push_back({ws.keyword_table[kidx], ws.string_heap[sidx]});
     }
-
     if (predicates.empty() && !hygiene_skip_macro)
         return mev("bad-arg", "at least one predicate required");
-
     // Issue #2525: count filter hygiene skips for Agent dashboards
     // (hygiene_skip_total / hygiene_include_total on pattern-hygiene-stats).
     if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics())) {
@@ -2674,10 +2609,8 @@ workspace_filter_parse_args(std::span<const EvalValue> a, const WorkspaceQuerySt
         else
             m->hygiene_filter_include_opt_in_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     return std::nullopt;
 }
-
 // Issue #425 / #2525 / #244: match one workspace node against every parsed
 // query:filter predicate. Extracted from the registration lambda (#5031) so the
 // registration body stays under the 300-line ceiling; predicate order, the
@@ -2689,7 +2622,6 @@ workspace_filter_node_matches(aura::ast::FlatAST& flat, const aura::ast::StringP
                               const std::vector<WorkspaceFilterPredicate>& predicates,
                               const PinChildrenFn& pin_query_children, std::string& unknown_field) {
     bool match = true;
-
     for (auto& p : predicates) {
         if (p.field == ":node-type" || p.field == ":tag") {
             // Match NodeTag name
@@ -2854,10 +2786,8 @@ workspace_filter_node_matches(aura::ast::FlatAST& flat, const aura::ast::StringP
             return false;
         }
     }
-
     return match;
 }
-
 void register_workspace_query_filter_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
     auto& mev = P.mev;
@@ -2901,13 +2831,11 @@ void register_workspace_query_filter_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 return mev("no-workspace", "no workspace AST loaded");
             auto& flat = *ws.workspace_flat;
             auto& pool = *ws.workspace_pool;
-
             std::vector<WorkspaceFilterPredicate> predicates;
             bool hygiene_skip_macro = true; // Issue #2525 production default ON
             if (auto err = workspace_filter_parse_args(a, ws, ev, mev, hygiene_skip_macro,
                                                        as_query_result, predicates))
                 return *err;
-
             // Issue #2989: complete the match under shared_lock (held above).
             // Generation snapshot + retry if a writer advanced the workspace
             // (strict QueryEpoch). Children walks use SafePCVSpan, not raw span.
@@ -3004,7 +2932,6 @@ void register_workspace_query_filter_parts(WorkspaceQueryPrims& P, PrimRegistrar
                     if (!unknown_field.empty())
                         return mev("unknown-field",
                                    std::string("unknown where field: \"") + unknown_field + "\"");
-
                     if (match) {
                         auto pid = ws.pairs.size();
                         ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
@@ -3047,7 +2974,6 @@ void register_workspace_query_filter_parts(WorkspaceQueryPrims& P, PrimRegistrar
             return result;
         });
 }
-
 // Issue #5031: node_shape registration phase.
 void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -3081,7 +3007,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
             auto target_name = ws.string_heap[idx];
             auto& flat = *ws.workspace_flat;
             const auto qe = begin_query_epoch(&flat); // Issue #2192 / #4088
-
             // Convert tag name to NodeTag enum
             aura::ast::NodeTag target_tag = static_cast<aura::ast::NodeTag>(-1);
             bool found_tag = false;
@@ -3094,7 +3019,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
             }
             if (!found_tag)
                 return mev("unknown-tag", std::string("unknown node type \"") + target_name + "\"");
-
             EvalValue result = make_void();
             for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
                 // Issue #4162: skip free/ghost orphan slots (#1299/#1300
@@ -3113,7 +3037,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
             // hash inside end_query_epoch_maybe_result; Soft keeps the bare list.
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
-
     // Issue #278: (query :node-marker node-id|stable-ref) — return
     // the SyntaxMarker name for a node as a string.
     // Returns "User" / "MacroIntroduced" / "BoolLiteral"
@@ -3152,7 +3075,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
             auto idx = ws.string_heap.mint(name);
             return make_string(idx);
         });
-
     // Issue #454: (query:reflect-node-members node-id|stable-ref) — reflection
     // bridge for FlatAST/SyntaxMarker introspection. Returns an alist
     // of (field-name . value) pairs describing the node's SoA fields
@@ -3176,7 +3098,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
                 return err;
             auto& flat = *ws.workspace_flat;
             auto v = flat.get(node);
-
             auto marker_name = "User";
             switch (flat.marker(node)) {
                 case aura::ast::SyntaxMarker::User:
@@ -3192,7 +3113,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
                     marker_name = "EmptyList";
                     break;
             }
-
             EvalValue result = make_void();
             auto append_field = [&](const std::string& fname, EvalValue val) {
                 auto nidx = ws.string_heap.mint(fname);
@@ -3263,7 +3183,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
                 (void)ws.pairs.store_cdr(PairSlotId::from_size(p_id), make_pair(p_gen));
                 return make_pair(p_id);
             };
-
             append_field("tag-name", [&]() {
                 auto tidx = ws.string_heap.mint(std::string(aura::ast::meta(v.tag).name));
                 return make_string(tidx);
@@ -3276,7 +3195,6 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
             append_field("type-id", make_int(static_cast<std::int64_t>(flat.type_id(node))));
             append_field("dirty", make_int(static_cast<std::int64_t>(flat.dirty(node))));
             append_field("children-count", make_int(static_cast<std::int64_t>(v.children.size())));
-
             if (v.has_name()) {
                 auto sym = std::string(ws.workspace_pool->resolve(v.sym_id));
                 auto sidx = ws.string_heap.mint(sym);
@@ -3302,11 +3220,9 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
                     return body_ref2;
                 append_field("body-node", body_ref2);
             }
-
             return result;
         });
 }
-
 // Issue #5031: index registration phase.
 void register_workspace_query_index_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -3357,7 +3273,6 @@ void register_workspace_query_index_parts(WorkspaceQueryPrims& P, PrimRegistrar 
             // Issue #6122: O(deg) distinct parent count via incoming_parent_edges_.
             return make_int(flat.ref_count_of(target));
         });
-
     // Issue #4088: query:dirty-subtree production-face re-registration.
     // The bare registration in evaluator_primitives_query.cpp
     // (register_query_primitives, which runs first) accepts a bare NodeId
@@ -3445,7 +3360,6 @@ void register_workspace_query_index_parts(WorkspaceQueryPrims& P, PrimRegistrar 
             }
             return make_int(static_cast<std::int64_t>(count));
         });
-
     // Issue #278: (query :defines-by-marker marker-name) —
     // return all Define nodes whose SyntaxMarker matches
     // the given name. Same marker vocabulary as
@@ -3506,7 +3420,6 @@ void register_workspace_query_index_parts(WorkspaceQueryPrims& P, PrimRegistrar 
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
 }
-
 // Issue #5031: marker registration phase.
 void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -3580,7 +3493,6 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
             // hash inside end_query_epoch_maybe_result; Soft keeps the bare list.
             return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
         });
-
     // (query :by-marker marker-name) — Issue #244 / #1914: general marker
     // query. Returns all nodes with the given SyntaxMarker.
     // marker-name is a string: "User" / "MacroIntroduced" /
@@ -3624,12 +3536,10 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
                                       "[:where|:tag tag-name] [:limit N] [:as-query-result])");
             if (!ws.workspace_flat)
                 return mev("no-workspace", "no workspace AST loaded");
-
             auto idx = as_string_idx(a[0]);
             if (idx >= ws.string_heap.size())
                 return mev("bad-arg", "marker name string index out of range");
             auto marker_name = ws.string_heap[idx];
-
             // Map name → SyntaxMarker enum
             aura::ast::SyntaxMarker target = aura::ast::SyntaxMarker::User;
             if (marker_name == "User") {
@@ -3643,7 +3553,6 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
                            std::string("unknown marker name: \"") + marker_name +
                                "\" (expected User / MacroIntroduced / BoolLiteral)");
             }
-
             std::int64_t limit = -1;
             bool as_query_result = false; // Issue #2933
             bool have_where_tag = false;
@@ -3732,7 +3641,6 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 }
                 return mev("bad-arg", "unexpected argument after marker-name");
             }
-
             auto& flat = *ws.workspace_flat;
             const auto qe = begin_query_epoch(&flat); // Issue #2192 / #2933
             // Issue #2989: pin root children so a concurrent mutate COW
@@ -3744,7 +3652,6 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
             EvalValue result = make_void();
             std::int64_t emitted = 0;
             std::int64_t where_hits = 0;
-
             // Issue #2403 AC1: constrained (marker + :where tag) hits composite
             // index (tag across arities ± marker via user-only map when User).
             // Unconstrained marker-only remains full walk → composite miss.
@@ -3775,7 +3682,6 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
                         std::memory_order_relaxed);
                 return end_query_epoch_maybe_result(qe, &flat, result, as_query_result);
             }
-
             // Unconstrained marker-only: not a tag+marker composite hit (#2403 AC1),
             // served via parallel marker bucket (#6122) instead of full flat scan.
             ev.bump_query_index_composite_miss();
@@ -3804,7 +3710,6 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
             return end_query_epoch_maybe_result(qe, &flat, result, as_query_result);
         });
 }
-
 // Issue #5031: provenance registration phase.
 void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -3839,7 +3744,6 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
             auto err = resolve_query_node_arg(a, "query:node-provenance", &ok, nid);
             if (!ok)
                 return err;
-
             const std::uint32_t cur_fiber = static_cast<std::uint32_t>(aura_fiber_current_id());
             // Issue #2056: mandate tenant stamp on provenance capture.
             auto ref = ev.make_stamped_safe_ref(nid, /*workspace_id=*/0, cur_fiber);
@@ -3851,7 +3755,6 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
                 marker_code = 1;
             else if (marker == aura::ast::SyntaxMarker::BoolLiteral)
                 marker_code = 2;
-
             // Last mutation that targeted this node (scan log reverse).
             std::int64_t last_mut_id = 0;
             std::int64_t last_mut_author = 0;
@@ -3875,7 +3778,6 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
                 if (flat.last_invalidation_for(static_cast<std::uint64_t>(last_mut_id)))
                     inv_trace_hits = 1;
             }
-
             auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
@@ -3944,7 +3846,6 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
             }
             return make_hash(hidx);
         });
-
     // Issue #1914: (query :last-mutation-provenance) — blame + hygiene context
     // for the most recent workspace mutation. Hash schema 1914.
     ev.primitives().add_hidden(
@@ -3966,7 +3867,6 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
             std::int64_t inv_hit = 0;
             if (flat.last_invalidation_for(rec.mutation_id))
                 inv_hit = 1;
-
             auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
@@ -4022,7 +3922,6 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
             return make_hash(hidx);
         });
 }
-
 // Issue #5031: hygiene registration phase.
 void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -4063,7 +3962,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
                            "usage: (query:macro-introduced) or (query:macro-introduced limit-int)");
             if (!ws.workspace_flat)
                 return mev("no-workspace", "no workspace AST loaded");
-
             std::int64_t limit = -1; // -1 = no limit
             if (a.size() == 1) {
                 if (!is_int(a[0]))
@@ -4072,7 +3970,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
                 if (limit < 0)
                     return mev("bad-arg", "limit must be non-negative");
             }
-
             auto& flat = *ws.workspace_flat;
             // Issue #4106: production brackets the match-list handoff with the
             // query epoch — the finish auto-upgrades the bare NodeId list to the
@@ -4116,7 +4013,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             }
             return build_macro_list();
         });
-
     // (query:marker-stats) — Issue #247: aggregate SyntaxMarker
     // distribution in the workspace. Returns a 4-element list:
     //   (user-count macro-introduced-count bool-literal-count total-count)
@@ -4137,7 +4033,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             std::shared_lock<std::shared_mutex> rlock(ws.workspace_mtx);
             if (!ws.workspace_flat)
                 return mev("no-workspace", "no workspace AST loaded");
-
             std::size_t user = 0, macro = 0, bool_lit = 0, total = 0;
             const auto& markers = ws.workspace_flat->marker_column();
             for (auto m : markers) {
@@ -4176,7 +4071,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             // Now result is (user (macro (bool (total . ()))))
             return result;
         });
-
     // (query:schema-of-marker marker-name) — Issue #248:
     // return (NodeId . type-name) pairs for nodes with the given
     // SyntaxMarker AND a non-zero type_id_ (i.e., the type
@@ -4205,12 +4099,10 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             return mev("no-workspace", "no workspace AST loaded");
         if (!ws.type_registry)
             return mev("no-registry", "no type registry available");
-
         auto idx = as_string_idx(a[0]);
         if (idx >= ws.string_heap.size())
             return mev("bad-arg", "marker name string index out of range");
         auto marker_name = ws.string_heap[idx];
-
         // Map name → SyntaxMarker enum
         aura::ast::SyntaxMarker target = aura::ast::SyntaxMarker::User;
         if (marker_name == "User") {
@@ -4223,7 +4115,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             return mev("unknown-marker", std::string("unknown marker name: \"") + marker_name +
                                              "\" (expected User / MacroIntroduced / BoolLiteral)");
         }
-
         std::int64_t limit = -1;
         if (a.size() == 2) {
             if (!is_int(a[1]))
@@ -4232,7 +4123,6 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             if (limit < 0)
                 return mev("bad-arg", "limit must be non-negative");
         }
-
         auto& flat = *ws.workspace_flat;
         auto& treg = *static_cast<aura::core::TypeRegistry*>(ws.type_registry);
         EvalValue result = make_void();
@@ -4280,12 +4170,10 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
         }
         return result;
     });
-
     // ═══════════════════════════════════════════════════════════════
     // P8: Query/Transform EDSL 扩展 — pattern matching
     // ═══════════════════════════════════════════════════════════════
 }
-
 // Issue #5031: pattern registration phase.
 // Issue #5031: per-call state for (query :pattern). The registration used to be a
 // single 600-line lambda; the responsibility methods below carry the same body
@@ -4300,7 +4188,6 @@ struct WorkspacePatternCall {
         , ev(evaluator)
         , begin_query_epoch(std::move(begin_fn))
         , end_query_epoch_maybe_result(std::move(end_fn)) {}
-
     WorkspaceQueryState ws;
     MakeErrorVal mev;
     Evaluator& ev;
@@ -4334,7 +4221,6 @@ struct WorkspacePatternCall {
     bool pat_is_guard = false;
     bool use_index_fast_path = false;
     std::uint64_t macro_skips_this_query = 0;
-
     template <typename PinChildrenFn>
     EvalValue run(std::span<const EvalValue> a, const PinChildrenFn& pin_query_children);
     std::optional<EvalValue> parse_args(std::span<const EvalValue> a);
@@ -4344,7 +4230,6 @@ struct WorkspacePatternCall {
     std::optional<EvalValue> walk();
     EvalValue finish();
 };
-
 // Issue #5031: (query :pattern) keyword + pattern-string parsing.
 std::optional<EvalValue> WorkspacePatternCall::parse_args(std::span<const EvalValue> a) {
     auto& ws = this->ws;
@@ -4352,7 +4237,6 @@ std::optional<EvalValue> WorkspacePatternCall::parse_args(std::span<const EvalVa
     auto& ev = this->ev;
     // Issue #3103 helpers live at TU scope (stamp_query_result_full_provenance
     // / query_result_is_fresh_with_refs) — nested defs are not C++.
-
     // Issue #3103: opt-in QueryResult binding (default bare list).
     // Issue #289 / #481 / #1374: nested-arity / Kleene-star ellipsis.
     // Default (#t) is Kleene (`...` consumes 0..N consecutive
@@ -4469,10 +4353,8 @@ std::optional<EvalValue> WorkspacePatternCall::parse_args(std::span<const EvalVa
     include_macro_introduced = query_hygiene_allow_macro(ev, a, include_macro_introduced);
     if (!have_pattern)
         return mev("bad-arg", "query:pattern: missing pattern string");
-
     return std::nullopt;
 }
-
 // Issue #5031: (query :pattern) pattern parse/cache + matcher construction.
 std::optional<EvalValue> WorkspacePatternCall::prepare_match() {
     auto& ws = this->ws;
@@ -4519,7 +4401,6 @@ std::optional<EvalValue> WorkspacePatternCall::prepare_match() {
             pattern_text, aura::compiler::PatternParseCacheEntry{ws.temp_arena, pat_pool, pat_flat,
                                                                  pattern_root, wildcard_sym});
     }
-
     // Issue #482: use the shared QueryMatcher from query_matcher.hh.
     // Same matcher used by mutate:replace-pattern, so the two
     // primitives agree on which nodes match a pattern regardless
@@ -4535,7 +4416,6 @@ std::optional<EvalValue> WorkspacePatternCall::prepare_match() {
     matcher_ptr = std::make_unique<aura::compiler::QueryMatcher>(
         ws.workspace_flat, ws.workspace_pool, pat_flat, pat_pool, wildcard_sym, nested_arity,
         !include_macro_introduced);
-
     // ─── Per-match state (Issue #289, refactored in #482) ───────
     // Captures are stored as an insertion-ordered vector (linear
     // scan lookup is fine — typical patterns have < 10 captures;
@@ -4543,14 +4423,10 @@ std::optional<EvalValue> WorkspacePatternCall::prepare_match() {
     // save/restore during backtracking). Backtracking uses a
     // savepoint pattern: snapshot the current size, restore by
     // truncating the vector.
-
-
     flat_ptr = ws.workspace_flat;
     result = make_void();
-
     return std::nullopt;
 }
-
 // Issue #5031: (query :pattern) walk-shape pre-computation.
 std::optional<EvalValue> WorkspacePatternCall::prepare_walk() {
     auto& matcher = *matcher_ptr;
@@ -4581,10 +4457,8 @@ std::optional<EvalValue> WorkspacePatternCall::prepare_walk() {
     pat_is_guard = matcher.is_guard_root(pattern_root);
     use_index_fast_path =
         !pat_root_is_wildcard && !pat_is_guard && (!nested_arity || !pat_has_ellipsis);
-
     return std::nullopt;
 }
-
 // Issue #292: guard predicate support. After
 // match_subtree returns true, check pending_guards_ on
 // the matcher. If a guard is pending, build a let
@@ -4649,7 +4523,6 @@ std::optional<EvalValue> WorkspacePatternCall::prepare_walk() {
         auto gr = ev.eval_flat(*guard_flat, *guard_pool, pr.root, ev.top_env());
         if (gr) {
             auto& gv = *gr;
-
             // Truthy = non-zero int, non-#f, non-void.
             if (types::is_int(gv))
                 ok = (types::as_int(gv) != 0);
@@ -4659,11 +4532,9 @@ std::optional<EvalValue> WorkspacePatternCall::prepare_walk() {
                 ok = true;
         }
     }
-
     matcher.clear_pending_guard();
     return ok;
 }
-
 // Issue #5031: (query :pattern) match walk (index fast path + full walk).
 std::optional<EvalValue> WorkspacePatternCall::walk() {
     auto& ws = this->ws;
@@ -4875,10 +4746,8 @@ std::optional<EvalValue> WorkspacePatternCall::walk() {
             }
         }
     }
-
     return std::nullopt;
 }
-
 // Issue #5031: (query :pattern) hygiene accounting + QueryEpoch finish.
 EvalValue WorkspacePatternCall::finish() {
     auto& ws = this->ws;
@@ -4932,7 +4801,6 @@ EvalValue WorkspacePatternCall::finish() {
     // Issue #2192 finish + optional #2933 QueryResult wrap.
     return end_query_epoch_maybe_result(qe, ws.workspace_flat, result, as_query_result);
 }
-
 // Issue #5031: (query :pattern) call driver — lock, checks, ordered phases.
 template <typename PinChildrenFn>
 EvalValue WorkspacePatternCall::run(std::span<const EvalValue> a,
@@ -4968,7 +4836,6 @@ EvalValue WorkspacePatternCall::run(std::span<const EvalValue> a,
     if (!ws.workspace_flat || !ws.workspace_pool)
         return mev("no-workspace", "no workspace AST loaded");
     qe = begin_query_epoch(ws.workspace_flat); // Issue #2192
-
     if (auto err = parse_args(a))
         return *err;
     if (auto err = prepare_match())
@@ -4987,7 +4854,6 @@ EvalValue WorkspacePatternCall::run(std::span<const EvalValue> a,
         return *early;
     return finish();
 }
-
 // Issue #5031: pattern registration phase.
 void register_workspace_query_pattern_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -5041,8 +4907,6 @@ void register_workspace_query_pattern_parts(WorkspaceQueryPrims& P, PrimRegistra
                                    return call.run(a, pin_query_children);
                                });
 }
-
-
 // Issue #5031: provenance_of registration phase.
 void register_workspace_query_provenance_of_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -5160,7 +5024,6 @@ void register_workspace_query_provenance_of_parts(WorkspaceQueryPrims& P, PrimRe
         }
         return result;
     });
-
     // Issue #282 follow-up #2: (query :provenance-of *) — list all
     // variables that have at least one narrowing provenance entry.
     // Returns a list of strings (variable names). Empty if no
@@ -5198,7 +5061,6 @@ void register_workspace_query_provenance_of_parts(WorkspaceQueryPrims& P, PrimRe
         return result;
     });
 }
-
 // Issue #5031: narrowing registration phase.
 void register_workspace_query_narrowing_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -5315,7 +5177,6 @@ void register_workspace_query_narrowing_parts(WorkspaceQueryPrims& P, PrimRegist
             return result;
         });
 }
-
 // Issue #5031: dispatch registration phase.
 void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -5384,23 +5245,19 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
                 return mev("no-prim", std::string("query dispatch: missing ") + prim);
             return (*fn)(args);
         };
-
         if (a.empty())
             return mev("bad-arg",
                        "usage: (query :op …)  ops: :node :children :parent :find :def-use "
                        ":mutation-log");
-
         const std::string op = as_text(a[0]);
         if (op.empty())
             return mev("bad-arg",
                        "usage: (query :op …)  ops: :node :children :parent :find :def-use "
                        ":mutation-log");
         auto rest = a.subspan(1);
-
         // (query :node id)
         if (op == "node")
             return call_named("query:node", rest);
-
         // (query :children id) | (query :children id :stable #t|#f)
         // (query :children-stable id) → same as :children + :stable #t  (#393 / #1435)
         if (op == "children" || op == "children-stable") {
@@ -5422,7 +5279,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             return call_named(stable ? "query:children-stable" : "query:children",
                               std::span<const EvalValue>(forwarded));
         }
-
         // (query :parent id) | (query :parent id :stable #t)
         // (query :parent-stable id)
         if (op == "parent" || op == "parent-stable") {
@@ -5444,7 +5300,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             return call_named(stable ? "query:parent-stable" : "query:parent",
                               std::span<const EvalValue>(forwarded));
         }
-
         // (query :find name) | (query :find name :where …)
         // :where rest is forwarded to query:filter when present.
         if (op == "find") {
@@ -5467,29 +5322,23 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             }
             return call_named("query:find", std::span<const EvalValue>(find_args));
         }
-
         // (query :def-use var)
         if (op == "def-use" || op == "defuse")
             return call_named("query:def-use", rest);
-
         // (query :mutation-log [n])
         if (op == "mutation-log" || op == "mutation_log")
             return call_named("query:mutation-log", rest);
-
         // (query :mutation-provenance [mutation-id]) — Issue #1419
         if (op == "mutation-provenance" || op == "mutation_provenance")
             return call_named("query:mutation-provenance", rest);
-
         // (query :root) — handy extra (not in the 6, but zero-cost)
         if (op == "root")
             return call_named("query:root", rest);
-
         // Issue #5009 / #5097: (query :fiber-backend) is the read of the
         // spawn backend. The body is query:fiber-backend. fiber:spawn /
         // yield / join / cancel are not query ops.
         if (op == "fiber-backend" || op == "spawn-backend")
             return call_named("qr:fiber-backend", rest);
-
         // Issue #5006: engine-state reads are ops of this verb.
         if (op == "api-reference")
             return call_named("qr:api-reference", std::span<const EvalValue>());
@@ -5497,7 +5346,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             return call_named("query:arena-offset", std::span<const EvalValue>());
         if (op == "auto-rollback-on-panic" || op == "panic-auto-rollback")
             return call_named("panic-auto-rollback?", std::span<const EvalValue>());
-
         // Issue #5097: a read op names one query: primitive. The verb does
         // not scan ast: / workspace: / dirty: / mutation-log: / syntax: /
         // fiber:. A string op is the query: name itself ("qr:diff"),
@@ -5539,7 +5387,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             if (auto hit = try_named(std::string("qr:") + op))
                 return *hit;
         }
-
         // Issue #4909: `(query :code)` is not an op, but the primitive
         // `query:code` exists — say so instead of only listing the ops.
         std::string hint;
@@ -5550,9 +5397,7 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
                                   ":mutation-provenance" +
                                   hint);
     });
-
     // Issue #2628: core query:* public aliases removed (use (query :op)).
-
     // Issue #279 follow-up #4: (register-predicate! name
     // type-name) — register a custom Occurrence Typing
     // predicate. After this, (if (name x) body) refines x to
@@ -5578,7 +5423,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             aura::ast::mutation::register_custom_predicate(string_heap[nidx], string_heap[tidx]);
             return make_bool(true);
         });
-
     // Issue #2933 / Issue #3766: (query :result-fresh? qr) — Agent poll of
     // QueryResult memory. SlimSurface add() (not sink). Production uses
     // query_result_is_fresh_with_refs (occupancy + node_gen_ + wrap +
@@ -5610,7 +5454,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
                                             "(see engine:metrics \"query:query-epoch-stats\")");
         return make_bool(fresh);
     });
-
     // Issue #2933 / #3766: (query :result-matches qr) — SlimSurface add().
     // Production occupancy-stale → stale-ref (same kind as resolve).
     // Soft: epoch-only; returns matches even when epoch advanced.
@@ -5683,7 +5526,6 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
         return matches;
     });
 }
-
 // Issue #5031: epoch_stats registration phase.
 void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegistrar add) {
     auto& ws = P.ws;
@@ -5833,7 +5675,6 @@ void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegi
     // Alias: Agents looking for query:last-epoch (AC sketch).
     ObservabilityPrims::register_stats_impl("query:last-epoch", query_epoch_stats_fn);
 }
-
 void register_workspace_query_primitives(
     PrimRegistrar add, std::shared_mutex& workspace_mtx, aura::ast::FlatAST*& workspace_flat,
     aura::ast::StringPool*& workspace_pool, void*& type_registry,
@@ -5846,7 +5687,6 @@ void register_workspace_query_primitives(
     std::function<void()> build_tag_arity_index, MakeErrorVal mev, Evaluator& ev) {
     // Issue #2628: private PrimFn table for op-dispatch (not public names).
     auto q_impls = std::make_shared<std::unordered_map<std::string, PrimFn>>();
-
     WorkspaceQueryState ws{workspace_mtx,
                            workspace_flat,
                            workspace_pool,
@@ -5860,13 +5700,11 @@ void register_workspace_query_primitives(
                            canonical_pool,
                            build_tag_arity_index,
                            ev};
-
     WorkspaceQueryPrims P{ws, mev, ev, q_impls};
     build_workspace_query_epoch_prims(P);
     build_workspace_query_result_hash_prims(P);
     build_workspace_query_finish_prims(P);
     build_workspace_query_resolve_prims(P);
-
     // Issue #5031: ordered delegation over the peeled responsibility phases.
     register_workspace_query_core_parts(P, add);
     register_workspace_query_tree_parts(P, add);
@@ -5888,5 +5726,4 @@ void register_workspace_query_primitives(
     register_workspace_query_dispatch_parts(P, add);
     register_workspace_query_epoch_stats_parts(P, add);
 }
-
 } // namespace aura::compiler::primitives_detail

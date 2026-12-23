@@ -8,19 +8,13 @@
 // Non-goals: comment/whitespace fidelity, rustfmt-class layout.
 // Default options preserve the historical single-line compact form
 // used by (current-source) / roundtrip tests (#2921).
-
 module;
 #include "core/scale_constants.hh"
-
 #include <cstdint>
-
 export module aura.core.ast_unparse;
-
 import std;
 import aura.core.ast;
-
 export namespace aura::ast {
-
 /// Options for `unparse_to_string` (Issue #2922).
 struct UnparseOptions {
     /// Multi-line indented output for nested let / lambda / begin / if.
@@ -32,18 +26,14 @@ struct UnparseOptions {
     /// Prefer `(define (f x) body)` when value is a lambda (agent sugar).
     bool define_fn_sugar = false;
 };
-
 namespace detail {
-
     struct UnparseCtx {
         const FlatAST& flat;
         const StringPool& pool;
         UnparseOptions opts;
         std::string out;
-
         void append(std::string_view s) { out.append(s); }
         void append(char c) { out.push_back(c); }
-
         void append_int(std::int64_t v) {
             std::array<char, ::aura::scale::kBits32> buf;
             auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), v);
@@ -52,7 +42,6 @@ namespace detail {
             else
                 out.append(std::to_string(v));
         }
-
         // Issue #5295 / #4468: shortest spelling that reads back as the
         // same double. ".0" is only for a token with no exponent and no
         // fraction. "1e-04" is already a legal literal; "1e-04.0" is two
@@ -83,7 +72,6 @@ namespace detail {
                 text += ".0";
             out.append(text);
         }
-
         void indent(int level) {
             if (!opts.pretty || level <= 0)
                 return;
@@ -91,7 +79,6 @@ namespace detail {
                            static_cast<std::size_t>(opts.indent_width > 0 ? opts.indent_width : 2);
             out.append(n, ' ');
         }
-
         void sep(int level, bool force_nl = false) {
             if (opts.pretty && force_nl) {
                 append('\n');
@@ -100,7 +87,6 @@ namespace detail {
                 append(' ');
             }
         }
-
         void escape_string(std::string_view raw) {
             append('"');
             for (unsigned char c : raw) {
@@ -134,7 +120,6 @@ namespace detail {
             }
             append('"');
         }
-
         static std::string_view coercion_type_name(std::int64_t type_tag) noexcept {
             switch (type_tag) {
                 case 0:
@@ -149,7 +134,6 @@ namespace detail {
                     return "Any";
             }
         }
-
         // Compound forms get pretty children on their own lines.
         bool wants_pretty_children(NodeTag tag) const noexcept {
             if (!opts.pretty)
@@ -169,7 +153,6 @@ namespace detail {
                     return false;
             }
         }
-
         // Issue #4266 follow-up: render per-parameter type annotations
         // (Lambda::param_annotations), which were previously dropped, so
         // (current-source :workspace) round-trips `(define (f (: x Int)) ...)`
@@ -196,7 +179,6 @@ namespace detail {
                 }
             }
         }
-
         void unparse_proper_list(NodeId list_id, int depth) {
             append('(');
             bool first = true;
@@ -222,7 +204,6 @@ namespace detail {
             }
             append(')');
         }
-
         void emit(NodeId id, int depth, int indent_level) {
             if (depth > opts.max_depth) {
                 append("...");
@@ -235,7 +216,6 @@ namespace detail {
             auto v = flat.get(id);
             const bool multi = wants_pretty_children(v.tag);
             const int child_indent = indent_level + 1;
-
             switch (v.tag) {
                 case NodeTag::LiteralInt: {
                     if (flat.marker(id) == SyntaxMarker::BoolLiteral)
@@ -597,9 +577,7 @@ namespace detail {
             }
         }
     };
-
 } // namespace detail
-
 /// Unparse `root` under `flat`/`pool` into source text.
 /// Allocation: single growing `std::string` (no recursive `operator+`).
 [[nodiscard]] inline std::string unparse_to_string(const FlatAST& flat, const StringPool& pool,
@@ -612,11 +590,9 @@ namespace detail {
     ctx.emit(root, /*depth=*/0, /*indent_level=*/0);
     return std::move(ctx.out);
 }
-
 /// Unparse the FlatAST root.
 [[nodiscard]] inline std::string unparse_to_string(const FlatAST& flat, const StringPool& pool,
                                                    UnparseOptions opts = {}) {
     return unparse_to_string(flat, pool, flat.root, opts);
 }
-
 } // namespace aura::ast

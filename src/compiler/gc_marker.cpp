@@ -4,10 +4,8 @@
 // mark engine with the incremental slices in evaluator_gc.cpp.
 //
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "runtime_shared.h"
 #include "hash_meta.h"        // Issue #4612: kTombstoneSlot (deleted hash slot)
 #include "channel_id.hh"      // Issue #4854: tagged channel ids
@@ -43,14 +41,11 @@ module;
 #include "codec_inflight_roots.hh"         // #5294: channel codec values under construction
 #include "compiler/gc_roots.hh"            // #6135: RootProvider registry & RAII roots
 #include "typed_mutation_audit.h"          // Issue #2984: compact vs proof linear_root_count
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
 import aura.core.envframe_lifetime;
 import aura.core.lifetime_pin;
-
 extern "C" std::uint32_t aura_pair_roots_overflowed();
 extern "C" std::uint64_t aura_pair_roots_total_depth();
 extern "C" std::uint32_t aura_pair_gc_armed();
@@ -65,11 +60,8 @@ extern "C" void aura_host_gc_end(void);
 extern "C" void aura_host_gc_for_each_snapshot(void (*cb)(std::int64_t, void*), void* ud);
 extern "C" void aura_host_gc_visit_slots(void (*cb)(std::int64_t*, void*), void* ud);
 extern "C" std::uint64_t aura_gc_sweep_published_closure_hi() noexcept;
-
 #include "compiler/gc_marker.hh"
-
 namespace aura::compiler {
-
 void FileModeMarkContext::init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout) noexcept {
     seen_pair_v = seen_pair.fast_view(pairs.size());
     seen_string_v = seen_string.fast_view();
@@ -81,7 +73,6 @@ void FileModeMarkContext::init_fast_ptrs(const std::vector<std::uint8_t>& vec_la
     vector_layout_n = vec_layout.size();
     jit_base = aura_pair_jit_base();
 }
-
 PendingClosurePins::PendingClosurePins(const Evaluator& ev) {
     // Issue #4704: acquire the effective watermark on the sweep thread
     // so a worker's pending-body release happens-before this mark.
@@ -91,21 +82,17 @@ PendingClosurePins::PendingClosurePins(const Evaluator& ev) {
     aura_collect_pending_body_closures(&ev, raw);
     ids.insert(raw.begin(), raw.end());
 }
-
 bool PendingClosurePins::operator()(std::uint64_t id) const {
     return id < freeze || ids.contains(id);
 }
-
 std::mutex g_channel_queue_memo_mu;
 std::unordered_map<const void*, ChannelQueueMemo> g_channel_queue_memo;
-
 extern "C" void aura_channel_note_queue_mutated(const void* channel) {
     if (!channel)
         return;
     std::scoped_lock lk(g_channel_queue_memo_mu);
     g_channel_queue_memo[channel].mutation_gen += 1;
 }
-
 // The channel deleter calls this while holding ch.mtx. Sweep also erases
 // before the slot is recycled; this covers close and evaluator teardown,
 // where the object dies without that sweep.
@@ -115,7 +102,6 @@ extern "C" void aura_channel_queue_memo_erase(const void* channel) {
     std::scoped_lock lk(g_channel_queue_memo_mu);
     g_channel_queue_memo.erase(channel);
 }
-
 // Issue #4854: a channel id delivered through a channel is still a
 // reference. `kImmediate` carries the raw EvalValue word; a deep-copied
 // list/vector/hash datum encodes each immediate as 'I' + u64 raw. A false
@@ -153,7 +139,6 @@ bool note_message_channel_ids(const ChannelMessage& msg, std::unordered_set<std:
     }
     return changed;
 }
-
 // #4473: trim_pair_tail drops the pair freelist, so the next window
 // allocates fresh slots up to the trigger. #4525's double then makes
 // pairs_.size() track that trigger (a 20000-list loop ended at 13696
@@ -166,7 +151,6 @@ std::uint64_t mints_for_burst_double(std::uint64_t mints_since_mark, std::size_t
         return 0;
     return mints_since_mark;
 }
-
 // Issue #5740: parallel WorkPacket pair-chain pre-mark for large heaps.
 // Processes pure RefPair items across bounded worker threads using atomic
 // seen_pair / seen_string / seen_float flags and feeds non-pair children
@@ -202,7 +186,6 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
     const std::size_t num_workers = hw >= 4 ? std::min<std::size_t>(hw / 2, 4) : 1;
     if (num_workers <= 1 || work.size() < 4 || pair_n < ::aura::scale::kSixtyFourK)
         return 0;
-
     std::vector<std::int64_t> pair_roots;
     pair_roots.reserve(work.size());
     std::vector<EvalValue> non_pairs;
@@ -279,7 +262,6 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
     if (queue.approx_size() < 2)
         return 0;
     work.swap(non_pairs);
-
     std::mutex spill_mu;
     std::vector<EvalValue> spilled;
     std::atomic<std::size_t> total_marked{0};
@@ -289,7 +271,6 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
     const ByteMarkTable seen_pair_t{seen_pair, Mark::Old};
     const ByteMarkTable seen_str_t{seen_string, Mark::Old};
     const ByteMarkTable seen_flt_t{seen_float, Mark::Old};
-
     const std::uint64_t packets_done = gc_packets::run_parallel_packets(
         queue, num_workers, [&](gc_packets::WorkPacket& pkt, gc_packets::WorkPacketQueue& q) {
             // Review R3: the loop below decodes every item as a pair id.
@@ -311,7 +292,6 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                 spilled.insert(spilled.end(), local_spill.begin(), local_spill.end());
                 return;
             }
-
             auto handle_child = [&](std::int64_t child_raw) {
                 if ((child_raw & 1) == 0) {
                     if ((child_raw >> 1) >= aura::compiler::channel_id::kBase)
@@ -354,7 +334,6 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                 }
                 local_spill.push_back(EvalValue(child_raw));
             };
-
             for (std::uint16_t idx = 0; idx < pkt.count; ++idx) {
                 if ((idx & 31u) == 0 && deadline_us != 0 &&
                     aura::gc_trace::now_steady_us() >= deadline_us) {
@@ -413,13 +392,11 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
             }
             total_marked.fetch_add(local_marked, std::memory_order_relaxed);
         });
-
     if (!spilled.empty())
         work.insert(work.end(), spilled.begin(), spilled.end());
     out_marked_count += total_marked.load(std::memory_order_relaxed);
     return packets_done;
 }
-
 bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     if (in_startup_phase()) {
         constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
@@ -471,7 +448,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     (void)host_gc_end;
     const std::uint64_t trace_fm_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_fm_wall_start_ms = aura::gc_trace::now_wall_ms();
-
     // Issue #4854: snapshot the channel slots the mark may settle. A slot
     // closed and recycled after this point has a different Channel* and is
     // kept; a channel created in a new slot is outside the snapshot bound.
@@ -483,19 +459,16 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         for (const auto& c : channels_)
             channels_at_mark.push_back(c.get());
     }
-
     // Issue #4768: keep every closure minted after the caller's stand-down
     // check (newborn). See aura_gc_sweep_publish_closure_hi.
     const std::uint64_t closure_hi_at_mark = aura_gc_sweep_published_closure_hi() != 0
                                                  ? aura_gc_sweep_published_closure_hi()
                                                  : closure_id_watermark();
     const PendingClosurePins pending_pins(*this);
-
     if (view.live_ir)
         view.live_ir->clear();
     if (view.live_ir_cells)
         view.live_ir_cells->assign(view.ir_cells.size(), 0);
-
     std::vector<EvalValue> roots;
     {
         std::scoped_lock lock(alloc_storage_lock_);
@@ -628,7 +601,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     for (const Env* e : view.live_envs)
         if (e)
             note_env_chain(e);
-
     // Issue #4790 / #5784:
     // the capture-snapshot cache is NOT an additional root here.
     // note_env_chain already pushed the bindings of live stack
@@ -694,7 +666,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 roots.push_back(EvalValue(raw));
         }
     }
-
     // Issue #5294: collect the codec roots and sample the pair/string heaps
     // under one hold of the codec registry. A decode mints under that same
     // mutex (CreationGuard) before it publishes the slot. Releasing the mutex
@@ -754,7 +725,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     const auto err_free_at_mark_file_mode = primitive_error_free_snapshot(n_errs_file_mode);
     std::unordered_set<std::uint64_t> seen_ir;
     std::unordered_set<std::uint64_t> live_tw;
-
     std::vector<EvalValue> work;
     work.reserve(roots.size() + view.extra_roots.size());
     for (const auto& r : roots)
@@ -924,7 +894,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     aura::gc_trace::record_stw_phase("mark", "ir_reclaim", trace_fm_start_us, trace_fm_mark_end_us,
                                      trace_fm_wall_start_ms, trace_fm_mark_wall_end_ms,
                                      static_cast<std::uint64_t>(work.size()), 0);
-
     // Issue #4891: owner stamps of the closures swept below are dropped when
     // this goes out of scope — after the shard locks (never nested).
     SweptClosureStamps swept_stamps(*this);
@@ -949,7 +918,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             }
         }
     }
-
     // Issue #5057 AC3: reclaim the frames the mark did not reach. Same
     // snapshot rule as the tree-walker sweep: a frame allocated after the
     // mark (>= n_frames) is another fiber's newborn and is kept.
@@ -1006,7 +974,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         }
         cap_snap_epoch.fetch_add(1, std::memory_order_release);
     }
-
     // Issue #4608: release the string slots the mark found
     // unreachable. They go on the heap's free list, so the next mint
     // reuses a slot instead of growing the heap — a loop that mints
@@ -1029,8 +996,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     const auto live_floats = aura_float_pool_release_unmarked(
         seen_float, float_free_at_mark,
         AuraPoolSweepWindow{.mint_limit = float_mint_limit, .owner_tenant = capability_tenant_id_});
-
-
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto voidv = types::make_void();
@@ -1188,7 +1153,6 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                      trace_fm_wall_start_ms, trace_fm_wall_end_ms);
     return true;
 }
-
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {
@@ -1264,7 +1228,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     inc_gc_abort();
     const std::uint64_t trace_fm_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_fm_wall_start_ms = aura::gc_trace::now_wall_ms();
-
     // Issue #4854: snapshot the channel slots the mark may settle (see the
     // file-mode reclaim for the snapshot-bound argument; this function runs
     // inside the caller's stop-the-world epoch).
@@ -1276,7 +1239,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         for (const auto& c : channels_)
             channels_at_mark.push_back(c.get());
     }
-
     // Issue #5294: pair, vector and string bounds are sampled with the codec
     // roots below. An earlier snapshot let a parked channel:recv publish an
     // inner cons into the wipe window before the outer cons existed.
@@ -1307,7 +1269,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
         n_frames = env_frames_.size();
     }
-
     // Issue #6134: unified GcMarkRegistry sized via AllHeapKinds.
     GcMarkRegistry marks;
     auto& seen_pair = marks.marks<HeapKind::Pair>();
@@ -1326,7 +1287,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     std::unordered_set<std::uint64_t> live_tw;
     std::vector<EvalValue> work;
     work.reserve(held.size() + ::aura::scale::kFourK);
-
     auto push_env = [&](const Env& e) {
         // Issue #4717: e may be the shared top env, appended by another body.
         auto bind_guard = e.lock_bindings_shared();
@@ -1353,7 +1313,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     if (n_frames > 0)
         note_frame(static_cast<EnvId>(0));
     note_frame(top_.parent_id());
-
     std::unordered_set<const Env*> visited_envs;
     visited_envs.reserve(
         std::min<std::size_t>(stack_envs.size() + ::aura::scale::kBits16, ::aura::scale::kFourK));
@@ -1526,7 +1485,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         for (const auto& e : snap.entries)
             work.push_back(e.value);
     }
-
     auto absorb = [&](std::vector<EnvId>& ids) {
         if (ids.empty())
             return;
@@ -1569,7 +1527,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         }
     };
     absorb(pending);
-
     // Issue #4597: snapshot before the walk. Newborn slots stay unmarked
     // and are not finalized.
     std::vector<std::uint32_t> opaque_gen;
@@ -1582,7 +1539,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         opaque_free_at_mark.assign(frees.begin(), frees.end());
         GcHeapTraits<HeapKind::Opaque>::reset(seen_opaque, opaque_heap_.size());
     }
-
     FileModeReclaimView view;
     FileModeMarkContext mark_ctx{work,        seen_pair,     seen_jit_pair,   seen_vec,
                                  seen_hash,   seen_ev_cell,  seen_err,        seen_ir,
@@ -1669,7 +1625,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         if (work.empty() && pending_closures.empty())
             break;
     }
-
     const std::uint64_t trace_tw_mark_end_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_tw_mark_wall_end_ms = aura::gc_trace::now_wall_ms();
     gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
@@ -1683,7 +1638,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         "mark", "tw_reclaim", trace_fm_start_us, trace_tw_mark_end_us, trace_fm_wall_start_ms,
         trace_tw_mark_wall_end_ms,
         static_cast<std::uint64_t>(marked_count + mark_ctx.pair_chain_fast_marked), 0);
-
     if (deferred != nullptr) {
         // Issue #5761: the caller sweeps the closure registry after the
         // parked threads run again (tw_closure_sweep_lock / _run). The
@@ -1726,7 +1680,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         if (should_prune_closure_stamps_gc())
             (void)prune_closure_tenant_stamps();
     }
-
     std::vector<EnvId> dead_snaps;
     {
         std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount> ef_barrier;
@@ -1806,7 +1759,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         if (erased)
             cap_snap_epoch.fetch_add(1, std::memory_order_release);
     }
-
     // Issue #4608: release the string slots the mark found
     // unreachable. They go on the heap's free list, so the next mint
     // reuses a slot instead of growing the heap — a loop that mints
@@ -1828,7 +1780,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     const auto live_floats = aura_float_pool_release_unmarked(
         seen_float, float_free_at_mark,
         AuraPoolSweepWindow{.mint_limit = float_mint_limit, .owner_tenant = capability_tenant_id_});
-
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto voidv = types::make_void();
@@ -2026,5 +1977,4 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                      aura::gc_trace::now_wall_ms());
     return true;
 }
-
 } // namespace aura::compiler

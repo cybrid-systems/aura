@@ -6,10 +6,8 @@
 // (in-scope). Nested-guard concurrent re-lower paths are **deferred** —
 // see docs/hot-update.md and #1931 / #1950 / #1953 for the systemic
 // MutationBoundaryGuard enforcement work that remains open.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "compiler/lock_order_audit.h"
 #include "messaging_bridge.h"
 #include <array>
@@ -41,22 +39,19 @@ module;
 #include <algorithm>                   // Issue #2189: remove_if for pin table invalidate
 #include "core/cpp26_contract_stats.h"
 #include <chrono>
-#include <cstdio>   // Issue #2956: hard-abort fprintf
-#include <cstdlib>  // Issue #2956: hard-abort std::abort
-#include <memory>   // Issue #1880: unique_ptr for soft-path sentinel
-#include <optional> // Issue #2555: optional TransactionGuard for orch agent body
-
+#include <cstdio>            // Issue #2956: hard-abort fprintf
+#include <cstdlib>           // Issue #2956: hard-abort std::abort
+#include <memory>            // Issue #1880: unique_ptr for soft-path sentinel
+#include <optional>          // Issue #2555: optional TransactionGuard for orch agent body
 #include "hash_meta.h"       // FNV constants (#901)
 #include "core/ownership.hh" // #4936 immortal<T>
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.lifetime_pin;     // Issue #2888: unified proof pin axis
 import aura.core.arena;            // Issue #3479 / #4286: bind_temporary_moving_live_ptr_any_arena
 import aura.compiler.value;        // Issue #3479: is_closure / is_cell on EnvFrame bindings
 import aura.compiler.type_checker; // Issue #2910: rehydrate + CS goal freeze on steal stamp
-
 extern "C" {
 bool aura_aot_probe_checkpoint_version(std::uint64_t defuse_version, std::uint64_t bridge_epoch,
                                        std::uint64_t table_epoch);
@@ -87,9 +82,7 @@ extern void aura_bump_hygiene_violation_prevented_on_boundary_total(std::uint64_
 // Issue #4721 / #4853: this-fiber REAL (non-soft) mutation boundary probe.
 extern int aura_evaluator_mutation_boundary_this_fiber_real() noexcept;
 }
-
 namespace aura::compiler {
-
 // Issue #2519: reconstruct LayoutStamp from fiber resume fence fields.
 // Uses full 8-field operator== for freshness (not legacy core-6).
 [[nodiscard]] inline aura::core::LayoutStamp
@@ -99,16 +92,12 @@ layout_stamp_from_fiber_resume(const aura::serve::Fiber& f) noexcept {
                                    f.resume_mutation_epoch(), f.resume_env_gen(), f.resume_defuse(),
                                    f.resume_shape_version(), f.resume_ir_soa_generation());
 }
-
 namespace fiber_stack_pool_detail {
-
     using MutationVec = Evaluator::MutationCheckpoint;
     using YieldVec = Evaluator::YieldBoundaryCheckpoint;
-
     inline auto& pool_stats() {
         return aura::serve::metrics::per_fiber_stack_pool_stats();
     }
-
     // Issue #652 / #707: bounded scheduler-local vector pool for per-fiber stacks.
     template <typename T> class BoundedVectorPool {
     public:
@@ -116,7 +105,6 @@ namespace fiber_stack_pool_detail {
         static constexpr std::size_t kGrowthThreshold = 32;
         static constexpr std::size_t kMaxStackDepth = 64;
         static constexpr std::size_t kMaxPooled = 128;
-
         T* acquire() {
             pool_stats().live_stacks.fetch_add(1, std::memory_order_relaxed);
             {
@@ -137,7 +125,6 @@ namespace fiber_stack_pool_detail {
             fresh->reserve(kInitialCapacity);
             return fresh.release();
         }
-
         void release(T* v) {
             if (!v)
                 return;
@@ -149,7 +136,6 @@ namespace fiber_stack_pool_detail {
             if (pool_.size() < kMaxPooled)
                 pool_.push_back(std::move(owned));
         }
-
         void track_depth(std::size_t depth) {
             if (depth > kMaxStackDepth)
                 pool_stats().growth_warnings.fetch_add(1, std::memory_order_relaxed);
@@ -169,41 +155,31 @@ namespace fiber_stack_pool_detail {
                 pool_stats().growth_warnings.fetch_add(1, std::memory_order_relaxed);
             }
         }
-
         std::mutex mutex_;
         std::vector<std::unique_ptr<T>> pool_;
     };
-
     BoundedVectorPool<std::vector<MutationVec>> g_mutation_pool;
     BoundedVectorPool<std::vector<YieldVec>> g_yield_pool;
-
     using MutationStackVec = std::vector<MutationVec>;
     using YieldStackVec = std::vector<YieldVec>;
-
     MutationStackVec* acquire_mutation_stack() {
         return g_mutation_pool.acquire();
     }
-
     YieldStackVec* acquire_yield_stack() {
         return g_yield_pool.acquire();
     }
-
     void release_mutation_stack(void* p) {
         g_mutation_pool.release(static_cast<MutationStackVec*>(p));
     }
-
     void release_yield_stack(void* p) {
         g_yield_pool.release(static_cast<YieldStackVec*>(p));
     }
-
     MutationStackVec& mutation_stack_from_ptr(void* p) {
         return *static_cast<MutationStackVec*>(p);
     }
-
     YieldStackVec& yield_stack_from_ptr(void* p) {
         return *static_cast<YieldStackVec*>(p);
     }
-
     // Issue #1992: CAS-init pattern for concurrent
     // ensure_mutation_stack_ptr. Plain read-then-write
     // (the previous behavior) was a data race: under
@@ -232,7 +208,6 @@ namespace fiber_stack_pool_detail {
         }
         return static_cast<MutationStackVec*>(p);
     }
-
     YieldStackVec* ensure_yield_stack_ptr(aura::serve::Fiber* fiber) {
         void* p = fiber->yield_checkpoint_ptr();
         if (p == nullptr) {
@@ -247,7 +222,6 @@ namespace fiber_stack_pool_detail {
         }
         return static_cast<YieldStackVec*>(p);
     }
-
     // Issue #1404 (Option 1): restamp_yield_checkpoint_top used to
     // "detect-and-overwrite" — bump size_mismatches_caught, then
     // silently rewrite `top.*` to the new state. The continuation
@@ -297,9 +271,7 @@ namespace fiber_stack_pool_detail {
         pool_stats().restamps.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-
 } // namespace fiber_stack_pool_detail
-
 // Issue #177: per-fiber MutationCheckpoint stack. The
 // declaration is in Evaluator (evaluator.ixx); the
 // definition is here so the thread_local variable is in
@@ -322,7 +294,6 @@ thread_local std::vector<aura::compiler::Evaluator::YieldBoundaryCheckpoint>
 thread_local void* aura::compiler::Evaluator::g_current_fiber_void;
 // Issue #4714 Row 2: the test pin for the production mint door (one entity).
 thread_local std::uint64_t aura::compiler::Evaluator::tls_fiber_mint_override_ = 0;
-
 // Issue #4854: per-fiber string slab release at body exit. A scheduler
 // body that minted a string claimed a slab batch (512+ shared slots the
 // reclaim skips while claimed) keyed by its fiber id; only fiber:spawn's
@@ -354,14 +325,12 @@ namespace {
         }
     }
 } // namespace
-
 void aura::compiler::Evaluator::arm_fiber_slab_body_exit(std::uint64_t fiber_id) noexcept {
     auto* f = aura::serve::g_current_fiber;
     if (f == nullptr || f->id() != fiber_id)
         return;
     f->add_body_exit_hook(&fiber_slab_body_exit_hook, static_cast<void*>(this));
 }
-
 void aura::compiler::Evaluator::fiber_slab_owner_register() noexcept {
     try {
         std::scoped_lock<std::mutex> g(fiber_slab_owner_mu());
@@ -371,7 +340,6 @@ void aura::compiler::Evaluator::fiber_slab_owner_register() noexcept {
         // the body-exit hook, so the slab stays claimed (pre-#4854 shape).
     }
 }
-
 void aura::compiler::Evaluator::fiber_slab_owner_unregister() noexcept {
     std::scoped_lock<std::mutex> g(fiber_slab_owner_mu());
     fiber_slab_owner_live().erase(static_cast<const void*>(this));
@@ -398,7 +366,6 @@ thread_local aura::compiler::Evaluator* g_query_evaluator = nullptr;
 // Issue #485: process-wide Evaluator for scheduler/fiber hooks
 // that run on worker threads (g_query_evaluator is thread_local).
 std::atomic<aura::compiler::Evaluator*> g_scheduler_stats_evaluator{nullptr};
-
 namespace {
     aura::compiler::Evaluator* evaluator_for_scheduler_hooks() noexcept {
         if (auto* ev = aura::compiler::Evaluator::yield_hook_evaluator())
@@ -408,7 +375,6 @@ namespace {
         return g_scheduler_stats_evaluator.load(std::memory_order_acquire);
     }
 } // namespace
-
 // Implementation of active_mutation_stack() — the
 // header has the declaration only (to avoid pulling
 // fiber.h into evaluator.ixx). Here we have full access
@@ -428,7 +394,6 @@ std::uint64_t aura::compiler::Evaluator::workspace_eval_token() noexcept {
     }();
     return token;
 }
-
 std::vector<aura::compiler::Evaluator::MutationCheckpoint>&
 aura::compiler::Evaluator::active_mutation_stack() {
     if (g_current_fiber_void != nullptr) {
@@ -439,7 +404,6 @@ aura::compiler::Evaluator::active_mutation_stack() {
     }
     return g_main_thread_stack;
 }
-
 std::vector<aura::compiler::Evaluator::YieldBoundaryCheckpoint>&
 aura::compiler::Evaluator::active_yield_checkpoint_stack() {
     if (g_current_fiber_void != nullptr) {
@@ -450,7 +414,6 @@ aura::compiler::Evaluator::active_yield_checkpoint_stack() {
     }
     return g_main_thread_yield_checkpoints;
 }
-
 std::vector<aura::compiler::Evaluator::YieldBoundaryCheckpoint>&
 aura::compiler::Evaluator::active_yield_checkpoint_stack_static() {
     if (g_current_fiber_void != nullptr) {
@@ -461,7 +424,6 @@ aura::compiler::Evaluator::active_yield_checkpoint_stack_static() {
     }
     return g_main_thread_yield_checkpoints;
 }
-
 // Issue #3384: single SSOT — fiber stack size when on-fiber, TLS slot (main-thread
 // fallback) otherwise. After steal, thief TLS slot != victim TLS slot — on-fiber
 // reads must consult the per-fiber stack (migrates with the fiber) instead of TLS.
@@ -482,7 +444,6 @@ namespace boundary_ssot_detail {
         return slot ? *slot : 0;
     }
 } // namespace boundary_ssot_detail
-
 bool aura::compiler::Evaluator::any_active_mutation_boundary() const noexcept {
     // Issue #3384: route through SSOT (fiber stack on fiber, TLS slot off fiber).
     // After steal, thief TLS slot != victim TLS slot — TLS-only read would disagree
@@ -497,7 +458,6 @@ bool aura::compiler::Evaluator::any_active_mutation_boundary() const noexcept {
     // physical unlock, unlike the popped stack.
     return aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace);
 }
-
 // Issue #417 / #1766: noexcept probe — Guard dtor calls this after
 // depth-slot decrement; throwing would terminate, not skip cleanup.
 // Issue #3384: on-fiber, fiber stack is its own SSOT (TLS write skipped
@@ -532,7 +492,6 @@ void aura::compiler::Evaluator::ensure_mutation_invariants() noexcept {
         }
     }
 }
-
 void aura::compiler::Evaluator::ensure_hygiene_violation_detection() const noexcept {
     // Issue #422: attempts are recorded at hygiene_protected_error
     // and replace-subtree block sites; this hook is a no-op probe
@@ -545,7 +504,6 @@ void aura::compiler::Evaluator::ensure_hygiene_violation_detection() const noexc
         ev_hv->bump_mutation_boundary_hygiene_violation_total();
     }
 }
-
 void aura::compiler::Evaluator::checkpoint_yield_boundary(bool at_mutation_boundary_yield) {
     bool had_boundary = any_active_mutation_boundary() || !active_mutation_stack().empty();
     if (!had_boundary && !at_mutation_boundary_yield)
@@ -578,8 +536,6 @@ void aura::compiler::Evaluator::checkpoint_yield_boundary(bool at_mutation_bound
             m->mutation_boundary_yield_same_thread_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
-
 // Issue #1912: record batch-refresh latency + success/fail into CompilerMetrics.
 // Shared by refresh_stable_refs_batch and restamp_pinned_stable_refs (Guard exit).
 static void record_stable_ref_batch_metrics(CompilerMetrics* m, std::size_t ok,
@@ -601,7 +557,6 @@ static void record_stable_ref_batch_metrics(CompilerMetrics* m, std::size_t ok,
                                     prev, latency_us, std::memory_order_relaxed)) {
     }
 }
-
 // Issue #1912: public batch refresh for AI-held StableNodeRef spans.
 // auto_pin=true: pin_for_cow + registry pin before refresh so refs survive
 // subsequent COW / Guard / steal. Returns # of successfully refreshed refs.
@@ -645,7 +600,6 @@ std::size_t aura::compiler::Evaluator::refresh_stable_refs_batch(
     record_stable_ref_batch_metrics(m, ok, stale_prevented, fail, us);
     return ok;
 }
-
 // Issue #1912: batch registry-pin only (no refresh). Each ref is copied into
 // cow_boundary_pinned_refs_ with boundary_pinned=true.
 void aura::compiler::Evaluator::pin_stable_refs_for_cow_boundary(
@@ -657,7 +611,6 @@ void aura::compiler::Evaluator::pin_stable_refs_for_cow_boundary(
             m->cow_pinned_across_layers_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #1912 / #2759 / #2960: children as StableNodeRef + registry pin for COW
 // survival. Each ref is stamped via stamp_query_stable_ref_export (sole
 // production isolation authority + query counters) before pin — never relies
@@ -709,7 +662,6 @@ aura::compiler::Evaluator::children_stable_batch(aura::ast::NodeId id) noexcept 
         r.pin_for_cow();
     return out;
 }
-
 // Issue #1500 / #1497 / #1564 / #1912: batch refresh_if_stale over atomic-batch +
 // COW-boundary pinned StableNodeRefs. Restamps full provenance
 // (gen/wrap/cow/mutation_id/subtree_gen) while preserving fiber_id,
@@ -725,7 +677,6 @@ void aura::compiler::Evaluator::note_restamp_hot_cone_held_from_pins_() noexcept
     for (const auto& ref : cow_boundary_pinned_refs_)
         aura::ast::note_restamp_hot_cone_held_node(static_cast<std::uint32_t>(ref.id));
 }
-
 std::size_t aura::compiler::Evaluator::restamp_pinned_stable_refs() noexcept {
     const auto t0 = std::chrono::steady_clock::now();
     auto* ws = workspace_flat();
@@ -837,7 +788,6 @@ std::size_t aura::compiler::Evaluator::restamp_pinned_stable_refs() noexcept {
         bump_boundary_pinned_refresh(boundary_refreshed);
     return refreshed;
 }
-
 // Issue #1564 / #1630: policy-gated ensure_valid_or_refresh — production
 // default for any primitive holding a StableNodeRef across mutate/query/GC/steal.
 // Full provenance: fiber_id (unless boundary_pinned auto-restamp), cow_epoch,
@@ -943,7 +893,6 @@ aura::compiler::Evaluator::ensure_valid_or_refresh(aura::ast::FlatAST::StableNod
     aura::core::provenance::record_ensure_valid_success();
     return view;
 }
-
 // Issue #1497: single auto-restamp entry for GC/steal/compact/resume.
 // Ensures every production path runs the same restamp + site metrics
 // so boundary_pinned refs cannot skip refresh under AI multi-round load.
@@ -976,7 +925,6 @@ aura::compiler::Evaluator::auto_restamp_pinned_stable_refs_at(StableRefRefreshSi
     }
     return n;
 }
-
 // Issue #3019: unified restamp after boundary / abort / steal / densify.
 // Order (do not reverse — stables/pins must observe the post-restamp gen):
 //   1. restamp_all_node_generations   (FlatAST node_gen_)
@@ -1077,7 +1025,6 @@ aura::compiler::Evaluator::unified_restamp_after_boundary(UnifiedRestampSite sit
     r.pins = aura::core::lifetime::restamp_all_pins_for_arena(std::uint64_t{0}, gen);
     return r;
 }
-
 // Issue #1446: re_pin_cow_children_from_snapshot — walk the
 // outermost MutationBoundaryGuard's pinned StableNodeRef / COW
 // children and re-pin them after a steal or GC compact event.
@@ -1102,7 +1049,6 @@ bool aura::compiler::Evaluator::re_pin_cow_children_from_snapshot() {
         m->panic_transfer_nested_success.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 // Issue #1446 AC2: on_arena_compact_hook — registered with
 // arena.set_on_compact_hook() during Evaluator ctor. When the arena
 // runs compact/defrag, this hook is invoked AFTER reclaim; we walk
@@ -1121,7 +1067,6 @@ void aura::compiler::Evaluator::on_arena_compact_hook_thunk(void* ctx) noexcept 
     if (ctx)
         static_cast<Evaluator*>(ctx)->on_arena_compact_hook();
 }
-
 // Issue #3370: arena auto-arm known-roots hook thunk. Fires before
 // live_compact(Moving) (when the owning Evaluator has bound the hook)
 // so the Evaluator known-root slot inventory (workspace_flat_ /
@@ -1135,7 +1080,6 @@ void aura::compiler::Evaluator::on_arena_known_roots_hook_thunk(void* ctx) noexc
     if (ctx)
         static_cast<Evaluator*>(ctx)->register_known_moving_densify_root_slots();
 }
-
 // Issue #4386: auto-arm commit hook. Null ctx is success (no arm to release).
 bool aura::compiler::Evaluator::on_arena_unstable_remap_commit_thunk(void* ctx,
                                                                      bool relocated) noexcept {
@@ -1143,7 +1087,6 @@ bool aura::compiler::Evaluator::on_arena_unstable_remap_commit_thunk(void* ctx,
         return true;
     return static_cast<Evaluator*>(ctx)->commit_unstable_densify_root_remap(relocated);
 }
-
 // Issue #4396: pre-unlock live-container rewrite. Null ctx / arena is
 // success (no containers). Does not release the value-slot arm.
 bool aura::compiler::Evaluator::on_arena_live_container_rewrite_thunk(void* ctx,
@@ -1153,7 +1096,6 @@ bool aura::compiler::Evaluator::on_arena_live_container_rewrite_thunk(void* ctx,
     return static_cast<Evaluator*>(ctx)->rewrite_live_containers_for_arena_(
         static_cast<aura::ast::ASTArena*>(arena));
 }
-
 void aura::compiler::Evaluator::on_arena_compact_hook() {
     clear_sym_intern();
     re_pin_cow_children_from_snapshot();
@@ -1179,7 +1121,6 @@ void aura::compiler::Evaluator::on_arena_compact_hook() {
         (fb_void != nullptr) ? static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(fb_void))
                              : 0;
     aura_hot_update_on_deferred_reemit_seen_on_steal(steal_fiber_id);
-
     // Issue #2715: deferred reemit on steal stays sticky until
     // BoundaryExit (no foreign-worker drain). Under production, the
     // reemit body (run_hot_update_recovery_if_needed) must NOT run on
@@ -1205,7 +1146,6 @@ void aura::compiler::Evaluator::on_arena_compact_hook() {
         run_hot_update_recovery_if_needed(/*success=*/true, cur, dirty_n);
     }
 }
-
 bool aura::compiler::Evaluator::restore_post_yield_or_rollback() {
     // Issue #921: strengthen post-yield/steal checkpoint consistency.
     // Always restamp top-of-stack metadata on any desync (not only
@@ -1369,7 +1309,6 @@ bool aura::compiler::Evaluator::restore_post_yield_or_rollback() {
     }
     return true;
 }
-
 // Issue #213 Cycle 3: function pointer implementations
 // that the fiber side calls. The setter is called by
 // Fiber::resume() to update g_current_fiber_void. The
@@ -1428,7 +1367,6 @@ namespace {
         Evaluator::sync_per_fiber_mutation_stack(per_fiber_stack);
     }
 } // namespace
-
 // Register the function pointers at static-init time. The
 // fiber side calls them; we don't need the Evaluator to
 // know about Fiber (one-way dependency).
@@ -1443,7 +1381,6 @@ struct FiberHookRegistrar {
     }
 };
 static FiberHookRegistrar g_fiber_hook_registrar{};
-
 std::vector<aura::compiler::Evaluator::MutationCheckpoint>&
 aura::compiler::Evaluator::active_mutation_stack_static() {
     if (g_current_fiber_void != nullptr) {
@@ -1454,7 +1391,6 @@ aura::compiler::Evaluator::active_mutation_stack_static() {
     }
     return g_main_thread_stack;
 }
-
 // Issue #236 follow-up / #1746 / #3552: per-(Evaluator, Fiber), per-thread
 // depth slot for MutationBoundaryGuard. thread_local nested map keyed by
 // (Evaluator::instance_id_, Fiber::id()). Address reuse after free would
@@ -1491,14 +1427,12 @@ int* aura::compiler::Evaluator::mutation_boundary_depth_slot(Evaluator* ev,
     }
     return &it->second;
 }
-
 // Issue #2686: TLS depth while (eval-current) holds exclusive/shared
 // workspace pin. Nested MutationBoundary unique acquire under this pin
 // fails closed (EDEADLK prevention) — see mutation_boundary try_acquire.
 namespace {
     thread_local int g_eval_current_shared_pin_depth = 0;
 } // namespace
-
 void Evaluator::note_eval_current_shared_enter() noexcept {
     ++g_eval_current_shared_pin_depth;
 }
@@ -1509,7 +1443,6 @@ void Evaluator::note_eval_current_shared_exit() noexcept {
 bool Evaluator::eval_current_holds_shared_pin() noexcept {
     return g_eval_current_shared_pin_depth > 0;
 }
-
 // Issue #2746: TLS region key while a parallel-intend task body runs.
 // Issue #2754: companion cone / ImpactScope mask (bitset) for equal-key
 // mask-AND disjointness on the concurrent admit path. 0 = unknown cone
@@ -1518,7 +1451,6 @@ namespace {
     thread_local std::uint64_t g_parallel_task_region_key = 0;
     thread_local std::uint64_t g_parallel_task_cone_mask = 0;
 } // namespace
-
 void Evaluator::note_parallel_task_region_key(std::uint64_t key) noexcept {
     g_parallel_task_region_key = key;
 }
@@ -1528,7 +1460,6 @@ void Evaluator::clear_parallel_task_region_key() noexcept {
 std::uint64_t Evaluator::parallel_task_region_key() noexcept {
     return g_parallel_task_region_key;
 }
-
 // Issue #2754: TLS cone / ImpactScope mask for #2724 residual concurrent admit.
 void Evaluator::note_parallel_task_cone_mask(std::uint64_t mask) noexcept {
     g_parallel_task_cone_mask = mask;
@@ -1539,7 +1470,6 @@ void Evaluator::clear_parallel_task_cone_mask() noexcept {
 std::uint64_t Evaluator::parallel_task_cone_mask() noexcept {
     return g_parallel_task_cone_mask;
 }
-
 // ═════════════════════════════════════════════════════════════════════════
 // Issue #157 Phase 1: yield_mutation_boundary implementation.
 //
@@ -1556,7 +1486,6 @@ void Evaluator::bind_yield_hook_evaluator() {
     // LIFO.
     g_yield_hook_stack.push_back(this);
 }
-
 // Issue #456: per-thread query-evaluator accessors.
 void Evaluator::set_query_evaluator(Evaluator* ev) noexcept {
     g_query_evaluator = ev;
@@ -1590,7 +1519,6 @@ Evaluator* Evaluator::get_query_evaluator() noexcept {
         return g_query_evaluator;
     return g_scheduler_stats_evaluator.load(std::memory_order_acquire);
 }
-
 // Issue #2347: MultiFiberMailbox Strict path may force outermost mutation
 // mark-failed when blocking recv rejects exceed the Guard window threshold.
 // Issue #3048: mark_outermost_mutation_failed also revokes session grants
@@ -1599,7 +1527,6 @@ extern "C" void aura_evaluator_mark_outermost_mutation_failed() noexcept {
     if (auto* ev = Evaluator::get_query_evaluator())
         ev->mark_outermost_mutation_failed();
 }
-
 void Evaluator::mark_outermost_mutation_failed() noexcept {
     (void)MutationBoundaryGuard::success_flag_exchange_false(
         outermost_mutation_success_flag_.load(std::memory_order_acquire));
@@ -1635,7 +1562,6 @@ void Evaluator::mark_outermost_mutation_failed() noexcept {
     // dtor retire of the same mid is a no-op.
     retire_session_string_caps(mid);
 }
-
 // Issue #2932: hold-budget overtime forced outermost fail-closed at a
 // cooperative safepoint edge (Fiber::check_gc_safepoint / yield).
 // Issue #2999: outermost Guard dtor is the *exit* half if this edge
@@ -1701,7 +1627,6 @@ extern "C" int aura_evaluator_try_hold_budget_fail_closed_at_safepoint() noexcep
     g_mutation_hold_budget_forced_unlock_total.fetch_add(1, std::memory_order_relaxed);
     return 1;
 }
-
 // Issue #3988: production opcode-stride poll for JIT Jump / IR interpreter
 // / native dispatch. Honors is_force_safepoint_requested the same way
 // Fiber::check_gc_safepoint does, then force_release_hold_budget_inbody
@@ -1712,9 +1637,7 @@ extern "C" int aura_evaluator_try_hold_budget_fail_closed_at_safepoint() noexcep
 // that never hit any poll edge remain unsupported — Ready sticky / join
 // Reclaimed; no second unlock / no foreign unlock.
 extern "C" int aura_mutation_hold_poll_host_thread() noexcept;
-
 extern "C" void aura_jit_string_gc_poll() noexcept __attribute__((weak));
-
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept {
     using namespace aura::compiler;
     // Issue #6013: JIT string pool GC runs at this loop-back-edge safepoint
@@ -1735,7 +1658,6 @@ extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept {
     aura::serve::Fiber::check_gc_safepoint();
     return (held && aura_evaluator_mutation_boundary_depth() == 0) ? 1 : 0;
 }
-
 // Issue #2720: P0 holder-degrade path (#2701 residual). #2701 only rejected
 // new admits when live longest outermost hold exceeded budget — the holder
 // itself kept owning workspace_mtx_ exclusive + GcDeferReason::MutationHold,
@@ -1830,7 +1752,6 @@ extern "C" void aura_evaluator_force_degrade_outermost_holder(std::uint64_t fibe
             aura_fiber_clear_session_mid(fiber_id);
     }
 }
-
 // Issue #63723: clear all per-thread/process-wide Evaluator
 // pointers that point at this dying instance. Without this,
 // when the closure that owned this Evaluator returns, the
@@ -1866,7 +1787,6 @@ void Evaluator::unbind_query_evaluator() noexcept {
     g_scheduler_stats_evaluator.compare_exchange_strong(
         expected, nullptr, std::memory_order_acq_rel, std::memory_order_acquire);
 }
-
 void Evaluator::unbind_yield_hook_evaluator() {
     // Issue #1403: LIFO removal from the thread-local stack.
     // Search from the top — the matching entry should normally
@@ -1883,13 +1803,11 @@ void Evaluator::unbind_yield_hook_evaluator() {
     // existing defensive semantics: unbind_yield_hook_evaluator
     // is idempotent under RAII use).
 }
-
 // Issue #1403 + #285: yield_hook_evaluator() getter returns top
 // of the thread-local stack (or nullptr if empty).
 Evaluator* Evaluator::yield_hook_evaluator() noexcept {
     return g_yield_hook_stack.empty() ? nullptr : g_yield_hook_stack.back();
 }
-
 void Evaluator::yield_mutation_boundary() {
     // Issue #6046: the mutate primitives call this hook while their
     // MutationBoundaryGuard already holds the non-recursive Mutate/Workspace
@@ -1909,7 +1827,6 @@ void Evaluator::yield_mutation_boundary() {
         bump_per_fiber_ex_state_savings();
     }
 }
-
 // Issue #1504 / #1635: Agent-facing first-class safe yield (ast:yield-at-boundary).
 // Never yields while a MutationBoundaryGuard holds workspace_mtx_ (#362 deadlock).
 // When depth==0 / not held: cooperative yield with YieldReason::MutationBoundary
@@ -1948,7 +1865,6 @@ int Evaluator::try_safe_yield_at_boundary(std::int64_t timeout_ms) noexcept {
     safe_yield_no_fiber_total_.fetch_add(1, std::memory_order_relaxed);
     return 0;
 }
-
 int Evaluator::mutation_boundary_depth_slot_value(std::uint64_t fiber_id) const noexcept {
     (void)fiber_id; // #3552: signature carries fiber_id; SSOT path below is
     // unchanged (boundary_depth_ssot resolves on-fiber via fiber stack,
@@ -1958,7 +1874,6 @@ int Evaluator::mutation_boundary_depth_slot_value(std::uint64_t fiber_id) const 
     // (main-thread fallback).
     return boundary_ssot_detail::boundary_depth_ssot(const_cast<Evaluator*>(this));
 }
-
 // ═════════════════════════════════════════════════════════════════════════
 // Issue #285: install the flush_mutation_boundary hook into the
 // messaging bridge. The hook runs on the fiber thread (set/cleared
@@ -1973,7 +1888,6 @@ namespace {
         if (aura::compiler::Evaluator::yield_hook_evaluator())
             aura::compiler::Evaluator::yield_hook_evaluator()->flush_mutation_boundary();
     }
-
     // Issue #354: "yield while holding a mutation
     // boundary" check trampoline. Returns true when an
     // outermost MutationBoundaryGuard is currently
@@ -1993,7 +1907,6 @@ namespace {
         return aura_evaluator_mutation_boundary_this_fiber_real() != 0;
     }
 } // anonymous namespace
-
 // Static initializer: register the trampoline at module load.
 // Runs once per process; safe under serve-async / standalone.
 namespace {
@@ -2007,7 +1920,6 @@ namespace {
     };
     const FlushHookRegistrar g_flush_hook_registrar{};
 } // anonymous namespace
-
 // ═════════════════════════════════════════════════════════════════════════
 // Issue #285: flush_mutation_boundary.
 //
@@ -2048,7 +1960,6 @@ namespace {
         return covered;
     }
 } // namespace
-
 void Evaluator::flush_mutation_boundary() {
     // (1) Touch the active mutation stack so any pending mutations
     // to the stack itself (push/pop, lazy allocation) are visible.
@@ -2110,7 +2021,6 @@ void Evaluator::flush_mutation_boundary() {
         }
     }
 }
-
 // ═════════════════════════════════════════════════════════════════════════
 // Issue #453: Panic Checkpoint lifecycle hooks across fiber migration.
 //
@@ -2125,7 +2035,6 @@ void Evaluator::flush_mutation_boundary() {
 // (messaging_bridge.h is a plain header), so the static-init
 // registrar wires the function pointer at module load.
 namespace {
-
     // (1) g_pending_panic_checkpoint: true if the active outermost
     // guard captured a checkpoint. Reads thread-local evaluator
     // pointer (set by bind_yield_hook_evaluator). Returns false
@@ -2134,7 +2043,6 @@ namespace {
         auto* ev = Evaluator::yield_hook_evaluator();
         return ev ? ev->pending_panic_checkpoint() : false;
     }
-
     // (2) g_transfer_panic_checkpoint: Issue #1580 routes through
     // transfer_and_revalidate_panic_checkpoint (transfer + dual-epoch
     // revalidate + yield restamp). Called by Fiber::resume() after
@@ -2145,7 +2053,6 @@ namespace {
             return;
         (void)ev->transfer_and_revalidate_panic_checkpoint(Evaluator::g_current_fiber_void);
     }
-
     // (3) g_block_gc_for_pending_checkpoint: Issue #1489 / #651 / #1581.
     // Called by Fiber::yield(MutationBoundary) when a pending
     // PanicCheckpoint exists. Arms process-wide GC defer (if not
@@ -2163,7 +2070,6 @@ namespace {
         // arms first; yield re-arms only if save path was skipped).
         ev->arm_gc_defer_for_pending_panic();
         ev->bump_gc_blocked_by_pending_panic();
-
         // Issue #1581: explicit scheduler defer signal with provenance.
         std::uint64_t fiber_id = 0;
         if (Evaluator::g_current_fiber_void != nullptr) {
@@ -2172,11 +2078,9 @@ namespace {
         }
         const std::uint64_t checkpoint_epoch = ev->current_bridge_epoch();
         aura::gc_hooks::send_defer_gc_signal(fiber_id, checkpoint_epoch);
-
         if (auto* m = static_cast<CompilerMetrics*>(ev->compiler_metrics()))
             m->gc_panic_pending_deferral_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     struct PanicCheckpointRegistrar {
         PanicCheckpointRegistrar() noexcept { // #4936
             aura::messaging::g_pending_panic_checkpoint = &pending_panic_checkpoint_trampoline;
@@ -2186,9 +2090,7 @@ namespace {
         }
     };
     const PanicCheckpointRegistrar g_panic_checkpoint_registrar{};
-
 } // anonymous namespace
-
 // Evaluator::pending_panic_checkpoint: returns true if the
 // outermost active guard (tracked via thread-local
 // `g_yield_hook_stack`) read via `yield_hook_evaluator()` getter has a captured checkpoint. Returns
@@ -2215,7 +2117,6 @@ bool Evaluator::pending_panic_checkpoint() const noexcept {
     // by the saving thread.
     return has_panic_checkpoint();
 }
-
 // Issue #438: C-linkage shim so fiber.h can call the
 // per-thread mutation boundary depth without pulling in
 // the Evaluator module (fiber.h is a low-level header
@@ -2224,7 +2125,6 @@ bool Evaluator::pending_panic_checkpoint() const noexcept {
 extern "C" std::size_t aura_evaluator_mutation_boundary_depth() {
     return Evaluator::mutation_boundary_depth();
 }
-
 // Build-infra fix: macro_expansion.cpp (module TU) holds only a
 // forward declaration of Evaluator — its `import aura.compiler.evaluator_pure`
 // intentionally keeps the full Evaluator type out of scope. The
@@ -2240,7 +2140,6 @@ extern "C" std::uint16_t aura_evaluator_capability_tenant_id_for_macro(void* ev)
     return static_cast<std::uint16_t>(
         static_cast<aura::compiler::Evaluator*>(ev)->capability_tenant_id());
 }
-
 // Issue #2849: process-wide count of Evaluators with outermost
 // MutationBoundaryGuard live. yield_hook_evaluator() is thread-local
 // (#1403 stack) so cross-thread observers (mailbox push/fanout on other
@@ -2257,7 +2156,6 @@ namespace {
     std::atomic<std::uint64_t> g_mutation_mirror_inconsistency_hard_total{0};
     std::atomic<std::uint64_t> g_mutation_mirror_inconsistency_soft_total{0};
 } // namespace
-
 extern "C" void aura_process_mutation_boundary_held_enter() noexcept {
     g_process_mutation_boundary_held_count.fetch_add(1, std::memory_order_release);
 }
@@ -2267,18 +2165,15 @@ extern "C" void aura_process_mutation_boundary_held_exit() noexcept {
                           cur, cur - 1, std::memory_order_acq_rel, std::memory_order_relaxed)) {
     }
 }
-
 extern "C" std::uint32_t aura_process_mutation_boundary_held_count() noexcept {
     return g_process_mutation_boundary_held_count.load(std::memory_order_acquire);
 }
-
 extern "C" std::uint64_t aura_mutation_mirror_inconsistency_hard_total() noexcept {
     return g_mutation_mirror_inconsistency_hard_total.load(std::memory_order_relaxed);
 }
 extern "C" std::uint64_t aura_mutation_mirror_inconsistency_soft_total() noexcept {
     return g_mutation_mirror_inconsistency_soft_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2956: post-publish held/depth/process-held canary.
 // Call only at outermost Guard enter/exit and soft orch publish sites.
 // Happy path: one mutation_safety_snapshot sample (+ optional process count).
@@ -2293,30 +2188,24 @@ extern "C" int aura_mutation_boundary_assert_mirrors_consistent(int is_active, i
     auto* fib = aura::serve::g_current_fiber;
     if (fib == nullptr)
         return 1; // host / no fiber — publish was also no-op
-
     const auto snap = fib->mutation_safety_snapshot();
     bool bad = fib->mutation_safety_snapshot_inconsistent(snap);
-
     // held must match the post-publish expectation (enter=true, exit=false).
     if (static_cast<bool>(expect_held) != snap.held)
         bad = true;
-
     // Exit publish with residual stack depth is a tear (held false but
     // mutation_stack still non-empty). Enter may publish held before stack
     // push (depth==0 + held=true is documented-ok — #2184).
     if (expect_held == 0 && snap.depth > 0)
         bad = true;
-
     // Full Guard path: process-wide held must be live after enter publish.
     // Exit does not require process count == 0 (other evaluators may hold).
     if (check_process != 0 && expect_held != 0) {
         if (g_process_mutation_boundary_held_count.load(std::memory_order_acquire) == 0)
             bad = true;
     }
-
     if (!bad)
         return 1;
-
     // Soft metric-only vs production hard canary (reuse steal snapshot mode).
     if (aura::serve::is_steal_snapshot_hard_mode()) {
         g_mutation_mirror_inconsistency_hard_total.fetch_add(1, std::memory_order_relaxed);
@@ -2334,7 +2223,6 @@ extern "C" int aura_mutation_boundary_assert_mirrors_consistent(int is_active, i
     }
     return 0;
 }
-
 // Issue #2114: C-linkage held flag for reemit handshake (bridge / HotUpdate
 // registry without Evaluator module). True while outermost Guard is alive,
 // including the #2090 dtor reemit window (held cleared after reemit).
@@ -2354,7 +2242,6 @@ extern "C" int aura_evaluator_mutation_boundary_held() {
         return 1;
     return 0;
 }
-
 // Issue #4721: the orch agent-body window (#2118/#2515) is a soft frame on
 // the per-fiber mutation stack: a steal-visibility mark with NO
 // workspace_mtx_ hold and NO rollback checkpoint. `aura_evaluator_mutation_
@@ -2380,7 +2267,6 @@ aura_evaluator_mutation_stack_real_depth_from_ptr(void* mutation_stack_storage) 
     }
     return real;
 }
-
 // This-fiber truth: any REAL frame anywhere in this fiber's mutation stack.
 // A real Guard nested above soft frames leaves real_depth >= 1, so the
 // gates below keep their pre-#4721 behavior for genuine mutation windows
@@ -2392,7 +2278,6 @@ extern "C" int aura_evaluator_mutation_boundary_this_fiber_real() noexcept {
     }
     return 0;
 }
-
 // Non-local truth: outermost Guard flag on the shared Evaluator (any fiber,
 // #2114) or the #2849 process-wide live-Guard count. Deliberately EXCLUDES
 // this fiber's own depth so the soft orch window does not read as a
@@ -2405,7 +2290,6 @@ extern "C" int aura_evaluator_mutation_boundary_held_nonlocal() noexcept {
         return 1;
     return 0;
 }
-
 // Issue #1518: wire arena auto live_compact soft-gate to mutation boundary.
 // Static init once: first call from any TU that links fiber mutation.
 namespace {
@@ -2425,7 +2309,6 @@ namespace {
     };
     const ArenaBoundaryDepthWire g_arena_boundary_depth_wire{};
 } // namespace
-
 // Issue #588: depth from a fiber's opaque mutation_stack_storage_.
 extern "C" std::size_t aura_evaluator_mutation_stack_depth_from_ptr(void* mutation_stack_storage) {
     if (mutation_stack_storage == nullptr)
@@ -2437,7 +2320,6 @@ extern "C" std::size_t aura_evaluator_mutation_stack_depth_from_ptr(void* mutati
 extern "C" int aura_abi_strong_mutation_depth_from_ptr_v(void) noexcept {
     return 1;
 }
-
 // Issue #1992: C-linkage shims for the CAS-protected
 // ensure_mutation_stack_ptr / ensure_yield_stack_ptr.
 // Tests (tests/mutation/test_issue_1992.cpp) call these
@@ -2452,11 +2334,9 @@ extern "C" int aura_abi_strong_mutation_depth_from_ptr_v(void) noexcept {
 extern "C" void* aura_fiber_ensure_mutation_stack(aura::serve::Fiber* fiber) {
     return fiber_stack_pool_detail::ensure_mutation_stack_ptr(fiber);
 }
-
 extern "C" void* aura_fiber_ensure_yield_stack(aura::serve::Fiber* fiber) {
     return fiber_stack_pool_detail::ensure_yield_stack_ptr(fiber);
 }
-
 void Evaluator::sync_per_fiber_mutation_stack(void* per_fiber_stack) noexcept {
     g_main_thread_stack.clear();
     g_main_thread_yield_checkpoints.clear();
@@ -2474,7 +2354,6 @@ void Evaluator::sync_per_fiber_mutation_stack(void* per_fiber_stack) noexcept {
     const auto defuse = ev ? ev->defuse_version() : 0;
     fiber->publish_mutation_safety_mirrors(depth, held, defuse);
 }
-
 // Test seam (#588): push/pop a synthetic checkpoint on the
 // active (per-fiber) mutation stack for steal-safety tests.
 extern "C" void aura_evaluator_bump_macro_expand_checkpoint_save() {
@@ -2484,7 +2363,6 @@ extern "C" void aura_evaluator_bump_macro_expand_checkpoint_save() {
     if (ev)
         ev->bump_macro_expand_checkpoint_save();
 }
-
 // Issue #3029: pass-limit refuse-partial — restore last panic/hygiene
 // checkpoint so a half-expanded tree is not left observable.
 extern "C" int aura_evaluator_try_restore_macro_expand_checkpoint(void) {
@@ -2495,7 +2373,6 @@ extern "C" int aura_evaluator_try_restore_macro_expand_checkpoint(void) {
         return 0;
     return ev->restore_panic_checkpoint() ? 1 : 0;
 }
-
 // Issue #3062: install / commit the same panic-checkpoint brick used by
 // MutationBoundary so a top-level (no-boundary) production expand can
 // refuse a half-expanded tree. Soft/Off never calls these.
@@ -2512,7 +2389,6 @@ extern "C" int aura_evaluator_expand_flat_is_workspace(const void* flat) noexcep
         return 0;
     return (ev->workspace_flat() == flat || ev->current_flat() == flat) ? 1 : 0;
 }
-
 extern "C" int aura_evaluator_try_save_macro_expand_checkpoint(void) {
     auto* ev = Evaluator::yield_hook_evaluator();
     if (!ev)
@@ -2527,7 +2403,6 @@ extern "C" int aura_evaluator_try_save_macro_expand_checkpoint(void) {
         return 0;
     return ev->save_panic_checkpoint() ? 1 : 0;
 }
-
 extern "C" void aura_evaluator_commit_macro_expand_checkpoint(void) {
     auto* ev = Evaluator::yield_hook_evaluator();
     if (!ev)
@@ -2535,7 +2410,6 @@ extern "C" void aura_evaluator_commit_macro_expand_checkpoint(void) {
     if (ev && ev->has_panic_checkpoint())
         ev->commit_panic_checkpoint();
 }
-
 // Issue #2810: resolve active Evaluator* for module-aware macro_expansion
 // dual-write (yield hook → query TLS → scheduler process-wide). Returns
 // nullptr when no Evaluator is wired (true module-unaware / early boot).
@@ -2544,7 +2418,6 @@ extern "C" void* aura_evaluator_resolve_current_for_macro(void) noexcept {
         return ev;
     return evaluator_for_scheduler_hooks();
 }
-
 // Issue #3341: steal-abort mid-expand Agent reason on the mutate-hygiene
 // reject surface. clone_macro_body cannot import Evaluator; this C ABI
 // stamps last_mutate_error_ when an Evaluator is wired. No-op when none
@@ -2555,13 +2428,11 @@ extern "C" void aura_evaluator_note_steal_abort_mid_expand(void) noexcept {
         return;
     ev->note_steal_abort_mid_expand();
 }
-
 extern "C" std::uint64_t aura_evaluator_capability_tenant_id(void* ev) noexcept {
     if (!ev)
         return 0;
     return static_cast<Evaluator*>(ev)->capability_tenant_id();
 }
-
 // Issue #2810: dual-write per-CompilerMetrics macro_provenance_repin_on_steal
 // when an Evaluator is available. `ev_ptr` may be null — then resolve TLS /
 // scheduler. Returns 1 if per-eval counter was bumped, 0 otherwise.
@@ -2580,7 +2451,6 @@ extern "C" int aura_evaluator_bump_macro_provenance_repin_on_steal(void* ev_ptr)
     ev->bump_macro_provenance_repin_on_steal_total();
     return 1;
 }
-
 extern "C" void aura_evaluator_test_push_mutation_checkpoint() {
     Evaluator::active_mutation_stack_static().push_back({0, 0});
     // Issue #2184: publish fiber-local held/depth mirrors for steal snapshot.
@@ -2592,7 +2462,6 @@ extern "C" void aura_evaluator_test_push_mutation_checkpoint() {
         aura::serve::publish_current_fiber_mutation_safety(depth, depth > 0, defuse);
     }
 }
-
 extern "C" void aura_evaluator_test_pop_mutation_checkpoint() {
     auto& stack = Evaluator::active_mutation_stack_static();
     if (!stack.empty())
@@ -2606,7 +2475,6 @@ extern "C" void aura_evaluator_test_pop_mutation_checkpoint() {
         aura::serve::publish_current_fiber_mutation_safety(depth, depth > 0, defuse);
     }
 }
-
 // Issue #439: C-linkage shims for GC safepoint
 // coordination. Same rationale as
 // aura_evaluator_mutation_boundary_depth above: the
@@ -2618,14 +2486,12 @@ extern "C" int aura_evaluator_request_gc_safepoint() {
         return 0; // no evaluator → no guard
     return ev->request_gc_safepoint();
 }
-
 extern "C" void aura_evaluator_wait_for_safepoint(std::uint64_t timeout_ms) {
     auto* ev = Evaluator::yield_hook_evaluator();
     if (!ev)
         return; // no evaluator → no wait
     ev->wait_for_safepoint(timeout_ms);
 }
-
 // Issue #485: bump evaluator counters when the scheduler
 // defers a steal at MutationBoundary (inner guard active).
 extern "C" void aura_evaluator_bump_steal_deferred_violation() {
@@ -2640,7 +2506,6 @@ extern "C" void aura_evaluator_bump_steal_deferred_violation() {
     // so query:runtime-observability-correlated-stats reports it.
     ev->bump_runtime_observability_steal_deferred_correlated();
 }
-
 // Issue #500: log scheduler steal attempts in evaluator metrics.
 extern "C" void aura_evaluator_bump_mutation_steal_attempt() {
     auto* ev = evaluator_for_scheduler_hooks();
@@ -2653,7 +2518,6 @@ extern "C" void aura_evaluator_bump_mutation_steal_attempt() {
     // (deferred / ownership) are subsets of this.
     ev->bump_runtime_observability_steal_attempt_correlated();
 }
-
 // Issue #485: transfer mutation stack on Fiber::resume.
 // Issue #1490 / #1558: transfer_mutation_stack_to_current_fiber runs
 // refresh_stale_frames_after_steal + probe_and_repin_linear (dual-epoch
@@ -2674,7 +2538,6 @@ extern "C" void aura_evaluator_resume_fiber_migration() {
     // Marks that migration completed with provenance-aware restamp hooks.
     ev->bump_stable_ref_steal_auto_refresh();
 }
-
 // Issue #2677: LayoutStamp resume check (C ABI strong def). Compares
 // fiber-stored LayoutStamp against worker-side Evaluator::current_layout_stamp()
 // and bumps both per-CompilerMetrics + Fiber::bump_layout_stamp_resume_mismatch
@@ -2714,7 +2577,6 @@ extern "C" int aura_evaluator_check_resume_layout_stamp(void* fiber_ptr) noexcep
     aura::serve::Fiber::bump_layout_stamp_resume_mismatch();
     return 1;
 }
-
 // Issue #1490 / #1580: post-yield / post-resume refresh (called from
 // Fiber::resume after g_fiber_resume_validate_). Full closed loop:
 // EnvFrame refresh (with fiber hints) + linear/StableNodeRef re-pin +
@@ -2726,7 +2588,6 @@ extern "C" void aura_evaluator_post_resume_refresh() {
     // Issue #2194: mandatory post-steal resume refresh (unified helper).
     ev->refresh_after_fiber_migration(Evaluator::g_current_fiber_void);
 }
-
 // Issue #1580: transfer pending PanicCheckpoint across steal/resume and
 // revalidate dual-epoch (defuse + bridge). Fiber-aware restamp of yield
 // checkpoint top when fiber_void is non-null.
@@ -2736,14 +2597,12 @@ bool Evaluator::transfer_and_revalidate_panic_checkpoint(void* fiber_void) noexc
     bump_panic_checkpoint_transfer_count();
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics()))
         m->panic_transfer_on_steal.fetch_add(1, std::memory_order_relaxed);
-
     void* fb_void = fiber_void != nullptr ? fiber_void : g_current_fiber_void;
     if (fb_void != nullptr) {
         auto* fiber = static_cast<aura::serve::Fiber*>(fb_void);
         [[maybe_unused]] const bool yc_mismatch =
             fiber_stack_pool_detail::restamp_yield_checkpoint_top(this, fiber);
     }
-
     // Dual-epoch revalidation under acquire fence (consistent probe).
     aura::util::thread_fence(std::memory_order_acquire);
     const auto defuse_v = defuse_version_snapshot();
@@ -2754,7 +2613,6 @@ bool Evaluator::transfer_and_revalidate_panic_checkpoint(void* fiber_void) noexc
         bump_concurrent_safety_aot_reload_at_guard();
     }
     bump_macro_hygiene_panic_restamp_from_workspace();
-
     // Issue #1908 / #3260: PanicCheckpoint transfer bound macro clone
     // provenance (panic restamp above already walked MacroIntroduced
     // nodes; bump the boundary-interaction counters so the transfer is
@@ -2767,14 +2625,12 @@ bool Evaluator::transfer_and_revalidate_panic_checkpoint(void* fiber_void) noexc
     arm_gc_defer_for_pending_panic();
     return true;
 }
-
 // Issue #1580 / #1592 / #1631 / #2194: full post-resume steal closed loop.
 // Fiber::resume and fiber_resume_validate_impl mandate this on every resume.
 // Implementation is refresh_after_fiber_migration (#2194 unified helper).
 void Evaluator::complete_post_resume_steal_refresh(void* fiber_void) noexcept {
     refresh_after_fiber_migration(fiber_void);
 }
-
 // Issue #2194: unified fiber-migration refresh (steal/resume main path).
 // Aligns post-steal state with outermost MutationBoundaryGuard exit:
 //   1) clear orphan GC defer for previous host evaluator (peek yield CP)
@@ -2793,7 +2649,6 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         m->orch_fiber_steal_provenance_enforced_total.fetch_add(1, std::memory_order_relaxed);
         m->orch_stable_ref_auto_refresh_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // 1) Orphan GC defer clear — peek yield checkpoint (may already be
     // consumed by restore_post_yield_or_rollback; then this is a no-op).
     // Cross-evaluator mismatch (not only thread_migrated) — #2194 / #2086.
@@ -2814,7 +2669,6 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
             }
         }
     }
-
     std::uint64_t hint_env = 0;
     std::uint64_t expected_epoch = 0;
     bool had_layout_mismatch = false;
@@ -2858,7 +2712,6 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         // Clear the resume fence after consumption (one-shot).
         fiber->clear_resume_layout_stamp();
     }
-
     // Issue #5716: O(1) quiescent resume fast-path. When no linear ownership
     // state has ever been written (#4683), no resume hint or layout mismatch
     // occurred, and the 8-field LayoutStamp, bridge epoch, and workspace
@@ -2885,7 +2738,6 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         !linear_rt::state_ever_written() && !pending_panic_checkpoint() && tls_qcache.ev == this &&
         tls_qcache.bridge == cur_bridge && tls_qcache.ws == cur_ws &&
         tls_qcache.ws_size == cur_ws_size && tls_qcache.stamp.is_fully_fresh(cur_stamp);
-
     if (quiescent_fast_path) {
         post_steal_refresh_count_.fetch_add(1, std::memory_order_relaxed);
         sync_live_env_frame_refs_ownership();
@@ -2905,7 +2757,6 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         sync_live_env_frame_refs_ownership();
         // 4a) Linear probe/repin (before pin restamp for ownership probes).
         probe_and_repin_linear_on_steal();
-
         // Issue #1908 / #3260: post-steal repin MacroIntroduced boundary
         // counters. Dual-write file-level C-API so both surfaces match.
         bump_macro_provenance_repin_on_steal_total();
@@ -2913,14 +2764,12 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         bump_hygiene_violation_prevented_on_boundary_total();
         aura_bump_hygiene_violation_prevented_on_boundary_total(1);
         (void)refreshed;
-
         // 3) Issue #3019: unified restamp after steal (node gen → stable → pin).
         // Soft with no wrap/budget stays stable-only (no extra walk).
         (void)unified_restamp_after_boundary(UnifiedRestampSite::StealComplete);
         // Issue #1612: MacroIntroduced marker + provenance refresh on resume/steal.
         (void)refresh_stale_macro_frames(hint_env, expected_epoch);
         probe_and_repin_macro_provenance();
-
         // 4b) Linear ownership closed-loop (pairs with Guard-exit enforce).
         if (hint_env != 0 && hint_env != static_cast<std::uint64_t>(NULL_ENV_ID)) {
             (void)linear_post_mutate_enforce(static_cast<EnvId>(hint_env));
@@ -2929,12 +2778,10 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         } else {
             bump_linear_post_mutate_enforcement();
         }
-
         if (fb_void != nullptr && !linear_rt::state_ever_written() && !had_layout_mismatch) {
             tls_qcache = QuiescentResumeCache{this, cur_stamp, cur_bridge, cur_ws, cur_ws_size};
         }
     }
-
     // Issue #2310 AC2: re-sample snapshot post-migration. If still
     // inconsistent after the migration refresh above → fail-closed
     // (defense in depth with the LayoutStamp 7-field fence earlier in
@@ -2958,14 +2805,12 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
             }
         }
     }
-
     // Issue #3887: steal-complete does not sample module/defuse into
     // early-MustDeopt (aura_post_steal_aot_revalidate reserves those
     // axes). Call-time aura_is_jit_closure_fresh AND (C-bridge ∧ table
     // ∧ defuse) is the SSOT that refuses stale native after steal.
     if (pending_panic_checkpoint())
         (void)transfer_and_revalidate_panic_checkpoint(fb_void);
-
     // 5) Ownership transfer / drop for live resume hint, then clear.
     // Issue #2295: prefer transfer_to (restamp) when the hint env_id is
     // still in-range after dual-epoch refresh; otherwise drop. This
@@ -2999,7 +2844,6 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         fiber->clear_resume_refresh_hints();
     }
 }
-
 // Issue #1595: post Fiber::join linear ownership + StableNodeRef enforcement.
 // Called from serve Fiber::join on Ok; also from parallel_intend child exit.
 // Keep hot path light: full EnvFrame walk only when join target left resume hints
@@ -3039,11 +2883,9 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
         }
         fiber->clear_resume_layout_stamp();
     }
-
     const auto refreshed = refresh_stale_frames_after_steal(hint_env, expected_epoch);
     probe_and_repin_linear_on_steal();
     const auto repinned = auto_restamp_pinned_stable_refs_at(StableRefRefreshSite::Join);
-
     if (hint_env != 0 && hint_env != static_cast<std::uint64_t>(NULL_ENV_ID)) {
         (void)linear_post_mutate_enforce(static_cast<EnvId>(hint_env));
     } else if (refreshed > 0) {
@@ -3203,7 +3045,6 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
             }
         }
     }
-
     // Issue #3308: re-consult the LCP stamped by the densify success
     // path BEFORE stamping the new steal-complete proof. If the last
     // densify had objects_moved > 0 (tracked via g_lcp_last_mutation_epoch()
@@ -3239,7 +3080,6 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
             return;
         }
     }
-
     // Issue #2888: stamp unified LifetimeConsistencyProof on steal-complete
     // (mirrors the densify Phase-5 stamp). Composes envframe (#2711) +
     // type-linear (#2854) + pin (#2265) + layout (#2170) + residual (#2846)
@@ -3270,7 +3110,6 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
         aura::core::lifetime_consistency_proof::stamp_lifetime_consistency_proof_for(
             static_cast<void*>(this), proof);
     }
-
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
         m->linear_join_enforcement_total.fetch_add(1, std::memory_order_relaxed);
         // auto_restamp already bumps stable_ref_post_join_repin_total by n;
@@ -3282,7 +3121,6 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
         m->orch_linear_violation_prevented_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #1595: MultiFiberMailbox path — StableNodeRef probe + optional linear claim.
 // Payload convention for explicit claims (tests + agents):
 //   "linear-viol:..."  → always reject (synthetic violation)
@@ -3294,13 +3132,11 @@ bool Evaluator::probe_mailbox_linear_and_stable_refs(std::uint64_t /*from_fiber*
     // Always: light join-site restamp so mailbox traffic cannot skip pin refresh.
     (void)auto_restamp_pinned_stable_refs_at(StableRefRefreshSite::Join);
     probe_and_repin_linear_on_steal();
-
     if (payload.starts_with("linear-viol:")) {
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics()))
             m->mailbox_linear_violation_count.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-
     if (payload.starts_with("linear-env:")) {
         // Best-effort parse of env id after prefix; enforce when non-zero.
         std::uint64_t env = 0;
@@ -3319,12 +3155,10 @@ bool Evaluator::probe_mailbox_linear_and_stable_refs(std::uint64_t /*from_fiber*
             }
         }
     }
-
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics()))
         m->linear_join_enforcement_total.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 // Issue #3563: session revoke on join is registry-only (no mailbox/env
 // release) so Reclaimed may call the revoke-only ABI without UAF.
 // Same SSOT as outermost dtor (`revoke_session_grants_for_mid_locked`,
@@ -3356,7 +3190,6 @@ static void revoke_session_grants_on_fiber_join(aura::serve::Fiber* f) noexcept 
         aura::compiler::g_mutation_hold_live_session_mid.store(0, std::memory_order_release);
     }
 }
-
 extern "C" void aura_evaluator_on_fiber_join(void* joined_fiber) {
     auto* ev = evaluator_for_scheduler_hooks();
     if (ev)
@@ -3373,7 +3206,6 @@ extern "C" void aura_evaluator_on_fiber_join(void* joined_fiber) {
             ev->retire_session_string_caps(mid);
     }
 }
-
 extern "C" void aura_evaluator_on_fiber_join_session_revoke(void* joined_fiber) {
     auto* ev = evaluator_for_scheduler_hooks();
     if (auto* f = static_cast<aura::serve::Fiber*>(joined_fiber)) {
@@ -3384,7 +3216,6 @@ extern "C" void aura_evaluator_on_fiber_join_session_revoke(void* joined_fiber) 
             ev->retire_session_string_caps(mid);
     }
 }
-
 // Issue #4697: pending thread-fiber body roots (CLI thread backend).
 // Issue #4698: the same pending-body root for the serve-async SCHEDULER
 // backend (the serve scheduler spawns the body on a worker thread).
@@ -3445,7 +3276,6 @@ namespace {
         ClosureId saved_watermark = 0;  // the watermark to restore
         ClosureId raised_watermark = 0; // the watermark this hook raised to
         bool have_saved = false;
-
         [[nodiscard]] std::uint32_t pending() const noexcept {
             return unkeyed_pending + static_cast<std::uint32_t>(id_roots.size());
         }
@@ -3460,7 +3290,6 @@ namespace {
     std::mutex g_pending_fiber_roots_mtx;
     std::unordered_map<const Evaluator*, std::unique_ptr<PendingFiberRootState>>
         g_pending_fiber_roots;
-
     // Raise the evaluator's pinned-closure watermark over 'want' and
     // remember the value to restore. The caller holds
     // g_pending_fiber_roots_mtx.
@@ -3475,7 +3304,6 @@ namespace {
         if (after > before)
             st.raised_watermark = after;
     }
-
     // Restore the watermark this hook raised, but only when no root is
     // left: a (gc-freeze) that ran while the fiber was pending keeps its
     // own value. The caller holds g_pending_fiber_roots_mtx.
@@ -3491,7 +3319,6 @@ namespace {
         ev->restore_gc_safe_closure_id(st.raised_watermark, st.saved_watermark);
     }
 } // namespace
-
 extern "C" void aura_fiber_root_pending_body(void* evaluator, std::uint64_t closure_id,
                                              std::uint64_t fiber_id) noexcept {
     if (!evaluator)
@@ -3527,7 +3354,6 @@ extern "C" void aura_fiber_root_pending_body(void* evaluator, std::uint64_t clos
         // pre-#4697 behaviour) instead of terminating the process.
     }
 }
-
 extern "C" void aura_fiber_release_pending_body(void* evaluator, std::uint64_t fiber_id) noexcept {
     if (!evaluator)
         return;
@@ -3554,7 +3380,6 @@ extern "C" void aura_fiber_release_pending_body(void* evaluator, std::uint64_t f
         // only pins closures (it never frees a live one).
     }
 }
-
 // Issue #4698: the serve-async scheduler backend's pending body root.
 //
 // The closure to protect is the NEWEST tree-walker closure: the fiber
@@ -3599,7 +3424,6 @@ extern "C" void aura_fiber_root_pending_body_latest(void* evaluator) noexcept {
         // pre-#4698 behaviour) instead of terminating the process.
     }
 }
-
 // Issue #4698: release the serve-async scheduler backend's pending body
 // root - the body has been applied, so the closure is not needed any
 // more. Idempotent: a release without a matching root is a no-op.
@@ -3628,17 +3452,14 @@ extern "C" void aura_fiber_release_pending_body_latest(void* evaluator) noexcept
         // only pins closures (it never frees a live one).
     }
 }
-
 extern "C" void aura_fiber_note_spawn_body(std::uint64_t closure_id) noexcept {
     tls_spawn_body_cid = closure_id;
 }
-
 extern "C" std::uint64_t aura_fiber_take_spawn_body() noexcept {
     const auto cid = tls_spawn_body_cid;
     tls_spawn_body_cid = 0;
     return cid;
 }
-
 // Issue #5099: pin one body closure. The numeric watermark still rises so a
 // (gc-freeze) that races the pin cannot be lowered by the release, but the
 // sweep reads the exact id from unkeyed_cids / id_roots instead of every id
@@ -3676,7 +3497,6 @@ extern "C" std::uint64_t aura_fiber_root_pending_closure(void* evaluator,
     }
     return pinned;
 }
-
 extern "C" void aura_fiber_release_pending_closure(void* evaluator,
                                                    std::uint64_t closure_id) noexcept {
     if (!evaluator)
@@ -3702,7 +3522,6 @@ extern "C" void aura_fiber_release_pending_closure(void* evaluator,
         // [SILENCE-PRIM-#5099] noexcept C ABI.
     }
 }
-
 extern "C" void aura_collect_pending_body_closures(const void* evaluator,
                                                    std::vector<std::uint64_t>& out) noexcept {
     out.clear();
@@ -3726,7 +3545,6 @@ extern "C" void aura_collect_pending_body_closures(const void* evaluator,
         out.clear();
     }
 }
-
 // Issue #1880 / #2118 / #2555: thread-local TransactionGuard for orch agent body
 // (host path: full MBG via TransactionGuardHost) + soft per-fiber depth
 // registration (fiber path: soft sentinel host, no full MBG stack).
@@ -3755,7 +3573,6 @@ namespace {
     // with the same defuse_version the enter side captured (avoid version
     // drift between the two publish_mutation_safety_mirrors calls).
     thread_local Evaluator* g_orch_soft_boundary_ev = nullptr;
-
     void orch_soft_boundary_enter(Evaluator* ev) noexcept {
         if (!ev)
             return;
@@ -3797,7 +3614,6 @@ namespace {
         if (auto* m = static_cast<CompilerMetrics*>(ev->compiler_metrics()))
             m->orch_agent_boundary_entered_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     void orch_soft_boundary_exit() noexcept {
         if (g_orch_soft_boundary_depth <= 0)
             return;
@@ -3838,7 +3654,6 @@ namespace {
             g_orch_soft_boundary_ev = nullptr;
     }
 } // namespace
-
 // Issue #4870: a soft orch boundary is not a real mutation boundary. The
 // typed-entry readiness face treats it as real quiet (the same face a fiber
 // body enters at depth 0) so a production-default agent body can run; the
@@ -3847,7 +3662,6 @@ extern "C" std::size_t aura_evaluator_soft_boundary_depth() {
     return g_orch_soft_boundary_depth > 0 ? static_cast<std::size_t>(g_orch_soft_boundary_depth)
                                           : 0;
 }
-
 // Issue #2884: agent_send_safe auto handoff_ref path. Lives here (not in
 // agent_spawn.h) so orch headers never import aura.compiler.evaluator —
 // that import broke evaluator_ctor.cpp ddi scan ("module already imported").
@@ -3866,11 +3680,9 @@ extern "C" int aura_orch_agent_send_handoff(void* evaluator, std::uint64_t node_
     *out_token = static_cast<std::uint64_t>(out->id);
     return 1;
 }
-
 extern "C" int aura_orch_agent_body_try_acquire() {
     return aura_orch_agent_body_try_acquire_ex(/*register_soft_boundary=*/1);
 }
-
 extern "C" int aura_orch_agent_body_try_acquire_ex(int register_soft_boundary) {
     g_orch_body_acq_deny = 0;
     // Issue #2543: once per agent-body enter — sample hot-update health and
@@ -4045,7 +3857,6 @@ extern "C" int aura_orch_agent_body_try_acquire_ex(int register_soft_boundary) {
     }
     return 0;
 }
-
 extern "C" void aura_orch_agent_body_release_guard() {
     // Issue #2555: TransactionGuard dtor releases MBG / soft host.
     // Soft depth is also released via soft_host.release when handle was soft.
@@ -4058,7 +3869,6 @@ extern "C" void aura_orch_agent_body_release_guard() {
     // Drain any residual soft depth (e.g. pure-skip path or pre-#2555).
     orch_soft_boundary_exit();
 }
-
 // Issue #2118: worker steal path notes orch agent soft-boundary skip.
 extern "C" void aura_orch_note_agent_steal_skipped_boundary() {
     aura::orch::g_orch_module_stats.orch_agent_steal_skipped_boundary_total.fetch_add(
@@ -4069,7 +3879,6 @@ extern "C" void aura_orch_note_agent_steal_skipped_boundary() {
             m->orch_agent_steal_skipped_boundary_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #2010 / #2228 / #2398: MultiFiberMailbox backpressure → OrchModuleStats.
 // Strong def overrides fiber_bridge weak no-op when evaluator/orch is linked.
 // send_backpressure_total is cumulative; note_mailbox_bp_recent_event feeds
@@ -4085,7 +3894,6 @@ extern "C" void aura_orch_note_mailbox_backpressure() {
     aura::orch::note_mailbox_bp_recent_event(aura::serve::mf_mailbox::g_mf_mailbox_bp_note_scope,
                                              aura::serve::mf_mailbox::g_mf_mailbox_bp_note_sender);
 }
-
 // Issue #2491: TenantScope install at Fiber::resume entry from the
 // fiber's assigned_tenant_id (when set + production sandbox active).
 // Strong def overrides fiber_bridge weak no-op when the Evaluator
@@ -4100,7 +3908,6 @@ namespace {
     thread_local std::uint64_t g_fiber_prev_quota_tenant{0};
     thread_local bool g_fiber_quota_tenant_bound{false};
 } // namespace
-
 extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noexcept {
     if (!fiber_ptr)
         return;
@@ -4301,11 +4108,9 @@ extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noex
         aura::core::resource_quota::set_current_quota_tenant(qtid);
     }
 }
-
 extern "C" void* aura_fiber_tenant_scope_evaluator_for_test() noexcept {
     return g_fiber_tenant_scope ? static_cast<void*>(g_fiber_tenant_scope->evaluator()) : nullptr;
 }
-
 void Evaluator::release_thread_tenant_scope_for_this() noexcept {
     if (!g_fiber_tenant_scope || g_fiber_tenant_scope->evaluator() != this)
         return;
@@ -4316,7 +4121,6 @@ void Evaluator::release_thread_tenant_scope_for_this() noexcept {
         g_fiber_quota_tenant_bound = false;
     }
 }
-
 extern "C" void aura_fiber_release_tenant_scope_after_yield() noexcept {
     // Release the scope first. Issue #4279: TenantScope::release restores
     // the quota TLS it snapshotted at enter (the post-#3668 bind). The
@@ -4339,7 +4143,6 @@ extern "C" void aura_fiber_release_tenant_scope_after_yield() noexcept {
     if (aura::serve::g_current_fiber)
         aura::serve::g_current_fiber->set_resume_had_mismatch(false);
 }
-
 // Issue #4098: Fiber::resume calls this on the thread that is about to
 // run the fiber. A foreign TLS boundary note (previous fiber, stolen
 // off this worker) must not become the next Guard's session mid. A
@@ -4358,14 +4161,12 @@ extern "C" void aura_fiber_reconcile_boundary_audit_on_resume(void* fiber_ptr) n
     if (session != 0 && !typed_audit::g_tls_boundary_audit_noted)
         typed_audit::note_boundary_audit_mid(session);
 }
-
 // Issue #4098: Fiber::resume calls this after swapcontext returns, on
 // the worker the fiber just left. The next fiber scheduled here must
 // not inherit this note.
 extern "C" void aura_fiber_clear_boundary_audit_after_yield() noexcept {
     typed_audit::clear_boundary_audit_mid();
 }
-
 // Issue #2397: Fiber reclaim still-running / body-retired → OrchModuleStats.
 // Strong defs override fiber_bridge weak no-ops when evaluator/orch is linked.
 // Fiber owns the process-truth gauges; these mirrors feed query:orch-module-stats.
@@ -4391,7 +4192,6 @@ extern "C" void aura_orch_note_join_drain_reclaim_still_running_drop() {
                                                std::memory_order_relaxed)) {
     }
 }
-
 // Issue #2636: env opt-in flag for force-safepoint on mark_reclaimed.
 // Weak default ON (preserve #2533 production behavior when orch not linked).
 // When orch/evaluator is linked, this strong def reads the env once and
@@ -4409,20 +4209,17 @@ extern "C" int aura_force_safepoint_on_orphan_enabled_default() {
     }();
     return cached;
 }
-
 // Issue #2636: residual body-age → OrchModuleStats mirror (called by
 // fiber.cpp on body exit / dtor). Strong def bumps g_orch_module_stats
 // body_age_ms_max via CAS + _sum + _samples.
 extern "C" void aura_orch_note_residual_body_age_ms(std::uint64_t age_ms) {
     aura::orch::note_residual_body_age_ms(age_ms);
 }
-
 // Issue #2636: env-opt-in force-safepoint counter mirror (called by
 // fiber.cpp mark_reclaimed when env flag is on).
 extern "C" void aura_orch_bump_force_safepoint_on_orphan_total() {
     aura::orch::bump_force_safepoint_on_orphan_total();
 }
-
 // Issue #4299: live-abandon agents_active one-shot release. The Fiber
 // (serve) consumes the transferred flag at the Done/reap edge
 // (on_fiber_done / reap_orphans_now) and forwards here; the strong def
@@ -4431,7 +4228,6 @@ extern "C" void aura_orch_bump_force_safepoint_on_orphan_total() {
 extern "C" void aura_orch_release_agents_active_once() {
     aura::orch::release_agents_active_decrement_once();
 }
-
 // Returns 0 if deliverable, 1 if linear/StableNodeRef violation (drop message).
 extern "C" int aura_evaluator_mailbox_linear_check(std::uint64_t from_fiber, std::uint64_t to_fiber,
                                                    const char* payload, std::size_t payload_len) {
@@ -4441,9 +4237,7 @@ extern "C" int aura_evaluator_mailbox_linear_check(std::uint64_t from_fiber, std
     std::string_view pv(payload ? payload : "", payload_len);
     return ev->probe_mailbox_linear_and_stable_refs(from_fiber, to_fiber, pv) ? 0 : 1;
 }
-
 // Issue #683: linear ownership enforcement on work-steal.
-
 // Issue #1637: sole public C trampolines for panic checkpoint restore
 // (void* signature). Bump bridge fallback counters then drive the real
 // restore via yield_hook_evaluator() / optional ev_ptr cast. Bridge no
@@ -4451,7 +4245,6 @@ extern "C" int aura_evaluator_mailbox_linear_check(std::uint64_t from_fiber, std
 extern "C" void aura_note_steal_restore_fallback(void);
 extern "C" void aura_note_compact_restore_fallback(void);
 extern "C" void aura_note_hot_swap_restore_fallback(void);
-
 extern "C" void aura_evaluator_post_steal_panic_restore(void* ev_ptr) {
     aura_note_steal_restore_fallback();
     auto* ev = static_cast<Evaluator*>(ev_ptr);
@@ -4462,7 +4255,6 @@ extern "C" void aura_evaluator_post_steal_panic_restore(void* ev_ptr) {
     ev->bump_post_steal_checkpoint_restore_total();
     ev->restore_panic_checkpoint_on_fiber_resume_if_needed();
 }
-
 extern "C" void aura_evaluator_post_compact_panic_restore(void* ev_ptr) {
     aura_note_compact_restore_fallback();
     auto* ev = static_cast<Evaluator*>(ev_ptr);
@@ -4473,7 +4265,6 @@ extern "C" void aura_evaluator_post_compact_panic_restore(void* ev_ptr) {
     ev->bump_post_compact_checkpoint_restore_total();
     ev->restore_panic_checkpoint_on_arena_compact_if_needed();
 }
-
 extern "C" void aura_evaluator_hot_swap_panic_restore(void* ev_ptr) {
     aura_note_hot_swap_restore_fallback();
     auto* ev = static_cast<Evaluator*>(ev_ptr);
@@ -4484,7 +4275,6 @@ extern "C" void aura_evaluator_hot_swap_panic_restore(void* ev_ptr) {
     ev->bump_post_hot_swap_checkpoint_restore_total();
     ev->restore_panic_checkpoint_on_hot_swap_if_needed();
 }
-
 // Issue #812: steal+arena+GC coordination hooks
 extern "C" void aura_evaluator_bump_steal_arena_yield() {
     auto* ev = evaluator_for_scheduler_hooks();
@@ -4498,7 +4288,6 @@ extern "C" void aura_evaluator_bump_steal_outermost_enforced() {
         return;
     ev->bump_steal_outermost_only_enforced();
 }
-
 // Issue #1641: C trampolines for Scheduler/Worker steal observability
 // (serve/*.cpp cannot name Evaluator / import the module).
 extern "C" void aura_evaluator_bump_boundary_held_steal_safe() {
@@ -4525,7 +4314,6 @@ extern "C" void aura_evaluator_bump_starvation_mitigated_for_boundary() {
         return;
     ev->bump_starvation_mitigated_for_boundary_count();
 }
-
 extern "C" void aura_evaluator_probe_linear_on_steal() {
     auto* ev = Evaluator::yield_hook_evaluator();
     if (!ev)
@@ -4546,7 +4334,6 @@ extern "C" void aura_evaluator_probe_linear_on_steal() {
         ev->bump_concurrent_safety_aot_reload_at_guard();
     }
 }
-
 // Issue #2203 / #2314 / #2351 / #2377 / #2510 / #2546 / #2552 / #2609:
 // single mandatory steal-complete entry. Called from WorkerThread::try_steal_from
 // on every successful cross-worker steal (strong symbol linked). Production
@@ -4610,7 +4397,6 @@ extern "C" int aura_abi_strong_probe_linear_on_steal_v(void) noexcept {
 extern "C" int aura_abi_strong_ir_typed_entry_v(void) noexcept {
     return 1;
 }
-
 extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
     // Always count the steal-complete entry (even with null fiber).
     // Issue #3779: single SSOT bump for Agent-visible steal_complete_total —
@@ -4624,7 +4410,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
         if (auto* m = static_cast<CompilerMetrics*>(ev->compiler_metrics()))
             m->steal_complete_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     auto* fiber = static_cast<aura::serve::Fiber*>(fiber_ptr);
     // Issue #3967: mark steal even when mailbox_ is still null so the
     // attach-time held_ref walk can tell steal from a no-steal race.
@@ -4661,7 +4446,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
         // thief worker observes a published storage after the push.
         (void)fiber->mutation_stack_ptr();
         (void)fiber->yield_checkpoint_ptr();
-
         // Prefer yield-checkpoint evaluator_id (previous host at yield).
         if (void* yp = fiber->yield_checkpoint_ptr()) {
             auto& ystack = fiber_stack_pool_detail::yield_stack_from_ptr(yp);
@@ -4669,7 +4453,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
                 prev_eval_id = ystack.back().evaluator_id;
         }
     }
-
     // Issue #3850: set when production early-clears prev CP so Ok-path
     // cleared_on_steal_ok_total still bumps after hard_failed is known.
     bool panic_cp_cleared_early = false;
@@ -4758,7 +4541,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
     }
     // Issue #3779: steal_complete_total already bumped at entry (gc_hooks /
     // AdaptiveStealStats / CompilerMetrics mirror) — no mid-body re-bump.
-
     // (4) Issue #2351 / #2510: LayoutStamp dual-check at steal-complete
     // (before fiber is pushed local / resumed). Zero cost when no stamp
     // set (single has_resume_layout_stamp load). Does NOT clear the stamp
@@ -4833,7 +4615,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
             }
         }
     }
-
     // (5) Issue #2510: transactional EnvFrame + provenance restamp on the
     // success path (sole restamp entry for successful steal under strong
     // ABI). Skipped after hard-fail so generation-behind fiber never gets
@@ -4863,7 +4644,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
             type_fence_applied = true; // fence entry ran (same-epoch advance ok)
         }
     }
-
     // (6) Issue #2507 / #3171: invalidate OwnershipEscapeSummary / MoveOp
     // elision gate for the stolen eval (and previous host when known).
     // Steal may leave a live summary under an un-advanced cache_epoch —
@@ -4900,7 +4680,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
                 clear_for_ev(static_cast<Evaluator*>(prev_eval_id));
         }
     }
-
     // (7) Fold linear + outermost metrics into the same transaction so
     // worker never needs the legacy N-call residual-less path under a
     // full link (#2377). Weak stubs remain for light binaries only.
@@ -4909,7 +4688,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
         aura_evaluator_probe_linear_on_steal();
         aura_evaluator_bump_steal_outermost_enforced();
     }
-
     // (8) Issue #2546: hard-AND residual GcDeferReason == 0 on success path.
     // After LayoutStamp dual-check + restamp + linear probe, residual must
     // be clear under Hard/production (same fail-closed shape as LayoutStamp
@@ -5084,7 +4862,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
             }
         }
     }
-
     // (9) Issue #2609: hard-AND residual (already 0 here) + linear force
     // authority + type fence. Extends #2546 so steal-complete cannot leave
     // half-green linear sticky / skipped type fence under Hard/production.
@@ -5136,7 +4913,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
         else
             (void)aura::core::lifetime::unpin_linear_roots_owned_by(nullptr);
     }
-
     // Issue #3111: post-steal re-validate held_ref messages in this fiber's
     // mailbox. Under production + a stolen fiber that owns (or is attached
     // to) a mailbox with held_ref messages, the post-steal generation may
@@ -5180,7 +4956,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
         ::aura::serve::mf_mailbox::revalidate_held_ref_after_steal();
     }
 }
-
 // Issue #2203: test-only helper — seed fiber yield-checkpoint evaluator_id
 // (previous host) then invoke steal-complete. Production steal path gets
 // evaluator_id from checkpoint_yield_boundary at real yield time.
@@ -5199,7 +4974,6 @@ extern "C" void aura_evaluator_test_seed_yield_cp_and_steal_complete(void* fiber
     stack->push_back(std::move(cp));
     aura_evaluator_on_steal_complete(fiber);
 }
-
 // Issue #2310: per-CompilerMetrics force-deopt bumper. Mirrors the
 // C ABI hook in aura_jit_bridge.cpp + strong def in this TU.
 void Evaluator::bump_steal_snapshot_mismatch_force_deopt_total() noexcept {
@@ -5207,14 +4981,12 @@ void Evaluator::bump_steal_snapshot_mismatch_force_deopt_total() noexcept {
         m->steal_snapshot_mismatch_force_deopt_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 std::uint64_t Evaluator::steal_snapshot_mismatch_force_deopt_total() noexcept {
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
         return m->steal_snapshot_mismatch_force_deopt_total.load(std::memory_order_relaxed);
     }
     return 0;
 }
-
 // Issue #2310: fail-closed force-deopt on steal snapshot inconsistency.
 // Strong def here bumps per-CompilerMetrics counter when scheduler
 // evaluator is live + runs refresh_after_fiber_migration on the fiber
@@ -5235,7 +5007,6 @@ extern "C" void aura_force_deopt_on_steal_snapshot_mismatch(void* fiber_ptr) noe
     // Mirror into Fiber::bump_steal_snapshot_mismatch_force_deopt for
     // process-wide aggregate (also bumped by aura_jit_bridge.cpp fallback).
     aura::serve::Fiber::bump_steal_snapshot_mismatch_force_deopt();
-
     // Refresh under exclusive recovery: run the unified refresh on the
     // fiber to repair state (LayoutStamp fence + dual-check + orphan GC
     // defer clear + linear repin). This is the defense-in-depth path —
@@ -5247,7 +5018,6 @@ extern "C" void aura_force_deopt_on_steal_snapshot_mismatch(void* fiber_ptr) noe
         }
     }
 }
-
 // Issue #1490 / #1631: refresh EnvFrame.version_ / bridge_epoch after fiber
 // steal. Walks live closures, refreshes stale frames, repairs dual-path
 // drift, optionally compact. Bridge drift triggers JIT active-closure walk
@@ -5259,7 +5029,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
     const auto current_defuse = defuse_version_snapshot();
     const auto current_bridge = current_bridge_epoch();
     const auto epoch_target = expected_epoch != 0 ? expected_epoch : current_bridge;
-
     std::size_t refreshed = 0;
     std::size_t version_mismatch = 0;
     std::size_t bridge_mismatch = 0;
@@ -5270,7 +5039,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
     // mutex (on_arena_compact_hook); binding under the locks would invert
     // that order.
     std::vector<void*> steal_elevate_bind;
-
     {
         // Shared locks while inspecting; refresh_stale_frame_in_walk needs
         // the env shared lock held by the caller contract.
@@ -5281,7 +5049,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
             ef_lock[ef_i] =
                 std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
-
         // Issue #1903: track the IDs of refreshed frames so the caller
         // (complete_post_resume_steal_refresh) can run a final
         // ensure_dual_path_consistent pass on each. Doing it here would
@@ -5289,7 +5056,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         // to the caller keeps the lock window tight.
         std::vector<EnvId> refreshed_ids;
         refreshed_ids.reserve(::aura::scale::kBits16);
-
         auto consider_frame = [&](EnvId id) {
             if (id == NULL_ENV_ID)
                 return;
@@ -5312,10 +5078,8 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
                 refresh_stale_frame_in_walk(id, "refresh_stale_frames_after_steal");
             }
         };
-
         if (hint_env_id != 0 && hint_env_id != static_cast<std::uint64_t>(NULL_ENV_ID))
             consider_frame(static_cast<EnvId>(hint_env_id));
-
         for (const auto& cl_sh : closures_shards_)
             for (const auto& [cid, cl] : cl_sh.map) {
                 (void)cid;
@@ -5327,7 +5091,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
                     ++bridge_mismatch;
                 consider_frame(cl.env_id);
             }
-
         // Issue #1903: dual-path consistency on frames whose bindings
         // were rewritten to this defuse. Issue #4099: a merely-behind
         // frame is not in refreshed_ids, so this walk does not touch
@@ -5339,7 +5102,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
                 bump_envframe_post_steal_dual_synced();
             }
         }
-
         // Issue #2632 AC3. Issue #3479: post-steal elevation of EnvFrame
         // cell/closure identities. Dummy StableNodeRef was not cover.
         // Production walks EvalValue cell/closure variants. Issue #4286:
@@ -5413,7 +5175,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
             }
         }
     }
-
     // Issue #4286 / #4124: bind outside the shard locks, then RAII-unnote
     // before this refresh returns. Soft / !moving: bind notes nothing.
     for (void* p : steal_elevate_bind) {
@@ -5424,7 +5185,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         aura::ast::TemporaryMovingLivePtrCanary guard;
         guard.own_noted(bound);
     }
-
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics());
     if (version_mismatch > 0 || bridge_mismatch > 0) {
         if (m) {
@@ -5441,7 +5201,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         }
         bump_envframe_concurrent_steal_resync();
     }
-
     // Issue #1631: bridge drift → force active-closure walk (deopt/rebuild
     // fallback). Weak/stub no-ops when JIT is not linked.
     if (bridge_mismatch > 0) {
@@ -5452,7 +5211,6 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         if (deopted > 0)
             aura_aot_record_deopt_on_steal();
     }
-
     // Heavy path: reclaim dead frames / rewrite orphan env_ids when
     // OOB or INVALID frames were observed (true drift, not soft stale).
     // Issue #1889: compact_env_frames itself dual-epoch bumps under its
@@ -5463,10 +5221,8 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         if (m)
             m->envframe_dualpath_repair_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     return refreshed;
 }
-
 void Evaluator::probe_and_repin_linear_on_steal() noexcept {
     probe_linear_ownership_on_fiber_steal();
     (void)re_pin_cow_children_from_snapshot();
@@ -5476,7 +5232,6 @@ void Evaluator::probe_and_repin_linear_on_steal() noexcept {
     // still restamp inside the triad.
     (void)unified_restamp_after_boundary(UnifiedRestampSite::StealComplete);
 }
-
 // Issue #1612: MacroIntroduced-specific marker + provenance refresh.
 // Called from complete_post_resume_steal_refresh (Fiber::resume / steal)
 // and on_arena_compact_hook (GC compact). Walks workspace MacroIntroduced
@@ -5488,12 +5243,10 @@ std::size_t Evaluator::refresh_stale_macro_frames(std::uint64_t /*hint_env_id*/,
     auto* ws = workspace_flat();
     if (!ws || ws->size() == 0)
         return 0;
-
     std::size_t repaired = 0;
     std::size_t stale_prevented = 0;
     constexpr auto kExpansion =
         static_cast<std::uint8_t>(aura::ast::FlatAST::MacroDirtyReason::kMacroExpansion);
-
     // Workspace scan: MacroIntroduced nodes must keep the expansion bit
     // (detect drift after concurrent mutate / compact).
     // Issue #4309: a User node that merely has kMacroExpansion is not
@@ -5520,7 +5273,6 @@ std::size_t Evaluator::refresh_stale_macro_frames(std::uint64_t /*hint_env_id*/,
             ++repaired;
         }
     }
-
     // Pinned StableNodeRefs targeting MacroIntroduced: force refresh_if_stale.
     auto restamp_macro_pins = [&](std::vector<aura::ast::FlatAST::StableNodeRef>& pins) {
         for (auto& ref : pins) {
@@ -5540,7 +5292,6 @@ std::size_t Evaluator::refresh_stale_macro_frames(std::uint64_t /*hint_env_id*/,
         std::scoped_lock<std::mutex> lock(cow_boundary_pins_mtx_);
         restamp_macro_pins(cow_boundary_pinned_refs_);
     }
-
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
         if (stale_prevented > 0)
             m->macro_stale_ref_prevented_total.fetch_add(stale_prevented,
@@ -5549,7 +5300,6 @@ std::size_t Evaluator::refresh_stale_macro_frames(std::uint64_t /*hint_env_id*/,
     }
     return repaired;
 }
-
 void Evaluator::probe_and_repin_macro_provenance() noexcept {
     auto* ws = workspace_flat();
     if (!ws)
@@ -5583,7 +5333,6 @@ void Evaluator::probe_and_repin_macro_provenance() noexcept {
         m->macro_provenance_probe_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 extern "C" {
 std::uint64_t aura_per_fiber_stack_pool_hits() {
     return aura::serve::metrics::per_fiber_stack_pool_stats().pool_hits.load(
@@ -5619,5 +5368,4 @@ std::int64_t aura_per_fiber_stack_pool_live_stacks() {
         std::memory_order_relaxed);
 }
 }
-
 } // namespace aura::compiler

@@ -70,7 +70,6 @@
 #include "compiler/security_side_effect.hh" // #5560: one effect table for AOT grants
 #include "compiler/jit_assumptions.hh"      // #4569 --jit-session stats
 #include "compiler/write_scope.hh"          // #4912 write:out/
-
 import std;
 import aura.core;
 import aura.compiler.service;
@@ -91,14 +90,12 @@ import aura.diag;
 import aura.compiler.cache;
 import aura.compiler.value;
 import aura.repl;
-
 // C-linkage bridge to reflection-based --inspect
 // (implemented in ir_reflect_serialize.cpp, compiled with -freflection).
 // #4936: the returned buffer is held in aura::ir::IrBufferPtr
 // (compiler/ir_buffer_abi.h, included above import std).
 extern "C" bool aura_emit_object_file(const void* mod, const char* path);
 extern "C" int aura_link_emitted_c(const char* c_path, const char* out_path);
-
 extern "C" void aura_reset_runtime(); // Issue #137: cleanup at exit
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" std::uint64_t aura_jit_float_pool_size(); // Issue #4570 --jit-session
@@ -106,7 +103,6 @@ extern "C" std::uint64_t aura_jit_float_pool_size(); // Issue #4570 --jit-sessio
 // can record the Evaluator's current emit epoch.
 extern "C" void aura_set_aot_defuse_version(std::uint64_t v);
 extern "C" std::uint64_t aura_get_aot_defuse_version(void);
-
 // Issue #157 Phase 5: jit:metrics --serve command accessors.
 // Exposes the runtime telemetry counters (bypass_count /
 // unchecked_fastpath_count / deopt_count) to ops dashboards.
@@ -118,8 +114,6 @@ extern "C" std::uint64_t aura_bypass_count();
 extern "C" std::uint64_t aura_unchecked_fastpath_count();
 extern "C" std::uint64_t aura_deopt_count();
 extern "C" void aura_counters_reset();
-
-
 // JSON pretty-printer (no external dependencies, safe for module TU)
 static std::string prettify_json(const std::string& compact) {
     std::string out;
@@ -127,7 +121,6 @@ static std::string prettify_json(const std::string& compact) {
     int indent = 0;
     bool in_string = false;
     bool escaped = false;
-
     for (std::size_t i = 0; i < compact.size(); ++i) {
         char c = compact[i];
         if (escaped) {
@@ -149,7 +142,6 @@ static std::string prettify_json(const std::string& compact) {
             out += c;
             continue;
         }
-
         if (c == '{' || c == '[') {
             out += c;
             out += '\n';
@@ -175,7 +167,6 @@ static std::string prettify_json(const std::string& compact) {
     out += '\n';
     return out;
 }
-
 // Format helper: format EvalValue with access to string heap
 static std::string fmt_val(const aura::compiler::types::EvalValue& v,
                            aura::compiler::CompilerService& cs) {
@@ -187,17 +178,14 @@ static std::string fmt_val(const aura::compiler::types::EvalValue& v,
                                         cs.evaluator().pairs(), 0, &cs.evaluator().primitives(),
                                         keywords, cs.evaluator().vector_heap(), symbols);
 }
-
 // JSON helper: wrap a string value for JSON (escape quotes and backslashes)
 static std::string json_escape(std::string_view s) {
     return aura::json::escape(s);
 }
-
 // #5240: machine-readable diagnostic (one JSON object, stderr).
 // code is the stable kind_ident (not an enum ordinal); span is 1-based
 // UTF-8 byte columns, end == start until the AST records an end.
 static bool g_diag_json = false;
-
 // #5240: CLI exit-code table (one-shot runs). 0 ok, 1 runtime,
 // 2 usage, 3 parse, 4 static (type/unbound/effect/module).
 // Issue #5940: --typecheck is a static-analysis tool, not a run: it keeps
@@ -205,7 +193,6 @@ static bool g_diag_json = false;
 // Issue #5940: --typecheck is a static-analysis tool, not a run: it keeps
 // 0 (clean) / 1 (diagnostics found) and prints the type report.
 static int g_run_exit_code = 1;
-
 static int exit_code_for_kind(aura::diag::ErrorKind k) {
     using K = aura::diag::ErrorKind;
     switch (k) {
@@ -228,8 +215,6 @@ static int exit_code_for_kind(aura::diag::ErrorKind k) {
             return 1;
     }
 }
-
-
 static bool emit_diag_json(const aura::diag::Diagnostic& d, std::string_view source) {
     if (!g_diag_json)
         return false;
@@ -288,8 +273,6 @@ static bool emit_diag_json(const aura::diag::Diagnostic& d, std::string_view sou
     std::println(std::cerr, "{}", out);
     return true;
 }
-
-
 // Issue #147: stringify InvariantStatus enum for JSON output.
 static std::string invariant_status_to_string(aura::ast::InvariantStatus st) {
     switch (st) {
@@ -304,7 +287,6 @@ static std::string invariant_status_to_string(aura::ast::InvariantStatus st) {
             return "NotChecked";
     }
 }
-
 // Issue #147: serialize the diagnostics vector as a JSON array. Each
 // entry is {"node":N,"kind":"...","message":"..."}. Returns "[]" when
 // the vector is empty so callers can always concat the result.
@@ -347,7 +329,6 @@ invariant_diagnostics_to_json(const std::vector<aura::compiler::OwnershipNote>& 
     out += "]";
     return out;
 }
-
 // Issue #147: print a typed-mutate JSON response with invariant
 // diagnostics. Used by both --serve and --serve-async handlers so
 // the protocol stays in sync.
@@ -364,7 +345,6 @@ static void print_typed_mutate_response(const aura::compiler::CompilerService::M
             json_escape(r.error.empty() ? "mutation failed" : r.error), ist, diags);
     }
 }
-
 // Minimal JSON parser for --serve protocol messages.
 // Only supports flat objects: {"key":"value","key2":"value2"}
 // Returns an empty map on parse failure.
@@ -375,26 +355,21 @@ parse_json_command(std::string_view line) {
         result;
     if (line.empty())
         return result;
-
     auto p = line.data();
     auto end = p + line.size();
-
     // Skip whitespace and opening brace
     auto skip_ws = [&]() {
         while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
             ++p;
     };
-
     skip_ws();
     if (p >= end || *p != '{')
         return result;
     ++p;
-
     while (p < end) {
         skip_ws();
         if (p >= end || *p == '}')
             break;
-
         // Parse key
         if (*p != '"')
             return result;
@@ -412,12 +387,10 @@ parse_json_command(std::string_view line) {
         if (p >= end)
             return result;
         ++p; // skip closing quote
-
         skip_ws();
         if (p >= end || *p != ':')
             return result;
         ++p;
-
         skip_ws();
         // Parse value (string or number/bool/null)
         std::string value;
@@ -460,9 +433,7 @@ parse_json_command(std::string_view line) {
                 value += *p++;
             }
         }
-
         result[std::move(key)] = std::move(value);
-
         skip_ws();
         if (p >= end)
             break;
@@ -475,10 +446,8 @@ parse_json_command(std::string_view line) {
         // Unexpected character
         return result;
     }
-
     return result;
 }
-
 // ── Lazy soft oneshot std prelude (#4178–#4219 follow-up) ───────────────
 // The prelude auto-loads std/list, std/string, std/hash and std/math for
 // every oneshot invocation (`aura -e` / file / pipe / --load). Loading all
@@ -514,7 +483,6 @@ static bool tokenize_identifiers(const std::string& s, std::set<std::string>& ou
     flush();
     return !out.empty();
 }
-
 static bool extract_module_export_names(const std::string& text, std::set<std::string>& out) {
     const auto p = text.find("(export");
     if (p == std::string::npos)
@@ -569,7 +537,6 @@ static bool extract_module_export_names(const std::string& text, std::set<std::s
     }
     return !out.empty();
 }
-
 static bool oneshot_source_may_use_module(const std::set<std::string>& source_tokens,
                                           const std::string& module_path) {
     std::ifstream mf(module_path);
@@ -585,7 +552,6 @@ static bool oneshot_source_may_use_module(const std::set<std::string>& source_to
     }
     return false;
 }
-
 // Build the oneshot std prelude, requiring only the modules the program can
 // reference. Returns empty when no module is needed. Dynamic / module-loading
 // programs keep the full eager prelude.
@@ -625,7 +591,6 @@ static std::string build_lazy_oneshot_std_prelude(const std::string& source) {
     }
     return prelude;
 }
-
 // Issue #4497: defined in evaluator_primitives_runtime.cpp.
 extern "C" std::uint64_t aura_displayed_error_count() noexcept;
 // Issue #5241: kind (diag::ErrorKind ordinal) of the last displayed error;
@@ -637,7 +602,6 @@ extern "C" void aura_set_cli_fiber_body_limit(int n) noexcept;
 // 0 keeps the historical unlimited default; a positive value makes
 // fiber:spawn answer #f at the cap.
 extern "C" void aura_set_cli_thread_fiber_max(int n) noexcept;
-
 // Issue #4622: length of the Scheme-style character literal that starts at
 // 'i' in 'src' (src[i] == '#' and src[i+1] == '\\'), or 0 when those bytes
 // do not open one. The lexer (src/parser/lexer_impl.cpp, read_character,
@@ -685,7 +649,6 @@ static std::size_t character_literal_length(std::string_view src, std::size_t i)
         ++p;
     return p - i;
 }
-
 // Issue #4892 (string_ref_walk_4320 bench regression): the #4865 form-by-form face used the
 // permissive (Allow) policy for EVERY top-level form, so a top-level `while`
 // / named-let loop that the IR used to keep (ForceSoa → ContinueIr) silently
@@ -717,7 +680,6 @@ static bool is_value_define_form(std::string_view f) {
         return false; // (define f (lambda ...)) — procedure define
     return true;
 }
-
 // Issue #4892 (string_ref_walk_4320 bench regression): textual guard for the Begin-wrap below. A
 // top-level form that creates a closure or a fiber / agent / scope task is
 // left on the unwrapped #4865 path.
@@ -729,7 +691,6 @@ static bool form_builds_closure_or_task(std::string_view f) {
     }
     return false;
 }
-
 // Issue #4893: the Begin-wrap below must never wrap a definitional top-level
 // form. Wrapping `(define-hygienic-macro ...)` / `(defmacro ...)` in a Begin
 // made the macro registration a nested form, so later top-level forms saw
@@ -755,7 +716,6 @@ static bool form_head_is_definitional(std::string_view f) {
     }
     return false;
 }
-
 // Issue #4893: name bound by a top-level user macro definition
 // (`(defmacro (m x) ...)`, `(define-hygienic-macro[*] (m a b) ...)`, or the
 // `(defmacro m ...)` symbol spelling); empty for any other form.
@@ -778,7 +738,6 @@ static std::string user_macro_def_name(std::string_view f) {
         ++j;
     return std::string(rest.substr(i, j - i));
 }
-
 // Issue #4893: does `f` mention symbol `name` as a whole token? A top-level
 // form that calls a user macro must keep the #4865 per-form face (Allow, no
 // Begin-wrap): the ForceSoa IR route lowers the call as an ordinary
@@ -799,7 +758,6 @@ static bool form_mentions_symbol(std::string_view f, std::string_view name) {
     }
     return false;
 }
-
 // Issue #4899 follow-up: form-relative location for a top-level form's error
 // VALUE on the force-soa per-form faces. The value's recorded location can
 // belong to another form's flat (a procedure defined by an earlier form), so
@@ -818,7 +776,6 @@ static void register_entry_file(const char* path, std::string content) {
     aura::diag::set_entry_source_file(
         aura::diag::register_source_file(std::move(p), std::move(content)));
 }
-
 // Issue #4916: an error inside a required module also names the entry form
 // that called into it ("at helper.aura:4:4 <- main.aura:4:2"), so a call chain
 // across files is not reduced to the innermost frame. The entry position is
@@ -834,7 +791,6 @@ static void print_module_backtrace(const aura::diag::SourceLocation& err, std::u
         ++col;
     std::println(std::cerr, "  at {} \u2190 {}:{}:{}", err.format(), entry, line, col);
 }
-
 // Same, for a whole-program run: `at` is the stamped top-level form.
 static void print_module_backtrace_at(const aura::diag::SourceLocation& err,
                                       const aura::diag::SourceLocation& at, std::string_view src) {
@@ -849,11 +805,9 @@ static void print_module_backtrace_at(const aura::diag::SourceLocation& err,
         return;
     print_module_backtrace(err, at.line, at.column, src.substr(off));
 }
-
 static aura::diag::SourceLocation per_form_error_value_location(std::string_view form) {
     return aura::diag::SourceLocation{1u, (!form.empty() && form[0] == '(') ? 2u : 1u, 0};
 }
-
 // Issue #4865: split top-level forms so force-soa can evaluate them one at a
 // time. The define must run/register its evaluator value cell before a later
 // form's inline lambda is lowered; a single whole-file eval lowers every form
@@ -881,13 +835,11 @@ static std::string positioned_form(std::uint32_t line, std::uint32_t column,
     out += suffix;
     return out;
 }
-
 // Issue #5501: a project's aura.toml may raise capabilities only when the
 // user asked for the project face - `aura run` chdirs to the project root
 // and sets this. A plain `aura file.aura` / `aura --load f` must never let
 // the working directory (or the file's own directory) choose its sandbox.
 static bool g_trust_project = false;
-
 // Issue #4912: `preset = "dev"` from ./aura.toml, and only on the trusted
 // project face. Issue #5501: the entry file's own aura.toml is never read -
 // running someone's file must not import their capability choice. Only that
@@ -921,7 +873,6 @@ static std::string read_toml_preset([[maybe_unused]] const std::string& entry_pa
     }
     return {};
 }
-
 // Issue #5501: the ci preset's write root must stay inside the project.
 // An absolute path or a ".." component would turn ci into unscoped write.
 static bool trusted_out_dir(std::string_view out) {
@@ -934,7 +885,6 @@ static bool trusted_out_dir(std::string_view out) {
     }
     return true;
 }
-
 // Issue #4913: one flat `key = "value"` from an aura.toml.
 static std::string read_toml_key(const std::filesystem::path& toml, std::string_view key) {
     std::ifstream in(toml);
@@ -957,7 +907,6 @@ static std::string read_toml_key(const std::filesystem::path& toml, std::string_
     }
     return {};
 }
-
 // Issue #4913: the nearest directory at or above `start` holding aura.toml.
 static std::optional<std::filesystem::path> find_project_root(std::filesystem::path start) {
     std::error_code ec;
@@ -969,7 +918,6 @@ static std::optional<std::filesystem::path> find_project_root(std::filesystem::p
             return std::nullopt;
     }
 }
-
 static std::string sh_quote(std::string_view s) {
     std::string out = "'";
     for (const char c : s) {
@@ -981,18 +929,14 @@ static std::string sh_quote(std::string_view s) {
     out += '\'';
     return out;
 }
-
 static std::string slurp_a(const std::filesystem::path& p) {
     std::ifstream in(p, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
-
 #include "cli_templates.inc"
-
 #ifndef AURA_BUILD_VERSION
 #define AURA_BUILD_VERSION "dev"
 #endif
-
 // Issue #4913: the image tag a new project's CI runs and its aura.toml pins:
 // a release build (`X.Y.Z`) uses its own tag; nightly and local builds use
 // `nightly` (published on every main push, unlike `latest`, which exists only
@@ -1024,7 +968,6 @@ static std::string project_channel() {
 #include "cli_subset_c.inc"    // Issue #5574: --emit-c --no-runtime
 #include "cli_migrate_if.inc"  // Issue #5752: --migrate-if (#5676 migration)
 #include "cli_migrate_std.inc" // Issue #5814: --migrate-std (leaving std forwards)
-
 // Write one template's files under dir, substituting {{name}} / {{channel}}.
 // Returns the file count, or -1 after printing the write error.
 static int write_template(std::string_view tpl, const std::filesystem::path& dir,
@@ -1062,7 +1005,6 @@ static int write_template(std::string_view tpl, const std::filesystem::path& dir
     }
     return n;
 }
-
 // Temporary project for `aura demo`; removed on exit.
 static std::string g_demo_dir;
 static void cleanup_demo() {
@@ -1071,7 +1013,6 @@ static void cleanup_demo() {
         std::filesystem::remove_all(g_demo_dir, ec);
     }
 }
-
 // Materialise a template outside the user's tree so `aura demo` runs the
 // same source as `aura new <tpl> && aura run`.
 static std::optional<std::filesystem::path> make_demo(std::string_view tpl) {
@@ -1088,7 +1029,6 @@ static std::optional<std::filesystem::path> make_demo(std::string_view tpl) {
     std::atexit(cleanup_demo);
     return dir;
 }
-
 // `aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>`;
 // `--template NAME` is the same as the positional template.
 static int aura_new(int argc, char** argv) {
@@ -1146,12 +1086,10 @@ static int aura_new(int argc, char** argv) {
     std::println("next: cd {} && {} run", dir, "aura");
     return 0;
 }
-
 static bool caps_flag_with_value(std::string_view a) {
     return a == "--preset" || a == "--grant" || a == "--deny" || a == "--allow" ||
            a == "--fiber-backend" || a == "--fiber-threads";
 }
-
 // Capabilities the package manifest declares, as `aura test` --grant tokens.
 // The test child is the application, so the package's own code is allowed
 // exactly what that package declares. preset prod rejects --grant, and a
@@ -1183,7 +1121,6 @@ static std::string package_test_grant(const std::filesystem::path& root) {
     }
     return joined;
 }
-
 // `aura test [--update] [options] [tests/x.aura …]`: run each test with
 // cwd = project root and compare its stdout with the .golden beside it.
 static int aura_test_a(const std::filesystem::path& root, const std::vector<std::string>& opts,
@@ -1314,12 +1251,9 @@ static int aura_test_a(const std::filesystem::path& root, const std::vector<std:
     std::println("{} passed, {} failed", tests.size() - static_cast<std::size_t>(failed), failed);
     return failed == 0 ? 0 : 1;
 }
-
 #ifndef AURA_BUILD_VERSION
 #define AURA_BUILD_VERSION "dev"
 #endif
-
-
 // Issue #4935: CLI help. Usage text names the program `aura` (never the
 // libexec path of the bundled binary); `--help` prints a short overview on
 // stdout, `aura help <cmd>` / `aura <cmd> --help` the command's own usage,
@@ -1524,14 +1458,12 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --allow CAPS  explicit opt-in; never implied\n"},
     {"help", "show help for a command", "usage: aura help [command|--all]\n"},
 };
-
 static const SubHelp4935* find_sub(std::string_view n) {
     for (const auto& h : kSubHelp4935)
         if (h.name == n)
             return &h;
     return nullptr;
 }
-
 static void print_top_help() {
     std::println("aura {} — an AI-native Lisp", AURA_BUILD_VERSION);
     std::println("");
@@ -1559,7 +1491,6 @@ static void print_top_help() {
     std::println("");
     std::println("'aura help <command>' for details; 'aura help --all' for every option.");
 }
-
 static std::size_t edit_distance_a(std::string_view a, std::string_view b) {
     std::vector<std::size_t> row(b.size() + 1);
     for (std::size_t j = 0; j <= b.size(); ++j)
@@ -1576,7 +1507,6 @@ static std::size_t edit_distance_a(std::string_view a, std::string_view b) {
     }
     return row[b.size()];
 }
-
 // Issue #5245: `aura config` — the typed AURA_* table and the values this
 // process resolved, printed from the table the runtime itself parses.
 static const char* config_kind_name(::aura::config::Kind k) {
@@ -1599,7 +1529,6 @@ static const char* config_kind_name(::aura::config::Kind k) {
     }
     return "text";
 }
-
 static std::string config_escape(std::string_view s) {
     std::string out;
     out.reserve(s.size() + 2);
@@ -1610,7 +1539,6 @@ static std::string config_escape(std::string_view s) {
     }
     return out;
 }
-
 static int cmd_config(int argc, char* argv[]) {
     bool json = false;
     bool only_set = false;
@@ -1649,7 +1577,6 @@ static int cmd_config(int argc, char* argv[]) {
     }
     return 0;
 }
-
 // Issue #4913: project front door. Returns an exit code for the commands it
 // finishes itself (new, test); otherwise rewrites argv for the normal path
 // (run → `aura [opts] <entry>`, soft/caps + --load → the file face, which the
@@ -2304,7 +2231,6 @@ static std::optional<int> front_door(int& argc, char**& argv) {
     }
     return std::nullopt;
 }
-
 // Issue #4908: a producer location the evaluator really recorded. 1:1 of the
 // root source is the "no location" stamp (an `error` call without a
 // recorded producer), not the first column of the file.
@@ -2313,7 +2239,6 @@ template <class OptLoc> static bool recorded_loc(const OptLoc& el) {
         return false;
     return el->file_id != 0 || el->line != 1 || el->column != 1;
 }
-
 static std::vector<TopLevelForm4865> split_top_level_forms_a(std::string_view src) {
     // Issue #4869: reader-aware top-level form split. The caller has already
     // parsed the whole source successfully, so this only has to find form
@@ -2497,7 +2422,6 @@ static std::vector<TopLevelForm4865> split_top_level_forms_a(std::string_view sr
         out.push_back({std::string(src.substr(form_start)), form_line, form_col});
     return out;
 }
-
 // Sync --serve protocol, extracted from aura_main. The dispatcher only
 // selects the mode. Session ownership, the workspace tree, and every JSON
 // reply stay in these helpers.
@@ -2515,14 +2439,11 @@ struct SyncServeState {
         return sessions[active_session];
     }
 };
-
 using ServeCmd = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                     std::equal_to<>>;
-
 static void serve_json_session(SyncServeState& st, ServeCmd& cmd) {
     auto act_it = cmd.find("action");
     auto action = (act_it != cmd.end()) ? act_it->second : std::string{};
-
     if (action == "list") {
         std::println("{{\"status\":\"ok\",\"sessions\":[");
         bool first = true;
@@ -2535,7 +2456,6 @@ static void serve_json_session(SyncServeState& st, ServeCmd& cmd) {
         std::println("],\"active\":\"{}\"}}", json_escape(st.active_session));
         return;
     }
-
     if (action == "delete") {
         auto name_it = cmd.find("name");
         if (name_it == cmd.end() || name_it->second == "default") {
@@ -2563,7 +2483,6 @@ static void serve_json_session(SyncServeState& st, ServeCmd& cmd) {
         }
         return;
     }
-
     // Default: activate / create session
     auto name_it = cmd.find("name");
     if (name_it == cmd.end()) {
@@ -2592,7 +2511,6 @@ static void serve_json_session(SyncServeState& st, ServeCmd& cmd) {
     st.active_session = real_name;
     return;
 }
-
 static void serve_json_module(aura::compiler::CompilerService& cs, ServeCmd& cmd) {
     auto action_it = cmd.find("action");
     auto name_it = cmd.find("name");
@@ -2601,7 +2519,6 @@ static void serve_json_module(aura::compiler::CompilerService& cs, ServeCmd& cmd
         return;
     }
     auto& action = action_it->second;
-
     if (action == "compile") {
         auto code_it = cmd.find("code");
         if (name_it == cmd.end() || code_it == cmd.end()) {
@@ -2663,7 +2580,6 @@ static void serve_json_module(aura::compiler::CompilerService& cs, ServeCmd& cmd
     }
     return;
 }
-
 // Commands that do not take a code field. False means the verb still needs
 // the code-bearing dispatcher.
 static bool serve_json_immediate(aura::compiler::CompilerService& cs, ServeCmd& cmd,
@@ -2751,7 +2667,6 @@ static bool serve_json_immediate(aura::compiler::CompilerService& cs, ServeCmd& 
         }
         return true;
     }
-
     // Issue #157 Phase 5: jit:metrics --serve command.
     // Reports the runtime telemetry counters (bypass_count
     // / unchecked_fastpath_count / deopt_count). After
@@ -2777,7 +2692,6 @@ static bool serve_json_immediate(aura::compiler::CompilerService& cs, ServeCmd& 
                      bypass, fastpath, deopt, do_reset ? "true" : "false");
         return true;
     }
-
     // ── Configuration commands ─────────────────────────────
     if (type == "config") {
         auto key_it = cmd.find("key");
@@ -2801,7 +2715,6 @@ static bool serve_json_immediate(aura::compiler::CompilerService& cs, ServeCmd& 
     }
     return false;
 }
-
 // Issue #5168: the #2213 walker refusal is a session policy, not an
 // internal fault. The oneshot wording stays in service.ixx for --load.
 static void serve_user_level_walker_policy(aura::diag::Diagnostic& d) {
@@ -2812,7 +2725,6 @@ static void serve_user_level_walker_policy(aura::diag::Diagnostic& d) {
                     "AURA_PIPELINE_STRICT or set it to 0";
     }
 }
-
 // Issue #5172: cs.exec_with_cache returns a runtime error as a value, so
 // the JSON exec/query arms used to print status=ok value="<error>" and
 // drop the cause. The s-expression arm already turns that value into the
@@ -2868,7 +2780,6 @@ private:
     int saved_ = -1;
     FILE* tmp_ = nullptr;
 };
-
 // #5240: the shared machine-readable diagnostic fields, on top of whatever
 // shell a face adds. `code` is the stable kind ident (never an enum
 // ordinal); span lines and columns are 1-based, columns in UTF-8 bytes.
@@ -2894,7 +2805,6 @@ static std::string diag_json_fields(const aura::diag::Diagnostic& d) {
     }
     return out;
 }
-
 // #5240: one serve error reply. `kind` is the stable ident, not the enum
 // ordinal it used to be, and the meaningless `node_id` (~0u) is gone; the
 // human text stays in `msg`.
@@ -2903,7 +2813,6 @@ static void serve_emit_diag(const aura::diag::Diagnostic& d) {
                  json_escape(aura::diag::kind_ident(d.kind)), json_escape(d.format()),
                  diag_json_fields(d));
 }
-
 static bool serve_reply_error_value(aura::compiler::CompilerService& cs,
                                     const aura::compiler::types::EvalValue& v) {
     if (!aura::compiler::types::is_error(v) || aura::compiler::types::is_string(v))
@@ -2917,7 +2826,6 @@ static bool serve_reply_error_value(aura::compiler::CompilerService& cs,
     serve_emit_diag(d);
     return true;
 }
-
 static void serve_json_code(aura::compiler::CompilerService& cs, ServeCmd& cmd,
                             const std::string& type) {
     auto code_it = cmd.find("code");
@@ -2926,7 +2834,6 @@ static void serve_json_code(aura::compiler::CompilerService& cs, ServeCmd& cmd,
         return;
     }
     auto& code = code_it->second;
-
     if (type == "defmacro") {
         auto result = cs.define_function(code);
         if (result) {
@@ -3150,7 +3057,6 @@ static void serve_json_code(aura::compiler::CompilerService& cs, ServeCmd& cmd,
         std::println("{{\"status\":\"error\",\"msg\":\"unknown command: {}\"}}", json_escape(type));
     }
 }
-
 struct OneshotLaunch {
     int status = -1;
     std::string all_input;
@@ -3178,7 +3084,6 @@ struct OneshotLaunch {
     // (exit 4 on errors) and enables the runtime boundary contracts.
     bool strict_types = false;
 };
-
 // Issue #4575 / #4912: mint the soft session and print the one caps line.
 // Issue #5167: --serve calls this with the same OneshotLaunch the file
 // face uses, so --preset / --grant / --deny are not oneshot-only.
@@ -3194,7 +3099,6 @@ static void arm_rebind_grant_a(const OneshotLaunch& launch) {
     const auto epoch = ::aura::core::current_mutation_epoch();
     aura::core::capability::g_capability_registry().emit_rebind_grant(/*tenant=*/0, epoch, epoch);
 }
-
 static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
                                       const OneshotLaunch& launch) {
     arm_rebind_grant_a(launch);
@@ -3269,7 +3173,6 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
         std::println(std::cerr, "{}", line);
     return 0;
 }
-
 static int run_sync_serve(const OneshotLaunch& launch) {
     SyncServeState st;
     st.soft_shared_graph = !aura::serve::production_abi_selfcheck_required();
@@ -3313,12 +3216,10 @@ static int run_sync_serve(const OneshotLaunch& launch) {
                                     "orch→project bindings visible. NOT production isolation.");
         }
     }
-
     std::string line;
     while (std::getline(std::cin, line)) {
         if (line.empty())
             continue;
-
         auto trimmed = line;
         auto first_non_space = trimmed.find_first_not_of(" \t");
         if (first_non_space != std::string::npos && trimmed[first_non_space] == '{') {
@@ -3389,7 +3290,6 @@ static int run_sync_serve(const OneshotLaunch& launch) {
     aura::compiler::Evaluator::destroy_workspace_tree(st.shared_workspace_tree);
     return 0;
 }
-
 static bool inline_emit_module_sources(std::string& input, const std::string& from_path,
                                        std::vector<std::string>* visited_modules = nullptr,
                                        std::vector<std::string>* std_macro_names = nullptr) {
@@ -3403,7 +3303,6 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
     bool ok = true;
     {
         static const std::string std_root = aura::compiler::paths::resolve_stdlib_root();
-
         // Find the matching close paren starting from an open paren,
         // respecting string literals and nested parens.
         auto find_matching_close = [](const std::string& s, std::size_t open_paren) {
@@ -3434,7 +3333,6 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
             }
             return std::string::npos;
         };
-
         // Strip (export ...) — finds the first '(' matching its ')'.
         auto strip_export = [&](std::string& s) {
             auto p = s.find("(export");
@@ -3445,7 +3343,6 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
                 return;
             s.erase(p, end - p);
         };
-
         // Resolve "std/name" or sym-like-name to a file path.
         // Issue #5678: a nested require is relative to the file that
         // contains it, exactly like the interpreter. The old rule joined
@@ -3497,7 +3394,6 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
             }
             return base + ".aura";
         };
-
         // Recursively inline a module file. Replaces nested
         // (require X) / (import "X") forms with the inlined source
         // of X (depth-first, cycle-safe via `visited`).
@@ -3610,7 +3506,6 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
             }
             return out;
         };
-
         // Process the user input: for each top-level (import "X") or
         // (require "X"), inline the module and replace the form.
         std::string resolved;
@@ -3652,7 +3547,6 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
     }
     return ok;
 }
-
 // Issue #5547: a primitive the standalone image actually implements.
 // `newline` / `apply` lower to PrimCall, and `assoc` is the
 // std/list function whose list-key path already matches the evaluator
@@ -3719,7 +3613,6 @@ static bool aot_primitive_has_native_wrapper(std::string_view n) {
     }
     return false;
 }
-
 static bool aot_call_head_is_form(std::string_view n) {
     static constexpr std::string_view kForms[] = {
         "define",
@@ -3768,9 +3661,7 @@ static bool aot_call_head_is_form(std::string_view n) {
     }
     return false;
 }
-
 namespace {
-
 struct AotScan {
     std::string_view src;
     std::size_t i = 0;
@@ -3786,12 +3677,10 @@ struct AotScan {
     std::uint16_t granted = 0;
     std::uint16_t bad_bits = 0;
 };
-
 bool aot_delim(char ch) {
     return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '(' || ch == ')' ||
            ch == '"' || ch == ';' || ch == '\'' || ch == '`' || ch == ',';
 }
-
 void aot_bump(AotScan& s) {
     if (s.i >= s.src.size())
         return;
@@ -3803,7 +3692,6 @@ void aot_bump(AotScan& s) {
     }
     ++s.i;
 }
-
 void aot_skip_string(AotScan& s) {
     aot_bump(s); // opening quote
     while (s.i < s.src.size()) {
@@ -3819,7 +3707,6 @@ void aot_skip_string(AotScan& s) {
         aot_bump(s);
     }
 }
-
 void aot_skip_ws(AotScan& s) {
     while (s.i < s.src.size()) {
         const char ch = s.src[s.i];
@@ -3835,7 +3722,6 @@ void aot_skip_ws(AotScan& s) {
         break;
     }
 }
-
 bool aot_number_token(std::string_view text) {
     if (text.empty())
         return false;
@@ -3855,10 +3741,8 @@ bool aot_number_token(std::string_view text) {
     }
     return saw_digit;
 }
-
 void aot_skip_sexp(AotScan& s);
 void aot_skip_balanced(AotScan& s);
-
 void aot_skip_atom(AotScan& s) {
     if (s.i >= s.src.size())
         return;
@@ -3876,7 +3760,6 @@ void aot_skip_atom(AotScan& s) {
     while (s.i < s.src.size() && !aot_delim(s.src[s.i]))
         aot_bump(s);
 }
-
 void aot_skip_sexp(AotScan& s) {
     aot_skip_ws(s);
     if (s.i >= s.src.size())
@@ -3910,7 +3793,6 @@ void aot_skip_sexp(AotScan& s) {
     aot_bump(s);
     aot_skip_balanced(s);
 }
-
 // Consume through the ')' that matches the '(' already consumed.
 void aot_skip_balanced(AotScan& s) {
     int depth = 1;
@@ -3939,7 +3821,6 @@ void aot_skip_balanced(AotScan& s) {
         aot_bump(s);
     }
 }
-
 // Read an identifier at `s`. Returns empty for numbers, strings, and reader
 // tokens. On success, `line`/`col` are the identifier's start.
 std::string aot_read_name(AotScan& s, std::uint32_t& line, std::uint32_t& col) {
@@ -3960,7 +3841,6 @@ std::string aot_read_name(AotScan& s, std::uint32_t& line, std::uint32_t& col) {
         return {};
     return text;
 }
-
 void aot_bind_names_until_close(AotScan& s) {
     while (s.i < s.src.size()) {
         aot_skip_ws(s);
@@ -3982,9 +3862,7 @@ void aot_bind_names_until_close(AotScan& s) {
             s.bound.insert(std::move(name));
     }
 }
-
 void aot_collect_one(AotScan& s);
-
 void aot_bind_let_pairs(AotScan& s) {
     aot_skip_ws(s);
     if (s.i >= s.src.size() || s.src[s.i] != '(')
@@ -4016,7 +3894,6 @@ void aot_bind_let_pairs(AotScan& s) {
             aot_bump(s);
     }
 }
-
 // One sexp. Binders are recorded; quoted data is not walked.
 void aot_collect_one(AotScan& s) {
     aot_skip_ws(s);
@@ -4083,7 +3960,6 @@ void aot_collect_one(AotScan& s) {
         aot_collect_one(s);
     }
 }
-
 // Binding pass. Call heads are checked only after this fills `bound`.
 void aot_collect_bindings(AotScan& s) {
     while (s.i < s.src.size()) {
@@ -4093,7 +3969,6 @@ void aot_collect_bindings(AotScan& s) {
         aot_collect_one(s);
     }
 }
-
 bool aot_head_allowed(const std::string& name, const AotScan& s) {
     if (aot_call_head_is_form(name) || aot_primitive_has_native_wrapper(name))
         return true;
@@ -4101,7 +3976,6 @@ bool aot_head_allowed(const std::string& name, const AotScan& s) {
         return true;
     return s.bound.contains(name);
 }
-
 // One call form. The first unsupported head wins; its column is the
 // identifier in the user's source (the std prelude is not in this text).
 bool aot_check_one(AotScan& s) {
@@ -4164,7 +4038,6 @@ bool aot_check_one(AotScan& s) {
     }
     return s.bad_line == 0;
 }
-
 bool aot_check_calls(AotScan& s) {
     while (s.i < s.src.size() && !s.bad_line) {
         aot_skip_ws(s);
@@ -4175,9 +4048,7 @@ bool aot_check_calls(AotScan& s) {
     }
     return s.bad_line == 0;
 }
-
 } // namespace
-
 // Refuse a user call the image cannot implement. `user_source` is the
 // program before the std prelude is spliced in, so the line and column
 // are the user's. Returns 0 when every call head is allowed.
@@ -4200,7 +4071,6 @@ static int aot_refuse_unimplemented_call(std::string_view user_source, const std
     }
     return 1;
 }
-
 // Issue #5560: an effect the emit-time grant does not include is refused
 // before the image is written and before eval_ir runs the call. The name
 // comes from infer_required_effects_from_name (security_side_effect.hh),
@@ -4239,7 +4109,6 @@ static std::string find_legacy_defmacro(std::string_view text) {
     }
     return {};
 }
-
 static int aot_refuse_ungranted_effect(std::string_view user_source, const std::string& path,
                                        std::uint16_t granted, bool enforce) {
     if (!enforce)
@@ -4276,8 +4145,6 @@ static int aot_refuse_ungranted_effect(std::string_view user_source, const std::
         std::println(std::cerr, "error: {}", diag.format_with_source(user_source));
     return 4;
 }
-
-
 static std::size_t match_close_paren(const std::string& s, std::size_t open_paren) {
     std::size_t i = open_paren;
     int depth = 0;
@@ -4307,7 +4174,6 @@ static std::size_t match_close_paren(const std::string& s, std::size_t open_pare
     }
     return std::string::npos;
 }
-
 static void blank_form_keep_newlines(std::string& text, std::size_t begin, std::size_t end) {
     if (end > text.size())
         end = text.size();
@@ -4316,7 +4182,6 @@ static void blank_form_keep_newlines(std::string& text, std::size_t begin, std::
             text[i] = ' ';
     }
 }
-
 static bool form_head_is_module_load(const std::string& src, std::size_t form_start,
                                      std::size_t form_end) {
     std::size_t h = form_start + 1;
@@ -4328,7 +4193,6 @@ static bool form_head_is_module_load(const std::string& src, std::size_t form_st
         head.push_back(src[h++]);
     return head == "require" || head == "import" || head == "use";
 }
-
 // Move top-level require/import/use onto `lifted` and blank them in `user`.
 // Newlines stay, so a later form keeps the line number from the user file.
 // The lifted text is inlined after the auto prelude, and a require nested
@@ -4378,7 +4242,6 @@ static void lift_top_level_module_forms(std::string& user, std::string& lifted) 
         pos = form_end;
     }
 }
-
 // Issue #5560: capability flags on --emit-c / --emit-binary. The mask is
 // the oneshot soft session (prod / default grants nothing but the kernel
 // Render bit; dev and ci add mutate, read, and write; --grant adds the
@@ -4389,14 +4252,12 @@ struct EmitArgs {
     bool enforce = true;
     std::string profile_path; // #5570: optional PGO profile
 };
-
 static bool aot_sandbox_off() {
     using aura::core::capability::EffectSandboxMode;
     using aura::core::capability::g_capability_registry;
     return g_capability_registry().sandbox_mode.load(std::memory_order_acquire) ==
            EffectSandboxMode::Off;
 }
-
 // Same admission as Evaluator::kernel_self_single_tenant: a dev/ci soft
 // session exists only for single-tenant Restricted. Strict and multi-tenant
 // refuse the session, so the emit mask stays the Restricted default.
@@ -4413,7 +4274,6 @@ static bool aot_soft_session_admitted() {
         return false;
     return true;
 }
-
 static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     using aura::compiler::security::kEffectExec;
     using aura::compiler::security::kEffectFfi;
@@ -4621,7 +4481,6 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     out.granted = mask;
     return 0;
 }
-
 // Positionals are the sources and the output, after capability flags.
 // One positional reads stdin. A first positional that starts with '(' is
 // an inline program and the next positional is the output.
@@ -4639,7 +4498,6 @@ static bool emit_source_path(const char* path) {
     std::error_code error;
     return std::filesystem::is_regular_file(path, error) && !error;
 }
-
 static std::string emit_default_output(const char* path, bool binary) {
     std::string_view name(path);
     if (name.ends_with(".aura"))
@@ -4649,7 +4507,6 @@ static std::string emit_default_output(const char* path, bool binary) {
         out += ".c";
     return out;
 }
-
 static int emit_read_positionals(const std::vector<char*>& pos, std::string& input,
                                  std::string& out_path, std::string& src_path,
                                  std::string* origin) {
@@ -4705,7 +4562,6 @@ static int emit_read_positionals(const std::vector<char*>& pos, std::string& inp
     }
     return 0;
 }
-
 // Issue #5549: the front half matches --emit-binary (lazy std prelude,
 // inlined modules, eval_ir). The back half writes one C17 TU. Forms the
 // LLVM image refuses stay available here; an opcode the emitter cannot
@@ -4718,10 +4574,8 @@ struct PgoProfileRead {
     std::string error;
     std::vector<std::string> hot;
 };
-
 static std::uint64_t pgo_fnv1a(std::string_view text);
 static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t source_hash);
-
 // Issue #5683: drop inlined std defines the user program cannot reach.
 // Without this, a five-line program that calls one std function lowers the
 // whole module (std/list was ~4.9 MB of C). Non-define top-level forms are
@@ -4765,7 +4619,6 @@ static void collect_identifiers(std::string_view text, std::unordered_set<std::s
         ++i;
     }
 }
-
 static std::string prune_unused_prelude_defines(const std::string& program,
                                                 std::size_t user_begin) {
     struct Form {
@@ -4854,7 +4707,6 @@ static std::string prune_unused_prelude_defines(const std::string& program,
     }
     if (forms.empty())
         return program;
-
     std::unordered_set<std::string> needed;
     collect_identifiers(std::string_view(program).substr(user_begin), needed);
     // Issue #5766: code the program loads or evaluates at run time (load,
@@ -4899,7 +4751,6 @@ static std::string prune_unused_prelude_defines(const std::string& program,
     out.append(program, user_begin, std::string::npos);
     return out;
 }
-
 static int emit_c_translation(int argc, char** argv) {
     // Issue #5574: the no-runtime subset has its own checker and emitter.
     if (cli_subset_c::wants_no_runtime(argc, argv))
@@ -5006,7 +4857,6 @@ static int emit_c_translation(int argc, char** argv) {
             return exit_code_for_kind(cs.evaluator().error_value_kind(gate));
         }
     }
-
     const bool user_is_suffix =
         input.size() >= user_body.size() &&
         input.compare(input.size() - user_body.size(), user_body.size(), user_body) == 0;
@@ -5022,7 +4872,6 @@ static int emit_c_translation(int argc, char** argv) {
     std::uint32_t user_file_id = 0;
     if (user_is_suffix && !src_path.empty())
         user_file_id = aura::diag::register_source_file(src_path, user_source);
-
     // Issue #5766: a legacy defmacro (std/csub's c-sig, c-struct, ... or the
     // user's own) expands at run time and has no IR, so eval_ir would run the
     // whole program on the walker and then find no module. Refuse before
@@ -5059,13 +4908,11 @@ static int emit_c_translation(int argc, char** argv) {
         discard_new_output();
         return 1;
     }
-
     std::vector<std::string> prim_names;
     const auto slot_count = cs.evaluator().primitives().slot_count();
     prim_names.reserve(slot_count);
     for (std::size_t slot = 0; slot < slot_count; ++slot)
         prim_names.push_back(cs.evaluator().primitives().name_for_slot(slot));
-
     aura::compiler::AotCRequest request;
     request.set_module(&(*mod));
     request.set_origin(origin);
@@ -5155,7 +5002,6 @@ static int emit_c_translation(int argc, char** argv) {
     std::println("emitted C: {}", out_path);
     return 0;
 }
-
 static int emit_standalone_binary(int argc, char** argv) {
     // #5559: the dependency error is the whole stderr. Do not read stdin
     // and do not compile.
@@ -5228,12 +5074,9 @@ static int emit_standalone_binary(int argc, char** argv) {
     std::println("emitted binary: {}", out_path);
     return 0;
 }
-
-
 static const char* cc_probe_yes_no(bool enabled) {
     return enabled ? "yes" : "no";
 }
-
 // #5559: cc path, version, triple, and which extensions compiled.
 // Exit 1 when no compiler resolved; the dependency sentence is on stderr.
 static int run_cli_doctor() {
@@ -5251,7 +5094,6 @@ static int run_cli_doctor() {
     }
     return 0;
 }
-
 static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     const char* prog = "aura"; // #4935: never the libexec path
     std::println(out, "usage: {} [options] [file.aura …]", prog);
@@ -5382,7 +5224,6 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "    pins Forbidden or force-soa.");
     std::println(out, "Special modes: --serve, --serve-async, --ir, --jit, --help");
 }
-
 // Issue #5334: a top-level for-each / map with an inline callback must not
 // run on the tree-walker first. A callback that recurses past the walker's
 // 512 C-stack frames aborts after its side effects, and the file face then
@@ -5404,12 +5245,10 @@ static std::string_view toplevel_form_head(std::string_view f) {
         ++e;
     return f.substr(0, e);
 }
-
 static bool is_toplevel_hof(std::string_view form) {
     const auto head = toplevel_form_head(form);
     return head == "for-each" || head == "map";
 }
-
 static bool oneshot_toplevel_hof(const std::string& all_input) {
     for (const auto& tf : split_top_level_forms_a(all_input)) {
         if (is_toplevel_hof(tf.text))
@@ -5417,7 +5256,6 @@ static bool oneshot_toplevel_hof(const std::string& all_input) {
     }
     return false;
 }
-
 // force-soa oneshot face. -1 means this process is not in that mode and the
 // caller should keep the single cs.eval path. force_face takes the same
 // form-by-form route without the env var (Issue #5334).
@@ -5598,7 +5436,6 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
     }
     return -1;
 }
-
 static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
                                      bool source_from_argv, bool from_file_a, bool keep_going,
                                      bool& soft_launch, std::uint16_t& soft_extra,
@@ -5717,7 +5554,6 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
             std::println(std::cerr, "aura: preset={} sandbox=restricted caps=read (default)",
                          preset_a);
     }
-
     out.all_input = std::move(all_input);
     out.source_from_argv = source_from_argv;
     out.stop_first = stop_first;
@@ -5733,7 +5569,6 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
     out.soft_without_mutate = soft_without_mutate;
     return 0;
 }
-
 static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     OneshotLaunch out;
     // Issue #2767: collect program source from -e / --eval / file args
@@ -6175,7 +6010,6 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     out.strict_types = strict_types;
     return out;
 }
-
 // Issue #5167: argv[1] is the mode token. The rest is the oneshot launch
 // (--preset / --grant / --deny / --quiet), which used to be skipped entirely.
 static int run_sync_serve_from_args(int argc, char** argv) {
@@ -6189,7 +6023,6 @@ static int run_sync_serve_from_args(int argc, char** argv) {
         return launch.status;
     return run_sync_serve(launch);
 }
-
 static std::optional<std::vector<std::string>> split_oneshot_forms(const std::string& all_input) {
     // Split into balanced S-expressions by tracking paren balance
     // Also track string literals to avoid counting parens inside strings
@@ -6223,11 +6056,9 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
         }
         noted = end;
     };
-
     for (std::size_t i = 0; i < all_input.size(); ++i) {
         sync_to(i);
         auto c = all_input[i];
-
         if (in_string) {
             current += c;
             if (c == '\\' && i + 1 < all_input.size()) {
@@ -6239,7 +6070,6 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
             }
             continue;
         }
-
         // Issue #4622: a #\x character literal is one atomic token, so a
         // delimiter inside it (#\( #\) #\" #\; #\[ #\]) is not a delimiter
         // here either -- skip the whole literal instead of counting it.
@@ -6251,7 +6081,6 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
                 continue;
             }
         }
-
         // Issue #4875: a (nested) #| block comment |# is not code: a ( or "
         // inside it must not move the paren depth. Keep it verbatim inside
         // a form (the reader skips it there); between forms it is just a
@@ -6294,7 +6123,6 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
             i = j - 1;
             continue;
         }
-
         if (c == ';') {
             // Line comment: skip to end of line. Issue #5757: inside a form
             // keep the comment text verbatim (the reader skips it). The
@@ -6310,13 +6138,11 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
                 current.append(all_input, start, i - start + 1);
             continue;
         }
-
         if (c == '"') {
             current += c;
             in_string = true;
             continue;
         }
-
         if (c == '(' || c == '[') {
             if (depth == 0 && !current.empty()) {
                 // Prefix characters (' ` ,) before ( form a single expression
@@ -6354,7 +6180,6 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
             ++depth;
             continue;
         }
-
         if ((c == ')' || c == ']') && depth == 0) {
             // Issue #3917: extra close at file/form top level is a hard
             // read error. Do not evaluate a already-split prefix — a
@@ -6386,10 +6211,8 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
             }
             continue;
         }
-
         current += c;
     }
-
     // If there's leftover text, try it as a complete expression
     if (!current.empty()) {
         auto trimmed = current;
@@ -6423,7 +6246,6 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
             }
         }
     }
-
     if (exprs.empty()) {
         // Issue #2767: no balanced S-expression after split.
         std::println(std::cerr, "error: no complete S-expression in program source");
@@ -6432,7 +6254,6 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
     }
     return exprs;
 }
-
 static void recover_oneshot_eval_error(aura::compiler::CompilerService& cs,
                                        const std::string& all_input,
                                        std::vector<std::string>& exprs, bool stop_first, bool& err,
@@ -6652,7 +6473,6 @@ static void recover_oneshot_eval_error(aura::compiler::CompilerService& cs,
             std::println("{}", fmt_val(*r2, cs));
     }
 }
-
 // Issue #5436: the status is a CliExitStatus so that `return rc;` notes it
 // while the service is still alive. A fiber body still running when the
 // service is destroyed then ends the process with that status instead of
@@ -6675,14 +6495,11 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // always honors SIGTERM promptly. --serve/--serve-async return from
     // earlier branches and manage their own lifecycle — untouched.
     ::signal(SIGTERM, SIG_DFL);
-
-
     // Issue #5049: a bare `aura` on a TTY is the same interactive face as
     // `aura repl` — one soft session, one std prelude, one preset default.
     // Non-TTY stays the oneshot pipe (#2322), so gate on the terminal.
     if (argc == 1 && ::isatty(STDIN_FILENO))
         g_repl = true;
-
     const OneshotLaunch launch = parse_oneshot_launch(argc, argv);
     if (launch.status >= 0)
         return launch.status;
@@ -6798,7 +6615,6 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
         repl.run();
         return 0;
     }
-
     // ── Pipe / file / -e mode: read all input, split into S-expressions ──
     // Join all lines to support multi-line expressions. File/-e already
     // filled all_input above (#2767).
@@ -6813,24 +6629,20 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
         std::println(std::cerr, "hint: 'aura --help' for usage");
         return 2;
     }
-
     // Issue #4575: mint only once we have a program. Refuse exits before
     // any form runs. The banner is the one stderr line for this launch.
     if (const int soft_rc = apply_oneshot_soft_session(cs, launch); soft_rc != 0)
         return soft_rc;
     ::aura::boot_timing::mark_sandbox_ready();
-
     // Issue #5894: prod grants mutate:rebind and refuses set-code, so a
     // file / -e / --load program has to enter the rebind workspace here.
     // The install is audited. set-code and mutate:set-body stay denied.
     if (launch.rebind_grant)
         (void)cs.evaluator().adopt_loaded_source_workspace(all_input);
-
     auto oneshot_forms = split_oneshot_forms(all_input);
     if (!oneshot_forms)
         return 1;
     std::vector<std::string> exprs = std::move(*oneshot_forms);
-
     bool err = false;
     int forced_status = -1;
     cs.evaluator().set_suppress_import_warnings(true);
@@ -6998,7 +6810,6 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     aura::messaging::g_fiber_yield = nullptr;
     aura::messaging::g_fiber_block = nullptr;
     aura::messaging::g_session_create = nullptr;
-
     // Issue #4497: an error consumed by display/write also fails the run.
     if (err)
         return g_run_exit_code;
@@ -7012,8 +6823,6 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     }
     return 0;
 }
-
-
 static int run_cli_health_server(int argc, char** argv, int health_port) {
     const int port = (argc > 2) ? std::atoi(argv[2]) : (health_port > 0 ? health_port : 8080);
     if (port <= 0) {
@@ -7032,7 +6841,6 @@ static int run_cli_health_server(int argc, char** argv, int health_port) {
     for (;;)
         ::pause();
 }
-
 static int run_cli_serve_async(int num_workers) {
 #if AURA_HAVE_EPOLL
     // Issue #4048: Soft Ready auto (num_workers==0) defaults to 1 worker.
@@ -7048,13 +6856,11 @@ static int run_cli_serve_async(int num_workers) {
 #endif
     return 0;
 }
-
 static int run_cli_concurrent_metrics(int num_workers) {
 #if AURA_HAVE_EPOLL
     aura::serve::Scheduler sched(num_workers);
     constexpr int N = 200;
     std::atomic<int> completed{0};
-
     // Pattern 1: burst of CPU-bound fibers
     for (int i = 0; i < N; ++i) {
         sched.spawn([&completed]() {
@@ -7064,7 +6870,6 @@ static int run_cli_concurrent_metrics(int num_workers) {
             completed.fetch_add(1);
         });
     }
-
     // Pattern 2: fibers that yield (simulate IO-bound)
     for (int i = 0; i < N; ++i) {
         sched.spawn([&completed]() {
@@ -7077,9 +6882,7 @@ static int run_cli_concurrent_metrics(int num_workers) {
             completed.fetch_add(1);
         });
     }
-
     sched.run();
-
     std::println("Completed: {}/{}", completed.load(), N * 2);
     sched.metrics().dump();
 #else
@@ -7087,7 +6890,6 @@ static int run_cli_concurrent_metrics(int num_workers) {
 #endif
     return 0;
 }
-
 static int run_cli_serve_async_bench(int argc, char** argv, int num_workers) {
 #if AURA_HAVE_EPOLL
     // Issue #4877: bench must honor the same Soft auto rule as
@@ -7110,7 +6912,6 @@ static int run_cli_serve_async_bench(int argc, char** argv, int num_workers) {
 #endif
     return 0;
 }
-
 // Issue #5171: --fmt/--unparse read a positional as a path, while
 // --typecheck/--auto-fix/--ir/--query read it as source text. One rule:
 // an existing file is that file; a missing path-shaped token is a read
@@ -7121,7 +6922,6 @@ struct CliToolProgram5171 {
     std::string path;
     std::string text;
 };
-
 static bool cli_tool_path_shaped(std::string_view a) {
     if (a.empty())
         return false;
@@ -7133,7 +6933,6 @@ static bool cli_tool_path_shaped(std::string_view a) {
         return true;
     return a.ends_with(".aura") || a.ends_with(".scm") || a.ends_with(".ss");
 }
-
 static CliToolProgram5171 cli_tool_program(const char* arg) {
     CliToolProgram5171 out;
     const std::filesystem::path path(arg);
@@ -7158,16 +6957,13 @@ static CliToolProgram5171 cli_tool_program(const char* arg) {
     out.text = arg;
     return out;
 }
-
 static int cli_tool_missing(const CliToolProgram5171& prog) {
     std::println(std::cerr, "error: cannot read {}", prog.path);
     return 1;
 }
-
 // Defined with the other #5170 helpers. --ir needs it to tell a capability
 // flag from the program token.
 static int cli_leading_option(std::string_view a);
-
 // Issue #5675: an error value at the top level is a failed run, and the
 // user needs the same located diagnostic the file face prints instead of
 // a bare "<error>".
@@ -7182,7 +6978,6 @@ static void print_top_level_error(aura::compiler::CompilerService& cs,
                                       location};
     std::println(std::cerr, "error: {}", diagnostic.format_with_source(source));
 }
-
 static int run_cli_ir(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     // #5167: --preset / --grant / --deny mint the same soft session as the
@@ -7294,7 +7089,6 @@ static int run_cli_ir(int argc, char** argv) {
     // the file and --jit faces.
     return aura_displayed_error_count() > 0 ? 1 : 0;
 }
-
 // Issue #5735: --dump-ir — lower + run escape analysis without executing
 // side effects, and print human-readable IR with [NoEscape] / [FiberLocal] /
 // [Escape] annotations on every allocation site.
@@ -7330,7 +7124,6 @@ static int run_cli_dump_ir(int argc, char** argv) {
     }
     if (source.empty())
         return 0;
-
     aura::compiler::CompilerService cs;
     const char* prev_lower = std::getenv("AURA_EMIT_C_LOWER");
     std::string saved_lower = prev_lower ? prev_lower : "";
@@ -7340,7 +7133,6 @@ static int run_cli_dump_ir(int argc, char** argv) {
         ::setenv("AURA_EMIT_C_LOWER", saved_lower.c_str(), 1);
     else
         ::unsetenv("AURA_EMIT_C_LOWER");
-
     const auto& mod_opt = cs.last_ir_module();
     if (!mod_opt || mod_opt->functions.empty()) {
         if (!eval_res)
@@ -7349,7 +7141,6 @@ static int run_cli_dump_ir(int argc, char** argv) {
             std::println(std::cerr, "dump-ir: no IR module available");
         return 1;
     }
-
     const auto& mod = *mod_opt;
     const auto& summaries = cs.last_escape_summaries();
     const auto& prims = cs.evaluator().primitives();
@@ -7357,7 +7148,6 @@ static int run_cli_dump_ir(int argc, char** argv) {
     std::uint64_t total_fiber_loc = 0;
     std::uint64_t total_esc = 0;
     const bool esc_on = aura::escape::escape_enabled();
-
     for (std::size_t fi = 0; fi < mod.functions.size(); ++fi) {
         const auto& fn = mod.functions[fi];
         const bool fl_safe = (fi < summaries.size()) ? summaries[fi].fiber_local_safe : false;
@@ -7420,11 +7210,9 @@ static int run_cli_dump_ir(int argc, char** argv) {
                  total_fiber_loc, total_esc);
     return 0;
 }
-
 static int run_cli_inspect_state(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string mode = (argc > 2) ? argv[2] : "ir";
-
     if (mode == "cache-open") {
         // Load from cache file instead of evaluating stdin
         if (argc < 4) {
@@ -7443,7 +7231,6 @@ static int run_cli_inspect_state(int argc, char** argv) {
                 cached_mod.add_function(fn);
             cached_mod.set_entry(mc.ir_entry());
             cached_mod.string_pool.assign(mc.ir_strings().begin(), mc.ir_strings().end());
-
             aura::compiler::ComputeKindWrap ck;
             aura::compiler::ArityWrap ar;
             aura::compiler::ConstantFoldingWrap cf;
@@ -7456,7 +7243,6 @@ static int run_cli_inspect_state(int argc, char** argv) {
             // edsl-ir-cache:cascade-after-mutate. The folded
             // count is already in metrics_ via cf_pass metrics.
             (void)cf.folded_count();
-
             std::size_t json_size = 0;
             const aura::ir::IrBufferPtr json_data{aura_inspect_ir_json(&cached_mod, &json_size)};
             std::string_view json_str(json_data.get(), json_size);
@@ -7466,7 +7252,6 @@ static int run_cli_inspect_state(int argc, char** argv) {
         }
         return 0;
     }
-
     // Evaluate the input first (stdin)
     {
         std::ostringstream buf;
@@ -7480,7 +7265,6 @@ static int run_cli_inspect_state(int argc, char** argv) {
             }
         }
     }
-
     // Dump inspection output
     if (mode == "ir" || mode == "pretty" || mode == "all") {
         auto& last_mod = cs.last_ir_module();
@@ -7497,7 +7281,6 @@ static int run_cli_inspect_state(int argc, char** argv) {
             std::println(std::cerr, "inspect: no IR module available");
         }
     }
-
     if (mode == "closures" || mode == "all") {
         auto closures = cs.last_closures();
         std::println("closures: {}", closures.size());
@@ -7506,15 +7289,12 @@ static int run_cli_inspect_state(int argc, char** argv) {
                          c.env.size());
         }
     }
-
     if (mode == "cache" || mode == "all") {
         std::println("cached functions: {}", cs.cached_function_count());
     }
-
     if (mode == "evaluator" || mode == "all") {
         std::print("{}", cs.inspect_env());
     }
-
     if (mode == "typecheck" || mode == "all") {
         aura::core::TypeRegistry treg;
         aura::compiler::TypeChecker tc(treg);
@@ -7542,10 +7322,8 @@ static int run_cli_inspect_state(int argc, char** argv) {
             std::println(std::cerr, "inspect: no AST available");
         }
     }
-
     return 0;
 }
-
 static int run_cli_query(int argc, char** argv) {
     aura::ast::ASTArena arena;
     auto alloc = arena.allocator();
@@ -7615,7 +7393,6 @@ static int run_cli_query(int argc, char** argv) {
     }
     return 0;
 }
-
 static int run_cli_query_and_fix(int argc, char** argv) {
     aura::ast::ASTArena arena;
     auto alloc = arena.allocator();
@@ -7642,7 +7419,6 @@ static int run_cli_query_and_fix(int argc, char** argv) {
                  result.patch_count, result.applied);
     return result.applied ? 0 : 1;
 }
-
 // Issue #5250: --typecheck follows (require ...).
 //
 // The static face used to parse the entry file alone, so every name a
@@ -7658,7 +7434,6 @@ struct TypecheckSegment5250 {
     std::string path;
     std::size_t offset = 0; // byte where this file starts in the combined text
 };
-
 static void typecheck_collect(const std::string& path, std::vector<std::string>& order,
                               std::unordered_set<std::string>& seen, int depth = 0) {
     if (depth > ::aura::scale::kBits32 || !seen.insert(path).second)
@@ -7669,7 +7444,6 @@ static void typecheck_collect(const std::string& path, std::vector<std::string>&
                 typecheck_collect(*dep, order, seen, depth + 1);
     order.push_back(path);
 }
-
 // "" when the entry file has nothing to follow (the caller keeps the old
 // single-file face byte for byte).
 static std::string typecheck_combined(const std::string& entry,
@@ -7697,7 +7471,6 @@ static std::string typecheck_combined(const std::string& entry,
     }
     return combined;
 }
-
 static int run_cli_typecheck(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
@@ -7810,7 +7583,6 @@ static int run_cli_typecheck(int argc, char** argv) {
     }
     return result.has_errors ? 1 : 0;
 }
-
 static int run_cli_auto_fix(int argc, char** argv) {
     aura::ast::ASTArena arena;
     auto alloc = arena.allocator();
@@ -7846,13 +7618,11 @@ static int run_cli_auto_fix(int argc, char** argv) {
         std::println("result: {}", aura::compiler::types::format_value(*eval));
     return 0;
 }
-
 static int run_cli_fmt(int argc, char** argv) {
     bool in_place = false;
     bool check_only = false;
     std::string in_path, input;
     const char* program = nullptr;
-
     for (int i = 2; i < argc; ++i) {
         const std::string_view a(argv[i]);
         if (a == "-i")
@@ -7862,7 +7632,6 @@ static int run_cli_fmt(int argc, char** argv) {
         else if (!a.empty() && a.front() != '-')
             program = argv[i];
     }
-
     if (program) {
         // Issue #5171: same file-or-source rule as --typecheck.
         const CliToolProgram5171 prog = cli_tool_program(program);
@@ -7879,10 +7648,8 @@ static int run_cli_fmt(int argc, char** argv) {
         stdin_buf << std::cin.rdbuf();
         input = stdin_buf.str();
     }
-
     if (input.empty())
         return 1;
-
     // Issue #5263: --fmt is the comment-preserving reindent; --unparse keeps
     // the old de-sugaring unparser (its contract is the AST, not the source).
     // Both still require a readable program: a file the reader rejects is
@@ -7911,7 +7678,6 @@ static int run_cli_fmt(int argc, char** argv) {
         }
         source = cli_fmt::reindent(input);
     }
-
     if (check_only) {
         if (source == input) {
             std::println(std::cerr, "formatted OK");
@@ -7920,7 +7686,6 @@ static int run_cli_fmt(int argc, char** argv) {
         std::println(std::cerr, "needs formatting");
         return 1;
     }
-
     if (in_place && !in_path.empty()) {
         std::ofstream f(in_path);
         if (!f) {
@@ -7942,7 +7707,6 @@ static int run_cli_fmt(int argc, char** argv) {
     }
     return 0;
 }
-
 static int run_cli_write(char** argv) {
     std::string input;
     std::getline(std::cin, input);
@@ -7955,7 +7719,6 @@ static int run_cli_write(char** argv) {
     std::println(std::cerr, "written to {}", argv[2]);
     return 0;
 }
-
 static int run_cli_cache(int argc, char** argv) {
     std::string input;
     if (argc > 3) {
@@ -7963,12 +7726,10 @@ static int run_cli_cache(int argc, char** argv) {
     } else {
         std::getline(std::cin, input);
     }
-
     if (input.empty()) {
         std::println(std::cerr, "error: empty input");
         return 1;
     }
-
     aura::ast::ASTArena arena;
     aura::ast::StringPool pool(arena.allocator());
     aura::ast::FlatAST flat(arena.allocator());
@@ -7978,7 +7739,6 @@ static int run_cli_cache(int argc, char** argv) {
         return 1;
     }
     flat.root = pr.root;
-
     // Lower to IR and run passes
     auto ir_mod = aura::compiler::lower_to_ir(flat, pool, arena);
     aura::compiler::ComputeKindWrap ck;
@@ -7987,16 +7747,13 @@ static int run_cli_cache(int argc, char** argv) {
     ck.run(ir_mod);
     ar.run(ir_mod);
     cf.run(ir_mod);
-
     // Write cache with IR
     if (!aura::compiler::cache::write_cache(argv[2], flat, pool, pr.root, 0, &ir_mod, nullptr)) {
         std::println(std::cerr, "error: cannot write cache file {}", argv[2]);
         return 1;
     }
-
     std::println(std::cerr, "cache written to {} ({} ir functions, {} ir strings)", argv[2],
                  ir_mod.functions.size(), ir_mod.string_pool.size());
-
     // Evaluate normally
     aura::compiler::CompilerService cs;
     auto result = cs.eval_ir(input);
@@ -8009,7 +7766,6 @@ static int run_cli_cache(int argc, char** argv) {
             std::println("{}", fmt_val(*result, cs));
     return 0;
 }
-
 static int run_cli_cache_open(char** argv) {
     auto mc = aura::compiler::cache::open_cache(argv[2]);
     if (!mc.valid()) {
@@ -8046,7 +7802,6 @@ static int run_cli_cache_open(char** argv) {
             start = end + 1;
         }
     }
-
     // Show IR cache info
     if (mc.has_ir()) {
         std::println("IR cache: {} functions, {} strings", mc.ir_functions().size(),
@@ -8061,7 +7816,6 @@ static int run_cli_cache_open(char** argv) {
             cached_mod.add_function(fn);
         cached_mod.set_entry(mc.ir_entry());
         cached_mod.string_pool.assign(mc.ir_strings().begin(), mc.ir_strings().end());
-
         // Run passes
         aura::compiler::ComputeKindWrap ck;
         aura::compiler::ArityWrap ar;
@@ -8070,18 +7824,15 @@ static int run_cli_cache_open(char** argv) {
         ck.run(cached_mod);
         ar.run(cached_mod);
         cf.run(cached_mod);
-
         if (ar.has_error()) {
             std::println(std::cerr, "arity check failed from cache");
             return 1;
         }
-
         if (false) {
             // Debug print removed (#63723): was polluting
             // test framework stream redirect.
             (void)cf.folded_count();
         }
-
         // Execute
         aura::compiler::CompilerService cs_tmp;
         aura::compiler::IRContext ctx(cs_tmp.evaluator().primitives());
@@ -8098,7 +7849,6 @@ static int run_cli_cache_open(char** argv) {
         return 1;
     }
 }
-
 static int run_cli_strategy(int argc, char** argv) {
     // Note: strategy parsing is simple placeholder
     aura::compiler::CompilerService cs;
@@ -8118,7 +7868,6 @@ static int run_cli_strategy(int argc, char** argv) {
     std::println(std::cerr, "strategy set, re-run with --ir or --inspect");
     return 0;
 }
-
 static int run_cli_hot_swap(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
@@ -8135,7 +7884,6 @@ static int run_cli_hot_swap(int argc, char** argv) {
     std::println("{}", fmt_val(*result, cs));
     return 0;
 }
-
 static int run_cli_jit_session(int argc, char** argv) {
 #ifdef AURA_HAVE_LLVM
     aura::compiler::CompilerService cs;
@@ -8234,7 +7982,6 @@ static int run_cli_jit_session(int argc, char** argv) {
     return 1;
 #endif
 }
-
 // ── Issue #5570: manual PGO profile export/import ─────────────
 // The file is deliberately line-oriented so the manual loop is easy to
 // inspect: header, source FNV-1a, then one row per observed function.
@@ -8251,7 +7998,6 @@ static std::uint64_t pgo_fnv1a(std::string_view text) {
     }
     return hash;
 }
-
 static bool pgo_write_profile(const std::string& path, std::string_view source) {
     std::ofstream out(path, std::ios::trunc);
     if (!out)
@@ -8270,7 +8016,6 @@ static bool pgo_write_profile(const std::string& path, std::string_view source) 
     }
     return static_cast<bool>(out);
 }
-
 static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t source_hash) {
     PgoProfileRead out;
     std::ifstream in(path);
@@ -8321,7 +8066,6 @@ static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t so
     out.stale = hash != source_hash;
     return out;
 }
-
 static int run_cli_jit(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     // Issue #5718: honour --preset / --grant / --deny / --quiet via the same
@@ -8499,7 +8243,6 @@ static int run_cli_jit(int argc, char** argv) {
         jit_prefix_lines = static_cast<std::uint32_t>(lines);
         cs.set_jit_type_warning_floor(jit_prefix_lines);
     }
-
 // Quick test: compile empty function and call it
 #ifdef AURA_HAVE_LLVM
     auto result = cs.exec_jit(jit_input);
@@ -8542,7 +8285,6 @@ static int run_cli_jit(int argc, char** argv) {
     return 1;
 #endif
 }
-
 static int run_cli_freeze(char** argv) {
     aura::compiler::CompilerService cs;
     std::ostringstream buf;
@@ -8573,7 +8315,6 @@ static int run_cli_freeze(char** argv) {
     }
     return 0;
 }
-
 static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     std::ifstream f(argv[2]);
     if (!f) {
@@ -8699,7 +8440,6 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     // already names itself on stderr and fails the run.
     return aura_displayed_error_count() > 0 ? 1 : 0;
 }
-
 static int run_cli_inspect_reflect(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
@@ -8708,24 +8448,19 @@ static int run_cli_inspect_reflect(int argc, char** argv) {
     } else {
         std::getline(std::cin, input);
     }
-
     cs.set_strategy({.enable_inlining = true,
                      .enable_specialization = false,
                      .max_unroll = 3,
                      .verbose_inspect = true});
-
     auto result = cs.eval_ir(input);
-
     if (!result) {
         std::println(std::cerr, "error: {}", result.error().format_with_source(input));
     } else {
         std::println("result: {}", fmt_val(*result, cs));
     }
-
     // ── Environment dump ─────────────────────────────────────
     auto closures = cs.last_closures();
     auto cells = cs.last_cells();
-
     std::println("┌─ closures ({})", closures.size());
     for (auto& c : closures) {
         std::println("├ [{}] func[{}] '{}'", c.id, c.func_id, c.func_name);
@@ -8751,15 +8486,12 @@ static int run_cli_inspect_reflect(int argc, char** argv) {
             }
         }
     }
-
     std::println("┌─ cells ({})", cells.size());
     for (auto& c : cells) {
         std::println("├ [{}] = {}", c.id, fmt_val(c.value, cs));
     }
-
     return result ? 0 : 1;
 }
-
 static int run_cli_env(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
@@ -8768,17 +8500,14 @@ static int run_cli_env(int argc, char** argv) {
     } else {
         std::getline(std::cin, input);
     }
-
     auto result = cs.eval_ir(input);
     if (result) {
         std::println("result: {}", fmt_val(*result, cs));
     } else {
         std::println(std::cerr, "error: {}", result.error().format_with_source(input));
     }
-
     auto closures = cs.last_closures();
     auto cells = cs.last_cells();
-
     for (auto& c : closures) {
         std::println("closure [{}] = func[{}] '{}'", c.id, c.func_id, c.func_name);
         for (std::size_t i = 0; i < c.env.size(); ++i) {
@@ -8786,14 +8515,11 @@ static int run_cli_env(int argc, char** argv) {
             std::println("  {} = {}", label, fmt_val(c.env[i], cs));
         }
     }
-
     for (auto& c : cells) {
         std::println("cell [{}] = {}", c.id, fmt_val(c.value, cs));
     }
-
     return result ? 0 : 1;
 }
-
 static int run_cli_env_json(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
@@ -8802,14 +8528,11 @@ static int run_cli_env_json(int argc, char** argv) {
     } else {
         std::getline(std::cin, input);
     }
-
     auto result = cs.eval_ir(input);
     auto closures = cs.last_closures();
     auto cells = cs.last_cells();
-
     std::println("{{\"status\":\"{}\",\"result\":{},\"closures\":[", result ? "ok" : "error",
                  result ? fmt_val(*result, cs) : std::string("null"));
-
     for (std::size_t i = 0; i < closures.size(); ++i) {
         auto& c = closures[i];
         std::println("  {{\"id\":{},\"func_id\":{},\"func\":\"{}\",", c.id, c.func_id, c.func_name);
@@ -8821,7 +8544,6 @@ static int run_cli_env_json(int argc, char** argv) {
         }
         std::println("   ]}}{}", i + 1 < closures.size() ? "," : "");
     }
-
     std::println("],\"cells\":[");
     for (std::size_t i = 0; i < cells.size(); ++i) {
         std::println("  {{\"id\":{},\"value\":{}}}{}", cells[i].id, fmt_val(cells[i].value, cs),
@@ -8830,7 +8552,6 @@ static int run_cli_env_json(int argc, char** argv) {
     std::println("]}}");
     return result ? 0 : 1;
 }
-
 static int run_cli_evo_explain(int argc, char** argv) {
     static const bool enabled = []() {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_OBS);
@@ -8860,7 +8581,6 @@ struct CliPrep {
     int status = -1;
     int num_workers = 0;
 };
-
 static CliPrep prepare_cli_runtime(int& argc, char** argv) {
     CliPrep prep;
     // Issue #2076 / #2053: production security defaults before any runtime:
@@ -8870,13 +8590,11 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
     //   AURA_MUTATION_AUDIT_WAL / AURA_PERSIST_DIR → enable WAL
     // Dev/test: AURA_SANDBOX=off restores Off + Sampled audit.
     aura::compiler::security::apply_production_security_defaults();
-
     // Issue #2955: production startup strong-symbol ABI self-check for
     // steal-complete / fiber evaluator_id / mutation held / depth-from-ptr.
     // Soft / AURA_SANDBOX=off / unit light-link: no-op. Production defaults
     // with missing strong hooks → abort (never multi-worker with weak no-ops).
     aura_runtime_require_production_abi_c();
-
     // Issue #3098: production multi-worker Ready must refuse Soft fall-through.
     // AND-s strong ABI + production_defaults_active. Only for actual
     // multi-worker entries (--serve-async / --worker-threads /
@@ -8924,11 +8642,9 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
             // aura_runtime_require_production_abi_c() above.
         }
     }
-
     // ── Parse common flags ───────────────────────────────
     int num_workers = 0;
     int arg_start = 1;
-
     // Check for --no-arena flag
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--no-arena") {
@@ -8936,13 +8652,11 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
             break;
         }
     }
-
     // Initialize TL arena (Issue #900: destroy at process exit)
     if (g_use_arena) {
         tl_arena_init(&g_tl_arena);
         std::atexit([] { tl_arena_destroy(&g_tl_arena); });
     }
-
     // Check for --worker-threads flag before the mode argument
     auto parse_worker_threads = [&]() {
         for (int i = 1; i < argc; ++i) {
@@ -8986,12 +8700,10 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
             (std::atexit(+[]() { aura::serve::http::stop_health_server(); }), 0);
         (void)health_atexit;
     }
-
     if (argc > 1 && std::string_view(argv[1]) == "--health-server") {
         prep.status = run_cli_health_server(argc, argv, health_port);
         return prep;
     }
-
     // #5063: this return used to be unconditional, so --worker-threads was
     // never stripped and num_workers stayed 0. `aura --worker-threads N
     // --load file` then fell through to the oneshot parser, which skipped
@@ -9014,11 +8726,9 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
         argv[dst] = nullptr;
         argc = dst;
     }
-
     prep.num_workers = num_workers;
     return prep;
 }
-
 // Issue #5170: --serve / --inspect / --typecheck / --ir / --query are tool
 // modes, not "must be argv[1]". Options (--preset, --grant, --deny, --quiet)
 // may precede them. Two modes is an error; the old chain kept argv[1] and
@@ -9030,7 +8740,6 @@ static bool cli_tool_mode(std::string_view a) {
            a == "--ir" || a == "--query" || a == "--emit-c" || a == "--emit-binary" ||
            a == "--doctor" || a == "--jit" || a == "--jit-session";
 }
-
 static bool cli_dispatch_mode(std::string_view a) {
     return cli_tool_mode(a) || a == "--serve-async" || a == "--concurrent-metrics" ||
            a == "--serve-async-bench" || a == "--query-and-fix" || a == "--auto-fix" ||
@@ -9040,7 +8749,6 @@ static bool cli_dispatch_mode(std::string_view a) {
            a == "--emit-c" || a == "--env" || a == "--env-json" || a == "--evo-explain" ||
            a == "--migrate-if" || a == "--migrate-std";
 }
-
 // 0 = not one of the options that may sit in front of a tool mode.
 // 1 = drop this token. 2 = drop this token and the following value.
 static int cli_leading_option(std::string_view a) {
@@ -9053,7 +8761,6 @@ static int cli_leading_option(std::string_view a) {
         return 2;
     return 0;
 }
-
 // Move the single tool mode to argv[1] so the existing dispatch (which keys
 // off argv[1]) runs. --serve keeps the options; its launcher parses them.
 // The other modes take a positional in argv[2], so the options are removed
@@ -9126,7 +8833,6 @@ static int normalize_tool_mode(int& argc, char** argv) {
     argc = dst;
     return 0;
 }
-
 static int aura_main(int argc, char* argv[]) {
     // Issue #5965: --no-jit is a modifier for every face (file / run /
     // serve / --preset prod). Write AURA_JIT=0 before any service is
@@ -9186,7 +8892,6 @@ static int aura_main(int argc, char* argv[]) {
     // and JIT caches, so it's the canonical cleanup point.
     static int dummy = (std::atexit(+[]() { aura_reset_runtime(); }), 0);
     (void)dummy;
-
     // Issue (lyapunov-fact demo 2026-07-28): force line-buffered stdout
     // so the REPL runner (which reads stdout one line at a time via
     // readline + select with a 30s timeout) sees each response
@@ -9194,22 +8899,18 @@ static int aura_main(int argc, char* argv[]) {
     // buffering (when stdout is not a TTY) waits for buffer full or
     // stdin EOF before flushing, so the runner times out.
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
-
     // Issue #2772: denseness multi-process — child (shell …) only inherits
     // *exported* env. Span runners often set AURA_BIN as a non-exported
     // shell variable; seed process environ from self path so getenv and
     // child shells see the absolute binary (avoids "aura: not found" / 127).
     aura::compiler::paths::ensure_aura_bin_environ(argc > 0 ? argv[0] : nullptr);
-
     // Issue #5155: `aura lsp` returns from the front door, before
     // prepare_cli_runtime used to install this handler. A stack overflow
     // in the language server then died with an empty stderr.
     aura::core::install_fatal_signal_handlers();
-
     // Issue #4913: aura new / run / test / help and `soft --load`.
     if (auto rc = front_door(argc, argv))
         return *rc;
-
     const CliPrep prep = prepare_cli_runtime(argc, argv);
     if (prep.status >= 0)
         return prep.status;
@@ -9217,75 +8918,61 @@ static int aura_main(int argc, char* argv[]) {
     // #5066: --load fiber bodies are OS threads. A positive --worker-threads
     // caps how many of those bodies run at once. 0 stays unlimited.
     aura_set_cli_fiber_body_limit(num_workers);
-
     // Issue #5170: `aura --preset dev --serve` is the same mode as
     // `aura --serve --preset dev`. Two tool modes name the conflict.
     if (const int mode_rc = normalize_tool_mode(argc, argv); mode_rc != 0)
         return mode_rc;
-
     // ── --serve-async: fiber-based async JSON-line protocol ─
     // Uses ucontext fibers + epoll for non-blocking multi-session support.
     // Same JSON-line protocol as --serve, but with non-blocking I/O.
     if (argc > 1 && std::string_view(argv[1]) == "--serve-async")
         return run_cli_serve_async(num_workers);
-
     // ── --concurrent-metrics: run concurrency benchmark and dump metrics ─
     // Spawns fibers under various load patterns and prints scheduler metrics.
     // Usage: ./build/aura --concurrent-metrics [--worker-threads=N]
     if (argc > 1 && std::string_view(argv[1]) == "--concurrent-metrics")
         return run_cli_concurrent_metrics(num_workers);
-
     // ── --serve-async-bench: run bench.aura in serve-async mode ─
     // Loads and evaluates an Aura file directly in the serve-async runtime,
     // enabling fiber:spawn parallelism without going through the JSON protocol.
     // Usage: ./build/aura --serve-async-bench tests/bench.aura
     if (argc > 1 && std::string_view(argv[1]) == "--serve-async-bench")
         return run_cli_serve_async_bench(argc, argv, num_workers);
-
     // ── --serve: persistent JSON-line compile-fix loop ─────────
     // Each line of output is JSON. Agent reads with JSON.parse(line).
     // Messages: ok, error, fix, fixed, fix-fail
     if (argc > 1 && std::string_view(argv[1]) == "--serve")
         return run_sync_serve_from_args(argc, argv);
-
-
     // ── --ir: lower to IR and execute ─────────────────────────────
     if (argc > 1 && std::string_view(argv[1]) == "--ir")
         return run_cli_ir(argc, argv);
-
     // ── --dump-ir: dump IR with 3-tier escape analysis tags (#5735)
     if (argc > 1 && std::string_view(argv[1]) == "--dump-ir")
         return run_cli_dump_ir(argc, argv);
-
     // ── --inspect: evaluate and dump compiler state as JSON ───────
     // Usage: ./aura --inspect [mode] [cache-file]
     //   echo '(+ 1 2)' | ./aura --inspect
     //   ./aura --inspect cache-open out.abc
     if (argc > 1 && std::string_view(argv[1]) == "--inspect")
         return run_cli_inspect_state(argc, argv);
-
     // ── --query: run AuraQuery on parsed AST ─────────────────────
     if (argc > 2 && std::string_view(argv[1]) == "--query")
         return run_cli_query(argc, argv);
-
     // ── --query-and-fix: query + transform on parsed AST ─────────
     // Issue #3352: offline throwaway FlatAST — no Evaluator is attached
     // (query_and_fix ev=nullptr). Do not hand this mutated tree to a live
     // Evaluator without full re-bind / re-load; in-process hosts pass &ev.
     if (argc > 3 && std::string_view(argv[1]) == "--query-and-fix")
         return run_cli_query_and_fix(argc, argv);
-
     // ── --typecheck: run compile-time type checking ────────────
     if (argc > 1 && std::string_view(argv[1]) == "--typecheck")
         return run_cli_typecheck(argc, argv);
-
     // ── --auto-fix: run built-in optimization fixes ──────────────
     // Issue #3352: offline throwaway FlatAST — run_all(ev=nullptr).
     // Subsequent lower_to_ir is a fresh IR build, not an Evaluator handoff.
     // Do not pass this mutated FlatAST into a live Evaluator without re-load.
     if (argc > 1 && std::string_view(argv[1]) == "--auto-fix")
         return run_cli_auto_fix(argc, argv);
-
     // ── --fmt / --unparse: parse, format (reindent), output ─────
     // Usage: ./aura --fmt file.aura    → stdout
     //        ./aura --fmt -i file.aura  → in-place rewrite
@@ -9293,44 +8980,36 @@ static int aura_main(int argc, char* argv[]) {
     if (argc > 1 &&
         (std::string_view(argv[1]) == "--fmt" || std::string_view(argv[1]) == "--unparse"))
         return run_cli_fmt(argc, argv);
-
     // ── --migrate-if: rewrite (if C T E1 E2 ...) for #5676 (#5752) ─
     // Usage: ./aura --migrate-if [--write] PATH...
     if (argc > 1 && std::string_view(argv[1]) == "--migrate-if")
         return cli_migrate_if::run(argc, argv);
-
     // ── --migrate-std: rewrite require "std/<moved>" (#5814) ─
     // Usage: ./aura --migrate-std [--write] PATH...
     if (argc > 1 && std::string_view(argv[1]) == "--migrate-std")
         return cli_migrate_std::run(argc, argv);
-
     // ── --write: write stdin content to file ──────────────────────
     // Usage: ./aura --write <file>
     if (argc > 2 && std::string_view(argv[1]) == "--write")
         return run_cli_write(argv);
-
     // ── --cache: parse stdin and write FlatAST+StringPool+IR cache file ─
     // Usage: echo '(+ 1 2)' | ./aura --cache out.abc
     // Parses stdin to FlatAST, lowers to IR, writes cache (with IR), then evaluates.
     if (argc > 2 && std::string_view(argv[1]) == "--cache")
         return run_cli_cache(argc, argv);
-
     // ── --cache-open: load and inspect a cache file ───────────────
     // Usage: ./aura --cache-open out.abc
     // Prints cache stats (AST + IR if available).
     if (argc > 2 && std::string_view(argv[1]) == "--cache-open")
         return run_cli_cache_open(argv);
-
     // ── --strategy: set eval strategy before executing ─────────────
     // Usage: echo '(let ...)' | ./aura --strategy 'max_unroll=5' --ir
     if (argc > 1 && std::string_view(argv[1]) == "--strategy")
         return run_cli_strategy(argc, argv);
-
     // ── --hot-swap: replace function in cached IR module with new code ─
     // First call seeds the cache like --ir; subsequent calls hot-swap.
     if (argc > 1 && std::string_view(argv[1]) == "--hot-swap")
         return run_cli_hot_swap(argc, argv);
-
     // ── --jit-session: many exec_jit calls in ONE CompilerService ──
     // Issue #4569: the JIT cache only pays off across calls, and
     // `--jit` runs one. Each stdin line is one program (exec_jit);
@@ -9345,11 +9024,9 @@ static int aura_main(int argc, char* argv[]) {
     // Output: one line per program (value or "error: ...").
     if (argc > 1 && std::string_view(argv[1]) == "--jit-session")
         return run_cli_jit_session(argc, argv);
-
     // ── --jit: compile and execute via LLVM ORC JIT ─────────────
     if (argc > 1 && std::string_view(argv[1]) == "--jit")
         return run_cli_jit(argc, argv);
-
     // ── --freeze: write the program source to a snapshot file ───
     // Usage: echo '(define (f x) (+ x 1))(display (f 41))' | ./aura --freeze out.aura
     // Then:  ./aura --load out.aura
@@ -9357,12 +9034,10 @@ static int aura_main(int argc, char* argv[]) {
     // `aura --cache out.abc`, opened with `aura --cache-open out.abc`.
     if (argc > 2 && std::string_view(argv[1]) == "--freeze")
         return run_cli_freeze(argv);
-
     // ── --load: load and run a frozen snapshot ───────────────────
     // Usage: ./aura --load frozen.aura
     if (argc > 2 && std::string_view(argv[1]) == "--load")
         return run_cli_load(argv);
-
     // ── --emit-binary: compile to a standalone native binary ────
     // Usage: echo '(+ 1 2)' | ./aura --emit-binary myapp
     //
@@ -9375,25 +9050,19 @@ static int aura_main(int argc, char* argv[]) {
     if (argc > 1 &&
         (std::string_view(argv[1]) == "--doctor" || std::string_view(argv[1]) == "doctor"))
         return run_cli_doctor();
-
     if (argc > 1 && std::string_view(argv[1]) == "--emit-c")
         return emit_c_translation(argc, argv);
-
     if (argc > 2 && std::string_view(argv[1]) == "--emit-binary")
         return emit_standalone_binary(argc, argv);
-
     // ── --inspect: eval with full runtime reflection dump ────────
     if (argc > 1 && std::string_view(argv[1]) == "--inspect")
         return run_cli_inspect_reflect(argc, argv);
-
     // ── --env: compact cell/closure state dump ───────────────────
     if (argc > 1 && std::string_view(argv[1]) == "--env")
         return run_cli_env(argc, argv);
-
     // ── --env-json: machine-readable JSON env dump ────────────────
     if (argc > 1 && std::string_view(argv[1]) == "--env-json")
         return run_cli_env_json(argc, argv);
-
     // ── --evo-explain: emit a JSON snapshot of the observability
     // state (Issue #62 Iter 3). Runs the program (argv[2] or
     // stdin), then dumps CompilerSnapshot via the reflect
@@ -9401,7 +9070,6 @@ static int aura_main(int argc, char* argv[]) {
     // to enable.
     if (argc > 1 && std::string_view(argv[1]) == "--evo-explain")
         return run_cli_evo_explain(argc, argv);
-
     return run_oneshot_or_file(argc, argv, num_workers);
 }
 // Issue #4936 (Core Guidelines E.12 / bugprone-exception-escape): an exception

@@ -9240,7 +9240,6 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
             // Issue #3568: create(96) is not power-of-2; insert_kv masks
             // with hcap-1 and silently drops late keys (issue-2288).
             auto* ht = FlatHashTable::create(query_hash_capacity_for(
-
                 kEighty)) /* #1141 / #1894 / #2053 / #2814 / #2818 / #3016 / #3568 */;
             if (!ht)
                 return make_void();

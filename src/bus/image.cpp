@@ -8,26 +8,19 @@
 //  here. No allocation, no serialization.
 // ──────────────────────────────────────────────────────────────
 #include "bus/image.hh"
-
 #include "bus/image_schema.hh"
-
 #include <algorithm>
 #include <array>
 #include <atomic>
-
 namespace aura::bus {
 namespace {
-
     constexpr bool in_bounds(std::uint64_t off, std::uint64_t len, std::uint64_t total) {
         return off <= total && len <= total - off;
     }
-
     constexpr bool even(std::uint64_t v) {
         return (v & 1u) == 0;
     }
-
     constexpr std::uint64_t kFnvBasis = 14695981039346656037ull;
-
     std::uint64_t fnv_section(std::span<const std::byte> image, std::uint64_t off,
                               std::uint64_t len) {
         std::uint64_t hash = kFnvBasis;
@@ -37,7 +30,6 @@ namespace {
         }
         return hash;
     }
-
     // #5425: continue an FNV-1a state over appended bytes (the audit log
     // is append-only, so its section digest is a streaming hash).
     std::uint64_t fnv_continue(std::span<const std::byte> image, std::uint64_t off,
@@ -48,20 +40,17 @@ namespace {
         }
         return hash;
     }
-
     template <typename T> T load_at(std::span<const std::byte> image, std::uint64_t off) {
         T v{};
         if (in_bounds(off, sizeof(T), image.size()))
             std::memcpy(&v, image.data() + off, sizeof(T));
         return v;
     }
-
     struct SectionView {
         bool present = false;
         SectionEntry entry{};
         std::uint64_t count = 0;
     };
-
     SectionView view_section(std::span<const std::byte> image, const ImageHeader& h,
                              SectionKind kind) {
         SectionView v{};
@@ -76,7 +65,6 @@ namespace {
         }
         return v;
     }
-
     // Parent indexes must point strictly backwards, so a cycle is
     // structurally impossible and the walk is bounded by the record count.
     template <typename ParentFn>
@@ -91,9 +79,7 @@ namespace {
         }
         return true;
     }
-
 } // namespace
-
 std::uint64_t string_table_digest(std::span<const std::byte> image, const SectionEntry& entry,
                                   std::uint64_t from_count, std::uint64_t basis) {
     constexpr std::uint64_t bytes = sizeof(StringTableEntry);
@@ -109,7 +95,6 @@ std::uint64_t string_table_digest(std::span<const std::byte> image, const Sectio
     }
     return basis;
 }
-
 ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* cache) {
     // #5460: start from the prefixes this reader already verified. The
     // cache is copied and only published after the whole image validates.
@@ -119,7 +104,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
     if (image.size() < kImageHeaderSize)
         return {ImageStatus::Truncated, "image is smaller than the 256-byte header"};
     const ImageHeader h = load_header(image);
-
     if (std::memcmp(h.magic, kImageMagic, sizeof(h.magic)) != 0)
         return {ImageStatus::BadMagic, "magic is not AURAIMG"};
     if (h.endianness != kImageEndianMarker)
@@ -148,7 +132,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                    static_cast<std::uint64_t>(h.section_count) * sizeof(SectionEntry),
                    h.committed_bytes))
         return {ImageStatus::BadDirectory, "section directory outside the committed prefix"};
-
     // ── Directory pass ───────────────────────────────────────────
     // #5399: Tasks is the newest known kind. The header schema id does
     // not include it, so a pre-v0.3.3 reader sees an unknown section
@@ -221,7 +204,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
     }
     if (total_records > kImageMaxTotalRecords)
         return {ImageStatus::BadVisitLimit, "image exceeds the total record cap"};
-
     const SectionView strings = view_section(image, h, SectionKind::StringTable);
     const SectionView symbols = view_section(image, h, SectionKind::SymbolTable);
     const SectionView nodes = view_section(image, h, SectionKind::Nodes);
@@ -229,7 +211,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
     const SectionView metrics = view_section(image, h, SectionKind::Metrics);
     const SectionView cct = view_section(image, h, SectionKind::Cct);
     const SectionView worldlines = view_section(image, h, SectionKind::Worldlines);
-
     // ── String table: entries index UTF-8 bytes inside the section ──
     // The entry array is a FIXED reserved region (string_table_reserved
     // of the section's capacity); bytes follow it. Validate each entry's
@@ -245,7 +226,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                 return {ImageStatus::BadBounds, "string-table entry outside the section"};
         }
     }
-
     // ── Symbol table: names point into the string table ──────────
     if (symbols.present) {
         if (!strings.present)
@@ -257,7 +237,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                 return {ImageStatus::BadIndex, "symbol name outside the string table"};
         }
     }
-
     // ── Nodes: index edges only ─────────────────────────────────
     if (nodes.present) {
         for (std::uint64_t i = cached_count(nodes.entry); i < nodes.count; ++i) {
@@ -272,7 +251,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                 return {ImageStatus::BadIndex, "node symbol outside the symbol table"};
         }
     }
-
     // ── Patches: immediate bit 63 clear, indexes in range ───────
     if (patches.present) {
         for (std::uint64_t i = cached_count(patches.entry); i < patches.count; ++i) {
@@ -292,7 +270,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                 return {ImageStatus::BadIndex, "patch worldline outside the worldline table"};
         }
     }
-
     // ── Metrics: immediate bit 63 clear, key in the symbol table ─
     if (metrics.present) {
         for (std::uint64_t i = cached_count(metrics.entry); i < metrics.count; ++i) {
@@ -307,7 +284,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                 return {ImageStatus::BadImmediate, "metric key carries bit 63"};
         }
     }
-
     // ── CCT: mid low 62 bits, backward parents (acyclic, bounded) ─
     if (cct.present) {
         for (std::uint64_t i = cached_count(cct.entry); i < cct.count; ++i) {
@@ -324,7 +300,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
         if (!backwards_parents(cached_count(cct.entry), cct.count, parent, kImageNoParent))
             return {ImageStatus::BadCycle, "CCT parent does not point backwards"};
     }
-
     // ── Worldlines: backward parents, state domain, patch range ──
     if (worldlines.present) {
         for (std::uint64_t i = cached_count(worldlines.entry); i < worldlines.count; ++i) {
@@ -361,7 +336,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
                                kImageNoParent))
             return {ImageStatus::BadCycle, "worldline parent does not point backwards"};
     }
-
     // ── Audit: append-only sequence, committed generations only ──
     const SectionView audit = view_section(image, h, SectionKind::Audit);
     if (audit.present) {
@@ -382,7 +356,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
             prev = a.seq;
         }
     }
-
     // ── Constraints: header plus an inline executable object ─────
     const SectionView constraints = view_section(image, h, SectionKind::Constraints);
     if (constraints.present) {
@@ -392,7 +365,6 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
             cs.object_off < sizeof(ConstraintSetHeader))
             return {ImageStatus::BadBounds, "constraint object outside the section"};
     }
-
     // Committed section bytes are immutable in that generation. When a
     // verified prefix is cached, continue its FNV over the appended bytes
     // instead of hashing the whole history again (#5460).
@@ -451,10 +423,8 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
         }
         *cache = next;
     }
-
     return {ImageStatus::Ok, ""};
 }
-
 std::uint64_t committed_digest(std::span<const std::byte> image) {
     const ImageHeader h = load_header(image);
     const std::uint64_t end = h.committed_bytes <= image.size() ? h.committed_bytes : image.size();
@@ -465,14 +435,12 @@ std::uint64_t committed_digest(std::span<const std::byte> image) {
     }
     return hash;
 }
-
 std::uint64_t audit_count(std::span<const std::byte> image) {
     SectionEntry e{};
     if (!find_section(image, SectionKind::Audit, &e))
         return 0;
     return e.count;
 }
-
 // #5378: source-carrier string table. Layout: a fixed entry array at the
 // section head (kStringSlots slots reserved by the builder), then inline
 // UTF-8 bytes appended after the last committed byte. Entries never
@@ -552,7 +520,6 @@ bool string_table_append(std::span<std::byte> image, std::string_view text, std:
     *index = e.count - 1;
     return true;
 }
-
 bool string_table_read(std::span<const std::byte> image, std::uint64_t index,
                        std::string_view* text) {
     SectionEntry e{};
@@ -568,7 +535,6 @@ bool string_table_read(std::span<const std::byte> image, std::uint64_t index,
         std::string_view(reinterpret_cast<const char*>(image.data() + e.offset + ent.off), ent.len);
     return true;
 }
-
 bool audit_append(std::span<std::byte> image, AuditRecord* record, std::string* why) {
     const auto fail = [&](const char* text) {
         if (why)
@@ -620,7 +586,6 @@ bool audit_append(std::span<std::byte> image, AuditRecord* record, std::string* 
     std::memcpy(image.data(), &h, sizeof(h));
     return true;
 }
-
 bool constraint_write(std::span<std::byte> image, std::uint64_t version,
                       std::span<const std::byte> blob, std::string* why) {
     const auto fail = [&](const char* text) {
@@ -664,7 +629,6 @@ bool constraint_write(std::span<std::byte> image, std::uint64_t version,
     std::memcpy(image.data(), &h, sizeof(h));
     return true;
 }
-
 bool constraint_read(std::span<const std::byte> image, std::uint64_t* version,
                      std::span<const std::byte>* blob) {
     SectionEntry e{};
@@ -682,5 +646,4 @@ bool constraint_read(std::span<const std::byte> image, std::uint64_t* version,
         *blob = {image.data() + e.offset + ch.object_off, static_cast<std::size_t>(ch.object_len)};
     return true;
 }
-
 } // namespace aura::bus

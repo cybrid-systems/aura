@@ -7,10 +7,8 @@
 //  channel/offset/length/generation/worldline.
 // ──────────────────────────────────────────────────────────────
 #include "bus/transport.hh"
-
 #include "bus/channel.hh"
 #include "bus/image_schema.hh"
-
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -24,7 +22,6 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
 #include <fcntl.h>
 #include <sys/eventfd.h>
 #include <sys/file.h>
@@ -35,21 +32,16 @@
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <unistd.h>
-
 namespace aura::bus {
 namespace {
-
     constexpr std::uint64_t kSealMask = F_SEAL_SHRINK | F_SEAL_GROW;
-
     std::atomic<std::uint64_t> g_session_counter{0};
-
     // #5460: per-process attach validation cursors, keyed by the image
     // memfd. A process that attaches repeatedly to the same bus only
     // hashes/walks the sections' appended tail.
     std::mutex g_image_cache_mutex;
     std::map<std::pair<std::uint64_t, std::uint64_t>, ImageDigestCache> g_image_caches;
     constexpr std::size_t kImageCacheEntries = 32;
-
     // The sessions whose coordinator this process hosts, by socket:
     // their requests are served on the caller's thread (send_request)
     // and the replies wait here for recv_frame_buffered.
@@ -68,12 +60,10 @@ namespace {
         static DirectSessions* sessions = new DirectSessions;
         return *sessions;
     }
-
     // While an in-process frame is served, what it writes to its
     // session's socket is taken here instead of crossing the kernel.
     thread_local int g_capture_fd = -1;
     thread_local std::vector<std::byte>* g_capture_bytes = nullptr;
-
     class ReplyCapture {
     public:
         ReplyCapture(int fd, std::vector<std::byte>& bytes) {
@@ -87,7 +77,6 @@ namespace {
         ReplyCapture(const ReplyCapture&) = delete;
         ReplyCapture& operator=(const ReplyCapture&) = delete;
     };
-
     // The reply to a frame served in process goes to the head of the
     // session's read buffer; the caller reads it without a syscall.
     void take_direct_reply(int fd, FrameBuffer& buffer) {
@@ -107,11 +96,9 @@ namespace {
         buffer.len += bytes;
         it->second.reply.clear();
     }
-
     int memfd_create_cloexec(const char* name, unsigned flags) {
         return static_cast<int>(syscall(SYS_memfd_create, name, flags));
     }
-
     bool read_all(int fd, void* buf, std::size_t len) {
         auto* p = static_cast<std::byte*>(buf);
         while (len > 0) {
@@ -128,7 +115,6 @@ namespace {
         }
         return true;
     }
-
     bool write_all(int fd, const void* buf, std::size_t len) {
         if (fd == g_capture_fd) {
             const auto* at = static_cast<const std::byte*>(buf);
@@ -150,7 +136,6 @@ namespace {
         }
         return true;
     }
-
     bool send_with_fds(int fd, const void* data, std::size_t len, const int* fds,
                        std::size_t nfds) {
         struct iovec iov{};
@@ -190,7 +175,6 @@ namespace {
             return write_all(fd, rest, left);
         }
     }
-
     // One recvmsg that may carry SCM_RIGHTS fds. Returns the byte count
     // (0 = EOF, -1 = error/EAGAIN); received fds are appended to fds_out.
     ssize_t recv_msg(int fd, void* buf, std::size_t len, std::vector<int>* fds_out) {
@@ -221,7 +205,6 @@ namespace {
         }
         return n;
     }
-
     bool recv_header(int fd, FrameHeader* header, int* fds, std::size_t max_fds,
                      std::size_t* nfds) {
         std::vector<int> got;
@@ -239,7 +222,6 @@ namespace {
             return false;
         return true;
     }
-
     bool channel_from(std::uint64_t id, Channel* out) {
         // #5399: channel 6 is the task board. A pre-v0.3.3 image has
         // no tasks section; channel_view then reports the section
@@ -249,7 +231,6 @@ namespace {
         *out = static_cast<Channel>(id);
         return true;
     }
-
     bool set_reject(int fd, std::uint64_t session, RejectReason reason, std::string_view detail) {
         HelloRejectBody body{};
         body.reason = static_cast<std::uint16_t>(reason);
@@ -259,16 +240,13 @@ namespace {
             fd, FrameType::HelloReject, session,
             std::span<const std::byte>(reinterpret_cast<const std::byte*>(&body), sizeof(body)));
     }
-
 } // namespace
-
 std::string default_socket_path(std::uint64_t workspace_id) {
     const char* xdg = std::getenv("XDG_RUNTIME_DIR");
     std::string dir = xdg && *xdg ? std::string(xdg) + "/aura/bus"
                                   : "/tmp/aura-" + std::to_string(::getuid()) + "/bus";
     return dir + "/" + std::to_string(workspace_id) + ".sock";
 }
-
 int create_sealed_image(std::size_t bytes, TransportError* error) {
     const int fd = memfd_create_cloexec("aura-bus-image", MFD_ALLOW_SEALING | MFD_CLOEXEC);
     if (fd < 0) {
@@ -290,7 +268,6 @@ int create_sealed_image(std::size_t bytes, TransportError* error) {
     }
     return fd;
 }
-
 bool has_required_seals(int fd) {
     const int seals = fcntl(fd, F_GET_SEALS);
     if (seals < 0)
@@ -298,7 +275,6 @@ bool has_required_seals(int fd) {
     return (static_cast<unsigned>(seals) & static_cast<unsigned>(kSealMask)) ==
            static_cast<unsigned>(kSealMask);
 }
-
 Attach::Attach(Attach&& other) noexcept
     : sock(other.sock)
     , event(other.event)
@@ -313,7 +289,6 @@ Attach::Attach(Attach&& other) noexcept
     other.base = nullptr;
     other.size = 0;
 }
-
 Attach& Attach::operator=(Attach&& other) noexcept {
     if (this != &other) {
         close_all();
@@ -332,11 +307,9 @@ Attach& Attach::operator=(Attach&& other) noexcept {
     }
     return *this;
 }
-
 Attach::~Attach() {
     close_all();
 }
-
 void Attach::close_all() {
     if (base && size)
         ::munmap(base, size);
@@ -354,25 +327,21 @@ void Attach::close_all() {
         ::close(image_fd);
     image_fd = -1;
 }
-
 bool LoanLedger::reserve() {
     if (outstanding_ >= cap_)
         return false;
     ++outstanding_;
     return true;
 }
-
 void LoanLedger::release() {
     if (outstanding_ > 0)
         --outstanding_;
 }
-
 std::uint64_t LoanLedger::reclaim() {
     reclaimed_ += outstanding_;
     outstanding_ = 0;
     return reclaimed_;
 }
-
 bool send_frame(int fd, FrameType type, std::uint64_t session, std::span<const std::byte> body) {
     FrameHeader header{};
     header.len = static_cast<std::uint32_t>(body.size());
@@ -395,7 +364,6 @@ bool send_frame(int fd, FrameType type, std::uint64_t session, std::span<const s
         std::memcpy(static_cast<std::byte*>(out) + sizeof(header), body.data(), body.size());
     return write_all(fd, out, bytes);
 }
-
 // ── In-process sessions ──────────────────────────────────────
 void direct_attach_register(int fd, Server* server, std::uint64_t session) {
     if (fd < 0)
@@ -404,20 +372,17 @@ void direct_attach_register(int fd, Server* server, std::uint64_t session) {
     const std::lock_guard lock(sessions.mutex);
     sessions.by_fd[fd] = {server, session, {}};
 }
-
 void direct_attach_forget(int fd) {
     DirectSessions& sessions = direct_sessions();
     const std::lock_guard lock(sessions.mutex);
     sessions.by_fd.erase(fd);
 }
-
 void direct_attach_forget_server(Server* server) {
     DirectSessions& sessions = direct_sessions();
     const std::lock_guard lock(sessions.mutex);
     std::erase_if(sessions.by_fd,
                   [server](const auto& entry) { return entry.second.server == server; });
 }
-
 bool send_request(int fd, FrameType type, std::uint64_t session, std::span<const std::byte> body) {
     DirectSessions& sessions = direct_sessions();
     // The registry lock is held across the frame: a host that stops
@@ -431,7 +396,6 @@ bool send_request(int fd, FrameType type, std::uint64_t session, std::span<const
         return true;
     return send_frame(fd, type, session, body);
 }
-
 bool recv_frame(int fd, FrameHeader* header, std::span<std::byte> body, TransportError* error) {
     std::size_t nfds = 0;
     int fds[4] = {-1, -1, -1, -1};
@@ -454,7 +418,6 @@ bool recv_frame(int fd, FrameHeader* header, std::span<std::byte> body, Transpor
     }
     return true;
 }
-
 bool recv_frame_buffered(int fd, FrameBuffer& buffer, FrameHeader* header,
                          std::span<std::byte> body, TransportError* error) {
     // The buffer holds one largest frame and whatever a read overtakes of
@@ -506,7 +469,6 @@ bool recv_frame_buffered(int fd, FrameBuffer& buffer, FrameHeader* header,
         std::memmove(buffer.bytes.data(), buffer.bytes.data() + frame_bytes, buffer.len);
     return true;
 }
-
 Server::~Server() {
     if (gate_checkpoint_ != nullptr) {
         std::fclose(gate_checkpoint_);
@@ -536,7 +498,6 @@ Server::~Server() {
     if (host_image_fd_ >= 0)
         ::close(host_image_fd_);
 }
-
 void Server::stop() {
     // The flag comes first: the serving thread leaves on the flag, not
     // on the bell (a stray write must not stop the coordinator).
@@ -554,7 +515,6 @@ void Server::stop() {
         (void)ignored;
     }
 }
-
 bool Server::listen_at(const std::string& path, std::size_t image_bytes, std::uint64_t workspace_id,
                        TransportError* error) {
     audit_.set_sink([this](const AuditEvent& event) { mirror_audit(event); });
@@ -580,7 +540,6 @@ bool Server::listen_at(const std::string& path, std::size_t image_bytes, std::ui
             }
         }
     }
-
     // #5422: one host per (workspace, socket) across processes. The lock
     // is released by the kernel when a crashed host dies, so a restart
     // can take over; a live host holds it for its lifetime.
@@ -600,7 +559,6 @@ bool Server::listen_at(const std::string& path, std::size_t image_bytes, std::ui
                       locked_errno == EWOULDBLOCK ? "bus is already hosted" : "host lock failed"};
         return false;
     }
-
     // A crashed host leaves its socket node behind. Probe it: a live
     // listener refuses the takeover; ECONNREFUSED/ENOENT is stale and is
     // unlinked. Never remove a path that is not a socket.
@@ -647,7 +605,6 @@ bool Server::listen_at(const std::string& path, std::size_t image_bytes, std::ui
             return false;
         }
     }
-
     listen_fd_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (listen_fd_ < 0) {
         ::close(lock_fd_);
@@ -690,7 +647,6 @@ bool Server::listen_at(const std::string& path, std::size_t image_bytes, std::ui
     owns_path_ = true;
     return true;
 }
-
 // ── Handshake (#5123, shared by accept_one and serve) ────────
 // Validates the Hello, resolves capabilities, creates or reuses the
 // persistent image and sends HelloOk with the image + doorbell fds.
@@ -730,7 +686,6 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
         return reject(RejectReason::Schema, "schema id mismatch", EPROTO);
     if (hello.workspace_id != workspace_id_)
         return reject(RejectReason::Workspace, "workspace id mismatch", EPROTO);
-
     Capability requested{};
     requested.bits = hello.caps;
     requested.channels = hello.channels;
@@ -749,7 +704,6 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
         return reject(RejectReason::Permission, "no capability allowed for this role", EACCES);
     }
     const std::uint64_t root_token = caps_table_.issue_root(granted);
-
     // Issue #5128: one bus = one workspace = one live image. The image
     // outlives peer sessions: the first attach creates and builds it,
     // every later peer is handed the SAME memfd, so the next tool reads
@@ -819,7 +773,6 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
     }
     const ImageHeader ih = load_header({static_cast<const std::byte*>(base), bytes});
     generation_ = ih.committed_gen;
-
     const int event_fd = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     if (event_fd < 0) {
         ::munmap(base, bytes);
@@ -828,7 +781,6 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
             *error = {errno, "eventfd failed"};
         return false;
     }
-
     const std::uint64_t session =
         (static_cast<std::uint64_t>(::getpid()) << ::aura::scale::kBits32) ^ ++g_session_counter;
     HelloOkBody ok{};
@@ -855,7 +807,6 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
             *error = {errno, "sendmsg HelloOk failed"};
         return false;
     }
-
     // Reserve grants slices of a fixed staging window; exhaustion is a
     // hard error, never a resize.
     const std::uint64_t staging_capacity = std::min<std::uint64_t>(
@@ -914,7 +865,6 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
     }
     return true;
 }
-
 bool Server::accept_one(const BuildFn& build, Attach* out, TransportError* error) {
     if (listen_fd_ < 0) {
         if (error)
@@ -941,7 +891,6 @@ bool Server::accept_one(const BuildFn& build, Attach* out, TransportError* error
             }
         }
     } reject_close{&conn_fd_};
-
     FrameHeader header{};
     std::vector<std::byte> body_buf(kBusMaxControlFrame);
     if (!recv_frame(conn_fd_, &header, body_buf, error))
@@ -970,12 +919,10 @@ bool Server::accept_one(const BuildFn& build, Attach* out, TransportError* error
     reject_close.armed = false;
     return true;
 }
-
 void Server::record_audit(AuditKind kind, std::uint64_t token, std::uint64_t worldline,
                           std::uint64_t detail) {
     audit_.add(kind, token, worldline, detail);
 }
-
 void Server::mirror_audit(const AuditEvent& event) {
     if (image_base_ == nullptr)
         return;
@@ -993,7 +940,6 @@ void Server::mirror_audit(const AuditEvent& event) {
         --audit_seq_;
     }
 }
-
 bool Server::install_constraints(ConstraintSet set, std::string* why) {
     Capability coordinator{};
     coordinator.bits = kCapConstraintWrite;
@@ -1004,7 +950,6 @@ bool Server::install_constraints(ConstraintSet set, std::string* why) {
         write_constraints_image();
     return ok;
 }
-
 void Server::write_constraints_image() {
     if (image_base_ == nullptr)
         return;
@@ -1022,11 +967,9 @@ void Server::write_constraints_image() {
     (void)constraint_write({image_base_, image_size_}, constraints_.version(),
                            {reinterpret_cast<const std::byte*>(blob.data()), blob.size()}, &why);
 }
-
 void Server::register_constraint_predicate(std::string name, ConstraintPredicate check) {
     predicate_registry_[std::move(name)] = std::move(check);
 }
-
 bool Server::install_policy(const Capability& caps, WorkspacePolicy policy, std::string* why) {
     ConstraintSet next = constraints_.current();
     next.policy = std::move(policy);
@@ -1035,12 +978,10 @@ bool Server::install_policy(const Capability& caps, WorkspacePolicy policy, std:
     write_constraints_image();
     return true;
 }
-
 // ── Shared protocol core (#5377) ─────────────────────────────
 // One switch serves both the single-peer harness path and the
 // multi-peer coordinator; session state arrives by reference so a
 // crash/EOF reclaim never touches another session's ledgers.
-
 // Re-project a worldline record, keeping the state and the constraint
 // result it already carries: a field that changes after the record was
 // published (the gate verdict, #5391) must not rewrite the state.
@@ -1077,7 +1018,6 @@ void Server::project_worldline_preserving(std::uint64_t id) {
     }
     project_worldline(id, state, cr);
 }
-
 void Server::project_worldline(std::uint64_t id, WorldlineState state, ConstraintResult cr) {
     if (image_base_ == nullptr)
         return;
@@ -1133,7 +1073,6 @@ void Server::project_worldline(std::uint64_t id, WorldlineState state, Constrain
         generation_ = gen;
     }
 }
-
 std::vector<PatchRecord> Server::trial_patches(std::uint64_t worldline) const {
     std::vector<PatchRecord> out;
     if (image_base_ == nullptr)
@@ -1162,7 +1101,6 @@ std::vector<PatchRecord> Server::trial_patches(std::uint64_t worldline) const {
     }
     return out;
 }
-
 std::uint32_t Server::patches_committed() const {
     if (image_base_ == nullptr)
         return 0;
@@ -1171,7 +1109,6 @@ std::uint32_t Server::patches_committed() const {
         return 0;
     return static_cast<std::uint32_t>(std::min<std::uint64_t>(view.count, kImageMaxRecords));
 }
-
 std::uint64_t Server::candidate_digest(std::uint64_t worldline) const {
     std::uint64_t h = 14695981039346656037ull;
     for (const PatchRecord& p : trial_patches(worldline)) {
@@ -1185,7 +1122,6 @@ std::uint64_t Server::candidate_digest(std::uint64_t worldline) const {
     // domain (bit 63 clear, and the value fits make_int's 62-bit range).
     return h & ((1ull << ::aura::scale::kSixtyTwo) - 1);
 }
-
 std::uint64_t Server::candidate_content_digest(std::uint64_t worldline) const {
     const std::vector<PatchRecord> patches = trial_patches(worldline);
     if (patches.empty())
@@ -1218,12 +1154,10 @@ std::uint64_t Server::candidate_content_digest(std::uint64_t worldline) const {
     }
     return h & ((1ull << ::aura::scale::kSixtyTwo) - 1);
 }
-
 const EvidenceBody* Server::evidence(std::uint64_t worldline) const {
     const auto it = evidence_.find(worldline);
     return it == evidence_.end() ? nullptr : &it->second;
 }
-
 void Server::notify_peers(std::uint64_t except_session) {
     // The bells go out when the poll turn ends (flush_doorbells): a burst
     // of commits costs one write per subscribed peer, not one per commit.
@@ -1235,7 +1169,6 @@ void Server::notify_peers(std::uint64_t except_session) {
         doorbell_only_ = 0;
     }
 }
-
 void Server::flush_doorbells() {
     if (!doorbell_pending_)
         return;
@@ -1251,7 +1184,6 @@ void Server::flush_doorbells() {
         (void)ignored;
     }
 }
-
 // #5381: a KEEP with an observation window enters Canary instead of
 // sealing immediately. At most one canary is active at a time. The
 // live apply already happened; the generation advances only at seal,
@@ -1269,7 +1201,6 @@ void Server::canary_on_keep(std::uint64_t worldline) {
     record_audit(AuditKind::CanaryStart, 0, worldline, canary_window_);
     project_worldline(worldline, WorldlineState::Canary, ConstraintResult::Pass);
 }
-
 void Server::canary_seal(std::uint64_t worldline, std::uint64_t token) {
     std::string why;
     if (!worldlines_.seal_canary(worldline, &why))
@@ -1281,7 +1212,6 @@ void Server::canary_seal(std::uint64_t worldline, std::uint64_t token) {
     // #5393: the observation sealed, the round is done.
     round_note_canary_seal(worldline);
 }
-
 void Server::canary_revert(std::uint64_t worldline, std::string_view reason) {
     std::string why;
     if (!worldlines_.revert_canary(worldline, &why))
@@ -1300,7 +1230,6 @@ void Server::canary_revert(std::uint64_t worldline, std::string_view reason) {
     round_roll("canary reverted: the candidate did not hold up");
     project_worldline(worldline, WorldlineState::Rolled, ConstraintResult::Pass);
 }
-
 void Server::canary_check_metric(std::uint64_t key, std::uint64_t value) {
     if (canary_worldline_ == 0 || key != canary_metric_key_)
         return;
@@ -1326,28 +1255,23 @@ void Server::canary_check_metric(std::uint64_t key, std::uint64_t value) {
         canary_seal(canary_worldline_, 0);
     }
 }
-
 // ── Statistical admission (#5391) ─────────────────────────────
 // The coordinator recomputes the judge's numbers from the bound
 // windows: a summary that flatters a candidate buys nothing, and the
 // multiple-comparison correction uses the family the coordinator
 // observed itself, not the one the judge declares.
-
 const GateEvidenceBody* Server::gate_evidence(std::uint64_t worldline) const {
     const auto it = gate_evidence_.find(worldline);
     return it == gate_evidence_.end() ? nullptr : &it->second;
 }
-
 const GateVerdictRecord* Server::gate_verdict(std::uint64_t worldline) const {
     const auto it = gate_verdicts_.find(worldline);
     return it == gate_verdicts_.end() ? nullptr : &it->second;
 }
-
 std::uint64_t Server::gate_family_size(std::uint64_t round_id) const {
     const auto it = gate_rounds_.find(round_id);
     return it == gate_rounds_.end() ? 0 : static_cast<std::uint64_t>(it->second.size());
 }
-
 bool Server::gate_round_has_control(std::uint64_t round_id) const {
     const auto it = gate_rounds_.find(round_id);
     if (it == gate_rounds_.end())
@@ -1359,7 +1283,6 @@ bool Server::gate_round_has_control(std::uint64_t round_id) const {
     }
     return false;
 }
-
 void Server::gate_bind_round(std::uint64_t round_id, std::uint64_t worldline) {
     auto& members = gate_rounds_[round_id];
     if (std::find(members.begin(), members.end(), worldline) == members.end())
@@ -1375,7 +1298,6 @@ void Server::gate_bind_round(std::uint64_t round_id, std::uint64_t worldline) {
         gate_rounds_.erase(oldest);
     }
 }
-
 void Server::note_negative_keep(std::uint64_t worldline) {
     const auto it = gate_keep_slots_.find(worldline);
     if (it == gate_keep_slots_.end())
@@ -1383,12 +1305,10 @@ void Server::note_negative_keep(std::uint64_t worldline) {
     negative_keeps_.mark_negative(it->second);
     gate_tighten_if_needed();
 }
-
 void Server::note_negative_event() {
     negative_keeps_.record_negative();
     gate_tighten_if_needed();
 }
-
 void Server::gate_tighten_if_needed() {
     if (!gate_policy_.required)
         return;
@@ -1407,7 +1327,6 @@ void Server::gate_tighten_if_needed() {
                               std::to_string(gate_policy_.negative_budget_ppm) + "ppm, factor " +
                               std::to_string(gate_policy_.tighten_factor));
 }
-
 bool Server::gate_check(std::uint64_t worldline, std::uint64_t token, std::string* why) {
     const auto it = gate_evidence_.find(worldline);
     if (it == gate_evidence_.end()) {
@@ -1494,7 +1413,6 @@ bool Server::gate_check(std::uint64_t worldline, std::uint64_t token, std::strin
     }
     return true;
 }
-
 // ── Audit replay (#5392) ─────────────────────────────────────
 // A read over the control-plane log and the image: it reconstructs
 // the lineage, checks its integrity and reproduces the admission
@@ -1548,7 +1466,6 @@ ReplayReport Server::replay() const {
     return replay_lineage(audit_.events(), {image_base_, image_size_}, evidence,
                           gate_policy_.required, digest, audit_.dropped() + 1, audit_floor());
 }
-
 std::uint64_t Server::audit_floor() const {
     // The worldline of the oldest Trial event the window still holds; a
     // window without one has forgotten every trial.
@@ -1558,12 +1475,10 @@ std::uint64_t Server::audit_floor() const {
     }
     return worldlines_.next_id();
 }
-
 // ── The admission round (#5393) ──────────────────────────────
 // One round at a time, host-driven: the peers propose and adjudicate,
 // the coordinator decides. Every failure fails closed — the round is
 // abandoned and its pending candidate rolls back.
-
 namespace {
     // The wall clock the budget counts. Monotonic: a clock jump must
     // not close a round.
@@ -1572,7 +1487,6 @@ namespace {
                                               std::chrono::steady_clock::now().time_since_epoch())
                                               .count());
     }
-
     // The wall clock the audit and the checkpoint record.
     std::uint64_t round_wall_ms() {
         return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1580,7 +1494,6 @@ namespace {
                                               .count());
     }
 } // namespace
-
 // ── The task board (#5399) ───────────────────────────────────
 // The board is authoritative in memory; every event is mirrored into
 // the tasks channel (best effort) and the checkpoint next to the
@@ -1592,7 +1505,6 @@ void Server::set_budget_policy(const BudgetPolicy& policy) {
     // justifies, and an expired global wall window must roll.
     budget_.reconcile(round_now_ms());
 }
-
 bool Server::task_resume(std::string* why) {
     if (task_checkpoint_path_.empty())
         return true;
@@ -1610,7 +1522,6 @@ bool Server::task_resume(std::string* why) {
     task_expire();
     return true;
 }
-
 // #5427: contracts, approvals and budgets are gates, not hints. They
 // persist beside the task checkpoint as an append-only record stream;
 // a restart replays them with the task board. If the stream is missing
@@ -1650,7 +1561,6 @@ namespace {
         LegacyConsumed = 6,
     };
 } // namespace
-
 bool Server::gates_resume(std::string* why) {
     gate_checkpoint_path_ = task_checkpoint_path_ + ".gates";
     // #5440: the Lost marker is per task. A missing ledger marks only the
@@ -1858,7 +1768,6 @@ bool Server::gates_resume(std::string* why) {
     gate_compact();
     return true;
 }
-
 bool Server::gate_persist_contract(const Contract& contract) {
     if (gate_checkpoint_ == nullptr)
         return true;
@@ -1878,7 +1787,6 @@ bool Server::gate_persist_contract(const Contract& contract) {
     }
     return true;
 }
-
 bool Server::gate_persist_approval(const ApprovalRecord& approval) {
     if (gate_checkpoint_ == nullptr)
         return true;
@@ -1896,7 +1804,6 @@ bool Server::gate_persist_approval(const ApprovalRecord& approval) {
     }
     return true;
 }
-
 bool Server::gate_persist_budget(std::uint64_t task, const BudgetUsage& usage) {
     if (gate_checkpoint_ == nullptr)
         return true;
@@ -1915,12 +1822,10 @@ bool Server::gate_persist_budget(std::uint64_t task, const BudgetUsage& usage) {
     }
     return true;
 }
-
 void Server::gate_mark_lost_all() {
     for (const Task& task : tasks_.list())
         lost_gates_[task.id] = 1;
 }
-
 void Server::gate_clear_lost(std::uint64_t task) {
     if (lost_gates_.erase(task) == 0)
         return;
@@ -1936,7 +1841,6 @@ void Server::gate_clear_lost(std::uint64_t task) {
     }
     record_audit(AuditKind::GateResume, 0, 0, task);
 }
-
 void Server::reap_task_retention() {
     std::vector<std::uint64_t> pruned;
     const std::size_t count = tasks_.take_pruned(&pruned);
@@ -1954,7 +1858,6 @@ void Server::reap_task_retention() {
     if (compacted)
         gate_compact();
 }
-
 void Server::gate_compact() {
     if (gate_checkpoint_ == nullptr)
         return;
@@ -2043,7 +1946,6 @@ void Server::gate_compact() {
     if (gate_checkpoint_ != nullptr)
         std::fseek(gate_checkpoint_, 0, SEEK_END);
 }
-
 void Server::commit_task_event(const TaskRecord& event) {
     AuditKind kind = AuditKind::TaskPost;
     switch (static_cast<TaskEventKind>(event.kind)) {
@@ -2096,7 +1998,6 @@ void Server::commit_task_event(const TaskRecord& event) {
     }
     reap_task_retention();
 }
-
 void Server::task_expire() {
     std::vector<TaskRecord> events;
     if (tasks_.expire(round_now_ms(), &events) == 0)
@@ -2104,7 +2005,6 @@ void Server::task_expire() {
     for (const TaskRecord& event : events)
         commit_task_event(event);
 }
-
 void Server::approval_expire() {
     std::vector<ApprovalRecord> events;
     if (approvals_.expire(round_now_ms(), &events) == 0)
@@ -2114,7 +2014,6 @@ void Server::approval_expire() {
         record_audit(AuditKind::ApprovalTimeout, record.actor, 0, record.object);
     }
 }
-
 void Server::task_release_owner(std::uint64_t owner) {
     for (const Task& task : tasks_.claimed_tasks()) {
         if (task.owner != owner)
@@ -2126,7 +2025,6 @@ void Server::task_release_owner(std::uint64_t owner) {
             commit_task_event(event);
     }
 }
-
 bool Server::round_open(std::uint64_t session, std::string* why) {
     std::string reason;
     if (!round_.open(round_now_ms(), canary_worldline_ != 0, &reason)) {
@@ -2140,7 +2038,6 @@ bool Server::round_open(std::uint64_t session, std::string* why) {
     (void)round_checkpoint_.record_round(round_.id(), round_.phase(), 0, round_wall_ms(), &cwhy);
     return true;
 }
-
 void Server::round_note_trial(std::uint64_t worldline, std::uint64_t owner_session) {
     if (!round_.active())
         return;
@@ -2153,7 +2050,6 @@ void Server::round_note_trial(std::uint64_t worldline, std::uint64_t owner_sessi
     (void)round_checkpoint_.record_round(round_.id(), round_.phase(), worldline, round_wall_ms(),
                                          &cwhy);
 }
-
 void Server::round_note_judge(std::uint64_t session) {
     if (!round_.active())
         return;
@@ -2163,7 +2059,6 @@ void Server::round_note_judge(std::uint64_t session) {
     audit_.add_constraint(AuditKind::RoundJudge, session, round_.worldline(), round_.id(),
                           round_.budget().version, "round-judge");
 }
-
 void Server::round_note_keep(std::uint64_t worldline) {
     if (!round_.active() || round_.worldline() != worldline)
         return;
@@ -2173,7 +2068,6 @@ void Server::round_note_keep(std::uint64_t worldline) {
     audit_.add_constraint(AuditKind::RoundJudge, 0, worldline, round_.id(), round_.budget().version,
                           "round-keep");
 }
-
 void Server::round_note_seal(std::uint64_t worldline, bool canary) {
     if (!round_.active() || round_.worldline() != worldline)
         return;
@@ -2195,7 +2089,6 @@ void Server::round_note_seal(std::uint64_t worldline, bool canary) {
     if (content != 0)
         (void)round_checkpoint_.record_seal(content, worldline, round_wall_ms(), &cwhy);
 }
-
 void Server::round_note_canary_seal(std::uint64_t worldline) {
     if (!round_.active() || round_.worldline() != worldline)
         return;
@@ -2213,7 +2106,6 @@ void Server::round_note_canary_seal(std::uint64_t worldline) {
     if (content != 0)
         (void)round_checkpoint_.record_seal(content, worldline, round_wall_ms(), &cwhy);
 }
-
 void Server::round_roll(std::string_view reason) {
     if (!round_.active())
         return;
@@ -2242,7 +2134,6 @@ void Server::round_roll(std::string_view reason) {
     std::string cwhy;
     (void)round_checkpoint_.record_round(round_.id(), round_.phase(), 0, round_wall_ms(), &cwhy);
 }
-
 void Server::round_budget_check() {
     if (!round_.active() || !round_.expired(round_now_ms()))
         return;
@@ -2253,7 +2144,6 @@ void Server::round_budget_check() {
     audit_.add_constraint(AuditKind::RoundBudget, 0, worldline, round_.id(),
                           round_.budget().version, "round-budget: the wall budget expired");
 }
-
 void Server::round_resume() {
     std::string why;
     if (!round_checkpoint_.open(round_checkpoint_path_, &why))
@@ -2267,7 +2157,6 @@ void Server::round_resume() {
                               "round-resume: the host continues after its checkpoint");
     }
 }
-
 // #5395: the capacity plan — the room left in the image and the
 // rounds it still supports. The channel capacities are a function of
 // the delivered image (#5387), so the plan follows the image.
@@ -2324,7 +2213,6 @@ CapacityPlan Server::capacity_plan() const {
     plan.low = rounds <= kSloLowRounds ? 1 : 0;
     return plan;
 }
-
 // #5456: the same gate the claim op applies. A task that can never be
 // claimed (pending/denied approval, lost gate ledger) must not count as
 // work for the supervisor.
@@ -2352,7 +2240,6 @@ bool Server::claim_refusal(const Task& candidate, std::string* refusal) const {
     }
     return true;
 }
-
 std::size_t Server::claimable_open_count() const {
     // #5403: a tripped global budget refuses every claim, so it also makes
     // every open task unclaimable for the supervisor's target.
@@ -2364,7 +2251,6 @@ std::size_t Server::claimable_open_count() const {
             ++n;
     return n;
 }
-
 // #5395: the performance counters and the capacity plan.
 bool Server::slo_query(std::uint64_t kind, SloReplyBody* out, std::string* why) {
     SloReplyBody reply{};
@@ -2398,7 +2284,6 @@ bool Server::slo_query(std::uint64_t kind, SloReplyBody* out, std::string* why) 
     (void)why;
     return true;
 }
-
 // #5400: the supervisor's decision. The host measures its own slack;
 // a test fixture may pin the capacity through the AURA_SUPERVISOR_*
 // environment. Every decision lands in the audit log (kind
@@ -2425,7 +2310,6 @@ bool Server::supervisor_query(SupervisorReplyBody* out, std::string* why) {
     *out = reply;
     return true;
 }
-
 // #5422: the supervisor's spawn accounting. The spawn/shrink events are
 // separate from the plan: the plan says what fits, the note says what the
 // supervisor did about it. Both carry the live child count in version.
@@ -2437,7 +2321,6 @@ void Server::supervisor_note(const SupervisorNoteBody& note) {
         audit_.add_constraint(AuditKind::SupervisorShrink, root_token_, 0, note.stopped, note.alive,
                               "supervise:shrink");
 }
-
 // #5394: the detector saw a sustained degradation. While an
 // observation runs, the degradation belongs to the candidate under
 // observation: it is rolled back. Otherwise it is a signal: the host
@@ -2457,7 +2340,6 @@ void Server::degrade_alert(std::uint64_t key) {
     audit_.add_constraint(AuditKind::DegradeAlert, 0, 0, key, version,
                           opened ? "degrade-alert: a round was opened" : "degrade-alert: " + why);
 }
-
 // #5396: the frame rate bucket. The session may send `frame_burst`
 // frames back to back and `frame_rate` frames per second sustained; a
 // peer that wants more drains the bucket and is cut off. The tokens are
@@ -2479,7 +2361,6 @@ bool Server::allow_frame(PeerSession& peer) {
     peer.frame_tokens -= ::aura::scale::kThousand;
     return true;
 }
-
 // #5426: a bulk publish is two frames per record (Reserve + Publish), so
 // the bucket must hold the delivered image's largest channel to keep the
 // documented "fill the channel in one go" promise. The old fixed 20000
@@ -2510,7 +2391,6 @@ std::uint64_t Server::frame_burst_frames() const {
     frame_burst_cache_ = std::max(kDefaultBurst, records * 2 + ::aura::scale::kOneK);
     return frame_burst_cache_;
 }
-
 // #5396: the constraint-change quota. A session that rewrites the gate
 // in a loop is throttled; the other sessions are untouched.
 bool Server::allow_constraint_change(std::uint64_t session, std::uint64_t root_token) {
@@ -2531,7 +2411,6 @@ bool Server::allow_constraint_change(std::uint64_t session, std::uint64_t root_t
     }
     return true;
 }
-
 bool Server::dispatch_frame(int conn_fd, std::uint64_t session, std::uint64_t root_token,
                             Capability& caps, LoanLedger& loans,
                             std::array<LoanLedger, 7>& channel_loans,
@@ -2567,7 +2446,6 @@ bool Server::dispatch_frame(int conn_fd, std::uint64_t session, std::uint64_t ro
         send_frame(conn_fd, FrameType::Credit, session,
                    {reinterpret_cast<const std::byte*>(&loan), sizeof(loan)});
     };
-
     switch (static_cast<FrameType>(header.type)) {
         case FrameType::Subscribe:
         case FrameType::Unsubscribe:
@@ -4218,7 +4096,6 @@ bool Server::dispatch_frame(int conn_fd, std::uint64_t session, std::uint64_t ro
     }
     return true;
 }
-
 bool Server::handle_frame(PeerSession& peer, const FrameHeader& header,
                           std::span<const std::byte> body) {
     // #5396: the control-frame rate quota. A session that floods the
@@ -4242,7 +4119,6 @@ bool Server::handle_frame(PeerSession& peer, const FrameHeader& header,
                        peer.channel_loans, peer.staging_capacity, peer.staging_used,
                        &peer.subscribed, header, body);
 }
-
 bool Server::serve_frame(int conn_fd, std::uint64_t session, std::uint64_t root_token,
                          Capability& caps, LoanLedger& loans,
                          std::array<LoanLedger, 7>& channel_loans, std::uint64_t staging_capacity,
@@ -4271,7 +4147,6 @@ bool Server::serve_frame(int conn_fd, std::uint64_t session, std::uint64_t root_
         prune_worldlines();
     return keep;
 }
-
 void Server::prune_worldlines() {
     pruned_through_ = audit_.dropped();
     std::uint64_t horizon = audit_floor();
@@ -4289,7 +4164,6 @@ void Server::prune_worldlines() {
     if (forget_)
         forget_(horizon);
 }
-
 void Server::finish_session(PeerSession& peer) {
     // #5396: the per-session counters die with the session.
     constraint_windows_.erase(peer.session);
@@ -4317,7 +4191,6 @@ void Server::finish_session(PeerSession& peer) {
         ::close(peer.event_fd);
     peer.event_fd = -1;
 }
-
 bool Server::wait_disconnect(TransportError* error) {
     FrameHeader header{};
     std::vector<std::byte> body(kBusMaxControlFrame);
@@ -4344,7 +4217,6 @@ bool Server::wait_disconnect(TransportError* error) {
             return finish();
     }
 }
-
 // ── Multi-peer coordinator (#5377) ───────────────────────────
 // One poll loop over the listener, the wake eventfd and every session
 // socket. All shared state (image commits, grant tree, worldline
@@ -4604,9 +4476,7 @@ void Server::serve(const BuildFn& build) {
         peers_.clear();
     }
 }
-
 namespace {
-
     // The frames that stay inside the coordinator: none of them calls
     // back into the host on its own. A KEEP applies to the live
     // workspace only through a source-carrier patch, and
@@ -4654,9 +4524,7 @@ namespace {
                 return false;
         }
     }
-
 } // namespace
-
 bool Server::serve_in_process(std::uint64_t session, FrameType type,
                               std::span<const std::byte> body, std::vector<std::byte>* reply) {
     if (!in_process_frame(type))
@@ -4711,7 +4579,6 @@ bool Server::serve_in_process(std::uint64_t session, FrameType type,
     }
     return true;
 }
-
 bool Server::keep_reaches_host(std::span<const std::byte> body) const {
     // The handler applies a KEEP through the host only when the trial
     // carries a source-carrier patch.
@@ -4724,7 +4591,6 @@ bool Server::keep_reaches_host(std::span<const std::byte> body) const {
             return true;
     return false;
 }
-
 bool Client::connect_to(const std::string& path, std::uint64_t workspace_id, std::uint32_t role,
                         std::uint64_t caps, Attach* out, TransportError* error) {
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -4769,7 +4635,6 @@ bool Client::connect_to(const std::string& path, std::uint64_t workspace_id, std
         ::close(fd);
         return false;
     }
-
     FrameHeader header{};
     int fds[4] = {-1, -1, -1, -1};
     std::size_t nfds = 0;
@@ -4870,5 +4735,4 @@ bool Client::connect_to(const std::string& path, std::uint64_t workspace_id, std
     }
     return true;
 }
-
 } // namespace aura::bus

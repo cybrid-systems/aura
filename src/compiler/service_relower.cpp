@@ -1,23 +1,17 @@
 // service_relower.cpp — CompilerService::relower_dirty_defines_from_workspace
 // moved out of the module interface (#5242). Move-only: the body is
 // unchanged.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "observability_metrics.h"         // note_relower_fallback / RelowerFallbackReason
 #include "compiler/typed_mutation_audit.h" // typed_audit::
 #include "core/workspace_epoch.hh"         // current_mutation_epoch
 #include "compiler/hot_update_registry.hh" // hot_update_registry
 #include "core/transparent_string_hash.hh" // TransparentStringHash
 #include "lock_order_audit.h"              // lock_order
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 namespace {
     // Issue #4709: enables #4709 gate parking in the native drop for this scope.
     // Defined out of line so the #4083 source-cite window (1400 chars from its
@@ -31,7 +25,6 @@ namespace {
         DropParkScope4709& operator=(const DropParkScope4709&) = delete;
     };
 } // namespace
-
 std::size_t CompilerService::relower_dirty_defines_from_workspace() {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     // Issue #3067: restore NodeId cascade for stale-rejected edges
@@ -803,7 +796,6 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
     embed_refused.clear();
     return ok;
 }
-
 bool CompilerService::relower_define_blocks(const std::string& name, std::string_view source,
                                             aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                             aura::ast::NodeId expanded_root,
@@ -1525,7 +1517,6 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
     note_slot_edges(name);
     return true;
 }
-
 bool CompilerService::relower_define_function(const std::string& name, std::size_t func_idx,
                                               aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                               aura::ast::NodeId lambda_node_id) {
@@ -1712,5 +1703,4 @@ bool CompilerService::relower_define_function(const std::string& name, std::size
     rebuild_or_patch_source_to_ir_map_(entry, func_idx);
     return true;
 }
-
 } // namespace aura::compiler

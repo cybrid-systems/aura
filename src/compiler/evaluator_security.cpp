@@ -1,14 +1,11 @@
 // evaluator_security.cpp — Issue #676/#1565/#1566/#1567 security + audit WAL.
-
 module;
 #include "core/scale_constants.hh"
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-
 #include "security_capabilities.h"
 #include "compiler/package_caps.hh" // #5700: package ∩ grant names and mask
 #include "tenant_host_path.hh"      // #3802 tenant FS path-prefix
@@ -31,13 +28,10 @@ module;
 #include "mutation_hold_budget.h" // #4278: host-thread session mid lives on the hold snapshot
 #include "hash_meta.h"            // #5190: live hash slots while sealing a table
 #include "runtime_shared.h"       // #5190: g_hash_tables + local-hash reachability C ABI
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
-
 // Issue #3386 / #3487: query_stable_hard_reject_torn and
 // allow_query_stable_ref_export consult the multi-worker production
 // latch (C ABI, aura::serve lookup). Declared here instead of
@@ -46,12 +40,9 @@ import aura.core.ast;
 namespace aura::serve {
 extern "C" int aura_runtime_multi_worker_production_latched() noexcept;
 }
-
 namespace aura::compiler {
-
 // Issue #918: explicit using-declarations (no using-namespace).
 using security::kCapWildcard;
-
 // Issue #3801: production deny SE mid — TypedMid-then-epoch / join SSOT;
 // epoch=0 → mid=0 (no phantom 1). Soft Soft-gen / mid=1 observe stays on
 // Soft arms only (#2493). Call sites are Restricted/Strict deny paths.
@@ -70,15 +61,11 @@ using security::kCapWildcard;
         return tm;
     return ::aura::core::current_mutation_epoch(); // 0 stays 0
 }
-
-
 // Issue #3801: C ABI for WorkspaceIsolationPolicy::record_audit — same TU as
 // require_effect so TypedMid / boundary join matches grant.bound_mutation_id.
 extern "C" std::uint64_t aura_isolation_deny_se_mid() noexcept {
     return production_deny_se_mid();
 }
-
-
 // Issue #2077 / #2387: unify has_capability string path with Effect matrix
 // (single source of truth). When `effect_for_cap_name(needed) != None`
 // the Effect bit in `g_capability_registry().effects_for(tenant)` is
@@ -176,7 +163,6 @@ bool Evaluator::has_capability(std::string_view needed) const noexcept {
     }
     return false;
 }
-
 // Issue #3436 / #3839: single-arg public form is the documented string path
 // (security:grant-capability! prim + Evaluator callers). Under production
 // defaults (Restricted/Strict) any name mapping to a high-risk effect bit
@@ -222,9 +208,7 @@ void Evaluator::grant_capability(std::string cap) {
     grant_capability(std::move(cap), single_use, session_bound,
                      /*provenance_mutation_id=*/0);
 }
-
 namespace {
-
     // Issue #4278: exact write-side names. compile-stats is intentionally
     // absent — it does not open the dirty / deopt prim gates.
     [[nodiscard]] bool session_retires_write_side_cap(std::string_view name) noexcept {
@@ -235,7 +219,6 @@ namespace {
                name == std::string_view(kCapCompileDirty) ||
                name == std::string_view(kCapCompileDeopt);
     }
-
     // Fiber body: Fiber::session_mid is what the outermost Guard published.
     // Host thread: set_current_fiber_session_mid is a no-op (no Fiber), and the
     // same session_mid_at_enter_ is stored on the hold snapshot (#2944/#3048).
@@ -247,7 +230,6 @@ namespace {
             return fiber_mid;
         return aura::compiler::g_mutation_hold_live_session_mid.load(std::memory_order_acquire);
     }
-
     // Issue #4279: same gate as the fiber resume rebind, but keyed to the
     // capability principal the caller just stored. Map-off is the Soft/Off
     // zero-cost path (quota_per_tenant_enabled is false under AURA_SANDBOX=off
@@ -259,9 +241,7 @@ namespace {
             return;
         ::aura::core::resource_quota::set_current_quota_tenant(tenant_id);
     }
-
 } // namespace
-
 // Issue #3436: explicit-lifetime mirror form. grant_effect_* wrappers call
 // this AFTER their registry write and lock release so the legacy string
 // mirror (granted_capabilities_ push + self-tenant registry row) carries
@@ -316,7 +296,6 @@ void Evaluator::grant_capability(std::string cap, bool single_use, bool session_
         }
     }
     const auto eff = effect_for_cap_name(cap);
-
     // Issue #3141: production fence - wildcard-only holder cannot write
     // privilege-bearing cap names without explicit TenantAdmin. Gate BEFORE
     // pushing to granted_capabilities_ so dedup state stays consistent on
@@ -333,7 +312,6 @@ void Evaluator::grant_capability(std::string cap, bool single_use, bool session_
             return; // AC1 deny: skip both push and effect-grant
         }
     }
-
     granted_capabilities_.push_back(std::move(cap));
     // Issue #4430: stamp the granting principal in every mode. The
     // production compare is in has_capability; Soft/Off returns first.
@@ -396,7 +374,6 @@ void Evaluator::grant_capability(std::string cap, bool single_use, bool session_
         }
     }
 }
-
 void Evaluator::drop_granted_string_for_tenant(std::string_view name,
                                                std::uint64_t tenant) noexcept {
     std::size_t i = 0;
@@ -413,7 +390,6 @@ void Evaluator::drop_granted_string_for_tenant(std::string_view name,
                                           static_cast<std::ptrdiff_t>(i));
     }
 }
-
 void Evaluator::retire_session_string_caps(std::uint64_t mid) noexcept {
     if (mid == 0 || session_string_caps_.empty())
         return;
@@ -429,7 +405,6 @@ void Evaluator::retire_session_string_caps(std::uint64_t mid) noexcept {
                        [mid](const SessionStringCap& row) noexcept { return row.mid == mid; }),
         session_string_caps_.end());
 }
-
 void Evaluator::retire_session_string_caps_for_principal(std::uint64_t mid,
                                                          std::uint64_t tenant) noexcept {
     if (mid == 0 || session_string_caps_.empty())
@@ -446,7 +421,6 @@ void Evaluator::retire_session_string_caps_for_principal(std::uint64_t mid,
                                               }),
                                session_string_caps_.end());
 }
-
 bool Evaluator::emit_mutation_audit(std::uint32_t nodes_changed, std::uint32_t epoch_delta,
                                     std::string_view op, ast::NodeId target_node) noexcept {
     using namespace ::aura::core::audit_wal;
@@ -545,7 +519,6 @@ bool Evaluator::emit_mutation_audit(std::uint32_t nodes_changed, std::uint32_t e
     }
     return true;
 }
-
 namespace {
     // Issue #3465: copy the just-appended SE reason into the mutation WAL
     // record so a sidecar-empty rebuild can restore Agent-stable deny class
@@ -560,7 +533,6 @@ namespace {
             return {};
         return ring.ring[(s - 1) % kSecurityEventRingSize].reason;
     }
-
     // Issue #5163: in-place slot updates, not AST edits. string-fill! and
     // mw:closure-free stay on the workspace-scoped grant (#4036). The
     // names match infer_required_effects_from_name's heap groups
@@ -569,7 +541,6 @@ namespace {
         return op == "hash-set!" || op == "hash-remove!" || op == "vector-set!" ||
                op == "vector-fill!" || op == "set-car!" || op == "set-cdr!";
     }
-
     // Issue #5163: evo:trial's child used to refuse these with
     // "mutate not granted". The Soft row still holds Mutate; isolation's
     // unset-principal deny (#2385) and the workspace filter hid it.
@@ -585,7 +556,6 @@ namespace {
             .has_value();
     }
 } // namespace
-
 // Issue #1565 / #1876 / #2706: private capability effect check + audit.
 // Production entry is require_effect / require_effect_on_ref only (#2706).
 // #1876: under sandbox, also validate/record StableNodeRef provenance and
@@ -597,7 +567,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
     using namespace ::aura::core::capability;
     using namespace ::aura::core::sandbox;
     using namespace ::aura::core::provenance;
-
     // Issue #2657: removed inline direct writes to
     // g_capability_registry().sandbox_mode. The process-wide authority
     // aura::core::sandbox::set_mode is the SOLE writer (atomic + plain
@@ -606,7 +575,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
     // but Restricted/Off in registers) — the historical hot-fix loop
     // is now unnecessary because the authority keeps the stores in
     // agreement at every set.
-
     EffectProvenance prov;
     prov.node_id = static_cast<std::uint32_t>(target_node);
     prov.mutation_id = provenance_mutation_id;
@@ -618,7 +586,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
     prov.workspace_id = 0;
     if (workspace_tree_ != nullptr)
         prov.workspace_id = static_cast<WorkspaceTree*>(workspace_tree_)->active_idx();
-
     // Issue #2883: production hard principal check on side-effect entry.
     // If the current fiber resume had a hard principal mismatch under
     // production/Restricted (ambient worker principal diverged from
@@ -692,7 +659,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
             }
         }
     }
-
     const auto tenant = tenant_id != 0 ? tenant_id : capability_tenant_id_;
     const bool wildcard = has_capability(kCapWildcard);
     // When evaluator sandbox is off and effect mode is Off, still record.
@@ -711,7 +677,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
             ::aura::core::capability::g_capability_registry().soft_session_grant_workspace(
                 tenant, required_effect_bits);
     }
-
     // Issue #2388: CapabilityRegistry::record_audit dual-writes SecurityEvent
     // + WAL (single path). fiber-grant-mismatch reason is stamped there via
     // hard-deny counter delta (#2151). Do not append SE again below.
@@ -745,7 +710,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
         se_wal_miss && ::aura::core::wal_slo::wal_append_fail_closed_active();
     if (se_miss_fail_closed)
         ::aura::core::wal_slo::hold_wal_append_fail_streak();
-
     // Mirror into mutation audit ring for unified Agent visibility.
     const auto seq = mutation_audit_seq_.fetch_add(1, std::memory_order_relaxed);
     auto& slot = mutation_audit_ring_[seq % kMutationAuditRingSize];
@@ -846,7 +810,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
             ::aura::core::wal_slo::release_wal_append_fail_streak();
         return false;
     }
-
     // Issue #4646: an ENABLED security-event WAL append miss is the same
     // class of miss as a mutation-WAL miss for THIS mutate — the durable
     // security-event row is gone, so under fail-closed the mutate is
@@ -885,7 +848,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
     }
     if (se_miss_fail_closed)
         ::aura::core::wal_slo::release_wal_append_fail_streak();
-
     if (!ok) {
         bump_capability_denial();
         g_sandbox_state().effect_denials++;
@@ -912,7 +874,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics()))
             m->sandbox_provenance_records_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #2388: SecurityEvent ring + WAL come from capability::record_audit
     // (emit_security_event_durable). Keep TypedMutationAudit correlation only
     // here so Agents still join by mutation_id without double-counting SE.
@@ -931,7 +892,6 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
         .fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
-
 // Issue #2072 / #2384: single production entry for new side-effect paths.
 // Wraps check_and_record_effect with the standard arguments (required =
 // actual = req_bits, tenant = capability_tenant_id_).
@@ -1002,7 +962,6 @@ bool Evaluator::kernel_self_single_tenant() const noexcept {
         return false;
     return true;
 }
-
 bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
                                              std::uint64_t ref_tenant) const noexcept {
     // Workspace mutate:* of the kernel's own tree is the same posture as
@@ -1023,7 +982,6 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
         return false;
     return true;
 }
-
 // Issue #4575: Soft self-call (this tenant, this workspace, every bit).
 // Lives outside require_effect so the #2658 ref_tenant cite stays in window.
 [[nodiscard]] static bool soft_session_skips_isolation(std::uint16_t req_bits, std::uint64_t tenant,
@@ -1035,7 +993,6 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
     return ::aura::core::capability::g_capability_registry().soft_session_admits_self(tenant, ws,
                                                                                       req_bits);
 }
-
 // Issue #5897: hash data is not code mutation. The tenant gate in the
 // primitive still refuses a foreign table. Multi-tenant keeps #3720.
 [[nodiscard]] static bool hash_data(std::string_view op, bool kernel, std::uint64_t ref_tenant,
@@ -1043,7 +1000,6 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
     return (op == "hash-set!" || op == "hash-remove!") && kernel &&
            (ref_tenant == 0 || ref_tenant == self);
 }
-
 // Issue #5885: mutate:rebind grant skips isolation for this principal.
 // A foreign ref still walks isolation. The effect audit still runs.
 [[nodiscard]] static bool rebind_grant_skips_isolation(std::uint16_t req, std::string_view op,
@@ -1055,7 +1011,6 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
     return req == kEffectMutate && rebind_grant_is_armed() && op == kRebindGrantOp &&
            (ref_tenant == 0 || ref_tenant == self);
 }
-
 bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast::NodeId target_node,
                                std::uint64_t ref_tenant) noexcept {
     // Clear a parked package sentence (#5700). The #3526 redirect re-enters.
@@ -1168,7 +1123,6 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
 // argument above self-stamps that empty case onto the caller so #3365
 // does not deny Restricted+MT before atomic-batch resolves each spine.
 // A real NodeId with tenant 0 still redirects to require_effect_for_node_id.
-
 // Issue #2658: thin helper for call sites that already hold a stamped
 // ast::FlatAST::StableNodeRef. Extracts ref.tenant_id + ref.id and routes
 // through require_effect so the cross-tenant isolation deny fires at the
@@ -1218,7 +1172,6 @@ bool Evaluator::require_effect_on_ref(std::uint16_t req_bits, std::string_view o
     }
     return require_effect(req_bits, op, ref.id, ref.tenant_id);
 }
-
 // Issue #2839: NodeId-only side-effect entry. Force-construct stamped ref
 // from the current principal then require_effect_on_ref so Restricted /
 // Strict isolation + capability deny before body (no partial mutate on
@@ -1357,7 +1310,6 @@ bool Evaluator::require_effect_for_node_id(std::uint16_t req_bits, std::string_v
     typed_audit::note_boundary_target_node(static_cast<std::uint32_t>(node_id));
     return true;
 }
-
 // Issue #2706: test-only public surface — forwards to private
 // check_and_record_effect. Unit Soft paths that need explicit mid or
 // required≠actual bits use this; production prims must not.
@@ -1369,14 +1321,12 @@ bool Evaluator::check_and_record_effect_for_test(std::uint16_t required_effect_b
     return check_and_record_effect(required_effect_bits, actual_effect_bits, op, target_node,
                                    tenant_id, provenance_mutation_id);
 }
-
 // Issue #3640: library-side arming — see the declaration note. Executed in
 // this TU so the counters the dispatch gate reads are the ones that flip
 // (test-TU stores land on the test TU's header-inline copy).
 void Evaluator::arm_production_audit_defaults_for_test() noexcept {
     aura::compiler::typed_audit::apply_production_audit_defaults();
 }
-
 // Issue #3646: library-side boundary-TLS note/clear — the g_tls_boundary_*
 // pair is per-TU under module linkage (#3640), so the test TU's direct
 // note_boundary_audit_mid() / clear_boundary_audit_mid() cannot reach
@@ -1391,26 +1341,20 @@ void Evaluator::note_boundary_audit_mid_for_test(std::uint64_t mid) noexcept {
     // TypedMid — stamp it in THIS TU or its per-TU copy stays 0.
     aura::compiler::typed_audit::stamp_type_linear_commit_proof(mid);
 }
-
 void Evaluator::clear_boundary_audit_mid_for_test() noexcept {
     aura::compiler::typed_audit::clear_boundary_audit_mid();
 }
-
 // TEMP 3646DBG4 — remove before commit
 std::uint64_t Evaluator::probe_join_mid_for_test() noexcept {
     return aura::compiler::typed_audit::join_audit_and_se_mid(0);
 }
-
 bool Evaluator::probe_production_active_for_test() noexcept {
     return aura::compiler::typed_audit::production_defaults_active();
 }
-
 void Evaluator::disarm_production_audit_defaults_for_test() noexcept {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
-
 namespace {
-
     // Issue #4438: prefs apply_production_security_defaults does not unwind
     // on the AURA_SANDBOX=off path. Snapshotted in this TU (the copy the
     // production gates read) and restored after the dev-off re-apply.
@@ -1420,14 +1364,11 @@ namespace {
         int pin = -1;
         int epoch = 0;
     };
-
     SecurityPrefSnap4438& security_pref_snap() noexcept {
         static SecurityPrefSnap4438 snap;
         return snap;
     }
-
 } // namespace
-
 void Evaluator::apply_production_security_defaults_for_test() noexcept {
     auto& snap = security_pref_snap();
     const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
@@ -1448,11 +1389,9 @@ void Evaluator::apply_production_security_defaults_for_test() noexcept {
         snap.valid = false;
     }
 }
-
 bool Evaluator::probe_multi_tenant_env_active_for_test() const noexcept {
     return ::aura::core::provenance::multi_tenant_env_active();
 }
-
 // Issue #1567: enable WAL under persist_dir; replay prior records into ring.
 bool Evaluator::enable_mutation_audit_wal(std::string_view persist_dir, int anchor_fd) noexcept {
     using namespace ::aura::core::audit_wal;
@@ -1578,18 +1517,15 @@ bool Evaluator::enable_mutation_audit_wal(std::string_view persist_dir, int anch
     }
     return true;
 }
-
 void Evaluator::disable_mutation_audit_wal() noexcept {
     aura::core::audit_wal::g_mutation_audit_wal().disable();
     // #2225: also disable the side-car WAL so disable_mutation_audit_wal
     // remains a single switch for the production audit surface.
     aura::core::security_event_wal::g_security_event_wal().disable();
 }
-
 bool Evaluator::mutation_audit_wal_enabled() const noexcept {
     return aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
 }
-
 // Issue #2225: enable the durable side-car WAL for the unified
 // SecurityEvent surface. Independent of mutation_audit_wal (file
 // format, segment rotation, replay path are all separate), but
@@ -1612,15 +1548,12 @@ bool Evaluator::enable_security_event_wal(std::string_view persist_dir, int anch
     hydrate_security_event_ring_from_wal_replay(replayed);
     return true;
 }
-
 void Evaluator::disable_security_event_wal() noexcept {
     aura::core::security_event_wal::g_security_event_wal().disable();
 }
-
 bool Evaluator::security_event_wal_enabled() const noexcept {
     return aura::core::security_event_wal::g_security_event_wal().is_enabled();
 }
-
 bool Evaluator::grant_effect_capability(std::uint64_t tenant_id, std::string_view name,
                                         std::uint16_t effect_bits,
                                         std::uint64_t provenance_mutation_id,
@@ -1786,7 +1719,6 @@ bool Evaluator::grant_effect_capability(std::uint64_t tenant_id, std::string_vie
         grant_capability(std::string(name), single_use, session_bound, prov.mutation_id);
     return landed;
 }
-
 // Issue #2882: explicit durable admin path for high-risk grants. Bypasses
 // the production-default single-use override (capability_high_risk_
 // forced_single_use_total stays at 0) and bumps the durable override
@@ -1942,7 +1874,6 @@ void Evaluator::grant_effect_durable(std::uint64_t tenant_id, std::string_view n
         grant_capability(std::string(name), /*single_use=*/false, force_session,
                          provenance_mutation_id);
 }
-
 // Issue #3177: explicit privilege-sticky escape for durable high-risk
 // grants under production (Restricted/Strict). Stamps single_use=false
 // AND session_bound=false (true sticky — survives outermost mid exit),
@@ -2071,7 +2002,6 @@ void Evaluator::grant_effect_durable_sticky(std::uint64_t tenant_id, std::string
         grant_capability(std::string(name), /*single_use=*/false, /*session_bound=*/false,
                          provenance_mutation_id);
 }
-
 // Issue #2944: mutation-session grant — mid-bound + session_bound=true.
 // Outermost MutationBoundary exit revokes matching session grants
 // (capability_session_revoke_total + SE reason session-mid-exit).
@@ -2180,7 +2110,6 @@ void Evaluator::grant_effect_session(std::uint64_t tenant_id, std::string_view n
         // lifetime (single_use as requested/forced + session_bound=true).
         grant_capability(std::string(name), single_use, /*session_bound=*/true, prov.mutation_id);
 }
-
 // Issue #2055: revoke with WorkspaceEpoch Mutation stamp for audit trail.
 void Evaluator::revoke_effect_capability(std::uint64_t tenant_id, std::string_view name) noexcept {
     using namespace ::aura::core::capability;
@@ -2245,7 +2174,6 @@ void Evaluator::revoke_effect_capability(std::uint64_t tenant_id, std::string_vi
     if (!name.empty())
         drop_granted_string_for_tenant(name, tenant_id);
 }
-
 SoftSessionStatus Evaluator::enter_soft_session(std::uint16_t extra, bool with_mutate) noexcept {
     using namespace ::aura::core::capability;
     SoftSessionStatus st;
@@ -2302,7 +2230,6 @@ SoftSessionStatus Evaluator::enter_soft_session(std::uint16_t extra, bool with_m
                                               /*denied=*/false);
     return st;
 }
-
 void Evaluator::set_effect_sandbox_mode(std::uint8_t mode) noexcept {
     using namespace ::aura::core::sandbox;
     using namespace ::aura::core::provenance;
@@ -2331,12 +2258,10 @@ void Evaluator::set_effect_sandbox_mode(std::uint8_t mode) noexcept {
         set_stable_ref_auto_refresh_policy(true);
     }
 }
-
 std::uint8_t Evaluator::effect_sandbox_mode() const noexcept {
     return static_cast<std::uint8_t>(
         aura::core::capability::g_capability_registry().sandbox_mode.load());
 }
-
 std::uint16_t Evaluator::package_process_grant() const noexcept {
     const auto mask = aura::compiler::pkgcap::kPackageCapMask;
     if (package_grant_limited_)
@@ -2347,7 +2272,6 @@ std::uint16_t Evaluator::package_process_grant() const noexcept {
         return mask;
     return aura::compiler::security::kEffectRead;
 }
-
 bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
     const auto mask = aura::compiler::pkgcap::kPackageCapMask;
     const auto relevant = static_cast<std::uint16_t>(req_bits & mask);
@@ -2401,7 +2325,6 @@ bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
     bump_capability_denial();
     return true;
 }
-
 std::uint16_t Evaluator::bind_loaded_module_package(std::uint8_t kind, std::string name,
                                                     std::uint16_t declared) {
     if (kind == 0)
@@ -2428,7 +2351,6 @@ std::uint16_t Evaluator::bind_loaded_module_package(std::uint8_t kind, std::stri
     package_slots_.push_back(std::move(slot));
     return static_cast<std::uint16_t>(package_slots_.size() - 1);
 }
-
 std::uint16_t Evaluator::initial_package_depth_limit() noexcept {
     // Issue #5819: AURA_PACKAGE_DEPTH_LIMIT=N (1..65535) per process start;
     // anything else keeps the default.
@@ -2442,7 +2364,6 @@ std::uint16_t Evaluator::initial_package_depth_limit() noexcept {
         return kPackageDepthDefault;
     return static_cast<std::uint16_t>(value);
 }
-
 std::string Evaluator::package_depth_exceeded_message(std::uint16_t frame_id) const {
     std::string name;
     if (frame_id == 0)
@@ -2457,12 +2378,10 @@ std::string Evaluator::package_depth_exceeded_message(std::uint16_t frame_id) co
                        "set AURA_PACKAGE_DEPTH_LIMIT to raise it",
                        name, eval_ctx().package_depth, package_depth_limit_);
 }
-
 std::string Evaluator::package_table_full_message(std::string_view name) {
     return std::format("package-table-full: package {} (limit {} packages per process)",
                        name.empty() ? std::string_view{"package"} : name, kPackageTableCap - 2);
 }
-
 std::uint16_t Evaluator::package_frame_of_closure(std::uint64_t closure_id) const noexcept {
     const auto cid = static_cast<ClosureId>(closure_id);
     const auto shard_index = closures_shard_index(cid);
@@ -2473,7 +2392,6 @@ std::uint16_t Evaluator::package_frame_of_closure(std::uint64_t closure_id) cons
         return 0;
     return found->second.package_frame;
 }
-
 std::string Evaluator::frozen_package_of_binding(std::string_view name) {
     if (name.empty() || package_slots_.size() <= 2)
         return {};
@@ -2494,7 +2412,6 @@ std::string Evaluator::frozen_package_of_binding(std::string_view name) {
         return {};
     return package_slots_[owner].name;
 }
-
 std::string Evaluator::take_effect_deny_message(std::uint16_t req_bits, std::string_view op) {
     if (package_deny_[0] != '\0') {
         std::string message(package_deny_);
@@ -2503,7 +2420,6 @@ std::string Evaluator::take_effect_deny_message(std::uint16_t req_bits, std::str
     }
     return aura::compiler::security::format_deny_reason(req_bits, capability_tenant_id_, op);
 }
-
 // Issue #2076: unified Agent-readable deny reason formatter.
 // Shape: "effect-denied: <EffectName> not granted tenant=<id> op=<op>"
 // Stable string literal so Agents can parse / grep / dashboard.
@@ -2530,12 +2446,10 @@ static const char* effect_name_str(std::uint16_t effect_bits) noexcept {
         return "syscall";
     return "unknown";
 }
-
 // format_deny_reason is header-inline in security_capabilities.h (#2076).
 // Do NOT reopen `namespace aura::compiler::security` here while inside
 // `namespace aura::compiler` — that creates the bogus nested path
 // aura::compiler::aura::compiler::security (module ODR / link break).
-
 // Issue #2076: production default Restricted sandbox + env override.
 // Reads AURA_SANDBOX env var:
 //   "off"        → set_effect_sandbox_mode(0) (legacy Off behavior)
@@ -2566,7 +2480,6 @@ void Evaluator::apply_env_sandbox() noexcept {
             (void)enable_mutation_audit_wal(dir);
     }
 }
-
 // Issue #1566: multi-tenant workspace isolation bridge.
 // Issue #2659: ONLY the Evaluator-local principal is set — the process-global
 // WorkspaceIsolationPolicy::current is no longer written, so multiple
@@ -2673,7 +2586,6 @@ void Evaluator::set_tenant_principal(std::uint64_t tenant_id, std::string_view /
     // map only. Soft/Off and a dark map skip (zero extra).
     bind_quota_tls_to_principal(sandbox_mode_ != 0 || effect_sandbox_mode() != 0, tenant_id);
 }
-
 // Issue #2055: RAII TenantScope — snapshot principal at fiber entry so a
 // stolen / resumed fiber cannot silently keep another tenant's principal.
 // Issue #2659: snapshot/restore the Evaluator-local fields only — no
@@ -2699,11 +2611,9 @@ Evaluator::TenantScope::TenantScope(Evaluator& ev, std::uint64_t tenant_id, std:
     prev_quota_tenant_ = ::aura::core::resource_quota::current_quota_tenant();
     ev.set_tenant_principal(tenant_id, name, allow_cross);
 }
-
 Evaluator::TenantScope::~TenantScope() noexcept {
     release();
 }
-
 void Evaluator::TenantScope::release() noexcept {
     if (!active_ || !ev_)
         return;
@@ -2759,7 +2669,6 @@ void Evaluator::TenantScope::release() noexcept {
     bind_quota_tls_to_principal(production, prev_quota_tenant_);
     active_ = false;
 }
-
 void Evaluator::grant_cross_tenant_access(std::uint64_t from_tenant, std::uint64_t to_tenant,
                                           std::uint16_t effect_bits) noexcept {
     using namespace ::aura::core::workspace_isolation;
@@ -2779,7 +2688,6 @@ void Evaluator::grant_cross_tenant_access(std::uint64_t from_tenant, std::uint64
     g_workspace_isolation().grant_cross_tenant(from_tenant, to_tenant, effect_bits,
                                                capability_tenant_id_);
 }
-
 bool Evaluator::check_workspace_isolation(std::uint64_t target_tenant, std::uint64_t ref_tenant,
                                           std::uint16_t required_effects,
                                           std::string_view op) noexcept {
@@ -2839,7 +2747,6 @@ bool Evaluator::check_workspace_isolation(std::uint64_t target_tenant, std::uint
     }
     return ok;
 }
-
 bool Evaluator::tenant_stamps_observable() const noexcept {
     // Issue #4747: exactly the readers' gate — inrange_slot_tenant_allows (the
     // pair/vector cross-tenant face) and the string/hash gates all return before
@@ -2850,7 +2757,6 @@ bool Evaluator::tenant_stamps_observable() const noexcept {
     return mode != 0 || ::aura::core::sandbox::is_strict() ||
            ::aura::core::provenance::multi_tenant_env_active();
 }
-
 bool Evaluator::inrange_slot_tenant_allows(std::size_t idx, bool vector_heap,
                                            std::uint16_t required_effects,
                                            std::string_view op) noexcept {
@@ -2889,7 +2795,6 @@ bool Evaluator::inrange_slot_tenant_allows(std::size_t idx, bool vector_heap,
     (void)check_workspace_isolation(capability_tenant_id_, owner, required_effects, op);
     return false;
 }
-
 bool Evaluator::inrange_string_tenant_allows(std::size_t idx, std::uint16_t required_effects,
                                              std::string_view op) noexcept {
     // Issue #4428: same production face and encoding as the #4298 pair mint.
@@ -2914,7 +2819,6 @@ bool Evaluator::inrange_string_tenant_allows(std::size_t idx, std::uint16_t requ
     (void)check_workspace_isolation(capability_tenant_id_, owner, required_effects, op);
     return false;
 }
-
 bool Evaluator::tw_closure_tenant_allows(ClosureId id, std::uint16_t required_effects,
                                          std::string_view op) noexcept {
     // Issue #4428: closure:free! on a closure value. Same face as the string
@@ -2941,7 +2845,6 @@ bool Evaluator::tw_closure_tenant_allows(ClosureId id, std::uint16_t required_ef
     (void)check_workspace_isolation(capability_tenant_id_, owner, required_effects, op);
     return false;
 }
-
 // Issue #3802 / #4399: arm predicate shared with check_tenant_host_path.
 // Strict, or Restricted + (hard-capture or AURA_MULTI_TENANT). Soft/Off
 // and single-tenant Restricted stay false. Mode ladder is the one the
@@ -2954,7 +2857,6 @@ bool Evaluator::host_path_policy_active() const noexcept {
     using ::aura::core::provenance::hard_capture_tenant_active;
     using ::aura::core::provenance::multi_tenant_env_active;
     using ::aura::core::sandbox::is_strict;
-
     std::uint8_t mode = effect_sandbox_mode();
     if (mode != 2 && is_strict())
         mode = 2;
@@ -2965,7 +2867,6 @@ bool Evaluator::host_path_policy_active() const noexcept {
     const bool mt = hard_capture_tenant_active() || multi_tenant_env_active();
     return tenant_host_path_policy_active(mode, mt);
 }
-
 // Issue #3802: host FS path-prefix isolation for EXEMPT_2ARG write-file /
 // sys-* under Restricted+MT / Strict. Soft/Off / single-tenant Restricted
 // passthrough (AC2). Cross-tenant / escape → IsolationDeny SE reason
@@ -2980,7 +2881,6 @@ bool Evaluator::check_tenant_host_path(std::string_view path, std::string& out_r
     using ::aura::compiler::security::TenantHostPathVerdict;
     using ::aura::core::security_event::SecurityEventKind;
     using ::aura::core::security_event_wal::emit_security_event_durable;
-
     out_resolved.clear();
     const bool active = host_path_policy_active();
     auto result = resolve_tenant_host_path(path, capability_tenant_id_, active);
@@ -3017,7 +2917,6 @@ bool Evaluator::check_tenant_host_path(std::string_view path, std::string& out_r
                                                    /*target_node=*/0, fiber, capability_tenant_id_);
     return false;
 }
-
 // Issue #5212: same IsolationDeny row as the lexical fence above. Kept as
 // its own function so an openat2 / mkdirat refusal (the lstat/open race)
 // audits without moving the tokens the #4380 gate body cites.
@@ -3026,7 +2925,6 @@ void Evaluator::note_tenant_path_escape(std::string_view op_name) noexcept {
     using ::aura::compiler::security::kTenantPathEscapeReason;
     using ::aura::core::security_event::SecurityEventKind;
     using ::aura::core::security_event_wal::emit_security_event_durable;
-
     bump_capability_denial();
     last_mutate_error_ = std::string(op_name) + ": " + kTenantPathEscapeReason;
     const auto epoch = ::aura::core::current_mutation_epoch();
@@ -3039,7 +2937,6 @@ void Evaluator::note_tenant_path_escape(std::string_view op_name) noexcept {
     typed_audit::capture_security_correlated_audit(mid, op_name, epoch, /*denied=*/true,
                                                    /*target_node=*/0, fiber, capability_tenant_id_);
 }
-
 int Evaluator::open_tenant_host_fd(std::string_view resolved, int flags, unsigned mode,
                                    std::string_view op_name) noexcept {
     using ::aura::compiler::security::open_tenant_root_dirfd;
@@ -3047,7 +2944,6 @@ int Evaluator::open_tenant_host_fd(std::string_view resolved, int flags, unsigne
     using ::aura::compiler::security::tenant_fd_errno_is_escape;
     using ::aura::compiler::security::tenant_host_root_for;
     using ::aura::compiler::security::tenant_rel_under_root;
-
     const auto root = tenant_host_root_for(capability_tenant_id_);
     std::string rel;
     if (!tenant_rel_under_root(resolved, root, rel)) {
@@ -3071,14 +2967,12 @@ int Evaluator::open_tenant_host_fd(std::string_view resolved, int flags, unsigne
     errno = err;
     return fd;
 }
-
 int Evaluator::mkdir_tenant_host(std::string_view resolved, std::string_view op_name) noexcept {
     using ::aura::compiler::security::mkdir_under_tenant_root;
     using ::aura::compiler::security::open_tenant_root_dirfd;
     using ::aura::compiler::security::tenant_fd_errno_is_escape;
     using ::aura::compiler::security::tenant_host_root_for;
     using ::aura::compiler::security::tenant_rel_under_root;
-
     const auto root = tenant_host_root_for(capability_tenant_id_);
     std::string rel;
     if (!tenant_rel_under_root(resolved, root, rel)) {
@@ -3102,14 +2996,12 @@ int Evaluator::mkdir_tenant_host(std::string_view resolved, std::string_view op_
     errno = err;
     return rc;
 }
-
 int Evaluator::unlink_tenant_host(std::string_view resolved, std::string_view op_name) noexcept {
     using ::aura::compiler::security::open_tenant_root_dirfd;
     using ::aura::compiler::security::tenant_fd_errno_is_escape;
     using ::aura::compiler::security::tenant_host_root_for;
     using ::aura::compiler::security::tenant_rel_under_root;
     using ::aura::compiler::security::unlink_under_tenant_root;
-
     const auto root = tenant_host_root_for(capability_tenant_id_);
     std::string rel;
     if (!tenant_rel_under_root(resolved, root, rel)) {
@@ -3133,7 +3025,6 @@ int Evaluator::unlink_tenant_host(std::string_view resolved, std::string_view op
     errno = err;
     return rc;
 }
-
 // Issue #4233: exec-face tenant FS jail for shell / command-output — mirror
 // check_tenant_host_path (#3802) under the same policy predicate (no second
 // capability model). Soft/Off / single-tenant Restricted passthrough (AC2
@@ -3157,7 +3048,6 @@ bool Evaluator::check_tenant_exec_jail(std::string_view cmd, std::string& out_ja
     using ::aura::core::sandbox::is_strict;
     using ::aura::core::security_event::SecurityEventKind;
     using ::aura::core::security_event_wal::emit_security_event_durable;
-
     out_jail_root.clear();
     std::uint8_t mode = effect_sandbox_mode();
     if (mode != 2 && is_strict())
@@ -3208,7 +3098,6 @@ bool Evaluator::check_tenant_exec_jail(std::string_view cmd, std::string& out_ja
     out_jail_root = root.resolved;
     return true;
 }
-
 // Issue #4382: http-* scheme jail for http-get / http-post — mirrors
 // check_tenant_exec_jail under the same #3802 policy predicate (no
 // second capability model). Soft/Off / single-tenant Restricted
@@ -3230,7 +3119,6 @@ bool Evaluator::check_tenant_http_scheme(std::string_view url, std::string_view 
     using ::aura::core::sandbox::is_strict;
     using ::aura::core::security_event::SecurityEventKind;
     using ::aura::core::security_event_wal::emit_security_event_durable;
-
     std::uint8_t mode = effect_sandbox_mode();
     if (mode != 2 && is_strict())
         mode = 2;
@@ -3257,9 +3145,7 @@ bool Evaluator::check_tenant_http_scheme(std::string_view url, std::string_view 
                                                    /*target_node=*/0, fiber, capability_tenant_id_);
     return false;
 }
-
 namespace {
-
     // Issue #4165: Agent-band base for the fibers minted when production
     // Agent entry runs fiberless. Registry fiber ids are small pool
     // indices, so the 0x4165 band cannot collide with a live fiber; 16 bits
@@ -3276,9 +3162,7 @@ namespace {
     // schema-2. Overflow draws share the per-process mint sequence.
     inline constexpr std::uint32_t kAgentFiberOverflowBand = 0x4166'0000u;
     std::atomic<std::uint32_t> g_agent_fiber_stamp_seq{0};
-
 } // namespace
-
 // Issue #4165 + #4235: Agent-scoped fiber resolution — see the
 // evaluator.ixx declaration for the contract. Order: #2151
 // effect_fiber_id_or override > live aura_fiber_current_id(); still 0
@@ -3364,12 +3248,10 @@ std::uint32_t Evaluator::agent_scoped_fiber_id() const noexcept {
                            kAgentFiberStampBandMask);
     return agent_fiber_id_;
 }
-
 void Evaluator::stamp_ref_tenant(ast::FlatAST::StableNodeRef& ref) const noexcept {
     // Issue #2056: full stamp (tenant + fiber) — alias of stamp_stable_ref.
     stamp_stable_ref(ref);
 }
-
 // Issue #2056: mandate tenant_id + fiber provenance on every StableNodeRef
 // handed to Agent / user code. Central create/rebind helper.
 void Evaluator::stamp_stable_ref(ast::FlatAST::StableNodeRef& ref) const noexcept {
@@ -3406,7 +3288,6 @@ void Evaluator::stamp_stable_ref(ast::FlatAST::StableNodeRef& ref) const noexcep
                                                     /*refuse_foreign_owner=*/refuse);
     }
 }
-
 // Issue #3000 / #3037 / #3121: production query:*-stable must not export a
 // pre-mutate generation when the last outermost restamp hit
 // AURA_RESTAMP_BUDGET_NODES. Soft / sandbox=off / unlatched: observe
@@ -3449,7 +3330,6 @@ bool Evaluator::allow_query_stable_ref_export(ast::NodeId id) const noexcept {
     ::aura::core::provenance::record_query_stable_ref_restamp_torn_soft_observe();
     return true;
 }
-
 // Issue #3100: shared restamp-status probe (the issue body's
 // 'shared restamp-status probe used by query:*-stable'). Returns
 // true under production_defaults_active + last restamp over budget
@@ -3483,7 +3363,6 @@ bool Evaluator::query_stable_hard_reject_torn() const noexcept {
     return ws->restamp_last_budget_exceeded() || ws->nested_authority_gap() ||
            ws->restamp_over_budget_torn();
 }
-
 // Issue #2960: query Agent export — remake brace-init residuals, stamp tenant+fiber,
 // count stamped / unstamped_prevented (target 0 residual under production).
 // Issue #3000: production restamp-lag reject (null ref; do not stamp-green).
@@ -3545,7 +3424,6 @@ void Evaluator::stamp_query_stable_ref_export(ast::FlatAST::StableNodeRef& ref) 
     // next over-budget hot-cone (production restamp consults this set).
     aura::ast::note_restamp_hot_cone_held_node(static_cast<std::uint32_t>(ref.id));
 }
-
 ast::FlatAST::StableNodeRef Evaluator::make_stamped_ref(ast::NodeId id) const noexcept {
     // Issue #2759: layout-only capture then Evaluator stamp (sole production
     // authority). Avoid make_ref → maybe_stamp under hard-close, which would
@@ -3565,7 +3443,6 @@ ast::FlatAST::StableNodeRef Evaluator::make_stamped_ref(ast::NodeId id) const no
     stamp_stable_ref(ref);
     return ref;
 }
-
 ast::FlatAST::StableNodeRef
 Evaluator::make_stamped_safe_ref(ast::NodeId id, std::uint32_t workspace_id,
                                  std::uint32_t fiber_id) const noexcept {
@@ -3591,7 +3468,6 @@ Evaluator::make_stamped_safe_ref(ast::NodeId id, std::uint32_t workspace_id,
     stamp_stable_ref(ref);
     return ref;
 }
-
 // Issue #2224 / #2404: sole public outbound helper — every StableNodeRef
 // handed to Agent / user code MUST go through export_ref / export_ref_safe
 // so the tenant + fiber stamp is guaranteed AND validate_or_refresh runs
@@ -3606,7 +3482,6 @@ ast::FlatAST::StableNodeRef Evaluator::export_ref(ast::NodeId id) const noexcept
     // returned ref + process-wide atomics (via non-const ensure helper).
     return const_cast<Evaluator*>(this)->finalize_agent_export(make_stamped_ref(id));
 }
-
 ast::FlatAST::StableNodeRef Evaluator::export_ref_safe(ast::NodeId id, std::uint32_t workspace_id,
                                                        std::uint32_t fiber_id) const noexcept {
     // Issue #3198 / Issue #3487: same gate as export_ref (query:*-stable / ensure-ref).
@@ -3615,7 +3490,6 @@ ast::FlatAST::StableNodeRef Evaluator::export_ref_safe(ast::NodeId id, std::uint
     return const_cast<Evaluator*>(this)->finalize_agent_export(
         make_stamped_safe_ref(id, workspace_id, fiber_id));
 }
-
 // Issue #2404: stamp is already applied; run ensure_valid_or_refresh and
 // classify export metrics (valid soft / refresh / stale-reject).
 ast::FlatAST::StableNodeRef
@@ -3626,7 +3500,6 @@ Evaluator::finalize_agent_export(ast::FlatAST::StableNodeRef ref) noexcept {
     using aura::core::provenance::record_stable_ref_export_valid;
     using aura::core::provenance::record_stable_ref_tenant_stamp_zero_rejected;
     using aura::core::provenance::stable_ref_export_hard_reject;
-
     auto* ws = workspace_flat_;
     if (!ws || ref.id == aura::ast::NULL_NODE) {
         record_stable_ref_export_stale_reject();
@@ -3709,7 +3582,6 @@ Evaluator::finalize_agent_export(ast::FlatAST::StableNodeRef ref) noexcept {
         record_stable_ref_export_refresh();
     return ref;
 }
-
 std::optional<ast::FlatAST::StableNodeRef>
 Evaluator::export_held_ref(ast::FlatAST::StableNodeRef ref) noexcept {
     // Issue #3198 / Issue #3487: Agent re-export must not bypass the torn/budget gate.
@@ -3723,7 +3595,6 @@ Evaluator::export_held_ref(ast::FlatAST::StableNodeRef ref) noexcept {
         return std::nullopt;
     return out;
 }
-
 // Issue #2632: single internal handoff helper for cross-fiber / mailbox /
 // orch result packaging. Wraps export_held_ref and bumps a dedicated
 // stable_ref_handoff_reject_total counter so we can distinguish handoff
@@ -3741,7 +3612,6 @@ Evaluator::handoff_ref(ast::FlatAST::StableNodeRef ref) noexcept {
     }
     return out;
 }
-
 // Issue #2224: shared resolve entry — query / mutate / ast-walk paths
 // must call resolve_stamped before touching the slot. Order of checks:
 //   1. workspace_flat_ present? (no → nullopt)
@@ -3854,7 +3724,6 @@ std::optional<ast::NodeView> Evaluator::resolve_stamped(const ast::FlatAST::Stab
     last_mutate_error_.clear();
     return opt;
 }
-
 // Issue #3772: read-side re-entry for layout-only EDSL refs (see
 // evaluator.ixx declaration). Consult regime mirrors
 // require_effect_for_node_id (#3415/#3629/#3641): foreign occupancy
@@ -3899,29 +3768,24 @@ bool Evaluator::restamp_read_ref(ast::FlatAST::StableNodeRef& ref, std::string_v
     ref.tenant_id = existing;
     return true;
 }
-
 bool Evaluator::env_is_workspace_root(const Env* e) const noexcept {
     // Issue #5532: the bit is set when the env is registered (top_, a
     // loaded module, a require-inject target). A call frame is not, so
     // a param bind does not walk modules_.
     return e != nullptr && e->workspace_root();
 }
-
 void Evaluator::mark_workspace_cell(std::size_t ci) {
     // Issue #5740: stable-block bitmap; no alloc_storage_lock_ needed. The
     // concurrent store reads the bit lock-free and seals its own value.
     cell_workspace_root_.set(ci);
 }
-
 bool Evaluator::vector_is_workspace_reachable(std::size_t idx) const noexcept {
     std::scoped_lock lock(alloc_storage_lock_);
     return idx < vector_workspace_reachable_.size() && vector_workspace_reachable_[idx] != 0;
 }
-
 bool Evaluator::pair_is_workspace_reachable(std::size_t idx) const noexcept {
     return pair_workspace_reachable_.get(idx);
 }
-
 void Evaluator::note_workspace_binding(const types::EvalValue& v) {
     if (types::is_cell(v)) {
         const auto ci = static_cast<std::size_t>(types::as_cell_id(v));
@@ -3941,7 +3805,6 @@ void Evaluator::note_workspace_binding(const types::EvalValue& v) {
     }
     seal_workspace_value(v);
 }
-
 void Evaluator::seal_workspace_env(Env* env) {
     if (env == nullptr)
         return;
@@ -3964,11 +3827,9 @@ void Evaluator::seal_workspace_env(Env* env) {
     // export set of 4 000 names → 4 000 frame walks → O(n²)).
     seal_workspace_values(vals);
 }
-
 void Evaluator::seal_workspace_value(const types::EvalValue& root) {
     seal_workspace_values(std::span<const types::EvalValue>(&root, 1));
 }
-
 // Issue #5374: seal a batch of published values with a SHARED frontier.
 // The marks are per value (hash table / vector / pair / cell), so sealing
 // the batch in one walk marks exactly the same values as sealing them one
@@ -4021,7 +3882,6 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
     std::unordered_set<std::uint64_t> seen_hash;
     std::unordered_set<std::uint64_t> seen_closure;
     std::unordered_set<std::uint32_t> seen_frame;
-
     auto consider_frame = [&](auto&& self, EnvId id, int hops) -> void {
         if (hops > ::aura::scale::kBits32 || id == NULL_ENV_ID || !is_valid_env_id(id))
             return;
@@ -4045,7 +3905,6 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
             work.push_back(b);
         self(self, parent, hops + 1);
     };
-
     for (std::size_t i = 0; i < work.size(); ++i) {
         const auto v = work[i];
         if (types::is_hash(v)) {
@@ -4175,8 +4034,6 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
         }
     }
 }
-
 } // namespace aura::compiler
-
 // apply_aura_sandbox_env / apply_production_security_defaults:
 // header-inline in security_defaults.hh (included via security_capabilities.h).

@@ -12,10 +12,8 @@
 // capability-fenced, #4504). http/tcp/sys/git are deferred (#3174) until
 // (require "std/net"|"std/socket"|"aura-git/git"|"std/process"). See docs/git-integration.md +
 // docs/tcp.md.
-
 module;
 #include "core/scale_constants.hh"
-
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -52,7 +50,6 @@ module;
 #include "core/lifetime_pin.hh" // g_lifetime_pin_stats() for owner-transition counts
 #include "hash_meta.h"
 #include "runtime_paths.h" // #2772 resolve_self_executable
-
 // Default ON when the TU is compiled outside the CMake graph (tools/IDE).
 #ifndef AURA_ENABLE_GIT
 #define AURA_ENABLE_GIT 1
@@ -60,7 +57,6 @@ module;
 #ifndef AURA_ENABLE_TCP
 #define AURA_ENABLE_TCP 1
 #endif
-
 #if __has_include(<curl/curl.h>)
 #include <curl/curl.h>
 #define AURA_HAVE_CURL 1
@@ -75,24 +71,19 @@ module;
 #include "core/perf_obs.hh"  // Issue #5720: fiber IO blocking duration tracking
 #include "serve/fiber.h"     // Issue #5716: g_current_fiber for scheduler epoll IO
 #include "serve/scheduler.h" // Issue #5716: scheduler_wait_fd / scheduler_unwatch_fd
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
-
 // Issue #5274: drop an outermost mutation hold before blocking HTTP.
 extern "C" int aura_mutation_hold_release_before_block() noexcept;
 // Issue #5716: fiber cancellation & CLI fiber detection hooks (evaluator_primitives_messaging.cpp).
 extern "C" int aura_fiber_body_active() noexcept;
 extern "C" int aura_fiber_cancel_peek_current() noexcept;
 extern "C" int aura_fiber_cancel_take_current() noexcept;
-
 // Issue #5274: a thread blocked in accept/recv holds live tree-walker frames;
 // certify the segment for the wait so a sibling's sweep is not frozen out.
 using aura::compiler::TwPlainPark;
-
 // Issue #5702: the wait-fd / socket wait shared with the aura_ext host
 // (ffi_primitives_impl.cpp calls it through a weak declaration). Returns an
 // aura::serve::FdWaitStatus value:
@@ -183,12 +174,9 @@ extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms
         }
     }());
 }
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -225,7 +213,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // ── Runtime-loaded libcurl via dlopen (avoids ld.bfd symbol issues) ──
 namespace {
     struct CurlAPI : ::aura::core::NoCopy {
@@ -237,7 +224,6 @@ namespace {
         struct curl_slist* (*slist_append)(struct curl_slist*, const char*) = nullptr;
         void (*slist_free_all)(struct curl_slist*) = nullptr;
         const char* (*easy_strerror)(CURLcode) = nullptr;
-
         bool load() {
             if (handle)
                 return true;
@@ -316,7 +302,6 @@ namespace {
             return nbytes;
         };
     }
-
     // Issue #5268: the total transfer budget defaults to 120s so a reasoning
     // model can finish. AURA_HTTP_TIMEOUT (whole seconds, 1..86400) is the
     // process default. An explicit argument wins over the variable.
@@ -324,7 +309,6 @@ namespace {
     constexpr long kHttpTimeoutDefaultSec = 120;
     constexpr long kHttpTimeoutMaxSec = 86400;
     constexpr long kHttpConnectTimeoutSec = 10;
-
     long http_default_timeout_sec() {
         if (const char* env = ::aura::config::raw(::aura::config::Key::AURA_HTTP_TIMEOUT)) {
             char* end = nullptr;
@@ -335,20 +319,16 @@ namespace {
         }
         return kHttpTimeoutDefaultSec;
     }
-
     long http_connect_timeout_sec(long total) {
         if (total < 1)
             return 1;
         return total < kHttpConnectTimeoutSec ? total : kHttpConnectTimeoutSec;
     }
-
     enum class TimeoutArgKind { Absent, Ok, Bad };
-
     struct TimeoutArg {
         TimeoutArgKind kind = TimeoutArgKind::Absent;
         long seconds = 0;
     };
-
     TimeoutArg timeout_from_value(const EvalValue& v) {
         TimeoutArg out;
         double raw = 0;
@@ -365,7 +345,6 @@ namespace {
         out.seconds = static_cast<long>(raw);
         return out;
     }
-
     std::string http_transport_error(const char* op, CURLcode code) {
         if (code == CURLE_OPERATION_TIMEDOUT)
             return std::string(op) + ": timeout";
@@ -376,7 +355,6 @@ namespace {
         }
         return std::string(op) + ": curl error " + std::to_string(static_cast<int>(code));
     }
-
     // Issue #5884: header names are RFC 7230 tokens. Values may use HTAB,
     // SP and visible bytes, never CR/LF/NUL — those are header injection.
     bool http_header_name_ok(std::string_view name) {
@@ -393,7 +371,6 @@ namespace {
         }
         return true;
     }
-
     bool http_header_value_ok(std::string_view value) {
         for (unsigned char c : value) {
             if (c == '\t' || (c >= ::aura::scale::kBits32 && c != ::aura::scale::kOneTwentySeven))
@@ -402,7 +379,6 @@ namespace {
         }
         return true;
     }
-
     bool http_header_name_is(std::string_view name, std::string_view lower) {
         if (name.size() != lower.size())
             return false;
@@ -415,7 +391,6 @@ namespace {
         }
         return true;
     }
-
     // A headers hash copied off the table. `denied` is an isolation refusal:
     // the caller returns void and does not put the bytes on the wire.
     // `error` is a readable primitive-error message (empty when the table is
@@ -425,7 +400,6 @@ namespace {
         std::string error;
         bool denied = false;
     };
-
     HttpHeaderTable read_http_header_table(Evaluator& ev, const EvalValue& table, const char* op) {
         HttpHeaderTable out;
         if (is_void(table) || (is_bool(table) && !as_bool(table)))
@@ -494,7 +468,6 @@ namespace {
         }
         return out;
     }
-
     // Framing headers are owned by the primitive: Content-Length is the
     // UTF-8 byte size of the body (#5884), not a caller-supplied count.
     struct curl_slist*
@@ -509,7 +482,6 @@ namespace {
         }
         return list;
     }
-
     bool http_headers_have(const std::vector<std::pair<std::string, std::string>>& fields,
                            std::string_view lower_name) {
         for (const auto& field : fields) {
@@ -518,7 +490,6 @@ namespace {
         }
         return false;
     }
-
     // Issue #5895: one completed transfer. `status` is the last status
     // line (redirect hops replace it). Header names are lowercase. A
     // repeated name is joined with ", ".
@@ -527,14 +498,12 @@ namespace {
         std::string body;
         std::vector<std::pair<std::string, std::string>> headers;
     };
-
     void http_ascii_lower(std::string& text) {
         for (char& ch : text) {
             if (ch >= 'A' && ch <= 'Z')
                 ch = static_cast<char>(ch - 'A' + 'a');
         }
     }
-
     std::string http_trim_copy(std::string_view raw) {
         while (!raw.empty() && (raw.front() == ' ' || raw.front() == '\t'))
             raw.remove_prefix(1);
@@ -543,7 +512,6 @@ namespace {
             raw.remove_suffix(1);
         return std::string(raw);
     }
-
     // "HTTP/1.1 200 OK" / "HTTP/2 200". False when the line is a field.
     bool http_status_code(std::string_view line, int& status) {
         // "HTTP/2 200" is 10 bytes; "HTTP/1.1 200 OK" is longer.
@@ -566,7 +534,6 @@ namespace {
         status = code;
         return true;
     }
-
     void http_note_header(HttpCaptured& cap, std::string_view raw) {
         while (!raw.empty() && (raw.back() == '\n' || raw.back() == '\r'))
             raw.remove_suffix(1);
@@ -595,7 +562,6 @@ namespace {
         }
         cap.headers.emplace_back(std::move(name), std::move(value));
     }
-
     std::size_t http_header_callback(char* ptr, std::size_t size, std::size_t nmemb,
                                      void* userdata) {
         if (ptr == nullptr || userdata == nullptr)
@@ -604,7 +570,6 @@ namespace {
         http_note_header(*static_cast<HttpCaptured*>(userdata), std::string_view(ptr, nbytes));
         return nbytes;
     }
-
     // Same open-addressed publish as the stats hashes. Void means the
     // table could not be built; a successful empty table is still a hash.
     EvalValue http_kv_hash(Evaluator& ev, std::span<const std::pair<std::string, EvalValue>> kv) {
@@ -654,7 +619,6 @@ namespace {
         }
         return make_hash(hidx);
     }
-
     EvalValue http_response_value(Evaluator& ev, const HttpCaptured& cap) {
         std::vector<std::pair<std::string, EvalValue>> fields;
         fields.reserve(cap.headers.size());
@@ -673,7 +637,6 @@ namespace {
         };
         return http_kv_hash(ev, top);
     }
-
     // 'response among the trailing arguments. A string is not this mode.
     bool http_arg_is_response(Evaluator& ev, const EvalValue& v) {
         if (!types::is_symbol(v))
@@ -683,10 +646,7 @@ namespace {
         return idx < names.size() && names[idx] == "response";
     }
 } // namespace
-
-
 namespace {
-
     // Issue #4381: jailed git child for the Restricted+MT / Strict tenant FS
     // jail (#4233 fence family). Post-fork the child chdir's under the caller's
     // tenant root BEFORE exec — the parent process cwd is never mutated
@@ -770,9 +730,7 @@ namespace {
             return WEXITSTATUS(status);
         return -1;
     }
-
 } // namespace
-
 #if AURA_ENABLE_GIT
 namespace {
     // Issue #5709: the in-process git backend is the aura-git package's
@@ -796,13 +754,11 @@ namespace {
         }
         return {};
     }
-
     void chop_newline(std::string& text) {
         if (!text.empty() && text.back() == '\n')
             text.pop_back();
     }
 } // namespace
-
 // Issue #5709: git-* moved to the aura-git package. aura keeps the policy
 // half here, so every #4381 / #2072 / #4642 rule still runs in the
 // evaluator that owns the tenant state:
@@ -932,7 +888,6 @@ void RegSplitParts::register_git_policy_primitive(Evaluator& ev) {
         }
         return make_void();
     });
-
     // (git-native name) → closure for git:<name> in the bundled backend.
     ev.defer_std_host_prim("git-native", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_string(a[0]))
@@ -961,7 +916,6 @@ void RegSplitParts::register_git_policy_primitive(Evaluator& ev) {
     });
 }
 #endif
-
 void register_git_primitives(PrimRegistrar add, Evaluator& ev) {
 #if !AURA_ENABLE_GIT
     // Issue #1970: integration vertical disabled for this build.
@@ -977,13 +931,11 @@ void register_git_primitives(PrimRegistrar add, Evaluator& ev) {
     RegSplitParts::register_git_policy_primitive(ev);
 #endif // AURA_ENABLE_GIT
 }
-
 // Issue #4561: the process fd table is shared across tenants. Stamp the
 // creating tenant when this process mints an fd. Soft / Off and
 // single-tenant Restricted never touch the map. Restricted+MT and Strict
 // deny recv/send/close/read when the fd is foreign or was not minted here.
 namespace {
-
     bool fd_owner_face_active(const Evaluator& ev) noexcept {
         const auto mode = ev.effect_sandbox_mode();
         if (mode == 0)
@@ -991,7 +943,6 @@ namespace {
         return mode == 2 || ::aura::core::sandbox::is_strict() ||
                ::aura::core::provenance::multi_tenant_env_active();
     }
-
     // Issue #4922: one record per minted fd. The minting Evaluator is part
     // of the record so teardown closes only fds this instance still owns —
     // a number the kernel re-hands to another tenant after a close keeps
@@ -1000,7 +951,6 @@ namespace {
         std::uint64_t tenant = 0;
         const Evaluator* ev = nullptr;
     };
-
     struct FdTenantTable {
         std::mutex mu;
         std::unordered_map<int, MintedFd> owner;
@@ -1009,12 +959,10 @@ namespace {
         // a tenant without a sys-close call does not hold an OS fd to exit.
         std::unordered_map<const Evaluator*, std::unordered_set<int>> owned;
     };
-
     FdTenantTable& fd_tenant_table() {
         static FdTenantTable table;
         return table;
     }
-
     void stamp_minted_fd_tenant(const Evaluator& ev, int fd) {
         if (!fd_owner_face_active(ev) || fd < 0)
             return;
@@ -1023,7 +971,6 @@ namespace {
         table.owner[fd] = MintedFd{ev.capability_tenant_id(), &ev};
         table.owned[&ev].insert(fd);
     }
-
     void erase_minted_fd_tenant(const Evaluator& ev, int fd) {
         if (!fd_owner_face_active(ev) || fd < 0)
             return;
@@ -1033,7 +980,6 @@ namespace {
         if (const auto it = table.owned.find(&ev); it != table.owned.end())
             it->second.erase(fd);
     }
-
     // true: the caller may use fd. false: do not recv, send, close, or read.
     // A mismatch or an fd this process did not mint emits IsolationDeny and
     // still returns false when a cross-grant would have allowed the audit.
@@ -1057,11 +1003,8 @@ namespace {
                                            /*required_effects=*/0, op);
         return false;
     }
-
 } // namespace
-
 void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #4504: environ and self-path reads are host io-read channels.
     // Same deny_io shape as register_file_primitives (command-line, #2478):
     // allow when the sandbox is off or the principal holds the named cap /
@@ -1075,7 +1018,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         ev.bump_capability_denial();
         return ev.make_refusal_error(std::string(msg));
     };
-
     // ── Environment + HTTP primitives ────────────────────────
     add("getenv", [&ev, deny_io](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_string(a[0]))
@@ -1107,7 +1049,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         auto sidx = ev.string_heap_.mint(std::string(val));
         return types::make_string(sidx);
     });
-
     // Issue #2772: absolute path of this process image so denseness
     // multi-process probes can re-exec without relying on a non-exported
     // AURA_BIN shell variable. Prefer /proc/self/exe; fall back to env.
@@ -1118,7 +1059,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         auto sidx = ev.string_heap_.mint(std::move(path));
         return types::make_string(sidx);
     });
-
     // Issue #1077: shell-safe quoting for popen fallback (single-quote +
     // escape embedded quotes). Prefer native libcurl when available.
     auto shell_single_quote = [](std::string_view s) -> std::string {
@@ -1134,7 +1074,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         out.push_back('\'');
         return out;
     };
-
     // ── HTTP primitives (libcurl preferred; shell fallback is quoted) ─
     // The registrar is the friend that can touch the private heap. A macro
     // keeps the defer_std_host_prim lines in the shape the #4382/#4559
@@ -1192,7 +1131,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             // Issue #5274: libcurl blocks on this thread. Do not keep the
             // mutation hold across that wait. url_copy outlives the abort.
             (void)aura_mutation_hold_release_before_block();
-
             // Prefer libcurl (no shell) when available.
             if (!get_curl().load()) {
                 // Issue #1160: no shell fallback. Without libcurl, refuse
@@ -1247,7 +1185,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             auto sidx = ev.string_heap_.mint(std::move(result));
             return types::make_string(sidx);
         });
-
     ev.defer_std_host_prim("http-post", [&ev](std::span<const EvalValue> a) -> EvalValue {
         ::aura::observability::SdtHttpPost sdt_post;
         if (a.size() < 2 || !types::is_string(a[0]) || !types::is_string(a[1]))
@@ -1272,7 +1209,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                                  "http-post"))
                 return make_void();
         }
-
         auto& curl_url = ev.mutable_string_at(uidx);
         auto& curl_body = ev.mutable_string_at(bidx);
         std::string auth;
@@ -1285,7 +1221,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         // async / libcurl / CLI paths (zero perform / zero exec on deny).
         if (!ev.check_tenant_http_scheme(curl_url, "http-post"))
             return make_void();
-
         // Issue #4559: the fence above precedes this copy. A headers hash
         // (#5884) is neither the bearer nor the timeout; the async face has
         // no header argument, so a hash skips it and the libcurl path below
@@ -1319,7 +1254,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                      ? explicit_timeout.seconds
                                      : http_default_timeout_sec();
         const long connect_sec = http_connect_timeout_sec(timeout_sec);
-
         // Async HTTP via thread (fiber-friendly, serve mode only).
         // Issue #4053: copy URL/body before unlocking denseness body mutex
         // (Soft Ready #4048 holds it for the whole denseness apply_closure).
@@ -1347,7 +1281,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return types::make_string(sidx);
             }
         }
-
         // Try native libcurl (synchronous, default path).
         // Issue #5214: a loaded libcurl that fails, returns an empty body,
         // or whose easy_init fails must not POST again through the CLI.
@@ -1359,7 +1292,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (curl_loaded) {
             auto& curl_url = ev.mutable_string_at(types::as_string_idx(a[0]));
             auto& curl_body = ev.mutable_string_at(types::as_string_idx(a[1]));
-
             // Issue #5884: copy header bytes before the hold drops. A caller
             // Content-Length is ignored; POSTFIELDSIZE below is the byte size.
             HttpHeaderTable extra;
@@ -1383,7 +1315,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             }
             if (!extra.fields.empty())
                 headers = http_slist_append_fields(headers, extra.fields);
-
             std::string response;
             // Issue #5274: POSTFIELDS is not copied by libcurl. Snapshot
             // first, then drop the hold, so an abort cannot free the buffer
@@ -1411,7 +1342,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                    static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
             get_curl().easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS,
                                    static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-
             CURLcode res;
             {
                 // Issue #5274: see the http-get perform above — a chat request
@@ -1427,7 +1357,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return HTTP_FAIL(http_transport_error("http-post", res));
             result = std::move(response);
         }
-
         // CLI only when libcurl cannot be loaded. The bearer is written to
         // a pipe and passed as `-H @/dev/fd/N`, never as an argv element.
         // `--config -` would steal stdin from the body, so it is not used.
@@ -1582,14 +1511,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             if (code != 0)
                 return HTTP_FAIL("http-post: curl exit " + std::to_string(code));
         }
-
         // Empty body on success stays a string. Failure returned above.
         auto sidx = ev.string_heap_.mint(std::move(result));
         return types::make_string(sidx);
     });
-
 #undef HTTP_FAIL
-
 #if AURA_ENABLE_TCP
     // ── Issue #5716 / #5702: Non-blocking socket IO + shared wait_fd ─────────
     auto set_fd_nonblock = [](int fd) noexcept {
@@ -1599,17 +1525,14 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (fl >= 0 && (fl & O_NONBLOCK) == 0)
             (void)::fcntl(fd, F_SETFL, fl | O_NONBLOCK);
     };
-
     // Issue #5716 / #5727: return the queryable 'cancelled symbol when woken
     // by (fiber:cancel) during a blocking socket / wait-fd wait, so callers
     // can inspect it (like 'timeout) and still run cleanup such as (tcp-close).
     auto make_io_cancel_cond = [&ev]() -> EvalValue { return ev.intern_symbol("cancelled"); };
-
     auto io_wait_fd = [](int fd, std::uint32_t want_events,
                          int timeout_ms) noexcept -> aura::serve::FdWaitStatus {
         return static_cast<aura::serve::FdWaitStatus>(aura_io_wait_fd(fd, want_events, timeout_ms));
     };
-
 #ifdef __linux__
     constexpr std::uint32_t kIoReadMask = EPOLLIN;
     constexpr std::uint32_t kIoWriteMask = EPOLLOUT;
@@ -1617,7 +1540,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     constexpr std::uint32_t kIoReadMask = 1u;
     constexpr std::uint32_t kIoWriteMask = 2u;
 #endif
-
     // (wait-fd fd events [timeout-ms]) → 'ready | 'timeout | () | fiber-cancelled
     // Issue #5716 / #5702: generic non-blocking fd wait entry point.
     // events: 'read / "read" / 1, 'write / "write" / 2, 'read-write / "read-write" / 3.
@@ -1674,7 +1596,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return ev.intern_symbol("ready");
             return make_void();
         });
-
     // ── TCP socket primitives ────────────────────────────────
     // Issue #1975: client path (connect/send/recv/close).
     // Issue #2771: server path (listen/accept/accept-timeout/local-port)
@@ -1695,13 +1616,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const auto port_num = types::as_int(a[1]);
             if (port_num < 0 || port_num > 65535)
                 return make_void();
-
             int fd = -1;
             sockaddr_in sin{};
             struct addrinfo* res = nullptr;
             const sockaddr* sa = nullptr;
             socklen_t salen = 0;
-
             // Fast path for IPv4 literals (avoids getaddrinfo lock/syscall overhead).
             if (::inet_pton(AF_INET, host.c_str(), &sin.sin_addr) == 1) {
                 sin.sin_family = AF_INET;
@@ -1764,7 +1683,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             stamp_minted_fd_tenant(ev, fd);
             return types::make_int(static_cast<std::int64_t>(fd));
         });
-
     // (tcp-listen port) → listener-fd | ()
     // (tcp-listen port host) → listener-fd | ()
     ev.defer_std_host_prim(
@@ -1811,7 +1729,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             stamp_minted_fd_tenant(ev, fd);
             return types::make_int(static_cast<std::int64_t>(fd));
         });
-
     // (tcp-local-port sock) → port | ()  — getsockname for ephemeral listeners.
     ev.defer_std_host_prim("tcp-local-port", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_int(a[0]))
@@ -1825,7 +1742,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_void();
         return types::make_int(static_cast<std::int64_t>(ntohs(addr.sin_port)));
     });
-
     // Shared non-blocking accept helper (timeout_ms < 0 = infinite).
     // Issue #5761: the script-mode wait slice between collection checks (the
     // CLI-fiber poll uses the same 20 ms for its cancel checks).
@@ -1904,7 +1820,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
         }
     };
-
     // (tcp-accept listener) → client-fd | () | fiber-cancelled
     ev.defer_std_host_prim(
         "tcp-accept", [&ev, accept_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
@@ -1915,7 +1830,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
             return accept_with_timeout_ms(lfd, -1, "tcp-accept");
         });
-
     // (tcp-accept-timeout listener sec) → client-fd | () | fiber-cancelled
     ev.defer_std_host_prim(
         "tcp-accept-timeout",
@@ -1933,7 +1847,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return accept_with_timeout_ms(lfd, static_cast<int>(sec * ::aura::scale::kThousand),
                                           "tcp-accept-timeout");
         });
-
     // (tcp-accept-timeout-ms listener ms) → client-fd | () | fiber-cancelled (#5716)
     ev.defer_std_host_prim(
         "tcp-accept-timeout-ms",
@@ -1950,7 +1863,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
             return accept_with_timeout_ms(lfd, static_cast<int>(ms), "tcp-accept-timeout-ms");
         });
-
     // Shared non-blocking send helper.
     auto send_buf_nonblock = [set_fd_nonblock, io_wait_fd,
                               make_io_cancel_cond](int fd, const char* ptr, std::size_t len,
@@ -1987,7 +1899,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return types::make_int(-1);
         }
     };
-
     ev.defer_std_host_prim(
         "tcp-send", [&ev, send_buf_nonblock](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 2 || !types::is_int(a[0]) || !types::is_string(a[1]))
@@ -2012,7 +1923,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return types::make_int(0);
             return send_buf_nonblock(fd, data.data() + begin, data.size() - begin, "tcp-send");
         });
-
     // (tcp-send-bytes sock bytes [offset]) → bytes-sent | -1 | fiber-cancelled (#5716)
     // Accepts a bytes value (#5711), a legacy tagged vector #(bytevector b0 ...)
     // or a byte string.
@@ -2068,7 +1978,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return types::make_int(0);
             return send_buf_nonblock(fd, raw.data() + begin, raw.size() - begin, "tcp-send-bytes");
         });
-
     // Shared non-blocking recv helper:
     //   return_timeout_sym: true -> returns 'timeout on timeout; false -> returns () on timeout.
     //   as_bytes: true -> returns a bytes value (#5711); false -> returns string.
@@ -2132,7 +2041,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
         }
     };
-
     ev.defer_std_host_prim(
         "tcp-recv", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
             if (a.empty() || !types::is_int(a[0]))
@@ -2150,7 +2058,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                         /*return_timeout_sym=*/true,
                                         /*as_bytes=*/false, "tcp-recv");
         });
-
     // (tcp-recv-timeout socket maxlen ms) → string | 'timeout | () | fiber-cancelled
     ev.defer_std_host_prim(
         "tcp-recv-timeout", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
@@ -2174,7 +2081,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                         /*return_timeout_sym=*/true,
                                         /*as_bytes=*/false, "tcp-recv-timeout");
         });
-
     // (tcp-recv-bytes socket maxlen) → bytes | () | fiber-cancelled (#5716)
     ev.defer_std_host_prim(
         "tcp-recv-bytes", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
@@ -2193,7 +2099,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                         /*return_timeout_sym=*/true,
                                         /*as_bytes=*/true, "tcp-recv-bytes");
         });
-
     // (tcp-recv-bytes-timeout socket maxlen ms) → bytes | 'timeout | () | fiber-cancelled
     // (#5716)
     ev.defer_std_host_prim(
@@ -2219,7 +2124,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                         /*return_timeout_sym=*/true,
                                         /*as_bytes=*/true, "tcp-recv-bytes-timeout");
         });
-
     // (tcp-close-graceful socket grace-ms) → void
     ev.defer_std_host_prim(
         "tcp-close-graceful", [&ev, io_wait_fd](std::span<const EvalValue> a) -> EvalValue {
@@ -2257,7 +2161,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             erase_minted_fd_tenant(ev, fd);
             return make_void();
         });
-
     ev.defer_std_host_prim("tcp-close", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_int(a[0]))
             return make_void();
@@ -2270,7 +2173,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return make_void();
     });
 #endif // AURA_ENABLE_TCP
-
     // Issue #5884: (http-request method url body headers [timeout-sec] ['response])
     // → response body string, unless the symbol 'response is one of the
     // trailing arguments (#5895). Then the result is
@@ -2412,7 +2314,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return fail("http-request: out of memory");
         return full;
     });
-
     // Issue #6052: std/webhook HTTP head parsing, response header validation
     // and response-head serialization. The Aura implementations remain as a
     // fallback; these run the same rules over bytes without per-char calls.
@@ -2503,7 +2404,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const std::string path = qpos == std::string::npos ? target : target.substr(0, qpos);
             const std::string query =
                 qpos == std::string::npos ? std::string() : target.substr(qpos + 1);
-
             std::vector<std::pair<std::string, std::string>> headers;
             std::size_t pos = body_start;
             while (pos < n) {
@@ -2557,7 +2457,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             };
             return http_kv_hash(ev, top);
         });
-
     ev.defer_std_host_prim(
         "webhook:headers-ok?",
         [&ev, wh_header_name_ok, wh_header_value_ok,
@@ -2595,7 +2494,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             }
             return make_bool(true);
         });
-
     ev.defer_std_host_prim(
         "webhook:bearer-matches?", [&ev](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 2 || !types::is_string(a[0]) || !types::is_string(a[1]))
@@ -2616,7 +2514,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 diff |= static_cast<unsigned char>(token[i] ^ expected[i]);
             return make_bool(diff == 0 && same_len);
         });
-
     ev.defer_std_host_prim(
         "webhook:response-head",
         [&ev, wh_value_text, wh_header_name_ok,
@@ -2697,7 +2594,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             auto sidx = ev.string_heap_.mint(std::move(out));
             return make_string(sidx);
         });
-
     // Issue #6066: Native HTTP/1.1 keep-alive connection loop and single-syscall
     // response writer for std/webhook.
     auto wh_reason_sv = [](std::int64_t status) noexcept -> std::string_view {
@@ -2738,7 +2634,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return "Response";
         }
     };
-
     auto wh_header_has_token = [wh_trim, wh_ascii_lower](std::string_view val,
                                                          std::string_view tok) -> bool {
         if (val.empty())
@@ -2765,7 +2660,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         }
         return false;
     };
-
     auto wh_decimal_len = [](std::string_view s, std::int64_t& out) noexcept -> bool {
         if (s.empty())
             return false;
@@ -2780,7 +2674,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         out = v;
         return true;
     };
-
     auto wh_split_utf8_at = [](std::string_view s, std::size_t max_bytes) noexcept -> std::size_t {
         if (max_bytes >= s.size())
             return s.size();
@@ -2789,7 +2682,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             --cut;
         return cut;
     };
-
     auto wh_hash_lookup = [&ev](EvalValue hval, std::string_view key, EvalValue& out) -> bool {
         if (!types::is_hash(hval))
             return false;
@@ -2816,7 +2708,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         }
         return false;
     };
-
     auto wh_send_all_raw = [set_fd_nonblock, io_wait_fd](int fd, const char* ptr, std::size_t len,
                                                          bool& cancelled) -> std::int64_t {
         cancelled = false;
@@ -2862,7 +2753,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         }
         return static_cast<std::int64_t>(sent_total);
     };
-
     auto wh_format_wire = [&ev, wh_reason_sv, wh_value_text, wh_header_name_ok,
                            wh_header_value_ok](std::int64_t status, EvalValue headers_val,
                                                std::string_view body, bool head_only, bool persist,
@@ -2895,7 +2785,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                    !(types::is_bool(headers_val) && !types::as_bool(headers_val))) {
             return false;
         }
-
         bool has_type = false;
         std::string extra;
         for (const auto& [name, value] : fields) {
@@ -2917,7 +2806,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 continue;
             extra.append(name).append(": ").append(text).append("\r\n");
         }
-
         wire.append("HTTP/1.1 ");
         wire.append(std::to_string(status));
         wire.push_back(' ');
@@ -2937,7 +2825,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         }
         return true;
     };
-
     // (webhook:write-response sock status headers body head-only persist)
     // -> bytes-sent | -1 | #f (invalid headers) | 'cancelled
     ev.defer_std_host_prim(
@@ -2978,7 +2865,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             }
             return make_int(n1);
         });
-
     // (webhook:with-request-arena thunk) -> result (#6079)
     ev.defer_std_host_prim(
         "webhook:with-request-arena", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -2992,7 +2878,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             req_scope.set_result(*r);
             return *r;
         });
-
     // (webhook:serve-conn sock cfg static-routes fallback-fn record-fn)
     // Native HTTP/1.1 keep-alive connection loop (#6066).
     ev.defer_std_host_prim(
@@ -3008,7 +2893,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return make_bool(false);
             if (!ev.require_effect(aura::compiler::security::kEffectNetwork, "tcp-recv-timeout"))
                 return make_bool(false);
-
             auto cfg_int = [&](std::string_view k, std::int64_t def) -> std::int64_t {
                 EvalValue v{};
                 if (wh_hash_lookup(a[1], k, v) && types::is_int(v))
@@ -3021,7 +2905,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     return types::as_bool(v);
                 return def;
             };
-
             const std::size_t max_header = static_cast<std::size_t>(std::max<std::int64_t>(
                 ::aura::scale::kTwoHundredFiftySix, cfg_int("max-header", 16384)));
             const std::int64_t max_body =
@@ -3039,7 +2922,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const bool has_server_auth = cfg_bool("has-auth", false);
             const auto fallback_cid = types::as_closure_id(a[3]);
             const auto record_cid = types::as_closure_id(a[4]);
-
             // Snapshot static literal routes once per connection for O(1) lock-free dispatch.
             struct StaticRoute {
                 ClosureId handler{};
@@ -3081,7 +2963,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     }
                 }
             }
-
             auto now_ms = []() noexcept -> std::int64_t {
                 return std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now().time_since_epoch())
@@ -3094,11 +2975,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const std::pair<std::string, EvalValue> fields[] = {{"drain", make_bool(true)}};
                 return http_kv_hash(ev, fields);
             };
-
             const EvalValue sym_taken = ev.intern_symbol("taken");
             const EvalValue sym_continue = ev.intern_symbol("continue");
             const EvalValue sym_cancelled = ev.intern_symbol("cancelled");
-
             auto call_record = [&](std::string_view method, std::string_view path,
                                    std::int64_t status, std::int64_t t0, std::int64_t clen) {
                 const std::int64_t elapsed = std::max<std::int64_t>(0, now_ms() - t0);
@@ -3111,7 +2990,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 };
                 (void)ev.apply_closure(record_cid, args);
             };
-
             // Reusable per-connection buffers (zero reallocs across keep-alive requests).
             std::string pending;
             pending.reserve(::aura::scale::kFourK);
@@ -3120,7 +2998,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             std::string route_key;
             route_key.reserve(::aura::scale::kOneTwentyEight);
             set_fd_nonblock(fd);
-
             auto recv_chunk = [&](std::string& dst, std::size_t max_len, std::int64_t timeout_ms,
                                   bool& timed_out, bool& cancelled) -> ssize_t {
                 timed_out = false;
@@ -3170,7 +3047,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         return -1;
                 }
             };
-
             auto send_refusal = [&](std::int64_t status, std::string_view msg,
                                     std::string_view method, std::string_view path, std::int64_t t0,
                                     std::int64_t clen) -> EvalValue {
@@ -3183,13 +3059,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 call_record(method, path, status, t0, clen);
                 return make_drain_hash();
             };
-
             for (std::int64_t nth = 0; nth < max_requests; ++nth) {
                 const std::int64_t t0 = now_ms();
                 bool idle_budget = (nth > 0 && pending.empty());
                 std::int64_t deadline =
                     t0 + (idle_budget ? keepalive_timeout_ms : header_timeout_ms);
-
                 // 1) Read until "\r\n\r\n"
                 std::size_t head_end = std::string::npos;
                 for (;;) {
@@ -3226,7 +3100,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         idle_budget = false;
                     }
                 }
-
                 // 2) Parse request line + headers in C++
                 const std::string_view head_sv(pending.data(), head_end);
                 const auto line_end0 = head_sv.find("\r\n");
@@ -3241,13 +3114,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const auto sp2 = line.find(' ', sp1 + 1);
                 if (sp2 == std::string_view::npos || sp2 <= sp1 + 1 || sp2 + 1 >= line_end)
                     return send_refusal(400, "malformed request\n", "", "", t0, 0);
-
                 std::string method(line.substr(0, sp1));
                 const std::string_view target = line.substr(sp1 + 1, sp2 - sp1 - 1);
                 std::string version(line.substr(sp2 + 1));
                 if (!version.starts_with("HTTP/") || version.find(' ') != std::string::npos)
                     return send_refusal(400, "malformed request\n", "", "", t0, 0);
-
                 const auto qpos = target.find('?');
                 std::string path(qpos == std::string_view::npos ? target : target.substr(0, qpos));
                 std::string query(qpos == std::string_view::npos ? std::string_view()
@@ -3257,7 +3128,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 if (aura::heap_budget::admission_http_status() == 503) {
                     return send_refusal(503, "memory pressure: critical\n", method, path, t0, 0);
                 }
-
                 std::vector<std::pair<std::string, std::string>> headers;
                 headers.reserve(8);
                 std::size_t hpos = hdr_start;
@@ -3290,10 +3160,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         break;
                     hpos = next + 2;
                 }
-
                 // Consume head + "\r\n\r\n" from pending
                 pending.erase(0, head_end + 4);
-
                 auto find_hdr_opt = [&](std::string_view name) -> std::optional<std::string_view> {
                     for (const auto& kv : headers) {
                         if (kv.first == name)
@@ -3304,7 +3172,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 auto find_hdr = [&](std::string_view name) -> std::string_view {
                     return find_hdr_opt(name).value_or(std::string_view{});
                 };
-
                 // 3) Validate Transfer-Encoding & Content-Length, read body
                 if (!find_hdr("transfer-encoding").empty()) {
                     return send_refusal(501,
@@ -3328,7 +3195,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     if (cancelled)
                         return make_bool(false);
                 }
-
                 const std::size_t need_bytes = static_cast<std::size_t>(content_length);
                 if (pending.size() < need_bytes) {
                     const std::int64_t body_deadline = now_ms() + body_timeout_ms;
@@ -3351,14 +3217,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         }
                     }
                 }
-
                 std::string body;
                 if (need_bytes > 0) {
                     const std::size_t cut = wh_split_utf8_at(pending, need_bytes);
                     body.assign(pending.data(), cut);
                     pending.erase(0, cut);
                 }
-
                 // Compute keep-alive persistence
                 const std::string_view conn_sv = find_hdr("connection");
                 bool req_persist = false;
@@ -3368,18 +3232,15 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     req_persist = true;
                 else
                     req_persist = (server_keepalive && version == "HTTP/1.1");
-
                 const bool head_only = (method == "HEAD");
                 const std::string_view upgrade_sv = find_hdr("upgrade");
                 const bool want_upgrade = has_upgrade && !upgrade_sv.empty();
-
                 // Issue #6079: run each non-upgrade HTTP request inside a per-request
                 // RequestArenaScope so request-local hashes/strings/pairs/closures are
                 // bulk-reclaimed at request end without entering the shared GC window.
                 const bool use_req_arena =
                     !want_upgrade && aura::compiler::Evaluator::request_arena_auto_wrap_enabled();
                 aura::compiler::Evaluator::RequestArenaScope req_scope(ev, use_req_arena);
-
                 // Build req hash
                 std::vector<std::pair<std::string, EvalValue>> hfields;
                 hfields.reserve(headers.size());
@@ -3390,7 +3251,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const EvalValue hparams = http_kv_hash(ev, no_fields);
                 if (is_void(hheaders) || is_void(hparams))
                     return make_bool(false);
-
                 const std::pair<std::string, EvalValue> req_fields[] = {
                     {"method", intern(method)},
                     {"path", intern(path)},
@@ -3405,11 +3265,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const EvalValue req_val = http_kv_hash(ev, req_fields);
                 if (is_void(req_val))
                     return make_bool(false);
-
                 // 4) Reserved paths (/healthz, /readyz, /metrics) -> fallback 404 path
                 const bool is_reserved =
                     (path == "/healthz" || path == "/readyz" || path == "/metrics");
-
                 // 5) Check static route fast path
                 route_key.clear();
                 route_key.append(method).push_back(' ');
@@ -3420,7 +3278,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const bool fast_authorized =
                     (rit != static_routes.end()) &&
                     (rit->second.is_public || (!has_server_auth && is_read));
-
                 if (fast_authorized) {
                     const EvalValue call_args[] = {req_val};
                     const auto res_opt = ev.apply_closure(rit->second.handler, call_args);
@@ -3429,7 +3286,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     EvalValue resp_headers = make_void();
                     bool resp_drain = false;
                     bool is_stream = false;
-
                     if (!res_opt.has_value() || types::is_error(*res_opt)) {
                         if (res_opt.has_value() && types::is_error(*res_opt)) {
                             const std::string emsg = ev.soft_error_message(*res_opt);
@@ -3472,7 +3328,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     } else {
                         is_stream = true;
                     }
-
                     if (!is_stream) {
                         const bool persist = req_persist && !resp_drain && (nth + 1 < max_requests);
                         bool body_inline = false;
@@ -3518,7 +3373,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     req_scope.set_result(*fb_opt);
                     return *fb_opt;
                 }
-
                 // 6) Fallback path (upgrade, param route, auth hook, 404/405 Allow)
                 const EvalValue fb_args[] = {req_val, make_int(nth), make_bool(false)};
                 const auto fb_opt = ev.apply_closure(fallback_cid, fb_args);
@@ -3535,9 +3389,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             }
             return make_bool(false);
         });
-
     // Issue #2626: terminal/TUI buffer + render present surface removed.
-
     // ── Issues #1329 Phase 1: minimal sys-* C++ bindings for stdlib migration ──
     // Full Phase 4 rewrites lib/std/fs.aura etc. to use these; Phase 1 lands
     // the syscall surface with capability gates (sandbox denies without cap).
@@ -3565,7 +3417,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             m->cap_denial_total.fetch_add(1, std::memory_order_relaxed);
         return ev.make_refusal_error(std::string(msg));
     };
-
     ev.defer_std_host_prim("sys-open", [&ev, deny_sys](std::span<const EvalValue> a) -> EvalValue {
         // (sys-open path [flags]) → fd | -1
         // Issue #2487 (Option A): production hardening —
@@ -3602,7 +3453,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             m->sys_open_calls.fetch_add(1, std::memory_order_relaxed);
         return make_int(fd);
     });
-
     ev.defer_std_host_prim("sys-read", [&ev, deny_sys](std::span<const EvalValue> a) -> EvalValue {
         // (sys-read fd n) → string | ""
         if (auto d = deny_sys(aura::compiler::security::kCapSysRead,
@@ -3629,7 +3479,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             m->sys_read_calls.fetch_add(1, std::memory_order_relaxed);
         return make_string(ev.push_string_heap(buf));
     });
-
     ev.defer_std_host_prim("sys-write", [&ev, deny_sys](std::span<const EvalValue> a) -> EvalValue {
         // (sys-write fd data) → bytes-written | -1
         if (auto d = deny_sys(aura::compiler::security::kCapSysWrite,
@@ -3687,7 +3536,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             m->sys_write_calls.fetch_add(1, std::memory_order_relaxed);
         return make_int(n >= 0 ? static_cast<std::int64_t>(n) : -1);
     });
-
     // Issue #4922: sys-open had no release path, so every minted fd leaked
     // an OS fd and a process-wide owner row until exit (fs-only tenants had
     // no way to free either). sys-close is the release half of the same
@@ -3710,7 +3558,6 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return make_void();
     });
 }
-
 // Issue #4922: ~Evaluator hands back the fds it minted. No-op unless the fd
 // owner face stamped them (Soft / Off and single-tenant Restricted never
 // touch the table), and an fd whose row now names another Evaluator (the
@@ -3741,5 +3588,4 @@ void release_minted_fds(const Evaluator& ev) noexcept {
             ::close(fd);
     }
 }
-
 } // namespace aura::compiler::primitives_detail

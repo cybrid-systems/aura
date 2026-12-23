@@ -3,23 +3,18 @@
  * Strict C17 (-std=c17 -pedantic -Wall -Werror) with runtime AVX2+FMA dispatch
  * on x86_64 and portable unrolled scalar fallbacks.
  */
-
 #include "hot_prims_core.h"
-
 #include <math.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
-
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #include <immintrin.h>
 #define AURA_HOT_HAVE_X86_SIMD 1
 #else
 #define AURA_HOT_HAVE_X86_SIMD 0
 #endif
-
 /* ── Portable 32-byte aligned allocation (C17 strict) ──────────── */
-
 static void* aura_aligned_alloc32(size_t bytes) {
     size_t total;
     void* raw;
@@ -38,44 +33,35 @@ static void* aura_aligned_alloc32(size_t bytes) {
     ((void**)aligned)[-1] = raw;
     return (void*)aligned;
 }
-
 static void aura_aligned_free32(void* ptr) {
     if (!ptr)
         return;
     free(((void**)ptr)[-1]);
 }
-
 /* ── Tiny spinlock for handle registry mutations ───────────────── */
-
 static void spin_lock(atomic_flag* lk) {
     while (atomic_flag_test_and_set_explicit(lk, memory_order_acquire)) {
     }
 }
-
 static void spin_unlock(atomic_flag* lk) {
     atomic_flag_clear_explicit(lk, memory_order_release);
 }
-
 /* ════════════════════════════════════════════════════════════════
  * PART 1: Aho-Corasick Multi-Pattern Matcher (UTF-8 codepoints)
  * ════════════════════════════════════════════════════════════════ */
-
 #define AC_NONE 0xFFFFFFFFu
 enum {
     AC_HASH_THRESHOLD = 8u,
     AC_INIT_CAP = 128u,
 };
-
 typedef struct AcEdge {
     uint32_t cp;
     uint32_t next;
 } AcEdge;
-
 typedef struct AcOut {
     int32_t pat_id;
     uint32_t next_out;
 } AcOut;
-
 typedef struct AcNode {
     uint32_t edge_off;  /* offset in edges[] (linear) or hash_edges[] (hashed) */
     uint32_t edge_meta; /* if is_hash==0: deg; if is_hash==1: mask (cap-1) */
@@ -86,7 +72,6 @@ typedef struct AcNode {
     uint8_t has_any_out; /* 1 if out_head != AC_NONE || dict_link != 0 */
     uint16_t pad_;
 } AcNode;
-
 typedef struct AcAutomaton {
     atomic_uint refcnt;
     uint32_t flags;
@@ -99,7 +84,6 @@ typedef struct AcAutomaton {
     AcOut* outs;
     uint32_t* pat_lens;
 } AcAutomaton;
-
 static inline uint32_t ac_fold_cp(uint32_t cp, uint32_t flags) {
     if ((flags & AURA_AC_FLAG_FULLWIDTH) != 0u) {
         if (cp == 0x3000u)
@@ -119,7 +103,6 @@ static inline uint32_t ac_fold_cp(uint32_t cp, uint32_t flags) {
     }
     return cp;
 }
-
 static inline uint32_t ac_decode_utf8(const unsigned char* s, size_t len, size_t* io_pos) {
     size_t i = *io_pos;
     unsigned char b0 = s[i];
@@ -149,7 +132,6 @@ static inline uint32_t ac_decode_utf8(const unsigned char* s, size_t len, size_t
     *io_pos = i + 1u;
     return 0xFFFDu;
 }
-
 /* Builder-only flat pools */
 typedef struct AcBuildNode {
     uint32_t edge_head;
@@ -158,22 +140,18 @@ typedef struct AcBuildNode {
     uint32_t fail;
     uint32_t dict_link;
 } AcBuildNode;
-
 typedef struct AcBuildEdge {
     uint32_t cp;
     uint32_t child;
     uint32_t next_edge;
 } AcBuildEdge;
-
 typedef struct AcBuildHashSlot {
     uint32_t cp;
     uint32_t child;
 } AcBuildHashSlot;
-
 static inline uint32_t ac_hash_cp(uint32_t cp) {
     return (cp * 2654435761u) ^ (cp >> 16);
 }
-
 static void ac_destroy(AcAutomaton* ac) {
     if (!ac)
         return;
@@ -184,7 +162,6 @@ static void ac_destroy(AcAutomaton* ac) {
     free(ac->pat_lens);
     free(ac);
 }
-
 static inline uint32_t ac_goto_frozen(const AcAutomaton* ac, uint32_t state, uint32_t cp) {
     if (state == 0u && cp < 128u)
         return ac->root_ascii[cp];
@@ -211,13 +188,11 @@ static inline uint32_t ac_goto_frozen(const AcAutomaton* ac, uint32_t state, uin
         return AC_NONE;
     }
 }
-
 /* Global handle table for Aho-Corasick automata */
 static atomic_flag g_ac_lock = ATOMIC_FLAG_INIT;
 static AcAutomaton** g_ac_slots = NULL;
 static size_t g_ac_cap = 0;
 static size_t g_ac_count = 0;
-
 static AcAutomaton* ac_retain_handle(int64_t handle) {
     AcAutomaton* ac = NULL;
     if (handle <= 0)
@@ -231,12 +206,10 @@ static AcAutomaton* ac_retain_handle(int64_t handle) {
     spin_unlock(&g_ac_lock);
     return ac;
 }
-
 static void ac_unpin(AcAutomaton* ac) {
     if (ac && atomic_fetch_sub_explicit(&ac->refcnt, 1u, memory_order_acq_rel) == 1u)
         ac_destroy(ac);
 }
-
 int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n, uint32_t flags) {
     size_t est_nodes = n * 4u + 64u;
     size_t bnode_cap = est_nodes;
@@ -256,10 +229,8 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
     AcAutomaton* ac = NULL;
     uint32_t* bfs_q = NULL;
     int64_t handle = 0;
-
     if (!bnodes || !bedges || !bouts || !pat_lens || !rhash)
         goto oom;
-
     bnodes[0].edge_head = AC_NONE;
     bnodes[0].edge_count = 0u;
     bnodes[0].out_head = AC_NONE;
@@ -269,7 +240,6 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
         rhash[i].cp = AC_NONE;
         rhash[i].child = AC_NONE;
     }
-
     /* 1. Insert all patterns into flat trie */
     for (size_t p = 0; p < n; ++p) {
         const unsigned char* s = (const unsigned char*)(patterns ? patterns[p] : NULL);
@@ -328,13 +298,11 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
                 bnodes[nxt].out_head = AC_NONE;
                 bnodes[nxt].fail = 0u;
                 bnodes[nxt].dict_link = 0u;
-
                 bedges[bedge_n].cp = cp;
                 bedges[bedge_n].child = nxt;
                 bedges[bedge_n].next_edge = bnodes[cur].edge_head;
                 bnodes[cur].edge_head = bedge_n++;
                 bnodes[cur].edge_count++;
-
                 if (cur == 0u) {
                     if ((rhash_used + 1u) * 2u >= rhash_cap) {
                         size_t nc = rhash_cap * 2u;
@@ -384,7 +352,6 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
         bouts[bout_n].next_out = bnodes[cur].out_head;
         bnodes[cur].out_head = bout_n++;
     }
-
     /* Reverse each node's out_head linked list so duplicate patterns emit in ascending pat_id order
      */
     for (uint32_t u = 0; u < bnode_n; ++u) {
@@ -398,7 +365,6 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
         }
         bnodes[u].out_head = prev;
     }
-
     /* 2. Freeze edges into flat linear + open-addressed hash tables */
     size_t total_lin = 0u;
     size_t total_hash = 0u;
@@ -413,7 +379,6 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
             total_lin += deg;
         }
     }
-
     ac = (AcAutomaton*)calloc(1u, sizeof(AcAutomaton));
     if (!ac)
         goto oom;
@@ -430,10 +395,8 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
     pat_lens = NULL;
     if (!ac->nodes || !ac->edges || !ac->hash_edges)
         goto oom;
-
     for (uint32_t c = 0; c < 128u; ++c)
         ac->root_ascii[c] = 0u;
-
     size_t lin_pos = 0u;
     size_t hash_pos = 0u;
     for (uint32_t u = 0; u < bnode_n; ++u) {
@@ -482,7 +445,6 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
             }
         }
     }
-
     /* 3. BFS to compute failure links & dictionary suffix links */
     bfs_q = (uint32_t*)malloc(bnode_n * sizeof(uint32_t));
     if (!bfs_q)
@@ -523,12 +485,10 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
             bfs_q[qt++] = v;
         }
     }
-
     free(bfs_q);
     free(bnodes);
     free(bedges);
     free(rhash);
-
     /* Register handle */
     spin_lock(&g_ac_lock);
     if (g_ac_count >= g_ac_cap) {
@@ -546,7 +506,6 @@ int64_t aura_ac_build(const char* const* patterns, const size_t* lens, size_t n,
     handle = (int64_t)g_ac_count;
     spin_unlock(&g_ac_lock);
     return handle;
-
 oom:
     free(bfs_q);
     free(bnodes);
@@ -557,7 +516,6 @@ oom:
     ac_destroy(ac);
     return 0;
 }
-
 int aura_ac_find_all(int64_t handle, const char* text, size_t text_len, AuraAcMatch** out_matches,
                      size_t* out_count) {
     if (!out_matches || !out_count)
@@ -567,7 +525,6 @@ int aura_ac_find_all(int64_t handle, const char* text, size_t text_len, AuraAcMa
     AcAutomaton* ac = ac_retain_handle(handle);
     if (!ac)
         return -1;
-
     size_t mcap = 0u;
     size_t mlen = 0u;
     AuraAcMatch* mbuf = NULL;
@@ -576,12 +533,10 @@ int aura_ac_find_all(int64_t handle, const char* text, size_t text_len, AuraAcMa
     size_t pos = 0u;
     uint32_t state = 0u;
     int64_t cp_idx = 0;
-
     while (pos < text_len) {
         uint32_t cp = ac_decode_utf8(s, text_len, &pos);
         if (flags != 0u)
             cp = ac_fold_cp(cp, flags);
-
         if (state == 0u && cp < 128u) {
             state = ac->root_ascii[cp];
         } else {
@@ -596,7 +551,6 @@ int aura_ac_find_all(int64_t handle, const char* text, size_t text_len, AuraAcMa
                 state = ac->nodes[state].fail;
             }
         }
-
         if (ac->nodes[state].has_any_out) {
             uint32_t u = state;
             int64_t end_cp = cp_idx + 1;
@@ -624,17 +578,14 @@ int aura_ac_find_all(int64_t handle, const char* text, size_t text_len, AuraAcMa
         }
         cp_idx++;
     }
-
     ac_unpin(ac);
     *out_matches = mbuf;
     *out_count = mlen;
     return 0;
 }
-
 void aura_ac_free_matches(AuraAcMatch* matches) {
     free(matches);
 }
-
 int64_t aura_ac_pattern_count(int64_t handle) {
     AcAutomaton* ac = ac_retain_handle(handle);
     if (!ac)
@@ -643,7 +594,6 @@ int64_t aura_ac_pattern_count(int64_t handle) {
     ac_unpin(ac);
     return cnt;
 }
-
 int aura_ac_release(int64_t handle) {
     AcAutomaton* ac = NULL;
     if (handle <= 0)
@@ -659,11 +609,9 @@ int aura_ac_release(int64_t handle) {
     ac_unpin(ac);
     return 1;
 }
-
 /* ════════════════════════════════════════════════════════════════
  * PART 2: Packed f32/f64 Vectors, Matrices & Batch Top-K Search
  * ════════════════════════════════════════════════════════════════ */
-
 typedef struct VecBuf {
     atomic_uint refcnt;
     int dtype; /* AURA_VEC_F32 or AURA_VEC_F64 */
@@ -673,7 +621,6 @@ typedef struct VecBuf {
     double* f64;
     double* inv_norms; /* 1.0 / L2_norm(row), or 0.0 if zero vector */
 } VecBuf;
-
 static void vec_destroy(VecBuf* vb) {
     if (!vb)
         return;
@@ -682,12 +629,10 @@ static void vec_destroy(VecBuf* vb) {
     free(vb->inv_norms);
     free(vb);
 }
-
 static atomic_flag g_vec_lock = ATOMIC_FLAG_INIT;
 static VecBuf** g_vec_slots = NULL;
 static size_t g_vec_cap = 0;
 static size_t g_vec_count = 0;
-
 static VecBuf* vec_retain_handle(int64_t handle) {
     VecBuf* vb = NULL;
     if (handle <= 0)
@@ -701,12 +646,10 @@ static VecBuf* vec_retain_handle(int64_t handle) {
     spin_unlock(&g_vec_lock);
     return vb;
 }
-
 static void vec_unpin(VecBuf* vb) {
     if (vb && atomic_fetch_sub_explicit(&vb->refcnt, 1u, memory_order_acq_rel) == 1u)
         vec_destroy(vb);
 }
-
 static int64_t vec_register(VecBuf* vb) {
     int64_t handle = 0;
     spin_lock(&g_vec_lock);
@@ -726,12 +669,9 @@ static int64_t vec_register(VecBuf* vb) {
     spin_unlock(&g_vec_lock);
     return handle;
 }
-
 /* ── SIMD / Scalar inner-loop distance kernels ─────────────────── */
-
 #if AURA_HOT_HAVE_X86_SIMD
 static atomic_int g_avx2_cached = -1;
-
 static int has_avx2_fma(void) {
     int v = atomic_load_explicit(&g_avx2_cached, memory_order_relaxed);
     if (v >= 0)
@@ -740,7 +680,6 @@ static int has_avx2_fma(void) {
     atomic_store_explicit(&g_avx2_cached, v, memory_order_relaxed);
     return v;
 }
-
 __attribute__((target("avx2,fma"))) static float dot_f32_avx2(const float* a, const float* b,
                                                               size_t n) {
     __m256 s0 = _mm256_setzero_ps();
@@ -767,7 +706,6 @@ __attribute__((target("avx2,fma"))) static float dot_f32_avx2(const float* a, co
         acc += a[i] * b[i];
     return acc;
 }
-
 __attribute__((target("avx2,fma"))) static float l2sq_f32_avx2(const float* a, const float* b,
                                                                size_t n) {
     __m256 s0 = _mm256_setzero_ps();
@@ -802,7 +740,6 @@ __attribute__((target("avx2,fma"))) static float l2sq_f32_avx2(const float* a, c
     }
     return acc;
 }
-
 __attribute__((target("avx2,fma"))) static double dot_f64_avx2(const double* a, const double* b,
                                                                size_t n) {
     __m256d s0 = _mm256_setzero_pd();
@@ -828,7 +765,6 @@ __attribute__((target("avx2,fma"))) static double dot_f64_avx2(const double* a, 
         acc += a[i] * b[i];
     return acc;
 }
-
 __attribute__((target("avx2,fma"))) static double l2sq_f64_avx2(const double* a, const double* b,
                                                                 size_t n) {
     __m256d s0 = _mm256_setzero_pd();
@@ -863,7 +799,6 @@ __attribute__((target("avx2,fma"))) static double l2sq_f64_avx2(const double* a,
     return acc;
 }
 #endif /* AURA_HOT_HAVE_X86_SIMD */
-
 static float dot_f32_scalar(const float* a, const float* b, size_t n) {
     float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
     size_t i = 0u;
@@ -878,7 +813,6 @@ static float dot_f32_scalar(const float* a, const float* b, size_t n) {
         acc += a[i] * b[i];
     return acc;
 }
-
 static float l2sq_f32_scalar(const float* a, const float* b, size_t n) {
     float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
     size_t i = 0u;
@@ -899,7 +833,6 @@ static float l2sq_f32_scalar(const float* a, const float* b, size_t n) {
     }
     return acc;
 }
-
 static double dot_f64_scalar(const double* a, const double* b, size_t n) {
     double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
     size_t i = 0u;
@@ -914,7 +847,6 @@ static double dot_f64_scalar(const double* a, const double* b, size_t n) {
         acc += a[i] * b[i];
     return acc;
 }
-
 static double l2sq_f64_scalar(const double* a, const double* b, size_t n) {
     double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
     size_t i = 0u;
@@ -935,7 +867,6 @@ static double l2sq_f64_scalar(const double* a, const double* b, size_t n) {
     }
     return acc;
 }
-
 int64_t aura_vec_pack_f32(const float* data, size_t rows, size_t dim) {
     if (!data || rows == 0u || dim == 0u)
         return 0;
@@ -965,7 +896,6 @@ int64_t aura_vec_pack_f32(const float* data, size_t rows, size_t dim) {
     }
     return vec_register(vb);
 }
-
 int64_t aura_vec_pack_f64(const double* data, size_t rows, size_t dim) {
     if (!data || rows == 0u || dim == 0u)
         return 0;
@@ -993,7 +923,6 @@ int64_t aura_vec_pack_f64(const double* data, size_t rows, size_t dim) {
     }
     return vec_register(vb);
 }
-
 int64_t aura_vec_pack_f32_from_f64(const double* data, size_t rows, size_t dim) {
     if (!data || rows == 0u || dim == 0u)
         return 0;
@@ -1026,7 +955,6 @@ int64_t aura_vec_pack_f32_from_f64(const double* data, size_t rows, size_t dim) 
     }
     return vec_register(vb);
 }
-
 int aura_vec_info(int64_t handle, int* out_dtype, size_t* out_rows, size_t* out_dim) {
     VecBuf* vb = vec_retain_handle(handle);
     if (!vb)
@@ -1040,7 +968,6 @@ int aura_vec_info(int64_t handle, int* out_dtype, size_t* out_rows, size_t* out_
     vec_unpin(vb);
     return 1;
 }
-
 int aura_vec_release(int64_t handle) {
     VecBuf* vb = NULL;
     if (handle <= 0)
@@ -1056,9 +983,7 @@ int aura_vec_release(int64_t handle) {
     vec_unpin(vb);
     return 1;
 }
-
 /* ── Top-K binary heap helpers (worst-at-root for O(N log K)) ──── */
-
 static inline int item_is_better(AuraTopKItem a, AuraTopKItem b, int smaller_is_better) {
     if (smaller_is_better) {
         if (a.score != b.score)
@@ -1069,7 +994,6 @@ static inline int item_is_better(AuraTopKItem a, AuraTopKItem b, int smaller_is_
     }
     return a.index < b.index;
 }
-
 static inline void heap_sift_down(AuraTopKItem* h, size_t n, size_t i, int smaller_is_better) {
     for (;;) {
         size_t l = i * 2u + 1u;
@@ -1088,7 +1012,6 @@ static inline void heap_sift_down(AuraTopKItem* h, size_t n, size_t i, int small
         i = worst;
     }
 }
-
 static inline void heap_push_candidate(AuraTopKItem* h, size_t* io_len, size_t k, AuraTopKItem cand,
                                        int smaller_is_better) {
     size_t len = *io_len;
@@ -1112,7 +1035,6 @@ static inline void heap_push_candidate(AuraTopKItem* h, size_t* io_len, size_t k
         heap_sift_down(h, k, 0u, smaller_is_better);
     }
 }
-
 static void sort_topk_best_first(AuraTopKItem* h, size_t n, int smaller_is_better) {
     /* Insertion sort is optimal for small k and simple/stable for any k */
     for (size_t i = 1u; i < n; ++i) {
@@ -1125,7 +1047,6 @@ static void sort_topk_best_first(AuraTopKItem* h, size_t n, int smaller_is_bette
         h[j] = key;
     }
 }
-
 static int vec_topk_f32_impl(const float* q, double q_inv_norm, const VecBuf* corpus, size_t k,
                              int metric, AuraTopKItem* out_items, size_t* out_count) {
     const size_t rows = corpus->rows;
@@ -1142,7 +1063,6 @@ static int vec_topk_f32_impl(const float* q, double q_inv_norm, const VecBuf* co
     size_t hlen = 0u;
     const float* base = corpus->f32;
     const double* invs = corpus->inv_norms;
-
     if (metric == AURA_METRIC_COSINE) {
         for (size_t r = 0u; r < rows; ++r) {
             const float* row = base + r * dim;
@@ -1189,7 +1109,6 @@ static int vec_topk_f32_impl(const float* q, double q_inv_norm, const VecBuf* co
     *out_count = hlen;
     return 0;
 }
-
 static int vec_topk_f64_impl(const double* q, double q_inv_norm, const VecBuf* corpus, size_t k,
                              int metric, AuraTopKItem* out_items, size_t* out_count) {
     const size_t rows = corpus->rows;
@@ -1206,7 +1125,6 @@ static int vec_topk_f64_impl(const double* q, double q_inv_norm, const VecBuf* c
     size_t hlen = 0u;
     const double* base = corpus->f64;
     const double* invs = corpus->inv_norms;
-
     if (metric == AURA_METRIC_COSINE) {
         for (size_t r = 0u; r < rows; ++r) {
             const double* row = base + r * dim;
@@ -1252,7 +1170,6 @@ static int vec_topk_f64_impl(const double* q, double q_inv_norm, const VecBuf* c
     *out_count = hlen;
     return 0;
 }
-
 int aura_vec_topk_handles(int64_t query_handle, int64_t corpus_handle, size_t k, int metric,
                           AuraTopKItem* out_items, size_t* out_count) {
     if (!out_items || !out_count)
@@ -1302,7 +1219,6 @@ int aura_vec_topk_handles(int64_t query_handle, int64_t corpus_handle, size_t k,
     vec_unpin(c);
     return rc;
 }
-
 int aura_vec_topk_query_f64(const double* query, size_t qdim, int64_t corpus_handle, size_t k,
                             int metric, AuraTopKItem* out_items, size_t* out_count) {
     if (!query || !out_items || !out_count)
@@ -1335,7 +1251,6 @@ int aura_vec_topk_query_f64(const double* query, size_t qdim, int64_t corpus_han
     vec_unpin(c);
     return rc;
 }
-
 double aura_vec_pair_metric_f64(const double* a, const double* b, size_t dim, int metric) {
     if (!a || !b || dim == 0u)
         return 0.0;
@@ -1364,7 +1279,6 @@ double aura_vec_pair_metric_f64(const double* a, const double* b, size_t dim, in
         return 0.0;
     return d / (sqrt(na) * sqrt(nb));
 }
-
 int aura_vec_pair_metric_handles(int64_t ha, int64_t hb, int metric, double* out_val) {
     if (!out_val)
         return -1;

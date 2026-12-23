@@ -1,21 +1,14 @@
 // service_eval.cpp — CompilerService::eval moved out of the module
 // interface (#5242). Move-only: the body is unchanged.
-
 module;
-
 #include "compiler/messaging_bridge.h" // CliMainEvalBodyLock
 #include "compiler/pipeline_policy.hh" // TreeWalkerFallbackDisposition
 #include "core/ownership.hh"           // NoCopy
 #include "core/workspace_epoch.hh"     // current_mutation_epoch
-
 #include "core/runtime_config.hh"
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
-
 [[nodiscard]] EvalResult CompilerService::eval(std::string_view input) {
     // Issue #4674: CLI oneshot holds this lock in main (#4356). Tests,
     // the REPL, and --serve enter eval directly. Thread-fallback
@@ -71,7 +64,6 @@ namespace aura::compiler {
     cs_eval_mutation_log_size_at_entry_ = 0;
     if (auto* ws = evaluator_.workspace_flat())
         cs_eval_mutation_log_size_at_entry_ = ws->all_mutations().size();
-
     // Fix #165/#166 tests: workspace-aware eval shortcut. When a
     // entry so the post-eval auto-incremental typecheck can
     // detect whether this eval produced a new mutation
@@ -82,12 +74,10 @@ namespace aura::compiler {
     cs_eval_mutation_log_size_at_entry_ = 0;
     if (auto* ws = evaluator_.workspace_flat())
         cs_eval_mutation_log_size_at_entry_ = ws->all_mutations().size();
-
     // Issue #411: RAII guard. Fires the auto-incremental
     // typecheck on every return path (tree-walker fallback,
     // early returns from the IR pipeline, the final return).
     PostEvalAutoInvokeGuard post_eval_guard(this, cs_eval_mutation_log_size_at_entry_);
-
     // Fix #165/#166 tests: workspace-aware eval shortcut. When a
     // workspace is set (via (set-code ...)), short-circuit bare
     // identifiers and top-level function calls so they find their
@@ -442,7 +432,6 @@ namespace aura::compiler {
     evaluator_.set_flat_pool(flat_ptr, pool_ptr);
     evaluator_.set_current_flat(flat_ptr);
     evaluator_.set_current_pool(pool_ptr);
-
     // Issue #4846: macros are tree-walker constructs (MacroDef cannot be
     // lowered to IR). eval_ir already short-circuits to the walker when
     // the flat contains one; eval() went through the #2213 gate first, so
@@ -476,7 +465,6 @@ namespace aura::compiler {
             macro_root = aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, macro_root);
         return evaluator_.eval_flat(*flat_ptr, *pool_ptr, macro_root, evaluator_.top_env());
     }
-
     // Pre-expand all macros in this expression
     auto expanded_root = aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
     // Issue #4078: pass/depth/gensym/steal/cap — do not typecheck or
@@ -484,7 +472,6 @@ namespace aura::compiler {
     // agent-visible reason is the existing hygiene string.
     if (aura_hygiene_expand_deny_blocks_eval())
         return std::unexpected(hygiene_expand_deny_diag(flat_ptr));
-
     // Pre-execute top-level require/import/use calls to fill ir_cache_
     // so the remaining expression can go through the IR path without fallback.
     // Issue #123: capture the (possibly stripped) root and use it for
@@ -512,7 +499,6 @@ namespace aura::compiler {
     if (expanded_root == aura::ast::NULL_NODE) {
         return EvalResult(types::make_void());
     }
-
     // Issue #5195: take the walker arm for calls to macros registered by a
     // required module / an earlier eval (see calls_walker_only_macro).
     if (calls_walker_only_macro(*flat_ptr, *pool_ptr, expanded_root, /*with_load=*/false)) {
@@ -524,17 +510,13 @@ namespace aura::compiler {
         }
         return result;
     }
-
     // Compile-time AST validation (structural correctness)
     validate_ast(*flat_ptr, *pool_ptr, expanded_root);
-
     // Register ADT constructors from define-type forms (for match exhaustiveness)
     register_adt_from_define_types(*flat_ptr, *pool_ptr, expanded_root);
-
     // Collect match clause metadata on expanded flat (post-macro-expansion,
     // where node IDs are stable for the type checker and tree-walker)
     collect_match_info(*flat_ptr, *pool_ptr, expanded_root);
-
     // If root is a define form, skip fallback check — the IR pipeline
     // handles defines via try_extract_define + cache_define.
     // The Variable checks in needs_tree_walker_fallback would otherwise
@@ -550,7 +532,6 @@ namespace aura::compiler {
                 is_fn_define = true;
         }
     }
-
     // Issue #2213: production forbids silent tree-walker fallback that
     // abandons SoA + Impact + partial-relower. Gate is zero-cost when
     // needs=false (AC4 happy path).
@@ -582,7 +563,6 @@ namespace aura::compiler {
         }
         // ContinueIr (ForceSoa or needs=false): fall through to IR path.
     }
-
     // === Level 2: Type check via TypeCheckWrap pass ===
     // Issue #280: tc_pass is declared at this scope (not in
     // an inner block) so the IR pipeline below can read the
@@ -622,14 +602,12 @@ namespace aura::compiler {
                                                           "type error (strict mode)"});
         }
     }
-
     // Issue #1506: before define / call IR path, partially re-lower
     // any dirty ir_cache_v2_ entries (body-only bitmasks from
     // mark_define_dirty after set-body / rebind). Mirrors
     // eval-current's relower_dirty_defines_fn_ hook so eval("(f 5)")
     // after mutate consumes partial re-lower, not only full lower.
     (void)relower_dirty_defines_from_workspace();
-
     // Issue #4346-CI: multi-form Begin root (set-code multi-define
     // buffers): the single-define flow below only handles single-Define
     // roots; register each child Lambda define into the IR/dep
@@ -662,7 +640,6 @@ namespace aura::compiler {
             }
         }
     }
-
     // Check for top-level (define ...) — cache IR + eval tree-walker for env persistence
     auto def = try_extract_define(*flat_ptr, *pool_ptr, expanded_root);
     if (def) {
@@ -750,7 +727,6 @@ namespace aura::compiler {
         user_bindings_.insert(std::string(name));
         return result;
     }
-
     // Issue #3918: nested (display (f x)) / (begin (f x)) used the IR
     // cache of a leftover identity Define. Env cell is SSOT after
     // lockless rebind — tree-walk those Calls so they match HO lookup.
@@ -785,7 +761,6 @@ namespace aura::compiler {
         if (env_closure_call)
             return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root, evaluator_.top_env());
     }
-
     // ========== IR pipeline (default path for non-define expressions) ==========
     auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
@@ -793,7 +768,6 @@ namespace aura::compiler {
         *flat_ptr, *pool_ptr, arena_, cache_ptr, nullptr, &evaluator_.primitives(), nullptr,
         cache_strings_ptr, nullptr, &type_registry_, value_cells_for_lowering(),
         tc_pass.last_narrowing_evidence()); // Issue #280
-
     // Run passes (silent in default path — use eval_ir for debug)
     // Issue #1457: TypePropagationPass before DCE so CastOp
     // type_id / narrow_evidence reach zero-overhead elision.
@@ -831,13 +805,11 @@ namespace aura::compiler {
     // Aura primitive.
     // Issue #508 / #629 / #538: coercion elimination observability.
     accumulate_coercion_pass_metrics(ts, dce);
-
     if (ar.has_error()) {
         for (auto& d : ar.result().diagnostics) {
             std::println(std::cerr, "arity warning: {}", d.message);
         }
     }
-
     // ── Run escape analysis pass ───────────────────────
     // Issue #1531: EscapeAnalysisWrap (JIT maps) + EscapeAnalysisPass
     // (IRFunction::escape_map + linear ownership propagators) +
@@ -870,7 +842,6 @@ namespace aura::compiler {
                                                           std::memory_order_relaxed);
     }
     metrics_.linear_ownership_escape_check_total.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #462 / #1661: ShapeAwareFoldingPass — runs AFTER
     // EscapeAnalysis (consumes IRFunction::escape_map) + LinearOwnership
     // + ConstantFolding so shape/linear/narrow collaborative folds
@@ -906,14 +877,12 @@ namespace aura::compiler {
         metrics_.shape_specialized_fold_opportunities.fetch_add(
             saf.specialized_shape_fold_opportunities(), std::memory_order_relaxed);
     }
-
     last_ir_mod_ = ir_mod;
     last_ir_stats_ = aura::ir::compute_ir_stats(*last_ir_mod_);
     last_escape_maps_ = escape_pass.take_maps();
     // Issue #2100: accumulate MacroIntroduced IR attrs (last_ir is
     // replaced per form; durable cache feeds deopt AST restore).
     note_macro_ir_attrs_from_module(*last_ir_mod_);
-
 // ── Try JIT execution when LLVM available ──────────────
 #ifdef AURA_HAVE_LLVM
     {
@@ -921,7 +890,6 @@ namespace aura::compiler {
             register_jit_primitives();
             jit_initialized_ = true;
         }
-
         // Only try JIT for expressions without complex structural nodes
         // (Lambda, strings, floats, Let/LetRec, macros, quotes, coercions).
         // Named function calls like (add 42) ARE allowed (unlike the old
@@ -971,7 +939,6 @@ namespace aura::compiler {
         }
     }
 #endif
-
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
     auto ir_interp = std::make_shared<aura::compiler::IRInterpreter>(*last_ir_mod_, ctx);
     auto ir_mod_ptr = last_ir_mod_;
@@ -981,9 +948,7 @@ namespace aura::compiler {
         ir_interp->set_escape_maps(last_escape_maps_);
     if (strict_mode_)
         ir_interp->set_strict_mode(true);
-
     try {
-
         // Set IR closure bridge: enables tree-walker primitives (map/filter/foldl)
         // to call IR-produced closures.
         auto prev_bridge = evaluator_.closure_bridge();
@@ -997,7 +962,6 @@ namespace aura::compiler {
                     return ir_define;
                 return std::nullopt;
             }
-
             // Issue #708 / thread-pool-enqueue-stdin: construct the bridge
             // Env with top_env as parent so owner_ is inherited (mirrors the
             // sibling bridge below). A default Env leaves owner_=nullptr →
@@ -1018,7 +982,6 @@ namespace aura::compiler {
                 if (pool != nullptr)
                     ne.set_pool(pool);
             };
-
             // Try fast path: bridge data from current module.
             // Issue #224 Cycle 2: shared_ptr is a non-owning view;
             // we dereference to get the raw reference. The const
@@ -1060,7 +1023,6 @@ namespace aura::compiler {
                     }
                 }
             }
-
             // Fallback: re-parse from function_sources_ (survives arena resets)
             auto func_name = snap->func_name;
             const std::string* src_text = function_source_(func_name);
@@ -1098,16 +1060,13 @@ namespace aura::compiler {
                 return *ir_call;
             return std::nullopt;
         });
-
         auto result = ir_interp->execute();
-
         // Restore the caller's bridge when re-entered (eval-current inside
         // a running form), else the persistent define bridge.
         if (prev_bridge) {
             evaluator_.set_closure_bridge(std::move(prev_bridge));
         } else
             install_persistent_define_closure_bridge();
-
         last_closures_ = ir_interp->list_closures();
         last_cells_ = ir_interp->list_cells();
         // Issue #4899: a statement-position error value must not be the
@@ -1118,5 +1077,4 @@ namespace aura::compiler {
             aura::diag::ErrorKind::TypeError, std::string("runtime type error: ") + e.what()});
     }
 }
-
 } // namespace aura::compiler

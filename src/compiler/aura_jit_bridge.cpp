@@ -7,7 +7,6 @@
 // is **in scope**. Issue #1930 / #1952 close the incremental re-emit
 // pipeline: host-wired LLVM emit callback + process-stable name→func_id
 // map across mutation epochs (see docs/hot-update.md).
-
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include "aura_jit.h"
@@ -23,7 +22,6 @@
 #include "jit_assumptions.hh"                 // Issue #4600: DeoptStorms prologue-deopt attribution
 #include "core/workspace_epoch.hh"            // Issue #2039: dual-write WorkspaceEpoch::Bridge
 #include "compiler/bridge_epoch_zero_stats.h" // Issue #2930: zero-epoch counters
-
 #include <cstdarg>
 #include <cstdio>
 #include <cerrno>  // Issue #2982: dlopen errno class
@@ -40,19 +38,16 @@
 #include <unistd.h>                 // Issue #237 v4: readlink for /proc/self/exe lookup
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "core/ownership.hh" // #4936 unique_file / immortal<T>
-
-#include "hash_meta.h" // FNV constants (#901)
+#include "hash_meta.h"       // FNV constants (#901)
 // Defined in aura_jit_runtime.cpp (lock-hooks path for defuse version).
 extern "C" std::uint64_t aura_get_defuse_version(void);
 // Issue #2982: production probe (strong in typed_mutation_audit_hooks).
 extern "C" int aura_production_defaults_active_probe() noexcept;
 // Defined in aura_jit_runtime.cpp (workspace deopt counter).
 extern "C" void aura_deopt_inc(void);
-
 // Helper: convert aura::ir::IRFunction to aura::jit::FlatFunction
 // This bridges between the compiler's IR types and the JIT's FlatFunction.
 // Caller must keep flat_instrs/name_storage alive for the returned FlatFunction.
-
 import std;
 struct FlatFunctionHolder {
     std::vector<std::vector<aura::jit::FlatInstruction>> flat_instrs;
@@ -60,31 +55,25 @@ struct FlatFunctionHolder {
     std::string name_storage;
     aura::jit::FlatFunction flat_fn;
 };
-
 // This collection is passed to the bridge function as user data.
 // We define it inline since the compiler's IR types are opaque to this bridge.
-
 // Since we don't have visibility into aura::ir::IRFunction from this TU,
 // the AOT bridge receives an already-converted FlatFunction array.
 // For the C-linkage bridge, we accept a FlatFunction array directly.
-
 // ── Global: current defuse_version at emit time ────────────────
 // Issue #243: the AOT bridge records the Evaluator's defuse_version
 // for reemit and mangle. Defaults to 0 (the unversioned baseline
 // that pre-#243 callers expect).
 static std::uint64_t g_aot_defuse_version = 0;
-
 // C-linkage setter for g_aot_defuse_version. Default 0 preserves
 // the pre-#243 behavior.
 extern "C" void aura_set_aot_defuse_version(std::uint64_t v) {
     g_aot_defuse_version = v;
 }
-
 // C-linkage getter for diagnostics / tests.
 extern "C" std::uint64_t aura_get_aot_defuse_version(void) {
     return g_aot_defuse_version;
 }
-
 // ── Issue #1485 C2-wire / #2039 dual-write: C runtime bridge epoch.
 //
 // Canonical process-global storage is WorkspaceEpoch::Bridge
@@ -102,20 +91,16 @@ extern "C" std::uint64_t aura_get_aot_defuse_version(void) {
 // the bridge TU and the registry TU can publish independently;
 // readers can use either (both store AotReloadFail as uint8_t).
 static std::atomic<std::uint8_t> g_last_reload_fail_reason{0};
-
 extern "C" std::uint8_t aura_aot_last_reload_fail_reason(void) {
     return g_last_reload_fail_reason.load(std::memory_order_acquire);
 }
-
 // Issue #2894: last remount fail reason (RemountFailReason as uint8_t).
 // Default Ok=0. Stamped only on fail paths (zero cost on remount ok).
 // Not cleared on success — Agents poll after remount_fail counter bumps.
 static std::atomic<std::uint8_t> g_last_remount_fail_reason{0};
-
 extern "C" std::uint8_t aura_last_remount_fail_reason(void) noexcept {
     return g_last_remount_fail_reason.load(std::memory_order_acquire);
 }
-
 extern "C" const char* aura_remount_fail_reason_string(std::uint8_t v) noexcept {
     switch (static_cast<RemountFailReason>(v)) {
         case RemountFailReason::Ok:
@@ -133,22 +118,17 @@ extern "C" const char* aura_remount_fail_reason_string(std::uint8_t v) noexcept 
     }
     return "other"; // defensive — out-of-range uint8
 }
-
 extern "C" void aura_note_remount_fail_reason(std::uint8_t v) noexcept {
     g_last_remount_fail_reason.store(v, std::memory_order_release);
 }
-
 extern "C" void aura_test_reset_last_remount_fail_reason(void) noexcept {
     g_last_remount_fail_reason.store(static_cast<std::uint8_t>(RemountFailReason::Ok),
                                      std::memory_order_release);
 }
-
 // Issue #2753: proof accessors are header-inline in
 // aot_reload_consistency_proof.h. Stamp sites below call
 // stamp_aot_reload_consistency_proof after success/rollback.
-
 static std::atomic<std::uint64_t> g_current_bridge_epoch{0};
-
 extern "C" void aura_set_current_bridge_epoch(std::uint64_t v) {
     g_current_bridge_epoch.store(v, std::memory_order_release);
     // Issue #2039: dual-write WorkspaceEpoch Bridge so C++ readers of
@@ -156,7 +136,6 @@ extern "C" void aura_set_current_bridge_epoch(std::uint64_t v) {
     // even when tests call aura_set_* directly (without bump_bridge_epoch).
     aura::core::store_workspace_epoch(aura::core::WorkspaceEpochKind::Bridge, v);
 }
-
 extern "C" std::uint64_t aura_get_current_bridge_epoch(void) {
     const auto c = g_current_bridge_epoch.load(std::memory_order_acquire);
     // Canonical storage is WorkspaceEpoch::Bridge (updated by
@@ -166,18 +145,14 @@ extern "C" std::uint64_t aura_get_current_bridge_epoch(void) {
     const auto ws = aura::core::current_bridge_epoch();
     return ws > c ? ws : c;
 }
-
 // Issue #2043: linear-ownership epoch dual-write for JIT linear fences.
 static std::atomic<std::uint64_t> g_linear_ownership_epoch{0};
-
 extern "C" void aura_set_linear_ownership_epoch(std::uint64_t v) {
     g_linear_ownership_epoch.store(v, std::memory_order_release);
 }
-
 extern "C" std::uint64_t aura_get_linear_ownership_epoch(void) {
     return g_linear_ownership_epoch.load(std::memory_order_acquire);
 }
-
 // ── Issue #452: AOT hot-update counters (observable) ───────────
 //
 // Three atomics bumped by aura_reload_aot_module on each
@@ -190,12 +165,10 @@ extern "C" std::uint64_t aura_get_linear_ownership_epoch(void) {
 // so libaura_test_objects.so resolves aura_set_aot_metrics at load time.
 // Issue #1368: also auto-wired from Evaluator::set_compiler_metrics
 // and aura_ensure_aot_metrics (lazy) so bare Evaluator usage is not silent.
-
 // Issue #1368: single access helper used by all counter sites.
 static inline aura::compiler::CompilerMetrics* aot_metrics() noexcept {
     return static_cast<aura::compiler::CompilerMetrics*>(aura_get_aot_metrics());
 }
-
 // Issue #2092: thin C-linkage helper for bumping the legacy
 // name-fallback counter from aura_jit_runtime.cpp (which only has the
 // forward declaration of CompilerMetrics via runtime_shared.h, so it
@@ -207,7 +180,6 @@ extern "C" void aura_bump_live_closure_remap_name_fallback_total(std::uint64_t n
         m->live_closure_remap_name_fallback_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2602 / #2628: bump sync remount counters from aura_jit_runtime.cpp
 // (aot_metrics() is TU-local static in this file).
 extern "C" void aura_bump_live_closure_sync_remount_totals(std::uint64_t ok, std::uint64_t fail) {
@@ -216,7 +188,6 @@ extern "C" void aura_bump_live_closure_sync_remount_totals(std::uint64_t ok, std
         m->live_closure_sync_remount_fail_total.fetch_add(fail, std::memory_order_relaxed);
     }
 }
-
 // Issue #2637: anon sync remount bump hook (sid == 0 branch). Distinct
 // from #2602 named bump hook; mirrors the structure but routes to anon
 // counters. Weak decl in this TU; strong def in aura_jit_runtime.cpp.
@@ -227,7 +198,6 @@ extern "C" void aura_bump_live_closure_sync_remount_anon_totals(std::uint64_t ok
         m->live_closure_sync_remount_anon_fail_total.fetch_add(fail, std::memory_order_relaxed);
     }
 }
-
 // Issue #2691: captured-only anon sync remount counters. Distinct
 // counters so Agents can distinguish "must remount" (captured anon)
 // from "touch-time policy" (pure anon, no captures). Routes to
@@ -241,7 +211,6 @@ extern "C" void aura_bump_live_closure_sync_remount_anon_captured_totals(std::ui
                                                                         std::memory_order_relaxed);
     }
 }
-
 // Issue #2850: pure-anon bounded sync remount counters.
 extern "C" void aura_bump_live_closure_sync_remount_pure_anon_totals(std::uint64_t ok,
                                                                      std::uint64_t skip_budget) {
@@ -251,7 +220,6 @@ extern "C" void aura_bump_live_closure_sync_remount_pure_anon_totals(std::uint64
             skip_budget, std::memory_order_relaxed);
     }
 }
-
 // Issue #2950: pure-anon background remount queue counters.
 extern "C" void aura_bump_pure_anon_bg_totals(std::uint64_t enqueue, std::uint64_t drain_ok,
                                               std::uint64_t drain_fail, std::uint64_t overflow) {
@@ -266,7 +234,6 @@ extern "C" void aura_bump_pure_anon_bg_totals(std::uint64_t enqueue, std::uint64
             m->pure_anon_bg_overflow_total.fetch_add(overflow, std::memory_order_relaxed);
     }
 }
-
 // Issue #3024: production overflow MustDeopt (additive to #2950 overflow).
 extern "C" void aura_bump_pure_anon_bg_overflow_must_deopt_total(std::uint64_t n) {
     if (n == 0)
@@ -274,7 +241,6 @@ extern "C" void aura_bump_pure_anon_bg_overflow_must_deopt_total(std::uint64_t n
     if (auto* m = aot_metrics())
         m->pure_anon_bg_overflow_must_deopt_total.fetch_add(n, std::memory_order_relaxed);
 }
-
 // Issue #2928: residual round-robin remount counters (outside reemit-success).
 extern "C" void aura_bump_residual_remount_totals(std::uint64_t ok, std::uint64_t budget_skip) {
     if (auto* m = aot_metrics()) {
@@ -282,7 +248,6 @@ extern "C" void aura_bump_residual_remount_totals(std::uint64_t ok, std::uint64_
         m->residual_remount_budget_skip_total.fetch_add(budget_skip, std::memory_order_relaxed);
     }
 }
-
 // Issue #2977: prefer-path counters (force_jit / last_success coverage).
 extern "C" void aura_bump_residual_remount_prefer_totals(std::uint64_t enter, std::uint64_t hit) {
     if (auto* m = aot_metrics()) {
@@ -290,7 +255,6 @@ extern "C" void aura_bump_residual_remount_prefer_totals(std::uint64_t enter, st
         m->residual_remount_prefer_hit_total.fetch_add(hit, std::memory_order_relaxed);
     }
 }
-
 // Issue #2978: reemit-success sync covered-named remount counters.
 extern "C" void aura_bump_reemit_success_sync_covered_remount_totals(std::uint64_t ok,
                                                                      std::uint64_t fail,
@@ -303,7 +267,6 @@ extern "C" void aura_bump_reemit_success_sync_covered_remount_totals(std::uint64
                                                                        std::memory_order_relaxed);
     }
 }
-
 // Issue #2638: residual sid=0 cap-hit counter bumper. Bumped when
 // the residual backfill branch in aura_remap_live_closures_after_reemit
 // sees cur_backfill >= cap (or 0 cap = unlimited → never). Distinct
@@ -314,7 +277,6 @@ extern "C" void aura_bump_live_closure_residual_cap_hit_total(std::uint64_t n) {
         m->live_closure_residual_cap_hit_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2638: env opt-in flag for residual sid=0 cap. Weak decl in
 // this TU; strong def in aura_jit_runtime.cpp reads AURA_RESIDUAL_SID0_CAP
 // (default 256 production-safe; 0 = unlimited for Soft / sandbox=off /
@@ -322,14 +284,12 @@ extern "C" void aura_bump_live_closure_residual_cap_hit_total(std::uint64_t n) {
 // see the function as nullptr — call sites handle via the
 // `fn ? fn() : default` ternary.
 extern "C" std::uint64_t aura_residual_sid0_cap_default() __attribute__((weak));
-
 // Issue #2637: env opt-in flag for anonymous sync remount on reemit.
 // Weak decl in this TU; strong def in aura_jit_runtime.cpp reads
 // AURA_SYNC_REMOUNT_ANON env (default 0 = OFF per AC1). Weak attribute
 // means tests / hosts without the production TU see the function as
 // nullptr — call sites handle via the `fn ? fn() : default` ternary.
 extern "C" int aura_sync_remount_anon_enabled_default() __attribute__((weak));
-
 // Issue #2175: legacy sid=0 backfill counter (one-shot lookup per
 // successful backfill during aura_remap_live_closures_after_reemit).
 // Independent of the name-fallback path (AC2) — fires whenever the
@@ -342,21 +302,18 @@ extern "C" void aura_bump_live_closure_stable_id_backfill_total(std::uint64_t n)
         m->live_closure_stable_id_backfill_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2605: named name-fallback invent refused (fail-closed).
 extern "C" void aura_bump_live_closure_named_name_fallback_reject_total(std::uint64_t n) {
     if (auto* m = aot_metrics()) {
         m->live_closure_named_name_fallback_reject_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2128: metric bumps from aura_jit_runtime (no CompilerMetrics layout).
 extern "C" void aura_bump_must_deopt_before_next_call_total(std::uint64_t n) {
     if (auto* m = aot_metrics()) {
         m->must_deopt_before_next_call_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2233: post-reemit live-closure stamp metric bumpers
 // (hit / miss split). See observability_metrics.h for the per-reason
 // semantics — the #2233 pair measures the decision (hit vs miss)
@@ -366,13 +323,11 @@ extern "C" void aura_bump_live_closure_epoch_restamp_total(std::uint64_t n) {
         m->live_closure_epoch_restamp_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 extern "C" void aura_bump_live_closure_must_deopt_kept_total(std::uint64_t n) {
     if (auto* m = aot_metrics()) {
         m->live_closure_must_deopt_kept_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2234: post-reemit / post-compact env_frame + linear capture
 // remount metric bumpers. See observability_metrics.h.
 extern "C" void aura_bump_closure_capture_remount_ok_total(std::uint64_t n) {
@@ -380,13 +335,11 @@ extern "C" void aura_bump_closure_capture_remount_ok_total(std::uint64_t n) {
         m->closure_capture_remount_ok_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 extern "C" void aura_bump_closure_capture_remount_fail_total(std::uint64_t n) {
     if (auto* m = aot_metrics()) {
         m->closure_capture_remount_fail_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2272: env_generation mismatch counter (PRIMARY env axis).
 // Distinct from closure_capture_remount_fail_total so dashboards can
 // distinguish "env_gen drift" from "defuse drift".
@@ -395,7 +348,6 @@ extern "C" void aura_bump_closure_capture_env_gen_mismatch_total(std::uint64_t n
         m->closure_capture_env_gen_mismatch_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2297: structural capture-cell remap metrics.
 extern "C" void aura_bump_closure_capture_cell_remap_ok_total(std::uint64_t n) {
     if (auto* m = aot_metrics()) {
@@ -407,12 +359,10 @@ extern "C" void aura_bump_closure_capture_cell_remap_fail_total(std::uint64_t n)
         m->closure_capture_cell_remap_fail_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2234: aura_closure_has_env_or_linear_captures /
 // aura_remount_closure_captures live in aura_jit_runtime.cpp
 // (they need file-static g_closure_* tables). Declarations remain
 // in aura_jit_bridge.h for the public C ABI.
-
 extern "C" void aura_bump_must_deopt_force_deopt_success_total(std::uint64_t n) {
     if (auto* m = aot_metrics()) {
         m->must_deopt_force_deopt_success_total.fetch_add(n, std::memory_order_relaxed);
@@ -423,12 +373,10 @@ extern "C" void aura_bump_must_deopt_force_deopt_fail_total(std::uint64_t n) {
         m->must_deopt_force_deopt_fail_total.fetch_add(n, std::memory_order_relaxed);
     }
 }
-
 // Issue #2310: file-level atomic fallback for light binaries without
 // CompilerMetrics linked. Always bumped alongside per-CompilerMetrics
 // counter by aura_force_deopt_on_steal_snapshot_mismatch.
 static std::atomic<std::uint64_t> g_force_deopt_fallback_total{0};
-
 // Issue #2310: fail-closed force-deopt on steal snapshot inconsistency.
 // Strong def in evaluator_fiber_mutation.cpp bumps the per-CompilerMetrics
 // counter (via evaluator_for_scheduler_hooks) + runs refresh. This
@@ -443,14 +391,12 @@ aura_force_deopt_on_steal_snapshot_mismatch(void* /*fiber_ptr*/) noexcept {
         g_force_deopt_fallback_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 extern "C" std::uint64_t aura_static_steal_snapshot_mismatch_force_deopt_total() noexcept {
     if (auto* m = aot_metrics()) {
         return m->steal_snapshot_mismatch_force_deopt_total.load(std::memory_order_relaxed);
     }
     return g_force_deopt_fallback_total.load(std::memory_order_relaxed);
 }
-
 // ── Issue #1443: long-mutation policy knobs ───────────
 //
 // C-linkage setters for `long_mutation_threshold_us` (default 500'000 µs
@@ -464,47 +410,39 @@ extern "C" void aura_set_long_mutation_threshold_us(std::uint64_t us) {
     if (auto* m = aot_metrics())
         m->long_mutation_threshold_us.store(us, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_get_long_mutation_threshold_us(void) {
     if (auto* m = aot_metrics())
         return m->long_mutation_threshold_us.load(std::memory_order_relaxed);
     return ::aura::scale::kLiteralAW;
 }
-
 extern "C" void aura_set_long_mutation_strict_mode(int on) {
     if (auto* m = aot_metrics())
         m->long_mutation_strict_mode.store(on ? 1u : 0u, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_get_long_mutation_strict_mode(void) {
     if (auto* m = aot_metrics())
         return m->long_mutation_strict_mode.load(std::memory_order_relaxed);
     return 0;
 }
-
 extern "C" void aura_set_max_extreme_mutation_us(std::uint64_t us) {
     if (auto* m = aot_metrics())
         m->max_extreme_mutation_us.store(us, std::memory_order_relaxed);
 }
-
 // Issue #2199: optional hard_timeout_us override (0 = use max_extreme).
 extern "C" void aura_set_hard_timeout_us(std::uint64_t us) {
     if (auto* m = aot_metrics())
         m->hard_timeout_us.store(us, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_get_hard_timeout_us(void) {
     if (auto* m = aot_metrics())
         return m->hard_timeout_us.load(std::memory_order_relaxed);
     return 0;
 }
-
 extern "C" std::uint64_t aura_get_long_mutation_forced_abort_total(void) {
     if (auto* m = aot_metrics())
         return m->long_mutation_forced_abort_total.load(std::memory_order_relaxed);
     return 0;
 }
-
 // ── Issue #1443 AC3 follow-up + #1445 AC6: long-mutation scheduler hook ──
 //
 // When the outermost MutationBoundaryGuard dtor fires with hold duration
@@ -516,25 +454,20 @@ typedef void (*aura_long_mutation_scheduler_hook_fn)(std::uint64_t fiber_id,
                                                      std::uint64_t duration_us);
 static aura_long_mutation_scheduler_hook_fn g_long_mutation_scheduler_hook = nullptr;
 static std::atomic<std::uint64_t> g_long_mutation_scheduler_hook_calls{0};
-
 extern "C" void aura_set_long_mutation_scheduler_hook(aura_long_mutation_scheduler_hook_fn fn) {
     g_long_mutation_scheduler_hook = fn;
 }
-
 extern "C" void aura_invoke_long_mutation_scheduler_hook(std::uint64_t fiber_id,
                                                          std::uint64_t duration_us) {
     g_long_mutation_scheduler_hook_calls.fetch_add(1, std::memory_order_relaxed);
     if (g_long_mutation_scheduler_hook)
         g_long_mutation_scheduler_hook(fiber_id, duration_us);
 }
-
 extern "C" std::uint64_t aura_long_mutation_scheduler_hook_calls_total(void) {
     return g_long_mutation_scheduler_hook_calls.load(std::memory_order_relaxed);
 }
-
 // aura_ensure_aot_metrics / aura_get_aot_metrics / lazy+explicit
 // counters live in runtime_ssot.cpp (libaura_tl_arena.so).
-
 // Issue #2095: default-LLVM reemit postmortem hook. When
 // AURA_REEMIT_KEEP_FAIL=1 (or AURA_REEMIT_KEEP_FAIL_N=count), the
 // failed .o is renamed into a private 0700 directory instead of
@@ -551,7 +484,6 @@ extern "C" int aura_reemit_keep_fail_enabled(void) {
     }
     return 0;
 }
-
 extern "C" const char* aura_reemit_keep_fail_debug_dir(void) {
     static std::once_flag once;
     static char storage[64];
@@ -569,7 +501,6 @@ extern "C" const char* aura_reemit_keep_fail_debug_dir(void) {
     });
     return path;
 }
-
 extern "C" void aura_reemit_keep_failed_obj(const char* obj_path, const char* reason) {
     if (!obj_path)
         return;
@@ -587,7 +518,6 @@ extern "C" void aura_reemit_keep_failed_obj(const char* obj_path, const char* re
                     static_cast<unsigned long long>(seq), std::strrchr(obj_path, '.') ? "" : ".o");
     std::rename(obj_path, dst.c_str());
 }
-
 // ── Issue #287: AOT module version (hot-reload / multi-agent) ───────────
 //
 // Distinct from `g_aot_defuse_version` (the runtime mutation epoch
@@ -618,11 +548,9 @@ struct AotState {
     // 0 = no stamp / skip drift detection on reload.
     std::atomic<std::uint64_t> env_frame_version{0};
 };
-
 static std::mutex g_aot_state_mtx;
 static std::unordered_map<void*, std::unique_ptr<AotState>> g_aot_state_map;
 static AotState g_aot_default_state; // key = nullptr (backward-compat global)
-
 static AotState& aot_state_for(void* eval_ptr) {
     if (!eval_ptr)
         return g_aot_default_state;
@@ -635,7 +563,6 @@ static AotState& aot_state_for(void* eval_ptr) {
     }
     return *slot;
 }
-
 // Issue #708: emit-time region mask (process-wide; AOT emit is not multi-tenant).
 // Live mask may be adaptively cleared under pressure (#2016); preferred
 // holds the host-requested bits so quiet periods can restore.
@@ -652,7 +579,6 @@ static constexpr std::uint64_t kAotRegionDirtyClearThreshold = 8;
 // Issue #1640: emit-time env_frame_version stamp (process-wide; AOT emit).
 // 0 = no stamp (skip drift detection). Host can raise via setter when wired.
 static std::uint64_t g_aot_emit_env_frame_version = 0;
-
 // Issue #2091: live mirrors that follow the current Evaluator's
 // env_generation_ + linear-ownership fingerprint. The Evaluator
 // bumps these whenever the underlying counter changes so that
@@ -671,14 +597,12 @@ static std::uint64_t g_aot_emit_env_frame_version = 0;
 // Live env / linear atomics + C ABI live in runtime_ssot.cpp
 // (libaura_tl_arena.so) so libaura_test_objects.so resolves them when
 // the JIT SOs are mold --as-needed stripped.
-
 // Issue #2091: process-global snapshot of the AURA_AOT_FORCE_ENV_LINEAR_SUFFIX
 // env var (read once at first emit so test harnesses that flip the flag
 // via aura_aot_set_force_env_linear_suffix() stay authoritative). The
 // C-linkage setter stores into aot_mangle.h's static atomic; the env
 // var here only seeds the default on cold start.
 static std::atomic<bool> g_aot_force_env_linear_suffix_env_seeded{false};
-
 static void aot_seed_force_env_linear_suffix_from_env() {
     bool expected = false;
     if (!g_aot_force_env_linear_suffix_env_seeded.compare_exchange_strong(
@@ -691,10 +615,8 @@ static void aot_seed_force_env_linear_suffix_from_env() {
         aura::compiler::aot_set_force_env_linear_suffix(on);
     }
 }
-
 // Issue #2091: live env_frame_version / linear_state fingerprint
 // C ABI lives in runtime_ssot.cpp (libaura_tl_arena.so).
-
 // Issue #2091: C-linkage bridge for the force flag in aot_mangle.h.
 // Honors AURA_AOT_FORCE_ENV_LINEAR_SUFFIX on first call so tests can
 // flip the flag explicitly without needing to set the env var. The
@@ -703,12 +625,10 @@ extern "C" void aura_aot_set_force_env_linear_suffix(int v) {
     aot_seed_force_env_linear_suffix_from_env();
     aura::compiler::aot_set_force_env_linear_suffix(v != 0);
 }
-
 extern "C" int aura_aot_get_force_env_linear_suffix(void) {
     aot_seed_force_env_linear_suffix_from_env();
     return aura::compiler::aot_force_env_linear_suffix() ? 1 : 0;
 }
-
 // Issue #2091: helper used by emit / reemit / registration sites.
 // Picks the **effective** env_frame_version stamp for a given emit:
 // prefer the explicitly-set host global (back-compat with #1640),
@@ -719,13 +639,11 @@ static std::uint64_t aot_resolve_emit_env_frame_version() noexcept {
     const std::uint64_t live = aura_get_aot_live_env_frame_version();
     return host > live ? host : live;
 }
-
 // Issue #2091: same, for the linear_state fingerprint. The
 // fingerprint is the module-level max.
 static std::uint8_t aot_resolve_emit_linear_state_fingerprint() noexcept {
     return aura_get_aot_live_linear_state_fingerprint();
 }
-
 // Issue #2091: metric bumper helper. Picks stamped vs default_zero
 // based on whether the resolved env/linear are non-zero or the force
 // flag is on. Called once per emit / reemit / registration site so
@@ -741,32 +659,26 @@ static void aot_bump_env_linear_stamp_metric(std::uint64_t env_v, std::uint8_t l
     else
         m->aot_emit_env_linear_default_zero_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Backward-compat aliases for emit / log sites that still read "module version"
 // of the default state.
 static std::uint64_t g_aot_module_version_default() {
     return g_aot_default_state.module_version.load(std::memory_order_relaxed);
 }
-
 extern "C" void aura_set_module_version(std::uint64_t v) {
     g_aot_default_state.module_version.store(v, std::memory_order_relaxed);
 }
-
 extern "C" void aura_set_module_version_for_eval(void* eval_ptr, std::uint64_t v) {
     aot_state_for(eval_ptr).module_version.store(v, std::memory_order_relaxed);
 }
-
 extern "C" void aura_set_aot_region_mask(std::uint64_t mask) {
     g_aot_default_state.region_mask.store(mask, std::memory_order_relaxed);
 }
-
 extern "C" void aura_set_aot_region_mask_for_eval(void* eval_ptr, std::uint64_t mask) {
     aot_state_for(eval_ptr).region_mask.store(mask, std::memory_order_relaxed);
     // Issue #1368: auto-wired g_aot_metrics must observe per-eval region sets.
     if (aot_metrics())
         aot_metrics()->aot_per_eval_region_sets.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #2093: per-eval env_frame_version setter. Pairs with the
 // reload's st.env_frame_version check at L1885 so tests + hosts can
 // seed the host side and force an Env-failure reload. Default state
@@ -775,25 +687,20 @@ extern "C" void aura_set_aot_region_mask_for_eval(void* eval_ptr, std::uint64_t 
 extern "C" void aura_set_aot_default_env_frame_version(std::uint64_t v) {
     g_aot_default_state.env_frame_version.store(v, std::memory_order_relaxed);
 }
-
 extern "C" void aura_set_aot_env_frame_version_for_eval(void* eval_ptr, std::uint64_t v) {
     aot_state_for(eval_ptr).env_frame_version.store(v, std::memory_order_relaxed);
     if (aot_metrics())
         aot_metrics()->aot_per_eval_region_sets.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_get_aot_env_frame_version_for_eval(void* eval_ptr) {
     return aot_state_for(eval_ptr).env_frame_version.load(std::memory_order_acquire);
 }
-
 extern "C" std::uint64_t aura_get_aot_region_mask(void) {
     return g_aot_default_state.region_mask.load(std::memory_order_acquire);
 }
-
 extern "C" std::uint64_t aura_get_aot_region_mask_for_eval(void* eval_ptr) {
     return aot_state_for(eval_ptr).region_mask.load(std::memory_order_acquire);
 }
-
 extern "C" void aura_set_aot_emit_region_mask(std::uint64_t mask) {
     // Issue #2016: Evolution (region bit 2) is never an AOT emit target —
     // strip it from preferred + live so adaptive restore cannot re-enable it.
@@ -804,35 +711,28 @@ extern "C" void aura_set_aot_emit_region_mask(std::uint64_t mask) {
     // Issue #1956: bookkeeping for HotUpdateRegistry dashboard.
     aura::compiler::hot_update_registry().on_emit_region_mask_set(sanitized);
 }
-
 // Issue #2016: live (possibly adapted) emit region mask.
 extern "C" std::uint64_t aura_get_aot_emit_region_mask(void) {
     return g_aot_emit_region_mask;
 }
-
 extern "C" std::uint64_t aura_get_aot_emit_region_mask_preferred(void) {
     return g_aot_emit_region_mask_preferred;
 }
-
 extern "C" std::uint64_t aura_get_module_version(void) {
     return g_aot_module_version_default();
 }
-
 extern "C" std::uint64_t aura_get_module_version_for_eval(void* eval_ptr) {
     return aot_state_for(eval_ptr).module_version.load(std::memory_order_acquire);
 }
-
 extern "C" void aura_set_aot_defuse_version_for_eval(void* eval_ptr, std::uint64_t v) {
     aot_state_for(eval_ptr).defuse_version.store(v, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_get_aot_defuse_version_for_eval(void* eval_ptr) {
     const auto d = aot_state_for(eval_ptr).defuse_version.load(std::memory_order_acquire);
     if (d != 0)
         return d;
     return g_aot_defuse_version;
 }
-
 extern "C" void aura_cleanup_aot_state(void* eval_ptr) {
     if (!eval_ptr)
         return;
@@ -874,12 +774,10 @@ extern "C" void aura_cleanup_aot_state(void* eval_ptr) {
     if (g_aot_state_map.erase(eval_ptr) > 0 && aot_metrics())
         aot_metrics()->aot_per_eval_state_clears.fetch_add(1, std::memory_order_relaxed);
 }
-
 static std::uint64_t aot_state_map_size_impl(void) {
     std::scoped_lock<std::mutex> lock(g_aot_state_mtx);
     return static_cast<std::uint64_t>(g_aot_state_map.size());
 }
-
 // ── Issue #358: incremental re-AOT foundation ───────────────────
 //
 // Foundation for incremental re-AOT (re-compile only dirty
@@ -918,7 +816,6 @@ static std::uint64_t aot_state_map_size_impl(void) {
 //   - Hot-patch test (define + AOT + mutate + re-emit +
 //     verify) — requires the AOT path to be callable from
 //     a test, which needs the above two pieces.
-
 // Global: host-provided callback that answers "is Define <name>
 // dirty?". Set by aura_set_is_define_dirty_fn(). When null,
 // aura_filter_dirty_flat_functions returns -1 (the host has
@@ -929,13 +826,11 @@ static std::uint64_t aot_state_map_size_impl(void) {
 typedef bool (*aura_is_define_dirty_fn_t)(void* userdata, const char* name);
 static aura_is_define_dirty_fn_t g_is_define_dirty_fn = nullptr;
 static void* g_is_define_dirty_userdata = nullptr;
-
 extern "C" void aura_set_is_define_dirty_fn(aura_is_define_dirty_fn_t fn, void* userdata) {
     g_is_define_dirty_fn = fn;
     g_is_define_dirty_userdata = userdata;
     aura::compiler::hot_update_registry().on_define_dirty_provider_set(fn != nullptr);
 }
-
 // Issue #1480 Phase 2: host-side re-emit candidate iterator.
 // Set by aura_set_reemit_candidate_fn(). When null, aura_reemit_aot_for_dirty
 // falls back to the Phase 1 skeleton path (return 0 + bump
@@ -950,14 +845,12 @@ extern "C" void aura_set_is_define_dirty_fn(aura_is_define_dirty_fn_t fn, void* 
 // dirty set in a single aura_reemit_aot_for_dirty() call.
 static aura_reemit_candidate_fn_t g_reemit_candidate_fn = nullptr;
 static void* g_reemit_candidate_userdata = nullptr;
-
 // Issue #1952 / #1930: actual LLVM re-emit callback (replaces #1481 stub).
 // When null, aura_reemit_aot_for_dirty falls back to Phase 1 skeleton
 // (count + commit_func_table_swap gate). When wired, each region-filtered
 // candidate invokes the callback; true → success metrics + stable id map.
 static aura_aot_emit_fn_t g_aot_emit_fn = nullptr;
 static void* g_aot_emit_userdata = nullptr;
-
 // Issue #1930: process-stable Define-name → func_id map. Survives
 // mutation epochs so re-emit of the same function keeps a stable id
 // for old closures. Name is the canonical key (Define name == FlatFunction
@@ -988,7 +881,6 @@ static std::atomic<std::uint32_t> g_next_stable_func_id{1};
 // Issue #3750: func_id → name-hash so aura_aot_probe_fn_ptr can consult
 // the #3300 peer JIT name table without a slot name string.
 static void stamp_func_id_name_hash(std::uint32_t id, const char* name) noexcept;
-
 // Issue #3549: per-eval recycle pool (same g_stable_func_id_mtx). Live
 // evals still take distinct sids from the process counter (#2670).
 // Owner-scoped clear retires ids; preserve prefers pop over fetch_add.
@@ -1010,7 +902,6 @@ static std::atomic<std::uint64_t> g_stable_func_id_pool_recycle_total{0};
 // entries are monotonic for the process lifetime (clears must not reset the
 // signal a pre-clear closure compares against).
 static std::unordered_map<std::uint32_t, std::uint64_t> g_stable_func_id_recycle_serial;
-
 static std::uint32_t pop_retired_stable_func_id_locked(void* eval_ptr) noexcept {
     auto try_pop = [](StableFuncIdPool& p) noexcept -> std::uint32_t {
         if (p.retired_ids.empty())
@@ -1031,12 +922,10 @@ static std::uint32_t pop_retired_stable_func_id_locked(void* eval_ptr) noexcept 
     }
     return 0;
 }
-
 // Issue #2606 soak (CI 0927): reset a recycled stable func_id's AOT slot to
 // the unowned pass-through state. Defined after the slot table (the array
 // and kMaxAotFuncs live in the anonymous namespace below).
 static void reset_recycled_aot_func_slot(std::uint32_t id) noexcept;
-
 // Returns stable func_id for (eval_owner, name). out_preserved: 1 if map
 // already held an entry (re-emit reuse), 0 if newly assigned.
 static std::uint32_t preserve_stable_func_id_for_eval_locked(void* eval_ptr, const char* name,
@@ -1084,7 +973,6 @@ static std::uint32_t preserve_stable_func_id_for_eval_locked(void* eval_ptr, con
     stamp_func_id_name_hash(id, name);
     return id;
 }
-
 // Lookup-only variant: 0 if missing or invalid. Does NOT allocate inner map.
 static std::uint32_t lookup_stable_func_id_for_eval_locked(void* eval_ptr, const char* name) {
     if (!name || !*name)
@@ -1096,7 +984,6 @@ static std::uint32_t lookup_stable_func_id_for_eval_locked(void* eval_ptr, const
     auto it = inner.find(name);
     return it == inner.end() ? 0 : it->second.id;
 }
-
 // Issue #4337: mangle-epoch read for the recycled-sid generation check.
 // Same owner resolution / locking as aura_lookup_stable_func_id; returns
 // 0 when the name has no binding (callers treat 0 as "no generation").
@@ -1110,7 +997,6 @@ static std::uint64_t lookup_stable_func_id_epoch_for_eval_locked(void* eval_ptr,
     auto it = inner.find(name);
     return it == inner.end() ? 0 : it->second.mangle_epoch;
 }
-
 // Issue #4339: current owner's per-sid recycle serial for name. 0 = fresh
 // sid (never re-preserved from the retired pool) or no binding. Lives on the
 // sid, not the binding, so the value survives the map entries that retire
@@ -1129,7 +1015,6 @@ static std::uint64_t lookup_stable_func_id_recycle_serial_for_eval_locked(void* 
     const auto sit = g_stable_func_id_recycle_serial.find(it->second.id);
     return sit == g_stable_func_id_recycle_serial.end() ? 0 : sit->second;
 }
-
 // Total entries across all eval owners (for query surface; AC5).
 static std::uint64_t stable_func_id_map_size_locked() {
     std::uint64_t total = 0;
@@ -1137,7 +1022,6 @@ static std::uint64_t stable_func_id_map_size_locked() {
         total += inner.size(); // #4936: a sum, so map order does not matter
     return total;
 }
-
 // Clear entries for a single eval owner. nullptr = default single-workspace.
 // Issue #3549: production/Full retires ids into g_eval_to_id_pool[eval_ptr]
 // (same mutex). Soft/Off: erase only (zero extra pool work).
@@ -1161,13 +1045,11 @@ static void clear_stable_func_id_map_for_eval_locked(void* eval_ptr) {
     }
     g_eval_to_stable_func_id.erase(outer_it);
 }
-
 // Full clear (process teardown / tests). Resets id counter.
 // Issue #2606 soak (CI 0927): wipe every AOT slot's registration state.
 // Defined after the slot table (the array and kMaxAotFuncs live in the
 // anonymous namespace below).
 static void wipe_all_aot_func_slots() noexcept;
-
 static void clear_stable_func_id_map_all_locked() {
     g_eval_to_stable_func_id.clear();
     g_eval_to_id_pool.clear();
@@ -1181,19 +1063,16 @@ static void clear_stable_func_id_map_all_locked() {
     // either; wipe the slots with the map (same shape as the slot teardown).
     wipe_all_aot_func_slots();
 }
-
 // Last-call stats for tests + EDSL observability primitives.
 static std::atomic<std::uint64_t> g_last_reemit_dirty_count{0};
 static std::atomic<std::uint64_t> g_last_reemit_region_skips{0};
 static std::atomic<std::uint64_t> g_last_reemit_closure_dep_count{0};
 static std::atomic<std::uint64_t> g_last_reemit_success_count{0};
-
 extern "C" void aura_set_reemit_candidate_fn(aura_reemit_candidate_fn_t fn, void* userdata) {
     g_reemit_candidate_fn = fn;
     g_reemit_candidate_userdata = userdata;
     aura::compiler::hot_update_registry().on_reemit_provider_set(fn != nullptr);
 }
-
 // ── Issue #3373: production CompilerService dirty-name ring ─────────────
 // Filled by CompilerService::notify_hot_update_after_cascade_ +
 // mark_define_dirty / invalidate_function. Popped by the production
@@ -1205,13 +1084,11 @@ extern "C" void aura_set_reemit_candidate_fn(aura_reemit_candidate_fn_t fn, void
 // under mutate storms.
 namespace {
 constexpr std::size_t kProductionDirtyRingCap = 256;
-
 struct ProductionDirtyRingEntry {
     std::array<char, ::aura::scale::kOneTwentyEight> name{};
     std::uint64_t region = 0;
     bool from_closure_capture = false;
 };
-
 std::mutex g_production_dirty_ring_mtx;
 std::array<ProductionDirtyRingEntry, kProductionDirtyRingCap> g_production_dirty_ring{};
 std::size_t g_production_dirty_ring_head = 0;
@@ -1219,7 +1096,6 @@ std::size_t g_production_dirty_ring_tail = 0;
 std::atomic<std::uint64_t> g_production_dirty_ring_pushed_total{0};
 std::atomic<std::uint64_t> g_production_dirty_ring_dropped_total{0};
 std::atomic<std::uint64_t> g_production_dirty_ring_popped_total{0};
-
 bool production_dirty_candidate_iter(void* /*userdata*/, const char** out_name,
                                      std::uint64_t* out_region, bool* out_from_closure_capture) {
     std::scoped_lock<std::mutex> lock(g_production_dirty_ring_mtx);
@@ -1234,7 +1110,6 @@ bool production_dirty_candidate_iter(void* /*userdata*/, const char** out_name,
     return true;
 }
 } // namespace
-
 extern "C" int aura_production_dirty_ring_push(const char* name, std::uint64_t region,
                                                int from_closure_capture) {
     if (!name || !*name)
@@ -1256,7 +1131,6 @@ extern "C" int aura_production_dirty_ring_push(const char* name, std::uint64_t r
     g_production_dirty_ring_pushed_total.fetch_add(1, std::memory_order_relaxed);
     return 1;
 }
-
 extern "C" void aura_production_dirty_ring_reset_for_test(void) {
     std::scoped_lock<std::mutex> lock(g_production_dirty_ring_mtx);
     g_production_dirty_ring_head = 0;
@@ -1265,7 +1139,6 @@ extern "C" void aura_production_dirty_ring_reset_for_test(void) {
     g_production_dirty_ring_dropped_total.store(0, std::memory_order_relaxed);
     g_production_dirty_ring_popped_total.store(0, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_production_dirty_ring_pushed_total(void) {
     return g_production_dirty_ring_pushed_total.load(std::memory_order_relaxed);
 }
@@ -1281,7 +1154,6 @@ extern "C" std::uint64_t aura_production_dirty_ring_depth(void) {
         return g_production_dirty_ring_tail - g_production_dirty_ring_head;
     return kProductionDirtyRingCap - (g_production_dirty_ring_head - g_production_dirty_ring_tail);
 }
-
 // Issue #3744: drop oldest until depth <= keep. Overflow-style drop
 // (dropped_total, not popped_total) so Agents can tell trim from reemit
 // consume. keep==0 empties the ring. Soft callers see an empty ring.
@@ -1298,7 +1170,6 @@ extern "C" void aura_production_dirty_ring_trim_to(std::uint64_t keep) {
         g_production_dirty_ring_dropped_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Install the production candidate iterator (idempotent; gated on
 // production active). Returns 1 on install, 0 if Soft/Off (zero-cost
 // contract). Called from CompilerService ctor (#3373 AC1).
@@ -1308,14 +1179,12 @@ extern "C" int aura_install_production_dirty_iterator(void) {
     aura_set_reemit_candidate_fn(&production_dirty_candidate_iter, nullptr);
     return 1;
 }
-
 // Issue #1952: set the actual LLVM re-emit callback.
 extern "C" void aura_set_aot_emit_fn(aura_aot_emit_fn_t fn, void* userdata) {
     g_aot_emit_fn = fn;
     g_aot_emit_userdata = userdata;
     aura::compiler::hot_update_registry().on_aot_emit_provider_set(fn != nullptr);
 }
-
 // Issue #1930 / #2670: stable func_id map C-linkage surface.
 // Legacy C funcs dispatch via owner TLS (reemit ?: register ?: nullptr)
 // so single-workspace callers see identical behavior pre/post #2670.
@@ -1334,14 +1203,12 @@ aura_get_or_preserve_stable_func_id_for_eval(void* eval_ptr, const char* name, i
         *out_preserved = preserved;
     return id;
 }
-
 extern "C" std::uint32_t aura_get_or_preserve_stable_func_id(const char* name, int* out_preserved) {
     void* eval_owner = aura_aot_get_reemit_owner_eval();
     if (!eval_owner)
         eval_owner = aura_aot_get_register_owner_eval();
     return aura_get_or_preserve_stable_func_id_for_eval(eval_owner, name, out_preserved);
 }
-
 extern "C" std::uint32_t aura_lookup_stable_func_id(const char* name) {
     if (!name || !*name)
         return 0;
@@ -1351,7 +1218,6 @@ extern "C" std::uint32_t aura_lookup_stable_func_id(const char* name) {
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     return lookup_stable_func_id_for_eval_locked(eval_owner, name);
 }
-
 // Issue #4337: current reemit/register owner's binding epoch for name.
 extern "C" std::uint64_t aura_lookup_stable_func_id_epoch(const char* name) {
     if (!name || !*name)
@@ -1362,7 +1228,6 @@ extern "C" std::uint64_t aura_lookup_stable_func_id_epoch(const char* name) {
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     return lookup_stable_func_id_epoch_for_eval_locked(eval_owner, name);
 }
-
 // Issue #4339: current reemit/register owner's per-sid recycle serial for
 // name. Bumped on every re-preservation from the retired pool; 0 = fresh sid
 // or no binding. Same owner resolution / locking as the epoch accessor.
@@ -1375,43 +1240,34 @@ extern "C" std::uint64_t aura_lookup_stable_func_id_recycle_serial(const char* n
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     return lookup_stable_func_id_recycle_serial_for_eval_locked(eval_owner, name);
 }
-
 extern "C" std::uint32_t aura_lookup_stable_func_id_for_eval(void* eval_ptr, const char* name) {
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     return lookup_stable_func_id_for_eval_locked(eval_ptr, name);
 }
-
 extern "C" std::uint64_t aura_stable_func_id_map_size(void) {
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     return stable_func_id_map_size_locked();
 }
-
 extern "C" void aura_clear_stable_func_id_map(void) {
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     clear_stable_func_id_map_all_locked();
 }
-
 extern "C" void aura_clear_stable_func_id_map_for_eval(void* eval_ptr) {
     std::scoped_lock<std::mutex> lock(g_stable_func_id_mtx);
     clear_stable_func_id_map_for_eval_locked(eval_ptr);
 }
-
 extern "C" std::uint64_t aura_reemit_success_count(void) {
     return g_last_reemit_success_count.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reemit_dirty_count(void) {
     return g_last_reemit_dirty_count.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reemit_region_filtered_skips(void) {
     return g_last_reemit_region_skips.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reemit_closure_dep_count(void) {
     return g_last_reemit_closure_dep_count.load(std::memory_order_relaxed);
 }
-
 // Filter the FlatFunction[] array by dirty Define status.
 // Returns the count of dirty functions; fills out_dirty_indices
 // with the indices of dirty functions (caller allocates,
@@ -1447,7 +1303,6 @@ extern "C" int aura_filter_dirty_flat_functions(const void* functions, unsigned 
     }
     return static_cast<int>(dirty_count);
 }
-
 // ── Issue #287 / #2012: AOT hot-reload with atomic func_table swap ──
 //
 // `aura_reload_aot_module(path, version)` hot-swaps an AOT module:
@@ -1466,7 +1321,6 @@ extern "C" int aura_filter_dirty_flat_functions(const void* functions, unsigned 
 // Multi-agent isolation (per-eval AotState) remains on the host side
 // of the version/region checks (#1367).
 #include <dlfcn.h>
-
 // Issue #4387: JIT table staging lives in aura_jit_runtime.cpp. Reload holds
 // g_aot_reload_mtx. Commit/discard assume the caller holds the workspace
 // write lock. The drain helper must not take that lock.
@@ -1476,11 +1330,8 @@ extern "C" void aura_jit_reload_staging_bind_unnamed_defines_locked(const char* 
 extern "C" void aura_jit_reload_staging_discard_locked(void);
 extern "C" void aura_jit_drop_so_before_dlclose_unlocked(void* handle);
 extern "C" void aura_jit_replaced_fns_clear_unlocked(void);
-
 namespace {
-
 constexpr unsigned kMaxAotFuncs = 4096;
-
 struct AotFuncSlot {
     std::atomic<std::uintptr_t> fn_ptr{0};
     std::atomic<std::uint64_t> grace_refcount{0};
@@ -1493,7 +1344,6 @@ struct AotFuncSlot {
     // Bit only — does not advance g_aot_table_epoch (#2841).
     std::atomic<std::uint8_t> soft_stale{0};
 };
-
 AotFuncSlot g_aot_func_slots[kMaxAotFuncs];
 // Issue #3750: FNV-1a name hash per func_id (0 = unstamped). Probe
 // consults the #3300 name table so a peer slot for mutated F is
@@ -1512,7 +1362,6 @@ thread_local void* g_aot_register_owner_eval = nullptr;
 thread_local void* g_aot_reemit_owner_eval = nullptr;
 // Last eval_ptr observed by aura_aot_invalidate_all_stale_slots_for_eval.
 std::atomic<std::uintptr_t> g_aot_last_slot_invalidate_eval{0};
-
 // Issue #2012: staging table for atomic reload. While staging is
 // active, aura_register_fn_tracked writes here instead of live slots
 // so a failed validation never leaves torn function pointers.
@@ -1524,13 +1373,11 @@ AotStagingEntry g_aot_staging[kMaxAotFuncs];
 std::atomic<bool> g_aot_staging_active{false};
 unsigned g_aot_staging_hi = 0; // inclusive high-water of written indices
 std::mutex g_aot_reload_mtx;   // serialize concurrent reloads
-
 void clear_aot_staging() noexcept {
     for (unsigned i = 0; i <= g_aot_staging_hi && i < kMaxAotFuncs; ++i)
         g_aot_staging[i] = {};
     g_aot_staging_hi = 0;
 }
-
 void apply_aot_staging_to_live() noexcept {
     const std::uint64_t epoch = g_aot_table_epoch.load(std::memory_order_acquire);
     const auto owner = aura::compiler::bits_from_ptr(g_aot_register_owner_eval);
@@ -1567,12 +1414,10 @@ void apply_aot_staging_to_live() noexcept {
         slot.soft_stale.store(0, std::memory_order_release);
     }
 }
-
 void bump_reload_attempt() {
     if (aot_metrics())
         aot_metrics()->aot_reload_attempts_.fetch_add(1, std::memory_order_relaxed);
 }
-
 void commit_func_table_swap() {
     // Publish epoch advance (acq_rel). Callers that applied staging must
     // leave written flags set until after this returns so generations
@@ -1588,7 +1433,6 @@ void commit_func_table_swap() {
         g_aot_register_owner_eval ? g_aot_register_owner_eval : g_aot_reemit_owner_eval;
     const bool owner_scoped_reload = aura::compiler::typed_audit::production_defaults_active() &&
                                      aura_aot_state_map_size() > 1 && owner_ptr != nullptr;
-
     std::uint64_t new_epoch = g_aot_table_epoch.load(std::memory_order_acquire);
     if (owner_scoped_reload) {
         // Collect staged name hashes / names while holding the stable-id
@@ -1693,14 +1537,12 @@ void commit_func_table_swap() {
         stamp_aot_reload_consistency_proof(p);
     }
 }
-
 // Issue #1271: last successfully committed AOT module identity
 // for multi-agent versioning + atomic rollback diagnostics.
 static void* g_aot_last_handle = nullptr;
 // Issue #3539: prior module handles wait for BoundaryExit drain.
 static std::mutex g_aot_staged_old_mtx;
 static std::vector<void*> g_aot_staged_old_handles;
-
 static void stage_old_so_for_deferred_close(void* h) noexcept {
     if (!h)
         return;
@@ -1709,7 +1551,6 @@ static void stage_old_so_for_deferred_close(void* h) noexcept {
     g_aura_reload_old_so_pending.store(g_aot_staged_old_handles.size(), std::memory_order_relaxed);
     g_aura_reload_old_so_staged_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_force_drain_old_so(void) {
     if (g_aura_reload_old_so_pending.load(std::memory_order_relaxed) == 0)
         return;
@@ -1730,15 +1571,12 @@ extern "C" void aura_force_drain_old_so(void) {
     }
     aura_jit_replaced_fns_clear_unlocked();
 }
-
 extern "C" std::uint64_t aura_reload_old_so_staged_total_v_read(void) {
     return g_aura_reload_old_so_staged_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reload_old_so_pending_v_read(void) {
     return g_aura_reload_old_so_pending.load(std::memory_order_relaxed);
 }
-
 // Issue #3747: production remount then drain so pending==0 without a
 // later success Guard. Keep staging across the remount walk (#3539).
 // Soft: zero extra (BoundaryExit periodic walk still the drain site).
@@ -1783,7 +1621,6 @@ extern "C" void aura_cross_workspace_hot_update_rejected_increment(void) noexcep
 extern "C" std::uint64_t aura_cross_workspace_hot_update_rejected_total_v_read(void) noexcept {
     return g_cross_workspace_hot_update_rejected_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2275: process-level workspace cow_gen atoms. Eval tables
 // are simple (eval_ptr -> expected cow_gen) — single atomic per
 // common case; multi-eval extension can grow into a hash if needed.
@@ -1795,7 +1632,6 @@ extern "C" std::uint64_t aura_cross_workspace_hot_update_rejected_total_v_read(v
 // without forward declarations.
 static std::atomic<std::uint64_t> g_expected_cow_gen_per_eval{0};
 static std::atomic<std::uint64_t> g_live_workspace_cow_gen{0};
-
 extern "C" void aura_set_aot_expected_cow_gen_for_eval(void* eval_ptr, std::uint64_t gen) noexcept {
     // Minimal single-slot implementation: stores expected cow_gen for the
     // single most-recent eval pointer (sufficient for #2275 observability;
@@ -1803,20 +1639,16 @@ extern "C" void aura_set_aot_expected_cow_gen_for_eval(void* eval_ptr, std::uint
     g_expected_cow_gen_per_eval.store(gen, std::memory_order_release);
     (void)eval_ptr;
 }
-
 extern "C" std::uint64_t aura_get_aot_expected_cow_gen_for_eval(void* eval_ptr) noexcept {
     (void)eval_ptr;
     return g_expected_cow_gen_per_eval.load(std::memory_order_acquire);
 }
-
 extern "C" void aura_set_live_workspace_cow_gen(std::uint64_t gen) noexcept {
     g_live_workspace_cow_gen.store(gen, std::memory_order_release);
 }
-
 extern "C" std::uint64_t aura_get_live_workspace_cow_gen(void) noexcept {
     return g_live_workspace_cow_gen.load(std::memory_order_acquire);
 }
-
 // Issue #2240: stable last reject reason for cross-workspace / cross-COW
 // hot-update (refine #2178). Stored as uint8_t (CrossWorkspaceReject
 // enum) for C ABI stability. Thread-safe lock-free read. Default
@@ -1837,11 +1669,9 @@ static std::atomic<std::uint8_t> g_last_cross_workspace_reject_reason{0};
 // migration write path.
 // NOTE: storage forward-declared above (before aura_set_aot_expected_cow_gen_for_eval)
 // so the accessors below can use it. (Old definition here was removed.)
-
 extern "C" std::uint8_t aura_last_cross_workspace_reject_reason_v_read(void) noexcept {
     return g_last_cross_workspace_reject_reason.load(std::memory_order_relaxed);
 }
-
 extern "C" const char* aura_cross_workspace_reject_reason_string(std::uint8_t v) noexcept {
     switch (static_cast<CrossWorkspaceReject>(v)) {
         case CrossWorkspaceReject::None:
@@ -1855,11 +1685,9 @@ extern "C" const char* aura_cross_workspace_reject_reason_string(std::uint8_t v)
     }
     return "unknown"; // defensive — out-of-range uint8
 }
-
 extern "C" void aura_test_set_last_cross_workspace_reject_reason(std::uint8_t v) noexcept {
     g_last_cross_workspace_reject_reason.store(v, std::memory_order_release);
 }
-
 extern "C" void aura_test_reset_last_cross_workspace_reject_reason(void) noexcept {
     g_last_cross_workspace_reject_reason.store(
         static_cast<std::uint8_t>(CrossWorkspaceReject::None), std::memory_order_release);
@@ -1870,7 +1698,6 @@ extern "C" void aura_test_reset_last_cross_workspace_reject_reason(void) noexcep
 // walks. The MVP scope (#1943) documents single-workspace; this guard
 // enforces the boundary until a future cross-COW migration design lands.
 extern "C" bool aura_is_current_workspace_eval(void* eval_ptr) noexcept;
-
 // Issue #2178: implementation of the cross-workspace guard. For the MVP
 // scope (#1943, single-workspace), the only "current" contexts are:
 //   - eval_ptr == nullptr: process-default AotState (always current)
@@ -1890,7 +1717,6 @@ extern "C" bool aura_is_current_workspace_eval(void* eval_ptr) noexcept {
         return true;
     return g_aot_state_map.find(eval_ptr) != g_aot_state_map.end();
 }
-
 void note_reload_rollback(AotReloadFail reason) noexcept {
     if (aot_metrics()) {
         aot_metrics()->aot_hot_update_atomic_rollback.fetch_add(1, std::memory_order_relaxed);
@@ -1950,21 +1776,17 @@ void note_reload_rollback(AotReloadFail reason) noexcept {
         stamp_aot_reload_consistency_proof_fail(p);
     }
 }
-
 // Issue #2093: thin wrapper for callers that don't have a specific
 // reason (rare; legacy call sites funnel through Other).
 void note_reload_rollback() noexcept {
     note_reload_rollback(AotReloadFail::Other);
 }
-
 } // namespace
-
 // Issue #4387: g_aot_staging_active is internal to this TU. The strong
 // aura_register_fn (other TU) consults it while a reload is open.
 extern "C" int aura_aot_jit_reload_staging_active(void) {
     return g_aot_staging_active.load(std::memory_order_acquire) ? 1 : 0;
 }
-
 // Issue #2606 soak (CI 0927): a recycled binding must not inherit the retired
 // registration's slot state. Retire paths clear map bindings but leave the
 // slot as-is, so it can still read live (fn_ptr) with a foreign owner; the
@@ -1983,7 +1805,6 @@ static void reset_recycled_aot_func_slot(std::uint32_t id) noexcept {
     slot.owner_eval.store(0, std::memory_order_release);
     slot.soft_stale.store(0, std::memory_order_release);
 }
-
 // Issue #2606 soak (CI 0927): companion to the global map clear — the
 // counter reset hands fresh bindings the same ids the pre-clear generation
 // used, so live pre-clear slots must go with the map. See the declaration
@@ -1997,13 +1818,10 @@ static void wipe_all_aot_func_slots() noexcept {
         slot.soft_stale.store(0, std::memory_order_release);
     }
 }
-
 // aura_aot_func_table_epoch lives in runtime_ssot.cpp.
-
 // Issue #3750: name-table probe by precomputed FNV hash (defined with
 // the #3300 side-table). Used by aura_aot_probe_fn_ptr.
 extern "C" int aura_aot_peer_jit_name_hash_is_soft_stale(std::uint64_t name_hash);
-
 // Issue #2012 / #2046: diagnostics / tests — read live fn_ptr.
 // Returns 0 for out-of-range, empty, or generation-behind slots.
 // After soft/hard invalidate, aura_aot_bump_func_table_epoch advances
@@ -2078,7 +1896,6 @@ extern "C" std::uintptr_t aura_aot_probe_fn_ptr(std::int64_t func_id) {
     }
     return ptr;
 }
-
 // Issue #2046: raw probe that ignores generation (tests / recovery only).
 extern "C" std::uintptr_t aura_aot_probe_fn_ptr_raw(std::int64_t func_id) {
     if (func_id < 0)
@@ -2088,7 +1905,6 @@ extern "C" std::uintptr_t aura_aot_probe_fn_ptr_raw(std::int64_t func_id) {
         return 0;
     return g_aot_func_slots[idx].fn_ptr.load(std::memory_order_acquire);
 }
-
 // Issue #2046: 1 when slot is empty/out-of-range/generation-behind.
 extern "C" int aura_aot_slot_is_stale(std::int64_t func_id) {
     if (func_id < 0)
@@ -2106,7 +1922,6 @@ extern "C" int aura_aot_slot_is_stale(std::int64_t func_id) {
         return 1;
     return slot.soft_stale.load(std::memory_order_acquire) != 0 ? 1 : 0;
 }
-
 // Issue #2692: cross-eval sid ↔ AOT slot owner mismatch counter bumper
 // (C ABI for tests + future Agent/query hook). Defined before
 // aura_register_fn_tracked so the call site can resolve it.
@@ -2114,7 +1929,6 @@ extern "C" void aura_bump_cross_eval_sid_owner_mismatch_total() {
     if (aot_metrics())
         aot_metrics()->cross_eval_sid_owner_mismatch_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #2692 AC2: hard-clear path under production defaults.
 // Default ON (hard clear when production_defaults_active). Set
 // AURA_AOT_CROSS_EVAL_SID_HARD=0 to force observe-only even under
@@ -2127,7 +1941,6 @@ extern "C" void aura_bump_cross_eval_sid_owner_mismatch_total() {
     }();
     return hard;
 }
-
 extern "C" void aura_register_fn_tracked(int64_t func_id, int64_t fn_ptr) {
     if (func_id < 0)
         return;
@@ -2185,32 +1998,25 @@ extern "C" void aura_register_fn_tracked(int64_t func_id, int64_t fn_ptr) {
         }
     }
 }
-
 extern "C" void aura_aot_set_register_owner_eval(void* eval_ptr) {
     g_aot_register_owner_eval = eval_ptr;
 }
-
 extern "C" void* aura_aot_get_register_owner_eval(void) {
     return g_aot_register_owner_eval;
 }
-
 // Issue #2606: reemit candidate ownership filter TLS.
 extern "C" void aura_aot_set_reemit_owner_eval(void* eval_ptr) {
     g_aot_reemit_owner_eval = eval_ptr;
 }
-
 extern "C" void* aura_aot_get_reemit_owner_eval(void) {
     return g_aot_reemit_owner_eval;
 }
-
 extern "C" std::uintptr_t aura_aot_last_slot_invalidate_eval(void) {
     return g_aot_last_slot_invalidate_eval.load(std::memory_order_acquire);
 }
-
 extern "C" std::uint64_t aura_aot_register_dropped_count(void) {
     return g_aot_register_dropped.load(std::memory_order_relaxed);
 }
-
 // Issue #3813: dual-track steal checkpoint probe (align with
 // aura_is_jit_closure_fresh / #3447). Callers pass current_bridge_epoch()
 // (C-bridge facade) as bridge_epoch — do NOT compare it to
@@ -2238,12 +2044,10 @@ extern "C" bool aura_aot_probe_checkpoint_version(std::uint64_t defuse_version,
         aot_metrics()->aot_bridge_epoch_mismatches_.fetch_add(1, std::memory_order_relaxed);
     return defuse_drift || epoch_mismatch;
 }
-
 extern "C" std::uint64_t aura_aot_bridge_epoch_mismatches(void) {
     auto* m = aot_metrics();
     return m ? m->aot_bridge_epoch_mismatches_.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #1508 / #1491: dual-freshness probe for JIT aura_closure_call.
 // Issue #3447: two clocks share the historical “bridge” name. Interpreter
 // `is_bridge_stale` samples g_current_bridge_epoch (facade). This probe
@@ -2273,14 +2077,12 @@ extern "C" bool aura_is_jit_closure_fresh(std::uint64_t captured_bridge_epoch,
     const std::uint64_t cur_c_bridge = aura_get_current_bridge_epoch();
     const std::uint64_t cur_table = g_aot_table_epoch.load(std::memory_order_acquire);
     const std::uint64_t cur_defuse = g_aot_defuse_version;
-
     static const bool legacy_trust = []() noexcept {
         if (const char* e =
                 ::aura::config::raw(::aura::config::Key::AURA_BRIDGE_EPOCH_LEGACY_TRUST))
             return e[0] != '0' && e[0] != '\0';
         return false;
     }();
-
     auto domain_ok = [](std::uint64_t captured, std::uint64_t current, bool trust,
                         bool count_zero) noexcept {
         if (current == 0)
@@ -2297,7 +2099,6 @@ extern "C" bool aura_is_jit_closure_fresh(std::uint64_t captured_bridge_epoch,
         }
         return captured == current;
     };
-
     // Issue #3447: C-bridge is the facade clock (#2930 zero-count lives here).
     const bool c_ok =
         domain_ok(captured_bridge_epoch, cur_c_bridge, legacy_trust, /*count_zero=*/true);
@@ -2318,12 +2119,10 @@ extern "C" bool aura_is_jit_closure_fresh(std::uint64_t captured_bridge_epoch,
            domain_ok(captured_defuse_or_env_version, cur_defuse, legacy_trust,
                      /*count_zero=*/false);
 }
-
 extern "C" void aura_jit_closure_record_dual_check(void) {
     if (aot_metrics())
         aot_metrics()->jit_closure_dual_check_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_jit_closure_record_stale_deopt(void) {
     if (aot_metrics()) {
         aot_metrics()->jit_closure_stale_deopt_total.fetch_add(1, std::memory_order_relaxed);
@@ -2337,14 +2136,12 @@ extern "C" void aura_jit_closure_record_stale_deopt(void) {
             1, std::memory_order_relaxed);
     }
 }
-
 extern "C" void aura_jit_closure_record_safe_fallback(void) {
     if (aot_metrics()) {
         aot_metrics()->jit_closure_safe_fallbacks.fetch_add(1, std::memory_order_relaxed);
         aot_metrics()->compiler_closure_safe_fallbacks.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #2371 / #2505: cross-COW soft migrate / hard reject counters.
 extern "C" void aura_bump_cross_cow_soft_migrate_total(void) noexcept {
     if (aot_metrics())
@@ -2398,22 +2195,18 @@ extern "C" std::uint8_t aura_cross_cow_last_hard_reject_reason(void) noexcept {
     auto* m = aot_metrics();
     return m ? m->cross_cow_last_hard_reject_reason.load(std::memory_order_relaxed) : 0;
 }
-
 extern "C" std::uint64_t aura_jit_closure_dual_check_total(void) {
     auto* m = aot_metrics();
     return m ? m->jit_closure_dual_check_total.load(std::memory_order_relaxed) : 0;
 }
-
 extern "C" std::uint64_t aura_jit_closure_stale_deopt_total(void) {
     auto* m = aot_metrics();
     return m ? m->jit_closure_stale_deopt_total.load(std::memory_order_relaxed) : 0;
 }
-
 extern "C" std::uint64_t aura_jit_closure_safe_fallbacks(void) {
     auto* m = aot_metrics();
     return m ? m->jit_closure_safe_fallbacks.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #2046: joint epoch advance shared by soft/hard invalidate
 // (atomic_bump_epochs_and_stamp_bridge) and AOT reload/reemit.
 // Does NOT restamp slot table_generation — live slots become
@@ -2516,7 +2309,6 @@ extern "C" void aura_aot_note_cross_eval_hard_owner_scoped(void) {
     g_cross_eval_epoch_force_bump = 0;
     g_cross_eval_hard_owner_scoped_pref = 1;
 }
-
 namespace {
 [[nodiscard]] bool cross_eval_epoch_throttle_armed() noexcept {
     // Issue #2841 AC4 / #2744: Soft / sandbox=off → only when env
@@ -2531,7 +2323,6 @@ namespace {
     }
     return aura::compiler::typed_audit::production_defaults_active();
 }
-
 // Issue #2951: hard invalidate owner-scoped preference under production
 // multi-eval. Soft / sandbox=off → false (hard path still force-bumps,
 // #2841 Soft ergonomics). Env AURA_CROSS_EVAL_HARD_OWNER_SCOPED=0/1
@@ -2550,11 +2341,9 @@ namespace {
     return aura::compiler::typed_audit::production_defaults_active();
 }
 } // namespace
-
 extern "C" int aura_aot_cross_eval_hard_owner_scoped_armed(void) {
     return cross_eval_hard_owner_scoped_armed() ? 1 : 0;
 }
-
 // Issue #3605: non-consuming prediction of the table bumper's scope —
 // identical inputs to the owner-scoped branch of
 // aura_aot_bump_func_table_epoch (multi + throttle armed + no force note
@@ -2572,7 +2361,6 @@ extern "C" int aura_aot_bump_will_be_owner_scoped(void) {
         return 1;
     return aura_aot_get_register_owner_eval() != nullptr ? 1 : 0;
 }
-
 // Issue #3605: scope of the most recent table bump (1 = owner-scoped, no
 // table advance). stamp_eval_core_joint_after_production_facade_ reads it
 // (same mutate_mtx_ critical section, same thread) to skip the core
@@ -2580,7 +2368,6 @@ extern "C" int aura_aot_bump_will_be_owner_scoped(void) {
 extern "C" int aura_aot_last_table_bump_owner_scoped(void) {
     return g_last_table_bump_owner_scoped.load(std::memory_order_relaxed);
 }
-
 // Issue #3070: arm soft-stale on live slots not owned by `owner`
 // (peer table). Probe returns 0; raw probe still sees the pointer.
 // No table-epoch advance.
@@ -2596,7 +2383,6 @@ extern "C" void aura_aot_mark_peer_slots_soft_stale(void* owner) {
         slot.soft_stale.store(1, std::memory_order_release);
     }
 }
-
 // Issue #3750: name-precise peer AOT slot stale for define `name`.
 // Not #3070 all-slot fanout. Owner slot skipped (#3377 already
 // physically clears it). Probe already rejects soft_stale.
@@ -2626,7 +2412,6 @@ extern "C" void aura_aot_soft_stale_peer_slots_for_name(const char* name, void* 
         slot.soft_stale.store(1, std::memory_order_release);
     }
 }
-
 extern "C" int aura_aot_slot_is_soft_stale(std::int64_t func_id) {
     if (func_id < 0)
         return 1;
@@ -2635,7 +2420,6 @@ extern "C" int aura_aot_slot_is_soft_stale(std::int64_t func_id) {
         return 1;
     return g_aot_func_slots[idx].soft_stale.load(std::memory_order_acquire) != 0 ? 1 : 0;
 }
-
 // ── Issue #3300: name-level peer pure-JIT soft-stale side-table ───────
 // Owner-scoped hard invalidate marks peer AOT slots soft-stale (#3070),
 // but the pure-JIT path is a per-CompilerService / per-eval name cache:
@@ -2657,19 +2441,16 @@ extern "C" int aura_aot_slot_is_soft_stale(std::int64_t func_id) {
 static std::atomic<std::uint8_t> g_peer_name_stale_overflow{0};
 namespace {
 constexpr unsigned kPeerJitNameSoftStaleCap = 256;
-
 struct PeerJitNameSlot {
     std::atomic<std::uint64_t> name_hash{0}; // 0 = empty
     std::atomic<std::uint8_t> stale{0};
 };
-
 PeerJitNameSlot g_peer_jit_name_soft_stale[kPeerJitNameSoftStaleCap];
 std::mutex g_peer_jit_name_soft_stale_mtx; // writers only; probe is lock-free
 std::atomic<std::uint32_t> g_peer_jit_name_soft_stale_live{0};
 std::atomic<std::uint64_t> g_peer_jit_name_soft_stale_mark_total{0};
 std::atomic<std::uint64_t> g_peer_jit_name_soft_stale_clear_total{0};
 std::atomic<std::uint64_t> g_peer_jit_name_soft_stale_deopt_total{0};
-
 std::uint64_t peer_jit_name_hash(const char* name) noexcept {
     std::uint64_t h = 1469598103934665603ULL; // FNV-1a 64 offset
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(name); *p; ++p) {
@@ -2678,7 +2459,6 @@ std::uint64_t peer_jit_name_hash(const char* name) noexcept {
     }
     return h;
 }
-
 int peer_jit_name_hash_is_soft_stale(std::uint64_t h) noexcept {
     if (g_peer_name_stale_overflow.load(std::memory_order_acquire) != 0)
         return 1;
@@ -2697,17 +2477,14 @@ int peer_jit_name_hash_is_soft_stale(std::uint64_t h) noexcept {
     return 0;
 }
 } // namespace
-
 static void stamp_func_id_name_hash(std::uint32_t id, const char* name) noexcept {
     if (!name || !*name || id == 0 || id >= kMaxAotFuncs)
         return;
     g_func_id_name_hash[id].store(peer_jit_name_hash(name), std::memory_order_release);
 }
-
 extern "C" int aura_aot_peer_jit_name_hash_is_soft_stale(std::uint64_t name_hash) {
     return peer_jit_name_hash_is_soft_stale(name_hash);
 }
-
 // Issue #3300: arm name-level peer soft-stale. Only acts when multi-eval
 // live (>1) — single-eval / Soft / Off stay zero-cost. Called on the
 // owner-scoped hard invalidate path (production facade) after the bump
@@ -2742,7 +2519,6 @@ extern "C" void aura_aot_mark_peer_jit_name_soft_stale(const char* name) {
         g_peer_jit_name_soft_stale_mark_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #3300: lock-free probe. Zero-cost when the table is empty.
 // Issue #3784: empty name still returns 0 here (unless overflow) — callers
 // with anonymous closures must also consult aura_aot_slot_is_soft_stale
@@ -2755,7 +2531,6 @@ extern "C" int aura_aot_peer_jit_name_is_soft_stale(const char* name) {
         return 0;
     return peer_jit_name_hash_is_soft_stale(peer_jit_name_hash(name));
 }
-
 // Issue #3300: clear name-level soft-stale on successful local reemit /
 // register for that name (owner or peer).
 extern "C" void aura_aot_clear_peer_jit_name_soft_stale(const char* name) {
@@ -2782,7 +2557,6 @@ extern "C" void aura_aot_clear_peer_jit_name_soft_stale(const char* name) {
         }
     }
 }
-
 // Issue #3300: read accessors (file-scope counter style — light-link
 // test bundles query without the production CompilerMetrics TU).
 extern "C" void aura_aot_note_peer_jit_name_soft_stale_deopt(void) {
@@ -2803,7 +2577,6 @@ extern "C" std::uint32_t peer_jit_name_soft_stale_live_v_read(void) {
 extern "C" int aura_aot_peer_name_stale_overflow(void) {
     return g_peer_name_stale_overflow.load(std::memory_order_acquire) != 0 ? 1 : 0;
 }
-
 // ── Issue #3351: name-level peer IR-cache soft-stale generation ──────
 // Sibling of #3300 (same owner-scoped fanout, no table-epoch bump).
 // IR cache is per-CompilerService: a boolean process-wide clear on the
@@ -2822,7 +2595,6 @@ std::mutex g_peer_ir_name_soft_stale_mtx;
 std::atomic<std::uint32_t> g_peer_ir_name_soft_stale_live{0};
 std::atomic<std::uint64_t> g_peer_ir_name_soft_stale_mark_total{0};
 } // namespace
-
 extern "C" void aura_aot_mark_peer_ir_name_soft_stale(const char* name) {
     if (!name || !*name)
         return;
@@ -2849,7 +2621,6 @@ extern "C" void aura_aot_mark_peer_ir_name_soft_stale(const char* name) {
     g_peer_name_stale_overflow.store(1, std::memory_order_release);
     g_peer_ir_name_soft_stale_mark_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_aot_peer_ir_name_stale_gen(const char* name) {
     // Issue #3514: overflow → gen that no ack can match until restamp
     // writes ~0 (then this entry is locally recovered; others stay stale).
@@ -2870,18 +2641,15 @@ extern "C" std::uint64_t aura_aot_peer_ir_name_stale_gen(const char* name) {
     }
     return 0;
 }
-
 extern "C" int aura_aot_peer_ir_name_is_soft_stale(const char* name) {
     return aura_aot_peer_ir_name_stale_gen(name) != 0 ? 1 : 0;
 }
-
 extern "C" std::uint64_t peer_ir_name_soft_stale_mark_total_v_read(void) {
     return g_peer_ir_name_soft_stale_mark_total.load(std::memory_order_relaxed);
 }
 extern "C" std::uint32_t peer_ir_name_soft_stale_live_v_read(void) {
     return g_peer_ir_name_soft_stale_live.load(std::memory_order_relaxed);
 }
-
 extern "C" void aura_aot_bump_func_table_epoch(void) {
     // Issue #2841 / #2744 / #2951: multi-eval cascade tax action. When >1
     // live AotState and throttle is armed (production default, or env),
@@ -2940,7 +2708,6 @@ extern "C" void aura_aot_bump_func_table_epoch(void) {
         // preserve prior behavior). Soft cascade host should set owner
         // via atomic_bump_epochs_and_stamp_bridge (#2841).
     }
-
     const std::uint64_t new_epoch = g_aot_table_epoch.fetch_add(1, std::memory_order_acq_rel) + 1;
     if (auto* m = aot_metrics()) {
         m->aot_joint_epoch_bump_total.fetch_add(1, std::memory_order_relaxed);
@@ -2978,7 +2745,6 @@ extern "C" void aura_aot_bump_func_table_epoch(void) {
     // #2980 merges residual remount into the same heal when budget>0.
     aura_event_driven_epoch_invariant_walk_if_due();
 }
-
 // Issue #3150: production facade joint-bump bridge_epoch + defuse_version.
 // Companion to aura_aot_bump_func_table_epoch (the AOT table epoch bumper).
 // Used by hot_update_registry.cpp::hard_invalidate_via_facade so the
@@ -2994,11 +2760,9 @@ extern "C" void aura_hot_update_bump_bridge_epoch(void) noexcept {
     const auto cur = g_current_bridge_epoch.load(std::memory_order_acquire);
     g_current_bridge_epoch.store(cur + 1, std::memory_order_release);
 }
-
 extern "C" void aura_hot_update_bump_defuse_version(void) noexcept {
     g_aot_defuse_version++;
 }
-
 // Issue #2271 / #2299: physically invalidate generation-behind AOT slots
 // (close #2232 / #2271 follow-up). After this call, matching prior
 // non-null slots probe as 0 via aura_aot_probe_fn_ptr — defense in
@@ -3066,7 +2830,6 @@ static std::size_t aot_invalidate_all_stale_slots_for_eval_impl(void* eval_ptr) 
     }
     return invalidated;
 }
-
 // Issue #3377: owner-scoped hard invalidate must physically clear the
 // owner AOT slot for the mutated define, not just rely on the
 // generation-behind predicate. The owner-scoped branch of
@@ -3122,7 +2885,6 @@ extern "C" void aura_aot_invalidate_owner_slot_for_func_id(std::int64_t func_id,
     }
     g_aot_owner_scoped_slot_invalidate_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #1905: bridge hook for live closure refresh on mutated define.
 // Called from Evaluator::flush_mutation_boundary outermost exit path
 // (Step 2 of #1905 plan). Bumps:
@@ -3182,8 +2944,6 @@ extern "C" void aura_refresh_live_closures_for_mutated_define(void* ev_ptr,
     // captured closure re-validates; the JIT aot_jit_bridge.cpp path
     // already tracks per-define capture lists via defuse_affected_syms_).
 }
-
-
 // Issue #1907: bridge hook for post-mutation reflect validation +
 // hygiene gate. Called from Evaluator::flush_mutation_boundary outermost
 // exit (Step 1 of the #1907 plan) + the (mutate :validate-reflected)
@@ -3235,25 +2995,21 @@ extern "C" int aura_validate_reflected_post_mutation(void* ev_ptr, std::uint64_t
     (void)dirty_nodes; // reserved for future fail-on-excessive-dirty heuristic
     return 0;
 }
-
 // Issue #1907: accessor for reflect post-mutation validate counter.
 extern "C" std::uint64_t aura_reflect_post_mutation_validate_total(void) {
     auto* m = aot_metrics();
     return m ? m->reflect_post_mutation_validate_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #1907: accessor for reflect post-mutation validate fail counter.
 extern "C" std::uint64_t aura_reflect_post_mutation_validate_fail_total(void) {
     auto* m = aot_metrics();
     return m ? m->reflect_post_mutation_validate_fail_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #1907: accessor for reflect hygiene macro reject counter.
 extern "C" std::uint64_t aura_reflect_hygiene_macro_reject_total(void) {
     auto* m = aot_metrics();
     return m ? m->reflect_hygiene_macro_reject_total.load(std::memory_order_relaxed) : 0;
 }
-
 // Issue #1905: post-steal AOT re-validation hook. Called from
 // Evaluator::complete_post_resume_steal_refresh when a fiber resumes
 // on a different worker (Step 3 of #1905 plan). Compares the resumed
@@ -3273,11 +3029,9 @@ extern "C" int aura_post_steal_aot_revalidate(void* ev_ptr, std::uint64_t resume
     }
     if (!st)
         st = &g_aot_default_state;
-
     const auto cur_bridge = g_aot_table_epoch.load(std::memory_order_acquire);
     const auto cur_module = st->module_version.load(std::memory_order_acquire);
     const auto cur_defuse = st->defuse_version.load(std::memory_order_acquire);
-
     if (resume_bridge_epoch != 0 && resume_bridge_epoch != cur_bridge) {
         if (aot_metrics()) {
             aot_metrics()->aot_bridge_epoch_bump_on_steal_total.fetch_add(
@@ -3295,7 +3049,6 @@ extern "C" int aura_post_steal_aot_revalidate(void* ev_ptr, std::uint64_t resume
     (void)cur_defuse;
     return 0;
 }
-
 // Issue #1905: accessor for post-steal aot revalidation counter.
 extern "C" std::uint64_t aura_post_steal_aot_revalidate_total(void) {
     auto* m = aot_metrics();
@@ -3342,7 +3095,6 @@ static std::atomic<std::uint64_t> g_aot_macro_marker_stripped_total{0};
 // evaluator_fiber_mutation.cpp — has Evaluator module). Weak no-op
 // in light stubs that do not link fiber mutation.
 extern "C" int aura_evaluator_bump_macro_provenance_repin_on_steal(void* ev_ptr) noexcept;
-
 // Issue #3260: SSOT file-level bumpers. Per-eval steal/flush/panic sites
 // call these so C-API totals match CompilerMetrics. clone hook uses them
 // too (repin always; hygiene only on was_violation).
@@ -3356,9 +3108,7 @@ extern "C" void aura_bump_hygiene_violation_prevented_on_boundary_total(std::uin
         return;
     g_hygiene_prevented_fallback_total.fetch_add(n, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_fiber_current_id();
-
 extern "C" int aura_macro_provenance_repin_on_steal(void* ev_ptr, std::uint64_t cloned_marker,
                                                     int was_violation) {
     (void)cloned_marker; // reserved for future marker-specific routing
@@ -3382,7 +3132,6 @@ extern "C" int aura_macro_provenance_repin_on_steal(void* ev_ptr, std::uint64_t 
     const int per_eval = aura_evaluator_bump_macro_provenance_repin_on_steal(ev_ptr);
     return per_eval ? 2 : 1;
 }
-
 // Issue #1908: accessor for macro provenance repin-on-steal counter.
 // Reads from the file-level atomic fallback (covers module-unaware call
 // sites + module-aware call sites via the bridge hook's always-bump
@@ -3391,14 +3140,12 @@ extern "C" int aura_macro_provenance_repin_on_steal(void* ev_ptr, std::uint64_t 
 extern "C" std::uint64_t aura_macro_provenance_repin_on_steal_total(void) {
     return g_repin_fallback_total.load(std::memory_order_relaxed);
 }
-
 // Issue #1908: accessor for hygiene violation prevented on boundary counter.
 // Reads from the file-level atomic fallback (same rationale as
 // aura_macro_provenance_repin_on_steal_total above).
 extern "C" std::uint64_t aura_hygiene_violation_prevented_on_boundary_total(void) {
     return g_hygiene_prevented_fallback_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2177: C-linkage accessors for the AOT marker-propagation counters.
 // Companion to (query:ir-hygiene-stats) keys aot-macro-marker-propagated-total
 // and aot-macro-marker-stripped-total. Reads from the file-level atomics
@@ -3409,7 +3156,6 @@ extern "C" std::uint64_t aura_aot_macro_marker_propagated_total(void) {
 extern "C" std::uint64_t aura_aot_macro_marker_stripped_total(void) {
     return g_aot_macro_marker_stripped_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2177: helper used by lowering_impl.cpp to bump the AOT
 // marker-propagated counter (when a marker is successfully propagated
 // to the IRFunction) or the marker-stripped counter (when an AOT pass
@@ -3429,11 +3175,9 @@ aura::jit::AuraJIT* g_batch_deopt_jit = nullptr;
 std::atomic<std::uint64_t> g_batch_deopt_for_total{0};
 std::atomic<std::uint64_t> g_batch_deopt_entries_marked{0};
 } // namespace
-
 extern "C" void aura_set_jit_batch_deopt_target(void* aura_jit_ptr) {
     g_batch_deopt_jit = static_cast<aura::jit::AuraJIT*>(aura_jit_ptr);
 }
-
 // Issue #1996 (B-003): symmetric clear for g_batch_deopt_jit. The set
 // is called from service.ixx:668 during CompilerService boot; without
 // this clear, the file-scope `g_batch_deopt_jit` continues to point
@@ -3463,7 +3207,6 @@ extern "C" void aura_clear_jit_batch_deopt_target(void* aura_jit_ptr) {
         g_batch_deopt_jit = nullptr;
     }
 }
-
 extern "C" std::size_t aura_jit_batch_deopt_for(const char* name, std::uint64_t current_epoch) {
     g_batch_deopt_for_total.fetch_add(1, std::memory_order_relaxed);
     if (!g_batch_deopt_jit || !name)
@@ -3484,25 +3227,20 @@ extern "C" std::size_t aura_jit_batch_deopt_for(const char* name, std::uint64_t 
     }
     return marked;
 }
-
 extern "C" std::uint64_t aura_jit_batch_deopt_for_total(void) {
     return g_batch_deopt_for_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_jit_batch_deopt_entries_marked(void) {
     return g_batch_deopt_entries_marked.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_jit_deopt_pending_count(void) {
     return g_batch_deopt_jit ? g_batch_deopt_jit->deopt_pending_count() : 0;
 }
-
 extern "C" int aura_jit_is_deopt_pending(const char* name) {
     if (!g_batch_deopt_jit || !name)
         return 0;
     return g_batch_deopt_jit->is_deopt_pending(name) ? 1 : 0;
 }
-
 // Issue #1637: panic checkpoint lifecycle hardening — file-scope
 // atomic fallback for the three restore paths (post-steal /
 // post-compact / post-hot-swap) plus the two outcome counters
@@ -3520,7 +3258,6 @@ static std::atomic<std::uint64_t> g_compact_restore_fallback_total{0};
 static std::atomic<std::uint64_t> g_hot_swap_restore_fallback_total{0};
 static std::atomic<std::uint64_t> g_panic_heal_success_fallback_total{0};
 static std::atomic<std::uint64_t> g_boundary_steal_safe_fallback_total{0};
-
 // Issue #1637 / link fix (#1746 chain): public C entry points live in
 // evaluator_fiber_mutation.cpp (module-aware real restore). Bridge only
 // exposes fallback counter bumps under distinct names so linking both
@@ -3531,40 +3268,32 @@ extern "C" void aura_note_steal_restore_fallback(void) {
     g_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
     g_boundary_steal_safe_fallback_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_note_compact_restore_fallback(void) {
     g_compact_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
     g_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_note_hot_swap_restore_fallback(void) {
     g_hot_swap_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
     g_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #1637: C accessors read from file-scope atomic fallbacks.
 // Per-CompilerMetrics view is via (query:mutation-boundary-coverage-stats)
 // primitive (evaluator_primitives_query.cpp) using the Evaluator getters.
 extern "C" std::uint64_t aura_post_steal_checkpoint_restore_total(void) {
     return g_steal_restore_fallback_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_post_compact_checkpoint_restore_total(void) {
     return g_compact_restore_fallback_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_post_hot_swap_checkpoint_restore_total(void) {
     return g_hot_swap_restore_fallback_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_cross_fiber_panic_heal_success_total(void) {
     return g_panic_heal_success_fallback_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_mutation_boundary_steal_safe_total(void) {
     return g_boundary_steal_safe_fallback_total.load(std::memory_order_relaxed);
 }
-
 // Issue #1536: bulk walk_active_closures C-API.
 extern "C" std::size_t aura_jit_walk_active_closures(std::uint64_t current_bridge_epoch) {
     if (!g_batch_deopt_jit)
@@ -3580,24 +3309,20 @@ extern "C" std::size_t aura_jit_walk_active_closures(std::uint64_t current_bridg
     }
     return stale;
 }
-
 extern "C" std::uint64_t aura_jit_walk_active_closures_total(void) {
     return g_batch_deopt_jit ? g_batch_deopt_jit->metrics().walk_active_closures_total.load(
                                    std::memory_order_relaxed)
                              : 0;
 }
-
 extern "C" std::uint64_t aura_jit_walk_active_closures_stale_found(void) {
     return g_batch_deopt_jit ? g_batch_deopt_jit->metrics().walk_active_closures_stale_found.load(
                                    std::memory_order_relaxed)
                              : 0;
 }
-
 // Issue #1537: Apply-prologue dual-epoch helpers (called from JIT'd native code).
 extern "C" std::uint64_t aura_jit_get_current_bridge_epoch(void) {
     return aura_aot_func_table_epoch();
 }
-
 // Issue #5531: hot metric RMW. The production pack compiles it out.
 // RelWithDebInfo defines AURA_PRODUCTION_PACK and not NDEBUG, so this
 // gate does not also require NDEBUG (unlike AURA_PCV_NOTE).
@@ -3609,7 +3334,6 @@ extern "C" std::uint64_t aura_jit_get_current_bridge_epoch(void) {
 #else
 #define AURA_JIT_HOT_ADD(atom) (atom).fetch_add(1, std::memory_order_relaxed)
 #endif
-
 extern "C" int aura_jit_is_fn_epoch_stale(const char* name, std::uint64_t current_bridge_epoch) {
     // AC4: one bump per Apply prologue probe (fresh or stale), except the
     // production pack (Issue #5531) where these three RMWs are compiled out.
@@ -3627,23 +3351,19 @@ extern "C" int aura_jit_is_fn_epoch_stale(const char* name, std::uint64_t curren
         return 0;
     return g_batch_deopt_jit->is_fn_epoch_stale(name, current_bridge_epoch) ? 1 : 0;
 }
-
 // Issue #4084: prologue deopt returns fixnum 0. The calling thread
 // records that this 0 is a sentinel so try_jit_execute / exec_jit do
 // not publish it as a successful EvalValue. Not a query key.
 static thread_local int g_jit_prologue_deopt_sentinel = 0;
-
 extern "C" int aura_jit_take_prologue_deopt_sentinel(void) noexcept {
     const int v = g_jit_prologue_deopt_sentinel;
     g_jit_prologue_deopt_sentinel = 0;
     return v;
 }
-
 // Issue #4600 §3 (phase 3): named-let OSR bridge. AURA_JIT_OSR=0 keeps
 // every loop interpreted (the drain counter still runs but the bridge
 // declines before the host is consulted). Successful entries bump the
 // osr_tail_fires stat so query:jit-assumption-stats shows the escapes.
-
 // Issue #4451: closure-dispatch refuses share this TLS. note does not
 // batch-deopt a caller. clear runs at dispatch entry so a prior direct
 // refuse cannot poison the next call. peek does not clear — the host
@@ -3651,15 +3371,12 @@ extern "C" int aura_jit_take_prologue_deopt_sentinel(void) noexcept {
 extern "C" void aura_jit_note_prologue_deopt_sentinel(void) noexcept {
     g_jit_prologue_deopt_sentinel = 1;
 }
-
 extern "C" void aura_jit_clear_prologue_deopt_sentinel(void) noexcept {
     g_jit_prologue_deopt_sentinel = 0;
 }
-
 extern "C" int aura_jit_peek_prologue_deopt_sentinel(void) noexcept {
     return g_jit_prologue_deopt_sentinel;
 }
-
 // Issue #5174: native frame ceiling. Tail self-calls jump to the loop
 // header and do not enter again, so a named let stays at one frame.
 // Mutual recursion goes through aura_closure_call: 4000 frames still fit
@@ -3679,7 +3396,6 @@ static thread_local int g_jit_frame_depth = 0;
 static thread_local int g_jit_depth_exceeded = 0;
 static thread_local int g_jit_depth_limit_hit = 0;
 static thread_local char g_jit_depth_message_buf[64];
-
 static int jit_configured_depth_limit() noexcept {
     static const int limit = [] {
         const long long v = ::aura::config::integer(::aura::config::Key::AURA_IR_MAX_CALL_DEPTH);
@@ -3689,7 +3405,6 @@ static int jit_configured_depth_limit() noexcept {
     }();
     return limit;
 }
-
 extern "C" int aura_jit_depth_enter(void) noexcept {
     const int limit = jit_configured_depth_limit();
     if (g_jit_frame_depth >= limit) {
@@ -3701,12 +3416,10 @@ extern "C" int aura_jit_depth_enter(void) noexcept {
     ++g_jit_frame_depth;
     return 0;
 }
-
 extern "C" void aura_jit_depth_leave(void) noexcept {
     if (g_jit_frame_depth > 0)
         --g_jit_frame_depth;
 }
-
 extern "C" const char* aura_jit_take_depth_message(void) noexcept {
     if (!g_jit_depth_exceeded)
         return nullptr;
@@ -3720,7 +3433,6 @@ extern "C" const char* aura_jit_take_depth_message(void) noexcept {
                   "recursion depth exceeded (>%d)", limit);
     return g_jit_depth_message_buf;
 }
-
 extern "C" std::int64_t aura_jit_deopt_to_interpreter(const char* name) {
     // Stale Apply entry: record dual-reader metrics + soft-deopt the tracker
     // so subsequent get_function_ptr refuses native. Return fixnum 0 sentinel.
@@ -3750,7 +3462,6 @@ extern "C" std::int64_t aura_jit_deopt_to_interpreter(const char* name) {
     aura_deopt_inc();
     return 0; // fixnum 0 sentinel
 }
-
 // ── Issue #4600 §1/§2 (phase 2): shared frame-state deopt stub ──
 // Guard exits branch here instead of carrying inline generic fallbacks:
 // the cold path spills the live IR locals (EvalValue bits; float shadows
@@ -3789,30 +3500,25 @@ int osr_enabled_env() noexcept {
 extern "C" int64_t aura_lookup_fn_by_name(const char* name, int64_t* out_local_count,
                                           int64_t* out_arg_count, int64_t* out_env_count);
 } // namespace
-
 extern "C" void aura_jit_set_deopt_frame_host(aura_jit_deopt_frame_fn fn) noexcept {
     g_deopt_frame_host = fn;
 }
-
 extern "C" std::uint32_t aura_jit_deopt_frame_env_count(const char* fn_name) noexcept {
     int64_t env_count = 0;
     (void)aura_lookup_fn_by_name(fn_name, nullptr, nullptr, &env_count);
     return env_count > 0 ? static_cast<std::uint32_t>(env_count) : 0u;
 }
-
 extern "C" std::uint32_t aura_jit_deopt_frame_arg_count(const char* fn_name) noexcept {
     int64_t arg_count = 0;
     (void)aura_lookup_fn_by_name(fn_name, nullptr, &arg_count, nullptr);
     return arg_count > 0 ? static_cast<std::uint32_t>(arg_count) : 0u;
 }
-
 // Issue #4682 (6b): true while a JitDeoptHostArm is live. The native
 // tier refuses to enter while armed: a guard exit would resume under the
 // outer module's host, which does not own the tiered function.
 extern "C" int aura_jit_deopt_frame_host_armed(void) noexcept {
     return g_deopt_frame_host != nullptr ? 1 : 0;
 }
-
 extern "C" std::int64_t aura_jit_deopt_frame(const char* fn_name, std::uint32_t block,
                                              std::uint32_t instr, const std::int64_t* slots,
                                              std::uint32_t nslots, std::uint32_t argc) {
@@ -3831,7 +3537,6 @@ extern "C" std::int64_t aura_jit_deopt_frame(const char* fn_name, std::uint32_t 
     aura_jit_note_prologue_deopt_sentinel();
     return 0;
 }
-
 // Issue #4600 §3 (phase 3): see aura_jit_bridge.h. The host carries the
 // module's registered ScalarFn table; slots are the pended frame's
 // env+args bits. A decline (0) leaves the loop interpreted — the drain
@@ -3850,11 +3555,9 @@ extern "C" int aura_jit_osr_enter(const char* fn_name, const std::int64_t* slots
     aura::compiler::jit_assume::stats().osr_tail_fires.fetch_add(1, std::memory_order_relaxed);
     return 1;
 }
-
 extern "C" void aura_jit_set_osr_host(aura_jit_osr_fn fn) noexcept {
     g_osr_host = fn;
 }
-
 // Issue #1534: OpGuardShape dual-epoch fence (JIT Apply / GuardShape path).
 // Uses #1477 is_fn_epoch_stale + AOT table epoch (lockstep with bridge_epoch).
 extern "C" int aura_jit_guard_shape_epoch_check(const char* name) {
@@ -3880,12 +3583,10 @@ extern "C" int aura_jit_guard_shape_epoch_check(const char* name) {
     }
     return 1;
 }
-
 extern "C" void aura_aot_record_deopt_on_steal() {
     if (aot_metrics())
         aot_metrics()->aot_deopt_on_steal_.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_jit_epoch_acquire_fence(void) {
     // The fence stays on every caller (OpApply cold path, closure dispatch,
     // GuardShape). Issue #5531: the shared counter RMW, and the metrics
@@ -3896,9 +3597,7 @@ extern "C" void aura_jit_epoch_acquire_fence(void) {
         AURA_JIT_HOT_ADD(aot_metrics()->closure_epoch_fence_enforced_total);
 #endif
 }
-
 extern "C" void aura_arena_pop(void);
-
 extern "C" void aura_jit_linear_post_invalidate_safety(std::uint8_t linear_state,
                                                        std::uint32_t opcode) {
     if (!aot_metrics() || linear_state == 0)
@@ -3931,7 +3630,6 @@ extern "C" void aura_jit_linear_post_invalidate_safety(std::uint8_t linear_state
             break;
     }
 }
-
 // Issue #1535: EnvFrame context for the is_env_frame_stale half of the
 // Linear dual-epoch fence. UINT32_MAX = no context (skip env half).
 namespace {
@@ -3947,7 +3645,6 @@ std::atomic<std::uint32_t> g_linear_env_id{kLinearEnvNull};
 std::atomic<bool> g_linear_env_none{false};
 std::atomic<std::uint64_t> g_linear_frame_version{0};
 } // namespace
-
 // Mirrors Evaluator::is_env_frame_stale (evaluator.ixx static pure helper)
 // so the JIT bridge can call without importing the evaluator module.
 // Invariants match #1475: current==0 → inactive; NULL env → false;
@@ -3962,24 +3659,20 @@ static bool linear_is_env_frame_stale(std::uint32_t env_id, std::uint64_t frame_
         return true; // strict (legacy trust not applied on JIT path)
     return frame_version < current_defuse;
 }
-
 extern "C" void aura_jit_set_linear_env_context(std::uint32_t env_id, std::uint64_t frame_version) {
     g_linear_env_id.store(env_id, std::memory_order_release);
     g_linear_frame_version.store(frame_version, std::memory_order_release);
 }
-
 // Issue #4600: explicit "this host call has no linear env" declaration
 // (see g_linear_env_none above). Idempotent; cleared by the clear below.
 extern "C" void aura_jit_set_linear_env_none(void) {
     g_linear_env_none.store(true, std::memory_order_release);
 }
-
 extern "C" void aura_jit_clear_linear_env_context(void) {
     g_linear_env_id.store(kLinearEnvNull, std::memory_order_release);
     g_linear_frame_version.store(0, std::memory_order_release);
     g_linear_env_none.store(false, std::memory_order_release);
 }
-
 // Issue #1540: host callback for Evaluator::linear_post_mutate_enforce.
 // Issue #1545: host callback for live-closure linear capture scan.
 namespace {
@@ -3988,26 +3681,22 @@ void* g_linear_enforce_user = nullptr;
 aura_linear_live_closure_scan_fn_t g_linear_live_scan_fn = nullptr;
 void* g_linear_live_scan_user = nullptr;
 } // namespace
-
 extern "C" void aura_set_linear_post_mutate_enforce_fn(aura_linear_post_mutate_enforce_fn_t fn,
                                                        void* user_data) {
     g_linear_enforce_fn = fn;
     g_linear_enforce_user = user_data;
 }
-
 extern "C" void aura_set_linear_live_closure_scan_fn(aura_linear_live_closure_scan_fn_t fn,
                                                      void* user_data) {
     g_linear_live_scan_fn = fn;
     g_linear_live_scan_user = user_data;
 }
-
 extern "C" int aura_jit_linear_live_closure_scan(void) {
     if (!g_linear_live_scan_fn)
         return 0;
     g_linear_live_scan_fn(g_linear_live_scan_user);
     return 1;
 }
-
 extern "C" int aura_jit_linear_post_mutate_enforce(std::uint32_t env_id) {
     std::uint32_t id = env_id;
     if (id == kLinearEnvNull)
@@ -4060,16 +3749,13 @@ extern "C" int aura_jit_linear_post_mutate_enforce(std::uint32_t env_id) {
     }
     return unsafe ? 1 : 0;
 }
-
 extern "C" int aura_jit_linear_epoch_safety_check(const char* fn_name, std::uint8_t linear_state,
                                                   std::uint32_t opcode) {
     // Preserve #740 post-invalidate metrics when linear state is set.
     if (linear_state != 0)
         aura_jit_linear_post_invalidate_safety(linear_state, opcode);
-
     aura_jit_closure_record_dual_check();
     bool stale = false;
-
     // #1477 is_fn_epoch_stale half (fn name vs AOT table / bridge epoch).
     if (g_batch_deopt_jit && fn_name && fn_name[0]) {
         g_batch_deopt_jit->mutable_metrics().jit_epoch_stale_check_total.fetch_add(
@@ -4081,7 +3767,6 @@ extern "C" int aura_jit_linear_epoch_safety_check(const char* fn_name, std::uint
         if (g_batch_deopt_jit->is_fn_epoch_stale(fn_name, cur_table))
             stale = true;
     }
-
     // #1475 is_env_frame_stale half (env context vs AOT defuse version).
     {
         const std::uint32_t env_id = g_linear_env_id.load(std::memory_order_acquire);
@@ -4094,7 +3779,6 @@ extern "C" int aura_jit_linear_epoch_safety_check(const char* fn_name, std::uint
         if (linear_is_env_frame_stale(env_id, frame_ver, cur_defuse))
             stale = true;
     }
-
     // Issue #2043: linear-ownership epoch fence — when linear_state is set
     // and the process has advanced linear_ownership_epoch past the TLS
     // capture (frame_ver reuse as coarse stamp when >0 and < current),
@@ -4110,15 +3794,12 @@ extern "C" int aura_jit_linear_epoch_safety_check(const char* fn_name, std::uint
             }
         }
     }
-
     // Issue #1540: linear_post_mutate_enforce (tree-walker dual of #1478).
     // Uses env context set via aura_jit_set_linear_env_context.
     if (aura_jit_linear_post_mutate_enforce(kLinearEnvNull) != 0)
         stale = true;
-
     if (!stale)
         return 0;
-
     // Stale / linear violation → deopt path metrics + live-closure prevented.
     aura_jit_closure_record_stale_deopt();
     aura_jit_closure_record_safe_fallback();
@@ -4130,7 +3811,6 @@ extern "C" int aura_jit_linear_epoch_safety_check(const char* fn_name, std::uint
     }
     return 1;
 }
-
 // Issue #3186: JIT Move/Drop elision also consults live commit_readiness
 // in the same critical section as the elision decision (closes the half-
 // green residual after densify/steal race). Thin wrapper around the
@@ -4144,13 +3824,11 @@ extern "C" int aura_jit_linear_epoch_safety_check(const char* fn_name, std::uint
 extern "C" int aura_jit_linear_move_drop_elision_ok(void) {
     return aura::compiler::typed_audit::linear_move_drop_elision_ok() ? 1 : 0;
 }
-
 // Issue #3224: production IR/JIT typed-entry commit_readiness gate.
 // Thin wrapper; reuses g_linear_fast_path_elide_blocked_production_total.
 extern "C" int aura_jit_ir_typed_entry_commit_readiness_ok(void) {
     return aura::compiler::typed_audit::ir_typed_entry_commit_readiness_ok() ? 1 : 0;
 }
-
 // Issue #4671: JIT-side per-op typed-entry readiness re-sample (dual of
 // the interpreter arm shipped in #4667).
 //
@@ -4178,7 +3856,6 @@ extern "C" int aura_jit_linear_per_op_typed_entry_readiness_ok(void) {
 // aura_jit_test_objects AND aura_test_objects do not ODR-clash, and
 // batches that only link the JIT stub still fail self-check unless the
 // strong fiber-mutation TU is present.
-
 // Issue #972: prefer stderr with fixed prefix so --serve / agent log
 // scrapers can filter (structured logger not available in this TU).
 static void aot_log(const char* fmt, ...) {
@@ -4188,15 +3865,12 @@ static void aot_log(const char* fmt, ...) {
     std::vfprintf(stderr, fmt, ap);
     va_end(ap);
 }
-
 // Issue #2165: process flag for auto reemit+retry (default ON; tests set 0).
 // Env AURA_AOT_RELOAD_AUTO_RETRY=0|1 overrides when set.
 static std::atomic<int> g_aot_reload_auto_retry_pref{-1}; // -1 = use env/default
-
 extern "C" void aura_set_aot_reload_auto_retry(int enabled) {
     g_aot_reload_auto_retry_pref.store(enabled ? 1 : 0, std::memory_order_release);
 }
-
 extern "C" int aura_aot_reload_auto_retry_enabled(void) {
     const int pref = g_aot_reload_auto_retry_pref.load(std::memory_order_acquire);
     if (pref == 0 || pref == 1)
@@ -4209,7 +3883,6 @@ extern "C" int aura_aot_reload_auto_retry_enabled(void) {
     }
     return 1; // production default ON
 }
-
 static bool aot_reload_fail_is_auto_retryable(AotReloadFail reason) noexcept {
     switch (reason) {
         // Issue #2249: Region | Staging auto-retryable (conservative,
@@ -4225,7 +3898,6 @@ static bool aot_reload_fail_is_auto_retryable(AotReloadFail reason) noexcept {
             return false;
     }
 }
-
 // Issue #1367: eval_ptr selects per-agent AotState (nullptr = process default).
 // Issue #2012: version-keyed atomic func_table swap with staging + rollback.
 // Issue #2165: single attempt body; public for_eval wraps auto-retry.
@@ -4233,7 +3905,6 @@ static bool aura_reload_aot_module_for_eval_once(void* eval_ptr, const char* pat
                                                  std::uint64_t version) {
     // Serialize concurrent reloads so staging state is single-writer.
     std::scoped_lock<std::mutex> reload_lock(g_aot_reload_mtx);
-
     // Issue #2093: clear last-fail at the start of every attempt so
     // a failure path that exits without setting last-fail (e.g. the
     // null-path short-circuit at L1705) doesn't leak the previous
@@ -4246,7 +3917,6 @@ static bool aura_reload_aot_module_for_eval_once(void* eval_ptr, const char* pat
     // at the guard site below before counter increment.
     g_last_cross_workspace_reject_reason.store(
         static_cast<std::uint8_t>(CrossWorkspaceReject::None), std::memory_order_release);
-
     bump_reload_attempt();
     // Issue #1271: capture pre-reload table generation so a failed path
     // never advances it (atomic rollback of a partial register).
@@ -4331,7 +4001,6 @@ static bool aura_reload_aot_module_for_eval_once(void* eval_ptr, const char* pat
         const auto d = st.defuse_version.load(std::memory_order_acquire);
         return d != 0 ? d : g_aot_defuse_version;
     }();
-
     // Issue #2012: constructors from the new module stage registrations;
     // live slots stay at the previous generation until commit.
     // Issue #4387: same window for g_jit_fns. Discard any leftover JIT
@@ -4341,7 +4010,6 @@ static bool aura_reload_aot_module_for_eval_once(void* eval_ptr, const char* pat
     aura_jit_reload_staging_discard_locked();
     g_aot_staging_active.store(true, std::memory_order_release);
     aura_unlock_workspace_write();
-
     void* handle = ::dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
         const int dl_errno = errno;
@@ -4584,7 +4252,6 @@ static bool aura_reload_aot_module_for_eval_once(void* eval_ptr, const char* pat
     }
     return true;
 }
-
 // Issue #2232: public entry — reason-driven multi-round retry driven by
 // `policy_for(reason)`. Replaces the #2165 single-retry (TLS depth)
 // with an iterative loop bounded by `policy.max_reemit`. On exhausted,
@@ -4612,18 +4279,14 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
         RegisterOwnerGuard(RegisterOwnerGuard&&) = delete;
         RegisterOwnerGuard& operator=(RegisterOwnerGuard&&) = delete;
     } owner_guard(eval_ptr);
-
     const bool ok1 = aura_reload_aot_module_for_eval_once(eval_ptr, path, version);
     if (ok1)
         return true;
-
     if (t_auto_retry_depth > 0 || !aura_aot_reload_auto_retry_enabled())
         return false;
-
     const auto reason = static_cast<AotReloadFail>(aura_aot_last_reload_fail_reason());
     if (!aot_reload_fail_is_auto_retryable(reason))
         return false; // Dlopen / Region / Staging / Other — no retry by design
-
     // Issue #2232: look up the per-reason policy. Version | Defuse get
     // 3 retries @ 5ms; Env | Linear get 2 @ 10ms; everything else
     // (the Dlopen/Region/Staging/Other branch already returned
@@ -4631,7 +4294,6 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
     const ReloadPolicy policy = policy_for(reason);
     if (policy.max_reemit == 0)
         return false;
-
     // Issue #2249: storm-skip for Region/Staging under hard storm.
     // Suppress auto-retry into a storming region mask / staging
     // handshake — the next reemit / boundary tick won't help if the
@@ -4650,7 +4312,6 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
         }
         return false;
     }
-
     ++t_auto_retry_depth;
     if (aot_metrics())
         aot_metrics()->aot_reload_auto_retry_total.fetch_add(1, std::memory_order_relaxed);
@@ -4658,7 +4319,6 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
     if (aot_metrics() && (reason == AotReloadFail::Region || reason == AotReloadFail::Staging))
         aot_metrics()->aot_reload_region_staging_retry_total.fetch_add(1,
                                                                        std::memory_order_relaxed);
-
     // Iterative loop, not recursive. Each attempt: incremental
     // reemit (best-effort, may be a no-op if no host emit is
     // available) then a fresh single-attempt reload. Version
@@ -4687,7 +4347,6 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
             std::this_thread::sleep_for(std::chrono::milliseconds(policy.backoff_ms));
         }
     }
-
     // Exhausted. If the policy directs a fall-back to JIT, mark
     // affected AOT slots generation-stale (force JIT) so subsequent
     // calls in the host skip the broken AOT path. The actual slot
@@ -4715,7 +4374,6 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
         // process-global table epoch (throttle soft path must not apply).
         aura_aot_note_cross_eval_epoch_force_bump();
         aura_aot_bump_func_table_epoch();
-
         // Issue #2544: queue a minimal dirty set from the fail reason
         // and drive one internal reemit so #2502 re-promote can start
         // without waiting for external dirty notification. Storm-skip
@@ -4764,7 +4422,6 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
     --t_auto_retry_depth;
     return false;
 }
-
 extern "C" bool aura_reload_aot_module(const char* path, std::uint64_t version) {
     // Issue #3978: 2-arg C ABI is a process-wide alias (eval=nullptr).
     // Production multi-eval must not commit/remount without owner TLS
@@ -4787,7 +4444,6 @@ extern "C" bool aura_reload_aot_module(const char* path, std::uint64_t version) 
     }
     return aura_reload_aot_module_for_eval(owner, path, version);
 }
-
 // Issue #1369: per-function version probe on a dlopened AOT module.
 // Returns ~uint64_t{0} when the version cannot be resolved.
 // Lookup order:
@@ -4796,7 +4452,6 @@ extern "C" bool aura_reload_aot_module(const char* path, std::uint64_t version) 
 //   3. fallback aot_emit_version
 //   4. all-bits-one if nothing present (pre-#1369 / pre-#243 binary)
 static constexpr std::uint64_t kAotFnVersionMissing = ~std::uint64_t{0};
-
 extern "C" std::uint64_t aura_aot_probe_fn_version(void* dl_handle, const char* original_name) {
     if (!dl_handle)
         return kAotFnVersionMissing;
@@ -4822,13 +4477,11 @@ extern "C" std::uint64_t aura_aot_probe_fn_version(void* dl_handle, const char* 
         return *emit;
     return kAotFnVersionMissing;
 }
-
 extern "C" bool aura_aot_fn_version_is_stale(void* dl_handle, const char* original_name,
                                              std::uint64_t expected) {
     return aura_aot_fn_version_is_stale_ex(dl_handle, original_name, expected, /*env=*/0,
                                            /*linear=*/0);
 }
-
 // Issue #2015: defuse + optional env_frame / linear drift vs dlopened module.
 extern "C" bool aura_aot_fn_version_is_stale_ex(void* dl_handle, const char* original_name,
                                                 std::uint64_t expected_defuse,
@@ -4850,7 +4503,6 @@ extern "C" bool aura_aot_fn_version_is_stale_ex(void* dl_handle, const char* ori
             aot_metrics()->aot_fn_version_probe_stale_total.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
-
     // Issue #2015: captured-env / linear ownership drift from module symbols.
     if (dl_handle && (expected_env_frame != 0 || expected_linear != 0)) {
         auto* bin_env = static_cast<std::uint64_t*>(::dlsym(dl_handle, "aot_env_frame_version"));
@@ -4873,14 +4525,12 @@ extern "C" bool aura_aot_fn_version_is_stale_ex(void* dl_handle, const char* ori
     }
     return false;
 }
-
 // Host-side (no dlopen) mangle probe wrappers for C callers / tests.
 extern "C" bool aura_aot_parse_version_suffix(const char* mangled, std::uint64_t* out_version) {
     if (!mangled || !out_version)
         return false;
     return aura::compiler::aot_parse_version_suffix(mangled, out_version);
 }
-
 extern "C" bool aura_aot_parse_full_version_suffix(const char* mangled, std::uint64_t* out_defuse,
                                                    std::uint64_t* out_env_frame,
                                                    std::uint8_t* out_linear) {
@@ -4897,13 +4547,11 @@ extern "C" bool aura_aot_parse_full_version_suffix(const char* mangled, std::uin
         *out_linear = full.has_env_linear ? full.linear_state : 0;
     return true;
 }
-
 extern "C" bool aura_aot_mangle_version_is_stale(const char* mangled, std::uint64_t expected) {
     if (!mangled)
         return true;
     return aura::compiler::aot_mangle_version_is_stale(mangled, expected);
 }
-
 extern "C" bool aura_aot_mangle_version_is_stale_ex(const char* mangled,
                                                     std::uint64_t expected_defuse,
                                                     std::uint64_t expected_env_frame,
@@ -4927,7 +4575,6 @@ extern "C" bool aura_aot_mangle_version_is_stale_ex(const char* mangled,
     }
     return stale;
 }
-
 // Issue #1271: incremental re-emit skeleton — counts dirty AOT
 // candidates without full re-AOT. Host wires real DefineId index later.
 // Issue #1480 Phase 2: incremental re-AOT pipeline (orchestrator).
@@ -4960,12 +4607,10 @@ extern "C" bool aura_aot_mangle_version_is_stale_ex(const char* mangled,
 // Runtime name→fn lookup (defined in aura_jit_runtime.cpp).
 extern "C" int64_t aura_lookup_fn_by_name(const char* name, int64_t* out_local_count,
                                           int64_t* out_arg_count, int64_t* out_env_count);
-
 // Sentinel native body when reemit has no live JIT symbol for the name.
 static int64_t aura_aot_reemit_sentinel_fn(int64_t* /*args*/, uint32_t /*n*/) {
     return 0;
 }
-
 // Issue #4065: production last-reemit face. Soft/Off returns before any
 // boundary TLS read. mid 0 stays 0; reason is still stored.
 // Issue #4432: caller_mid is the session audit mid captured before
@@ -5006,11 +4651,9 @@ extern "C" void aura_note_aot_reemit_audit_face(std::uint8_t reason,
     }
     m->aot_last_reemit_reason.store(reason, std::memory_order_relaxed);
 }
-
 static void note_aot_reemit_audit_face(std::uint8_t reason) noexcept {
     aura_note_aot_reemit_audit_face(reason, 0);
 }
-
 // Issue #2016: default LLVM incremental reemit when host did not wire
 // aura_set_aot_emit_fn. Uses the process AuraJIT (batch-deopt target) to
 // emit a native object for the named function. Caller registers stable id.
@@ -5021,7 +4664,6 @@ static bool default_llvm_incremental_emit(const char* name, std::uint64_t region
         return false;
     if (!g_batch_deopt_jit)
         return false;
-
     std::string safe;
     safe.reserve(::aura::scale::kBits32);
     for (const char* p = name; *p && safe.size() < ::aura::scale::kFortyEight; ++p) {
@@ -5040,7 +4682,6 @@ static bool default_llvm_incremental_emit(const char* name, std::uint64_t region
         return false;
     const std::string obj_path =
         std::format("{}/reemit_{}_{}.o", reemit_dir, safe, static_cast<unsigned long long>(seq));
-
     const bool ok = g_batch_deopt_jit->compile_function_to_object_by_name(name, obj_path);
     if (!ok) {
         // Issue #2095: bump fail counter + optionally keep the bad .o for
@@ -5065,18 +4706,15 @@ static bool default_llvm_incremental_emit(const char* name, std::uint64_t region
         aot_metrics()->aot_incremental_llvm_emit_total.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 static std::int64_t reemit_sentinel_fn_ptr() {
     return static_cast<std::int64_t>(aura::compiler::bits_from_fn(&aura_aot_reemit_sentinel_fn));
 }
-
 static std::int64_t lookup_installed_jit_fn(const char* name) {
     if (!name || !*name)
         return 0;
     int64_t locals = 0, args = 0, env = 0;
     return aura_lookup_fn_by_name(name, &locals, &args, &env);
 }
-
 // Issue #4100: republishing aura_lookup_fn_by_name (the pre-mutate
 // pointer) or the sentinel is not an install. aura_register_fn_tracked
 // stores soft_stale=0, so publish only a different post-mutate ScalarFn.
@@ -5085,7 +4723,6 @@ static bool jit_fn_is_new_install(std::int64_t pre_fn, std::int64_t post_fn) {
         return false;
     return true;
 }
-
 static bool register_stable_id_in_func_table(const char* name, std::uint32_t sid,
                                              std::int64_t pre_fn, std::int64_t post_fn) {
     if (!name || sid == 0 || !jit_fn_is_new_install(pre_fn, post_fn))
@@ -5096,7 +4733,6 @@ static bool register_stable_id_in_func_table(const char* name, std::uint32_t sid
     aura_note_jit_slot_installed_for_define(static_cast<std::int64_t>(sid), name);
     return true;
 }
-
 // Issue #2016: adapt live region mask after a pipeline call.
 // Only Default (0) and Performance (1) bits are mutable; Evolution (2)
 // remains permanently cleared. Clears under high per-region dirty
@@ -5106,7 +4742,6 @@ static void adapt_emit_region_mask(const std::uint64_t dirty_by_region[3], bool 
     std::uint64_t live = g_aot_emit_region_mask;
     // Never allow Evolution bit in live mask.
     live &= ~(1ULL << kAotRegionEvolution);
-
     auto maybe_clear = [&](std::uint64_t r) {
         if (r == kAotRegionEvolution)
             return;
@@ -5130,13 +4765,11 @@ static void adapt_emit_region_mask(const std::uint64_t dirty_by_region[3], bool 
     };
     maybe_clear(kAotRegionDefault);
     maybe_clear(kAotRegionPerformance);
-
     if (live != g_aot_emit_region_mask) {
         g_aot_emit_region_mask = live;
         aura::compiler::hot_update_registry().on_emit_region_mask_set(live);
     }
 }
-
 // Thread-safety: atomic metric increments (relaxed). commit_func_table_swap
 // uses acq_rel on the table epoch. Stable func_id map is mutex-guarded.
 extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_version) {
@@ -5165,7 +4798,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         g_last_reemit_success_count.store(0, std::memory_order_relaxed);
         return 0;
     }
-
     // Issue #3636: region-scoped soft storm — the attributed dirty region
     // mask whose candidates defer while a Global soft storm is active.
     // 0 = no scoping (hard ceiling early-returns below instead).
@@ -5230,7 +4862,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
                 hur_thr.on_reemit_critical_bypass();
         }
     }
-
     // Issue #2114 / #2205 / #2208: HotUpdate reemit ↔ MutationBoundary handshake.
     // Production default Defer (#2205/#2208): outside → pending, no AOT body.
     // SoftEnter is opt-in only (not steal-safe — TLS does not migrate).
@@ -5286,7 +4917,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
             return 0;
         }
     }
-
     // Issue #2606: multi-AotState reemit ownership filter.
     // Prefer explicit reemit-owner TLS; fall back to register-owner
     // (reload_for_eval RegisterOwnerGuard) so nested reemit during
@@ -5300,7 +4930,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         g_aot_reemit_owner_eval != nullptr ? g_aot_reemit_owner_eval : g_aot_register_owner_eval;
     const bool filter_by_eval = (filter_eval != nullptr);
     const auto want_owner = aura::compiler::bits_from_ptr(filter_eval);
-
     // Region mask: process emit mask is the cascade default. When a
     // filter eval is set and its AotState region_mask is non-zero,
     // prefer the per-eval mask so multi-agent region bits do not
@@ -5312,7 +4941,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
             region_mask = pe;
     }
     const std::uint64_t epoch_before = g_aot_table_epoch.load(std::memory_order_acquire);
-
     std::uint64_t total_candidates = 0;
     std::uint64_t to_re_emit = 0;
     std::uint64_t success_count = 0;
@@ -5333,14 +4961,12 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
     // (n may be >0) but do not install native / remount / clear peer stale.
     const bool content_untrusted =
         aura::compiler::hot_update_registry().ir_content_untrusted_for_native();
-
     // Issue #2013: collect (name, stable_id) for successful reemits so we
     // can retarget live closures after the epoch commit.
     std::vector<std::string> reemit_names;
     std::vector<std::uint32_t> reemit_stable_ids;
     reemit_names.reserve(::aura::scale::kBits16);
     reemit_stable_ids.reserve(::aura::scale::kBits16);
-
     // Phase 2 walk: iterate host-pushed candidates + region-mask filter.
     // #1952: host-wired LLVM emit. #1930: stable name→func_id on success.
     // #2016: default LLVM path via AuraJIT when host emit fn is null;
@@ -5358,7 +4984,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         ++total_candidates;
         if (from_closure_capture)
             ++closure_dep_count;
-
         // Issue #2606: dual-eval ownership filter — mirror
         // aura_aot_invalidate_all_stale_slots_for_eval. When the host
         // stamped a reemit/register owner, drop candidates whose
@@ -5402,7 +5027,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
                 continue;
             }
         }
-
         // Issue #2016: Evolution (region=2) is permanently excluded from AOT.
         if (region == kAotRegionEvolution) {
             ++region_skips;
@@ -5411,10 +5035,8 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
                     1, std::memory_order_relaxed);
             continue;
         }
-
         if (region < 3)
             dirty_by_region[region] += 1;
-
         // Issue #3636: region-scoped soft storm — a candidate whose region
         // bit intersects the attributed storm mask defers (storm-source
         // recovery throttle); non-intersecting candidates proceed. Critical
@@ -5431,7 +5053,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
                 continue;
             }
         }
-
         // Per-function region mask filter: if host set a non-zero
         // mask, the candidate's region must have its bit set in the
         // mask. Region 0 means "no region preference" → always emit
@@ -5452,7 +5073,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
             // still counted so facade n can be >0 (#3481 AC1 comment).
             continue;
         }
-
         // count_emit_success: host/default LLVM success only (not skeleton).
         // installed: g_jit_fns pointer changed to a non-sentinel ScalarFn.
         auto note_reemit = [&](std::uint32_t sid, int preserved, bool count_emit_success,
@@ -5500,7 +5120,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
             if (installed)
                 native_installed = true;
         };
-
         // Issue #1952 / #1930 / #2016: host emit → else default LLVM → skeleton.
         // Issue #4100: snapshot g_jit_fns before the emit. A true return that
         // leaves the same pointer (or the sentinel) is not an install.
@@ -5572,7 +5191,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
                         /*installed=*/false);
         }
     }
-
     // Issue #3513: pre-store emit must not promote native. Stamp
     // would_allow_native=false (force_mask==0 is not enough) and skip
     // commit/remap/remount. Coverage-only last_success may still land
@@ -5595,7 +5213,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         any_re_emit = false;
         native_installed = false;
     }
-
     // Issue #4100: skeleton and a default-LLVM object that did not
     // replace g_jit_fns must not commit or remap. Remap clears MustDeopt
     // and restamps epochs while aura_closure_call still invokes the
@@ -5635,7 +5252,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         std::uint64_t sync_ok = 0;
         std::uint64_t sync_fail = 0;
         aura_sync_remount_named_live_closures(&sync_ok, &sync_fail);
-
         // Issue #2637: env-gated sync remount walk for anonymous / residual
         // closures (sid == 0). Mirrors the #2602 named path on the
         // opposite sid branch. Soft zero-cost when env knob off (default
@@ -5716,12 +5332,10 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
             aura_unlock_workspace_write();
         }
     }
-
     // Issue #2016: adaptive region mask based on this call's dirty density
     // and deopt-storm throttle state (Performance/Default only).
     adapt_emit_region_mask(dirty_by_region,
                            aura::compiler::hot_update_registry().should_throttle_reemit());
-
     // Stamp last-call stats for tests + EDSL observability primitives.
     // dirty_count = region-filtered candidates (would-reemit); success
     // is the actual emit count when emit path is active.
@@ -5732,10 +5346,8 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
     g_last_reemit_closure_dep_count.store(closure_dep_count, std::memory_order_relaxed);
     g_last_reemit_success_count.store(success_count, std::memory_order_relaxed);
     (void)cross_eval_skips; // counted via reemit_cross_eval_candidate_skipped_total
-
     // Issue #1956: registry aggregates re-emit pipeline traffic.
     aura::compiler::hot_update_registry().on_reemit_pipeline_call(to_re_emit, success_count);
-
     // Metric bumps (relaxed order is fine for stats).
     if (aot_metrics()) {
         aot_metrics()->aot_incremental_reemit_count.fetch_add(to_re_emit,
@@ -5752,7 +5364,6 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
                                                                       std::memory_order_relaxed);
         }
     }
-
     (void)current_defuse_version; // reserved for version pin
     (void)epoch_before;           // reserved for future rollback
     (void)total_candidates;
@@ -5760,14 +5371,11 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
     // success → success_count; pure skeleton → would-reemit (to_re_emit).
     return (host_emit_wired || real_llvm_emit_success) ? success_count : to_re_emit;
 }
-
 extern "C" std::uint64_t aura_aot_last_commit_epoch(void) {
     return g_aot_last_commit_epoch;
 }
-
 // ── Global: string pool conversion for C linkage ────────────────
 // Writes the string pool to a temp file for compiled code to include.
-
 // ── Old JIT test stub (kept for backward compat) ───────────────
 extern "C" int64_t aura_jit_test() {
 #if AURA_HAVE_LLVM
@@ -5777,7 +5385,6 @@ extern "C" int64_t aura_jit_test() {
     return -1;
 #endif
 }
-
 // ── Issue #461: Explicit IRInterpreter fallback for unhandled opcodes ────────────
 //
 // When AuraJIT::lower() hits a default case (an opcode the JIT
@@ -5825,19 +5432,15 @@ extern "C" std::uint64_t aura_jit_fallback_count_v_read() {
 extern "C" std::uint32_t aura_jit_fallback_last_status_read() {
     return aura_jit_fallback_last_status.load(std::memory_order_relaxed);
 }
-
 // Issue #657: JIT unhandled-opcode invalidate/deopt hook.
 static aura_jit_unhandled_invalidate_fn_t g_jit_unhandled_invalidate_fn = nullptr;
-
 extern "C" void aura_set_jit_unhandled_invalidate_fn(aura_jit_unhandled_invalidate_fn_t fn) {
     g_jit_unhandled_invalidate_fn = fn;
 }
-
 extern "C" void aura_notify_jit_unhandled_opcode(const char* fn_name) {
     if (g_jit_unhandled_invalidate_fn)
         g_jit_unhandled_invalidate_fn(fn_name);
 }
-
 extern "C" std::uint64_t aura_jit_fallback_to_interpreter(int64_t* args, uint32_t n_args) {
     aura_jit_fallback_count_v_.fetch_add(1, std::memory_order_relaxed);
     // Issue #969: do NOT return 0xDEADBEEFBEEFDEAD into the EvalValue
@@ -5855,8 +5458,6 @@ extern "C" std::uint64_t aura_jit_fallback_to_interpreter(int64_t* args, uint32_
     constexpr std::uint64_t kVoidSentinel = 11ull;
     return kVoidSentinel;
 }
-
-
 // #5214: $CC and the pic-flag string are whitespace-separated argv
 // prefixes, not shell commands. A token such as "gcc;id" is one argv
 // element, so execvp looks for that binary and fails. "gcc; id" becomes
@@ -5876,11 +5477,8 @@ static void append_ws_argv(std::string_view text, std::vector<std::string>& out)
     if (!current.empty())
         out.push_back(std::move(current));
 }
-
 // Defined after the probe. Empty when no compiler resolves.
 static std::vector<std::string> cc_argv_prefix();
-
-
 // Run argv with no shell. The child's stderr is inherited, so gcc/clang
 // diagnostics still reach the caller. `quiet` sends both streams to
 // /dev/null (the cc probe). Returns the exit status, or a non-zero code
@@ -5929,7 +5527,6 @@ static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
         return WEXITSTATUS(status);
     return ::aura::scale::kOneTwentySeven;
 }
-
 // Pipe ends created with pipe2(O_CLOEXEC). The destructor closes whatever
 // the parent still owns; the child execs and does not run it.
 struct ExecPipes {
@@ -5964,8 +5561,6 @@ struct ExecPipes {
         close_write();
     }
 };
-
-
 // Capture the child's stdout and stderr on one pipe. Compilers write
 // --version to either stream. The text is capped so a noisy driver
 // cannot grow without bound.
@@ -6020,7 +5615,6 @@ static std::string run_capture(const std::vector<std::string>& args) {
     (void)status;
     return gathered;
 }
-
 static std::string first_output_line(std::string text) {
     const auto newline = text.find('\n');
     if (newline != std::string::npos)
@@ -6029,11 +5623,9 @@ static std::string first_output_line(std::string text) {
         text.pop_back();
     return text;
 }
-
 static bool file_is_executable(const std::string& path) {
     return !path.empty() && ::access(path.c_str(), X_OK) == 0;
 }
-
 // A slash-name is used as written. Anything else is searched on PATH,
 // or on /usr/bin:/bin when PATH is empty.
 static std::string resolve_on_path(std::string_view name) {
@@ -6062,7 +5654,6 @@ static std::string resolve_on_path(std::string_view name) {
     }
     return {};
 }
-
 // $CC when its argv0 resolves (kept as an argv prefix, #5214). Otherwise
 // cc, then gcc, then clang. A set but missing $CC falls through. One
 // choice: a later compile failure is not retried with another driver.
@@ -6086,7 +5677,6 @@ static std::vector<std::string> select_cc_argv() {
     }
     return {};
 }
-
 static std::string probe_comment_text(std::string_view text) {
     std::string out;
     out.reserve(text.size());
@@ -6104,7 +5694,6 @@ static std::string probe_comment_text(std::string_view text) {
     }
     return out;
 }
-
 static bool write_probe_file(const std::string& path, std::string_view source) {
     const auto file = ::aura::core::open_file(path.c_str(), "w");
     if (!file)
@@ -6112,7 +5701,6 @@ static bool write_probe_file(const std::string& path, std::string_view source) {
     const auto wrote = std::fwrite(source.data(), 1, source.size(), file.get());
     return wrote == source.size();
 }
-
 // -std=c17 -fPIC -c, quiet, no -Werror: a warning is not a failed probe.
 static bool probe_compiles(const std::vector<std::string>& compiler, const std::string& source_path,
                            const std::string& object_path, std::string_view source) {
@@ -6127,7 +5715,6 @@ static bool probe_compiles(const std::vector<std::string>& compiler, const std::
     argv.emplace_back(object_path);
     return run_argv(argv, true) == 0;
 }
-
 static AuraCcProbe probe_host_cc() {
     constexpr std::string_view kC17 = "int main(void){return 0;}\n";
     constexpr std::string_view kBuiltin =
@@ -6146,7 +5733,6 @@ static AuraCcProbe probe_host_cc() {
                                            "  __attribute__((musttail)) return recur(n - 1);\n"
                                            "}\n"
                                            "int main(void) { return recur(1); }\n";
-
     AuraCcProbe probe;
     probe.argv = select_cc_argv();
     if (probe.argv.empty())
@@ -6175,14 +5761,12 @@ static AuraCcProbe probe_host_cc() {
     (void)std::remove(object_path.c_str());
     return probe;
 }
-
 const AuraCcProbe& aura_cc_probe() {
     static std::once_flag once;
     static AuraCcProbe probe;
     std::call_once(once, [] { probe = probe_host_cc(); });
     return probe;
 }
-
 static void append_ifndef(std::string& out, std::string_view name, bool enabled) {
     out.append("#ifndef ");
     out.append(name);
@@ -6191,7 +5775,6 @@ static void append_ifndef(std::string& out, std::string_view name, bool enabled)
     out.append(name);
     out.append(enabled ? " 1\n#endif\n" : " 0\n#endif\n");
 }
-
 std::string aura_cc_probe_macros() {
     const AuraCcProbe& probe = aura_cc_probe();
     std::string out;
@@ -6215,16 +5798,13 @@ std::string aura_cc_probe_macros() {
     append_ifndef(out, "AURA_C_OVERFLOW_BUILTIN", overflow);
     return out;
 }
-
 const char* aura_cc_missing_message() noexcept {
     return "error: cc is required to emit a native binary. Tried $CC, cc, gcc, and clang. "
            "Install GCC 11 or newer, or Clang 14 or newer. See docs/install.md.";
 }
-
 static std::vector<std::string> cc_argv_prefix() {
     return aura_cc_probe().argv;
 }
-
 // #5562: directory that contains libaura_rt (aura_rt.h and the .c
 // files). AURA_RUNTIME_DIR points at lib/, which holds rt/. The walk
 // from /proc/self/exe covers build/aura and an installed layout that
@@ -6233,7 +5813,6 @@ static bool rt_header_here(const std::string& dir) {
     const std::string header = dir + "/aura_rt.h";
     return static_cast<bool>(::aura::core::open_file(header.c_str(), "r"));
 }
-
 static std::string find_libaura_rt_dir() {
     if (const char* env = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR)) {
         const std::string base(env);
@@ -6265,7 +5844,6 @@ static std::string find_libaura_rt_dir() {
     }
     return {};
 }
-
 static std::vector<std::string> rt_source_files(const std::string& dir) {
     std::vector<std::string> out;
     std::error_code ec;
@@ -6281,7 +5859,6 @@ static std::vector<std::string> rt_source_files(const std::string& dir) {
     std::sort(out.begin(), out.end());
     return out;
 }
-
 // Link one --emit-c translation unit with libaura_rt. The argv matches
 // the three-way harness default (no AURA_C_FLAGS): the probe compiler,
 // C17, pedantic, PIC, the emitted file, every lib/rt/*.c, and libm.
@@ -6322,19 +5899,15 @@ extern "C" int aura_link_emitted_c(const char* c_path, const char* out_path) {
     }
     return 0;
 }
-
-
 // Issue #2304 / #2366: process-level epoch invariant mode + counters.
 // Mode is the source of truth for run_epoch_invariant_if_enabled (service
 // reads via aura_epoch_invariant_mode). Soft=metric only; hard=abort.
 // File-local atomics keep non-module tests free of service.ixx include.
 // Epoch-invariant counters + note_* + v_read live in runtime_ssot.cpp.
-
 extern "C" void aura_set_epoch_invariant_hard_enabled(int enabled) {
     // Backward-compat (#2304): enabled → hard (2); disabled → off (0).
     aura_set_epoch_invariant_mode(enabled != 0 ? 2 : 0);
 }
-
 // Issue #2366: count live generation-behind AOT slots (fn_ptr≠0 && gen≠cur).
 static std::size_t aot_count_live_generation_behind_slots_impl(void) {
     const auto cur = g_aot_table_epoch.load(std::memory_order_acquire);
@@ -6348,7 +5921,6 @@ static std::size_t aot_count_live_generation_behind_slots_impl(void) {
     }
     return n;
 }
-
 // C ABI aura_aot_inject_live_stale_slot_for_test lives in runtime_ssot.cpp
 // and forwards here.
 static void aot_inject_live_stale_slot_for_test_impl(std::int64_t func_id) {
@@ -6363,7 +5935,6 @@ static void aot_inject_live_stale_slot_for_test_impl(std::int64_t func_id) {
     slot.fn_ptr.store(static_cast<std::uintptr_t>(0xDEADBEEF), std::memory_order_release);
     slot.table_generation.store(cur > 0 ? cur - 1 : 0, std::memory_order_release);
 }
-
 static void aot_clear_slot_for_test_impl(std::int64_t func_id) {
     if (func_id < 0)
         return;
@@ -6375,7 +5946,6 @@ static void aot_clear_slot_for_test_impl(std::int64_t func_id) {
     slot.table_generation.store(0, std::memory_order_release);
     slot.owner_eval.store(0, std::memory_order_release);
 }
-
 // Issue #2304 / #2366 / #2541: AURA_EPOCH_INVARIANT env-var bridge.
 // soft|1 → soft; hard → hard; 0|off → force off; unset → leave default
 // (production apply_production_security_defaults sets soft when unset).
@@ -6395,7 +5965,6 @@ struct EpochInvariantEnvInit {
 };
 [[maybe_unused]] EpochInvariantEnvInit g_epoch_invariant_env_init{};
 } // namespace
-
 // ── Issue #2640: production Restricted default periodic epoch-invariant soft walk ──
 //
 // Reuses aura_epoch_invariant_must_deopt_stale_live_closures (per #2501 / #2541) +
@@ -6418,7 +5987,6 @@ struct EpochInvariantEnvInit {
 // (called per outer mutation boundary exit; internal rate limit ensures
 // amortized cost regardless of call frequency). AC4 satisfied: bounded
 // by period_ms, not by mutation count.
-
 namespace {
 // File-local steady_ms_now (matches the one in hot_update_registry.cpp:23).
 // Defined here for self-contained bridge TU.
@@ -6427,7 +5995,6 @@ std::uint64_t periodic_steady_ms_now() noexcept {
     return static_cast<std::uint64_t>(
         duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
-
 std::atomic<std::uint64_t> g_epoch_invariant_periodic_walks_total{0};
 std::atomic<std::uint64_t> g_epoch_invariant_periodic_last_walk_at_ms{0};
 std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_off_total{0};
@@ -6450,7 +6017,6 @@ inline std::atomic<std::uint64_t> g_epoch_invariant_event_skipped_wrong_mode_tot
 // walks_total (walk can fire with budget=0 / residual idle).
 inline std::atomic<std::uint64_t> g_epoch_residual_merged_heal_total{0}; // #2980
 } // namespace
-
 extern "C" std::uint64_t aura_epoch_invariant_periodic_walks_total_v_read(void) {
     return g_epoch_invariant_periodic_walks_total.load(std::memory_order_relaxed);
 }
@@ -6489,11 +6055,9 @@ extern "C" std::uint64_t aura_epoch_invariant_periodic_period_ms_v_read(void) {
 extern "C" void aura_set_epoch_invariant_periodic_period_ms(std::uint64_t ms) {
     g_epoch_invariant_periodic_period_ms.store(ms, std::memory_order_relaxed);
 }
-
 extern "C" void aura_reset_epoch_invariant_periodic_for_test(void) {
     g_epoch_invariant_periodic_last_walk_at_ms.store(0, std::memory_order_relaxed);
 }
-
 // Issue #2640: env init — AURA_EPOCH_INVARIANT_PERIOD_MS (default 5000, 0=disabled).
 namespace {
 struct EpochInvariantPeriodEnvInit {
@@ -6510,7 +6074,6 @@ struct EpochInvariantPeriodEnvInit {
 };
 [[maybe_unused]] EpochInvariantPeriodEnvInit g_epoch_invariant_period_env_init{};
 } // namespace
-
 // Issue #2693: Soft epoch-invariant consecutive-dirty fuse
 // (refine #2640 / #2668). After K consecutive Soft walks that all
 // left behind slots uncleared, fire epoch_invariant_soft_fuse_total
@@ -6542,7 +6105,6 @@ static std::atomic<std::uint64_t> g_soft_fuse_heal_fallback_total{0};
 // multi-eval + reemit-owner unset (foreign slots preserved).
 static std::atomic<std::uint64_t> g_soft_fuse_heal_no_owner_total{0};
 static std::atomic<int> g_soft_fuse_k{3};
-
 extern "C" std::uint64_t aura_epoch_invariant_soft_fuse_total_v_read(void) {
     return g_soft_fuse_fallback_total.load(std::memory_order_relaxed);
 }
@@ -6569,7 +6131,6 @@ extern "C" void aura_set_epoch_invariant_soft_fuse_k(int k) {
 extern "C" int aura_get_epoch_invariant_soft_fuse_k(void) {
     return aura_epoch_invariant_soft_fuse_k_default();
 }
-
 // Issue #2693: env init — AURA_EPOCH_INVARIANT_SOFT_FUSE_K (default 3, 0=disabled).
 namespace {
 struct EpochInvariantSoftFuseKEnvInit {
@@ -6585,7 +6146,6 @@ struct EpochInvariantSoftFuseKEnvInit {
 };
 [[maybe_unused]] EpochInvariantSoftFuseKEnvInit g_epoch_invariant_soft_fuse_k_env_init{};
 } // namespace
-
 // Issue #2693: walk-time helper. After the soft walk clears the
 // slot table, record whether any behind-after-clear slots remained;
 // bump the consecutive_dirty counter on stuck walks, reset on
@@ -6648,7 +6208,6 @@ static void aura_soft_fuse_record(std::size_t behind_after_clear) {
         }
     }
 }
-
 // Issue #2640: main hook — called from MutationBoundaryGuard outermost dtor.
 // Gated by mode=Soft + production_defaults_active + period_ms rate limit.
 extern "C" void aura_periodic_epoch_invariant_walk_if_due(void) {
@@ -6687,7 +6246,6 @@ extern "C" void aura_periodic_epoch_invariant_walk_if_due(void) {
     (void)aura_epoch_invariant_must_deopt_stale_live_closures();
     aura_soft_fuse_record(behind_after_clear);
 }
-
 // Issue #2668 / #2980: event-driven soft walk on commit_func_table_swap /
 // aura_aot_bump_func_table_epoch. Closes the burst-mutation window
 // that pure periodic Soft leaves open under reemit storms. Shares
@@ -6737,7 +6295,6 @@ extern "C" void aura_event_driven_epoch_invariant_walk_if_due(void) {
         g_epoch_residual_merged_heal_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 extern "C" bool aura_emit_object_file(const void* mod, const char* path) {
     (void)mod;
     if (!path)
@@ -6750,8 +6307,6 @@ extern "C" bool aura_emit_object_file(const void* mod, const char* path) {
     }
     return false;
 }
-
-
 // Issue #2601: exhausted min-dirty retry closed loop driver.
 // Defined here (not in hot_update_registry.cpp) because it needs
 // aura_reemit_aot_for_dirty + aot_metrics() — bridge-side resources.
@@ -6801,7 +6356,6 @@ extern "C" void aura_hot_update_maybe_retry_exhausted_min_dirty(void) {
             return;
     }
 }
-
 namespace {
 struct AotSlotCAbiReg {
     AotSlotCAbiReg() noexcept { // #4936: static init must not throw

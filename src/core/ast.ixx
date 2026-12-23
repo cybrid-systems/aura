@@ -5,7 +5,6 @@
 // persistent_child_vector.hh don't conflict with `import std;`.
 module;
 #include "core/scale_constants.hh"
-
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -43,7 +42,6 @@ module;
 #include "reflect/node_tag_names.hh"    // Wave B1: shared NodeTag names
 #include <contracts>
 #include <shared_mutex>
-
 #include "core/runtime_config.hh"
 export module aura.core.ast;
 import std;
@@ -52,13 +50,10 @@ import aura.core.type;
 import aura.core.mutation;
 import aura.core.concepts;
 export import aura.core.mutation;
-
 namespace aura::ast {
-
 // ── Common type aliases ──────────────────────────────────────
 // NodeId / NULL_NODE / SymId come from aura.core.mutation (#275).
 export constexpr SymId INVALID_SYM = ~0u;
-
 // ── Restamp policy (SSOT: flatast_restamp.hh) ────────────────
 // Re-exported so `import aura.core.ast` keeps prior public surface.
 export using ::aura::ast::RestampPolicy;
@@ -95,7 +90,6 @@ export using ::aura::ast::resolve_restamp_budget_nodes;
 export using ::aura::ast::restamp_budget_nodes_effective;
 export using ::aura::ast::set_restamp_budget_nodes_for_process;
 export using ::aura::ast::clear_restamp_budget_nodes_override_for_test;
-
 // ── Wave B3: small public AST PODs on auto_serialize ─────────
 //
 // SourceLocation, Patch, MatchClauseInfo, NodeLifecycleStats,
@@ -142,7 +136,6 @@ export using ::aura::ast::clear_restamp_budget_nodes_override_for_test;
 // (SourceLocation, Patch, NodeViewLike with std::span<const
 // char>) and documents the limitations for the more complex
 // types.
-
 // ── Source location ────────────────────────────
 export struct SourceLocation {
     std::uint32_t line = 0, column = 0, file = 0;
@@ -158,13 +151,10 @@ export enum class SyntaxMarker : std::uint8_t {
     // number zero and compiled code returned fixnum 0 for `()`.
     EmptyList = 3, // () — the empty-list literal
 };
-
-
 // ── Phase tag (Trees-That-Grow) ──────────────────────────────
 export struct ParsedPhase {
     static constexpr std::uint32_t id = 0;
 };
-
 // ── Node tags ────────────────────────────────────────────────
 export enum class NodeTag : std::uint32_t {
     LiteralInt = 0x01,
@@ -213,7 +203,6 @@ export enum class NodeTag : std::uint32_t {
     Constraint = 0x22,
     Class = 0x23,
 };
-
 // Issue #402: FlatAST summary flags. Bit-set computed eagerly
 // in add_node (O(1) per add) so needs_tree_walker_fallback
 // can fast-path trivial expressions (all bits == 0) without
@@ -238,8 +227,6 @@ export enum class SummaryFlag : std::uint32_t {
     HasUserBindingVar = 1u << 9, // Variable sym_id in user_bindings_ (cross-cutting with state)
     HasUnresolvedVar = 1u << 10, // Variable sym_id not in primitives + not in ir_cache_
 };
-
-
 // ── StringPool — arena-backed string interner ──────────────────
 //
 // Interns strings into a contiguous character buffer and returns
@@ -261,7 +248,6 @@ export enum class SummaryFlag : std::uint32_t {
 // (OwnedSharedMutex, defined above before this class). concurrent
 // intern is serialized, concurrent resolve / find_by_name is parallel.
 //
-
 // Issue #2062: file-level atomic observability for StringPool intern.
 // g_stringpool_intern_total is bumped on every intern() call (after the
 // write_lock is acquired — counts actual intern operations, not lock
@@ -276,19 +262,15 @@ static std::atomic<std::uint64_t> g_stringpool_intern_total{0};
 // lookup fallback — so as one std::atomic it put a shared cache-line RMW
 // on the resolution path of every fiber. Sharded; totals stay exact.
 static aura::core::ShardedCounter g_stringpool_intern_concurrent_readers_total{0};
-
 export [[nodiscard]] std::uint64_t stringpool_intern_total() noexcept {
     return g_stringpool_intern_total.load(std::memory_order_relaxed);
 }
-
 export [[nodiscard]] std::uint64_t stringpool_intern_concurrent_readers_total() noexcept {
     return g_stringpool_intern_concurrent_readers_total.load(std::memory_order_relaxed);
 }
-
 // OwnedSharedMutex — SSOT in owned_shared_mutex.hh (GMF include above).
 // Used as FlatAST::structural_mtx_ / metadata_mtx_ / dirty_column_mtx_ /
 // flatast_mutex_ and StringPool::mtx_ (Issue #2062 / #222 / #300).
-
 export class StringPool {
 public:
     explicit StringPool(std::pmr::polymorphic_allocator<std::byte> alloc = {})
@@ -302,7 +284,6 @@ public:
         // Initialize hash table (power of 2, start small)
         rehash(::aura::scale::kBits64);
     }
-
     // Intern a string — returns a stable SymId.
     // Issue #2062: thread-safe under concurrent readers + writers via
     // std::shared_mutex placed in storage_ (placement-new, see construct()).
@@ -331,11 +312,9 @@ public:
         const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
         if (!ro_span_.empty())
             materialize_ro_buf_unlocked_();
-
         const auto hash = hash_str(s);
         const auto mask = hash_capacity_ - 1;
         auto idx = hash & mask;
-
         while (hash_tbl_[idx] != INVALID_SYM) {
             const auto existing = hash_tbl_[idx];
             // Use resolve_unlocked here — intern() already holds the
@@ -346,20 +325,15 @@ public:
                 return existing;    // already interned
             idx = (idx + 1) & mask; // linear probe
         }
-
         // Not found — intern
         auto offset = push_entry(s);
-
         hash_tbl_[idx] = offset;
-
         // Grow if load factor > 0.5
         ++entry_count_;
         if (entry_count_ * 2 > hash_capacity_)
             rehash(hash_capacity_ * 2);
-
         return offset;
     }
-
     // Issue #6100 (I2): bulk-intern an indexed string table under one write
     // lock with a single pre-sized hash table allocation (zero lock/rehash
     // churn when restoring a module StringPool from .abfc v7).
@@ -380,7 +354,6 @@ public:
         }
         if (target_cap > hash_capacity_)
             rehash(target_cap);
-
         for (std::uint32_t i = 0; i < count; ++i) {
             const std::string_view str = getter(i);
             if (str.empty()) {
@@ -411,7 +384,6 @@ public:
         }
         return out;
     }
-
     // Issue #6100 (I2): zero-copy read-only bind over an mmapped .abfc v7
     // raw StringPool buffer. resolve() reads resolve_snap_ lock-free with
     // zero allocations or hashing; any subsequent intern()/find_by_name()
@@ -419,7 +391,6 @@ public:
     [[nodiscard]] bool empty_for_readonly_bind() const noexcept {
         return ro_span_.empty() && entry_count_ == 0 && buf_.size() == kEntryHeader + 1;
     }
-
     bool bind_readonly_buf(const char* data, std::size_t size,
                            std::shared_ptr<const void> pin) noexcept {
         if (data == nullptr || size < kEntryHeader + 1 || !pin)
@@ -431,13 +402,11 @@ public:
         resolve_snap_.size.store(size, std::memory_order_release);
         return true;
     }
-
     [[nodiscard]] std::span<const char> raw_buf_view() const noexcept {
         if (!ro_span_.empty())
             return ro_span_;
         return {buf_.data(), buf_.size()};
     }
-
     // Resolve a SymId back to string_view. Issue #6073: lock-free read
     // against retired-buffer snapshot (append-only; old backing buffers stay
     // alive until ~StringPool() so concurrent intern() never invalidates an
@@ -461,7 +430,6 @@ public:
         const std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
         return resolve_unlocked(sym_id);
     }
-
     // Issue #372: reverse name → SymId lookup.
     //
     // Reuses the existing hash_tbl_ probe loop (same FNV-1a
@@ -507,7 +475,6 @@ public:
         }
         return std::nullopt;
     }
-
     // Issue #4558: probe without locking (caller holds mtx_ shared or
     // unique). Same FNV-1a + linear probe as intern / find_by_name.
     [[nodiscard]] std::optional<SymId> probe_unlocked(std::string_view s) const noexcept {
@@ -522,20 +489,17 @@ public:
         }
         return std::nullopt;
     }
-
     // Issue #5195 residual: every entry carries an explicit 32-bit length
     // before its bytes, so a string literal may hold a NUL and still resolve
     // at full length. Layout: [u32 len][bytes][0]. SymId is the prefix
     // offset; the trailing NUL keeps .data() usable as a C string for the
     // (overwhelmingly common) NUL-free case.
     static constexpr std::size_t kEntryHeader = sizeof(std::uint32_t);
-
     [[nodiscard]] static std::uint32_t load_entry_len(const char* p) noexcept {
         std::uint32_t n = 0;
         std::memcpy(&n, p, sizeof n);
         return n;
     }
-
     SymId push_entry(std::string_view s) const {
         auto offset = static_cast<SymId>(buf_.size());
         const auto n = static_cast<std::uint32_t>(s.size());
@@ -546,7 +510,6 @@ public:
         publish_resolve_snap_append(offset, raw, s);
         return offset;
     }
-
     [[nodiscard]] std::string_view decode_entry(SymId id) const noexcept {
         const char* p = buf_.data() + id;
         const auto n = load_entry_len(p);
@@ -554,7 +517,6 @@ public:
             return {};
         return std::string_view(p + kEntryHeader, n);
     }
-
     // Issue #2062: resolve helper that bypasses the shared_mutex
     // (assumes the caller already holds the appropriate lock).
     // Used by find_by_name which holds a shared_lock.
@@ -563,10 +525,8 @@ public:
             return {};
         return decode_entry(id);
     }
-
     // Total bytes used for string data
     [[nodiscard]] std::size_t data_size() const noexcept { return buf_.size(); }
-
     // Issue #187 (P0): observability for the hash table. 0.0 = empty,
     // 1.0 = fully packed. load_factor (entries / capacity) is the
     // standard metric. We expose it alongside the raw counts so the
@@ -631,7 +591,6 @@ public:
             return 0.0;
         return static_cast<double>(ds - used) / static_cast<double>(ds);
     }
-
     // Issue #2408 / #2409: string_bytes walk under caller-held lock.
     [[nodiscard]] std::size_t string_bytes_total_unlocked() const noexcept {
         std::size_t total = 1; // leading \0
@@ -642,7 +601,6 @@ public:
         }
         return total;
     }
-
     // Issue #187 (P0): conservative compact() that rebuilds the
     // hash table at the smallest power-of-2 capacity that still
     // holds all live entries (load factor 0.5-0.6). SymIds (which
@@ -670,7 +628,6 @@ public:
         std::size_t saved = (before > after) ? (before - after) : 0;
         return saved;
     }
-
     // Reset all state
     void reset() {
         resolve_snap_.size.store(0, std::memory_order_release);
@@ -684,7 +641,6 @@ public:
         intern_epoch_ = next_intern_epoch();
         rehash(::aura::scale::kBits64);
     }
-
     // Issue #3457: pool-local SymId intern cache identity. Recycled
     // StringPool objects at the same address get a new epoch so
     // Evaluator intern tables cannot HIT a stale heap index.
@@ -764,15 +720,12 @@ private:
         }
         return h;
     }
-
     void rehash(std::uint32_t new_cap) const {
         auto old_tbl = std::move(hash_tbl_);
         auto old_cap = hash_capacity_;
-
         hash_capacity_ = new_cap;
         hash_tbl_.assign(new_cap, INVALID_SYM);
         entry_count_ = 0;
-
         for (std::uint32_t i = 0; i < old_cap; ++i) {
             if (old_tbl[i] != INVALID_SYM) {
                 // Use resolve_unlocked here — rehash is always called
@@ -789,7 +742,6 @@ private:
             }
         }
     }
-
     void materialize_ro_buf_unlocked_() const {
         if (ro_span_.empty())
             return;
@@ -834,10 +786,8 @@ private:
         // Keep ro_pin_ alive until ~StringPool so any concurrent lock-free
         // resolve() reader that sampled ro_span_ stays safe (#6073).
     }
-
     // Backing store: contiguous null-terminated strings
     mutable cow::TrackedColumn<char> buf_;
-
     // Open-addressing hash table (SymId → offset into buf_)
     mutable cow::TrackedColumn<SymId> hash_tbl_;
     mutable std::uint32_t hash_capacity_ = 0;
@@ -883,7 +833,6 @@ private:
             return *this;
         }
     };
-
     void retire_current_snap() const {
         if (resolve_snap_.cur) {
             resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
@@ -891,7 +840,6 @@ private:
         }
         resolve_snap_.data.store(nullptr, std::memory_order_release);
     }
-
     void rebuild_resolve_snap_full() const {
         const std::size_t need = buf_.size();
         if (need == 0)
@@ -909,7 +857,6 @@ private:
         resolve_snap_.data.store(raw_ptr, std::memory_order_release);
         resolve_snap_.size.store(need, std::memory_order_release);
     }
-
     void publish_resolve_snap_append(SymId offset, const char* len_raw,
                                      std::string_view str) const {
         const std::size_t need = buf_.size();
@@ -924,9 +871,7 @@ private:
         dst[kEntryHeader + str.size()] = '\0';
         resolve_snap_.size.store(need, std::memory_order_release);
     }
-
     mutable ResolveSnap resolve_snap_;
-
     // Issue #2062: thread-safe intern via OwnedSharedMutex (placement-new
     // helper for the std::shared_mutex). intern() takes mutable_get() (unique_lock);
     // find_by_name() takes get() (shared_lock); resolve() is lock-free via
@@ -938,7 +883,6 @@ private:
         return src.fetch_add(1, std::memory_order_relaxed);
     }
 };
-
 // ── Node metadata (constexpr table for reflection/validation) ──
 export struct NodeMeta {
     NodeTag tag;
@@ -953,7 +897,6 @@ export struct NodeMeta {
     // infer gap-ness from .name or a fake LiteralInt .tag.
     bool is_gap = false;
 };
-
 // Tag-to-metadata mapping, indexed by `tag - 1` for tag in [0x01,0x23].
 // Names: kNodeTagNames (Wave B1). Only 0x0C is a true hole.
 export constexpr std::array<NodeMeta, kNodeTagNameCount> kNodeMeta = {{
@@ -996,18 +939,15 @@ export constexpr std::array<NodeMeta, kNodeTagNameCount> kNodeMeta = {{
     {NodeTag::Constraint, kNodeTagNames[33], 0, true, false, false, false, false},
     {NodeTag::Class, kNodeTagNames[34], 0, true, false, false, false, false},
 }};
-
 // Issue #2410: last valid NodeTag value (Class = 0x23). Index into
 // kNodeMeta is (tag - 1); valid tags are [0x01, kNodeTagMax].
 export constexpr std::uint32_t kNodeTagMax = static_cast<std::uint32_t>(NodeTag::Class);
-
 // Issue #2410: true when tag is in the dense table range [0x01, Class].
 // Note: 0x0C is a reserved gap but still has a table entry (name "<gap>").
 export [[nodiscard]] constexpr bool is_valid_node_tag(NodeTag tag) noexcept {
     const auto idx = static_cast<std::uint32_t>(tag);
     return idx >= 1 && idx <= kNodeTagMax;
 }
-
 // Issue #2410: bounds-checked tag→metadata. Invalid tags (0 / >Class)
 // return kNodeMeta[0] (LiteralInt) as a well-defined sentinel — never
 // OOB into kNodeMeta. Hot path: single compare, still constexpr.
@@ -1017,7 +957,6 @@ export constexpr const NodeMeta& meta(NodeTag tag) noexcept {
         return kNodeMeta[0]; // sentinel — AC1/AC2
     return kNodeMeta[static_cast<std::size_t>(idx) - 1];
 }
-
 // Compile-time validation: shape flags + name table anchors
 consteval bool validate_node_meta() {
     if (kNodeMeta.size() != kNodeTagNameCount)
@@ -1107,7 +1046,6 @@ static_assert(kNodeMeta.size() == static_cast<std::size_t>(NodeTag::Class),
               "kNodeMeta.size() must equal NodeTag::Class (0x23)");
 static_assert(kNodeMeta.size() == kNodeTagNameCount,
               "kNodeMeta.size() must equal kNodeTagNameCount");
-
 // ── NodeView — lightweight non-owning read view ────────────────
 export struct NodeView {
     NodeId id = NULL_NODE; // node index in the FlatAST
@@ -1133,22 +1071,18 @@ export struct NodeView {
     std::span<const SymId> params;
     std::span<const NodeId> param_annotations; // annotation node IDs, may be NULL_NODE
     SyntaxMarker marker = SyntaxMarker::User;
-
     [[nodiscard]] bool has_int() const noexcept { return tag == NodeTag::LiteralInt; }
     [[nodiscard]] bool has_float() const noexcept { return tag == NodeTag::LiteralFloat; }
     [[nodiscard]] bool has_name() const noexcept { return sym_id != INVALID_SYM; }
     NodeId child(std::uint32_t i) const { return i < children.size() ? children[i] : NULL_NODE; }
 };
-
 // MutationRecord / rollback types live in aura.core.mutation (#275).
-
 // ── Patch — AI mutation descriptor ─────────────────────────────
 export struct Patch {
     NodeId node = NULL_NODE;
     std::uint32_t field_offset = 0;
     std::uint64_t new_value = 0;
 };
-
 // ── Match clause metadata (for exhaustiveness checking) ──
 // Maps let-node-id → list of constructor SymIds used in match clauses.
 // If a wildcard pattern (_) is used, stores a single INVALID_SYM entry.
@@ -1166,7 +1100,6 @@ export struct MatchClauseInfo {
     // Normalized subject TypeId.index from last exhaustiveness check (0 = unknown).
     std::uint32_t subject_type_id = 0;
 };
-
 // Issue #261: observability POD for NodeId lifecycle / fragmentation.
 export struct NodeLifecycleStats {
     std::size_t total_slots = 0;
@@ -1174,7 +1107,6 @@ export struct NodeLifecycleStats {
     std::size_t free_slots = 0;
     double fragmentation_ratio = 0.0;
 };
-
 // Issue #263: post-restore consistency report (generation + span validity).
 export struct PostRestoreReport {
     std::size_t violations = 0;
@@ -1182,9 +1114,7 @@ export struct PostRestoreReport {
     std::size_t live_nodes = 0;
     std::size_t free_slots = 0;
 };
-
 // ── FlatAST — SoA flat index-based AST ─────────────────────────
-
 // ═══════════════════════════════════════════════════════════════
 // Generic AST traversal helpers (Phase A hoisting)
 //
@@ -1201,7 +1131,6 @@ export struct PostRestoreReport {
 // optionally AuraInvocable for visitor/predicate params). Zero
 // runtime overhead: template-inlined at -O3.
 // ═══════════════════════════════════════════════════════════════
-
 // ── Generic AST traversal helper (ASTContainer-constrained) ──────────
 //
 // Walks every child of `root` in `ast` and invokes `vis(child_id)`
@@ -1250,7 +1179,6 @@ constexpr std::size_t walk_children(C& ast, Id root, Visitor&& vis) {
     }
     return count;
 }
-
 // Issue #2614: production hot walk entry that *requires* ChildrenColumnarProvider.
 // Intentionally stricter than walk_children — non-columnar ASTs fail to compile.
 export template <typename Id, typename C, typename Visitor>
@@ -1266,7 +1194,6 @@ constexpr std::size_t walk_children_hot(C& ast, Id root, Visitor&& vis) {
                   "Issue #2614: walk_children_hot requires SoAColumnarFull children column");
     return aura::core::walk_children_column(safe, [&](auto child) { vis(static_cast<Id>(child)); });
 }
-
 // ── count_nodes_with_predicate — recursive DFS counter ────────────
 //
 // Phase D helper. Walks the subtree rooted at `root`, invoking
@@ -1299,7 +1226,6 @@ export template <typename Id, typename C, typename P>
                       [&](Id child) { count += count_nodes_with_predicate(ast, child, pred); });
     return count;
 }
-
 // ── find_first_node_with — recursive DFS first-match finder ──────
 //
 // Phase D helper. Walks the subtree rooted at `root` in pre-order
@@ -1329,7 +1255,6 @@ export template <typename Id, typename C, typename P>
     });
     return found;
 }
-
 // ── walk_ancestors — parent-chain upward walk ──────────────
 //
 // Phase D.5 helper. Walks the parent chain starting at
@@ -1377,7 +1302,6 @@ constexpr std::size_t walk_ancestors(C& ast, Id start, V&& vis) {
     }
     return count;
 }
-
 // ── count_nodes_with_tag — tag-based DFS counter ────────────────
 //
 // Phase A.2 helper. DFS from root, count nodes whose tag
@@ -1401,7 +1325,6 @@ export template <typename Id, typename C, typename Tag>
     return count_nodes_with_predicate<Id>(ast, root,
                                           [&ast, tag](Id id) { return ast.tag(id) == tag; });
 }
-
 // ── Issue #2457: shared_ptr COW pmr vector for FlatAST logs ────
 //
 // mutation_log_ / narrowing_log_ can grow to 100K+ entries after a
@@ -1423,21 +1346,17 @@ public:
     using reverse_iterator = typename vector_type::reverse_iterator;
     using const_reverse_iterator = typename vector_type::const_reverse_iterator;
     using allocator_type = typename vector_type::allocator_type;
-
     CowPmrVector()
         : resource_(std::pmr::get_default_resource())
         , data_(std::make_shared<vector_type>(allocator_type{resource_})) {}
-
     explicit CowPmrVector(std::pmr::polymorphic_allocator<std::byte> alloc)
         : resource_(alloc.resource())
         , data_(std::make_shared<vector_type>(allocator_type{resource_})) {}
-
     // Copy: share storage (O(1)).
     ~CowPmrVector() = default;
     CowPmrVector(const CowPmrVector& other) noexcept
         : resource_(other.resource_)
         , data_(other.data_) {}
-
     CowPmrVector& operator=(const CowPmrVector& other) noexcept {
         if (this != &other) {
             resource_ = other.resource_;
@@ -1445,14 +1364,12 @@ public:
         }
         return *this;
     }
-
     // Move: take ownership; leave other with a fresh empty unique vector.
     CowPmrVector(CowPmrVector&& other) noexcept
         : resource_(other.resource_)
         , data_(std::move(other.data_)) {
         other.data_ = std::make_shared<vector_type>(allocator_type{other.resource_});
     }
-
     CowPmrVector& operator=(CowPmrVector&& other) noexcept {
         if (this != &other) {
             resource_ = other.resource_;
@@ -1461,25 +1378,21 @@ public:
         }
         return *this;
     }
-
     // Replace storage with a uniquely-owned vector (e.g. compact rebuild).
     CowPmrVector& operator=(vector_type&& v) {
         resource_ = v.get_allocator().resource();
         data_ = std::make_shared<vector_type>(std::move(v));
         return *this;
     }
-
     [[nodiscard]] const vector_type& view() const noexcept { return *data_; }
     [[nodiscard]] vector_type& mut() {
         ensure_unique();
         return *data_;
     }
-
     // Implicit view for `const vector&` return sites / span construction.
     [[nodiscard]] operator const vector_type&() const noexcept { return *data_; }
     // Non-const conversion COWs when shared (write-path drop-in).
     [[nodiscard]] operator vector_type&() { return mut(); }
-
     [[nodiscard]] size_type size() const noexcept { return data_->size(); }
     [[nodiscard]] size_type capacity() const noexcept { return data_->capacity(); }
     [[nodiscard]] bool empty() const noexcept { return data_->empty(); }
@@ -1489,11 +1402,9 @@ public:
         return data_->data();
     }
     [[nodiscard]] allocator_type get_allocator() const noexcept { return data_->get_allocator(); }
-
     [[nodiscard]] const T& operator[](size_type i) const { return (*data_)[i]; }
     // Non-const index COWs when shared (write path).
     [[nodiscard]] T& operator[](size_type i) { return mut()[i]; }
-
     // Range-for / iteration is always const-view — does NOT COW.
     // Mutating loops must use `for (auto& x : cow.mut())` so a
     // shared log is not detached by a read-only scan after copy.
@@ -1505,17 +1416,14 @@ public:
     [[nodiscard]] const_reverse_iterator rend() const noexcept { return data_->rend(); }
     [[nodiscard]] const_reverse_iterator rbegin() noexcept { return data_->rbegin(); }
     [[nodiscard]] const_reverse_iterator rend() noexcept { return data_->rend(); }
-
     template <typename U> void push_back(U&& value) { mut().push_back(std::forward<U>(value)); }
     void clear() { mut().clear(); }
     void reserve(size_type n) { mut().reserve(n); }
     void resize(size_type n) { mut().resize(n); }
     void shrink_to_fit() { mut().shrink_to_fit(); }
-
     template <typename Iter> iterator erase(Iter first, Iter last) {
         return mut().erase(first, last);
     }
-
     // True when this instance is the sole owner (no COW share).
     [[nodiscard]] bool unique() const noexcept { return data_.use_count() == 1; }
     // Refcount for tests / diagnostics (approximate under races).
@@ -1523,7 +1431,6 @@ public:
     // Times ensure_unique deep-copied the vector. A snapshot must not
     // leave this wrapper shared, or the next append copies every record.
     [[nodiscard]] std::uint64_t detach_count() const noexcept { return detach_count_; }
-
     // Drop this wrapper's share without copying. The other owners keep
     // the vector. Used when a snapshot shell must not pin the live log.
     void drop_share() { data_ = std::make_shared<vector_type>(allocator_type{resource_}); }
@@ -1535,12 +1442,10 @@ private:
             ++detach_count_;
         }
     }
-
     std::pmr::memory_resource* resource_;
     std::shared_ptr<vector_type> data_;
     std::uint64_t detach_count_ = 0;
 };
-
 // Issue #4772: the columns a wholesale FlatAST copy mirrors (operator=), in
 // declaration order. Each is a cow::TrackedColumn / cow::TrackedMap, so a
 // snapshot image shares every chunk no write touched since the previous
@@ -1617,7 +1522,6 @@ private:
     X(slot_generation_) \
     X(free_list_)
 // clang-format on
-
 // Issue #5662: a stable identity for the per-flat name-resolution memo.
 // The memo used the FlatAST address as its key; a freed child flat's address
 // can be reused by the next COW clone, which made the old bucket look like a
@@ -1627,7 +1531,6 @@ inline std::uint64_t next_flat_name_res_uid() noexcept {
     static std::atomic<std::uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);
 }
-
 export class FlatAST {
     // ── Issue #2413 / #2488 — concurrent access contract (read this) ───
     //
@@ -1748,7 +1651,6 @@ export class FlatAST {
     // two orders agree and no cycle exists. Nothing acquires flatast_mutex_
     // while holding this.
     mutable std::shared_mutex node_slot_publish_mtx_;
-
     // Issue #3868: SoA seqlock write epoch. Bumped even→odd on
     // writer-section entry and odd→even on exit — SoaSeqlockWriteSection
     // inside the flatast_mutex_ exclusive regions of add_node/clear, and
@@ -1764,7 +1666,6 @@ export class FlatAST {
     // epoch or an epoch advance mid-assemble and retried (or fell back to
     // the locked path). Cost of a clean assemble: two acquire loads.
     mutable std::atomic<std::uint64_t> soa_get_torn_retry_total_{0};
-
     // Issue #3868: RAII writer section for the seqlock epoch — open
     // (even→odd) on construction, close (odd→even) on destruction so
     // every add_node/clear return path is covered. The scope MUST sit
@@ -1885,7 +1786,6 @@ private:
         slot_generation_[id] =
             aura::core::next_slot_generation(static_cast<std::uint32_t>(slot_generation_[id]));
     }
-
     [[nodiscard]] std::vector<bool> mark_live_nodes() const {
         std::vector<bool> live(size(), false);
         if (size() == 0)
@@ -1920,7 +1820,6 @@ private:
         }
         return live;
     }
-
     // Issue #402: compute the summary-flag bits set by adding
     // a node of the given tag with default int_value=0 and
     // INVALID_SYM. Bits that depend on int_value (Lambda dotted
@@ -1943,14 +1842,12 @@ private:
                 return 0;
         }
     }
-
     // Issue #4598: the linear-op tag set the MutationBoundaryGuard exit
     // scan looks for (mirrors subtree_has_linear_ops, type_checker_impl.cpp:64).
     [[nodiscard]] static constexpr bool is_linear_op_tag(NodeTag tag) noexcept {
         return tag == NodeTag::Linear || tag == NodeTag::Move || tag == NodeTag::Borrow ||
                tag == NodeTag::MutBorrow || tag == NodeTag::Drop;
     }
-
     // Issue #402: lazy bits set by set_int_value when the
     // value is non-zero (Lambda dotted / TypeAnnotation
     // var-form). Returns the bit(s) to OR-in, or 0 if the
@@ -1968,7 +1865,6 @@ private:
                 return 0;
         }
     }
-
     // Issue #402: lazy bits set by set_sym_id when the sym_id
     // is non-empty. Covers keyword Variables (':foo'),
     // query:/mutate: Call callees, and unresolved Variables
@@ -1997,7 +1893,6 @@ private:
                 return 0;
         }
     }
-
     // Issue #402: public accessors + mutator for the summary
     // bit-set. The fast-path in needs_tree_walker_fallback
     // calls summary_has() once per expression; the slow-path
@@ -2105,7 +2000,6 @@ public:
         }
         summary_flags_.store(f, std::memory_order_release);
     }
-
     [[nodiscard]] NodeId add_node(NodeTag tag, SyntaxMarker m = SyntaxMarker::User) {
         // Issue #1431 Race #2 + #2413 + #2445: hold flatast_mutex_
         // across the full multi-column SoA append (or free-list
@@ -2340,7 +2234,6 @@ public:
             clear_define_ver(id);
         return id;
     }
-
     // SoA storage (all pmr::vector = arena allocated).
     //
     // Issue #2415 audit (thread-safety annotations):
@@ -2377,11 +2270,9 @@ public:
     std::span<const NodeId> ro_child_data_{};
     std::size_t ro_child_node_count_ = 0;
     std::size_t ro_total_children_ = 0;
-
     [[nodiscard]] std::size_t children_col_size_() const noexcept {
         return ro_child_node_count_ > 0 ? ro_child_node_count_ : children_.size();
     }
-
     [[nodiscard]] std::span<const NodeId> node_children_span_(NodeId node_id) const noexcept {
         if (ro_child_node_count_ > 0) {
             if (node_id >= ro_child_node_count_)
@@ -2392,7 +2283,6 @@ public:
             return {};
         return {children_[node_id].data(), children_[node_id].size()};
     }
-
     void materialize_ro_children_() {
         if (ro_child_node_count_ == 0)
             return;
@@ -2712,21 +2602,18 @@ public:
     // Issue #6121: per-node index inside tag_arity_index_[key] for O(1) swap-remove.
     std::vector<std::uint32_t> tag_arity_node_pos_;
     std::uint64_t tag_arity_index_synced_stale_seq_ = 0;
-
     // Issue #6121: incremental dirty-node list (guarded by dirty_column_mtx_).
     // When dirty_node_list_valid_ is true, every node with dirty_[id] != 0
     // appears in dirty_node_list_ (duplicates/cleared entries filtered on read).
     // Falls back to full scan when dirty_node_list_valid_ is false.
     mutable std::vector<NodeId> dirty_node_list_;
     mutable bool dirty_node_list_valid_ = true;
-
     // Issue #6121: monotonic log of detached (parent_=NULL_NODE) or freed
     // (node_gen_=0) NodeIds (guarded by dirty_column_mtx_) so incremental
     // prune visits O(stale) nodes instead of scanning all buckets O(N).
     mutable std::vector<NodeId> tag_arity_stale_log_;
     mutable std::uint64_t tag_arity_stale_base_seq_ = 0;
     mutable std::uint64_t tag_arity_stale_seq_ = 0;
-
     void note_dirty_node_locked_(NodeId id) const noexcept {
         if (!dirty_node_list_valid_)
             return;
@@ -3309,9 +3196,7 @@ public:
     // dirty_ column (tag_ may grow before dirty_ push completes).
     // Uncontended shared_lock is acceptable on the hot short-circuit path.
     bool is_subtree_dirty_node(NodeId id) const noexcept;
-
     std::size_t dirty_nodes_in_range(NodeId start, NodeId end) const noexcept;
-
     mutable std::atomic<std::uint64_t> live_nodes_threshold_warn_count_{0};
     // Configurable soft-compact policy (#1348).
     std::size_t compaction_free_list_threshold_ = ::aura::scale::kOneK;
@@ -3873,7 +3758,6 @@ public:
     // index dirty (like mark_dirty_upward) and, when the index is warm,
     // immediately patches the seed node (append or in-place re-key).
     void mark_dirty_upward_with_index_update(NodeId id);
-
     void set_tag_arity_index_full_rebuild_threshold_pct(std::uint8_t pct) noexcept {
         tag_arity_index_full_rebuild_threshold_pct_ =
             pct == 0 ? 1 : (pct > ::aura::scale::kHundred ? ::aura::scale::kHundred : pct);
@@ -3887,7 +3771,6 @@ public:
     [[nodiscard]] std::uint64_t tag_arity_index_incremental_patches() const noexcept {
         return tag_arity_index_incremental_patches_.load(std::memory_order_relaxed);
     }
-
     // Issue #447 / #1371 / #2419: find all NodeIds matching (tag,
     // arity_min, arity_max). Returns a copy of the bucket.
     // Ensures freshness then looks up under shared tag_arity lock
@@ -3967,7 +3850,6 @@ public:
         }
         return out;
     }
-
     // Issue #6122: collect all live Define nodes from define_index (O(#defines)).
     [[nodiscard]] std::vector<NodeId> all_defines() const {
         // Reuse collect_by_tag (ensures the tag-arity index) so this const
@@ -4036,7 +3918,6 @@ public:
     // column cell so newly_set is computed exactly once (no metric
     // double-count). mark_dirty is outside the lock (non-recursive).
     void apply_verify_dirty_bits(NodeId id, std::uint8_t verify_reasons);
-
     // Issue #469: verification_dirty_ accessor (public, used
     // by the (query:verification-loop-stats) primitive).
     // Issue #2439 / #2440: shared dirty_column_mtx_ + atomic_ref load.
@@ -4049,8 +3930,6 @@ public:
     // Issue #469 / #2439 / #2440: apply verification-dirty bits.
     // Mirrors apply_verify_dirty_bits; exclusive resize + atomic fetch_or.
     void apply_verification_dirty_bits(NodeId id, std::uint8_t reasons);
-
-
     // Issue #313: mark_dirty_verification helper. Convenience
     // wrapper around apply_verification_dirty_bits() that
     // applies all standard verification reasons at once
@@ -4078,14 +3957,11 @@ public:
     // change touching the storage vector, is_dirty / is_dirty_for
     // accessors, and all mark_* helpers.
     static constexpr std::uint8_t kVerificationDirty = 0x20;
-
     // Mark a node as verification-dirty: set all verification
     // reasons on the orthogonal verification_dirty_ side-table
     // + mirror kGeneralDirty on the main dirty_ byte (via
     // apply_verification_dirty_bits).
     void mark_dirty_verification(NodeId id);
-
-
     // Issue #320: per-node epoch accessors + helper.
     //
     // The last_seen_epoch_ column records the
@@ -4102,14 +3978,12 @@ public:
     // compares != any real mutation_epoch_ >= 1, so
     // a never-touched node will look "stale" once
     // after the first real epoch and then settle).
-
     // Issue #2440: SoA side-table cells must be lock-free atomics
     // on target platforms (uint8 dirty/stale + uint64 epoch).
     static_assert(std::atomic<std::uint8_t>::is_always_lock_free,
                   "Issue #2440: uint8 atomic must be lock-free on target");
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free,
                   "Issue #2440: uint64 atomic must be lock-free on target");
-
     // Read-only accessor (public, used by the type
     // checker + tests).
     // Issue #2440: shared dirty_column_mtx_ + atomic_ref load
@@ -4120,7 +3994,6 @@ public:
             return 0;
         return std::atomic_ref<std::uint64_t>(last_seen_epoch_[id]).load(std::memory_order_acquire);
     }
-
     // Stamp the node with the current mutation epoch.
     // Called from mark_dirty() so any future read sees
     // the updated epoch. The size of the column grows
@@ -4135,7 +4008,6 @@ public:
         std::atomic_ref<std::uint64_t>(last_seen_epoch_[id])
             .store(epoch, std::memory_order_release);
     }
-
     // Convenience: stamp a node as having-seen the
     // current global epoch. The caller is expected to
     // pass the epoch from the global mutation counter
@@ -4145,7 +4017,6 @@ public:
     void stamp_last_seen_epoch_to_current(NodeId id, std::uint64_t current_epoch) noexcept {
         stamp_last_seen_epoch(id, current_epoch);
     }
-
     // Issue #339: per-node occurrence-staleness
     // accessors + helpers. The occ_stale_ column
     // records whether the node's occurrence-narrowing
@@ -4203,7 +4074,6 @@ public:
         }
         return n;
     }
-
     // Walk the parent_ chain upward (BFS, the same shape as
     // mark_dirty_upward at line ~3726) and apply
     // verification-dirty to each ancestor. The BFS logic is
@@ -4218,8 +4088,6 @@ public:
     // the broader mark_dirty_upward side effects are wanted
     // alongside verification, callers can chain the two.
     void mark_dirty_verification_upward(NodeId id);
-
-
     // Issue #313 / #2440: read-only accessor for the verification-
     // dirty side-table. Returns the OR'd set of verification
     // reasons set on this node (kCoverageFeedbackDirty |
@@ -4230,10 +4098,7 @@ public:
         return (verification_dirty(id) & verify_mask) != 0;
     }
     void clear_verification_dirty(NodeId id);
-
     void clear_verification_dirty_for(NodeId id, std::uint8_t verify_mask);
-
-
     // Issue #290: macro_dirty_ bit definitions. OR'd into the
     // macro_dirty_ column when clone_macro_body or a
     // self-evolution step touches a node. Setting any macro bit
@@ -4262,7 +4127,6 @@ public:
     // computed exactly once (no metric double-count). mark_dirty is
     // outside the lock (non-recursive mutex).
     void apply_macro_dirty_bits(NodeId id, std::uint8_t reasons);
-
     // Issue #2442 / #290 / #2441: bulk-clear all macro_dirty_ bits across
     // the flat. Called from the (compile:clear-macro-dirty!) primitive
     // and from full-reset paths. Exclusive dirty_column_mtx_ + atomic
@@ -4270,7 +4134,6 @@ public:
     // (AC1 Issue #2442) — shared lock on the reader excludes this exclusive
     // clear mid-loop; atomic store is defense-in-depth.
     void clear_macro_dirty_all() noexcept;
-
     // Issue #2442 / #290 / #2441: count nodes with any macro_dirty_ bit set.
     // Used by the (compile:macro-dirty-count) primitive. Shared lock +
     // atomic loads so concurrent clear_macro_dirty_all cannot race the scan.
@@ -4283,7 +4146,6 @@ public:
         }
         return n;
     }
-
     // Issue #4309: copy/restore macro_dirty_ for ids < n. Pass-loop deny
     // rolls the prefix back when a walk wrote it. Not a metrics field.
     void snapshot_macro_dirty_prefix(std::size_t n, std::vector<std::uint8_t>& out) const {
@@ -4310,7 +4172,6 @@ public:
     [[nodiscard]] NodeId add_raw_node(NodeTag tag, SyntaxMarker m = SyntaxMarker::User) {
         return add_node(tag, m);
     }
-
     cow::PagedTrackedColumn<MatchClauseInfo> match_info_;
     // Issue #150 Phase 1: region annotation side-tables.
     // region_by_sym_ is keyed by the define's SymId (the
@@ -5069,7 +4930,6 @@ private:
     }
     std::shared_ptr<const Image> image_base_;       // columns' dirty bits are relative to this
     std::shared_ptr<const Image> subtree_gen_base_; // subtree_gen_'s bits are relative to this
-
 public:
     explicit FlatAST(std::pmr::polymorphic_allocator<std::byte> alloc = {})
         : tag_(alloc)
@@ -5138,7 +4998,6 @@ public:
         , node_gen_(alloc)
         , slot_generation_(alloc)
         , free_list_(alloc) {}
-
     // Issue #300 follow-up #1: release the children_ column before
     // the rest of ~FlatAST runs. Aliased PCV slots can share one
     // heap control block with a corrupted use_count (ASAN UAF after
@@ -5156,11 +5015,8 @@ public:
                 pcv.abandon_storage();
         });
     }
-
     ~FlatAST() { release_children_for_teardown(); }
-
     // ── Builders ───────────────────────────────────────────────
-
     // Set parent for all children of the given node
     void link_children(NodeId id) {
         // Issue #220/221: walk the per-node PCV. The PCV's
@@ -5188,27 +5044,23 @@ public:
         // Issue #1689: bulk parent rewrite — reindex on next lookup.
         mark_incoming_parent_index_dirty();
     }
-
     // ── Issue #2445: add_* builders (single-threaded mutation) ──
     // Each builder: add_node (flatast_mutex_) then per-slot field
     // writes + link_children. Concurrent multi-builder use requires
     // external serialization (workspace_mtx) until parallel-parse
     // hardening. Single-threaded path is the production default.
-
     [[nodiscard]] NodeId add_literal_float(double val) {
         auto id = add_node(NodeTag::LiteralFloat);
         float_val_[id] = val;
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_literalstring(SymId name) {
         auto id = add_node(NodeTag::LiteralString);
         sym_id_[id] = name;
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_literal(std::int64_t val) {
         auto id = add_node(NodeTag::LiteralInt);
         int_val_[id] = val;
@@ -5217,7 +5069,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_variable(SymId name) {
         auto id = add_node(NodeTag::Variable);
         sym_id_[id] = name;
@@ -5232,7 +5083,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_call(NodeId func, std::span<const NodeId> args) {
         auto id = add_node(NodeTag::Call);
         children_[id] =
@@ -5244,7 +5094,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_if(NodeId cond, NodeId then_b, NodeId else_b) {
         auto id = add_node(NodeTag::IfExpr);
         children_[id] = PersistentChildVector<NodeId>(3, [&](std::size_t i) -> NodeId {
@@ -5253,7 +5102,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Paged param columns keep every NodeView param slice inside one page so
     // NodeView can remain std::span without copying.  Both columns stay the
     // same logical length; padding is real entries and survives snapshot /
@@ -5263,7 +5111,6 @@ public:
     using ParamDataColumn = cow::PagedTrackedColumn<SymId, kParamPageShift>;
     using ParamAnnotColumn = cow::PagedTrackedColumn<NodeId, kParamPageShift>;
     static constexpr std::size_t kParamPageSize = ParamDataColumn::kPageSize;
-
     [[nodiscard]] std::uint32_t append_params_slice_(std::span<const SymId> params,
                                                      std::span<const NodeId> annots) {
         if (param_annot_data_.size() < param_data_.size())
@@ -5287,7 +5134,6 @@ public:
             param_annot_data_[pstart + i] = annots[i];
         return pstart;
     }
-
     // Wire images (and old snapshots) can carry compact param offsets that
     // split a slice across a page boundary.  Re-pack all live slices on a
     // fresh aligned layout; old pages stay untouched for in-flight readers.
@@ -5322,7 +5168,6 @@ public:
             param_begin_[id] = append_params_slice_(params, annots);
         }
     }
-
     // Issue #2449 / #2450: add_lambda / set_lambda_params grow
     // param_data_ + param_annot_data_ under the single-threaded
     // mutation contract (parser/build exclusive). Concurrent
@@ -5344,7 +5189,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Issue #1266 / #2449 / #2450 / #2451: set params on an existing
     // Lambda (mutate :inline-call clone path). Arena fill then begin,
     // then count last under single-threaded mutation contract.
@@ -5359,7 +5203,6 @@ public:
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(params.size());
     }
-
     [[nodiscard]] NodeId add_let(SymId name, NodeId val, NodeId body) {
         auto id = add_node(NodeTag::Let);
         sym_id_[id] = name;
@@ -5368,7 +5211,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_letrec(SymId name, NodeId val, NodeId body) {
         auto id = add_node(NodeTag::LetRec);
         sym_id_[id] = name;
@@ -5377,7 +5219,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_define(SymId name, NodeId val) {
         auto id = add_node(NodeTag::Define);
         sym_id_[id] = name;
@@ -5386,7 +5227,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Issue #150 Phase 1: region annotation side-table.
     // Maps either a define's name (SymId) or a lambda's
     // NodeId (for anonymous lambdas) to the user's
@@ -5487,7 +5327,6 @@ public:
             return std::nullopt;
         return it->second;
     }
-
     // Issue #150 Phase 3 / #2448: mutation impact analysis helper.
     // Given a SymId (the name that was mutated), find all
     // Define nodes whose value subtree references that
@@ -5531,7 +5370,6 @@ public:
         }
         return result;
     }
-
     // Recursive helper: does the subtree rooted at `root`
     // contain a Variable node whose sym_id == `sym`?
     //
@@ -5551,7 +5389,6 @@ public:
     // call sites of this method (defines_referencing_sym,
     // etc.).
     [[nodiscard]] bool subtree_uses_sym(aura::ast::NodeId root, SymId sym) const;
-
     // Issue #372: name-based Define lookup.
     //
     // Walks the AST subtree rooted at `root_` (or an explicit
@@ -5577,7 +5414,6 @@ public:
     [[nodiscard]] std::optional<aura::ast::NodeId>
     find_define_by_name(const StringPool& pool, std::string_view name,
                         std::optional<aura::ast::NodeId> search_root = std::nullopt) const;
-
     // Issue #1685 / #1687: re-resolve a Define after parse_to_flat appends
     // into this FlatAST. Prefer `preferred` when it is still a live matching
     // Define in [0, size_before_parse); otherwise scan that range only so a
@@ -5601,7 +5437,6 @@ public:
         }
         return NULL_NODE;
     }
-
     // Issue #1687: after resolve_define_after_parse, re-derive the Lambda
     // child of a (define (name ...) ...) form. Returns NULL_NODE if the
     // Define is missing or its value child is not a Lambda.
@@ -5618,7 +5453,6 @@ public:
             return NULL_NODE;
         return lambda_id;
     }
-
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     [[nodiscard]] NodeId add_define_type(SymId name, std::span<const SymId> params,
                                          std::span<const NodeId> ctors) {
@@ -5631,7 +5465,6 @@ public:
         children_[id] = PersistentChildVector<NodeId>(ctors.begin(), ctors.end());
         return id;
     }
-
     [[nodiscard]] NodeId add_begin(NodeId* exprs, std::uint32_t count) {
         auto id = add_node(NodeTag::Begin);
         // Build the N-element PCV directly from the exprs array via
@@ -5648,7 +5481,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Export: (export sym1 sym2 ...) — children = Variable nodes
     [[nodiscard]] NodeId add_define_module(SymId name, std::span<const SymId> type_params) {
         auto id = add_node(NodeTag::DefineModule);
@@ -5672,7 +5504,6 @@ public:
         cap_require_count_[id] = static_cast<std::uint32_t>(cap_require.size());
         return id;
     }
-
     [[nodiscard]] NodeId add_export(std::span<const NodeId> syms) {
         auto id = add_node(NodeTag::Export);
         children_[id] = PersistentChildVector<NodeId>(
@@ -5680,7 +5511,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Issue #311: SV `interface` builder. Mirrors add_export's
     // shape (PersistentChildVector of body NodeIds) + stores
     // the interface name in `sym_id_` (same shape as
@@ -5704,7 +5534,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Issue #311: SV `modport` builder. Uses the param_data_
     // side-table (same shape as add_define_module's
     // type_params) to store the port-direction list as a
@@ -5726,7 +5555,6 @@ public:
         param_count_[id] = static_cast<std::uint32_t>(ports.size());
         return id;
     }
-
     // Issue #694: SVA builders. Property/Sequence store the expr as a
     // LiteralString child; Coverpoint uses param_data_ for bins (like
     // Modport); Covergroup stores Coverpoint children; Assert references
@@ -5740,7 +5568,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_sequence(SymId name, SymId expr_sym) {
         auto expr_id = add_literalstring(expr_sym);
         auto id = add_node(NodeTag::Sequence);
@@ -5750,7 +5577,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_coverpoint(SymId var, std::span<const SymId> bins) {
         auto id = add_node(NodeTag::Coverpoint);
         sym_id_[id] = var;
@@ -5759,7 +5585,6 @@ public:
         param_count_[id] = static_cast<std::uint32_t>(bins.size());
         return id;
     }
-
     [[nodiscard]] NodeId add_covergroup(SymId name, std::span<const NodeId> coverpoints) {
         auto id = add_node(NodeTag::Covergroup);
         sym_id_[id] = name;
@@ -5768,7 +5593,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_assert(SymId name, NodeId property_id) {
         auto id = add_node(NodeTag::Assert);
         sym_id_[id] = name;
@@ -5777,7 +5601,6 @@ public:
         link_children(id);
         return id;
     }
-
     // Issue #496: SV constraint builder. Expressions stored in param_data_
     // (same side-table shape as Coverpoint bins / Modport ports).
     [[nodiscard]] NodeId add_constraint(SymId name, std::span<const SymId> expressions) {
@@ -5788,7 +5611,6 @@ public:
         param_count_[id] = static_cast<std::uint32_t>(expressions.size());
         return id;
     }
-
     // Issue #496: SV class builder. Optional base class stored as the first
     // param_data_ entry when base_sym != INVALID_SYM; body items are children_.
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -5806,7 +5628,6 @@ public:
         link_children(id);
         return id;
     }
-
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     void append_param(NodeId id, SymId val) {
         if (id >= param_begin_.size() || id >= param_count_.size())
@@ -5827,7 +5648,6 @@ public:
         param_begin_[id] = append_params_slice_(params, annots);
         param_count_[id] = old_count + 1;
     }
-
     [[nodiscard]] NodeId add_set(SymId name, NodeId val) {
         auto id = add_node(NodeTag::Set);
         sym_id_[id] = name;
@@ -5836,7 +5656,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_macrodef(SymId name, const std::vector<SymId>& params, NodeId body,
                                       bool dotted = false, bool hygienic = false,
                                       bool preserved = false) {
@@ -5868,7 +5687,6 @@ public:
         param_count_[id] = static_cast<std::uint32_t>(params.size());
         return id;
     }
-
     // Issue #120: query the hygienic flag on a MacroDef node.
     // Encoded in bit 1 of int_val_ (dotted is bit 0).
     bool is_hygienic_macrodef(NodeId id) const {
@@ -5890,7 +5708,6 @@ public:
             return false;
         return (int_val_[id] & 4) != 0;
     }
-
     [[nodiscard]] NodeId add_quote(NodeId val) {
         auto id = add_node(NodeTag::Quote);
         children_[id] =
@@ -5898,7 +5715,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_pair(NodeId car, NodeId cdr) {
         auto id = add_node(NodeTag::Pair);
         children_[id] = PersistentChildVector<NodeId>(
@@ -5906,7 +5722,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_type_annotation(SymId type_name, NodeId inner,
                                              SymId var_sym = INVALID_SYM,
                                              bool declaration = false) {
@@ -5923,7 +5738,6 @@ public:
         link_children(id);
         return id;
     }
-
     bool has_var_annot(NodeId node_id) const { return node_id < size() && int_val_[node_id] != 0; }
     // Issue #5941: a 2-arg (: name T) declaration stores -SymId; it is a
     // static signature and a runtime no-op (no value expression).
@@ -5934,7 +5748,6 @@ public:
         return static_cast<SymId>(node_id < size() && int_val_[node_id] < 0 ? -int_val_[node_id]
                                                                             : int_val_[node_id]);
     }
-
     // Issue #4670: a recycled slot keeps children_ until the next reuse.
     // Linking that inner from a freshly popped id closes a cycle when the
     // dead cluster still names the popped id.
@@ -5967,7 +5780,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_move(NodeId inner) {
         auto id = add_node(NodeTag::Move);
         children_[id] =
@@ -5975,7 +5787,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_borrow(NodeId inner) {
         auto id = add_node(NodeTag::Borrow);
         children_[id] =
@@ -5983,7 +5794,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_mut_borrow(NodeId inner) {
         auto id = add_node(NodeTag::MutBorrow);
         children_[id] =
@@ -5991,7 +5801,6 @@ public:
         link_children(id);
         return id;
     }
-
     [[nodiscard]] NodeId add_drop(NodeId inner) {
         auto id = add_node(NodeTag::Drop);
         children_[id] =
@@ -5999,9 +5808,7 @@ public:
         link_children(id);
         return id;
     }
-
     // ── Access ─────────────────────────────────────────────────
-
     // Issue #2413 / #2453 / #2488: multi-column SoA snapshot (PRIMARY reader
     // hot path). Lock-free w.r.t. flatast_mutex_ for (a) external serial /
     // single-thread (AC4). Concurrent with add_node/clear or builder
@@ -6045,7 +5852,6 @@ public:
         // completes against a frozen flat. Guaranteed progress, no livelock.
         return get_soa_safe(id);
     }
-
     // Issue #3868: raw multi-column assemble (probe + defensive default +
     // column loads), extracted verbatim from the pre-#3868 get() body.
     // Call it only through get() (seqlock window) or get_soa_safe() (SoA
@@ -6124,7 +5930,6 @@ public:
             .marker = id < marker_.size() ? marker_[id] : SyntaxMarker::User,
         };
     }
-
     // Issue #5532: tag / int / float / sym / children / params / marker.
     // line, col, name_line, name_col and type_id stay on get() and on
     // line()/col() — diagnostics read those, the bench raw path does not.
@@ -6175,7 +5980,6 @@ public:
             .marker = node < marker_.size() ? marker_[node] : SyntaxMarker::User,
         };
     }
-
     [[nodiscard]] NodeView get_core(NodeId id) const {
         for (int attempt = 0; attempt < 3; ++attempt) {
             const auto epoch_before = soa_write_epoch_.load(std::memory_order_acquire);
@@ -6191,7 +5995,6 @@ public:
         }
         return get_soa_safe(id);
     }
-
     // Issue #5659: let-body bind scan. The live tick walks every node of a
     // let body on each outermost eval (#4745 still clears that memo). The
     // walk reads tag / sym_id / children, and params only for a lambda.
@@ -6306,13 +6109,11 @@ public:
         }
         return walk(load_core);
     }
-
     // Issue #5659: any write that can change a Let's direct-bind decision
     // bumps the ticket; every cached cell from before reads as unknown.
     void bump_let_bind_ticket() noexcept {
         let_bind_ticket_.fetch_add(1, std::memory_order_acq_rel);
     }
-
     // Issue #5659: 0 = unknown, 1 = bind value, 2 = bind cell. A cell is
     // valid only while its ticket matches the flat's current ticket.
     [[nodiscard]] std::uint8_t let_bind_kind_cached(NodeId node_id) noexcept {
@@ -6325,7 +6126,6 @@ public:
             return 0;
         return static_cast<std::uint8_t>(cell & 0x3u);
     }
-
     // Issue #5659: evaluate the Let at let_id. Unknown cells are filled by
     // one bottom-up pass over the flat, so a chain of k Lets costs O(n),
     // not O(k*n). A Let with no enclosing Define is never cached as 1:
@@ -6341,7 +6141,6 @@ public:
         }
         return scan_let_bind_kind(body, name);
     }
-
     // Issue #5659: one post-order walk fills every Let it reaches. A binder
     // stack resolves each set!/captured Variable to the innermost Let so
     // shadowing matches scan_let_bind_kind. Results publish only after the
@@ -6355,7 +6154,6 @@ public:
         const auto epoch0 = soa_write_epoch_.load(std::memory_order_acquire);
         if ((epoch0 & 1u) != 0u)
             return false;
-
         struct PendingLet {
             NodeId node_id = NULL_NODE;
             bool found = false;
@@ -6390,7 +6188,6 @@ public:
         binders.reserve(::aura::scale::kBits64);
         events.reserve(::aura::scale::kTwoHundredFiftySix);
         results.reserve(::aura::scale::kBits64);
-
         const auto push_children = [&](const NodeView& view) {
             for (std::size_t child_index = view.children.size(); child_index > 0; --child_index)
                 events.push_back(Event{EventKind::Enter,
@@ -6409,7 +6206,6 @@ public:
         }
         if (events.empty())
             return false;
-
         const auto mark = [&](SymId sym) {
             const auto found_binder = by_sym.find(sym);
             if (found_binder == by_sym.end() || found_binder->second.empty())
@@ -6421,7 +6217,6 @@ public:
             if (pending_index != 0xFFFFFFFFu && pending_index < pending.size())
                 pending[pending_index].found = true;
         };
-
         constexpr std::size_t kStepCap = 1000000;
         std::size_t steps = 0;
         std::uint32_t define_depth = 0;
@@ -6569,7 +6364,6 @@ public:
         }
         return true;
     }
-
     // ── Location ──────────────────────────────────────────────
     void set_loc(NodeId id, std::uint32_t line, std::uint32_t col) pre(id < line_.size())
         pre(id < col_.size()) {
@@ -6587,7 +6381,6 @@ public:
     }
     std::uint32_t name_line(NodeId node) const { return name_line_[node]; }
     std::uint32_t name_col(NodeId node) const { return name_col_[node]; }
-
     // Issue #4598: counted tag write for the mutation apply path
     // (ast_impl set-tag). The raw accessor above serves read-only call
     // sites; every live tag transition must go through here so the
@@ -6608,7 +6401,6 @@ public:
     }
     std::int64_t& int_val(NodeId id) { return int_val_[id]; }
     SymId& sym_id(NodeId id) { return sym_id_[id]; }
-
     // Const overloads so ASTContainer<const FlatAST, Id>
     // is satisfied (concept requires `ast.tag(id)` callable
     // on const ast). Used by find_first_node_with<Id, const
@@ -6630,14 +6422,12 @@ public:
         contract_assert(id < sym_id_.size());
         return sym_id_[id];
     }
-
     // ── Parent access ──────────────────────────────────────────
     NodeId parent_of(NodeId id) const {
         // Issue #256: bump the call counter (lifetime total).
         parent_of_call_count_.fetch_add(1, std::memory_order_relaxed);
         return id < parent_.size() ? parent_[id] : NULL_NODE;
     }
-
     // Issue #1689 / #2416 / #2452: mark inverted parent-edge index stale
     // (bulk topology changes). Next collect/lookup rebuilds O(N+E).
     void mark_incoming_parent_index_dirty() const noexcept {
@@ -6645,7 +6435,6 @@ public:
         // cannot observe a stale clean flag after link_children.
         incoming_parent_index_dirty_.store(true, std::memory_order_release);
     }
-
     // Issue #1689: rebuild child→[(parent,idx)...] from children_ SoA.
     // Caller must hold incoming_parent_index_mtx_ exclusively.
     void rebuild_incoming_parent_index_locked_() const {
@@ -6666,12 +6455,10 @@ public:
         incoming_parent_index_dirty_.store(false, std::memory_order_release);
         incoming_parent_index_rebuilds_.fetch_add(1, std::memory_order_relaxed);
     }
-
     void rebuild_incoming_parent_index() const {
         const std::unique_lock<std::shared_mutex> wlock(incoming_parent_index_mtx_.mutable_get());
         rebuild_incoming_parent_index_locked_();
     }
-
     void ensure_incoming_parent_index() const {
         // Issue #2452: acquire load — sees mark_release from writers.
         if (!incoming_parent_index_dirty_.load(std::memory_order_acquire))
@@ -6680,7 +6467,6 @@ public:
         if (incoming_parent_index_dirty_.load(std::memory_order_acquire))
             rebuild_incoming_parent_index_locked_();
     }
-
     // Issue #1689: O(deg) collect of all (parent, child_index) edges to
     // `target`, sorted for safe multi-remove (same parent → higher index first).
     [[nodiscard]] std::vector<std::pair<NodeId, std::uint32_t>>
@@ -6701,7 +6487,6 @@ public:
         });
         return edges;
     }
-
     // Issue #6122: O(deg) distinct parent count for query:ref-counts via incoming_parent_edges_.
     [[nodiscard]] std::int64_t ref_count_of(NodeId target) const {
         if (target == NULL_NODE || target >= size())
@@ -6724,7 +6509,6 @@ public:
         }
         return count;
     }
-
     [[nodiscard]] std::uint64_t incoming_parent_index_rebuilds() const noexcept {
         return incoming_parent_index_rebuilds_.load(std::memory_order_relaxed);
     }
@@ -6737,7 +6521,6 @@ public:
     [[nodiscard]] bool incoming_parent_index_dirty() const noexcept {
         return incoming_parent_index_dirty_.load(std::memory_order_acquire);
     }
-
     // Issue #2412: raw edge cardinality without ensure/rebuild.
     // For tests/diagnostics — public collect paths always rebuild first.
     [[nodiscard]] std::size_t incoming_parent_edge_count_raw(NodeId id) const noexcept {
@@ -6745,9 +6528,7 @@ public:
             return 0;
         return incoming_parent_edges_[id].size();
     }
-
     // ── Child field access ─────────────────────────────────────
-
     std::span<const NodeId> children(NodeId id) const {
         // Issue #256: bump the call counter (lifetime total).
         // The early-return on out-of-range still bumps — we
@@ -6756,7 +6537,6 @@ public:
         children_call_count_.fetch_add(1, std::memory_order_relaxed);
         return node_children_span_(id);
     }
-
     // Issue #370: lifetime-pinned accessor. Returns a
     // SafePCVSpan<NodeId> that bundles the std::span with the
     // underlying storage shared_ptr. As long as the
@@ -6797,11 +6577,9 @@ public:
                                    static_cast<std::uint64_t>(generation_),
                                    wrap_epoch_.load(std::memory_order_relaxed), ng);
     }
-
     [[nodiscard]] SafePCVSpan<NodeId> children_safe(NodeId id) const {
         return children_safe_view(id);
     }
-
     // Issue #2036: default agent-facing children accessor.
     // Alias of children_safe — SafePCVSpan is the default for
     // multi-round structural mutate/query loops. Prefer this
@@ -6811,7 +6589,6 @@ public:
         children_stable_safe_default_total_.fetch_add(1, std::memory_order_relaxed);
         return children_safe_view(id);
     }
-
     // Issue #1520 / #1624 / #2614: preferred columnar children accessor (alias of
     // children_safe with explicit SoA-path metrics). Hot paths
     // (query :pattern, mark_dirty_upward children walk, walk_children / walk_children_hot)
@@ -6870,7 +6647,6 @@ public:
                                    static_cast<std::uint64_t>(generation_),
                                    wrap_epoch_.load(std::memory_order_relaxed), ng);
     }
-
     // Issue #3453: observe in-place dense patch (equal-length set).
     static constexpr int kSetChildLockedDenseInplaceIssue = 3453;
     // Issue #3665: insert/remove splice one dense slot on a synced tree.
@@ -6889,7 +6665,6 @@ public:
     [[nodiscard]] std::uint64_t dense_columns_pcv_sync_total() const noexcept {
         return dense_columns_pcv_sync_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #3402: lazy-sync helper — rebuilds child_data_ /
     // child_begin_ / child_count_ from the legacy children_ PCV
     // vector. Called by children_columnar(id) when dense_dirty_ is
@@ -6921,7 +6696,6 @@ public:
         dense_child_live_ = child_data_.size();
         dense_dirty_ = false;
     }
-
     // Issue #5537: keep child_cap_ aligned with child_count_. A compact
     // that dropped nodes leaves the cap column short; reset it to the
     // packed counts (no spare) rather than indexing the old order.
@@ -6932,7 +6706,6 @@ public:
         for (std::size_t i = 0; i < child_count_.size(); ++i)
             child_cap_[i] = child_count_[i];
     }
-
     // Issue #5537: splice one node's dense slice. A suffix grows in
     // place (the memmove is this node's arity). Any other node moves
     // to the end of child_data_ with spare capacity and leaves its old
@@ -6998,7 +6771,6 @@ public:
         ++dense_child_live_;
         return true;
     }
-
     bool splice_dense_remove_local(NodeId node, std::uint32_t idx, std::uint32_t begin_hint,
                                    std::uint32_t count) {
         if (idx >= count)
@@ -7012,13 +6784,11 @@ public:
             --dense_child_live_;
         return true;
     }
-
     // Issue #3167: current node_gen_ slot for is_stale / force_refresh.
     // 0 if id is out of range (same sentinel children_safe_view uses).
     [[nodiscard]] std::uint16_t node_gen_for(NodeId id) const noexcept {
         return (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
     }
-
     // Issue #6136: unified per-slot generational handle API for FlatAST.
     [[nodiscard]] std::uint32_t node_slot_generation(NodeId node_id) const noexcept {
         return (node_id < slot_generation_.size()) ? slot_generation_[node_id] : 0U;
@@ -7049,7 +6819,6 @@ public:
             aura::core::checked_generational_index(handle, node_slot_generation(handle.index()));
         return get(node_id);
     }
-
     // Issue #3167: re-pin a SafePCVSpan against the current FlatAST state
     // after a successful structural Guard mutates the owner node. If the
     // captured fingerprint (node_id + generation + wrap_epoch + node_gen)
@@ -7079,7 +6848,6 @@ public:
         }
         return safe; // AC2 happy path
     }
-
     // Issue #3328: production Agent export / re-use of a SafePCVSpan
     // (children_stable / query:children-stable). Soft (production=false):
     // return `safe` unchanged — frozen COW view is the Soft contract
@@ -7103,7 +6871,6 @@ public:
             return safe; // happy path — no force_refresh
         return force_refresh_pcv_span(safe, id);
     }
-
     // Issue #3167: stale-across-guard fingerprint mismatch total (auto-
     // bumped by force_refresh_pcv_span). Exposed for observability / Agent
     // export alongside pcv_pin_count / pcv_columnar_hit_rate_bp.
@@ -7111,7 +6878,6 @@ public:
         return g_pcv_hotpath_metrics().pcv_span_stale_across_guard_total.load(
             std::memory_order_relaxed);
     }
-
     // Issue #1624 / #2614: contract-guarded single-child read via columnar path
     // (SafePCVSpan / PCV data). Prefer over raw children()[i] on hot paths.
     [[nodiscard]] NodeId get_child(NodeId id, std::uint32_t idx) const
@@ -7124,7 +6890,6 @@ public:
             return NULL_NODE;
         return col[idx];
     }
-
     // Issue #1520: zero-overhead columnar children metrics (for Agents).
     [[nodiscard]] std::uint64_t children_column_soa_hits() const noexcept {
         return children_column_soa_hits_.load(std::memory_order_relaxed);
@@ -7155,7 +6920,6 @@ public:
         // "Miss" = still paid unordered_map cost (dense miss → map).
         return region_map_lookups_.load(std::memory_order_relaxed);
     }
-
     // Mutable overload (for code paths that need to write through
     // the children list, e.g. fixup_deltas in ast_impl.cpp).
     // PCV is immutable; this returns a const span. For
@@ -7168,7 +6932,6 @@ public:
             return {};
         return std::span<const NodeId>(children_[id].data(), children_[id].size());
     }
-
     // ── Issue #222: structural mutation guard ────────────────────
     //
     // RAII wrapper that holds an exclusive lock on structural_mtx_
@@ -7264,7 +7027,6 @@ public:
         FlatAST* ast_ = nullptr;
         std::unique_lock<std::shared_mutex> lock_;
     };
-
     // Acquire an exclusive lock on structural_mtx_ for the
     // duration of the returned guard's lifetime. Used by
     // set_child / insert_child / remove_child internally;
@@ -7273,7 +7035,6 @@ public:
     [[nodiscard]] StructuralMutationGuard begin_structural_mutation() {
         return StructuralMutationGuard(this);
     }
-
     // Acquire a SHARED (reader) lock on structural_mtx_.
     // The returned guard's lifetime is the duration of the
     // reader's transaction. Use for long-lived reads that
@@ -7316,7 +7077,6 @@ public:
         std::shared_lock<std::shared_mutex> lock_;
     };
     [[nodiscard]] ReaderLockGuard try_acquire_reader_lock() const { return ReaderLockGuard(this); }
-
     // ── Issue #2488: SoA size-domain public guards (flatast_mutex_) ──
     //
     // Distinct from structural_mtx_ ReaderLockGuard / StructuralMutationGuard
@@ -7358,7 +7118,6 @@ public:
         const FlatAST* ast_ = nullptr;
         std::shared_lock<std::shared_mutex> lock_;
     };
-
     class SoAWriteGuard {
     public:
         SoAWriteGuard() noexcept = default;
@@ -7407,7 +7166,6 @@ public:
         FlatAST* ast_ = nullptr;
         std::unique_lock<std::shared_mutex> lock_;
     };
-
     // Shared SoA lock for multi-column reads concurrent with add_node.
     [[nodiscard]] SoAReadGuard try_acquire_soa_reader_lock() const { return SoAReadGuard(this); }
     // Issue #4717: slot-death publication lock (see the member comment).
@@ -7417,7 +7175,6 @@ public:
     // Exclusive SoA lock for external size/mutation batches (rare;
     // add_node/clear already lock exclusively).
     [[nodiscard]] SoAWriteGuard begin_soa_write() { return SoAWriteGuard(this); }
-
     // Issue #2488: multi-column get under SoA *shared* lock — safe
     // concurrent with add_node/clear (writers take exclusive). Prefer
     // this (or an explicit SoAReadGuard spanning multiple gets) when
@@ -7427,7 +7184,6 @@ public:
         SoAReadGuard guard(this);
         return get(id);
     }
-
     // Issue #3868: seqlock observability accessors (tests + dashboards).
     [[nodiscard]] std::uint64_t soa_write_epoch() const noexcept {
         return soa_write_epoch_.load(std::memory_order_acquire);
@@ -7435,7 +7191,6 @@ public:
     [[nodiscard]] std::uint64_t soa_get_torn_retry_total() const noexcept {
         return soa_get_torn_retry_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #1783: exclusive lock on metadata_mtx_ (marker_ /
     // provenance_). Unlike StructuralMutationGuard, does NOT bump
     // generation_ — marker/provenance are observational metadata.
@@ -7479,7 +7234,6 @@ public:
         std::unique_lock<std::shared_mutex> lock_;
     };
     [[nodiscard]] MetadataWriteGuard begin_metadata_mutation() { return MetadataWriteGuard(this); }
-
     // Issue #2418: dual exclusive hold in canonical order
     // (structural_mtx_ → metadata_mtx_). Use when a mutator must
     // update children topology and marker_/provenance_ together.
@@ -7510,7 +7264,6 @@ public:
     [[nodiscard]] CombinedStructuralMetadataWriteGuard begin_structural_and_metadata_mutation() {
         return CombinedStructuralMetadataWriteGuard(this);
     }
-
     // Issue #1783: shared (reader) lock on metadata_mtx_.
     // Issue #2454: must not outlive *ast_ (FlatAST-move lifetime
     // contract — see StructuralMutationGuard).
@@ -7550,7 +7303,6 @@ public:
     [[nodiscard]] MetadataReadGuard try_acquire_metadata_reader_lock() const {
         return MetadataReadGuard(this);
     }
-
     // Issue #222 slice 3/3: _locked() variants of the structural
     // mutators. Caller MUST hold the structural mutation lock
     // (e.g. is inside a begin_structural_mutation() scope). Used
@@ -7606,7 +7358,6 @@ public:
             }
         }
     }
-
     // Issue #2058 / #2906: move children_[id] out so the PCV is typically
     // unique (no snapshot/SafePCVSpan hold) → cow_set writes in place
     // (zero alloc). Canonical pattern (never mutate while the slot holds a
@@ -7790,7 +7541,6 @@ public:
             dense_dirty_ = true; // Issue #3402: never-synced / arity-miss fallback
         }
     }
-
     // Issue #2418: ACQUIRES(structural_mtx_) only — never nests metadata.
     void set_child(NodeId id, std::uint32_t idx, NodeId child) pre(id < children_col_size_()) {
         // Issue #222: acquire the structural mutation guard. The
@@ -7799,7 +7549,6 @@ public:
         StructuralMutationGuard guard(this);
         set_child_locked(id, idx, child);
     }
-
     // Issue #4649: set_child that keeps the OLD occupant's live reverse
     // link when that link points at another parent. A shared subst
     // argument is listed by BOTH the caller and the expansion (the
@@ -7811,7 +7560,6 @@ public:
         StructuralMutationGuard guard(this);
         set_child_locked(id, idx, child, /*keep_caller_edge=*/true);
     }
-
     // Issue #4649: point a node's reverse parent link at the parent
     // that actually lists it. The expand rollback restores a shared
     // child into the expansion slot; the caller's edge (the node that
@@ -7830,7 +7578,6 @@ public:
             return;
         parent_[child] = parent;
     }
-
     // Insert a child at position idx (0 = first, child_count = append)
     // Shifts all subsequent children and updates child_begin_ for later nodes.
     // Issue #2418: ACQUIRES(structural_mtx_) only.
@@ -7842,7 +7589,6 @@ public:
             return; // #2803 inject: leave children_ unchanged (simulates fail)
         insert_child_locked(id, idx, child);
     }
-
     // Issue #2803: atomic-ish move — detach from cur_parent[cur_idx] then
     // insert under new_parent[new_pos]. If insert fails (exception or inject
     // no-op), reattach to the original slot so no NULL_NODE hole / dangling
@@ -7884,12 +7630,10 @@ public:
         }
         return true;
     }
-
     // Issue #2803: arm next insert_child to no-op once (test / fault inject).
     void set_test_inject_insert_child_fail_once(bool arm) noexcept {
         test_inject_insert_child_fail_once_.store(arm, std::memory_order_release);
     }
-
     // Remove a child at position idx by replacing with NULL_NODE
     // Issue #2418: ACQUIRES(structural_mtx_) only.
     void remove_child(NodeId id, std::uint32_t idx) {
@@ -7897,9 +7641,7 @@ public:
         StructuralMutationGuard guard(this);
         remove_child_locked(id, idx);
     }
-
     // ── Bulk ───────────────────────────────────────────────────
-
     // Issue #221: capture a snapshot of children_ for rollback
     // (#177 MutationCheckpoint integration). The returned vector
     // contains PCV copies that share the underlying storage with
@@ -7930,7 +7672,6 @@ public:
             out.push_back(children_[i]);
         return out;
     }
-
     // Issue #221 / #2455: restore children_ from a pre-captured snapshot.
     // The passed-in vector is moved (its shared_ptrs are now bound
     // to children_; back-references to the old PCVs in the
@@ -7962,7 +7703,6 @@ public:
         SoAWriteGuard soa(this);
         restore_children_locked(std::move(snapshot));
     }
-
     // Issue #2455: restore while structural exclusive already held
     // (e.g. multi-step begin_structural_mutation scope). Does not
     // bump generation_ — the outer StructuralMutationGuard dtor does.
@@ -8029,7 +7769,6 @@ public:
         // Issue #1282: if a wrap was observed mid-mutation, restamp now.
         maybe_auto_restamp_on_wrap();
     }
-
     // Issue #3865: capture the hygiene / dirty metadata SoA columns for
     // abort restore (#1893 family) — restoring them with the topology
     // prevents phantom over-dirty cones after an aborted mutation window.
@@ -8051,7 +7790,6 @@ public:
         verification_dirty_ = std::move(snap.verification_dirty_);
         macro_dirty_ = std::move(snap.macro_dirty_);
     }
-
     // Issue #4076: marker_ + provenance_ ride the same abort as macro_dirty_.
     // Empty marker means uncaptured (Soft/Off or lightweight) — keep live
     // columns. A non-empty snapshot is the production enter copy.
@@ -8068,7 +7806,6 @@ public:
         marker_ = std::move(snap.marker);
         provenance_ = std::move(snap.provenance);
     }
-
     // Issue #4310: type columns written by infer inside a production/Full
     // boundary. Empty captured means Soft/Off (or lightweight) — restore
     // keeps the live columns. A captured snapshot restores the enter
@@ -8104,7 +7841,6 @@ public:
         apply(schema_cache_, snap.schema_cache);
         bump_type_cache_generation();
     }
-
     // Issue #2959: Guard abort dual topology path — mutation-log rollback
     // + children_ snapshot restore + parent_ rebuild + dual canary, all
     // under ONE StructuralMutationGuard so densify/steal cannot observe
@@ -8151,7 +7887,6 @@ public:
         restore_marker_provenance(std::move(markers));
         return rolled;
     }
-
     // Issue #2959: bidirectional children_/parent_ consistency check.
     // Forward: every children_[id][i]=cid implies parent_[cid]==id.
     // Reverse: every parent_[cid]=p (p live) implies cid ∈ children_[p].
@@ -8182,7 +7917,6 @@ public:
         }
         return true;
     }
-
     // Issue #2959: seal dual restore (must hold structural exclusive).
     // Bumps dual_restore_total; on mismatch bumps inconsistency canary
     // (Agent-visible; production soak target 0).
@@ -8191,11 +7925,9 @@ public:
         if (!verify_children_parent_topology_consistent())
             topology_dual_restore_inconsistency_total_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #1502: capture parent_ SoA column for strong topology
     // rollback (pairs with snapshot_children). O(n) vector copy.
     std::pmr::vector<NodeId> snapshot_parent() const { return parent_.to_pmr_vector(); }
-
     // Issue #1502: restore parent_ from a pre-captured snapshot.
     // Pads if the live flat grew during a failed mutation (same
     // ghost-node safety as restore_children). Prefer
@@ -8208,7 +7940,6 @@ public:
         parent_ = std::move(snapshot);
         parent_topology_restore_count_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #1502: recompute parent_[cid] = id for every live
     // children_[id] entry. Clears parent_ first so detached /
     // reattached nodes cannot keep a stale back-link after
@@ -8231,7 +7962,6 @@ public:
         // Issue #1689: parent_ rebuild is bulk — refresh inverted index too.
         rebuild_incoming_parent_index();
     }
-
     // Issue #1299/#1300: mark nodes [begin, size()) as free (node_gen_=0)
     // and push onto free_list_. Used after rollback when mutations added
     // nodes that are no longer reachable after children_ restore.
@@ -8268,11 +7998,9 @@ public:
         }
         return freed;
     }
-
     [[nodiscard]] std::uint64_t ghost_orphan_nodes_freed() const noexcept {
         return ghost_orphan_nodes_freed_.load(std::memory_order_relaxed);
     }
-
     // Issue #266: capture / restore sym_id_ for fine-grained rollback
     // of bulk rename operations (mutate :rename-symbol).
     std::pmr::vector<SymId> snapshot_sym_id() const { return sym_id_.to_pmr_vector(); }
@@ -8280,7 +8008,6 @@ public:
         sym_id_ = std::move(snapshot);
         bump_generation();
     }
-
     // Issue #266: Lambda param columns used by rename-symbol.
     struct ParamColumnsSnapshot {
         std::pmr::vector<SymId> param_data;
@@ -8297,7 +8024,6 @@ public:
         param_count_ = std::move(snapshot.param_count);
         bump_generation();
     }
-
     // Issue #1893: hygiene + dirty metadata SoA snapshot for atomic-batch
     // rollback without a full FlatAST deep-copy (:snapshot? #t path).
     // Captures marker_ / provenance_ / dirty_ / macro_dirty_ so
@@ -8319,7 +8045,6 @@ public:
         invalidate_dirty_node_list_();
         macro_dirty_ = std::move(snapshot.macro_dirty);
     }
-
     // ── Issue #261: NodeId lifecycle / SoA compaction ────────────
     //
     // recycle_dead_nodes() marks unreachable slots (not reachable
@@ -8348,7 +8073,6 @@ public:
         node_gen_published_.store(gen, std::memory_order_relaxed);
         restamp_lazy_align_enabled_.store(false, std::memory_order_release);
     }
-
     // Issue #4583: lowering stamps every Lambda whose subtree contains a
     // Call into region_by_lambda_id_, and mark_live_nodes treats those ids
     // as roots. A later rebind unlinks the old body, but the stamp keeps
@@ -8523,7 +8247,6 @@ public:
     // release). Shares the prefix with existing images; clones only
     // the chunk that changed.
     void note_mutation_record_written(std::size_t index) { sync_frozen_mutation_record(index); }
-
     [[nodiscard]] std::size_t recycle_dead_nodes() {
         // Issue #5477 follow-up: a live workspace body reader still owns
         // NodeIds into the old body. Defer the sweep; rebind appends, so
@@ -8643,7 +8366,6 @@ public:
             node_recycle_total_.fetch_add(recycled, std::memory_order_relaxed);
         return recycled;
     }
-
     // Issue #497: recycle dead slots without full SoA remap or
     // generation bump (avoids invalidating all StableNodeRefs).
     [[nodiscard]] std::size_t compact_nodes_soft() {
@@ -8652,7 +8374,6 @@ public:
             soft_compact_count_.fetch_add(1, std::memory_order_relaxed);
         return recycled;
     }
-
     [[nodiscard]] std::size_t compact_nodes() {
         // Issue #5477 follow-up: compaction remaps NodeIds; a live
         // workspace body reader would see its body move underneath it.
@@ -8673,22 +8394,18 @@ public:
         }
         if (live_count == old_size)
             return 0;
-
         std::vector<NodeId> old_to_new(old_size, NULL_NODE);
         NodeId next = 0;
         for (NodeId id = 0; id < old_size; ++id) {
             if (live[id])
                 old_to_new[id] = next++;
         }
-
         auto remap = [&](NodeId id) -> NodeId {
             if (id == NULL_NODE || id >= old_to_new.size())
                 return NULL_NODE;
             return old_to_new[id];
         };
-
         StructuralMutationGuard guard(this);
-
         auto alloc = tag_.get_allocator();
         std::pmr::vector<NodeTag> new_tag(alloc);
         std::pmr::vector<std::int64_t> new_int_val(alloc);
@@ -8731,7 +8448,6 @@ public:
         std::pmr::vector<std::uint32_t> new_node_first_mutation(alloc);
         std::pmr::vector<std::uint16_t> new_node_gen(alloc);
         std::pmr::vector<std::int64_t> new_value_cache(alloc);
-
         new_tag.reserve(live_count);
         new_int_val.reserve(live_count);
         new_float_val.reserve(live_count);
@@ -8761,7 +8477,6 @@ public:
         new_node_first_mutation.reserve(live_count);
         new_node_gen.reserve(live_count);
         new_value_cache.reserve(live_count);
-
         for (NodeId id = 0; id < old_size; ++id) {
             if (!live[id])
                 continue;
@@ -8841,7 +8556,6 @@ public:
             else
                 new_value_cache.push_back(kNotCached);
         }
-
         tag_ = std::move(new_tag);
         int_val_ = std::move(new_int_val);
         float_val_ = std::move(new_float_val);
@@ -8945,9 +8659,7 @@ public:
         // query:tag-arity-count / find_by_tag_arity avoid a
         // lazy O(n) spike on the next query call.
         rebuild_tag_arity_index();
-
         root = remap(root);
-
         std::pmr::unordered_map<NodeId, std::uint8_t> new_region_by_lambda(alloc);
         for (const auto& [lid, region] : region_by_lambda_id_) {
             auto nlid = remap(lid);
@@ -8955,7 +8667,6 @@ public:
                 new_region_by_lambda[nlid] = region;
         }
         region_by_lambda_id_ = std::move(new_region_by_lambda);
-
         std::vector<MatchClauseInfo> new_match_info(live_count);
         for (NodeId id = 0; id < old_size; ++id) {
             if (!live[id])
@@ -8965,7 +8676,6 @@ public:
                 new_match_info[new_id] = match_info_[id];
         }
         match_info_ = std::move(new_match_info);
-
         // Issue #2457: write path — detach shared log if needed.
         for (auto& rec : mutation_log_.mut()) {
             rec.target_node = remap(rec.target_node);
@@ -8973,9 +8683,7 @@ public:
         }
         // Node ids inside published chunks are the pre-remap ones.
         note_mutation_log_prefix_edited();
-
         free_list_.clear();
-
         const auto reclaimed = old_size - live_count;
         node_compact_total_.fetch_add(reclaimed, std::memory_order_relaxed);
         // Issue #4598: columns + node_gen_ were rebuilt wholesale.
@@ -8985,7 +8693,6 @@ public:
         bump_let_bind_ticket();
         return reclaimed;
     }
-
     [[nodiscard]] NodeLifecycleStats node_lifecycle_stats() const noexcept {
         NodeLifecycleStats stats;
         stats.total_slots = size();
@@ -9002,7 +8709,6 @@ public:
         }
         return stats;
     }
-
     std::uint64_t rebind_rollback_ref_released_total() const noexcept {
         return rebind_rollback_ref_released_total_.load(std::memory_order_relaxed);
     }
@@ -9060,7 +8766,6 @@ public:
         return compaction_free_list_threshold_;
     }
     [[nodiscard]] std::size_t max_live_nodes_warn() const noexcept { return max_live_nodes_warn_; }
-
     void clear() {
         // Issue #2463 / #2488: exclusive SoA write for the entire
         // clear(). Concurrent add_node / SoAReadGuard readers
@@ -9162,10 +8867,8 @@ public:
         root = NULL_NODE;
         macro_view_seq = 0; // Issue #4901
     }
-
     std::size_t size() const { return tag_.size(); }
     bool empty() const { return tag_.empty(); }
-
     // FlatAST decomp step 4: non-owning domain views (see flatast_domain_views.hh).
     // Storage = SoA + free-slot + parent/children reads; Indexes = tag/arity +
     // multi-parent. Locks stay on FlatAST — views never own concurrency state.
@@ -9181,7 +8884,6 @@ public:
     [[nodiscard]] domains::FlatASTIndexView<const FlatAST> index_domain() const noexcept {
         return domains::index_view(*this);
     }
-
     // Issue #402: walk only the root subtree (iterative
     // DFS, bounded by max_nodes as a safety net). Returns
     // the number of nodes visited. The visitor is called
@@ -9221,7 +8923,6 @@ public:
         }
         return visited;
     }
-
     // ── Issue #217 Cycle 14 (P2): FlatAST SoA custom serialize ─
     //
     // The production FlatAST has 23 PRIVATE SoA columns
@@ -9285,7 +8986,6 @@ public:
     //   - match_info_ (vector<MatchClauseInfo>, 3 wire fields)
     //   - region_by_sym_ / region_by_lambda_id_ (manual map)
     //   - root (NodeId scalar)
-
     // #4936 B3: serialization bytes go through one helper. The copy is the
     // object representation the matching memcpy readers already consume.
     // nbytes stays explicit when the wire field is narrower than the object
@@ -9296,31 +8996,26 @@ public:
         if (nbytes != 0)
             std::memcpy(buf.data() + at, data, nbytes);
     }
-
     template <class T> static void wire_append_pod(std::vector<char>& buf, const T& value) {
         static_assert(std::is_trivially_copyable_v<T>);
         wire_append_bytes(buf, &value, sizeof(T));
     }
-
     static void wire_write_string(std::vector<char>& buf, std::string_view s) {
         const auto len = static_cast<std::uint32_t>(s.size());
         wire_append_pod(buf, len);
         buf.insert(buf.end(), s.begin(), s.end());
     }
-
     static void wire_write_vec_u32(std::vector<char>& buf, const std::vector<SymId>& v) {
         const auto sz = static_cast<std::uint32_t>(v.size());
         wire_append_pod(buf, sz);
         if (!v.empty())
             wire_append_bytes(buf, v.data(), v.size() * sizeof(SymId));
     }
-
     static void wire_write_match_clause_info(std::vector<char>& buf, const MatchClauseInfo& m) {
         wire_write_vec_u32(buf, m.used_constructors);
         wire_write_vec_u32(buf, m.candidate_constructors);
         buf.push_back(m.has_wildcard ? '\1' : '\0');
     }
-
     static void
     wire_write_map_u32_u8(std::vector<char>& buf,
                           const std::pmr::unordered_map<std::uint32_t, std::uint8_t>& m) {
@@ -9331,7 +9026,6 @@ public:
             wire_append_pod(buf, v);
         }
     }
-
     static std::string wire_read_string(const std::vector<char>& buf, std::size_t& pos) {
         std::uint32_t len = 0;
         std::memcpy(&len, &buf[pos], 4);
@@ -9340,7 +9034,6 @@ public:
         pos += len;
         return s;
     }
-
     // Issue #5515: counts come from the file; bound them by the bytes left.
     static std::vector<SymId> wire_read_vec_u32(const std::vector<char>& buf, std::size_t& pos) {
         if (pos > buf.size() || sizeof(std::uint32_t) > buf.size() - pos)
@@ -9357,7 +9050,6 @@ public:
         }
         return v;
     }
-
     static MatchClauseInfo wire_read_match_clause_info(const std::vector<char>& buf,
                                                        std::size_t& pos) {
         MatchClauseInfo m;
@@ -9368,7 +9060,6 @@ public:
         m.has_wildcard = buf[pos++] != 0;
         return m;
     }
-
     static void wire_read_map_u32_u8(const std::vector<char>& buf, std::size_t& pos,
                                      std::pmr::unordered_map<std::uint32_t, std::uint8_t>& m) {
         if (pos > buf.size() || sizeof(std::uint32_t) > buf.size() - pos)
@@ -9390,7 +9081,6 @@ public:
             m[k] = v;
         }
     }
-
     void serialize_soa(std::vector<char>& buf) const {
         // Format version (v2 includes side-data fields)
         const std::uint32_t version = 2;
@@ -9398,7 +9088,6 @@ public:
         // Num nodes (informational; per-node columns derive their size)
         const std::uint32_t num_nodes = static_cast<std::uint32_t>(tag_.size());
         wire_append_pod(buf, num_nodes);
-
         // Helper: serialize a pmr::vector<T> as count + raw bytes
         auto write_column = [&buf](const auto& col) {
             const auto count = static_cast<std::uint32_t>(col.size());
@@ -9478,7 +9167,6 @@ public:
         // 2 bytes padding (v1 compat; v2 side-data follows)
         const std::uint16_t reserved = 0;
         wire_append_pod(buf, reserved);
-
         // v2 side-data (Issue #269)
         {
             const auto log_count = static_cast<std::uint32_t>(mutation_log_.size());
@@ -9503,7 +9191,6 @@ public:
         // gracefully (read_column checks size).
         write_column(macro_dirty_);
     }
-
     // Static (no instance needed). Returns a freshly-constructed
     // FlatAST populated from the wire format. The FlatAST uses
     // a default std::pmr::polymorphic_allocator (no arena) — if
@@ -9521,7 +9208,6 @@ public:
         std::vector<SymId> used_constructors;
         std::vector<SymId> candidate_constructors;
     };
-
     struct CacheBulkData {
         std::uint32_t num_nodes = 0;
         NodeId root = NULL_NODE;
@@ -9553,16 +9239,13 @@ public:
         const std::uint32_t* child_offsets = nullptr;
         std::shared_ptr<const void> cache_pin;
     };
-
     void bulk_load_from_cache(const CacheBulkData& data) {
         const std::size_t count = data.num_nodes;
         if (count == 0)
             return;
-
         static_assert(sizeof(NodeTag) == sizeof(std::uint32_t));
         const bool zero_copy = (data.cache_pin != nullptr && data.child_offsets != nullptr &&
                                 data.tags_u32 != nullptr);
-
         // Tags (AtomicTrackedColumn) + linear ops count + Define version minting.
         {
             std::uint64_t linear_live = 0;
@@ -9593,7 +9276,6 @@ public:
             }
             linear_ops_live_.store(linear_live, std::memory_order_relaxed);
         }
-
         const auto bind_or_copy_col = [count, zero_copy](auto& col, const auto* src) {
             using T = typename std::remove_reference_t<decltype(col)>::value_type;
             if constexpr (requires { col.bind_readonly(src, count); }) {
@@ -9619,7 +9301,6 @@ public:
                     std::memcpy(col.data(), src, count * sizeof(T));
             }
         };
-
         bind_or_copy_col(int_val_, data.int_vals);
         bind_or_copy_col(float_val_, data.float_vals);
         bind_or_copy_col(sym_id_, data.sym_ids);
@@ -9633,14 +9314,12 @@ public:
         bind_or_copy_col(name_col_, data.name_cols);
         bind_or_copy_col(provenance_, data.provenances);
         bind_or_copy_col(type_id_, data.type_ids);
-
         if (data.markers != nullptr) {
             static_assert(sizeof(SyntaxMarker) == sizeof(std::uint8_t));
             marker_.assign_from_raw(reinterpret_cast<const SyntaxMarker*>(data.markers), count);
         } else {
             marker_.resize(count);
         }
-
         // Children: zero-copy read-only mmap view when pinned, else PCV build.
         if (zero_copy) {
             children_.clear();
@@ -9669,7 +9348,6 @@ public:
                 child_off += cnt;
             }
         }
-
         if (data.total_params > 0 && data.param_data != nullptr)
             param_data_.assign_from_raw(data.param_data, data.total_params);
         else
@@ -9679,7 +9357,6 @@ public:
         else
             param_annot_data_.resize(data.total_params);
         normalize_param_slices_aligned_();
-
         // Parallel metadata/cache columns initialized to default values.
         if (zero_copy) {
             type_cache_gen_.bind_readonly_fill(0u, count);
@@ -9724,7 +9401,6 @@ public:
         value_cache_.assign(count, kNotCached);
         node_first_mutation_.assign(count, 0);
         last_seen_epoch_.assign(count, 0);
-
         if (data.match_entries != nullptr && !data.match_entries->empty()) {
             for (const auto& entry : *data.match_entries) {
                 if (entry.node_id < count) {
@@ -9736,17 +9412,14 @@ public:
                 }
             }
         }
-
         root = data.root;
         incoming_parent_index_dirty_.store(true, std::memory_order_release);
         tag_arity_index_dirty_.store(true, std::memory_order_release);
     }
-
     // Issue #6100 (I2): read-only accessors for .abfc v7 serializer.
     [[nodiscard]] std::uint32_t cap_require_count_at(NodeId node_id) const noexcept {
         return node_id < cap_require_count_.size() ? cap_require_count_[node_id] : 0;
     }
-
     static FlatAST deserialize_soa(const std::vector<char>& buf, std::size_t& pos) {
         FlatAST ast;
         // Issue #5515: the blob is untrusted. need() gates every raw read,
@@ -9771,7 +9444,6 @@ public:
         pos += 4;
         if (num_nodes > limit)
             throw std::out_of_range("ast wire: node count past the end");
-
         auto read_column = [&buf, &pos, &need](auto& col) {
             using T = typename std::remove_reference<decltype(col)>::type::value_type;
             std::uint32_t count = 0;
@@ -9870,7 +9542,6 @@ public:
         pos += 2;
         need(2);
         pos += 2; // reserved
-
         if (is_v2) {
             std::uint32_t log_count = 0;
             need(4);
@@ -9884,7 +9555,6 @@ public:
             for (std::uint32_t i = 0; i < log_count; ++i)
                 ast.mutation_log_.push_back(mutation::wire_read_mutation_record(buf, pos));
             ast.rebuild_mutation_log_rollback_index();
-
             std::uint32_t mi_count = 0;
             need(4);
             std::memcpy(&mi_count, &buf[pos], 4);
@@ -9894,7 +9564,6 @@ public:
             ast.match_info_.resize(mi_count);
             for (std::uint32_t i = 0; i < mi_count; ++i)
                 ast.match_info_[i] = wire_read_match_clause_info(buf, pos);
-
             wire_read_map_u32_u8(buf, pos, ast.region_by_sym_.mut());
             wire_read_map_u32_u8(buf, pos, ast.region_by_lambda_id_.mut());
             need(4);
@@ -9924,9 +9593,7 @@ public:
         ast.bump_let_bind_ticket();
         return ast;
     }
-
     // ── Marker access ─────────────────────────────────────────────────
-
     // Issue #2418 / #1783: REQUIRES metadata write lock held by
     // caller (begin_metadata_mutation / CombinedStructuralMetadataWriteGuard).
     // Does not acquire locks itself (allows multi-set under one hold).
@@ -9944,7 +9611,6 @@ public:
     SyntaxMarker marker(NodeId id) const {
         return id < marker_.size() ? marker_[id] : SyntaxMarker::User;
     }
-
     // Issue #397: centralized hygiene check. Returns true iff
     // the node at `id` was introduced by macro expansion (or by
     // a structural transformation that respects the hygiene
@@ -9965,7 +9631,6 @@ public:
     [[nodiscard]] bool is_macro_introduced(NodeId id) const noexcept {
         return marker(id) == SyntaxMarker::MacroIntroduced;
     }
-
     // ── Dirty tracking (incremental compilation) ───────────────
     //
     // Issue #188: per-node dirty bitmask. The dirty_ column is
@@ -9980,7 +9645,6 @@ public:
     // `true` iff ANY bit is set, so existing callers see no behavior
     // change. New callers can use `is_dirty_for(id, reason)` for
     // targeted re-analysis.
-
     // Issue #188: dirty-reason bits. Each can be OR'd together when
     // a single mutation triggers multiple concerns. Bit 0 (kGeneral)
     // is the backward-compatible "this node needs re-inference" bit.
@@ -9995,7 +9659,6 @@ public:
         kDefUseDirty = 0x40,                       // def-use / caller graph may be stale
         kPpaHintDirty = ::aura::scale::kHighBit80, // PPA-hint metadata needs refresh
     };
-
     // Issue #277: PPA-specific dirty bits stored in the orthogonal
     // ppa_dirty_ column (DirtyReason uint8_t is full). Setting any
     // PPA bit also ORs kPpaHintDirty on dirty_ for backward-compat
@@ -10006,12 +9669,9 @@ public:
         kAreaDirty = 0x04,   // area estimate stale
         kBackendHint = 0x08, // Verilog/HW backend should re-emit
     };
-
     // Issue #277: OR PPA bits into ppa_dirty_ and mirror kPpaHintDirty
     // on dirty_ so legacy dirty:counts aggregation stays accurate.
     void apply_ppa_dirty_bits(NodeId id, std::uint8_t ppa_reasons);
-
-
     // Issue #437: verification-specific dirty bits stored in the
     // orthogonal verify_dirty_ column. Setting any verify bit also
     // ORs kGeneralDirty on dirty_ for backward-compat.
@@ -10021,7 +9681,6 @@ public:
         // 0x04 retired (#3239) — was SVA property/sequence dirty
         kFormalCounterexampleDirty = 0x08, // formal proof counterexample
     };
-
     // Issue #469: verification_dirty_ enum (separate from
     // VerifyDirtyReason so we can use 2 bits without
     // collision with the #437 / #455 / #458 bits).
@@ -10029,7 +9688,6 @@ public:
         kCoverageFeedbackDirty = 0x01, // coverage hole from external tool
         kAssertFailureDirty = 0x02,    // assertion failure from external tool
     };
-
     // Issue #437: OR verify bits into verify_dirty_ and mirror
     // kGeneralDirty on dirty_ so legacy is_dirty() callers still
     // see "this node needs work". The public definition is
@@ -10037,12 +9695,10 @@ public:
     // (No forward declaration needed; the public definition
     //  at line ~775 is reachable from the dirty_observability
     //  path via class-internal lookup.)
-
     // Issue #469: OR verification bits into
     // verification_dirty_ and mirror kGeneralDirty on dirty_.
     // Defined in the public section below alongside the
     // other Issue #437/469 accessors.
-
     // Issue #188: mark a node dirty for one or more specific reasons.
     // The `kGeneralDirty` bit is set automatically so existing
     // is_dirty() callers still see "this node needs work".
@@ -10069,7 +9725,6 @@ public:
         verification_dirty_.reserve(n);
         macro_dirty_.reserve(n);
     }
-
     // Issue #302: pre-Contract added so a NodeId out-of-bounds for
     // the current tag_ column is caught at the boundary instead of
     // silently growing dirty_ to ~4G (which would happen for
@@ -10078,8 +9733,6 @@ public:
     // contract catches genuine OOB like passing a stale NodeId from
     // a released child.
     void mark_dirty(NodeId id, std::uint8_t reasons = kGeneralDirty) pre(id < tag_.size());
-
-
     // Issue #320: mark_dirty_for_reinfer helper.
     // Combines mark_dirty + explicit epoch stamp. The
     // caller passes the current global mutation_epoch_
@@ -10095,15 +9748,12 @@ public:
     // global epoch handy can fall back to plain
     // mark_dirty (which still bumps the column by 1).
     void mark_dirty_for_reinfer(NodeId id, std::uint64_t current_epoch);
-
     void mark_subtree_dirty(NodeId id, std::uint8_t reasons = kGeneralDirty,
                             std::uint8_t ppa_reasons = 0);
-
     // Issue #188: backward-compatible single-bit semantics — true if
     // any dirty bit is set. The pre-#188 callers that asked "is this
     // node dirty?" still get the right answer.
     bool is_dirty(NodeId id) const { return id < dirty_.size() && dirty_[id] != 0; }
-
     // Issue #337: flat views over SoA columns. C++23
     // std::span gives a non-owning, bounds-checked
     // view of contiguous memory; combined with
@@ -10137,7 +9787,6 @@ public:
         return std::span<const std::uint8_t>(verification_dirty_.data(),
                                              verification_dirty_.size());
     }
-
     // Issue #346: mutation_log view (most-recent first).
     // Non-owning span over the log. The vector grows
     // unbounded (no eviction); for production runs
@@ -10157,12 +9806,10 @@ public:
     // Issue #188: return the full dirty bitmask (for diagnostics).
     std::uint8_t dirty_reasons(NodeId id) const { return id < dirty_.size() ? dirty_[id] : 0; }
     void clear_dirty(NodeId id);
-
     // Issue #188: clear specific reason bits (leaves others set).
     // Used after a targeted re-analysis pass so the bit for the
     // resolved concern is cleared but other stale reasons remain.
     void clear_dirty_for(NodeId id, std::uint8_t reason_mask);
-
     // Issue #188: read-only view of the dirty column for
     // observability/aggregation. Used by the (dirty:counts)
     // primitive to walk all nodes in O(n) without a per-node
@@ -10179,9 +9826,7 @@ public:
         return id < ppa_dirty_.size() ? ppa_dirty_[id] : 0;
     }
     void clear_ppa_dirty(NodeId id);
-
     void clear_ppa_dirty_for(NodeId id, std::uint8_t ppa_mask);
-
     [[nodiscard]] const std::pmr::vector<std::uint8_t>& ppa_dirty_column() const noexcept {
         return ppa_dirty_.view();
     }
@@ -10191,7 +9836,6 @@ public:
     [[nodiscard]] std::pmr::vector<SyntaxMarker> marker_column() const {
         return marker_.to_pmr_vector();
     }
-
     // Issue #367: per-node provenance accessor + setter.
     // provenance_id is an index into the FlatAST's own
     // MarkerProvenanceTable (so it's per-FlatAST — no cross-AST
@@ -10210,7 +9854,6 @@ public:
     [[nodiscard]] std::pmr::vector<std::uint32_t> provenance_column() const {
         return provenance_.to_pmr_vector();
     }
-
     // ── Node validation (NodeMeta invariants) ─────────────────
     // Checks a single node against its NodeMeta invariants.
     // Returns a description of the first violation, or empty string if valid.
@@ -10218,11 +9861,9 @@ public:
     // (including !is_valid — Issue #2390: never hard-aborts).
     // If false, returns the error string for recovery / post-restore report.
     std::string validate_node(NodeId id, bool fail_on_error = true) const;
-
     // Validate all nodes in the FlatAST. Returns total violations found.
     // If fail_on_error is true, throws on first violation (logic_error).
     std::size_t validate_all_nodes(bool fail_on_error = true) const;
-
     // Validation note type (for non-fatal reporting)
     struct ValidationError {
         NodeId node;
@@ -10232,7 +9873,6 @@ public:
     };
     // Validate all nodes, populating errors vector instead of asserting.
     std::size_t validate_all_nodes(std::vector<ValidationError>& errors) const;
-
     // Issue #263 / #2391: post-restore consistency check. Verifies
     // SoA column size lockstep (#2391), generation_ / node_gen_
     // alignment, parent/child bidirectional integrity, and that all
@@ -10240,7 +9880,6 @@ public:
     // non-null. Returns PostRestoreReport (violations == 0 = consistent).
     [[nodiscard]] PostRestoreReport
     validate_post_restore(std::vector<ValidationError>* errors = nullptr) const;
-
     // ── Value result cache (for incremental eval) ────────────
     // Stores the last EvalValue result for each node.
     // kNotCached = not yet evaluated or cache invalidated.
@@ -10258,7 +9897,6 @@ public:
         if (id < static_cast<NodeId>(value_cache_.size()))
             value_cache_[id] = kNotCached;
     }
-
     // ── Match clause metadata ────────────────────────────────
     void set_match_info(NodeId id, MatchClauseInfo info) {
         // Issue #4598: adjust the live match-site counter for the
@@ -10301,7 +9939,6 @@ public:
     // constants; Agent can observe truncations via counters.
     static constexpr std::uint64_t kMarkDirtyMaxDepth = 64;
     static constexpr std::uint64_t kMarkDirtyCountThreshold = 4096;
-
     void mark_dirty_upward(const NodeId id, std::uint8_t reasons = kGeneralDirty,
                            std::uint8_t ppa_reasons = 0)
         // Issue #273: node must be in-bounds; NULL_NODE would resize dirty_ to ~4G.
@@ -10313,12 +9950,10 @@ public:
         // AURA_DIRTY_LEGACY_TREE_WALK=1.
         pre(id < tag_.size())
             post(mark_dirty_upward_call_count_.load(std::memory_order_relaxed) > 0);
-
     // Issue #2904: pure columnar dirty write — O(1) dirty_ RMW, no parent
     // chain walk. Use when ImpactScope / pass peel already owns the cone.
     void mark_dirty_columnar(const NodeId id, std::uint8_t reasons = kGeneralDirty,
                              std::uint8_t ppa_reasons = 0) pre(id < tag_.size());
-
     // Issue #2904: parent-cascade restricted to an admitted cone/ImpactScope
     // mask (byte-per-node; non-zero = admitted). Nodes outside the mask are
     // not marked and cascade stops at the first out-of-mask parent.
@@ -10326,12 +9961,10 @@ public:
     void mark_dirty_upward_masked(const NodeId id, std::uint8_t reasons, const std::uint8_t* mask,
                                   std::size_t mask_n, std::uint8_t ppa_reasons = 0)
         pre(id < tag_.size());
-
     // Issue #2904: scan dirty_ column only (no tree walk). reason_mask 0 =
     // any non-zero dirty byte. Bumps dirty_scan_nodes_total by columns examined.
     // Used by MutationBoundary / post-mutate health instead of full AST walks.
     [[nodiscard]] std::size_t scan_dirty_columns(std::uint8_t reason_mask = 0) const noexcept;
-
     // Issue #336: optimized variant of mark_dirty_upward.
     // Early-exits the upward walk when a parent already
     // has the target reason bits set (leverages the
@@ -10365,8 +9998,6 @@ public:
     void mark_dirty_upward_fast(const NodeId id, std::uint8_t reasons = kGeneralDirty,
                                 std::uint8_t ppa_reasons = 0, int max_depth = -1,
                                 bool stop_at_boundary = false) pre(id < tag_.size());
-
-
     // Issue #336: clear specific bits on a node and
     // all descendants. The pre-existing clear_dirty_for
     // (line ~3747) handles the single-node case; this
@@ -10374,22 +10005,17 @@ public:
     // that have already propagated the cleared bits'
     // new value upward.
     void clear_dirty_for_subtree(NodeId id, std::uint8_t reason_mask);
-
-
     // Issue #336: counter for the fast-path early-exit
     // hits. Surfaced via (compile:dirty-fast-stats)
     // for observability.
     [[nodiscard]] std::uint64_t dirty_upward_fast_fixed_point_count() const noexcept {
         return dirty_upward_fast_fixed_point_hits_.load(std::memory_order_relaxed);
     }
-
     // Issue #262: propagate dirty upward but stop at `stop_at` (exclusive).
     // Marks `id` and ancestors until (but not including) `stop_at`.
     // If `stop_at` is NULL_NODE, behaves like mark_dirty_upward.
     void mark_dirty_upward_until(NodeId id, std::uint8_t reasons, NodeId stop_at,
                                  std::uint8_t ppa_reasons = 0);
-
-
     // Issue #262: mark def-use entry nodes and propagate the combined
     // reason mask (including kDefUseDirty) upward through ancestors.
     // Used when a mutation affects a known set of caller/use sites.
@@ -10401,16 +10027,10 @@ public:
                 mark_dirty_upward(entry, combined, ppa_reasons);
         }
     }
-
     // Check if any node in a subtree (including the root) is dirty
     bool has_dirty_subtree(NodeId id) const;
-
-
     void clear_all_dirty();
-
-
     // ── Mutation audit ──────────────────────────────────────────
-
     // Issue #1419: compound provenance context stamped into every
     // new MutationRecord. 0 = system / no parent / no composite
     // (backward compatible with pre-#1412 records). Set by
@@ -10434,7 +10054,6 @@ public:
     [[nodiscard]] std::uint64_t mutation_composite_transaction_id() const noexcept {
         return mutation_composite_transaction_id_;
     }
-
     // Record a mutation on a node. Returns the mutation_id.
     std::uint64_t add_mutation(NodeId node, std::string_view op_name, std::string_view old_type,
                                std::string_view new_type, std::string_view summary,
@@ -10442,7 +10061,6 @@ public:
         return add_mutation_with_rollback(node, op_name, old_type, new_type, summary, status, 0, 0,
                                           0, false);
     }
-
     // Record a mutation with rollback data (field_offset + old/new_value).
     // Issue #1696: node may be NULL_NODE for multi-node ops
     // (replace-pattern, rename-symbol). NULL_NODE is ~0u, not 0 — bare
@@ -10509,14 +10127,12 @@ public:
             note_appended_rebind_rollback();
         return mid;
     }
-
     // ── Issue #1355: render hot-path lightweight checkpoints ──
     void begin_render_lightweight_checkpoint() noexcept {
         lightweight_frames_.emplace_back();
         render_lightweight_active_ = true;
         lightweight_total_.fetch_add(1, std::memory_order_relaxed);
     }
-
     void commit_render_lightweight_checkpoint() noexcept {
         if (lightweight_frames_.empty()) {
             render_lightweight_active_ = false;
@@ -10526,7 +10142,6 @@ public:
         render_lightweight_active_ = !lightweight_frames_.empty();
         lightweight_commit_total_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Roll back field mutations stored in the current lightweight frame.
     std::size_t rollback_render_lightweight_checkpoint() noexcept {
         if (lightweight_frames_.empty()) {
@@ -10551,7 +10166,6 @@ public:
         lightweight_rollback_total_.fetch_add(1, std::memory_order_relaxed);
         return count;
     }
-
     // Commit all nested lightweight frames (frame boundary auto-commit).
     std::size_t commit_all_render_lightweight_checkpoints() noexcept {
         std::size_t n = 0;
@@ -10561,7 +10175,6 @@ public:
         }
         return n;
     }
-
     // ── Issue #4540: lightweight type-face undo journal ──
     // A lightweight (render hot path / region) checkpoint copies no type
     // columns. While a production/Full lightweight boundary is open, the
@@ -10702,7 +10315,6 @@ public:
     [[nodiscard]] std::uint64_t lightweight_records_total() const noexcept {
         return lightweight_records_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #142: record a subtree-level mutation (e.g. mutate:replace-subtree).
     // The target_node here is the NEW subtree's root. The old_subtree_source is
     // kept verbatim so rollback can re-parse and re-attach without needing
@@ -10742,7 +10354,6 @@ public:
             note_appended_rebind_rollback();
         return mid;
     }
-
     // Issue #222 slice 2/3: record a structural child-list mutation
     // (set_child / insert_child / remove_child). Captures parent,
     // child_idx, old child NodeId, new child NodeId. Rollback is via
@@ -10761,7 +10372,6 @@ public:
             static_cast<std::uint64_t>(old_child), static_cast<std::uint64_t>(new_child),
             /*has_rollback=*/true);
     }
-
     // Issue #369: convenience wrapper for Aura-level mutate
     // primitives that mutate the children_ column. Remaps the
     // wrapper-op name (e.g. "remove-node") to a canonical
@@ -10787,7 +10397,6 @@ public:
                 op_name); // pass through; try_rollback_structural_child_op may still skip
         return add_mutation_child_op(parent, child_idx, old_child, new_child, canonical);
     }
-
     // Get mutation history for a specific node (0 == no history)
     // Get mutation history for a specific node (filters from log, O(n) in log size)
     std::pmr::vector<MutationRecord> mutation_history(NodeId node) const {
@@ -10798,10 +10407,8 @@ public:
         }
         return result;
     }
-
     // Total number of mutations recorded
     std::size_t mutation_count() const { return mutation_log_.size(); }
-
     // Issue #1408: Count of mutations that are still Committed (i.e.
     // not yet RolledBack). The mutation_log_ retains RolledBack records
     // for audit (see Issue #1301 follow-up `mutation_log_compacted_records_`),
@@ -10817,7 +10424,6 @@ public:
         }
         return n;
     }
-
     // Issue #1408: Physically erase all mutation records with
     // mutation_id >= since_id from the log. Used by TypedTransactionGuard's
     // dtor to implement strict atomic-batch rollback: even when
@@ -10848,7 +10454,6 @@ public:
         return old_size - mutation_log_.size();
     }
     std::uint64_t next_mutation_id() const { return next_mutation_id_; }
-
     // Issue #4729: keep mutation ids monotonic across a whole-flat swap.
     // workspace:merge and the ast:restore source fallback install a FRESH
     // FlatAST through set-code (new pool/flat, next_mutation_id_ back at 1);
@@ -10858,7 +10463,6 @@ public:
         if (at_least > next_mutation_id_)
             next_mutation_id_ = at_least;
     }
-
     // Issue #4729: re-seed the audit log with the records of the flat this
     // one replaced (verbatim — ids / operator / summary / author /
     // timestamps) and continue the id counter past them. The caller then
@@ -10881,11 +10485,9 @@ public:
                 live_rebind_rollback_.push_back(static_cast<std::uint32_t>(i));
         }
     }
-
     // Get all mutation records (unfiltered).
     const std::pmr::vector<MutationRecord>& all_mutations() const { return mutation_log_; }
     std::pmr::vector<MutationRecord>& all_mutations() { return mutation_log_; }
-
     // Issue #1638: compact mutation_log to reclaim excess capacity.
     // Called from Evaluator::compact_mutation_log() at
     // exit_mutation_boundary success path when mutation_log_.size()
@@ -10905,13 +10507,11 @@ public:
         const std::size_t after = mutation_log_.capacity();
         return before > after ? before - after : 0;
     }
-
     // Issue #1638: mutation_log entry count accessor used by the
     // boundary-exit compact threshold check (avoids exposing
     // mutation_log_ directly to Evaluator). Cheap atomic-free
     // read; size() is O(1) on pmr vector.
     [[nodiscard]] std::size_t mutation_log_size() const noexcept { return mutation_log_.size(); }
-
     // Issue #3608: no-Evaluator production expand rollback — the exact
     // inverse of add_node's append set. Resizes every SoA column published
     // by add_node back to keep_size under flatast_mutex_ exclusive, then
@@ -10977,7 +10577,6 @@ public:
         recompute_live_counters_();
         restamp_all_node_generations();
     }
-
     // Issue #282: Occurrence Typing provenance accessors.
     // narrowing_log_ is captured at synthesize_flat_if time
     // (see type_checker_impl.cpp). Same lifecycle as
@@ -10994,7 +10593,6 @@ public:
         rec.record_id = narrowing_log_.size() + 1;
         narrowing_log_.push_back(std::move(rec));
     }
-
     // Issue #639 / #1455: mark narrowing records stale when a
     // mutation affects their if/cond subtree or capture_epoch is
     // behind the current type-cache generation. Also stamp
@@ -11055,7 +10653,6 @@ public:
         narrow_invalidation_post_mutate_ += count;
         return count;
     }
-
     // Issue #1455: after a successful re-narrow of `if_id`, clear
     // stale flags on NarrowingRecords for that if so
     // has_stale_narrowing_for_if does not keep firing on
@@ -11076,7 +10673,6 @@ public:
         clear_dirty_for(if_id, static_cast<std::uint8_t>(kOccurrenceDirty));
         return cleared;
     }
-
     // Issue #1455: true only when the *latest* record for this if
     // is stale / epoch-behind. A later non-stale re-capture
     // supersedes older stale provenance (blame chain stays
@@ -11093,7 +10689,6 @@ public:
             return false;
         return latest->stale || latest->capture_epoch < current_epoch;
     }
-
     [[nodiscard]] std::size_t stale_narrowing_record_count() const {
         std::size_t n = 0;
         for (const auto& rec : narrowing_log_)
@@ -11101,20 +10696,16 @@ public:
                 ++n;
         return n;
     }
-
     [[nodiscard]] std::uint64_t narrow_invalidation_post_mutate_count() const {
         return narrow_invalidation_post_mutate_;
     }
-
     // Rollback a mutation by ID. Returns true if successful.
     // Current FlatAST generation. Incremented on rollback to invalidate stale NodeIds.
     std::uint16_t generation() const { return generation_; }
-
     // Issue #276: live slot check without generation equality (cross-layer resolve).
     [[nodiscard]] bool is_live_node(NodeId id) const noexcept {
         return id != NULL_NODE && id < tag_.size() && id < node_gen_.size() && node_gen_[id] != 0;
     }
-
     // Check if a NodeId is valid (in-bounds and from the current generation).
     // Issue #2122: after incremental wrap restamp, untouched live nodes may
     // still carry a pre-wrap node_gen_; lazy-align them here so eval stays
@@ -11167,7 +10758,6 @@ public:
         }
         return true;
     }
-
     // Validate NodeId — panics on stale/dangling NodeIds.
     // Use in debug paths to catch post-rollback staleness early.
     // Issue #273: contract_assert replaces manual abort branches.
@@ -11178,7 +10768,6 @@ public:
             contract_assert(node_gen_[id] == generation_);
         }
     }
-
     // Safe get — returns nullopt on stale/invalid NodeId.
     std::optional<NodeView> get_safe(const NodeId id) const
         post(r : !r.has_value() ||
@@ -11187,7 +10776,6 @@ public:
             return std::nullopt;
         return get(id);
     }
-
     // Issue #191: StableNodeRef — a safe handle that bundles a
     // NodeId with the FlatAST generation it was captured from.
     // If the generation has changed (because a structural
@@ -11198,7 +10786,6 @@ public:
     // mutation calls in EDSL / query / mutate primitives. The
     // raw NodeId API is kept for performance-critical paths
     // where the caller knows the ID is fresh.
-
     // Issue #2394: copyable atomic u16 so last_validated_generation can
     // be concurrent-safe without deleting StableNodeRef's aggregate /
     // copy semantics (std::atomic is not copyable). relaxed load/store
@@ -11236,7 +10823,6 @@ public:
             return v.load(m);
         }
     };
-
     struct StableNodeRef {
         NodeId id = NULL_NODE;
         std::uint16_t gen = 0;
@@ -11322,12 +10908,10 @@ public:
         // had none (Soft / not published by set-code). Not the layer
         // index in workspace_id.
         std::uint32_t install_id_at_capture = 0;
-
         // Issue #738: mark this ref as pinned across a COW
         // boundary (no-op on the ref itself; Evaluator
         // registry does the bookkeeping).
         void pin_for_cow() noexcept { boundary_pinned = true; }
-
         // Issue #379: bodies of these methods moved to
         // src/core/ast_stability.cpp (impl unit of aura.core.ast).
         // The class declarations stay here so the public API is
@@ -11345,7 +10929,6 @@ public:
         bool is_valid_in_layer(const FlatAST& ast,
                                std::uint32_t target_workspace_id = 0) const noexcept;
         bool validate_with_provenance(const FlatAST& ast) noexcept;
-
         // Issue #497/#1564/#2393: refresh gen/wrap/cow from a still-live
         // node when invalidation is gen-only (same wrap cycle, slot not
         // free). Hard fail-closed on wrap_epoch mismatch (non-zero) and
@@ -11353,7 +10936,6 @@ public:
         // capture); see ast_stability.cpp body + record_cross_layer_mismatch.
         bool refresh_if_stale(FlatAST& ast) noexcept;
         std::optional<NodeView> validate_or_refresh(FlatAST& ast) noexcept;
-
         // Issue #303: get provenance snapshot. Returns a tuple
         // describing where the ref came from. Pure read — does
         // not validate the ref.
@@ -11366,14 +10948,12 @@ public:
             std::uint16_t last_validated_generation;
         };
         [[nodiscard]] Provenance get_provenance() const noexcept;
-
         // Issue #489: ergonomics for EDSL primitive validation paths.
         [[nodiscard]] explicit operator bool() const noexcept { return id != NULL_NODE; }
         [[nodiscard]] NodeId value_or(NodeId fallback) const noexcept {
             return id != NULL_NODE ? id : fallback;
         }
     };
-
     // Issue #291 / #392 / #2198: StableNodeRef wire format.
     //
     // Magic 0x2901A17A distinguishes #291+ blobs from raw (id,gen).
@@ -11412,20 +10992,17 @@ public:
     static constexpr std::uint8_t kStableRefWireVersionV1 = 0;
     static constexpr std::uint8_t kStableRefWireVersionV2 = 2;
     static constexpr std::uint8_t kStableRefFlagBoundaryPinned = 0x01;
-
     // Issue #291 / #2198: pack a StableNodeRef into a buffer of at least
     // kStableRefSerializedSize bytes. Returns bytes written (v2 size).
     // Issue #379: body moved to src/core/ast_stability.cpp.
     [[nodiscard]] std::size_t serialize_stable_ref(const StableNodeRef& ref,
                                                    std::uint8_t* out) const noexcept;
-
     // Issue #291 / #2198: deserialize v1 (24) or v2 (56+) buffer.
     // Returns false if magic mismatch or buffer smaller than v1.
     // Caller must check is_valid() after deserialize.
     // Issue #379: body moved to src/core/ast_stability.cpp.
     [[nodiscard]] bool deserialize_stable_ref(std::span<const std::uint8_t> buf,
                                               StableNodeRef& out) const noexcept;
-
     // Issue #191: make a StableNodeRef capturing the current
     // generation. Use this in EDSL / query / mutate primitives
     // to safely hold a reference to a node across calls.
@@ -11468,7 +11045,6 @@ public:
         ref.install_id_at_capture = install_id_;
         return ref;
     }
-
     // Issue #191: make a StableNodeRef capturing the current
     // generation. Use this in EDSL / query / mutate primitives
     // to safely hold a reference to a node across calls.
@@ -11483,7 +11059,6 @@ public:
         ::aura::core::provenance::maybe_stamp_stable_ref_isolation_tenant(ref);
         return ref;
     }
-
     // Issue #291: make_ref variant that also tags the ref
     // with a specific WorkspaceTree layer index. Used by
     // query/mutate primitives that operate on a child
@@ -11501,7 +11076,6 @@ public:
         ::aura::core::provenance::maybe_stamp_stable_ref_isolation_tenant(ref);
         return ref;
     }
-
     // Issue #303 / #2759: layout-only safe capture (workspace + fiber +
     // last_validated_generation). No isolation stamp — Evaluator stamps.
     [[nodiscard]] StableNodeRef make_safe_ref_layout(NodeId id, std::uint32_t workspace_id = 0,
@@ -11517,7 +11091,6 @@ public:
         ref.last_validated_generation.store(generation_, std::memory_order_relaxed);
         return ref;
     }
-
     // Issue #303: make_safe_ref records full provenance
     // (workspace_id, fiber_id, mutation_id_at_capture,
     // current generation). Prefer this over make_ref when
@@ -11535,7 +11108,6 @@ public:
         ::aura::core::provenance::maybe_stamp_stable_ref_isolation_tenant(ref, fiber_id);
         return ref;
     }
-
     // Issue #303: capture_for_fiber is a shorthand for
     // make_safe_ref with workspace_id=0 and fiber_id set.
     // The returned ref has last_validated_generation =
@@ -11544,7 +11116,6 @@ public:
                                                   std::uint32_t fiber_id) const noexcept {
         return make_safe_ref(id, 0, fiber_id);
     }
-
     // Issue #393: explicit (id, gen) pair construction. Use
     // this when you have a `gen` value from an external
     // source (a serialized StableNodeRef buffer, a
@@ -11574,7 +11145,6 @@ public:
         ::aura::core::provenance::maybe_stamp_stable_ref_isolation_tenant(ref);
         return ref;
     }
-
     // Issue #393: flat-style validity check for callers that
     // have an (id, gen) pair but don't want to allocate a
     // StableNodeRef wrapper (e.g. in hot query primitives
@@ -11610,7 +11180,6 @@ public:
         (void)we;
         return true;
     }
-
     // Issue #191: validation + safe get that take a StableNodeRef.
     // The ref's gen is compared to the FlatAST's current gen; if
     // they differ, the ref is stale (a structural mutation
@@ -11655,7 +11224,6 @@ public:
         }
         return ok;
     }
-
     // Issue #392: subtree-aware StableRef validity check.
     // Returns true when:
     //   - ref.id is in-bounds,
@@ -11706,7 +11274,6 @@ public:
             return std::nullopt;
         return get(ref.id);
     }
-
     // Issue #368: accessor for the current wrap_epoch_.
     // Returned by (ast:generation-stats) under the wrap-epoch key
     // so AI agents can checkpoint / compact before the next
@@ -11724,7 +11291,6 @@ public:
     [[nodiscard]] std::uint32_t install_id() const noexcept { return install_id_; }
     [[nodiscard]] std::uint64_t name_res_uid() const noexcept { return name_res_uid_; }
     void assign_fresh_name_res_uid() noexcept { name_res_uid_ = next_flat_name_res_uid(); }
-
     [[nodiscard]] std::uint32_t wrap_epoch() const noexcept {
         return wrap_epoch_.load(std::memory_order_relaxed);
     }
@@ -11953,7 +11519,6 @@ public:
     [[nodiscard]] static constexpr std::int64_t children_pcv_migration_complete() noexcept {
         return 1;
     }
-
     // Issue #191: bump the generation counter (with wrap-around
     // to 1, skipping 0 which is reserved). Called automatically
     // by structural mutation methods (set_child / insert_child /
@@ -11978,7 +11543,6 @@ public:
     // invoked deliberately; soft path with no pending is still a full
     // restamp when called explicitly).
     void restamp_all_node_generations();
-
     // Issue #5529: true after a full restamp until generation_ changes.
     // Boundary exits use this to skip the O(N) walk. Direct callers of
     // restamp_all_node_generations() do not.
@@ -11987,7 +11551,6 @@ public:
         return published != 0 && !auto_restamp_pending_.load(std::memory_order_relaxed) &&
                published == generation_.load(std::memory_order_relaxed);
     }
-
     // Issue #3259 / #3327: after over-budget restamp_all degraded to
     // lazy-align only, eager-restamp dirty/touched + parent chain **and**
     // Agent-held QueryResult / last-export StableNodeRef ids, up to
@@ -12004,13 +11567,10 @@ public:
         return restamp_hot_cone_after_budget(
             restamp_hot_cone_budget(restamp_budget_nodes_effective()));
     }
-
     // Issue #2122: mark a node for wrap-window incremental restamp.
     void note_restamp_touched(NodeId id) noexcept;
     // Same, with dirty_column_mtx_ already held exclusively (mark_dirty).
     void note_restamp_touched_locked(NodeId id) noexcept;
-
-
     // Issue #2019: restamp only MacroIntroduced live nodes so expand →
     // FlatAST materialization leaves them with node_gen_ == generation_
     // (no "ghost" MacroIntroduced with stale gen after set_child bumps).
@@ -12018,12 +11578,9 @@ public:
     // kMacroExpansion dirty bit is set (idempotent OR). Returns restamped
     // node count. No-op when no MacroIntroduced nodes present.
     std::size_t restamp_macro_introduced_generations();
-
-
     [[nodiscard]] std::uint64_t macro_restamp_after_flat_total() const noexcept {
         return macro_restamp_after_flat_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #2096: restamp only MacroIntroduced descendants of the
     // given subtree root (parent/child + node_gen_ + kMacroExpansion
     // dirty bit, all scoped to the root's reachable closure). Pair
@@ -12035,12 +11592,9 @@ public:
     // No-op when root is NULL/out-of-bounds or no MacroIntroduced
     // descendants found. Returns count of restamped nodes.
     std::size_t restamp_macro_introduced_subtree(NodeId root);
-
-
     [[nodiscard]] std::uint64_t macro_expand_mutate_restamp_total() const noexcept {
         return macro_expand_mutate_restamp_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #2176: selective unstamp for MacroIntroduced subtrees. The
     // primary Agent-facing primitive for experimental self-evolution
     // rollback: when an experimental macro/agent step fails hygiene or
@@ -12122,11 +11676,9 @@ public:
             unstamp_macro_introduced_total_.fetch_add(1, std::memory_order_relaxed);
         return unstampped;
     }
-
     [[nodiscard]] std::uint64_t unstamp_macro_introduced_total() const noexcept {
         return unstamp_macro_introduced_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #2171: validate the post-expand hygiene invariant:
     // every live MacroIntroduced node must carry the kMacroExpansion
     // bit in its macro_dirty_ column. Cheap O(n) walk; skips free_list
@@ -12156,31 +11708,24 @@ public:
         }
         return violations;
     }
-
     // Issue #1282: if a generation wrap marked auto_restamp_pending_,
     // restamp live node_gen_ now. Safe to call from non-noexcept
     // paths (restore_children, mutation boundary exit).
     void maybe_auto_restamp_on_wrap();
-
-
     // Refresh node_gen_ on one subtree (narrower than restamp_all).
     void restamp_subtree_generation(NodeId root);
-
     // Issue #2809: align a single live slot's node_gen_ to generation_
     // without walking children. Used by expand_inner_macros qq-unwrap
     // targeted restamp for the parent whose child edge was rewritten
     // (full subtree walk of parent would re-introduce O(N) cost).
     void restamp_node_generation(NodeId id) noexcept;
-
     // Issue #2809: enable lazy gen-align on is_valid/make_ref for live
     // slots left with prior node_gen_ after a targeted restamp (same
     // mechanism as post-incremental wrap recovery, #2122 / #2421).
     void enable_restamp_lazy_align() noexcept {
         restamp_lazy_align_enabled_.store(true, std::memory_order_release);
     }
-
     void bump_generation() noexcept post(generation_ != 0);
-
     // Issue #4598 phase 3: light per-define content-write note. Bumps ONLY
     // the enclosing top-level Define's subtree_gen_ cell — no global
     // generation_ bump, no node_gen_ restamp — so ast:snapshot define
@@ -12190,9 +11735,7 @@ public:
     // a stamped-unchanged define is skipped at restore only when its cell
     // is byte-equal to the stamp.
     void note_subtree_content_write(NodeId node) noexcept;
-
     void bump_generation_subtree(NodeId subtree_root) noexcept;
-
     // Issue #392: scoped generation bumping for a single
     // top-level Define subtree. Walks up from subtree_root to
     // find the containing Define, then bumps that Define's
@@ -12268,8 +11811,6 @@ public:
         std::atomic_ref<std::uint32_t>(subtree_gen_[top])
             .store(static_cast<std::uint32_t>(gen), std::memory_order_release);
     }
-
-
     // Issue #392: read the current per-subtree generation for
     // the top-level Define containing subtree_root. Returns 0
     // if there is no enclosing Define (flat AST root with no
@@ -12286,7 +11827,6 @@ public:
         // Issue #2422: atomic load via load_subtree_gen.
         return load_subtree_gen(top);
     }
-
     // Issue #392: walk up the parent chain to find the
     // top-level Define root that contains `node`. Returns
     // NULL_NODE if there is no enclosing Define (e.g., the
@@ -12311,7 +11851,6 @@ public:
         }
         return NULL_NODE;
     }
-
     // Issue #392: lifetime total of bump_generation_subtree()
     // calls (excludes the no-op when subtree_root has no
     // enclosing Define). Read via the
@@ -12320,7 +11859,6 @@ public:
     [[nodiscard]] std::uint64_t subtree_bump_count() const noexcept {
         return subtree_bump_count_.load(std::memory_order_relaxed);
     }
-
     // Issue #250: atomic-batch API. When begin_atomic_batch()
     // is active, bump_generation() and mark_dirty_upward are
     // suppressed for individual structural mutates, and
@@ -12350,7 +11888,6 @@ public:
         atomic_batch_meta_snap_valid_ = true;
         atomic_batch_metadata_captured_total_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Commit the batch. Calls bump_generation() once, marks
     // all batched nodes dirty, releases the suppression.
     void commit_atomic_batch() noexcept {
@@ -12397,7 +11934,6 @@ public:
         mark_tag_arity_index_dirty();
         ensure_tag_arity_index();
     }
-
     // Roll back the batch. No bump (the changes were never
     // visible — gen didn't change). Releases the suppression.
     // Issue #1893: restore marker/provenance/dirty metadata snapshotted
@@ -12416,14 +11952,12 @@ public:
             atomic_batch_metadata_restored_total_.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     [[nodiscard]] std::uint64_t atomic_batch_metadata_restored_total() const noexcept {
         return atomic_batch_metadata_restored_total_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] std::uint64_t atomic_batch_metadata_captured_total() const noexcept {
         return atomic_batch_metadata_captured_total_.load(std::memory_order_relaxed);
     }
-
     // Issue #250: how many generation bumps the latest batch
     // saved by suppressing per-op bumps. Updated on each
     // commit. Exposed via observability snapshot.
@@ -12433,7 +11967,6 @@ public:
     [[nodiscard]] std::uint64_t atomic_batch_commits() const noexcept {
         return atomic_batch_commits_.load(std::memory_order_relaxed);
     }
-
     // True iff an atomic batch is active. Used by
     // mark_dirty_upward to skip dirty propagation during
     // a batch (the commit path handles it).
@@ -12546,7 +12079,6 @@ public:
     [[nodiscard]] std::uint64_t rollback_compaction_triggered() const noexcept {
         return rollback_compaction_triggered_.load(std::memory_order_relaxed);
     }
-
     // Issue #275: std::expected rollback entry point.
     [[nodiscard]] std::expected<void, MutationError> try_rollback_record(MutationRecord& rec) {
         // Status / body edits can land in a chunk a snapshot already
@@ -12558,7 +12090,6 @@ public:
         auto kind = mutation::classify_rollback(rec);
         if (!kind)
             return std::unexpected(kind.error());
-
         switch (*kind) {
             case RollbackKind::SubtreeMark:
                 rec.status = MutationStatus::RolledBack;
@@ -12566,14 +12097,11 @@ public:
                 if (rec.parent_id < tag_.size())
                     mark_dirty_upward(rec.parent_id);
                 return {};
-
             case RollbackKind::Structural:
                 return try_rollback_structural_child_op(rec);
-
             // Issue #1441: mutate:rebind — restore Define body from rec.old_value.
             case RollbackKind::Rebind:
                 return try_rollback_rebind_op(rec);
-
             case RollbackKind::ScalarInt:
                 if (rec.target_node >= int_val_.size())
                     return std::unexpected(MutationError::OutOfRange);
@@ -12595,12 +12123,10 @@ public:
                 float_val_[rec.target_node] = mutation::scalar_float_old_value(rec);
                 break;
         }
-
         rec.status = MutationStatus::RolledBack;
         bump_generation_on_rollback();
         return {};
     }
-
     bool rollback(std::uint64_t mutation_id) pre(mutation_id != 0) {
         // Issue #2457: write path — detach shared log before mutating status.
         for (auto& rec : mutation_log_.mut()) {
@@ -12616,25 +12142,19 @@ private:
     // (rollback_since). Avoids O(records × |flat|) restamp storms that
     // timed out jit_late1/late3 (600s) after #1441.
     bool defer_rollback_restamp_ = false;
-
     void bump_generation_on_rollback();
-
-
     [[nodiscard]] std::expected<void, MutationError>
     try_rollback_structural_child_op(MutationRecord& rec) {
         auto op = mutation::structural_rollback_op(rec.operator_name);
         if (!op)
             return std::unexpected(op.error());
-
         NodeId parent = rec.target_node;
         if (parent >= children_.size())
             return std::unexpected(MutationError::InvalidParent);
-
         const auto idx = rec.field_offset;
         const auto old_child = static_cast<NodeId>(rec.old_value);
         const auto new_child = static_cast<NodeId>(rec.new_value);
         auto& list = children_[parent];
-
         switch (*op) {
             case StructuralRollbackOp::SetChild:
                 if (idx >= list.size())
@@ -12664,7 +12184,6 @@ private:
                     parent_[old_child] = parent;
                 break;
         }
-
         rec.status = MutationStatus::RolledBack;
         bump_generation_on_rollback(); // restamp unless deferred by rollback_since
         mark_dirty_upward(parent);
@@ -12675,7 +12194,6 @@ private:
         structural_rollback_success_.fetch_add(1, std::memory_order_relaxed);
         return {};
     }
-
     // Issue #1441: variable-state rollback for mutate:rebind.
     // rec.target_node = Define node; rec.old_value / rec.new_value = body NodeIds;
     // rec.field_offset = body child index (0). Restores children_[define][idx]
@@ -12687,18 +12205,15 @@ private:
             return std::unexpected(MutationError::NoRollbackData);
         if (rec.operator_name != "rebind" && rec.operator_name != "batch-rebind")
             return std::unexpected(MutationError::UnknownStructuralOp);
-
         const NodeId define_node = rec.target_node;
         if (define_node >= children_.size() || define_node >= tag_.size())
             return std::unexpected(MutationError::InvalidTarget);
-
         const auto idx = rec.field_offset; // body slot (normally 0)
         const auto old_child = static_cast<NodeId>(rec.old_value);
         const auto new_child = static_cast<NodeId>(rec.new_value);
         auto& list = children_[define_node];
         if (idx >= list.size())
             return std::unexpected(MutationError::OutOfRange);
-
         // Issue #2795: validate body NodeIds before topology write.
         if (old_child != NULL_NODE) {
             if (old_child >= tag_.size() || is_free_slot(old_child) || !is_live_node(old_child)) {
@@ -12709,7 +12224,6 @@ private:
         }
         if (new_child != NULL_NODE && new_child >= parent_.size())
             return std::unexpected(MutationError::OutOfRange);
-
         // Inverse of set_child: detach new body, reattach old body.
         if (new_child != NULL_NODE && new_child < parent_.size()) {
             parent_[new_child] = NULL_NODE;
@@ -12718,7 +12232,6 @@ private:
         children_[define_node] = list.with_set(idx, old_child);
         if (old_child != NULL_NODE && old_child < parent_.size())
             parent_[old_child] = define_node;
-
         rec.status = MutationStatus::RolledBack;
         bump_generation_on_rollback(); // restamp unless deferred by rollback_since
         mark_dirty_upward(define_node);
@@ -12744,7 +12257,6 @@ public:
         mutation_log_status_torn_total_.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
-
     // Rollback all mutations since (and including) the given ID.
     // Defers restamp_all_node_generations to a single pass after the
     // reverse walk (Issue #1441 + jit_late1/late3 timeout fix).
@@ -12766,7 +12278,6 @@ public:
             restamp_all_node_generations();
         return count;
     }
-
     // Issue #213 Cycle 1: rollback all mutations appended to
     // the log after `checkpoint_size` (i.e. the log size at
     // boundary entry). Walks the log in reverse from the end
@@ -12843,7 +12354,6 @@ public:
         trim_live_rebind_rollback();
         return count;
     }
-
     [[nodiscard]] std::uint64_t mutation_log_compacted_records() const noexcept {
         return mutation_log_compacted_records_.load(std::memory_order_relaxed);
     }
@@ -12914,7 +12424,6 @@ public:
     [[nodiscard]] std::uint64_t mutation_log_compact_ops() const noexcept {
         return mutation_log_compact_ops_.load(std::memory_order_relaxed);
     }
-
     // Issue #1362: drop old Committed records so long-running agents
     // do not accumulate ~200 bytes/mutation forever. keep_recent tail
     // is always retained. When keep_all_rolledback is true, older
@@ -12971,11 +12480,9 @@ public:
         compact_invalidation_trace_for_log();
         return dropped;
     }
-
     // Issue #1362: auto-trigger threshold (log size) — public for tests/tuning.
     static constexpr std::size_t kMutationLogAutoCompactThreshold = 10'000;
     static constexpr std::size_t kMutationLogAutoCompactKeepRecent = 1000;
-
     // Issue #1362: auto-compact when log exceeds threshold (called after append).
     // True when the dropping compact ran (it rebuilds the rollback index).
     bool maybe_auto_compact_mutation_log() {
@@ -12986,9 +12493,7 @@ public:
         }
         return false;
     }
-
     // ── Type ID access ─────────────────────────────────────────
-
     // Issue #1620: FlatAST type column hot accessor — bounds-safe,
     // records invariant hit when column is live (mutation reval path).
     std::uint32_t type_id(NodeId id) const {
@@ -13000,7 +12505,6 @@ public:
         }
         return 0;
     }
-
     void set_type(NodeId id, std::uint32_t tid) {
         if (id < type_id_.size()) {
             // Issue #1620 / #4427: type stamp probe is sampled (period 256).
@@ -13020,7 +12524,6 @@ public:
         if (id < type_cache_gen_.size())
             type_cache_gen_[id] = type_cache_generation_.load(std::memory_order_relaxed);
     }
-
     // Issue #412: type cache generation accessors. The gen
     // is bumped on every mark_dirty_upward() call (and via
     // the explicit bump_type_cache_generation() accessor for
@@ -13049,7 +12552,6 @@ public:
         type_id_[id] = tid;
         type_cache_gen_[id] = gen;
     }
-
     // Issue #412 follow-up #1: per-binding type cache
     // generation accessors. Each binding (identified by
     // SymId) has its own gen counter that bumps only
@@ -13213,7 +12715,6 @@ public:
         type_cache_gen_[id] = global_gen;
         type_cache_binding_gen_[id] = binding_gen_val;
     }
-
     // ── Error kind access (Issue #79) ────────────────────────
     // 0 = no error, non-zero = ErrorKind enum value. Lets the type-checker
     // and runtime evaluator tag the offending node so AuraQuery
@@ -13229,7 +12730,6 @@ public:
         if (id < error_kind_.size())
             error_kind_[id] = 0;
     }
-
     void set_int(NodeId id, std::int64_t val)
         // Issue #144: id must be a valid node. Without this,
         // a stale NodeId from a previous generation would
@@ -13244,12 +12744,10 @@ public:
         bump_let_bind_ticket();
         sym_id_[id] = val;
     }
-
     // Capability require count for DefineModule nodes
     std::uint32_t cap_require_count(NodeId id) const {
         return id < cap_require_count_.size() ? cap_require_count_[id] : 0;
     }
-
     // Access a param by apparent index across the combined param+cap_require storage
     SymId param_at(NodeId id, std::uint32_t idx) const {
         if (idx < param_count_[id] + cap_require_count_[id] &&
@@ -13257,7 +12755,6 @@ public:
             return param_data_[param_begin_[id] + idx];
         return INVALID_SYM;
     }
-
     // Set a param by index. Used by mutate:rename-symbol to rename
     // Lambda parameters (whose symbols live in param_data_, not
     // sym_id_). Issue #139.
@@ -13266,7 +12763,6 @@ public:
             param_begin_[id] + idx < param_data_.size())
             param_data_[param_begin_[id] + idx] = val;
     }
-
     // Issue #139: convenience wrapper that iterates the params of a
     // Lambda (or any node with params) and replaces any param with
     // sym_id matching `oldsym` to `newsym`. Returns the count of
@@ -13289,11 +12785,9 @@ public:
         }
         return n;
     }
-
     // Resolve type names → TypeIds for all TypeAnnotation nodes
     // Requires TypeRegistry for name resolution
     void resolve_type_ids(class aura::core::TypeRegistry& reg, StringPool& pool);
-
     // Issue #249: stable child / parent accessors. These return
     // StableNodeRef (a NodeId + generation pair) so the caller
     // can safely hold the result across structural mutations.
@@ -13315,7 +12809,6 @@ public:
             return StableNodeRef{};
         return make_ref_layout(pid);
     }
-
     // Issue #678: generation-tagged parent accessor for query
     // paths that may span structural mutations. Unlike parent_of()
     // (scalar NodeId), the returned StableNodeRef can be validated
@@ -13324,7 +12817,6 @@ public:
         parent_safe_view_count_.fetch_add(1, std::memory_order_relaxed);
         return parent_stable(id);
     }
-
     // Issue #1500 / #2036 / #2960: layout-only StableNodeRef per child
     // (make_ref_layout). Pins underlying PCV storage via children_safe_view
     // for the duration of the walk so concurrent mutate/rollback
@@ -13350,7 +12842,6 @@ public:
         }
         return out;
     }
-
     // Issue #1912: children_stable with boundary_pinned=true on each ref.
     // FlatAST-only: marks the flag; Evaluator::children_stable_batch also
     // registry-pins for steal/Guard survival. Prefer the Evaluator API in
@@ -13361,7 +12852,6 @@ public:
             r.pin_for_cow();
         return out;
     }
-
     // Issue #1912: batch refresh_if_stale over an arbitrary span of refs.
     // Returns count of successfully validated/refreshed refs. Does not
     // touch Evaluator pin registries — use Evaluator::refresh_stable_refs_batch
@@ -13374,7 +12864,6 @@ public:
         }
         return n;
     }
-
     // Issue #1651 / #2036: zero-copy span-return variant of children_stable.
     // Returns std::span<const StableNodeRef> over a thread-local buffer.
     // Also pins the underlying PCV storage in a thread_local SafePCVSpan
@@ -13402,7 +12891,6 @@ public:
         }
         return {buf.data(), buf.size()};
     }
-
     // Issue #398 / #1500 / #2036 / #2960: zero-allocation iteration over stable
     // children. Pins via SafePCVSpan for the walk (children_safe_view).
     // Equivalent to children_stable() but does NOT allocate a vector —
@@ -13423,7 +12911,6 @@ public:
             fn(make_ref_layout(cid));
         });
     }
-
     // Issue #398: count of non-NULL stable children. O(N)
     // in the children span. Use to size a pre-allocated
     // buffer if the caller wants to use the allocating
@@ -13441,7 +12928,6 @@ public:
         }
         return n;
     }
-
     NodeId root = NULL_NODE;
     // Issue #4901: the macro registry sequence (Evaluator::macro_seq)
     // when this flat's top-level eval finished; 0 while it is still live
@@ -13449,7 +12935,6 @@ public:
     // runs later, from another eval, expands with the definition that was
     // in effect then, not a redefinition made after it.
     std::uint64_t macro_view_seq = 0;
-
     // Issue #738: workspace-layer COW epoch mirrored from
     // WorkspaceNode::cow_epoch on switch / lazy clone.
     std::uint64_t workspace_cow_epoch_ = 0;
@@ -13457,7 +12942,6 @@ public:
     // Issue #1406: counter for pins dropped by bounded-retention cap.
     mutable std::atomic<std::uint64_t> pinned_across_boundaries_dropped_{0};
     mutable std::atomic<std::uint64_t> cross_boundary_validations_{0};
-
     // Issue #1355: nested lightweight field-mutation frames (side log).
     // Not part of durable mutation_log_; committed frames are discarded.
     std::vector<std::vector<MutationRecord>> lightweight_frames_;
@@ -13473,7 +12957,6 @@ public:
     std::uint32_t type_face_journal_depth_ = 0;
     std::atomic_flag type_face_journal_lock_;
     mutable std::atomic<std::uint64_t> type_face_journal_rollback_total_{0};
-
     // Issue #250: atomic-batch state. Placed at the end of the
     // class (after `root`) to preserve the SoA field ordering
     // invariant — the pmr::vector<...> fields above must be
@@ -13549,7 +13032,6 @@ public:
     mutable bool dense_dirty_ = true;
     mutable std::atomic<std::uint64_t> dense_columns_pcv_sync_total_{0};
 };
-
 // ── StableNodeRef + MutationRecord helpers ───────────────────
 // Issue #378: bodies in ast_impl.cpp.
 // MutationVisitor / run_mutation_pipeline live in
@@ -13563,7 +13045,6 @@ export [[nodiscard]] bool is_mutation_target_valid(const FlatAST& flat,
                                                    const MutationRecord& rec) noexcept;
 export [[nodiscard]] bool is_mutation_parent_valid(const FlatAST& flat,
                                                    const MutationRecord& rec) noexcept;
-
 // ── Example mutation visitors (Issue #274 / #378) ─────────────
 // Bodies in ast_impl.cpp. Satisfy MutationVisitor (pipeline module).
 export class MutationCountVisitor {
@@ -13577,7 +13058,6 @@ private:
     std::size_t total_count_ = 0;
     std::size_t committed_count_ = 0;
 };
-
 export class MutationTargetValidityVisitor {
 public:
     void visit_mutation(FlatAST& flat, const MutationRecord& rec);
@@ -13586,25 +13066,20 @@ public:
 private:
     bool has_error_ = false;
 };
-
 // Issue #276: resolve a captured stable ref across workspace layers.
 // Issue #378: body moved to ast_impl.cpp (non-template free function).
 export [[nodiscard]] std::optional<FlatAST::StableNodeRef>
 resolve_across_layer(const FlatAST& target_flat, const mutation::NodeIdRemapTable& layer_remap,
                      FlatAST::StableNodeRef captured, std::uint32_t captured_layer,
                      std::uint32_t target_layer) noexcept;
-
 // ── Patch application ──────────────────────────────────────────
 export bool apply_patches(FlatAST& ast, std::span<const Patch> patches) pre(!patches.empty());
-
 // ── Delta fixup (for deserialization) ──────────────────────────
 // Issue #221 / #2392: rebase parent-relative child deltas → absolute
 // NodeIds. Unsafe rebased ids (uint32 wrap or >= size()) become NULL_NODE.
 // See ast_impl.cpp fixup_deltas for full contract.
 export void fixup_deltas(FlatAST& ast);
-
 // ── Bridge from pointer tree to FlatAST ────────────────────────
-
 // Issue #2614: FlatAST production children surface is ChildColumnar + SoAColumnarFull.
 // Compile-time gate — non-columnar PCV regressions fail the build.
 static_assert(aura::core::ChildColumnar<SafePCVSpan<NodeId>>,
@@ -13615,5 +13090,4 @@ static_assert(aura::core::SoAColumnarFull<PersistentChildVector<NodeId>>,
               "Issue #2614: PersistentChildVector must satisfy SoAColumnarFull");
 static_assert(aura::core::ChildrenColumnarProvider<FlatAST, NodeId>,
               "Issue #2614: FlatAST must provide children_columnar → ChildColumnar");
-
 } // namespace aura::ast

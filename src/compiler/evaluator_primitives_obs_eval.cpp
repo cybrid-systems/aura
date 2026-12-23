@@ -8,11 +8,9 @@
 // File-scope `extern "C"` forward decls hoisted from each split
 // file (originally between imports and the namespace opening);
 // definitions live in src/serve/fiber.cpp at global scope.
-
 module;
 #include "core/scale_constants.hh"
 #include "rebind_phase_stats.h" // per-phase rebind timing (opt-in)
-
 #include "runtime_shared.h"
 #include "prim_heap_quota.hh" // Issue #2916
 #include "compiler/aura_jit_bridge.h"
@@ -53,10 +51,8 @@ module;
 #include "core/workspace_isolation.hh" // #2224: tenant-isolation-stats primitive
 #include "core/security_event_wal.hh"  // #2225: security-posture primitive
 #include "core/zero_copy_output.hh"
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.arena;
@@ -71,7 +67,6 @@ import aura.compiler.coercion_map;      // Issue #2025: AST dead-coercion elisio
 import aura.compiler.ir_cache_pure;     // Issue #2032: get_partial_relower_threshold
 import aura.compiler.dirty_propagation; // Issue #2106: cascade_skip_subtree surface
 import aura.core.concept_constraints;
-
 // Issue #5722 soak probe: process-wide gates that can stop every reclaim.
 extern "C" int aura_ir_active_drains_total() noexcept;
 extern "C" bool aura_gc_pending_reclaim() noexcept;
@@ -79,7 +74,6 @@ extern "C" bool aura_gc_sweep_gate_active_probe() noexcept;
 extern "C" bool aura_tw_collect_held_probe() noexcept;
 extern "C" int aura_fiber_bodies_running_probe() noexcept;
 extern "C" int aura_fiber_bodies_uncertified_probe() noexcept;
-
 // Hoisted from evaluator_primitives_obs_eval_00..13.cpp
 extern "C" {
 // Issue #2094: StormLevel facade forward decls (avoid pulling the full
@@ -143,21 +137,16 @@ extern "C" std::uint64_t reemit_owner_missing_reject_total_v_read(void);
 extern "C" std::uint64_t aura_epoch_invariant_soft_fuse_heal_total_v_read(void);
 extern "C" std::uint64_t aura_epoch_invariant_soft_fuse_heal_no_owner_total_v_read(void);
 }
-
 // Issue #2372: steal_snapshot_soft_production_locked() is declared in
 // serve/fiber.h (pulled via serve/gc_coordinator.h in the global fragment).
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #3175: diagnostic / low-frequency query: names stay compiled
 // but are not registered. SlimSurface scans add() only.
 template <typename... Ts> void sink_query_prim(std::string_view name, Ts&&...) {
     (void)name;
 }
-
 // Issue #4432: matches primitives_detail::query_fixnum_mid. This TU
 // cannot include evaluator_primitives_query_shared.hh (sink_query_prim).
 [[nodiscard]] inline std::int64_t query_fixnum_mid(std::uint64_t mid) noexcept {
@@ -165,7 +154,6 @@ template <typename... Ts> void sink_query_prim(std::string_view name, Ts&&...) {
         static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() >> 1);
     return static_cast<std::int64_t>(mid & kMask);
 }
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -202,11 +190,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -243,10 +228,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 0 (orig lines 1167-1235)
 void ObservabilityPrims::register_eval_p0(PrimRegistrar add, Evaluator& ev) {
-
     // (typecheck-status) — Returns the last mutate typecheck result.
     // Empty string = no errors, non-empty = last mutate caused type errors.
     // Wave1 B-09: do not shared_lock(workspace_mtx_) — last_mutate_error_ is
@@ -260,7 +243,6 @@ void ObservabilityPrims::register_eval_p0(PrimRegistrar add, Evaluator& ev) {
         auto sidx = ev.string_heap_.mint(ev.last_mutate_error_);
         return make_string(sidx);
     });
-
     // (mutate :auto-rollback-on-panic [#t|#f]) — Get/set auto-rollback on panic flag
     // When enabled, runtime error triggers automatic rollback to last safe
     // checkpoint. Returns previous value.
@@ -271,11 +253,9 @@ void ObservabilityPrims::register_eval_p0(PrimRegistrar add, Evaluator& ev) {
                                        ev.panic_auto_rollback_ = types::as_bool(a[0]);
                                    return make_bool(old);
                                });
-
     // (panic-auto-rollback?) — Query current auto-rollback state
     add("panic-auto-rollback?",
         [&ev](const auto&) -> EvalValue { return make_bool(ev.panic_auto_rollback_); });
-
     // Issue #753: (resource:quota-set kind limit) — configure quota
     // axis ("memory" | "fibers" | "time" | "pairs" | "strings" | "vectors").
     // 0 = unlimited. Issue #2916 adds pairs/strings/vectors soft heap limits.
@@ -304,7 +284,6 @@ void ObservabilityPrims::register_eval_p0(PrimRegistrar add, Evaluator& ev) {
         return make_int(1);
     });
 }
-
 // Issue #909 part 1 (orig lines 1236-1289)
 void ObservabilityPrims::register_eval_p1(PrimRegistrar add, Evaluator& ev) {
     // Issue #753: (resource:quota-get kind) — read configured limit.
@@ -376,28 +355,23 @@ void ObservabilityPrims::register_eval_p1(PrimRegistrar add, Evaluator& ev) {
             ev.bump_longrunning_deployment_slo_hits();
         return make_bool(true);
     });
-
     // (panic-checkpoint) — Save current workspace as a safe checkpoint
     // Returns #t on success, #f if no workspace loaded.
     add("panic-checkpoint",
         [&ev](const auto&) -> EvalValue { return make_bool(ev.save_panic_checkpoint()); });
-
     // (panic-restore) — Restore to the last safe checkpoint
     // Returns #t on success, #f if no checkpoint available or restore failed.
     add("panic-restore",
         [&ev](const auto&) -> EvalValue { return make_bool(ev.restore_panic_checkpoint()); });
 }
-
 // Issue #909 part 2 (orig lines 1290-1348)
 void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
-
     // (panic-safe-source) — Return the checkpoint source code
     // Returns empty string if no checkpoint.
     add("panic-safe-source", [&ev](const auto&) -> EvalValue {
         auto idx = ev.string_heap_.mint(ev.panic_safe_source_);
         return make_string(idx);
     });
-
     // Issue #480: (primitive:describe name) — return PrimMeta as
     // (arity . (pure . (safety-flags . doc-string))).
     ev.primitives_.add(
@@ -421,7 +395,6 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                  .doc = "Return metadata for a registered primitive by name.",
                  .category = "general",
                  .schema = "(string) -> pair"});
-
     // Issue #1451: (primitive:validate-new name) — Agent-Proof proposal check.
     // Does NOT register. Returns a hash: ok / blocked / already-registered /
     // blocked-category / prefer-stdlib / requires-red-line / advice.
@@ -482,7 +455,6 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                 auto i = ev.string_heap_.mint(std::move(s));
                 return make_string(i);
             };
-
             if (a.size() != 1 || !is_string(a[0])) {
                 return build_hash(std::vector<std::pair<std::string, EvalValue>>{
                     {"schema", make_int(1)},
@@ -498,7 +470,6 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
             if (idx >= ev.string_heap_.size())
                 return make_void();
             const std::string name = ev.string_at(idx);
-
             // Freeze categories — keep in sync with primitive_surface.py
             auto blocked_category = [](std::string_view n) -> const char* {
                 if (n.ends_with("-stats") || n.ends_with("-stats-hash") ||
@@ -519,14 +490,12 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                 }
                 return nullptr;
             };
-
             const bool already = ev.primitives_.slot_for_name(name) < ev.primitives_.slot_count();
             const char* cat = blocked_category(name);
             const bool blocked = cat != nullptr;
             const bool empty = name.empty();
             const bool ok = !empty && !already && !blocked;
             const bool prefer_stdlib = blocked || empty || !ok;
-
             std::string advice;
             if (empty) {
                 advice = "empty name rejected";
@@ -539,7 +508,6 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                 advice = "name free of freeze patterns; still requires red-line citation in PR "
                          "(see docs/design/primitive-vs-stdlib-decision-framework.md) before add()";
             }
-
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1)},
                 {"name", push_str(name)},
@@ -562,7 +530,6 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                         "(freeze patterns + already-registered). Does not register.",
                  .category = "general",
                  .schema = "(string) -> hash"});
-
     // Issue #480: (query:primitive-list-with-meta) — list of
     // (name . meta-pair) for every registered primitive.
     ObservabilityPrims::register_stats_impl(
@@ -584,10 +551,8 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
             return result;
         });
 }
-
 // Issue #909 part 3 (orig lines 1349-1432)
 void ObservabilityPrims::register_eval_p3(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #617: (query:primitives-by-category category) — filter
     // primitive-list-with-meta by PrimMeta.category. The Agent
     // discovery loop starts here: "show me all primitives in the
@@ -631,7 +596,6 @@ void ObservabilityPrims::register_eval_p3(PrimRegistrar add, Evaluator& ev) {
                  .doc = "Return list of (name . meta-pair) for primitives in the given category.",
                  .category = "general",
                  .schema = "(string) -> list"});
-
     // Issue #617: (query:schema-of-primitive name) — return just
     // the PrimMeta.schema string for a named primitive. Lighter
     // than (query:primitive-metadata) which returns the full nested
@@ -670,10 +634,8 @@ void ObservabilityPrims::register_eval_p3(PrimRegistrar add, Evaluator& ev) {
                  .category = "general",
                  .schema = "(string) -> string | bool"});
 }
-
 // Issue #909 part 4 (orig lines 1433-1544)
 void ObservabilityPrims::register_eval_p4(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #617: (query:primitives-meta-catalog) — one-call
     // Agent discovery primitive. Companion to (query:primitives-
     // extension-stats) from #697, but focused on the meta layer
@@ -744,10 +706,8 @@ void ObservabilityPrims::register_eval_p4(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 5 (orig lines 1545-1618)
 void ObservabilityPrims::register_eval_p5(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #697: (primitive:generate-skeleton description-string)
     // — AI-friendly primitive extension bundle: C++ lambda, spec,
     // test snippet, and DEFINE_PRIMITIVE_META registration code.
@@ -786,10 +746,8 @@ void ObservabilityPrims::register_eval_p5(PrimRegistrar add, Evaluator& ev) {
                  .category = "general",
                  .schema = "(string) -> hash"});
 }
-
 // Issue #909 part 6 (orig lines 1619-1767)
 void ObservabilityPrims::register_eval_p6(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #498: query:generate-primitive-skeleton — query-namespace alias
     // for primitive:generate-skeleton (Agent EDSL ergonomics).
     sink_query_prim("query:generate-primitive-skeleton", [&ev](const auto& a) -> EvalValue {
@@ -797,7 +755,6 @@ void ObservabilityPrims::register_eval_p6(PrimRegistrar add, Evaluator& ev) {
             return (*fn)(a);
         return make_void();
     });
-
     // Issue #633: query:stdlib-compiler-demands-stats-hash —
     // Agent-discoverable structured dashboard for the stdlib
     // commercial-evolution reverse-ask surface (specifically
@@ -915,10 +872,8 @@ void ObservabilityPrims::register_eval_p6(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 7 (orig lines 1768-1890)
 void ObservabilityPrims::register_eval_p7(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #637: query:closure-bridge-safety-stats-hash —
     // Agent-discoverable structured dashboard for IRClosure +
     // EnvFrame versioning + bridge invalidate protocol
@@ -1018,11 +973,8 @@ void ObservabilityPrims::register_eval_p7(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -1059,10 +1011,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 8 (orig lines 1891-2024)
 void ObservabilityPrims::register_eval_p8(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #640: query:sv-verification-closedloop-stats —
     // Agent-discoverable structured dashboard for the
     // Verification Feedback → Structured SV Mutate Closed-Loop
@@ -1173,10 +1123,8 @@ void ObservabilityPrims::register_eval_p8(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 9 (orig lines 2025-2096)
 void ObservabilityPrims::register_eval_p9(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #661: query:sv-interface-structure-stats — SV InterfaceIR
     // + ModportIR structure observability (P1 EDA-SV).
     //
@@ -1225,10 +1173,8 @@ void ObservabilityPrims::register_eval_p9(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 10 (orig lines 2097-2221)
 void ObservabilityPrims::register_eval_p10(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #641: query:stable-ref-provenance-sv-stats —
     // Agent-discoverable structured dashboard for the
     // StableNodeRef Cross-Fiber Provenance Enforcement in
@@ -1330,14 +1276,12 @@ void ObservabilityPrims::register_eval_p10(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // --- Issue #5031: register_eval_p11 phases ---------------------------------
 // The p11 registration body outgrew the 300-line ceiling (three arena
 // compaction payloads). Each phase below is one registration responsibility
 // family; register_eval_p11 keeps the ordered delegation so registration
 // order, primitive names, lambda capture lifetimes and every stats payload
 // key stay identical.
-
 // Issue #5031: (query:arena-auto-compaction-stats) registration phase.
 void register_eval_p11_arena_auto_compaction(Evaluator& ev, auto& string_heap) {
     // Issue #642: query:arena-auto-compaction-stats —
@@ -1443,7 +1387,6 @@ void register_eval_p11_arena_auto_compaction(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (arena:live-compact) registration phase.
 void register_eval_p11_live_compact(Evaluator& ev, auto& string_heap) {
     // Issue #2004: explicit live_compact primitive — invokes Evaluator::live_compact
@@ -1529,7 +1472,6 @@ void register_eval_p11_live_compact(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:arena-live-compact-stats) compact/pin payload phases.
 // The payload is one ordered insert stream; field names match the original
 // locals, so every key line below stays verbatim and the phases replay in the
@@ -1547,7 +1489,6 @@ struct ArenaLiveCompactStats {
     template <typename Insert>
     void emit_general_object_pin_enforcement_fields(Insert& insert_kv) const;
 };
-
 void ArenaLiveCompactStats::collect() {
     if (ev.compiler_metrics()) {
         auto* m = static_cast<aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -1570,7 +1511,6 @@ void ArenaLiveCompactStats::collect() {
             m->root_remap_closure_capture_fail_total.load(std::memory_order_relaxed);
     }
 }
-
 template <typename Insert>
 void ArenaLiveCompactStats::emit_compact_core_fields(Insert& insert_kv) const {
     insert_kv("soft-count", static_cast<std::int64_t>(soft_count));
@@ -1644,7 +1584,6 @@ void ArenaLiveCompactStats::emit_compact_core_fields(Insert& insert_kv) const {
      insert_kv("signature-aura-ast-k-moving-compact", aura::ast::kMovingCompactIssue));
     insert_kv("moving-compact-wired", 1);
 }
-
 template <typename Insert>
 void ArenaLiveCompactStats::emit_root_remap_fields(Insert& insert_kv) const {
     // Issue #2267: RootRemapPass per-arena counters (mirrors the
@@ -1678,7 +1617,6 @@ void ArenaLiveCompactStats::emit_root_remap_fields(Insert& insert_kv) const {
      insert_kv("signature-root-remap-auto-register-wired-compat", ::aura::scale::kLiteralMG));
     insert_kv("lifetime-pin-remap-wired", 1);
 }
-
 template <typename Insert>
 void ArenaLiveCompactStats::emit_general_object_pin_fields(Insert& insert_kv) const {
     // Issue #2298: non-render general object pin-or-remap protocol.
@@ -1731,7 +1669,6 @@ void ArenaLiveCompactStats::emit_general_object_pin_fields(Insert& insert_kv) co
                    ::aura::scale::kLiteralPG));
     }
 }
-
 template <typename Insert>
 void ArenaLiveCompactStats::emit_general_object_pin_enforcement_fields(Insert& insert_kv) const {
     // Issue #2665: production-default required-mode fail-closed
@@ -1881,7 +1818,6 @@ void ArenaLiveCompactStats::emit_general_object_pin_enforcement_fields(Insert& i
      insert_kv("signature-moving-pin-contract-wired-compat", ::aura::scale::kLiteralUG));
     insert_kv("root-remap-pass-wired", 1);
 }
-
 // Issue #5031: (query:arena-live-compact-stats) registration phase.
 void register_eval_p11_arena_live_compact_stats(Evaluator& ev, auto& string_heap) {
     // Issue #2004 / Issue #3906: live_compact observability primitive — SSOT
@@ -1907,7 +1843,6 @@ void register_eval_p11_arena_live_compact_stats(Evaluator& ev, auto& string_heap
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 11 (orig lines 2222-2348)
 void ObservabilityPrims::register_eval_p11(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -1917,10 +1852,8 @@ void ObservabilityPrims::register_eval_p11(PrimRegistrar add, Evaluator& ev) {
     register_eval_p11_live_compact(ev, string_heap);
     register_eval_p11_arena_live_compact_stats(ev, string_heap);
 }
-
 // Issue #909 part 12 (orig lines 2349-2569)
 void ObservabilityPrims::register_eval_p12(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #643: query:primitives-meta — Agent-discoverable
     // structured per-primitive AI-native introspection
     // primitive (P0 Stdlib-Impl-P1 foundation — implements
@@ -2057,7 +1990,6 @@ void ObservabilityPrims::register_eval_p12(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             auto name_idx = ev.string_heap_.mint(name);
@@ -2112,10 +2044,8 @@ void ObservabilityPrims::register_eval_p12(PrimRegistrar add, Evaluator& ev) {
         return insert_kv.finish();
     });
 }
-
 // Issue #909 part 13 (orig lines 2570-2641)
 void ObservabilityPrims::register_eval_p13(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #669: query:primitives-meta-stats — per-meta
     // observability summary (P1 stdlib-impl AI-native
     // introspection gap-fill). Reports the count of
@@ -2164,10 +2094,8 @@ void ObservabilityPrims::register_eval_p13(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 14 (orig lines 2642-2729)
 void ObservabilityPrims::register_eval_p14(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #671: query:primitives-consistency-stats —
     // primitives_detail lambda capture discipline + style
     // compliance observability (P1 stdlib-impl consistency).
@@ -2235,10 +2163,8 @@ void ObservabilityPrims::register_eval_p14(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 15 (orig lines 2730-2789)
 void ObservabilityPrims::register_eval_p15(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #751: query:primitives-contract-stats — P0 PRIM_ERROR /
     // capture discipline enforcement dashboard (refines #728/#671/#615;
     // non-duplicative with #671 primitives-consistency-stats which
@@ -2278,11 +2204,8 @@ void ObservabilityPrims::register_eval_p15(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -2319,10 +2242,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 16 (orig lines 2790-2849)
 void ObservabilityPrims::register_eval_p16(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #752: query:list-soa-hotpath-stats — P0 list/vector
     // map/filter SoA + intrinsic fast-dispatch observability
     // (refines #727; non-duplicative with #667 apply-loop
@@ -2359,10 +2280,8 @@ void ObservabilityPrims::register_eval_p16(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 17 (orig lines 2850-2914)
 void ObservabilityPrims::register_eval_p17(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #753: query:longrunning-infra-stats — P0 long-running
     // deployment infra observability (refines #729; non-duplicative
     // with #548 panic-checkpoint-lifecycle, #677 deployment-stats,
@@ -2403,7 +2322,6 @@ void ObservabilityPrims::register_eval_p17(PrimRegistrar add, Evaluator& ev) {
             insert_kv("schema", ::aura::scale::kLiteralBH);
             return insert_kv.finish();
         });
-
     // Issue #1583 / #1207: query:longrunning-recovery-stats — recovery
     // latency stall budget + p50/p99 for panic-restore / quota-reject.
     //
@@ -2451,10 +2369,8 @@ void ObservabilityPrims::register_eval_p17(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 18 (orig lines 2915-2976)
 void ObservabilityPrims::register_eval_p18(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #754: query:orchestration-llm-bottleneck-stats — P0 LLM-
     // bottleneck adaptive scheduling + yield-classification-driven
     // work-stealing bias + GC safepoint self-tuning (refines #730;
@@ -2493,10 +2409,8 @@ void ObservabilityPrims::register_eval_p18(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 19 (orig lines 2977-3037)
 void ObservabilityPrims::register_eval_p19(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #755: query:concurrent-safety-full-cycle-stats — P0 end-to-end
     // concurrent safety integration (MutationBoundary + steal + AOT + GC +
     // recovery; refines #732/#731/#730/#674/#739; non-duplicative with
@@ -2534,10 +2448,8 @@ void ObservabilityPrims::register_eval_p19(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 20 (orig lines 3038-3164)
 void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #644: query:aot-reload-func-table-stats —
     // Agent-discoverable structured dashboard for the AOT
     // Hot-Reload func_table Refcount + Per-Region Isolation
@@ -2640,7 +2552,6 @@ void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
             insert_kv("schema", ::aura::scale::kLiteralFH);
             return insert_kv.finish();
         });
-
     // Issue #2306: (query:aot-version-triple) — Agent-facing read-only
     // primitive that aggregates the 5 host AOT stamps (defuse / env /
     // linear / bridge / table-epoch) so Agents can plan a reemit/reload
@@ -2694,10 +2605,8 @@ void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 21 (orig lines 3165-3290)
 void ObservabilityPrims::register_eval_p21(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #645: query:scheduler-steal-bias-stats —
     // Agent-discoverable structured dashboard for the
     // Work-Stealing LIFO/FIFO Adaptive Bias + YieldReason /
@@ -2800,10 +2709,8 @@ void ObservabilityPrims::register_eval_p21(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:gc-safepoint-deferral-stats) registration phase.
 void register_eval_p22_gc_safepoint_deferral_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #646: query:gc-safepoint-deferral-stats —
     // Agent-discoverable structured dashboard for the GC
     // Safepoint Deferral + Backoff Only for Outermost
@@ -2901,10 +2808,8 @@ void register_eval_p22_gc_safepoint_deferral_stats(Evaluator& ev, auto& string_h
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:gc-compact-stats) registration phase.
 void register_eval_p22_gc_compact_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #2001: query:gc-compact-stats — pointer remapping
     // + compaction metrics for compact_sweep. Reads from
     // CompilerMetrics (gc_strings_compacted_total + gc_pairs_remapped_total
@@ -2956,10 +2861,8 @@ void register_eval_p22_gc_compact_stats(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:gc-mark-size-stats) registration phase.
 void register_eval_p22_gc_mark_size_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #2084: query:gc-mark-size-stats — whether mark_from_roots received
     // real heap sizes this process (vs root-max fallback). Agents use this to
     // confirm full-heap MarkBitVector coverage under long-running mutate+GC.
@@ -3010,10 +2913,8 @@ void register_eval_p22_gc_mark_size_stats(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:envframe-lifetime-stats) registration phase.
 void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #2003: query:envframe-lifetime-stats — EnvFrame explicit
     // lifetime protocol RAII guard run counter. Tracks 3 wire-up sites
     // (BoundaryExit / FiberSteal / CompactSweep) plus process-wide
@@ -3113,7 +3014,6 @@ void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap)
             return insert_kv.finish();
         });
 }
-
 // Issue #5713: (engine:metrics "query:gc-pause-stats") — runtime STW pause
 // percentiles, per-phase totals, and >1 ms SoA/arena growth counters.
 void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
@@ -3539,7 +3439,6 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(rsnap.evacuated_objs_total));
             return insert_kv.finish();
         });
-
     // Issue #5735: (engine:metrics 'alloc) / (engine:metrics "query:alloc-stats") —
     // 3-tier escape analysis static classification counts, runtime shared-heap vs
     // fiber-arena vs stack-replaced bytes, promotion rate, and site feedback bypasses.
@@ -3623,7 +3522,6 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5720: (engine:metrics 'perf) / (engine:metrics "query:perf-stats") —
 // HDR pause histograms (STW phases + arena promote), per-type & call-site
 // sampled allocation stats, and per-fiber / per-primitive blocking durations.
@@ -3648,7 +3546,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             auto mint_str = [&](std::string_view sv) -> EvalValue {
                 return make_string(string_heap.mint(std::string(sv)));
             };
-
             // 1. Pause histograms (STW phases + arena promotion + grow summary)
             const auto pauses = aura::perf_obs::snapshot_pauses();
             const auto gc_sum = aura::gc_trace::snapshot_summary();
@@ -3684,7 +3581,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             pause_kv.emplace_back("grow-max-us",
                                   make_int(static_cast<std::int64_t>(gc_sum.grow_max_us)));
             EvalValue pause_hash = make_hash_kv(pause_kv);
-
             // 2. Allocation stats (by type + optional sampled call-sites)
             const auto alloc = aura::perf_obs::snapshot_alloc();
             std::vector<std::pair<std::string, EvalValue>> by_type_kv;
@@ -3722,7 +3618,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                 {"by-callsite", callsite_list},
             };
             EvalValue alloc_hash = make_hash_kv(alloc_kv);
-
             // 3. Fiber blocking durations (by category + per-(fiber, prim) entries)
             const auto fb = aura::perf_obs::snapshot_fiber_block();
             std::vector<std::pair<std::string, EvalValue>> cat_kv;
@@ -3753,7 +3648,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                 {"entries", entries_list},
             };
             EvalValue fb_hash = make_hash_kv(fb_kv);
-
             const std::vector<std::pair<std::string, EvalValue>> top_kv = {
                 {"schema", make_int(::aura::scale::kLiteralSH)},
                 {"pause", pause_hash},
@@ -3762,7 +3656,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             };
             return make_hash_kv(top_kv);
         });
-
     ObservabilityPrims::register_stats_impl(
         "query:perf-sample-rate", [](std::span<const EvalValue> a) -> EvalValue {
             if (!a.empty() && is_int(a[0])) {
@@ -3771,7 +3664,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             }
             return make_int(static_cast<std::int64_t>(aura::perf_obs::alloc_sample_rate()));
         });
-
     // Issue #5714: (engine:metrics "query:request-arena-stats") — request-level
     // arena allocation, bulk reclaim, escape promotion counts/bytes by site,
     // poison runs, and high-promotion diagnostics.
@@ -3826,7 +3718,6 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             return make_hash_kv(kv);
         });
 }
-
 // Issue #5720: extern "C" bridge so serve_async.cpp can append Prometheus
 // perf metrics without pulling <algorithm>/<cmath> before `import std`.
 extern "C" void aura_perf_obs_append_prometheus(void* out_str) {
@@ -3834,7 +3725,6 @@ extern "C" void aura_perf_obs_append_prometheus(void* out_str) {
         return;
     *static_cast<std::string*>(out_str) += aura::perf_obs::to_prometheus();
 }
-
 // Issue #909 part 22 (orig lines 3291-3411)
 void ObservabilityPrims::register_eval_p22(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -3847,10 +3737,8 @@ void ObservabilityPrims::register_eval_p22(PrimRegistrar add, Evaluator& ev) {
     register_eval_p22_perf_stats(ev, string_heap);
     register_eval_p22_envframe_lifetime_stats(ev, string_heap);
 }
-
 // Issue #909 part 23 (orig lines 3412-3552)
 void ObservabilityPrims::register_eval_p23(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #647: query:envframe-dualpath-stale-stats-hash —
     // Agent-discoverable structured dashboard for the
     // Dual-Path EnvFrame/Env (parent_id_ vs parent_,
@@ -3969,11 +3857,8 @@ void ObservabilityPrims::register_eval_p23(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -4010,10 +3895,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 24 (orig lines 3553-3684)
 void ObservabilityPrims::register_eval_p24(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #648: query:panic-checkpoint-fiber-stats —
     // Agent-discoverable structured dashboard for the Panic
     // Checkpoint + Yield Checkpoint Storage Lifecycle +
@@ -4122,10 +4005,8 @@ void ObservabilityPrims::register_eval_p24(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 25 (orig lines 3685-3831)
 void ObservabilityPrims::register_eval_p25(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #649: query:yield-checkpoint-panic-stats —
     // Agent-discoverable structured dashboard for the Full
     // Per-Fiber YieldCheckpointStorage Re-Stamp + Size
@@ -4250,10 +4131,8 @@ void ObservabilityPrims::register_eval_p25(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 26 (orig lines 3832-3966)
 void ObservabilityPrims::register_eval_p26(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #650: query:scheduler-stealbudget-yield-class-stats —
     // Agent-discoverable structured dashboard for the
     // StealBudget in WorkerThread to Use fiber
@@ -4366,10 +4245,8 @@ void ObservabilityPrims::register_eval_p26(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 27 (orig lines 3967-4113)
 void ObservabilityPrims::register_eval_p27(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #651: query:gc-panic-deferral-stats — Agent-
     // discoverable structured dashboard for the Actual GC
     // Deferral/Block Logic in
@@ -4493,10 +4370,8 @@ void ObservabilityPrims::register_eval_p27(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 28 (orig lines 4114-4264)
 void ObservabilityPrims::register_eval_p28(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #589: query:envframe-dualpath-enforce-stats —
     // Agent-discoverable structured dashboard for the SoA
     // EnvFrame/EnvId dual-path bindings_ vs bindings_symid_
@@ -4624,10 +4499,8 @@ void ObservabilityPrims::register_eval_p28(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 29 (orig lines 4265-4406)
 void ObservabilityPrims::register_eval_p29(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #590: query:aot-hotupdate-stats — Agent-
     // discoverable structured dashboard for the AOT mangle
     // versioning + region filtering + multi-agent hot-update
@@ -4769,10 +4642,8 @@ void ObservabilityPrims::register_eval_p29(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 30 (orig lines 4407-4467)
 void ObservabilityPrims::register_eval_p30(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #593: query:pattern-ir-hygiene-closed-loop-stats — AST→query→IR
     // MacroIntroduced hygiene closed-loop companion (non-duplicative with
     // #524 macro-production-hygiene-stats, #547 pattern-hygiene-stats,
@@ -4811,10 +4682,8 @@ void ObservabilityPrims::register_eval_p30(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 31 (orig lines 4468-4536)
 void ObservabilityPrims::register_eval_p31(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #596 / #2765: query:guard-panic-reflect-stats — Guard + panic
     // checkpoint + reflect/schema validation + fiber resume closed-loop
     // companion (non-duplicative with #548 panic-checkpoint-lifecycle-stats,
@@ -4894,11 +4763,8 @@ void ObservabilityPrims::register_eval_p31(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -4935,10 +4801,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 32 (orig lines 4537-4603)
 void ObservabilityPrims::register_eval_p32(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #599: query:compiler-root-stats — automatic epoch/version root
     // management for live IRClosure/EnvFrame post-invalidate_function
     // (non-duplicative with #531 closure-env-safety-stats,
@@ -4983,10 +4847,8 @@ void ObservabilityPrims::register_eval_p32(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 33 (orig lines 4604-4670)
 void ObservabilityPrims::register_eval_p33(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #600: query:incremental-closure-stats — per-block dirty + impact
     // scope + closure bridge synergy for minimal re-lower
     // (non-duplicative with #530 incremental-production-relower-stats,
@@ -5031,10 +4893,8 @@ void ObservabilityPrims::register_eval_p33(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 34 (orig lines 4671-4733)
 void ObservabilityPrims::register_eval_p34(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #741: query:incremental-closure-bridge-stats — impact_scope
     // propagation to closure_bridge shared_ptr lifetime + EnvFrame version
     // re-stamp for quote/lambda-heavy defines (non-duplicative with #718
@@ -5076,10 +4936,8 @@ void ObservabilityPrims::register_eval_p34(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 35 (orig lines 4734-4806)
 void ObservabilityPrims::register_eval_p35(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #654: query:macro-hygiene-fiber-panic-stats — 5 cross-cutting
     // macro+reflect+self-evo hygiene gaps vs fiber/panic/AOT/SoA runtime
     // (non-duplicative with #593 pattern-ir-hygiene-closed-loop,
@@ -5130,10 +4988,8 @@ void ObservabilityPrims::register_eval_p35(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 36 (orig lines 4807-4918)
 void ObservabilityPrims::register_eval_p36(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #712: (query:macro-reflect-validation-stats) — subtree-level
     // reflect validation counters (non-duplicative with #654 which
     // folds reflect-hygiene-validation into macro-hygiene-fiber-panic-
@@ -5203,10 +5059,8 @@ void ObservabilityPrims::register_eval_p36(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 37 (orig lines 4919-5023)
 void ObservabilityPrims::register_eval_p37(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #713: (query:macro-jit-hygiene-stats) — JIT/AOT/Interpreter
     // macro-hygiene violation counters (non-duplicative with #488
     // schema_validation_pass/fail, #654 macro-hygiene-fiber-panic-
@@ -5269,10 +5123,8 @@ void ObservabilityPrims::register_eval_p37(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 38 (orig lines 5024-5197)
 void ObservabilityPrims::register_eval_p38(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #714: (query:self-evolution-closedloop-stats) — unified
     // self-evolution observability primitive that correlates hygiene
     // (MacroIntroduced count, violation rate), dirty impact (subtree
@@ -5401,10 +5253,8 @@ void ObservabilityPrims::register_eval_p38(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 39 (orig lines 5198-5312)
 void ObservabilityPrims::register_eval_p39(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #715: (query:stable-ref-layer-stats) — cross-layer
     // StableNodeRef validation counters for WorkspaceTree multi-layer
     // setups (non-duplicative with #191/#255/#368 stable_ref_invalidations_
@@ -5475,11 +5325,8 @@ void ObservabilityPrims::register_eval_p39(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -5516,10 +5363,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 40 (orig lines 5313-5422)
 void ObservabilityPrims::register_eval_p40(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #716: (query:pattern-stats) — pattern matcher
     // observability counters (non-duplicative with #547 / #490 /
     // #621 / #654 tag_arity_index_* which track the index itself;
@@ -5581,13 +5426,11 @@ void ObservabilityPrims::register_eval_p40(PrimRegistrar add, Evaluator& ev) {
         return build_hash(kv);
     });
 }
-
 // --- Issue #5031: register_eval_p41 phases ---------------------------------
 // The p41 registration body outgrew the 300-line ceiling (105 X-macro tiers).
 // Each phase below is one registration responsibility family; register_eval_p41
 // keeps the ordered delegation so registration order, primitive names, lambda
 // capture lifetimes and every stats payload key stay identical.
-
 // Issue #5031: query:fiber-boundary-violation-stats registration phase.
 void register_eval_p41_fiber_boundary_violation(Evaluator& ev, auto& string_heap) {
     // Issue #717: (query:fiber-boundary-violation-stats) —
@@ -5657,7 +5500,6 @@ void register_eval_p41_fiber_boundary_violation(Evaluator& ev, auto& string_heap
             return build_hash(kv);
         });
 }
-
 // Issue #5031: query:mutation-boundary-hold-stats payload phases.
 // The hold-stats key sequence is one ordered insert stream (121 planned slots).
 // Field names match the original locals, so every key line below stays verbatim;
@@ -5691,7 +5533,6 @@ struct MutationHoldStats {
     template <typename Kv> void emit_force_drain_steal_fields(Kv& kv) const;
     std::vector<std::pair<std::string, EvalValue>> emit();
 };
-
 void MutationHoldStats::collect() {
     m = ev.compiler_metrics() ? static_cast<CompilerMetrics*>(ev.compiler_metrics()) : nullptr;
     holds = m ? load(m->mutation_boundary_holds_total) : 0;
@@ -5744,7 +5585,6 @@ void MutationHoldStats::collect() {
                                                         static_cast<std::uint64_t>(acquires))
                             : 0;
 }
-
 // Issue #5031: hold time / duration / 9-bucket histogram core (#1375 / #2040).
 template <typename Kv> void MutationHoldStats::emit_hold_core_fields(Kv& kv) const {
     kv.insert(
@@ -5793,7 +5633,6 @@ template <typename Kv> void MutationHoldStats::emit_hold_core_fields(Kv& kv) con
             {"issue", make_int(::aura::scale::kLiteralSI)},
         });
 }
-
 // Issue #5031: outermost exit order + region/optimistic concurrency (#2120 / #2121 / #2523).
 template <typename Kv> void MutationHoldStats::emit_exit_order_region_fields(Kv& kv) const {
     kv.insert(
@@ -5846,7 +5685,6 @@ template <typename Kv> void MutationHoldStats::emit_exit_order_region_fields(Kv&
             {"workspace-mtx-contention-wired", make_int(1)},
         });
 }
-
 // Issue #5031: long-hold timeouts + residual defer policy (#2199 / #2200 / #2211 / #2269 / #2296).
 template <typename Kv> void MutationHoldStats::emit_long_hold_residual_fields(Kv& kv) const {
     kv.insert(
@@ -5957,7 +5795,6 @@ template <typename Kv> void MutationHoldStats::emit_long_hold_residual_fields(Kv
              make_int(::aura::scale::kLiteralZI)},
         });
 }
-
 // Issue #5031: exit residual + pin gate + restamp budget + panic densify + render fast-exit (#2846
 // / #2975 / #2934 / #2364 / #2215).
 template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields(Kv& kv) const {
@@ -6098,7 +5935,6 @@ template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields
             {"signature-render-fast-exit-wired-compat", make_int(::aura::scale::kLiteralFJ)},
         });
 }
-
 // Issue #5031: render suppress + hold over-budget + hold SLO circuit-breaker (#2311 / #2313 /
 // #2349).
 template <typename Kv> void MutationHoldStats::emit_render_budget_slo_fields(Kv& kv) const {
@@ -6168,7 +6004,6 @@ template <typename Kv> void MutationHoldStats::emit_render_budget_slo_fields(Kv&
             {"signature-mutation-hold-slo-wired-compat", make_int(::aura::scale::kLiteralIJ)},
         });
 }
-
 // Issue #5031: production residual policy lock + same-tx rebind order (#2853 / #2854).
 template <typename Kv> void MutationHoldStats::emit_production_policy_lock_fields(Kv& kv) const {
     kv.insert(
@@ -6282,7 +6117,6 @@ template <typename Kv> void MutationHoldStats::emit_production_policy_lock_field
              make_int(::aura::scale::kLiteralKJ)},
         });
 }
-
 // Issue #5031: reemit force-drain + hold-estimate discovery + steal interlock (#2855 / #2405 /
 // #2314 / #2546).
 template <typename Kv> void MutationHoldStats::emit_force_drain_steal_fields(Kv& kv) const {
@@ -6374,7 +6208,6 @@ template <typename Kv> void MutationHoldStats::emit_force_drain_steal_fields(Kv&
                    make_int(::aura::scale::kLiteralNJ)},
               });
 }
-
 std::vector<std::pair<std::string, EvalValue>> MutationHoldStats::emit() {
     collect();
     std::vector<std::pair<std::string, EvalValue>> kv;
@@ -6387,7 +6220,6 @@ std::vector<std::pair<std::string, EvalValue>> MutationHoldStats::emit() {
     emit_force_drain_steal_fields(kv);
     return kv;
 }
-
 // Issue #5031: query:mutation-boundary-hold-stats registration phase.
 void register_eval_p41_mutation_boundary_hold_stats(Evaluator& ev, auto& string_heap) {
     // Issue #1373 / #1375 / #2040 / #2121 / #2523:
@@ -6409,7 +6241,6 @@ void register_eval_p41_mutation_boundary_hold_stats(Evaluator& ev, auto& string_
             return build_hash(MutationHoldStats{ev}.emit());
         });
 }
-
 // Issue #5031: query:workspace-mtx-contention-stats registration phase.
 void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap) {
     // Issue #2523: (query:workspace-mtx-contention-stats) — focused Agent
@@ -6523,7 +6354,6 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
             return build_hash(kv);
         });
 }
-
 // Issue #5031: query:workspace-concurrency-stats registration phase.
 void register_eval_p41_workspace_concurrency(Evaluator& ev, auto& string_heap) {
     // Issue #2990: query:workspace-concurrency-stats — ConcurrentMutationPolicy
@@ -6611,7 +6441,6 @@ void register_eval_p41_workspace_concurrency(Evaluator& ev, auto& string_heap) {
             return build_hash(kv);
         });
 }
-
 // Issue #5031: query:mutation-hold-estimate registration phase.
 void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) {
     // Issue #2405: (query:mutation-hold-estimate) — predictive pure query
@@ -6632,7 +6461,6 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
             const auto budget =
                 static_cast<std::int64_t>(aura::compiler::mutation_hold_budget_us());
             const auto slo = static_cast<std::int64_t>(aura::compiler::mutation_hold_slo_us());
-
             // Snapshot recent hold samples (ring).
             std::array<std::uint64_t, CompilerMetrics::kMutationHoldSampleRing> samples{};
             std::size_t n = 0;
@@ -6670,7 +6498,6 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
                     sum += samples[i];
                 avg = static_cast<std::int64_t>(sum / n);
             }
-
             // Dirty-scope estimates (cheap live read; zero when no workspace).
             std::int64_t dirty_nodes = 0;
             std::int64_t dirty_upward_calls = 0;
@@ -6678,7 +6505,6 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
                 dirty_nodes = static_cast<std::int64_t>(ws->dirty_nodes_in_range(0, ws->size()));
                 dirty_upward_calls = static_cast<std::int64_t>(ws->mark_dirty_upward_call_count());
             }
-
             // Heuristic expected hold for next outermost batch:
             // prefer p99 when samples exist; else 0 (soft empty).
             // Mild dirty scale: +1% per 10 dirty nodes (capped ×2).
@@ -6691,7 +6517,6 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
             }
             // recommend-split when estimate > 0.7 * budget (and budget > 0).
             const std::int64_t recommend = (budget > 0 && estimate * 10 > budget * 7) ? 1 : 0;
-
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"dirty-node-estimate", make_int(dirty_nodes)},
                 {"dirty-upward-call-estimate", make_int(dirty_upward_calls)},
@@ -6712,7 +6537,6 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
             return build_hash(kv);
         });
 }
-
 // Issue #5031: query:mutation-hold-live registration phase.
 void register_eval_p41_mutation_hold_live(Evaluator& ev, auto& string_heap) {
     // Issue #2517: (query:mutation-hold-live) — real-time longest outermost
@@ -6765,7 +6589,6 @@ void register_eval_p41_mutation_hold_live(Evaluator& ev, auto& string_heap) {
             return build_hash(kv);
         });
 }
-
 // Issue #5031: query:mutation-boundary-depth registration phase.
 void register_eval_p41_mutation_boundary_depth(Evaluator& ev, auto& string_heap) {
     // Issue #1504: (query:mutation-boundary-depth) — current Guard
@@ -6775,7 +6598,6 @@ void register_eval_p41_mutation_boundary_depth(Evaluator& ev, auto& string_heap)
             return make_int(static_cast<std::int64_t>(ev.mutation_boundary_depth()));
         });
 }
-
 // Issue #5031: query:pcv-hotpath-stats registration phase.
 void register_eval_p41_pcv_hotpath(Evaluator& ev, auto& string_heap) {
     // Issue #2058 / #2140 / #2406 / #2521: (query:pcv-hotpath-stats) —
@@ -6843,7 +6665,6 @@ void register_eval_p41_pcv_hotpath(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: safe-yield action + stats + fairness registration phase.
 void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
     // Shared builder for safe-yield action surfaces (#1504 / #1591 / #1635).
@@ -6899,7 +6720,6 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
         insert_kv("schema", ::aura::scale::kLiteralWJ); // lineage 1591 / 1504
         return insert_kv.finish();
     };
-
     // Issue #1504: (query:mutation-boundary-safe-yield) — attempt cooperative
     // yield only at a safe point (depth==0). Side-effecting metrics surface.
     ObservabilityPrims::register_stats_impl(
@@ -6911,7 +6731,6 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
             const int rc = ev.try_safe_yield_at_boundary(timeout_ms);
             return build_safe_yield_hash(rc);
         });
-
     // Issue #1504: (ast:yield-at-boundary [timeout-ms]) — alias for Agents
     // that prefer the ast: namespace (same contract as safe-yield above).
     ObservabilityPrims::register_stats_impl(
@@ -6922,7 +6741,6 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
             const int rc = ev.try_safe_yield_at_boundary(timeout_ms);
             return build_safe_yield_hash(rc);
         });
-
     // Issue #1504 / #1635: lifetime counters + depth instrumentation (read-only).
     ObservabilityPrims::register_stats_impl(
         "query:mutation-boundary-safe-yield-stats", [&ev, &string_heap](const auto&) -> EvalValue {
@@ -6966,7 +6784,6 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
             insert_kv("schema", ::aura::scale::kLiteralWJ); // lineage 1591 / 1504
             return insert_kv.finish();
         });
-
     // Issue #1591 / #1635: unified fairness dashboard (safe-yield + per-fiber
     // depth + steal starvation + safepoint wait). One hash for multi-Agent.
     ObservabilityPrims::register_stats_impl(
@@ -7030,7 +6847,6 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 41 (orig lines 5423-5535)
 void ObservabilityPrims::register_eval_p41(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -7046,13 +6862,11 @@ void ObservabilityPrims::register_eval_p41(PrimRegistrar add, Evaluator& ev) {
     register_eval_p41_pcv_hotpath(ev, string_heap);
     register_eval_p41_safe_yield_surfaces(ev, string_heap);
 }
-
 // --- Issue #5031: register_eval_p42 phases ---------------------------------
 // The p42 registration body outgrew the 300-line ceiling. Each phase below is
 // one registration responsibility family; register_eval_p42 keeps the ordered
 // delegation so registration order, primitive names, lambda capture lifetimes
 // and every stats payload key stay identical.
-
 // Issue #5031: query:incremental-relower-stats payload phases.
 // The relower key sequence outgrew the 300-line ceiling; field names match the
 // original locals so every key line below stays verbatim, and emit() replays
@@ -7088,7 +6902,6 @@ struct RelowerStats {
     template <typename Kv> void emit_phase_stats_fields(Kv& kv) const;
     std::vector<std::pair<std::string, EvalValue>> emit();
 };
-
 void RelowerStats::collect() {
     m = ev.compiler_metrics() ? static_cast<CompilerMetrics*>(ev.compiler_metrics()) : nullptr;
     impact_blocks_hit = m ? static_cast<std::int64_t>(m->incremental_impact_blocks_hit_total.load(
@@ -7157,7 +6970,6 @@ void RelowerStats::collect() {
             min_scope_bp = ::aura::compiler::basis_points(clean, den_scope);
     }
 }
-
 // Issue #5031: core partial-vs-full signals + dirty scope (#718 / #1601 / #1605 / #1623 / #1639 /
 // #1915 / #2032 / #3067).
 template <typename Kv> void RelowerStats::emit_relower_core_scope_fields(Kv& kv) const {
@@ -7274,7 +7086,6 @@ template <typename Kv> void RelowerStats::emit_relower_core_scope_fields(Kv& kv)
             {"signature-hybrid-deferred-cascade-wired-compat", make_int(::aura::scale::kLiteralZJ)},
         });
 }
-
 // Issue #5031: adaptive threshold policy + soundness oracle + sampling (#2112 / #2113 / #2245 /
 // #2248 / #4156).
 template <typename Kv> void RelowerStats::emit_threshold_policy_fields(Kv& kv) const {
@@ -7386,7 +7197,6 @@ template <typename Kv> void RelowerStats::emit_threshold_policy_fields(Kv& kv) c
             {"signature-adaptive-thr-wired-compat", make_int(::aura::scale::kLiteralDK)},
         });
 }
-
 // Issue #5031: JIT equivalence + cache stamp + SoA fence + cascade scope (#2210 / #2033 / #2183 /
 // #2111 / #2041 / #3034 / #3068 / #2044 / #2045).
 template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) const {
@@ -7534,7 +7344,6 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
              make_int(::aura::scale::kLiteralMK)},
         });
 }
-
 // Issue #5031: post-mutate cascade family (#2038 / #2988 / #2812 / #2813 / #2815 / #2816 / #2817 /
 // #2762 / #2126 / #2127).
 template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv) const {
@@ -7700,7 +7509,6 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
              make_int(::aura::scale::kLiteralWK)},
         });
 }
-
 // Issue #5031: storm gates + per-reason fallback + instr-level + cold miss (#2190 / #2212 / #2244 /
 // #2206 / #2193 / #2133 / #3892).
 template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) const {
@@ -7832,7 +7640,6 @@ template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) con
             {"schema", make_int(::aura::scale::kLiteralEL)},
         });
 }
-
 // Issue #5031: per-phase rebind timing tail (opt-in).
 template <typename Kv> void RelowerStats::emit_phase_stats_fields(Kv& kv) const {
     {
@@ -7848,7 +7655,6 @@ template <typename Kv> void RelowerStats::emit_phase_stats_fields(Kv& kv) const 
         }
     }
 }
-
 std::vector<std::pair<std::string, EvalValue>> RelowerStats::emit() {
     collect();
     std::vector<std::pair<std::string, EvalValue>> kv;
@@ -7860,7 +7666,6 @@ std::vector<std::pair<std::string, EvalValue>> RelowerStats::emit() {
     emit_phase_stats_fields(kv);
     return kv;
 }
-
 // Issue #5031: query:incremental-relower-stats registration phase.
 void register_eval_p42_incremental_relower(Evaluator& ev, auto& string_heap) {
     // Issue #718: (query:incremental-relower-stats) — fine-grained
@@ -7914,7 +7719,6 @@ void register_eval_p42_incremental_relower(Evaluator& ev, auto& string_heap) {
             return build_hash(RelowerStats{ev}.emit());
         });
 }
-
 // Issue #5031: query:incremental-relower-policy-stats registration phase.
 void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_heap) {
     // Issue #2112 / #2127 / #2190: (query:incremental-relower-policy-stats)
@@ -8070,7 +7874,6 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #5031: query:incremental-soundness-stats registration phase.
 void register_eval_p42_incremental_soundness(Evaluator& ev, auto& string_heap) {
     // Issue #2113: (query:incremental-soundness-stats) — debug oracle
@@ -8156,7 +7959,6 @@ void register_eval_p42_incremental_soundness(Evaluator& ev, auto& string_heap) {
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #909 part 42 (orig lines 5536-5657)
 void ObservabilityPrims::register_eval_p42(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -8166,7 +7968,6 @@ void ObservabilityPrims::register_eval_p42(PrimRegistrar add, Evaluator& ev) {
     register_eval_p42_incremental_relower_policy(ev, string_heap);
     register_eval_p42_incremental_soundness(ev, string_heap);
 }
-
 // Issue #909 part 43 (orig lines 5658-5790)
 void ObservabilityPrims::register_eval_p43(PrimRegistrar add, Evaluator& ev) {
     // Issue #719: (query:closure-env-epoch-safety-stats) —
@@ -8255,7 +8056,6 @@ void ObservabilityPrims::register_eval_p43(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 44 (orig lines 5791-5919)
 void ObservabilityPrims::register_eval_p44(PrimRegistrar add, Evaluator& ev) {
     // Issue #720: (query:jit-interpreter-parity-stats) — JIT hot
@@ -8339,7 +8139,6 @@ void ObservabilityPrims::register_eval_p44(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 45 (orig lines 5920-6034)
 void ObservabilityPrims::register_eval_p45(PrimRegistrar add, Evaluator& ev) {
     // Issue #721: (query:ir-soa-completeness-stats) — IRFunctionSoA
@@ -8409,7 +8208,6 @@ void ObservabilityPrims::register_eval_p45(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 46 (orig lines 6035-6158)
 void ObservabilityPrims::register_eval_p46(PrimRegistrar add, Evaluator& ev) {
     // Issue #722: (query:arena-integration-stats) — Arena
@@ -8487,7 +8285,6 @@ void ObservabilityPrims::register_eval_p46(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #5031: (query:value-dispatch-stats) registration phase.
 void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
     // Issue #723 / #571 / #1622 / #3906: (query:value-dispatch-stats) — Value v2
@@ -8607,7 +8404,6 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
             return build_hash(kv);
         });
 }
-
 // Issue #5031: (query:mutation-boundary-coverage-stats) registration phase.
 void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& string_heap,
                                                         std::atomic<bool>& held) {
@@ -8705,7 +8501,6 @@ void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& str
             return build_hash(kv);
         });
 }
-
 // Issue #5031: (query:orchestration-steal-stats) registration phase.
 void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_heap) {
     // Issue #1445 / #1492 / #1633: (query:orchestration-steal-stats) —
@@ -8802,7 +8597,6 @@ void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_hea
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 47 (orig lines 6159-6284)
 void ObservabilityPrims::register_eval_p47(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -8813,11 +8607,8 @@ void ObservabilityPrims::register_eval_p47(PrimRegistrar add, Evaluator& ev) {
     register_eval_p47_mutation_boundary_coverage_stats(ev, string_heap, held);
     register_eval_p47_orchestration_steal_stats(ev, string_heap);
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -8854,7 +8645,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 48 (orig lines 6285-6412)
 void ObservabilityPrims::register_eval_p48(PrimRegistrar add, Evaluator& ev) {
     // Issue #726: (query:closed-loop-reliability-stats) —
@@ -8937,7 +8727,6 @@ void ObservabilityPrims::register_eval_p48(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 49 (orig lines 6413-6485)
 void ObservabilityPrims::register_eval_p49(PrimRegistrar add, Evaluator& ev) {
     // Issue #655: query:edsl-core-stability-stats — 5 EDSL core gaps for
@@ -8990,7 +8779,6 @@ void ObservabilityPrims::register_eval_p49(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 50 (orig lines 6486-6567)
 void ObservabilityPrims::register_eval_p50(PrimRegistrar add, Evaluator& ev) {
     // Issue #657: query:compiler-core-incremental-stats — 5 compiler pipeline
@@ -9053,7 +8841,6 @@ void ObservabilityPrims::register_eval_p50(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 51 (orig lines 6568-6633)
 void ObservabilityPrims::register_eval_p51(PrimRegistrar add, Evaluator& ev) {
     // Issue #658: query:highperf-cpp26-stats — 5 high-perf integration gaps
@@ -9099,7 +8886,6 @@ void ObservabilityPrims::register_eval_p51(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 52 (orig lines 6634-6686)
 void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
     // Issue #742 / #1620: query:cpp26-contracts-stats — C++26 Contracts +
@@ -9248,7 +9034,6 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 53 (orig lines 6687-6763)
 void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
     // Issue #743 / #1621: query:arena-auto-policy-stats — Arena auto-compact +
@@ -9421,7 +9206,6 @@ void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 54 (orig lines 6764-6824)
 void ObservabilityPrims::register_eval_p54(PrimRegistrar add, Evaluator& ev) {
     // Issue #744: query:shape-jit-pass-closedloop-stats — Shape stability churn
@@ -9461,7 +9245,6 @@ void ObservabilityPrims::register_eval_p54(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 55 (orig lines 6825-6891)
 void ObservabilityPrims::register_eval_p55(PrimRegistrar add, Evaluator& ev) {
     // Issue #745: query:constraint-reverify-occurrence-stats — dynamic
@@ -9508,11 +9291,8 @@ void ObservabilityPrims::register_eval_p55(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -9549,7 +9329,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 56 (orig lines 6892-6952)
 void ObservabilityPrims::register_eval_p56(PrimRegistrar add, Evaluator& ev) {
     // Issue #746 / #1615: query:jit-typed-mutation-stats — narrow_evidence /
@@ -9616,7 +9395,6 @@ void ObservabilityPrims::register_eval_p56(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 57 (orig lines 6953-7012)
 void ObservabilityPrims::register_eval_p57(PrimRegistrar add, Evaluator& ev) {
     // Issue #747: query:linear-occurrence-mutate-stats — OwnershipEnv +
@@ -9655,7 +9433,6 @@ void ObservabilityPrims::register_eval_p57(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 58 (orig lines 7013-7078)
 void ObservabilityPrims::register_eval_p58(PrimRegistrar add, Evaluator& ev) {
     // Issue #748: query:sv-verification-structure-stats — P0 SV verification
@@ -9700,7 +9477,6 @@ void ObservabilityPrims::register_eval_p58(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 59 (orig lines 7079-7144)
 void ObservabilityPrims::register_eval_p59(PrimRegistrar add, Evaluator& ev) {
     // Issue #801: query:sv-commercial-emit-fidelity-stats — commercial SV emit
@@ -9745,7 +9521,6 @@ void ObservabilityPrims::register_eval_p59(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 60 (orig lines 7145-7209)
 void ObservabilityPrims::register_eval_p60(PrimRegistrar add, Evaluator& ev) {
     // Issue #802: query:sv-verification-self-evolution-stats — feedback-driven
@@ -9789,7 +9564,6 @@ void ObservabilityPrims::register_eval_p60(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 61 (orig lines 7210-7415)
 void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
     // Issue #803: query:seva-longrunning-concurrent-slo — SEVA
@@ -9977,7 +9751,6 @@ void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 62 (orig lines 7416-7492)
 void ObservabilityPrims::register_eval_p62(PrimRegistrar add, Evaluator& ev) {
     // Issue #766: query:ir-soa-migration-stats — IR-SoA migration
@@ -10033,7 +9806,6 @@ void ObservabilityPrims::register_eval_p62(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 63 (orig lines 7493-7631)
 void ObservabilityPrims::register_eval_p63(PrimRegistrar add, Evaluator& ev) {
     // Issue #767: query:arena-auto-compact-defrag-fiber-stats —
@@ -10153,11 +9925,8 @@ void ObservabilityPrims::register_eval_p63(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -10194,7 +9963,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 64 (orig lines 7632-7708)
 void ObservabilityPrims::register_eval_p64(PrimRegistrar add, Evaluator& ev) {
     // Issue #768: query:shape-pass-hotpath-stats — Shape + Pass +
@@ -10250,14 +10018,12 @@ void ObservabilityPrims::register_eval_p64(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // --- Issue #5031: register_eval_p65 phases ---------------------------------
 // The p65 registration body outgrew the 300-line ceiling (five closed-loop
 // observability payloads). Each phase below is one registration responsibility
 // family; register_eval_p65 keeps the ordered delegation so registration
 // order, primitive names, lambda capture lifetimes and every stats payload
 // key stay identical.
-
 // Issue #5031: (query:stable-ref-cross-cow-provenance-stats) registration phase.
 void register_eval_p65_stable_ref_cross_cow_provenance(Evaluator& ev, auto& string_heap) {
     // Issue #818: query:stable-ref-cross-cow-provenance-stats — full
@@ -10306,7 +10072,6 @@ void register_eval_p65_stable_ref_cross_cow_provenance(Evaluator& ev, auto& stri
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:post-steal-closed-loop-stats) refresh / macro / bridge /
 // migration payload phase. Each read stays adjacent to the keys it feeds.
 void insert_post_steal_refresh_fields(auto& insert_kv, Evaluator& ev, const CompilerMetrics* m) {
@@ -10402,7 +10167,6 @@ void insert_post_steal_refresh_fields(auto& insert_kv, Evaluator& ev, const Comp
     insert_kv("schema-2194", ::aura::scale::kLiteralZM);
     insert_kv("issue-2194", ::aura::scale::kLiteralZM);
 }
-
 // Issue #5031: (query:post-steal-closed-loop-stats) linear-provenance
 // enforcement payload phase (#2197 / #2026 / #2103 / #2182 / #2207 / #2222 /
 // #2675 / #2677 / #2779).
@@ -10578,7 +10342,6 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
         insert_kv("issue-2222", ::aura::scale::kLiteralFN);
     }
 }
-
 // Issue #5031: (query:post-steal-closed-loop-stats) registration phase.
 void register_eval_p65_post_steal_closed_loop(Evaluator& ev, auto& string_heap) {
     // Issue #1592 / #1608 / #1612 / #1631: unified post-steal / resume
@@ -10604,7 +10367,6 @@ void register_eval_p65_post_steal_closed_loop(Evaluator& ev, auto& string_heap) 
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:epoch-apply-hotpath-stats) registration phase.
 void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
     // Issue #1598 / #1604 / #1626 / #1632 / #1660: apply_closure / JIT /
@@ -10797,7 +10559,6 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:join-linear-enforcement-stats) registration phase.
 void register_eval_p65_join_linear_enforcement(Evaluator& ev, auto& string_heap) {
     // Issue #1595: Fiber::join / MultiFiberMailbox / parallel_intend linear
@@ -10833,7 +10594,6 @@ void register_eval_p65_join_linear_enforcement(Evaluator& ev, auto& string_heap)
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:stable-ref-provenance-stats) registration phase.
 void register_eval_p65_stable_ref_provenance(Evaluator& ev, auto& string_heap) {
     // Issue #1564 / #1630: unified StableNodeRef full-provenance enforcement.
@@ -10952,7 +10712,6 @@ void register_eval_p65_stable_ref_provenance(Evaluator& ev, auto& string_heap) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 65 (orig lines 7709-7777)
 void ObservabilityPrims::register_eval_p65(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -10969,7 +10728,6 @@ void ObservabilityPrims::register_eval_p65(PrimRegistrar add, Evaluator& ev) {
     // under full_primitives_enabled(); slim never ran register_eval_all.
     // Catalog seed (#3603) is unchanged.
 }
-
 void ObservabilityPrims::register_eval_p66(PrimRegistrar add, Evaluator& ev) {
     // Issue #772: query:sv-closedloop-slo — SV Verification closed-loop
     // SLO observability dashboard (P0 EDA production standard foundation;
@@ -11071,7 +10829,6 @@ void ObservabilityPrims::register_eval_p66(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 67 (orig lines 7902-8040)
 void ObservabilityPrims::register_eval_p67(PrimRegistrar add, Evaluator& ev) {
     // Issue #773: query:workspace-closedloop-fiber-eda-stats — Workspace
@@ -11191,7 +10948,6 @@ void ObservabilityPrims::register_eval_p67(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 68 (orig lines 8041-8149)
 void ObservabilityPrims::register_eval_p68(PrimRegistrar add, Evaluator& ev) {
     // Issue #774: query:closed-loop-convergence-stats — Verification
@@ -11279,7 +11035,6 @@ void ObservabilityPrims::register_eval_p68(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 69 (orig lines 8150-8274)
 void ObservabilityPrims::register_eval_p69(PrimRegistrar add, Evaluator& ev) {
     // Issue #775: query:extension-kit-stats — Formal Primitives
@@ -11382,7 +11137,6 @@ void ObservabilityPrims::register_eval_p69(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 70 (orig lines 8275-8443)
 void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
     // Issue #806: query:registry-extension-stats — Registry-
@@ -11539,7 +11293,6 @@ void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("extensions", extensions);
@@ -11553,7 +11306,6 @@ void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 71 (orig lines 8444-8581)
 void ObservabilityPrims::register_eval_p71(PrimRegistrar add, Evaluator& ev) {
     // Issue #776: query:primitives-hotpath-slo-stats — Integrated
@@ -11670,11 +11422,8 @@ void ObservabilityPrims::register_eval_p71(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -11711,7 +11460,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 72 (orig lines 8582-8661)
 void ObservabilityPrims::register_eval_p72(PrimRegistrar add, Evaluator& ev) {
     ObservabilityPrims::register_stats_impl(
@@ -11774,10 +11522,8 @@ void ObservabilityPrims::register_eval_p72(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 73 (orig lines 8662-8828)
 void ObservabilityPrims::register_eval_p73(PrimRegistrar add, Evaluator& ev) {}
-
 // Issue #909 part 74 (orig lines 8829-8932)
 void ObservabilityPrims::register_eval_p74(PrimRegistrar add, Evaluator& ev) {
     // Issue #778: query:ffi-call-overhead-stats — FFI
@@ -11860,7 +11606,6 @@ void ObservabilityPrims::register_eval_p74(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 75 (orig lines 8933-9033)
 void ObservabilityPrims::register_eval_p75(PrimRegistrar add, Evaluator& ev) {
     // Issue #779: query:dirty-region-rendering-stats — Dirty
@@ -11940,7 +11685,6 @@ void ObservabilityPrims::register_eval_p75(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 76 (orig lines 9034-9154)
 void ObservabilityPrims::register_eval_p76(PrimRegistrar add, Evaluator& ev) {
     // Issue #780: query:jit-rendering-coverage-stats — JIT
@@ -12041,7 +11785,6 @@ void ObservabilityPrims::register_eval_p76(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 77 (orig lines 9155-9276)
 void ObservabilityPrims::register_eval_p77(PrimRegistrar add, Evaluator& ev) {
     // Issue #781: query:zero-copy-framebuffer-stats — High-
@@ -12170,7 +11913,6 @@ void ObservabilityPrims::register_eval_p77(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 78 (orig lines 9277-9426)
 void ObservabilityPrims::register_eval_p78(PrimRegistrar add, Evaluator& ev) {
     // Issue #782: query:terminal-rendering-module-stats —
@@ -12300,7 +12042,6 @@ void ObservabilityPrims::register_eval_p78(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 79 (orig lines 9427-9551)
 void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
     // Issue #783: query:orchestration-steal-outermost-stats —
@@ -12408,7 +12149,6 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
                     if (meta[idx] == ::aura::compiler::hash::kEmptySlot) {
                         meta[idx] = fp;
                         // Issue #1397: string_heap_ push_back atomic
-
                         std::scoped_lock lock(ev.alloc_storage_lock_);
                         auto kidx = ev.string_heap_.mint(k_str);
                         keys[idx] = make_string(static_cast<std::uint64_t>(kidx)).val;
@@ -12418,7 +12158,6 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("outermost-steal-total", static_cast<std::int64_t>(outermost_total));
@@ -12533,11 +12272,8 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -12574,7 +12310,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 80 (orig lines 9552-9617)
 void ObservabilityPrims::register_eval_p80(PrimRegistrar add, Evaluator& ev) {
     // Issue #750: query:reflection-schema-stats — Runtime reflection schema
@@ -12619,7 +12354,6 @@ void ObservabilityPrims::register_eval_p80(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 81 (orig lines 9618-9691)
 void ObservabilityPrims::register_eval_p81(PrimRegistrar add, Evaluator& ev) {
     // Issue #659: query:typesystem-typed-mutate-stats — 5 type system gaps for
@@ -12673,7 +12407,6 @@ void ObservabilityPrims::register_eval_p81(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 82 (orig lines 9692-9770)
 void ObservabilityPrims::register_eval_p82(PrimRegistrar add, Evaluator& ev) {
     // Issue #673: query:runtime-observability-correlated-stats — Unified
@@ -12732,7 +12465,6 @@ void ObservabilityPrims::register_eval_p82(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 83 (orig lines 9771-9848)
 void ObservabilityPrims::register_eval_p83(PrimRegistrar add, Evaluator& ev) {
     // Issue #674: query:self-evolution-chaos-stats — Closed-loop
@@ -12790,7 +12522,6 @@ void ObservabilityPrims::register_eval_p83(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 84 (orig lines 9849-9934)
 void ObservabilityPrims::register_eval_p84(PrimRegistrar add, Evaluator& ev) {
     // Issue #498: query:primitive-metadata — structured AI-native primitive
@@ -12847,7 +12578,6 @@ void ObservabilityPrims::register_eval_p84(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 85 (orig lines 9935-10010)
 void ObservabilityPrims::register_eval_p85(PrimRegistrar add, Evaluator& ev) {
     // Issue #4013: query:jit-deopt-stats — live deopt SSOT surface.
@@ -12878,7 +12608,6 @@ void ObservabilityPrims::register_eval_p85(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 86 (orig lines 10011-10096)
 void ObservabilityPrims::register_eval_p86(PrimRegistrar add, Evaluator& ev) {
     // Issue #616: query:eda-hw-stats — EDA hardware-co-design
@@ -12929,14 +12658,10 @@ void ObservabilityPrims::register_eval_p86(PrimRegistrar add, Evaluator& ev) {
         return build_hash(kv);
     });
 }
-
 // Issue #909 part 87 (orig lines 10097-10173)
 void ObservabilityPrims::register_eval_p87(PrimRegistrar add, Evaluator& ev) {}
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -12973,7 +12698,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 88 (orig lines 10174-10358)
 void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
     // Issue #478: query:primitive-error-stats — returns a pair
@@ -12986,7 +12710,6 @@ void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
             ev.pairs_.push_back({make_int(count), make_int(stored)});
             return make_pair(pid);
         });
-
     // (query:primitive-fastpath-per-prim) — Issue #479:
     // per-prim fast-path hit breakdown. Returns a hash with:
     //   - total: aggregate fast-path hit count (matches
@@ -13141,7 +12864,6 @@ void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 89 (orig lines 10359-10469)
 void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
     // (query:primitive-fastpath-per-prim) — Issue #479:
@@ -13158,7 +12880,6 @@ void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
                     v = ::aura::scale::kThousand;
                 top_n = static_cast<std::size_t>(v);
             }
-
             std::uint64_t total = 0;
             std::uint64_t distinct = 0;
             std::vector<std::pair<std::string, std::uint64_t>> rows;
@@ -13187,7 +12908,6 @@ void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
             });
             if (rows.size() > top_n)
                 rows.resize(top_n);
-
             // Build top-N as a proper list of (name . count) dotted pairs.
             // Build in reverse so the head of the list is the last
             // pushed pair (Aura list primitive uses pair-chain with
@@ -13204,7 +12924,6 @@ void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
                 ev.pairs_.push_back({pair_ev, top_list});
                 top_list = make_pair(cell_idx);
             }
-
             // Inline build_hash (small hash, 4 fields; matches the
             // pattern used by query:primitive-perf-stats below).
             auto build_hash =
@@ -13221,7 +12940,6 @@ void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 90 (orig lines 10470-10542)
 void ObservabilityPrims::register_eval_p90(PrimRegistrar add, Evaluator& ev) {
     // (query:primitive-perf-stats) — Issue #441 (rolled into
@@ -13264,7 +12982,6 @@ void ObservabilityPrims::register_eval_p90(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 91 (orig lines 10543-10617)
 // --- Issue #5031: register_eval_p91 phases ---------------------------------
 // The p91 registration body outgrew the 300-line ceiling (two AOT observability
@@ -13272,7 +12989,6 @@ void ObservabilityPrims::register_eval_p90(PrimRegistrar add, Evaluator& ev) {
 // register_eval_p91 keeps the ordered delegation so registration order,
 // primitive names, lambda capture lifetimes and every stats payload key stay
 // identical.
-
 // Issue #5031: (query:aot-stats) reload/storm/retry payload phases.
 // The reload/epoch key sequence is one ordered insert stream; field names match
 // the original locals, so every key line below stays verbatim and emit() replays
@@ -13337,7 +13053,6 @@ struct AotStats {
     void emit_joint_version_fields(Kv& kv, Heap& string_heap) const;
     template <typename Heap> std::vector<std::pair<std::string, EvalValue>> emit(Heap& string_heap);
 };
-
 void AotStats::collect() {
     if (ev.compiler_metrics()) {
         auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
@@ -13433,7 +13148,6 @@ void AotStats::collect() {
     // the live value even when compiler_metrics_ is null).
     keep_fail_enabled = ::aura_reemit_keep_fail_enabled();
 }
-
 template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
     kv.insert(
         kv.end(),
@@ -13568,7 +13282,6 @@ template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
              make_int(::aura::scale::kLiteralTF)},
         });
 }
-
 template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const {
     kv.insert(
         kv.end(),
@@ -13721,7 +13434,6 @@ template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const 
              make_int(::aura::scale::kLiteralMP)},
         });
 }
-
 template <typename Kv, typename Heap>
 void AotStats::emit_joint_version_fields(Kv& kv, Heap& string_heap) const {
     kv.insert(
@@ -13797,7 +13509,6 @@ void AotStats::emit_joint_version_fields(Kv& kv, Heap& string_heap) const {
             {"live-closure-remap-wired", make_int(1)},
         });
 }
-
 template <typename Heap>
 std::vector<std::pair<std::string, EvalValue>> AotStats::emit(Heap& string_heap) {
     collect();
@@ -13807,7 +13518,6 @@ std::vector<std::pair<std::string, EvalValue>> AotStats::emit(Heap& string_heap)
     emit_joint_version_fields(kv, string_heap);
     return kv;
 }
-
 // Issue #5031: (query:aot-stats) registration phase.
 void register_eval_p91_aot_stats(Evaluator& ev, auto& string_heap) {
     // (query:aot-stats) — Issue #452 / #2012: AOT hot-update + region
@@ -13835,7 +13545,6 @@ void register_eval_p91_aot_stats(Evaluator& ev, auto& string_heap) {
             return build_hash(AotStats{ev}.emit(string_heap));
         });
 }
-
 // Issue #5031: (query:aot-incremental-reemit-stats) remount/reemit payload phases.
 // The reemit key sequence is one ordered insert stream; field names match the
 // original locals, so every key line below stays verbatim and emit() replays
@@ -13901,7 +13610,6 @@ struct AotReemitStats {
     void emit_remount_walk_fields(Kv& kv, Heap& string_heap) const;
     template <typename Heap> std::vector<std::pair<std::string, EvalValue>> emit(Heap& string_heap);
 };
-
 void AotReemitStats::collect() {
     if (ev.compiler_metrics()) {
         auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
@@ -13970,7 +13678,6 @@ void AotReemitStats::collect() {
         live_remap = m->live_closure_remap_total.load(std::memory_order_relaxed);
     }
 }
-
 template <typename Kv, typename Heap>
 void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
     kv.insert(
@@ -14179,7 +13886,6 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
              make_int(::aura::scale::kLiteralJQ)},
         });
 }
-
 template <typename Kv, typename Heap>
 void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
     kv.insert(kv.end(), {
@@ -14400,7 +14106,6 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                  }()},
     });
 }
-
 template <typename Heap>
 std::vector<std::pair<std::string, EvalValue>> AotReemitStats::emit(Heap& string_heap) {
     collect();
@@ -14409,7 +14114,6 @@ std::vector<std::pair<std::string, EvalValue>> AotReemitStats::emit(Heap& string
     emit_remount_walk_fields(kv, string_heap);
     return kv;
 }
-
 // Issue #5031: (query:aot-incremental-reemit-stats) registration phase.
 void register_eval_p91_aot_incremental_reemit(Evaluator& ev, auto& string_heap) {
     // Issue #2095: default-LLVM reemit observability. Surfaces the
@@ -14464,7 +14168,6 @@ void register_eval_p91_aot_incremental_reemit(Evaluator& ev, auto& string_heap) 
             return build_hash(AotReemitStats{ev}.emit(string_heap));
         });
 }
-
 // Issue #909 part 91 (orig lines 10543-10617)
 void ObservabilityPrims::register_eval_p91(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -14473,7 +14176,6 @@ void ObservabilityPrims::register_eval_p91(PrimRegistrar add, Evaluator& ev) {
     register_eval_p91_aot_stats(ev, string_heap);
     register_eval_p91_aot_incremental_reemit(ev, string_heap);
 }
-
 // Issue #909 part 92 (orig lines 10618-10682)
 void ObservabilityPrims::register_eval_p92(PrimRegistrar add, Evaluator& ev) {
     // (query:ci-reproducibility-stats) — Issue #675: build/CI
@@ -14506,8 +14208,6 @@ void ObservabilityPrims::register_eval_p92(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
-
 // Issue #909 part 93 (orig lines 10683-10762)
 void ObservabilityPrims::register_eval_p93(PrimRegistrar add, Evaluator& ev) {
     // (query:shape-folding-stats) — Issue #462 / #1661: observability
@@ -14567,7 +14267,6 @@ void ObservabilityPrims::register_eval_p93(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #5031: (query:soa-adoption-stats) registration phase.
 void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto& alloc_lock) {
     // (query:soa-adoption-stats) — Issue #463: SoA Phase 2
@@ -14823,7 +14522,6 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
             return build_hash(kv);
         });
 }
-
 // Issue #5031: (query:soa-view-enforcement-stats) registration phase.
 void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_heap) {
     // Issue #1517 / #1619: dedicated enforcement surface for Agents.
@@ -14994,7 +14692,6 @@ void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_he
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 94 (orig lines 10763-10835)
 void ObservabilityPrims::register_eval_p94(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -15004,7 +14701,6 @@ void ObservabilityPrims::register_eval_p94(PrimRegistrar add, Evaluator& ev) {
     register_eval_p94_soa_adoption_stats(ev, string_heap, alloc_lock);
     register_eval_p94_soa_view_enforcement_stats(ev, string_heap);
 }
-
 // Issue #909 part 95 (orig lines 10836-10921)
 void ObservabilityPrims::register_eval_p95(PrimRegistrar add, Evaluator& ev) {
     // (query:arena-auto-stats) — Issue #464: Arena
@@ -15060,11 +14756,8 @@ void ObservabilityPrims::register_eval_p95(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -15101,7 +14794,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 96 (orig lines 10922-10994)
 void ObservabilityPrims::register_eval_p96(PrimRegistrar add, Evaluator& ev) {
     // Issue #685: (query:arena-auto-compact-stats) — alloc-path
@@ -15144,7 +14836,6 @@ void ObservabilityPrims::register_eval_p96(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 97 (orig lines 10995-11090)
 void ObservabilityPrims::register_eval_p97(PrimRegistrar add, Evaluator& ev) {
     // Issue #569: Task4-review closing hash for tiered SmallObjectPool +
@@ -15214,7 +14905,6 @@ void ObservabilityPrims::register_eval_p97(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 98 (orig lines 11091-11181)
 void ObservabilityPrims::register_eval_p98(PrimRegistrar add, Evaluator& ev) {
     // Issue #604: (query:arena-fragmentation-snapshot) — a *live*
@@ -15275,7 +14965,6 @@ void ObservabilityPrims::register_eval_p98(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 99 (orig lines 11182-11288)
 void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
     // Issue #614 + #584: (query:primitives-hotpath-stats) — pair-allocation +
@@ -15360,7 +15049,6 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #2917: closed-loop Agent recovery polling surface.
     ObservabilityPrims::register_stats_impl(
         "query:agent-recovery-stats", [&ev](const auto&) -> EvalValue {
@@ -15403,7 +15091,6 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     ObservabilityPrims::register_stats_impl(
         "query:primitives-hotpath-stats", [&ev](const auto&) -> EvalValue {
             std::uint64_t call_total = 0;
@@ -15463,7 +15150,6 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 100 (orig lines 11289-11366)
 void ObservabilityPrims::register_eval_p100(PrimRegistrar add, Evaluator& ev) {
     // (query:cxx26-hotpath-invariants) — Issue #465: C++26
@@ -15511,7 +15197,6 @@ void ObservabilityPrims::register_eval_p100(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 101 (orig lines 11367-11442)
 void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
     // (atomic-batch:stats) — Issue #192: observability for
@@ -15602,7 +15287,6 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
         return build_hash(kv);
     });
 }
-
 // Issue #909 part 102 (orig lines 11443-11523)
 void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
     // (closure:stats) — Issue #252: observability for
@@ -15658,7 +15342,6 @@ void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
         return build_hash(kv);
     });
 }
-
 // Issue #5031: (query:closure-stats) registration phase.
 void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
     // (query:closure-stats) — Issue #428: unified closure
@@ -15779,7 +15462,6 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
             return build_hash(kv);
         });
 }
-
 // Issue #5031: (query:macro-fiber-hygiene) registration phase.
 void register_eval_p103_macro_fiber_hygiene(Evaluator& ev, auto& string_heap) {
     // Issue #2097 + Issue #2174: per-fiber hygiene metrics for Agent query under
@@ -15933,7 +15615,6 @@ void register_eval_p103_macro_fiber_hygiene(Evaluator& ev, auto& string_heap) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 103 (orig lines 11524-11637)
 void ObservabilityPrims::register_eval_p103(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -15942,11 +15623,8 @@ void ObservabilityPrims::register_eval_p103(PrimRegistrar add, Evaluator& ev) {
     register_eval_p103_closure_stats(ev, string_heap);
     register_eval_p103_macro_fiber_hygiene(ev, string_heap);
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -15983,7 +15661,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #5031: (query:pass-concepts-stats) registration phase.
 void register_eval_p104_pass_concepts_stats(Evaluator& ev, auto& string_heap) {
     // (engine:metrics "query:pass-concepts-stats") — Issue #1577:
@@ -16037,7 +15714,6 @@ void register_eval_p104_pass_concepts_stats(Evaluator& ev, auto& string_heap) {
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #5031: (query:render-pass-incremental-stats) registration phase.
 void register_eval_p104_render_pass_incremental_stats(Evaluator& ev, auto& string_heap) {
     // (engine:metrics "query:render-pass-incremental-stats") — Issue #1578.
@@ -16094,7 +15770,6 @@ void register_eval_p104_render_pass_incremental_stats(Evaluator& ev, auto& strin
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #5031: (query:optimization-passes-stats) registration phase.
 void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_heap) {
     // (engine:metrics "query:optimization-passes-stats") — Issue #1576:
@@ -16303,7 +15978,6 @@ void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_he
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #5031: (query:dirty-cascade-stats) registration phase.
 void register_eval_p104_dirty_cascade_stats(Evaluator& ev, auto& string_heap) {
     // (engine:metrics "query:dirty-cascade-stats") — Issue #2063 / #2106 / #2191:
@@ -16439,7 +16113,6 @@ void register_eval_p104_dirty_cascade_stats(Evaluator& ev, auto& string_heap) {
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #5031: (query:closure-epoch-concurrency-stats) registration phase.
 void register_eval_p104_closure_epoch_concurrency_stats(Evaluator& ev, auto& string_heap) {
     // (query:closure-epoch-concurrency-stats) — Issue #739:
@@ -16504,7 +16177,6 @@ void register_eval_p104_closure_epoch_concurrency_stats(Evaluator& ev, auto& str
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
-
 // Issue #909 part 104 (orig lines 11638-11700)
 void ObservabilityPrims::register_eval_p104(PrimRegistrar add, Evaluator& ev) {
     (void)add;

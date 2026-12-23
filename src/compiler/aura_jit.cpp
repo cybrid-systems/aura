@@ -15,20 +15,15 @@
 #include "typed_mutation_audit.h"    // Issue #1882: sample JIT hotpath into TypedMutationAudit
 #include "core/ownership.hh"         // #4936 unique_file / immortal<T>
 #include "observability/perf_map.hh" // #5409: /tmp/perf-<pid>.map
-
 // Issue #4600 §5: stable slot address for direct defuse-word loads
 // (defined extern "C" in aura_jit_runtime.cpp; declared early because the
 // lowering builder calls it at compile time, before the runtime decl block).
 extern "C" std::uintptr_t aura_jit_defuse_word_slot_addr();
 #include "value_tags.h"
-
 #if AURA_HAVE_LLVM
-
-
 // Short alias for the value tag namespace — keeps the JIT/IR
 // builder code free of fully-qualified names.
 namespace types = aura::compiler::types;
-
 // Issue #4462: keep in lockstep with types::fits_fixnum. This TU does not
 // import the value module. -2^62 is not a fixnum (tag is INT64_MIN).
 namespace {
@@ -45,7 +40,6 @@ static_assert(!jit_fits_fixnum((INT64_MAX >> 1) + 1));
 static_assert(jit_fits_fixnum(INT64_MIN >> 1)); // #4482: symmetric
 static_assert(jit_fits_fixnum(-5000000000000000LL));
 } // namespace
-
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/IR/MDBuilder.h>
@@ -71,7 +65,6 @@ static_assert(jit_fits_fixnum(-5000000000000000LL));
 #include <llvm/TargetParser/Host.h>
 #include <llvm/TargetParser/Triple.h>
 #include <llvm/IR/LegacyPassManager.h>
-
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -82,7 +75,6 @@ static_assert(jit_fits_fixnum(-5000000000000000LL));
 #include <string>
 #include "hash_meta.h"                     // #908
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
-
 namespace {
 void ensure_native_target_initialized() {
     static std::once_flag once;
@@ -92,7 +84,6 @@ void ensure_native_target_initialized() {
     });
 }
 } // namespace
-
 // Issue #1610: declared in aura_jit_runtime.cpp — compile-time consults
 // during FlatInstruction lower (not ORC-registered LLVM symbols).
 extern "C" void aura_jit_macro_hygiene_consult_inc();
@@ -107,7 +98,6 @@ extern "C" void aura_jit_stamp_fn_macro_marker(int64_t func_id, uint8_t marker,
 extern "C" void aura_jit_note_native_macro_preserved(uint8_t marker, uint32_t provenance);
 extern "C" uint8_t aura_jit_fn_source_marker(int64_t func_id);
 extern "C" uint32_t aura_jit_fn_provenance(int64_t func_id);
-
 // Issue #2293: linear pin/unpin runtime bridges — extern "C"
 // forwarders defined in aura_jit_runtime.cpp that cast uint64 →
 // void* and delegate to aura::core::lifetime::{pin,unpin}_linear_root.
@@ -118,15 +108,12 @@ extern "C" uint32_t aura_jit_fn_provenance(int64_t func_id);
 // lifetime_pin.hh include leaking into this TU.
 extern "C" void aura_jit_pin_linear_root(std::uint64_t obj_id) noexcept;
 extern "C" void aura_jit_unpin_linear_root(std::uint64_t obj_id) noexcept;
-
 // Issue #4648: closure body owner edge — defined in aura_jit_runtime.cpp.
 // The JIT publishes (callee func_id, creator name) at every MakeClosure
 // site so the runtime's define drop can retire a nested lambda's
 // ScalarFn slot and MustDeopt the closures that index it.
 extern "C" void aura_note_ir_func_owner(int64_t func_id, const char* owner_name);
-
 namespace aura::jit {
-
 // PrimId values (must match ir.ixx PrimId enum order)
 // Used for PrimCall fast-path dispatch — skipping aura_prim_call runtime.
 enum : uint32_t {
@@ -231,7 +218,6 @@ static_assert(PrimNullP == 43, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimStringGt == 44, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimStringGe == 45, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimStringLe == 46, "PrimId drift: aura_jit.cpp vs ir.ixx");
-
 // Opcode enum values (must match ir.ixx IROpcode)
 //
 // Issue #157 — workspace_mtx_ bypass via JIT L2 specialization
@@ -325,7 +311,6 @@ enum Op : uint32_t {
     // Issue #4865: store a top-level value cell (unhandled -> safe deopt).
     OpTopCellStore = 54,
 };
-
 // Issue #4570: L1 lowering kill switch for A/B and triage —
 // AURA_JIT_L1=0 restores the pre-#4570 lowering (no cell promotion, no
 // static float slots, no fixnum fast path / compare fusion).
@@ -371,7 +356,6 @@ static bool pair_gc_root_mode() {
     }
     return false;
 }
-
 // Issue #5568: forced-generic debug mode. When set, speculative shape /
 // static-type specialization is off; only the always-sound runtime tag
 // checks remain.
@@ -382,7 +366,6 @@ static bool jit_force_generic() {
     }();
     return forced;
 }
-
 static bool jit_l1_enabled() {
     static const bool enabled = [] {
         if (jit_force_generic())
@@ -392,7 +375,6 @@ static bool jit_l1_enabled() {
     }();
     return enabled;
 }
-
 // Issue #4571 (L2): inline car/cdr through the non-moving pair segment
 // directory (#898). AURA_JIT_L2=0 restores the call-per-access lowering.
 static bool jit_l2_enabled() {
@@ -404,7 +386,6 @@ static bool jit_l2_enabled() {
     }();
     return enabled;
 }
-
 // Issue #4600 §7: the Apply prologue gates the dual-epoch C calls behind
 // one acquire load of the fn's DefineVersion word (word unchanged ⇒ not
 // stale — same predicate the #4569 cache-hit restamp uses).
@@ -416,7 +397,6 @@ static bool jit_prologue_word_enabled() {
     }();
     return on;
 }
-
 // Issue #4600 §5: car/cdr defuse guards read the bridge-published defuse
 // word directly (two acquire loads) instead of one get_version hook call
 // per access. AURA_JIT_DEFUSE_WORD=0 restores the per-access call lowering.
@@ -427,7 +407,6 @@ static bool jit_defuse_word_enabled() {
     }();
     return on;
 }
-
 // Issue #4600 §1/§2 (phase 2): guard exits share one frame-deopt stub.
 // Default on; AURA_JIT_FRAME_DEOPT=0 restores the inline generic
 // fallbacks (and the prologue sentinel path) everywhere.
@@ -438,7 +417,6 @@ static bool jit_frame_deopt_enabled() {
     }();
     return on;
 }
-
 // Issue #4600 §2 acceptance: forced-deopt-at-every-guard mode.
 //   1 = body guards only (car/cdr speculation forced on + forced
 //       mismatch; GuardShape epoch arm forced stale) — exercises
@@ -456,12 +434,10 @@ static int jit_force_guard_deopt() {
     }();
     return level;
 }
-
 // Mirrors runtime_ssot.cpp kPairSegSlots / kPairMaxSegs (#898); the
 // runtime static_asserts the same values next to aura_pair_seg_dir_base.
 constexpr std::uint64_t kL2PairSegSlots = 1024;
 constexpr std::uint64_t kL2PairMaxSegs = 1u << 16;
-
 // Issue #4570: which cell slots of fn can be scalar-replaced.
 //
 // A slot qualifies when it is written by at least one OpNewCell and every
@@ -580,7 +556,6 @@ static std::vector<std::uint8_t> promotable_cells(const FlatFunction& fn) {
         ok[i] = static_cast<std::uint8_t>(ok[i] != 0 && bad[i] == 0);
     return ok;
 }
-
 // Issue #4573: scalar replacement kill switch for A/B and triage —
 // AURA_JIT_SR=0 keeps every MakePair as a runtime allocation.
 static bool jit_sr_enabled() {
@@ -590,7 +565,6 @@ static bool jit_sr_enabled() {
     }();
     return enabled;
 }
-
 // Issue #4573: which pair slots of fn can be scalar-replaced.
 //
 // Nodes are the n local slots plus, at index n + c, the CONTENT of each
@@ -771,7 +745,6 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
     }
     return ok;
 }
-
 // Issue #4605 §1: which fields of a scalar-replaced pair are provably
 // floats. A pair field is a float when every write of that field comes
 // from a float source:
@@ -859,7 +832,6 @@ static std::vector<std::uint8_t> scalar_pair_float_fields(const FlatFunction& fn
             f[i] = 0; // not a scalar-replaced pair: the fields are tagged
     return f;
 }
-
 // Issue #4570 (L1 float): slots and promoted cells whose value is a
 // float on every path, proven from the IR alone (no profile needed).
 // Optimistic fixed point: start from "every defined slot / promoted cell
@@ -936,7 +908,6 @@ static bool ir_result_slot(const FlatInstruction& in, uint32_t& r) {
             return false;
     }
 }
-
 // Issue #4605 §1: the optional sr/pf arguments extend the analysis with
 // the scalar-pair facts: the result of a car/cdr of a scalar-replaced
 // pair with a provably-float field is a float (the field never leaves
@@ -1028,7 +999,6 @@ static StaticFloats static_float_slots(const FlatFunction& fn,
     }
     return out;
 }
-
 // Issue #4601: env slots whose cell read can be hoisted to function
 // entry. A slot qualifies when it is the destination of exactly one OpArg
 // (so the cell id is stable for the whole activation), is inside the env
@@ -1076,25 +1046,21 @@ static std::vector<std::uint8_t> hoistable_env_cells(const FlatFunction& fn) {
             out[k] = 1;
     return out;
 }
-
 // Issue #4601: JIT self-call / cell-epoch runtime seams (aura_jit_runtime.cpp).
 extern "C" int64_t aura_jit_native_self_id();
 extern "C" std::uint64_t aura_cell_heap_epoch;
-
 // LLVM IR Builder
 struct LLVMBuilder {
     // Private root-mirror fields below make this a non-aggregate. The two
     // call sites still pass the context as LLVMBuilder{ctx}.
     explicit LLVMBuilder(llvm::LLVMContext& context)
         : ctx(context) {}
-
     llvm::LLVMContext& ctx;         // NOLINT(misc-non-private-member-variables-in-classes)
     llvm::Module* mod = nullptr;    // NOLINT(misc-non-private-member-variables-in-classes)
     llvm::Function* func = nullptr; // NOLINT(misc-non-private-member-variables-in-classes)
     llvm::IRBuilder<>* irb = nullptr;
     std::vector<llvm::Value*> llvm_locals{};
     std::unordered_map<uint32_t, llvm::BasicBlock*> block_map{};
-
     // AOT mode: OpPrimitive stores negative sentinel for primitive dispatch
     bool aot_mode = false;
     // Issue #170 Phase 1 / item #1: optional metrics pointer.
@@ -1115,7 +1081,6 @@ struct LLVMBuilder {
     // Values: 0=Dynamic, 1=Int, 2=Float, 3=Bool, 4=String, 5=Void
     const uint8_t* shape_map = nullptr;
     uint32_t shape_map_size = 0;
-
     // Issue #4522: raw-double shadow slot per kJitShapeFloat local
     // (named-let float accumulator unboxing). 1:1 with llvm_locals;
     // nullptr = the slot is not float-profiled (stays in the boxed
@@ -1146,7 +1111,6 @@ struct LLVMBuilder {
     // Issue #4570: 1 = pcells[slot] is a double alloca (a statically-float
     // cell, see static_float_slots); 0 = tagged i64 content.
     std::vector<std::uint8_t> pcell_f{};
-
     // Issue #4601: direct recursive self-call.
     //   self_call_ok    - the function is named, non-AOT, L1 enabled and
     //                     not in force-every-guard mode.
@@ -1183,7 +1147,6 @@ struct LLVMBuilder {
     // True after depth_enter incremented. Later returns call depth_leave.
     // The refuse edge returns 0 without having incremented.
     bool depth_armed = false;
-
     // Issue #4601: hoisted env-cell reads. An env slot that is written
     // only by its entry OpArg and read by OpCellGet is read once at body
     // entry under the cell-heap epoch; the use site reuses that value
@@ -1383,14 +1346,12 @@ struct LLVMBuilder {
     // block's OpBranch lowers both and sets consumed_next.
     const FlatInstruction* next_inst = nullptr;
     bool consumed_next = false;
-
     // Issue #60 Iter 3: per-instruction shape_id. Set during the build
     // loop in AuraJIT::compile, this is the shape of the instruction's
     // RESULT slot (ops[0]). 0 = unknown. When nonzero, it's a 1-byte
     // shape encoding (matches shape_map). The L1/L2 fast paths below
     // prefer this over indexing into the side-channel shape_map.
     // (kJitShapeInt / kJitShapePair / kJitShapeString constants live in aura_jit.h.)
-
     // Read the shape_id from the instruction, falling back to the
     // side-channel shape_map if the instruction has no shape set.
     // Returns 0 (Dynamic / unknown) if neither source has a value.
@@ -1413,14 +1374,12 @@ struct LLVMBuilder {
             return shape_map[inst.ops[0]];
         return 0;
     }
-
     // Pointer tagging constants (must match lib/runtime.c).
     static constexpr int64_t KWD_TRUE_VAL = 7;
     static constexpr int64_t KWD_FALSE_VAL = 3;
     llvm::Type* double_ty = llvm::Type::getDoubleTy(ctx);
     // String pool for OpConstString (IR module's string pool content)
     const std::vector<std::string>* string_pool = nullptr;
-
     // Runtime function declarations
     llvm::Function* fn_alloc_closure = nullptr;
     llvm::Function* fn_alloc_closure_arena = nullptr;
@@ -1481,7 +1440,6 @@ public:
         pair_root_arr_ty = root_ty;
         pair_root_n = root_count;
     }
-
     llvm::Function* fn_alloc_pair_arena = nullptr;
     llvm::Function* fn_pair_car = nullptr;
     llvm::Function* fn_pair_cdr = nullptr;
@@ -1641,7 +1599,6 @@ public:
     llvm::Function* fn_unlock_workspace_read = nullptr;
     llvm::Function* fn_lock_workspace_write = nullptr;
     llvm::Function* fn_unlock_workspace_write = nullptr;
-
     void declare_runtime() {
         auto i64 = llvm::Type::getInt64Ty(ctx);
         auto ptr_i64 = llvm::PointerType::getUnqual(ctx);
@@ -1649,21 +1606,17 @@ public:
         auto i8_ty = llvm::Type::getInt8Ty(ctx);
         auto i32_ty = llvm::Type::getInt32Ty(ctx);
         auto ptr_i8 = llvm::PointerType::getUnqual(ctx);
-
         fn_alloc_closure =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_alloc_closure", mod);
-
         fn_alloc_closure_arena = llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                                         llvm::Function::ExternalLinkage,
                                                         "aura_alloc_closure_arena", mod);
-
         // Issue #5173: lambda capture is loader plumbing, not the user
         // Mutate choke on aura_closure_capture.
         fn_closure_capture = llvm::Function::Create(
             llvm::FunctionType::get(void_ty, {i64, i64, i64}, false),
             llvm::Function::ExternalLinkage, "aura_closure_capture_jit", mod);
-
         fn_closure_call =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64, ptr_i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_closure_call", mod);
@@ -1675,13 +1628,10 @@ public:
         fn_hotness_backedge = llvm::Function::Create(
             llvm::FunctionType::get(void_ty, {i64, i32_ty, i32_ty, i32_ty, i32_ty}, false),
             llvm::Function::ExternalLinkage, "aura_hotness_record_backedge_delta", mod);
-
         fn_new_cell = llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                              llvm::Function::ExternalLinkage, "aura_new_cell", mod);
-
         fn_cell_get = llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                              llvm::Function::ExternalLinkage, "aura_cell_get", mod);
-
         fn_cell_set_jit_bind =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_cell_set_jit_bind", mod);
@@ -1690,19 +1640,15 @@ public:
         fn_cell_set_lang =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_cell_set_jit_lang", mod);
-
         fn_top_cell_get =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_top_cell_get", mod);
-
         fn_alloc_pair =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_alloc_pair", mod);
-
         fn_alloc_pair_arena =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_alloc_pair_arena", mod);
-
         // Issue #5518 phase 2: frame accounting. Emitted at body entry and in
         // every return; the evaluator sweep only frees JIT pairs while the
         // counter is zero (no frame can still hold one in its slots).
@@ -1722,21 +1668,16 @@ public:
         fn_jit_ret_root_set =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_jit_ret_root_set", mod);
-
         fn_pair_car = llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                              llvm::Function::ExternalLinkage, "aura_pair_car", mod);
-
         fn_pair_cdr = llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                              llvm::Function::ExternalLinkage, "aura_pair_cdr", mod);
-
         fn_pair_car_unchecked =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_pair_car_unchecked", mod);
-
         fn_pair_cdr_unchecked =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_pair_cdr_unchecked", mod);
-
         // Issue #157 Phase 1b: declare the defuse_version_ accessor
         // for the L2 version check. The runtime function is
         // extern "C" uint64_t aura_get_defuse_version() (defined in
@@ -1746,13 +1687,11 @@ public:
         fn_get_defuse_version =
             llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                    llvm::Function::ExternalLinkage, "aura_get_defuse_version", mod);
-
         // Issue #4571: once-per-activation L2 pair gate (tenant gate not
         // armed → inline car/cdr may skip the #4093 stamp compare).
         fn_pair_inline_ok =
             llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                    llvm::Function::ExternalLinkage, "aura_jit_pair_inline_ok", mod);
-
         fn_deopt_inc =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                    llvm::Function::ExternalLinkage, "aura_deopt_inc", mod);
@@ -1764,17 +1703,14 @@ public:
         fn_poll_hold_budget = llvm::Function::Create(llvm::FunctionType::get(i32_ty, false),
                                                      llvm::Function::ExternalLinkage,
                                                      "aura_jit_poll_hold_budget_safepoint", mod);
-
         // Issue #1534: i32 aura_jit_guard_shape_epoch_check(i8* name)
         fn_guard_shape_epoch_check = llvm::Function::Create(
             llvm::FunctionType::get(i32_ty, {ptr_i8}, false), llvm::Function::ExternalLinkage,
             "aura_jit_guard_shape_epoch_check", mod);
-
         // Issue #1535: i32 aura_jit_linear_epoch_safety_check(i8* name, i8 state, i32 opcode)
         fn_linear_epoch_safety_check = llvm::Function::Create(
             llvm::FunctionType::get(i32_ty, {ptr_i8, i8_ty, i32_ty}, false),
             llvm::Function::ExternalLinkage, "aura_jit_linear_epoch_safety_check", mod);
-
         // Issue #3186: i32 aura_jit_linear_move_drop_elision_ok(void) — closes
         // the JIT half of the half-green residual after densify/steal race.
         // Companion to fn_linear_epoch_safety_check; called in the same
@@ -1792,12 +1728,10 @@ public:
         fn_linear_per_op_typed_entry_readiness_ok = llvm::Function::Create(
             llvm::FunctionType::get(i32_ty, false), llvm::Function::ExternalLinkage,
             "aura_jit_linear_per_op_typed_entry_readiness_ok", mod);
-
         // Issue #1540: i32 aura_jit_linear_post_mutate_enforce(i32 env_id)
         fn_linear_post_mutate_enforce = llvm::Function::Create(
             llvm::FunctionType::get(i32_ty, {i32_ty}, false), llvm::Function::ExternalLinkage,
             "aura_jit_linear_post_mutate_enforce", mod);
-
         // Issue #1537: Apply prologue dual-epoch helpers.
         fn_get_current_bridge_epoch = llvm::Function::Create(
             llvm::FunctionType::get(i64, false), llvm::Function::ExternalLinkage,
@@ -1836,46 +1770,36 @@ public:
         fn_depth_leave =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                    llvm::Function::ExternalLinkage, "aura_jit_depth_leave", mod);
-
         // Issue #2576: (slot, args*, count) — full N-arg PrimCall
         fn_prim_call = llvm::Function::Create(
             llvm::FunctionType::get(i64, {i64, ptr_i8 /* int64_t* */, i64}, false),
             llvm::Function::ExternalLinkage, "aura_prim_call", mod);
-
         fn_display_int =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_display_int", mod);
-
         fn_display_char =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i8_ty}, false),
                                    llvm::Function::ExternalLinkage, "aura_display_char", mod);
-
         // Issue #2572: (display/write tagged-val) — not raw fprintf %ld
         fn_display_value =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_display_value", mod);
-
         fn_newline = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                             llvm::Function::ExternalLinkage, "aura_newline", mod);
-
         fn_aot_fixnum_overflow = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                                         llvm::Function::ExternalLinkage,
                                                         "aura_aot_fixnum_overflow", mod);
         fn_fixnum_overflow_error = llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                                           llvm::Function::ExternalLinkage,
                                                           "aura_fixnum_overflow_error", mod);
-
         fn_epoch_acquire_fence = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                                         llvm::Function::ExternalLinkage,
                                                         "aura_jit_epoch_acquire_fence", mod);
-
         fn_linear_jit_safety = llvm::Function::Create(
             llvm::FunctionType::get(void_ty, {i8_ty, i32_ty}, false),
             llvm::Function::ExternalLinkage, "aura_jit_linear_post_invalidate_safety", mod);
-
         fn_cast_op = llvm::Function::Create(llvm::FunctionType::get(i64, {i64, i64}, false),
                                             llvm::Function::ExternalLinkage, "aura_cast_op", mod);
-
         // Bump Allocator lifecycle
         fn_bump_init =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
@@ -1883,7 +1807,6 @@ public:
         fn_bump_reset =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                    llvm::Function::ExternalLinkage, "aura_bump_reset", mod);
-
         // Drop functions
         fn_drop_pair =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
@@ -1894,7 +1817,6 @@ public:
         fn_drop_closure =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_drop_closure", mod);
-
         // Issue #2293: linear pin/unpin bridges — thin extern "C"
         // forwarders in aura_jit_runtime.cpp that cast uint64 →
         // void* and delegate to aura::core::lifetime::pin_linear_root
@@ -1911,7 +1833,6 @@ public:
         fn_unpin_linear_root = llvm::Function::Create(
             llvm::FunctionType::get(void_ty, {i64}, false), llvm::Function::ExternalLinkage,
             "aura_jit_unpin_linear_root", mod);
-
         // Issue #170 Phase 1 / item #2: try/catch exception stack
         // bridges. aura_exception_push/pop manage the LIFO stack;
         // aura_exception_top_handler/payload return the current
@@ -1929,7 +1850,6 @@ public:
         fn_exception_top_payload = llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                                           llvm::Function::ExternalLinkage,
                                                           "aura_exception_top_payload", mod);
-
         // Arena push/pop
         fn_arena_push =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
@@ -1943,7 +1863,6 @@ public:
         fn_request_arena_pop =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_request_arena_pop", mod);
-
         // String functions
         fn_alloc_string =
             llvm::Function::Create(llvm::FunctionType::get(i64, {ptr_i8}, false),
@@ -1967,7 +1886,6 @@ public:
         fn_string_ref =
             llvm::Function::Create(llvm::FunctionType::get(ptr_i8, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_string_ref", mod);
-
         // Hash operation functions (inline dispatch via C-linkage wrappers)
         fn_hash_ref = llvm::Function::Create(llvm::FunctionType::get(i64, {i64, i64}, false),
                                              llvm::Function::ExternalLinkage, "aura_hash_ref", mod);
@@ -1985,7 +1903,6 @@ public:
         fn_eval_hash_ref =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_jit_eval_hash_ref", mod);
-
         // Hash table direct accessor (Phase 4c): get FlatHashTable*, then GEP
         {
             auto i8_ptr = llvm::PointerType::getUnqual(ctx);
@@ -2002,7 +1919,6 @@ public:
                 llvm::FunctionType::get(i64, {i64, i64, i64}, false),
                 llvm::Function::ExternalLinkage, "aura_hash_probe_slot", mod);
         }
-
         // Issue #157 / #4319: workspace read lock around the OpHashRef
         // probe. Acquired before fn_hash_get_flat_table. The occupied
         // path copies the key and value, drops the lock, calls
@@ -2020,13 +1936,11 @@ public:
         fn_unlock_workspace_write = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                                            llvm::Function::ExternalLinkage,
                                                            "aura_unlock_workspace_write", mod);
-
         // Closure registration (JIT linking)
         fn_register_closure =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64, i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_register_fn", mod);
     }
-
     // ── Issue #4522: float-local (unboxed accumulator) helpers ──
     // True when slot carries a raw-double shadow (kJitShapeFloat in the
     // profiled shape_map at compile time). Slot indices beyond the
@@ -2050,7 +1964,6 @@ public:
         return irb->CreateCall(llvm::FunctionCallee(fn_alloc_float),
                                llvm::ArrayRef<llvm::Value*>{dbl});
     }
-
     llvm::Value* load(uint32_t slot) {
         // Issue #4522: a float-known local is authoritative in its
         // shadow double while the flag is set; a generic reader (loop
@@ -2261,7 +2174,6 @@ public:
         irb->CreateCondBr(cond, hot, cold,
                           llvm::MDBuilder(ctx).createBranchWeights(::aura::scale::kTwoThousand, 1));
     }
-
     // Issue #4603: non-pair receiver parity for the non-L2 forms. The
     // interpreter raises "car: not a pair" / "cdr: not a pair"; the
     // unchecked runtime helpers return 0. When the frame-deopt stub is
@@ -2316,11 +2228,9 @@ public:
         auto* cur = load_cell_epoch();
         auto* same = irb->CreateICmpEQ(cur, irb->CreateLoad(i64_ty, hoisted_cells[slot].epoch));
         br_likely(same, bb_hit, bb_slow);
-
         irb->SetInsertPoint(bb_hit);
         auto* hitv = irb->CreateLoad(i64_ty, hoisted_cells[slot].value);
         irb->CreateBr(bb_done);
-
         irb->SetInsertPoint(bb_slow);
         // Refresh the cache: sample the epoch BEFORE the read, so a
         // concurrent write that lands during the read leaves a stale
@@ -2331,7 +2241,6 @@ public:
         irb->CreateStore(pre, hoisted_cells[slot].epoch);
         auto* slow_end = irb->GetInsertBlock();
         irb->CreateBr(bb_done);
-
         irb->SetInsertPoint(bb_done);
         auto* phi = irb->CreatePHI(i64_ty, 2, "l1_cell");
         phi->addIncoming(hitv, bb_hit);
@@ -2418,7 +2327,6 @@ public:
         wv->setAlignment(llvm::Align(8));
         auto* word_ok = irb->CreateICmpEQ(wv, irb->CreateLoad(i64_ty, self_word_alloca));
         br_likely(irb->CreateAnd(is_self, word_ok), bb_self, bb_gen);
-
         irb->SetInsertPoint(bb_self);
         if (tail && self_loop_bb) {
             // args pointer is the dispatcher's locals (env, then user
@@ -2502,17 +2410,14 @@ public:
             irb->CreateStore(own, llvm_locals[result_slot]);
             irb->CreateBr(bb_done);
         }
-
         irb->SetInsertPoint(bb_gen);
         generic();
         irb->CreateBr(bb_done);
-
         irb->SetInsertPoint(bb_done);
         if (metrics)
             metrics->l1_self_call_total.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
-
     // Issue #4571 (L2): inline pair field read. pair_ok is the i1 the JIT
     // prologue computed once per activation (aura_jit_pair_inline_ok: the
     // #4093 tenant gate is not armed, so no stamp compare is owed);
@@ -2545,25 +2450,21 @@ public:
         auto* seg = irb->CreateLShr(v, c64(::aura::scale::kBits16));
         auto* in_dir = irb->CreateICmpULT(seg, c64(kL2PairMaxSegs));
         br_likely(irb->CreateAnd(pair_ok, irb->CreateAnd(is_pair, in_dir)), bb_seg, bb_miss);
-
         irb->SetInsertPoint(bb_seg);
         auto* segcell = irb->CreateGEP(ptr_ty, pair_dir, seg);
         auto* segp = irb->CreateLoad(ptr_ty, segcell);
         segp->setAtomic(llvm::AtomicOrdering::Acquire);
         segp->setAlignment(llvm::Align(8));
         br_likely(irb->CreateIsNotNull(segp), bb_slot, bb_slow);
-
         irb->SetInsertPoint(bb_slot);
         auto* off = irb->CreateAnd(irb->CreateLShr(v, c64(6)), c64(kL2PairSegSlots - 1));
         auto* slotp = irb->CreateLoad(ptr_ty, irb->CreateGEP(ptr_ty, segp, off));
         slotp->setAtomic(llvm::AtomicOrdering::Acquire);
         slotp->setAlignment(llvm::Align(8));
         br_likely(irb->CreateIsNotNull(slotp), bb_hit, bb_slow);
-
         irb->SetInsertPoint(bb_hit);
         auto* fast = irb->CreateLoad(i64_ty, irb->CreateGEP(i64_ty, slotp, c64(field)));
         irb->CreateBr(bb_done);
-
         // Issue #4603: a non-pair receiver is an interpreter error, not a
         // 0 field. With the frame-deopt stub armed the miss exits here and
         // the interpreter raises "car: not a pair" / "cdr: not a pair" for
@@ -2578,12 +2479,10 @@ public:
         } else {
             irb->CreateBr(bb_slow);
         }
-
         irb->SetInsertPoint(bb_slow);
         llvm::Value* slow_v = slow();
         auto* slow_end = irb->GetInsertBlock();
         irb->CreateBr(bb_done);
-
         irb->SetInsertPoint(bb_done);
         auto* phi = irb->CreatePHI(i64_ty, 2, std::string(tag) + "_l2");
         phi->addIncoming(fast, bb_hit);
@@ -2592,7 +2491,6 @@ public:
             metrics->l2_pair_inline_total.fetch_add(1, std::memory_order_relaxed);
         return phi;
     }
-
     // Lower one FlatInstruction into the current LLVM IR builder.
     // Contract: inst.opcode must be a valid IROpcode value (< MaxIROpcode);
     // for result-producing opcodes, inst.ops[0] must be a valid local slot
@@ -2631,7 +2529,6 @@ public:
         }
         irb->SetInsertPoint(bb_cont);
     }
-
     bool lower(const FlatInstruction& inst, uint32_t block_id, const FlatFunction& fn)
         pre(block_id < fn.num_blocks) pre(fn.num_blocks == 0 || fn.blocks != nullptr) {
         // Issue #1610: MacroIntroduced hygiene at JIT lower entry.
@@ -2999,10 +2896,8 @@ public:
             auto* bb_int = llvm::BasicBlock::Create(ctx, "fixnum_keep", parent);
             auto* bb_done = llvm::BasicBlock::Create(ctx, "fixnum_arith_done", parent);
             irb->CreateCondBr(bad, bb_flt, bb_int);
-
             irb->SetInsertPoint(bb_int);
             irb->CreateBr(bb_done);
-
             irb->SetInsertPoint(bb_flt);
             // Issue #5547: in the standalone image a fixnum multiply that
             // leaves [-2^62, 2^62-1] exits with the interpreter's line.
@@ -3043,7 +2938,6 @@ public:
             // interpreter stores. A real float still promotes above.
             auto* err = irb->CreateCall(llvm::FunctionCallee(fn_fixnum_overflow_error));
             irb->CreateBr(bb_done);
-
             irb->SetInsertPoint(bb_done);
             auto* phi = irb->CreatePHI(i64_ty, 3, "fixnum_arith");
             phi->addIncoming(tagged, bb_int);
@@ -3620,7 +3514,6 @@ public:
                         metrics->guard_shape_linear_unified_checks.fetch_add(
                             1, std::memory_order_relaxed);
                 }
-
                 // Issue #1534: dual-epoch fence BEFORE narrow_evidence /
                 // shape fast-path. Runtime probe:
                 //   aura_jit_guard_shape_epoch_check(fn.name)
@@ -3635,7 +3528,6 @@ public:
                 auto* bb_stale = llvm::BasicBlock::Create(ctx, "gs_epoch_stale", parent_func);
                 auto* bb_ok = llvm::BasicBlock::Create(ctx, "gs_epoch_ok", parent_func);
                 auto* bb_merge = llvm::BasicBlock::Create(ctx, "gs_epoch_merge", parent_func);
-
                 {
                     const char* fn_name = (fn.name && fn.name[0]) ? fn.name : "";
                     auto* name_gv = irb->CreateGlobalString(fn_name, "gs_fn_name");
@@ -3660,7 +3552,6 @@ public:
                         is_stale = irb->CreateOr(is_stale, lin_unsafe);
                     irb->CreateCondBr(is_stale, bb_stale, bb_ok);
                 }
-
                 // Stale path: Issue #4600 §1/§2 — armed form exits to the
                 // shared frame-deopt stub (resume re-executes this GuardShape
                 // in the interpreter, which computes it fresh); un-armed form
@@ -3674,7 +3565,6 @@ public:
                     store(inst.ops[0], c64(KWD_FALSE_VAL));
                     irb->CreateBr(bb_merge);
                 }
-
                 // Fresh path: existing narrow_evidence / shape check.
                 irb->SetInsertPoint(bb_ok);
                 // Issue #538: trust occurrence-narrowing evidence and
@@ -3724,7 +3614,6 @@ public:
                     store(inst.ops[0], one_or_zero);
                     irb->CreateBr(bb_merge);
                 }
-
                 irb->SetInsertPoint(bb_merge);
                 return true;
             }
@@ -3864,7 +3753,6 @@ public:
                 store(inst.ops[0], call);
                 return true;
             }
-
             // Closures
             case OpMakeClosure: {
                 // Issue #1917: critical opcode — escape_map arena vs heap.
@@ -4113,7 +4001,6 @@ public:
                     generic_call();
                 return true;
             }
-
             // Cells
             case OpNewCell: {
                 if (is_pcell(inst.ops[0])) {
@@ -4225,14 +4112,12 @@ public:
                 irb->CreateCall(store_fn, llvm::ArrayRef<llvm::Value*>{c64(inst.ops[0]), val});
                 return true;
             }
-
                 // Drop: call all safe drop functions (runtime's live-flag is idempotent)
                 // ── M4 Linear ownership ops (IROpcode values from ir.ixx) ─
                 // For untagged AOT runtime:
                 //   LinearWrap/MoveOp/BorrowOp/MutBorrowOp/RefCountOp =
                 //     no-ops (compile-time concepts, pass through)
                 //   DropOp = actually calls drop functions
-
             case OpLinearWrap: {
                 // Issue #1535 / #1917: dual-epoch fence before wrap
                 // (prevents UAF on post-mutate linear values). The
@@ -4333,7 +4218,6 @@ public:
                 end_linear_epoch_fence(fb);
                 return true;
             }
-
             // ── try/catch / error handling (Issue #170 Phase 1 / item #2) ──
             //
             // Model: thread-local LIFO exception stack in
@@ -4584,7 +4468,6 @@ public:
                 }
                 return true;
             }
-
             // Pairs
             // Issue #157: OpMakePair calls aura_alloc_pair (heap) or
             // aura_alloc_pair_arena (TL arena). Both push to g_pair_slots
@@ -4826,7 +4709,6 @@ public:
                     auto* is_pair_guard = irb->CreateICmpEQ(
                         irb->CreateAnd(pair_val, c64(::aura::scale::kSixtyThree)), c64(1));
                     irb->CreateCondBr(irb->CreateAnd(match, is_pair_guard), bb_fast, bb_slow);
-
                     // Fast path: no bounds check, no lock
                     irb->SetInsertPoint(bb_fast);
                     // Issue #194 Phase 2 / item #3 (smallest piece):
@@ -4846,7 +4728,6 @@ public:
                     auto* fast_result = irb->CreateCall(llvm::FunctionCallee(fn_pair_car_unchecked),
                                                         llvm::ArrayRef<llvm::Value*>{pair_val});
                     irb->CreateBr(bb_done);
-
                     // Slow path: bounds check + lock (Phase 1)
                     irb->SetInsertPoint(bb_slow);
                     // Issue #157 Phase 1c: bump the deopt counter
@@ -4870,7 +4751,6 @@ public:
                     auto* slow_result = irb->CreateCall(llvm::FunctionCallee(fn_pair_car),
                                                         llvm::ArrayRef<llvm::Value*>{pair_val});
                     irb->CreateBr(bb_done);
-
                     // Merge
                     irb->SetInsertPoint(bb_done);
                     auto* phi = irb->CreatePHI(i64_ty, 2, "car_result");
@@ -5009,12 +4889,10 @@ public:
                     auto* is_pair_guard = irb->CreateICmpEQ(
                         irb->CreateAnd(pair_val, c64(::aura::scale::kSixtyThree)), c64(1));
                     irb->CreateCondBr(irb->CreateAnd(match, is_pair_guard), bb_fast, bb_slow);
-
                     irb->SetInsertPoint(bb_fast);
                     auto* fast_result = irb->CreateCall(llvm::FunctionCallee(fn_pair_cdr_unchecked),
                                                         llvm::ArrayRef<llvm::Value*>{pair_val});
                     irb->CreateBr(bb_done);
-
                     irb->SetInsertPoint(bb_slow);
                     // Issue #157 Phase 1c: bump the deopt counter.
                     irb->CreateCall(llvm::FunctionCallee(fn_deopt_inc),
@@ -5032,7 +4910,6 @@ public:
                     auto* slow_result = irb->CreateCall(llvm::FunctionCallee(fn_pair_cdr),
                                                         llvm::ArrayRef<llvm::Value*>{pair_val});
                     irb->CreateBr(bb_done);
-
                     irb->SetInsertPoint(bb_done);
                     auto* phi = irb->CreatePHI(i64_ty, 2, "cdr_result");
                     phi->addIncoming(fast_result, bb_fast);
@@ -5046,7 +4923,6 @@ public:
                 }
                 return true;
             }
-
             // CastOp: runtime type check
             case OpCastOp: {
                 // ops[0] = result_slot, ops[1] = value_slot, ops[2] = type_tag
@@ -5084,7 +4960,6 @@ public:
                 store(inst.ops[0], call);
                 return true;
             }
-
             // Primitive calls
             case OpPrimCall: {
                 // Issue #1917: critical PrimCall — expand fast-path + count hits.
@@ -5098,12 +4973,10 @@ public:
                 auto result_slot = inst.ops[3];
                 auto a1 = (arg_count > 0) ? load(arg_base) : c64(0);
                 auto a2 = (arg_count > 1) ? load(arg_base + 1) : c64(0);
-
                 auto bump_fastpath = [&]() {
                     if (metrics)
                         metrics->primcall_fastpath_hits.fetch_add(1, std::memory_order_relaxed);
                 };
-
                 // Fast-path: inline known primitives to skip aura_prim_call dispatch
                 switch (prim_id) {
                     case PrimNewline:
@@ -5225,7 +5098,6 @@ public:
                     default:
                         break;
                 }
-
                 // Slow-path: Issue #2576 — pack all frame args into a
                 // contiguous stack buffer and pass (slot, args*, count).
                 // Previous ABI only forwarded a1/a2 so 3+ arity prims
@@ -5274,7 +5146,6 @@ public:
                 store(result_slot, c64(encoded));
                 return true;
             }
-
             case OpArenaPush: {
                 // ArenaPush(result_slot, size, request_flag) — push arena frame
                 if (inst.ops[2] == 1)
@@ -5297,7 +5168,6 @@ public:
                 }
                 return true;
             }
-
             // ═══ Hash opcodes (inline dispatch) ═══
             // IR lowering wraps these into dedicated IROpcodes to avoid PrimCall overhead.
             // HashRef: result, hash, key  —  (hash-ref hash key)
@@ -5317,12 +5187,10 @@ public:
                 auto result_slot = inst.ops[0];
                 auto entry_bb = irb->GetInsertBlock();
                 auto func = entry_bb->getParent();
-
                 auto i64_ty = llvm::Type::getInt64Ty(ctx);
                 auto i8_ty = llvm::Type::getInt8Ty(ctx);
                 auto i8_ptr = llvm::PointerType::getUnqual(ctx);
                 auto i64_ptr = llvm::PointerType::getUnqual(ctx);
-
                 // Issue #157 / #4319: acquire the read lock before
                 // fn_hash_get_flat_table. Held across the probe loads.
                 // Dropped only around aura_hash_key_eq so the string
@@ -5330,11 +5198,9 @@ public:
                 // before the next probe. Released in done_bb.
                 irb->CreateCall(llvm::FunctionCallee(fn_lock_workspace_read),
                                 llvm::ArrayRef<llvm::Value*>{});
-
                 // Call aura_hash_get_flat_table — returns i8* (FlatHashTable*)
                 auto ht_ptr = irb->CreateCall(llvm::FunctionCallee(fn_hash_get_flat_table),
                                               llvm::ArrayRef<llvm::Value*>{hash_val});
-
                 // Declare all basic blocks upfront
                 auto null_bb = llvm::BasicBlock::Create(ctx, "hnull", func);
                 auto live_bb = llvm::BasicBlock::Create(ctx, "hlive", func);
@@ -5347,37 +5213,29 @@ public:
                 auto found_bb = llvm::BasicBlock::Create(ctx, "hfnd", func);
                 auto miss_bb = llvm::BasicBlock::Create(ctx, "hmis", func);
                 auto done_bb = llvm::BasicBlock::Create(ctx, "hdone", func);
-
                 auto is_null = irb->CreateICmpEQ(ht_ptr, llvm::ConstantPointerNull::get(i8_ptr));
                 irb->CreateCondBr(is_null, null_bb, live_bb);
-
                 // ── Null case: return void ──
                 irb->SetInsertPoint(null_bb);
                 irb->CreateBr(done_bb);
-
                 // ── Live case: load from FlatHashTable ──
                 irb->SetInsertPoint(live_bb);
-
                 // Load capacity from offset 0
                 auto cap_gep = irb->CreateGEP(i8_ty, ht_ptr, c64(0));
                 auto capacity = irb->CreateLoad(i64_ty, irb->CreateBitCast(cap_gep, i64_ptr));
-
                 // Compute pointer offsets based on FlatHashTable layout
                 // metadata starts at offset 16
                 auto meta_ptr = irb->CreateGEP(i8_ty, ht_ptr, c64(::aura::scale::kBits16));
-
                 // keys at offset 16 + capacity
                 auto cap64 = irb->CreateIntCast(capacity, i64_ty, false);
                 auto keys_offset = irb->CreateAdd(c64(::aura::scale::kBits16), cap64);
                 auto keys_raw = irb->CreateGEP(i8_ty, ht_ptr, keys_offset);
                 auto keys_ptr = irb->CreateBitCast(keys_raw, i64_ptr);
-
                 // values at offset 16 + capacity * 9
                 auto cap_x_9 = irb->CreateMul(cap64, c64(9));
                 auto vals_offset = irb->CreateAdd(c64(::aura::scale::kBits16), cap_x_9);
                 auto vals_raw = irb->CreateGEP(i8_ty, ht_ptr, vals_offset);
                 auto vals_ptr = irb->CreateBitCast(vals_raw, i64_ptr);
-
                 // Issue #4319: same open-address probe as aura_hash_set_checked
                 // (splitmix64, then (h + i) % cap). Empty stops. Tombstone
                 // continues without aura_hash_key_eq. The workspace read
@@ -5387,15 +5245,12 @@ public:
                 auto hash_key = irb->CreateCall(llvm::FunctionCallee(fn_hash_splitmix),
                                                 llvm::ArrayRef<llvm::Value*>{key_val});
                 irb->CreateBr(loop_bb);
-
                 // ── Loop header (PHI for probe step) ──
                 irb->SetInsertPoint(loop_bb);
                 auto phi_idx = irb->CreatePHI(i64_ty, 2, "hidx");
                 phi_idx->addIncoming(c64(0), live_bb);
-
                 auto at_end = irb->CreateICmpUGE(phi_idx, capacity);
                 irb->CreateCondBr(at_end, miss_bb, check_bb);
-
                 // ── Probe slot, then metadata ──
                 irb->SetInsertPoint(check_bb);
                 auto slot =
@@ -5407,18 +5262,15 @@ public:
                     irb->CreateICmpEQ(meta_val, irb->getInt8(aura::compiler::hash::kEmptySlot));
                 // Empty ends the probe. Do not call eq.
                 irb->CreateCondBr(is_empty, miss_bb, tomb_bb);
-
                 irb->SetInsertPoint(tomb_bb);
                 auto is_tomb = irb->CreateICmpEQ(meta_val, irb->getInt8(0x7F));
                 // Tombstone: keep probing, do not call eq.
                 irb->CreateCondBr(is_tomb, next_bb, occ_bb);
-
                 // Occupied is the exact 0x80 marker hash-set writes, not
                 // "high bit set". Anything else keeps probing without eq.
                 irb->SetInsertPoint(occ_bb);
                 auto is_occ = irb->CreateICmpEQ(meta_val, irb->getInt8(::aura::scale::kHighBit80));
                 irb->CreateCondBr(is_occ, cmp_bb, next_bb);
-
                 // ── Occupied: copy key and value, then compare unlocked ──
                 irb->SetInsertPoint(cmp_bb);
                 auto key_gep = irb->CreateGEP(i64_ty, keys_ptr, slot);
@@ -5447,17 +5299,14 @@ public:
                                 llvm::ArrayRef<llvm::Value*>{});
                 auto eq = irb->CreateICmpNE(eq_res, c64(0));
                 irb->CreateCondBr(eq, found_bb, next_bb);
-
                 // ── Next probe step ──
                 irb->SetInsertPoint(next_bb);
                 auto next_idx = irb->CreateAdd(phi_idx, c64(1));
                 phi_idx->addIncoming(next_idx, next_bb);
                 irb->CreateBr(loop_bb);
-
                 // ── Found: value was copied under the read lock ──
                 irb->SetInsertPoint(found_bb);
                 irb->CreateBr(done_bb);
-
                 // ── Miss: raise (Issue #4855) ──
                 // The hash-ref primitive raises an error naming the missing
                 // key; the JIT's inline probe must agree with the eval / IR
@@ -5475,7 +5324,6 @@ public:
                 irb->CreateCall(llvm::FunctionCallee(fn_lock_workspace_read),
                                 llvm::ArrayRef<llvm::Value*>{});
                 irb->CreateBr(done_bb);
-
                 // ── Done PHI ──
                 irb->SetInsertPoint(done_bb);
                 auto phi_result = irb->CreatePHI(i64_ty, 3, "hres");
@@ -5510,7 +5358,6 @@ public:
                 store(inst.ops[0], call);
                 return true;
             }
-
             default: {
                 // Issue #1289 (P0 business logic): fail-fast on unhandled
                 // opcodes. Pre-#1289 wrote VOID (11) to ops[0] and returned
@@ -5564,9 +5411,7 @@ public:
         }
     }
 };
-
 // ── Escape Analysis (backward dataflow) ───────────────────────
-
 // Run backward escape analysis on flat IR. Fills escape_map (size = local_count).
 // Each entry: 0 = NON_ESCAPING, 1 = ESCAPED.
 // Escape points: Return(value), Call(callee, args...), Capture(env, val),
@@ -5595,9 +5440,7 @@ void run_escape_analysis(const std::vector<std::vector<FlatInstruction>>& flat_i
     aura::escape::analyze_function_escape(0, local_count, 0, false, for_each_instr, nullptr,
                                           empty_prim_lookup, escape_map, nullptr);
 }
-
 // ── AuraJIT implementation ────────────────────────────────────
-
 // Runtime function declarations (C linkage, defined in aura_jit_runtime.cpp)
 extern "C" {
 int64_t aura_alloc_closure(int64_t);
@@ -5727,9 +5570,7 @@ int64_t aura_request_arena_pop(int64_t raw_res);
 int64_t aura_alloc_closure_arena(int64_t);
 int64_t aura_arena_offset();
 }
-
 // C standard library functions (declared in <cstdio>, registered as JIT symbols)
-
 struct AuraJIT::Impl {
     std::unique_ptr<llvm::orc::LLJIT> jit;
     llvm::orc::JITDylib* main_dylib = nullptr;
@@ -5800,7 +5641,6 @@ struct AuraJIT::Impl {
         uint8_t source_marker = 0;
         uint32_t provenance = 0;
     };
-
     // Per-function resource trackers for hot-swap (remove old module, add new one)
     llvm::orc::ResourceTrackerSP get_or_create_tracker(const std::string& name,
                                                        Metrics* metrics = nullptr,
@@ -5935,7 +5775,6 @@ struct AuraJIT::Impl {
     std::unordered_map<std::string, FnTrackerEntry, aura::core::TransparentStringHash,
                        std::equal_to<>>
         fn_trackers_;
-
     // Issue #170 Phase 1: most recently compiled LLVM module.
     // Held as a unique_ptr so we can release it when a new
     // compile happens (or when the JIT is destroyed). Used by
@@ -5952,7 +5791,6 @@ struct AuraJIT::Impl {
         fn_aot_modules_;
     // Issue #1516: IR func_id → function name (set by register_fn_func).
     std::unordered_map<std::uint32_t, std::string> fn_id_to_name_;
-
     bool init() {
         if (initialized)
             return true;
@@ -5965,7 +5803,6 @@ struct AuraJIT::Impl {
         jit = std::move(*jit_or_err);
         main_dylib = &jit->getMainJITDylib();
         initialized = true;
-
         // Register runtime function symbols
         auto reg = [&](const char* name, void* ptr) {
             auto sym = llvm::orc::ExecutorSymbolDef(llvm::orc::ExecutorAddr::fromPtr(ptr),
@@ -5979,7 +5816,6 @@ struct AuraJIT::Impl {
             if (auto err = main_dylib->define(std::move(map)))
                 fprintf(stderr, "JIT: failed to define symbol '%s'\n", name);
         };
-
         // Runtime functions
         reg("aura_alloc_closure", (void*)aura_alloc_closure);
         reg("aura_closure_capture", (void*)aura_closure_capture);
@@ -6084,14 +5920,12 @@ struct AuraJIT::Impl {
         reg("aura_request_arena_pop", (void*)aura_request_arena_pop);
         reg("aura_arena_offset", (void*)aura_arena_offset);
         reg("aura_alloc_closure_arena", (void*)aura_alloc_closure_arena);
-
         reg("aura_hash_get_flat_table", (void*)aura_hash_get_flat_table);
         reg("aura_set_hash_str_eq_callback", (void*)aura_set_hash_str_eq_callback);
         reg("aura_set_hash_str_convert_callback", (void*)aura_set_hash_str_convert_callback);
         reg("aura_hash_key_eq", (void*)aura_hash_key_eq);
         reg("aura_hash_splitmix64", (void*)aura_hash_splitmix64);
         reg("aura_hash_probe_slot", (void*)aura_hash_probe_slot);
-
         // Issue #195: register the per-fiber exception state
         // API and the C personality function. The JIT-compiled
         // code can call into these when OpRaise emits an
@@ -6110,21 +5944,17 @@ struct AuraJIT::Impl {
         reg("aura_exception_top_payload", (void*)aura_exception_top_payload);
         reg("aura_exception_depth", (void*)aura_exception_depth);
         reg("aura_throw_exception", (void*)aura_throw_exception);
-
         // C standard library functions
         reg("printf", (void*)printf);
         reg("fprintf", (void*)fprintf);
         reg("fflush", (void*)fflush);
         reg("fputc", (void*)fputc);
-
         // Reset runtime state for fresh session (not from a thread that
         // builds a private JIT next to a live program: the tier worker).
         if (!aura_jit_runtime_reset_suppressed_this_thread())
             aura_reset_runtime();
-
         return true;
     }
-
     ScalarFn compile(const FlatFunction& fn, Metrics* metrics = nullptr) {
         // Issue #59 Iter 1: serialize addIRModule + lookup across threads.
         // Held through the whole LLVM pipeline run + verify + addIRModule
@@ -6144,7 +5974,6 @@ struct AuraJIT::Impl {
         std::scoped_lock<std::mutex> compile_lock(compile_mtx_);
         if (!init())
             return nullptr;
-
         // Cache lookup under shared fn_compile_mtx_ (compile_mtx_ already
         // held — same-function concurrent callers serialize on the global
         // lock; one wins the compile, later callers hit compile_fns_).
@@ -6177,14 +6006,11 @@ struct AuraJIT::Impl {
                 }
             }
         }
-
         // Time the full compile (including all LLVM passes + addIRModule
         // + lookup). The metric is the average for telemetry dashboards.
         auto t0 = std::chrono::steady_clock::now();
-
         auto mod = std::make_unique<llvm::Module>(
             std::string("mod_") + std::to_string(module_counter++), ctx);
-
         // Issue #193: tag the most recent compile so the lower()
         // default branch can record per-function unhandled
         // opcodes. Cleared at function exit (RAII via a small
@@ -6193,7 +6019,6 @@ struct AuraJIT::Impl {
         // after the lower() loop, so the cleanup below always
         // runs).
         current_compile_fn_ = fn.name ? fn.name : "";
-
         LLVMBuilder builder{ctx};
         builder.mod = mod.get();
         builder.declare_runtime();
@@ -6221,7 +6046,6 @@ struct AuraJIT::Impl {
         builder.fn_unhandled = &fn_counter;
         if (string_pool_)
             builder.string_pool = string_pool_;
-
         // Build function
         auto ptr_i64 = llvm::PointerType::getUnqual(ctx);
         auto i32_ty = llvm::Type::getInt32Ty(ctx);
@@ -6244,11 +6068,9 @@ struct AuraJIT::Impl {
         arg_it->setName("locals_ptr");
         ++arg_it;
         arg_it->setName("argc");
-
         // Create blocks
         for (uint32_t i = 0; i < fn.num_blocks; ++i)
             builder.block_map[fn.blocks[i].id] = llvm::BasicBlock::Create(ctx, "", builder.func);
-
         // Alloc locals in entry
         auto irb_owner = std::make_unique<llvm::IRBuilder<>>(ctx);
         builder.irb = irb_owner.get();
@@ -6275,7 +6097,6 @@ struct AuraJIT::Impl {
             builder.irb->CreateCall(builder.fn_hotness_call,
                                     llvm::ArrayRef<llvm::Value*>(hot_args.data(), hot_args.size()));
         }
-
         // Issue #4522: raw-double shadow slots for kJitShapeFloat locals
         // (named-let float accumulator unboxing). Created only from
         // profile feedback (fn.shape_map); macro-origin functions (#1610
@@ -6300,7 +6121,6 @@ struct AuraJIT::Impl {
         builder.setup_l1_slots(fn);
         // Issue #4573: scalar-replaced pair fields (entry-block allocas).
         builder.setup_scalar_pairs(fn);
-
         // Issue #157 Phase 1b: reserve an extra local slot (at index
         // fn.local_count) for the captured defuse_version_. At function
         // entry we call aura_get_defuse_version() and store the result
@@ -6401,7 +6221,6 @@ struct AuraJIT::Impl {
             auto* ver = builder.irb->CreateCall(builder.fn_get_defuse_version, {});
             builder.irb->CreateStore(ver, builder.llvm_locals[fn.local_count]);
         }
-
         // Issue #4600/#4606: value slots written by MakeClosure — the
         // entry fn's define-cell CellSets on these are loader plumbing and
         // take the bind entry (no user-mutation choke; tenant gate stays).
@@ -6409,7 +6228,6 @@ struct AuraJIT::Impl {
             for (std::uint32_t mii = 0; mii < fn.blocks[mbi].num_instructions; ++mii)
                 if (fn.blocks[mbi].instructions[mii].opcode == OpMakeClosure)
                     builder.mc_value_slots.insert(fn.blocks[mbi].instructions[mii].ops[0]);
-
         // Issue #5518 phase 2: root mode. One contiguous mirror of the tagged
         // slots, alloca'd and registered at the very start of the entry block
         // (executed once per call, dominates every store). The array is
@@ -6447,7 +6265,6 @@ struct AuraJIT::Impl {
             builder.irb->CreateCall(builder.pair_roots_push_fn(),
                                     {slots0, builder.irb->getInt32(static_cast<int>(root_n))});
         }
-
         // Issue #1537 + #1540: Apply prologue — dual-epoch + linear_post_mutate.
         //   %cur = call @aura_jit_get_current_bridge_epoch()
         //   %stale = call @aura_jit_is_fn_epoch_stale(name, %cur)
@@ -6609,7 +6426,6 @@ struct AuraJIT::Impl {
             if (metrics)
                 metrics->prologue_emit_total.fetch_add(1, std::memory_order_relaxed);
         }
-
         // Issue #4601: direct recursive self-call support, emitted once
         // after the prologue and before the body:
         //   - cache this activation's closure id (TLS read);
@@ -6692,7 +6508,6 @@ struct AuraJIT::Impl {
                 builder.hoisted_cells[k] = {vp, ep};
             }
         }
-
         // Issue #4567: a shape map speculates argument slots. Check the
         // OpArg buffer (env is prepended, so the index is not local 0)
         // before the body. A miss returns the prologue deopt sentinel.
@@ -6771,7 +6586,6 @@ struct AuraJIT::Impl {
                 builder.entry_body_bb = bb_cont;
             }
         }
-
         // Issue #5174: count this activation once, after the prologue and
         // the shape guard (those returns did not increment). Past the
         // ceiling, return 0 without incrementing; callers unwind on the
@@ -6804,7 +6618,6 @@ struct AuraJIT::Impl {
                 builder.entry_body_bb = bb_ok;
             }
         }
-
         // Lower each block
         for (uint32_t bi = 0; bi < fn.num_blocks; ++bi) {
             auto& fb = fn.blocks[bi];
@@ -6828,7 +6641,6 @@ struct AuraJIT::Impl {
         }
         irb_owner.reset();
         builder.irb = nullptr;
-
         // Run LLVM optimization passes
         if (optimize) {
             llvm::PassBuilder pb;
@@ -6836,13 +6648,11 @@ struct AuraJIT::Impl {
             llvm::FunctionAnalysisManager fam;
             llvm::CGSCCAnalysisManager cgam;
             llvm::ModuleAnalysisManager mam;
-
             pb.registerModuleAnalyses(mam);
             pb.registerCGSCCAnalyses(cgam);
             pb.registerFunctionAnalyses(fam);
             pb.registerLoopAnalyses(lam);
             pb.crossRegisterProxies(lam, fam, cgam, mam);
-
             // Issue #6021: the background tier worker compiles many small
             // leaf/named-let bodies while a service is under load. The full
             // O2/O3 pipeline showed up as InstCombine CPU under HTTP load;
@@ -6854,7 +6664,6 @@ struct AuraJIT::Impl {
             auto mpm = pb.buildPerModuleDefaultPipeline(jit_opt);
             mpm.run(*mod, mam);
         }
-
         if (llvm::verifyModule(*mod, &llvm::errs())) {
             fprintf(stderr, "JIT: verification failed\n");
             if (metrics)
@@ -6862,7 +6671,6 @@ struct AuraJIT::Impl {
             current_compile_fn_.clear();
             return nullptr;
         }
-
         // Issue #170 Phase 1 + #1516: snapshot the verified + optimized
         // module for AOT entry points. One clone for last_module_
         // (most-recent AOT) and one for the per-function map so
@@ -6883,7 +6691,6 @@ struct AuraJIT::Impl {
                 }
             }
         }
-
         auto tsm =
             llvm::orc::ThreadSafeModule(std::move(mod), std::make_unique<llvm::LLVMContext>());
         auto rt = get_or_create_tracker(std::string(fn.name), metrics);
@@ -6894,7 +6701,6 @@ struct AuraJIT::Impl {
             current_compile_fn_.clear();
             return nullptr;
         }
-
         auto sym = jit->lookup(std::string(fn.name));
         if (!sym) {
             fprintf(stderr, "JIT: lookup failed\n");
@@ -6902,7 +6708,6 @@ struct AuraJIT::Impl {
             return nullptr;
         }
         auto fn_ptr = sym->toPtr<ScalarFn>();
-
         // Issue #2022: preserve MacroIntroduced into native metadata after
         // successful compile so query/deopt/blame still see the marker once
         // native code is live. Scan FlatInstructions once; OR with
@@ -6949,7 +6754,6 @@ struct AuraJIT::Impl {
             if (max_marker == 1)
                 aura_jit_note_native_macro_preserved(max_marker, first_prov);
         }
-
         // Update metrics. The compile_count covers all calls
         // including cache hits (visible at the top of the function).
         if (metrics) {
@@ -6966,7 +6770,6 @@ struct AuraJIT::Impl {
         current_compile_fn_.clear();
         return fn_ptr;
     }
-
     std::vector<std::uint8_t> deopt_pcell_mask(const char* name) {
         if (!name || !name[0])
             return {};
@@ -6974,7 +6777,6 @@ struct AuraJIT::Impl {
         auto it = deopt_pcell_masks_.find(name);
         return it == deopt_pcell_masks_.end() ? std::vector<std::uint8_t>{} : it->second;
     }
-
     void* get_function_ptr(const char* name, Metrics* metrics = nullptr) {
         if (!name || !name[0])
             return nullptr;
@@ -7019,7 +6821,6 @@ struct AuraJIT::Impl {
             return nullptr;
         return sym->toPtr<void*>();
     }
-
     void register_symbol_func(const char* name, void* ptr) {
         if (!init())
             return;
@@ -7030,7 +6831,6 @@ struct AuraJIT::Impl {
         if (auto err = main_dylib->define(std::move(map)))
             fprintf(stderr, "JIT: failed to define symbol '%s'\n", name);
     }
-
     void register_fn_func(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,
                           uint32_t arg_count, uint32_t env_count, const char* name = nullptr,
                           uint8_t source_marker = 0, uint32_t provenance = 0) {
@@ -7071,7 +6871,6 @@ struct AuraJIT::Impl {
                                  arg_count, env_count, source_marker, provenance});
     }
 };
-
 AuraJIT::AuraJIT()
     : impl_(std::make_unique<Impl>()) {}
 AuraJIT::~AuraJIT() = default;
@@ -7126,7 +6925,6 @@ ScalarFn AuraJIT::compile(const FlatFunction& fn) {
     }
     return result;
 }
-
 // Issue #1512: side-by-side JIT ↔ IRInterpreter compare result.
 void AuraJIT::record_consistency_result(bool match) noexcept {
     metrics_.consistency_compare_total.fetch_add(1, std::memory_order_relaxed);
@@ -7136,7 +6934,6 @@ void AuraJIT::record_consistency_result(bool match) noexcept {
         metrics_.consistency_violations.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #1658: CI/debug consistency gate. Under strict mode (default ON),
 // compile() already folds unhandled → consistency_violations; this entry
 // re-reads the counter so agents/tests can assert zero violations without
@@ -7152,7 +6949,6 @@ bool AuraJIT::force_jit_consistency_check() noexcept {
     }
     return metrics_.consistency_violations.load(std::memory_order_relaxed) == 0;
 }
-
 std::uint64_t AuraJIT::opcode_coverage_count() const noexcept {
     const auto mask = metrics_.opcode_covered_mask.load(std::memory_order_relaxed);
     // popcount of lower kTrackedOpcodeCount bits
@@ -7163,13 +6959,11 @@ std::uint64_t AuraJIT::opcode_coverage_count() const noexcept {
     }
     return n;
 }
-
 std::uint64_t AuraJIT::opcode_coverage_pct() const noexcept {
     if (kTrackedOpcodeCount == 0)
         return 0;
     return (opcode_coverage_count() * 100ull) / static_cast<std::uint64_t>(kTrackedOpcodeCount);
 }
-
 // Issue #1917: critical-set coverage (MakeClosure/Apply/PrimCall/GuardShape/Linear*).
 // Uses static kCriticalOpcodeMask ∩ fully-lowered guarantee (all critical bits are
 // in kFullyLoweredOpcodeMask) → baseline 100% when unhandled_critical == 0.
@@ -7209,11 +7003,9 @@ std::uint64_t AuraJIT::critical_opcode_coverage_pct() const noexcept {
 void* AuraJIT::get_function_ptr(const char* name) {
     return impl_->get_function_ptr(name, &metrics_);
 }
-
 std::vector<std::uint8_t> AuraJIT::deopt_pcell_mask(const char* name) {
     return impl_->deopt_pcell_mask(name);
 }
-
 // Issue #170 Phase 1: AOT entry points. The compile() function
 // stores the most recently compiled (and optimized) module in
 // impl_->last_module_. These methods re-emit that module as
@@ -7234,7 +7026,6 @@ std::string AuraJIT::compile_to_llvm_ir() {
     os.flush();
     return buf;
 }
-
 // Issue #1516: shared object-file emit path for last_module_ and
 // per-function AOT snapshots. Caller holds compile_mtx_ and supplies
 // a live Module*.
@@ -7242,7 +7033,6 @@ static bool emit_llvm_module_to_object(llvm::Module* mod, const std::string& pat
     if (!mod)
         return false;
     ensure_native_target_initialized();
-
     auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!jtmb) {
         llvm::consumeError(jtmb.takeError());
@@ -7254,14 +7044,11 @@ static bool emit_llvm_module_to_object(llvm::Module* mod, const std::string& pat
         return false;
     }
     std::unique_ptr<llvm::TargetMachine> tm = std::move(*tm_or_err);
-
     mod->setDataLayout(tm->createDataLayout());
-
     std::error_code ec;
     llvm::raw_fd_ostream dest(path, ec, llvm::sys::fs::OF_None);
     if (ec)
         return false;
-
     llvm::legacy::PassManager cgpm;
     if (tm->addPassesToEmitFile(cgpm, dest, nullptr, llvm::CodeGenFileType::ObjectFile)) {
         return false;
@@ -7270,7 +7057,6 @@ static bool emit_llvm_module_to_object(llvm::Module* mod, const std::string& pat
     dest.flush();
     return true;
 }
-
 bool AuraJIT::compile_to_object_file(const std::string& path) {
     // Issue #1308 (P0): same lock as compile_to_llvm_ir.
     if (!impl_)
@@ -7284,7 +7070,6 @@ bool AuraJIT::compile_to_object_file(const std::string& path) {
         metrics_.aot_last_module_object_total.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
-
 std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char* name) {
     if (!impl_ || !name || !name[0]) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
@@ -7303,7 +7088,6 @@ std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char* name) {
     metrics_.aot_per_function_ir_total.fetch_add(1, std::memory_order_relaxed);
     return buf;
 }
-
 static bool emit_llvm_module_to_object_buffer(llvm::Module* mod, std::string& out) {
     if (!mod)
         return false;
@@ -7329,7 +7113,6 @@ static bool emit_llvm_module_to_object_buffer(llvm::Module* mod, std::string& ou
     out.assign(buffer.data(), buffer.size());
     return true;
 }
-
 bool AuraJIT::compile_function_to_object_by_name(const char* name, const std::string& path) {
     if (!impl_ || !name || !name[0]) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
@@ -7348,7 +7131,6 @@ bool AuraJIT::compile_function_to_object_by_name(const char* name, const std::st
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
-
 bool AuraJIT::compile_function_to_object_buffer(const char* name, std::string& out_object) {
     if (!impl_ || !name || !name[0]) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
@@ -7367,7 +7149,6 @@ bool AuraJIT::compile_function_to_object_buffer(const char* name, std::string& o
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
-
 ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_bytes,
                                      std::uint8_t source_marker, std::uint32_t provenance,
                                      const char* perf_name) {
@@ -7426,7 +7207,6 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
     }
     return fn_ptr;
 }
-
 std::string AuraJIT::compile_function_to_llvm_ir(std::uint32_t func_id) {
     if (!impl_) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
@@ -7445,7 +7225,6 @@ std::string AuraJIT::compile_function_to_llvm_ir(std::uint32_t func_id) {
     }
     return compile_function_to_llvm_ir_by_name(name.c_str());
 }
-
 bool AuraJIT::compile_function_to_object(std::uint32_t func_id, const std::string& path) {
     if (!impl_) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
@@ -7464,7 +7243,6 @@ bool AuraJIT::compile_function_to_object(std::uint32_t func_id, const std::strin
     }
     return compile_function_to_object_by_name(name.c_str(), path);
 }
-
 std::uint64_t AuraJIT::exception_opcode_coverage_count() const noexcept {
     const auto mask = metrics_.exception_opcode_mask.load(std::memory_order_relaxed);
     std::uint64_t n = 0;
@@ -7474,7 +7252,6 @@ std::uint64_t AuraJIT::exception_opcode_coverage_count() const noexcept {
     }
     return n;
 }
-
 // ── Metrics::format (Issue #114) ────────────────────────────
 // One-line snapshot of all JIT counters. Designed to be
 // cheap to call (e.g., from a periodic telemetry heartbeat).
@@ -7555,38 +7332,31 @@ char* AuraJIT::Metrics::format(char* buf, std::size_t buf_size) const noexcept {
         (unsigned long long)apply_probe);
     return buf;
 }
-
 void AuraJIT::register_symbol(const char* name, void* ptr) {
     impl_->register_symbol_func(name, ptr);
 }
-
 // Issue #193: per-function unhandled-opcode count.
 std::uint64_t AuraJIT::unhandled_opcode_count_for_function(const char* name) const {
     if (!name)
         return 0;
     return impl_->unhandled_count_for_fn(name);
 }
-
 void AuraJIT::set_string_pool(const std::vector<std::string>* pool) {
     impl_->string_pool_ = pool;
 }
-
 void AuraJIT::register_function(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,
                                 uint32_t arg_count, uint32_t env_count, const char* name) {
     impl_->register_fn_func(func_id, fn_ptr, local_count, arg_count, env_count, name, 0, 0);
 }
-
 void AuraJIT::register_function(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,
                                 uint32_t arg_count, uint32_t env_count, const char* name,
                                 uint8_t source_marker, uint32_t provenance) {
     impl_->register_fn_func(func_id, fn_ptr, local_count, arg_count, env_count, name, source_marker,
                             provenance);
 }
-
 const std::vector<FunctionMeta>& AuraJIT::compiled_functions() const {
     return impl_->compiled_fns_;
 }
-
 // Issue #2022: name-keyed MacroIntroduced query after native code is live.
 uint8_t AuraJIT::fn_source_marker(const char* name) const {
     if (!impl_ || !name || !name[0])
@@ -7597,7 +7367,6 @@ uint8_t AuraJIT::fn_source_marker(const char* name) const {
         return 0;
     return it->second.source_marker;
 }
-
 uint32_t AuraJIT::fn_provenance(const char* name) const {
     if (!impl_ || !name || !name[0])
         return 0;
@@ -7607,10 +7376,8 @@ uint32_t AuraJIT::fn_provenance(const char* name) const {
         return 0;
     return it->second.provenance;
 }
-
 // Issue #1545: declared in aura_jit_bridge.h — host linear live-closure scan.
 extern "C" int aura_jit_linear_live_closure_scan(void);
-
 void AuraJIT::invalidate(const char* name) {
     if (!impl_ || !name)
         return;
@@ -7645,7 +7412,6 @@ void AuraJIT::invalidate(const char* name) {
     std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
     impl_->compile_fns_.erase(n);
 }
-
 // Issue #1514: partial recompile — evict native code for a define
 // so the next exec recompiles only that function. Records dirty
 // block ids for Agent observability (block-level re-emit follow-up).
@@ -7684,7 +7450,6 @@ bool AuraJIT::partial_recompile(const char* name, const std::uint32_t* dirty_blo
     (void)dirty_block_ids; // reserved for block-level re-emit
     return had;
 }
-
 // Issue #660 follow-up: invalidate_prefix — walk both
 // fn_trackers_ and compile_fns_ and erase any entry whose
 // key starts with `prefix` (e.g. "mul" → erases "mul#0",
@@ -7733,7 +7498,6 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
         }
     }
 }
-
 // Wave2: set-code / mark_all_defines_dirty bulk path.
 // One linear-live scan + one compile_mtx_ session tears down every
 // tracker / unhandled / AOT snapshot / compile_fns_ entry. Avoids
@@ -7762,7 +7526,6 @@ std::size_t AuraJIT::invalidate_all() noexcept {
     }
     return n;
 }
-
 // Issue #1477: JIT-side dual-epoch fence.
 // Issue #1522: soft batch deopt — mark fn_trackers_ deopt_pending + drop
 // compile_fns_ so next invoke / compile refuses stale native code.
@@ -7774,7 +7537,6 @@ void AuraJIT::capture_fn_epoch(const char* name, std::uint64_t current_bridge_ep
     impl_->recompute_epochs_uniform_locked();
     metrics_.jit_epoch_stale_check_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 bool AuraJIT::is_fn_epoch_stale(const char* name, std::uint64_t current_bridge_epoch) const {
     if (!impl_ || !name)
         return false;
@@ -7796,7 +7558,6 @@ bool AuraJIT::is_fn_epoch_stale(const char* name, std::uint64_t current_bridge_e
         return false; // never captured → pass-through
     return it->second.load(std::memory_order_acquire) != current_bridge_epoch;
 }
-
 // Issue #1536: bulk walk of active captured fns — O(C + T).
 // Marks deopt-on-next-apply for every tracker whose base name is stale
 // vs current_bridge_epoch. Bumps jit_epoch_stale_check_total once per
@@ -7806,7 +7567,6 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
     if (!impl_)
         return 0;
     std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
-
     // Phase 1: O(C) — collect stale names from fn_captured_epochs_.
     std::unordered_set<std::string> stale_names;
     stale_names.reserve(impl_->fn_captured_epochs_.size());
@@ -7825,10 +7585,8 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
     }
     metrics_.walk_active_closures_examined.fetch_add(examined, std::memory_order_relaxed);
     metrics_.walk_active_closures_stale_found.fetch_add(stale_found, std::memory_order_relaxed);
-
     if (stale_names.empty())
         return 0;
-
     // Phase 2: O(T) — mark matching trackers deopt_pending (deopt-on-next-apply).
     auto base_name = [](const std::string& key) -> std::string {
         const auto pos = key.find('#');
@@ -7843,7 +7601,6 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
             metrics_.batch_deopt_entries_marked.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // Drop compile cache for stale names so next compile re-runs the pipeline.
     {
         std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
@@ -7854,10 +7611,8 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
                 ++it;
         }
     }
-
     return stale_found;
 }
-
 std::size_t AuraJIT::batch_deopt_for(const char* name, std::uint64_t current_epoch) noexcept {
     metrics_.batch_deopt_for_total.fetch_add(1, std::memory_order_relaxed);
     if (!impl_ || !name || !name[0])
@@ -7895,11 +7650,9 @@ std::size_t AuraJIT::batch_deopt_for(const char* name, std::uint64_t current_epo
     }
     return marked;
 }
-
 std::size_t AuraJIT::batch_deopt_prefix(const char* prefix, std::uint64_t current_epoch) noexcept {
     return batch_deopt_for(prefix, current_epoch);
 }
-
 bool AuraJIT::is_deopt_pending(const char* name) const noexcept {
     if (!impl_ || !name)
         return false;
@@ -7910,7 +7663,6 @@ bool AuraJIT::is_deopt_pending(const char* name) const noexcept {
     auto it = impl_->fn_trackers_.find(name);
     return it != impl_->fn_trackers_.end() && it->second.deopt_pending;
 }
-
 std::uint64_t AuraJIT::deopt_pending_count() const noexcept {
     if (!impl_)
         return 0;
@@ -7925,7 +7677,6 @@ std::uint64_t AuraJIT::deopt_pending_count() const noexcept {
     }
     return n;
 }
-
 // Issue #2050: render-critical soft-dirty under deopt throttle — clear
 // deopt_pending for name / name#* and re-stamp captured epoch so the
 // previous native body keeps serving frames until the throttle window
@@ -7952,8 +7703,6 @@ std::size_t AuraJIT::clear_deopt_pending_keep_native(const char* name,
     metrics_.jit_epoch_stale_check_total.fetch_add(1, std::memory_order_relaxed);
     return cleared;
 }
-
-
 bool emit_object(const std::string& ir_dump, const std::string& out_path) {
     // Issue #2477: deprecated misleading success path removed.
     // Previously wrote out_path+".ir" and returned true — callers
@@ -7965,7 +7714,6 @@ bool emit_object(const std::string& ir_dump, const std::string& out_path) {
     std::fprintf(stderr, "emit_object: deprecated, use emit_native_object instead\n");
     return false;
 }
-
 bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
     // Deprecated placeholder. Writes out_path+".ir" and returns true.
     if (auto f = ::aura::core::open_file((out_path + ".ir").c_str(), "w")) {
@@ -7974,17 +7722,11 @@ bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
     }
     return false;
 }
-
 } // namespace aura::jit
-
 #else
-
 #include <cstdio>
-
 namespace aura::jit {
-
 struct AuraJIT::Impl {};
-
 AuraJIT::AuraJIT()
     : impl_(nullptr) {}
 AuraJIT::~AuraJIT() = default;
@@ -8151,8 +7893,6 @@ char* AuraJIT::Metrics::format(char* buf, std::size_t buf_size) const noexcept {
                   (unsigned long long)apply_probe);
     return buf;
 }
-
-
 bool emit_object(const std::string& ir_dump, const std::string& out_path) {
     // Issue #2477: same fail-closed deprecation as LLVM build.
     (void)ir_dump;
@@ -8160,7 +7900,6 @@ bool emit_object(const std::string& ir_dump, const std::string& out_path) {
     std::fprintf(stderr, "emit_object: deprecated, use emit_native_object instead\n");
     return false;
 }
-
 bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
     // Deprecated placeholder. Writes out_path+".ir" and returns true.
     if (auto f = ::aura::core::open_file((out_path + ".ir").c_str(), "w")) {
@@ -8169,12 +7908,9 @@ bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
     }
     return false;
 }
-
 void run_escape_analysis(const std::vector<std::vector<FlatInstruction>>&, uint32_t local_count,
                          std::vector<uint8_t>& escape_map) {
     escape_map.assign(local_count, 0);
 }
-
 } // namespace aura::jit
-
 #endif

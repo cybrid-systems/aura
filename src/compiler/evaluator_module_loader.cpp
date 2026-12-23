@@ -1,9 +1,7 @@
 // evaluator_module_loader.cpp — P1-e: module path resolution, load, and GC
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
-
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -22,18 +20,15 @@ module;
 #include "compiler/std_retired.hh"      // #5710: forwarded and removed std names
 #include "compiler/package_caps.hh"     // #5700: package stamp and allow-native
 #include "observability/aura_probes.hh" // Issue #5409: USDT require_eval probes
-
 #include "core/boot_timing.hh"
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.arena; // Issue #4386: moving_compact_feature_enabled
 import aura.compiler.value;
 import aura.diag;
 import aura.parser.parser;
-
 // Issue #4078: production expand deny must not eval the module body.
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcept;
@@ -42,9 +37,7 @@ extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcep
 // weak so evaluator-only test binaries keep the sleep fallback.
 extern "C" std::uint64_t aura_fiber_current_id() __attribute__((weak));
 extern "C" void aura_fiber_yield_explicit_for_wait() noexcept __attribute__((weak));
-
 namespace aura::compiler {
-
 using types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -83,7 +76,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // ── Module path resolution ──────────────────────────────────
 // Issue #967: heap realpath/getcwd (no 4096 stack cap); skip empty AURA_PATH.
 std::string Evaluator::resolve_module_path(const std::string& path) const {
@@ -93,7 +85,6 @@ std::string Evaluator::resolve_module_path(const std::string& path) const {
     // A miss is "".
     return aura::module_search::resolve(path, module_base_dir()).value_or(std::string{});
 }
-
 // Issue #4918: the entry program's directory ("" when it has none).
 static std::string entry_base_dir() {
     const auto entry = aura::diag::source_file_path(0);
@@ -102,14 +93,12 @@ static std::string entry_base_dir() {
         return {};
     return slash == 0 ? std::string("/") : entry.substr(0, slash);
 }
-
 // Issue #4918: the directory "./x" resolves against right now.
 std::string Evaluator::module_base_dir() const {
     if (!module_base_dirs_.empty())
         return module_base_dirs_.back();
     return entry_base_dir();
 }
-
 // Issue #4918: the paths resolve_module_path tries, for the miss message.
 std::vector<std::string> Evaluator::module_search_candidates(const std::string& path) const {
     std::vector<std::string> out;
@@ -146,11 +135,9 @@ std::vector<std::string> Evaluator::module_search_candidates(const std::string& 
     }
     return out;
 }
-
 void Evaluator::defer_std_host_prim(std::string name, PrimFn fn) {
     deferred_std_prims_.emplace_back(std::move(name), std::move(fn));
 }
-
 namespace {
     // Issue #5711: the std/bytes surface (evaluator_primitives_bytes.cpp).
     [[nodiscard]] bool is_bytes_prim_name(std::string_view name) noexcept {
@@ -166,14 +153,12 @@ namespace {
         return std::ranges::find(kNames, name) != kNames.end();
     }
 } // namespace
-
 types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) {
     using aura::compiler::security::kEffectExec;
     using aura::compiler::security::kEffectFfi;
     using aura::compiler::security::kEffectNetwork;
     using aura::compiler::security::kEffectRead;
     using aura::compiler::security::kEffectWrite;
-
     auto is_mod = [&](std::string_view mod) -> bool {
         const auto needle = std::string("/std/") + std::string(mod);
         if (module_path.find(needle) != std::string_view::npos)
@@ -182,7 +167,6 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         return module_path == logical || module_path.starts_with(logical + ".") ||
                module_path.starts_with(logical + "/");
     };
-
     std::uint32_t want = 0;
     std::uint16_t bits = 0;
     const char* op = "std-module";
@@ -228,7 +212,6 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
     } else {
         return types::make_void();
     }
-
     // Issue #4919: requiring a std module needs no effect. The effect is
     // checked when a host prim that has it is CALLED, so a program that
     // only uses file-exists? / path-join loads std/fs under the default
@@ -252,7 +235,6 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
     const std::scoped_lock host_prims_lock(std_host_prims_mtx_);
     if ((std_host_prims_mask_.load(std::memory_order_relaxed) & want) != 0)
         return types::make_void();
-
     auto add = prim_registrar();
     for (auto& [name, fn] : deferred_std_prims_) {
         bool match = false;
@@ -287,7 +269,6 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
     std_host_prims_mask_.fetch_or(want, std::memory_order_release);
     return types::make_void();
 }
-
 // Issue #2653 / #2649 H10: refuse paths that cannot be legitimate module
 // names (empty, NULs, control chars, whitespace free-text, env numbers).
 // Under heap corruption / UAF the "path" may be a dangling view into a
@@ -328,12 +309,10 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         return false;
     return true;
 }
-
 [[nodiscard]] static std::string_view truncate_path_for_log(std::string_view path) noexcept {
     constexpr std::size_t kMax = 96;
     return path.size() <= kMax ? path : path.substr(0, kMax);
 }
-
 // Issue #4264: adopt-if-held workspace locking for module loads reachable
 // from (eval-current). Soft serve-async set-code + eval-current walks the
 // workspace flat under Evaluator::WorkspaceUniqueIfNeeded (unique workspace
@@ -366,15 +345,12 @@ struct WorkspaceAdoptIfNeeded {
     WorkspaceAdoptIfNeeded(const WorkspaceAdoptIfNeeded&) = delete;
     WorkspaceAdoptIfNeeded& operator=(const WorkspaceAdoptIfNeeded&) = delete;
 };
-
 namespace {
-
     // Issue #4414: open of a path that already passed check_tenant_host_path.
     // O_NOFOLLOW fails the final component (ELOOP) so a swapped symlink is
     // not read. OpenFailed covers the old ::stat miss; ReadFailed covers the
     // old ifstream miss. An empty regular file is Ok with an empty string.
     enum class NofollowRead { Ok, OpenFailed, ReadFailed };
-
     [[nodiscard]] NofollowRead read_regular_nofollow(Evaluator& ev, const std::string& path,
                                                      std::string& out, std::string_view op) {
         out.clear();
@@ -395,9 +371,7 @@ namespace {
         ::close(fd);
         return NofollowRead::Ok;
     }
-
 } // namespace
-
 // ── Load module file, return module object ────────────────
 namespace {
     // Issue #4876: same mapping as evaluator_eval_flat.cpp — the capability
@@ -412,12 +386,10 @@ namespace {
             k, aura::compiler::security::macro_limit_user_reason(why, fallback)};
     }
 } // namespace
-
 void Evaluator::erase_loading_module(const std::string& resolved) {
     WorkspaceAdoptIfNeeded wlock_adopt(workspace_mtx_);
     loading_stack_.erase(resolved);
 }
-
 // Issue #5827: (require ...) evaluates the import form through the shared
 // temp_arena_ and injects exports into shared tables. Two sibling fibers
 // requiring the same module concurrently raced those paths: the arena's COW
@@ -433,7 +405,6 @@ std::uint64_t Evaluator::require_owner() const noexcept {
     return static_cast<std::uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id())) |
            (1ull << ::aura::scale::kSixtyThree);
 }
-
 void Evaluator::enter_require_gate() {
     const std::uint64_t me = require_owner();
     for (;;) {
@@ -448,13 +419,11 @@ void Evaluator::enter_require_gate() {
         wait_for_require_gate();
     }
 }
-
 void Evaluator::leave_require_gate() noexcept {
     std::scoped_lock<std::mutex> lk(require_gate_mtx_);
     if (require_gate_depth_ != 0 && --require_gate_depth_ == 0)
         require_gate_owner_ = 0;
 }
-
 void Evaluator::wait_for_require_gate() {
     if (aura_fiber_yield_explicit_for_wait != nullptr) {
         aura_fiber_yield_explicit_for_wait();
@@ -462,7 +431,6 @@ void Evaluator::wait_for_require_gate() {
     }
     std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwoHundred));
 }
-
 types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool host_policy,
                                                    const std::string& gated) {
     const auto shown = truncate_path_for_log(path);
@@ -517,7 +485,6 @@ types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool
     }
     return types::make_void();
 }
-
 types::EvalValue Evaluator::fail_module_parse(const std::string& resolved,
                                               std::string_view parse_error) {
     erase_loading_module(resolved);
@@ -536,7 +503,6 @@ types::EvalValue Evaluator::fail_module_parse(const std::string& resolved,
     arena_group_->reset_module(resolved);
     return types::make_void();
 }
-
 types::EvalValue Evaluator::fail_module_load(const std::string& resolved, const std::string& why) {
     // Issue #5198: this load's env is about to be freed. Drop overwrite
     // tracking so a recycled address cannot warn against a dead module.
@@ -559,7 +525,6 @@ types::EvalValue Evaluator::fail_module_load(const std::string& resolved, const 
     return make_typed_error(std::string("module-load-failed: ") + resolved + ": " + why,
                             aura::diag::ErrorKind::ModuleError);
 }
-
 std::optional<std::string> Evaluator::apply_module_export_filter(Env* mod_env) {
     if (!(current_export_set_ && !current_export_set_->empty()))
         return std::nullopt;
@@ -636,7 +601,6 @@ std::optional<std::string> Evaluator::apply_module_export_filter(Env* mod_env) {
     // would wipe the parent if this ran outside the frame.
     return std::nullopt;
 }
-
 void Evaluator::ingest_loaded_module_type_sigs(const std::string& resolved, Env* mod_env) {
     // 10c. 自动加载 .aura-type 类型签名文件
     // 检查 {module}.aura 同目录下是否有 {module}.aura-type 文件
@@ -712,7 +676,6 @@ void Evaluator::ingest_loaded_module_type_sigs(const std::string& resolved, Env*
             }
         }
     }
-
     // 10d. 为没有 .aura-type 签名的导出函数注册 Any 级签名
     // 这样 typecheck-current 至少知道这些函数存在，不会报 unbound variable。
     // 如果有 .aura-type 签名，优先使用（已在 10c 中注册）。
@@ -750,7 +713,6 @@ void Evaluator::ingest_loaded_module_type_sigs(const std::string& resolved, Env*
         }
     }
 }
-
 Env* Evaluator::create_loaded_module_env(ast::ASTArena& mod_arena, ast::StringPool* pool_ptr) {
     Env* mod_env = nullptr;
     // Issue #4070: &mod_env dies at return. require_inject_env_ is the
@@ -787,14 +749,12 @@ Env* Evaluator::create_loaded_module_env(ast::ASTArena& mod_arena, ast::StringPo
     const_cast<Env*>(mod_env)->set_parent_id(mod_id);
     return mod_env;
 }
-
 // Issue #5195: macros a lib/std module defines at load time are shipped
 // with the runtime, so their expansion is not code self-evolution. The
 // resolved path is canonical (realpath), so this is the stdlib directory.
 [[nodiscard]] static bool is_stdlib_module_path(std::string_view resolved) noexcept {
     return resolved.find("/lib/std/") != std::string_view::npos;
 }
-
 // Issue #5710: one stderr line per forwarded std name per process. The
 // require still succeeds; it loads the module named in kStdRetired.
 // Issue #5814: AURA_STD_LEAVING=deny returns the error text instead, and the
@@ -822,7 +782,6 @@ static std::optional<std::string> warn_std_forwarded(const std::string& spec) {
                  retired->forward, retired->hint);
     return std::nullopt;
 }
-
 // Issue #5693: modules leaving std for a package. The table is
 // docs/stdlib/layering.md and the list is kStdLeaving in std_retired.hh.
 // One warning per stem per process, keyed on the require spec, so a module
@@ -856,7 +815,6 @@ static std::optional<std::string> warn_std_package_departure(const std::string& 
                  hit->stem, hit->package, hit->issue);
     return std::nullopt;
 }
-
 types::EvalValue Evaluator::load_module_file(const std::string& path) {
     ::aura::observability::SdtRequireEval sdt_require;
     // Issue #5374: phase timing for the module load. A top-level require
@@ -891,7 +849,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         ExportSetFrame(ExportSetFrame&&) = delete;
         ExportSetFrame& operator=(ExportSetFrame&&) = delete;
     } export_set_frame(*this);
-
     // Issue #4460: this load's reason replaces any previous one.
     last_module_load_failure_.clear();
     // Issue #3266: validate before lock (string predicate; no shared
@@ -970,13 +927,11 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         if (types::is_error(gate))
             return gate;
     }
-
     // 2. Check cache
     auto cache_it = module_cache_.find(resolved);
     if (cache_it != module_cache_.end()) {
         return types::make_module(cache_it->second);
     }
-
     // 3. Circular dependency detection (Issue #1132: under workspace_mtx_
     // so concurrent load_module_file calls cannot race the set).
     {
@@ -996,7 +951,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // path may see loading_stack_ and report circular-dep while this
     // thread is in I/O; module_cache_ is populated before erase below
     // so a late arriver can hit cache after we finish.
-
     // 4. Read file. Issue #4414: O_NOFOLLOW on the checked path. A
     // final-component symlink fails the open (zero read of the target).
     // Issue #4264: open, read, and empty each adopt the held exclusive
@@ -1023,7 +977,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         return types::make_void();
     }
     const auto mt_read = std::chrono::steady_clock::now();
-
     // 5. Parse
     if (!arena_) {
         erase_loading_module(resolved);
@@ -1124,17 +1077,13 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     aura::diag::bind_flat_to_source_file(flat_ptr,
                                          aura::diag::register_source_file(resolved, content));
     const auto mt_parsed = std::chrono::steady_clock::now();
-
     // 6. Create isolated module env (child of top_ for primitive access)
     // Arena-allocate in the per-module arena so closures captured during
     // module eval stay valid for the module's lifetime.
     Env* mod_env = create_loaded_module_env(mod_arena, pool_ptr);
-
-
     // 7. Issue #5197: this module's export set is the fresh frame from
     // entry. Do not clear() the shared set here. That clear used to
     // erase names the parent recorded before this nested require.
-
     // 8. Evaluate module in its own env.
     // Issue #2566: nested (require)/(import) must inject into mod_env so
     // free-vars (e.g. mutate:boundary-safe?) resolve inside module closures.
@@ -1199,7 +1148,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         ModuleBaseDirGuard(ModuleBaseDirGuard&&) = delete;
         ModuleBaseDirGuard& operator=(ModuleBaseDirGuard&&) = delete;
     } base_dir_guard(*this, resolved);
-
     auto expanded = preloaded_expanded_valid
                         ? preloaded_expanded
                         : aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
@@ -1226,7 +1174,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
                                                  content);
     }
     const auto mt_evaled = std::chrono::steady_clock::now();
-
     // Issue #2570: fail-closed module load — do NOT cache a half-evaluated
     // module. Mid-body unbound/error (e.g. letrec define phase) used to
     // return unexpected while load_module_file ignored it, published export
@@ -1255,7 +1202,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         }
         return fail_module_load(resolved, why);
     }
-
     // 9. Apply export filtering: if (export ...) was declared, remove unexported bindings
     if (auto why = apply_module_export_filter(mod_env))
         return fail_module_load(resolved, *why);
@@ -1264,7 +1210,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // after it, in-place hash-set! needs Mutate.
     seal_workspace_env(mod_env);
     const auto mt_sealed = std::chrono::steady_clock::now();
-
     // 10. Store module (pointer to arena-allocated env — persists for the
     // module's lifetime, freed by gc_module(resolved)).
     // Issue #1991 (B-010): take unique_lock(module_mtx_) around the
@@ -1293,7 +1238,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // lives in module_names_; the bare heap push never captured an index
     // (dead pollution on every load_module, same #1488 heuristic class).
     module_names_.push_back(resolved);
-
     // Issue #6113: this module revision is complete — seal the epoch arena.
     // A later reload after gc_module starts a fresh epoch; snapshots of this
     // revision keep its backing regions alive until their references drop.
@@ -1305,7 +1249,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     }
     arena_group_->note_module_epoch_source(resolved, content.size());
     arena_group_->seal_module_epoch(resolved);
-
     // 10b. IR caching callback (registered by CompilerService)
     if (module_loaded_cb_) {
         // Issue #5539: hand the AST this load already parsed. cache_module
@@ -1323,9 +1266,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         module_export_tables_[mod_env] = std::move(tbl);
     }
     const auto mt_ir_cached = std::chrono::steady_clock::now();
-
     ingest_loaded_module_type_sigs(resolved, mod_env);
-
     if (mod_timing) {
         // Issue #5374 / #6099: exclusive/inclusive phase split for one module
         // load. Nested module loads and nested require injections are
@@ -1339,11 +1280,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
                                 us(mt_evaled, mt_sealed), us(mt_sealed, mt_ir_cached),
                                 us(mt_ir_cached, mt_done), us(mt_t0, mt_done));
     }
-
     erase_loading_module(resolved);
     return types::make_module(mod_idx);
 }
-
 // Free a module's per-module arena and all closures it owns. Removes the
 // module from modules_ / module_cache_ / module_names_. After the call,
 // module lookup by name returns void. Caller must ensure no in-flight
@@ -1380,7 +1319,6 @@ bool Evaluator::gc_module(const std::string& path) {
     if (mod_idx >= modules_.size())
         return false;
     forget_import_bind_origin(modules_[mod_idx]);
-
     // Erase closures whose owner_arena matches the module's arena.
     auto arena_it = module_arena_ptrs_.find(cache_key);
     if (arena_it != module_arena_ptrs_.end() && arena_it->second) {
@@ -1396,7 +1334,6 @@ bool Evaluator::gc_module(const std::string& path) {
                     ++it;
             }
     }
-
     // Issue #6101: 卸载模块前标记对应 ExportTable 为 detached，确保残留视图不悬垂且不再命中。
     if (mod_idx < modules_.size() && modules_[mod_idx] != nullptr) {
         if (auto et = module_export_tables_.find(modules_[mod_idx]);
@@ -1406,7 +1343,6 @@ bool Evaluator::gc_module(const std::string& path) {
             module_export_tables_.erase(et);
         }
     }
-
     // Reset the module arena. ASTArena v4 (#131) now runs ~Env() on
     // every arena-allocated object as part of reset(), so we no
     // longer need to call env->~Env() manually here — that was the
@@ -1414,7 +1350,6 @@ bool Evaluator::gc_module(const std::string& path) {
     aura::diag::unbind_source_file_flats(cache_key); // Issue #4916
     retire_startup_module(cache_key);
     arena_group_->reset_module(cache_key);
-
     // Clear the module slot. Swap-with-last keeps indices stable for
     // any other live modules; update module_cache_ and
     // functor_instance_cache_ accordingly.
@@ -1444,10 +1379,8 @@ bool Evaluator::gc_module(const std::string& path) {
     auto fic_it = functor_instance_cache_.find(cache_key);
     if (fic_it != functor_instance_cache_.end())
         functor_instance_cache_.erase(fic_it);
-
     return true;
 }
-
 std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& resolved_path,
                                                            Env* mod_env) {
     auto tbl = std::make_shared<ExportTable>();
@@ -1455,7 +1388,6 @@ std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& re
     tbl->has_export_list = export_listed_envs_.contains(mod_env);
     if (mod_env == nullptr)
         return tbl;
-
     auto unwrap = [this](types::EvalValue v) {
         if (types::is_cell(v)) {
             const auto ci = types::as_cell_id(v);
@@ -1475,7 +1407,6 @@ std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& re
             return resolved_path;
         return found->second.module;
     };
-
     const auto local_binds = std::as_const(*mod_env).bindings();
     tbl->entries.reserve(local_binds.size());
     tbl->index.reserve(local_binds.size() * 2 + 1);
@@ -1490,7 +1421,6 @@ std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& re
             tbl->index.emplace(tbl->entries.back().name, idx);
         }
     }
-
     if (!tbl->has_export_list && mod_env->has_export_views()) {
         // Issue #6124: O(N) 逆序哈希去重（保留最后一次出现），替代 O(N^2) erase_if。
         std::vector<const ExportTableView*> expanded;
@@ -1530,7 +1460,6 @@ std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& re
     }
     return tbl;
 }
-
 std::shared_ptr<const ExportTable> Evaluator::export_table_for_module(Env* mod_env,
                                                                       const std::string& path) {
     if (mod_env == nullptr)
@@ -1550,7 +1479,6 @@ std::shared_ptr<const ExportTable> Evaluator::export_table_for_module(Env* mod_e
     }
     return tbl;
 }
-
 void Evaluator::detach_all_export_tables() noexcept {
     for (auto& [env_ptr, tbl] : module_export_tables_) {
         (void)env_ptr;
@@ -1559,5 +1487,4 @@ void Evaluator::detach_all_export_tables() noexcept {
     }
     module_export_tables_.clear();
 }
-
 } // namespace aura::compiler

@@ -1,19 +1,13 @@
 // service_cache_define.cpp - CompilerService::cache_define moved out of the
 // module interface (#5242). Move-only: the body is unchanged.
-
 module;
-
 #include "core/workspace_epoch.hh"         // current_mutation_epoch
 #include "compiler/typed_mutation_audit.h" // typed_audit::
 #include "core/transparent_string_hash.hh" // TransparentStringHash
-
 module aura.compiler.service;
-
 import std;
 import aura.compiler.type_checker; // TypeCheckWrap
-
 namespace aura::compiler {
-
 EvalResult CompilerService::cache_define(std::string_view source, aura::ast::FlatAST& flat,
                                          aura::ast::StringPool& pool,
                                          aura::ast::NodeId expanded_root,
@@ -21,7 +15,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                          const std::string& module_name) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     bool is_redefine = has_ir_cached_(name_str);
-
     // === Level 2: Type check via TypeCheckWrap pass ===
     {
         aura::compiler::TypeCheckWrap tc_pass;
@@ -64,7 +57,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                                           "type error (strict mode)"});
         }
     }
-
     // Check for reasons to skip IR caching:
     // 1. `require` inside function body — IR lowering treats it as ConstI64 0
     // 2. Self-recursive calls — function not in ir_cache_ yet → ConstI64 0
@@ -88,7 +80,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                     std::unordered_set<std::string> param_names;
                     for (auto pid : params_list)
                         param_names.insert(std::string(pool.resolve(pid)));
-
                     // Walk the lambda body for variables that can't be lowered
                     struct LambdaBodyWalker {
                         const aura::ast::FlatAST& f;
@@ -213,7 +204,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
             }
         }
     }
-
     // Issue #4618: the LambdaBodyWalker above is lambda-only, so a
     // value define whose body set!s a non-local (e.g. a workspace
     // define that bumps a global before returning a constant) still
@@ -224,7 +214,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     // interpreter packs the trailing arguments into a pair list (the
     // JIT already did, #5222). Keep the old tree-walker escape only for
     // the non-local set! and unresolved-name gates below.
-
     if (skip_ir_cache) {
         // Issue #4618: a refused define owns no IR body. A rebind /
         // dirty re-lower (relower_define_blocks) or the workspace
@@ -258,7 +247,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         module_functions_["__repl__"].push_back(name_str);
         return evaluator_.eval_flat(flat, pool, expanded_root, evaluator_.top_env());
     }
-
     auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
@@ -287,7 +275,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
             }
         }
     }
-
     // Run passes per-function on the new function bundle
     {
         aura::compiler::ComputeKindWrap ck_pass;
@@ -301,7 +288,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
             run_coercion_elim_on_function(func);
         }
     }
-
     // Issue #660 Option 1: assign each function a unique stable name
     // (user'''s define name + "#" + position). This name is used by
     // the runtime for cross-module closure identity when the closure'''s
@@ -335,12 +321,10 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         std::make_shared<const std::vector<std::string>>(ir_mod.string_pool);
     store_function_source_(name_str, std::string(source));
     module_functions_[module_name].push_back(name_str);
-
     for (auto& called_name : cache_hits) {
         record_dependency(name_str, called_name);
     }
     note_slot_edges(name_str);
-
     if (is_redefine) {
         // Issue #660 follow-up: JIT cache keys are
         // `name + "#" + position` (e.g. "mul#0"), not the
@@ -378,7 +362,6 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         invalidate_function(name_str);
         mark_module_dirty(name_str);
     }
-
     // Issue #272: bind env via IRInterpreter when possible (function defines).
     // Skip when bind_in_env=false (populate_ir_cache_v2_from_workspace
     // pre-populates the v2 cache without polluting the env).
@@ -392,5 +375,4 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     // populate_ir_cache_v2_from_workspace) just wants the IR cached.
     return EvalResult(types::make_void());
 }
-
 } // namespace aura::compiler

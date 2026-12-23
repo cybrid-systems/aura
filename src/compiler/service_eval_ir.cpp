@@ -1,18 +1,12 @@
 // service_eval_ir.cpp — CompilerService::eval_ir moved out of the module
 // interface (#5242). Move-only: the body is unchanged.
-
 module;
-
 #include "core/workspace_epoch.hh" // current_mutation_epoch
 #include "core/transparent_string_hash.hh"
-
 #include "core/runtime_config.hh"
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 // Issue #5551: top-level instructions carry a source node id, but only
 // lambda bodies capture node_locs. --emit-c reads that table for
 // file:line:col. Fill the entry bridge from the live flat; do not install
@@ -31,7 +25,6 @@ void collect_emit_c_var_names(const aura::ast::FlatAST* flat, const aura::ast::S
             out.emplace(static_cast<std::uint32_t>(id), std::string(name));
     }
 }
-
 // Issue #5680: top-level define names (value and function defines), so the
 // AOT coverage walk can tell a user binding from a primitive family prefix.
 void collect_emit_c_defined_names(
@@ -49,7 +42,6 @@ void collect_emit_c_defined_names(
             out.insert(std::string(name));
     }
 }
-
 void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* flat) {
     if (flat == nullptr || mod.functions.empty())
         return;
@@ -68,7 +60,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             static_cast<std::uint32_t>(id), node.line, node.col == 0 ? 1u : node.col});
     }
 }
-
 [[nodiscard]] EvalResult CompilerService::eval_ir(std::string_view input) {
     // Issue #411: snapshot mutation_log_ size at entry so the
     // post-eval auto-incremental typecheck can detect new
@@ -76,11 +67,9 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     cs_eval_mutation_log_size_at_entry_ = 0;
     if (auto* ws = evaluator_.workspace_flat())
         cs_eval_mutation_log_size_at_entry_ = ws->all_mutations().size();
-
     // Issue #411: RAII guard. See eval() above.
     PostEvalAutoInvokeGuard post_eval_guard(this, cs_eval_mutation_log_size_at_entry_);
     emit_c_var_names_.clear();
-
     // Phase 4: parse directly into FlatAST (bypasses Expr* entirely)
     // Arena-allocate FlatAST/Pool so closures can reference them across calls.
     auto alloc = arena_.allocator();
@@ -107,7 +96,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     evaluator_.set_flat_pool(flat_ptr, pool_ptr);
     evaluator_.set_current_flat(flat_ptr);
     evaluator_.set_current_pool(pool_ptr);
-
     // IR pipeline doesn't support macros — fall back to tree-walker evaluator.
     // Issue #4390: preserved / defmacro / eval_data_as_code on that walk
     // consult MacroSelfEvo before expanding. This fallback stays.
@@ -151,13 +139,11 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             return evaluator_.eval_flat(*flat_ptr, *pool_ptr, macro_root, evaluator_.top_env());
         flat_ptr->root = macro_root;
     }
-
     // Pre-expand all macros in this expression
     auto expanded_root = aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
     // Issue #4078: do not validate, typecheck, or lower a refused expand.
     if (aura_hygiene_expand_deny_blocks_eval())
         return std::unexpected(hygiene_expand_deny_diag(flat_ptr));
-
     // Pre-execute top-level require/import/use calls to fill ir_cache_
     // so cached define functions are available during lowering.
     // Issue #123: capture the (possibly stripped) root.
@@ -187,13 +173,10 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     // (#5195, the same arm as eval()).
     if (calls_walker_only_macro(*flat_ptr, *pool_ptr, expanded_root, /*with_load=*/true))
         return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root, evaluator_.top_env());
-
     // Update root to expanded version
     flat_ptr->root = expanded_root;
-
     // Compile-time AST validation
     validate_ast(*flat_ptr, *pool_ptr, flat_ptr->root);
-
     // Pre-evaluate define-type forms to register constructor primitives
     // before IR lowering, so constructor calls in the code are resolvable.
     for (aura::ast::NodeId nid = 0; nid < flat_ptr->size(); ++nid) {
@@ -201,10 +184,8 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             (void)evaluator_.eval_flat(*flat_ptr, *pool_ptr, nid, evaluator_.top_env());
         }
     }
-
     // Re-register ADT constructors from define-types for match exhaustiveness
     register_adt_from_define_types(*flat_ptr, *pool_ptr, flat_ptr->root);
-
     // Issue #73: run typecheck before lowering so the FlatAST's
     // type_id column is populated. Without this, the IR-direct
     // path (eval_ir) reads 0 from flat.type_id() and the IR's
@@ -231,17 +212,14 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
                                                           "type error (strict mode, eval_ir)"});
         }
     }
-
     // Issue #1506: partial re-lower dirty defines before define/call
     // paths (parity with eval() + eval-current).
     (void)relower_dirty_defines_from_workspace();
-
     // Issue #5551: --emit-c must lower a lone define into the module.
     // The cache path returns before last_ir_mod_ is stored, so an uncalled
     // (define (f) (nosuch 1)) had no IR and no located unbound.
     const char* emit_lower = std::getenv("AURA_EMIT_C_LOWER");
     const bool emit_c = emit_lower != nullptr && std::string_view(emit_lower) == "1";
-
     // === Phase 1: Define separation (IR caching) ===
     auto def = try_extract_define(*flat_ptr, *pool_ptr, flat_ptr->root);
     if (def && !emit_c) {
@@ -254,7 +232,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             return result;
         return EvalResult(types::make_void());
     }
-
     // Issue #2732: top-level Call to a named cached define — apply via
     // the env / ir_define closure (same path as let/apply) instead of
     // re-embedding the define IR into a fresh __top__ module. Nested
@@ -264,14 +241,12 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         if (auto applied = try_dispatch_toplevel_define_call_(*flat_ptr, *pool_ptr, expanded_root))
             return *applied;
     }
-
     // === Normal IR path (with cache awareness) ===
     auto cache_ptr_local = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     auto ir_mod = lower_to_ir_with_cache_tracked(
         *flat_ptr, *pool_ptr, arena_, cache_ptr_local, nullptr, &evaluator_.primitives(), nullptr,
         cache_strings_ptr, nullptr, &type_registry_, value_cells_for_lowering());
-
     TypeSpecializationWrap ts(&type_registry_);
     TypePropagationPass tprop(&type_registry_);
     ComputeKindWrap ck;
@@ -288,7 +263,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     ar.set_pipeline_epoch(pipeline_epoch);
     cf.set_pipeline_epoch(pipeline_epoch);
     dce.set_pipeline_epoch(pipeline_epoch);
-
     // Issue #5235: diagnostic output is the user's; the pass-pipeline
     // trace stays behind an explicit debug switch.
     if (const char* trace = ::aura::config::raw(::aura::config::Key::AURA_IR_PIPELINE_TRACE);
@@ -296,7 +270,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         std::println(std::cerr, "PM: running {}->{}->{}->{}->{}->{}", ts.name(), tprop.name(),
                      ck.name(), ar.name(), cf.name(), dce.name());
     }
-
     // Issue #163: use run_pipeline (Pass concept fold) instead of
     // individual *.run() calls. Short-circuits on has_error().
     // Issue #1418: include DCE after ConstantFolding.
@@ -310,7 +283,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     aura::compiler::run_production_pipeline(ir_mod, ts, tprop, ck, ar, cf, dce);
     accumulate_type_propagation_metrics(tprop);
     accumulate_coercion_pass_metrics(ts, dce);
-
     if (ar.has_error()) {
         for (auto& d : ar.result().diagnostics) {
             std::println(std::cerr, "arith: {}", d.message);
@@ -318,19 +290,16 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         return std::unexpected(
             aura::diag::Diagnostic{aura::diag::ErrorKind::ArityMismatch, "arity check failed"});
     }
-
     // Issue #253: accumulate linear-move elision count.
     if (ts.linear_elide_count() > 0) {
         metrics_.linear_elide_count.fetch_add(ts.linear_elide_count(), std::memory_order_relaxed);
     }
-
     if (cf.folded_count() > 0) {
         // Debug print removed (#63723): was polluting
         // test framework stream redirect for tests like
         // edsl-ir-cache:cascade-after-mutate. The folded
         // count is already in metrics_ via cf_pass metrics.
     }
-
     // ── Issue #5571: inline + closure elimination ─────────
     // Runs after the pure pass pack, before escape analysis, so both the
     // JIT and AOT-C consume the same transformed IR. AURA_INLINE=0 and
@@ -347,12 +316,10 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             inl.run(ir_mod);
         }
     }
-
     // ── Run escape analysis pass (#5735 3-tier) ────────
     EscapeAnalysisWrap escape_pass;
     escape_pass.set_primitives(&evaluator_.primitives());
     escape_pass.run(ir_mod);
-
     // Issue #5551: --emit-c only needs the module. Executing it would run
     // effects (write-file creates the target) and mix display into the
     // emit stdout. Other eval_ir callers do not set this variable.
@@ -369,7 +336,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         collect_emit_c_var_names(flat_ptr, pool_ptr, emit_c_var_names_);
         collect_emit_c_defined_names(flat_ptr, pool_ptr, emit_c_defined_names_);
     }
-
     last_ir_mod_ = ir_mod;
     auto ir_mod_ptr = last_ir_mod_;
     const auto& live_ir_mod = *ir_mod_ptr; // Issue #4936: engaged just above
@@ -378,10 +344,8 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     last_escape_summaries_ = escape_pass.take_summaries();
     // Issue #2100: accumulate MacroIntroduced IR attrs for deopt restore.
     note_macro_ir_attrs_from_module(live_ir_mod);
-
     if (emit_c)
         return EvalResult(types::make_void());
-
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
     auto ir_interp = std::make_shared<aura::compiler::IRInterpreter>(live_ir_mod, ctx);
     seed_eval_interp_closure_cursor(*ir_interp);
@@ -392,7 +356,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         ir_interp->set_escape_summaries(last_escape_summaries_);
     if (strict_mode_)
         ir_interp->set_strict_mode(true);
-
     // Set IR closure bridge — enables tree-walker primitives (map/filter/foldl)
     // to call IR-produced closures.
     auto prev_bridge = evaluator_.closure_bridge();
@@ -501,9 +464,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
                 return *ir_call;
             return std::nullopt;
         });
-
     auto result = ir_interp->execute();
-
     // Restore the caller's bridge when re-entered (eval-current inside a
     // running form: suite/concurrent_dual_rebind_2738's while closures
     // lost their bridge after the nested run), else the persistent one.
@@ -511,16 +472,13 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         evaluator_.set_closure_bridge(std::move(prev_bridge));
     else
         install_persistent_define_closure_bridge();
-
     // Capture runtime state for --inspect
     last_closures_ = ir_interp->list_closures();
     last_cells_ = ir_interp->list_cells();
-
     // ── Shape profile recording (Phase 1, #53) ─────────────
     if (result) {
         record_eval_result_shape(session_id_, last_ir_mod_, ir_interp.get(), *result);
     }
-
     // Issue #411: post-eval auto-incremental typecheck.
     // The guard (constructed in eval_ir) fires the auto-
     // invoke on scope exit, covering ALL return paths.
@@ -528,7 +486,6 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     // Issue #4899: same statement-position conversion as eval().
     return file_mode_statement_error(std::move(result), *flat_ptr, expanded_root);
 }
-
 bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     const std::string* source_text = function_source_(name);
@@ -675,5 +632,4 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     store_function_source_(name, source);
     return bind_function_define_via_ir(ir_mod, name);
 }
-
 } // namespace aura::compiler

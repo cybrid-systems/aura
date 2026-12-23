@@ -18,10 +18,8 @@
 // Issue #2008: opt-in agent keepalive / heartbeat (mailbox-native; default off).
 // Issue #2009: AgentHandle is move-only RAII for arena reservations
 // (destructor + explicit release_agent_memory_reservation are idempotent).
-
 #ifndef AURA_ORCH_AGENT_SPAWN_H
 #define AURA_ORCH_AGENT_SPAWN_H
-
 #include "core/runtime_config.hh"
 #include "core/parse_number.hh" // #4936 exception-free parse
 #include "core/resource_quota.hh"
@@ -31,7 +29,6 @@
 #include "serve/multi_fiber_mailbox.h"
 #include "serve/parallel_orch.h"
 #include "serve/scheduler.h"
-
 // Issue #2852: forward declare AgentScope (full definition lives in
 // agent_scope.h which includes this header — circular include avoided by
 // declaring here). apply_workflow body is defined in agent_scope.h right
@@ -39,7 +36,6 @@
 namespace aura::orch {
 class AgentScope;
 } // namespace aura::orch
-
 // Issue #2884: agent_send_safe takes an optional opaque Evaluator* (as
 // void*) for the auto handoff_ref path. DO NOT import or forward-declare
 // aura.compiler.evaluator / aura::compiler::Evaluator from this header —
@@ -48,7 +44,6 @@ class AgentScope;
 //   * forward-decl in aura::compiler → ambiguous Evaluator vs module export
 // Method calls go through aura_orch_agent_send_handoff (extern "C" hook;
 // strong def in evaluator_fiber_mutation.cpp, weak no-op in fiber_bridge.cpp).
-
 #include <atomic>
 #include <optional>
 #include <algorithm>
@@ -68,7 +63,6 @@ class AgentScope;
 #include <utility>
 #include <vector>
 #include "core/ownership.hh" // Issue #4936: NoCopy
-
 // Evaluator hooks (strong defs in evaluator_fiber_mutation.cpp; weak no-ops
 // in fiber_bridge.cpp for serve-only link units).
 extern "C" void aura_evaluator_post_resume_refresh();
@@ -84,9 +78,7 @@ extern "C" void aura_orch_agent_body_release_guard();
 // missing evaluator / null args. Never throws.
 extern "C" int aura_orch_agent_send_handoff(void* evaluator, std::uint64_t node_id,
                                             std::uint64_t* out_token) noexcept;
-
 namespace aura::orch {
-
 inline constexpr int kOrchModulePhase = 4; // #1881 orch health observability
 inline constexpr int kOrchModuleIssue = 1881;
 // Issue #2153: configurable secondary drain after non-Ok join cancel.
@@ -157,14 +149,12 @@ inline constexpr int kQuotaRecycleMustWaitSsotIssue = 3841;
 // Done. ensure keeps must_wait; abandon is not Cleaned. Reservation /
 // mailbox stay until Ok or Timeout abandon. Soft !must_wait stays no-op.
 inline constexpr int kCancelledReclaimedMustWaitIssue = 3999;
-
 // Issue #3842: AgentScope::sweep_reclaimed_pending drains Scope-owned
 // Reclaimed-pending handles (reservation/mailbox/name plane) without
 // requiring the host to remember ensure_reclaimed_cleanup per handle.
 // Spawn via Scope already registers into handles_ (no process-global
 // AgentRegistry). Soft: no new force path. Aura orch:* auto-wait unchanged.
 inline constexpr int kScopeSweepReclaimedPendingIssue = 3842;
-
 // Issue #3336: production C++ send preference — agent_send_safe (or
 // explicit `// orch-raw-send-ok`) for non-test TUs. Raw agent_send
 // remains for zero-cost non-held_ref / already-stamped.
@@ -284,7 +274,6 @@ inline constexpr int kAgentDenyClassIssue = 3251;
 // fiber/mailbox/name commit (same rollback face as quota/BP).
 // Soft/Off keep body try_acquire path (zero-cost preflight skip).
 inline constexpr int kScheduleGateAtSpawnIssue = 3777;
-
 enum class AgentDenyClass : std::uint8_t {
     None = 0,
     Quota = 1,
@@ -295,7 +284,6 @@ enum class AgentDenyClass : std::uint8_t {
     Closed = 6,
     Other = 7,
 };
-
 [[nodiscard]] inline const char* agent_deny_class_name(AgentDenyClass c) noexcept {
     switch (c) {
         case AgentDenyClass::Quota:
@@ -320,7 +308,6 @@ enum class AgentDenyClass : std::uint8_t {
 // Bare spawn_agent_with_mailbox / empty body: skip (observable) rather
 // than silent no-op; production degrades to Cancel.
 inline constexpr int kRestartNSpecBoundaryIssue = 3250;
-
 // Issue #2228 / #2535: env resolution for the BP admit threshold.
 // Returns the configured threshold (0 = admit control off). Parses
 // AURA_ORCH_BP_ADMIT_THRESHOLD as a uint64; missing/empty/invalid
@@ -337,7 +324,6 @@ inline std::uint64_t resolve_mailbox_bp_admit_threshold() noexcept {
         return kMailboxBpAdmitThresholdDefault;
     }
 }
-
 // Issue #2948: SSOT BP threshold resolve for spawn admit + watch_all
 // on_backpressure. One pure helper so multi-tenant hosts cannot drift
 // between `:bp-admit-threshold` (spec) and `AgentFailurePolicy::bp_threshold`
@@ -363,7 +349,6 @@ inline constexpr int kBpThresholdSsotIssue = 2948;
 // cross-poison). Explicit "-" keeps the process bucket (opt-in).
 inline constexpr int kBpScopeInheritIssue = 3015;
 inline constexpr std::string_view kBpScopeProcessBucket = "-";
-
 // Inline body — same as agent_scope.h:91-99. Both headers define the
 // function inline (ODR allows identical inline definitions across TUs
 // when they appear in headers). agent_spawn.h callers
@@ -375,7 +360,6 @@ inline constexpr std::string_view kBpScopeProcessBucket = "-";
         return false;
     return aura::compiler::typed_audit::production_defaults_active();
 }
-
 // Issue #3179: production bare spawn must NOT default bp_scope_id to the
 // process bucket — a BP storm in tenant A would otherwise soft-reject
 // unrelated bare agents in tenant B via the same process-wide recent
@@ -430,7 +414,6 @@ inline constexpr std::string_view kBpScopeProcessBucket = "-";
     const auto n = g_bare_bp_seq.fetch_add(1, std::memory_order_relaxed);
     return "bare:" + std::to_string(n);
 }
-
 struct BpThresholdDecision {
     std::uint64_t threshold = 0; // 0 + !always_reject = gate off for this decision
     bool always_reject = false;  // #2591 spec override=0
@@ -439,7 +422,6 @@ struct BpThresholdDecision {
     bool override_active = false;   // spawn counter routing (#2591/#2633)
     const char* source = "process"; // process | off | spec-override | spec-admit-off | policy
 };
-
 // Pure: same inputs → same decision (no atomics). Callers may bump
 // optional resolve counters after the fact.
 [[nodiscard]] inline BpThresholdDecision
@@ -448,7 +430,6 @@ resolve_bp_threshold(std::optional<std::uint64_t> override_threshold, std::strin
     BpThresholdDecision d;
     d.using_scope_gauge = !scope_id.empty();
     const auto process = resolve_mailbox_bp_admit_threshold();
-
     if (!override_threshold.has_value()) {
         d.threshold = process;
         d.using_process_default = true;
@@ -480,7 +461,6 @@ resolve_bp_threshold(std::optional<std::uint64_t> override_threshold, std::strin
     d.source = policy_zero_means_process_default ? "policy" : "spec-override";
     return d;
 }
-
 // Issue #2465 / #2398: quiet-period window for mailbox_bp_recent_total.
 // Without decay, the "recent" counter is process-wide cumulative forever —
 // once AURA_ORCH_BP_ADMIT_THRESHOLD > 0, a past storm permanently soft-rejects
@@ -495,7 +475,6 @@ resolve_bp_threshold(std::optional<std::uint64_t> override_threshold, std::strin
 // N=0 disables decay (diagnostic-only; counter truly monotonic).
 inline constexpr std::uint64_t kMailboxBpDecayMsDefault = 30000;
 inline constexpr std::uint64_t kMailboxBpWindowMsDefault = kMailboxBpDecayMsDefault;
-
 inline std::uint64_t resolve_mailbox_bp_decay_ms() noexcept {
     // Prefer #2398 WINDOW_MS; fall back to #2465 DECAY_MS; else default.
     const char* window = ::aura::config::raw(::aura::config::Key::AURA_ORCH_BP_WINDOW_MS);
@@ -513,7 +492,6 @@ inline std::uint64_t resolve_mailbox_bp_decay_ms() noexcept {
 inline std::uint64_t resolve_mailbox_bp_window_ms() noexcept {
     return resolve_mailbox_bp_decay_ms();
 }
-
 // Last time mailbox_bp_recent_total was quiet-period reset (orch_now_us).
 // compare_exchange_strong ensures only one thread zeros per window.
 // Helpers note_mailbox_bp_recent_event / maybe_decay_mailbox_bp_recent
@@ -522,7 +500,6 @@ inline std::atomic<std::uint64_t> g_mailbox_bp_last_decay_us{0};
 // Issue #2398: last BP event timestamp (orch_now_us). Quiet-period
 // decay triggers when now - last_event > window_ms (no new BP).
 inline std::atomic<std::uint64_t> g_mailbox_bp_last_event_us{0};
-
 // Issue #2633: per-scope BP gauge. recent counter + last_event_us for
 // per-bucket quiet-period decay. Heap-allocated only on first touch
 // of a scope (sparse: most processes use <10 scopes).
@@ -537,7 +514,6 @@ struct ScopeBpGauge {
     std::atomic<std::uint64_t> top_sender_fiber[4]{};
     std::atomic<std::uint64_t> top_sender_bp[4]{};
 };
-
 // Issue #2633 / #2778: bounded map of scope-local BP gauges. First
 // touch inserts (idempotent), mutex-protected since insertions are
 // rare but lookups can race with fiber push/fanout under load. Cap
@@ -548,7 +524,6 @@ struct ScopeBpGauge {
 // spawn_bp_scope_overflow_total (dashboards still see pressure).
 inline std::mutex g_scope_bp_map_mtx{};
 inline std::unordered_map<std::string, std::shared_ptr<ScopeBpGauge>> g_scope_bp_map{};
-
 // CI red (test_orch_agent_batch / test_agent_name_table_isolation): the
 // per-Evaluator AgentScope registry in agent_scope.h is process-global and
 // body prims reach it from scheduler workers while the session thread drops
@@ -556,7 +531,6 @@ inline std::unordered_map<std::string, std::shared_ptr<ScopeBpGauge>> g_scope_bp
 // the ScopeEnterGuard surface and must not grow a second lock scheme
 // (#2777 / #2946 forbid std::mutex there).
 inline std::mutex g_evaluator_agent_scopes_mtx{};
-
 // Issue #3127 / #3804: overflow-only BP gauge for named scopes that
 // hit kMailboxBpScopeMapCap under production. Note path still bumps
 // this gauge + spawn_bp_scope_overflow_* for dashboards. Issue #3804:
@@ -570,13 +544,11 @@ struct ScopeBpOverflowGauge {
     std::atomic<std::uint64_t> last_event_us{0};
 };
 inline ScopeBpOverflowGauge g_scope_bp_overflow{};
-
 // Short drain for keepalive helper fiber after body join (#2159).
 inline constexpr std::uint64_t kDefaultKeepaliveHelperDrainMs = 500;
 // Issue #2783: keepalive helper must exit when body is hard-reclaimed
 // (#2227) so it does not park forever after JoinStatus::Reclaimed.
 inline constexpr int kKeepaliveHelperReclaimIssue = 2783;
-
 // Issue #2153: primary join timeout + secondary cancel-drain policy.
 // primary_ms nullopt = wait forever; drain_ms=0 = cancel only (no wait).
 // Issue #2970: optional auto-wait after JoinStatus::Reclaimed — nullopt =
@@ -600,7 +572,6 @@ struct JoinPolicy {
     // primary_ms + drain_ms contract, unchanged for C++ callers.
     std::optional<std::uint64_t> total_budget_ms{};
 };
-
 // Issue #4725: process-unique pairing key for the #4697 keyed pending-body
 // root on the orch spawn path. The key only matches a root with its
 // release (the pin itself is the evaluator closure watermark), so it must
@@ -610,7 +581,6 @@ inline std::uint64_t next_orch_pending_body_token() noexcept {
     static std::atomic<std::uint64_t> seq{0x2000'0000'0000'0000ull};
     return seq.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #3012: documented mild deadline hosts should pass when the
 // Reclaimed hash carries must-wait-reclaimed=1. Not auto-injected
 // into C++ JoinPolicy (keeps Soft/nullopt zero-cost; #2661 body-stack
@@ -618,7 +588,6 @@ inline std::uint64_t next_orch_pending_body_token() noexcept {
 // this deadline once when must_wait_reclaimed && the caller did not
 // pass :wait-reclaimed-ms.
 inline constexpr std::uint64_t kProductionWaitReclaimedMsDefault = 50;
-
 // Issue #3334: host-opt-in abandon after production Reclaimed Timeout.
 // max_second_wait_ms nullopt → kProductionWaitReclaimedMsDefault (50).
 // Soft / cleaned / abandoned-live: abandon_reclaimed is a no-op (Invalid).
@@ -644,16 +613,13 @@ struct AbandonReclaimedResult {
 // Issue #3206: short drain after residual cancel / join-drain (existing
 // join path recycles reservation/mailbox; #2661 no early free).
 inline constexpr std::uint64_t kResidualJoinDrainMs = 50;
-
 // Same probe mailbox / runtime ABI already use (strong def in
 // typed_mutation_audit_hooks.cpp). Avoid importing evaluator from orch.
 extern "C" int aura_production_defaults_active_probe() noexcept;
-
 // Orch-local alias — do not import typed_audit into this header.
 [[nodiscard]] inline bool production_defaults_active() noexcept {
     return aura_production_defaults_active_probe() != 0;
 }
-
 // Issue #3012: production Restricted/Strict (probe on, AURA_SANDBOX!=off)
 // must surface must-wait-reclaimed after Reclaimed when wait_reclaimed_ms
 // is unset. Soft / sandbox=off: false (zero extra join work).
@@ -663,11 +629,9 @@ extern "C" int aura_production_defaults_active_probe() noexcept;
         return false;
     return aura_production_defaults_active_probe() != 0;
 }
-
 // Estimated per-agent arena footprint + mailbox high-water bytes (#1880).
 inline constexpr std::uint64_t kOrchAgentArenaBytes = 4096;
 inline constexpr std::uint64_t kOrchMailboxSlotBytes = 64;
-
 [[nodiscard]] inline std::uint64_t estimate_agent_memory_bytes(std::size_t mailbox_high_water,
                                                                bool attach_mailbox) noexcept {
     std::uint64_t n = kOrchAgentArenaBytes;
@@ -675,7 +639,6 @@ inline constexpr std::uint64_t kOrchMailboxSlotBytes = 64;
         n += static_cast<std::uint64_t>(mailbox_high_water) * kOrchMailboxSlotBytes;
     return n;
 }
-
 // ── Process-wide orch module stats ─────────────────────
 struct OrchModuleStats {
     std::atomic<std::uint64_t> agents_spawned{0};
@@ -1115,7 +1078,6 @@ struct OrchModuleStats {
     // query:orch-module-stats.
     std::atomic<std::uint64_t> handoff_join_via_token_source_pending_total{0};
 };
-
 // Issue #2636: env opt-in flag for force-safepoint on mark_reclaimed.
 // Default ON preserves the existing #2533 unconditional force-safepoint
 // behavior (production baseline). Set AURA_FORCE_FIBER_SAFEPOINT_ON_ORPHAN=0
@@ -1136,14 +1098,12 @@ struct OrchModuleStats {
     }();
     return cached;
 }
-
 // Issue #2636: bump body-age stats — max via CAS, sum/samples always.
 // age_ms is the elapsed milliseconds from mark_reclaimed → body exit
 // Issue #2636: g_orch_module_stats (moved up so inline functions below can
 // reference it; the inline-variable C++17 definition is deduped across TUs
 // by the linker).
 inline OrchModuleStats g_orch_module_stats{};
-
 // Issue #3245: long-lived C++ hosts that keep AgentHandle after
 // production auto-wait Timeout MUST call ensure_reclaimed_cleanup
 // (or wait_reclaimed_body) before name reuse / second supervision.
@@ -1168,7 +1128,6 @@ inline void note_reclaimed_pending_hold(bool pending) noexcept {
         return;
     g_orch_module_stats.host_forget_reclaimed_risk_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // or Fiber dtor abandon. Idempotent on zero (caller checks start_ns!=0).
 inline void note_residual_body_age_ms(std::uint64_t age_ms) noexcept {
     auto& os = g_orch_module_stats;
@@ -1181,26 +1140,21 @@ inline void note_residual_body_age_ms(std::uint64_t age_ms) noexcept {
     os.join_drain_residual_body_age_ms_sum.fetch_add(age_ms, std::memory_order_relaxed);
     os.join_drain_residual_body_age_samples.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #2636: bump env-opt-in force-safepoint counter (called by
 // aura_orch_bump_force_safepoint_on_orphan_total weak hook from fiber.cpp).
 inline void bump_force_safepoint_on_orphan_total() noexcept {
     g_orch_module_stats.force_safepoint_on_orphan_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #2008: conventional mailbox keepalive payload prefix.
 // Payload form: "keepalive:<steady_us>" with MailPriority::High.
 inline constexpr std::string_view kKeepalivePrefix = "keepalive:";
-
 [[nodiscard]] inline bool is_keepalive_payload(std::string_view payload) noexcept {
     return payload.size() >= kKeepalivePrefix.size() &&
            payload.compare(0, kKeepalivePrefix.size(), kKeepalivePrefix) == 0;
 }
-
 [[nodiscard]] inline bool is_keepalive_message(const serve::mf_mailbox::MailMessage& msg) noexcept {
     return is_keepalive_payload(msg.payload);
 }
-
 // Shared liveness state between body fiber, keepalive helper, and supervisor.
 struct AgentLiveness {
     std::atomic<bool> body_done{false};
@@ -1213,28 +1167,23 @@ struct AgentLiveness {
     std::atomic<std::uint64_t> emitted{0};
     std::uint32_t interval_ms = 0;
 };
-
 // Issue #2540: per-agent cooperative yield budget (long-running body contract).
 // Shared body ↔ poll sites. null / max_no_yield_ms==0 ⇒ zero cost.
 struct AgentCoopYield {
     std::uint32_t max_no_yield_ms = 0; // 0 = off
     std::atomic<std::uint64_t> last_coop_us{0};
 };
-
 inline constexpr int kAgentMaxNoYieldIssue = 2540;
-
 [[nodiscard]] inline std::uint64_t orch_now_us() noexcept {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
                                           std::chrono::steady_clock::now().time_since_epoch())
                                           .count());
 }
-
 // Fiber-id → coop state for agent_poll() without an AgentHandle (body loops).
 // Registered for the body lifetime only when max_no_yield_ms > 0.
 // agent_poll implementations live after AgentHandle + g_orch_module_stats.
 inline std::mutex g_agent_coop_mu;
 inline std::unordered_map<std::uint64_t, std::shared_ptr<AgentCoopYield>> g_agent_coop_by_fiber;
-
 inline void register_agent_coop(std::uint64_t fiber_id,
                                 std::shared_ptr<AgentCoopYield> coop) noexcept {
     if (!coop || fiber_id == 0 || coop->max_no_yield_ms == 0)
@@ -1242,14 +1191,12 @@ inline void register_agent_coop(std::uint64_t fiber_id,
     std::scoped_lock<std::mutex> lock(g_agent_coop_mu);
     g_agent_coop_by_fiber[fiber_id] = std::move(coop);
 }
-
 inline void unregister_agent_coop(std::uint64_t fiber_id) noexcept {
     if (fiber_id == 0)
         return;
     std::scoped_lock<std::mutex> lock(g_agent_coop_mu);
     g_agent_coop_by_fiber.erase(fiber_id);
 }
-
 [[nodiscard]] inline std::shared_ptr<AgentCoopYield>
 lookup_agent_coop(std::uint64_t fiber_id) noexcept {
     if (fiber_id == 0)
@@ -1260,7 +1207,6 @@ lookup_agent_coop(std::uint64_t fiber_id) noexcept {
         return nullptr;
     return it->second;
 }
-
 // Cooperative sleep for keepalive cadence (steal-friendly yield loop).
 // Issue #2159: when running on a fiber, yield in coarser wall-clock slices
 // (check clock every N yields) to avoid multi-worker yield-spin thrash that
@@ -1290,8 +1236,6 @@ inline void fiber_sleep_ms(std::uint32_t ms) noexcept {
         }
     }
 }
-
-
 // Issue #2228 / #2398: record one process-wide mailbox BP event for the
 // admit "recent" gauge + last-event clock. Called from push/fanout BP
 // sites (via aura_orch_note_mailbox_backpressure strong def) and from
@@ -1417,7 +1361,6 @@ inline void note_mailbox_bp_recent_event(std::string_view scope_id = {},
     // Issue #3566: named notes must NOT advance the process last-event
     // clock — a storm in A used to block quiet-period decay of B.
 }
-
 // Issue #2633 / #2778: lookup helper for scope-local gauge. Returns a
 // shared_ptr (null if not yet inserted / empty scope_id). shared_ptr
 // keeps the gauge alive across concurrent erase/LRU/reset so the
@@ -1432,7 +1375,6 @@ inline std::shared_ptr<ScopeBpGauge> lookup_scope_bp_gauge(std::string_view scop
         return nullptr;
     return it->second;
 }
-
 // Issue #2948: load the BP recent gauge a spawn/watch decision should
 // compare against for `scope_id`. empty → process bucket; named scope
 // → scope gauge (0 if no events yet). Single relaxed load (or one map
@@ -1455,7 +1397,6 @@ inline std::shared_ptr<ScopeBpGauge> lookup_scope_bp_gauge(std::string_view scop
     // Process-bucket recent is never touched by named-scope paths.
     return 0;
 }
-
 // Issue #3804: production named scope that cannot insert at
 // kMailboxBpScopeMapCap (not in map, map full). Soft/Off / empty /
 // process-bucket sentinel → false (zero extra cost under Soft).
@@ -1469,7 +1410,6 @@ inline std::shared_ptr<ScopeBpGauge> lookup_scope_bp_gauge(std::string_view scop
         return false;
     return g_scope_bp_map.size() >= kMailboxBpScopeMapCap;
 }
-
 // Issue #2778: explicit free of one scope gauge (tenant / session
 // teardown). Returns true if an entry was erased. Concurrent
 // lookup/decay holders keep the gauge alive via shared_ptr until
@@ -1480,7 +1420,6 @@ inline bool erase_scope_bp_gauge(std::string_view scope_id) noexcept {
     std::scoped_lock<std::mutex> lock(g_scope_bp_map_mtx);
     return g_scope_bp_map.erase(std::string{scope_id}) > 0;
 }
-
 // Issue #3337: production Scope / session teardown. Erases the named
 // gauge when id is non-empty and not the process-bucket sentinel.
 // Idempotent. Soft / Off / empty / "-": no lock, no atomic.
@@ -1495,7 +1434,6 @@ inline bool maybe_erase_scope_bp_gauge_on_teardown(std::string_view scope_id) no
             1, std::memory_order_relaxed);
     return erased;
 }
-
 // Issue #3931: unique per-agent "bare:<seq>" gauges (tenant-0 naked
 // production spawn) must not fill the 256-cap map. Named as:N / t:N /
 // explicit :bp-scope-id stay until Scope teardown. Idempotent. Soft
@@ -1505,7 +1443,6 @@ inline void maybe_erase_bare_bp_gauge(std::string_view scope_id) noexcept {
         return;
     (void)maybe_erase_scope_bp_gauge_on_teardown(scope_id);
 }
-
 // Issue #3943: production spawn-agent gauges for tenant / explicit /
 // Scope-named keys ("t:<tid>", ":bp-scope-id", "as:N") previously never
 // tore down — after 256 distinct keys note_mailbox_bp_recent_event hit
@@ -1553,7 +1490,6 @@ maybe_revalidate_held_ref_after_attach(serve::mf_mailbox::MultiFiberMailbox& mb)
     });
     f->set_last_held_ref_revalidate_seq(seq);
 }
-
 inline void maybe_release_scope_bp_gauge_ref(const std::string& scope_id) noexcept {
     if (scope_id.empty())
         return;
@@ -1576,7 +1512,6 @@ inline void maybe_release_scope_bp_gauge_ref(const std::string& scope_id) noexce
         g_orch_module_stats.scope_bp_gauge_teardown_erase_total.fetch_add(
             1, std::memory_order_relaxed);
 }
-
 // Issue #2778: process-wide clear of the scope BP map (tests + session
 // boundary). Returns the number of gauges dropped. Wired from
 // reset_all_agent_scopes_for_test so scope lifecycle reset also frees
@@ -1588,13 +1523,11 @@ inline std::size_t reset_scope_bp_map_for_test() noexcept {
     g_scope_bp_refs.clear(); // Issue #3943: drop refcounts with the gauges
     return n;
 }
-
 // Issue #2778: test / observability — current map occupancy under lock.
 inline std::size_t scope_bp_map_size_for_test() noexcept {
     std::scoped_lock<std::mutex> lock(g_scope_bp_map_mtx);
     return g_scope_bp_map.size();
 }
-
 // Issue #3632: bounded bp-hot-sender snapshot for the observability
 // face — top scopes by recent, each with its 4-slot sender sketch.
 // Under g_scope_bp_map_mtx (consistent with note/decay). Bounded: at
@@ -1638,7 +1571,6 @@ snapshot_bp_hot_senders(std::size_t max_scopes = 4) noexcept {
         rows.resize(max_scopes);
     return rows;
 }
-
 // Issue #2398: quiet-period decay of mailbox_bp_recent_total.
 // Zero-cost when window_ms==0. Admit preflight calls this only when
 // threshold>0 (zero cost when admit control is off). One CAS winner zeros.
@@ -1706,7 +1638,6 @@ inline void maybe_decay_mailbox_bp_recent() noexcept {
         }
     }
 }
-
 // Issue #4785: BP admit retry hint. The gauge only decays after the
 // quiet window (#2398, default 30 s) measured from the LAST BP event on
 // the gauge that rejected the spawn. A flat 50 ms hint made hosts spin
@@ -1736,7 +1667,6 @@ mailbox_bp_admit_retry_after_ms(std::string_view scope_id) noexcept {
     // +1 ms: decay is strict ">" window (maybe_decay_mailbox_bp_recent).
     return (window_us - elapsed_us + 999) / ::aura::scale::kThousand + 1;
 }
-
 inline void snapshot_orch_stats(std::uint64_t& spawned, std::uint64_t& joined, std::uint64_t& sends,
                                 std::uint64_t& recvs, std::uint64_t& failures,
                                 std::uint64_t& parallel_batches) noexcept {
@@ -1747,7 +1677,6 @@ inline void snapshot_orch_stats(std::uint64_t& spawned, std::uint64_t& joined, s
     failures = g_orch_module_stats.spawn_failures.load(std::memory_order_relaxed);
     parallel_batches = g_orch_module_stats.parallel_batches.load(std::memory_order_relaxed);
 }
-
 // Issue #1879: orch-specific provenance counters for Agent dashboards.
 inline void snapshot_orch_provenance_stats(std::uint64_t& stable_ref_refresh,
                                            std::uint64_t& steal_provenance,
@@ -1759,7 +1688,6 @@ inline void snapshot_orch_provenance_stats(std::uint64_t& stable_ref_refresh,
     linear_prevented =
         g_orch_module_stats.linear_violation_prevented_total.load(std::memory_order_relaxed);
 }
-
 // Force full post-resume/steal closed loop after agent body (EnvFrame refresh +
 // StableNodeRef restamp + linear probe). No-op when no Evaluator is wired.
 inline void orch_agent_body_exit_provenance() noexcept {
@@ -1769,7 +1697,6 @@ inline void orch_agent_body_exit_provenance() noexcept {
     g_orch_module_stats.stable_ref_auto_refresh_total.fetch_add(1, std::memory_order_relaxed);
     g_orch_module_stats.linear_violation_prevented_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Force post-join linear + StableNodeRef enforcement (also covers the case
 // Fiber::join skips host work when called from a fiber stack).
 inline void orch_post_join_provenance(serve::Fiber* fiber) noexcept {
@@ -1778,7 +1705,6 @@ inline void orch_post_join_provenance(serve::Fiber* fiber) noexcept {
     g_orch_module_stats.stable_ref_auto_refresh_total.fetch_add(1, std::memory_order_relaxed);
     g_orch_module_stats.linear_violation_prevented_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // ── Agent handle ───────────────────────────────────────
 // Issue #2009: move-only RAII. Destructor releases any outstanding
 // arena/mailbox reservation (reserved_memory_bytes). Long-lived agents must
@@ -1939,11 +1865,9 @@ struct AgentHandle {
     [[nodiscard]] bool attempt_failed() const noexcept {
         return body_failure_count && body_failure_count->load(std::memory_order_acquire) != 0;
     }
-
     AgentHandle() = default;
     AgentHandle(const AgentHandle&) = delete;
     AgentHandle& operator=(const AgentHandle&) = delete;
-
     AgentHandle(AgentHandle&& o) noexcept
         : id(o.id)
         , name(std::move(o.name))
@@ -2027,7 +1951,6 @@ struct AgentHandle {
         o.value_snapshot = false;         // #4590 / #3461 END field
         o.body_failure_count.reset();     // #4858 / #3461 END field
     }
-
     AgentHandle& operator=(AgentHandle&& o) noexcept {
         if (this != &o) {
             // Release our outstanding reservation before adopting o's.
@@ -2117,7 +2040,6 @@ struct AgentHandle {
         }
         return *this;
     }
-
     ~AgentHandle() {
         // Issue #4590: value snapshots are inert — the handles_ row is the
         // sole owner, so helper parking / reservation release / gauge-ref
@@ -2140,7 +2062,6 @@ struct AgentHandle {
         // released so there is no permanent leak).
         finish_reclaimed_cleanup_on_dtor();
     }
-
     // Issue #2009 / #1880: idempotent reservation release (also used by join).
     void release_reservation_if_any() noexcept {
         if (value_snapshot || reserved_memory_bytes == 0)
@@ -2150,7 +2071,6 @@ struct AgentHandle {
         reserved_memory_bytes = 0;
         reserved_quota_tenant = 0;
     }
-
     // Issue #4590: member-wise value copy backing AgentScope::spawn's
     // return-by-value contract. Unlike move, the source row is untouched
     // and the copy is flagged value_snapshot so its dtor / implicit
@@ -2200,7 +2120,6 @@ struct AgentHandle {
         s.body_failure_count = body_failure_count;
         return s;
     }
-
     // Issue #3012: dtor / move-assign finish after Reclaimed. Defined
     // after complete_agent_join_cleanup (needs that helper).
     void finish_reclaimed_cleanup_on_dtor() noexcept;
@@ -2208,7 +2127,6 @@ struct AgentHandle {
     // Defined after wait_reclaimed_body / ensure_reclaimed_cleanup.
     [[nodiscard]] AbandonReclaimedResult abandon_reclaimed(AbandonReclaimedOpts opts = {}) noexcept;
 };
-
 // Issue #3089: portable cross-Evaluator handoff state. Captures only the
 // shared / observed bits needed to route to a body fiber owned by another
 // Evaluator. Does NOT introduce a process-global name table — the proxy
@@ -2248,7 +2166,6 @@ struct HandoffToken {
     // ~Scheduler before Fiber destroy.
     std::shared_ptr<std::atomic<bool>> source_live;
 };
-
 // Issue #3089: export a portable handoff token from a source handle.
 // Captures the shared mailbox + liveness + coop + observed fiber state.
 // The source handle remains valid; the token is a portable view into the
@@ -2277,7 +2194,6 @@ inline HandoffToken agent_export_handoff(AgentHandle& src) noexcept {
         tok.source_live = src.source_live;
     return tok;
 }
-
 // Issue #3089: import a portable handoff token on a target Evaluator.
 // Creates a proxy AgentHandle that shares the source's mailbox /
 // liveness / coop (via shared_ptr), observes the source's fiber state
@@ -2313,7 +2229,6 @@ inline AgentHandle agent_import_handoff(HandoffToken tok, void* dst_ev,
     h.import_proxy = true;
     return h;
 }
-
 // Issue #5053: publication gate for an agent body.
 //
 // The Aura spawn prim registers the agent's NAME in the per-Evaluator name
@@ -2336,7 +2251,6 @@ struct AgentPublishGate {
         return state.load(std::memory_order_acquire) != static_cast<int>(State::Cancel);
     }
 };
-
 struct AgentSpec {
     std::string name;
     std::function<void()> body; // required for spawn
@@ -2429,14 +2343,12 @@ struct AgentSpec {
     // re-spawn resets it for the new attempt. Null for plain C++ hosts.
     std::shared_ptr<std::atomic<std::uint32_t>> body_failure_count;
 };
-
 // Issue #3250: RestartN fuel is a copyable AgentSpec body stored by
 // AgentScope::spawn. Empty body (bare handle / name-table only) is
 // not restartable — skip (observable) rather than silent no-op.
 [[nodiscard]] inline bool agent_spec_restartable(const AgentSpec& s) noexcept {
     return static_cast<bool>(s.body);
 }
-
 // Issue #3251: unified deny-class from spawn stamps + body reject slot.
 [[nodiscard]] inline AgentDenyClass classify_agent_deny(const AgentHandle& h) noexcept {
     const auto body = h.body_deny_class();
@@ -2452,7 +2364,6 @@ struct AgentSpec {
         return AgentDenyClass::Quota;
     return AgentDenyClass::Other;
 }
-
 // Issue #2925: resolve effective producer BP budget (spec wins; env fallback).
 // Zero cost when both unset (returns 0). Spawn-time only — not per send.
 [[nodiscard]] inline std::uint32_t resolve_producer_bp_budget(std::uint32_t spec_budget) noexcept {
@@ -2467,7 +2378,6 @@ struct AgentSpec {
         return 0;
     }
 }
-
 // Issue #2585: production default for AgentSpec.max_no_yield_ms.
 // Returns the effective coop window in milliseconds:
 //   - spec_value > 0: respect it (no change).
@@ -2488,7 +2398,6 @@ struct AgentSpec {
         return 0;                 // explicit operator opt-out
     return ::aura::scale::kFifty; // production default
 }
-
 // Issue #2838: production default for parallel_intend force-lock-on-violation.
 // Pure decision (no side effects). Priority:
 //   1. AURA_PARALLEL_INTEND_FORCE_LOCK=0 → false (operator opt-out)
@@ -2505,7 +2414,6 @@ struct ParallelIntendForceLockDecision {
     bool effective = false;
     bool default_applied = false;
 };
-
 [[nodiscard]] inline int parallel_intend_force_lock_env_pref() noexcept {
     // Cached: env is process-lifetime for this gate. -1 unset, 0 off, 1 on.
     static const int cached = []() noexcept -> int {
@@ -2533,7 +2441,6 @@ struct ParallelIntendForceLockDecision {
     }();
     return cached;
 }
-
 [[nodiscard]] inline ParallelIntendForceLockDecision
 resolve_parallel_intend_force_lock_on_violation(bool host_flag, bool production_defaults,
                                                 bool dev_off) noexcept {
@@ -2563,7 +2470,6 @@ resolve_parallel_intend_force_lock_on_violation(bool host_flag, bool production_
     d.effective = false;
     return d;
 }
-
 // Issue #2540: force Fiber::yield when elapsed since last coop edge ≥
 // max_no_yield_ms. Returns true when a forced yield ran.
 // max_no_yield_ms==0 → always false (AC1 zero cost).
@@ -2583,13 +2489,11 @@ resolve_parallel_intend_force_lock_on_violation(bool host_flag, bool production_
     g_orch_module_stats.agent_forced_yield_total.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 [[nodiscard]] inline bool agent_poll(AgentHandle& h) noexcept {
     if (!h.coop || h.max_no_yield_ms == 0)
         return false;
     return agent_poll(*h.coop);
 }
-
 // Current-fiber path: registry installed by spawn body when max_no_yield_ms > 0.
 [[nodiscard]] inline bool agent_poll() noexcept {
     auto* f = serve::g_current_fiber;
@@ -2600,7 +2504,6 @@ resolve_parallel_intend_force_lock_on_violation(bool host_flag, bool production_
         return false;
     return agent_poll(*coop);
 }
-
 // Spawn a fiber agent on `sched`, optionally with a private MultiFiberMailbox
 // attached to the running fiber (attach happens inside the fiber so g_current_fiber
 // is valid).
@@ -2662,7 +2565,6 @@ inline serve::mf_mailbox::PushStatus emit_keepalive(serve::mf_mailbox::MultiFibe
     }
     return st;
 }
-
 // Issue #3364: rollback_spawn_reservation — release any reserved arena
 // for `h` (no-op if zero). Used by BP deny path + Scheduler::spawn nullptr
 // path + schedule-gate-at-spawn (#3777) to ensure arena usage returns to
@@ -2678,7 +2580,6 @@ inline void rollback_spawn_reservation(AgentHandle& h) noexcept {
     h.reserved_memory_bytes = 0;
     h.reserved_quota_tenant = 0;
 }
-
 // Issue #2155: finalize quota-reject accounting. Contract:
 //   !ok ⇒ reserved_memory_bytes == 0 (no permanent arena charge).
 // Defensive release if residual reserved (should never fire). Bumps
@@ -2699,8 +2600,6 @@ inline void finalize_spawn_quota_reject(AgentHandle& h) noexcept {
     g_orch_module_stats.spawn_quota_reject_no_leak_ok_total.fetch_add(1, std::memory_order_relaxed);
     g_orch_module_stats.spawn_quota_reject_no_leak.store(1, std::memory_order_relaxed);
 }
-
-
 // Issue #4017: spawn :tenant-id must match caller principal (or TenantAdmin).
 // Same shape as WorkspaceIsolationPolicy::grant_cross_tenant (#3086) —
 // Soft/Off short-circuits (zero force); production Restricted/Strict
@@ -2723,7 +2622,6 @@ inline void finalize_spawn_quota_reject(AgentHandle& h) noexcept {
     const auto caller_mid = ::aura::compiler::typed_audit::join_audit_and_se_mid(0);
     return has_effect(reg.effects_effective_for_locked(caller, caller_mid), Effect::TenantAdmin);
 }
-
 inline void emit_spawn_tenant_spoof_se(std::uint64_t requested, std::uint64_t caller) noexcept {
     (void)requested;
     const auto epoch = ::aura::core::current_mutation_epoch();
@@ -2739,12 +2637,10 @@ inline void emit_spawn_tenant_spoof_se(std::uint64_t requested, std::uint64_t ca
                                 /*effect_bits=*/0, /*op=*/"spawn", "tenant-spoof-denied",
                                 /*denied=*/true, fid);
 }
-
 inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64_t caller) {
     return "tenant-spoof-denied: spawn tenant=" + std::to_string(requested) +
            " caller=" + std::to_string(caller);
 }
-
 // Issue #4658 (no-owner edge): a bare spawn has no Scope owner — this
 // handle's Reclaimed-pending reservation / mailbox / name slot is
 // released only by ~AgentHandle, ensure_reclaimed_cleanup, or the
@@ -2849,16 +2745,13 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
         g_orch_module_stats.spawn_failures.fetch_add(1, std::memory_order_relaxed);
         return h;
     }
-
     auto& pq = aura::core::resource_quota::process_resource_quota();
-
     // Issue #2008 / #2080 / #2159: mailbox keepalive uses a Scheduler-owned
     // helper fiber when attach_mailbox is set; otherwise (attach_mailbox=#f
     // + interval > 0) ProgressClock mode (body `orch:agent-touch` only —
     // no helper fiber).
     const bool want_keepalive = spec.keepalive_interval_ms > 0 && spec.attach_mailbox;
     const bool want_progress_clock = spec.keepalive_interval_ms > 0 && !spec.attach_mailbox;
-
     // Issue #1880 / #2159: fiber capacity preflight (check only; Scheduler::spawn
     // also consumes). Mailbox keepalive needs body + helper fiber (#2159).
     const std::uint64_t fiber_preflight = want_keepalive ? 2u : 1u;
@@ -2929,7 +2822,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
         finalize_spawn_quota_reject(h);
         return h;
     }
-
     // Issue #1880: arena + mailbox high-water memory reservation.
     const auto mem_cost = estimate_agent_memory_bytes(spec.mailbox_high_water, spec.attach_mailbox);
     if (auto merr = pq.try_consume_agent_arena(mem_cost, tenant)) {
@@ -2951,7 +2843,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
     }
     h.reserved_memory_bytes = mem_cost;
     h.reserved_quota_tenant = tenant;
-
     // Issue #2228: mailbox-backpressure admission preflight. When
     // attach_mailbox is requested AND the process-wide BP event count
     // is at/above the configured admit threshold, soft-reject the
@@ -2983,7 +2874,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             g_orch_module_stats.spawn_bp_process_bucket_used_total.fetch_add(
                 1, std::memory_order_relaxed);
         }
-
         auto reject_bp = [&](std::uint64_t bp_recent, std::uint64_t thr_limit) {
             g_orch_module_stats.spawn_failures.fetch_add(1, std::memory_order_relaxed);
             if (scope_active) {
@@ -3021,7 +2911,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             rollback_spawn_reservation(h);
             finalize_spawn_quota_reject(h);
         };
-
         if (thr_d.always_reject) {
             // #2591 / #2948: spec override=0 → admit off for THIS spawn
             // even when bp_recent=0 (distinct from process env=0 = gate off).
@@ -3062,7 +2951,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             }
         }
     }
-
     // Issue #3777: production schedule-gate-at-spawn preflight.
     // Quota/BP already roll back before fiber+mailbox+name commit; schedule-gate
     // used to deny only at body try_acquire (acq==2 / #3251) leaving husks until
@@ -3099,7 +2987,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             }
         }
     }
-
     auto mb = spec.attach_mailbox ? std::make_shared<serve::mf_mailbox::MultiFiberMailbox>(
                                         spec.mailbox_high_water, spec.mailbox_credit)
                                   : nullptr;
@@ -3139,7 +3026,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 1, std::memory_order_relaxed);
         }
     }
-
     const bool register_soft = spec.mutation_boundary;
     // Issue #3014: heap flag so the fiber can mark try_acquire reject
     // after this handle is moved into the name table / caller.
@@ -3198,7 +3084,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 CoopReg& operator=(CoopReg&&) = delete;
                 ~CoopReg() { unregister_agent_coop(fid); }
             } coop_reg(coop);
-
             if (attach && mb && serve::g_current_fiber) {
                 mb->attach(serve::g_current_fiber);
                 // Issue #3942: covers the pre-first-instruction steal —
@@ -3259,7 +3144,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 mb->detach(serve::g_current_fiber);
         },
         2uz * ::aura::scale::kOneK * ::aura::scale::kOneK, start_fifo);
-
     if (!f) {
         // Issue #1600 / #2155: Scheduler::spawn returns nullptr on fiber
         // ResourceQuota after arena was already reserved — must release
@@ -3293,7 +3177,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
     // in test_scope_join_tree_visibility). The revalidation now runs at
     // body entry instead — see maybe_revalidate_held_ref_after_attach
     // and the attach-time call below.
-
     h.fiber = f;
     h.id = f->id();
     h.mailbox = mb;
@@ -3325,7 +3208,6 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
     g_orch_module_stats.agents_spawned.fetch_add(1, std::memory_order_relaxed);
     g_orch_module_stats.agents_active.fetch_add(1, std::memory_order_relaxed);
     h.agents_active_held = true; // Issue #4097: one-shot; Done-path releases
-
     // Issue #2008 / #2159: optional Scheduler-owned keepalive helper fiber
     // (mailbox-native pulses). Fiber-native so cancel/GC/steal share the agent
     // lifecycle; shared_ptr keeps MultiFiberMailbox + AgentLiveness alive across
@@ -3433,17 +3315,14 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             h.keepalive_helper = nullptr;
         }
     }
-
     return h;
 }
-
 // Issue #1880 / #2009: release spawn-time memory reservation (idempotent,
 // zero-cost after first call). Safe under concurrent join + scope exit:
 // first caller zeros reserved_memory_bytes; second is a no-op.
 inline void release_agent_memory_reservation(AgentHandle& h) noexcept {
     h.release_reservation_if_any();
 }
-
 // Issue #2661: P0(orch/fiber) Reclaimed resource safety — single
 // post-join cleanup protocol. Mirrors the JoinStatus::Reclaimed
 // contract (#2467) at the orch layer. The body may still be running
@@ -3478,7 +3357,6 @@ inline void release_agent_memory_reservation(AgentHandle& h) noexcept {
 // path may call it (#2783 defense in depth).
 inline void join_keepalive_helper(AgentHandle& h,
                                   std::uint64_t drain_ms = kDefaultKeepaliveHelperDrainMs) noexcept;
-
 // Issue #2885: per-join still-running SLA on the Reclaimed path. The Aura
 // (orch:agent-join) hash surfaces still-running / reclaim-age-ms /
 // deferred-cleanup keys only when status=reclaimed (zero-cost on other paths
@@ -3506,7 +3384,6 @@ inline void release_agents_active_decrement_once() noexcept {
             break;
     }
 }
-
 // Issue #4097: agents_active is spawn − released. Reclaimed / must-wait
 // keeps the +1. Done-path cleanup (body done, reservation released)
 // subtracts once. A retry on an already-released slot is a no-op.
@@ -3516,7 +3393,6 @@ inline void release_agents_active_once(AgentHandle& h) noexcept {
     h.agents_active_held = false;
     release_agents_active_decrement_once();
 }
-
 // Issue #4299: live-abandon transfer. The two live-abandon writers
 // (maybe_force_recycle_reclaimed_slot live arm / abandon_reclaimed
 // Timeout arm) drop the only AgentHandle while the body is still live;
@@ -3531,13 +3407,11 @@ inline void transfer_agents_active_oneshot_to_fiber(AgentHandle& h) noexcept {
     h.fiber->set_agents_active_oneshot_transferred();
     h.agents_active_held = false;
 }
-
 // Forward decl — cancel_and_drain_fiber is defined below (join_agent
 // area). The live-abandon writers above call it with drain_ms=0
 // (request_cancel + note_orphan_fiber) so the still-live body is handed
 // to the Scheduler orphan reaper instead of leaking off the name-table.
 inline void cancel_and_drain_fiber(serve::Fiber* f, std::uint64_t drain_ms) noexcept;
-
 // Issue #4393: AgentNameTable::put refused this fresh spawn (pending
 // race or a still-running occupant). The handle was not stored. Transfer
 // the agents_active one-shot onto the Fiber (#4299) and cancel it so
@@ -3562,7 +3436,6 @@ inline void release_refused_spawn(AgentHandle& h) noexcept {
     h.ok = false;
     h.id = 0;
 }
-
 inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) noexcept {
     if (jr.status == serve::JoinStatus::Reclaimed) {
         // Defer path: global tables only, never body-stack.
@@ -3605,7 +3478,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
     // Name-table drop: deferred to ~AgentHandle / scope dtor
     // (idempotent with this helper).
 }
-
 // Issue #3529: production reclaim-stuck timeout. Soft callers must not
 // reach getenv (zero extra). Default 60s; AURA_RECLAIMED_QUOTA_TIMEOUT_MS
 // overrides (0 = immediately eligible, soak/unit).
@@ -3619,7 +3491,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
         return kReclaimedQuotaTimeoutMsDefault;
     return static_cast<std::uint64_t>(v);
 }
-
 [[nodiscard]] inline std::uint64_t reclaimed_age_ms(const serve::Fiber* f) noexcept {
     if (!f)
         return 0;
@@ -3633,11 +3504,9 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
         return 0;
     return static_cast<std::uint64_t>(now - start) / 1000000ULL;
 }
-
 [[nodiscard]] inline bool reclaimed_quota_stuck_past_timeout(const serve::Fiber* f) noexcept {
     return reclaimed_age_ms(f) >= reclaimed_quota_timeout_ms();
 }
-
 // Issue #3564: production Reclaimed quota recycle without ~AgentHandle.
 // Aura name-table / Scope hold the handle until Evaluator drain /
 // tree_settled drop, so #3529's dtor arm never runs. Call from find/put
@@ -3664,7 +3533,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
     h.quota_recycled_pending = true;
     return true;
 }
-
 // Issue #3598: same-plane retire predicate shared by the name-table and
 // Scope planes. A slot is reclaimable-clean when the Done-path cleanup has
 // run (neither pending flag set), the body is gone (fiber null or done),
@@ -3707,7 +3575,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
     h.id = 0;
     return true;
 }
-
 [[nodiscard]] inline bool slot_is_reclaimable_clean(const AgentHandle& h) noexcept {
     // Issue #4756: an import proxy is never a reclaimable clean ghost. It
     // reserves nothing and only *observes* the source-owned fiber, so a
@@ -3725,7 +3592,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
         return false;
     return h.reserved_memory_bytes == 0;
 }
-
 // Issue #3805: abandon / force-recycle live-body husk. Pending flags are
 // already cleared and the name/mailbox arms have run, but the body may
 // still be live (#2661 — never free body-stack here). Distinct from
@@ -3745,7 +3611,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
     // Timeout): name cleared + mailbox detach/reset.
     return h.name.empty() && !h.mailbox;
 }
-
 // Issue #4393: still-running occupant. Distinct from the #3805 abandon
 // husk (that retires) and from Reclaimed-pending (#3467/#3497). Cost:
 // the abandon predicate plus ok / fiber / is_done — no new atomic.
@@ -3754,7 +3619,6 @@ inline void complete_agent_join_cleanup(AgentHandle& h, serve::JoinResult jr) no
         return false;
     return h.ok && h.fiber && !h.fiber->is_done();
 }
-
 // Issue #4645: owner-drop close. Three production reclaim writers detach
 // the source fiber and then drop the source shared_ptr WITHOUT closing the
 // mailbox: abandon_reclaimed (Timeout arm), maybe_force_recycle_reclaimed_
@@ -3778,7 +3642,6 @@ inline void close_owner_dropped_mailbox(AgentHandle& h) noexcept {
     h.mailbox->close();
     h.mailbox.reset();
 }
-
 // Issue #3644: second recycle for Reclaimed slots that survived the
 // #3564 quota-only arm. Runs on the same resolution planes (name-table
 // find / put walk, Scope find) with an ordering contract, not a flag:
@@ -3855,7 +3718,6 @@ inline void close_owner_dropped_mailbox(AgentHandle& h) noexcept {
     g_orch_module_stats.reclaimed_abandon_total.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 // Issue #3012: ~AgentHandle / move-assign finish after Reclaimed.
 // If the body has exited, run Done-path cleanup (mailbox detach +
 // reservation). Always release reservation so a host that never
@@ -3921,7 +3783,6 @@ inline void AgentHandle::finish_reclaimed_cleanup_on_dtor() noexcept {
     // ref entries and already-erased gauges are no-ops).
     maybe_release_scope_bp_gauge_ref(bp_scope_id);
 }
-
 // Issue #2924: wait for still-running body after JoinStatus::Reclaimed.
 // Hosts call this instead of ad-hoc polling after still-running=1.
 //   - Invalid / no-op unless Reclaimed deferred cleanup is pending (or
@@ -3936,7 +3797,6 @@ struct WaitReclaimedResult {
     bool still_running = false;
     bool cleanup_completed = false;
 };
-
 // Issue #3953: reclaim-wait poll. Fiber context yields (steal/GC/cancel);
 // host-thread stays 200us sleep. Returns true if this-fiber cancel should
 // abort the wait. Does not Fiber::join (join already returned Reclaimed).
@@ -3950,12 +3810,10 @@ inline bool wait_reclaimed_poll_once() noexcept {
     std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwoHundred));
     return false;
 }
-
 [[nodiscard]] inline WaitReclaimedResult
 wait_reclaimed_body(AgentHandle& h, std::optional<std::uint64_t> timeout_ms = {}) noexcept {
     WaitReclaimedResult out;
     g_orch_module_stats.wait_reclaimed_total.fetch_add(1, std::memory_order_relaxed);
-
     serve::Fiber* f = h.fiber;
     const bool deferred = h.reclaimed_deferred_cleanup;
     const bool fiber_reclaimed_live =
@@ -3969,12 +3827,10 @@ wait_reclaimed_body(AgentHandle& h, std::optional<std::uint64_t> timeout_ms = {}
         out.status = serve::JoinStatus::Invalid;
         return out;
     }
-
     const auto t0 = std::chrono::steady_clock::now();
     const bool has_deadline = timeout_ms.has_value();
     const auto deadline = has_deadline ? t0 + std::chrono::milliseconds(*timeout_ms)
                                        : std::chrono::steady_clock::time_point{};
-
     // Poll cooperative exit. Host-thread sleep (no Fiber::join — join already
     // returned Reclaimed; re-join would race residual cleanup contracts).
     // Issue #3953: on a fiber, yield + cancel instead of pinning the worker.
@@ -4002,14 +3858,12 @@ wait_reclaimed_body(AgentHandle& h, std::optional<std::uint64_t> timeout_ms = {}
             return out; // #2661: no reservation release on cancel
         }
     }
-
     // Body exited — pair still-running gauge if reclaim path counted it.
     f->note_body_exit_if_reclaimed();
     out.still_running = false;
     out.wait_us = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0)
             .count());
-
     if (h.reclaimed_deferred_cleanup) {
         serve::JoinResult done_jr;
         done_jr.status = serve::JoinStatus::Ok;
@@ -4023,7 +3877,6 @@ wait_reclaimed_body(AgentHandle& h, std::optional<std::uint64_t> timeout_ms = {}
     out.status = serve::JoinStatus::Ok;
     return out;
 }
-
 // Issue #3148: cross-Evaluator lifecycle close via HandoffToken (Option B
 // per the issue body). join_via_handoff is a read-only observer that
 // closes the lifecycle gap left by #3089 (import created a proxy handle
@@ -4088,7 +3941,6 @@ struct JoinViaTokenPolicy {
     std::optional<std::uint64_t> timeout_ms{}; // nullopt = poll-until-done
     bool observe_only = true; // reserved for future; current impl always observe-only
 };
-
 struct JoinViaTokenResult {
     serve::JoinStatus status = serve::JoinStatus::Invalid;
     std::uint64_t wait_us = 0;
@@ -4112,12 +3964,10 @@ struct JoinViaTokenResult {
     // Issue #4004: source Scheduler gone — Invalid without Fiber deref.
     bool source_gone = false;
 };
-
 [[nodiscard]] inline bool
 handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
     return live && !live->load(std::memory_order_acquire);
 }
-
 [[nodiscard]] inline JoinViaTokenResult join_via_handoff(const HandoffToken& tok,
                                                          JoinViaTokenPolicy jp = {}) noexcept {
     JoinViaTokenResult out;
@@ -4137,7 +3987,6 @@ handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
     // (including instant source-gone) carries the exported snapshot.
     out.source_reclaimed_deferred = tok.source_reclaimed_deferred;
     out.source_must_wait_reclaimed = tok.source_must_wait_reclaimed;
-
     // Issue #4139: observe-only join returned while the source still owes
     // reclaim cleanup (must_wait_reclaimed / deferred cleanup + mailbox +
     // quota all still held by the source Evaluator). An Ok here is NOT
@@ -4148,7 +3997,6 @@ handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
     if (out.source_must_wait_reclaimed)
         g_orch_module_stats.handoff_join_via_token_source_pending_total.fetch_add(
             1, std::memory_order_relaxed);
-
     // Issue #4004: source-gone before any Fiber deref.
     if (handoff_source_gone(tok.source_live)) {
         out.status = serve::JoinStatus::Invalid;
@@ -4156,14 +4004,11 @@ handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
         g_orch_module_stats.handoff_join_via_token_total.fetch_add(1, std::memory_order_relaxed);
         return out;
     }
-
     g_orch_module_stats.handoff_join_via_token_total.fetch_add(1, std::memory_order_relaxed);
-
     const auto t0 = std::chrono::steady_clock::now();
     const bool has_deadline = jp.timeout_ms.has_value();
     const auto deadline = has_deadline ? t0 + std::chrono::milliseconds(*jp.timeout_ms)
                                        : std::chrono::steady_clock::time_point{};
-
     for (;;) {
         if (handoff_source_gone(tok.source_live)) {
             out.status = serve::JoinStatus::Invalid;
@@ -4233,7 +4078,6 @@ handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
     out.status = f->is_reclaimed() ? serve::JoinStatus::Reclaimed : serve::JoinStatus::Ok;
     return out;
 }
-
 // Issue #3051: Aura language surface only. After join_agent / join_all
 // returns with must_wait_reclaimed and the caller did not pass
 // :wait-reclaimed-ms, run one short wait_reclaimed_body using
@@ -4293,7 +4137,6 @@ handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
         (void)maybe_force_release_reclaimed_quota(h);
     return wr;
 }
-
 [[nodiscard]] inline std::uint64_t maybe_auto_wait_reclaimed_production(
     AgentHandle& h, bool caller_passed_wait_reclaimed_ms,
     std::uint64_t retry_budget_ms = kJoinDrainResidualHardMsDefault) noexcept {
@@ -4345,7 +4188,6 @@ handoff_source_gone(const std::shared_ptr<std::atomic<bool>>& live) noexcept {
         }
     }
 }
-
 // Issue #3631: batch residual-wait for join_agents — ONE shared budget for
 // the whole Reclaimed residual set (wall ~= budget, not N x budget; the
 // serial per-handle auto-wait pinned the joining host thread in 200us
@@ -4366,7 +4208,6 @@ struct WaitReclaimedBatchResult {
     std::size_t cleaned = 0;
     std::size_t still_running = 0;
 };
-
 inline WaitReclaimedBatchResult
 maybe_auto_wait_reclaimed_batch(std::span<AgentHandle> agents,
                                 std::uint64_t retry_budget_ms) noexcept {
@@ -4437,7 +4278,6 @@ maybe_auto_wait_reclaimed_batch(std::span<AgentHandle> agents,
     }
     return out;
 }
-
 // Issue #4136: caller-passed Reclaimed sweep for raw host vectors. The
 // existing drain planes are all ownership-bound: AgentScope::
 // sweep_reclaimed_pending (#3842, also join_all end-of-join #4115) only
@@ -4476,7 +4316,6 @@ struct SweepHandlesResult {
     std::uint32_t skipped = 0;       // not reclaimed-pending
     std::uint64_t wait_us = 0;
 };
-
 [[nodiscard]] inline SweepHandlesResult sweep_handles(std::span<AgentHandle> handles) noexcept {
     SweepHandlesResult out;
     // Soft / Off: zero-cost — no ensure loop, no force path, no getenv
@@ -4513,7 +4352,6 @@ struct SweepHandlesResult {
     }
     return out;
 }
-
 // Issue #3334: production long-lived C++ hosts that keep AgentHandle in
 // vectors / hand it across components and must free the name / quota
 // slot without an indefinite body wait. One bounded second wait (default
@@ -4587,11 +4425,9 @@ abandon_reclaimed(AgentHandle& h, AbandonReclaimedOpts opts = {}) noexcept {
     out.outcome = AbandonReclaimedOutcome::Abandoned;
     return out;
 }
-
 inline AbandonReclaimedResult AgentHandle::abandon_reclaimed(AbandonReclaimedOpts opts) noexcept {
     return aura::orch::abandon_reclaimed(*this, opts);
 }
-
 // Stop keepalive helper (if any). Sets helper_stop so the fiber-native helper
 // exits its 1ms poll loop (#2159). Does not request_cancel by default — cancel
 // mid yield-spin races the trampoline under multi-worker steal. join_keepalive
@@ -4602,7 +4438,6 @@ inline void stop_keepalive_helper(AgentHandle& h) noexcept {
         h.liveness->helper_stop.store(true, std::memory_order_release);
     h.keepalive_active = false;
 }
-
 // Issue #2159: join fiber-native keepalive helper after body (short drain).
 // Idempotent: null helper or already-Done is a no-op. Clears keepalive_helper.
 // Issue #2783: if helper still !is_done() after drain+cancel (e.g. body was
@@ -4641,7 +4476,6 @@ inline void join_keepalive_helper(AgentHandle& h, std::uint64_t drain_ms) noexce
     h.keepalive_helper = nullptr;
     h.keepalive_active = false;
 }
-
 // Issue #2153: request_cancel + optional secondary join; bump residual if
 // the body is still live after the drain window (cooperative cancel only).
 // drain_ms=0 → cancel only (no secondary wait). Never runs on Ok path.
@@ -4683,7 +4517,6 @@ inline void cancel_and_drain_fiber(serve::Fiber* f, std::uint64_t drain_ms) noex
                                                                         std::memory_order_relaxed);
     }
 }
-
 // Batch cancel+drain for not-yet-Done fibers (join_agents / AgentScope).
 inline void cancel_and_drain_fibers(std::span<serve::Fiber* const> fibers,
                                     std::uint64_t drain_ms) noexcept {
@@ -4738,7 +4571,6 @@ inline void cancel_and_drain_fibers(std::span<serve::Fiber* const> fibers,
         }
     }
 }
-
 // Join a single agent (Fiber::join) + Issue #1879 post-join provenance.
 // Issue #2008 / #2159: stop helper → join body (primary) → join helper (short drain).
 // Issue #2153: JoinPolicy controls primary timeout + secondary drain_ms.
@@ -4777,7 +4609,6 @@ inline void cancel_and_drain_fibers(std::span<serve::Fiber* const> fibers,
     stop_keepalive_helper(h);
     if (h.liveness)
         h.liveness->body_done.store(true, std::memory_order_release);
-
     auto jr = serve::Fiber::join(h.fiber, policy.primary_ms);
     g_orch_module_stats.agents_joined.fetch_add(1, std::memory_order_relaxed);
     g_orch_module_stats.join_wait_us_total.fetch_add(jr.wait_us, std::memory_order_relaxed);
@@ -4892,13 +4723,11 @@ inline void cancel_and_drain_fibers(std::span<serve::Fiber* const> fibers,
     h.last_join_status = jr.status; // Issue #3052: per-handle join_fail fuel
     return jr;
 }
-
 // Backward-compatible: primary timeout only, default drain_ms=2000 (#2082).
 [[nodiscard]] inline serve::JoinResult join_agent(AgentHandle& h,
                                                   std::optional<std::uint64_t> timeout_ms = {}) {
     return join_agent(h, JoinPolicy{.primary_ms = timeout_ms, .drain_ms = kDefaultJoinDrainMs});
 }
-
 // Join many agents + Issue #1879 post-join provenance per fiber.
 // Issue #2008 / #2159: stop helpers → join bodies → join helpers (short drain).
 // Issue #2153: JoinPolicy for primary + secondary drain.
@@ -4928,7 +4757,6 @@ inline void cancel_and_drain_fibers(std::span<serve::Fiber* const> fibers,
         if (a.liveness)
             a.liveness->body_done.store(true, std::memory_order_release);
     }
-
     std::vector<serve::Fiber*> fibers;
     fibers.reserve(agents.size());
     for (auto& a : agents) {
@@ -5076,13 +4904,11 @@ inline void cancel_and_drain_fibers(std::span<serve::Fiber* const> fibers,
     }
     return jr;
 }
-
 [[nodiscard]] inline serve::JoinResult join_agents(std::span<AgentHandle> agents,
                                                    std::optional<std::uint64_t> timeout_ms = {}) {
     return join_agents(agents,
                        JoinPolicy{.primary_ms = timeout_ms, .drain_ms = kDefaultJoinDrainMs});
 }
-
 // Issue #2848: stamp MailMessage after a successful Evaluator::handoff_ref so
 // the #2663 push/broadcast gate admits the held-ref payload. Language path
 // (orch:agent-send) auto-calls this after handoff. Issue #3013 / #3212:
@@ -5095,11 +4921,9 @@ inline void stamp_mail_message_handoff_completed(serve::mf_mailbox::MailMessage&
     msg.held_ref_token = held_token;
     msg.handoff_completed = true;
 }
-
 // Forward decl — agent_send_safe falls through to agent_send (defined below).
 [[nodiscard]] inline serve::mf_mailbox::PushStatus agent_send(AgentHandle& h,
                                                               serve::mf_mailbox::MailMessage msg);
-
 // Issue #2884: unified C++ helper that auto-runs the #2848 handoff_ref
 // path for StableNodeRef-bearing payloads. Mirrors the language
 // (orch:agent-send) auto-handoff surface but for C++ callers
@@ -5164,10 +4988,8 @@ agent_send_safe(AgentHandle& h, serve::mf_mailbox::MailMessage msg,
     g_orch_module_stats.agent_send_safe_total.fetch_add(1, std::memory_order_relaxed);
     return agent_send(h, std::move(msg));
 }
-
 // Issue #2848 lineage: schema / query surface for auto handoff metrics.
 inline constexpr int kAgentSendAutoHandoffIssue = 2848;
-
 // Issue #2925: clear producer throttle after quiet window (#2398 BP window)
 // or when consecutive BP has been healed by Ok. budget==0 is a no-op.
 // Returns true if throttle was cleared this call.
@@ -5187,7 +5009,6 @@ inline bool maybe_clear_producer_throttle(AgentHandle& h) noexcept {
     g_orch_module_stats.agent_producer_throttle_clear_total.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-
 // Send a message to an agent's mailbox (if any).
 // Issue #1881: bump all outcomes (ok / backpressure / closed) — no dead path.
 // Issue #2848: auto handoff_ref for StableNodeRef payloads lives on the
@@ -5292,7 +5113,6 @@ inline bool maybe_clear_producer_throttle(AgentHandle& h) noexcept {
         g_orch_module_stats.send_closed_total.fetch_add(1, std::memory_order_relaxed);
     return st;
 }
-
 // Issue #4001: typed C++ recv (AskResult twin). Production Guard-live
 // Policy A and production stale held_ref are non-Ok statuses so hosts
 // do not busy-loop on nullopt. Soft / quiet empty stay status="empty".
@@ -5304,7 +5124,6 @@ struct RecvResult {
     const char* status = "empty";
     std::optional<serve::mf_mailbox::MailMessage> message;
 };
-
 // Issue #4722: the identity of the fiber that is consuming / replying on
 // THIS thread. Scheduler fibers answer through g_current_fiber; the CLI
 // thread backend (fiber:spawn without a scheduler, --load oneshot) has no
@@ -5320,11 +5139,9 @@ struct RecvResult {
     }
     return 0;
 }
-
 // Issue #4722: delivery receipt writer (defined with the pending-ask table
 // below, declared here because agent_recv_result pops before that table).
 inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id) noexcept;
-
 // Blocking/non-blocking recv on agent mailbox — typed status SSOT.
 // Issue #1881: bump empty/timeout path (recv_empty) as well as success.
 [[nodiscard]] inline RecvResult agent_recv_result(AgentHandle& h, bool wait = true,
@@ -5408,13 +5225,11 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
     out.status = "empty";
     return out;
 }
-
 // Issue #4001: C++ preference (agent_send_safe twin). Same RecvResult.
 [[nodiscard]] inline RecvResult agent_recv_safe(AgentHandle& h, bool wait = true,
                                                 int timeout_ms = -1) {
     return agent_recv_result(h, wait, timeout_ms);
 }
-
 // Payload-or-empty wrapper. Production Guard-live / stale still nullopt;
 // check agent_recv_result / last_recv_* flags before wait-retry.
 // Issue #4137: post-steal stale held_ref nullopt coincides with
@@ -5426,7 +5241,6 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
 agent_recv(AgentHandle& h, bool wait = true, int timeout_ms = -1) {
     return agent_recv_result(h, wait, timeout_ms).message;
 }
-
 // Issue #2231 / #2401 / #2538: agent-ask request/response helpers.
 // No process-global AgentRegistry (#1966): a short-lived pending-ask
 // table maps corr_id → per-ask reply mailbox so agent_reply can find
@@ -5444,14 +5258,12 @@ agent_recv(AgentHandle& h, bool wait = true, int timeout_ms = -1) {
 inline constexpr int kAgentAskIssue = 2231;
 inline constexpr int kAgentReplyIssue = 2401;
 inline constexpr int kAgentAskTypedCorrIssue = 2538;
-
 struct AskResult {
     bool ok = false;
     std::string status;  // "ok" | "timeout" | "no-mailbox" | "malformed"
     std::string payload; // reply body (empty on timeout / malformed)
     std::uint64_t correlation_id = 0;
 };
-
 // Issue #2401: structured result for agent_reply (no hang).
 struct ReplyResult {
     bool ok = false;
@@ -5459,14 +5271,12 @@ struct ReplyResult {
     // | "reply-not-target" (#4061, production only)
     std::string status;
 };
-
 // Issue #2538: parsed ask envelope (typed fields preferred, text fallback).
 struct AskEnvelope {
     std::uint64_t correlation_id = 0;
     std::string_view body; // view into MailMessage::payload
     bool typed = false;    // true when match used MailKind/correlation_id
 };
-
 // Pending-ask route: one wait-window mailbox plus the ask target's fiber
 // id. Not an AgentRegistry — the row dies with the ask (#1966).
 // Issue #4061: target_fiber is the id agent_ask already stamped on the
@@ -5499,13 +5309,11 @@ struct PendingAskRoute {
         return *this;
     }
 };
-
 // Pending-ask table: corr_id → per-ask reply route.
 // Lifetime = one agent_ask wait window only (RAII unregister).
 // NOT AgentRegistry / global agent map (#1966).
 inline std::mutex g_pending_ask_mu;
 inline std::unordered_map<std::uint64_t, PendingAskRoute> g_pending_asks;
-
 // Issue #4722: record the fiber that popped the ask from the target mailbox.
 // Best-effort by design (the asker may already have timed out and erased the
 // row): a missing row is not an error, and a later duplicate pop of the same
@@ -5518,7 +5326,6 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
     if (it != g_pending_asks.end())
         it->second.delivered_to = fiber_id;
 }
-
 [[nodiscard]] inline std::string format_ask_prefix(std::uint64_t corr_id) {
     std::string p;
     p.reserve(::aura::scale::kTwentyFour);
@@ -5527,7 +5334,6 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
     p.append(":");
     return p;
 }
-
 [[nodiscard]] inline std::string format_reply_prefix(std::uint64_t corr_id) {
     std::string p;
     p.reserve(::aura::scale::kTwentyFour);
@@ -5536,20 +5342,17 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
     p.append(":");
     return p;
 }
-
 [[nodiscard]] inline std::string format_ask_payload(std::uint64_t corr_id, std::string_view body) {
     std::string p = format_ask_prefix(corr_id);
     p.append(body);
     return p;
 }
-
 [[nodiscard]] inline std::string format_reply_payload(std::uint64_t corr_id,
                                                       std::string_view body) {
     std::string p = format_reply_prefix(corr_id);
     p.append(body);
     return p;
 }
-
 // Issue #2538: extract ask corr+body. Prefers typed MailKind::Ask +
 // correlation_id (no payload text parse). Falls back to "ask:<id>:" prefix.
 [[nodiscard]] inline std::optional<AskEnvelope>
@@ -5590,7 +5393,6 @@ try_parse_ask(const serve::mf_mailbox::MailMessage& m) noexcept {
     e.body = std::string_view(m.payload).substr(colon + 1);
     return e;
 }
-
 // Issue #2538: extract reply body for expected corr. Typed path first.
 // Returns nullopt when message is not a matching reply.
 [[nodiscard]] inline std::optional<std::string>
@@ -5619,7 +5421,6 @@ try_match_reply(const serve::mf_mailbox::MailMessage& m, std::uint64_t expected_
     }
     return std::nullopt;
 }
-
 // Issue #2401 / #2538: standard worker-side reply path.
 // Stamps MailKind::Reply + correlation_id (typed) and dual-writes
 // "reply:<corr>:" + body for legacy consumers. Pushes to:
@@ -5770,7 +5571,6 @@ agent_reply(std::uint64_t corr_id, std::string_view body,
     g_orch_module_stats.agent_reply_fail_total.fetch_add(1, std::memory_order_relaxed);
     return out;
 }
-
 // Overload: self handle first (issue pseudo-code shape).
 [[nodiscard]] inline ReplyResult
 agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
@@ -5778,7 +5578,6 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
             std::optional<std::uint64_t> held_token = std::nullopt) noexcept {
     return agent_reply(corr_id, body, reply_dest, &self, held_token);
 }
-
 [[nodiscard]] inline AskResult agent_ask(AgentHandle& target, std::string_view body,
                                          std::uint64_t timeout_ms) noexcept {
     AskResult out;
@@ -5859,7 +5658,6 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
             g_pending_asks.erase(id);
         }
     } pending_guard{{}, corr_id};
-
     // Issue #4506: the per-ask reply mailbox is the mailbox this fiber
     // waits on for the whole ask window, but it is never attach()ed, so
     // Fiber::mailbox_ stays the body mailbox (or null) and the #3369
@@ -5884,7 +5682,6 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
         parked_reply_guard.mb = reply_mb.get();
         serve::mf_mailbox::note_fiber_parked_mailbox(parked_reply_guard.fid, parked_reply_guard.mb);
     }
-
     serve::mf_mailbox::MailMessage msg;
     msg.payload = format_ask_payload(corr_id, body); // dual-write legacy prefix
     msg.priority = serve::mf_mailbox::MailPriority::Normal;
@@ -5960,7 +5757,6 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
         return out;
     }
 }
-
 // ── Issue #2008: supervisor liveness watch ─────────────
 enum class KeepaliveWatchStatus : std::uint8_t {
     Alive = 0,   // keepalive (or activity) observed within stall window
@@ -5968,7 +5764,6 @@ enum class KeepaliveWatchStatus : std::uint8_t {
     Done = 2,    // agent body finished
     Closed = 3,  // invalid handle / keepalive disabled / no mailbox
 };
-
 struct KeepaliveWatchResult {
     KeepaliveWatchStatus status = KeepaliveWatchStatus::Closed;
     std::uint64_t last_keepalive_us = 0;
@@ -5978,7 +5773,6 @@ struct KeepaliveWatchResult {
     bool body_stalled = false;
     bool helper_stalled = false;
 };
-
 // Issue #2229: supervision policy surface for long-lived agent
 // stall responses. Extends the existing StallPolicy (#2161,
 // ReportOnly + Cancel) with RestartN — re-spawn the body under
@@ -5997,7 +5791,6 @@ enum class AgentFailureAction : std::uint8_t {
     // beyond existing reclaim protocol (AC3).
     Throttle = 3,
 };
-
 [[nodiscard]] inline const char* on_join_fail_action_name(AgentFailureAction a) noexcept {
     switch (a) {
         case AgentFailureAction::Cancel:
@@ -6010,7 +5803,6 @@ enum class AgentFailureAction : std::uint8_t {
             return "report-only";
     }
 }
-
 struct AgentFailurePolicy {
     // Response to a single stall observed in watch_all. Default
     // Cancel matches the existing StallPolicy::Cancel behaviour
@@ -6058,7 +5850,6 @@ struct AgentFailurePolicy {
     // replace. 0 → kDefaultJoinDrainMs. Soft ignores (historical replace).
     std::uint32_t restart_drain_ms = static_cast<std::uint32_t>(kDefaultJoinDrainMs);
 };
-
 // StallPolicy (#2161) is the binary ReportOnly / Cancel subset
 // preserved for callers that don't need the new RestartN surface.
 // Kept in agent_scope.h for backward compat.
@@ -6070,7 +5861,6 @@ namespace agent_scope_compat {
         return cancel_on_stall ? AgentFailureAction::Cancel : AgentFailureAction::ReportOnly;
     }
 } // namespace agent_scope_compat
-
 // Issue #2539: unidirectional FailurePolicy (#2007 batch) →
 // AgentFailurePolicy (#2229 long-lived) mapping bridge.
 //
@@ -6108,7 +5898,6 @@ namespace agent_scope_compat {
 // Optional language sugar (orch:supervise-batch / apply after
 // parallel_intend) is deferred — this issue ships the mapping API only.
 inline constexpr int kFailurePolicyBridgeIssue = 2539;
-
 [[nodiscard]] inline AgentFailurePolicy
 to_agent_policy(serve::parallel_orch::FailurePolicy p, std::uint32_t max_restarts = 0,
                 std::uint32_t consecutive_stall_limit = 3,
@@ -6154,7 +5943,6 @@ to_agent_policy(serve::parallel_orch::FailurePolicy p, std::uint32_t max_restart
     }
     return out;
 }
-
 // Overload: pull RetryN max_retries / CircuitBreaker consecutive_fail_limit
 // / retry_backoff_ms from ParallelPolicy (via resolved_failure_policy).
 [[nodiscard]] inline AgentFailurePolicy
@@ -6162,7 +5950,6 @@ to_agent_policy(const serve::parallel_orch::ParallelPolicy& pp) noexcept {
     const auto fp = serve::parallel_orch::resolved_failure_policy(pp);
     return to_agent_policy(fp, pp.max_retries, pp.consecutive_fail_limit, pp.retry_backoff_ms);
 }
-
 // ── Issue #2756: workflow-level FailurePolicy composition ──────────────
 // Composes batch FailurePolicy (#2007 parallel_intend) + long-lived
 // AgentFailurePolicy (#2229 AgentScope::watch_all) + residual/reclaim
@@ -6189,7 +5976,6 @@ enum class ResidualReclaimPreference : std::uint8_t {
     JoinDrain = 3, // production + explicit: join_all short drain (no cancel)
     JoinDrainOnResidual = JoinDrain,
 };
-
 struct WorkflowFailurePolicy {
     // Batch phase (parallel_intend / parallel_run).
     serve::parallel_orch::FailurePolicy batch_policy =
@@ -6218,7 +6004,6 @@ struct WorkflowFailurePolicy {
     // struct END — additive over #2756/#3206/#3969 fields.
     bool restart_fuel_missing = false;
 };
-
 // Issue #4237: RestartN belief vs fuel. A composed policy arms RestartN
 // (commercial restart face) but the scope re-spawn is fueled by
 // max_restarts > 0 plus a restartable spec / keepalive (#3250 / #3730).
@@ -6232,7 +6017,6 @@ inline constexpr int kRestartFuelMissingIssue = 4237;
                                ap.on_join_fail == AgentFailureAction::RestartN;
     return restart_armed && ap.max_restarts == 0;
 }
-
 inline constexpr int kWorkflowFailurePolicyIssue = 2756;
 inline constexpr int kWorkflowApplySugarIssue = 2852; // #2852 supervised-batch / apply_workflow
 // Issue #3495: Aura orch:supervise-batch / run-workflow residual arm
@@ -6282,7 +6066,6 @@ inline constexpr int kSuperviseBatchRegionKeysIssue = 4000;
 // carries the supervision outcome (scope-stalled / restart-*) with ok=false
 // when production RestartN cancelled or skipped a still-live body.
 inline constexpr int kSuperviseBatchScopeJoinIssue = 4050;
-
 // Compose from batch FailurePolicy (+ residual preference). Maps agent
 // via the #2539 bridge so FailFast→Cancel, RetryN→RestartN, etc.
 // Bumps OrchModuleStats workflow-compose + policy-class counters.
@@ -6310,7 +6093,6 @@ compose_workflow_policy(serve::parallel_orch::FailurePolicy batch,
         g_orch_module_stats.workflow_circuit_open_total.fetch_add(1, std::memory_order_relaxed);
     return w;
 }
-
 // Compose from ParallelPolicy (resolved_failure_policy + field threading).
 [[nodiscard]] inline WorkflowFailurePolicy compose_workflow_policy(
     const serve::parallel_orch::ParallelPolicy& pp,
@@ -6333,7 +6115,6 @@ compose_workflow_policy(serve::parallel_orch::FailurePolicy batch,
         g_orch_module_stats.workflow_circuit_open_total.fetch_add(1, std::memory_order_relaxed);
     return w;
 }
-
 // Project onto ParallelPolicy for parallel_intend / parallel_run (AC1).
 [[nodiscard]] inline serve::parallel_orch::ParallelPolicy
 to_parallel_policy(const WorkflowFailurePolicy& w) noexcept {
@@ -6345,13 +6126,11 @@ to_parallel_policy(const WorkflowFailurePolicy& w) noexcept {
     pp.retry_backoff_ms = w.retry_backoff_ms;
     return pp;
 }
-
 // Project onto AgentFailurePolicy for AgentScope::watch_all (AC1).
 // Returns the agent_policy field (already mapped at compose time).
 [[nodiscard]] inline AgentFailurePolicy to_agent_policy(const WorkflowFailurePolicy& w) noexcept {
     return w.agent_policy;
 }
-
 // Residual preference helpers. Cancel/JoinDrain still #2661 reclaim
 // (join path); they only select the action when production-armed.
 [[nodiscard]] inline bool residual_prefers_cancel(const WorkflowFailurePolicy& w) noexcept {
@@ -6363,7 +6142,6 @@ to_parallel_policy(const WorkflowFailurePolicy& w) noexcept {
 [[nodiscard]] inline bool residual_prefers_join_drain(const WorkflowFailurePolicy& w) noexcept {
     return w.residual == ResidualReclaimPreference::JoinDrain;
 }
-
 // Issue #2843: string names for Aura hash projection (parity with C++ table).
 [[nodiscard]] inline const char*
 failure_policy_name(serve::parallel_orch::FailurePolicy p) noexcept {
@@ -6424,7 +6202,6 @@ failure_policy_name(serve::parallel_orch::FailurePolicy p) noexcept {
 inline void note_workflow_compose_aura() noexcept {
     g_orch_module_stats.workflow_compose_aura_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Observe residual/reclaim under a workflow policy (AC2). Call when the
 // host sees residual under a composed policy. Does not perform reclaim.
 inline void
@@ -6432,7 +6209,6 @@ note_workflow_residual_reclaim_under_policy(const WorkflowFailurePolicy& /*w*/) 
     g_orch_module_stats.workflow_residual_reclaim_under_policy_total.fetch_add(
         1, std::memory_order_relaxed);
 }
-
 // Issue #2852: supervised-batch / workflow-apply sugar. One-shot helper
 // that maps a composed WorkflowFailurePolicy onto (a) parallel_intend with
 // the projected ParallelPolicy and (b) optional scope watch under the
@@ -6476,7 +6252,6 @@ struct ApplyWorkflowResult {
     int restart_skipped_no_spec = 0;
     int restart_deferred_body_live = 0;
 };
-
 // Issue #2852: apply_workflow definition is in agent_scope.h (after the
 // AgentScope class is fully defined) so it can call scope.watch_all.
 // Forward declared here for callers that include agent_spawn.h first.
@@ -6485,7 +6260,6 @@ apply_workflow(serve::Scheduler& sched, AgentScope& scope,
                std::span<const serve::parallel_orch::TaskSpec> tasks,
                const WorkflowFailurePolicy& w, std::uint32_t stall_timeout_ms = 0,
                bool watch_scope = true) noexcept;
-
 // Issue #3969: FailFast/Timeout/QuotaExceeded can drive Scope
 // on_join_fail. apply_workflow remains the observe-first sugar.
 [[nodiscard]] ApplyWorkflowResult
@@ -6493,7 +6267,6 @@ compose_supervised_batch(serve::Scheduler& sched, AgentScope& scope,
                          std::span<const serve::parallel_orch::TaskSpec> tasks,
                          const WorkflowFailurePolicy& w, std::uint32_t stall_timeout_ms = 0,
                          bool watch_scope = true) noexcept;
-
 // Issue #2974: ordered multi-stage workflow over apply_workflow surfaces.
 // Each stage runs parallel_intend(tasks, batch) then optional
 // AgentScope::watch_all(watch). FailFast/Timeout/Quota/Invalid (or any
@@ -6510,7 +6283,6 @@ struct WorkflowStage {
     std::uint32_t stall_timeout_ms = 0;
     bool stop_on_batch_fail = true; // non-Ok batch → stop remaining stages
 };
-
 struct WorkflowRunResult {
     std::vector<ApplyWorkflowResult> stages;
     std::uint32_t stages_ok = 0;
@@ -6520,12 +6292,10 @@ struct WorkflowRunResult {
     const char* residual_action = "observe";
     std::uint32_t stopped_at = 0; // 0 = completed all; 1-based stop index
 };
-
 // True when a batch status counts as a stage failure (any non-Ok).
 [[nodiscard]] inline bool workflow_stage_failed(serve::parallel_orch::BatchStatus status) noexcept {
     return status != serve::parallel_orch::BatchStatus::Ok;
 }
-
 // Project a batch FailurePolicy name onto ParallelPolicy + AgentFailurePolicy
 // via compose_workflow_policy (#2539 / #2756 tables). Used when a stage
 // only supplies a batch policy (Aura :failure-policy).
@@ -6543,13 +6313,11 @@ make_workflow_stage(std::span<const serve::parallel_orch::TaskSpec> tasks,
     s.watch = to_agent_policy(w);
     return s;
 }
-
 // Issue #2974: run_workflow body is in agent_scope.h (after AgentScope)
 // so it can call scope.watch_all. Forward declared here.
 [[nodiscard]] WorkflowRunResult
 run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const WorkflowStage> stages,
              ResidualReclaimPreference residual = ResidualReclaimPreference::Report) noexcept;
-
 // Wait up to stall_timeout_ms (default 2× keepalive_interval_ms, or 2×
 // coop window when interval==0) for **body** progress. Helper keepalive
 // freshness is helper_stalled only — a hung body with a live helper is
@@ -6595,7 +6363,6 @@ run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const Workflo
         out.last_keepalive_us = h.liveness->last_keepalive_us.load(std::memory_order_relaxed);
         return out;
     }
-
     std::uint32_t stall_ms = stall_timeout_ms;
     if (stall_ms == 0) {
         if (h.keepalive_interval_ms > 0)
@@ -6606,9 +6373,7 @@ run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const Workflo
             stall_ms = 1;
     }
     const auto stall_us = static_cast<std::uint64_t>(stall_ms) * 1000ull;
-
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(stall_ms);
-
     auto body_last = [&]() -> std::uint64_t {
         std::uint64_t t = 0;
         if (h.liveness)
@@ -6626,19 +6391,16 @@ run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const Workflo
         const auto now = orch_now_us();
         return now >= last && (now - last) < stall_us;
     };
-
     while (std::chrono::steady_clock::now() < deadline) {
         if (h.liveness && h.liveness->body_done.load(std::memory_order_acquire)) {
             out.status = KeepaliveWatchStatus::Done;
             out.last_keepalive_us = helper_last();
             return out;
         }
-
         // Issue #3954: non-consuming probe — never agent_recv (would steal
         // real mail). Pending keepalive from the helper is not body proof.
         if (h.mailbox)
             (void)h.mailbox->has_pending_for(h.id);
-
         const auto hlast = helper_last();
         out.last_keepalive_us = hlast;
         out.helper_stalled = h.keepalive_active && !age_fresh(hlast);
@@ -6647,16 +6409,13 @@ run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const Workflo
             out.body_stalled = false;
             return out;
         }
-
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-
     if (h.liveness && h.liveness->body_done.load(std::memory_order_acquire)) {
         out.status = KeepaliveWatchStatus::Done;
         out.last_keepalive_us = helper_last();
         return out;
     }
-
     const auto hlast = helper_last();
     out.last_keepalive_us = hlast;
     out.helper_stalled = h.keepalive_active && !age_fresh(hlast);
@@ -6665,7 +6424,6 @@ run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const Workflo
         out.body_stalled = false;
         return out;
     }
-
     // Body stall: helper may still be pulsing (helper_stalled=false).
     out.status = KeepaliveWatchStatus::Stalled;
     out.body_stalled = true;
@@ -6689,7 +6447,6 @@ run_workflow(serve::Scheduler& sched, AgentScope& scope, std::span<const Workflo
     }
     return out;
 }
-
 // Note (Issue #2080): ProgressClock progress touch (no mailbox).
 // Agents in ProgressClock mode (attach_mailbox=#f + interval > 0) call this
 // from the body to update the shared last_keepalive_us clock so
@@ -6709,13 +6466,10 @@ inline void note_agent_progress(AgentHandle& h) noexcept {
     // Issue #2540: recommended yield point for long-running bodies.
     (void)agent_poll(h);
 }
-
 // Note (Issue #1966): no multi-agent public API here.
 //   - Batch parallel work: serve::parallel_orch::parallel_intend (optionally
 //     bump g_orch_module_stats.parallel_batches at the call site).
 //   - Name→handle bookkeeping for Aura orch:spawn-agent / orch:agent-join
 //     lives in evaluator_primitives_agent.cpp (file-local table).
-
 } // namespace aura::orch
-
 #endif // AURA_ORCH_AGENT_SPAWN_H

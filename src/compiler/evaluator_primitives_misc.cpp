@@ -3,13 +3,10 @@
 // denseness metrology.
 // Issue #2915: proof migration onto register_prim + PrimSpec scaffold.
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "runtime_shared.h"
 #include "prim_registrar_scaffold.hh"
-
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -21,9 +18,7 @@ module;
 #include <random>
 #include <unordered_map>
 #include <vector>
-
 #include <sys/random.h>
-
 #include "bus/transport.hh"
 #include "bus/host.hh"
 #include "bus/query.hh"
@@ -32,17 +27,12 @@ module;
 #include "compiler/mutate_type_gate.hh" // #5380: contract protection mirror
 #include "compiler/evo_log.hh"          // #5380: contract digest transport
 #include "compiler/json_escape.hh"      // #5392: the evo schema export
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -80,10 +70,7 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
-
 namespace {
-
     struct BusSessionState {
         aura::bus::Attach att;
         // The session's reply buffer: one recvmsg takes a reply whole.
@@ -108,11 +95,9 @@ namespace {
         std::unordered_map<std::uint64_t, std::pair<std::uint64_t, std::uint64_t>>
             patch_range_by_slot;
     };
-
     std::mutex g_bus_mutex;
     std::unordered_map<std::int64_t, std::unique_ptr<BusSessionState>> g_bus_sessions;
     std::int64_t g_bus_next = 1;
-
     EvalValue bus_list(Evaluator& ev, std::initializer_list<EvalValue> values) {
         EvalValue out = make_void();
         auto it = values.end();
@@ -122,16 +107,13 @@ namespace {
         }
         return out;
     }
-
     EvalValue bus_string(Evaluator& ev, std::string_view text) {
         return make_string(static_cast<std::uint64_t>(ev.push_string_heap(std::string(text))));
     }
-
     EvalValue bus_error(Evaluator& ev, std::string_view code, std::string_view message) {
         return bus_list(ev,
                         {bus_string(ev, "error"), bus_string(ev, code), bus_string(ev, message)});
     }
-
     // #5378: detect a make_merr failure pair (kind . (message . 0)) or a
     // raised error value. mutate:rebind / eval-current return these on
     // rejection; a plain #t / value is success.
@@ -155,7 +137,6 @@ namespace {
         const auto inner = pairs.load_slot(PairSlotId::from_size(ii));
         return is_string(inner.car) && is_int(inner.cdr) && as_int(inner.cdr) == 0;
     }
-
     std::string bus_failure_message(Evaluator& ev, const EvalValue& v) {
         const auto heap = ev.string_heap();
         const auto str = [&heap](const EvalValue& s) -> std::string {
@@ -181,7 +162,6 @@ namespace {
         }
         return "rejected";
     }
-
     const char* bus_error_code(const aura::bus::TransportError& err) {
         switch (err.code) {
             case EACCES:
@@ -206,14 +186,12 @@ namespace {
                 return "transport-failed";
         }
     }
-
     bool bus_int(const EvalValue& v, std::int64_t* out) {
         if (!is_int(v))
             return false;
         *out = as_int(v);
         return true;
     }
-
     // Read one integer element of a built reply list (0 = status string).
     bool bus_reply_int(Evaluator& ev, EvalValue list, int index, std::int64_t* out) {
         EvalValue cur = list;
@@ -230,7 +208,6 @@ namespace {
         }
         return false;
     }
-
     // ── Live producers (#5122) ────────────────────────────────
     // A rebind is the identity a patch or worldline record belongs to.
     // The mutation log is append-only and its ids are increasing, so a
@@ -238,7 +215,6 @@ namespace {
     bool is_rebind_record(const aura::ast::MutationRecord& rec) {
         return rec.operator_name.find("rebind") != std::string::npos;
     }
-
     void note_rebinds_through(BusSessionState& state,
                               std::span<const aura::ast::MutationRecord> log,
                               std::uint64_t through_mid) {
@@ -253,7 +229,6 @@ namespace {
             state.rebind_mids.push_back(rec.mutation_id);
         }
     }
-
     // The rebind in force at `mid` (the latest rebind at or before it).
     std::uint64_t worldline_slot_for(BusSessionState& state,
                                      std::span<const aura::ast::MutationRecord> log,
@@ -264,7 +239,6 @@ namespace {
             return aura::bus::kImageNoIndex;
         return state.wl_slot_by_mid.at(*std::prev(it));
     }
-
     // Patch ranges are section-relative, the image directory is absolute.
     std::uint64_t section_relative(const aura::bus::Attach& att, aura::bus::SectionKind kind,
                                    std::uint64_t absolute) {
@@ -273,7 +247,6 @@ namespace {
             return absolute;
         return absolute >= e.offset ? absolute - e.offset : absolute;
     }
-
     aura::ast::FlatAST* active_workspace(Evaluator& ev, BusSessionState& state) {
         auto* flat = ev.workspace_flat();
         if (flat == nullptr)
@@ -282,7 +255,6 @@ namespace {
             state.flat = flat;
         return flat != nullptr ? flat : state.flat;
     }
-
     // ── #5378: KEEP → live workspace apply ─────────────────────
     // The coordinator thread calls this after the constraint + evidence
     // gates pass. It resolves each source-carrier patch to a define name,
@@ -294,7 +266,6 @@ namespace {
         std::unordered_map<std::uint64_t, std::int64_t> canary_snapshots;
     };
     std::unordered_map<std::uint64_t, BusApplyState> g_bus_apply;
-
     // #5397: the host's live define names and their node ids. A peer
     // that wants to rewrite a named function asks the host; the node
     // ids are host-local, so guessing them from another process is not
@@ -317,7 +288,6 @@ namespace {
         }
         return true;
     }
-
     // #5397: the mutable target allowlist. A bus KEEP may only rebind
     // the functions the host declares. The std/contract protection set is
     // a deny-list for the control plane; this is the allow-list for the
@@ -347,7 +317,6 @@ namespace {
         }
         return out;
     }
-
     // Resolve a workspace Define node id to its name (empty when absent).
     std::string bus_define_name(Evaluator& ev, std::uint64_t node) {
         auto* flat = ev.workspace_flat();
@@ -362,7 +331,6 @@ namespace {
             return {};
         return std::string(pool->resolve(sym));
     }
-
     // Call a registered primitive by name; returns false when absent.
     bool bus_call_prim(Evaluator& ev, std::string_view name, std::span<const EvalValue> args,
                        EvalValue* out) {
@@ -372,7 +340,6 @@ namespace {
         *out = (*fn)(args);
         return true;
     }
-
     bool bus_apply_keep(Evaluator& ev, std::uint64_t workspace, std::uint64_t worldline,
                         std::span<const aura::bus::PatchRecord> patches,
                         std::span<const std::string> sources, bool canary,
@@ -401,7 +368,6 @@ namespace {
         }
         if (rebinds.empty())
             return true; // nothing to apply to the live AST
-
         // #5397: the mutable target allowlist. A candidate may rewrite
         // several policy functions at once (choose-fn + admit-fn +
         // ttl-fn), but only the ones the host declared. The check runs
@@ -414,7 +380,6 @@ namespace {
                 }
             }
         }
-
         // #5380: mirror the std/contract protection set before any rebind.
         // Refresh the installed digest, then check each target name.
         {
@@ -430,7 +395,6 @@ namespace {
                         ruling, "mutate:rebind"));
             }
         }
-
         // Snapshot the workspace for all-or-nothing rollback.
         EvalValue snap = make_void();
         if (!bus_call_prim(ev, "mw:snapshot", {}, &snap) || !is_int(snap) || as_int(snap) < 0)
@@ -442,7 +406,6 @@ namespace {
             (void)bus_call_prim(ev, "mw:restore", {&arg, 1}, &r);
             // mw:restore re-binds the restored defines itself (#5149).
         };
-
         // Apply each rebind, then re-eval. Any failure restores the snapshot.
         for (const auto& [name, src] : rebinds) {
             const EvalValue name_v = bus_string(ev, name);
@@ -473,7 +436,6 @@ namespace {
             g_bus_apply[workspace].canary_snapshots[worldline] = snap_id;
         return true;
     }
-
     bool bus_revert_keep(Evaluator& ev, std::uint64_t workspace, std::uint64_t worldline,
                          std::string* why) {
         auto it = g_bus_apply.find(workspace);
@@ -498,7 +460,6 @@ namespace {
             *why = "canary revert restore failed";
         return ok;
     }
-
     // The coordinator forgot the worldlines below `horizon`: their Trial
     // events left the audit window, nothing can revert them any more, and
     // the pre-apply snapshots kept for that go with them. Runs on the
@@ -510,10 +471,7 @@ namespace {
         std::erase_if(it->second.canary_snapshots,
                       [horizon](const auto& entry) { return entry.first < horizon; });
     }
-
 } // namespace
-
-
 EvalValue bus_publish_record(Evaluator& ev, BusSessionState& state, int channel, const void* record,
                              std::size_t bytes, std::uint64_t* first_offset = nullptr,
                              bool* published = nullptr) {
@@ -559,11 +517,9 @@ EvalValue bus_publish_record(Evaluator& ev, BusSessionState& state, int channel,
     return bus_list(ev, {bus_string(ev, "ok"), make_int(static_cast<std::int64_t>(cb.generation)),
                          make_int(static_cast<std::int64_t>(cb.count))});
 }
-
 void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     // Issue #5498: std/uuid needs process entropy. getrandom(2) is the
     // primary source; random_device is only a fallback for a blocked or
     // unavailable syscall.
@@ -610,7 +566,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_string(static_cast<std::uint64_t>(ev.string_heap_.mint(uuid_text(true))));
         },
         pure_general(0, "() -> string", "Compact version-4 UUID from getrandom(2)."));
-
     // Wall-clock seconds since Unix epoch (legacy; coarse for denseness).
     register_prim(
         add, ev, "current-time",
@@ -618,7 +573,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_int(static_cast<std::int64_t>(std::time(nullptr)));
         },
         pure_general(0, "() -> int", "Wall-clock seconds since Unix epoch."));
-
     // Issue #2655: wall-clock milliseconds since Unix epoch (system_clock).
     // Suitable for timestamps; for elapsed prefer monotonic-ms (steady_clock
     // is not subject to wall-clock steps).
@@ -632,7 +586,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_int(static_cast<std::int64_t>(ms));
         },
         pure_general(0, "() -> int", "Wall-clock milliseconds since Unix epoch (system_clock)."));
-
     // Issue #2655: steady_clock milliseconds (process-relative origin).
     // Preferred for denseness elapsed / ops-s metrology on short pure loops.
     register_prim(
@@ -646,15 +599,12 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
         },
         pure_general(0, "() -> int",
                      "Steady-clock milliseconds (process-relative; denseness elapsed)."));
-
-
     register_prim(
         add, ev, "bus-call",
         [&ev](const std::span<const EvalValue> a) -> EvalValue {
             if (a.empty() || !is_string(a[0]))
                 return bus_error(ev, "validation-failed", "bus-call needs a string op");
             const std::string op = ev.string_at_or(as_string_idx(a[0]));
-
             std::lock_guard lock(g_bus_mutex);
             const auto session = [&](std::size_t index) -> BusSessionState* {
                 std::int64_t sid = 0;
@@ -669,7 +619,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     fd, type, session_id,
                     {reinterpret_cast<const std::byte*>(&loan), sizeof(loan)});
             };
-
             if (op == "attach") {
                 if (a.size() < 6 || !is_string(a[1]))
                     return bus_error(ev, "validation-failed",
@@ -708,7 +657,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                  types::make_int_or_promote(static_cast<std::int64_t>(size)),
                                  types::make_int_or_promote(static_cast<std::int64_t>(granted))});
             }
-
             if (op == "detach") {
                 std::int64_t sid = 0;
                 if (a.size() < 2 || !bus_int(a[1], &sid))
@@ -726,7 +674,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 g_bus_sessions.erase(it);
                 return bus_list(ev, {bus_string(ev, "ok")});
             }
-
             // Issue #5128: the workspace owner hosts the bus (#5121's
             // process model). host is idempotent per workspace; the
             // serving thread is the delivered single-peer loop.
@@ -901,7 +848,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     return bus_error(ev, "transport-failed", why);
                 return bus_list(ev, {bus_string(ev, "ok"), bus_string(ev, out_path), make_int(ws)});
             }
-
             if (op == "unhost") {
                 std::int64_t ws = 0;
                 if (a.size() < 2 || !bus_int(a[1], &ws))
@@ -911,7 +857,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     return bus_error(ev, "unregistered-id", why);
                 return bus_list(ev, {bus_string(ev, "ok")});
             }
-
             if (op == "host?") {
                 std::int64_t ws = 0;
                 if (a.size() < 2 || !bus_int(a[1], &ws))
@@ -920,12 +865,10 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     ev, {bus_string(ev, "ok"),
                          make_int(aura::bus::host_active(static_cast<std::uint64_t>(ws)) ? 1 : 0)});
             }
-
             BusSessionState* state = session(1);
             if (state == nullptr)
                 return bus_error(ev, "unregistered-id", "unknown session");
             auto& att = state->att;
-
             // One recvmsg takes a whole reply; what the read overtakes of
             // the next frame waits in the session's buffer.
             const auto recv_reply = [&](aura::bus::FrameHeader* header,
@@ -934,7 +877,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return aura::bus::recv_frame_buffered(att.sock, state->replies, header, *body,
                                                       &err);
             };
-
             // #5399: one task-board verb. The reply is a TaskReplyBody;
             // a task refusal maps its errno-style code to the bus error
             // vocabulary and keeps the precise reason in the message.
@@ -983,7 +925,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                         make_int(static_cast<std::int64_t>(reply.count)),
                                     });
             };
-
             // #5402: contract create/status/evidence.
             const auto contract_call = [&](std::uint64_t contract_op, std::uint64_t task,
                                            std::uint64_t test_ref, std::uint64_t metric_floor,
@@ -1029,7 +970,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                      make_int(static_cast<std::int64_t>(reply.metric)),
                      make_int(static_cast<std::int64_t>(reply.has_evidence))});
             };
-
             // #5403: task/global budget report/charge.
             const auto budget_call = [&](std::uint64_t budget_op, std::uint64_t task,
                                          std::uint64_t tokens, std::uint64_t wall_ms,
@@ -1069,7 +1009,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(reply.failure_limit)),
                                      make_int(static_cast<std::int64_t>(reply.flags))});
             };
-
             if (op == "subscribe") {
                 std::int64_t channel = 0;
                 if (a.size() < 3 || !bus_int(a[2], &channel))
@@ -1098,7 +1037,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(cb.length)),
                                      make_int(static_cast<std::int64_t>(cb.snapshot))});
             }
-
             if (op == "query") {
                 std::int64_t channel = 0, since_gen = 0, since_count = 0;
                 if (a.size() < 5 || !bus_int(a[2], &channel) || !bus_int(a[3], &since_gen) ||
@@ -1200,7 +1138,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(cb.total)),
                                      make_int(static_cast<std::int64_t>(cb.snapshot)), listed});
             }
-
             // #5399/#5404: the task board. post-task takes an optional
             // flags word (bit 0 = needs approval).
             if (op == "post-task" || op == "claim" || op == "heartbeat" || op == "complete" ||
@@ -1243,7 +1180,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      static_cast<std::uint64_t>(arg2), 0);
                 return task_call(5, static_cast<std::uint64_t>(arg1), 0, 0, 0, 0);
             }
-
             // #5404: request/approve/deny an approval object.
             if (op == "approve") {
                 std::int64_t object = 0, decision = 0, timeout = 0;
@@ -1280,7 +1216,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(reply.deadline_ms)),
                                      make_int(static_cast<std::int64_t>(reply.actor))});
             }
-
             // #5402: executable acceptance contracts.
             if (op == "contract") {
                 std::int64_t task = 0, test_ref = 0, floor = 0;
@@ -1308,7 +1243,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      static_cast<std::uint64_t>(tests),
                                      static_cast<std::uint64_t>(metric));
             }
-
             // #5403: task/global budgets.
             if (op == "budget-report") {
                 std::int64_t task = 0;
@@ -1330,7 +1264,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     1, static_cast<std::uint64_t>(task), static_cast<std::uint64_t>(tokens),
                     static_cast<std::uint64_t>(wall), static_cast<std::uint64_t>(failures));
             }
-
             if (op == "publish-metric") {
                 std::int64_t key = 0, value = 0;
                 if (a.size() < 4 || !bus_int(a[2], &key) || !bus_int(a[3], &value))
@@ -1377,8 +1310,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(cb.generation)),
                                      make_int(static_cast<std::int64_t>(cb.count))});
             }
-
-
             if (op == "trial") {
                 std::int64_t channel = 1, task = 0;
                 if (a.size() >= 3 && !bus_int(a[2], &channel))
@@ -1405,7 +1336,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(ev, {bus_string(ev, "ok"),
                                      make_int(static_cast<std::int64_t>(granted.worldline))});
             }
-
             if (op == "keep" || op == "rollback") {
                 std::int64_t worldline = 0, node = 0, value = 0;
                 if (a.size() < 3 || !bus_int(a[2], &worldline))
@@ -1449,8 +1379,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(
                     ev, {bus_string(ev, "ok"), make_int(static_cast<std::int64_t>(worldline))});
             }
-
-
             if (op == "grant") {
                 std::int64_t bits = 0, channels = 0, loans = 0, expires = 0, worldline = 0;
                 std::int64_t task = 0;
@@ -1486,7 +1414,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(
                     ev, {bus_string(ev, "ok"), make_int(static_cast<std::int64_t>(reply.token))});
             }
-
             // #5377: activate a granted token — narrow this session's caps
             // to the token's effective (scoped) capability. The judge uses
             // the host's delegated keep+rollback on a single worldline.
@@ -1516,7 +1443,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(ok.channel)),
                                      make_int(static_cast<std::int64_t>(ok.worldline))});
             }
-
             if (op == "revoke") {
                 std::int64_t token = 0;
                 if (a.size() < 3 || !bus_int(a[2], &token))
@@ -1536,7 +1462,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 }
                 return bus_list(ev, {bus_string(ev, "ok")});
             }
-
             if (op == "audit") {
                 std::int64_t worldline = 0, actor = 0, since_seq = 0, task = 0;
                 if (a.size() >= 3 && !bus_int(a[2], &worldline))
@@ -1594,7 +1519,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(ar.count)),
                                      make_int(static_cast<std::int64_t>(ar.truncated)), listed});
             }
-
             // #5397: the host's live define names. The node ids are
             // host-local, so a peer asks the host for the name it wants
             // to rewrite instead of guessing an id.
@@ -1640,7 +1564,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(reply.count)),
                                      make_int(static_cast<std::int64_t>(reply.truncated)), listed});
             }
-
             // #5397: read back a committed string-table entry — a
             // candidate define's source. The judge measures the
             // candidate body on held-out data, so it must see the text
@@ -1674,7 +1597,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                        std::min<std::size_t>(hdr.len, body.size()));
                 return bus_list(ev, {bus_string(ev, "ok"), bus_string(ev, text)});
             }
-
             // #5397: the reproduction package of one worldline. It
             // carries the five-tuple, the held-out windows, the policy
             // snapshot and the verdict, so the admission decision can
@@ -1809,7 +1731,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(ev, {bus_string(ev, "ok"), five, windows, policy, verdict,
                                      bus_string(ev, json)});
             }
-
             // #5393: the admission round state machine. A peer asks
             // the coordinator to open a round; the host decides. The
             // state and the budget are queries.
@@ -1861,7 +1782,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(reply.sealed)),
                                      bus_string(ev, reason)});
             }
-
             // #5394: the degradation detector — its state, and the
             // versioned configuration (install or roll back).
             if (op == "degradation-state" || op == "degrade-install" || op == "degrade-rollback") {
@@ -1998,7 +1918,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(
                     ev, {bus_string(ev, "ok"), make_int(static_cast<std::int64_t>(reply.version))});
             }
-
             // #5400: the supervisor's scaling query. The host measures
             // its own slack; the reply is the worker count it fits.
             if (op == "supervise") {
@@ -2034,7 +1953,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(reply.reason)),
                                      make_int(static_cast<std::int64_t>(reply.open_tasks))});
             }
-
             // #5395: the bus's own performance counters and the
             // capacity plan.
             if (op == "slo" || op == "capacity-plan") {
@@ -2090,7 +2008,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(reply.source_slots)),
                                      make_int(static_cast<std::int64_t>(reply.source_bytes))});
             }
-
             // #5392: replay the audit log — the reconstructed lineage,
             // the integrity findings and the reproduced verdicts. The
             // evo export renders the same lineage as evo schema v2
@@ -2225,8 +2142,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                                             sizeof(reply.first_reason)))),
                          listed});
             }
-
-
             if (op == "publish-cct" || op == "publish-patch" || op == "publish-worldline") {
                 if (op == "publish-cct") {
                     std::int64_t parent = 0, mid = 0, node = 0, samples = 0, self_ns = 0;
@@ -2271,7 +2186,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 rec.patch_len = static_cast<std::uint64_t>(patch_len);
                 return bus_publish_record(ev, *state, 4, &rec, sizeof(rec));
             }
-
             // #5378: publish a candidate define source into the image's
             // string table; returns (ok index generation). The proposer
             // then publishes a patch with field=kPatchSourceField and
@@ -2304,7 +2218,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(ok.offset)),
                                      make_int(static_cast<std::int64_t>(ok.generation))});
             }
-
             // #5379: bind the evidence five-tuple to a pending trial.
             // (bus-call "bind-evidence" sid wl baseline candidate workload seed verifier)
             if (op == "bind-evidence") {
@@ -2338,7 +2251,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 }
                 return bus_list(ev, {bus_string(ev, "ok"), make_int(wl)});
             }
-
             // #5379: read a trial's bound evidence five-tuple.
             // (bus-call "evidence" sid wl) -> (ok baseline candidate workload seed verifier)
             if (op == "evidence") {
@@ -2384,7 +2296,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 }
                 return bus_error(ev, "unregistered-id", "worldline has no committed record");
             }
-
             // #5391: bind the judge's held-out evidence to a pending
             // trial. The coordinator recomputes the admission verdict
             // from the windows; the judge's own summary is audited, not
@@ -2445,7 +2356,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 }
                 return bus_list(ev, {bus_string(ev, "ok"), make_int(wl)});
             }
-
             // #5391: read the coordinator's admission verdict for a
             // worldline. (bus-call "gate-evidence" sid wl)
             // -> (ok verdict family adjusted threshold fingerprint)
@@ -2487,7 +2397,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                      make_int(static_cast<std::int64_t>(found.gate_threshold_ppm & kImm)),
                      make_int(static_cast<std::int64_t>(found.gate_fingerprint & kImm))});
             }
-
             // #5379: read the coordinator's digest of a trial's patch
             // bytes, to bind as candidate_hash. (bus-call "candidate-digest" sid wl)
             if (op == "candidate-digest") {
@@ -2513,7 +2422,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(
                     ev, {bus_string(ev, "ok"), make_int(static_cast<std::int64_t>(ok.offset))});
             }
-
             // #5381: seal the active canary early (judge confirmation).
             if (op == "canary-confirm") {
                 std::int64_t wl = 0;
@@ -2536,8 +2444,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 }
                 return bus_list(ev, {bus_string(ev, "ok"), make_int(wl)});
             }
-
-
             if (op == "project-nodes") {
                 auto* flat = active_workspace(ev, *state);
                 if (flat == nullptr)
@@ -2595,7 +2501,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_publish_record(ev, *state, 5, records.data(),
                                           records.size() * sizeof(aura::bus::NodeRecord));
             }
-
             // Live patch producer: every committed mutation that carries
             // rollback data is a real patch of the live AST. The worldline
             // slot names the rebind in force when it happened, so a reader
@@ -2678,7 +2583,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                      make_int(static_cast<std::int64_t>(cursor)),
                                      make_int(static_cast<std::int64_t>(skipped))});
             }
-
             // Live worldline producer: one record per committed rebind, in
             // mutation order. id is the real mutation id, parent is the
             // parent mutation's worldline slot, and the patch range is the
@@ -2751,7 +2655,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                  make_int(static_cast<std::int64_t>(state->worldlines_published)),
                                  make_int(static_cast<std::int64_t>(cursor))});
             }
-
             // Live CCT producer: project the call-site tree of the live
             // FlatAST. One record per Call node, parent = the enclosing
             // Call node, mid = the callee symbol; samples=1 marks one
@@ -2879,7 +2782,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                 {bus_string(ev, "ok"),
                                  make_int(static_cast<std::int64_t>(records.size())), make_int(0)});
             }
-
             // Agent query face (#5125): reader-side aggregations over the
             // mapped image. No control frame and no extra copy of the CCT.
             if (op == "constraints") {
@@ -2921,7 +2823,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                 {bus_string(ev, "ok"), make_int(static_cast<std::int64_t>(version)),
                                  make_int(static_cast<std::int64_t>(rules.size())), rows});
             }
-
             if (op == "install-constraint") {
                 if (a.size() < 4 || !is_string(a[2]) || !is_string(a[3]))
                     return bus_error(ev, "validation-failed",
@@ -2955,7 +2856,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(ev, {bus_string(ev, "ok"),
                                      make_int(static_cast<std::int64_t>(granted.generation))});
             }
-
             if (op == "rollback-constraints") {
                 aura::bus::LoanBody empty{};
                 if (!aura::bus::send_request(
@@ -2974,7 +2874,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 }
                 return bus_list(ev, {bus_string(ev, "ok")});
             }
-
             if (op == "hotspots") {
                 std::int64_t top = 0;
                 if (a.size() < 3 || !bus_int(a[2], &top) || top < 0)
@@ -2998,7 +2897,6 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(ev, {bus_string(ev, "ok"),
                                      make_int(static_cast<std::int64_t>(hotspots.size())), rows});
             }
-
             if (op == "worldline-diff") {
                 std::int64_t id_a = 0, id_b = 0;
                 if (a.size() < 4 || !bus_int(a[2], &id_a) || !bus_int(a[3], &id_b))
@@ -3025,17 +2923,14 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 return bus_list(ev, {bus_string(ev, "ok"), make_int(diff.state_a),
                                      make_int(diff.state_b), rows});
             }
-
             return bus_error(ev, "unsupported", "unknown bus-call op");
         },
         pure_general(::aura::scale::kMaskFF, "(string any...) -> list",
                      "Bus session bridge: attach, detach, subscribe, query, publish-metric."));
-
     // g_tl_arena is thread-local TLarena declared in runtime_shared.h.
     // #5144: dispatch-only alias; reachable via (query :arena-offset).
     ev.primitives().add_hidden("query:arena-offset", [](const auto&) -> EvalValue {
         return make_int(static_cast<int64_t>(g_tl_arena.offset));
     });
 }
-
 } // namespace aura::compiler::primitives_detail

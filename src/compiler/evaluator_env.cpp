@@ -1,10 +1,8 @@
 // evaluator_env.cpp — P1-d: Env, EnvFrame, EnvView, and env-frame arena
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
 #include "core/published_snapshot.hh"
-
 #include "runtime_shared.h"
 #include <array>
 #include <atomic>
@@ -18,13 +16,10 @@ module;
 #include "serve/fiber.h"          // Issue #2498: orphan_root_release registration on fiber context
 #include "env_frame_arena.hh"     // Issue #4790: loud EnvFrame arena exhaustion
 #include "compiler/linear_frame_sweep_budget.hh" // Issue #5274: bounded frame sweep
-
 #include <cstdlib> // Issue #2930: getenv AURA_BRIDGE_EPOCH_LEGACY_TRUST
-
 #include "core/request_arena.hh"
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.arena; // Issue #4386: moving_compact_feature_enabled
@@ -33,9 +28,7 @@ import aura.core.envframe_lifetime;   // Issue #2164: hold-pin compact gate
 import aura.core.lifetime_pin;        // Issue #2353: linear_root_snapshot for revalidate
 import aura.compiler.root_remap_pass; // Issue #2368: last_root_remap_any_fail
 import aura.compiler.value;
-
 namespace aura::compiler {
-
 // Issue #2116: process-wide dual-path desync policy.
 // 0 = Hard (production default): never continue with half-consistent frame.
 // 1 = Soft (compat/debug): legacy materialize + GC walk continue.
@@ -44,7 +37,6 @@ namespace {
     // Issue #4464: #2116 capture desync checks. Once per snapshot build.
     std::atomic<std::uint64_t> g_capture_dual_diverge_checks{0};
 } // namespace
-
 using types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -75,7 +67,6 @@ using types::make_cell;
 using types::make_closure;
 using types::make_error;
 using types::make_float;
-
 // Issue #2091 / #3267: publish hook used at env_generation_ bump
 // sites (member function so it sees env_frames_ directly without
 // needing a public view accessor). Captures both env_frame_version
@@ -96,7 +87,6 @@ void Evaluator::publish_live_env_linear_to_bridge() const noexcept {
             std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
     publish_live_env_linear_to_bridge_holding_env_lock();
 }
-
 void Evaluator::publish_live_env_linear_to_bridge_holding_env_lock() const noexcept {
     std::uint8_t max_lin = 0;
     for (const auto& fr : env_frames_) {
@@ -109,7 +99,6 @@ void Evaluator::publish_live_env_linear_to_bridge_holding_env_lock() const noexc
     // env_generation_ bumped with a stale max_lin (or the reverse).
     aura_set_aot_live_bridge_state(env_generation_, max_lin);
 }
-
 // Issue #1365 / #2129: stamp bridge_epoch + aggregate linear_state.
 void Evaluator::stamp_closure_bridge_epoch(Closure& cl) const noexcept {
     // Issue #3267: cl.bridge_epoch is a closure-creation timestamp,
@@ -145,7 +134,6 @@ void Evaluator::stamp_closure_bridge_epoch(Closure& cl) const noexcept {
             m->linear_closure_state_stamp_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #4585: stamp_closure_bridge_epoch stores current_bridge_epoch(),
 // which is the mutation epoch. While that epoch is still 0, tracking is
 // inactive and is_bridge_stale(0, 0) is fresh. set-code's #3691 bump is
@@ -177,7 +165,6 @@ void Evaluator::adopt_pre_tracking_closure_bridge_epochs() noexcept {
         }
     }
 }
-
 // Issue #4585 / #2569: soft recover for a bridge bump that did not go
 // through expire_stale_live_closures_. A usable tree-walker body is still
 // the closure's own flat (set-code keeps the previous arena alive). Match
@@ -209,7 +196,6 @@ void Evaluator::restamp_usable_closure_bridge_epochs() noexcept {
         }
     }
 }
-
 // Issue #1365 / #2930: bridge_epoch staleness (fail-closed for unstamped).
 // Defined out-of-line so bridge_epoch_zero_stats.h is shared with the JIT
 // dual-freshness path without importing Evaluator into aura_jit_bridge.cpp.
@@ -219,7 +205,6 @@ std::uint64_t Evaluator::bridge_epoch_zero_observed_total_v_read() noexcept {
 std::uint64_t Evaluator::bridge_epoch_zero_treated_stale_total_v_read() noexcept {
     return aura::compiler::bridge_epoch_zero::treated_stale_v_read();
 }
-
 bool Evaluator::is_bridge_stale(std::uint64_t bridge_epoch, std::uint64_t current_epoch) noexcept {
     if (current_epoch == 0)
         return false; // tracking inactive — zero extra work
@@ -251,24 +236,19 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #2116: dual-path desync policy helpers.
 void Evaluator::set_envframe_dual_path_desync_mode(int mode) noexcept {
     g_envframe_dual_path_desync_mode.store(mode == 1 ? 1 : 0, std::memory_order_relaxed);
 }
-
 int Evaluator::get_envframe_dual_path_desync_mode() noexcept {
     return g_envframe_dual_path_desync_mode.load(std::memory_order_relaxed);
 }
-
 bool Evaluator::envframe_dual_path_desync_is_hard() noexcept {
     return get_envframe_dual_path_desync_mode() == 0;
 }
-
 void Evaluator::reset_envframe_dual_path_desync_mode_for_test() noexcept {
     g_envframe_dual_path_desync_mode.store(0, std::memory_order_relaxed);
 }
-
 void Evaluator::inject_envframe_dual_path_desync_for_test(EnvId id) noexcept {
     if (id == NULL_ENV_ID)
         return;
@@ -289,11 +269,9 @@ void Evaluator::inject_envframe_dual_path_desync_for_test(EnvId id) noexcept {
     // epoch unchanged would keep serving the pre-inject snapshot.
     cap_snap_epoch.fetch_add(1, std::memory_order_release);
 }
-
 std::uint64_t Evaluator::capture_dual_diverge_checks_for_test() noexcept {
     return g_capture_dual_diverge_checks.load(std::memory_order_relaxed);
 }
-
 // Issue #2116 / #4464: length + content desync of bindings_ vs
 // bindings_symid_. Same three checks as ensure_dual_path_consistent,
 // without its counter bumps. materialize_call_env's legacy path still
@@ -317,7 +295,6 @@ static bool capture_frame_dual_diverges(const EnvFrame& fr) noexcept {
     }
     return false;
 }
-
 // Depth guard: protects Env::lookup against cyclic parent chains
 // (thread_local since lookup can be called from multiple fibers).
 //
@@ -385,8 +362,6 @@ namespace {
         return &o->top_env_bindings_mutex();
     }
 } // namespace
-
-
 namespace {
     // Issue #6050: per-thread direct-mapped cache for shared top-env lookup.
     // Entries are copied EvalValues (and a negative marker for names that
@@ -403,7 +378,6 @@ namespace {
         bool valid = false;
     };
     constexpr std::size_t kTopEnvLookupCacheSize = 64;
-
     [[nodiscard]] constexpr std::uint64_t top_env_name_hash(std::string_view s) noexcept {
         std::uint64_t h = 1469598103934665603ULL;
         for (const unsigned char c : s) {
@@ -412,13 +386,11 @@ namespace {
         }
         return h;
     }
-
     [[nodiscard]] TopEnvLookupCacheEntry& top_env_cache_slot(std::string_view name) noexcept {
         static thread_local std::array<TopEnvLookupCacheEntry, kTopEnvLookupCacheSize> cache{};
         return cache[top_env_name_hash(name) & (kTopEnvLookupCacheSize - 1)];
     }
 } // namespace
-
 namespace {
     // Issue #4717: how deep THIS thread holds the shared top-env binding lock.
     // Re-entrancy comes from Env methods that call each other (set_linear_
@@ -427,7 +399,6 @@ namespace {
     // counter next to its only users.
     thread_local int t_env_bind_depth = 0;
 } // namespace
-
 Env::BindingsGuard::BindingsGuard(BindingsGuard&& o) noexcept
     : held_(o.held_)
     , exclusive_(o.exclusive_)
@@ -436,7 +407,6 @@ Env::BindingsGuard::BindingsGuard(BindingsGuard&& o) noexcept
     , ulk_(std::move(o.ulk_)) {
     o.held_ = false;
 }
-
 Env::BindingsGuard& Env::BindingsGuard::operator=(BindingsGuard&& o) noexcept {
     if (this != &o) {
         if (held_)
@@ -450,13 +420,11 @@ Env::BindingsGuard& Env::BindingsGuard::operator=(BindingsGuard&& o) noexcept {
     }
     return *this;
 }
-
 // Member locks release AFTER the (inline) destructor body; the depth
 // decrement only tracks this thread's re-entrancy bookkeeping.
 void Env::BindingsGuard::note_released() noexcept {
     --t_env_bind_depth;
 }
-
 void Env::BindingsGuard::unlock() noexcept {
     if (!held_)
         return;
@@ -465,7 +433,6 @@ void Env::BindingsGuard::unlock() noexcept {
     slk_ = std::shared_lock<std::shared_mutex>();
     ulk_ = std::unique_lock<std::shared_mutex>();
 }
-
 Env::BindingsGuard Env::BindingsGuard::acquire(const Env& e, bool exclusive) {
     BindingsGuard g;
     if (t_env_bind_depth > 0)
@@ -483,7 +450,6 @@ Env::BindingsGuard Env::BindingsGuard::acquire(const Env& e, bool exclusive) {
     ++t_env_bind_depth;
     return g;
 }
-
 std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // The pre (!n.empty()) is on the declaration in evaluator.ixx.
     if (!env_lookup_enter())
@@ -536,7 +502,6 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             return &e.bindings_symid_[*slot].second;
         return nullptr;
     };
-
     // 1. Check local bindings — Issue #894: O(1) via binding_index_
     // Issue #4350: the index is authoritative — every writer of bindings_
     // (bind*, replace_string_bindings, unbind_local, the module export
@@ -950,7 +915,6 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     }
     return std::nullopt;
 }
-
 // ── lookup_binding: returns raw binding (cell sentinel as-is) ─
 // Issue #1860: pre-#1860 walked parent_ with no depth guard —
 // a cyclic parent_ chain stack-overflowed the C++ call stack.
@@ -965,7 +929,6 @@ std::optional<EvalValue> Env::lookup_own_binding(std::string_view n) const {
         return bindings_[*slot].second;
     return std::nullopt;
 }
-
 std::optional<EvalValue> Env::lookup_binding(std::string_view n) const {
     ensure_name_mirror();
     // #1860 depth guard. #5639: index is authoritative once built (#4350).
@@ -979,7 +942,6 @@ std::optional<EvalValue> Env::lookup_binding(std::string_view n) const {
         return v;
     return parent_ ? parent_->lookup_binding(n) : std::nullopt;
 }
-
 // Issue #145: SymId fast path. Pushes to bindings_symid_
 // (canonical) and mirrors to bindings_ (string form) if
 // pool_ is set. The mirror is needed because the lambda body
@@ -1111,7 +1073,6 @@ void Env::set_pool(const aura::ast::StringPool* p) {
     }
     pool_.store(p, std::memory_order_release);
 }
-
 void Env::copy_capture_vectors(std::span<const std::pair<aura::ast::SymId, types::EvalValue>> syms,
                                std::span<const std::pair<std::string, types::EvalValue>> names,
                                std::shared_ptr<const CapSnapshot> indexes) {
@@ -1122,7 +1083,6 @@ void Env::copy_capture_vectors(std::span<const std::pair<aura::ast::SymId, types
     binding_index_.clear();
     capture_index_ = std::move(indexes);
 }
-
 void Env::note_symid_index_after_append(aura::ast::SymId s) {
     const auto n = bindings_symid_.size();
     if (capture_index_) {
@@ -1148,7 +1108,6 @@ void Env::note_symid_index_after_append(aura::ast::SymId s) {
         }
     }
 }
-
 void Env::note_name_index_after_append(std::string_view name) const {
     const auto n = bindings_.size();
     if (n == 0)
@@ -1175,7 +1134,6 @@ void Env::note_name_index_after_append(std::string_view name) const {
         }
     }
 }
-
 std::optional<std::size_t> Env::find_symid_slot(aura::ast::SymId s) const {
     const auto n = bindings_symid_.size();
     const bool shared = capture_index_ != nullptr && n > 8;
@@ -1208,7 +1166,6 @@ std::optional<std::size_t> Env::find_symid_slot(aura::ast::SymId s) const {
         return idx;
     return std::nullopt;
 }
-
 void Env::materialize_name_mirror_slow() const {
     if (!name_mirror_deferred_)
         return;
@@ -1231,7 +1188,6 @@ void Env::materialize_name_mirror_slow() const {
         }
     }
 }
-
 void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prims_table,
                                    std::shared_ptr<const CapSnapshot> snap_ptr,
                                    const aura::ast::StringPool* pool_ptr, EnvId parent_frame_id,
@@ -1262,7 +1218,6 @@ void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prim
     env_version_ = version_stamp;
     arena_frame_id_ = aura::req_arena::active_frame_id();
 }
-
 void Env::bind_params_symid_deferred(std::span<const aura::ast::SymId> param_syms,
                                      std::span<const types::EvalValue> arg_vals) {
     const std::size_t count = std::min(param_syms.size(), arg_vals.size());
@@ -1287,7 +1242,6 @@ void Env::bind_params_symid_deferred(std::span<const aura::ast::SymId> param_sym
         name_mirror_deferred_ = false;
     }
 }
-
 void Env::release_call_frame_refs() noexcept {
     bindings_symid_.clear();
     bindings_linear_ownership_state_.clear();
@@ -1306,7 +1260,6 @@ void Env::release_call_frame_refs() noexcept {
     }
     name_mirror_deferred_ = false;
 }
-
 std::optional<std::size_t> Env::find_name_slot(std::string_view n) const {
     ensure_name_mirror();
     const auto len = bindings_.size();
@@ -1339,18 +1292,15 @@ std::optional<std::size_t> Env::find_name_slot(std::string_view n) const {
         return idx;
     return std::nullopt;
 }
-
 void Env::reserve_bindings(std::size_t n) {
     auto bind_guard = lock_bindings_exclusive();
     bindings_symid_.reserve(n);
     bindings_.reserve(n);
     bindings_linear_ownership_state_.reserve(n);
 }
-
 void Env::bind_symid(aura::ast::SymId s, types::EvalValue v) {
     bind_symid_with_linear_state(s, std::move(v), linear_rt::Untracked);
 }
-
 void Env::bind_symid_fast(aura::ast::SymId s, types::EvalValue v) {
     auto bind_guard = lock_bindings_exclusive();
     bindings_symid_.emplace_back(s, std::move(v));
@@ -1362,7 +1312,6 @@ void Env::bind_symid_fast(aura::ast::SymId s, types::EvalValue v) {
     if (owner_ != nullptr && owner_->env_is_workspace_root(this) && !bindings_symid_.empty())
         owner_->note_workspace_binding(bindings_symid_.back().second);
 }
-
 // Issue #1862 (writer side of lookup_by_symid race): multi-step write
 // to bindings_symid_ / linear state / optional string mirror. No lock
 // — same Env single-writer contract as bind_with_linear_state (#1861).
@@ -1408,7 +1357,6 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
     if (owner_ != nullptr && owner_->env_is_workspace_root(this) && !bindings_symid_.empty())
         owner_->note_workspace_binding(bindings_symid_.back().second);
 }
-
 // Issue #1861: multi-step write (bindings_ emplace + binding_index_
 // insert + optional pool intern). Not atomic / not locked — safe only
 // under the Env single-writer contract documented on class Env
@@ -1441,7 +1389,6 @@ void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::ui
     if (seal && owner_ != nullptr && owner_->env_is_workspace_root(this) && !bindings_.empty())
         owner_->note_workspace_binding(bindings_.back().second);
 }
-
 // Issue #2872: drop the most recent local string binding for `n`.
 // Rebuilds binding_index_ after erase. Does not touch bindings_symid_
 // (call unbind_local_symid separately so dual-write bind can roll back both).
@@ -1480,7 +1427,6 @@ bool Env::unbind_local(std::string_view n) {
     }
     return removed;
 }
-
 bool Env::unbind_local_symid(aura::ast::SymId s) {
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
     bool removed = false;
@@ -1513,7 +1459,6 @@ bool Env::unbind_local_symid(aura::ast::SymId s) {
         owner_->note_top_binding_changed();
     return removed;
 }
-
 std::optional<types::EvalValue> Env::local_symid_last(aura::ast::SymId s) const {
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
     if (s == aura::ast::INVALID_SYM || bindings_symid_.empty())
@@ -1524,7 +1469,6 @@ std::optional<types::EvalValue> Env::local_symid_last(aura::ast::SymId s) const 
         return bindings_symid_[*slot].second;
     return std::nullopt;
 }
-
 bool Env::overwrite_param_slots(std::span<const aura::ast::SymId> syms,
                                 std::span<const types::EvalValue> vals) {
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
@@ -1557,7 +1501,6 @@ bool Env::overwrite_param_slots(std::span<const aura::ast::SymId> syms,
     }
     return true;
 }
-
 aura::core::VoidResult Env::set_linear_ownership_state(aura::ast::SymId s, std::uint8_t state) {
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
     for (std::size_t i = bindings_symid_.size(); i > 0; --i) {
@@ -1576,7 +1519,6 @@ aura::core::VoidResult Env::set_linear_ownership_state(aura::ast::SymId s, std::
                               std::string("Env: symbol not found in bindings_symid_: SymId=") +
                                   std::to_string(static_cast<std::uint64_t>(s))});
 }
-
 aura::core::VoidResult Env::set_linear_ownership_state_by_name(std::string_view n,
                                                                std::uint8_t state) {
     if (pool_) {
@@ -1590,7 +1532,6 @@ aura::core::VoidResult Env::set_linear_ownership_state_by_name(std::string_view 
         aura::core::AuraErrorKind::UnboundVariable,
         std::string("Env: pool_ is null, cannot resolve name: ") + std::string(n)});
 }
-
 // Issue #145: SymId-based lookup. Iterates bindings_symid_
 // (which the bind_symid path writes to) with integer compare.
 // Most-recent-binding-wins semantics, matching the string-based
@@ -1617,10 +1558,7 @@ bool Env::has_mounted_export_view(const ExportTable* tbl, std::string_view prefi
     auto bind_guard = lock_bindings_shared();
     return mounted_export_view_keys_.contains(ExportViewKeyRef{tbl, prefix});
 }
-
-
 namespace {
-
     struct ExportIndexSpinGuard {
         std::atomic<std::uint8_t>& flag;
         explicit ExportIndexSpinGuard(std::atomic<std::uint8_t>& f) noexcept
@@ -1633,15 +1571,12 @@ namespace {
         ExportIndexSpinGuard(const ExportIndexSpinGuard&) = delete;
         ExportIndexSpinGuard& operator=(const ExportIndexSpinGuard&) = delete;
     };
-
 } // namespace
-
 std::shared_ptr<const ExportViewIndex>
 ExportViewIndex::build(std::span<const ExportTableView> views) {
     auto out = std::make_shared<ExportViewIndex>();
     if (views.empty())
         return out;
-
     // 1. 按原语义（低优先级 -> 高优先级）扁平展开所有未卸载视图，并仅保留每个 (table, prefix)
     // 的最后一次出现。
     //    后出现的相同 (table, prefix) 会 100% 覆盖先出现的同对键值，且 detached 共享同一
@@ -1664,7 +1599,6 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
     }
     if (expanded.empty())
         return out;
-
     // 逆序去重，再反转回正向（低优先级 -> 高优先级）
     std::vector<FlatView> dedup;
     dedup.reserve(expanded.size());
@@ -1688,7 +1622,6 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
             dedup.push_back(fv);
     }
     std::reverse(dedup.begin(), dedup.end());
-
     // 2. 统计上界容量与前缀键总字节数（一次性预分配
     // prefixed_key_arena，确保插入期间零重分配、key_ptr 绝不失效）
     std::size_t upper_keys = 0;
@@ -1715,7 +1648,6 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
     }
     if (upper_keys == 0)
         return out;
-
     // 2 的幂容量，保证负载因子 <= 0.5（至少 16 槽位）
     std::size_t cap = ::aura::scale::kBits16;
     const std::size_t min_cap = upper_keys * 2;
@@ -1728,7 +1660,6 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
         arena = std::make_shared<std::string>();
         arena->reserve(prefixed_bytes);
     }
-
     auto put = [&](std::string_view key, const ExportEntry* entry, const ExportTable* tbl,
                    const ExportTable* owner) {
         const std::uint64_t name_hash = ExportViewIndex::hash_name(key);
@@ -1756,7 +1687,6 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
             idx = (idx + 1) & out->mask_;
         }
     };
-
     // 3. 正向写入：同视图内先无前缀、再带前缀（等价于 export_view_lookup_own 先查前缀再查无前缀）
     for (const FlatView& fv : dedup) {
         const ExportTableView* vp = fv.view;
@@ -1783,12 +1713,10 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
         out->prefixed_key_arenas_.push_back(std::move(arena));
     return out;
 }
-
 std::shared_ptr<const ExportViewIndex> ExportViewIndex::try_append(const ExportViewIndex& base,
                                                                    const ExportTableView& view) {
     if (base.slots_.empty() || !view.table || view.table->detached.load(std::memory_order_acquire))
         return nullptr;
-
     struct FlatView {
         const ExportTableView* view = nullptr;
         const std::shared_ptr<const ExportTable>* owner = nullptr;
@@ -1801,7 +1729,6 @@ std::shared_ptr<const ExportViewIndex> ExportViewIndex::try_append(const ExportV
         expanded.push_back(FlatView{&tv, &view.table});
     }
     expanded.push_back(FlatView{&view, &view.table});
-
     std::size_t added_upper_keys = 0;
     std::size_t added_prefixed_bytes = 0;
     for (const FlatView& fv : expanded) {
@@ -1819,20 +1746,17 @@ std::shared_ptr<const ExportViewIndex> ExportViewIndex::try_append(const ExportV
     // 负载因子超过 0.5 时返回空，由调用方退化至全量扩容重建
     if (base.used_slots_ + added_upper_keys > base.slots_.size() / 2)
         return nullptr;
-
     auto out = std::make_shared<ExportViewIndex>(base);
     out->kept_tables_.push_back(view.table);
     for (const auto& tv : view.table->transitive_views) {
         if (tv.table && !tv.table->detached.load(std::memory_order_acquire))
             out->kept_tables_.push_back(tv.table);
     }
-
     std::shared_ptr<std::string> arena;
     if (added_prefixed_bytes > 0) {
         arena = std::make_shared<std::string>();
         arena->reserve(added_prefixed_bytes);
     }
-
     auto put = [&](std::string_view key, const ExportEntry* entry, const ExportTable* tbl,
                    const ExportTable* owner) {
         const std::uint64_t name_hash = ExportViewIndex::hash_name(key);
@@ -1859,7 +1783,6 @@ std::shared_ptr<const ExportViewIndex> ExportViewIndex::try_append(const ExportV
             idx = (idx + 1) & out->mask_;
         }
     };
-
     for (const FlatView& fv : expanded) {
         const ExportTableView* vp = fv.view;
         const ExportTable* tbl = vp->table.get();
@@ -1885,17 +1808,14 @@ std::shared_ptr<const ExportViewIndex> ExportViewIndex::try_append(const ExportV
         out->prefixed_key_arenas_.push_back(std::move(arena));
     return out;
 }
-
 namespace {
     template <typename Fn>
     concept ExportEntryConsumer = std::invocable<Fn, const ExportEntry&>;
 } // namespace
-
 void Env::publish_export_view_index(
     std::shared_ptr<const ExportViewIndex> next_index) const noexcept {
     (void)export_view_index_.publish(std::move(next_index));
 }
-
 bool Env::ensure_export_view_index() const noexcept {
     if (export_view_index_.is_published())
         return true;
@@ -1903,25 +1823,21 @@ bool Env::ensure_export_view_index() const noexcept {
         return false;
     return export_view_index_.ensure([this]() { return ExportViewIndex::build(export_views_); });
 }
-
 bool Env::rebuild_export_view_index(std::uint64_t stale_version) const noexcept {
     if (export_views_.empty())
         return false;
     return export_view_index_.publish_if_version(
         stale_version, [this]() { return ExportViewIndex::build(export_views_); });
 }
-
 std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index() const {
     if (export_views_.empty())
         return nullptr;
     (void)ensure_export_view_index();
     return export_view_index_.snapshot_shared();
 }
-
 std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index_if_built() const {
     return export_view_index_.snapshot_shared();
 }
-
 // Issue #6132 / #6136: 所有导出条目消费均在 PublishedSnapshot::ReadGuard 或共享绑定锁作用域内完成，
 // 绝不向外部返回裸 ExportEntry* 或裸 ExportViewIndex*。
 std::optional<ExportEntry> Env::lookup_export_views_entry(std::string_view n) const noexcept {
@@ -1959,7 +1875,6 @@ std::optional<ExportEntry> Env::lookup_export_views_entry(std::string_view n) co
         return out;
     if (rc == 0)
         return std::nullopt;
-
     auto bind_guard = lock_bindings_shared();
     for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
         if (const auto* e = export_view_lookup_entry(*it, n))
@@ -1967,7 +1882,6 @@ std::optional<ExportEntry> Env::lookup_export_views_entry(std::string_view n) co
     }
     return std::nullopt;
 }
-
 std::optional<types::EvalValue> Env::lookup_export_views(std::string_view n) const noexcept {
     if (export_views_.empty())
         return std::nullopt;
@@ -1998,7 +1912,6 @@ std::optional<types::EvalValue> Env::lookup_export_views(std::string_view n) con
         return out;
     if (rc == 0)
         return std::nullopt;
-
     auto bind_guard = lock_bindings_shared();
     for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
         if (const auto* e = export_view_lookup_entry(*it, n))
@@ -2006,7 +1919,6 @@ std::optional<types::EvalValue> Env::lookup_export_views(std::string_view n) con
     }
     return std::nullopt;
 }
-
 std::size_t Env::mount_export_view(ExportTableView view) {
     if (!view.table)
         return 0;
@@ -2066,7 +1978,6 @@ std::size_t Env::mount_export_view(ExportTableView view) {
         owner_->note_top_binding_changed();
     return shadow_overrides;
 }
-
 std::optional<types::EvalValue> Env::lookup_local_binding(std::string_view n) const {
     // The pre (!n.empty()) is on the declaration in evaluator.ixx.
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
@@ -2078,7 +1989,6 @@ std::optional<types::EvalValue> Env::lookup_local_binding(std::string_view n) co
         return lookup_export_views(n);
     return std::nullopt;
 }
-
 std::optional<types::EvalValue> Env::lookup_by_symid(aura::ast::SymId s) const {
     if (!env_lookup_enter())
         return std::nullopt;
@@ -2132,7 +2042,6 @@ std::optional<types::EvalValue> Env::lookup_by_symid(aura::ast::SymId s) const {
     }
     return parent_ ? parent_->lookup_by_symid(s) : std::nullopt;
 }
-
 // Issue #207 (Cycle 1): bindings_with_names() — materializes
 // the named version of the bindings. Walks the SymId-keyed
 // bindings_symid_ array and resolves each SymId to a name
@@ -2182,7 +2091,6 @@ std::vector<std::pair<std::string, types::EvalValue>> Env::bindings_with_names()
     }
     return out;
 }
-
 // Issue #145 follow-up / Phase 2.5.0: lookup_by_intern — the
 // SymId-first migration scaffold for the eventual bindings_
 // drop. Takes a name string, interns via the given pool
@@ -2251,7 +2159,6 @@ std::optional<types::EvalValue> Env::lookup_by_intern(std::string_view n,
         return v;
     return std::nullopt;
 }
-
 // ═══════════════════════════════════════════════════════════════
 // Issue #145 Phase 2.1 — EnvFrame SoA infrastructure
 // ═══════════════════════════════════════════════════════════════
@@ -2263,7 +2170,6 @@ std::optional<types::EvalValue> Env::lookup_by_intern(std::string_view n,
 // lives on Evaluator (walk_env_frames, lookup_by_symid_chain).
 //
 // Today Env and EnvFrame coexist. Migration is Phase 2.2.
-
 // EnvFrame::bind — parallel to Env::bind (which writes only
 // to bindings_, no mirror). SymId mirroring happens via
 // bind_symid (the fast path). If you need both arrays in sync,
@@ -2271,14 +2177,12 @@ std::optional<types::EvalValue> Env::lookup_by_intern(std::string_view n,
 void EnvFrame::bind(const std::string& n, types::EvalValue v) {
     bind_with_linear_state(n, std::move(v), linear_rt::Untracked);
 }
-
 // EnvFrame::bind_symid — parallel to Env::bind_symid. Mirrors
 // to bindings_ when pool_ is set so legacy lookup(string)
 // callers still find the param.
 void EnvFrame::bind_symid(aura::ast::SymId s, types::EvalValue v) {
     bind_symid_with_linear_state(s, std::move(v), linear_rt::Untracked);
 }
-
 // Issue #1539: bind with explicit linear ownership state.
 // Issue #1861: same single-writer contract as Env::bind_with_linear_state
 // (no frame-level lock; pool intern not TS without external serialize).
@@ -2313,7 +2217,6 @@ void EnvFrame::bind_with_linear_state(const std::string& n, types::EvalValue v,
             owner_->bump_envframe_desync_detected();
     }
 }
-
 void EnvFrame::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v,
                                             std::uint8_t state) {
     invalidate_lookup_index();
@@ -2347,7 +2250,6 @@ void EnvFrame::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue
             owner_->bump_envframe_desync_detected();
     }
 }
-
 // Issue #1903: dual-path consistency enforcement. Three checks:
 //   1. Length: bindings_.size() == bindings_symid_.size()
 //   2. Linear ownership state length matches bindings_symid_.size()
@@ -2366,7 +2268,6 @@ void EnvFrame::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue
 bool EnvFrame::ensure_dual_path_consistent() const noexcept {
     if (owner_)
         owner_->bump_envframe_dual_consistency_asserted();
-
     bool ok = true;
     // Check 1: length equality. The most common drift mode after
     // bind_symid_with_linear_state when pool_.load(std::memory_order_acquire)->resolve(s) returns
@@ -2403,7 +2304,6 @@ bool EnvFrame::ensure_dual_path_consistent() const noexcept {
             }
         }
     }
-
     if (owner_) {
         if (ok)
             owner_->bump_bindings_dual_sync_count();
@@ -2412,7 +2312,6 @@ bool EnvFrame::ensure_dual_path_consistent() const noexcept {
     }
     return ok;
 }
-
 // Issue #5872: materialize_call_env's hot form. cap_snap_for_frame ran
 // the full content check (capture_frame_dual_diverges) when it built the
 // snapshot, and a capture frame's names do not change after alloc; each
@@ -2422,7 +2321,6 @@ bool EnvFrame::ensure_dual_path_consistent() const noexcept {
 bool EnvFrame::ensure_dual_path_consistent_fast() const noexcept {
     if (owner_)
         owner_->bump_envframe_dual_consistency_asserted();
-
     bool ok = bindings_.size() == bindings_symid_.size() &&
               bindings_linear_ownership_state_.size() == bindings_symid_.size();
     if (ok) {
@@ -2434,7 +2332,6 @@ bool EnvFrame::ensure_dual_path_consistent_fast() const noexcept {
             }
         }
     }
-
     if (owner_) {
         if (ok)
             owner_->bump_bindings_dual_sync_count();
@@ -2443,7 +2340,6 @@ bool EnvFrame::ensure_dual_path_consistent_fast() const noexcept {
     }
     return ok;
 }
-
 bool EnvFrame::set_linear_ownership_state(aura::ast::SymId s, std::uint8_t state) {
     for (std::size_t i = bindings_symid_.size(); i > 0; --i) {
         const std::size_t idx = i - 1;
@@ -2458,13 +2354,11 @@ bool EnvFrame::set_linear_ownership_state(aura::ast::SymId s, std::uint8_t state
     }
     return false;
 }
-
 bool EnvFrame::set_linear_ownership_state_by_name(const std::string& n, std::uint8_t state) {
     if (!pool_)
         return false;
     return set_linear_ownership_state(pool_->intern(n), state);
 }
-
 // EnvFrame::lookup_local — Env::lookup minus parent walk +
 // primitive + ADT fallbacks. Pure frame-local lookup. Use
 // Evaluator::walk_env_frames for chain-aware lookup.
@@ -2482,7 +2376,6 @@ std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
     auto out = std::make_shared<EnvFrameLookupIndex>();
     out->sym_count_ = bindings_symid.size();
     out->name_count_ = bindings.size();
-
     if (bindings_symid.size() > kThreshold) {
         std::size_t cap = ::aura::scale::kBits16;
         const std::size_t target = bindings_symid.size() * 2 + 1;
@@ -2508,7 +2401,6 @@ std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
             }
         }
     }
-
     if (bindings.size() > kThreshold) {
         std::size_t cap = ::aura::scale::kBits16;
         const std::size_t target = bindings.size() * 2 + 1;
@@ -2534,10 +2426,8 @@ std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
             }
         }
     }
-
     return out;
 }
-
 bool EnvFrame::ensure_lookup_index() const noexcept {
     const std::size_t nc = bindings_.size();
     const std::size_t sc = bindings_symid_.size();
@@ -2549,7 +2439,6 @@ bool EnvFrame::ensure_lookup_index() const noexcept {
         },
         [this]() { return EnvFrameLookupIndex::build(bindings_, bindings_symid_); });
 }
-
 std::optional<types::EvalValue> EnvFrame::lookup_local_name_only(std::string_view n) const {
     const std::size_t nc = bindings_.size();
     const std::size_t sc = bindings_symid_.size();
@@ -2580,7 +2469,6 @@ std::optional<types::EvalValue> EnvFrame::lookup_local_name_only(std::string_vie
     }
     return std::nullopt;
 }
-
 std::optional<types::EvalValue> EnvFrame::lookup_local(const std::string& n) const {
     // Issue #2251 env_gen fence lives on Evaluator chain walks
     // (lookup_by_symid_chain / walk_env_frames), not frame-local
@@ -2591,7 +2479,6 @@ std::optional<types::EvalValue> EnvFrame::lookup_local(const std::string& n) con
         return lookup_export_views(n);
     return std::nullopt;
 }
-
 // EnvFrame::lookup_local_by_symid — Env::lookup_by_symid minus
 // parent walk. Pure frame-local SymId compare.
 //
@@ -2627,7 +2514,6 @@ std::optional<types::EvalValue> EnvFrame::lookup_local_by_symid(aura::ast::SymId
     }
     return std::nullopt;
 }
-
 // Evaluator::alloc_env_frame — append a new EnvFrame and return
 // its id. The id is the new size()-1 of env_frames_. Returns
 // NULL_ENV_ID on overflow (>4G envs, which is unreachable in
@@ -2643,11 +2529,9 @@ std::uint64_t Evaluator::current_thread_token() noexcept {
     }();
     return token;
 }
-
 bool Evaluator::is_ephemeral_fiber_thread() const noexcept {
     return aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
 }
-
 aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
     // Issue #4717 step 2: allocation fast path + Issue #6065 per-worker TLAB.
     // Slot REUSE rewrites an already-published slot under that id's
@@ -2663,7 +2547,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         std::size_t count = 0;
     };
     static thread_local EnvFrameTlab tlab;
-
     // Issue #4459: reuse a frame the tree-walker sweep cleared.
     auto restamp_reused = [&](EnvId id) -> EnvId {
         // Issue #4790: a reused slot is ALREADY PUBLISHED, so restamp under
@@ -2702,7 +2585,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed); // Issue #5057 AC4
         return id;
     };
-
     // Issue #6065: CLI thread-backend fibers are one OS thread per fiber, so a
     // thread-local 32-slot batch would strand ~29 reuse ids when every fiber
     // thread exits and each sweep would recount them as newly reclaimed
@@ -2717,7 +2599,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         if (id < env_frames_.size())
             return restamp_reused(id);
     }
-
     EnvId popped_id = NULL_ENV_ID;
     {
         std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
@@ -2797,8 +2678,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
     }
     return restamp_reused(popped_id);
 }
-
-
 // Evaluator::alloc_env_frame_from_env — Issue #145 Phase 2.3.
 // Mirror an Env's parallel binding arrays into a new frame in
 // env_frames_. The new frame's parent_id defaults to
@@ -2944,7 +2823,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     }
     return id;
 }
-
 aura::core::EnvFrameHandle Evaluator::make_env_frame_handle(EnvId id) const noexcept {
     const std::size_t n = env_frames_published_size_.load(std::memory_order_acquire);
     if (id == NULL_ENV_ID || id >= n)
@@ -2956,11 +2834,9 @@ aura::core::EnvFrameHandle Evaluator::make_env_frame_handle(EnvId id) const noex
         return aura::core::EnvFrameHandle{};
     return aura::core::EnvFrameHandle{id, fr.slot_generation()};
 }
-
 bool Evaluator::is_env_frame_handle_valid(aura::core::EnvFrameHandle handle) const noexcept {
     return resolve_env_frame(handle).has_value();
 }
-
 std::expected<const EnvFrame*, aura::core::GenerationalError>
 Evaluator::resolve_env_frame(aura::core::EnvFrameHandle handle) const noexcept {
     const std::size_t n = env_frames_published_size_.load(std::memory_order_acquire);
@@ -2976,7 +2852,6 @@ Evaluator::resolve_env_frame(aura::core::EnvFrameHandle handle) const noexcept {
         return std::unexpected(validated.error());
     return &env_frames_[*validated];
 }
-
 aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
                                                           const Primitives* primitives,
                                                           bool& is_reused) {
@@ -2993,7 +2868,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
         std::size_t count = 0;
     };
     static thread_local EnvFrameTlab tlab;
-
     const bool ephemeral_thread_body =
         aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
     const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
@@ -3006,7 +2880,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
             return id;
         }
     }
-
     EnvId popped_id = NULL_ENV_ID;
     {
         std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
@@ -3083,8 +2956,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
     is_reused = true;
     return popped_id;
 }
-
-
 // Issue #1482 Commit 3 (desync strengthen, part A) + #1903:
 // post-Commit 1/2 the legacy `bindings_` array is no longer eagerly
 // populated — it stays empty until a caller invokes
@@ -3102,7 +2973,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
 bool Evaluator::ensure_envframe_dual_path_consistency(const EnvFrame& fr) const noexcept {
     return fr.ensure_dual_path_consistent();
 }
-
 // Evaluator::materialize_call_env — Issue #145 Phase 2.3.
 // Build a fresh Env for evaluating a closure body. When the
 // closure's captured env is registered in env_frames_
@@ -3216,7 +3086,6 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
     }
     return snap;
 }
-
 void Evaluator::drop_cap_snap_cache(EnvId id) noexcept {
     if (id == NULL_ENV_ID)
         return;
@@ -3225,7 +3094,6 @@ void Evaluator::drop_cap_snap_cache(EnvId id) noexcept {
     if (cs.cap_snap_cache_.erase(id) > 0)
         cap_snap_epoch.fetch_add(1, std::memory_order_release);
 }
-
 namespace {
     struct CallEnvMemo5521 {
         const Evaluator* owner = nullptr;
@@ -3238,14 +3106,12 @@ namespace {
     };
     thread_local CallEnvMemo5521 tls_call_env_memo;
 } // namespace
-
 void Evaluator::drop_call_env_memo() noexcept {
     if (tls_call_env_memo.owner == this) {
         tls_call_env_memo.owner = nullptr;
         tls_call_env_memo.snap.reset();
     }
 }
-
 bool Evaluator::try_init_delegated_call_env(const Closure& closure_ref, Env& target_env) {
     ensure_mutation_invariants();
     if (closure_is_epoch_or_env_stale(closure_ref))
@@ -3293,7 +3159,6 @@ bool Evaluator::try_init_delegated_call_env(const Closure& closure_ref, Env& tar
                                         memo_defuse);
     return true;
 }
-
 Env Evaluator::materialize_call_env(const Closure& cl) {
     // Issue #417: cross-TU invariant probe on Env materialization.
     ensure_mutation_invariants();
@@ -3394,7 +3259,6 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     };
     if (snap && !snap->has_linear && !epoch_or_env_stale)
         return finish_delegated(snap);
-
     // Issue #1638: explicit dual-path consistency gate at the frame
     // level (defense in depth — closure_is_epoch_or_env_stale covers
     // the closure-level bridge_epoch / defuse_version drift; this
@@ -3804,7 +3668,6 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     ne.set_env_version(defuse_version_.load(std::memory_order_acquire));
     return ne;
 }
-
 // Issue #2268: Ref-returning overload of materialize_call_env.
 // Use when the caller needs a use-site fence handle
 // (yield / steal / compact safe). Returns std::nullopt for
@@ -3865,7 +3728,6 @@ std::optional<EnvFrameRef> Evaluator::materialize_call_env_ref(const Closure& cl
     (void)register_live_env_frame_ref(ref);
     return ref;
 }
-
 // Issue #1545 / #1606: walk tree-walker live closures_ under unique lock so
 // callers can mutate (e.g. mark invalid). Parallel to
 // AuraJIT::walk_active_closures / IRExecutor::walk_runtime_closures.
@@ -3923,7 +3785,6 @@ void Evaluator::rehome_live_safe_top_captures_from(std::uint64_t first_cid) {
     if (rehome_id != NULL_ENV_ID)
         bump_closures_apply_epoch(); // Issue #3832: appliers re-read env_id
 }
-
 void Evaluator::name_live_closure(ClosureId cid, std::string_view name, std::uint32_t define_sym,
                                   std::uint32_t define_node) {
     if (name.empty())
@@ -3942,7 +3803,6 @@ void Evaluator::name_live_closure(ClosureId cid, std::string_view name, std::uin
     if (define_node != 0xffffffffu)
         it->second.hot_source_node = define_node;
 }
-
 void Evaluator::must_deopt_closures_named(std::string_view name) {
     if (name.empty())
         return;
@@ -4015,7 +3875,6 @@ void Evaluator::must_deopt_closures_named(std::string_view name) {
     if (!erased_ids.empty())
         forget_tw_closure_owners(erased_ids);
 }
-
 void Evaluator::retire_superseded_define_closure(std::string_view name, ClosureId published) {
     if (name.empty())
         return;
@@ -4063,7 +3922,6 @@ void Evaluator::retire_superseded_define_closure(std::string_view name, ClosureI
     if (dropped && note_retired_define_closure_fn_)
         note_retired_define_closure_fn_(static_cast<std::uint64_t>(drop_id), key);
 }
-
 void Evaluator::walk_active_closures(const ActiveClosureWalkFn& fn) {
     if (!fn)
         return;
@@ -4090,7 +3948,6 @@ void Evaluator::walk_active_closures(const ActiveClosureWalkFn& fn) {
             }
         }
 }
-
 // Issue #1545 / #1486 / #1494: scan live closures for linear captures.
 // A capture is "linear" if the EnvFrame SoA has any state != Untracked.
 // mark_invalid → stamp Closure::bridge_epoch = 0 so apply_closure /
@@ -4105,7 +3962,6 @@ Evaluator::scan_live_closures_for_linear_captures(bool mark_invalid, bool only_i
     LinearLiveClosureScanResult out;
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->linear_live_closure_scans_total.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #1664 / #1486 / #6094 (P2): canonical dual-lock order —
     // closures unique → env_frames shared. Memoize per-EnvId linear status
     // (0=unvisited, 1=none, 2=linear, 3=linear+moved) so shared module/top
@@ -4201,7 +4057,6 @@ Evaluator::scan_live_closures_for_linear_captures(bool mark_invalid, bool only_i
         }
     return out;
 }
-
 ClosureId Evaluator::register_active_closure(Closure cl) {
     stamp_closure_bridge_epoch(cl);
     const ClosureId id = next_id();
@@ -4217,7 +4072,6 @@ ClosureId Evaluator::register_active_closure(Closure cl) {
     publish_closure_locked(id, std::move(cl));
     return id;
 }
-
 // Issue #1665: durable free for tree-walker closures_ map (Option B).
 // JIT runtime free uses aura_free_closure + g_closure_freed (#1361) —
 // that table is separate from Evaluator::closures_shards_[closures_shard_index(id)].map. Erasing
@@ -4244,7 +4098,6 @@ bool Evaluator::erase_active_closure(ClosureId id) noexcept {
     forget_tw_closure_owner(id);
     return true;
 }
-
 std::optional<Closure> Evaluator::find_active_closure(ClosureId id) const {
     std::shared_lock<std::shared_mutex> rlock(closures_shards_[closures_shard_index(id)].mu);
     auto it = closures_shards_[closures_shard_index(id)].map.find(id);
@@ -4257,7 +4110,6 @@ std::optional<Closure> Evaluator::find_active_closure(ClosureId id) const {
     }
     return it->second;
 }
-
 bool Evaluator::revalidate_closure_snapshot(ClosureId id, const Closure& snap) const noexcept {
     // Issue #1926: under lock, ensure map entry still live with matching
     // lifetime_version (and bridge_epoch when both stamped). Prevents UAF
@@ -4297,7 +4149,6 @@ bool Evaluator::revalidate_closure_snapshot(ClosureId id, const Closure& snap) c
     }
     return true;
 }
-
 // Issue #242 / #1754 / #1890: is_env_frame_stale — true if the frame
 // exists AND its stamped version is older than the current
 // defuse_version_ (captured before a mutation that may have
@@ -4322,7 +4173,6 @@ bool Evaluator::is_env_frame_stale(EnvId id) const {
         return false;
     return env_frames_[id].version_ < env_frame_stale_floor();
 }
-
 // Issue #1478 / #1539 / #1542: linear post-mutate enforcement.
 // Parallel to is_env_frame_stale — extends pre-call safety to
 // linear ownership state on captured bindings.
@@ -4378,7 +4228,6 @@ bool Evaluator::linear_post_mutate_enforce(EnvId env_id) const noexcept {
     }
     return true;
 }
-
 bool Evaluator::mark_linear_binding_moved(Env& env, aura::ast::SymId sym) {
     bool any = env.set_linear_ownership_state(sym, linear_rt::Moved).has_value();
     const EnvId pid = env.parent_id();
@@ -4394,7 +4243,6 @@ bool Evaluator::mark_linear_binding_moved(Env& env, aura::ast::SymId sym) {
     }
     return any;
 }
-
 std::uint8_t Evaluator::linear_binding_state(const Env& env, aura::ast::SymId sym) const {
     auto bs = env.bindings_symid();
     auto st = env.bindings_linear_ownership_state();
@@ -4421,7 +4269,6 @@ std::uint8_t Evaluator::linear_binding_state(const Env& env, aura::ast::SymId sy
     }
     return linear_rt::Untracked;
 }
-
 bool Evaluator::mark_linear_binding_moved_by_name(Env& env, std::string_view name) {
     bool any = env.set_linear_ownership_state_by_name(name, linear_rt::Moved).has_value();
     const EnvId pid = env.parent_id();
@@ -4438,7 +4285,6 @@ bool Evaluator::mark_linear_binding_moved_by_name(Env& env, std::string_view nam
     }
     return any;
 }
-
 // Issue #1538: combined post-mutation linear pipeline — runtime half.
 // Snapshot frame ids under env_frames_mtx_, then call
 // linear_post_mutate_enforce per id (avoids nested shared_lock).
@@ -4529,7 +4375,6 @@ Evaluator::LinearPostMutateSweepResult Evaluator::linear_post_mutate_enforce_all
     }
     return out;
 }
-
 // Issue #2353: post-densify / post-steal unified Linear+Type revalidate phase.
 // Complements #2341 object-axis DensifyConsistencyReport with ownership + type.
 // AC3: Soft / no linear / empty densify → single early return (no new atomics).
@@ -4537,7 +4382,6 @@ bool Evaluator::run_post_densify_linear_type_revalidate(bool had_moving_densify)
     // AC3: no Moving densify work → zero extra cost.
     if (!had_moving_densify)
         return true;
-
     // AC3: no live linear roots → skip steps 2–3 (env-frame sweep is the
     // remaining ownership path only when linear roots exist; empty densify
     // without linear is already handled by !had_moving_densify).
@@ -4558,15 +4402,12 @@ bool Evaluator::run_post_densify_linear_type_revalidate(bool had_moving_densify)
         if (n_frames == 0)
             return true; // true empty: zero atomics
     }
-
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     if (m)
         m->post_densify_linear_type_revalidate_total.fetch_add(1, std::memory_order_relaxed);
-
     // Step 2: linear_post_mutate_enforce_all (ownership state machines).
     const auto sweep = linear_post_mutate_enforce_all();
     bool linear_ok = sweep.all_safe || sweep.frames_checked == 0;
-
     // Step 3: production dual-path type/ownership scan when linear present.
     bool type_ok = true;
     const bool production = [&]() noexcept {
@@ -4582,13 +4423,11 @@ bool Evaluator::run_post_densify_linear_type_revalidate(bool had_moving_densify)
         scan_live_closures_for_linear_captures(/*mark_invalid=*/true, /*only_if_moved=*/false);
         type_ok = true; // scan is fail-closed via mark; enforce already covered Moved
     }
-
     const bool ok = linear_ok && type_ok;
     if (!ok && m)
         m->post_densify_linear_type_fail_total.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
-
 // Issue #355: refresh_stale_frame_in_walk — single source of
 // truth for the "saw a stale frame during a walk" pattern.
 //
@@ -4653,7 +4492,6 @@ void Evaluator::refresh_stale_frame_in_walk(EnvId id, const char* site) const {
                      site, id, fr.version_.load(), current);
     }
 }
-
 // Issue #4109: ride still-valid capture frames up to the current
 // defuse_version_ in the same critical section as the boundary bump
 // (enter/exit_mutation_boundary). A frame whose captured cell still
@@ -4690,7 +4528,6 @@ void Evaluator::restamp_live_capture_frames(std::uint64_t cur_defuse, std::uint6
         barrier[ef_i] = std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // #3900
     restamp_live_capture_frames_locked(cur_defuse, entry_version, log_from);
 }
-
 // Issue #4730: the restamp body, run with the all-shard barrier held.
 void Evaluator::restamp_live_capture_frames_locked(std::uint64_t cur_defuse,
                                                    std::uint64_t entry_version,
@@ -4794,7 +4631,6 @@ void Evaluator::restamp_live_capture_frames_locked(std::uint64_t cur_defuse,
             fr.version_ = cur_defuse;
     }
 }
-
 // Issue #4730: publish a defuse_version_ bump and ride the still-valid
 // capture frames up to it under ONE shard barrier. The bump used to come
 // first and restamp_live_capture_frames took the barrier afterwards: in
@@ -4816,7 +4652,6 @@ std::uint64_t Evaluator::bump_defuse_and_restamp(std::uint64_t entry_version,
     restamp_live_capture_frames_locked(cur, entry_version, log_from);
     return cur;
 }
-
 // Issue #4730: bare counter advance (service dual-epoch lockstep bump,
 // hygiene-checkpoint metadata restore). It re-defines no name, so every
 // behind frame that is not INVALID_VERSION rides up; the empty invalidation
@@ -4834,7 +4669,6 @@ std::uint64_t Evaluator::bump_defuse_and_ride_frames() noexcept {
     restamp_live_capture_frames_locked(cur, cur, log_from);
     return cur;
 }
-
 // Issue #356: is_env_frame_invalid — true if the frame has
 // been marked INVALID_VERSION by a post-rollback invalidation
 // pass. Distinct from is_env_frame_stale (which tests against
@@ -4856,7 +4690,6 @@ bool Evaluator::is_env_frame_invalid(EnvId id) const {
         return true;
     return env_frames_[id].version_ == INVALID_VERSION;
 }
-
 // Issue #741: proactive EnvFrame version re-stamp for live
 // tree-walker closures after invalidate_function / impact_scope
 // partial re-lower. Walks closures_ and refreshes stale captured
@@ -4888,7 +4721,6 @@ std::uint64_t Evaluator::resync_live_closure_env_versions_on_invalidate() {
         }
     return resynced;
 }
-
 // Issue #356: invalidate_post_rollback_env_frames — mark
 // every env_frames_ entry at indices
 // [panic_safe_env_frames_size_, env_frames_.size()) as
@@ -4920,7 +4752,6 @@ void Evaluator::invalidate_post_rollback_env_frames() {
         bump_envframe_post_rollback_invalidations(invalidated);
     }
 }
-
 // Issue #1360 / #1739 / #1889: shrink env_frames_ to the panic checkpoint size.
 // Append-only EnvId: pre-checkpoint indices [0, N) are unchanged
 // and remain valid for live Closure::env_id. Post-checkpoint
@@ -5128,7 +4959,6 @@ std::size_t Evaluator::truncate_env_frames_to_checkpoint() {
     }
     return dropped;
 }
-
 // Issue #1360: stable resolve — nullptr only for NULL / OOB (BC).
 // Terminal INVALID_VERSION still returns a live pointer; callers use
 // is_env_frame_invalid / resolve_env_frame_detailed for that case.
@@ -5148,7 +4978,6 @@ const EnvFrame* Evaluator::resolve_env_frame(EnvId id) const noexcept {
         return nullptr;
     return &env_frames_[id];
 }
-
 EnvFrame* Evaluator::resolve_env_frame_mut(EnvId id) noexcept {
     if (id == NULL_ENV_ID)
         return nullptr;
@@ -5158,7 +4987,6 @@ EnvFrame* Evaluator::resolve_env_frame_mut(EnvId id) noexcept {
         return nullptr;
     return &env_frames_[id];
 }
-
 // Issue #1756 / #1890: distinguish NULL_ID / OOB / INVALID_VERSION /
 // STALE_VERSION / OK so callers do not conflate "no env" with "truncated"
 // with "terminal invalid" with "refreshable stale".
@@ -5181,7 +5009,6 @@ EnvFrameResolveResult Evaluator::resolve_env_frame_detailed(EnvId id) const noex
         env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #3900
     return resolve_env_frame_detailed_assume_env_frame_locks(id);
 }
-
 // Issue #4529: unlocked core — caller holds the env-frame shard locks
 // (full array), so the size check + index below are authoritative.
 EnvFrameResolveResult
@@ -5214,7 +5041,6 @@ Evaluator::resolve_env_frame_detailed_assume_env_frame_locks(EnvId id) const noe
     // GENERATION_MISMATCH reserved for free-list reuse (#1360 follow-up).
     return {&fr, EnvFrameResolveStatus::OK, fr.version_};
 }
-
 EnvFrameResolveResultMut Evaluator::resolve_env_frame_mut_detailed(EnvId id) noexcept {
     auto note_distinguished = [this]() noexcept {
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
@@ -5247,7 +5073,6 @@ EnvFrameResolveResultMut Evaluator::resolve_env_frame_mut_detailed(EnvId id) noe
     note_distinguished();
     return {&fr, EnvFrameResolveStatus::OK};
 }
-
 // Issue #1386: compact env_frames_ arena — reclaim stale frames
 // that are not referenced by any live Closure. Rewrites
 // Closure::env_id via a remap table so apply_closure materializes
@@ -5418,7 +5243,6 @@ std::size_t Evaluator::compact_env_frames() {
         return 0;
     }
     const auto current_defuse = env_frame_stale_floor();
-
     // Issue #4448: the ctor-allocated root frame (top_'s parent) is a live
     // root even when no Closure references it. Without this pin, a compact
     // sweep reclaims it and top_'s parent chain dangles (top_env() lookups
@@ -5426,7 +5250,6 @@ std::size_t Evaluator::compact_env_frames() {
     const EnvId top_parent_frame = top_.parent_id();
     const bool top_parent_in_range =
         top_parent_frame != NULL_ENV_ID && static_cast<std::size_t>(top_parent_frame) < orig_size;
-
     // Step 2: build referenced set from closures_ (shared lock).
     // A frame is referenced if any live Closure's env_id == i.
     std::vector<bool> referenced(orig_size, false);
@@ -5444,7 +5267,6 @@ std::size_t Evaluator::compact_env_frames() {
                 }
             }
     }
-
     // Step 3 + 4: build new_env_frames + remap. Iterate env_frames_
     // once; move live frames into new_env_frames, record remap[i] =
     // new index for live frames, -1 for dead frames. After the loop
@@ -5461,7 +5283,6 @@ std::size_t Evaluator::compact_env_frames() {
         }
         // else: remap[i] stays -1 (from init), don't touch
     }
-
     // Issue #1510: rewrite EnvFrame::parent_id through the same
     // remap table. Without this, SoA parent walks post-compact
     // resolve to wrong (or reclaimed) slots — UAF / wrong capture.
@@ -5478,7 +5299,6 @@ std::size_t Evaluator::compact_env_frames() {
             ++parent_rewrites;
         }
     }
-
     // Step 5: rewrite Closure::env_id (unique lock).
     // All closures pointing to a freed frame would have been
     // marked non-referenced in step 2, so the frame would have
@@ -5513,18 +5333,15 @@ std::size_t Evaluator::compact_env_frames() {
                 }
             }
     }
-
     // Issue #4542: Step 5 was the last closures-map access under the env
     // locks. Release before the IR remap hook (service-owned state).
     for (auto& cl_l : cl_hold)
         cl_l.unlock();
-
     // Issue #1510: optional IR / external env_id remap (runtime_closures_).
     // Still under compact_env_frames_lock_ (interlock held). Restamp of
     // IRClosure::bridge_epoch happens after dual-epoch bump below.
     if (compact_env_remap_fn_)
         compact_env_remap_fn_(compact_env_remap_ctx_, remap.data(), remap.size());
-
     // Issue #2017: publish env_id_remap_ for post-compact resolve_env()
     // callers (test, JIT, FFI). Empty until next compact. Mirrors the
     // pair/string remap lifecycle removed in #5931.
@@ -5534,7 +5351,6 @@ std::size_t Evaluator::compact_env_frames() {
     if (top_parent_in_range && remap[top_parent_frame] >= 0)
         top_.set_parent_id(static_cast<EnvId>(remap[top_parent_frame]));
     env_id_remap_ = std::move(remap);
-
     // Issue #2087: bump process-wide remap counters for Agent-visible
     // observability (mirrors gc_pairs_remapped_total / gc_strings_compacted_total
     // wiring from #2001). gc_closures_compacted_total counts the # of
@@ -5545,7 +5361,6 @@ std::size_t Evaluator::compact_env_frames() {
         m->gc_env_frames_remapped_total.fetch_add(static_cast<std::uint64_t>(env_id_remap_.size()),
                                                   std::memory_order_relaxed);
     }
-
     const std::size_t reclaimed = orig_size - new_env_frames.size();
     // Issue #4717 step 2: env_frames_ is a stable-address slot store, not a
     // movable container. Rebuild it from the packed frames; the whole compact
@@ -5563,7 +5378,6 @@ std::size_t Evaluator::compact_env_frames() {
     // compact that proceeded under a hold (should be impossible when gate works).
     if (reclaimed > 0 || !env_id_remap_.empty())
         aura::core::envframe_lifetime::note_compact_generation_bump();
-
     // Issue #1510 / #1526: atomic dual-epoch pair under interlock —
     // defuse_version_ (EnvFrame freshness) + bridge_epoch (closure
     // is_bridge_stale) + AOT table epoch (via service bump hook).
@@ -5635,13 +5449,11 @@ std::size_t Evaluator::compact_env_frames() {
     const bool bumped_via_hook = bridge_epoch_bump_fn_ && compiler_service_;
     if (bumped_via_hook)
         bridge_epoch_bump_fn_(compiler_service_);
-
     // Issue #4542: env_frames_ is fully rewritten, restamped and published.
     // Drop the structure mutex BEFORE re-taking the closures shards for the
     // bridge restamp — closures under env_frames_mtx_ is the env→closures
     // inversion. The compact interlock stays held for the tail.
     env_lock.unlock();
-
     // Issue #1526: restamp tree-walker Closure::bridge_epoch → current.
     std::size_t restamped = 0;
     {
@@ -5668,9 +5480,7 @@ std::size_t Evaluator::compact_env_frames() {
         const auto cur_bridge = current_bridge_epoch();
         restamped += compact_env_restamp_fn_(compact_env_remap_ctx_, cur_bridge);
     }
-
     bump_envframe_compact(reclaimed, rewritten);
-
     // Issue #2017: targeted inline-cache invalidate for remapped cids
     // (before epoch notify so listeners never observe remapped env +
     // stale generation). No forced deopt — dual-check remains the
@@ -5680,7 +5490,6 @@ std::size_t Evaluator::compact_env_frames() {
         aura_invalidate_closure_cache_for(cid);
         ++cache_invals;
     }
-
     // Issue #2017: notify HotUpdateRegistry epoch listeners exactly once
     // with the post-compact epoch (bridge preferred; defuse fallback).
     // Skip when the service bump hook already notified (AOT table epoch).
@@ -5690,7 +5499,6 @@ std::size_t Evaluator::compact_env_frames() {
             notify_epoch = defuse_version_.load(std::memory_order_acquire);
         aura_hot_update_notify_epoch_bump(notify_epoch);
     }
-
     // Issue #1510 / #1526 / #2017 metrics (CompilerMetrics surface).
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_)) {
         m->envframe_compact_rewrites_total.fetch_add(rewritten + parent_rewrites,
@@ -5722,7 +5530,6 @@ std::size_t Evaluator::compact_env_frames() {
     probe_and_repin_linear_on_steal();
     return reclaimed;
 }
-
 // Evaluator::lookup_by_symid_chain — demonstrate the SoA walk.
 // Walks env_frames_ via index lookup (no pointer chase) and
 // returns the first match (closest frame wins, shadowing
@@ -5817,7 +5624,6 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
     }
     return result;
 }
-
 // Issue #5969: name-keyed parent-chain lookup returning the raw binding.
 // Mirrors lookup_by_symid_chain's fence / per-hop shard-lock protocol, but does
 // NOT dereference a cell sentinel: the TW native tier passes the loop env
@@ -5866,7 +5672,6 @@ std::optional<types::EvalValue> Evaluator::lookup_raw_by_name_chain(EnvId start,
     }
     return result;
 }
-
 // Issue #2268: Ref-returning parent-chain lookup. Returns the
 // EnvFrameRef of the first frame whose bindings_symid_
 // contains s (closest frame wins, shadowing semantics match
@@ -5904,7 +5709,6 @@ std::optional<EnvFrameRef> Evaluator::lookup_by_symid_chain_ref(EnvId start,
         (void)register_live_env_frame_ref(*result);
     return result;
 }
-
 // Issue #2268: EnvFrameRef use-site fence methods. Default-
 // constructed refs (NULL_ENV_ID + stamp 0) are always
 // invalid; capture-time refs compare captured stamp to
@@ -5927,7 +5731,6 @@ bool EnvFrameRef::still_valid(Evaluator const& ev) const noexcept {
         return false;
     return true;
 }
-
 bool EnvFrameRef::use_site_check(Evaluator const& ev) const noexcept {
     if (still_valid(ev))
         return true;
@@ -5935,7 +5738,6 @@ bool EnvFrameRef::use_site_check(Evaluator const& ev) const noexcept {
         m->env_gen_use_site_reject_total.fetch_add(1, std::memory_order_relaxed);
     return false;
 }
-
 std::optional<EnvFrame const*> EnvFrameRef::resolve_if_valid(Evaluator const& ev) const noexcept {
     if (!use_site_check(ev))
         return std::nullopt;
@@ -5948,7 +5750,6 @@ std::optional<EnvFrame const*> EnvFrameRef::resolve_if_valid(Evaluator const& ev
         m->env_gen_use_site_reject_total.fetch_add(1, std::memory_order_relaxed);
     return std::nullopt;
 }
-
 // Issue #4536: run the dual-path consistency update under the frame's
 // shard lock — resolve_env_frame_mut's pointer escapes that lock on
 // return, and compact's deque move (steal repair, no MBG) invalidates it
@@ -5962,7 +5763,6 @@ void Evaluator::ensure_env_frame_dual_path_consistent(EnvId id) noexcept {
         return;
     (void)env_frames_[id].ensure_dual_path_consistent();
 }
-
 // Issue #2295: ownership transfer protocol.
 // transfer_to restamps dst from the live env_generation_, moves the
 // index, clears *this. Prefer this over a silent generation bump when
@@ -5990,7 +5790,6 @@ void EnvFrameRef::transfer_to(Evaluator& ev, EnvFrameRef& dst) noexcept {
     // ensure.
     ev.ensure_env_frame_dual_path_consistent(moved);
 }
-
 // drop: tombstone the source Ref, bump drop metric, run a skip-freed
 // ownership scan. When the Ref was already stale at drop time, also
 // bump env_gen_use_site_reject_total so AC1 observability holds
@@ -6012,7 +5811,6 @@ void EnvFrameRef::drop(Evaluator& ev) noexcept {
     (void)ev.scan_live_closures_for_linear_captures(/*mark_invalid=*/true,
                                                     /*only_if_moved=*/true);
 }
-
 // Issue #2360 / #2362: production live EnvFrameRef set.
 // register stores a stable slot; densify + steal iterate and
 // transfer_to / drop under sync_live_env_frame_refs_ownership.
@@ -6041,7 +5839,6 @@ EnvFrameRef* Evaluator::register_live_env_frame_ref(EnvFrameRef ref) const noexc
     }
     return slot;
 }
-
 void Evaluator::unregister_live_env_frame_ref(EnvFrameRef* p) const noexcept {
     if (!p)
         return;
@@ -6053,11 +5850,9 @@ void Evaluator::unregister_live_env_frame_ref(EnvFrameRef* p) const noexcept {
         }
     }
 }
-
 EnvFrameRef* Evaluator::inject_live_env_frame_ref_for_test(EnvFrameRef ref) noexcept {
     return register_live_env_frame_ref(ref);
 }
-
 std::size_t Evaluator::live_env_frame_ref_count() const noexcept {
     std::scoped_lock<std::mutex> lock(live_env_frame_refs_mtx_);
     std::size_t n = 0;
@@ -6067,7 +5862,6 @@ std::size_t Evaluator::live_env_frame_ref_count() const noexcept {
     }
     return n;
 }
-
 std::vector<EnvFrameRef*> Evaluator::live_env_frame_refs() noexcept {
     std::scoped_lock<std::mutex> lock(live_env_frame_refs_mtx_);
     std::vector<EnvFrameRef*> out;
@@ -6078,7 +5872,6 @@ std::vector<EnvFrameRef*> Evaluator::live_env_frame_refs() noexcept {
     }
     return out;
 }
-
 // Issue #2362: shared densify + fiber-steal ownership protocol.
 //   - empty live set → return immediately (Soft / no-hold free)
 //   - still_valid → no-op (no transfer/drop atomics)
@@ -6113,7 +5906,6 @@ void Evaluator::sync_live_env_frame_refs_ownership() noexcept {
             ++it;
     }
 }
-
 // Issue #2340 / #2360 / #2362: post-densify ownership-exit scan.
 // Real transfer/drop via sync_live_env_frame_refs_ownership; always
 // bumps densify_ownership_scan_total so observability sees the site.
@@ -6122,7 +5914,6 @@ void Evaluator::scan_live_env_frame_refs_after_densify() noexcept {
     sync_live_env_frame_refs_ownership();
     aura::core::envframe_lifetime::bump_envframe_lifetime_densify_ownership_scan_total();
 }
-
 // Issue #2365: dual-epoch closed-loop after densify (step 5 of the
 // densify-success order). Shared lock so concurrent readers can still
 // resolve; ensure_dual_path_consistent is const and bumps desync
@@ -6145,7 +5936,6 @@ bool Evaluator::revalidate_dual_epoch_after_densify() noexcept {
     const auto desync1 = envframe_desync_detected_.load(std::memory_order_relaxed);
     return ok && (desync1 == desync0);
 }
-
 // Issue #2368 / #2376: force densify remap-context pairing. Single Moving-
 // success entry that encodes the permanent order so future changes cannot
 // skip or reorder into a partial-remap window:
@@ -6166,10 +5956,8 @@ Evaluator::force_densify_remap_pairing() noexcept {
     using aura::core::densify_consistency::kDensifyFailNone;
     DensifyRemapPairingResult r;
     r.forced = true;
-
     // (1) RootRemap last-call probe — densify's run_root_remap_pass result.
     r.root_remap_ok = !last_root_remap_any_fail();
-
     // (2) EnvFrame live-ref ownership transfer (#2360/#2362) — last-call.
     using aura::core::envframe_lifetime::envframe_lifetime_densify_ownership_scan_fail_total;
     using aura::core::envframe_lifetime::envframe_lifetime_densify_ownership_scan_total;
@@ -6179,21 +5967,17 @@ Evaluator::force_densify_remap_pairing() noexcept {
     const auto scan1 = envframe_lifetime_densify_ownership_scan_total();
     const auto fail1 = envframe_lifetime_densify_ownership_scan_fail_total();
     const bool env_scan_ok = (scan1 > scan0) && (fail1 == fail0);
-
     // (3) closure remount: last-call fail delta (not process-lifetime).
     const auto cl_fail0 = get_closure_capture_cell_remap_fail_total();
     (void)scan_live_closures_for_linear_captures(/*mark_invalid=*/true,
                                                  /*only_if_moved=*/true);
     const auto cl_fail1 = get_closure_capture_cell_remap_fail_total();
     const bool cl_ok = (cl_fail1 == cl_fail0);
-
     // (4) dual-epoch restamp — always last under densify generation stamp.
     r.dual_epoch_ok = revalidate_dual_epoch_after_densify();
-
     // Axes from real last-call probes; dual-epoch feeds remount + envframe.
     r.envframe_ok = env_scan_ok && r.dual_epoch_ok;
     r.closure_remount_ok = cl_ok && r.dual_epoch_ok;
-
     // Issue #2376: publish fail codes with last-call axes (Phase 5 also
     // notes overall ok after linear_type composition).
     std::uint8_t env_code = kDensifyFailNone;
@@ -6223,7 +6007,6 @@ Evaluator::force_densify_remap_pairing() noexcept {
         typed_audit::strip_green_face_on_remount_last_zero();
     return r;
 }
-
 void Evaluator::walk_env_frame_roots(std::vector<std::int64_t>& pair_roots_out,
                                      std::vector<std::int64_t>& closure_roots_out) const {
     // De-dup: a pair/closure may be bound in multiple envs.
@@ -6340,7 +6123,6 @@ EnvView make_env_view(const Env& env) {
     v.parent = env.parent();
     return v;
 }
-
 // Issue #1869 / #2650: share aura_env_lookup_depth_slot / MAX_ENV_DEPTH with Env::lookup
 // so a cyclic parent Env graph cannot stack-overflow via EnvView.
 // parent is const Env* — fallthrough uses Env::{lookup,lookup_by_*}
@@ -6354,7 +6136,6 @@ std::optional<EvalValue> EnvView::lookup(const std::string& name) const {
             return it->second;
     return parent ? parent->lookup(name) : std::nullopt;
 }
-
 std::optional<EvalValue> EnvView::lookup_by_intern(const std::string& n,
                                                    const aura::ast::StringPool* pool) const {
     // Mirror Env::lookup_by_intern: intern via the resolved
@@ -6376,7 +6157,6 @@ std::optional<EvalValue> EnvView::lookup_by_intern(const std::string& n,
             return it->second;
     return parent ? parent->lookup_by_intern(n, pool) : std::nullopt;
 }
-
 std::optional<EvalValue> EnvView::lookup_by_symid(aura::ast::SymId s) const {
     // Issue #1869: depth-guard entry (see EnvView::lookup).
     if (!env_lookup_enter())
@@ -6387,7 +6167,6 @@ std::optional<EvalValue> EnvView::lookup_by_symid(aura::ast::SymId s) const {
             return it->second;
     return parent ? parent->lookup_by_symid(s) : std::nullopt;
 }
-
 // Issue #1870 / #1888 / #1926 / #1929: zero-copy ClosureView.
 // params span + name string_view + flat/pool/owner_arena raw pointers dangle
 // if the Closure is moved/freed. Same lifetime class as EnvView (#1868).
@@ -6398,15 +6177,12 @@ std::optional<EvalValue> EnvView::lookup_by_symid(aura::ast::SymId s) const {
 ClosureView make_invalid_closure_view() noexcept {
     return ClosureView{};
 }
-
 void invalidate_closure_lifetime(Closure& cl) noexcept {
     cl.tombstone_for_views();
 }
-
 bool is_closure_view_valid(const ClosureView& v) noexcept {
     return v.live && v.source_lifetime_version != 0;
 }
-
 bool is_closure_view_valid(const ClosureView& v, const Closure& cl) noexcept {
     if (!v.live || v.source_lifetime_version == 0)
         return false;
@@ -6435,7 +6211,6 @@ bool is_closure_view_valid(const ClosureView& v, const Closure& cl) noexcept {
     }
     return true;
 }
-
 const aura::ast::FlatAST* closure_view_flat(const ClosureView& v) noexcept {
     if (!is_closure_view_valid(v)) {
         g_closure_view_dangling_prevented_total.fetch_add(1, std::memory_order_relaxed);
@@ -6443,7 +6218,6 @@ const aura::ast::FlatAST* closure_view_flat(const ClosureView& v) noexcept {
     }
     return v.flat;
 }
-
 const aura::ast::StringPool* closure_view_pool(const ClosureView& v) noexcept {
     if (!is_closure_view_valid(v)) {
         g_closure_view_dangling_prevented_total.fetch_add(1, std::memory_order_relaxed);
@@ -6451,7 +6225,6 @@ const aura::ast::StringPool* closure_view_pool(const ClosureView& v) noexcept {
     }
     return v.pool;
 }
-
 const aura::ast::ASTArena* closure_view_owner_arena(const ClosureView& v) noexcept {
     if (!is_closure_view_valid(v)) {
         g_closure_view_dangling_prevented_total.fetch_add(1, std::memory_order_relaxed);
@@ -6459,7 +6232,6 @@ const aura::ast::ASTArena* closure_view_owner_arena(const ClosureView& v) noexce
     }
     return v.owner_arena;
 }
-
 ClosureView make_closure_view(const Closure& cl) {
     // Issue #1888 / #1926 / #1929 / #1954: no raw pointer view from a
     // tombstoned / moved-from Closure. Also refuse lifetime_version==0 even
@@ -6488,7 +6260,6 @@ ClosureView make_closure_view(const Closure& cl) {
     v.live = true;
     return v;
 }
-
 // Issue #4350: set! writes the capture-snapshot cell.
 // materialize rides a shared snapshot instead of copying the frame,
 // so the cell id is not in the call env. A hit shadows outer frames.
@@ -6513,7 +6284,6 @@ static bool cap_snap_cell(const std::shared_ptr<const CapSnapshot>& root, std::s
     }
     return false;
 }
-
 // ── Env::lookup_cell_ptr: returns EvalValue* ──────────────────
 //
 // Issue #145 Phase 2.2: parent walk migrates to
@@ -6719,7 +6489,6 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     }
     return nullptr;
 }
-
 // ── Env::lookup_cell_index: returns uint64_t (stable) ─────────────
 //
 // Issue #145 Phase 2.2: same dual-path pattern as
@@ -6739,7 +6508,6 @@ std::optional<std::uint64_t> Env::lookup_local_cell_index_symid(aura::ast::SymId
     }
     return std::nullopt;
 }
-
 std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // Issue #4715 AC2: a binding the open overlay captured as a private cell
     // resolves to THAT cell, so set! / IR cell loads inside the fiber stay
@@ -6966,5 +6734,4 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     }
     return std::nullopt;
 }
-
 } // namespace aura::compiler

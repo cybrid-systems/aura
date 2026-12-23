@@ -1,9 +1,7 @@
 // service_snapshot.cpp — CompilerService::snapshot moved out of the module
 // interface (#5242). Move-only: the body is unchanged.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "observability_snapshot.h"    // CompilerSnapshot
 #include "shape.h"                     // shape::make_fn_key
 #include "compiler/type_feedback.h"    // Issue #6026: carry feedback profile into TierJob
@@ -15,13 +13,9 @@ module;
 #include "compiler/pure_init_snapshot.hh" // Issue #6036: persistent cache records/seeds
 #include <cstdio>                         // Issue #6030: tier2 spec trace
 #include <ctime>                          // Issue #6029: short-script elapsed CPU
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 CompilerSnapshot CompilerService::snapshot() const {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     CompilerSnapshot s;
@@ -621,9 +615,7 @@ CompilerSnapshot CompilerService::snapshot() const {
     }
     return s;
 }
-
 namespace {
-
     // Issue #6070: pure, side-effect-free primitives that are safe to invoke via
     // Op::Primitive + Op::Call from a tier-JIT native frame. On any deopt or
     // error return, whole-function re-run on the interpreter is idempotent.
@@ -722,9 +714,7 @@ namespace {
         };
         return kPure.contains(name);
     }
-
 } // namespace
-
 std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
     const std::string& name, std::uint32_t mk_self_cell, std::uint32_t target_func_id,
@@ -1443,5 +1433,4 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     slot.self_cell = self_cell;
     return job;
 }
-
 } // namespace aura::compiler

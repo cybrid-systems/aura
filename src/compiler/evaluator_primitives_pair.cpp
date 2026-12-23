@@ -4,35 +4,26 @@
 //
 // aura.compiler.evaluator module partition.
 // Registration uses PrimRegistrar + heap refs (FFI/adt_runtime pattern).
-
 module;
 #include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
-
-
 #include "runtime_shared.h"
-#include "float_repr.hh"      // Issue #4468
-#include "utf8_scalar.hh"     // Issue #4472
-#include "prim_heap_quota.hh" // Issue #2916
-
+#include "float_repr.hh"              // Issue #4468
+#include "utf8_scalar.hh"             // Issue #4472
+#include "prim_heap_quota.hh"         // Issue #2916
 #include "prim_registrar_scaffold.hh" // Issue #2996
 #include "security_side_effect.hh"    // Issue #4057: kEffectMutate on the isolation consult
 #include "compiler/hash_meta.h"       // Issue #4614: FNV-1a 64 string hash (fnv1a_bytes)
 #include "core/sandbox.hh"            // Issue #4057: is_strict() production-face arm
 #include "core/provenance_tracker.hh" // Issue #4057: multi_tenant_env_active() face arm
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
 // Issue #4863: value_type_name lives in the pure evaluator module.
 import aura.compiler.evaluator_pure;
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -71,9 +62,7 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 namespace {
-
     // Issue #5313: R7RS four-deep cxr. `steps` is the walk applied to the
     // value, left to right ('a' = car, 'd' = cdr), which is the reverse of
     // the letters between c and r. Each step takes the same per-slot tenant
@@ -106,7 +95,6 @@ namespace {
         }
         return make_void();
     }
-
     EvalValue radix_out_of_range(Evaluator& ev, std::vector<EvalValue>& error_values,
                                  const char* who) {
         auto idx = static_cast<std::uint64_t>(
@@ -114,7 +102,6 @@ namespace {
         auto e = primitives_detail::push_error_cause(error_values, make_string(idx));
         return make_error(e);
     }
-
     // Issue #4472: live string->number. Optional radix 2..36, default 10.
     // Integer digits go through from_chars before any double conversion so
     // values past 2^53 stay exact and [2^62, 2^63) does not abort (#4462).
@@ -184,9 +171,7 @@ namespace {
             return make_float(fval);
         return make_bool(false);
     }
-
 } // namespace
-
 void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            std::vector<EvalValue>& error_values,
@@ -194,7 +179,6 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, Pai
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "string-copy",
         [&pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
@@ -369,7 +353,6 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, Pai
         },
         pure_general(2, "(list string) -> string", "Join string list with a separator."));
 }
-
 void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<EvalValue>& error_values,
@@ -377,7 +360,6 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev, 
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     // ── Pair / List / String primitives ─────────────────────────
     register_prim(
         add, ev, "cons",
@@ -564,7 +546,6 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev, 
             return ev.make_typed_error("cdr: corrupted pair", aura::diag::ErrorKind::InternalError);
         },
         pure_general(1, "(pair) -> any", "Rest of a pair."));
-
     // Issue #4111: the caar/cadr/... shorthands below read only the
     // evaluator-local pair vector (idx >= its size yields void) - they
     // never fall through to g_pair_slot_tenants, so the shorthand family has no
@@ -580,7 +561,6 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev, 
         },
         pure_general(1, "(any) -> bool", "True if value is a pair."));
 }
-
 void RegSplitParts::register_pair_shorthands_first(
     PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
@@ -588,7 +568,6 @@ void RegSplitParts::register_pair_shorthands_first(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     // ── Cadr / Caddr shorthands ────────────────────────────────────
     register_prim(
         add, ev, "caar",
@@ -802,7 +781,6 @@ void RegSplitParts::register_pair_shorthands_first(
         },
         pure_general(1, "(pair) -> any", "car of cdar."));
 }
-
 void RegSplitParts::register_pair_shorthands_rest(
     PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
@@ -810,7 +788,6 @@ void RegSplitParts::register_pair_shorthands_rest(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "caddr",
         [&ev, &pairs, &string_heap, &error_values](std::span<const EvalValue> a) -> EvalValue {
@@ -986,7 +963,6 @@ void RegSplitParts::register_pair_shorthands_rest(
             return pairs.load_cdr(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "cdr of cddr."));
-
     // Issue #5313: the four-deep names the R7RS cxr table already calls
     // kernel primitives. String literals stay on register_prim so the
     // surface scan sees them. The walk is the reverse of the letters
@@ -1088,7 +1064,6 @@ void RegSplitParts::register_pair_shorthands_rest(
         },
         pure_general(1, "(pair) -> any", "cdr of cdddr."));
 }
-
 void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<EvalValue>& error_values,
@@ -1096,7 +1071,6 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     // ── Mutable pair operations ───────────────────────────────────
     // Issue #1397 + #1399: set-car!/set-cdr! mutate an existing
     // pair slot. The pair-index resolution + field write must be
@@ -1316,7 +1290,6 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
         },
         mutate_general(2, "(pair any) -> void", "Set the cdr of a pair."));
 }
-
 // Issue #5790: a fiber-private frame hides the content index, so each
 // fiber minted and then bulk-freed its own copy of text the others
 // already had. spawnA (300 waves × 8 short fibers) spent that storm
@@ -1334,7 +1307,6 @@ struct ShareFiberPrivateString {
             guard.emplace();
     }
 };
-
 void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         std::vector<EvalValue>& error_values,
@@ -1342,7 +1314,6 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "string?",
         [&pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
@@ -1878,7 +1849,6 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
         },
         pure_general(2, "(string string) -> bool", "Lexicographic string less-than."));
 }
-
 void RegSplitParts::register_string_number_ops(
     PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
@@ -1886,7 +1856,6 @@ void RegSplitParts::register_string_number_ops(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     // Issue #4175: complete the R7RS string comparison suite — string>?,
     // string>=?, string<=? mirror the string<? registration shape (same
     // string domain, lexicographic compare, 2-arg minimum). Left unbound,
@@ -1987,7 +1956,6 @@ void RegSplitParts::register_string_number_ops(
         },
         pure_general(2, "(string int) -> any",
                      "Parse a string as a number. Optional radix 2..36."));
-
     register_prim(
         add, ev, "string-index",
         [&ev, &pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
@@ -2023,7 +1991,6 @@ void RegSplitParts::register_string_number_ops(
             return make_int(static_cast<std::int64_t>(cp));
         },
         pure_general(3, "(string string int) -> int", "Code-point index of substring or -1."));
-
     register_prim(
         add, ev, "number->string",
         [&ev, &pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
@@ -2063,7 +2030,6 @@ void RegSplitParts::register_string_number_ops(
         pure_general(2, "(string int) -> any",
                      "Parse a string as a number. Optional radix 2..36."));
 }
-
 void register_pair_and_string_primitives(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values,
@@ -2083,5 +2049,4 @@ void register_pair_and_string_primitives(PrimRegistrar add, Evaluator& ev, PairH
     RegSplitParts::register_string_number_ops(add, ev, pairs, string_heap, error_values,
                                               primitive_error_counter);
 }
-
 } // namespace aura::compiler::primitives_detail

@@ -1,32 +1,23 @@
 // evaluator_primitives_vector.cpp — P0 step 5: vector/hash primitives
 // Issue #2996: migrate onto register_prim + PrimSpec (core TU).
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
-
 module;
 #include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
-
 #include "runtime_shared.h"
-#include "prim_heap_quota.hh" // Issue #2916
-#include "hash_meta.h"        // FNV constants (#901)
-
+#include "prim_heap_quota.hh"         // Issue #2916
+#include "hash_meta.h"                // FNV constants (#901)
 #include "prim_registrar_scaffold.hh" // Issue #2996
 #include "security_side_effect.hh"    // Issue #4298: kEffectMutate on the in-range consult
 #include "lib/rt/hot_prims_core.h"    // Issue #5723: Aho-Corasick & f32/f64 batch top-k
 #include "core/request_arena.hh"      // Issue #6182: global COW clone publication
-
-#include <cstring> // Issue #4614: hash-copy slot-for-slot table copy
-
+#include <cstring>                    // Issue #4614: hash-copy slot-for-slot table copy
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -69,14 +60,11 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 namespace {
-
     // Issue #2654: language hash key hash (FNV for strings, mix for ints).
     // Keep in sync with hash / hash-set! / grow rehash placement.
     // Issue #4612: "no slot" sentinel for the probe result.
     constexpr std::size_t kNoHashSlot = static_cast<std::size_t>(-1);
-
     // Issue #4855: name the key a hash lookup missed. A string key is
     // quoted so the message reads like the source that asked for it; an
     // integer key is printed as the number.
@@ -91,7 +79,6 @@ namespace {
             return std::to_string(as_int(key));
         return {};
     }
-
     [[nodiscard]] std::uint64_t eval_hash_key_hash(const EvalValue& k,
                                                    ::aura::compiler::StringPoolView sh) noexcept {
         if (is_int(k))
@@ -108,12 +95,10 @@ namespace {
         }
         return 0x9e3779b97f4a7c15ull;
     }
-
     [[nodiscard]] std::uint8_t eval_hash_fingerprint(std::uint64_t h) noexcept {
         const auto fp = ::aura::compiler::hash::fingerprint(h);
         return fp;
     }
-
     // Issue #2654 / #2481 sibling: grow FlatHashTable at 0.7 load or when full.
     // Interpreter path stores EvalValue bits + fingerprint meta — cannot use
     // FlatHashTable::rebuild (JIT HASH_OCCUPIED + splitmix64). Replaces *htp.
@@ -174,7 +159,6 @@ namespace {
         htp = new_ht;
         return true;
     }
-
     // Insert key/val into ht (must not already contain key). Grows as needed.
     // destroy_old_on_grow: see flat_hash_grow_eval (false for published tables).
     [[nodiscard]] bool flat_hash_insert_eval(FlatHashTable*& htp, const EvalValue& key,
@@ -185,7 +169,6 @@ namespace {
             return false;
         auto kh = eval_hash_key_hash(key, sh);
         auto fp = eval_hash_fingerprint(kh);
-
         auto try_insert = [&]() -> bool {
             auto meta = htp->metadata();
             auto keys = htp->keys();
@@ -213,7 +196,6 @@ namespace {
             }
             return false;
         };
-
         // Issue #6126: account for tombstones in the 0.7 load threshold.
         // When live size alone is below 0.7, rehash at the same capacity to
         // reclaim tombstones without doubling memory; otherwise grow 2x.
@@ -231,7 +213,6 @@ namespace {
             return false;
         return try_insert();
     }
-
     // Issue #4489: key equality for every hash probe (ref / has-key? / set!
     // / remove!). Ints and strings as before; floats by eqv? (same double
     // bits, so 1.5 finds 1.5 while 0.0 and -0.0 stay distinct); pairs and
@@ -332,7 +313,6 @@ namespace {
         }
         return false;
     }
-
     // Issue #4612: the open-addressed probe. A key whose hash is kh
     // lives at ((kh >> 1) + at) & (cap - 1) -- the first free slot at
     // or after its home slot (linear probing) -- so a lookup walks THAT
@@ -372,7 +352,6 @@ namespace {
         }
         return kNoHashSlot;
     }
-
     // ── Issue #4638: native persistent map (32-way bitmap HAMT) ─────
     // Nodes live in an append-only arena and are NEVER mutated: a write
     // builds a new path and shares every untouched subtree, so a version
@@ -387,13 +366,11 @@ namespace {
         EvalValue value{};
         std::vector<std::uint32_t> children;
     };
-
     struct ImmMapHead {
         std::uint32_t root = 0;
         std::uint32_t count = 0;
         std::uint64_t stamp = 0;
     };
-
     struct ImmHashArena {
         std::mutex mtx;
         std::vector<ImmNode> nodes;
@@ -403,7 +380,6 @@ namespace {
         // live outside the tracing heap, so #5741's allocation
         // comparison accounts for them here.
         std::uint64_t bytes = 0;
-
         ImmHashArena() {
             nodes.push_back(ImmNode{}); // 0 = null
             maps.push_back(ImmMapHead{});
@@ -447,12 +423,10 @@ namespace {
             return add_node(n);
         }
     };
-
     inline ImmHashArena& imm_arena() {
         static ImmHashArena arena;
         return arena;
     }
-
     [[nodiscard]] inline bool imm_key_eq(const EvalValue& a, const EvalValue& b,
                                          ::aura::compiler::StringPoolView sh) {
         if (a.val == b.val)
@@ -465,10 +439,8 @@ namespace {
         }
         return false;
     }
-
     constexpr int kImmBits = 5;
     constexpr std::uint64_t kImmMask = 31;
-
     [[nodiscard]] std::uint32_t imm_merge(ImmHashArena& ar, std::uint64_t ha, std::uint32_t a,
                                           std::uint64_t hb, std::uint32_t b, int shift) {
         const auto ia = static_cast<unsigned>((ha >> shift) & kImmMask);
@@ -491,7 +463,6 @@ namespace {
         }
         return ar.branch(bit, std::move(kids), 2);
     }
-
     [[nodiscard]] std::uint32_t imm_insert(ImmHashArena& ar, std::uint32_t node, std::uint64_t h,
                                            int shift, const EvalValue& k, const EvalValue& v,
                                            bool& added, ::aura::compiler::StringPoolView sh) {
@@ -541,7 +512,6 @@ namespace {
         added = sub_added;
         return ar.branch(n.bitmap, std::move(kids), sub_added ? n.count + 1 : n.count);
     }
-
     [[nodiscard]] std::uint32_t imm_erase(ImmHashArena& ar, std::uint32_t node, std::uint64_t h,
                                           int shift, const EvalValue& k, bool& removed,
                                           ::aura::compiler::StringPoolView sh) {
@@ -600,7 +570,6 @@ namespace {
         kids[slot] = child;
         return ar.branch(n.bitmap, std::move(kids), n.count - 1);
     }
-
     [[nodiscard]] bool imm_lookup(ImmHashArena& ar, std::uint32_t node, std::uint64_t h,
                                   const EvalValue& k, ::aura::compiler::StringPoolView sh,
                                   EvalValue& out) {
@@ -635,7 +604,6 @@ namespace {
         }
         return false;
     }
-
     void imm_collect(ImmHashArena& ar, std::uint32_t node, std::vector<EvalValue>& out) {
         if (node == 0)
             return;
@@ -647,7 +615,6 @@ namespace {
         for (auto cid : n.children)
             imm_collect(ar, cid, out);
     }
-
     // ── Issue #5741: native persistent vector (32-way trie) ─────────
     // Leaves hold up to 32 elements. Every write copies only the nodes
     // on the path from the root to the change and shares every
@@ -668,12 +635,10 @@ namespace {
         std::vector<EvalValue> items;    // leaf payload
         std::vector<std::uint32_t> kids; // branch payload
     };
-
     struct ImmVecHead {
         std::uint32_t root = 0;
         std::uint32_t count = 0;
     };
-
     struct ImmVecArena {
         std::mutex mtx;
         std::vector<ImmVecNode> nodes;
@@ -683,9 +648,7 @@ namespace {
         // outside the tracing heap, so this is the only accounting
         // #5741's allocation comparison can use for them.
         std::uint64_t bytes = 0;
-
         ImmVecArena() { nodes.push_back(ImmVecNode{}); } // 0 = null
-
         [[nodiscard]] std::uint32_t add_node(ImmVecNode n) {
             bytes += sizeof(ImmVecNode) + n.items.capacity() * sizeof(EvalValue) +
                      n.kids.capacity() * sizeof(std::uint32_t);
@@ -719,12 +682,10 @@ namespace {
             return add_node(std::move(n));
         }
     };
-
     inline ImmVecArena& imm_vec_arena() {
         static ImmVecArena arena;
         return arena;
     }
-
     // Elements a full node at this level can hold (32^(level+1)).
     [[nodiscard]] inline std::uint64_t imm_vec_capacity(int level) noexcept {
         std::uint64_t c = ::aura::scale::kBits32;
@@ -732,7 +693,6 @@ namespace {
             c *= ::aura::scale::kBits32;
         return c;
     }
-
     // Right spine down to a fresh leaf, used when the root is full.
     [[nodiscard]] inline std::uint32_t imm_vec_spine(ImmVecArena& ar, int level,
                                                      const EvalValue& v) {
@@ -742,7 +702,6 @@ namespace {
         kids.push_back(imm_vec_spine(ar, level - 1, v));
         return ar.branch(level, std::move(kids), 1);
     }
-
     [[nodiscard]] bool imm_vec_push(ImmVecArena& ar, std::uint32_t node, const EvalValue& v,
                                     std::uint32_t& out) {
         if (node == 0) {
@@ -776,7 +735,6 @@ namespace {
         }
         return false;
     }
-
     // Appends and returns the next version (root + count). The arena may
     // grow its node table, so heads are values, not references.
     [[nodiscard]] ImmVecHead imm_vec_push_head(ImmVecArena& ar, ImmVecHead head,
@@ -799,7 +757,6 @@ namespace {
         next.root = ar.branch(new_level, std::move(kids), head.count + 1);
         return next;
     }
-
     [[nodiscard]] bool imm_vec_ref(ImmVecArena& ar, std::uint32_t node, std::uint32_t idx,
                                    EvalValue& out) {
         while (node != 0) {
@@ -819,7 +776,6 @@ namespace {
         }
         return false;
     }
-
     [[nodiscard]] std::uint32_t imm_vec_set(ImmVecArena& ar, std::uint32_t node, std::uint32_t idx,
                                             const EvalValue& v) {
         const ImmVecNode n = ar.nodes[node];
@@ -834,7 +790,6 @@ namespace {
         kids[k] = imm_vec_set(ar, kids[k], static_cast<std::uint32_t>(idx % child_cap), v);
         return ar.branch(n.level, std::move(kids), n.count);
     }
-
     void imm_vec_collect(ImmVecArena& ar, std::uint32_t node, std::vector<EvalValue>& out) {
         if (node == 0)
             return;
@@ -846,7 +801,6 @@ namespace {
         for (auto cid : n.kids)
             imm_vec_collect(ar, cid, out);
     }
-
     void imm_collect_pairs(ImmHashArena& ar, std::uint32_t node, std::vector<EvalValue>& keys,
                            std::vector<EvalValue>& vals) {
         if (node == 0)
@@ -860,9 +814,7 @@ namespace {
         for (auto cid : n.children)
             imm_collect_pairs(ar, cid, keys, vals);
     }
-
 } // namespace
-
 // ── Issue #5741: structural-equality bridges for the persistent ───
 // structures. equal? lives in evaluator_primitives_runtime.cpp, which
 // owns the recursive structural walk; these accessors hand it the
@@ -881,7 +833,6 @@ bool RegSplitParts::imm_hash_snapshot(const EvalValue& map, std::vector<EvalValu
     imm_collect_pairs(ar, ar.maps[mi].root, keys, vals);
     return true;
 }
-
 bool RegSplitParts::imm_hash_lookup_value(const EvalValue& map, const EvalValue& key,
                                           ::aura::compiler::StringPoolView sh, EvalValue& out) {
     if (!is_imm_hash(map))
@@ -894,7 +845,6 @@ bool RegSplitParts::imm_hash_lookup_value(const EvalValue& map, const EvalValue&
     const auto h = eval_hash_key_hash(key, sh);
     return imm_lookup(ar, ar.maps[mi].root, h, key, sh, out);
 }
-
 bool RegSplitParts::imm_vector_snapshot(const EvalValue& vec, std::vector<EvalValue>& out) {
     out.clear();
     if (!is_imm_vector(vec))
@@ -909,19 +859,16 @@ bool RegSplitParts::imm_vector_snapshot(const EvalValue& vec, std::vector<EvalVa
     imm_vec_collect(ar, ar.vecs[vi].root, out);
     return true;
 }
-
 std::uint64_t RegSplitParts::immutable_hash_arena_bytes() {
     auto& ar = imm_arena();
     std::scoped_lock lk(ar.mtx);
     return ar.bytes;
 }
-
 std::uint64_t RegSplitParts::immutable_vector_arena_bytes() {
     auto& ar = imm_vec_arena();
     std::scoped_lock lk(ar.mtx);
     return ar.bytes;
 }
-
 void RegSplitParts::register_vector_core_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
     std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
@@ -929,7 +876,6 @@ void RegSplitParts::register_vector_core_primitives(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "vector",
         [&string_heap, &error_values, primitive_error_counter, &ev](std::span<const EvalValue> a) {
@@ -1212,7 +1158,6 @@ void RegSplitParts::register_vector_core_primitives(
         },
         pure_general(1, "(list) -> vector", "Convert a list to a vector."));
 }
-
 void RegSplitParts::register_vector_seq_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
     std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
@@ -1220,7 +1165,6 @@ void RegSplitParts::register_vector_seq_primitives(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "vector->list",
         [&ev, &vector_heap, &string_heap, &error_values,
@@ -1270,7 +1214,6 @@ void RegSplitParts::register_vector_seq_primitives(
             return result;
         },
         pure_general(1, "(vector) -> list", "Convert a vector to a list."));
-
     // Issue #4614: native vector-copy. The stdlib loop it replaces
     // (make-vector + one vector-set! per slot) cost 564 us for a 64-slot
     // vector — 80x slower than a native element copy. This is a single
@@ -1423,7 +1366,6 @@ void RegSplitParts::register_vector_seq_primitives(
         },
         mutate_general(2, "(vector any) -> vector", "Fill every slot of a vector with a value."));
 }
-
 void RegSplitParts::register_vector_mutate_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
     std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
@@ -1431,7 +1373,6 @@ void RegSplitParts::register_vector_mutate_primitives(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "hash",
         [&ev, &string_heap, &error_values, primitive_error_counter](std::span<const EvalValue> a) {
@@ -1788,7 +1729,6 @@ void RegSplitParts::register_vector_mutate_primitives(
         },
         mutate_general(3, "(hash any any) -> void", "Insert or replace a hash entry."));
 }
-
 void RegSplitParts::register_hash_basic_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
     std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
@@ -1796,7 +1736,6 @@ void RegSplitParts::register_hash_basic_primitives(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "hash-length",
         [&ev](std::span<const EvalValue> a) {
@@ -1896,7 +1835,6 @@ void RegSplitParts::register_hash_basic_primitives(
             return make_bool(is_hash(a[0]));
         },
         pure_general(1, "(any) -> bool", "True if value is a hash."));
-
     register_prim(
         add, ev, "immutable-hash",
         [](std::span<const EvalValue>) {
@@ -1932,7 +1870,6 @@ void RegSplitParts::register_hash_basic_primitives(
         },
         pure_general(3, "(immutable-hash any any) -> immutable-hash",
                      "Persistent insert: returns a new map, shares untouched nodes."));
-
     // Issue #5741: persistent vector surface. Every write returns a new
     // version; the argument keeps its own root, so old versions stay
     // readable (structural sharing, no copy of the untouched subtrees).
@@ -2054,8 +1991,6 @@ void RegSplitParts::register_hash_basic_primitives(
         pure_general(2, "(immutable-vector any) -> immutable-vector",
                      "Persistent append: returns a new vector."));
 }
-
-
 void RegSplitParts::register_hash_mutate_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
     std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
@@ -2063,7 +1998,6 @@ void RegSplitParts::register_hash_mutate_primitives(
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
-
     register_prim(
         add, ev, "ihash-remove",
         [&string_heap, &error_values, primitive_error_counter](std::span<const EvalValue> a) {
@@ -2156,7 +2090,6 @@ void RegSplitParts::register_hash_mutate_primitives(
             return result;
         },
         pure_general(1, "(immutable-hash) -> list", "Keys of a persistent map."));
-
     // Issue #278 follow-up #3: (hash->alist hash) — return the
     // hash as a list of (key . value) pairs in arbitrary order.
     // Pairs Aura's existing hash API (which has hash-ref /
@@ -2254,9 +2187,7 @@ void RegSplitParts::register_hash_mutate_primitives(
         },
         mutate_general(2, "(hash any) -> bool", "Remove a key from a hash."));
 }
-
 namespace {
-
     // ── Issue #5723: Native Aho-Corasick & f32/f64 batch vector top-k ────────
     [[nodiscard]] bool hot_as_double(const EvalValue& v, double& out) noexcept {
         if (is_int(v)) {
@@ -2269,7 +2200,6 @@ namespace {
         }
         return false;
     }
-
     [[nodiscard]] std::string hot_sym_or_str(const EvalValue& v, Evaluator& ev,
                                              const ::aura::compiler::LockedStringHeap& sh) {
         if (is_string(v)) {
@@ -2285,7 +2215,6 @@ namespace {
         }
         return {};
     }
-
     [[nodiscard]] std::uint32_t
     hot_parse_ac_flag_atom(const EvalValue& v, Evaluator& ev,
                            const ::aura::compiler::LockedStringHeap& sh) {
@@ -2296,7 +2225,6 @@ namespace {
             return AURA_AC_FLAG_FULLWIDTH;
         return 0u;
     }
-
     [[nodiscard]] std::uint32_t hot_parse_ac_flags(const EvalValue& v, Evaluator& ev,
                                                    const PairHeap& pairs,
                                                    const ::aura::compiler::LockedStringHeap& sh,
@@ -2344,7 +2272,6 @@ namespace {
         }
         return hot_parse_ac_flag_atom(v, ev, sh);
     }
-
     [[nodiscard]] int hot_parse_metric(const EvalValue& v, Evaluator& ev,
                                        const ::aura::compiler::LockedStringHeap& sh) {
         std::string s = hot_sym_or_str(v, ev, sh);
@@ -2358,7 +2285,6 @@ namespace {
             return AURA_METRIC_L2_SQ;
         return AURA_METRIC_COSINE;
     }
-
     [[nodiscard]] bool hot_extract_1d_f64(const EvalValue& v, const PairHeap& pairs,
                                           const std::vector<EvalVector>& vh,
                                           std::vector<double>& out) {
@@ -2392,7 +2318,6 @@ namespace {
         }
         return false;
     }
-
     [[nodiscard]] bool hot_extract_matrix_f64(const EvalValue& v, const PairHeap& pairs,
                                               const std::vector<EvalVector>& vh,
                                               std::vector<double>& out, std::size_t& out_rows,
@@ -2436,7 +2361,6 @@ namespace {
         out_dim = dim;
         return true;
     }
-
     // Issue #5711: the numeric tower std/vector-math's reference code walks.
     // An int stays exact until a float joins (+ and * promote), and a fixnum
     // product or sum outside [-2^62, 2^62-1] is the same "integer overflow"
@@ -2448,7 +2372,6 @@ namespace {
         double d = 0.0;
     };
     enum class HotNumRc : std::uint8_t { Ok, NotNumber, Overflow };
-
     [[nodiscard]] HotNumRc hot_num_of(const EvalValue& v, HotNum& out) noexcept {
         if (is_int(v)) {
             out = HotNum{true, as_int(v), 0.0};
@@ -2460,11 +2383,9 @@ namespace {
         }
         return HotNumRc::NotNumber;
     }
-
     [[nodiscard]] double hot_num_double(const HotNum& n) noexcept {
         return n.exact ? static_cast<double>(n.i) : n.d;
     }
-
     [[nodiscard]] HotNumRc hot_num_mul(const HotNum& a, const HotNum& b, HotNum& out) noexcept {
         if (a.exact && b.exact) {
             std::int64_t p = 0;
@@ -2476,7 +2397,6 @@ namespace {
         out = HotNum{false, 0, hot_num_double(a) * hot_num_double(b)};
         return HotNumRc::Ok;
     }
-
     [[nodiscard]] HotNumRc hot_num_add(const HotNum& a, const HotNum& b, HotNum& out) noexcept {
         if (a.exact && b.exact) {
             std::int64_t s = 0;
@@ -2488,11 +2408,9 @@ namespace {
         out = HotNum{false, 0, hot_num_double(a) + hot_num_double(b)};
         return HotNumRc::Ok;
     }
-
     [[nodiscard]] EvalValue hot_num_value(const HotNum& n) noexcept {
         return n.exact ? make_int(n.i) : make_float(n.d);
     }
-
     // Elements of a vector (borrowed) or a proper list (copied into scratch).
     [[nodiscard]] bool hot_elems(const EvalValue& v, const PairHeap& pairs,
                                  const std::vector<EvalVector>& vh, std::vector<EvalValue>& scratch,
@@ -2518,7 +2436,6 @@ namespace {
         out = std::span<const EvalValue>(scratch);
         return true;
     }
-
     // (dot a b) over the tower; Overflow and NotNumber are reported through rc.
     [[nodiscard]] HotNumRc hot_exact_dot(std::span<const EvalValue> xa,
                                          std::span<const EvalValue> xb, HotNum& acc) noexcept {
@@ -2536,7 +2453,6 @@ namespace {
         }
         return HotNumRc::Ok;
     }
-
     void register_hot_native_primitives(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         std::vector<EvalVector>& vector_heap, Evaluator& ev) {
@@ -2549,7 +2465,6 @@ namespace {
                 std::uint32_t flags = 0u;
                 for (std::size_t i = 1; i < a.size(); ++i)
                     flags |= hot_parse_ac_flags(a[i], ev, pairs, string_heap, vector_heap);
-
                 std::vector<std::string> owned;
                 if (is_vector(a[0])) {
                     const auto vid = as_vector_idx(a[0]);
@@ -2586,7 +2501,6 @@ namespace {
                 } else if (!is_void(a[0])) {
                     return make_void();
                 }
-
                 std::vector<const char*> ptrs;
                 std::vector<std::size_t> lens;
                 ptrs.reserve(owned.size());
@@ -2600,7 +2514,6 @@ namespace {
             },
             pure_general(-1, "(patterns [flags ...]) -> int",
                          "Build an immutable Aho-Corasick multi-pattern matcher handle."));
-
         // (ac:find-all handle text) -> list of (pos . pattern-id)
         register_prim(
             add, ev, "ac:find-all",
@@ -2628,7 +2541,6 @@ namespace {
             },
             pure_general(2, "(handle text) -> list",
                          "Find all Aho-Corasick matches as (codepoint-pos . pattern-id) pairs."));
-
         register_prim(
             add, ev, "ac:pattern-count",
             [](std::span<const EvalValue> a) -> EvalValue {
@@ -2638,7 +2550,6 @@ namespace {
                 return n >= 0 ? make_int(n) : make_void();
             },
             pure_general(1, "(handle) -> int", "Return pattern count in an Aho-Corasick handle."));
-
         register_prim(
             add, ev, "ac:release!",
             [](std::span<const EvalValue> a) -> EvalValue {
@@ -2647,7 +2558,6 @@ namespace {
                 return make_bool(aura_ac_release(as_int(a[0])) != 0);
             },
             impure_general(1, "(handle) -> bool", "Release an Aho-Corasick handle."));
-
         // (vec:f32-pack v) / (vec:f64-pack v) -> handle:int
         auto pack_1d_fn = [&pairs, &vector_heap](bool is_f32) {
             return [&pairs, &vector_heap, is_f32](std::span<const EvalValue> a) -> EvalValue {
@@ -2665,7 +2575,6 @@ namespace {
                       pure_general(1, "(vec) -> int", "Pack a numeric vector into an f32 handle."));
         register_prim(add, ev, "vec:f64-pack", pack_1d_fn(false),
                       pure_general(1, "(vec) -> int", "Pack a numeric vector into an f64 handle."));
-
         // (vec:f32-matrix rows-or-nested ...) / (vec:f64-matrix ...) -> handle:int
         auto pack_mat_fn = [&pairs, &vector_heap](bool is_f32) {
             return [&pairs, &vector_heap, is_f32](std::span<const EvalValue> a) -> EvalValue {
@@ -2695,7 +2604,6 @@ namespace {
         register_prim(add, ev, "vec:f64-matrix", pack_mat_fn(false),
                       pure_general(-1, "(matrix | rows dim flat) -> int",
                                    "Pack a numeric matrix into a contiguous f64 handle."));
-
         // (vec:top-k query corpus k [metric]) -> list of (index . score)
         register_prim(
             add, ev, "vec:top-k",
@@ -2708,7 +2616,6 @@ namespace {
                 const auto k = static_cast<std::size_t>(k_raw);
                 const int metric =
                     a.size() >= 4 ? hot_parse_metric(a[3], ev, string_heap) : AURA_METRIC_COSINE;
-
                 std::int64_t corpus_h = 0;
                 bool temp_corpus = false;
                 if (is_int(a[1])) {
@@ -2723,7 +2630,6 @@ namespace {
                         return make_void();
                     temp_corpus = true;
                 }
-
                 std::size_t c_rows = 0, c_dim = 0;
                 if (!aura_vec_info(corpus_h, nullptr, &c_rows, &c_dim)) {
                     if (temp_corpus)
@@ -2748,7 +2654,6 @@ namespace {
                     aura_vec_release(corpus_h);
                 if (rc != 0)
                     return make_void();
-
                 EvalValue result = make_void();
                 for (std::size_t i = out_n; i > 0; --i) {
                     const auto kv = ev.mint_pair(make_int(items[i - 1].index),
@@ -2760,7 +2665,6 @@ namespace {
             },
             pure_general(-1, "(query corpus k [metric]) -> list",
                          "Batch f32/f64 top-k nearest search (cosine, dot, l2, l2-sq)."));
-
         auto pair_metric_fn = [&pairs, &vector_heap](int metric) {
             return [&pairs, &vector_heap, metric](std::span<const EvalValue> a) -> EvalValue {
                 if (a.size() < 2)
@@ -2784,7 +2688,6 @@ namespace {
         register_prim(
             add, ev, "vec:l2", pair_metric_fn(AURA_METRIC_L2),
             pure_general(2, "(a b) -> float", "Euclidean L2 distance between two vectors."));
-
         // Issue #5711: native dot / norm / axpy. std/vector-math binds its
         // public names to these and keeps vec:dot-ref / vec:norm-ref /
         // vec:axpy-ref as the pure-Aura reference for differential tests.
@@ -2880,7 +2783,6 @@ namespace {
             },
             pure_general(3, "(alpha x y) -> vector",
                          "New vector alpha*x + y over two numeric vectors (exact for ints)."));
-
         register_prim(
             add, ev, "vec:release!",
             [](std::span<const EvalValue> a) -> EvalValue {
@@ -2890,9 +2792,7 @@ namespace {
             },
             impure_general(1, "(handle) -> bool", "Release a packed vector/matrix handle."));
     }
-
 } // namespace
-
 void register_vector_and_hash_primitives(PrimRegistrar add, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values,
@@ -2911,5 +2811,4 @@ void register_vector_and_hash_primitives(PrimRegistrar add, PairHeap& pairs,
                                                    vector_heap, primitive_error_counter, ev);
     register_hot_native_primitives(add, pairs, string_heap, vector_heap, ev);
 }
-
 } // namespace aura::compiler::primitives_detail

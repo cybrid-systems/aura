@@ -1,9 +1,7 @@
 // evaluator_ctor.cpp — P1-p: Evaluator construction / teardown
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "messaging_bridge.h"
 #include "core/gc_hooks.h" // Issue #3850: note_panic_checkpoint_cleared at teardown
 #include "core/perf_obs.hh"
@@ -28,21 +26,16 @@ module;
 #include "compiler/handoff_token_stash.hh"
 #include "core/ownership.hh"     // #4936 opaque_ptr
 #include "core/startup_arena.hh" // Issue #6107: explicit startup phase
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.type;
 import aura.compiler.value;
-
 namespace aura::compiler {
-
 // Nested Evaluator last-writer-wins for g_heap_mutex (captures `this`).
 // Restore the previous function on teardown so ~inner does not leave a
 // dangling lambda over a destroyed heap_mutex_.
 static thread_local std::vector<aura::messaging::HeapMutexFn> g_heap_mutex_stack;
-
 using EvalValue = types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -80,30 +73,24 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 void Evaluator::init_pair_primitives() {
     register_all_primitives();
 }
-
 void Evaluator::build_primitive_slots() {
     // No longer needed — Primitives manages ordering internally
 }
-
 // Issue #5518 phase 2: the JIT allocation seam calls back into the live
 // evaluator's sweep (opt-in root mode). The pointer is cleared in the
 // destructor below, so a dangling hook can never run a collection.
 extern "C" void aura_set_pair_gc_hook(void (*fn)());
 extern "C" void aura_set_pair_gc_incremental_hook(void (*fn)());
 extern "C" void aura_ext_unregister_host(void* strings) noexcept;
-
 namespace {
     Evaluator* g_pair_gc_evaluator = nullptr;
-
     void pair_gc_hook() {
         if (g_pair_gc_evaluator)
             (void)g_pair_gc_evaluator->reclaim_tw_unreachable_now();
     }
-
     void pair_gc_incremental_hook() {
         if (!g_pair_gc_evaluator)
             return;
@@ -123,12 +110,10 @@ namespace {
         }
         (void)g_pair_gc_evaluator->reclaim_tw_unreachable_now();
     }
-
     // Issue #5739: scheduler-cooperative incremental GC hook (yield/idle slices).
     // Shared/unique lock ensures ~Evaluator() never races a worker running a slice.
     std::shared_mutex g_sched_gc_eval_mu;
     Evaluator* g_sched_gc_evaluator = nullptr;
-
     bool sched_gc_step_hook(int mode, std::uint64_t budget_us) noexcept {
         std::shared_lock<std::shared_mutex> lk(g_sched_gc_eval_mu, std::try_to_lock);
         if (!lk.owns_lock() || g_sched_gc_evaluator == nullptr)
@@ -136,7 +121,6 @@ namespace {
         return g_sched_gc_evaluator->reclaim_tw_step_incremental(mode, budget_us);
     }
 } // namespace
-
 // Issue #5518 phase 2: called from ~Evaluator so the runtime hook never
 // outlives the evaluator it points at.
 extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
@@ -154,7 +138,6 @@ extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
         }
     }
 }
-
 Evaluator::Evaluator() {
     if (::aura::core::startup_phase_active()) {
         startup_phase_touched_.store(true, std::memory_order_release);
@@ -228,7 +211,6 @@ Evaluator::Evaluator() {
             aura::compiler::typed_audit::apply_production_audit_defaults();
         }
     }
-
     // Issue #2078: per-Evaluator orch agent name table. The unique_ptr
     // member is only forward-declared in evaluator.ixx so std::make_unique
     // here needs the full AgentNameTable definition (included above from
@@ -237,18 +219,14 @@ Evaluator::Evaluator() {
     // to keep orch → serve/fiber.h out of its global fragment).
     agent_names_ = std::make_unique<AgentNameTable>();
     handoff_tokens_ = std::make_unique<HandoffTokenStash>();
-
     // Issue #1746: monotonic instance id for TLS maps (depth slot).
     // Never recycled; independent of heap address reuse.
     static std::atomic<std::uint64_t> next_instance_id{1};
     instance_id_ = next_instance_id.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #1352: retain process-wide terminal buffer registry for this Evaluator.
     primitives_detail::retain_terminal_buffer_registry();
-
     g_heap_mutex_stack.push_back(aura::messaging::g_heap_mutex);
     aura::messaging::g_heap_mutex = [this]() -> std::mutex& { return heap_mutex(); };
-
     top_.set_primitives(&primitives_);
     top_.set_owner(this);
     top_.mark_workspace_root(); // Issue #5532
@@ -304,7 +282,6 @@ Evaluator::Evaluator() {
     }
     arena_group_ = std::make_unique<aura::ast::ArenaGroup>();
     init_pair_primitives();
-
     // Issue #3176: C FFI c-* names are deferred until (require "std/ffi").
     // ffi:pin-buffer / ffi:unpin-buffer / ffi:opaque-stats stay on boot.
     {
@@ -448,54 +425,35 @@ Evaluator::Evaluator() {
             return rows_of(cells, ncols);
         });
     }
-
     adt_runtime_.register_primitives(prim_registrar(), &string_heap_, &opaque_heap_,
                                      &coverage_counters_);
-
     build_primitive_slots();
-
     // Issue #2626: render FFI effect stamp block removed with c-render-*.
-
     primitives_detail::register_network_primitives(prim_registrar(), *this);
-
     // Issue #2625/#2626: render3d:* and tui:* surfaces removed from core.
-
     primitives_detail::register_type_primitives(prim_registrar(), *this);
-
     install_defuse_subsystem();
-
     primitives_detail::register_hot_swap_primitives(prim_registrar(), *this);
-
     primitives_detail::register_compile_primitives(prim_registrar(), *this);
-
     primitives_detail::register_messaging_primitives(prim_registrar(), *this);
-
     primitives_detail::register_synthesize_primitives(
         prim_registrar(), *this, [this]() { defuse_index_destroy(&defuse_index_); });
-
     primitives_detail::register_strategy_primitives(prim_registrar(), *this);
-
     primitives_detail::register_memory_primitives(
         prim_registrar(), *this, [this]() { defuse_index_destroy(&defuse_index_); });
-
     primitives_detail::register_jit_arena_primitives(prim_registrar(), *this);
-
     primitives_detail::register_policy_primitives(prim_registrar(), *this);
-
     // Issue #697: backfill SV/EDA PrimMeta after compile partition registers
     // eda:run-verification-feedback and eda:demo-sv-self-evolution.
-
     // Issue #1416: tier-assign the 7 EDSL escape-hatch primitives
     // (Part 4 #1396) to kPrimSecPrivileged so the dispatch-site
     // capability gate in invoke_prim_with_telemetry can deny
     // unauthorized calls.
     backfill_capability_tiers();
-
     // Issue #5006: the agent / EDSL groups above registered after
     // register_all_primitives(), so flag the retired public names here too
     // (idempotent sweep; meta only, hot table comes next).
     retire_public_surface_names();
-
     // Issue #1356: rebuild HotTierTable after all registrations + meta backfill.
     primitives_.finalize_hot_table();
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_)) {
@@ -503,7 +461,6 @@ Evaluator::Evaluator() {
                                      std::memory_order_relaxed);
         m->prim_hot_tier_active.store(1, std::memory_order_relaxed);
     }
-
     // Issue #3562: mirror process sandbox onto this Evaluator's legacy
     // bool so string gates (mutate :workspace-delete / fiber:spawn / load /
     // read-file deny_io) engage when apply_production_security_defaults
@@ -514,8 +471,6 @@ Evaluator::Evaluator() {
     // Issue #6135: register built-in GC root providers for this Evaluator.
     init_gc_root_providers();
 }
-
-
 // Issue #1416 / #3172: the 7 EDSL compile: dirty escape hatches
 // (mark/clear block+instruction+macro+narrowing+upward) are sunk from the public PrimRegistrar.
 // Capability gates remain on the retained C++ bodies (sink_compile_prim).
@@ -528,7 +483,6 @@ void Evaluator::backfill_capability_tiers() {
     // mark-narrowing-dirty!.
     (void)this;
 }
-
 void Evaluator::set_type_registry(void* reg) {
     // Issue #911: drop owned registry before adopting external.
     // Issue #1837: not concurrent-safe vs readers of type_registry_
@@ -542,7 +496,6 @@ void Evaluator::set_type_registry(void* reg) {
     type_registry_ = reg;
     type_registry_gen_.fetch_add(1, std::memory_order_release);
 }
-
 void* Evaluator::ensure_type_registry() {
     // Issue #911/#912: single ownership path for TypeRegistry.
     // Issue #1898: bump gen when first allocating owned registry.
@@ -554,11 +507,9 @@ void* Evaluator::ensure_type_registry() {
     }
     return type_registry_;
 }
-
 // Issue #5518 phase 2: clear the JIT allocation-time collection hook when it
 // points at this evaluator (no collection may run on a destroyed one).
 extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev);
-
 void Evaluator::pin_mirror_thunk(void* ctx, std::size_t slot, bool set) noexcept {
     auto* ev = static_cast<Evaluator*>(ctx);
     if (set)
@@ -566,7 +517,6 @@ void Evaluator::pin_mirror_thunk(void* ctx, std::size_t slot, bool set) noexcept
     else
         (void)ev->cells_.unpin_slot(slot);
 }
-
 Evaluator::~Evaluator() {
     // Issue #6135: unregister built-in GC root providers before member teardown.
     teardown_gc_root_providers();
@@ -600,21 +550,18 @@ Evaluator::~Evaluator() {
         std::scoped_lock<std::mutex> lock(live_env_frame_refs_mtx_);
         live_env_frame_ref_slots_.clear();
     }
-
     if (!g_heap_mutex_stack.empty()) {
         aura::messaging::g_heap_mutex = std::move(g_heap_mutex_stack.back());
         g_heap_mutex_stack.pop_back();
     } else {
         aura::messaging::g_heap_mutex = nullptr;
     }
-
     // Issue #2144 / #2180 / #2220: tear down long-lived Guard-exit
     // InferenceEngine, commit TypeChecker, and persistent TypeChecker
     // before type_registry_ / arenas are destroyed.
     destroy_guard_infer_engine();
     destroy_commit_type_checker();
     destroy_persistent_typechecker();
-
     // Issue #1667: release process-wide PanicCheckpoint GC defer if this
     // Evaluator still holds the arm (save without commit/restore, or
     // exception mid-window). Without this, g_gc_defer_pending_panic_depth
@@ -626,20 +573,17 @@ Evaluator::~Evaluator() {
     if (!panic_safe_source_.empty())
         aura::gc_hooks::note_panic_checkpoint_cleared();
     release_gc_defer_for_pending_panic();
-
     // Issue #3394: join outstanding thread-fiber workers (the fiber:spawn
     // CLI thread backend captured `this` by reference) before arena/
     // workspace teardown. Bounded best-effort — same contract as
     // cleanup_orch_agents below (a stuck body cannot stall teardown).
     drain_thread_fibers();
-
     // Issue #2078: drain per-Evaluator orch agent name table + best-effort
     // join outstanding agents before arena teardown. AgentHandle
     // destructors (when the local vector inside cleanup_orch_agents goes
     // out of scope) release any remaining arena reservation. Best-effort
     // join — a misbehaving agent body can't stall Evaluator teardown.
     cleanup_orch_agents();
-
     // Issue #4922: no body can still use this Evaluator's fds here, so hand
     // back every fd it minted through sys-open / tcp-*. The fd owner table is
     // process-wide; without this a tenant that never calls sys-close holds
@@ -647,11 +591,9 @@ Evaluator::~Evaluator() {
     // no-op when the owner face never stamped (Soft / Off), and it skips a
     // number that was closed and re-minted under another owner.
     primitives_detail::release_minted_fds(*this);
-
     // Issue #4386: drop a value-slot arm while arena_group_ is still alive.
     if (densify_unstable_slots_armed_.load(std::memory_order_acquire))
         (void)commit_unstable_densify_root_remap(false);
-
     // Issue #1662 (P0): clear arena owner + compact hooks FIRST so a
     // surviving ASTArena cannot UAF into this dying Evaluator via
     // allocate_raw (quota callback) or on_compact_hook. set_arena /
@@ -682,7 +624,6 @@ Evaluator::~Evaluator() {
             arena_group_->clear_default_arena_owner();
         }
     }
-
     // Issue #63723: clear all thread-local Evaluator* slots
     // that might still point at this dying instance. Without
     // this, when the fiber's stack frame is reused after the
@@ -703,7 +644,6 @@ Evaluator::~Evaluator() {
     // exposed via a similar helper in evaluator_fiber_mutation.cpp.
     unbind_yield_hook_evaluator();
     unbind_query_evaluator();
-
     // Issue #3177 follow-up (ASAN stack-use-after-scope): clear the
     // process-wide g_aot_metrics pointer if it points to this dying
     // Evaluator's CompilerMetrics. CompilerService declares
@@ -718,14 +658,11 @@ Evaluator::~Evaluator() {
     // g_aot_metrics here (BEFORE aura_cleanup_aot_state) so the
     // metric bumps short-circuit on nullptr.
     aura_clear_aot_metrics_for_eval(compiler_metrics_);
-
     // Issue #1367: drop per-evaluator AotState (region/module masks)
     aura_cleanup_aot_state(this);
-
     // Issue #1352: drop process-wide terminal buffers when the last Evaluator
     // is destroyed (refcount). Concurrent multi-CS tests share the registry.
     primitives_detail::release_terminal_buffer_registry();
-
     defuse_index_destroy(&defuse_index_);
     detach_all_export_tables();
     top_.clear_export_views();
@@ -760,7 +697,6 @@ Evaluator::~Evaluator() {
         type_registry_ = nullptr;
     }
 }
-
 // Issue #5633: between offload jobs on a reused CompilerService. The
 // primitive table, string heap, and symbol intern stay. Arena objects are
 // dropped by the caller's arena reset, so every pointer into them is
@@ -839,7 +775,6 @@ void Evaluator::discard_offload_job_state() {
     if (arena_group_)
         arena_group_->reset_all();
 }
-
 // Issue #2078: drain per-Evaluator orch agent name table + best-effort
 // join outstanding agents. Called from ~Evaluator before arena teardown.
 // AgentHandle destructors (when the local vector goes out of scope at
@@ -871,7 +806,6 @@ void Evaluator::cleanup_orch_agents() noexcept {
     }
     // handles goes out of scope; AgentHandle destructors run and release
     // any remaining arena reservation via release_reservation_if_any().
-
     // Issue #3437: session teardown must also drop the per-Evaluator
     // AgentScope (identity plane B — g_evaluator_agent_scopes). A host
     // that orch:scope-spawns and destroys this Evaluator without
@@ -884,7 +818,6 @@ void Evaluator::cleanup_orch_agents() noexcept {
     // idempotent with orch:scope-join-all drop-if-empty (#2588 AC4).
     (void)aura::orch::drop_agent_scope(static_cast<void*>(this));
 }
-
 // Issue #1720: concurrent-safe timeline / intend-history API.
 void Evaluator::timeline_clear() {
     std::unique_lock<std::shared_mutex> lk(timeline_mtx_);
@@ -918,5 +851,4 @@ void Evaluator::intend_history_push(IntendRecord rec) {
     if (intend_history_.size() > MAX_HISTORY_SIZE)
         intend_history_.erase(intend_history_.begin());
 }
-
 } // namespace aura::compiler

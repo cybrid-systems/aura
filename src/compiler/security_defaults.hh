@@ -3,10 +3,8 @@
 // Header form so main / tests / evaluator TUs share one definition without
 // module-attachment linkage breaks (free functions defined inside a module
 // partition are not visible to non-module callers via a plain header decl).
-
 #ifndef AURA_COMPILER_SECURITY_DEFAULTS_HH
 #define AURA_COMPILER_SECURITY_DEFAULTS_HH
-
 #include "core/runtime_config.hh"
 #include "typed_mutation_audit.h"
 #include "coercion_provenance_policy.hh"   // Issue #2185 reject-on-miss production default
@@ -24,31 +22,25 @@
 #include "core/sandbox.hh"
 #include "core/workspace_isolation.hh"
 #include "core/arena_auto_policy_stats.h" // #2596 g_moving_untracked_hard_abort_pref
-
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
 #include <string>
 #include <string_view>
-
 // Issue #2369: force live-closure remap name-fallback off under production.
 // Declared in runtime_shared.h / aura_jit_runtime.cpp; weak stub in bridge stub.
 extern "C" void aura_set_remap_name_fallback_enabled(int v);
-
 // Issue #2501: post-bump epoch invariant mode (0=off, 1=soft, 2=hard).
 // Defined in aura_jit_bridge.cpp; weak stub may exist for non-JIT links.
 extern "C" void aura_set_epoch_invariant_mode(int mode);
 extern "C" int aura_epoch_invariant_mode(void);
-
 // Issue #2372: production Soft steal-snapshot lock (defined in serve/fiber.cpp).
 // Soft env ignored when locked; strong force-deopt ABI required under production.
 namespace aura::serve {
 void set_steal_snapshot_soft_production_locked(bool v) noexcept;
 }
-
 namespace aura::compiler::security {
-
 // Issue #2584: commercial tenant config profile — optional hardening for
 // commercial Restricted deployments (fiber-level grant isolation by
 // default). Read once during apply_production_security_defaults (step 6);
@@ -60,19 +52,16 @@ inline std::atomic<bool>& commercial_tenant_profile_flag() noexcept {
     static std::atomic<bool> v{false};
     return v;
 }
-
 // Read the cached commercial profile flag (true when AURA_COMMERCIAL_TENANT
 // was set under !dev_off and not explicitly overridden off by
 // AURA_HARD_FIBER_ISOLATION=0|false|off|...).
 [[nodiscard]] inline bool is_commercial_tenant_profile() noexcept {
     return commercial_tenant_profile_flag().load(std::memory_order_acquire);
 }
-
 // Test helper: reset the cached flag (unit tests need a clean slate).
 inline void reset_commercial_tenant_profile_for_test(bool v = false) noexcept {
     commercial_tenant_profile_flag().store(v, std::memory_order_release);
 }
-
 // Issue #2076: free-function sandbox env apply for main() before Evaluator.
 inline void apply_aura_sandbox_env() noexcept {
     const char* e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
@@ -95,7 +84,6 @@ inline void apply_aura_sandbox_env() noexcept {
     // a single call now; the registers can no longer drift.
     set_mode(static_cast<SandboxMode>(mode));
 }
-
 // Issue #2136: permanent Render effect for the kernel principal (tenant 0).
 // Ordinary multi-tenant Agents must acquire "render" (or wildcard) explicitly.
 // Called from production defaults so unrestricted host/REPL paths keep working
@@ -110,7 +98,6 @@ inline void grant_render_kernel_principal() noexcept {
     // Also grant the canonical cap name so has_capability("render") is true.
     g_capability_registry().grant(/*tenant=*/0, "render", Effect::Render, prov);
 }
-
 // Issue #2053 / #2150 / #2151 / #2182 / #2185: production multi-tenant AI
 // security defaults. Applies (in order):
 //   1. AURA_SANDBOX → Restricted (default) | off | strict  (#2076)
@@ -173,13 +160,10 @@ inline void apply_production_security_defaults() noexcept {
     using namespace ::aura::core::workspace_isolation;
     using namespace ::aura::core::audit_wal;
     using namespace ::aura::compiler::typed_audit;
-
     // 1) Sandbox: Restricted by default (#2076).
     apply_aura_sandbox_env();
-
     const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
     const bool dev_off = sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
-
     // 2) Multi-tenant profile when AURA_MULTI_TENANT is set (unless
     //    AURA_SANDBOX=off). Issue #2835: do **not** force Strict — commercial
     //    multi-tenant often stays Restricted for latency while still needing
@@ -202,7 +186,6 @@ inline void apply_production_security_defaults() noexcept {
     // apply_production_security_defaults; cleared on test reset paths via
     // reset_multi_tenant_env_for_test (per #2943 production-default wiring).
     ::aura::core::provenance::set_multi_tenant_env_active(multi_tenant);
-
     // 3) TypedMutationAudit: Full under production; Sampled/4 when Off.
     //    Override: AURA_TYPED_AUDIT=full|sampled|off
     if (dev_off) {
@@ -246,7 +229,6 @@ inline void apply_production_security_defaults() noexcept {
             apply_production_audit_defaults(); // Full
         }
     }
-
     // 4) Mutation audit WAL (#2150).
     //    Explicit path env always wins. Under multi-tenant OR Strict OR
     //    Restricted, force a durable default dir so commercial deploys
@@ -269,7 +251,6 @@ inline void apply_production_security_defaults() noexcept {
         if (!explicit_wal || !*explicit_wal)
             explicit_wal = ::aura::config::raw(::aura::config::Key::AURA_PERSIST_DIR);
         const bool has_explicit = explicit_wal && *explicit_wal;
-
         if (has_explicit || force_wal) {
             bool used_default = false;
             const auto dir = has_explicit ? std::string(explicit_wal)
@@ -363,13 +344,11 @@ inline void apply_production_security_defaults() noexcept {
         ::aura::core::wal_slo::set_wal_fail_closed_defaulted_by_force_wal(false);
         ::aura::core::wal_slo::disarm_force_wal_enable_fail();
     }
-
     // 5) Issue #2136: kernel principal (tenant 0) always holds Render under
     //    production sandbox so host/REPL terminal I/O keeps working while
     //    multi-tenant Agents still need an explicit grant.
     if (!dev_off)
         grant_render_kernel_principal();
-
     // 5b) Issue #2205 / #2208: HotUpdate reemit boundary policy — production
     //     default Defer (fail-closed under multi-fiber; SoftEnter is not
     //     steal-safe). SoftEnter only via AURA_REEMIT_SOFT_ENTER=1 (or
@@ -385,14 +364,12 @@ inline void apply_production_security_defaults() noexcept {
         else
             ::aura::compiler::hot_update_registry().set_reemit_boundary_policy(P::Defer);
     }
-
     // 5c) Issue #2369: live-closure remap sole primary = stable_func_id.
     //     Force name-fallback rewrite off under production (not sandbox=off).
     //     Migration tests may re-enable via aura_set_remap_name_fallback_enabled(1)
     //     only under AURA_SANDBOX=off or after explicitly opting in.
     if (!dev_off)
         ::aura_set_remap_name_fallback_enabled(0);
-
     // 6) Issue #2151 / #2536 / #2584 / #2835 / #2943: hard fiber isolation.
     //
     //    Contract:
@@ -457,7 +434,6 @@ inline void apply_production_security_defaults() noexcept {
             g_capability_registry().set_hard_fiber_isolation(hard_default);
         }
     }
-
     // 7) Issue #2154 / #2529: sliding grant_min_valid_epoch retain window.
     //    Multi-tenant or Strict → K=64 (#2154). Restricted single-tenant
     //    production (#2076 default) → K=16 (#2529) so privilege-sticky grants
@@ -493,7 +469,6 @@ inline void apply_production_security_defaults() noexcept {
             }
         }
     }
-
     // 7b) Issue #2705: hard-close FlatAST global capture fallback under
     //     production multi-tenant / Strict. Soft / AURA_SANDBOX=off stay
     //     permissive (#2687 AC4). Env AURA_HARD_CAPTURE_TENANT always wins
@@ -520,7 +495,6 @@ inline void apply_production_security_defaults() noexcept {
             }
         }
     }
-
     // 7c) Issue #3204: production Agent export hard-reject (unrefreshable
     //     / tenant_id==0 under isolation) without requiring
     //     AURA_STABLE_REF_EXPORT_HARD_REJECT=1. Soft / AURA_SANDBOX=off
@@ -533,7 +507,6 @@ inline void apply_production_security_defaults() noexcept {
         else
             set_stable_ref_export_hard_reject(true);
     }
-
     // 8) Issue #2207 / #2182: LinearEnforceMode process default is Strict
     //    (align with Full audit). Soft under AURA_SANDBOX=off so unit tests
     //    keep Soft metric-only incomplete trails. AURA_LINEAR_ENFORCE=soft|
@@ -565,7 +538,6 @@ inline void apply_production_security_defaults() noexcept {
             set_linear_enforce_mode(LinearEnforceMode::Strict);
         }
     }
-
     // 9) Issue #2185 / #2221: production refuse CoercionNode insert on
     //    incomplete provenance chain + require complete DeltaBlameChain on
     //    composite_txn_commit (forensic completeness under Restricted/Strict).
@@ -581,13 +553,11 @@ inline void apply_production_security_defaults() noexcept {
         (void)apply_coercion_provenance_reject_env_override();
         (void)apply_blame_commit_require_env_override();
     }
-
     // 10) Issue #2213: production forbids silent tree-walker fallback that
     //     would abandon SoA + Impact + partial-relower under AI mutate.
     //     Forbidden hard-fail by default in production; Allow under
     //     AURA_SANDBOX=off. AURA_PIPELINE_STRICT=0|allow|force-soa|1 overrides.
     apply_pipeline_strict_defaults(/*dev_sandbox_off=*/dev_off);
-
     // 11) Issue #2219 + #2279: post-mutate type gate — Hard under production
     //     so Agents cannot treat soft-passed typecheck as success. Soft under
     //     AURA_SANDBOX=off. AURA_MUTATE_TYPE_GATE=soft|hard overrides (always
@@ -628,7 +598,6 @@ inline void apply_production_security_defaults() noexcept {
         // run_post_mutate_typecheck_no_lock) handles AURA_HARD_TYPE_GATE_ABORT.
         mutate_type_gate::check_soft_in_production_or_abort();
     }
-
     // 12) Issue #2501 / #2541: post-bump epoch invariant soft-on under
     //     production so long-running Agents detect gen-behind AOT/closure
     //     survivors and force MustDeopt + physical slot clear (soft never
@@ -651,14 +620,12 @@ inline void apply_production_security_defaults() noexcept {
                 aura_set_epoch_invariant_mode(1);
         }
     }
-
     // 13) Issue #2557 / #3119: production lock-order audit. Restricted/
     //     Strict → Hard (abort on inversion). AURA_SANDBOX=off → OFF.
     //     AURA_LOCK_ORDER_CANARY=1 still Hard. AUDIT=soft|1 opt-in Soft;
     //     AUDIT=0|off forces off.
     ::aura::compiler::lock_order::apply_production_lock_order_default(
         /*sandbox_off=*/dev_off);
-
     // 14) Issue #2596: production default AURA_MOVING_UNTRACKED=hard (align
     //     with Moving default ON, #2256). Closes silent-UAF risk under
     //     sustained agent mutate when #2256's Moving compact production
@@ -694,7 +661,6 @@ inline void apply_production_security_defaults() noexcept {
             }
         }
     }
-
     // 15) Issue #2597 / #2840 / #2971: production default
     //     AURA_GENERAL_OBJECT_PIN=required (align with Moving default ON +
     //     GeneralObjectPin inventory). Closes the GeneralObjectPin vs
@@ -722,7 +688,5 @@ inline void apply_production_security_defaults() noexcept {
         }
     }
 }
-
 } // namespace aura::compiler::security
-
 #endif // AURA_COMPILER_SECURITY_DEFAULTS_HH

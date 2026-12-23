@@ -10,12 +10,9 @@
 //   1 = Escape     (escapes to global, channel, fiber:spawn, mutate, eval, unknown, or return ->
 //   shared heap) 2 = FiberLocal (leaves local op only within fiber/request lifetime ->
 //   fiber-private arena)
-
 #ifndef AURA_CORE_ESCAPE_ANALYSIS_HH
 #define AURA_CORE_ESCAPE_ANALYSIS_HH
-
 #include "core/runtime_config.hh"
-
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -27,17 +24,13 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
 extern "C" void* aura_escape_state_global_ptr() noexcept;
-
 namespace aura::escape {
-
 enum class EscapeTier : std::uint8_t {
     NoEscape = 0,
     Escape = 1,
     FiberLocal = 2,
 };
-
 [[nodiscard]] constexpr EscapeTier tier_from_byte(std::uint8_t raw) noexcept {
     if (raw == 0)
         return EscapeTier::NoEscape;
@@ -45,11 +38,9 @@ enum class EscapeTier : std::uint8_t {
         return EscapeTier::FiberLocal;
     return EscapeTier::Escape;
 }
-
 [[nodiscard]] constexpr std::uint8_t tier_to_byte(EscapeTier tier) noexcept {
     return static_cast<std::uint8_t>(tier);
 }
-
 [[nodiscard]] constexpr const char* tier_name(EscapeTier tier) noexcept {
     switch (tier) {
         case EscapeTier::NoEscape:
@@ -61,11 +52,9 @@ enum class EscapeTier : std::uint8_t {
             return "Escape";
     }
 }
-
 [[nodiscard]] constexpr const char* tier_name_byte(std::uint8_t raw) noexcept {
     return tier_name(tier_from_byte(raw));
 }
-
 // Lattice join: NoEscape (0) < FiberLocal (2) < Escape (1).
 [[nodiscard]] constexpr EscapeTier join_tier(EscapeTier left, EscapeTier right) noexcept {
     if (left == EscapeTier::Escape || right == EscapeTier::Escape)
@@ -74,24 +63,19 @@ enum class EscapeTier : std::uint8_t {
         return EscapeTier::FiberLocal;
     return EscapeTier::NoEscape;
 }
-
 [[nodiscard]] constexpr std::uint8_t join_tier_byte(std::uint8_t left,
                                                     std::uint8_t right) noexcept {
     return tier_to_byte(join_tier(tier_from_byte(left), tier_from_byte(right)));
 }
-
 [[nodiscard]] constexpr bool is_no_escape(std::uint8_t raw) noexcept {
     return raw == static_cast<std::uint8_t>(EscapeTier::NoEscape);
 }
-
 [[nodiscard]] constexpr bool is_fiber_local(std::uint8_t raw) noexcept {
     return raw == static_cast<std::uint8_t>(EscapeTier::FiberLocal);
 }
-
 [[nodiscard]] constexpr bool is_escaped(std::uint8_t raw) noexcept {
     return raw == static_cast<std::uint8_t>(EscapeTier::Escape);
 }
-
 // Shared core predicate bridging #5577 region escape rules (S010 return,
 // S011 scope, S012 store) with #5735 3-tier escape classification.
 [[nodiscard]] constexpr EscapeTier classify_region_escape(bool escapes_return,
@@ -103,7 +87,6 @@ enum class EscapeTier : std::uint8_t {
         return EscapeTier::FiberLocal;
     return EscapeTier::NoEscape;
 }
-
 // Runtime toggle: AURA_ESCAPE=0 / off / false disables compile-time escape
 // optimization and falls back conservatively to Escape for all sites.
 [[nodiscard]] inline bool escape_enabled() noexcept {
@@ -119,7 +102,6 @@ enum class EscapeTier : std::uint8_t {
     }();
     return enabled;
 }
-
 // Issue #6090 (G6): runtime toggle for sampled allocation-site lifetime
 // profiling & arena/shared-heap routing. Default ON (#5965); AURA_ESCAPE_PROFILE=0
 // falls back to static escape tiers for A/B comparison.
@@ -136,20 +118,17 @@ enum class EscapeTier : std::uint8_t {
     }();
     return enabled;
 }
-
 enum class SiteLifetimeClass : std::uint8_t {
     Unknown = 0,
     RequestShort = 1, // >= 80% reclaimed on arena exit, <= 15% promoted -> keep in arena
     Medium = 2,       // mixed lifetime -> follow static EscapeTier
     LongLived = 3,    // >= 50% promoted/escaped -> route directly to shared heap
 };
-
 enum class SiteRoute : std::uint8_t {
     Default = 0,
     Arena = 1,
     SharedHeap = 2,
 };
-
 // FNV-1a 64-bit hash for stable allocation-site keys.
 [[nodiscard]] inline std::uint64_t hash_site_key(std::string_view func_name,
                                                  std::uint32_t site_index) noexcept {
@@ -164,7 +143,6 @@ enum class SiteRoute : std::uint8_t {
     hash ^= hash >> 27U;
     return hash == 0 ? 1ull : hash;
 }
-
 // Whitelist of primitives that never store arguments into globals, channels,
 // spawned fibers, or reflection/mutation state. Everything NOT listed here is
 // conservatively treated as escaping.
@@ -258,7 +236,6 @@ enum class SiteRoute : std::uint8_t {
     }
     return false;
 }
-
 // Per-function inter-procedural escape summary (epoch-invalidated on mutate/rebind/eval).
 struct FuncEscapeSummary {
     std::uint32_t func_id = 0;
@@ -270,7 +247,6 @@ struct FuncEscapeSummary {
     bool fiber_local_safe = false; // true => safe to scope fiber-local temps in request arena
     std::uint64_t epoch = 0;
 };
-
 // Runtime allocation-site feedback entry (tracks both escape rate and survival/lifetime).
 struct AllocSiteFeedback {
     std::atomic<std::uint64_t> site_key{0};
@@ -288,7 +264,6 @@ struct AllocSiteFeedback {
     std::atomic<std::uint8_t> route_decision{static_cast<std::uint8_t>(SiteRoute::Default)};
     char label[48]{};
 };
-
 struct EscapeMetricsSnapshot {
     bool escape_enabled = true;
     bool escape_profile_enabled = true;
@@ -317,7 +292,6 @@ struct EscapeMetricsSnapshot {
     std::uint64_t site_promotions_total = 0;
     std::uint64_t site_sampled_allocs_total = 0;
 };
-
 class GlobalEscapeState {
 public:
     static constexpr std::size_t kSiteTableCap = 512;
@@ -327,42 +301,33 @@ public:
     // the shared heap (Issue #5735 R9).
     static constexpr std::uint64_t kBypassWarmupAllocs = 16;
     static constexpr std::uint64_t kBypassRatePct = 50;
-
     void bump_summary_epoch() noexcept { summary_epoch_.fetch_add(1, std::memory_order_acq_rel); }
-
     [[nodiscard]] std::uint64_t summary_epoch() const noexcept {
         return summary_epoch_.load(std::memory_order_acquire);
     }
-
     void record_static_counts(std::uint64_t no_esc, std::uint64_t fiber_loc,
                               std::uint64_t esc) noexcept {
         static_no_escape_.fetch_add(no_esc, std::memory_order_relaxed);
         static_fiber_local_.fetch_add(fiber_loc, std::memory_order_relaxed);
         static_escape_.fetch_add(esc, std::memory_order_relaxed);
     }
-
     void note_shared_heap_alloc(std::uint64_t bytes) noexcept {
         shared_heap_bytes_.fetch_add(bytes, std::memory_order_relaxed);
     }
-
     void note_fiber_arena_alloc(std::uint64_t bytes) noexcept {
         fiber_arena_bytes_.fetch_add(bytes, std::memory_order_relaxed);
         arena_allocs_.fetch_add(1, std::memory_order_relaxed);
     }
-
     void note_stack_replaced_alloc(std::uint64_t objs, std::uint64_t bytes) noexcept {
         stack_replaced_objs_.fetch_add(objs, std::memory_order_relaxed);
         stack_replaced_bytes_.fetch_add(bytes, std::memory_order_relaxed);
     }
-
     void note_arena_promotion(std::uint64_t objs) noexcept {
         arena_promotions_.fetch_add(objs, std::memory_order_relaxed);
     }
-
     void note_auto_fiber_scope() noexcept {
         auto_fiber_scopes_.fetch_add(1, std::memory_order_relaxed);
     }
-
     AllocSiteFeedback* find_or_insert_site(std::uint64_t key, std::string_view label,
                                            EscapeTier static_tier) noexcept {
         if (key == 0)
@@ -396,11 +361,9 @@ public:
         }
         return nullptr;
     }
-
     static constexpr std::uint32_t kHotSampleMask = 15u; // 1-in-16 hot-path sampling (#6090)
     static constexpr std::uint64_t kShortLivedReclaimPct = 80;
     static constexpr std::uint64_t kShortLivedMaxPromoPct = 15;
-
     // Issue #6090 (G6): single-byte hot-path routing decision (zero inference).
     [[nodiscard]] SiteRoute route_for_site(std::uint64_t key) const noexcept {
         if (!escape_profile_enabled() || key == 0)
@@ -424,11 +387,9 @@ public:
         }
         return SiteRoute::Default;
     }
-
     [[nodiscard]] bool should_bypass_arena(std::uint64_t key) const noexcept {
         return route_for_site(key) == SiteRoute::SharedHeap;
     }
-
     // Issue #6090 (G6): sampled hot-path allocation counter (1-in-16 relaxed
     // increment, zero inference on the mutator hot path).
     void record_site_alloc_sampled(std::uint64_t key, std::string_view label,
@@ -451,7 +412,6 @@ public:
         if (bypassed_arena)
             feedback_bypass_allocs_.fetch_add(kWeight, std::memory_order_relaxed);
     }
-
     void record_site_alloc(std::uint64_t key, std::string_view label, EscapeTier static_tier,
                            std::uint64_t bytes, bool bypassed_arena) noexcept {
         if (auto* entry = find_or_insert_site(key, label, static_tier)) {
@@ -464,7 +424,6 @@ public:
         if (bypassed_arena)
             feedback_bypass_allocs_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #6090 (G6): O(1)-per-request-arena-exit exact lifetime accounting.
     void record_site_arena_exit(std::uint64_t key, std::string_view label, std::uint64_t alloc_objs,
                                 std::uint64_t alloc_bytes, std::uint64_t reclaimed_objs,
@@ -511,7 +470,6 @@ public:
             }
         }
     }
-
     void record_site_escape(std::uint64_t key, std::string_view label,
                             std::uint64_t escaped_objs = 1,
                             std::uint64_t survived_objs = 1) noexcept {
@@ -537,7 +495,6 @@ public:
             }
         }
     }
-
     // Issue #6090 (G6): GC-cycle-level aggregation over the bounded 512-slot
     // site table. Classifies warmed-up sites into RequestShort / Medium /
     // LongLived with hysteresis and updates the single-byte route_decision.
@@ -593,7 +550,6 @@ public:
         sites_long_lived_.store(n_long, std::memory_order_relaxed);
         profile_aggregations_.fetch_add(1, std::memory_order_relaxed);
     }
-
     [[nodiscard]] EscapeMetricsSnapshot snapshot() const noexcept {
         EscapeMetricsSnapshot out;
         out.escape_enabled = escape_enabled();
@@ -652,7 +608,6 @@ private:
     [[nodiscard]] const AllocSiteFeedback& site_slot(std::size_t index) const noexcept {
         return sites_[index]; // NOLINT(cppcoreguidelines-pro-bounds-constant-array-index)
     }
-
     std::atomic<std::uint64_t> summary_epoch_{1};
     std::atomic<std::uint64_t> static_no_escape_{0};
     std::atomic<std::uint64_t> static_fiber_local_{0};
@@ -673,16 +628,13 @@ private:
     std::atomic<std::uint64_t> sites_long_lived_{0};
     std::array<AllocSiteFeedback, kSiteTableCap> sites_{};
 };
-
 [[nodiscard]] inline GlobalEscapeState& global_state() noexcept {
     return *static_cast<GlobalEscapeState*>(aura_escape_state_global_ptr());
 }
-
 // Thread-local current allocation-site key for attributing runtime arena
 // allocations & promotions back to their originating site (Issue #5735 R9).
 inline thread_local std::uint64_t tls_current_site_key = 0;
 inline thread_local const char* tls_current_site_label = "";
-
 struct ScopedAllocSite {
     ScopedAllocSite(std::uint64_t key, const char* label) noexcept
         : prev_key_(tls_current_site_key)
@@ -703,7 +655,6 @@ private:
     std::uint64_t prev_key_;
     const char* prev_label_;
 };
-
 // Canonical IROpcode numeric ordinals matching src/compiler/ir.ixx (fixes the
 // -2 opcode drift bug in aura_jit.cpp where OpHashSet was 40 instead of 42).
 // uint32_t matches IR opcode ordinals. A narrower base would truncate an
@@ -766,7 +717,6 @@ enum class IrOp : std::uint32_t {
     TopCellLoad = 53,
     TopCellStore = 54,
 };
-
 // Canonical PrimId numeric ordinals matching src/compiler/ir.ixx kPrimNames.
 // uint32_t matches PrimId ordinals. A narrower base would truncate an
 // unknown prim id into a named enumerator.
@@ -820,7 +770,6 @@ enum class IrPrim : std::uint32_t {
     StringGe = 45,
     StringLe = 46,
 };
-
 [[nodiscard]] constexpr bool is_alloc_prim(std::uint32_t prim_id) noexcept {
     switch (static_cast<IrPrim>(prim_id)) {
         case IrPrim::Hash:
@@ -837,7 +786,6 @@ enum class IrPrim : std::uint32_t {
             return false;
     }
 }
-
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) — opcode, then PrimCall prim id
 [[nodiscard]] constexpr bool is_alloc_opcode(std::uint32_t opcode,
                                              std::uint32_t op0_prim_id = 0) noexcept {
@@ -852,7 +800,6 @@ enum class IrPrim : std::uint32_t {
             return false;
     }
 }
-
 // Primitives that only read / inspect / compute scalars from their arguments
 // and NEVER retain pointers to them.
 [[nodiscard]] constexpr bool is_non_escaping_prim(std::uint32_t prim_id) noexcept {
@@ -894,7 +841,6 @@ enum class IrPrim : std::uint32_t {
             return false;
     }
 }
-
 // Primitives whose output may carry references to inputs (or whose inputs are
 // stored into the output container): escape propagates result -> args.
 [[nodiscard]] constexpr bool is_propagating_prim(std::uint32_t prim_id) noexcept {
@@ -912,7 +858,6 @@ enum class IrPrim : std::uint32_t {
             return false;
     }
 }
-
 // Lightweight instruction view for unified escape analysis (works on both
 // aura::ir::IRInstruction and aura::jit::FlatInstruction with zero copying).
 struct InstrView {
@@ -921,7 +866,6 @@ struct InstrView {
     std::uint32_t ops[4]{0, 0, 0, 0};
     std::uint8_t linear_state = 0;
 };
-
 // Analyze a single function's instructions into a 3-tier escape map and
 // optional FuncEscapeSummary.
 //
@@ -942,7 +886,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                                     std::vector<std::uint8_t>& escape_map,
                                     FuncEscapeSummary* out_summary = nullptr) {
     escape_map.assign(local_count, tier_to_byte(EscapeTier::NoEscape));
-
     // When AURA_ESCAPE=0, conservatively mark every slot as Escape so all
     // downstream tiers disable stack/scalar/arena escape optimizations.
     if (!escape_enabled()) {
@@ -959,7 +902,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
         }
         return;
     }
-
     auto set_tier = [&](std::uint32_t slot, EscapeTier tier) -> bool {
         if (slot >= local_count)
             return false;
@@ -971,7 +913,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
         }
         return false;
     };
-
     // Track which local slots hold a known module-local MakeClosure(func_id),
     // a known Primitive(prim_slot), an Arg(arg_idx), or a scalar/non-ref result.
     static constexpr std::uint32_t kUnknownId = 0xFFFFFFFFu;
@@ -999,12 +940,10 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
         }
         return kUnknownId;
     };
-
     bool has_global_or_concurrency_effect = false;
     bool has_allocs = false;
     bool return_is_always_scalar = true;
     std::uint64_t return_arg_mask = 0;
-
     // Pass 0a: collect direct definitions, error-guard branches, and cell writes.
     for_each_instr([&](const InstrView& instr) {
         const auto ir_op = static_cast<IrOp>(instr.opcode);
@@ -1143,7 +1082,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 break;
         }
     });
-
     // Pass 0b: propagate local cell facts to CellGet / Local consumers
     // (resolves `let`-bound closures and scalar loop accumulators across CFGs).
     for_each_instr([&](const InstrView& instr) {
@@ -1165,7 +1103,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 slot_is_scalar[instr.ops[0]] = 1;
         }
     });
-
     // Helper: check if a Call/Apply target is a known safe primitive or local closure.
     auto lookup_callee_summary = [&](std::uint32_t callee_slot) -> const FuncEscapeSummary* {
         if (!callee_summaries || callee_slot >= local_count)
@@ -1175,13 +1112,11 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
             return nullptr;
         return &(*callee_summaries)[fid];
     };
-
     auto callee_prim_name = [&](std::uint32_t callee_slot) -> std::string_view {
         if (callee_slot >= local_count || slot_prim_id[callee_slot] == kUnknownId)
             return {};
         return lookup_prim_name(slot_prim_id[callee_slot]);
     };
-
     // Pass 1: mark direct escape points.
     for_each_instr([&](const InstrView& instr) {
         const auto ir_op = static_cast<IrOp>(instr.opcode);
@@ -1207,7 +1142,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 }
                 break;
             }
-
             case IrOp::TopCellStore:
                 // TopCellStore(cell_index, value_slot) writes a global binding.
             case IrOp::Raise:
@@ -1215,7 +1149,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 set_tier(instr.ops[1], EscapeTier::Escape);
                 has_global_or_concurrency_effect = true;
                 break;
-
             case IrOp::CellSet:
                 // CellSet(cell, val) — if cell is NOT a local NewCell (i.e. it is a
                 // captured outer-env cell), val escapes to outer state!
@@ -1223,7 +1156,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                     set_tier(instr.ops[1], EscapeTier::Escape);
                 }
                 break;
-
             case IrOp::CellGet:
                 // CellGet(dst, cell) — values loaded from a captured outer-env cell
                 // live in outer/shared state (e.g. a global hash/vector); storing
@@ -1232,7 +1164,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                     set_tier(instr.ops[0], EscapeTier::Escape);
                 }
                 break;
-
             case IrOp::Capture:
             case IrOp::CaptureRef:
                 // Capture(closure, env_idx, var) — Issue #740: linear captures
@@ -1242,7 +1173,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                     set_tier(instr.ops[2], EscapeTier::Escape);
                 }
                 break;
-
             case IrOp::Call: {
                 // Call(callee, arg_base, arg_count, result)
                 const std::uint32_t callee = instr.ops[0];
@@ -1294,7 +1224,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                     set_tier(arg_base + idx, EscapeTier::Escape);
                 break;
             }
-
             case IrOp::Apply: {
                 // Apply(closure, arg_count, result) — args at closure+1 .. closure+arg_count
                 const std::uint32_t closure_slot = instr.ops[0];
@@ -1322,7 +1251,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                     set_tier(closure_slot + 1 + idx, EscapeTier::Escape);
                 break;
             }
-
             case IrOp::PrimCall: {
                 // PrimCall(prim_id, arg_base, arg_count, result)
                 const std::uint32_t prim_id = instr.ops[0];
@@ -1339,7 +1267,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 }
                 break;
             }
-
             case IrOp::HashSet:
                 // HashSet(result, hash, keyval_pair):
                 // If hash came from a global/arg/escaped slot, backward propagation
@@ -1348,7 +1275,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 if (instr.ops[1] >= local_count)
                     set_tier(instr.ops[2], EscapeTier::Escape);
                 break;
-
             case IrOp::TopCellLoad:
                 // Values loaded from globals live in the shared heap.
             case IrOp::Arg:
@@ -1357,12 +1283,10 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 // into that container.
                 set_tier(instr.ops[0], EscapeTier::Escape);
                 break;
-
             default:
                 break;
         }
     });
-
     // Pass 2: fixed-point backward & container-content propagation.
     // `content_escape[slot]` tracks whether elements extracted from container
     // `slot` (via Car/Cdr/HashRef/VectorRef/CellGet) escape, so returning
@@ -1380,7 +1304,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
         }
         return false;
     };
-
     bool changed = true;
     int iter_guard = 0;
     while (changed && iter_guard < ::aura::scale::kBits64) {
@@ -1614,7 +1537,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
             }
         });
     }
-
     // Pass 3: classify FiberLocal allocations for fiber-local-safe functions
     // (heap-shaped allocations like strings/JSON/vectors that stay within the
     // fiber's request scope and do not escape globally, yet are not scalar-
@@ -1647,7 +1569,6 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
             }
         });
     }
-
     if (out_summary) {
         out_summary->func_id = func_id;
         out_summary->param_escape_mask = 0;
@@ -1670,7 +1591,5 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
         out_summary->epoch = global_state().summary_epoch();
     }
 }
-
 } // namespace aura::escape
-
 #endif // AURA_CORE_ESCAPE_ANALYSIS_HH

@@ -1,9 +1,7 @@
 /* Pure primitives for the --emit-c image (#5557, batches B1–B5).
  * The image owns strings, symbols, errors, and closure calls. */
 #define _POSIX_C_SOURCE 200809L
-
 #include "aura_rt.h"
-
 #include <math.h>
 #include <poll.h>
 #include <stdio.h>
@@ -11,14 +9,11 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-
 enum { PRIM_CAP = 64, F64_CAP = 19, IMM_CAP = 256, IMM_TY = 12u };
-
 static AuraRtPrimHost g_host;
 static int64_t g_imm[IMM_CAP];
 static uint32_t g_imm_n;
 static uint64_t g_gs;
-
 void aura_rt_prim_set_host(const AuraRtPrimHost* host) {
     if (host != 0)
         g_host = *host;
@@ -27,7 +22,6 @@ void aura_rt_prim_set_host(const AuraRtPrimHost* host) {
     aura_rt_ffi_set_host(host);
     aura_rt_hot_set_host(host);
 }
-
 void aura_rt_prim_reset(void) {
     memset(&g_host, 0, sizeof g_host);
     memset(g_imm, 0, sizeof g_imm);
@@ -35,7 +29,6 @@ void aura_rt_prim_reset(void) {
     g_gs = 0;
     aura_rt_ffi_reset();
 }
-
 void aura_rt_prim_trace(void (*fn)(int64_t* slot, void* ctx), void* ctx) {
     uint32_t i;
     if (fn == 0)
@@ -43,45 +36,36 @@ void aura_rt_prim_trace(void (*fn)(int64_t* slot, void* ctx), void* ctx) {
     for (i = 0; i < g_imm_n; ++i)
         fn(&g_imm[i], ctx);
 }
-
 static int64_t p_void(void) {
     return AURA_V_VOID;
 }
-
 static int64_t p_bool(int v) {
     return v ? AURA_V_TRUE : AURA_V_FALSE;
 }
-
 static int64_t p_err(const char* msg) {
     if (g_host.type_error != 0)
         return g_host.type_error(msg != 0 ? msg : "type error");
     return p_void();
 }
-
 static int64_t p_bare(void) {
     if (g_host.bare_error != 0)
         return g_host.bare_error();
     return p_void();
 }
-
 static int p_is_err(int64_t v) {
     return g_host.is_error != 0 && g_host.is_error(v);
 }
-
 static int p_is_int(int64_t v) {
     return AURA_IS_FIXNUM(v);
 }
-
 static int64_t p_unbox(int64_t v) {
     return aura_rt_unbox_fixnum(v);
 }
-
 static int64_t p_box(int64_t n) {
     if (n > AURA_FIXNUM_MAX || n < AURA_FIXNUM_MIN)
         return aura_rt_box_f64((double)n);
     return (int64_t)((uint64_t)n << 1);
 }
-
 static int p_as_num(int64_t v, double* out) {
     if (p_is_int(v)) {
         *out = (double)p_unbox(v);
@@ -93,40 +77,33 @@ static int p_as_num(int64_t v, double* out) {
     }
     return 0;
 }
-
 static int p_is_nil(int64_t v) {
     return v == AURA_V_VOID || v == AURA_V_UNSPEC;
 }
-
 static int p_is_ty(int64_t v, unsigned ty) {
     return (v & 3) == 1 && ((((uint64_t)v) >> 2) & 15u) == ty;
 }
-
 static int p_is_pair(int64_t v) {
     return p_is_ty(v, 0u);
 }
-
 static int64_t p_car(int64_t v) {
     int64_t out = 0;
     if (aura_rt_car(v, &out) != 0)
         return p_err("car: expected a pair");
     return out;
 }
-
 static int64_t p_cdr(int64_t v) {
     int64_t out = 0;
     if (aura_rt_cdr(v, &out) != 0)
         return p_err("cdr: expected a pair");
     return out;
 }
-
 static int64_t p_cons(int64_t a, int64_t b) {
     int64_t out = 0;
     if (aura_rt_cons(a, b, &out) != 0)
         return p_bare();
     return out;
 }
-
 static const char* p_bytes(int64_t v, size_t* n) {
     if (g_host.bytes == 0) {
         if (n != 0)
@@ -135,7 +112,6 @@ static const char* p_bytes(int64_t v, size_t* n) {
     }
     return g_host.bytes(v, n);
 }
-
 static int p_str_eq(int64_t a, int64_t b) {
     size_t na = 0;
     size_t nb = 0;
@@ -147,20 +123,17 @@ static int p_str_eq(int64_t a, int64_t b) {
     sb = p_bytes(b, &nb);
     return sa != 0 && sb != 0 && na == nb && memcmp(sa, sb, na) == 0;
 }
-
 static int p_eqv(int64_t a, int64_t b) {
     if (a == b)
         return 1;
     return p_str_eq(a, b);
 }
-
 static int p_equal(int64_t a, int64_t b, int depth);
 /* Issue #5741: the immutable-hash spine accessors are defined below the
  * shared walk, so forward-declare the two the content compare needs. */
 static int p_key_eq(int64_t a, int64_t b);
 static int p_imm_spine(int64_t v, int64_t* out);
 static int p_imm_lookup(int64_t spine, int64_t key, int64_t* out);
-
 static int p_equal(int64_t a, int64_t b, int depth) {
     uint32_t i;
     uint32_t na = 0;
@@ -232,7 +205,6 @@ static int p_equal(int64_t a, int64_t b, int depth) {
     }
     return 0;
 }
-
 static int p_keyword(int64_t v) {
     size_t n = 0;
     const char* s;
@@ -241,7 +213,6 @@ static int p_keyword(int64_t v) {
     s = p_bytes(v, &n);
     return s != 0 && n > 0 && s[0] == ':';
 }
-
 static const char* p_type_name(int64_t v) {
     int64_t n;
     if (AURA_IS_FLOAT(v))
@@ -272,13 +243,11 @@ static const char* p_type_name(int64_t v) {
         return "Void";
     return "Unknown";
 }
-
 static int64_t p_call(int64_t fn, int64_t* args, uint32_t n) {
     if (g_host.call == 0)
         return p_bare();
     return g_host.call(fn, args, n);
 }
-
 static int64_t p_unary(int64_t* a, uint32_t n, double (*fn)(double)) {
     double d = 0.0;
     if (n < 1)
@@ -287,7 +256,6 @@ static int64_t p_unary(int64_t* a, uint32_t n, double (*fn)(double)) {
         return p_err("expected number");
     return aura_rt_box_f64(fn(d));
 }
-
 static double p_round_even(double d) {
     double whole = 0.0;
     double frac;
@@ -304,7 +272,6 @@ static double p_round_even(double d) {
         return whole;
     return whole + copysign(1.0, d);
 }
-
 static int64_t p_round(int64_t* a, uint32_t n) {
     double d = 0.0;
     double r;
@@ -319,7 +286,6 @@ static int64_t p_round(int64_t* a, uint32_t n) {
         return aura_rt_box_f64(r);
     return p_box((int64_t)r);
 }
-
 static int64_t p_exact_int(int64_t* a, uint32_t n, const char* msg) {
     double d;
     if (n < 1)
@@ -335,7 +301,6 @@ static int64_t p_exact_int(int64_t* a, uint32_t n, const char* msg) {
         return p_box(AURA_FIXNUM_MIN);
     return p_box((int64_t)d);
 }
-
 static int64_t p_inexact(int64_t* a, uint32_t n, const char* msg) {
     double d = 0.0;
     if (n < 1)
@@ -344,7 +309,6 @@ static int64_t p_inexact(int64_t* a, uint32_t n, const char* msg) {
         return p_err(msg);
     return aura_rt_box_f64(d);
 }
-
 static int64_t p_abs(int64_t* a, uint32_t n) {
     double d;
     int64_t v;
@@ -364,7 +328,6 @@ static int64_t p_abs(int64_t* a, uint32_t n) {
         v = -v;
     return p_box(v);
 }
-
 static int64_t p_mod(int64_t* a, uint32_t n) {
     int64_t x;
     int64_t d;
@@ -384,7 +347,6 @@ static int64_t p_mod(int64_t* a, uint32_t n) {
         r += d;
     return p_box(r);
 }
-
 static int64_t p_gcd(int64_t* a, uint32_t n) {
     uint32_t i;
     int64_t r;
@@ -415,7 +377,6 @@ static int64_t p_gcd(int64_t* a, uint32_t n) {
     }
     return p_box(r);
 }
-
 static int64_t p_lcm(int64_t* a, uint32_t n) {
     uint32_t i;
     int64_t r;
@@ -451,7 +412,6 @@ static int64_t p_lcm(int64_t* a, uint32_t n) {
     }
     return p_box(r < 0 ? -r : r);
 }
-
 static int64_t p_minmax(int64_t* a, uint32_t n, int take_max) {
     uint32_t i;
     int any_f = 0;
@@ -484,11 +444,9 @@ static int64_t p_minmax(int64_t* a, uint32_t n, int take_max) {
     }
     return p_box(ibest);
 }
-
 static int p_scalar(int64_t n) {
     return n >= 0 && n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xDFFF);
 }
-
 static int64_t p_list_len(int64_t v, int* proper) {
     int64_t n = 0;
     *proper = 1;
@@ -502,7 +460,6 @@ static int64_t p_list_len(int64_t v, int* proper) {
     }
     return n;
 }
-
 static int64_t p_cxr(int64_t v, const char* ops) {
     int i;
     int n = (int)strlen(ops);
@@ -515,7 +472,6 @@ static int64_t p_cxr(int64_t v, const char* ops) {
     }
     return v;
 }
-
 static int64_t p_reverse_n(int64_t* xs, uint32_t n) {
     int64_t acc = AURA_V_VOID;
     AuraRtFrame fr;
@@ -536,7 +492,6 @@ static int64_t p_reverse_n(int64_t* xs, uint32_t n) {
     aura_rt_frame_pop(&fr);
     return acc;
 }
-
 /* Issue #5681: grow the result buffer with the input instead of dropping
  * every element past PRIM_CAP. The buffer is a GC root frame while it is
  * live; realloc pops it first and memset keeps new slots readable as void. */
@@ -555,7 +510,6 @@ static int64_t* p_grow_i64(int64_t* buf, uint32_t* cap, uint32_t need) {
     *cap = next;
     return grown;
 }
-
 static int64_t p_map(int64_t* a, uint32_t n, int keep) {
     int64_t lists[4];
     int64_t* got = 0;
@@ -627,7 +581,6 @@ static int64_t p_map(int64_t* a, uint32_t n, int keep) {
         return out;
     }
 }
-
 static int64_t p_filter(int64_t* a, uint32_t n) {
     int64_t lst;
     int64_t* got = 0;
@@ -673,7 +626,6 @@ static int64_t p_filter(int64_t* a, uint32_t n) {
         return out;
     }
 }
-
 static int64_t p_foldl(int64_t* a, uint32_t n) {
     int64_t slot[4];
     AuraRtFrame fr;
@@ -701,7 +653,6 @@ static int64_t p_foldl(int64_t* a, uint32_t n) {
     aura_rt_frame_pop(&fr);
     return acc;
 }
-
 static int p_num_less(int64_t x, int64_t y) {
     double dx;
     double dy;
@@ -717,7 +668,6 @@ static int p_num_less(int64_t x, int64_t y) {
         return !nx && ny;
     return dx < dy;
 }
-
 static int64_t p_list_sort(int64_t* a, uint32_t n) {
     int64_t* buf = 0;
     int64_t lst;
@@ -807,7 +757,6 @@ static int64_t p_list_sort(int64_t* a, uint32_t n) {
     free(buf);
     return lst;
 }
-
 static int64_t p_member(int64_t* a, uint32_t n, int by_eqv, int assoc) {
     int64_t lst;
     if (n < 2)
@@ -833,7 +782,6 @@ static int64_t p_member(int64_t* a, uint32_t n, int by_eqv, int assoc) {
     }
     return AURA_V_FALSE;
 }
-
 static int64_t p_append(int64_t* a, uint32_t n) {
     int64_t* parts = 0;
     uint32_t cap = 0;
@@ -888,7 +836,6 @@ static int64_t p_append(int64_t* a, uint32_t n) {
         return acc;
     }
 }
-
 static int64_t p_drop(int64_t* a, uint32_t n) {
     int64_t v;
     int64_t k;
@@ -910,7 +857,6 @@ static int64_t p_drop(int64_t* a, uint32_t n) {
     }
     return v;
 }
-
 static int64_t p_take(int64_t* a, uint32_t n) {
     int64_t v;
     int64_t* got = 0;
@@ -946,7 +892,6 @@ static int64_t p_take(int64_t* a, uint32_t n) {
         return out;
     }
 }
-
 static int64_t p_set_pair(int64_t* a, uint32_t n, int set_car) {
     if (n < 2 || !p_is_pair(a[0]))
         return AURA_V_VOID;
@@ -956,7 +901,6 @@ static int64_t p_set_pair(int64_t* a, uint32_t n, int set_car) {
         aura_rt_set_cdr(a[0], a[1]);
     return AURA_V_VOID;
 }
-
 static size_t p_utf8_off(const char* s, size_t n, size_t index) {
     size_t i = 0;
     size_t cp = 0;
@@ -976,13 +920,11 @@ static size_t p_utf8_off(const char* s, size_t n, size_t index) {
     }
     return i;
 }
-
 static int64_t p_str_new(const char* text, size_t n) {
     if (g_host.string == 0)
         return p_bare();
     return g_host.string(text != 0 ? text : "", n);
 }
-
 static int64_t p_str_cmp(int64_t* a, uint32_t n, int kind) {
     size_t na = 0;
     size_t nb = 0;
@@ -1008,7 +950,6 @@ static int64_t p_str_cmp(int64_t* a, uint32_t n, int kind) {
         return p_bool(cmp <= 0);
     return p_bool(cmp >= 0);
 }
-
 /* Issue #5679: the result used to live in a 160-byte stack buffer, so any
  * append over 159 bytes failed. Grow a heap buffer instead; the host string
  * callback stores it in the image's dynamic pool. */
@@ -1055,7 +996,6 @@ static int64_t p_string_append(int64_t* a, uint32_t n) {
         return out;
     }
 }
-
 static int64_t p_substring(int64_t* a, uint32_t n) {
     size_t len = 0;
     size_t lo;
@@ -1076,7 +1016,6 @@ static int64_t p_substring(int64_t* a, uint32_t n) {
         return p_err("substring: range");
     return p_str_new(s + lo, hi - lo);
 }
-
 static int64_t p_string_hash(int64_t* a, uint32_t n) {
     size_t len = 0;
     const char* s;
@@ -1097,7 +1036,6 @@ static int64_t p_string_hash(int64_t* a, uint32_t n) {
         code ^= (int64_t)1 << 62;
     return p_box(code);
 }
-
 static int64_t p_string_index(int64_t* a, uint32_t n) {
     size_t hay_n = 0;
     size_t ndl_n = 0;
@@ -1128,7 +1066,6 @@ static int64_t p_string_index(int64_t* a, uint32_t n) {
     }
     return p_box(-1);
 }
-
 static int64_t p_string_join(int64_t* a, uint32_t n) {
     char buf[160];
     size_t used = 0;
@@ -1165,7 +1102,6 @@ static int64_t p_string_join(int64_t* a, uint32_t n) {
     buf[used] = 0;
     return p_str_new(buf, used);
 }
-
 static int64_t p_string_list(int64_t* a, uint32_t n) {
     size_t len = 0;
     const char* s;
@@ -1186,7 +1122,6 @@ static int64_t p_string_list(int64_t* a, uint32_t n) {
     }
     return p_reverse_n(cps, (uint32_t)count);
 }
-
 static size_t p_utf8_put(char* out, size_t cap, uint32_t cp) {
     if (cp < 0x80u) {
         if (cap < 1)
@@ -1217,7 +1152,6 @@ static size_t p_utf8_put(char* out, size_t cap, uint32_t cp) {
     out[3] = (char)(0x80u | (cp & 0x3Fu));
     return 4;
 }
-
 static int64_t p_list_string(int64_t* a, uint32_t n) {
     char buf[160];
     size_t used = 0;
@@ -1247,7 +1181,6 @@ static int64_t p_list_string(int64_t* a, uint32_t n) {
     buf[used] = 0;
     return p_str_new(buf, used);
 }
-
 static int64_t p_string_fill(int64_t* a, uint32_t n) {
     size_t len = 0;
     const char* s;
@@ -1264,7 +1197,6 @@ static int64_t p_string_fill(int64_t* a, uint32_t n) {
     g_host.store(a[0], buf, len);
     return AURA_V_VOID;
 }
-
 static int p_f64_load(int64_t v, double* out, uint32_t* nout) {
     size_t len = 0;
     const char* s = p_bytes(v, &len);
@@ -1275,7 +1207,6 @@ static int p_f64_load(int64_t v, double* out, uint32_t* nout) {
         memcpy(out, s, len);
     return 1;
 }
-
 static int64_t p_f64_store(double* xs, uint32_t n) {
     char buf[F64_CAP * 8];
     if (g_host.string_mut == 0 || n > F64_CAP)
@@ -1284,7 +1215,6 @@ static int64_t p_f64_store(double* xs, uint32_t n) {
         memcpy(buf, xs, (size_t)n * 8u);
     return g_host.string_mut(buf, (size_t)n * 8u);
 }
-
 static int64_t p_make_f64(int64_t* a, uint32_t n) {
     double fill = 0.0;
     double xs[F64_CAP];
@@ -1299,7 +1229,6 @@ static int64_t p_make_f64(int64_t* a, uint32_t n) {
         xs[i] = fill;
     return p_f64_store(xs, (uint32_t)len);
 }
-
 static int64_t p_f64_mut(int64_t dst, const double* xs, uint32_t n) {
     char buf[F64_CAP * 8];
     if (g_host.store == 0 || n > F64_CAP)
@@ -1310,26 +1239,22 @@ static int64_t p_f64_mut(int64_t dst, const double* xs, uint32_t n) {
         return p_err("f64vector: store");
     return AURA_V_VOID;
 }
-
 static uint32_t p_hash_id(int64_t v) {
     if (!p_is_ty(v, 4u))
         return UINT32_MAX;
     return (uint32_t)((uint64_t)v >> 6);
 }
-
 struct PrimListBuild {
     int64_t* slot;
     uint32_t n;
     int keys;
 };
-
 static void p_hash_collect(int64_t key, int64_t val, void* ctx) {
     struct PrimListBuild* b = ctx;
     if (b->n >= PRIM_CAP)
         return;
     b->slot[b->n++] = b->keys ? key : val;
 }
-
 static int64_t p_hash_list(int64_t h, int keys) {
     int64_t buf[PRIM_CAP];
     struct PrimListBuild b;
@@ -1347,7 +1272,6 @@ static int64_t p_hash_list(int64_t h, int keys) {
     aura_rt_frame_pop(&fr);
     return h;
 }
-
 static int64_t p_hash_alist(int64_t h) {
     int64_t keys[PRIM_CAP];
     int64_t vals[PRIM_CAP];
@@ -1382,7 +1306,6 @@ static int64_t p_hash_alist(int64_t h) {
     aura_rt_frame_pop(&fr);
     return acc;
 }
-
 static int64_t p_imm_new(int64_t spine) {
     uint32_t id;
     if (g_imm_n >= IMM_CAP)
@@ -1391,7 +1314,6 @@ static int64_t p_imm_new(int64_t spine) {
     g_imm[id] = spine;
     return (int64_t)((((uint64_t)id) << 6) | ((uint64_t)IMM_TY << 2) | 1ull);
 }
-
 static int p_imm_spine(int64_t v, int64_t* out) {
     uint32_t id;
     if (!p_is_ty(v, IMM_TY))
@@ -1402,11 +1324,9 @@ static int p_imm_spine(int64_t v, int64_t* out) {
     *out = g_imm[id];
     return 1;
 }
-
 static int p_key_eq(int64_t a, int64_t b) {
     return a == b || p_str_eq(a, b);
 }
-
 /* Issue #5741: (key . value) lookup in an immutable-hash spine. */
 static int p_imm_lookup(int64_t spine, int64_t key, int64_t* out) {
     while (!p_is_nil(spine)) {
@@ -1420,7 +1340,6 @@ static int p_imm_lookup(int64_t spine, int64_t key, int64_t* out) {
     }
     return 0;
 }
-
 static int64_t p_ihash_set(int64_t* a, uint32_t n, int remove) {
     int64_t spine = AURA_V_VOID;
     int64_t slot[PRIM_CAP];
@@ -1451,7 +1370,6 @@ static int64_t p_ihash_set(int64_t* a, uint32_t n, int remove) {
     aura_rt_frame_pop(&fr);
     return built;
 }
-
 static void p_dat(char* buf, size_t cap, size_t* used, int64_t v, int depth) {
     char tmp[64];
     size_t len = 0;
@@ -1545,7 +1463,6 @@ static void p_dat(char* buf, size_t cap, size_t* used, int64_t v, int depth) {
         buf[*used] = 0;
     }
 }
-
 static int64_t p_apply(int64_t* a, uint32_t n) {
     int64_t buf[PRIM_CAP];
     uint32_t count = 0;
@@ -1562,13 +1479,11 @@ static int64_t p_apply(int64_t* a, uint32_t n) {
     }
     return p_call(a[0], buf, count);
 }
-
 static int p_ascii_letter(int64_t n, int upper) {
     if (upper)
         return n >= 65 && n <= 90;
     return n >= 97 && n <= 122;
 }
-
 /* Issue #5682: pure primitives the interpreter registers but lib/rt did
  * not implement, so AOT-C refused programs that use them. */
 static int64_t p_bitwise(int64_t* a, uint32_t n, int op) {
@@ -1596,7 +1511,6 @@ static int64_t p_bitwise(int64_t* a, uint32_t n, int op) {
     }
     return p_box(acc);
 }
-
 static int64_t p_bit_count(int64_t* a, uint32_t n) {
     uint64_t v;
     int count = 0;
@@ -1609,7 +1523,6 @@ static int64_t p_bit_count(int64_t* a, uint32_t n) {
     }
     return p_box(count);
 }
-
 static int64_t p_integer_length(int64_t* a, uint32_t n) {
     uint64_t v;
     int len = 0;
@@ -1624,7 +1537,6 @@ static int64_t p_integer_length(int64_t* a, uint32_t n) {
     }
     return p_box(len);
 }
-
 static int64_t p_arithmetic_shift(int64_t* a, uint32_t n) {
     int64_t count;
     if (n < 2 || !p_is_int(a[0]) || !p_is_int(a[1]))
@@ -1636,7 +1548,6 @@ static int64_t p_arithmetic_shift(int64_t* a, uint32_t n) {
         return p_box((int64_t)((uint64_t)p_unbox(a[0]) << (uint32_t)count));
     return p_box(p_unbox(a[0]) >> (uint32_t)(-count));
 }
-
 static int64_t p_string_case(int64_t* a, uint32_t n, int upper) {
     const char* s;
     size_t len = 0;
@@ -1663,7 +1574,6 @@ static int64_t p_string_case(int64_t* a, uint32_t n, int upper) {
     free(buf);
     return out;
 }
-
 static int64_t p_string_fnv1_32(int64_t* a, uint32_t n) {
     const char* s;
     size_t len = 0;
@@ -1702,11 +1612,9 @@ static int64_t p_string_fnv1_32(int64_t* a, uint32_t n) {
     }
     return p_box((int64_t)h);
 }
-
 static int p_is_space_byte(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
 }
-
 static int64_t p_string_split_words(int64_t* a, uint32_t n) {
     const char* s;
     size_t len = 0;
@@ -1765,7 +1673,6 @@ static int64_t p_string_split_words(int64_t* a, uint32_t n) {
     free(lens);
     return acc;
 }
-
 /* Issue #5690: wall/steady clocks for the AOT image. Same semantics as
  * the evaluator: current-time is seconds, the other two are milliseconds
  * (monotonic-ms uses CLOCK_MONOTONIC, current-time-ms CLOCK_REALTIME). */
@@ -1775,7 +1682,6 @@ static int64_t p_wall_seconds(void) {
         return p_err("current-time: clock_gettime failed");
     return p_box((int64_t)ts.tv_sec);
 }
-
 static int64_t p_clock_ms(int monotonic) {
     struct timespec ts;
     if (clock_gettime(monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME, &ts) != 0)
@@ -1783,7 +1689,6 @@ static int64_t p_clock_ms(int monotonic) {
                                : "current-time-ms: clock_gettime failed");
     return p_box((int64_t)ts.tv_sec * 1000 + (int64_t)ts.tv_nsec / 1000000);
 }
-
 static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
     if (strcmp(name, "current-time") == 0)
         return p_wall_seconds();
@@ -2660,7 +2565,6 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
     (void)n;
     return p_void();
 }
-
 static int p_known_name(const char* name) {
     static const char* names[] = {
         "abs", "acos", "asin", "atan", "ceil", "ceiling", "cos", "sin", "tan", "exp", "log",
@@ -2699,11 +2603,9 @@ static int p_known_name(const char* name) {
     }
     return 0;
 }
-
 int aura_rt_prim_known(const char* name) {
     return p_known_name(name) || aura_rt_ffi_is_known_prim(name) || aura_rt_hot_is_known_prim(name);
 }
-
 int64_t aura_rt_prim_apply(const char* name, int64_t* args, uint32_t argc) {
     if (aura_rt_ffi_is_known_prim(name))
         return aura_rt_ffi_apply_prim(name, args, argc);

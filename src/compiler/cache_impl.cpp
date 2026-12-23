@@ -1,6 +1,5 @@
 module;
 #include "core/scale_constants.hh"
-
 #include <cerrno>
 #include <fcntl.h>
 #include <stdio.h>  // rename
@@ -10,19 +9,13 @@ module;
 #include <sys/stat.h>
 #include "../reflect/cache_format.h"
 #include "../compiler/hash_meta.h"
-
 module aura.compiler.cache;
 import std;
 import aura.compiler.ir;
-
 #include "reflect/ir_module_layout.hh"
-
 namespace aura::compiler::cache {
-
 using namespace aura::ast;
-
 namespace {
-
     constexpr std::uint32_t kCacheVersionV7 = 7;
     constexpr std::uint32_t kCacheVersionV8 = 8; // Issue #6138: trailing checksum
     constexpr std::size_t kAbFcChecksumSize = sizeof(std::uint64_t);
@@ -30,7 +23,6 @@ namespace {
     constexpr std::uint32_t kV7IrMagic = 0x38565249u;     // "IRV8"
     constexpr std::uint32_t kV7FlagExpandedAst = 1u << 0;
     constexpr std::uint32_t kV7FlagHasMacroDefs = 1u << 1;
-
     struct V7AstExtHeader {
         std::uint32_t ext_magic = kV7AstExtMagic;
         std::uint32_t flags = 0;
@@ -46,7 +38,6 @@ namespace {
         std::uint64_t body_hash = 0;
     };
     static_assert(sizeof(V7AstExtHeader) == ::aura::scale::kBits64);
-
     struct V7IrHeader {
         std::uint32_t ir_magic = kV7IrMagic;
         std::uint32_t flags = 0;
@@ -58,7 +49,6 @@ namespace {
         std::uint32_t strings_offset = 0;
     };
     static_assert(sizeof(V7IrHeader) == ::aura::scale::kBits32);
-
     struct V7IrFuncHeader {
         std::uint32_t id = 0;
         std::uint32_t entry_block = 0;
@@ -79,14 +69,12 @@ namespace {
         std::uint8_t pad = 0;
     };
     static_assert(sizeof(V7IrFuncHeader) == ::aura::scale::kFiftySix);
-
     struct V7IrBlockHeader {
         std::uint32_t id = 0;
         std::uint32_t num_instrs = 0;
         std::uint32_t num_succs = 0;
     };
     static_assert(sizeof(V7IrBlockHeader) == 12);
-
     struct V7IrInstr {
         std::uint32_t op0 = 0;
         std::uint32_t op1 = 0;
@@ -103,7 +91,6 @@ namespace {
         std::uint8_t source_marker = 0;
     };
     static_assert(sizeof(V7IrInstr) == 44);
-
     inline void append_bytes(std::vector<std::uint8_t>& out, const void* src, std::size_t n) {
         if (n == 0)
             return;
@@ -111,12 +98,10 @@ namespace {
         out.resize(at + n);
         std::memcpy(out.data() + at, src, n);
     }
-
     template <typename T> inline void append_pod(std::vector<std::uint8_t>& out, const T& v) {
         static_assert(std::is_trivially_copyable_v<T>);
         append_bytes(out, &v, sizeof(T));
     }
-
     // Issue #6138: content checksum over the full .abfc payload (header +
     // all sections + padding). The trailer stores it as the final 8 bytes.
     // Four independent lanes process 32 bytes per iteration so the warm-load
@@ -130,7 +115,6 @@ namespace {
         static constexpr std::uint64_t kPrime3 = 0x85EBCA77C2B2AE63ull;
         static constexpr std::uint64_t kFinal0 = 0xFF51AFD7ED558CCDull;
         static constexpr std::uint64_t kFinal1 = 0xC4CEB9FE1A85EC53ull;
-
         void update(const std::uint8_t* data, std::size_t len) noexcept {
             while (tail_len_ != 0 && len != 0) {
                 tail_[tail_len_++] = *data++;
@@ -150,7 +134,6 @@ namespace {
                 --len;
             }
         }
-
         [[nodiscard]] std::uint64_t finish() noexcept {
             if (tail_len_ != 0) {
                 for (std::size_t i = 0; i < tail_len_; ++i) {
@@ -184,7 +167,6 @@ namespace {
             lane2_ = (lane2_ ^ w2) * kPrime2;
             lane3_ = (lane3_ ^ w3) * kPrime3;
         }
-
         std::uint64_t lane0_ = 0x243F6A8885A308D3ull;
         std::uint64_t lane1_ = 0x13198A2E03707344ull;
         std::uint64_t lane2_ = 0xA4093822299F31D0ull;
@@ -192,7 +174,6 @@ namespace {
         std::array<std::uint8_t, ::aura::scale::kBits32> tail_{};
         std::size_t tail_len_ = 0;
     };
-
     bool verify_abfc_checksum(const void* data, std::size_t size) noexcept {
         if (data == nullptr || size < sizeof(CacheHeader) + kAbFcChecksumSize)
             return false;
@@ -204,7 +185,6 @@ namespace {
         hasher.update(bytes, content_size);
         return stored == hasher.finish();
     }
-
     bool write_abfc_checksum(int fd, std::uint64_t content_size) {
         AbFcHasher hasher;
         std::array<std::uint8_t, std::size_t{::aura::scale::kBits64} * ::aura::scale::kOneK> buf{};
@@ -244,13 +224,11 @@ namespace {
         }
         return true;
     }
-
     inline void append_string(std::vector<std::uint8_t>& out, std::string_view s) {
         const auto len = static_cast<std::uint32_t>(s.size());
         append_pod(out, len);
         append_bytes(out, s.data(), s.size());
     }
-
     void serialize_ir_func_v7(const aura::ir::IRFunction& fn, std::vector<std::uint8_t>& out) {
         V7IrFuncHeader fh;
         fh.id = fn.id;
@@ -270,7 +248,6 @@ namespace {
         fh.region = static_cast<std::uint8_t>(fn.region);
         fh.marker = fn.marker;
         append_pod(out, fh);
-
         append_bytes(out, fn.name.data(), fn.name.size());
         for (const auto& p : fn.params)
             append_string(out, p);
@@ -279,14 +256,12 @@ namespace {
         append_bytes(out, fn.escape_map.data(), fn.escape_map.size());
         append_bytes(out, fn.slot_types.data(), fn.slot_types.size() * sizeof(std::uint32_t));
         append_bytes(out, fn.slot_type_tags.data(), fn.slot_type_tags.size());
-
         for (const auto& blk : fn.blocks) {
             V7IrBlockHeader bh;
             bh.id = blk.id;
             bh.num_instrs = static_cast<std::uint32_t>(blk.instructions.size());
             bh.num_succs = static_cast<std::uint32_t>(blk.successors.size());
             append_pod(out, bh);
-
             for (const auto& inst : blk.instructions) {
                 V7IrInstr wi;
                 wi.op0 = inst.operands[0];
@@ -308,11 +283,9 @@ namespace {
             append_bytes(out, blk.successors.data(), blk.successors.size() * sizeof(std::uint32_t));
         }
     }
-
     bool serialize_ir_v7(const aura::ir::IRModule& mod, std::vector<std::uint8_t>& out) {
         out.clear();
         out.reserve(::aura::scale::kFourK);
-
         // Group functions by bare define name (prefix before last '#') so
         // warm startup can read only the bundle index and decode on demand.
         struct BundleGroup {
@@ -330,19 +303,16 @@ namespace {
                 groups.push_back(BundleGroup{bare, {}});
             groups[it->second].funcs.push_back(&fn);
         }
-
         V7IrHeader hdr;
         hdr.entry_function_id = mod.entry_function_id;
         hdr.num_functions = static_cast<std::uint32_t>(mod.functions.size());
         hdr.num_strings = static_cast<std::uint32_t>(mod.string_pool.size());
         hdr.num_bundles = static_cast<std::uint32_t>(groups.size());
         append_pod(out, hdr);
-
         // Shared string pool
         hdr.strings_offset = static_cast<std::uint32_t>(out.size());
         for (const auto& s : mod.string_pool)
             append_string(out, s);
-
         // Per-bundle serialized function payloads
         struct WrittenBundle {
             std::string_view bare;
@@ -365,7 +335,6 @@ namespace {
                                             static_cast<std::uint32_t>(off),
                                             static_cast<std::uint32_t>(sz)});
         }
-
         // Bundle index table at end
         if (out.size() > std::numeric_limits<std::uint32_t>::max())
             return false;
@@ -376,13 +345,11 @@ namespace {
             append_pod(out, wb.data_offset);
             append_pod(out, wb.data_size);
         }
-
         if (out.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()))
             return false;
         std::memcpy(out.data(), &hdr, sizeof(hdr));
         return true;
     }
-
     bool deserialize_ir_func_v7(const std::uint8_t* data, std::size_t size, std::size_t& pos,
                                 aura::ir::IRFunction& fn) {
         const auto take = [data, size, &pos](std::size_t n) -> const std::uint8_t* {
@@ -409,7 +376,6 @@ namespace {
             dst.assign(reinterpret_cast<const char*>(p), len);
             return true;
         };
-
         V7IrFuncHeader fh;
         if (!read_pod(fh))
             return false;
@@ -424,7 +390,6 @@ namespace {
         fn.variadic = fh.variadic != 0;
         fn.region = static_cast<aura::ir::Region>(fh.region);
         fn.marker = fh.marker;
-
         if (fh.name_len > 0) {
             const auto* np = take(fh.name_len);
             if (!np)
@@ -464,7 +429,6 @@ namespace {
             fn.slot_type_tags.resize(fh.slot_type_tags_len);
             std::memcpy(fn.slot_type_tags.data(), tp, fh.slot_type_tags_len);
         }
-
         fn.blocks.resize(fh.num_blocks);
         for (std::uint32_t bi = 0; bi < fh.num_blocks; ++bi) {
             V7IrBlockHeader bh;
@@ -507,9 +471,7 @@ namespace {
         }
         return true;
     }
-
 } // namespace
-
 // Issue #5213: a cache directory is trusted only when it is a real
 // directory (not a symlink), owned by this euid, and not group- or
 // other-writable. Failure is a miss; never chmod a directory we did
@@ -528,7 +490,6 @@ static bool cache_dir_trusted_path(const std::string& dir_path) {
         return false;
     return true;
 }
-
 static bool cache_parent_trusted(const std::string& path) {
     const auto slash = path.find_last_of('/');
     if (slash == std::string::npos)
@@ -537,11 +498,9 @@ static bool cache_parent_trusted(const std::string& path) {
         return cache_dir_trusted_path("/");
     return cache_dir_trusted_path(path.substr(0, slash));
 }
-
 // ═══════════════════════════════════════════════════════════════
 // Write — column-wise FlatAST dump + string table + optional IR
 // ═══════════════════════════════════════════════════════════════
-
 struct StringTable {
     std::vector<std::string> strings; // index → string
     std::vector<SymId> node_syms;     // per-node remapped sym_id
@@ -549,14 +508,12 @@ struct StringTable {
     std::vector<std::uint8_t> match_info_blob;
     std::uint32_t match_info_count = 0;
 };
-
 static StringTable build_string_table(const FlatAST& flat, const StringPool& pool) {
     StringTable tbl;
     const auto n = flat.size();
     tbl.node_syms.assign(n, INVALID_SYM);
     std::unordered_map<SymId, SymId> sym_to_idx;
     sym_to_idx.reserve(n / 2 + ::aura::scale::kBits16);
-
     const auto remap_sym = [&](SymId sid) -> SymId {
         if (sid == INVALID_SYM)
             return INVALID_SYM;
@@ -565,14 +522,12 @@ static StringTable build_string_table(const FlatAST& flat, const StringPool& poo
             tbl.strings.emplace_back(pool.resolve(sid));
         return it->second;
     };
-
     for (NodeId id = 0; id < n; ++id) {
         auto v = flat.get(id);
         tbl.node_syms[id] = remap_sym(v.sym_id);
         for (SymId ps : v.params)
             tbl.param_syms.push_back(remap_sym(ps));
     }
-
     const auto mi_ext = flat.match_info_extent();
     for (NodeId id = 0; id < mi_ext && id < n; ++id) {
         const auto* mi = flat.get_match_info(id);
@@ -602,24 +557,19 @@ static StringTable build_string_table(const FlatAST& flat, const StringPool& poo
     }
     return tbl;
 }
-
 bool write_cache(const std::string& path, const FlatAST& flat, const StringPool& pool, NodeId root,
                  std::uint64_t source_mtime, const aura::ir::IRModule* ir_mod,
                  const std::string* sig_data, const CacheWriteOptions* opts) {
-
     const auto n = flat.size();
     if (n == 0)
         return false;
-
     const bool has_ir = ir_mod != nullptr && !ir_mod->functions.empty();
     std::vector<std::uint8_t> ir_buf;
     if (has_ir && !serialize_ir_v7(*ir_mod, ir_buf))
         return false;
-
     // Refuse to create a cache in a shared or foreign directory (#5213).
     if (!cache_parent_trusted(path))
         return false;
-
     std::string tmp_name = path + ".XXXXXX";
     int fd = ::mkstemp(tmp_name.data());
     if (fd < 0)
@@ -641,9 +591,7 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
                 ::unlink(path.c_str());
         }
     } tmp{fd, std::move(tmp_name), false};
-
     auto stbl = build_string_table(flat, pool);
-
     // Base v6-compatible columns + v7 extended columns
     std::vector<std::uint8_t> tags(n);
     std::vector<std::uint32_t> tags_u32(n, 0);
@@ -667,7 +615,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     std::vector<std::uint8_t> markers(n, 0);
     std::vector<std::uint32_t> provenances(n, 0);
     std::vector<std::uint32_t> type_ids(n, 0);
-
     bool detected_macro_defs = false;
     std::uint32_t param_cursor = 0;
     for (NodeId id = 0; id < n; ++id) {
@@ -687,12 +634,10 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
         markers[id] = static_cast<std::uint8_t>(flat.marker(id));
         provenances[id] = flat.provenance(id);
         type_ids[id] = flat.type_id(id);
-
         child_offsets[id] = static_cast<std::uint32_t>(child_data.size());
         child_count_per_node[id] = static_cast<std::uint32_t>(v.children.size());
         child_data.insert(child_data.end(), v.children.begin(), v.children.end());
         direct_sym_ids[id] = v.sym_id;
-
         param_begins[id] = param_cursor;
         param_counts[id] = static_cast<std::uint32_t>(v.params.size());
         param_cursor += param_counts[id];
@@ -707,9 +652,7 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
             }
         }
     }
-
     auto pad64 = [](std::uint64_t v) { return (v + 7) & ~7ull; };
-
     std::uint64_t off = sizeof(CacheHeader);
     const std::uint64_t tags_off = off;
     off += pad64(n);
@@ -733,7 +676,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     off += pad64(n * 4);
     const std::uint64_t ti_off = off;
     off += pad64(n * 4);
-
     // ── v7 Extended AST section (8-byte aligned) ──────────────
     const std::uint64_t ext_start = off;
     off += pad64(sizeof(V7AstExtHeader));
@@ -766,7 +708,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     const std::uint64_t rsb_off = off;
     off += pad64(raw_str_buf.size());
     const std::uint64_t ext_end = off;
-
     V7AstExtHeader ext_hdr;
     ext_hdr.ext_magic = kV7AstExtMagic;
     ext_hdr.flags = 0;
@@ -783,7 +724,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     ext_hdr.raw_string_buf_bytes = static_cast<std::uint32_t>(raw_str_buf.size());
     ext_hdr.interface_hash = opts ? opts->interface_hash : 0;
     ext_hdr.body_hash = opts ? opts->body_hash : 0;
-
     // ── String table layout ───────────────────────────────────
     const std::uint64_t str_off = off;
     const auto offsets_size = static_cast<std::uint64_t>(stbl.strings.size()) * 4;
@@ -797,7 +737,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
             cur += 4 + static_cast<std::uint32_t>(s.size());
         }
     }
-
     CacheHeader header = {};
     std::memcpy(header.magic, "AURACACHE", 8);
     header.version = kCacheVersionV8;
@@ -807,11 +746,9 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     header.node_offset = sizeof(CacheHeader);
     header.string_offset = str_off;
     header.source_mtime = source_mtime;
-
     unsigned char hdr_buf[128];
     size_t hdr_size = 0;
     cache_serialize_header(&header, hdr_buf, &hdr_size);
-
     std::uint64_t cursor = 0;
     bool io_ok = true;
     const auto put_at = [&tmp, &cursor, &io_ok](std::uint64_t target_off, const void* p,
@@ -844,9 +781,7 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     const auto put_bytes = [&put_at, &cursor](const void* p, std::size_t bytes) {
         put_at(cursor, p, bytes);
     };
-
     put_at(0, hdr_buf, hdr_size);
-
     // Base columns
     put_at(tags_off, tags.data(), n);
     put_at(ints_off, int_vals.data(), n * 8);
@@ -859,7 +794,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     put_at(li_off, lines.data(), n * 4);
     put_at(co_off, cols.data(), n * 4);
     put_at(ti_off, type_ids.data(), n * 4);
-
     // v7 extended columns
     put_at(ext_start, &ext_hdr, sizeof(ext_hdr));
     put_at(flt_off, float_vals.data(), n * 8);
@@ -876,7 +810,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     put_at(dsym_off, direct_sym_ids.data(), n * 4);
     put_at(dpd_off, direct_param_data.data(), direct_param_data.size() * 4);
     put_at(rsb_off, raw_str_buf.data(), raw_str_buf.size());
-
     // String table
     const std::uint32_t num_strs = static_cast<std::uint32_t>(stbl.strings.size());
     put_at(str_off, &num_strs, 4);
@@ -886,7 +819,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
         put_bytes(&len, 4);
         put_bytes(s.data(), len);
     }
-
     // Compact binary IR section (8-byte aligned)
     const std::uint64_t ir_start = pad64(cursor);
     if (ir_start > cursor) {
@@ -899,7 +831,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
         if (!ir_buf.empty())
             put_bytes(ir_buf.data(), ir_buf.size());
     }
-
     // Type sig section (embedded .aura-type)
     header.sig_offset = 0;
     header.sig_size = 0;
@@ -911,7 +842,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
         header.sig_offset = static_cast<std::uint32_t>(sig_start);
         header.sig_size = sig_len;
     }
-
     // Rewrite header with IR + sig offsets. The checksum covers this final
     // header too, so it is computed only after the rewrite.
     const std::uint64_t content_end = cursor;
@@ -922,7 +852,6 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
         return false;
     if (!write_abfc_checksum(tmp.fd, content_end))
         return false;
-
     if (::fsync(tmp.fd) != 0)
         return false;
     if (::close(tmp.fd) != 0) {
@@ -935,11 +864,9 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     tmp.published = true;
     return true;
 }
-
 // ═══════════════════════════════════════════════════════════════
 // Read — zero-copy mmap + column pointers
 // ═══════════════════════════════════════════════════════════════
-
 bool setup_pointers(MappedCache& cache) {
     auto clear = [&cache]() {
         cache.tags_ = nullptr;
@@ -982,7 +909,6 @@ bool setup_pointers(MappedCache& cache) {
     const std::uint64_t payload_end = cache.file_size_ - kAbFcChecksumSize;
     if (cache.header_->node_offset > payload_end)
         return clear();
-
     const std::uint64_t n = cache.num_nodes_;
     const std::uint64_t node_off = cache.header_->node_offset;
     std::uint64_t limit = payload_end;
@@ -991,7 +917,6 @@ bool setup_pointers(MappedCache& cache) {
         limit = str_off;
     if (n > (UINT64_MAX / 8))
         return clear();
-
     const auto* base = static_cast<const std::uint8_t*>(cache.data_);
     std::uint64_t pos = node_off;
     const auto take = [&](std::uint64_t nbytes) -> const std::uint8_t* {
@@ -1006,7 +931,6 @@ bool setup_pointers(MappedCache& cache) {
         pos += padded;
         return p;
     };
-
     const auto* tags = take(n);
     const auto* ints = take(n * 8);
     const auto* syms = take(n * 4);
@@ -1017,7 +941,6 @@ bool setup_pointers(MappedCache& cache) {
     cache.int_vals_ = reinterpret_cast<const std::int64_t*>(ints);
     cache.sym_ids_ = reinterpret_cast<const SymId*>(syms);
     cache.child_count_per_node_ = reinterpret_cast<const std::uint32_t*>(child_counts);
-
     std::uint64_t total_children = 0;
     cache.cum_begins_.resize(static_cast<std::size_t>(n));
     for (std::uint64_t i = 0; i < n; ++i) {
@@ -1038,7 +961,6 @@ bool setup_pointers(MappedCache& cache) {
     cache.total_children_ = total_children;
     cache.param_begins_ = reinterpret_cast<const std::uint32_t*>(param_begins);
     cache.param_counts_ = reinterpret_cast<const std::uint32_t*>(param_counts);
-
     std::uint64_t total_params = 0;
     for (std::uint64_t i = 0; i < n; ++i) {
         const auto c = cache.param_counts_[i];
@@ -1065,7 +987,6 @@ bool setup_pointers(MappedCache& cache) {
     cache.lines_ = reinterpret_cast<const std::uint32_t*>(lines);
     cache.cols_ = reinterpret_cast<const std::uint32_t*>(cols);
     cache.type_ids_ = reinterpret_cast<const std::uint32_t*>(type_ids);
-
     // ── v7 Extended AST section ───────────────────────────────
     if (cache.header_->version >= kCacheVersionV7) {
         const std::uint64_t ext_start = pos;
@@ -1078,7 +999,6 @@ bool setup_pointers(MappedCache& cache) {
             return clear();
         if (eh.ext_total_bytes > limit || ext_start > limit - eh.ext_total_bytes)
             return clear();
-
         const auto* flts = take(n * 8);
         const auto* pars = take(n * 4);
         const auto* pa = take(total_params * 4);
@@ -1097,7 +1017,6 @@ bool setup_pointers(MappedCache& cache) {
             !coffs || !dsyms || !dpd || !rsb ||
             eh.raw_string_buf_bytes < StringPool::kEntryHeader + 1)
             return clear();
-
         const auto* coff_u32 = reinterpret_cast<const std::uint32_t*>(coffs);
         for (std::uint64_t i = 0; i < n; ++i) {
             const auto off_i = coff_u32[i];
@@ -1105,7 +1024,6 @@ bool setup_pointers(MappedCache& cache) {
             if (cnt_i > total_children || off_i > total_children - cnt_i)
                 return clear();
         }
-
         cache.has_v7_ext_ = true;
         cache.v7_is_expanded_ = (eh.flags & kV7FlagExpandedAst) != 0;
         cache.v7_has_macro_defs_ = (eh.flags & kV7FlagHasMacroDefs) != 0;
@@ -1131,10 +1049,8 @@ bool setup_pointers(MappedCache& cache) {
         cache.raw_string_buf_ptr_ = reinterpret_cast<const char*>(rsb);
         cache.raw_string_buf_bytes_ = eh.raw_string_buf_bytes;
     }
-
     return true;
 }
-
 MappedCache::MappedCache(MappedCache&& other) noexcept
     : data_(other.data_)
     , file_size_(other.file_size_)
@@ -1166,7 +1082,6 @@ MappedCache::MappedCache(MappedCache&& other) noexcept
     other.root_ = NULL_NODE;
     other.num_nodes_ = 0;
 }
-
 MappedCache& MappedCache::operator=(MappedCache&& other) noexcept {
     if (this != &other) {
         if (valid() && !backing_pin_)
@@ -1203,7 +1118,6 @@ MappedCache& MappedCache::operator=(MappedCache&& other) noexcept {
     }
     return *this;
 }
-
 void MappedCache::copy_pointers(const MappedCache& o) {
     tags_ = o.tags_;
     int_vals_ = o.int_vals_;
@@ -1247,13 +1161,11 @@ void MappedCache::copy_pointers(const MappedCache& o) {
     raw_string_buf_ptr_ = o.raw_string_buf_ptr_;
     raw_string_buf_bytes_ = o.raw_string_buf_bytes_;
 }
-
 MappedCache::~MappedCache() {
     if (valid() && !backing_pin_) {
         munmap(data_, file_size_);
     }
 }
-
 NodeView MappedCache::get(NodeId id) const {
     if (id >= num_nodes_)
         return {};
@@ -1278,7 +1190,6 @@ NodeView MappedCache::get(NodeId id) const {
         .marker = markers_ ? static_cast<SyntaxMarker>(markers_[id]) : SyntaxMarker::User,
     };
 }
-
 std::string_view MappedCache::resolve(SymId id) const {
     if (!header_ || id >= header_->num_strings || !str_offsets_ || !str_data_base_)
         return "";
@@ -1295,12 +1206,10 @@ std::string_view MappedCache::resolve(SymId id) const {
         return "";
     return std::string_view(reinterpret_cast<const char*>(str_data_base_ + off + 4), len);
 }
-
 bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
                                       std::shared_ptr<const void> pin) const {
     if (!valid() || !has_v7_ext_ || num_nodes_ == 0 || root_ >= num_nodes_)
         return false;
-
     const bool use_zero_copy =
         (pin != nullptr && pool.empty_for_readonly_bind() && raw_string_buf_ptr_ != nullptr &&
          child_offsets_ != nullptr && direct_sym_ids_ != nullptr);
@@ -1337,16 +1246,13 @@ bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
         flat.bulk_load_from_cache(bulk);
         return true;
     }
-
     const std::uint32_t nstr = header_->num_strings;
     const auto sym_map = pool.bulk_intern([this](std::uint32_t i) { return resolve(i); }, nstr);
-
     const auto map_sym = [&](SymId raw) -> SymId {
         if (raw == INVALID_SYM)
             return INVALID_SYM;
         return raw < nstr ? sym_map[raw] : INVALID_SYM;
     };
-
     std::vector<SymId> mapped_syms(num_nodes_, INVALID_SYM);
     for (std::size_t i = 0; i < num_nodes_; ++i) {
         const SymId raw = sym_ids_[i];
@@ -1356,7 +1262,6 @@ bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
             mapped_syms[i] = sym_map[raw];
         }
     }
-
     std::vector<SymId> mapped_params(static_cast<std::size_t>(total_params_), INVALID_SYM);
     for (std::size_t i = 0; i < static_cast<std::size_t>(total_params_); ++i) {
         const SymId raw = param_data_[i];
@@ -1366,7 +1271,6 @@ bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
             mapped_params[i] = sym_map[raw];
         }
     }
-
     std::vector<FlatAST::CacheBulkMatchEntry> match_entries;
     if (match_info_count_ > 0 && match_info_ptr_ != nullptr) {
         match_entries.reserve(match_info_count_);
@@ -1410,7 +1314,6 @@ bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
             match_entries.push_back(std::move(entry));
         }
     }
-
     FlatAST::CacheBulkData bulk;
     bulk.num_nodes = static_cast<std::uint32_t>(num_nodes_);
     bulk.root = root_;
@@ -1436,11 +1339,9 @@ bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
     bulk.provenances = provenances_;
     bulk.type_ids = type_ids_;
     bulk.match_entries = match_entries.empty() ? nullptr : &match_entries;
-
     flat.bulk_load_from_cache(bulk);
     return true;
 }
-
 bool MappedCache::load_ir_index() {
     if (ir_index_loaded_)
         return true;
@@ -1457,7 +1358,6 @@ bool MappedCache::load_ir_index() {
         return false;
     if (header_->num_functions == 0)
         return true;
-
     if (file_size_ < kAbFcChecksumSize)
         return false;
     const std::uint64_t payload_size = file_size_ - kAbFcChecksumSize;
@@ -1468,7 +1368,6 @@ bool MappedCache::load_ir_index() {
         std::memcpy(&ir_size, static_cast<const char*>(data_) + off, 4);
     if (!fits || ir_size < sizeof(V7IrHeader) || payload_size - off - 4 < ir_size)
         return false;
-
     const auto* ir_data = static_cast<const std::uint8_t*>(data_) + off + 4;
     V7IrHeader hdr;
     std::memcpy(&hdr, ir_data, sizeof(hdr));
@@ -1476,7 +1375,6 @@ bool MappedCache::load_ir_index() {
         hdr.num_bundles > 1000000u || hdr.strings_offset > ir_size || hdr.index_offset > ir_size) {
         return false;
     }
-
     std::size_t pos = hdr.index_offset;
     const auto take = [ir_data, ir_size, &pos](std::size_t n) -> const std::uint8_t* {
         if (n > ir_size || pos > ir_size - n)
@@ -1492,7 +1390,6 @@ bool MappedCache::load_ir_index() {
         std::memcpy(&dst, p, 4);
         return true;
     };
-
     ir_bundle_index_.reserve(hdr.num_bundles);
     for (std::uint32_t i = 0; i < hdr.num_bundles; ++i) {
         std::uint32_t name_len = 0;
@@ -1511,7 +1408,6 @@ bool MappedCache::load_ir_index() {
     }
     if (pos != ir_size)
         return false;
-
     ir_entry_function_id_ = hdr.entry_function_id;
     ir_total_functions_ = hdr.num_functions;
     ir_strings_offset_ = hdr.strings_offset;
@@ -1521,14 +1417,12 @@ bool MappedCache::load_ir_index() {
     has_ir_cache_ = !ir_bundle_index_.empty();
     return true;
 }
-
 bool MappedCache::load_ir_bundle(std::size_t bundle_idx, std::vector<aura::ir::IRFunction>& out) {
     out.clear();
     if (!ir_index_loaded_ && !load_ir_index())
         return false;
     if (bundle_idx >= ir_bundle_index_.size() || ir_section_data_ == nullptr)
         return false;
-
     if (!ir_strings_loaded_) {
         std::vector<std::string> strs(ir_num_strings_);
         std::size_t spos = ir_strings_offset_;
@@ -1546,7 +1440,6 @@ bool MappedCache::load_ir_bundle(std::size_t bundle_idx, std::vector<aura::ir::I
         ir_string_pool_ = std::make_shared<const std::vector<std::string>>(std::move(strs));
         ir_strings_loaded_ = true;
     }
-
     const auto& ent = ir_bundle_index_[bundle_idx];
     const auto* bdata = ir_section_data_ + ent.data_offset;
     const std::size_t bsize = ent.data_size;
@@ -1562,11 +1455,9 @@ bool MappedCache::load_ir_bundle(std::size_t bundle_idx, std::vector<aura::ir::I
     }
     if (pos != bsize || !aura::ir::validate_ir_module(tmp_mod, ir_total_functions_))
         return false;
-
     out = std::move(tmp_mod.functions);
     return true;
 }
-
 bool MappedCache::load_ir() {
     if (ir_loaded_)
         return true;
@@ -1590,7 +1481,6 @@ bool MappedCache::load_ir() {
     }
     return true;
 }
-
 bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t size,
                                    bool load_ir_now) {
     if (data == nullptr || size < sizeof(CacheHeader) + kAbFcChecksumSize)
@@ -1610,7 +1500,6 @@ bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t s
         cache.file_size_ = 0;
         return false;
     }
-
     cache.header_ = hdr;
     cache.num_nodes_ = hdr->num_nodes;
     cache.root_ = static_cast<NodeId>(hdr->content_hash);
@@ -1620,7 +1509,6 @@ bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t s
         cache.header_ = nullptr;
         return false;
     }
-
     // Wire up string table
     std::uint64_t str_end = payload_size;
     if (hdr->ir_offset > hdr->string_offset && hdr->ir_offset <= payload_size)
@@ -1639,7 +1527,6 @@ bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t s
         cache.str_offsets_ = reinterpret_cast<const std::uint32_t*>(sp + 4);
         cache.str_data_base_ = sp;
     }
-
     if (load_ir_now) {
         if (!cache.load_ir()) {
             cache.data_ = nullptr;
@@ -1648,19 +1535,15 @@ bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t s
             return false;
         }
     }
-
     return true;
 }
-
 MappedCache open_cache(const std::string& path, bool load_ir_now) {
     MappedCache cache;
     if (path.empty() || !cache_parent_trusted(path))
         return cache;
-
     int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0)
         return cache;
-
     struct stat st;
     if (::fstat(fd, &st) < 0) {
         ::close(fd);
@@ -1675,27 +1558,22 @@ MappedCache open_cache(const std::string& path, bool load_ir_now) {
         return cache;
     }
     const auto fsize = static_cast<std::size_t>(st.st_size);
-
     void* data = ::mmap(nullptr, fsize, PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (data == MAP_FAILED) {
         return cache;
     }
-
     if (!init_mapped_cache_from_buffer(cache, data, fsize, load_ir_now)) {
         ::munmap(data, fsize);
         return MappedCache{};
     }
-
     return cache;
 }
-
 extern "C" int aura_open_readonly_nofollow(const char* path) noexcept {
     if (path == nullptr || path[0] == '\0')
         return -1;
     return ::open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
 }
-
 MappedCache open_cache_from_memory(const void* data, std::size_t size,
                                    std::shared_ptr<const void> backing_pin, bool load_ir_now) {
     MappedCache cache;
@@ -1708,9 +1586,7 @@ MappedCache open_cache_from_memory(const void* data, std::size_t size,
     }
     return cache;
 }
-
 bool remove_cache(const std::string& path) {
     return std::filesystem::remove(path);
 }
-
 } // namespace aura::compiler::cache

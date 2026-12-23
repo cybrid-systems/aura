@@ -1,8 +1,6 @@
 // macro_expansion.cpp — Issue #265: hygienic macro clone + expansion
 // aura.compiler.macro_expansion module implementation.
-
 module;
-
 #include <atomic>
 #include <cstdio>
 #include <cstdint>
@@ -18,14 +16,11 @@ module;
 #include "typed_mutation_audit.h" // Issue #3278: production_defaults_active() gate for cross-pool schema homology
 #include "core/ownership.hh"            // Issue #4936: NoCopy
 #include "compiler/hygiene_builtins.hh" // Issue #4936 B4: constexpr reserved names
-
 #include "core/runtime_config.hh"
 module aura.compiler.macro_expansion;
-
 import std;
 import aura.core.ast;
 import aura.compiler.evaluator_pure;
-
 extern "C" std::size_t aura_evaluator_mutation_boundary_depth();
 extern "C" void aura_evaluator_bump_macro_expand_checkpoint_save();
 extern "C" __attribute__((weak)) int aura_evaluator_try_restore_macro_expand_checkpoint(void) {
@@ -67,10 +62,7 @@ extern "C" std::uint16_t aura_evaluator_capability_tenant_id_for_macro(void* ev)
 namespace aura::compiler {
 class Evaluator;
 } // namespace aura::compiler
-
-
 namespace aura::compiler::macro_exp {
-
 // Issue #3378: resolve the tenant id for the live Evaluator the same
 // way steal-side provenance (#2810) already does, then pass that
 // principal to check_macro_self_evo. The previous wiring used
@@ -100,7 +92,6 @@ namespace aura::compiler::macro_exp {
     using aura::core::capability::g_capability_registry;
     return g_capability_registry().default_tenant.load();
 }
-
 // Issue #3062 / #3029: lightweight expand checkpoint so a production
 // pass/depth limit can refuse a half-expanded tree even when the
 // caller did not wrap expand in MutationBoundary. Defined here (before
@@ -118,7 +109,6 @@ namespace aura::compiler::macro_exp {
     // overwrite or adopt it.
     return aura_evaluator_try_save_macro_expand_checkpoint();
 }
-
 // Issue #4292: per-frame ownership for expand_inner_macros. The entry
 // frame installs when production and no checkpoint is active. Nested
 // frames push their own record but install_macro_expand_checkpoint
@@ -134,7 +124,6 @@ namespace {
     // see (or restore) this walk's snapshot. It lives in the running
     // fiber's context; the frames themselves stay on the walk's stack.
     InnerExpandCkptFrame*& g_inner_expand_ckpt() noexcept;
-
     struct InnerExpandCkptFrame {
         bool owned = false;
         bool consumed = false;
@@ -161,25 +150,21 @@ namespace {
         InnerExpandCkptFrame(InnerExpandCkptFrame&&) = delete;
         InnerExpandCkptFrame& operator=(InnerExpandCkptFrame&&) = delete;
     };
-
     InnerExpandCkptFrame*& g_inner_expand_ckpt() noexcept {
         return reinterpret_cast<InnerExpandCkptFrame*&>(
             aura::core::fiber_ctx::active().macro_inner_ckpt);
     }
 } // namespace
-
 // Issue #4077: restore is legal only when this frame's save returned
 // owned. Nested and Guard-owned frames report false.
 [[nodiscard]] static bool expand_inner_checkpoint_owned() noexcept {
     return g_inner_expand_ckpt() != nullptr && g_inner_expand_ckpt()->owned &&
            !g_inner_expand_ckpt()->consumed;
 }
-
 static void restore_owned_inner_expand_checkpoint() noexcept {
     if (g_inner_expand_ckpt() != nullptr)
         g_inner_expand_ckpt()->restore_if_owned();
 }
-
 // Issue #3470: inner expand deny codes that must roll back qq-unwrap
 // set_child. When a checkpoint is already active, expand_inner_macros
 // only try_restore + belt-restore the parent slot. Issue #4292 installs
@@ -199,7 +184,6 @@ static void restore_owned_inner_expand_checkpoint() noexcept {
            fr == kHygieneLimitReasonStealAbort || fr == kHygieneLimitReasonCapabilityDeny ||
            fr == kHygieneLimitReasonGensymCeiling;
 }
-
 // Issue #3684 / #3787 / #4034: the macro_expand_all_body pass-loop consult.
 // Depth/pass/steal/cap/gensym (#4034) and ConcurrentClone 8/9/10 (#3787)
 // both prefer this fiber's FiberHygieneStats.last_limit_reason; process
@@ -207,9 +191,7 @@ static void restore_owned_inner_expand_checkpoint() noexcept {
 // still stamps both surfaces via note_hygiene_last_limit_reason, so own
 // refuse remains.
 [[nodiscard]] bool inner_expand_production_limit_deny_all() noexcept;
-
 namespace detail {
-
     // Quiet by default: expected MacroSelfEvo denials under Restricted
     // production sandbox spam simple REPL `(+ 1 2)`. Counters still
     // advance; set AURA_VERBOSE=1 for operator diagnostics.
@@ -220,12 +202,9 @@ namespace detail {
         }();
         return on;
     }
-
     // Issue #965 / #4936 B4: reserved names live in hygiene_builtins.hh.
     // Full registry-driven sync is still Phase 2 (needs Evaluator at expand time).
-
 } // namespace detail
-
 // Issue #365: MAX_HYGIENE_DEPTH — upper bound on recursive
 // clone_macro_body nesting. Exported from macro_expansion.ixx.
 // Prevents stack overflow on pathological inputs
@@ -234,7 +213,6 @@ namespace detail {
 // body so well-formed programs never hit it; only
 // pathological or adversarial inputs trigger the
 // graceful-degradation path.
-
 // Issue #2806: recursion depth is an explicit parameter on
 // clone_macro_body_at_depth (not TLS / not process-global). TLS
 // previously broke under concurrent top-level clones on different
@@ -252,7 +230,6 @@ namespace detail {
 int& s_hygiene_depth() noexcept {
     return aura::core::fiber_ctx::active().macro_depth;
 }
-
 // Issue #2023: MacroSelfEvo policy depth for this expand (set by
 // macro_expand_all / top-level clone). Always ≤ MAX_HYGIENE_DEPTH.
 // Default = hard limit so unconstrained paths keep historical behaviour.
@@ -266,7 +243,6 @@ int& s_effective_max_depth() noexcept {
 bool& s_allow_rest_hygiene() noexcept {
     return aura::core::fiber_ctx::active().macro_allow_rest_hygiene;
 }
-
 // Issue #2243: per-tenant / per-call mirrors of the 3 MacroSelfEvo policy
 // knobs (force_hygienic, max_gensym_map_size, max_violations_per_fiber).
 // Read inside clone_macro_body fallback paths + name_map insert guards;
@@ -281,7 +257,6 @@ std::uint32_t& s_max_gensym_map_size() noexcept {
 std::uint32_t& s_max_violations_per_fiber() noexcept {
     return aura::core::fiber_ctx::active().macro_max_violations;
 }
-
 // Issue #4716 observability / AC probe: the hygiene depth + MacroSelfEvo
 // policy the RUNNING context sees. Slots: 0 depth, 1 effective max depth,
 // 2 allow-rest, 3 force-hygienic, 4 max gensym map, 5 max violations.
@@ -304,7 +279,6 @@ extern "C" std::int64_t aura_macro_hygiene_ctx_probe(int slot) noexcept {
             return -1;
     }
 }
-
 extern "C" void aura_macro_hygiene_ctx_probe_set(int slot, std::int64_t v) noexcept {
     switch (slot) {
         case 0:
@@ -334,7 +308,6 @@ extern "C" void aura_macro_hygiene_ctx_probe_set(int slot, std::int64_t v) noexc
 // TLS s_max_gensym_map_size (TopLevelMacroCapGuard overwrites TLS from
 // capability each expand). Production always leaves override at 0.
 static std::atomic<std::uint32_t> g_test_max_gensym_map_size_override{0};
-
 // Effective gensym-map-size cap (TLS policy or test override).
 // Issue #3685: session policy for a clone walk — captured at top-level
 // entry from check_macro_self_evo and threaded through the nested
@@ -357,7 +330,6 @@ struct CloneSessionPolicy {
     // substituted caller args do not. Nested frames copy this field; not TLS.
     std::size_t owned_floor = static_cast<std::size_t>(-1);
 };
-
 // Issue #3685: session-aware ceiling — process-wide test override wins,
 // else the walk's captured session cap (not TLS).
 static std::uint32_t effective_max_gensym_map_size(const CloneSessionPolicy& session) noexcept {
@@ -366,14 +338,12 @@ static std::uint32_t effective_max_gensym_map_size(const CloneSessionPolicy& ses
         return o;
     return session.max_gensym_map_size;
 }
-
 // Issue #2101: process-wide runtime caps (atomics for concurrent set+expand).
 // Depth default = hard ceiling (no extra clamp). Pass default = 0 (no clamp).
 // Env (read once on first access): AURA_MACRO_HYGIENE_DEPTH_CAP, AURA_MACRO_HYGIENE_PASS_CAP.
 static std::atomic<int> g_runtime_hygiene_depth_cap{MAX_HYGIENE_DEPTH};
 static std::atomic<int> g_runtime_hygiene_pass_cap{0};
 static std::atomic<bool> g_runtime_caps_env_loaded{false};
-
 static void ensure_runtime_caps_env_loaded() noexcept {
     bool expected = false;
     if (!g_runtime_caps_env_loaded.compare_exchange_strong(expected, true,
@@ -392,21 +362,17 @@ static void ensure_runtime_caps_env_loaded() noexcept {
             g_runtime_hygiene_pass_cap.store(static_cast<int>(v), std::memory_order_relaxed);
     }
 }
-
 int hard_hygiene_depth_limit() noexcept {
     return MAX_HYGIENE_DEPTH;
 }
-
 int runtime_hygiene_depth_cap() noexcept {
     ensure_runtime_caps_env_loaded();
     return g_runtime_hygiene_depth_cap.load(std::memory_order_acquire);
 }
-
 int runtime_hygiene_pass_cap() noexcept {
     ensure_runtime_caps_env_loaded();
     return g_runtime_hygiene_pass_cap.load(std::memory_order_acquire);
 }
-
 bool set_hygiene_depth_cap(int n) noexcept {
     ensure_runtime_caps_env_loaded();
     // AC1: reject above hard ceiling and n < 1 (no silent raise/zero).
@@ -415,7 +381,6 @@ bool set_hygiene_depth_cap(int n) noexcept {
     g_runtime_hygiene_depth_cap.store(n, std::memory_order_release);
     return true;
 }
-
 bool set_hygiene_pass_cap(int n) noexcept {
     ensure_runtime_caps_env_loaded();
     if (n < 0)
@@ -423,9 +388,7 @@ bool set_hygiene_pass_cap(int n) noexcept {
     g_runtime_hygiene_pass_cap.store(n, std::memory_order_release);
     return true;
 }
-
 extern std::atomic<std::uint8_t> g_macro_hygiene_last_limit_reason;
-
 // Issue #3304 CI build fix: hook defined here (module purview sees the
 // exported atomic) backing the declaration in core/capability_model.hh,
 // which is included by non-module header TUs that cannot see the module
@@ -439,7 +402,6 @@ extern std::atomic<std::uint8_t> g_macro_hygiene_last_limit_reason;
 extern "C" void aura_macro_hygiene_capability_deny_sentinel(void) noexcept {
     g_macro_hygiene_last_limit_reason.store(7, std::memory_order_relaxed);
 }
-
 void reset_hygiene_runtime_caps_for_test() noexcept {
     g_runtime_hygiene_depth_cap.store(MAX_HYGIENE_DEPTH, std::memory_order_release);
     g_runtime_hygiene_pass_cap.store(0, std::memory_order_release);
@@ -447,13 +409,10 @@ void reset_hygiene_runtime_caps_for_test() noexcept {
     g_runtime_caps_env_loaded.store(true, std::memory_order_release);
     g_macro_hygiene_last_limit_reason.store(0, std::memory_order_relaxed);
 }
-
 static void stamp_fiber_last_limit_reason(std::uint32_t fiber_id, std::uint8_t code) noexcept;
-
 // Issue #4150: fiber-preferring effective read for the Agent string/query
 // face (defined beside the map below).
 [[nodiscard]] static std::uint8_t hygiene_last_limit_reason_effective() noexcept;
-
 [[nodiscard]] static const char* hygiene_limit_reason_string_for(std::uint8_t code) noexcept {
     switch (code) {
         case 1:
@@ -492,7 +451,6 @@ static void stamp_fiber_last_limit_reason(std::uint32_t fiber_id, std::uint8_t c
             return "";
     }
 }
-
 // Issue #3543: typed SE on hygiene fail so Agent dashboards distinguish
 // hygiene-macro-introduced / hygiene-gensym-ceiling / hygiene-depth-limit /
 // hygiene-rest-unmarked (and the other last_limit_reason strings). Reuses
@@ -517,7 +475,6 @@ static void emit_hygiene_limit_se(std::uint8_t code, std::uint32_t fiber_id) noe
                                 /*denied=*/true, static_cast<std::int64_t>(fiber_id));
     g_hygiene_violation_se_emit_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #4293: production cross-flat expand zeros non-homologous
 // provenance table indices. MacroIntroduced stays. One observe-only
 // MacroHygiene row per walk (denied=false) so Agent replay sees
@@ -533,7 +490,6 @@ static void note_cross_flat_provenance_zeroed() noexcept {
                                 /*effect_bits=*/0, "macro-hygiene", "cross-flat-provenance-zeroed",
                                 /*denied=*/false, /*fiber_id=*/0);
 }
-
 void note_hygiene_last_limit_reason_for_fiber(std::uint32_t fiber_id, std::uint8_t code) noexcept {
     // Issue #3215 / #3341: extra store only on reject/detection (callers
     // already returned on the quiet !is_macro_introduced / rest-already-stamped
@@ -559,12 +515,10 @@ void note_hygiene_last_limit_reason_for_fiber(std::uint32_t fiber_id, std::uint8
     stamp_fiber_last_limit_reason(fiber_id, code);
     emit_hygiene_limit_se(code, fiber_id);
 }
-
 void note_hygiene_last_limit_reason(std::uint8_t code) noexcept {
     note_hygiene_last_limit_reason_for_fiber(static_cast<std::uint32_t>(aura_fiber_current_id()),
                                              code);
 }
-
 const char* hygiene_last_limit_reason_string() noexcept {
     // Issue #4150: the Agent string face prefers this fiber's
     // FiberHygieneStats.last_limit_reason — the same #4034/#4078
@@ -577,7 +531,6 @@ const char* hygiene_last_limit_reason_string() noexcept {
     // Soft/Off unchanged (plain reads only).
     return hygiene_limit_reason_string_for(hygiene_last_limit_reason_effective());
 }
-
 // Combine hard ceiling + process runtime + optional capability depth.
 // capability_depth<=0 means "no capability clamp" (Off / unconstrained).
 static int combine_depth_limit(int capability_depth) noexcept {
@@ -592,7 +545,6 @@ static int combine_depth_limit(int capability_depth) noexcept {
         lim = 1;
     return lim;
 }
-
 int effective_hygiene_depth_limit() noexcept {
     ensure_runtime_caps_env_loaded();
     using aura::core::capability::check_macro_self_evo;
@@ -609,7 +561,6 @@ int effective_hygiene_depth_limit() noexcept {
     // authority for rename/ceiling. Live limit is hard + runtime + capability.
     return combine_depth_limit(cap_depth);
 }
-
 int effective_hygiene_pass_cap() noexcept {
     ensure_runtime_caps_env_loaded();
     using aura::core::capability::check_macro_self_evo;
@@ -630,7 +581,6 @@ int effective_hygiene_pass_cap() noexcept {
     }
     return lim;
 }
-
 // Issue #2023: MacroSelfEvo gate counters (also mirrored in capability metrics).
 std::atomic<std::uint64_t> g_macro_self_evo_denied_total{0};
 std::atomic<std::uint64_t> g_macro_self_evo_allowed_total{0};
@@ -655,12 +605,10 @@ std::atomic<std::uint64_t> g_gensym_serial_drift_total{0};
 // Issue #2805: dotted-rest force-repair fallback refused to map a
 // hygiene_builtins name into name_map (would silently rename builtins).
 std::atomic<std::uint64_t> g_dotted_rest_builtin_rename_prevented_total{0};
-
 // Forward decl — body runs under MacroSelfEvo TLS depth policy set by expand entry.
 static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                                                aura::ast::StringPool& pool, aura::ast::NodeId root,
                                                int max_passes);
-
 // Issue #1245 Phase 1: concurrent hygiene / dirty observability.
 std::atomic<std::uint64_t> g_macro_clone_concurrent_fiber_total{0};
 std::atomic<std::uint64_t> g_macro_clone_hygiene_dirty_total{0};
@@ -694,7 +642,6 @@ std::atomic<std::uint64_t> g_macro_clone_nested_steal_check_total{0};
 // side table keyed by the name_map pointer (lower-bit hash to a slot).
 std::atomic<std::uint64_t> g_macro_clone_name_map_shared_reject_total{0};
 std::atomic<std::uint8_t> g_macro_clone_last_reject_reason{0};
-
 namespace {
     // Lock-free hashed slot: same FlatAST address → reject second top-level
     // writer. Different flats that collide are allowed (cross-flat OK).
@@ -703,12 +650,10 @@ namespace {
     // counter-only. Do not enlarge the table.
     constexpr int kSameFlatSlots = 16;
     std::atomic<std::uintptr_t> g_same_flat_slots[kSameFlatSlots]{};
-
     [[nodiscard]] int same_flat_slot(const aura::ast::FlatAST* t) noexcept {
         return static_cast<int>((reinterpret_cast<std::uintptr_t>(t) >> 4) &
                                 static_cast<std::uintptr_t>(kSameFlatSlots - 1));
     }
-
     // Issue #3981: 16-slot table stays append-only (#3321). Hash collision
     // with a *different* address used to allow without storing self, so two
     // clones of Y both proceeded while X pinned hash(Y). Linear probe +1..+15
@@ -728,7 +673,6 @@ namespace {
         }
         return false;
     }
-
     void release_addr_slot(std::atomic<std::uintptr_t>* slots, int n,
                            std::uintptr_t addr) noexcept {
         for (int i = 0; i < n; ++i) {
@@ -738,14 +682,12 @@ namespace {
                 return;
         }
     }
-
     [[nodiscard]] bool claim_same_flat_clone(const aura::ast::FlatAST* t) noexcept {
         if (!t)
             return true;
         const auto addr = reinterpret_cast<std::uintptr_t>(t);
         return claim_addr_slot(g_same_flat_slots, kSameFlatSlots, same_flat_slot(t), addr);
     }
-
     // Issue #3094: parallel lock-free hashed-slot for name_map pointer.
     // Different side table keyed by name_map address (lower-bit hash).
     // Two top-level clones sharing the same name_map pointer under
@@ -754,42 +696,35 @@ namespace {
     // maps probe; they no longer skip the exclusive-writer belt.
     constexpr int kNameMapSlots = 16;
     std::atomic<std::uintptr_t> g_name_map_slots[kNameMapSlots]{};
-
     [[nodiscard]] int name_map_slot(const void* m) noexcept {
         return static_cast<int>((reinterpret_cast<std::uintptr_t>(m) >> 4) &
                                 static_cast<std::uintptr_t>(kNameMapSlots - 1));
     }
-
     [[nodiscard]] bool claim_name_map_clone(const void* m) noexcept {
         if (!m)
             return true;
         const auto addr = reinterpret_cast<std::uintptr_t>(m);
         return claim_addr_slot(g_name_map_slots, kNameMapSlots, name_map_slot(m), addr);
     }
-
     void release_name_map_clone(const void* m) noexcept {
         if (!m)
             return;
         release_addr_slot(g_name_map_slots, kNameMapSlots, reinterpret_cast<std::uintptr_t>(m));
     }
-
     void release_same_flat_clone(const aura::ast::FlatAST* t) noexcept {
         if (!t)
             return;
         release_addr_slot(g_same_flat_slots, kSameFlatSlots, reinterpret_cast<std::uintptr_t>(t));
     }
-
     // Issue #3981: light-link hosts use the weak steal-total stub (always 0).
     // Nested steal inject is a per-walk delta the depth==0 sticky observes.
     std::atomic<std::uint64_t> g_clone_walk_steal_inject{0};
     std::atomic<int> g_arm_nested_steal_inject{0};
 } // namespace
-
 extern "C" __attribute__((weak)) std::uint64_t
 aura_fiber_static_cross_fiber_mutation_safe_steal_total(void) {
     return 0;
 }
-
 // Issue #1247–#1248 Phase 1: macro-origin provenance + hygiene tracer.
 std::atomic<std::uint64_t> g_macro_origin_provenance_errors{0};
 std::atomic<std::uint64_t> g_hygiene_tracer_expansions{0};
@@ -814,7 +749,6 @@ inline std::atomic<std::uint64_t> g_fiber_hygiene_violation_per_fiber_total{0};
 // Issue #3575: LRU seq + eviction total (append END of the #2097 family).
 inline std::atomic<std::uint64_t> g_fiber_hygiene_touch_seq{0};
 std::atomic<std::uint64_t> g_fiber_hygiene_stats_evicted_total{0};
-
 // Caller holds g_fiber_hygiene_mu. Prefer idle (clone_in_flight==0);
 // if every slot is in-flight, still evict LRU so size stays ≤ cap.
 static void evict_one_fiber_hygiene_slot() noexcept {
@@ -842,7 +776,6 @@ static void evict_one_fiber_hygiene_slot() noexcept {
     g_fiber_hygiene_map.erase(victim);
     g_fiber_hygiene_stats_evicted_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 static FiberHygieneStats& ensure_fiber_hygiene_slot(std::uint32_t fiber_id) noexcept {
     const auto seq = g_fiber_hygiene_touch_seq.fetch_add(1, std::memory_order_relaxed) + 1;
     if (auto it = g_fiber_hygiene_map.find(fiber_id); it != g_fiber_hygiene_map.end()) {
@@ -855,7 +788,6 @@ static FiberHygieneStats& ensure_fiber_hygiene_slot(std::uint32_t fiber_id) noex
     slot.last_touch_seq = seq;
     return slot;
 }
-
 // Issue #2241: per-fiber hygiene violation budget. When non-zero, an
 // Agent / supervisor can deny further expand on fibers that have
 // accumulated more than `budget` violations — Agent-throttlable
@@ -866,7 +798,6 @@ static FiberHygieneStats& ensure_fiber_hygiene_slot(std::uint32_t fiber_id) noex
 // out: a single atomic load + branch in clone_macro_body entry.
 inline std::atomic<std::uint64_t> g_macro_self_evo_fiber_violation_budget{0};
 inline std::atomic<std::uint64_t> g_macro_self_evo_fiber_violation_deny_total{0};
-
 inline void bump_fiber_hygiene_on_enter(std::uint32_t fiber_id, int depth) noexcept {
     std::scoped_lock lock(g_fiber_hygiene_mu);
     auto& slot = ensure_fiber_hygiene_slot(fiber_id);
@@ -880,7 +811,6 @@ static void stamp_fiber_last_limit_reason(std::uint32_t fiber_id, std::uint8_t c
     std::scoped_lock lock(g_fiber_hygiene_mu);
     ensure_fiber_hygiene_slot(fiber_id).last_limit_reason = code;
 }
-
 // Issue #4150: fiber-preferring effective read for the Agent string/query
 // face. Per-fiber FiberHygieneStats.last_limit_reason is the expand-deny
 // authority (#4034/#4078); the process global is the dashboard aggregate
@@ -947,12 +877,10 @@ FiberHygieneStats get_fiber_hygiene_metrics(std::uint32_t fiber_id) noexcept {
     return fr == kHygieneLimitReasonSameFlatReject || fr == kHygieneLimitReasonNameMapShared ||
            fr == kHygieneLimitReasonConcurrentTopLevel;
 }
-
 std::size_t fiber_hygiene_stats_map_size() noexcept {
     std::scoped_lock lock(g_fiber_hygiene_mu);
     return g_fiber_hygiene_map.size();
 }
-
 // Issue #4034-residual: retire THIS fiber's pre-walk deny stamps at
 // top-level walk entry. #4034 made the per-fiber last_limit_reason the
 // deny authority for 1/2/3/6/7, but only a SUCCESSFUL top-level exit
@@ -995,7 +923,6 @@ std::atomic<std::uint64_t> g_macro_rest_gensym_serial{0};
 // only after the ceiling deny returns (#2811 — no fetch_add on deny).
 // Not a query key. Rest gensyms stay on g_macro_rest_gensym_serial.
 static std::atomic<std::uint64_t> g_macro_binding_gensym_serial{0};
-
 static std::uint64_t bind_gensym_serial() noexcept {
     return g_macro_binding_gensym_serial.fetch_add(1, std::memory_order_relaxed);
 }
@@ -1089,7 +1016,6 @@ std::atomic<std::uint64_t> g_rollback_strict_audited_total{0};
 // the production default. Mirrors the existing g_* file-atomic pattern
 // (file-local atomic + C-linkage reader / setter).
 std::atomic<std::uint64_t> g_macro_expand_sandbox_strict{0};
-
 // Issue #1652: C-linkage accessors so the (query:pattern-hygiene-stats)
 // primitive can read these file-level atomics from another TU without the
 // Evaluator module import (paired pattern with #1648 reflect.hh +
@@ -1124,7 +1050,6 @@ std::uint64_t aura_macro_restamp_after_flat_total_v_read() noexcept {
 std::uint64_t aura_macro_expand_mutate_restamp_total_v_read() noexcept {
     return g_macro_expand_mutate_restamp_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2176: C-linkage helper for the mutate:rollback-macro-introduced
 // primitive. Calls FlatAST::unstamp_macro_introduced (the per-instance
 // method, which updates the FlatAST member for snapshot) AND bumps the
@@ -1144,13 +1069,11 @@ extern "C" std::uint64_t aura_unstamp_macro_introduced_with_counter(void* flat_p
         g_unstamp_macro_introduced_total.fetch_add(n, std::memory_order_relaxed);
     return n;
 }
-
 // Issue #2176: selective unstamp for MacroIntroduced subtrees (Agent
 // experimental rollback path). Bumped per successful unstamp.
 std::uint64_t aura_unstamp_macro_introduced_total_v_read() noexcept {
     return g_unstamp_macro_introduced_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2237: agent-driven rollback counter reader (AC2 / AC3).
 // Always-bump counter — separate from per-node unstampped total so
 // ops vs nodes are observable independently. Used by
@@ -1161,7 +1084,6 @@ std::uint64_t aura_unstamp_macro_introduced_total_v_read() noexcept {
 extern "C" std::uint64_t aura_rollback_macro_introduced_total_v_read() noexcept {
     return g_rollback_macro_introduced_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2237: strict-audited rollback counter reader (AC4). Only
 // bumps when `g_macro_expand_sandbox_strict` is set AND at least one
 // node was unstampped. Used by query:macro-hygiene-stats under
@@ -1171,7 +1093,6 @@ extern "C" std::uint64_t aura_rollback_macro_introduced_total_v_read() noexcept 
 extern "C" std::uint64_t aura_rollback_strict_audited_total_v_read() noexcept {
     return g_rollback_strict_audited_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2237: bumpers for the new counters (called from
 // mutate:rollback-macro-introduced in evaluator_primitives_mutate.cpp).
 // `aura_rollback_macro_introduced_total_bump` always bumps (per-op
@@ -1180,7 +1101,6 @@ extern "C" std::uint64_t aura_rollback_strict_audited_total_v_read() noexcept {
 extern "C" void aura_rollback_macro_introduced_total_bump() noexcept {
     g_rollback_macro_introduced_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_rollback_strict_audited_total_bump() noexcept {
     g_rollback_strict_audited_total.fetch_add(1, std::memory_order_relaxed);
 }
@@ -1270,7 +1190,6 @@ extern "C" std::size_t aura_fiber_hygiene_stats_map_size_v_read(void) noexcept {
 extern "C" void aura_test_reset_fiber_hygiene_stats_evicted_total_for_test(void) noexcept {
     g_fiber_hygiene_stats_evicted_total.store(0, std::memory_order_relaxed);
 }
-
 // Issue #2241: per-fiber violation budget gate (refine #2097).
 // Default 0 = unlimited (production stays permissive until Agent /
 // supervisor explicitly enables throttling). Setter / getter are
@@ -1420,11 +1339,9 @@ extern "C" void aura_unwind_fiber_hygiene_on_steal(std::uint32_t fiber_id) noexc
 extern "C" void aura_note_macro_hygiene_last_limit_reason(std::uint8_t code) noexcept {
     note_hygiene_last_limit_reason(code);
 }
-
 extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcept {
     return hygiene_last_limit_reason_string();
 }
-
 // Issue #4078: production callers must not typecheck or eval after
 // macro_expand_all when this fiber's reason is pass/depth/gensym/steal/cap.
 // Fiber last_limit_reason is the authority (#4034) — not TLS s_hygiene_depth,
@@ -1470,11 +1387,9 @@ static void reset_macro_hygiene_last_limit_reason_impl() noexcept {
     for (auto& [_, slot] : g_fiber_hygiene_map)
         slot.last_limit_reason = 0;
 }
-
 extern "C" void aura_test_reset_macro_hygiene_last_limit_reason_for_test(void) noexcept {
     reset_macro_hygiene_last_limit_reason_impl();
 }
-
 // Issue #4150: strong-bindable full-reset alias for light-link test
 // executables — fresh symbol the stub does not shadow, same impl body.
 extern "C" void aura_test_reset_macro_hygiene_last_limit_reason_full(void) noexcept {
@@ -1487,7 +1402,6 @@ extern "C" std::uint64_t aura_unquote_splicing_hygiene_mismatch_total_v_read(voi
 extern "C" void aura_test_reset_unquote_splicing_hygiene_mismatch_total_for_test(void) noexcept {
     g_unquote_splicing_hygiene_mismatch_total.store(0, std::memory_order_relaxed);
 }
-
 // Issue #2241: check whether a fiber is allowed to expand given its
 // current accumulated violation count and the configured per-fiber
 // budget. Returns 1 if deny (budget > 0 AND violations > budget),
@@ -1511,7 +1425,6 @@ extern "C" int aura_macro_self_evo_check_fiber_hygiene_budget(std::uint32_t fibe
     }
     return 0;
 }
-
 // Issue #2241: filtered map scan for `query:macro-fiber-hygiene` Agent
 // filter surface. Returns the count of fibers in the per-fiber map
 // whose accumulated `violations` >= `min_violations` AND `depth` >=
@@ -1541,7 +1454,6 @@ aura_macro_self_evo_count_fibers_meeting_filter(std::uint64_t min_violations,
 std::uint64_t aura_macro_clone_concurrent_fiber_total_v_read() noexcept {
     return g_macro_clone_concurrent_fiber_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2021: mirror live macro-hygiene atomics into CompilerMetrics
 // so query / Guard / Agent dashboards see peak depth + concurrent peak.
 // `metrics_ptr` is CompilerMetrics* (void* avoids module import here).
@@ -1597,7 +1509,6 @@ void aura_macro_hygiene_snapshot_metrics(void* metrics_ptr) noexcept {
         std::memory_order_relaxed);
 }
 } // extern "C"
-
 // Forward decl — definition later in this TU (after restamp helpers).
 static void ensure_cross_flat_expand_consistency(aura::ast::FlatAST& target,
                                                  aura::ast::StringPool& target_pool,
@@ -1605,7 +1516,6 @@ static void ensure_cross_flat_expand_consistency(aura::ast::FlatAST& target,
                                                  aura::ast::StringPool& source_pool,
                                                  aura::ast::NodeId new_root = aura::ast::NULL_NODE,
                                                  std::size_t owned_floor = 0);
-
 // Issue #2235: C-linkage test helper that invokes
 // `ensure_cross_flat_expand_consistency` directly. The function is
 // `static` (file-local in this TU) so it's not exposed via module
@@ -1626,7 +1536,6 @@ aura_test_cross_flat_expand_consistency(void* target_flat, void* target_pool, vo
                                          static_cast<aura::ast::NodeId>(new_root));
     return static_cast<std::uint64_t>(target_f->validate_macro_hygiene_invariants());
 }
-
 // Issue #2235: C-linkage test helper that bumps the cross-FlatAST
 // hygiene violation counter (so the wire-up + query-surface +
 // CompilerMetrics mirror can be tested without forcing an actual
@@ -1638,14 +1547,12 @@ extern "C" std::uint64_t
 aura_test_bump_hygiene_violation_in_macro_expand(std::uint64_t n) noexcept {
     return g_hygiene_violation_in_macro_expand_total.fetch_add(n, std::memory_order_relaxed) + n;
 }
-
 extern "C" void aura_test_set_macro_expand_sandbox_strict(int v) noexcept {
     aura_macro_set_expand_sandbox_strict(v);
 }
 extern "C" std::uint64_t aura_test_macro_expand_sandbox_strict_v_read() noexcept {
     return aura_macro_expand_sandbox_strict_v_read();
 }
-
 // Issue #2019: restamp MacroIntroduced gens after a successful expand
 // pass so FlatAST consumers (mutate / query / JIT) never see stale gen.
 // Issue #2096: when `new_root` is provided, also run the NodeId-rooted
@@ -1670,7 +1577,6 @@ static void restamp_after_expand(aura::ast::FlatAST& flat,
     // lazy-aligns when this flag is on (same as qq-unwrap).
     flat.enable_restamp_lazy_align();
 }
-
 // Issue #2809: targeted restamp after expand_inner_macros qq-cons unwrap.
 //
 // Contract — which slots need restamp after
@@ -1703,7 +1609,6 @@ static void restamp_after_qq_unwrap(aura::ast::FlatAST& flat, aura::ast::NodeId 
     flat.enable_restamp_lazy_align();
     g_macro_expand_targeted_restamp_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #2171: when a clone_macro_body invocation crosses FlatAST +
 // StringPool boundaries (target.flat != source.flat OR target.pool !=
 // source.pool), force a restamp on the target + bump the
@@ -1869,13 +1774,11 @@ ensure_cross_flat_expand_consistency(aura::ast::FlatAST& target, aura::ast::Stri
                      target.size(), static_cast<unsigned>(new_root));
     }
 }
-
 // Issue #3606: sentinel depth for the caller-scope verbatim zone —
 // the subtree descended through an unquote / unquote-splicing boundary
 // at qq_depth ≤ 1. Negative so it never collides with a real
 // quasiquote nesting depth (≥ 0).
 constexpr int kUnquoteCallerScopeDepth = -1;
-
 // Issue #2806: internal recursive entry with explicit depth (not TLS).
 // Public clone_macro_body(...) is a depth=0 wrapper.
 // Issue #5243: one rollback guard for the clone walk and the pass loop
@@ -1924,7 +1827,6 @@ struct PassLoopCallerRollback {
         }
     }
 };
-
 struct ExpandCheckpointGuard {
     bool owned = false;
     bool consumed = false;
@@ -1961,7 +1863,6 @@ struct ExpandCheckpointGuard {
             aura_evaluator_commit_macro_expand_checkpoint();
     }
 };
-
 static aura::ast::NodeId clone_macro_body_at_depth(
     aura::ast::FlatAST& target, aura::ast::StringPool& target_pool, aura::ast::FlatAST& source,
     aura::ast::StringPool& source_pool, aura::ast::NodeId body_id,
@@ -1971,7 +1872,6 @@ static aura::ast::NodeId clone_macro_body_at_depth(
                        std::equal_to<>>* name_map,
     aura::ast::SyntaxMarker cloned_marker, int hygiene_depth, int session_depth_limit,
     bool in_quote, int qq_depth, CloneSessionPolicy session);
-
 // Issue #5243: named walk context for the clone recursion. The invariant
 // target/source refs, substitution maps, marker, and frame floor ride the
 // context; per-frame hygiene state stays explicit in each method signature.
@@ -1992,7 +1892,6 @@ struct CloneWalkCtx {
         return (sid == INVALID_SYM) ? sid
                                     : target_pool.intern(std::string(source_pool.resolve(sid)));
     }
-
     // Resolve a name through name_map (hygiene: renamed binding).
     std::string resolve_name(aura::ast::SymId sid) const {
         using namespace aura::ast;
@@ -2006,7 +1905,6 @@ struct CloneWalkCtx {
         }
         return name;
     }
-
     // Rename a binding position for hygiene: gensym if macro-introduced.
     aura::ast::SymId rename_binding_pre(aura::ast::SymId sid, const CloneSessionPolicy& session,
                                         ExpandCheckpointGuard& expand_ckpt,
@@ -2043,7 +1941,6 @@ struct CloneWalkCtx {
         (*name_map)[name] = fresh;
         return target_pool.intern(fresh);
     }
-
     aura::ast::SymId rename_rest_binding_pre(aura::ast::SymId sid,
                                              const CloneSessionPolicy& session,
                                              ExpandCheckpointGuard& expand_ckpt) {
@@ -2099,7 +1996,6 @@ struct CloneWalkCtx {
         g_macro_rest_param_hygiene_total.fetch_add(1, std::memory_order_relaxed);
         return target_pool.intern(fresh);
     }
-
     void pre_scan(aura::ast::NodeId nid, int qq_depth, const CloneSessionPolicy& session,
                   ExpandCheckpointGuard& expand_ckpt, std::uint64_t& hyg_ctr) {
         using namespace aura::ast;
@@ -2212,7 +2108,6 @@ struct CloneWalkCtx {
         for (auto c : scan_children)
             pre_scan(c, qq_depth, session, expand_ckpt, hyg_ctr);
     }
-
     aura::ast::SymId rename_binding(aura::ast::SymId sid, const CloneSessionPolicy& session,
                                     ExpandCheckpointGuard& expand_ckpt, std::uint64_t& hyg_ctr) {
         using namespace aura::ast;
@@ -2253,7 +2148,6 @@ struct CloneWalkCtx {
         (*name_map)[name] = fresh;
         return target_pool.intern(fresh);
     }
-
     aura::ast::NodeId clone_variable(const aura::ast::NodeView& v, bool local_in_quote,
                                      bool local_in_unquote) {
         using namespace aura::ast;
@@ -2275,14 +2169,12 @@ struct CloneWalkCtx {
             return target.add_variable(transplant(v.sym_id));
         }
     }
-
     aura::ast::NodeId clone_call(const std::vector<aura::ast::NodeId>& child_ids) {
         std::vector<aura::ast::NodeId> args(child_ids.begin() + 1, child_ids.end());
         if (child_ids.empty())
             return aura::ast::NULL_NODE;
         return target.add_call(child_ids[0], args);
     }
-
     aura::ast::NodeId clone_lambda(const aura::ast::NodeView& v,
                                    const std::vector<aura::ast::NodeId>& child_ids,
                                    std::vector<aura::ast::SymId>& param_syms,
@@ -2337,7 +2229,6 @@ struct CloneWalkCtx {
         }
         return aura::ast::NULL_NODE;
     }
-
     aura::ast::SymId checked_binding_name(aura::ast::SymId sid, bool local_in_quote,
                                           bool local_in_unquote, const CloneSessionPolicy& session,
                                           ExpandCheckpointGuard& expand_ckpt,
@@ -2372,7 +2263,6 @@ struct CloneWalkCtx {
                    ? target.add_let(s, child_ids[0], child_ids[1])
                    : target.add_letrec(s, child_ids[0], child_ids[1]);
     }
-
     aura::ast::NodeId clone_set(const aura::ast::NodeView& v,
                                 const std::vector<aura::ast::NodeId>& child_ids,
                                 bool local_in_quote, bool local_in_unquote) {
@@ -2413,7 +2303,6 @@ struct CloneWalkCtx {
         }
         return aura::ast::NULL_NODE;
     }
-
     aura::ast::NodeId clone_define(const aura::ast::NodeView& v,
                                    const std::vector<aura::ast::NodeId>& child_ids,
                                    const CloneSessionPolicy& session,
@@ -2430,7 +2319,6 @@ struct CloneWalkCtx {
             return aura::ast::NULL_NODE;
         return target.add_define(s, child_ids[0]);
     }
-
     aura::ast::NodeId clone_macrodef(const aura::ast::NodeView& v,
                                      const std::vector<aura::ast::NodeId>& child_ids,
                                      const std::vector<aura::ast::SymId>& param_syms,
@@ -2457,7 +2345,6 @@ struct CloneWalkCtx {
         }
         return aura::ast::NULL_NODE;
     }
-
     bool clone_children(aura::ast::NodeId body_id, int hygiene_depth, int depth_limit,
                         bool local_in_quote, int qq_depth, const std::string& qq_head_name,
                         aura::ast::NodeId qq_arg_id, const CloneSessionPolicy& session,
@@ -2508,7 +2395,6 @@ struct CloneWalkCtx {
         }
         return true;
     }
-
     void stamp_cloned_node(aura::ast::NodeId new_id, aura::ast::NodeId body_id,
                            const aura::ast::NodeView& v) {
         using namespace aura::ast;
@@ -2517,7 +2403,6 @@ struct CloneWalkCtx {
         // materialization). The recursive calls already set the
         // marker on each child node, so this is just the outer
         // wrapper node.
-
         // Issue #1908 / #2810 / #3260: force repin on MacroIntroduced clone.
         // Bridge contract (aura_jit_bridge.h / aura_macro_provenance_repin_on_steal):
         //   - always bumps file-level g_repin_fallback_total
@@ -2633,7 +2518,6 @@ struct CloneWalkCtx {
             }
         }
     }
-
     bool detect_mid_walk_steal(int hygiene_depth, std::uint64_t steal0,
                                const CloneSessionPolicy& session,
                                ExpandCheckpointGuard& expand_ckpt) {
@@ -2692,10 +2576,8 @@ struct CloneWalkCtx {
             expand_ckpt.try_restore();
             return true; // nm_ckpt rolls back (depth==0 only)
         }
-
         return false;
     }
-
     void clear_sticky_hygiene_on_success(std::uint8_t reason0) {
         using namespace aura::ast;
         // Issue #3756 / #3787 / #4034: successful top-level expand clears sticky
@@ -2731,7 +2613,6 @@ struct CloneWalkCtx {
         }
     }
 };
-
 static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id, int hygiene_depth,
                                     int session_depth_limit, bool in_quote, int qq_depth,
                                     CloneSessionPolicy session) {
@@ -2742,7 +2623,6 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
     auto* subst = ctx.subst;
     auto* name_map = ctx.name_map;
     auto cloned_marker = ctx.cloned_marker;
-
     using namespace aura::ast;
     // Issue #4034: snapshot process-global last_limit at top-level entry so
     // a successful walk can CAS-clear sticky 1/2/3/6/7 that predated this
@@ -3136,7 +3016,6 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         }
         return NULL_NODE;
     }
-
     // Issue #3028: top-level name_map checkpoint — fail-closed rollback so
     // a mid-clone steal / abort never publishes a half-written rename table.
     using NameMapT = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
@@ -3212,9 +3091,7 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
     // counter is the weak 0-stub. Armed once, consumed on the nested frame.
     if (hygiene_depth > 0 && g_arm_nested_steal_inject.exchange(0, std::memory_order_relaxed) != 0)
         g_clone_walk_steal_inject.fetch_add(1, std::memory_order_relaxed);
-
     auto v = source.get(body_id);
-
     // Issue #3181: clone walk in_quote boundary — quote (NodeTag::Quote or
     // Call-head "quote") is data, not code. pre_scan #3154 stops at
     // NodeTag::Quote, but the clone walk kept renaming Let/Lambda/Define
@@ -3280,7 +3157,6 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         (!qq_head_name.empty() && v.children.size() >= 2) ? v.children[1] : NULL_NODE;
     // Caller-scope verbatim zone (replaces the #2807 local_in_unquote).
     const bool local_in_unquote = qq_depth < 0;
-
     // Variable substitution: if this variable is a macro param, return the arg clone.
     //
     // Issue #120: the arg's NodeId is in the *calling* FlatAST (= target),
@@ -3326,9 +3202,7 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
             }
         }
     }
-
     std::uint64_t hyg_ctr = 0; // Issue #265: per-call counter
-
     // Issue #120: pre-scan the body to populate name_map BEFORE cloning.
     // The body may reference gensym'd bindings (e.g., `(let ((tmp a)) (set! b tmp))`
     // — the inner `tmp` Variable reference must see the gensym'd name
@@ -3365,15 +3239,12 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
             return aura::ast::NULL_NODE;
         }
     }
-
-
     // Clone children recursively (pass cloned_marker through).
     std::vector<aura::ast::NodeId> child_ids;
     if (!ctx.clone_children(body_id, hygiene_depth, depth_limit, local_in_quote, qq_depth,
                             qq_head_name, qq_arg_id, session, expand_ckpt, production_surface,
                             child_ids))
         return NULL_NODE;
-
     // Clone params (for Lambda nodes) — with hygienic renaming.
     // Issue #2018: rest (dotted last) already mapped via pre-scan
     // rename_rest_binding_pre; rename_binding prefers name_map.
@@ -3386,7 +3257,6 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         param_syms.push_back((local_in_quote || local_in_unquote)
                                  ? ctx.transplant(pid)
                                  : ctx.rename_binding(pid, session, expand_ckpt, hyg_ctr));
-
     // Issue #3816: mirror #3506 after param/rename phase. rename_binding on
     // gensym-map ceiling try_restore + return NULL_NODE without advancing
     // hyg_ctr (#2811), but the walk still built param_syms and would
@@ -3407,7 +3277,6 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
             }
         }
     }
-
     aura::ast::NodeId new_id = NULL_NODE;
     switch (v.tag) {
         case NodeTag::LiteralInt:
@@ -3469,10 +3338,8 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         default:
             break;
     }
-
     if (new_id != NULL_NODE)
         ctx.stamp_cloned_node(new_id, body_id, v);
-
     // Issue #2171: cross-flat top-level clones must restamp + counter-bump
     // before returning so the freshly introduced MacroIntroduced subtree
     // leaves consistent marker / provenance / kMacroExpansion bits in
@@ -3490,13 +3357,10 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         if (hygiene_depth == 0)
             nm_ckpt.commit();
     }
-
     if (hygiene_depth == 0 && new_id != NULL_NODE)
         ctx.clear_sticky_hygiene_on_success(reason0);
     return new_id;
 }
-
-
 static aura::ast::NodeId clone_macro_body_at_depth(
     aura::ast::FlatAST& target, aura::ast::StringPool& target_pool, aura::ast::FlatAST& source,
     aura::ast::StringPool& source_pool, aura::ast::NodeId body_id,
@@ -3506,7 +3370,6 @@ static aura::ast::NodeId clone_macro_body_at_depth(
                        std::equal_to<>>* name_map,
     aura::ast::SyntaxMarker cloned_marker, int hygiene_depth, int session_depth_limit,
     bool in_quote = false, int qq_depth = 0, CloneSessionPolicy session = CloneSessionPolicy{});
-
 aura::ast::NodeId clone_macro_body(
     aura::ast::FlatAST& target, aura::ast::StringPool& target_pool, aura::ast::FlatAST& source,
     aura::ast::StringPool& source_pool, aura::ast::NodeId body_id,
@@ -3535,7 +3398,6 @@ aura::ast::NodeId clone_macro_body(
                                      /*in_quote=*/false,
                                      /*qq_depth=*/0, session);
 }
-
 static aura::ast::NodeId clone_macro_body_at_depth(
     aura::ast::FlatAST& target, aura::ast::StringPool& target_pool, aura::ast::FlatAST& source,
     aura::ast::StringPool& source_pool, aura::ast::NodeId body_id,
@@ -3550,9 +3412,7 @@ static aura::ast::NodeId clone_macro_body_at_depth(
     return clone_walk(ctx, body_id, hygiene_depth, session_depth_limit, in_quote, qq_depth,
                       session);
 }
-
 namespace detail {
-
     aura::ast::NodeId unwrap_cons_chain_to_call(
         aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId root,
         const std::unordered_map<std::string, MacroExpansionDef, aura::core::TransparentStringHash,
@@ -3614,9 +3474,7 @@ namespace detail {
         flat->set_marker(call_id, SyntaxMarker::MacroIntroduced);
         return call_id;
     }
-
 } // namespace detail
-
 // Issue #2239: focused rest-list hygiene stamp. Applied to the
 // freshly allocated `(list remaining...)` Call in expand_inner_macros
 // + macro_expand_all_body. Multi-pass expansion can re-introduce
@@ -3685,7 +3543,6 @@ inline void stamp_rest_param_hygiene(aura::ast::FlatAST& target, const aura::ast
         }
     }
 }
-
 // Issue #2808: test entry for static stamp_rest_param_hygiene (opaque FlatAST*).
 extern "C" void aura_test_call_stamp_rest_param_hygiene(void* target_flat, void* source_flat,
                                                         std::uint32_t src_body_id,
@@ -3697,14 +3554,12 @@ extern "C" void aura_test_call_stamp_rest_param_hygiene(void* target_flat, void*
                              static_cast<aura::ast::NodeId>(src_body_id),
                              static_cast<aura::ast::NodeId>(list_root));
 }
-
 // Issue #4649: splice one child slot without moving the CALLER's edge.
 // `new_child` replaces `old_child` in the slot; the CALLER keeps its live
 // reverse link on either occupant.
 static void splice_child_keep_caller_edge(aura::ast::FlatAST& flat, aura::ast::NodeId parent_id,
                                           std::uint32_t idx, aura::ast::NodeId new_child,
                                           aura::ast::NodeId old_child, aura::ast::NodeId caller);
-
 // Issue #4649: the expand walk carries the STRUCTURAL parent of the
 // node being expanded — the node that actually lists it in the tree
 // being walked. parent_of() is NOT that node for a shared subst
@@ -4044,7 +3899,6 @@ aura::ast::NodeId expand_inner_macros(
     }
     return expand_inner_macros_walk(flat, pool, root, parent, depth, max_depth, macros);
 }
-
 // Issue #4649: splice one child slot without moving the CALLER's edge.
 // `old_child` is the slot's current occupant; `caller` is the node that
 // still lists it (a shared subst argument — #4309 keeps the caller's
@@ -4077,7 +3931,6 @@ static void splice_child_keep_caller_edge(aura::ast::FlatAST& flat, aura::ast::N
     if (caller_lists_new)
         flat.restore_parent_link(new_child, caller);
 }
-
 // Issue #4687: child -> the live node that lists it, rebuilt at most
 // once per macro_expand_all pass (and updated on every splice). A dead
 // Call carries a preserved caller edge (#4309/#4649), so the
@@ -4087,18 +3940,15 @@ static void splice_child_keep_caller_edge(aura::ast::FlatAST& flat, aura::ast::N
 // splice of a mutation, so this walk runs once per mutation, not once
 // per Call.
 using LiveSlotCache = std::unordered_map<aura::ast::NodeId, aura::ast::NodeId>;
-
 // Issue #5530: full-walk count. The reexpand AC observes one fill per
 // mutation; macro_expand_all still fills once per pass on its own map.
 std::atomic<std::uint64_t> g_fill_live_slot_cache_calls{0};
-
 extern "C" std::uint64_t aura_test_fill_live_slot_cache_calls_for_test(void) noexcept {
     return g_fill_live_slot_cache_calls.load(std::memory_order_relaxed);
 }
 extern "C" void aura_test_reset_fill_live_slot_cache_calls_for_test(void) noexcept {
     g_fill_live_slot_cache_calls.store(0, std::memory_order_relaxed);
 }
-
 // Full live-tree walk: record the first live parent of every child.
 static void fill_live_slot_cache(aura::ast::FlatAST& flat, aura::ast::NodeId live_root,
                                  LiveSlotCache& cache) {
@@ -4135,7 +3985,6 @@ static void fill_live_slot_cache(aura::ast::FlatAST& flat, aura::ast::NodeId liv
     }
     seal();
 }
-
 // Incremental cache update after a splice: everything under the newly
 // installed subtree is live now, so its children map to their parent.
 static void record_subtree_slots(aura::ast::FlatAST& flat, aura::ast::NodeId root,
@@ -4160,7 +4009,6 @@ static void record_subtree_slots(aura::ast::FlatAST& flat, aura::ast::NodeId roo
         }
     }
 }
-
 static aura::ast::NodeId find_live_child_slot_parent(aura::ast::FlatAST& flat,
                                                      aura::ast::NodeId live_root,
                                                      aura::ast::NodeId child,
@@ -4209,7 +4057,6 @@ static aura::ast::NodeId find_live_child_slot_parent(aura::ast::FlatAST& flat,
     const auto it = local.find(child);
     return it == local.end() ? NULL_NODE : it->second;
 }
-
 // Issue #4687: install a successful non-root expansion in the LIVE tree
 // slot. parent_of() is only the caller edge handed to the existing
 // splice_child_keep_caller_edge (a shared subst Call's reverse link stays
@@ -4246,7 +4093,6 @@ bool splice_expansion_into_live_slot(aura::ast::FlatAST& flat, aura::ast::NodeId
     }
     return false;
 }
-
 aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                    aura::ast::NodeId root, int max_passes) {
     using namespace aura::ast;
@@ -4376,13 +4222,11 @@ aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPo
         return macro_expand_all_body(flat, pool, root, max_passes);
     }
 }
-
 // Issue #4078: pre-pass child edges + markers of the FlatAST the caller
 // holds. set-code publishes a new workspace and does not edit this
 // object; truncate_to resizes the tail and leaves set_child slots on
 // parents below size0. Defined above macro_expand_all_body so the
 // #3062 source window still reaches the deny predicate.
-
 // Issue #2023: body of macro_expand_all after capability gate (DepthPolicyGuard
 // is held by the caller via TLS already set).
 static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
@@ -4420,7 +4264,6 @@ static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                            std::equal_to<>>
             local_macros;
         bool has_macro_def = false;
-
         for (NodeId id = 0; id < flat.size(); ++id) {
             auto v = flat.get(id);
             if (v.tag == NodeTag::MacroDef) {
@@ -4450,14 +4293,12 @@ static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                                                       is_dotted, is_hygienic, is_preserved, id});
             }
         }
-
         if (!has_macro_def) {
             // No more macro defs — final restamp if we expanded earlier.
             if (any_expand)
                 restamp_after_expand(flat);
             return root;
         }
-
         // Issue #3062: before any clone work, install a lightweight
         // expand checkpoint when production and no MutationBoundary.
         if (production_surface) {
@@ -4472,7 +4313,6 @@ static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
             if (aura_evaluator_mutation_boundary_depth() == 0)
                 expand_ckpt.arm_caller_edges(flat);
         }
-
         // Phase 2: find and expand macro calls
         bool expanded_any = false;
         NodeId new_root = root;
@@ -4485,7 +4325,6 @@ static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
         // expansion, so the loop never terminates; each pass then
         // expands one level and the pass limit stays the outer bound.
         const std::size_t pass_scan_limit = flat.size();
-
         for (NodeId id = 0; id < pass_scan_limit && id < flat.size(); ++id) {
             // Issue #3508: spliced-away Calls stay in the flat as User
             // orphans. Re-expanding them every pass sets expanded_any
@@ -4604,7 +4443,6 @@ static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                 }
             }
         }
-
         if (!expanded_any) {
             // Issue #3062: earlier passes expanded, this pass could not
             // (depth ceiling in clone_macro_body) — refuse the residual

@@ -7,30 +7,21 @@
 // updated values back into the live evaluator cells. Translation is pure:
 // side-effecting primitives stay outside tier_snapshot's allowlist and are
 // refused with a named reason.
-
 module;
 #include "core/scale_constants.hh"
-
 #include <cstdio>
-
 module aura.compiler.service;
-
 import std;
 import aura.core.ast;
 import aura.compiler.evaluator;
-
 namespace aura::compiler {
-
 namespace {
-
     constexpr std::uint32_t kWhileTierMaxCaptures = 16;
-
     bool while_tier_syntax_name(std::string_view n) noexcept {
         return n == "while" || n == "if" || n == "let" || n == "letrec" || n == "set!" ||
                n == "begin" || n == "define" || n == "lambda" || n == "quote" || n == "cond" ||
                n == "and" || n == "or" || n == "not" || n == "when" || n == "unless" || n == "list";
     }
-
     std::uint8_t while_tier_value_kind(const types::EvalValue& v) noexcept {
         if (types::is_int(v))
             return 1;
@@ -54,9 +45,7 @@ namespace {
             return 9;
         return 0;
     }
-
 } // namespace
-
 int CompilerService::tw_while_hook_thunk(void* ctx, const Env* env, const void* flat,
                                          const void* pool, std::uint32_t node_id,
                                          std::uint64_t flat_generation) {
@@ -65,7 +54,6 @@ int CompilerService::tw_while_hook_thunk(void* ctx, const Env* env, const void* 
         return -1;
     return svc->tw_while_tier_try(env, flat, pool, node_id, flat_generation);
 }
-
 int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const void* pool,
                                        std::uint32_t node_id, std::uint64_t flat_generation) {
     if (!tier_jit_enabled())
@@ -289,7 +277,6 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
             synth += ' ';
             synth += result_expr;
             synth += "))";
-
             std::scoped_lock lower_lock(tw_lower_mu);
             std::pmr::monotonic_buffer_resource scratch;
             const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
@@ -459,5 +446,4 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
         std::fprintf(stderr, "[tier4682] while %u native call ok\n", node_id);
     return 1;
 }
-
 } // namespace aura::compiler

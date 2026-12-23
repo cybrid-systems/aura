@@ -1,7 +1,6 @@
 #include "core/scale_constants.hh"
 // aura_jit_runtime.cpp — JIT runtime functions for closure/cell/pair/prim ops
 // These are compiled as regular C++ and registered in the ORC JIT as symbols.
-
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include <atomic>
@@ -9,7 +8,6 @@
 #include <optional>     // Issue #5994: per-call String argument storage
 #include <system_error> // Issue #5933: std::errc // std::memory_order_relaxed — lifetime_pin.hh uses std::atomic but doesn't include <atomic> itself (relies on transitive include from consumer TUs like render_primitives.cpp; we explicitly include it here since aura_jit_runtime.cpp doesn't pull it transitively).
 #include "core/atomic_fence_port.h"
-
 #include "../../lib/aura_value_abi.h"  // Issue #6049: inline float codec macros
 #include "compiler/value_tags.h"       // Issue #5640: OSR cell/closure bridge tags
 #include "compiler/float_repr.hh"      // Issue #4468: display/write float spelling
@@ -22,7 +20,6 @@
 #include "core/workspace_epoch.hh"    // Issue #4388: cache-hit republish re-samples mutation epoch
 #include "observability_metrics.h"    // CompilerMetrics full def (aura_get_aot_metrics returns it)
 #include "jit_assumptions.hh"         // Issue #4600: DeoptStorms + stats for guard-deopt notes
-
 // Issue #5640: IR-interpreter bridge. An OSR handoff from an interpreted
 // tail chain carries the interpreter's per-instance cell refs (re-based
 // into kClosureIdHighBit by service_exec_jit) and IR closure ids (already
@@ -48,30 +45,25 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
 // OpCall/OpApply target) through the service's evaluator bridge.
 extern "C" int aura_jit_call_tw_closure(std::int64_t closure_val, const std::int64_t* args,
                                         std::int32_t argc, std::int64_t* out) __attribute__((weak));
-
 // Issue #5717: fallback FFI closure dispatch (service.ixx) for Opaque/Handle
 // arguments, Opaque return, or interpreter-exact type error diagnostics.
 extern "C" int aura_jit_call_ffi_closure(std::uint64_t fidx, std::int64_t* args, std::int32_t argc,
                                          std::int64_t* out) __attribute__((weak));
-
 extern "C" double aura_float_ref(std::int64_t val);
 extern "C" std::int64_t aura_alloc_float(double value);
 extern "C" const char* aura_jit_pool_string(std::size_t idx);
 extern "C" std::int64_t aura_alloc_string(const char* text);
-
 // Issue #5699: tagged aura_ext call. Strong definition lives with the FFI
 // host. A binary that does not link it leaves the symbol null and falls
 // through to aura_jit_call_ffi_closure, which stays native.
 extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
                                std::int64_t* out, char* err, std::size_t err_cap)
     __attribute__((weak));
-
 namespace {
 constexpr std::size_t kJitFfiFastCap = 256;
 constexpr int kJitFfiMaxInt = 16;
 constexpr int kJitFfiMaxSse = 8;
 constexpr int kJitFfiMaxArgs = kJitFfiMaxInt + kJitFfiMaxSse;
-
 struct JitFfiFastDesc {
     std::atomic<std::uint32_t> seq{0}; // even = stable, odd = writer active
     const void* owner_sh = nullptr;
@@ -81,11 +73,9 @@ struct JitFfiFastDesc {
     std::array<int, kJitFfiMaxArgs> arg_types{};
     bool fast_ok = false;
 };
-
 std::atomic<const void*> g_jit_ffi_fast_owner{nullptr};
 std::array<JitFfiFastDesc, kJitFfiFastCap> g_jit_ffi_fast_slots{};
 std::mutex g_jit_ffi_fast_write_mu;
-
 // This trampoline indexes the caller's flat int/double argv arrays by design;
 // bounds are checked by the caller's argc switch before it is called.
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
@@ -148,7 +138,6 @@ inline std::int64_t jit_ffi_call_i64(void* fn_ptr, const std::int64_t* ic, int n
         ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
         ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
 }
-
 inline double jit_ffi_call_f64(void* fn_ptr, const std::int64_t* ic, int ni, const double* dc,
                                int nd) {
     if (ni == 0) {
@@ -194,7 +183,6 @@ inline double jit_ffi_call_f64(void* fn_ptr, const std::int64_t* ic, int ni, con
         ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
 }
 // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-
 // Lock-free seqlock reader for hot Int/Float/String FFI calls (#5717).
 inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, std::int32_t argc,
                                 std::int64_t* out) {
@@ -215,7 +203,6 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
     std::atomic_thread_fence(std::memory_order_acquire);
     if (slot.seq.load(std::memory_order_relaxed) != s1)
         return false;
-
     // Issue #5699: pass aura_v words through. No unbox, no second table.
     if (ret_type == 8) {
         if (aura_ext_invoke == nullptr)
@@ -243,7 +230,6 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
         const auto count = argc > 0 ? static_cast<std::size_t>(argc) : 0;
         return aura_ext_invoke(fn_ptr, argv, count, 1, out, ignored, sizeof ignored) == 0;
     }
-
     std::array<std::int64_t, kJitFfiMaxInt> ic{};
     std::array<double, kJitFfiMaxSse> dc{};
     // Issue #5994: every String argument needs its own buffer for the whole C
@@ -285,7 +271,6 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
             return false;
         }
     }
-
     switch (ret_type) {
         case 0: // Void
             (void)jit_ffi_call_i64(fn_ptr, ic.data(), ni, dc.data(), nd);
@@ -315,7 +300,6 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
     }
 }
 } // namespace
-
 namespace {
 // Issue #6013 / #6064: JIT string-pool paged storage + per-worker TLAB +
 // 64-sharded intern table (zero shared_mutex, lock-free reads).
@@ -329,7 +313,6 @@ constexpr std::size_t kStrChunkSize = std::size_t{1} << kStrChunkBits;
 constexpr std::size_t kStrChunkMask = kStrChunkSize - 1;
 constexpr std::size_t kStrMaxChunks = std::size_t{1} << 18;
 using JitStringChunk = std::array<JitStringSlot, kStrChunkSize>;
-
 std::array<std::atomic<JitStringChunk*>, kStrMaxChunks> g_string_chunks{};
 std::atomic<std::size_t> g_string_pool_size{0};
 std::atomic<std::uint64_t> g_string_mint_serial_next{0};
@@ -342,8 +325,6 @@ std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
 // a 64K stride amortizes that while still bounding dead-string growth.
 constexpr std::uint64_t kStringGcStride = 65536;
 std::atomic<std::uint64_t> g_string_gc_next{kStringGcStride};
-
-
 inline JitStringSlot* jit_string_slot_ptr(std::size_t idx) noexcept {
     const std::size_t chunk_idx = idx >> kStrChunkBits;
     if (chunk_idx >= kStrMaxChunks)
@@ -353,7 +334,6 @@ inline JitStringSlot* jit_string_slot_ptr(std::size_t idx) noexcept {
         return nullptr;
     return &chunk->at(idx & kStrChunkMask);
 }
-
 inline void jit_string_ensure_chunk_locked(std::size_t idx) {
     const std::size_t chunk_idx = idx >> kStrChunkBits;
     if (chunk_idx >= kStrMaxChunks)
@@ -364,9 +344,7 @@ inline void jit_string_ensure_chunk_locked(std::size_t idx) {
     }
 }
 } // namespace
-
 extern "C" void aura_ext_host_update_jit_owner(const void* owner) noexcept __attribute__((weak));
-
 extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) {
     g_jit_ffi_fast_owner.store(owner_sh, std::memory_order_release);
     // Perf-gate follow-up: prime this thread's implicit ext host binding once per
@@ -374,11 +352,9 @@ extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) {
     if (aura_ext_host_update_jit_owner != nullptr)
         aura_ext_host_update_jit_owner(owner_sh);
 }
-
 extern "C" const void* aura_jit_get_ffi_fast_owner() noexcept {
     return g_jit_ffi_fast_owner.load(std::memory_order_acquire);
 }
-
 extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint64_t fidx,
                                                 void* fn_ptr, int ret_type, const int* arg_types,
                                                 std::size_t nargs) {
@@ -402,7 +378,6 @@ extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint6
     }
     if (ni > kJitFfiMaxInt || nd > kJitFfiMaxSse)
         fast_ok = false;
-
     std::scoped_lock lock(g_jit_ffi_fast_write_mu);
     auto& slot = g_jit_ffi_fast_slots[static_cast<std::size_t>(fidx)];
     const std::uint32_t s = slot.seq.load(std::memory_order_relaxed);
@@ -418,7 +393,6 @@ extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint6
     slot.fast_ok = fast_ok;
     slot.seq.store(s + 2u, std::memory_order_release);
 }
-
 namespace {
 constexpr std::uint64_t kIrBridgeIndexMask = aura::compiler::types::kClosureIdHighBit - 1;
 inline bool is_ir_bridge_cell(std::int64_t value) noexcept {
@@ -456,7 +430,6 @@ inline std::int64_t unbase_ir_cell_in(std::int64_t value) noexcept {
     return value;
 }
 } // namespace
-
 // Forward decls for symbols defined in aura_jit_bridge.cpp (extern "C").
 // Issue #2637 anon / residual sync remount counters.
 extern "C" void aura_bump_live_closure_sync_remount_anon_totals(std::uint64_t ok,
@@ -509,7 +482,6 @@ extern "C" void* aura_get_aot_metrics(void);
 extern "C" bool aura_is_jit_closure_fresh(std::uint64_t captured_bridge_epoch,
                                           std::uint64_t captured_defuse_or_env_version,
                                           std::uint64_t captured_table_epoch);
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Issue #173: stable-id type aliases (Phase 2 of #145 workstream 2)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -533,8 +505,6 @@ using StringId = unsigned int;
 inline constexpr PairId NULL_PAIR_ID = static_cast<PairId>(~0ULL);
 inline constexpr CellId NULL_CELL_ID = static_cast<CellId>(~0ULL);
 inline constexpr StringId NULL_STRING_ID = static_cast<StringId>(~0ULL);
-
-
 //
 // ═══════════════════════════════════════════════════════════════════════════
 // Issue #157 — workspace_mtx_ bypass in JIT runtime bridges
@@ -557,7 +527,6 @@ inline constexpr StringId NULL_STRING_ID = static_cast<StringId>(~0ULL);
 // defuse_version_ checks.
 //
 // ═══════════════════════════════════════════════════════════════════════════
-
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -586,14 +555,11 @@ inline constexpr StringId NULL_STRING_ID = static_cast<StringId>(~0ULL);
 #include "aura_jit_bridge.h" // Issue #1508: dual-check helpers
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "core/ownership.hh" // #4936 c_alloc / c_free
-
 // ── TL Arena (thread-local bump allocator) ────────────────────
 // Issue #1359: 1MB default (was 64MB), graceful OOM, env override.
 // g_tl_arena SSOT definition: tl_arena_tls.cpp (libaura_tl_arena.so).
 // Do not re-define here — multi-SO issue tests would get split TLS.
-
 static std::atomic<uint64_t> g_tl_arena_oom_total{0}; // NOLINT(misc-use-anonymous-namespace)
-
 // Resolve initial capacity: non-zero capacity wins; else env AURA_TL_ARENA_INITIAL_MB
 // (1..1024) or TLarena::kDefaultCapacity (1MB).
 static size_t tl_arena_resolve_capacity(size_t capacity) { // NOLINT(misc-use-anonymous-namespace)
@@ -607,15 +573,12 @@ static size_t tl_arena_resolve_capacity(size_t capacity) { // NOLINT(misc-use-an
     }
     return TLarena::kDefaultCapacity;
 }
-
 extern "C" size_t aura_tl_arena_default_capacity() {
     return TLarena::kDefaultCapacity;
 }
-
 extern "C" uint64_t aura_tl_arena_oom_total() {
     return g_tl_arena_oom_total.load(std::memory_order_relaxed);
 }
-
 bool tl_arena_init(TLarena* arena) {
     if (arena == nullptr)
         return false;
@@ -636,7 +599,6 @@ bool tl_arena_init(TLarena* arena) {
     arena->mark_depth = 0;
     return true;
 }
-
 void tl_arena_destroy(TLarena* arena) {
     if (!arena)
         return;
@@ -648,7 +610,6 @@ void tl_arena_destroy(TLarena* arena) {
     arena->mark_depth = 0;
     // Keep capacity so re-init reuses the same policy size (or 0 → resolve again).
 }
-
 void tl_arena_reset(TLarena* arena) {
     if (!arena)
         return;
@@ -657,7 +618,6 @@ void tl_arena_reset(TLarena* arena) {
     arena->offset = 0;
     arena->mark_depth = 0;
 }
-
 void* tl_arena_alloc(TLarena* arena, size_t size, size_t align) {
     if (!arena)
         return nullptr;
@@ -665,13 +625,11 @@ void* tl_arena_alloc(TLarena* arena, size_t size, size_t align) {
         size = 1;
     if (align == 0)
         align = 1;
-
     // Lazy init for threads that never called tl_arena_init (fiber workers).
     if (!arena->base) {
         if (!tl_arena_init(arena))
             return nullptr;
     }
-
     const size_t aligned = (arena->offset + align - 1) & ~(align - 1);
     const size_t needed = aligned + size;
     if (needed > arena->capacity) {
@@ -699,7 +657,6 @@ void* tl_arena_alloc(TLarena* arena, size_t size, size_t align) {
     arena->offset = aligned + size;
     return ptr;
 }
-
 void tl_arena_push(TLarena* arena) {
     // Issue #3265: external mark stack (not arena memory).
     if (!arena)
@@ -722,7 +679,6 @@ void tl_arena_push(TLarena* arena) {
     arena->pair_rec_marks[arena->mark_depth] = arena->pair_rec_head;
     arena->marks[arena->mark_depth++] = arena->offset;
 }
-
 void tl_arena_pop(TLarena* arena) {
     // Issue #3265: restore from marks[], not arena memory.
     if (!arena || !arena->base)
@@ -741,11 +697,9 @@ void tl_arena_pop(TLarena* arena) {
     aura_pair_scope_release_to(arena, arena->pair_rec_marks[depth]);
     arena->offset = arena->marks[--arena->mark_depth];
 }
-
 // ── Arena flag ──
 // Definition: runtime_ssot.cpp (libaura_tl_arena.so) — do not re-define here
 // (x86_64 load-time resolve of data symbols from later DSOs fails).
-
 // ── Issue #157 Phase 0: bypass telemetry ──
 // Counts every entry into a runtime bridge that currently bypasses
 // workspace_mtx_ + defuse_version_. Single-threaded execution should
@@ -757,15 +711,12 @@ void tl_arena_pop(TLarena* arena) {
 // mutation protocol violations avoided").
 static std::atomic<uint64_t> g_workspace_mtx_bypass_count{
     0}; // NOLINT(misc-use-anonymous-namespace)
-
 extern "C" uint64_t aura_bypass_count() {
     return g_workspace_mtx_bypass_count.load(std::memory_order_relaxed);
 }
-
 extern "C" void aura_bypass_count_reset() {
     g_workspace_mtx_bypass_count.store(0, std::memory_order_relaxed);
 }
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Issue #157 Phase 1b: version-check fastpath telemetry.
 //
@@ -806,7 +757,6 @@ static std::atomic<uint64_t> g_multi_eval_macro_marker_preserved_total{0};
 // after deopt (registered by CompilerService). Returns nodes restored.
 using MacroDeoptRestoreFn = std::uint64_t (*)() noexcept;
 static std::atomic<MacroDeoptRestoreFn> g_macro_deopt_restore_fn{nullptr};
-
 // Issue #2022: native MacroIntroduced side-table — survives after JIT/AOT
 // so deopt / mutate / provenance-blame can still distinguish macro-origin
 // functions once native code is live. Parallel to AOT func table (4096).
@@ -834,7 +784,6 @@ static std::atomic<uint64_t> g_require_stable_id_for_aot{0};
 static std::atomic<uint64_t> g_anonymous_aot_reject_total{0};
 static std::atomic<uint64_t> g_jit_live_macro_fn_count{0};
 static std::atomic<uint64_t> g_jit_macro_provenance_recoverable_total{0};
-
 // Issue #157 Phase 1c: in-LLVM-callable deopt counter. The JIT
 // emits a call to this at the start of every deopt basic block
 // (bb_slow in OpCar/OpCdr SHAPE_PAIR lowering) so the deopt
@@ -843,36 +792,29 @@ static std::atomic<uint64_t> g_jit_macro_provenance_recoverable_total{0};
 // telemetry; this is the write side that the JIT calls into.
 // Issue #2014: feed HotUpdateRegistry deopt-storm window (weak-safe C API).
 extern "C" void aura_hot_update_note_deopt(void);
-
 extern "C" void aura_deopt_inc() {
     g_workspace_deopt_count.fetch_add(1, std::memory_order_relaxed);
     // Dual-check correctness path unchanged; registry only observes rate
     // for recovery throttling / storm detection (#2014).
     aura_hot_update_note_deopt();
 }
-
 extern "C" uint64_t aura_unchecked_fastpath_count() {
     return g_workspace_unchecked_fastpath_count.load(std::memory_order_relaxed);
 }
-
 extern "C" uint64_t aura_deopt_count() {
     return g_workspace_deopt_count.load(std::memory_order_relaxed);
 }
-
 // Issue #1710: JIT L2 may stamp the defuse version seen at entry; unchecked
 // pair access compares against live aura_get_defuse_version() for drift.
 extern "C" void aura_pair_l2_stamp_defuse(std::uint64_t version) {
     g_tls_pair_l2_defuse_stamp = version;
 }
-
 extern "C" void aura_pair_l2_clear_defuse_stamp(void) {
     g_tls_pair_l2_defuse_stamp = UINT64_MAX;
 }
-
 extern "C" uint64_t aura_unchecked_pair_fallback_total() {
     return g_unchecked_pair_fallback_total.load(std::memory_order_relaxed);
 }
-
 // Issue #1610: compile-time / lower-path hygiene observability (not LLVM symbols).
 extern "C" void aura_jit_macro_hygiene_consult_inc() {
     g_jit_macro_hygiene_consults.fetch_add(1, std::memory_order_relaxed);
@@ -890,7 +832,6 @@ extern "C" uint64_t aura_jit_macro_hygiene_consults() {
 extern "C" uint64_t aura_jit_macro_introduced_deopt() {
     return g_jit_macro_introduced_deopt.load(std::memory_order_relaxed);
 }
-
 // Issue #3475: production / Full fail-closed for MacroIntroduced native.
 // Soft/Off keep consult + dirty-only deopt (this returns 0).
 extern "C" int aura_macro_hygiene_production_fail_closed(void) noexcept {
@@ -899,12 +840,10 @@ extern "C" int aura_macro_hygiene_production_fail_closed(void) noexcept {
     using aura::compiler::typed_audit::production_defaults_active;
     return (production_defaults_active() || get_strategy() == AuditStrategy::Full) ? 1 : 0;
 }
-
 // Issue #2100: register/unregister service-side AST restore after deopt.
 extern "C" void aura_jit_set_macro_deopt_restore_fn(std::uint64_t (*fn)() noexcept) {
     g_macro_deopt_restore_fn.store(fn, std::memory_order_release);
 }
-
 // Issue #2293: linear pin/unpin runtime bridges for the AOT JIT
 // path. The JIT lowering in aura_jit.cpp emits direct CreateCall to
 // these symbols at OpLinearWrap (pin) / OpMoveOp + OpDropOp
@@ -930,11 +869,9 @@ extern "C" void aura_jit_set_macro_deopt_restore_fn(std::uint64_t (*fn)() noexce
 extern "C" void aura_jit_pin_linear_root(std::uint64_t obj_id) noexcept {
     aura::core::lifetime::pin_linear_root(aura::compiler::ptr_from_i64(obj_id));
 }
-
 extern "C" void aura_jit_unpin_linear_root(std::uint64_t obj_id) noexcept {
     aura::core::lifetime::unpin_linear_root(aura::compiler::ptr_from_i64(obj_id));
 }
-
 // Issue #2100: note deopt round-trip for a func_id side-table entry.
 // If marker still MacroIntroduced (1) after deopt → preserved; else lost.
 // Does NOT clear the side-table (deopt must retain metadata for Agent blame).
@@ -954,7 +891,6 @@ extern "C" void aura_jit_note_macro_deopt_roundtrip(int64_t func_id) {
     }
     g_jit_macro_introduced_lost_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_jit_macro_introduced_preserved_inc(uint64_t n) {
     if (n)
         g_jit_macro_introduced_preserved_total.fetch_add(n, std::memory_order_relaxed);
@@ -969,7 +905,6 @@ extern "C" uint64_t aura_jit_macro_introduced_preserved_total() {
 extern "C" uint64_t aura_jit_macro_introduced_lost_total() {
     return g_jit_macro_introduced_lost_total.load(std::memory_order_relaxed);
 }
-
 // Issue #1610: IR lowering MacroIntroduced / provenance stamp counters.
 extern "C" void aura_hygiene_ir_macro_marker_inc() {
     g_hygiene_ir_macro_marker_total.fetch_add(1, std::memory_order_relaxed);
@@ -998,7 +933,6 @@ extern "C" uint64_t aura_hygiene_ir_macro_marker_total() {
 extern "C" uint64_t aura_hygiene_ir_provenance_stamped_total() {
     return g_hygiene_ir_provenance_stamped_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2022: stamp MacroIntroduced into native side-table by IR func_id.
 // Safe no-op for out-of-range ids and for marker==0 (non-macro path).
 // When upgrading 0→1, live_macro_fn_count increments; provenance!=0 bumps
@@ -1049,7 +983,6 @@ extern "C" void aura_jit_stamp_fn_macro_marker(int64_t func_id, uint8_t marker,
         (void)0;
     }
 }
-
 extern "C" uint8_t aura_jit_fn_source_marker(int64_t func_id) {
     if (func_id < 0)
         return 0;
@@ -1058,7 +991,6 @@ extern "C" uint8_t aura_jit_fn_source_marker(int64_t func_id) {
         return 0;
     return g_jit_fn_source_marker[idx].load(std::memory_order_acquire);
 }
-
 extern "C" uint32_t aura_jit_fn_provenance(int64_t func_id) {
     if (func_id < 0)
         return 0;
@@ -1067,19 +999,15 @@ extern "C" uint32_t aura_jit_fn_provenance(int64_t func_id) {
         return 0;
     return g_jit_fn_provenance[idx].load(std::memory_order_acquire);
 }
-
 extern "C" uint64_t aura_jit_native_marker_preserved_total() {
     return g_jit_native_marker_preserved_total.load(std::memory_order_relaxed);
 }
-
 extern "C" uint64_t aura_jit_live_macro_fn_count() {
     return g_jit_live_macro_fn_count.load(std::memory_order_relaxed);
 }
-
 extern "C" uint64_t aura_jit_macro_provenance_recoverable_total() {
     return g_jit_macro_provenance_recoverable_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2022: note a MacroIntroduced preserve on the JIT compile path
 // when no IR func_id is available yet (name-keyed FnTracker holds the
 // per-function tag). Only bumps global observability counters — does not
@@ -1092,7 +1020,6 @@ extern "C" void aura_jit_note_native_macro_preserved(uint8_t marker, uint32_t pr
     if (provenance != 0)
         g_jit_macro_provenance_recoverable_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #2238: alloc-time / set_name-time policy setter + getter +
 // env resolver + counter reader. Default value = 0 (permissive for
 // tests). Production sets via aura_set_require_stable_id_for_aot(1)
@@ -1100,11 +1027,9 @@ extern "C" void aura_jit_note_native_macro_preserved(uint8_t marker, uint32_t pr
 extern "C" void aura_set_require_stable_id_for_aot(int mode) noexcept {
     g_require_stable_id_for_aot.store(mode != 0 ? 1 : 0, std::memory_order_relaxed);
 }
-
 extern "C" int aura_get_require_stable_id_for_aot(void) noexcept {
     return static_cast<int>(g_require_stable_id_for_aot.load(std::memory_order_relaxed));
 }
-
 // Issue #2238: env resolver for AURA_REQUIRE_STABLE_ID_FOR_AOT.
 // Reads at call time (no global cache) so runtime hosts can change
 // the env without restarting. Accepts: "1"/"on"/"true"/"yes" → 1;
@@ -1131,13 +1056,11 @@ extern "C" void aura_apply_require_stable_id_for_aot_env(void) noexcept {
     }
     g_require_stable_id_for_aot.store(mode != 0 ? 1 : 0, std::memory_order_relaxed);
 }
-
 // Issue #2238: counter reader — exposed via query:closure-stats
 // `anonymous-aot-reject-total` key. Cumulative lifetime count.
 extern "C" std::uint64_t aura_anonymous_aot_reject_total_v_read() noexcept {
     return g_anonymous_aot_reject_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2238: test setter for require_stable_id_for_aot (mirrors
 // aura_test_set_macro_expand_sandbox_strict pattern from #2235).
 // Test-only API; production should use aura_set_require_stable_id_for_aot
@@ -1145,19 +1068,16 @@ extern "C" std::uint64_t aura_anonymous_aot_reject_total_v_read() noexcept {
 extern "C" void aura_test_set_require_stable_id_for_aot(int v) noexcept {
     g_require_stable_id_for_aot.store(v != 0 ? 1 : 0, std::memory_order_relaxed);
 }
-
 // Issue #2238: test counter reader — same value as
 // aura_anonymous_aot_reject_total_v_read but under _test_ suffix
 // for symmetry with aura_test_set_require_stable_id_for_aot.
 extern "C" std::uint64_t aura_test_anonymous_aot_reject_total_v_read() noexcept {
     return g_anonymous_aot_reject_total.load(std::memory_order_relaxed);
 }
-
 // Issue #2238: reset counter to 0 for test-order isolation.
 extern "C" void aura_test_reset_anonymous_aot_reject_total_for_test() noexcept {
     g_anonymous_aot_reject_total.store(0, std::memory_order_relaxed);
 }
-
 extern "C" void aura_counters_reset() {
     g_workspace_mtx_bypass_count.store(0, std::memory_order_relaxed);
     g_workspace_unchecked_fastpath_count.store(0, std::memory_order_relaxed);
@@ -1180,7 +1100,6 @@ extern "C" void aura_counters_reset() {
         g_jit_fn_provenance[i].store(0, std::memory_order_relaxed);
     }
 }
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Issue #157 Phase 1: Lock hooks for the JIT runtime
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1191,7 +1110,6 @@ extern "C" void aura_counters_reset() {
 // protocol WITHOUT exposing the mutex as a global. service.ixx binds the hooks
 // to Evaluator methods; if the hooks are unbound (no CompilerService), the bridge
 // functions are no-ops (single-threaded default).
-
 namespace {
 struct LockHooks {
     void (*lock_read)(void*);            // shared_lock acquire
@@ -1205,7 +1123,6 @@ struct LockHooks {
 static LockHooks g_lock_hooks = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 static std::mutex s_lock_hooks_mtx;
 } // namespace
-
 extern "C" void aura_set_lock_hooks(void (*lock_read)(void*), void (*unlock_read)(void*),
                                     void (*lock_write)(void*), void (*unlock_write)(void*),
                                     std::uint64_t (*get_version)(void*),
@@ -1223,14 +1140,12 @@ extern "C" void aura_set_lock_hooks(void (*lock_read)(void*), void (*unlock_read
     g_lock_hooks.yield_boundary = yield_boundary;
     g_lock_hooks.user_data = user_data;
 }
-
 extern "C" void aura_clear_top_cell_getter_if_user(void* user);
 extern "C" void aura_clear_keyword_hooks_if_user(void* user);
 extern "C" void aura_clear_symbol_hooks_if_user(void* user); // Issue #4727
 extern "C" void aura_clear_jit_error_display_if_user(void* user);
 extern "C" void aura_clear_jit_vector_walk_if_user(void* user); // Issue #5176
 extern "C" void aura_register_evaluator_runtime_hook_clearer(void (*fn)(void*));
-
 static void clear_evaluator_runtime_hooks_impl(void* user) {
     if (!user)
         return;
@@ -1246,7 +1161,6 @@ static void clear_evaluator_runtime_hooks_impl(void* user) {
     aura_clear_jit_error_display_if_user(user);
     aura_clear_jit_vector_walk_if_user(user); // Issue #5176
 }
-
 namespace {
 struct RegisterEvalHookClearer {
     RegisterEvalHookClearer() noexcept { // #4936
@@ -1255,7 +1169,6 @@ struct RegisterEvalHookClearer {
 };
 static RegisterEvalHookClearer g_register_eval_hook_clearer;
 } // namespace
-
 // Bridge wrappers — these are what runtime functions (aura_alloc_pair,
 // aura_pair_car, etc.) call to participate in the locking protocol.
 // They are NO-OPs when hooks are unbound (single-threaded default).
@@ -1265,33 +1178,27 @@ static RegisterEvalHookClearer g_register_eval_hook_clearer;
 // avoided" reporting (#157 AC). For Phase 1 we don't increment it on the
 // lock-acquire path; that's deferred to Phase 1b when the JIT lowering
 // starts emitting explicit lock acquire/release calls.
-
 extern "C" void aura_lock_workspace_read() {
     if (g_lock_hooks.lock_read)
         g_lock_hooks.lock_read(g_lock_hooks.user_data);
 }
-
 extern "C" void aura_unlock_workspace_read() {
     if (g_lock_hooks.unlock_read)
         g_lock_hooks.unlock_read(g_lock_hooks.user_data);
 }
-
 extern "C" void aura_lock_workspace_write() {
     if (g_lock_hooks.lock_write)
         g_lock_hooks.lock_write(g_lock_hooks.user_data);
 }
-
 extern "C" void aura_unlock_workspace_write() {
     if (g_lock_hooks.unlock_write)
         g_lock_hooks.unlock_write(g_lock_hooks.user_data);
 }
-
 extern "C" std::uint64_t aura_get_defuse_version() {
     if (g_lock_hooks.get_version)
         return g_lock_hooks.get_version(g_lock_hooks.user_data);
     return 0;
 }
-
 // Issue #4600 §5: stable slot holding the address of the Evaluator's
 // defuse_version_ atomic (published by the host when lock hooks are
 // installed; CompilerService::install_lock_and_topcell_hooks_for_eval).
@@ -1303,18 +1210,15 @@ extern "C" std::uint64_t aura_get_defuse_version() {
 static std::atomic<std::uint64_t> g_jit_defuse_word_fallback{0};
 static std::atomic<const std::atomic<std::uint64_t>*> g_jit_defuse_word{
     &g_jit_defuse_word_fallback};
-
 extern "C" void aura_jit_set_defuse_word(const std::atomic<std::uint64_t>* w) {
     g_jit_defuse_word.store(w ? w : &g_jit_defuse_word_fallback, std::memory_order_release);
 }
-
 // Compile-time helper for the JIT lowering: the slot's stable address,
 // baked into car/cdr guards as a constant (same pattern as the #4571
 // pair segment directory base).
 extern "C" std::uintptr_t aura_jit_defuse_word_slot_addr(void) {
     return aura::compiler::bits_from_ptr(&g_jit_defuse_word);
 }
-
 // Issue #4600 §4: cold-path note from a JIT car/cdr guard slow path (the
 // defuse compare missed). Counts toward the per-fn deopt-storm policy.
 extern "C" void aura_jit_note_guard_deopt(const char* name) {
@@ -1323,18 +1227,14 @@ extern "C" void aura_jit_note_guard_deopt(const char* name) {
     if (name && name[0])
         aura::compiler::jit_assume::DeoptStorms::instance().note(name);
 }
-
 extern "C" void aura_yield_mutation_boundary() {
     if (g_lock_hooks.yield_boundary)
         g_lock_hooks.yield_boundary(g_lock_hooks.user_data);
 }
-
 // ── Forward declarations ──
-
 // Shared pair / hash / arena-flag storage: runtime_ssot.cpp (libaura_tl_arena.so).
 // Declarations in runtime_shared.h. Do not re-define here — dual defs break
 // x86_64 load-time resolve for libaura_test_objects.so (CI issues suite).
-
 // ── FlatHashTable open addressing (Issue #136) ──
 //
 // Slot metadata encoding:
@@ -1361,7 +1261,6 @@ static constexpr uint8_t HASH_OCCUPIED = 0x80;
 // interpreter deleted stays a tombstone for the JIT probe too (the JIT
 // probe keeps walking past it instead of ending the chain there).
 static constexpr uint8_t HASH_TOMBSTONE = aura::compiler::hash::kTombstoneSlot;
-
 // Splitmix64 hash for int64_t keys. Fast, well-distributed,
 // stable across compile/runtime boundaries.
 static inline uint64_t splitmix64_hash(int64_t key) {
@@ -1373,13 +1272,11 @@ static inline uint64_t splitmix64_hash(int64_t key) {
     x ^= x >> ::aura::scale::kThirtyThree;
     return x;
 }
-
 // Linear probe: (h + i) % cap. Returns the slot index for
 // the i-th probe of hash h.
 static inline uint64_t probe_slot(uint64_t h, uint64_t i, uint64_t cap) {
     return (h + i) % cap;
 }
-
 // Issue #4319: OpHashRef calls the same hash and probe as hash-set.
 extern "C" std::uint64_t aura_hash_splitmix64(std::int64_t key) {
     return splitmix64_hash(key);
@@ -1389,7 +1286,6 @@ extern "C" std::uint64_t aura_hash_probe_slot(std::uint64_t h, std::uint64_t i, 
         return 0;
     return probe_slot(h, i, cap);
 }
-
 // Issue #4693: OpHashRef passes the operand bits. Match is_hash — Ref low
 // tag and RefHash, not RefImmHash — before the pool shift. Fixnum 0 is
 // table 0 if the shift runs first. The bit test is not a tenant load.
@@ -1403,7 +1299,6 @@ static bool hash_ref_operand_is_hash(int64_t hash_val) noexcept {
         return false;
     return ((bits & kRefTypeMask) >> kRefTypeShift) == RefHash;
 }
-
 // Issue #4693: body of aura_hash_get_flat_table. The one-arg ABI (the IR
 // call) forwards the owner hooks. Light-link tests pass caller and face
 // here because those hooks are the weak stubs (#4036) — same gate, not a
@@ -1435,17 +1330,14 @@ aura_hash_get_flat_table_checked(int64_t hash_val, std::uint64_t caller_tenant, 
     aura_unlock_workspace_read();
     return ht;
 }
-
 extern "C" const FlatHashTable* aura_hash_get_flat_table(int64_t hash_val) {
     return aura_hash_get_flat_table_checked(hash_val, aura_jit_owner_capability_tenant(),
                                             aura_jit_owner_sandbox_mode());
 }
-
 // ── FlatHashTable allocation ──
 // create / destroy live in runtime_ssot.cpp (libaura_tl_arena.so) so
 // libaura_test_objects.so resolves them when the JIT SOs are mold
 // --as-needed stripped (CI issues suite rc=127).
-
 FlatHashTable* FlatHashTable::rebuild(uint64_t new_cap) const {
     const auto old_cap = capacity;
     const auto* old_meta = metadata();
@@ -1481,7 +1373,6 @@ FlatHashTable* FlatHashTable::rebuild(uint64_t new_cap) const {
     // header and arrays back into `this` — a block sized for old_cap.
     return new_ht;
 }
-
 // ── Runtime state (shared between all JIT functions) ──────────
 // Issue #4046: defined in the evaluator / arena TUs (not this extern "C" block).
 extern "C" void* aura_current_eval_identity(void) noexcept;
@@ -1490,9 +1381,7 @@ extern "C" int aura_any_live_arena_resolves_object(void* p) noexcept;
 // + last_object_remap_ resolve across every live arena + note of the BOUND
 // address. Returns the bound ptr, or nullptr when not noted (Soft / Off).
 extern "C" void* aura_bind_temporary_moving_live_ptr_any_arena(void* p) noexcept;
-
 extern "C" {
-
 // === Closure runtime ===
 static std::vector<int64_t> g_closure_func_ids;          // func_id for each closure
 static std::vector<std::vector<int64_t>> g_closure_envs; // env for each closure (heap)
@@ -1549,7 +1438,6 @@ static std::vector<std::uint8_t> g_closure_must_deopt;
 // Cleared on that success, on heal / reuse / free, and by the explicit
 // setter (one-shot). Not a closure table and not a query key.
 static std::vector<std::uint8_t> g_closure_remount_fail_sticky;
-
 static void closure_remount_fail_sticky_note_unlocked(std::size_t cid) noexcept {
     if (g_closure_remount_fail_sticky.size() <= cid) {
         const auto n = g_closure_func_ids.size();
@@ -1557,23 +1445,19 @@ static void closure_remount_fail_sticky_note_unlocked(std::size_t cid) noexcept 
     }
     g_closure_remount_fail_sticky[cid] = 1;
 }
-
 static void closure_remount_fail_sticky_clear_unlocked(std::size_t cid) noexcept {
     if (cid < g_closure_remount_fail_sticky.size())
         g_closure_remount_fail_sticky[cid] = 0;
 }
-
 static bool closure_remount_fail_sticky_unlocked(std::size_t cid) noexcept {
     return cid < g_closure_remount_fail_sticky.size() && g_closure_remount_fail_sticky[cid] != 0;
 }
-
 // Issue #4418: a define installed a ScalarFn at a jit slot a live closure
 // still dispatches, and that closure's name is not the define. Residual
 // remount success and the #2128 one-shot consume must not clear MustDeopt
 // until remap stores this closure's own jit id. Not the #4417 remount-fail
 // belt (that one clears on success) and not a query key.
 static std::vector<std::uint8_t> g_closure_slot_foreign;
-
 static void closure_slot_foreign_note_unlocked(std::size_t cid) noexcept {
     if (g_closure_slot_foreign.size() <= cid) {
         const auto n = g_closure_func_ids.size();
@@ -1581,12 +1465,10 @@ static void closure_slot_foreign_note_unlocked(std::size_t cid) noexcept {
     }
     g_closure_slot_foreign[cid] = 1;
 }
-
 static void closure_slot_foreign_clear_unlocked(std::size_t cid) noexcept {
     if (cid < g_closure_slot_foreign.size())
         g_closure_slot_foreign[cid] = 0;
 }
-
 static bool closure_slot_foreign_unlocked(std::size_t cid) noexcept {
     return cid < g_closure_slot_foreign.size() && g_closure_slot_foreign[cid] != 0;
 }
@@ -1611,7 +1493,6 @@ static std::vector<std::uint64_t> g_closure_env_gen;
 // same cow_gen; cross-gen dual-miss → hard CowGenMismatch (#2240).
 // Still does NOT open cross-workspace hot-update write (#2178/#2275).
 static std::vector<std::uint64_t> g_closure_cow_gens;
-
 // Issue #2092 / #2369: process-global toggle for the LEGACY name-fallback
 // rewrite path in aura_remap_live_closures_after_reemit. Off by default
 // (production sole primary = stable_func_id). Enable only for migration
@@ -1619,15 +1500,12 @@ static std::vector<std::uint64_t> g_closure_cow_gens;
 // defaults force off (apply_production_security_defaults / #2369).
 // Atomic for lock-free reads from the remap hot path.
 static std::atomic<bool> g_remap_name_fallback_enabled{false};
-
 extern "C" void aura_set_remap_name_fallback_enabled(int v) {
     g_remap_name_fallback_enabled.store(v != 0, std::memory_order_release);
 }
-
 extern "C" int aura_get_remap_name_fallback_enabled(void) {
     return g_remap_name_fallback_enabled.load(std::memory_order_acquire) ? 1 : 0;
 }
-
 // Issue #1361: free bitmap + free-list for per-closure free + ID reuse.
 // g_closure_freed[i]==1 means slot i is free (must not call/capture).
 static std::vector<std::uint8_t> g_closure_freed;
@@ -1643,7 +1521,6 @@ static std::atomic<std::uint64_t> g_closure_reuse_total{0};
 // aura_set_lock_hooks installs them (stdin / unit tests). Without
 // this mutex, concurrent free/alloc races (double-free).
 static std::shared_mutex g_closure_table_mtx;
-
 // Issue #5991: callers that already hold the Workspace rank (e.g. a
 // MutationBoundaryGuard exit driving reemit) must never block on the
 // Closures rank: JIT runtime paths acquire g_closure_table_mtx then
@@ -1658,7 +1535,6 @@ static bool lock_closure_table_under_workspace(std::unique_lock<std::shared_mute
     out.lock();
     return true;
 }
-
 // Issue #2128: host/test hooks for MustDeoptBeforeNextCall (after mtx).
 extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v) {
     if (closure_id < 0)
@@ -1674,7 +1550,6 @@ extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v) {
     // Issue #4418: foreign-slot stays even when this zeros MustDeopt.
     closure_remount_fail_sticky_clear_unlocked(cid);
 }
-
 // Issue #2501 / #3540: post-bump epoch invariant — walk JIT live-closure
 // table and force MustDeopt on gen-behind OR sid-stale survivors (not
 // already MustDeopt, not freed). Dual-fresh AND: native-fresh iff
@@ -1730,7 +1605,6 @@ static std::size_t epoch_invariant_must_deopt_stale_live_closures_impl(void) {
         aura_epoch_invariant_note_sid_stale(sid_stale_marked);
     return marked;
 }
-
 extern "C" void aura_register_epoch_must_deopt_fn(std::size_t (*fn)(void));
 namespace {
     struct EpochMustDeoptReg {
@@ -1740,9 +1614,7 @@ namespace {
     };
     [[maybe_unused]] EpochMustDeoptReg g_epoch_must_deopt_reg;
 } // namespace
-
 static std::uint64_t jit_closure_bridge_stamp_now() noexcept;
-
 // Issue #2501 test: force a live JIT closure's bridge_epoch one behind.
 extern "C" void aura_inject_stale_closure_bridge_epoch_for_test(std::int64_t closure_id) {
     if (closure_id < 0)
@@ -1764,7 +1636,6 @@ extern "C" void aura_inject_stale_closure_bridge_epoch_for_test(std::int64_t clo
     closure_remount_fail_sticky_clear_unlocked(cid);
     closure_slot_foreign_clear_unlocked(cid);
 }
-
 extern "C" int aura_closure_get_must_deopt(std::int64_t closure_id) {
     if (closure_id < 0)
         return 0;
@@ -1774,7 +1645,6 @@ extern "C" int aura_closure_get_must_deopt(std::int64_t closure_id) {
         return 0;
     return g_closure_must_deopt[cid] != 0 ? 1 : 0;
 }
-
 // Issue #2238 / #3247: before-next-call observe gate. Returns current
 // MustDeoptBeforeNextCall flag; does **not** clear. Agent / tests must
 // not treat this as consume. Clear happens on remount success, remap,
@@ -1788,7 +1658,6 @@ extern "C" int aura_get_closure_must_deopt_before_next_call(std::int64_t closure
         return 0;
     return g_closure_must_deopt[cid] != 0 ? 1 : 0;
 }
-
 // Issue #1485 C2: per-closure provenance accessors (extern "C") for
 // JIT emit-side freshness probe infrastructure. Reads under shared lock
 // so concurrent alloc/free (which resize these vectors under
@@ -1808,7 +1677,6 @@ extern "C" int aura_closure_exists(std::int64_t closure_id) {
     // aura_closure_is_freed for live-call gating).
     return cid < g_closure_func_ids.size() ? 1 : 0;
 }
-
 extern "C" std::uint64_t aura_get_closure_bridge_epoch(std::int64_t closure_id) {
     if (closure_id < 0)
         return 0;
@@ -1829,7 +1697,6 @@ extern "C" std::uint64_t aura_get_closure_bridge_epoch(std::int64_t closure_id) 
         return 0;
     return g_closure_bridge_epochs[cid];
 }
-
 extern "C" std::uint64_t aura_get_closure_defuse_version(std::int64_t closure_id) {
     if (closure_id < 0)
         return 0;
@@ -1843,7 +1710,6 @@ extern "C" std::uint64_t aura_get_closure_defuse_version(std::int64_t closure_id
         return 0;
     return g_closure_defuse_versions[cid];
 }
-
 // ── Closure inline cache (monomorphic, direct-mapped) ──
 // Caches the resolved function pointer + metadata for recently-accessed closures.
 // This eliminates vector lookup overhead on repeated calls to the same closure.
@@ -1863,7 +1729,6 @@ struct ClosureCacheEntry {
 };
 static ClosureCacheEntry g_closure_cache[CLOSURE_CACHE_SIZE];
 static std::atomic<std::uint64_t> g_closure_cache_generation_mismatch_total{0};
-
 static void clear_closure_cache_entry(ClosureCacheEntry& e) {
     e.generation.fetch_add(1, std::memory_order_release); // odd: writing
     e.closure_id = -1;
@@ -1873,7 +1738,6 @@ static void clear_closure_cache_entry(ClosureCacheEntry& e) {
     e.env_count = 0;
     e.generation.fetch_add(1, std::memory_order_release); // even: stable
 }
-
 static void write_closure_cache_entry(ClosureCacheEntry& e, int64_t closure_id,
                                       int64_t (*fn)(int64_t*, uint32_t), int32_t local_count,
                                       int32_t arg_count, int32_t env_count) {
@@ -1885,7 +1749,6 @@ static void write_closure_cache_entry(ClosureCacheEntry& e, int64_t closure_id,
     e.env_count = env_count;
     e.generation.fetch_add(1, std::memory_order_release);
 }
-
 static void invalidate_closure_cache_for(int64_t closure_id) {
     const int cache_idx = static_cast<int>(closure_id % CLOSURE_CACHE_SIZE);
     if (g_closure_cache[cache_idx].closure_id == closure_id)
@@ -1896,25 +1759,21 @@ static void invalidate_closure_cache_for(int64_t closure_id) {
             clear_closure_cache_entry(g_closure_cache[i]);
     }
 }
-
 // Issue #2017: public C entry for proactive invalidate after env compact remap.
 extern "C" void aura_invalidate_closure_cache_for(std::int64_t closure_id) {
     if (closure_id < 0)
         return;
     invalidate_closure_cache_for(closure_id);
 }
-
 // Issue #2042: bulk clear after soft/hard invalidate so PrimCall hot path
 // cannot apply through a cache entry whose live closure was just expired.
 extern "C" void aura_invalidate_all_closure_caches(void) {
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i)
         clear_closure_cache_entry(g_closure_cache[i]);
 }
-
 extern "C" std::uint64_t aura_closure_cache_generation_mismatch_total(void) {
     return g_closure_cache_generation_mismatch_total.load(std::memory_order_relaxed);
 }
-
 // Issue #3447: stamp the facade C-bridge clock when it is tracking so
 // aura_is_jit_closure_fresh (C-bridge AND table) is green after
 // remap-retarget (alloc / match_id path). Table-only tests leave
@@ -1928,7 +1787,6 @@ static std::uint64_t jit_closure_bridge_stamp_now() noexcept {
         return c;
     return aura_aot_func_table_epoch();
 }
-
 // Issue #3471: bind the closure to the live table generation. Alloc and
 // remap-retarget only — C-bridge remount must not overwrite this stamp.
 static void stamp_closure_table_epoch_locked(size_t cid) noexcept {
@@ -1939,7 +1797,6 @@ static void stamp_closure_table_epoch_locked(size_t cid) noexcept {
     if (cid < g_closure_table_epochs.size())
         g_closure_table_epochs[cid] = aura_aot_func_table_epoch();
 }
-
 // Issue #4521: pre-drop ScalarFn posture. Defined with the ScalarFn
 // registry below: fn_is_define_dropped_locked reports whether a pointer
 // is one a define drop removed; the slot variant resolves the closure's
@@ -1947,7 +1804,6 @@ static void stamp_closure_table_epoch_locked(size_t cid) noexcept {
 // tick) or the workspace write lock (register publish).
 static bool fn_is_define_dropped_locked(int64_t (*fn)(int64_t*, uint32_t)) noexcept;
 static bool jit_slot_fn_is_define_dropped_unlocked(std::size_t cid) noexcept;
-
 // Issue #3503: capture remount success restamps env_gen only. Clear
 // MustDeopt iff dual-fresh already holds on the unstamped C-bridge /
 // defuse / table (otherwise residual tick would wash leave-native).
@@ -1990,7 +1846,6 @@ static void note_capture_remount_ok_keep_epochs_unlocked(std::size_t cid,
     }
     invalidate_closure_cache_for(static_cast<std::int64_t>(cid));
 }
-
 // Issue #1508: stamp dual provenance (table epoch + defuse) at alloc.
 // Issue #2272: also stamp env_generation from the host mirror so the
 // PRIMARY env axis in aura_remount_closure_captures catches compact /
@@ -2017,7 +1872,6 @@ static void stamp_closure_provenance_locked(size_t cid) {
     g_closure_env_gen[cid] = env_gen;
     g_closure_cow_gens[cid] = cow_gen;
 }
-
 // Issue #2371 / #2505 / #2547: production-default-on soft migrate policy.
 // AURA_CROSS_COW_SOFT_MIGRATE=0 disables; unset / 1 → on.
 // Contract (call-time only; single-workspace MVP — see aura_jit_bridge.h):
@@ -2035,13 +1889,11 @@ enum class CrossCowHardReject : std::uint8_t {
     Other = 6,
     CowGenMismatch = 7, // #2547
 };
-
 static bool cross_cow_soft_migrate_enabled_() noexcept {
     if (const char* e = ::aura::config::raw(::aura::config::Key::AURA_CROSS_COW_SOFT_MIGRATE))
         return e[0] != '0' && e[0] != '\0';
     return true;
 }
-
 // Max generation lag K for soft migrate (0 = unlimited). Default 4096.
 // Far-behind stamps hard-reject (COW clone long detached from live gen).
 // Override: AURA_CROSS_COW_SOFT_MIGRATE_MAX_DRIFT=<N>.
@@ -2055,14 +1907,12 @@ static std::uint64_t cross_cow_soft_migrate_max_drift_() noexcept {
     }
     return ::aura::scale::kFourK;
 }
-
 extern "C" int aura_cross_cow_soft_migrate_enabled(void) noexcept {
     return cross_cow_soft_migrate_enabled_() ? 1 : 0;
 }
 extern "C" std::uint64_t aura_cross_cow_soft_migrate_max_drift(void) noexcept {
     return cross_cow_soft_migrate_max_drift_();
 }
-
 static bool cross_cow_drift_within_cap_(std::uint64_t captured, std::uint64_t current) noexcept {
     if (current == 0 || captured == 0)
         return true; // inactive domain or unstamped → restamp OK
@@ -2072,7 +1922,6 @@ static bool cross_cow_drift_within_cap_(std::uint64_t captured, std::uint64_t cu
     const auto lag = (current > captured) ? (current - captured) : (captured - current);
     return lag <= max_d;
 }
-
 static void cross_cow_note_hard_(CrossCowHardReject r) noexcept {
     aura_bump_cross_cow_hard_reject_reason(static_cast<std::uint8_t>(r));
     // Issue #2547 / #2240: stamp CrossWorkspaceReject on call path when
@@ -2082,7 +1931,6 @@ static void cross_cow_note_hard_(CrossCowHardReject r) noexcept {
             static_cast<std::uint8_t>(CrossWorkspaceReject::CowGenMismatch));
     }
 }
-
 // Issue #2547: cow_gen mismatch helper. live==0 → domain inactive (no hard).
 // cap==0 && live!=0 → legacy unstamped; soft restamp will fill gen.
 // Both non-zero and unequal → hard CowGenMismatch (AC2 default).
@@ -2097,7 +1945,6 @@ static bool closure_cow_gen_mismatch_(std::size_t cid) noexcept {
         return false; // legacy unstamped — soft restamp fills
     return cap != live;
 }
-
 // Forward decl: remount body (defined later in this TU).
 static int aura_remount_closure_captures_unlocked(std::int64_t closure_id,
                                                   std::uint64_t live_env_gen,
@@ -2107,7 +1954,6 @@ static int remount_or_force_deopt_unlocked(std::int64_t closure_id, std::uint64_
                                            std::uint8_t linear_fp,
                                            std::uint64_t batch_deopt_epoch) noexcept;
 static int aura_closure_has_env_or_linear_captures_unlocked(std::int64_t closure_id);
-
 // Issue #2371 / #2505: exclusive soft restamp of dual-epoch (+ remount).
 // Caller must NOT hold g_closure_table_mtx or workspace read. Returns 1 on
 // success (caller re-takes shared locks and continues native). On fail
@@ -2232,7 +2078,6 @@ static int try_cross_cow_soft_migrate_(std::size_t cid) noexcept {
     aura_unlock_workspace_write();
     return 1;
 }
-
 // Issue #2272: per-closure env_generation setter (used by restamp
 // on reemit + alloc). cid<0 / OOB is a no-op (returns 0 for OOB read).
 extern "C" void aura_closure_set_env_gen(std::int64_t closure_id, std::uint64_t gen) {
@@ -2246,7 +2091,6 @@ extern "C" void aura_closure_set_env_gen(std::int64_t closure_id, std::uint64_t 
         g_closure_env_gen.resize(g_closure_func_ids.size(), 0);
     g_closure_env_gen[cid] = gen;
 }
-
 // Issue #2547: per-closure cow_gen_at_capture getter (Agent / tests).
 extern "C" std::uint64_t aura_get_closure_cow_gen(std::int64_t closure_id) {
     if (closure_id < 0)
@@ -2259,7 +2103,6 @@ extern "C" std::uint64_t aura_get_closure_cow_gen(std::int64_t closure_id) {
         return 0;
     return g_closure_cow_gens[cid];
 }
-
 // Issue #2550: per-closure stable_func_id getter (Agent / tests).
 // Named set_name stamps non-zero; anonymous remains 0.
 extern "C" std::uint32_t aura_get_closure_stable_func_id(std::int64_t closure_id) {
@@ -2273,7 +2116,6 @@ extern "C" std::uint32_t aura_get_closure_stable_func_id(std::int64_t closure_id
         return 0;
     return g_closure_stable_func_ids[cid];
 }
-
 // Issue #2550: test-only residual injector — simulate pre-#2550 sid=0
 // named closures so #2175 backfill safety-net stays exercisable.
 extern "C" void aura_test_force_closure_stable_func_id(std::int64_t closure_id, std::uint32_t sid) {
@@ -2287,7 +2129,6 @@ extern "C" void aura_test_force_closure_stable_func_id(std::int64_t closure_id, 
         g_closure_stable_func_ids.resize(g_closure_func_ids.size(), 0);
     g_closure_stable_func_ids[cid] = sid;
 }
-
 extern "C" std::uint64_t aura_closure_get_env_gen(std::int64_t closure_id) {
     if (closure_id < 0)
         return 0;
@@ -2297,17 +2138,14 @@ extern "C" std::uint64_t aura_closure_get_env_gen(std::int64_t closure_id) {
         return 0;
     return g_closure_env_gen[cid];
 }
-
 // Issue #1709: func_ids is the canonical "slot allocated" length; envs
 // (and other parallel columns) must be in range for capture/set_name.
 static bool closure_slot_in_bounds(size_t cid) noexcept {
     // Issue #1709 / #1890: canonical width is func_ids; envs must match.
     return cid < g_closure_func_ids.size() && cid < g_closure_envs.size();
 }
-
 // Issue #1890: process-wide desync prevention counter (release-safe).
 static std::atomic<std::uint64_t> g_closure_table_vector_desync_prevented{0};
-
 static bool closure_vectors_consistent_unlocked() noexcept {
     const auto n = g_closure_func_ids.size();
     return g_closure_envs.size() == n && g_closure_is_arena.size() == n &&
@@ -2319,7 +2157,6 @@ static bool closure_vectors_consistent_unlocked() noexcept {
            g_closure_linear_state.size() == n &&    // Issue #2129
            g_closure_cow_gens.size() == n;          // Issue #2547
 }
-
 #ifndef NDEBUG
 static void assert_closure_vectors_consistent() {
     // Internal column-width invariant. Compiled out of NDEBUG, same as assert.
@@ -2328,16 +2165,13 @@ static void assert_closure_vectors_consistent() {
     AURA_COLD_CONTRACT(closure_vectors_consistent_unlocked());
 }
 #endif
-
 extern "C" std::uint64_t aura_closure_table_vector_desync_prevented_total(void) {
     return g_closure_table_vector_desync_prevented.load(std::memory_order_relaxed);
 }
-
 // Issue #4036: owner-Evaluator principal for closure slot tenant stamps
 // (same wiring as aura_jit_owner_require_effect; strong def in service.ixx,
 // weak stub in aura_jit_prim_dispatch_stub.cpp; unwired → 0 = unstamped).
 extern "C" std::uint64_t aura_jit_owner_capability_tenant(void) noexcept;
-
 // Issue #1361: allocate or reuse a closure slot. Caller holds write lock.
 // Issue #4036: tenant parameter — the owning principal to stamp. Production
 // callers pass aura_jit_owner_capability_tenant() (owner Evaluator's
@@ -2414,7 +2248,6 @@ static int64_t alloc_closure_slot_locked(int64_t func_id, std::uint8_t is_arena,
     g_closure_tenants.push_back(owner_tenant);
     return id;
 }
-
 int64_t aura_alloc_closure(int64_t func_id) {
     // Issue #157 Phase 2 + #1361: table mutex always; workspace write when hooks set.
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
@@ -2424,7 +2257,6 @@ int64_t aura_alloc_closure(int64_t func_id) {
     aura_unlock_workspace_write();
     return id;
 }
-
 int64_t aura_alloc_closure_arena(int64_t func_id) {
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     aura_lock_workspace_write();
@@ -2433,7 +2265,6 @@ int64_t aura_alloc_closure_arena(int64_t func_id) {
     aura_unlock_workspace_write();
     return id;
 }
-
 // Issue #4036: explicit-tenant alloc seam — same slot stamp point as
 // aura_alloc_closure, for tests/tools whose link order shadows the strong
 // owner hook (light-link weak stub returns 0 → unstamped). Not a second
@@ -2446,7 +2277,6 @@ extern "C" int64_t aura_alloc_closure_tenant(int64_t func_id, std::uint64_t owne
     aura_unlock_workspace_write();
     return id;
 }
-
 // Issue #1361: free one closure's env and mark slot reusable.
 // Issue #4036: caller-facing entry keeps the legacy no-check shape
 // (internal sweeps + JIT internals have no principal/face context and keep
@@ -2455,7 +2285,6 @@ extern "C" int64_t aura_alloc_closure_tenant(int64_t func_id, std::uint64_t owne
 void aura_free_closure(int64_t closure_id) {
     (void)aura_free_closure_checked(closure_id, /*caller_tenant=*/0, /*sandbox_mode=*/0);
 }
-
 // Issue #4036: isolation-checked free. Production face (sandbox_mode != 0 —
 // Restricted/Strict, not Off): refuse a slot whose recorded principal is
 // non-zero and differs from the caller (zero free), and fail closed on a
@@ -2557,20 +2386,16 @@ int aura_free_closure_checked(int64_t closure_id, std::uint64_t caller_tenant, i
     aura_unlock_workspace_write();
     return 0;
 }
-
 std::uint64_t aura_closure_free_total() {
     return g_closure_free_total.load(std::memory_order_relaxed);
 }
-
 std::uint64_t aura_closure_reuse_total() {
     return g_closure_reuse_total.load(std::memory_order_relaxed);
 }
-
 std::size_t aura_closure_slot_count() {
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     return g_closure_func_ids.size();
 }
-
 std::size_t aura_closure_live_count() {
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     std::size_t live = 0;
@@ -2580,7 +2405,6 @@ std::size_t aura_closure_live_count() {
     }
     return live;
 }
-
 int aura_closure_is_freed(int64_t closure_id) {
     if (closure_id < 0)
         return 1;
@@ -2590,7 +2414,6 @@ int aura_closure_is_freed(int64_t closure_id) {
         return 1;
     return (cid < g_closure_freed.size() && g_closure_freed[cid] != 0) ? 1 : 0;
 }
-
 // Issue #2234: capture detection body (no lock). Caller must hold
 // shared or exclusive g_closure_table_mtx, or accept a data race for
 // best-effort probes.
@@ -2611,13 +2434,11 @@ static int aura_closure_has_env_or_linear_captures_unlocked(std::int64_t closure
     const bool has_env_gen = cid < g_closure_env_gen.size() && g_closure_env_gen[cid] != 0;
     return (has_env || has_env_gen || has_linear) ? 1 : 0;
 }
-
 // Public C ABI: shared lock. Reemit path uses unlocked form (holds exclusive).
 extern "C" int aura_closure_has_env_or_linear_captures(std::int64_t closure_id) {
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     return aura_closure_has_env_or_linear_captures_unlocked(closure_id);
 }
-
 // Issue #2297: densify object_remap context for structural capture-cell
 // remount. Published by RootRemapPass / tests; consulted after env_gen
 // PRIMARY OK. Empty map → zero extra work (AC3).
@@ -2635,13 +2456,11 @@ namespace densify_remap_detail {
         return s;
     }
 } // namespace densify_remap_detail
-
 static void* densify_cell_ptr_(int64_t cell) noexcept {
     if (cell == 0)
         return nullptr;
     return aura::compiler::ptr_from_i64(cell);
 }
-
 // Issue #4046: install this window's pairs without dropping a previous
 // tombstone that a closure cell still holds. Rewrite cells that hit the
 // incoming pairs first (table lock held). A cell still equal to an old
@@ -2681,7 +2500,6 @@ static void publish_densify_mirror_(const std::unordered_map<void*, void*>& inco
     }
     if (ok_n)
         aura_bump_closure_capture_cell_remap_ok_total(ok_n);
-
     auto published = incoming;
     const auto& prev = densify_remap_detail::object_remap();
     for (std::size_t cid = 0; cid < nclos; ++cid) {
@@ -2715,7 +2533,6 @@ static void publish_densify_mirror_(const std::unordered_map<void*, void*>& inco
     }
     densify_remap_detail::object_remap() = std::move(published);
 }
-
 extern "C" void aura_set_densify_object_remap(const void* const* olds, const void* const* news,
                                               std::size_t n) {
     if (!olds || !news || n == 0) {
@@ -2731,19 +2548,16 @@ extern "C" void aura_set_densify_object_remap(const void* const* olds, const voi
     }
     publish_densify_mirror_(incoming);
 }
-
 // Issue #4046: empty RootRemapPass publish. Drop tombstones no live cell
 // still holds; keep the rest and MustDeopt those closures. Not the test
 // hard-clear (aura_clear_densify_object_remap).
 extern "C" void aura_densify_mirror_retain_live_keys(void) {
     publish_densify_mirror_({});
 }
-
 extern "C" void aura_clear_densify_object_remap(void) {
     std::scoped_lock lock(densify_remap_detail::mtx());
     densify_remap_detail::object_remap().clear();
 }
-
 extern "C" void aura_set_densify_candidates(const void* const* cands, std::size_t n) {
     std::scoped_lock lock(densify_remap_detail::mtx());
     auto& s = densify_remap_detail::densify_candidates();
@@ -2756,12 +2570,10 @@ extern "C" void aura_set_densify_candidates(const void* const* cands, std::size_
             s.insert(const_cast<void*>(cands[i]));
     }
 }
-
 extern "C" void aura_clear_densify_candidates(void) {
     std::scoped_lock lock(densify_remap_detail::mtx());
     densify_remap_detail::densify_candidates().clear();
 }
-
 // Issue #4045: one env-cell span for remount and the native refuse.
 // Non-escaping closures (aura_alloc_closure_arena) store captures in
 // g_arena_closure_envs, bounded by g_arena_closure_env_sizes. Heap
@@ -2771,7 +2583,6 @@ struct ClosureEnvCellSpan {
     int64_t* data = nullptr;
     std::size_t n = 0;
 };
-
 static ClosureEnvCellSpan closure_env_cells_for_densify_(std::size_t cid) noexcept {
     const bool is_arena = cid < g_closure_is_arena.size() && g_closure_is_arena[cid] != 0;
     if (is_arena && cid < g_arena_closure_envs.size() && g_arena_closure_envs[cid]) {
@@ -2785,7 +2596,6 @@ static ClosureEnvCellSpan closure_env_cells_for_densify_(std::size_t cid) noexce
     }
     return {};
 }
-
 // Issue #5714: expose JIT closure capture cells to Evaluator::arena_promote_value
 // so arena-allocated strings/vectors/hashes captured by a JIT closure are promoted.
 extern "C" std::size_t aura_jit_closure_env_snapshot(std::uint64_t cid,
@@ -2796,7 +2606,6 @@ extern "C" std::size_t aura_jit_closure_env_snapshot(std::uint64_t cid,
     *out_ptr = span.data;
     return span.n;
 }
-
 // Issue #2297: rewrite capture cells through densify object_remap.
 // Cells are int64_t; raw create-object pointers stored as bit patterns
 // match remap keys exactly. Non-pointer values never hit the map → skip.
@@ -2840,7 +2649,6 @@ static int remount_capture_cells_via_densify_(std::size_t cid) {
         aura_bump_closure_capture_cell_remap_ok_total(ok_n);
     return 1;
 }
-
 // Issue #3972: JIT densify-stale refuse remap arm. #3948's helper consult
 // runs window + LCP only — the remap half needs an ast::ASTArena* the
 // dispatch TU never holds, so an empty Closure + nullptr arena skipped it
@@ -2880,7 +2688,6 @@ static bool closure_env_cells_hit_any_arena_remap_(std::size_t cid) {
     }
     return false;
 }
-
 static bool closure_env_cells_hit_window_remap_(std::size_t cid) {
     std::scoped_lock lock(densify_remap_detail::mtx());
     const auto& remap = densify_remap_detail::object_remap();
@@ -2896,7 +2703,6 @@ static bool closure_env_cells_hit_window_remap_(std::size_t cid) {
     }
     return false;
 }
-
 // Issue #2234 + #2272 + #2297 + #2894: remount body. Caller must hold exclusive
 // g_closure_table_mtx when densify remap may rewrite g_closure_envs
 // (or accept shared for fingerprint-only when densify empty).
@@ -2958,7 +2764,6 @@ static int aura_remount_closure_captures_unlocked(std::int64_t closure_id,
     }
     return 1;
 }
-
 // Public C ABI: takes exclusive table lock (may rewrite capture cells).
 // Issue #4246: under production_defaults_active the bare ABI is a thin
 // wrapper over remount_or_force_deopt (#2503) so half-remount cannot
@@ -2974,7 +2779,6 @@ extern "C" int aura_remount_closure_captures(std::int64_t closure_id, std::uint6
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     return aura_remount_closure_captures_unlocked(closure_id, live_env_gen, linear_fp);
 }
-
 // Issue #2503: unified remount-fail transaction.
 // Any remount fail (env_gen PRIMARY / defuse / linear / densify cell remap)
 // → MustDeopt + batch_deopt_for(name when present). Distinct counters still
@@ -3004,7 +2808,6 @@ static int remount_or_force_deopt_unlocked(std::int64_t closure_id, std::uint64_
     aura_bump_closure_capture_remount_fail_total(1);
     return 0;
 }
-
 // Public C ABI: exclusive table lock + remount_or_force_deopt_unlocked.
 extern "C" int aura_remount_or_force_deopt(std::int64_t closure_id, std::uint64_t live_env_gen,
                                            std::uint8_t linear_fp) {
@@ -3012,7 +2815,6 @@ extern "C" int aura_remount_or_force_deopt(std::int64_t closure_id, std::uint64_
     return remount_or_force_deopt_unlocked(closure_id, live_env_gen, linear_fp,
                                            aura_aot_func_table_epoch());
 }
-
 // Issue #2602: same shape as remount_or_force_deopt_unlocked but does
 // NOT bump closure_capture_remount_ok_total / _fail_total (those are
 // reserved for the call-time / JIT-driven path). The sync walk tracks
@@ -3038,7 +2840,6 @@ static int remount_or_force_deopt_unlocked_no_call_time_counter(
     // NOTE: NO call-time counter bumps here (sync path has its own).
     return 0;
 }
-
 // Issue #2602: synchronous remount walk for named live closures
 // (stable_func_id != 0). Called from aura_reemit_aot_for_dirty after
 // aura_remap_live_closures_after_reemit to close the MustDeopt window
@@ -3056,13 +2857,11 @@ extern "C" void aura_sync_remount_named_live_closures(std::uint64_t* ok_count,
                                                       std::uint64_t* fail_count) {
     std::uint64_t ok = 0;
     std::uint64_t fail = 0;
-
     {
         std::unique_lock<std::shared_mutex> tlock;
         if (!lock_closure_table_under_workspace(tlock))
             return;
         aura_lock_workspace_write();
-
         const std::size_t nslots = g_closure_func_ids.size();
         if (nslots == 0) {
             aura_unlock_workspace_write();
@@ -3072,19 +2871,16 @@ extern "C" void aura_sync_remount_named_live_closures(std::uint64_t* ok_count,
                 *fail_count = 0;
             return;
         }
-
         // Ensure parallel vectors are sized (older snapshots / tests).
         if (g_closure_stable_func_ids.size() < nslots)
             g_closure_stable_func_ids.resize(nslots, 0);
         if (g_closure_must_deopt.size() < nslots)
             g_closure_must_deopt.resize(nslots, 0);
-
         const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
         const std::uint64_t table_epoch = aura_aot_func_table_epoch();
         // Issue #4075: same fingerprint as aura_remap_live_closures_after_reemit.
         // Passing 0 fails every non-zero g_closure_linear_state and re-arms deopt.
         const auto linear_fp = aura_get_aot_live_linear_state_fingerprint();
-
         for (std::size_t cid = 0; cid < nslots; ++cid) {
             if (cid < g_closure_freed.size() && g_closure_freed[cid] != 0)
                 continue;
@@ -3099,18 +2895,14 @@ extern "C" void aura_sync_remount_named_live_closures(std::uint64_t* ok_count,
             else
                 ++fail;
         }
-
         aura_unlock_workspace_write();
     }
-
     aura_bump_live_closure_sync_remount_totals(ok, fail);
-
     if (ok_count)
         *ok_count = ok;
     if (fail_count)
         *fail_count = fail;
 }
-
 // Issue #2637: env opt-in flag for anonymous / residual sync remount
 // on reemit. Default OFF (per AC1) — preserves today's call-time
 // MustDeopt for anon / residual closures (#2550 / #2605). When ON,
@@ -3142,7 +2934,6 @@ extern "C" int aura_sync_remount_anon_enabled_default() {
     }();
     return cached;
 }
-
 // Issue #2638: env opt-in flag for residual sid=0 cap. Default 256
 // (production-safe per AC1) — clamps sustained residual growth so
 // the one-shot backfill cannot invent unlimited new ids under
@@ -3174,7 +2965,6 @@ extern "C" std::uint64_t aura_residual_sid0_cap_default() {
     }();
     return cached;
 }
-
 // Issue #2637: anon / residual sync remount walk (sid == 0 branch).
 // Mirrors aura_sync_remount_named_live_closures (#2602) but filters
 // on the opposite sid. Closes the first-call MustDeopt window for
@@ -3188,13 +2978,11 @@ extern "C" void aura_sync_remount_anon_live_closures(std::uint64_t* ok_count,
                                                      std::uint64_t* fail_count) {
     std::uint64_t ok = 0;
     std::uint64_t fail = 0;
-
     {
         std::unique_lock<std::shared_mutex> tlock;
         if (!lock_closure_table_under_workspace(tlock))
             return;
         aura_lock_workspace_write();
-
         const std::size_t nslots = g_closure_func_ids.size();
         if (nslots == 0) {
             aura_unlock_workspace_write();
@@ -3204,17 +2992,14 @@ extern "C" void aura_sync_remount_anon_live_closures(std::uint64_t* ok_count,
                 *fail_count = 0;
             return;
         }
-
         if (g_closure_stable_func_ids.size() < nslots)
             g_closure_stable_func_ids.resize(nslots, 0);
         if (g_closure_must_deopt.size() < nslots)
             g_closure_must_deopt.resize(nslots, 0);
-
         const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
         const std::uint64_t table_epoch = aura_aot_func_table_epoch();
         // Issue #4075: same live fingerprint as the named sync walk.
         const auto linear_fp = aura_get_aot_live_linear_state_fingerprint();
-
         for (std::size_t cid = 0; cid < nslots; ++cid) {
             if (cid < g_closure_freed.size() && g_closure_freed[cid] != 0)
                 continue;
@@ -3229,18 +3014,14 @@ extern "C" void aura_sync_remount_anon_live_closures(std::uint64_t* ok_count,
             else
                 ++fail;
         }
-
         aura_unlock_workspace_write();
     }
-
     aura_bump_live_closure_sync_remount_anon_totals(ok, fail);
-
     if (ok_count)
         *ok_count = ok;
     if (fail_count)
         *fail_count = fail;
 }
-
 // Issue #2691: captured-only anon sync remount walk (sid==0 && has env/linear).
 // Filters the anon walk further: only process closures that *have*
 // env/linear captures. AC1 (anon with capture → reemit ok advances
@@ -3259,13 +3040,11 @@ extern "C" void aura_sync_remount_anon_captured_live_closures(std::uint64_t* ok_
                                                               std::uint64_t* fail_count) {
     std::uint64_t ok = 0;
     std::uint64_t fail = 0;
-
     {
         std::unique_lock<std::shared_mutex> tlock;
         if (!lock_closure_table_under_workspace(tlock))
             return;
         aura_lock_workspace_write();
-
         const std::size_t nslots = g_closure_func_ids.size();
         if (nslots == 0) {
             aura_unlock_workspace_write();
@@ -3275,17 +3054,14 @@ extern "C" void aura_sync_remount_anon_captured_live_closures(std::uint64_t* ok_
                 *fail_count = 0;
             return;
         }
-
         if (g_closure_stable_func_ids.size() < nslots)
             g_closure_stable_func_ids.resize(nslots, 0);
         if (g_closure_must_deopt.size() < nslots)
             g_closure_must_deopt.resize(nslots, 0);
-
         const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
         const std::uint64_t table_epoch = aura_aot_func_table_epoch();
         // Issue #4075: same live fingerprint as the named sync walk.
         const auto linear_fp = aura_get_aot_live_linear_state_fingerprint();
-
         for (std::size_t cid = 0; cid < nslots; ++cid) {
             if (cid < g_closure_freed.size() && g_closure_freed[cid] != 0)
                 continue;
@@ -3306,18 +3082,14 @@ extern "C" void aura_sync_remount_anon_captured_live_closures(std::uint64_t* ok_
             else
                 ++fail;
         }
-
         aura_unlock_workspace_write();
     }
-
     aura_bump_live_closure_sync_remount_anon_captured_totals(ok, fail);
-
     if (ok_count)
         *ok_count = ok;
     if (fail_count)
         *fail_count = fail;
 }
-
 // Issue #2893: fixed budget base (non-adaptive) — used by the bridge to
 // shrink back under storm throttle. Env exact value wins; unset →
 // production 64 / Soft 0 (the #2850 fixed semantics).
@@ -3337,7 +3109,6 @@ extern "C" std::uint64_t aura_sync_remount_pure_anon_budget_base() noexcept {
     }
     return aura::compiler::typed_audit::production_defaults_active() ? 64ull : 0ull;
 }
-
 // Issue #2893: adaptive pressure + current-budget state. Pressure bp is
 // 0-10000, updated after each pure-anon walk: skip pressure raises it
 // (proportional to skipped slots over the budget), full-ok walks decay it
@@ -3346,7 +3117,6 @@ extern "C" std::uint64_t aura_sync_remount_pure_anon_budget_base() noexcept {
 // aura_pure_anon_observe_deopt_window().
 static std::atomic<std::uint64_t> g_pure_anon_pressure_bp{0};
 static std::atomic<std::uint64_t> g_pure_anon_budget_current{0};
-
 // Issue #2850: pure-anon budget default. Default 64 under production
 // defaults (bounded first-call tax close); 0 under Soft / sandbox=off /
 // tests (preserve #2637/#2666 Soft). Env AURA_SYNC_REMOUNT_PURE_ANON_BUDGET
@@ -3385,8 +3155,6 @@ extern "C" std::uint64_t aura_sync_remount_pure_anon_budget_default() {
     g_pure_anon_budget_current.store(budget, std::memory_order_relaxed);
     return budget;
 }
-
-
 // Called after each pure-anon walk. ok = remounted within budget, skip =
 // pure-anon slots past budget (still on touch-time MustDeopt policy).
 // Raises pressure when skip > 0 (more headroom next reemit); decays when
@@ -3405,7 +3173,6 @@ extern "C" void aura_pure_anon_note_walk_outcome(std::uint64_t ok, std::uint64_t
     }
     // ok == 0 && skip == 0 (quiet / empty) → pressure unchanged.
 }
-
 // Issue #2893: deopt-window pressure input (read-only, from
 // HotUpdateRegistry). Bumps pressure bp when the window count is high.
 extern "C" void aura_pure_anon_observe_deopt_window(std::uint64_t deopt_window_count) noexcept {
@@ -3418,17 +3185,14 @@ extern "C" void aura_pure_anon_observe_deopt_window(std::uint64_t deopt_window_c
     const std::uint64_t next = cur > 10000u - inc ? 10000u : cur + inc;
     g_pure_anon_pressure_bp.store(next, std::memory_order_relaxed);
 }
-
 // Issue #2893: current adaptive budget (query surface key).
 extern "C" std::uint64_t aura_sync_remount_pure_anon_budget_current() noexcept {
     return g_pure_anon_budget_current.load(std::memory_order_relaxed);
 }
-
 // Issue #2893: current pressure signal 0-10000 (query surface key).
 extern "C" std::uint64_t aura_pure_anon_pressure_bp() noexcept {
     return g_pure_anon_pressure_bp.load(std::memory_order_relaxed);
 }
-
 // Issue #2850: bounded pure-anon sync remount on reemit success
 // (sid==0 && !has env/linear). Closes residual first-call MustDeopt
 // epoch lag after reemit for short pure-anon hot sites without the
@@ -3448,7 +3212,6 @@ extern "C" std::uint64_t aura_pure_anon_pressure_bp() noexcept {
 // Called from this walk when skip > 0 under production to close the
 // no-boundary first-call window (heal without awaiting BoundaryExit).
 static void pure_anon_pressure_force_leave_oldest(std::size_t max_n) noexcept;
-
 extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
                                                           std::uint64_t* ok_count,
                                                           std::uint64_t* skip_budget_count) {
@@ -3458,7 +3221,6 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
     // so bg queue mutex never nests under g_closure_table_mtx).
     std::int64_t pending_bg[256];
     std::size_t pending_n = 0;
-
     if (budget == 0) {
         if (ok_count)
             *ok_count = 0;
@@ -3466,13 +3228,11 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
             *skip_budget_count = 0;
         return; // zero-cost when budget off
     }
-
     {
         std::unique_lock<std::shared_mutex> tlock;
         if (!lock_closure_table_under_workspace(tlock))
             return;
         aura_lock_workspace_write();
-
         const std::size_t nslots = g_closure_func_ids.size();
         if (nslots == 0) {
             aura_unlock_workspace_write();
@@ -3482,18 +3242,15 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
                 *skip_budget_count = 0;
             return; // AC4: quiet reemit — zero extra walk
         }
-
         if (g_closure_stable_func_ids.size() < nslots)
             g_closure_stable_func_ids.resize(nslots, 0);
         if (g_closure_must_deopt.size() < nslots)
             g_closure_must_deopt.resize(nslots, 0);
-
         const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
         const std::uint64_t table_epoch = aura_aot_func_table_epoch();
         // Issue #4075: budgeted pure-anon walk uses the same live fingerprint.
         const auto linear_fp = aura_get_aot_live_linear_state_fingerprint();
         std::uint64_t used = 0;
-
         for (std::size_t cid = 0; cid < nslots; ++cid) {
             if (cid < g_closure_freed.size() && g_closure_freed[cid] != 0)
                 continue;
@@ -3540,14 +3297,11 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
             // as a budget unit (we attempted remount).
             ++used;
         }
-
         aura_unlock_workspace_write();
     }
-
     // Issue #2950: enqueue budget-exhausted pure-anon after table unlock.
     for (std::size_t i = 0; i < pending_n; ++i)
         aura_pure_anon_bg_enqueue(pending_bg[i]);
-
     // Issue #3277: close the no-boundary first-call hole. Under production
     // high-frequency self-mod WITHOUT an outermost MutationBoundary
     // success-exit, skipped pure-anon (past budget) would otherwise stay on
@@ -3562,22 +3316,18 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
     // production defaults only) — zero extra work (AC3).
     if (skip > 0 && aura::compiler::typed_audit::production_defaults_active())
         pure_anon_pressure_force_leave_oldest(skip);
-
     aura_bump_live_closure_sync_remount_pure_anon_totals(ok, skip);
-
     // Issue #2893: feed this walk's outcome into the adaptive pressure
     // signal (skip > 0 raises pressure → next reemit budget expands toward
     // the ceiling; fully-satisfied walk decays pressure → budget drifts
     // back to base). Quiet/empty walk (ok==0 && skip==0) leaves pressure
     // unchanged (zero extra work).
     aura_pure_anon_note_walk_outcome(ok, skip);
-
     if (ok_count)
         *ok_count = ok;
     if (skip_budget_count)
         *skip_budget_count = skip;
 }
-
 // ── Issue #2950: pure-anon background remount queue ──────────────
 // Bounded ring (cap 256 = #2893 budget ceiling). Enqueue on budget-
 // exhausted pure-anon slots during reemit-success walk; drain on
@@ -3608,11 +3358,9 @@ static std::atomic<std::uint32_t> g_residual_budget_skip_streak{0};
 static constexpr std::size_t kPureAnonPressurePendingThresh = 32;
 static constexpr std::uint32_t kPureAnonBudgetSkipStreakForce = 3;
 static constexpr std::size_t kPureAnonPressureForceBatch = 8;
-
 extern "C" std::uint64_t aura_pure_anon_bg_pending() noexcept {
     return static_cast<std::uint64_t>(g_pure_anon_bg_size.load(std::memory_order_relaxed));
 }
-
 extern "C" std::uint64_t aura_pure_anon_bg_enqueue_total_v_read() noexcept {
     return g_pure_anon_bg_enqueue_total.load(std::memory_order_relaxed);
 }
@@ -3628,11 +3376,9 @@ extern "C" std::uint64_t aura_pure_anon_bg_overflow_total_v_read() noexcept {
 extern "C" std::uint64_t aura_pure_anon_bg_overflow_must_deopt_total_v_read() noexcept {
     return g_pure_anon_bg_overflow_must_deopt_total.load(std::memory_order_relaxed);
 }
-
 static std::atomic<std::uint64_t> g_pure_anon_heal_last_overflow{0};
 static std::atomic<std::uint32_t> g_pure_anon_fail_exit_age{0};
 static constexpr std::uint32_t kPureAnonHealFailExitStride = 8;
-
 extern "C" void aura_test_reset_pure_anon_bg_queue() noexcept {
     std::scoped_lock lock(g_pure_anon_bg_mtx);
     g_pure_anon_bg_head = 0;
@@ -3645,7 +3391,6 @@ extern "C" void aura_test_reset_pure_anon_bg_queue() noexcept {
         g_pure_anon_bg_overflow_total.load(std::memory_order_relaxed), std::memory_order_relaxed);
     g_pure_anon_fail_exit_age.store(0, std::memory_order_relaxed);
 }
-
 // Issue #3024 / #3060: production fail-closed leave-native. Set MustDeopt
 // + poison bridge_epoch so dual-fresh / call leave native immediately.
 // Residual remount (#2928) restamps on heal — not a second closure table.
@@ -3678,7 +3423,6 @@ static void pure_anon_bg_overflow_force_leave_native(std::int64_t closure_id) no
     aura::util::thread_fence(std::memory_order_release);
     g_pure_anon_overflow_epoch.fetch_add(1, std::memory_order_release);
 }
-
 extern "C" void aura_pure_anon_bg_enqueue(std::int64_t closure_id) noexcept {
     if (closure_id < 0)
         return;
@@ -3709,7 +3453,6 @@ extern "C" void aura_pure_anon_bg_enqueue(std::int64_t closure_id) noexcept {
         aura_bump_pure_anon_bg_overflow_must_deopt_total(1);
     }
 }
-
 // Issue #3060: production pressure — peek oldest pending pure-anon and
 // MustDeopt them (reuse #3024 helper). Do not pop: later quiet drain
 // can remount-heal. Soft never calls this. Bounded batch, no new counter.
@@ -3736,12 +3479,10 @@ static void pure_anon_pressure_force_leave_oldest(std::size_t max_n) noexcept {
         aura_bump_pure_anon_bg_overflow_must_deopt_total(1);
     }
 }
-
 extern "C" void aura_pure_anon_bg_remount_drain(std::uint64_t max_n) noexcept {
     // Quiet path: empty queue → single relaxed load, no remount work.
     if (g_pure_anon_bg_size.load(std::memory_order_relaxed) == 0 || max_n == 0)
         return;
-
     // Pop up to max_n under queue lock, then remount under table lock
     // (never nest queue mutex under table lock the other way).
     std::int64_t batch[kPureAnonBgQueueCap];
@@ -3758,7 +3499,6 @@ extern "C" void aura_pure_anon_bg_remount_drain(std::uint64_t max_n) noexcept {
     }
     if (n == 0)
         return;
-
     std::uint64_t ok = 0;
     std::uint64_t fail = 0;
     {
@@ -3811,7 +3551,6 @@ extern "C" void aura_pure_anon_bg_remount_drain(std::uint64_t max_n) noexcept {
     else
         aura::compiler::typed_audit::strip_green_face_on_remount_last_zero();
 }
-
 // Issue #3342: production amortize heal when success BoundaryExit is
 // absent (failure-dominated / boundary-sparse HF mutate). Overflow
 // MustDeopt + poison stay fail-closed (#3024/#3323); this only re-arms
@@ -3850,7 +3589,6 @@ extern "C" void aura_pure_anon_maybe_heal_starved(void) noexcept {
         aura_pure_anon_bg_remount_drain(max_n);
     g_pure_anon_heal_last_overflow.store(overflow, std::memory_order_relaxed);
 }
-
 // ── Issue #2928: budgeted residual live-closure remount (round-robin) ──
 // Outside reemit-success (#2602/#2691/#2850). Amortizes residual MustDeopt
 // / generation-behind when deferred reemit, Soft fuse lag, or steal
@@ -3868,7 +3606,6 @@ extern "C" void aura_pure_anon_maybe_heal_starved(void) noexcept {
 // Call sites: on_reemit_pipeline_call quiet path; MutationBoundary
 // outermost success exit (after deferred drain). Never on reemit-success
 // remount path (AC3 no double-remount same tick).
-
 static std::atomic<std::uint64_t> g_residual_remount_cursor{0};
 // Issue #3886: coalesce pipeline quiet tick + BoundaryExit tick in the
 // same outermost exit. Same gen → skip duplicate walk (storm skip still
@@ -3888,14 +3625,12 @@ static constexpr std::size_t kResidualRemountExitSlotCap = 16;
 static ResidualRemountExitSlot g_residual_remount_exit_slots[kResidualRemountExitSlotCap];
 // Overflow when all keyed slots are live with other evals — shared, rare.
 static ResidualRemountExitSlot g_residual_remount_exit_overflow{};
-
 static std::uintptr_t residual_remount_eval_key() noexcept {
     // Outermost MutationBoundary publishes readiness Evaluator* (#3379).
     if (auto* p = ::g_tls_audit_commit_readiness_evaluator)
         return aura::compiler::bits_from_ptr(p);
     return 0;
 }
-
 static ResidualRemountExitSlot& residual_remount_exit_slot() noexcept {
     const auto key = residual_remount_eval_key();
     // Slot 0 is reserved for null TLS (tests / outside-boundary quiet).
@@ -3938,7 +3673,6 @@ static std::atomic<std::uint8_t> g_residual_force_skip{0};
 // define-active (#3976 idle hole); consumed when a residual tick walks past
 // the storm gate. Soft Global budget_skip keeps the nudge armed.
 static std::atomic<std::uint8_t> g_residual_remount_quiet_nudge{0};
-
 extern "C" std::uint64_t aura_residual_remount_budget_default() noexcept {
     const auto ov = g_residual_remount_budget_override.load(std::memory_order_relaxed);
     if (ov != UINT64_MAX)
@@ -3953,35 +3687,27 @@ extern "C" std::uint64_t aura_residual_remount_budget_default() noexcept {
     // Soft / sandbox / tests → 0 (zero walk); production Restricted → 32.
     return aura::compiler::typed_audit::production_defaults_active() ? 32ull : 0ull;
 }
-
 extern "C" std::uint64_t aura_residual_remount_cursor() noexcept {
     return g_residual_remount_cursor.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_residual_remount_ok_total_v_read() noexcept {
     return g_residual_remount_ok_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_residual_remount_budget_skip_total_v_read() noexcept {
     return g_residual_remount_budget_skip_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_residual_remount_prefer_force_jit_total_v_read() noexcept {
     return g_residual_remount_prefer_force_jit_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_residual_remount_prefer_hit_total_v_read() noexcept {
     return g_residual_remount_prefer_hit_total.load(std::memory_order_relaxed);
 }
-
 extern "C" void aura_test_set_residual_remount_budget(std::uint64_t budget) noexcept {
     g_residual_remount_budget_override.store(budget, std::memory_order_relaxed);
 }
-
 extern "C" void aura_test_set_residual_remount_cursor(std::uint64_t cursor) noexcept {
     g_residual_remount_cursor.store(cursor, std::memory_order_relaxed);
 }
-
 // Issue #2977: test inject sid so light-link (stable-map stub) can still
 // exercise prefer without aura_get_or_preserve_stable_func_id.
 // Issue #3746: inject an unstamped table epoch so residual capture remount
@@ -3998,7 +3724,6 @@ extern "C" void aura_test_set_closure_table_epoch(std::int64_t closure_id,
         g_closure_table_epochs.resize(g_closure_func_ids.size(), 0);
     g_closure_table_epochs[cid] = epoch;
 }
-
 extern "C" void aura_test_set_closure_stable_func_id(std::int64_t closure_id,
                                                      std::uint32_t sid) noexcept {
     if (closure_id < 0)
@@ -4011,11 +3736,9 @@ extern "C" void aura_test_set_closure_stable_func_id(std::int64_t closure_id,
         g_closure_stable_func_ids.resize(g_closure_func_ids.size(), 0);
     g_closure_stable_func_ids[cid] = sid;
 }
-
 extern "C" void aura_test_set_residual_remount_force_skip(int v) noexcept {
     g_residual_force_skip.store(v != 0 ? 1 : 0, std::memory_order_relaxed);
 }
-
 extern "C" void aura_test_reset_residual_remount_state() noexcept {
     g_residual_remount_cursor.store(0, std::memory_order_relaxed);
     g_residual_remount_budget_override.store(UINT64_MAX, std::memory_order_relaxed);
@@ -4032,7 +3755,6 @@ extern "C" void aura_test_reset_residual_remount_state() noexcept {
     g_residual_remount_exit_overflow.ticked_gen.store(0, std::memory_order_relaxed);
     // Do not zero ok/skip totals — monotonic for Agents; tests delta against snapshot.
 }
-
 // Issue #3886 / #4024: at most one residual remount walk per outermost
 // exit per Evaluator. Returns 1 if this call ran (or would run) the
 // tick; 0 if duplicate for this eval's current exit gen.
@@ -4048,23 +3770,19 @@ extern "C" int aura_residual_remount_tick_coalesce(std::uint64_t budget) {
     slot.ticked_gen.store(gen, std::memory_order_relaxed);
     return 1;
 }
-
 // Issue #4025: arm quiet residual remount nudge (heal cleared define-active).
 // Does not walk here — Soft Global / throttle still budget_skip inside the
 // tick; the next quiet residual coalesce / tick consumes the nudge.
 extern "C" void aura_residual_remount_quiet_nudge() noexcept {
     g_residual_remount_quiet_nudge.store(1, std::memory_order_relaxed);
 }
-
 extern "C" int aura_residual_remount_quiet_nudge_pending() noexcept {
     return g_residual_remount_quiet_nudge.load(std::memory_order_relaxed) != 0 ? 1 : 0;
 }
-
 // Issue #3910 / #4024: bump this eval's exit gen (peer gens untouched).
 extern "C" void aura_residual_remount_note_boundary_exit() {
     residual_remount_exit_slot().exit_gen.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #3607: the sid%64 "region bit" helper is gone. force_jit_regions_mask
 // and last_reemit_success_region_mask are #3445 reason-group words (bits 0-4
 // via aot_reload_fail_to_force_jit_mask); ANDing them against 1<<(sid%64)
@@ -4081,7 +3799,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
         g_residual_budget_skip_streak.store(0, std::memory_order_relaxed);
         return;
     }
-
     // AC2: hard storm / health throttle → skip remount storm.
     // storm_level >= 2 = Global or Both; should_throttle covers deopt hard window.
     // Test force-skip injects the same branch without spinning deopt storm.
@@ -4114,7 +3831,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
     // Issue #4025: quiet nudge consumed once the tick is past storm/throttle
     // (a real walk attempt). Soft Global budget_skip above leaves it armed.
     g_residual_remount_quiet_nudge.store(0, std::memory_order_relaxed);
-
     std::uint64_t ok = 0;
     std::uint64_t prefer_hit = 0;
     bool prefer_entered = false;
@@ -4137,14 +3853,12 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
             tlock.lock();
         }
         aura_lock_workspace_write();
-
         const std::size_t nslots = g_closure_func_ids.size();
         if (nslots == 0) {
             aura_unlock_workspace_write();
             // Issue #3548: budget>0 && remounted==0 (empty table) still
             // strips prior green face after the lock block.
         } else {
-
             if (g_closure_must_deopt.size() < nslots)
                 g_closure_must_deopt.resize(nslots, 0);
             if (g_closure_bridge_epochs.size() < nslots)
@@ -4155,7 +3869,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
                 g_closure_env_gen.resize(nslots, 0);
             if (g_closure_stable_func_ids.size() < nslots)
                 g_closure_stable_func_ids.resize(nslots, 0);
-
             const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
             const std::uint64_t table_epoch = aura_aot_func_table_epoch();
             // Issue #4307: same fingerprint as the #4075 named walk.
@@ -4163,7 +3876,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
             const auto linear_fp = aura_get_aot_live_linear_state_fingerprint();
             const std::uint64_t start =
                 g_residual_remount_cursor.load(std::memory_order_relaxed) % nslots;
-
             // Issue #2977: production + non-idle coverage → prefer queue.
             // Soft / idle → prefer_mask=0, identical to #2928 (no extra walk).
             // Issue #3607: force | last_success is the cheap "something
@@ -4179,7 +3891,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
                 if (prefer_mask != 0 && aura_hot_update_relower_success_define_active() != 0)
                     prefer_define = true;
             }
-
             auto heal_slot = [&](std::size_t cid) -> bool {
                 if (remount_or_force_deopt_unlocked_no_call_time_counter(
                         static_cast<std::int64_t>(cid), live_env, linear_fp, table_epoch) != 0) {
@@ -4190,11 +3901,9 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
                 }
                 return false;
             };
-
             std::uint64_t used = 0;
             std::size_t steps = 0;
             std::size_t idx = static_cast<std::size_t>(start);
-
             if (prefer_define) {
                 prefer_entered = true;
                 std::size_t pidx = static_cast<std::size_t>(start);
@@ -4218,7 +3927,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
                     ++used;
                 }
             }
-
             while (used < budget && steps < nslots) {
                 const std::size_t cid = idx;
                 idx = (idx + 1) % nslots;
@@ -4249,7 +3957,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
             aura_unlock_workspace_write();
         } // nslots != 0
     }
-
     if (prefer_entered) {
         g_residual_remount_prefer_force_jit_total.fetch_add(1, std::memory_order_relaxed);
         if (prefer_hit > 0)
@@ -4270,7 +3977,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
         aura::compiler::typed_audit::strip_green_face_on_remount_last_zero();
     }
 }
-
 // ── Issue #2978: reemit-success sync covered-named remount ──
 // After a clean reemit success, remount named (sid != 0) closures the
 // success covered. Issue #3607: last_reemit_success is a #3445
@@ -4285,7 +3991,6 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
 // Soft / mask==0 / cap==0 / define-idle → zero walk (AC2 / #3976).
 // On remount ok: clear MustDeopt + restamp (same heal as #2928)
 // so the next call does not force-deopt.
-
 static std::atomic<std::uint64_t> g_reemit_success_sync_covered_ok_total{0};
 static std::atomic<std::uint64_t> g_reemit_success_sync_covered_fail_total{0};
 static std::atomic<std::uint64_t> g_reemit_success_sync_covered_cap_hit_total{0};
@@ -4293,7 +3998,6 @@ static std::atomic<std::uint64_t> g_reemit_success_sync_covered_cap_hit_total{0}
 // budget_skip (same face as residual remount tick).
 static std::atomic<std::uint64_t> g_reemit_success_sync_covered_budget_skip_total{0};
 static std::atomic<std::uint64_t> g_reemit_success_sync_covered_cap_override{UINT64_MAX};
-
 extern "C" std::uint64_t aura_reemit_success_sync_covered_cap_default() noexcept {
     const auto ov = g_reemit_success_sync_covered_cap_override.load(std::memory_order_relaxed);
     if (ov != UINT64_MAX)
@@ -4308,37 +4012,29 @@ extern "C" std::uint64_t aura_reemit_success_sync_covered_cap_default() noexcept
     // Soft / sandbox / tests → 0; production slightly above residual 32.
     return aura::compiler::typed_audit::production_defaults_active() ? 64ull : 0ull;
 }
-
 extern "C" std::uint64_t aura_reemit_success_sync_covered_ok_total_v_read() noexcept {
     return g_reemit_success_sync_covered_ok_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reemit_success_sync_covered_fail_total_v_read() noexcept {
     return g_reemit_success_sync_covered_fail_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reemit_success_sync_covered_cap_hit_total_v_read() noexcept {
     return g_reemit_success_sync_covered_cap_hit_total.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_reemit_success_sync_covered_budget_skip_total_v_read() noexcept {
     return g_reemit_success_sync_covered_budget_skip_total.load(std::memory_order_relaxed);
 }
-
 // Issue #3812: registry Soft Global default-deny path counts budget_skip
 // without entering the named FIFO walk.
 extern "C" void aura_note_reemit_success_sync_covered_budget_skip() noexcept {
     g_reemit_success_sync_covered_budget_skip_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 extern "C" void aura_test_set_reemit_success_sync_covered_cap(std::uint64_t cap) noexcept {
     g_reemit_success_sync_covered_cap_override.store(cap, std::memory_order_relaxed);
 }
-
 extern "C" void aura_test_reset_reemit_success_sync_covered_state() noexcept {
     g_reemit_success_sync_covered_cap_override.store(UINT64_MAX, std::memory_order_relaxed);
 }
-
 // Issue #3812: Soft Global critical-bypass remount allow (default deny).
 // Requires !hard && policy && armed && define-active — never full named FIFO.
 static bool aura_critical_bypass_covered_remount_allowed() noexcept {
@@ -4347,13 +4043,11 @@ static bool aura_critical_bypass_covered_remount_allowed() noexcept {
            aura_hot_update_critical_bypass_remount_armed() != 0 &&
            aura_hot_update_relower_success_define_active() != 0;
 }
-
 extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask,
                                                               std::uint64_t cap) {
     // AC2: mask idle / cap=0 → zero walk (no table lock).
     if (mask == 0 || cap == 0)
         return;
-
     // Issue #3785: reuse residual remount storm gate (storm>=2 Global/Both
     // or reemit throttle / force-skip). Soft Shape-only (storm==1) stays
     // decoupled (#2172). Issue #3812: critical-bypass does not waive unless
@@ -4369,14 +4063,12 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
             }
         }
     }
-
     // Issue #3976: idle define-side skips the named FIFO (not covered).
     // Issue #4025: leftovers stay MustDeopt / dual-fresh leave-native; quiet
     // residual remount nudge (armed when heal cleared define-active) owns
     // the remount — do not reopen #3976 as missing leave-native.
     if (aura_hot_update_relower_success_define_active() == 0)
         return;
-
     std::uint64_t ok = 0;
     std::uint64_t fail = 0;
     std::uint64_t leftover = 0;
@@ -4389,7 +4081,6 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
             tlock.lock();
         }
         aura_lock_workspace_write();
-
         const std::size_t nslots = g_closure_func_ids.size();
         if (nslots == 0) {
             aura_unlock_workspace_write();
@@ -4405,12 +4096,10 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
             g_closure_defuse_versions.resize(nslots, 0);
         if (g_closure_env_gen.size() < nslots)
             g_closure_env_gen.resize(nslots, 0);
-
         const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
         const std::uint64_t table_epoch = aura_aot_func_table_epoch();
         // Issue #4307: same fingerprint as the #4075 named walk.
         const auto linear_fp = aura_get_aot_live_linear_state_fingerprint();
-
         std::uint64_t used = 0;
         for (std::size_t cid = 0; cid < nslots; ++cid) {
             if (cid < g_closure_freed.size() && g_closure_freed[cid] != 0)
@@ -4440,7 +4129,6 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
         }
         aura_unlock_workspace_write();
     }
-
     if (ok)
         g_reemit_success_sync_covered_ok_total.fetch_add(ok, std::memory_order_relaxed);
     if (fail)
@@ -4456,7 +4144,6 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
     if (ok > 0)
         (void)aura::compiler::typed_audit::rebind_linear_proof_after_root_migration();
 }
-
 // Issue #660 / #2092 / #2550: set the closure's name after allocation.
 // Used by MakeClosure runtime to record the function's stable name
 // (assigned by cache_define). Named create / first set_name always
@@ -4533,7 +4220,6 @@ void aura_closure_set_name(int64_t closure_id, const char* name) {
     }
     aura_unlock_workspace_write();
 }
-
 // Issue #2238: dedicated C-linkage policy check for AOT bind sites.
 // Called by AOT install path BEFORE installing native ptr. Returns 1
 // when the caller must set MustDeopt + never install native ptr
@@ -4562,7 +4248,6 @@ extern "C" int aura_closure_check_aot_stable_id_policy(int64_t closure_id) noexc
     g_anonymous_aot_reject_total.fetch_add(1, std::memory_order_relaxed);
     return 1;
 }
-
 // Issue #2092 / #2369: live-closure remap after successful reemit.
 //
 // Contract (Issue #2369 / #2542 — production sole primary key + full restamp):
@@ -4600,7 +4285,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
                                                                std::uint64_t new_bridge_epoch) {
     if (!stable_ids || n == 0)
         return 0;
-
     // Build unordered_set for O(1) membership (Issue #2092 goal 3).
     std::unordered_set<std::uint32_t> reemit_ids;
     reemit_ids.reserve(n * 2);
@@ -4610,16 +4294,13 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
     }
     if (reemit_ids.empty())
         return 0;
-
     const std::uint64_t host_defuse = aura_get_aot_defuse_version();
     const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
     const bool name_fallback = g_remap_name_fallback_enabled.load(std::memory_order_acquire);
-
     std::unique_lock<std::shared_mutex> tlock;
     if (!lock_closure_table_under_workspace(tlock))
         return 0;
     aura_lock_workspace_write();
-
     // Ensure parallel vectors are sized (older snapshots / tests).
     const std::size_t nslots = g_closure_func_ids.size();
     if (nslots == 0) {
@@ -4639,7 +4320,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
         g_closure_defuse_versions.resize(nslots, 0);
     if (g_closure_cow_gens.size() < nslots)
         g_closure_cow_gens.resize(nslots, 0); // Issue #2547
-
     std::uint64_t remapped = 0;
     std::uint64_t name_fallback_count = 0;
     std::uint64_t must_deopt_set = 0;
@@ -4648,12 +4328,10 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
         if (cid < g_closure_freed.size() && g_closure_freed[cid] != 0)
             continue;
         ++live_seen;
-
         // Primary key: closure's stored stable_func_id (Issue #2092).
         std::uint32_t cid_stable_id = g_closure_stable_func_ids[cid];
         const bool named = cid < g_closure_names.size() && !g_closure_names[cid].empty();
         const char* cname = named ? g_closure_names[cid].c_str() : nullptr;
-
         // Issue #2175 / #2542 / #2550 / #2605: residual named sid==0 →
         // one-shot residual_backfill via aura_get_or_preserve_stable_func_id.
         // Steady-state named create already stamps non-zero (#2550), so this
@@ -4707,7 +4385,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
             }
         }
         (void)via_backfill;
-
         std::uint32_t match_id = 0;
         bool via_name_fallback = false;
         bool name_candidate_no_remap = false;
@@ -4802,7 +4479,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
                 }
             }
         }
-
         // Issue #2542 AC2: anonymous / residual sid=0 with no match —
         // force MustDeopt (no silent leave-stale on reemit success).
         if (match_id == 0 && !name_candidate_no_remap) {
@@ -4813,12 +4489,10 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
             }
             continue;
         }
-
         // Issue #2128 phase 1: candidate always starts with must-deopt
         // until a successful retarget clears it.
         g_closure_must_deopt[cid] = 1;
         ++must_deopt_set;
-
         if (match_id == 0) {
             // Issue #2369 / #2233 / #2542 miss path: no name-based rewrite.
             // MustDeopt stays set; batch_deopt sibling natives by name;
@@ -4828,7 +4502,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
             aura_bump_live_closure_must_deopt_kept_total(1);
             continue;
         }
-
         // Issue #4308: match_id is the AOT stable id. g_closure_func_ids
         // indexes g_jit_fns (primary or overflow). Dispatch prefers that
         // column over the name map, so storing the stable id runs whatever
@@ -4916,7 +4589,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
         if (via_name_fallback)
             ++name_fallback_count;
     }
-
     aura_unlock_workspace_write();
     if (name_fallback_count > 0) {
         // Issue #2092: bump the legacy name-fallback counter via the
@@ -4937,7 +4609,6 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
         aura_bump_must_deopt_before_next_call_total(still_flagged);
     return remapped;
 }
-
 // Issue #4094: owner hooks for the closure-capture production face. Strong
 // defs in service.ixx, weak fail-closed stubs in
 // aura_jit_prim_dispatch_stub.cpp (same wiring as the #4093 cell/hash
@@ -4946,7 +4617,6 @@ extern "C" int aura_jit_owner_require_effect(std::uint16_t bits, const char* op)
 extern "C" int aura_jit_owner_sandbox_mode(void) noexcept;
 extern "C" int aura_jit_owner_check_isolation(std::uint64_t target_tenant, std::uint64_t ref_tenant,
                                               std::uint16_t bits, const char* op) noexcept;
-
 // Issue #4094: explicit-context capture — the gated write body shared by the
 // production ABI and the checked seam (#4036 aura_free_closure_checked
 // shape: light-link test binaries shadow the strong owner hooks with weak
@@ -4960,7 +4630,6 @@ extern "C" int aura_jit_owner_check_isolation(std::uint64_t target_tenant, std::
 // (zero-cost contract).
 extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site)
     __attribute__((weak));
-
 extern "C" void aura_closure_capture_checked(int64_t closure_id, int64_t idx, int64_t val,
                                              std::uint64_t caller_tenant, int sandbox_mode) {
     // Issue #6085 (G1): promote RequestArena-owned captures BEFORE acquiring
@@ -5054,7 +4723,6 @@ extern "C" void aura_closure_capture_checked(int64_t closure_id, int64_t idx, in
     env[static_cast<size_t>(idx)] = val;
     aura_unlock_workspace_write();
 }
-
 void aura_closure_capture(int64_t closure_id, int64_t idx, int64_t val) {
     // Issue #4094: production-face Mutate choke (#3720/#4018 parity). When
     // the face is armed (sandbox_mode != 0) a caller with no Mutate grant
@@ -5066,7 +4734,6 @@ void aura_closure_capture(int64_t closure_id, int64_t idx, int64_t val) {
         return;
     aura_closure_capture_checked(closure_id, idx, val, aura_jit_owner_capability_tenant(), face);
 }
-
 // Issue #5173: OpCapture / OpCaptureRef publish the closure env the
 // interpreter writes while lowering a lambda. That store is compiler
 // plumbing, the same class as aura_cell_set_jit_bind. Routing it through
@@ -5080,7 +4747,6 @@ extern "C" void aura_closure_capture_jit(int64_t closure_id, int64_t idx, int64_
     aura_closure_capture_checked(closure_id, idx, val, aura_jit_owner_capability_tenant(),
                                  aura_jit_owner_sandbox_mode());
 }
-
 // Issue #4094: value-observation read for the capture ACs — the same
 // unisolated diagnostic family as aura_closure_get_env_gen (not a JIT
 // surface; the generated read path is unchanged). Returns the env cell
@@ -5110,8 +4776,6 @@ extern "C" std::int64_t aura_closure_env_get(std::int64_t closure_id, std::int64
         return 0;
     return env[static_cast<std::size_t>(idx)];
 }
-
-
 // === Registered compiled function table ===
 struct JitFnEntry {
     int64_t (*fn)(int64_t*, uint32_t);
@@ -5124,7 +4788,6 @@ struct JitFnEntry {
 static constexpr int kJitPrimaryFnSlots = 512;
 static JitFnEntry g_jit_fns[kJitPrimaryFnSlots] = {{nullptr, 0, 0, 0}};
 static std::unordered_map<int64_t, JitFnEntry> g_jit_fns_overflow;
-
 // True when func_id indexes g_jit_fns. Overflow ids are not primary.
 [[nodiscard]] static constexpr bool jit_id_in_primary(const std::int64_t func_id) noexcept
     post(r : r == (func_id >= 0 && func_id < kJitPrimaryFnSlots)) {
@@ -5132,7 +4795,6 @@ static std::unordered_map<int64_t, JitFnEntry> g_jit_fns_overflow;
 }
 static std::atomic<std::uint64_t> g_jit_fns_overflow_registers{0};
 static std::atomic<std::uint64_t> g_jit_fns_limit_warnings{0};
-
 // Issue #660 Option 1: parallel name → entry map for cross-module
 // closure identity. When a closure's func_id is out of bounds in the
 // current module, the runtime falls back to looking up by name.
@@ -5141,14 +4803,12 @@ static std::atomic<std::uint64_t> g_jit_fns_limit_warnings{0};
 static std::unordered_map<std::string, JitFnEntry, aura::core::TransparentStringHash,
                           std::equal_to<>>
     g_jit_fns_by_name;
-
 // Issue #4405: IR func_id → define name for a ScalarFn that aura_register_fn
 // published without a g_jit_fns_by_name row (AOT constructor / unnamed
 // staging commit). Drop reads it so the pointer scan and per-cid MustDeopt
 // see the slot the unnamed closure indexes. Not a closure table, not a
 // query key, not a metrics field.
 static std::unordered_map<int64_t, std::string> g_ir_func_define_names;
-
 // Issue #4648: (creator name -> closure body func_ids) edges published
 // by the JIT at every MakeClosure site (aura_note_ir_func_owner). The
 // creator is the compiled function whose body allocates the closure, so
@@ -5166,7 +4826,6 @@ static std::mutex g_ir_closure_creators_mtx;
 // that compiles many programs under the same creator name would
 // otherwise grow this map without limit. Oldest edge first.
 static constexpr std::size_t kMaxClosureCreatorEdges = 32;
-
 // Issue #4924: the bounded edge vector evicts its oldest edge, so the
 // define drop's collector would no longer list that callee. A nested
 // lambda's binding is "__lambda__#<id>" (neither the define nor
@@ -5177,7 +4836,6 @@ static constexpr std::size_t kMaxClosureCreatorEdges = 32;
 // clears its evicted mark. Not a closure table, not a query key, not a
 // metrics field.
 static std::unordered_map<std::string, std::vector<int64_t>> g_ir_closure_evicted;
-
 // Issue #4387: constructor registrations observed while an AOT reload is
 // staging. Published into the live tables only on commit. Rollback clears
 // this vector and does not write g_jit_fns. Replaced pointers are the
@@ -5195,14 +4853,11 @@ struct JitReloadStage {
 static std::vector<JitReloadStage> g_jit_reload_staging;
 using JitScalarFn = int64_t (*)(int64_t*, uint32_t);
 static std::vector<JitScalarFn> g_jit_reload_replaced;
-
 // Defined below. Register's post calls it, including for overflow ids.
 static JitScalarFn jit_live_fn_for_id(const int64_t func_id) noexcept
     post(r : !jit_id_in_primary(func_id) || r == g_jit_fns[func_id].fn);
-
 // Defined in aura_jit_bridge.cpp (strong) or the light-link stub (weak 0).
 int aura_aot_jit_reload_staging_active(void);
-
 // Issue #4308: jit index of the ScalarFn registered under name, or -1.
 // Scans the primary table, then the overflow map. Does not take a lock
 // and does not bump g_aot_table_epoch. Caller already holds the workspace
@@ -5234,7 +4889,6 @@ static std::int64_t jit_id_for_registered_name(const char* name) noexcept {
     contract_assert(found < 0 || jit_live_fn_for_id(found) != nullptr);
     return found;
 }
-
 // pre: a live publish is either a primary slot or an overflow id (#1304).
 // post: that id resolves to the same ScalarFn, including past the cap.
 static void register_fn_entry(const int64_t func_id, int64_t (*const fn)(int64_t*, uint32_t),
@@ -5265,7 +4919,6 @@ static void register_fn_entry(const int64_t func_id, int64_t (*const fn)(int64_t
                      static_cast<long long>(func_id), kJitPrimaryFnSlots);
     }
 }
-
 // Issue #4387: caller holds the workspace write lock.
 static void note_jit_reload_replaced(JitScalarFn fn) {
     if (!fn)
@@ -5276,7 +4929,6 @@ static void note_jit_reload_replaced(JitScalarFn fn) {
     }
     g_jit_reload_replaced.push_back(fn);
 }
-
 static bool jit_reload_replaced_holds(JitScalarFn fn) {
     if (!fn)
         return false;
@@ -5286,7 +4938,6 @@ static bool jit_reload_replaced_holds(JitScalarFn fn) {
     }
     return false;
 }
-
 static void stage_jit_reload_locked(int64_t func_id, int64_t (*fn)(int64_t*, uint32_t),
                                     int32_t local_count, int32_t arg_count, int32_t env_count,
                                     const char* name) {
@@ -5309,7 +4960,6 @@ static void stage_jit_reload_locked(int64_t func_id, int64_t (*fn)(int64_t*, uin
         rec.name = name;
     g_jit_reload_staging.push_back(std::move(rec));
 }
-
 static JitScalarFn jit_live_fn_for_id(const int64_t func_id) noexcept {
     if (jit_id_in_primary(func_id))
         return g_jit_fns[func_id].fn;
@@ -5320,7 +4970,6 @@ static JitScalarFn jit_live_fn_for_id(const int64_t func_id) noexcept {
     }
     return nullptr;
 }
-
 // Issue #4521: ScalarFn pointers removed by define drops. A later
 // publish of one of these is the pre-mutate restore, not a post-store
 // reemit: the #4418 owner exclusion is waived for it and the quiet
@@ -5331,7 +4980,6 @@ static JitScalarFn jit_live_fn_for_id(const int64_t func_id) noexcept {
 static constexpr std::size_t kMaxDefineDroppedFns = 256;
 static std::vector<int64_t (*)(int64_t*, uint32_t)> g_define_dropped_fns;
 static std::mutex g_define_dropped_fns_mtx;
-
 static void
 note_define_dropped_fns_locked(const std::vector<int64_t (*)(int64_t*, uint32_t)>& dropped) {
     std::scoped_lock lock(g_define_dropped_fns_mtx);
@@ -5353,7 +5001,6 @@ note_define_dropped_fns_locked(const std::vector<int64_t (*)(int64_t*, uint32_t)
                                    g_define_dropped_fns.end() -
                                        static_cast<std::ptrdiff_t>(kMaxDefineDroppedFns));
 }
-
 static bool fn_is_define_dropped_locked(int64_t (*fn)(int64_t*, uint32_t)) noexcept {
     if (!fn)
         return false;
@@ -5364,7 +5011,6 @@ static bool fn_is_define_dropped_locked(int64_t (*fn)(int64_t*, uint32_t)) noexc
     }
     return false;
 }
-
 // Issue #4521: resolves the closure slot's live fn through the same
 // primary / overflow registry the drop cleared, then checks the
 // dropped-pointer set. Caller holds the closure-table unique.
@@ -5382,7 +5028,6 @@ static bool jit_slot_fn_is_define_dropped_unlocked(std::size_t cid) noexcept {
     }
     return fn_is_define_dropped_locked(fn);
 }
-
 // Issue #4388: a try_jit cache hit samples these, then aura_register_fn*
 // runs after the workspace write lock. A Workspace-held facade skips
 // mutate_mtx_ and can bump the mutation epoch and drop native before
@@ -5396,7 +5041,6 @@ namespace {
     };
     thread_local CacheHitRepublishTls g_cache_hit_republish;
     std::atomic<std::uint64_t> g_jit_define_drop_gen{0};
-
     [[nodiscard]] bool cache_hit_republish_stale_after_lock() noexcept {
         if (g_cache_hit_republish.armed == 0)
             return false;
@@ -5406,26 +5050,21 @@ namespace {
                g_cache_hit_republish.drop_gen;
     }
 } // namespace
-
 extern "C" void aura_jit_cache_hit_republish_arm(std::uint64_t epoch, std::uint64_t drop_gen) {
     g_cache_hit_republish.epoch = epoch;
     g_cache_hit_republish.drop_gen = drop_gen;
     g_cache_hit_republish.refused = 0;
     g_cache_hit_republish.armed = 1;
 }
-
 extern "C" void aura_jit_cache_hit_republish_disarm(void) {
     g_cache_hit_republish.armed = 0;
 }
-
 extern "C" int aura_jit_cache_hit_republish_refused(void) {
     return g_cache_hit_republish.refused;
 }
-
 extern "C" std::uint64_t aura_jit_define_drop_gen(void) {
     return g_jit_define_drop_gen.load(std::memory_order_acquire);
 }
-
 void aura_register_fn(int64_t func_id, int64_t (*fn)(int64_t*, uint32_t), int32_t local_count,
                       int32_t arg_count, int32_t env_count) {
     // Issue #157 Phase 2: write lock — function registry mutation
@@ -5447,7 +5086,6 @@ void aura_register_fn(int64_t func_id, int64_t (*fn)(int64_t*, uint32_t), int32_
         register_fn_entry(func_id, fn, local_count, arg_count, env_count);
     aura_unlock_workspace_write();
 }
-
 // Issue #4387: product runtime.c 2-arg aura_register_fn calls this weak
 // hook. Forward into the strong 5-arg registrar (zero local/arg/env).
 void aura_note_aot_constructor_jit_fn(int64_t func_id, int64_t fn_ptr) {
@@ -5455,7 +5093,6 @@ void aura_note_aot_constructor_jit_fn(int64_t func_id, int64_t fn_ptr) {
         static_cast<std::uintptr_t>(fn_ptr));
     aura_register_fn(func_id, fn, 0, 0, 0);
 }
-
 // Issue #4405: bind an IR func_id to the define that owns the func_id-only
 // ScalarFn. Call after aura_register_fn. While a reload is staging, the
 // name stays on the unnamed staged record and commit publishes it; a
@@ -5484,7 +5121,6 @@ void aura_note_ir_func_define(int64_t func_id, const char* name) {
     g_ir_func_define_names[func_id] = name;
     aura_unlock_workspace_write();
 }
-
 // Issue #4648: bind a closure body func_id to the function that
 // creates the closure -- the owner of that body. The JIT publishes the
 // edge at the MakeClosure site: the compiled function's name is the
@@ -5539,12 +5175,10 @@ extern "C" void aura_note_ir_func_owner(int64_t func_id, const char* owner_name)
     forget_evicted(func_id);
     callees.push_back(func_id);
 }
-
 // Issue #4521: locked body of the #4418 note; defined next to the
 // register publish that now calls it in-lock. Caller holds the
 // g_closure_table_mtx unique.
 static void note_jit_slot_installed_for_define_locked(int64_t slot, const char* name);
-
 // Issue #4418: slot is the jit index (or stable id) just installed for
 // `name`. Every live closure whose g_closure_func_ids is that slot, and
 // whose own name is not `name`, MustDeopts. Name equality is the owner
@@ -5556,7 +5190,6 @@ void aura_note_jit_slot_installed_for_define(int64_t slot, const char* name) {
     std::unique_lock<std::shared_mutex> lock(g_closure_table_mtx);
     note_jit_slot_installed_for_define_locked(slot, name);
 }
-
 // Issue #660 Option 1: register a function by both id AND name.
 // The name is stable across modules (assigned by cache_define),
 // so when the closure's func_id is invalid at runtime, the name
@@ -5606,7 +5239,6 @@ void aura_register_fn_named(const char* name, int64_t func_id, int64_t (*fn)(int
         note_jit_slot_installed_for_define_locked(func_id, name);
     aura_unlock_workspace_write();
 }
-
 // Issue #4521: locked body of the #4418 note. Caller holds the
 // g_closure_table_mtx unique. Resolves the just-published fn from the
 // slot so the owner exclusion can be waived when the published pointer
@@ -5631,7 +5263,6 @@ static void note_jit_slot_installed_for_define_locked(int64_t slot, const char* 
         closure_slot_foreign_note_unlocked(cid);
     }
 }
-
 // Issue #4405: caller holds the workspace write lock. Fill define_name on
 // unnamed staged rows from the loaded module's aot_fn_version_names[],
 // which is parallel to IR func_id (the index is the func_id). A row that
@@ -5651,7 +5282,6 @@ void aura_jit_reload_staging_bind_unnamed_defines_locked(const char* const* name
         rec.define_name = def;
     }
 }
-
 // Issue #4387: caller holds the workspace write lock. Installs staged
 // entries via register_fn_entry (not aura_register_fn) so a still-true
 // staging flag cannot re-stage the publish. Does not touch
@@ -5686,7 +5316,6 @@ void aura_jit_reload_staging_commit_locked(void) {
     }
     g_jit_reload_staging.clear();
 }
-
 // Issue #4387: caller holds the workspace write lock. Drops cache entries
 // equal to staged (about-to-unmap) pointers. Does not write g_jit_fns.
 void aura_jit_reload_staging_discard_locked(void) {
@@ -5700,7 +5329,6 @@ void aura_jit_reload_staging_discard_locked(void) {
     }
     g_jit_reload_staging.clear();
 }
-
 // Issue #4387: true when fn's object base matches a symbol in handle.
 // Non-PIE mappings can report l_addr 0; anchor dli_fbase equality is the
 // range check, and replaced-pointer equality is the reliable check.
@@ -5722,7 +5350,6 @@ static bool jit_fn_in_dl_handle(const void* fn, void* handle) noexcept {
         return true;
     return false;
 }
-
 // Issue #4387: caller already holds the workspace write lock, or is the
 // single-threaded unlocked test drain. Do not lock here — BoundaryExit's
 // dtor and production_remount already hold it (not recursive).
@@ -5762,16 +5389,13 @@ void aura_jit_drop_so_before_dlclose_unlocked(void* handle) {
             ++it;
     }
 }
-
 void aura_jit_replaced_fns_clear_unlocked(void) {
     g_jit_reload_replaced.clear();
 }
-
 // Issue #4387: test reader. No query key.
 std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id) {
     return aura::compiler::i64_from_fn(jit_live_fn_for_id(func_id));
 }
-
 // Issue #660 Option 1: runtime-side lookup by name (fallback when
 // func_id lookup fails). Returns the function pointer or 0 if not
 // registered.
@@ -5795,7 +5419,6 @@ int64_t aura_lookup_fn_by_name(const char* name, int64_t* out_local_count, int64
     aura_unlock_workspace_read();
     return fn;
 }
-
 // Issue #4083: name or name# (same prefix rule as invalidate_prefix).
 static bool jit_key_matches_define(std::string_view key, std::string_view name) noexcept {
     if (name.empty() || key.size() < name.size())
@@ -5804,7 +5427,6 @@ static bool jit_key_matches_define(std::string_view key, std::string_view name) 
         return false;
     return key.size() == name.size() || key[name.size()] == '#';
 }
-
 // Issue #4648: the func_ids of the nested lambdas a define owns. The
 // JIT publishes the (creator, callee) edge at every MakeClosure site
 // (aura_note_ir_func_owner), so the define whose body creates a closure
@@ -5833,7 +5455,6 @@ static void append_closure_creator_func_ids_locked(const std::string& creator,
         }
     }
 }
-
 static std::vector<int64_t> collect_nested_lambda_func_ids_locked(std::string_view name) {
     std::vector<int64_t> out;
     std::unordered_set<int64_t> seen_ids;
@@ -5866,7 +5487,6 @@ static std::vector<int64_t> collect_nested_lambda_func_ids_locked(std::string_vi
     }
     return out;
 }
-
 // Issue #4083: partial relower removes the ORC tracker, so deopt_pending
 // cannot stick and the closure fast path would keep calling the old
 // ScalarFn. Drop name / name# rows, primary and overflow slots that hold
@@ -5895,7 +5515,6 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
         }
         return false;
     };
-
     for (auto it = g_jit_fns_by_name.begin(); it != g_jit_fns_by_name.end();) {
         if (jit_key_matches_define(it->first, name)) {
             note(it->second.fn);
@@ -5904,7 +5523,6 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
             ++it;
         }
     }
-
     const auto nclos = g_closure_names.size();
     for (std::size_t cid = 0; cid < nclos; ++cid) {
         if (g_closure_names[cid].empty() || !jit_key_matches_define(g_closure_names[cid], name))
@@ -5939,7 +5557,6 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
         }
         invalidate_closure_cache_for(static_cast<int64_t>(cid));
     }
-
     // Issue #4405: func_id-only ScalarFn (AOT constructor / unnamed
     // commit) is not in g_jit_fns_by_name, and the closure's name is
     // empty so the walk above continues. The IR func_id was bound to
@@ -6002,7 +5619,6 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
             invalidate_closure_cache_for(static_cast<int64_t>(cid));
         }
     }
-
     for (auto& slot : g_jit_fns) {
         if (holds(slot.fn))
             slot = {nullptr, 0, 0, 0};
@@ -6032,7 +5648,6 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
     // drop must not write the cleared ScalarFn back.
     g_jit_define_drop_gen.fetch_add(1, std::memory_order_release);
 }
-
 // Issue #4709: per-thread ownership of the compiler's IR cache gate.
 // The gate is a recursive_mutex owned by CompilerService; these hooks let
 // the native drop below park it (release every level, re-take it) so this
@@ -6071,14 +5686,12 @@ namespace {
         return nullptr;
     }
 } // namespace
-
 extern "C" bool aura_jit_drop_park_scope(bool enable) noexcept {
     bool& allow = ir_gate_park_scope();
     const bool prev = allow;
     allow = enable;
     return prev;
 }
-
 extern "C" void aura_ir_gate_note_acquire(std::recursive_mutex* mutex) noexcept {
     if (mutex == nullptr)
         return;
@@ -6095,7 +5708,6 @@ extern "C" void aura_ir_gate_note_acquire(std::recursive_mutex* mutex) noexcept 
         }
     }
 }
-
 extern "C" void aura_ir_gate_note_release(std::recursive_mutex* mutex) noexcept {
     auto* slot = ir_gate_slot(mutex);
     if (slot == nullptr || slot->depth <= 0)
@@ -6104,7 +5716,6 @@ extern "C" void aura_ir_gate_note_release(std::recursive_mutex* mutex) noexcept 
         slot->mutex = nullptr;
     }
 }
-
 // Release every level this thread holds of every gate, remembering the
 // depths. Returns the total number released (0 when no gate is held).
 extern "C" int aura_ir_gate_park() noexcept {
@@ -6120,7 +5731,6 @@ extern "C" int aura_ir_gate_park() noexcept {
     }
     return released;
 }
-
 // Re-take what park released. Levels acquired again while parked are kept.
 extern "C" void aura_ir_gate_unpark() noexcept {
     for (auto& slot : ir_gate_tls().slots) {
@@ -6132,7 +5742,6 @@ extern "C" void aura_ir_gate_unpark() noexcept {
         slot.parked = 0;
     }
 }
-
 namespace {
     // Issue #4709: park the IR gate for the native drop, then unpark it after
     // the table/workspace locks are released (declaration order makes unpark
@@ -6151,7 +5760,6 @@ namespace {
         }
     };
 } // namespace
-
 extern "C" void aura_drop_jit_fn_native_for_define(const char* name) {
     if (!name || name[0] == '\0')
         return;
@@ -6176,7 +5784,6 @@ extern "C" void aura_drop_jit_fn_native_for_define(const char* name) {
     } ws_unlock;
     drop_jit_fn_native_for_define_locked(name);
 }
-
 // Issue #3441: #3412 only gated the slow named arm. Fast-path cache +
 // unnamed/sid==0 still dispatched a warm pre-mutate pointer under
 // production Defer. Same leave-native decision, no new query key:
@@ -6214,13 +5821,11 @@ extern "C" void aura_drop_jit_fn_native_for_define(const char* name) {
     // table above) is untouched.
     return true;
 }
-
 // Issue #3951: owner-thread hold-budget fail-closed (strong in
 // evaluator_fiber_mutation.cpp; weak 0 in fiber_bridge / stubs).
 extern "C" int aura_evaluator_try_hold_budget_fail_closed_at_safepoint() noexcept;
 // Issue #3988: opcode-stride / force-safepoint poll (same TU as 3951).
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
-
 // Issue #3946: RAII token for the #3210 / #3857 temp-canary inventory.
 // Held around the native invoke inside aura_closure_dispatch_native_checked
 // so auto-arm / RegionExclusive live_compact(Moving) soft-gates while the
@@ -6340,7 +5945,6 @@ namespace {
         }
     };
 } // namespace
-
 // Issue #3635: blessed entry — the ONLY legal anon (sid==0 / unnamed)
 // closure native-dispatch path. Owns the complete call-time transaction:
 // freed refuse (#1361/#3021), MustDeopt consume TOCTOU (#2128/#2472),
@@ -6360,7 +5964,6 @@ static int64_t closure_dispatch_leave_native() noexcept {
     aura_jit_note_prologue_deopt_sentinel();
     return 0;
 }
-
 // Issue #4601: closure id of the innermost native activation on this
 // thread. dispatch_native_checked sets it around the native invoke
 // (save/restore so nesting is exact); a JIT activation reads it once at
@@ -6370,11 +5973,9 @@ static int64_t closure_dispatch_leave_native() noexcept {
 namespace {
     thread_local int64_t g_native_self_id = -1;
 } // namespace
-
 extern "C" int64_t aura_jit_native_self_id() noexcept {
     return g_native_self_id;
 }
-
 // Issue #4682 (6b): the service-side native tier enters a JIT'd define
 // body without going through aura_closure_call. It publishes the
 // define's closure word here (save/restore, same contract as the
@@ -6385,7 +5986,6 @@ extern "C" int64_t aura_jit_exchange_native_self_id(int64_t id) noexcept {
     g_native_self_id = id;
     return prev;
 }
-
 // Issue #4601: cell-heap write epoch. Every g_cell_heap mutation bumps it
 // under the workspace write lock; the JIT reads it (acquire) before and
 // after a hoisted env-cell read and only reuses the cached value when the
@@ -6397,7 +5997,6 @@ alignas(::aura::scale::kBits64) std::uint64_t aura_cell_heap_epoch = 1;
 static inline void note_cell_heap_write_() noexcept {
     __atomic_add_fetch(&aura_cell_heap_epoch, 1, __ATOMIC_RELEASE);
 }
-
 // Issue #6181: compact helper keeps the dispatch entry's source windows stable.
 static bool tw_closure_bridge(int64_t closure_id, int64_t* args, int64_t argc, int64_t* out) {
     if (out == nullptr || aura_jit_call_tw_closure == nullptr || closure_id < 0 ||
@@ -6423,7 +6022,6 @@ static bool tw_closure_bridge(int64_t closure_id, int64_t* args, int64_t argc, i
     *out = closure_dispatch_leave_native();
     return true;
 }
-
 extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int64_t* args,
                                                         int64_t argc) {
     // Issue #4451: a prior direct refuse must not poison the next call.
@@ -6558,7 +6156,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return closure_dispatch_leave_native();
         }
     }
-
     // Issue #3323 (CI AC2 follow-up 2026-09-12): sticky overflow fence.
     // Production fail-closed must survive MustDeopt consumption by a
     // concurrent caller (#2128). Cleared only by remount heal observing
@@ -6610,7 +6207,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return closure_dispatch_leave_native();
         }
     }
-
     // Issue #2128: MustDeoptBeforeNextCall — hard refuse native if reemit
     // matched this closure but remap did not retarget. Clear flag under
     // upgrade to exclusive so concurrent calls see at most one force-deopt.
@@ -6679,7 +6275,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return closure_dispatch_leave_native();
         }
     }
-
     // Issue #4418: foreign slot stays off native after the one-shot belt
     // is cleared (explicit setter). The bit clears only on retarget.
     {
@@ -6693,7 +6288,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return closure_dispatch_leave_native();
         }
     }
-
     // Issue #1508 / #2371 / #2547: dual check (bridge_epoch + defuse/env)
     // + explicit cow_gen primary check before any JIT dispatch.
     // Every OpApply / OpCall lowers to aura_closure_call, so this is the
@@ -6853,7 +6447,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return closure_dispatch_leave_native();
         }
     }
-
     // Issue #3323: last-look MustDeopt before any native dispatch. Overflow
     // publishes MustDeopt + cache invalidate + release fence; this load
     // is the call-site observe-before-dispatch. Soft never sets the flag
@@ -6870,7 +6463,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return closure_dispatch_leave_native();
         }
     }
-
     // Issue #3946: hold Moving for the native invoke (fast + slow). Token
     // is this frame — same #3857 inventory as apply_closure. Soft / !Moving:
     // note is a no-op. Constructed after refuse so source-cite windows for
@@ -6893,7 +6485,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     const int safepoint_released = aura_jit_poll_hold_budget_safepoint();
     if (hold_budget_released != 0 || safepoint_released != 0)
         return closure_dispatch_leave_native();
-
     // ── Inline cache check (Issue #1707: generation double-check) ──
     int cache_idx = static_cast<int>(closure_id % CLOSURE_CACHE_SIZE);
     {
@@ -6940,7 +6531,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                     static_cast<int32_t>(argc) < arg_cap ? static_cast<int32_t>(argc) : arg_cap;
                 if (nargs < 0)
                     nargs = 0;
-
                 std::array<int64_t, ::aura::scale::kBits64> stack_buf;
                 std::vector<int64_t> heap_buf;
                 int64_t* locals = stack_buf.data();
@@ -6951,7 +6541,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                     for (int32_t i = 0; i < nlocals; ++i)
                         locals[i] = 0;
                 }
-
                 size_t cid_cast = static_cast<size_t>(closure_id);
                 const bool use_arena =
                     cid_cast < g_closure_is_arena.size() && g_closure_is_arena[cid_cast] != 0 &&
@@ -6972,10 +6561,8 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                     for (int32_t i = 0; i < env_count && static_cast<size_t>(i) < env.size(); ++i)
                         locals[i] = native_moving_canary.rewrite_cell(env[i]);
                 }
-
                 for (int32_t i = 0; i < nargs; ++i)
                     locals[env_count + i] = args[i];
-
                 // Issue #4567: MakeClosure inside the native body takes the
                 // unique table lock, then the workspace write. This frame
                 // holds the shared lock and the workspace read; shared_mutex
@@ -6995,7 +6582,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             }
         }
     }
-
     // ── Slow path: full dispatch + cache update ──
     int64_t func_id = g_closure_func_ids[static_cast<size_t>(closure_id)];
     // Resolve JitFnEntry: primary table → overflow map → name map (#1303/#1304).
@@ -7029,9 +6615,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         aura_unlock_workspace_read();
         return closure_dispatch_leave_native();
     }
-
     size_t slow_cid = static_cast<size_t>(closure_id);
-
     // Issue #3412: production facade early-return leaves g_jit_fns live.
     // AuraJIT fn_trackers_ already deopt_pending-refuse on CompilerService
     // lookup, but aura_closure_call slow path dereferences
@@ -7069,7 +6653,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         invalidate_closure_cache_for(closure_id);
         return closure_dispatch_leave_native();
     }
-
     // Stack buffer for small locals, fallback to heap for large
     int32_t nlocals = entry.local_count > 0 ? entry.local_count : ::aura::scale::kBits16;
     std::array<int64_t, ::aura::scale::kBits64> stack_buf;
@@ -7082,7 +6665,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         for (int32_t i = 0; i < nlocals; ++i)
             locals[i] = 0;
     }
-
     // Place captured env values first (arena-mode freeable env, else heap)
     const bool slow_use_arena =
         slow_cid < g_closure_is_arena.size() && g_closure_is_arena[slow_cid] != 0 &&
@@ -7103,7 +6685,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                 locals[i] = native_moving_canary.rewrite_cell(env[i]);
         }
     }
-
     // Place call arguments after env
     size_t env_count_check =
         slow_use_arena ? static_cast<size_t>(entry.env_count) : g_closure_envs[slow_cid].size();
@@ -7124,7 +6705,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         if (slot < nlocals)
             locals[slot] = args[i];
     }
-
     // Issue #4567: same drop as the fast path. aura_alloc_closure needs the
     // unique table lock and the workspace write, and neither can be taken
     // while this frame holds the shared lock and the workspace read.
@@ -7136,7 +6716,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     g_native_self_id = closure_id;
     int64_t result = entry.fn(locals, static_cast<uint32_t>(argc));
     g_native_self_id = prev_native_self;
-
     // ── Update cache (Issue #1305: write under exclusive lock — not read lock) ──
     // Pre-#1305 updated 5 fields under read lock → TOCTOU with concurrent
     // fast-path readers sharing the same cache_idx (hash collision).
@@ -7156,7 +6735,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     }
     return result;
 }
-
 // Issue #3635: C ABI preserved for JIT'd code + lib/runtime.c symbol
 // registration — thin forward to the blessed entry. aura_jit.cpp hands
 // out this symbol (reg("aura_closure_call", ...)); all traffic lands in
@@ -7164,7 +6742,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
 extern "C" int64_t aura_closure_call(int64_t closure_id, int64_t* args, int64_t argc) {
     return aura_closure_dispatch_native_checked(closure_id, args, argc);
 }
-
 // === Top-level value-define cells (Issue #272 Cycle 5) ===
 // IR TopCellLoad reads evaluator_.cells(), not g_cell_heap (NewCell/CellGet).
 // CompilerService registers a getter callback so JIT-compiled code can load
@@ -7172,7 +6749,6 @@ extern "C" int64_t aura_closure_call(int64_t closure_id, int64_t* args, int64_t 
 using TopCellGetFn = int64_t (*)(void* user_data, int64_t index);
 static TopCellGetFn g_top_cell_get = nullptr;
 static void* g_top_cell_user_data = nullptr;
-
 extern "C" void aura_set_top_cell_getter(int64_t (*fn)(void*, int64_t), void* user_data) {
     // Issue #1312 (P0): write under workspace write lock so readers of
     // g_top_cell_get + g_top_cell_user_data never see a torn pair.
@@ -7181,7 +6757,6 @@ extern "C" void aura_set_top_cell_getter(int64_t (*fn)(void*, int64_t), void* us
     g_top_cell_get = fn;
     aura_unlock_workspace_write();
 }
-
 extern "C" void aura_clear_top_cell_getter_if_user(void* user) {
     // Must not take workspace lock via hooks: teardown may already have
     // cleared them, or they still point at `user` being destroyed.
@@ -7192,7 +6767,6 @@ extern "C" void aura_clear_top_cell_getter_if_user(void* user) {
         g_top_cell_user_data = nullptr;
     }
 }
-
 // Issue #4682 (6b): the TW native tier loads its self word from a private
 // evaluator cell via TopCellLoad. g_top_cell_get is process-wide and
 // last-writer-wins across CompilerService instances (and unset outside a
@@ -7209,7 +6783,6 @@ extern "C" void aura_jit_tier_self_cell_swap(int64_t* idx, int64_t* word) noexce
     *idx = pi;
     *word = pw;
 }
-
 // The tier worker thread owns a private AuraJIT. AuraJIT::init() resets the
 // process runtime (hash tables, string / float pools, closure cache) for a
 // fresh session; done from the worker it wiped every live hash table of the
@@ -7222,7 +6795,6 @@ extern "C" void aura_jit_suppress_runtime_reset_this_thread(int on) noexcept {
 extern "C" int aura_jit_runtime_reset_suppressed_this_thread(void) noexcept {
     return g_runtime_reset_suppressed ? 1 : 0;
 }
-
 extern "C" int64_t aura_top_cell_get(int64_t cell_index) {
     if (cell_index >= 0 && cell_index == g_tier_self_cell_idx)
         return g_tier_self_cell_word;
@@ -7233,7 +6805,6 @@ extern "C" int64_t aura_top_cell_get(int64_t cell_index) {
     aura_unlock_workspace_read();
     return result;
 }
-
 // Issue #6181: TopCellStore bridge (nonlocal set! in Tier-1). The service
 // callback promotes arena values, records GC barriers and seals workspace
 // hashes through Evaluator::store_cell_value.
@@ -7242,14 +6813,12 @@ namespace {
     TopCellSetFn g_top_cell_set = nullptr;
     void* g_top_cell_set_user_data = nullptr;
 } // namespace
-
 extern "C" void aura_set_top_cell_setter(int64_t (*fn)(void*, int64_t, int64_t), void* user_data) {
     aura_lock_workspace_write();
     g_top_cell_set_user_data = user_data;
     g_top_cell_set = fn;
     aura_unlock_workspace_write();
 }
-
 extern "C" void aura_clear_top_cell_setter_if_user(void* user) {
     if (!user)
         return;
@@ -7258,14 +6827,12 @@ extern "C" void aura_clear_top_cell_setter_if_user(void* user) {
         g_top_cell_set_user_data = nullptr;
     }
 }
-
 extern "C" void aura_top_cell_store(int64_t cell_index, int64_t value) {
     aura_lock_workspace_write();
     if (g_top_cell_set && cell_index >= 0)
         (void)g_top_cell_set(g_top_cell_set_user_data, cell_index, value);
     aura_unlock_workspace_write();
 }
-
 // Issue #4603: an error value that escapes JIT code (a non-pair car/cdr,
 // an error-valued primitive result) has no arm in aura_display_value; the
 // pre-fix fallback printed the raw tagged word ("33" for (car 5)). The
@@ -7281,18 +6848,15 @@ namespace {
     std::mutex g_error_display_mtx;
     ErrorDisplayHook g_error_display;
 } // namespace
-
 extern "C" void aura_set_jit_error_display(void (*fn)(void*, std::int64_t), void* user) {
     std::scoped_lock lock(g_error_display_mtx);
     g_error_display = {fn, user};
 }
-
 extern "C" void aura_clear_jit_error_display_if_user(void* user) {
     std::scoped_lock lock(g_error_display_mtx);
     if (g_error_display.user == user)
         g_error_display = {};
 }
-
 // Issue #4321: JIT keyword literals. The intern callback writes
 // Evaluator::keyword_table_ (same slots the tree walker uses).
 // No workspace lock here: try_jit_execute already holds the mutate
@@ -7307,7 +6871,6 @@ namespace {
     KeywordHooks g_keyword_hooks;
     std::mutex g_keyword_hooks_mtx;
 } // namespace
-
 extern "C" void aura_set_keyword_hooks(int64_t (*intern)(void*, const char*),
                                        const char* (*name)(void*, int64_t), void* user_data) {
     std::scoped_lock lock(g_keyword_hooks_mtx);
@@ -7315,7 +6878,6 @@ extern "C" void aura_set_keyword_hooks(int64_t (*intern)(void*, const char*),
     g_keyword_hooks.name = name;
     g_keyword_hooks.user = user_data;
 }
-
 extern "C" void aura_clear_keyword_hooks_if_user(void* user) {
     if (!user)
         return;
@@ -7323,7 +6885,6 @@ extern "C" void aura_clear_keyword_hooks_if_user(void* user) {
     if (g_keyword_hooks.user == user)
         g_keyword_hooks = {};
 }
-
 int64_t aura_intern_keyword(const char* name) {
     int64_t (*fn)(void*, const char*) = nullptr;
     void* user = nullptr;
@@ -7336,7 +6897,6 @@ int64_t aura_intern_keyword(const char* name) {
         return 0;
     return fn(user, name ? name : "");
 }
-
 // Issue #4727: JIT quoted-symbol atoms. Mirrors the keyword hooks: the
 // intern callback goes through Evaluator::intern_symbol (name-keyed, global
 // to the evaluator), so a symbol compiled into native code and the same
@@ -7351,7 +6911,6 @@ namespace {
     SymbolHooks g_symbol_hooks;
     std::mutex g_symbol_hooks_mtx;
 } // namespace
-
 extern "C" void aura_set_symbol_hooks(int64_t (*intern)(void*, const char*),
                                       const char* (*name)(void*, int64_t), void* user_data) {
     std::scoped_lock lock(g_symbol_hooks_mtx);
@@ -7359,7 +6918,6 @@ extern "C" void aura_set_symbol_hooks(int64_t (*intern)(void*, const char*),
     g_symbol_hooks.name = name;
     g_symbol_hooks.user = user_data;
 }
-
 extern "C" void aura_clear_symbol_hooks_if_user(void* user) {
     if (!user)
         return;
@@ -7367,7 +6925,6 @@ extern "C" void aura_clear_symbol_hooks_if_user(void* user) {
     if (g_symbol_hooks.user == user)
         g_symbol_hooks = {};
 }
-
 extern "C" int64_t aura_intern_symbol(const char* name) {
     int64_t (*fn)(void*, const char*) = nullptr;
     void* user = nullptr;
@@ -7380,7 +6937,6 @@ extern "C" int64_t aura_intern_symbol(const char* name) {
         return 0;
     return fn(user, name ? name : "");
 }
-
 extern "C" const char* aura_symbol_name(int64_t idx) {
     static thread_local std::string tls;
     const char* (*fn)(void*, int64_t) = nullptr;
@@ -7398,7 +6954,6 @@ extern "C" const char* aura_symbol_name(int64_t idx) {
     tls = s;
     return tls.c_str();
 }
-
 extern "C" const char* aura_keyword_name(int64_t idx) {
     static thread_local std::string tls;
     const char* (*fn)(void*, int64_t) = nullptr;
@@ -7416,7 +6971,6 @@ extern "C" const char* aura_keyword_name(int64_t idx) {
     tls = s;
     return tls.c_str();
 }
-
 // === Cell runtime ===
 static std::vector<int64_t> g_cell_heap;
 // Issue #4093: owner-principal stamps parallel to g_cell_heap (entry i is
@@ -7424,7 +6978,6 @@ static std::vector<int64_t> g_cell_heap;
 // 0 = unstamped legacy cell). File-local next to the static heap — same
 // visibility class, no second capability model.
 static std::vector<std::uint64_t> g_cell_tenants;
-
 // Issue #4093: JIT production-face tenant gate for the process-global
 // cell / hash / pair heaps — the same shape as the #4057 set-car!/set-cdr!
 // arm. Production face = sandbox mode != 0 and (Strict or Restricted+MT).
@@ -7442,7 +6995,6 @@ static std::vector<std::uint64_t> g_cell_tenants;
 extern "C" int aura_jit_owner_sandbox_mode(void) noexcept;
 extern "C" int aura_jit_owner_check_isolation(std::uint64_t target_tenant, std::uint64_t ref_tenant,
                                               std::uint16_t bits, const char* op) noexcept;
-
 // Face probe only — must run BEFORE any g_*_tenants load so Soft/Off keeps
 // the zero-cost contract (no tenant load). Takes the sandbox mode explicitly:
 // the production ABI passes the owner hook value, the #4036-style checked
@@ -7451,7 +7003,6 @@ static bool jit_tenant_gate_armed(int sandbox_mode) {
     return sandbox_mode != 0 && (sandbox_mode == 2 || ::aura::core::sandbox::is_strict() ||
                                  ::aura::core::provenance::multi_tenant_env_active());
 }
-
 // Armed-face compare: returns true when the access must be SKIPPED. A stamp
 // mismatch denies locally (the #4057 set-car!/set-cdr! shape — no cross-grant
 // walk on the JIT heap path) and the deny is fired through the owner's
@@ -7470,7 +7021,6 @@ static bool jit_tenant_gate(std::uint64_t slot_tenant, std::uint64_t caller_tena
                                          aura::compiler::security::kEffectMutate, op);
     return true;
 }
-
 // Issue #4110: the tree-walker half of the hash gate. The
 // evaluator_primitives_vector.cpp prims (hash-ref / hash-has-key? /
 // hash-set! / hash-remove!) probed g_hash_tables[hidx] with no tenant
@@ -7488,7 +7038,6 @@ extern "C" bool aura_hash_gate_checked(std::uint64_t hidx, std::uint64_t caller_
     const std::uint64_t slot_tenant = (hidx < g_hash_tenants.size()) ? g_hash_tenants[hidx] : 0;
     return jit_tenant_gate(slot_tenant, caller_tenant, op);
 }
-
 int64_t aura_new_cell() {
     // Issue #157 Phase 2: write lock — push_back on g_cell_heap
     // is the same race as aura_alloc_pair.
@@ -7504,7 +7053,6 @@ int64_t aura_new_cell() {
     aura_unlock_workspace_write();
     return id;
 }
-
 // Issue #4093: explicit-tenant alloc seam (same #4036 rationale as
 // aura_alloc_closure_tenant) — tests/tools whose link order shadows the
 // strong owner hook, or that need a legacy unstamped (0) / foreign stamp,
@@ -7521,7 +7069,6 @@ extern "C" int64_t aura_new_cell_tenant(int64_t owner_tenant) {
     aura_unlock_workspace_write();
     return id;
 }
-
 // Issue #4093: explicit-context cell read — the gate body shared by the
 // production ABI and the checked seam (#4036 aura_free_closure_checked
 // shape: light-link test binaries shadow the strong owner hooks with weak
@@ -7564,22 +7111,18 @@ extern "C" int64_t aura_cell_get_checked(int64_t cell_id, std::uint64_t caller_t
     aura_unlock_workspace_read();
     return result;
 }
-
 int64_t aura_cell_get(int64_t cell_id) {
     return aura_cell_get_checked(cell_id, aura_jit_owner_capability_tenant(),
                                  aura_jit_owner_sandbox_mode());
 }
-
 // Issue #3720 / #4018: JIT cell / hash writes share Evaluator require_effect.
 // Weak stub in aura_jit_prim_dispatch_stub.cpp returns 0 (fail-closed).
 extern "C" int aura_jit_owner_require_effect(std::uint16_t bits, const char* op) noexcept;
-
 // Issue #4093: explicit-context cell write — the #4018 Mutate choke stays in
 // the production wrapper (hook-driven, #3720-covered); the checked seam
 // isolates the owner-compare semantics for light-link tests.
 extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site)
     __attribute__((weak));
-
 extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_t caller_tenant,
                                       int sandbox_mode) {
     const auto barrier = aura_gc_barrier_load();
@@ -7621,7 +7164,6 @@ extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_
     }
     aura_unlock_workspace_write();
 }
-
 // Issue #4600/#4606 family: the JIT'd __top__'s define-cell binds are
 // compiler plumbing (the loader publishing each define's closure — the
 // tree-walker's define processing writes the same binding through internal
@@ -7635,7 +7177,6 @@ extern "C" void aura_cell_set_jit_bind(int64_t cell_id, int64_t val) {
     aura_cell_set_checked(cell_id, val, aura_jit_owner_capability_tenant(),
                           aura_jit_owner_sandbox_mode());
 }
-
 // Issue #5640: language-level set! on a captured cell. The EDSL mutate choke
 // on aura_cell_set is fail-closed in a session-less exec_jit (no audit
 // mutation id), which silently dropped every captured-cell set! once the
@@ -7646,7 +7187,6 @@ void aura_cell_set_jit_lang(int64_t cell_id, int64_t val) {
     aura_cell_set_checked(cell_id, val, aura_jit_owner_capability_tenant(),
                           aura_jit_owner_sandbox_mode());
 }
-
 void aura_cell_set(int64_t cell_id, int64_t val) {
     // Issue #4018: require Mutate before any g_cell_heap write (#3720 choke
     // parity with aura_hash_set). Soft/Off require_effect is a no-op when
@@ -7656,12 +7196,10 @@ void aura_cell_set(int64_t cell_id, int64_t val) {
     aura_cell_set_checked(cell_id, val, aura_jit_owner_capability_tenant(),
                           aura_jit_owner_sandbox_mode());
 }
-
 // === Pair runtime (unified PairSlot pointer-based storage) ===
 // Phase 2: g_pair_slots stores pointers to PairSlot structs.
 // NON_ESCAPING: PairSlot allocated from TL arena
 // ESCAPED: PairSlot allocated from global heap
-
 // Issue #5222: dotted rest parameter of a JIT/AOT-compiled variadic
 // function. locals[start..start+count-1] are the trailing actual
 // arguments; the frame's env prefix sits below `start`. Zero trailing
@@ -7679,13 +7217,11 @@ extern "C" int64_t aura_pack_rest(int64_t* locals, int64_t start, int64_t count)
     }
     return list;
 }
-
 // Issue #5518 phase 2: root-mode collection seam (defined in runtime_ssot.cpp,
 // the runtime SSOT library shared with the evaluator).
 extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" void aura_maybe_collect_pairs();
 extern "C" void aura_maybe_collect_pairs_incremental();
-
 // Issue #5518 phase 2: reclaimed heap slots. The sweep frees the slot after
 // clearing its table cell; the same thread's next cons reuses it instead of
 // bumping a fresh slab slot, so a reclaimed loop keeps its slab footprint
@@ -7706,7 +7242,6 @@ namespace {
     // Issue #6161: lock-free empty probe. The cons hot path must not take
     // g_pair_slot_pool_mtx when no slot has ever been returned.
     std::atomic<std::size_t> g_pair_slot_pool_avail{0};
-
     void pair_slot_pool_put(PairSlot* const* slots, std::uint32_t n) {
         if (n == 0)
             return;
@@ -7716,7 +7251,6 @@ namespace {
         g_pair_slot_pool.insert(g_pair_slot_pool.end(), slots, slots + n);
         g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
     }
-
     std::uint32_t pair_slot_pool_get(PairSlot** out, std::uint32_t want) {
         std::scoped_lock lock(g_pair_slot_pool_mtx);
         const std::size_t n = std::min<std::size_t>(want, g_pair_slot_pool.size());
@@ -7731,7 +7265,6 @@ namespace {
         return static_cast<std::uint32_t>(n);
     }
 } // namespace
-
 extern "C" void aura_pair_slot_free(PairSlot* slot) {
     if (slot == nullptr)
         return;
@@ -7743,7 +7276,6 @@ extern "C" void aura_pair_slot_free(PairSlot* slot) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     t_pair_slot_free[t_pair_slot_free_n++] = slot;
 }
-
 extern "C" PairSlot* aura_pair_slot_take() {
     if (t_pair_slot_free_n == 0) {
         if (g_pair_slot_pool_avail.load(std::memory_order_acquire) == 0)
@@ -7756,7 +7288,6 @@ extern "C" PairSlot* aura_pair_slot_take() {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     return t_pair_slot_free[--t_pair_slot_free_n];
 }
-
 extern "C" void aura_pair_slot_pool_scavenge() {
     if (t_pair_slot_free_n > 0) {
         pair_slot_pool_put(t_pair_slot_free, t_pair_slot_free_n);
@@ -7770,11 +7301,9 @@ extern "C" void aura_pair_slot_pool_scavenge() {
         g_pair_slot_pool.shrink_to_fit();
     g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
 }
-
 static inline int64_t pair_capacity_error_value() noexcept {
     return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
 }
-
 int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     // Issue #6085 (G1): g_pair_slots lives on the shared heap; promote any
     // RequestArena-owned car/cdr before publishing the shared PairSlot.
@@ -7814,7 +7343,6 @@ int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = aura_jit_owner_capability_tenant();
     return (id << 6) | 1; // #4567: evaluator pair tag
 }
-
 int64_t aura_pair_car(int64_t pair_val) {
     // Issue #157 Phase 1: the read lock lives in the checked seam so
     // concurrent readers still share it and writers still exclude them.
@@ -7824,14 +7352,12 @@ int64_t aura_pair_car(int64_t pair_val) {
     return aura_pair_car_checked(pair_val, aura_jit_owner_capability_tenant(),
                                  aura_jit_owner_sandbox_mode());
 }
-
 int64_t aura_pair_cdr(int64_t pair_val) {
     // Issue #157 Phase 1: read lock, same as aura_pair_car.
     // Issue #4441: OpCdr slow path and the non-L2 arm.
     return aura_pair_cdr_checked(pair_val, aura_jit_owner_capability_tenant(),
                                  aura_jit_owner_sandbox_mode());
 }
-
 // Arena-based pair allocation (for NON_ESCAPING pairs, Phase 2)
 // Allocates PairSlot from TL arena instead of global heap.
 int64_t aura_alloc_pair_arena(int64_t car, int64_t cdr) {
@@ -7852,7 +7378,6 @@ int64_t aura_alloc_pair_arena(int64_t car, int64_t cdr) {
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = aura_jit_owner_capability_tenant();
     return (id << 6) | 1; // #4567: evaluator pair tag
 }
-
 // Issue #4093: explicit-tenant pair alloc seam (same #4036 rationale as
 // aura_alloc_closure_tenant — light-link binaries shadow the strong owner
 // hook, so tests stamp the owning principal directly). Same g_pair_slots
@@ -7878,7 +7403,6 @@ extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owne
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = static_cast<std::uint64_t>(owner_tenant);
     return (id << 6) | 1; // #4567: evaluator pair tag
 }
-
 // Issue #5531: hot metric RMW. The production pack compiles it out.
 // RelWithDebInfo defines AURA_PRODUCTION_PACK and not NDEBUG, so this
 // gate does not also require NDEBUG (unlike AURA_PCV_NOTE).
@@ -7889,7 +7413,6 @@ extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owne
 #else
 #define AURA_JIT_HOT_ADD(atom) (atom).fetch_add(1, std::memory_order_relaxed)
 #endif
-
 // L2 specialization: "unchecked" pair access (shape already verified).
 //
 // Issue #1710 (P0): a raw index into a reallocating vector was a silent
@@ -7910,13 +7433,10 @@ extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owne
 // builds an Evaluator leaves this null and keeps the old miss (0).
 using EvalPairFieldFn = int (*)(std::uint64_t id, int want_car, std::int64_t* out);
 static std::atomic<EvalPairFieldFn> g_eval_pair_field{nullptr};
-
 extern "C" void aura_set_eval_pair_field_fn(EvalPairFieldFn fn) noexcept {
     g_eval_pair_field.store(fn, std::memory_order_release);
 }
-
 extern "C" std::uint64_t aura_pair_jit_base();
-
 static bool eval_pair_field_below_jit(std::uint64_t id, bool want_car, std::int64_t* out) {
     if (id >= aura_pair_jit_base())
         return false;
@@ -7925,7 +7445,6 @@ static bool eval_pair_field_below_jit(std::uint64_t id, bool want_car, std::int6
         return false;
     return read(id, want_car ? 1 : 0, out) != 0;
 }
-
 static int64_t pair_field_locked(int64_t pair_val, bool want_car, const char* op,
                                  std::uint64_t caller_tenant, int sandbox_mode) {
     const uint64_t id = static_cast<uint64_t>(pair_val >> 6); // #4567
@@ -7954,7 +7473,6 @@ static int64_t pair_field_locked(int64_t pair_val, bool want_car, const char* op
     }
     return want_car ? g_pair_slots[id]->car : g_pair_slots[id]->cdr;
 }
-
 // Issue #4571 (L2): once per JIT activation of a function that reads
 // pairs. Nonzero when the #4093 tenant gate is not armed for the current
 // owner, so the inline car/cdr may read the slot without the stamp
@@ -7964,7 +7482,6 @@ static int64_t pair_field_locked(int64_t pair_val, bool want_car, const char* op
 extern "C" int64_t aura_jit_pair_inline_ok() {
     return jit_tenant_gate_armed(aura_jit_owner_sandbox_mode()) ? 0 : 1;
 }
-
 // Issue #4441: explicit-context slow-path pair field read (#4036 seam
 // shape — light-link binaries shadow the owner hooks; tests pass
 // caller/face). aura_pair_car / aura_pair_cdr delegate here with the
@@ -7974,13 +7491,11 @@ extern "C" int64_t aura_pair_car_checked(int64_t pair_val, std::uint64_t caller_
     // Issue #898: acquire-load of a non-moving segment cell. No read lock.
     return pair_field_locked(pair_val, /*want_car=*/true, "pair-car", caller_tenant, sandbox_mode);
 }
-
 extern "C" int64_t aura_pair_cdr_checked(int64_t pair_val, std::uint64_t caller_tenant,
                                          int sandbox_mode) {
     // Issue #898: same lock-free acquire load as aura_pair_car_checked.
     return pair_field_locked(pair_val, /*want_car=*/false, "pair-cdr", caller_tenant, sandbox_mode);
 }
-
 // Issue #4093: explicit-context unchecked pair field read (#4036 seam shape
 // — light-link binaries shadow the owner hooks; tests pass caller/face).
 extern "C" int64_t aura_pair_car_unchecked_checked(int64_t pair_val, std::uint64_t caller_tenant,
@@ -7996,7 +7511,6 @@ extern "C" int64_t aura_pair_car_unchecked_checked(int64_t pair_val, std::uint64
     // Issue #898: segment cell is an acquire load; no workspace read lock.
     return pair_field_locked(pair_val, /*want_car=*/true, "pair-car", caller_tenant, sandbox_mode);
 }
-
 int64_t aura_pair_car_unchecked(int64_t pair_val) {
     AURA_JIT_HOT_ADD(g_workspace_unchecked_fastpath_count);
     // Issue #1710: if L2 stamped a defuse version and it drifted, count
@@ -8010,7 +7524,6 @@ int64_t aura_pair_car_unchecked(int64_t pair_val) {
     return pair_field_locked(pair_val, /*want_car=*/true, "pair-car",
                              aura_jit_owner_capability_tenant(), aura_jit_owner_sandbox_mode());
 }
-
 int64_t aura_pair_cdr_unchecked(int64_t pair_val) {
     AURA_JIT_HOT_ADD(g_workspace_unchecked_fastpath_count);
     if (g_tls_pair_l2_defuse_stamp != UINT64_MAX) {
@@ -8022,18 +7535,15 @@ int64_t aura_pair_cdr_unchecked(int64_t pair_val) {
     return pair_field_locked(pair_val, /*want_car=*/false, "pair-cdr",
                              aura_jit_owner_capability_tenant(), aura_jit_owner_sandbox_mode());
 }
-
 // === Primitive call bridge ===
 // Global dispatcher function pointer — set by service.ixx to wrap evaluator primitives
 static int64_t (*g_prim_dispatcher)(int64_t slot, int64_t* args, int32_t argc) = nullptr;
-
 // Issue #114: counters for JIT observability. These are exposed
 // via `aura_prim_counters()` for telemetry. All atomic; relaxed
 // memory order is fine (we don't read-modify-write sequences
 // across these, just statistical counters).
 static std::atomic<uint64_t> g_prim_call_count{0};
 static std::atomic<uint64_t> g_prim_call_total_ns{0};
-
 void aura_set_prim_dispatcher(int64_t (*fn)(int64_t, int64_t*, int32_t)) {
     // Issue #157 Phase 1: write lock — g_prim_dispatcher is a
     // function pointer that aura_prim_call reads concurrently.
@@ -8047,7 +7557,6 @@ void aura_set_prim_dispatcher(int64_t (*fn)(int64_t, int64_t*, int32_t)) {
     g_prim_dispatcher = fn;
     aura_unlock_workspace_write();
 }
-
 // Issue #2576: N-arg PrimCall ABI.
 //   int64_t aura_prim_call(int64_t slot, int64_t* args, int64_t count);
 // JIT packs consecutive frame locals into a stack buffer and passes
@@ -8059,7 +7568,6 @@ void aura_set_prim_dispatcher(int64_t (*fn)(int64_t, int64_t*, int32_t)) {
 // Max matches typical varargs prims (string-append, format-like).
 // Above the cap: clamp + still call (partial) — prefer over crash.
 static constexpr int32_t kAuraPrimCallMaxArgs = 32;
-
 int64_t aura_prim_call(int64_t slot, int64_t* args, int64_t count) {
     // Issue #157 Phase 1: read lock — read of g_prim_dispatcher
     // races with aura_set_prim_dispatcher. The dispatcher function
@@ -8104,7 +7612,6 @@ int64_t aura_prim_call(int64_t slot, int64_t* args, int64_t count) {
     aura_unlock_workspace_read();
     return result;
 }
-
 // Issue #114: accessors for the primitive-call counters (read by
 // the JIT metrics snapshot).
 uint64_t aura_prim_call_count() {
@@ -8113,9 +7620,7 @@ uint64_t aura_prim_call_count() {
 uint64_t aura_prim_call_total_ns() {
     return g_prim_call_total_ns.load(std::memory_order_relaxed);
 }
-
 static int64_t (*g_hash_set_fn)(int64_t hash, int64_t key, int64_t val) = nullptr;
-
 // Issue #157 Phase 2: hash runtime (aura_hash_ref / aura_hash_set /
 // aura_hash_remove + aura_hash_get_flat_table + FlatHashTable::rebuild)
 // reads/writes g_hash_tables[hidx] and the FlatHashTable internals
@@ -8128,10 +7633,7 @@ static int64_t (*g_hash_set_fn)(int64_t hash, int64_t key, int64_t val) = nullpt
 // Phase 2 fix: wrap with aura_lock_workspace_read / aura_lock_workspace_write
 // (set: write; ref/remove: read; rebuild: write). Telemetry already in
 // place via g_workspace_mtx_bypass_count.
-
 // Hash-ref: (hash-ref hash key) → value or void
-
-
 // Issue #4093: explicit-context hash read (#4036 seam shape — light-link
 // test binaries shadow the strong owner hooks with weak fail-closed stubs,
 // so tests drive caller/face explicitly; same body the production ABI runs).
@@ -8179,12 +7681,10 @@ extern "C" int64_t aura_hash_ref_checked(int64_t hash_val, int64_t key_val,
     aura_unlock_workspace_read();
     return result;
 }
-
 int64_t aura_hash_ref(int64_t hash_val, int64_t key_val) {
     return aura_hash_ref_checked(hash_val, key_val, aura_jit_owner_capability_tenant(),
                                  aura_jit_owner_sandbox_mode());
 }
-
 // Issue #6070 follow-up: hash-ref / hash-has-key? dispatched from JIT native
 // code must probe JIT-layout entries (splitmix64 + 0x80) before the evaluator
 // primitive (FNV + fingerprint) runs. Tables can be mixed: OpHashSet writes
@@ -8209,7 +7709,6 @@ static bool jit_layout_key_eq(int64_t stored_key, int64_t search_key) noexcept {
         return false;
     return stored_slot->text == query_slot->text;
 }
-
 extern "C" int aura_hash_lookup_jit_layout(int64_t hash_val, int64_t key_val, const char* op_name,
                                            int64_t* out_val) {
     if (out_val == nullptr || !hash_ref_operand_is_hash(hash_val))
@@ -8250,7 +7749,6 @@ extern "C" int aura_hash_lookup_jit_layout(int64_t hash_val, int64_t key_val, co
     aura_unlock_workspace_read();
     return found;
 }
-
 // Issue #4855: the JIT's inline hash-ref (aura_jit.cpp OpHashRef) answers a
 // missing key with the void sentinel; the hash-ref primitive RAISES an
 // error that names the key. The evaluator wires a hook that mints the same
@@ -8264,12 +7762,10 @@ namespace {
     std::mutex g_hash_miss_error_mtx;
     HashMissErrorHook g_hash_miss_error;
 } // namespace
-
 extern "C" void aura_set_jit_hash_miss_error(int64_t (*hook)(void*, int64_t), void* user) {
     std::scoped_lock lock(g_hash_miss_error_mtx);
     g_hash_miss_error = {hook, user};
 }
-
 extern "C" int64_t aura_hash_ref_miss_error(int64_t key_val) {
     int64_t (*fn)(void*, int64_t) = nullptr;
     void* user = nullptr;
@@ -8282,7 +7778,6 @@ extern "C" int64_t aura_hash_ref_miss_error(int64_t key_val) {
         return 11; // void sentinel (unwired owner)
     return fn(user, key_val);
 }
-
 namespace {
     struct FixnumOverflowHook {
         int64_t (*hook)(void*) = nullptr;
@@ -8291,12 +7786,10 @@ namespace {
     std::mutex g_fixnum_overflow_mtx;
     FixnumOverflowHook g_fixnum_overflow;
 } // namespace
-
 extern "C" void aura_set_jit_fixnum_overflow(int64_t (*hook)(void*), void* user) {
     std::scoped_lock lock(g_fixnum_overflow_mtx);
     g_fixnum_overflow = {hook, user};
 }
-
 extern "C" int64_t aura_fixnum_overflow_error(void) {
     int64_t (*hook)(void*) = nullptr;
     void* user = nullptr;
@@ -8309,7 +7802,6 @@ extern "C" int64_t aura_fixnum_overflow_error(void) {
         return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
     return hook(user);
 }
-
 // Issue #5933: a failed cast mints the evaluator's TypeError value with
 // the expected/got blame. Unwired (AOT / light link) → generic RefError.
 namespace {
@@ -8320,13 +7812,11 @@ namespace {
     std::mutex g_cast_error_mtx;
     CastErrorHook g_cast_error;
 } // namespace
-
 extern "C" void aura_set_jit_cast_error(int64_t (*hook)(void*, int64_t, int64_t, int64_t),
                                         void* user) {
     std::scoped_lock lock(g_cast_error_mtx);
     g_cast_error = {hook, user};
 }
-
 extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame, int64_t value) {
     int64_t (*hook)(void*, int64_t, int64_t, int64_t) = nullptr;
     void* user = nullptr;
@@ -8339,7 +7829,6 @@ extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame, int
         return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
     return hook(user, type_tag, blame, value);
 }
-
 // Issue #5940: non-numeric arithmetic operand. The hook builds the same
 // TypeError text the interpreter's arithmetic primitives produce.
 namespace {
@@ -8350,13 +7839,11 @@ namespace {
     std::mutex g_arith_error_mtx;
     ArithErrorHook g_arith_error;
 } // namespace
-
 extern "C" void aura_set_jit_arith_error(int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t),
                                          void* user) {
     std::scoped_lock lock(g_arith_error_mtx);
     g_arith_error = {hook, user};
 }
-
 extern "C" int64_t aura_jit_arith_type_error(int64_t op_kind, int64_t lhs, int64_t rhs,
                                              int64_t blame) {
     int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t) = nullptr;
@@ -8370,7 +7857,6 @@ extern "C" int64_t aura_jit_arith_type_error(int64_t op_kind, int64_t lhs, int64
         return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
     return hook(user, op_kind, lhs, rhs, blame);
 }
-
 // Issue #5558: IR `Local` with operands[2]==1 unwraps an Error to the cause
 // the tree walker binds in catch. The host JIT has no evaluator in the
 // instruction, so the owner installs this hook. Unwired copies the word.
@@ -8382,12 +7868,10 @@ namespace {
     std::mutex g_error_cause_mtx;
     ErrorCauseHook g_error_cause;
 } // namespace
-
 extern "C" void aura_set_jit_error_cause(int64_t (*hook)(void*, int64_t), void* user) {
     std::scoped_lock lock(g_error_cause_mtx);
     g_error_cause = {hook, user};
 }
-
 extern "C" int64_t aura_jit_error_cause(int64_t val) {
     int64_t (*hook)(void*, int64_t) = nullptr;
     void* user = nullptr;
@@ -8400,7 +7884,6 @@ extern "C" int64_t aura_jit_error_cause(int64_t val) {
         return val;
     return hook(user, val);
 }
-
 static int64_t (*g_hash_str_convert_fn)(int64_t) = nullptr;
 extern "C" void aura_set_hash_str_convert_callback(int64_t (*fn)(int64_t)) {
     // Issue #1312 (P0): synchronize callback pointer with hash path readers.
@@ -8410,10 +7893,8 @@ extern "C" void aura_set_hash_str_convert_callback(int64_t (*fn)(int64_t)) {
 }
 // Issue #3720 / #4018: aura_jit_owner_require_effect declared above
 // aura_cell_set (same owner as aura_jit_prim_dispatch).
-
 extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int64_t raw_key,
                                                    std::int64_t raw_val) __attribute__((weak));
-
 // Issue #4093: explicit-context hash write — the #3720 Mutate choke stays in
 // the production wrapper (hook-driven); the checked seam isolates the
 // owner-compare semantics for light-link tests.
@@ -8535,7 +8016,6 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
     aura_unlock_workspace_write();
     return 0;
 }
-
 int64_t aura_hash_set(int64_t hash_val, int64_t pair_val) {
     // Issue #3720: require Mutate before any g_hash_tables write. Soft/Off
     // require_effect is a no-op (owner still must be wired — same fail-closed
@@ -8552,7 +8032,6 @@ int64_t aura_hash_set(int64_t hash_val, int64_t pair_val) {
     return aura_hash_set_checked(hash_val, pair_val, aura_jit_owner_capability_tenant(),
                                  aura_jit_owner_sandbox_mode());
 }
-
 int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
     // Issue #3720: Mutate choke before tombstone write (parity with hash-set!).
     // Issue #5190: same unpublished-local exemption as aura_hash_set.
@@ -8625,7 +8104,6 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
     aura_unlock_workspace_write();
     return result;
 }
-
 // Issue #4093: JIT hash alloc seam — the C-ABI alloc shape aura_alloc_pair
 // has for pairs, in the #4036 explicit-tenant form (light-link binaries
 // shadow the strong owner hook, so tests stamp the owning principal
@@ -8654,7 +8132,6 @@ int64_t aura_alloc_float(double value);
 double aura_float_ref(int64_t val);
 int64_t aura_alloc_string(const char* text);
 const char* aura_string_ref(int64_t val);
-
 // === Type coercion (CastOp) ===
 // Coerces a tagged value to the expected type_tag.
 // type_tag: 0=Int, 1=String, 2=Bool, 3=Dynamic/Any, 4=Float
@@ -8697,7 +8174,6 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
         auto res = std::from_chars(text.data(), text.data() + text.size(), out);
         return res.ec == std::errc{} && res.ptr == text.data() + text.size();
     };
-
     switch (base_tag) {
         case 0: { // Int
             if (is_fixnum(val))
@@ -8765,7 +8241,6 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
             return val;
     }
 }
-
 // === Reset runtime state (for session isolation) ===
 // Forward declaration — definition is at the bottom of the file
 // because it touches g_string_pool / g_float_pool (which are
@@ -8797,7 +8272,6 @@ struct ExFrame {
     std::uint64_t handler_block;
     std::uint64_t payload_slot;
 };
-
 // Issue #195: per-fiber exception state. The map is keyed
 // on fiber id (uint64_t). The default fiber id is 0 (when
 // no hook is installed). Concurrent fibers on the same
@@ -8809,7 +8283,6 @@ struct ExFrame {
 // it's NOT held during JIT execution or exception handling.
 static std::unordered_map<std::uint64_t, std::vector<ExFrame>> g_fiber_ex_stacks;
 static std::mutex g_fiber_ex_stacks_mtx_;
-
 // Issue #195: hook to get the current fiber's id. Set by
 // CompilerService via the fiber infrastructure. The hook
 // is `extern "C"` so it can be called from JIT-compiled
@@ -8823,7 +8296,6 @@ static std::mutex g_fiber_ex_stacks_mtx_;
 static aura_fiber_id_fn_t current_fiber_id_hook() noexcept {
     return aura_get_current_fiber_id_fn();
 }
-
 // Helper: get the current fiber's ExStack, creating an empty
 // one if it doesn't exist yet. Holds the mutex briefly.
 static std::vector<ExFrame>& get_current_ex_stack() {
@@ -8831,7 +8303,6 @@ static std::vector<ExFrame>& get_current_ex_stack() {
     std::scoped_lock lock(g_fiber_ex_stacks_mtx_);
     return g_fiber_ex_stacks[fid];
 }
-
 extern "C" void aura_exception_push(std::uint64_t handler_block, std::uint64_t payload_slot) {
     std::uint64_t fid = current_fiber_id_hook() ? current_fiber_id_hook()() : 0;
     std::scoped_lock lock(g_fiber_ex_stacks_mtx_);
@@ -8868,7 +8339,6 @@ extern "C" std::uint64_t aura_exception_depth() {
         return 0;
     return static_cast<std::uint64_t>(it->second.size());
 }
-
 // Issue #195: per-fiber observability. Returns the depth
 // for a specific fiber id (not necessarily the current one).
 // Used by the (jit:exception-fibers) Aura primitive to
@@ -8880,7 +8350,6 @@ extern "C" std::uint64_t aura_exception_depth_for_fiber(std::uint64_t fid) {
         return 0;
     return static_cast<std::uint64_t>(it->second.size());
 }
-
 // Issue #195: number of distinct fiber ids that have
 // exception state. Used by the (jit:exception-fibers)
 // Aura primitive.
@@ -8888,7 +8357,6 @@ extern "C" std::uint64_t aura_exception_fiber_count() {
     std::scoped_lock lock(g_fiber_ex_stacks_mtx_);
     return static_cast<std::uint64_t>(g_fiber_ex_stacks.size());
 }
-
 // Issue #195: clear all per-fiber exception state. Called
 // by the session-reset path (was previously clearing the
 // thread_local g_ex_stack).
@@ -8896,19 +8364,16 @@ extern "C" void aura_exception_clear_all() {
     std::scoped_lock lock(g_fiber_ex_stacks_mtx_);
     g_fiber_ex_stacks.clear();
 }
-
 // === Display bridge ===
 void aura_display_int(int64_t val) {
     // Fixnum-only: value is already untagged (caller shifts) or raw fixnum bits.
     fprintf(stdout, "%ld", static_cast<long>(val));
     fflush(stdout);
 }
-
 void aura_display_char(char c) {
     fputc(c, stdout);
     fflush(stdout);
 }
-
 // Issue #2574: Scheme `write` external representation for a string.
 // Wraps in quotes and escapes ", \, and common controls so the form is
 // re-readable. display uses raw fputs (no escapes).
@@ -8943,7 +8408,6 @@ static void fputs_scheme_write_string(const char* s, FILE* out) {
     }
     fputc('"', out);
 }
-
 // Issue #5176: vector elements live on the evaluator that minted them.
 // Unwired (AOT / light-link) leaves display on the raw-word fallback.
 namespace {
@@ -8954,22 +8418,18 @@ namespace {
     std::mutex g_vector_walk_mtx;
     VectorWalkHook g_vector_walk;
 } // namespace
-
 extern "C" void aura_set_jit_vector_walk(int (*fn)(void*, std::int64_t,
                                                    void (*)(std::int64_t, void*), void*),
                                          void* user) {
     std::scoped_lock lock(g_vector_walk_mtx);
     g_vector_walk = {fn, user};
 }
-
 extern "C" void aura_clear_jit_vector_walk_if_user(void* user) {
     std::scoped_lock lock(g_vector_walk_mtx);
     if (g_vector_walk.user == user)
         g_vector_walk = {};
 }
-
 static bool display_jit_vector(std::int64_t val, std::int64_t write_mode);
-
 // Issue #2572: full tagged-value display for JIT PrimCall fast-path.
 // Previous fast-path always called aura_display_int on the raw EvalValue
 // bits, so string constants (v2 STRING_BIAS encoding) printed as huge
@@ -8992,7 +8452,6 @@ void aura_display_value(int64_t val, int64_t write_mode) {
     using aura::compiler::types::RefHash;
     using aura::compiler::types::RefPair;
     using aura::compiler::types::RefVector;
-
     // Nesting depth for pair cars. The cdr walk below stays in this frame,
     // so a long list does not count as nested.
     static thread_local int display_depth = 0;
@@ -9009,7 +8468,6 @@ void aura_display_value(int64_t val, int64_t write_mode) {
         ~DisplayDepth() { --d_; }
         int& d_;
     } depth_guard(display_depth);
-
     if (val == kSpecialVoid) {
         fputs("()", stdout);
         fflush(stdout);
@@ -9154,7 +8612,6 @@ void aura_display_value(int64_t val, int64_t write_mode) {
     fprintf(stdout, "%ld", static_cast<long>(val));
     fflush(stdout);
 }
-
 // Prints #(...) for a live vector slot, or <vector> when the slot is gone.
 // Returns false only when no evaluator walk is wired.
 static bool display_jit_vector(std::int64_t val, std::int64_t write_mode) {
@@ -9196,13 +8653,10 @@ static bool display_jit_vector(std::int64_t val, std::int64_t write_mode) {
     }
     return false;
 }
-
 void aura_newline() {
     fputc('\n', stdout);
     fflush(stdout);
 }
-
-
 // ── Float pool (shared between alloc and ref) ────
 // Issue #613: v2 float encoding (mirrors v2 string encoding).
 // The pre-#613 encoding (`-10^16 - idx`, no shift) interleaved
@@ -9270,7 +8724,6 @@ inline std::unordered_map<std::uint64_t, std::vector<std::size_t>> g_float_free_
 inline std::size_t g_float_free_count = 0;
 inline std::vector<std::uint64_t> g_float_mint_serial;
 inline std::uint64_t g_float_mint_serial_next = 0;
-
 inline void float_resize_side_tables(std::size_t needed) {
     if (g_float_tenants.size() < needed)
         g_float_tenants.resize(needed, 0);
@@ -9279,7 +8732,6 @@ inline void float_resize_side_tables(std::size_t needed) {
     if (g_float_mint_serial.size() < needed)
         g_float_mint_serial.resize(needed, 0);
 }
-
 inline FloatPoolChunk* float_chunk_for_write(std::size_t idx) {
     const std::size_t chunk_index = idx >> kFloatChunkBits;
     if (chunk_index >= kFloatMaxChunks)
@@ -9291,7 +8743,6 @@ inline FloatPoolChunk* float_chunk_for_write(std::size_t idx) {
     }
     return chunk;
 }
-
 inline bool float_store(std::size_t idx, double value) {
     auto* chunk = float_chunk_for_write(idx);
     if (chunk == nullptr)
@@ -9299,7 +8750,6 @@ inline bool float_store(std::size_t idx, double value) {
     chunk->vals[idx & kFloatChunkMask].store(value, std::memory_order_relaxed);
     return true;
 }
-
 inline double float_load(std::size_t idx) noexcept {
     const std::size_t chunk_index = idx >> kFloatChunkBits;
     if (chunk_index >= kFloatMaxChunks)
@@ -9309,10 +8759,8 @@ inline double float_load(std::size_t idx) noexcept {
         return 0.0;
     return chunk->vals[idx & kFloatChunkMask].load(std::memory_order_relaxed);
 }
-
 // Owner / mint hooks declared in runtime_shared.h (strong defs in service.ixx,
 // weak stubs in aura_jit_prim_dispatch_stub.cpp / test_concurrent_stubs.cpp).
-
 std::int64_t aura_alloc_float(double value) {
     g_float_box_total.fetch_add(1, std::memory_order_relaxed);
     std::uint64_t bits = 0;
@@ -9353,7 +8801,6 @@ std::int64_t aura_alloc_float(double value) {
     aura_jit_note_float_mint();
     return aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
 }
-
 // Issue #5856: n boxes in one pool lock (aura_ext make_rows_typed). Takes
 // this owner's freed slots first (one pass over the free list from the back,
 // the order aura_alloc_float reuses them in), then fresh slots. The caller
@@ -9401,7 +8848,6 @@ void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out) {
         out[pos] = aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
     }
 }
-
 double aura_float_ref(std::int64_t val) {
     if (!aura::compiler::types::is_float_raw_v2(val))
         return 0.0;
@@ -9417,14 +8863,12 @@ double aura_float_ref(std::int64_t val) {
         return float_load(static_cast<std::size_t>(idx));
     return 0.0;
 }
-
 // Issue #4570: JIT float-pool size (the high-water mark) so
 // `aura --jit-session` ";;floatpool" and the L1 test can assert that a
 // float accumulator loop does not box per iteration.
 extern "C" std::uint64_t aura_jit_float_pool_size() {
     return static_cast<std::uint64_t>(g_float_pool_size.load(std::memory_order_acquire));
 }
-
 // Mark-time snapshot of the free slots (1 = on the free list at the mark).
 // release_unmarked uses it to tell "already free" from "free and re-minted
 // since the mark" — the string heap's free_slot_snapshot, same contract.
@@ -9432,12 +8876,10 @@ extern "C" void aura_float_pool_free_snapshot(std::vector<std::uint8_t>& out) {
     std::scoped_lock lock(g_float_pool_mtx);
     out = g_float_on_freelist;
 }
-
 // The pool high-water at the mark; slots at or past it are newborn.
 extern "C" std::uint64_t aura_float_pool_high_water() {
     return static_cast<std::uint64_t>(g_float_pool_size.load(std::memory_order_acquire));
 }
-
 // The mint serial limit: slots minted after this are newborn (the mark could
 // not see their owning value yet). Read BEFORE collecting roots, same as the
 // hash mint serial handshake.
@@ -9445,7 +8887,6 @@ extern "C" std::uint64_t aura_float_pool_mint_limit() {
     std::scoped_lock lock(g_float_pool_mtx);
     return g_float_mint_serial_next;
 }
-
 // Release the slots the reclaim found unreachable: seen[i] != 0 means slot i
 // is still referenced. Only slots THIS owner minted are released (a second
 // serve session's boxes are left alone). Slots already free, re-minted since
@@ -9478,7 +8919,6 @@ aura_float_pool_release_unmarked(const aura::compiler::GcMarkArray& seen,
     const std::size_t live = total > g_float_free_count ? total - g_float_free_count : 0;
     return static_cast<std::uint64_t>(live);
 }
-
 // Issue #5715: bounded-range float pool sweep for incremental GC slices.
 extern "C" std::uint64_t
 aura_float_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
@@ -9511,7 +8951,6 @@ aura_float_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
     const std::size_t live = total > g_float_free_count ? total - g_float_free_count : 0;
     return static_cast<std::uint64_t>(live);
 }
-
 // ── String pool ────────────────────────────────────────────
 // Uses EvalValue-compatible encoding: STRING_BIAS_VAL - idx
 // Issue #1306 (P0): mutex — concurrent push_back + index read was UB.
@@ -9528,9 +8967,7 @@ namespace {
     };
     struct ShardedStringIntern {
         std::array<StringInternShard, kStrInternShards> shards;
-
         StringInternShard& shard(std::size_t idx) { return shards.at(idx); }
-
         void clear() {
             for (auto& entry : shards) {
                 std::scoped_lock slock(entry.mtx);
@@ -9557,7 +8994,6 @@ extern "C" std::uint64_t aura_jit_string_pool_capacity_exhausted_total() noexcep
     return g_string_pool_capacity_exhausted.load(std::memory_order_relaxed);
 }
 static std::mutex g_string_pool_mtx;
-
 // Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT
 // slots are mirrored in the frame roots there). Trigger the evaluator's
 // full collection every 4096 string allocations; never from inside
@@ -9573,7 +9009,6 @@ extern "C" void aura_jit_string_gc_poll() noexcept {
         }
     }
 }
-
 // Issue #5995 / #6064 / #6165: length-aware lock-free paged pool read.
 // Chunks never move or reallocate, so returning the live slot's NUL-terminated
 // buffer directly is zero-copy and safe for multiple simultaneous views.
@@ -9589,18 +9024,15 @@ extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* ou
         *out_len = 0;
     return nullptr;
 }
-
 // Access string by index from JIT pool (TLS copy so pointer stays valid
 // until next call on this thread — safe vs concurrent alloc).
 const char* aura_jit_pool_string(std::size_t idx) {
     return aura_jit_pool_string_len(idx, nullptr);
 }
-
 // Get JIT pool size (lock-free acquire load)
 std::size_t aura_jit_pool_size() {
     return g_string_pool_size.load(std::memory_order_acquire);
 }
-
 namespace {
     // Issue #6064: per-worker free-slot TLAB (batch of 32 slots). Unclaimed
     // slots keep on_freelist == 1 so GC sweep skips them; reset bumps
@@ -9608,13 +9040,11 @@ namespace {
     class StringSlotTlab {
     public:
         static constexpr std::size_t kBatch = 32;
-
         StringSlotTlab() = default;
         StringSlotTlab(const StringSlotTlab&) = delete;
         StringSlotTlab& operator=(const StringSlotTlab&) = delete;
         StringSlotTlab(StringSlotTlab&&) = delete;
         StringSlotTlab& operator=(StringSlotTlab&&) = delete;
-
         ~StringSlotTlab() {
             if (count_ == 0)
                 return;
@@ -9627,7 +9057,6 @@ namespace {
                 g_string_free_list.push_back(slots_.at(pos));
             count_ = 0;
         }
-
         std::size_t pop() {
             const std::uint64_t cur_epoch =
                 g_string_pool_reset_epoch.load(std::memory_order_acquire);
@@ -9674,17 +9103,14 @@ namespace {
         std::array<std::size_t, kBatch> slots_{};
         std::size_t count_ = 0;
     };
-
     std::size_t pop_string_slot_tlab() {
         static thread_local StringSlotTlab tlab;
         return tlab.pop();
     }
-
     std::int64_t alloc_pool_string_view(std::string_view sv) {
         using aura::compiler::types::make_string_raw_v2;
         // Issue #6013: the GC poll runs at the JIT Jump safepoint, not here.
         g_string_alloc_since_gc.fetch_add(1, std::memory_order_relaxed);
-
         // Issue #6064: short strings (<= 128B) use 64-sharded content intern
         // (preserving #2577 without a global lock or shared_mutex); longer
         // non-symbol temporary strings bypass interning and pop directly from
@@ -9692,7 +9118,6 @@ namespace {
         const bool do_intern = sv.size() <= kStrInternMaxBytes;
         const std::size_t shard_idx =
             do_intern ? (aura::core::TransparentStringHash{}(sv) & (kStrInternShards - 1)) : 0;
-
         if (do_intern) {
             auto& shard = g_string_intern.shard(shard_idx);
             std::scoped_lock slock(shard.mtx);
@@ -9714,7 +9139,6 @@ namespace {
                 shard.map.erase(intern_it);
             }
         }
-
         const std::size_t idx = pop_string_slot_tlab();
         if (idx == ~std::size_t{0}) {
             g_string_pool_capacity_exhausted.fetch_add(1, std::memory_order_relaxed);
@@ -9727,30 +9151,25 @@ namespace {
                 std::memory_order_release);
             slot->on_freelist.store(0, std::memory_order_release);
         }
-
         if (do_intern) {
             auto& shard = g_string_intern.shard(shard_idx);
             std::scoped_lock slock(shard.mtx);
             shard.map.try_emplace(std::string(sv), idx);
         }
-
         // Issue #181 Cycle 2: v2 string encoding.
         return make_string_raw_v2(static_cast<std::uint64_t>(idx));
     }
 } // namespace
-
 extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len) {
     if (bytes == nullptr)
         return alloc_pool_string_view(std::string_view{});
     return alloc_pool_string_view(std::string_view(bytes, len));
 }
-
 extern "C" std::int64_t aura_alloc_string(const char* text) {
     if (text == nullptr)
         return alloc_pool_string_view(std::string_view{});
     return alloc_pool_string_view(std::string_view(text));
 }
-
 const char* aura_string_ref(std::int64_t val) {
     using aura::compiler::types::string_idx_raw_v2;
     if (!aura::compiler::types::is_string_raw_v2(val))
@@ -9766,7 +9185,6 @@ const char* aura_string_ref(std::int64_t val) {
     }
     return "";
 }
-
 // Copy a JIT-allocated string into an external string heap.
 // Returns the new string index in the external heap, or -1 if not found.
 // callback(idx) should return the new index after pushing to the external heap.
@@ -9785,11 +9203,9 @@ const char* aura_jit_string_content(std::int64_t val) {
     }
     return nullptr;
 }
-
 // ── Arena push/pop wrappers (no pointer arg needed for JIT) ──
 extern "C" void aura_jit_ev_req_arena_push() __attribute__((weak));
 extern "C" int64_t aura_jit_ev_req_arena_pop(int64_t raw_res) __attribute__((weak));
-
 void aura_arena_push() {
     tl_arena_push(&g_tl_arena);
 }
@@ -9839,23 +9255,18 @@ extern "C" int64_t aura_request_arena_pop(int64_t raw_res) {
 int64_t aura_arena_offset() {
     return static_cast<int64_t>(g_tl_arena.offset);
 }
-
 // ── Single-call hash table info (Phase 4b) ────────────────
 // Returns all hash table data in one call. LLVM IR does 1 call, then GEP from the pointers.
-
 // String key comparison callback (set by service.ixx).
 // Both keys are EvalValue-encoded strings from different heaps.
 // NULL = no string comparison needed (fixnum-only mode).
 static int64_t (*g_hash_str_eq_fn)(int64_t, int64_t) = nullptr;
-
-
 extern "C" void aura_set_hash_str_eq_callback(int64_t (*fn)(int64_t, int64_t)) {
     // Issue #1312 (P0): synchronize callback pointer with hash_key_eq readers.
     aura_lock_workspace_write();
     g_hash_str_eq_fn = fn;
     aura_unlock_workspace_write();
 }
-
 // Issue #4318: plant a pool slot without touching the intern map.
 // Tests use it to put the same bytes at a second index. aura_alloc_string
 // still returns the first interned index for that text.
@@ -9881,7 +9292,6 @@ extern "C" void aura_test_set_string_pool_slot(std::size_t idx, const char* s) {
         slot->on_freelist.store(0, std::memory_order_release);
     }
 }
-
 // Issue #6013 / #6064: JIT string pool mark snapshot + bounded sweep.
 extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& out) {
     const std::size_t pool_len = g_string_pool_size.load(std::memory_order_acquire);
@@ -9892,11 +9302,9 @@ extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& ou
         }
     }
 }
-
 extern "C" std::uint64_t aura_jit_string_pool_mint_limit() {
     return g_string_mint_serial_next.load(std::memory_order_acquire);
 }
-
 extern "C" void aura_jit_string_pool_touch(std::int64_t val) noexcept {
     if (!aura::compiler::types::is_string_raw_v2(val))
         return;
@@ -9910,7 +9318,6 @@ extern "C" void aura_jit_string_pool_touch(std::int64_t val) noexcept {
                                 std::memory_order_release);
     }
 }
-
 extern "C" std::uint64_t
 aura_jit_string_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
                                             const std::vector<std::uint8_t>& free_at_mark,
@@ -9968,20 +9375,16 @@ aura_jit_string_pool_release_unmarked_range(const aura::compiler::GcMarkArray& s
         *out_freed = freed;
     return freed;
 }
-
 // Issue #4319: test-only tally beside aura_hash_key_eq. Not a metrics
 // struct field and not a query key. OpHashRef's probe length is this
 // count, not the table capacity.
 static std::atomic<std::uint64_t> g_test_hash_key_eq_calls{0};
-
 extern "C" void aura_test_reset_hash_key_eq_calls() noexcept {
     g_test_hash_key_eq_calls.store(0, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_test_hash_key_eq_calls() noexcept {
     return g_test_hash_key_eq_calls.load(std::memory_order_relaxed);
 }
-
 extern "C" int64_t aura_hash_key_eq(int64_t stored_key, int64_t search_key) {
     g_test_hash_key_eq_calls.fetch_add(1, std::memory_order_relaxed);
     // Identical bits return before any pool lock.
@@ -10018,7 +9421,6 @@ extern "C" int64_t aura_hash_key_eq(int64_t stored_key, int64_t search_key) {
         return 0;
     return 0;
 }
-
 // === Reset runtime state (for session isolation) ===
 // Issue #136: clears g_string_pool and g_float_pool in addition
 // to the existing clear list. Previously these grew without
@@ -10142,7 +9544,6 @@ void aura_reset_runtime() {
     for (int i = 0; i < kJitPrimaryFnSlots; ++i)
         g_jit_fns[i] = {nullptr, 0, 0, 0};
 }
-
 // === Issue #195: C personality function scaffold ===
 //
 // This is the C personality function that LLVM's unwind
@@ -10181,14 +9582,12 @@ extern "C" _Unwind_Reason_Code aura_personality(int version, _Unwind_Action acti
     // Version 1 is the only supported version.
     if (version != 1)
         return _URC_FATAL_PHASE1_ERROR;
-
     // Check the exception class. Aura exceptions use a custom
     // class identifier (top 8 bytes of the _Unwind_Exception).
     // For now, accept any exception (the policy is "any Aura
     // exception matches the first handler in scope").
     (void)exceptionClass;
     (void)exceptionInfo;
-
     if (actions & _UA_SEARCH_PHASE) {
         // Search phase: walk the current fiber's ExStack. If any
         // frame has a non-zero handler_block, that handler
@@ -10208,7 +9607,6 @@ extern "C" _Unwind_Reason_Code aura_personality(int version, _Unwind_Action acti
     }
     return _URC_NO_REASON;
 }
-
 // Issue #195: helper to throw an Aura exception from JIT-
 // compiled code. The JIT's OpRaise lowering would emit an
 // `invoke` to this function. The function sets up the
@@ -10242,7 +9640,6 @@ extern "C" void aura_throw_exception(uint64_t payload) {
     ex.payload_storage = payload;
     _Unwind_RaiseException(&ex.header);
 }
-
 // Issue #5687: native list primitives over the JIT pair table. std/list's
 // sort hands its list to list-sort; the evaluator's list-sort reads pairs_
 // first and only falls back to g_pair_slots for ids past pairs_.size()
@@ -10255,7 +9652,6 @@ extern "C" void aura_throw_exception(uint64_t payload) {
 // JIT pair id out of pairs_. The driver's sentinel path re-runs the program
 // in the IR interpreter, which owns the error text for that input.
 static constexpr std::int64_t kJitListSentinel = std::numeric_limits<std::int64_t>::min();
-
 static bool jit_list_cell(std::int64_t v, std::int64_t* car, std::int64_t* cdr) {
     if (!aura::compiler::types::is_ref(v) ||
         aura::compiler::types::ref_type(v) != aura::compiler::types::RefPair)
@@ -10269,11 +9665,9 @@ static bool jit_list_cell(std::int64_t v, std::int64_t* car, std::int64_t* cdr) 
         *cdr = g_pair_slots[id]->cdr;
     return true;
 }
-
 extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr) {
     return jit_list_cell(v, car, cdr) ? 1 : 0;
 }
-
 static bool jit_list_collect(std::int64_t lst, std::vector<std::int64_t>& out) {
     std::int64_t v = lst;
     while (v != aura::compiler::types::kSpecialVoid) {
@@ -10286,21 +9680,18 @@ static bool jit_list_collect(std::int64_t lst, std::vector<std::int64_t>& out) {
     }
     return true;
 }
-
 static std::int64_t jit_list_build(const std::vector<std::int64_t>& elems) {
     std::int64_t out = aura::compiler::types::kSpecialVoid;
     for (auto it = elems.rbegin(); it != elems.rend(); ++it)
         out = aura_alloc_pair(*it, out);
     return out;
 }
-
 extern "C" std::int64_t aura_jit_list(const std::int64_t* args, std::int64_t n) {
     std::int64_t out = aura::compiler::types::kSpecialVoid;
     for (std::int64_t i = n - 1; i >= 0; --i)
         out = aura_alloc_pair(args[i], out);
     return out;
 }
-
 extern "C" std::int64_t aura_jit_list_length(std::int64_t lst) {
     std::int64_t n = 0;
     std::int64_t v = lst;
@@ -10313,7 +9704,6 @@ extern "C" std::int64_t aura_jit_list_length(std::int64_t lst) {
     }
     return n << 1; // fixnum encoding
 }
-
 extern "C" std::int64_t aura_jit_list_append(const std::int64_t* args, std::int64_t n) {
     if (n <= 0)
         return aura::compiler::types::kSpecialVoid;
@@ -10327,7 +9717,6 @@ extern "C" std::int64_t aura_jit_list_append(const std::int64_t* args, std::int6
     }
     return out;
 }
-
 extern "C" std::int64_t aura_jit_list_sort(std::int64_t a, std::int64_t b) {
     // list-sort accepts both (list-sort list less?) and (list-sort less? list)
     // (the evaluator swaps on "first is a procedure, second is not"). std's
@@ -10362,7 +9751,6 @@ extern "C" std::int64_t aura_jit_list_sort(std::int64_t a, std::int64_t b) {
         return kJitListSentinel;
     return jit_list_build(buf);
 }
-
 // Issue #5724: native foldl over the JIT pair table. std/list's helpers
 // (sum/count/...) call the higher-order foldl primitive; the evaluator's
 // foldl would hand a JIT closure word to apply_closure, which cannot
@@ -10387,7 +9775,6 @@ extern "C" std::int64_t aura_jit_foldl(std::int64_t fn, std::int64_t acc, std::i
     }
     return acc;
 }
-
 // Issue #5724: native map/filter over the JIT pair table. Like foldl, the
 // evaluator versions hand the list to apply_closure and cannot dispatch a
 // JIT closure.
@@ -10411,7 +9798,6 @@ extern "C" std::int64_t aura_jit_map(std::int64_t fn, std::int64_t lst) {
     }
     return jit_list_build(out);
 }
-
 extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst) {
     std::vector<std::int64_t> out;
     std::int64_t v = lst;
@@ -10433,5 +9819,4 @@ extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst) {
     }
     return jit_list_build(out);
 }
-
 } // extern "C"

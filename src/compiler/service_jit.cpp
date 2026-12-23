@@ -1,9 +1,7 @@
 // service_jit.cpp — CompilerService::try_jit_execute moved out of the
 // module interface (#5242). Move-only: the body is unchanged.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "aura_jit.h"                        // aura::jit
 #include "aura_jit_bridge.h"                 // deopt-pending / AOT table epoch
 #include "runtime_shared.h"                  // g_use_arena
@@ -18,13 +16,9 @@ module;
 #include "compiler/tier_bandit.hh"           // Issue #6106: compile latency feedback
 #include "core/workspace_epoch.hh"           // current_mutation_epoch
 #include "lock_order_audit.h"                // lock_order
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 void CompilerService::note_adaptive_jit_unit_(
     const aura::ir::IRFunction& ir_fn, const aura::jit::FlatFunction& flat_fn,
     aura::jit::ScalarFn fn_ptr, const std::vector<aura::compiler::jit_assume::Dep>& deps,
@@ -57,7 +51,6 @@ void CompilerService::note_adaptive_jit_unit_(
     if (!published)
         units().set_state(uid, UnitState::Invalidated);
 }
-
 std::optional<types::EvalValue>
 CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                                  const std::vector<std::vector<std::uint8_t>>* escape_maps) {
@@ -81,10 +74,8 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
         aura::compiler::jit_assume::define_clock().load(std::memory_order_acquire);
     if (ir_mod.functions.empty())
         return std::nullopt;
-
     // Set string pool before compiling (for OpConstString)
     jit_.set_string_pool(&ir_mod.string_pool);
-
     // Issue #4388: entry cache-hit state across the register loop.
     bool entry_cache_hit = false;
     bool entry_cache_hit_refused = false;
@@ -92,7 +83,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
     std::uint64_t entry_hit_epoch = 0;
     std::uint64_t entry_hit_drop_gen = 0;
     try_jit_entry_hit_refused_for_test_ = 0;
-
     // Compile ALL functions (with JIT cache) and register with runtime
     for (auto& ir_fn : ir_mod.functions) {
         // Issue #4567: same unique name as exec_jit. A shared
@@ -103,7 +93,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
             ir_fn.name = stem + "#" + std::to_string(ir_fn.id);
         }
         std::uint32_t env_count = static_cast<std::uint32_t>(ir_fn.free_vars.size());
-
         // Check JIT cache (shared lock for read, unique for write).
         aura::jit::ScalarFn fn_ptr = nullptr;
         bool need_compile = true;
@@ -201,7 +190,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
             // at entry by aura_check_shape_guard.
             const uint8_t* final_shape_map = nullptr;
             auto fn_key = shape::make_fn_key(session_id_, ir_fn.name);
-
             // Build FlatFunction from IR function (with shape_id stamping)
             std::vector<std::vector<aura::jit::FlatInstruction>> flat_instrs(ir_fn.blocks.size());
             std::vector<aura::jit::FlatBlock> flat_blocks(ir_fn.blocks.size());
@@ -241,7 +229,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                 }
             }
             // Issue #4567: final_shape_map stays null (no synthetic stamp).
-
             aura::jit::FlatFunction flat_fn{ir_fn.name.c_str(),
                                             ir_fn.entry_block,
                                             ir_fn.local_count,
@@ -278,7 +265,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                 if (flat_fn.source_marker == 1 && flat_fn.provenance != 0)
                     break;
             }
-
             // Issue #4568: per-arg feedback. The aggregate above passes
             // final_shape_map as const_tags (still null). The map, when
             // one exists, is shape_map only. Storage outlives compile.
@@ -306,7 +292,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                     }
                 }
             }
-
             // Skip if already cached at the current mutation epoch
             // (prevents duplicate JIT symbols). Issue #4073: a stale
             // last_seen_epoch_ must not revive the pre-mutate ScalarFn.
@@ -371,7 +356,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                 }
             }
         }
-
         // Issue #4388: production cache hit re-samples before publish.
         // The test hook stands in for the other fiber's facade.
         if (cache_hit && aura::compiler::typed_audit::production_defaults_active()) {
@@ -395,7 +379,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                 cache_hit = false;
             }
         }
-
         // Register with runtime for closure calls
         // Issue #2022: preserve MacroIntroduced into native side-table.
         {
@@ -439,14 +422,12 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
             entry_hit_drop_gen = hit_drop_gen;
         }
     }
-
     // Find and execute entry function
     auto entry_it = std::find_if(
         ir_mod.functions.begin(), ir_mod.functions.end(),
         [&](const aura::ir::IRFunction& f) { return f.id == ir_mod.entry_function_id; });
     if (entry_it == ir_mod.functions.end())
         return std::nullopt;
-
     auto& entry = *entry_it;
     std::vector<std::int64_t> locals(entry.local_count, 0);
     // Issue #3758: same execute catalog as IRInterpreter::execute.
@@ -471,23 +452,19 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
         fn_ptr = reinterpret_cast<void*>(try_jit_scalar_override_for_test_);
     if (!fn_ptr)
         return std::nullopt;
-
     (void)aura_jit_take_prologue_deopt_sentinel();
     auto raw_result = reinterpret_cast<aura::jit::ScalarFn>(fn_ptr)(locals.data(), entry.arg_count);
     // Issue #4084: prologue deopt's fixnum 0 is not a successful value.
     // nullopt → interpreter runs the restored IR.
     if (aura_jit_take_prologue_deopt_sentinel() != 0)
         return std::nullopt;
-
     // ── Convert JIT result to proper EvalValue type ──
     types::EvalValue result_type;
     uint32_t ret_slot = std::numeric_limits<uint32_t>::max();
-
     for (auto& block : entry.blocks)
         for (auto& instr : block.instructions)
             if (instr.opcode == aura::ir::IROpcode::Return)
                 ret_slot = instr.operands[0];
-
     // Follow data flow through OpLocal to find the actual producer
     if (ret_slot != std::numeric_limits<uint32_t>::max()) {
         uint32_t search_slot = ret_slot;
@@ -568,7 +545,6 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
         try_chain:;
         }
     }
-
 result_done:
     if (result_type.val == 0 && raw_result != 0) {
         if (raw_result == 11)
@@ -582,13 +558,11 @@ result_done:
     }
     return result_type;
 }
-
 void CompilerService::on_shape_deopt_hook(shape::FnKey fn_key, std::uint64_t version,
                                           std::uint32_t dirty_scope) noexcept {
     (void)version;
     if (dirty_scope == 0)
         return;
-
     std::string name;
     for (const auto& [n, _] : ir_cache_v2_) {
         if (shape::make_fn_key(session_id_, n) == fn_key) {
@@ -614,13 +588,11 @@ void CompilerService::on_shape_deopt_hook(shape::FnKey fn_key, std::uint64_t ver
             }
         }
     }
-
     if (dirty_scope == shape::kShapeDirtyScopeStabilityLoss) {
         metrics_.shape_changes_observed.fetch_add(1, std::memory_order_relaxed);
         shape::shape_deopt_storm_count.fetch_add(1, std::memory_order_relaxed);
         bump_shape_fiber_refresh();
     }
-
     // Issue #4510: under production defaults the hook must NOT publish a
     // process C-bridge or Mutation bump. The historical bare
     // bump_bridge_epoch() re-pointed g_current_bridge_epoch process-wide
@@ -633,7 +605,6 @@ void CompilerService::on_shape_deopt_hook(shape::FnKey fn_key, std::uint64_t ver
     // historical address != nullptr test tripped -Werror=address once the
     // body left the interface. The call is the same.
     const bool production_active = aura_production_defaults_active_probe() != 0;
-
     // Issue #1521: ArenaCompact — coordinate IR dirty + fiber refresh
     // without counting as deopt storm / mutation churn.
     if (dirty_scope == shape::kShapeDirtyScopeArenaCompact) {
@@ -671,7 +642,6 @@ void CompilerService::on_shape_deopt_hook(shape::FnKey fn_key, std::uint64_t ver
         }
         return;
     }
-
     if (!name.empty()) {
         mark_shape_dirty_for_fn_key(fn_key);
         if (production_active) {
@@ -716,5 +686,4 @@ void CompilerService::on_shape_deopt_hook(shape::FnKey fn_key, std::uint64_t ver
         }
     }
 }
-
 } // namespace aura::compiler

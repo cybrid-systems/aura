@@ -4,10 +4,8 @@
 // Blocks are labels and Branch/Jump are goto. Every IROpcode is written
 // out; an opcode outside the 55-wide enum is a located refusal. The same
 // module emits the same bytes (no clocks, no heap addresses).
-
 module;
 #include "core/scale_constants.hh"
-
 #include "core/escape_analysis.hh" // Issue #5735: NoEscape stack allocation in AOT-C
 #include "core/transparent_string_hash.hh"
 #include <cctype>
@@ -22,15 +20,11 @@ module;
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
 export module aura.compiler.aot_c;
-
 import std;
 import aura.compiler.ir;
 import aura.core.type;
-
 namespace aura::compiler {
-
 export class AotCDiagnostic {
 public:
     void set_path(std::string path) { path_ = std::move(path); }
@@ -38,7 +32,6 @@ public:
     void set_column(std::uint32_t column) noexcept { column_ = column; }
     void set_opcode(std::string opcode) { opcode_ = std::move(opcode); }
     void set_detail(std::string detail) { detail_ = std::move(detail); }
-
     [[nodiscard]] std::string format() const {
         const char* shown = path_.empty() ? "-" : path_.c_str();
         return std::format("error: {}:{}:{}: cannot emit C: {} ({})", shown, line_, column_,
@@ -52,7 +45,6 @@ private:
     std::string opcode_;
     std::string detail_;
 };
-
 export class AotCResult {
 public:
     [[nodiscard]] bool succeeded() const noexcept {
@@ -69,7 +61,6 @@ private:
     std::string source_;
     std::vector<AotCDiagnostic> diagnostics_;
 };
-
 export class AotCRequest {
 public:
     void set_module(const aura::ir::IRModule* module) noexcept { module_ = module; }
@@ -101,7 +92,6 @@ public:
             profile_hot_.insert(std::move(name));
         profile_active_ = true;
     }
-
     [[nodiscard]] const aura::ir::IRModule* module() const noexcept { return module_; }
     [[nodiscard]] std::string_view origin() const noexcept { return origin_; }
     [[nodiscard]] std::uint32_t prelude_lines() const noexcept { return prelude_lines_; }
@@ -135,7 +125,6 @@ private:
     std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
         profile_hot_;
 };
-
 // Issue #5551: one located refusal from the coverage walk. `unbound` selects
 // UnboundVariable (exit 4); every other row is a type error (exit 1).
 export class AotCRefusal {
@@ -144,7 +133,6 @@ public:
     void set_line(std::uint32_t line) noexcept { line_ = line; }
     void set_column(std::uint32_t column) noexcept { column_ = column; }
     void set_unbound(bool unbound) noexcept { unbound_ = unbound; }
-
     [[nodiscard]] const std::string& message() const noexcept { return message_; }
     [[nodiscard]] std::uint32_t line() const noexcept { return line_; }
     [[nodiscard]] std::uint32_t column() const noexcept { return column_; }
@@ -156,12 +144,10 @@ private:
     std::uint32_t column_ = 0;
     bool unbound_ = false;
 };
-
 export class AotCSupportResult {
 public:
     void add(AotCRefusal refusal) { refusals_.push_back(std::move(refusal)); }
     void set_exit_code(int code) noexcept { exit_code_ = code; }
-
     [[nodiscard]] const std::vector<AotCRefusal>& refusals() const noexcept { return refusals_; }
     [[nodiscard]] int exit_code() const noexcept { return exit_code_; }
 
@@ -169,9 +155,7 @@ private:
     std::vector<AotCRefusal> refusals_;
     int exit_code_ = 0;
 };
-
 namespace {
-
     class Site {
     public:
         void set_path(std::string path) { path_ = std::move(path); }
@@ -186,7 +170,6 @@ namespace {
         std::uint32_t line_ = 1;
         std::uint32_t column_ = 1;
     };
-
     [[nodiscard]] std::string c_escape(std::string_view text) {
         std::string out;
         out.reserve(text.size() + 8);
@@ -218,7 +201,6 @@ namespace {
         }
         return out;
     }
-
     [[nodiscard]] std::string comment_text(std::string_view text) {
         std::string out;
         out.reserve(text.size());
@@ -236,7 +218,6 @@ namespace {
         }
         return out;
     }
-
     // func_and_node packs the function index in the high half and the AST node
     // in the low half. origin sits between the two integers so they are not
     // adjacent parameters.
@@ -275,7 +256,6 @@ namespace {
             site.set_line(site.line() - prelude_lines);
         return site;
     }
-
     // A node the bridge did not record, or a node inside the spliced
     // prelude, is not a user error. Line 1 column 1 from a missing node
     // stays on the origin and must not be reported.
@@ -283,7 +263,6 @@ namespace {
         Site site;
         bool user = false;
     };
-
     [[nodiscard]] UserSite user_site(const aura::ir::IRModule& mod, std::uint32_t func_index,
                                      std::uint32_t node, std::string_view origin,
                                      std::uint32_t prelude_lines) {
@@ -307,12 +286,10 @@ namespace {
         located.user = located.site.path() != "<prelude>";
         return located;
     }
-
     [[nodiscard]] const char* opcode_name(aura::ir::IROpcode opcode) {
         const auto* info = aura::ir::lookup_opcode(opcode);
         return info != nullptr ? info->name.data() : "opcode";
     }
-
     void refuse(AotCResult& result, const Site& site, std::string op_name,
                 std::string_view detail) {
         AotCDiagnostic diagnostic;
@@ -323,7 +300,6 @@ namespace {
         diagnostic.set_detail(std::string(detail));
         result.add(std::move(diagnostic));
     }
-
     [[nodiscard]] bool block_exists(const aura::ir::IRFunction& func, std::uint32_t block_id) {
         for (const auto& block : func.blocks) {
             if (block.id == block_id)
@@ -331,7 +307,6 @@ namespace {
         }
         return false;
     }
-
     [[nodiscard]] bool block_ids_unique(const aura::ir::IRFunction& func) {
         for (std::size_t left = 0; left < func.blocks.size(); ++left) {
             for (std::size_t right = left + 1; right < func.blocks.size(); ++right) {
@@ -341,7 +316,6 @@ namespace {
         }
         return true;
     }
-
     [[nodiscard]] std::uint32_t slot_span(const aura::ir::IRFunction& func) {
         std::uint32_t span = func.local_count == 0 ? 1u : func.local_count;
         const auto note_slot = [&span](std::uint32_t slot) {
@@ -467,13 +441,11 @@ namespace {
             span = 1;
         return span;
     }
-
     [[nodiscard]] std::string i64_literal(std::int64_t value) {
         if (value == std::numeric_limits<std::int64_t>::min())
             return "(-9223372036854775807LL-1)";
         return std::format("{}LL", value);
     }
-
     void append_stmt(std::string& out, const Site& site, const char* op_name,
                      std::string_view stmt) {
         out += "  /* ";
@@ -485,7 +457,6 @@ namespace {
         out += stmt;
         out.push_back('\n');
     }
-
     constexpr const char* kPreamble = R"AOTC(
 #include <stdint.h>
 #include <stddef.h>
@@ -493,9 +464,7 @@ namespace {
 #include <stdio.h>
 #include <stdlib.h>
 #include "aura_rt.h"
-
 typedef int64_t aura_v;
-
 #define AURA_V_FALSE 3LL
 #define AURA_V_TRUE 7LL
 #define AURA_V_VOID 11LL
@@ -542,7 +511,6 @@ typedef int64_t aura_v;
 #define AURA_C_SHASH_SLOTS 32u
 #define AURA_C_SCLOSURE_CAP 128u
 #define AURA_C_SCLOSURE_ENV 16u
-
 /* Issue #5735: Stack-discipline bump pools for compile-time NoEscape pairs,
  * local hashes, and internal closures — zero heap allocation, LIFO unwind on
  * function exit, and visited by aura_c_visit_roots for GC root soundness. */
@@ -557,7 +525,6 @@ static uint32_t aura_c_sc_func[AURA_C_SCLOSURE_CAP];
 static uint32_t aura_c_sc_env_n[AURA_C_SCLOSURE_CAP];
 static aura_v aura_c_sc_env[AURA_C_SCLOSURE_CAP * AURA_C_SCLOSURE_ENV];
 static uint32_t aura_c_sc_top;
-
 static uint32_t aura_c_depth;
 static int aura_c_depth_hit;
 static aura_v aura_c_tail_buf[64];
@@ -596,7 +563,6 @@ static const char* aura_c_err_msg[AURA_C_CAP];
 static uint32_t aura_c_err_line[AURA_C_CAP];
 static uint32_t aura_c_err_col[AURA_C_CAP];
 static unsigned char aura_c_err_kind[AURA_C_CAP];
-
 static void aura_c_depth_fail(void) {
     if (aura_c_depth_hit)
         return;
@@ -604,7 +570,6 @@ static void aura_c_depth_fail(void) {
     fprintf(stderr, "error: internal error: recursion depth exceeded (>1048576)\n");
     fflush(stderr);
 }
-
 /* One heap activation. The C stack cannot reach the interpreter cap
  * (1048576 frames); the driver in the image loops these instead. The
  * act is never realloc'd, so the embedded AuraRtFrame address stays
@@ -635,27 +600,21 @@ struct AuraCAct {
     int marks_set;
     AuraRtFrame frame;
 };
-
 static AuraCAct* aura_c_live;
 static aura_v aura_c_pack[65];
 static aura_v aura_c_ret;
-
 static aura_v aura_c_err_cause[AURA_C_CAP];
 static uint32_t aura_c_err_n;
 static aura_v aura_c_tops[AURA_C_CAP];
 static aura_v aura_c_linear[AURA_C_CAP];
 static uint32_t aura_c_linear_n;
-
 static int aura_c_truthy(aura_v val) { return val != AURA_V_FALSE; }
-
 static aura_v aura_c_box_i64(long long num) {
     if (num > AURA_FIXNUM_MAX || num < AURA_FIXNUM_MIN)
         return aura_rt_box_f64((double)num);
     return (aura_v)((unsigned long long)num << 1);
 }
-
 static long long aura_c_unbox_i64(aura_v val) { return (long long)val >> 1; }
-
 static int aura_c_as_num(aura_v val, double* out) {
     if (AURA_C_IS_FIXNUM(val)) {
         *out = (double)aura_c_unbox_i64(val);
@@ -667,7 +626,6 @@ static int aura_c_as_num(aura_v val, double* out) {
     }
     return 0;
 }
-
 static const char* aura_c_bytes_n(aura_v val, size_t* len) {
     unsigned long long idx;
     int is_str = AURA_C_IS_STRING(val);
@@ -715,9 +673,7 @@ static const char* aura_c_bytes_n(aura_v val, size_t* len) {
         *len = 0;
     return 0;
 }
-
 static const char* aura_c_bytes(aura_v val) { return aura_c_bytes_n(val, 0); }
-
 /* Issue #5679: grow the dynamic table. Each entry owns its bytes, so a
  * caller can file any length (the old fixed 160-byte slot could not). */
 static int aura_c_dyn_reserve(uint32_t need) {
@@ -738,7 +694,6 @@ static int aura_c_dyn_reserve(uint32_t need) {
     aura_c_dyn_cap = cap;
     return 1;
 }
-
 /* Return 0 when the pool cannot grow; the caller turns that into a real
  * "string pool exhausted" diagnostic. It must never alias literal 0. */
 static aura_v aura_c_intern_n(const char* text, size_t n, int allow_trunc) {
@@ -768,13 +723,11 @@ static aura_v aura_c_intern_n(const char* text, size_t n, int allow_trunc) {
     i = aura_c_dyn_n++;
     return AURA_C_MAKE_STRING(aura_c_lit_count() + i);
 }
-
 static aura_v aura_c_dyn_string(const char* text) {
     if (text == 0)
         text = "";
     return aura_c_intern_n(text, strlen(text), 1);
 }
-
 /* kind 0: bare (fixnum overflow). Display keeps the historical line.
  * kind 1: type error. kind 2: the program's own error or raise. */
 static aura_v aura_c_push_error(aura_v cause, const char* msg, unsigned char kind) {
@@ -794,13 +747,10 @@ static aura_v aura_c_push_error(aura_v cause, const char* msg, unsigned char kin
     }
     return AURA_C_REF(AURA_C_TY_ERROR, idx);
 }
-
 static aura_v aura_c_make_error(aura_v cause) { return aura_c_push_error(cause, 0, 0); }
-
 static aura_v aura_c_type_error(const char* msg) {
     return aura_c_push_error(aura_c_dyn_string(msg), 0, 1);
 }
-
 /* Fixnum overflow stays unlocated, matching the interpreter display. */
 static aura_v aura_c_overflow_error(void) {
     uint32_t saved_line = aura_c_line;
@@ -813,13 +763,10 @@ static aura_v aura_c_overflow_error(void) {
     aura_c_col = saved_col;
     return err;
 }
-
 static aura_v aura_c_user_error(aura_v cause) { return aura_c_push_error(cause, 0, 2); }
-
 static int aura_c_is_error(aura_v val) {
     return AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_ERROR;
 }
-
 static aura_v aura_c_error_cause(aura_v val) {
     unsigned long long idx;
     if (!aura_c_is_error(val))
@@ -829,7 +776,6 @@ static aura_v aura_c_error_cause(aura_v val) {
         return AURA_V_VOID;
     return aura_c_err_cause[idx];
 }
-
 static const char* aura_c_err_text(uint32_t idx, int display_face) {
     const char* lit;
     if (aura_c_err_kind[idx] == 0)
@@ -841,7 +787,6 @@ static const char* aura_c_err_text(uint32_t idx, int display_face) {
         return aura_c_err_msg[idx];
     return "<error>";
 }
-
 static void aura_c_report(aura_v val, int display_face) {
     unsigned long long idx;
     const char* text;
@@ -870,16 +815,13 @@ static void aura_c_report(aura_v val, int display_face) {
     fflush(stderr);
     aura_c_displayed_error = 1;
 }
-
 static int aura_c_oom_reported;
-
 static void aura_c_note_oom(void) {
     if (aura_c_oom_reported == 0) {
         fprintf(stderr, "error: out of memory\n");
         aura_c_oom_reported = 1;
     }
 }
-
 static aura_v aura_c_cons(aura_v car, aura_v cdr) {
     int64_t out = 0;
     if (aura_rt_cons(car, cdr, &out) != 0) {
@@ -888,7 +830,6 @@ static aura_v aura_c_cons(aura_v car, aura_v cdr) {
     }
     return out;
 }
-
 static aura_v aura_c_spair_cons(aura_v car, aura_v cdr) {
     if (aura_c_sp_top < AURA_C_SPAIR_CAP) {
         uint32_t idx = aura_c_sp_top++;
@@ -898,7 +839,6 @@ static aura_v aura_c_spair_cons(aura_v car, aura_v cdr) {
     }
     return aura_c_cons(car, cdr);
 }
-
 static int aura_c_act_fit(AuraCAct* act, uint32_t span) {
     aura_v* slots;
     if (act == 0 || span == 0u || span > 100000u)
@@ -918,7 +858,6 @@ static int aura_c_act_fit(AuraCAct* act, uint32_t span) {
     act->cap_n = span;
     return 1;
 }
-
 static AuraCAct* aura_c_act_alloc(void) {
     AuraCAct* act = (AuraCAct*)calloc(1, sizeof *act);
     if (act == 0) {
@@ -931,7 +870,6 @@ static AuraCAct* aura_c_act_alloc(void) {
     aura_c_live = act;
     return act;
 }
-
 static void aura_c_act_free(AuraCAct* act) {
     if (act == 0)
         return;
@@ -945,7 +883,6 @@ static void aura_c_act_free(AuraCAct* act) {
     free(act->slots);
     free(act);
 }
-
 static aura_v aura_c_car(aura_v val) {
     int64_t out = 0;
     if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR) {
@@ -958,7 +895,6 @@ static aura_v aura_c_car(aura_v val) {
         return aura_c_type_error("car: not a pair");
     return out;
 }
-
 static aura_v aura_c_cdr(aura_v val) {
     int64_t out = 0;
     if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR) {
@@ -971,14 +907,12 @@ static aura_v aura_c_cdr(aura_v val) {
         return aura_c_type_error("cdr: not a pair");
     return out;
 }
-
 static aura_v aura_c_make_closure(uint32_t func, uint32_t env_n) {
     int64_t out = 0;
     if (aura_rt_closure_new(func, env_n, &out) != 0)
         return aura_c_make_error(AURA_V_VOID);
     return out;
 }
-
 static aura_v aura_c_sclosure_new(uint32_t func, uint32_t env_n) {
     if (env_n <= AURA_C_SCLOSURE_ENV && aura_c_sc_top < AURA_C_SCLOSURE_CAP) {
         uint32_t idx = aura_c_sc_top++;
@@ -991,7 +925,6 @@ static aura_v aura_c_sclosure_new(uint32_t func, uint32_t env_n) {
     }
     return aura_c_make_closure(func, env_n);
 }
-
 static int aura_c_closure_open(aura_v callee, uint32_t* func, int64_t** env, uint32_t* env_n) {
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_SCLOSURE) {
         unsigned long long idx = AURA_C_REF_IDX(callee);
@@ -1005,7 +938,6 @@ static int aura_c_closure_open(aura_v callee, uint32_t* func, int64_t** env, uin
     }
     return aura_rt_closure_open(callee, func, env, env_n);
 }
-
 static void aura_c_capture(aura_v clos_v, uint32_t env_idx, aura_v val) {
     if (AURA_C_IS_REF(clos_v) && AURA_C_REF_TYPE(clos_v) == AURA_C_TY_SCLOSURE) {
         unsigned long long idx = AURA_C_REF_IDX(clos_v);
@@ -1015,41 +947,34 @@ static void aura_c_capture(aura_v clos_v, uint32_t env_idx, aura_v val) {
     }
     aura_rt_closure_capture(clos_v, env_idx, val);
 }
-
 static aura_v aura_c_cell_new(void) {
     int64_t out = 0;
     if (aura_rt_cell_new(&out) != 0)
         return aura_c_make_error(AURA_V_VOID);
     return out;
 }
-
 static void aura_c_cell_set(aura_v cell, aura_v val) { aura_rt_cell_set(cell, val); }
-
 static aura_v aura_c_cell_get(aura_v cell) {
     int64_t out = 0;
     if (aura_rt_cell_get(cell, &out) != 0)
         return AURA_V_VOID;
     return out;
 }
-
 static aura_v aura_c_top_load(uint32_t idx) {
     if (idx >= AURA_C_CAP)
         return AURA_V_VOID;
     return aura_c_tops[idx];
 }
-
 static void aura_c_top_store(uint32_t idx, aura_v val) {
     if (idx < AURA_C_CAP)
         aura_c_tops[idx] = val;
 }
-
 static aura_v aura_c_vec_new(aura_v* base, uint32_t argc) {
     int64_t out = 0;
     if (aura_rt_vec_new(base, argc, &out) != 0)
         return aura_c_make_error(AURA_V_VOID);
     return out;
 }
-
 static aura_v aura_c_vec_ref(aura_v vec_v, aura_v idx_v) {
     int64_t out = 0;
     uint32_t len = 0;
@@ -1067,7 +992,6 @@ static aura_v aura_c_vec_ref(aura_v vec_v, aura_v idx_v) {
     }
     return out;
 }
-
 static aura_v aura_c_vec_set(aura_v vec_v, aura_v idx_v, aura_v val) {
     if (!(AURA_C_IS_REF(vec_v) && AURA_C_REF_TYPE(vec_v) == AURA_C_TY_VECTOR))
         return aura_c_make_error(vec_v);
@@ -1075,7 +999,6 @@ static aura_v aura_c_vec_set(aura_v vec_v, aura_v idx_v, aura_v val) {
         return aura_c_make_error(idx_v);
     return val;
 }
-
 static int aura_c_same(aura_v lhs, aura_v rhs) {
     const char* ls;
     const char* rs;
@@ -1090,7 +1013,6 @@ static int aura_c_same(aura_v lhs, aura_v rhs) {
     }
     return 0;
 }
-
 static uint64_t aura_c_key_hash(int64_t key, void* ctx) {
     const char* text;
     uint64_t hash = 14695981039346656037ull;
@@ -1110,12 +1032,10 @@ static uint64_t aura_c_key_hash(int64_t key, void* ctx) {
     hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebull;
     return hash ^ (hash >> 31);
 }
-
 static int aura_c_key_same(int64_t left, int64_t right, void* ctx) {
     (void)ctx;
     return aura_c_same(left, right);
 }
-
 static int aura_c_hash_id(aura_v hash_v, uint32_t* id) {
     unsigned long long hid;
     if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
@@ -1126,16 +1046,13 @@ static int aura_c_hash_id(aura_v hash_v, uint32_t* id) {
     *id = (uint32_t)hid;
     return 1;
 }
-
 static aura_v aura_c_hash_new(void) {
     uint32_t id = aura_rt_hash_new(aura_c_key_hash, aura_c_key_same, 0);
     if (id == UINT32_MAX)
         return aura_c_make_error(AURA_V_VOID);
     return AURA_C_REF(AURA_C_TY_HASH, id);
 }
-
 static int aura_c_shash_set_kv(uint32_t sid, aura_v key, aura_v val);
-
 static aura_v aura_c_shash_new(aura_v* base, uint32_t argc) {
     uint32_t sid;
     uint32_t i;
@@ -1167,7 +1084,6 @@ static aura_v aura_c_shash_new(aura_v* base, uint32_t argc) {
         return table;
     }
 }
-
 static int aura_c_shash_ref_kv(uint32_t sid, aura_v key, int64_t* out) {
     uint32_t i;
     uint32_t n;
@@ -1192,7 +1108,6 @@ static int aura_c_shash_ref_kv(uint32_t sid, aura_v key, int64_t* out) {
     }
     return -1;
 }
-
 static int aura_c_shash_set_kv(uint32_t sid, aura_v key, aura_v val) {
     uint32_t i;
     uint32_t n;
@@ -1236,7 +1151,6 @@ static int aura_c_shash_set_kv(uint32_t sid, aura_v key, aura_v val) {
         return 0;
     }
 }
-
 static int aura_c_shash_del_kv(uint32_t sid, aura_v key) {
     uint32_t i;
     uint32_t n;
@@ -1263,7 +1177,6 @@ static int aura_c_shash_del_kv(uint32_t sid, aura_v key) {
     }
     return 0;
 }
-
 static aura_v aura_c_hash_ref(aura_v hash_v, aura_v key) {
     uint32_t id;
     int64_t got = 0;
@@ -1278,7 +1191,6 @@ static aura_v aura_c_hash_ref(aura_v hash_v, aura_v key) {
         return AURA_V_VOID;
     return got;
 }
-
 static aura_v aura_c_hash_set(aura_v hash_v, aura_v pair) {
     aura_v key = aura_c_car(pair);
     aura_v val = aura_c_cdr(pair);
@@ -1296,7 +1208,6 @@ static aura_v aura_c_hash_set(aura_v hash_v, aura_v pair) {
         return aura_c_make_error(hash_v);
     return hash_v;
 }
-
 static aura_v aura_c_hash_remove(aura_v hash_v, aura_v key) {
     uint32_t id;
     if (AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_SHASH) {
@@ -1309,9 +1220,7 @@ static aura_v aura_c_hash_remove(aura_v hash_v, aura_v key) {
         return AURA_V_VOID;
     return hash_v;
 }
-
 static void aura_c_display(aura_v val, int depth, int quote);
-
 static void aura_c_display_pair(aura_v val, int depth, int quote) {
     int first = 1;
     fputc('(', stdout);
@@ -1330,7 +1239,6 @@ static void aura_c_display_pair(aura_v val, int depth, int quote) {
     }
     fputc(')', stdout);
 }
-
 static void aura_c_display(aura_v val, int depth, int quote) {
     const char* lit;
     char text[64];
@@ -1419,18 +1327,15 @@ static void aura_c_display(aura_v val, int depth, int quote) {
     }
     fputs("#<value>", stdout);
 }
-
 static aura_v aura_c_newline(void) {
     fputc('\n', stdout);
     return AURA_V_VOID;
 }
-
 static aura_v aura_c_note_displayed_error(aura_v val) {
     fflush(stdout);
     aura_c_report(val, 1);
     return AURA_V_VOID;
 }
-
 static void aura_c_append_text(char* buf, size_t cap, const char* text) {
     size_t used;
     size_t n;
@@ -1445,7 +1350,6 @@ static void aura_c_append_text(char* buf, size_t cap, const char* text) {
     memcpy(buf + used, text, n);
     buf[used + n] = 0;
 }
-
 static void aura_c_append_shown(char* buf, size_t cap, aura_v val, int quote) {
     char tmp[64];
     const char* lit;
@@ -1472,7 +1376,6 @@ static void aura_c_append_shown(char* buf, size_t cap, aura_v val, int quote) {
     else
         aura_c_append_text(buf, cap, "#<value>");
 }
-
 static aura_v aura_c_error_args(aura_v* base, uint32_t argc) {
     char buf[160];
     uint32_t i;
@@ -1486,7 +1389,6 @@ static aura_v aura_c_error_args(aura_v* base, uint32_t argc) {
     }
     return aura_c_user_error(aura_c_dyn_string(buf));
 }
-
 static int aura_c_iadd(long long x, long long y, long long* out) {
 #if AURA_C_OVERFLOW_BUILTIN
     if (__builtin_add_overflow(x, y, out))
@@ -1504,7 +1406,6 @@ static int aura_c_iadd(long long x, long long y, long long* out) {
     return 0;
 #endif
 }
-
 static int aura_c_isub(long long x, long long y, long long* out) {
 #if AURA_C_OVERFLOW_BUILTIN
     if (__builtin_sub_overflow(x, y, out))
@@ -1522,11 +1423,9 @@ static int aura_c_isub(long long x, long long y, long long* out) {
     return 0;
 #endif
 }
-
 #if !AURA_C_OVERFLOW_BUILTIN
 static unsigned long long aura_c_uabs(long long n);
 #endif
-
 static int aura_c_imul(long long x, long long y, long long* out) {
 #if AURA_C_OVERFLOW_BUILTIN
     if (__builtin_mul_overflow(x, y, out))
@@ -1563,7 +1462,6 @@ static int aura_c_imul(long long x, long long y, long long* out) {
     return 0;
 #endif
 }
-
 static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
@@ -1577,7 +1475,6 @@ static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
     }
     return aura_rt_box_f64(dl + dr);
 }
-
 static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
@@ -1591,7 +1488,6 @@ static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
     }
     return aura_rt_box_f64(dl - dr);
 }
-
 #if !AURA_C_OVERFLOW_BUILTIN
 static unsigned long long aura_c_uabs(long long n) {
     if (n >= 0)
@@ -1599,7 +1495,6 @@ static unsigned long long aura_c_uabs(long long n) {
     return (unsigned long long)(-(n + 1)) + 1ULL;
 }
 #endif
-
 static aura_v aura_c_mul(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
@@ -1613,7 +1508,6 @@ static aura_v aura_c_mul(aura_v lhs, aura_v rhs) {
     }
     return aura_rt_box_f64(dl * dr);
 }
-
 static aura_v aura_c_div(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
@@ -1631,7 +1525,6 @@ static aura_v aura_c_div(aura_v lhs, aura_v rhs) {
     }
     return aura_rt_box_f64(dl / dr);
 }
-
 /* quotient saturates into the fixnum range. INT64_MIN/-1 is the one error. */
 static int aura_c_as_i64(aura_v v, long long* out) {
     double d;
@@ -1653,7 +1546,6 @@ static int aura_c_as_i64(aura_v v, long long* out) {
     *out = (long long)d;
     return 1;
 }
-
 static aura_v aura_c_sat_box(long long n) {
     if (n > AURA_FIXNUM_MAX)
         n = AURA_FIXNUM_MAX;
@@ -1661,7 +1553,6 @@ static aura_v aura_c_sat_box(long long n) {
         n = AURA_FIXNUM_MIN;
     return aura_c_box_i64(n);
 }
-
 static aura_v aura_c_quotient(aura_v lhs, aura_v rhs) {
     long long n;
     long long d;
@@ -1673,7 +1564,6 @@ static aura_v aura_c_quotient(aura_v lhs, aura_v rhs) {
         return aura_c_type_error("quotient: integer overflow (INT64_MIN/-1)");
     return aura_c_sat_box(n / d);
 }
-
 static aura_v aura_c_cmp(aura_v lhs, aura_v rhs, int kind, int numeric) {
     double dl;
     double dr;
@@ -1707,13 +1597,11 @@ static aura_v aura_c_cmp(aura_v lhs, aura_v rhs, int kind, int numeric) {
         result = dl >= dr;
     return result ? AURA_V_TRUE : AURA_V_FALSE;
 }
-
 static aura_v aura_c_arg_at(aura_v* base, uint32_t argc, uint32_t idx) {
     if (base == 0 || idx >= argc)
         return AURA_V_VOID;
     return base[idx];
 }
-
 static uint32_t aura_c_length(aura_v val) {
     uint32_t count = 0;
     while (AURA_C_IS_REF(val) &&
@@ -1724,7 +1612,6 @@ static uint32_t aura_c_length(aura_v val) {
     }
     return count;
 }
-
 static int aura_c_is_stack_ref(aura_v val) {
     unsigned long long ty;
     if (!AURA_C_IS_REF(val))
@@ -1732,7 +1619,6 @@ static int aura_c_is_stack_ref(aura_v val) {
     ty = AURA_C_REF_TYPE(val);
     return ty == AURA_C_TY_SPAIR || ty == AURA_C_TY_SHASH || ty == AURA_C_TY_SCLOSURE;
 }
-
 static aura_v aura_c_materialize_rt(aura_v val, int depth) {
     unsigned long long ty;
     unsigned long long idx;
@@ -1793,7 +1679,6 @@ static aura_v aura_c_materialize_rt(aura_v val, int depth) {
     }
     return val;
 }
-
 static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     aura_v a0 = aura_c_arg_at(base, argc, 0);
     aura_v a1 = aura_c_arg_at(base, argc, 1);
@@ -2080,7 +1965,6 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     (void)a2;
     return AURA_V_VOID;
 }
-
 static const char* aura_c_prim_at(uint32_t idx);
 static uint32_t aura_c_prim_count(void);
 /* Issue #5891: dispatch a primitive by its compile-time index (a prim value
@@ -2107,7 +1991,6 @@ static aura_v aura_c_call_value(aura_v callee, aura_v* base, uint32_t argc) {
         return aura_rt_ffi_call(callee, base, argc);
     return aura_c_make_error(callee);
 }
-
 static aura_v aura_c_cast(aura_v val, uint32_t tag) {
     double num;
     if (tag == 3u)
@@ -2130,14 +2013,12 @@ static aura_v aura_c_cast(aura_v val, uint32_t tag) {
     }
     return val;
 }
-
 static aura_v aura_c_linear_wrap(aura_v inner) {
     if (aura_c_linear_n >= AURA_C_CAP)
         return aura_c_make_error(inner);
     aura_c_linear[aura_c_linear_n] = inner;
     return AURA_C_REF(AURA_C_TY_LINEAR, aura_c_linear_n++);
 }
-
 static void aura_c_visit_roots(aura_rt_slot_fn visit, void* ctx, void* root_ctx) {
     uint32_t i;
     (void)root_ctx;
@@ -2185,7 +2066,6 @@ static void aura_c_visit_roots(aura_rt_slot_fn visit, void* ctx, void* root_ctx)
         }
     }
 }
-
 static void aura_c_use_runtime(void) {
     aura_v scratch[4];
     /* #5556 still owns error propagation. The image drives calls on the heap. */
@@ -2244,7 +2124,6 @@ static void aura_c_use_runtime(void) {
     (void)aura_rt_lit_at(0);
 }
 )AOTC";
-
     // Issue #5891: the primitives the emitted C can dispatch without the
     // runtime name scan. 0 = no inline form (the name path). Keep in sync
     // with the aura_c_prim_apply_tag switch emitted below.
@@ -2253,7 +2132,6 @@ static void aura_c_use_runtime(void) {
             return 1; // AURA_C_PT_ABS
         return 0;
     }
-
     // Same predicate as ir_call_is_tail: a call is tail when every later
     // instruction only copies the result slot and returns it. fact-style
     // `(* n (fact …))` stays a real frame.
@@ -2298,7 +2176,6 @@ static void aura_c_use_runtime(void) {
         }
         return false;
     }
-
     [[nodiscard]] std::string emit_instruction(const aura::ir::IRInstruction& inst,
                                                const Site& site, const aura::ir::IRModule& mod,
                                                AotCResult& result, const aura::ir::IRFunction& func,
@@ -2642,14 +2519,12 @@ static void aura_c_use_runtime(void) {
         append_stmt(line, site, name, stmt);
         return line;
     }
-
     // Issue #5569: AOT-C static-type specialization. A function whose
     // every referenced slot has a proven Int/Float/Bool type and whose
     // opcodes are in the scalar subset gets native C locals. Arguments
     // are unboxed at entry and the result is boxed at the ABI boundary;
     // every other function stays on the generic aura_v body.
     enum class AotCNativeKind : std::uint8_t { Dynamic = 0, Int, Float, Bool };
-
     AotCNativeKind aot_c_native_kind(std::uint8_t tag) {
         using aura::core::TypeTag;
         if (tag == static_cast<std::uint8_t>(TypeTag::INT))
@@ -2660,7 +2535,6 @@ static void aura_c_use_runtime(void) {
             return AotCNativeKind::Bool;
         return AotCNativeKind::Dynamic;
     }
-
     const char* aot_c_native_ctype(AotCNativeKind kind) {
         switch (kind) {
             case AotCNativeKind::Int:
@@ -2673,7 +2547,6 @@ static void aura_c_use_runtime(void) {
                 return nullptr;
         }
     }
-
     bool try_emit_typed_function(std::string& out, const aura::ir::IRFunction& func,
                                  std::uint32_t index, bool profile_hot = false) {
         using aura::ir::IROpcode;
@@ -2968,7 +2841,6 @@ static void aura_c_use_runtime(void) {
         out += body;
         return true;
     }
-
     void emit_function(std::string& out, const aura::ir::IRModule& mod, std::string_view origin,
                        std::uint32_t index, AotCResult& result, std::uint32_t prelude_lines,
                        bool specialize_static = true, bool profile_active = false,
@@ -3089,15 +2961,12 @@ static void aura_c_use_runtime(void) {
         out += "#undef aura_c_frame\n";
         out += "}\n\n";
     }
-
     // Issue #5551: the coverage table is the only refusal basis. Exact
     // inventory rows win; prefix_rules cover a name the inventory has not
     // listed yet (llm: has no row).
     constexpr std::size_t kAotCRefusalCap = 32;
     constexpr int kAotCParentHops = 12;
-
     enum class CovKind { Native, Reject, Todo, Missing };
-
     struct CovHit {
         CovKind kind = CovKind::Missing;
         std::string detail;
@@ -3105,23 +2974,19 @@ static void aura_c_use_runtime(void) {
         // (hash-, string-, workspace, ...) rather than an exact row.
         bool prefix = false;
     };
-
     struct CovPrefix {
         std::string prefix;
         CovHit hit;
     };
-
     struct CovTable {
         std::unordered_map<std::string, CovHit, aura::core::TransparentStringHash, std::equal_to<>>
             exact;
         std::vector<CovPrefix> prefixes;
     };
-
     class JsonCursor {
     public:
         explicit JsonCursor(std::string_view text)
             : text_(text) {}
-
         void skip() {
             while (pos_ < text_.size()) {
                 const char ch = text_[pos_];
@@ -3130,7 +2995,6 @@ static void aura_c_use_runtime(void) {
                 ++pos_;
             }
         }
-
         [[nodiscard]] bool consume(char ch) {
             skip();
             if (pos_ < text_.size() && text_[pos_] == ch) {
@@ -3139,12 +3003,10 @@ static void aura_c_use_runtime(void) {
             }
             return false;
         }
-
         [[nodiscard]] bool starts_string() {
             skip();
             return pos_ < text_.size() && text_[pos_] == '"';
         }
-
         [[nodiscard]] bool parse_string(std::string& out) {
             skip();
             if (pos_ >= text_.size() || text_[pos_] != '"')
@@ -3193,7 +3055,6 @@ static void aura_c_use_runtime(void) {
             }
             return false;
         }
-
         [[nodiscard]] bool skip_value() {
             skip();
             if (pos_ >= text_.size())
@@ -3258,7 +3119,6 @@ static void aura_c_use_runtime(void) {
             }
             return true;
         }
-
         [[nodiscard]] bool skip_group(char open, char close) {
             if (pos_ >= text_.size() || text_[pos_] != open)
                 return false;
@@ -3280,11 +3140,9 @@ static void aura_c_use_runtime(void) {
             }
             return depth == 0;
         }
-
         std::string_view text_;
         std::size_t pos_ = 0;
     };
-
     [[nodiscard]] CovHit
     hit_from_fields(const std::unordered_map<std::string, std::string>& fields) {
         CovHit hit;
@@ -3302,7 +3160,6 @@ static void aura_c_use_runtime(void) {
         }
         return hit;
     }
-
     [[nodiscard]] std::optional<std::unordered_map<std::string, std::string>>
     parse_string_object(JsonCursor& cursor) {
         if (!cursor.consume('{'))
@@ -3328,7 +3185,6 @@ static void aura_c_use_runtime(void) {
                 return std::nullopt;
         }
     }
-
     [[nodiscard]] bool parse_rule_array(JsonCursor& cursor, CovTable& table, bool prefixes) {
         if (!cursor.consume('['))
             return false;
@@ -3360,7 +3216,6 @@ static void aura_c_use_runtime(void) {
                 return false;
         }
     }
-
     [[nodiscard]] std::optional<CovTable> parse_coverage(std::string_view text) {
         JsonCursor cursor(text);
         if (!cursor.consume('{'))
@@ -3390,7 +3245,6 @@ static void aura_c_use_runtime(void) {
             return std::nullopt;
         return table;
     }
-
     [[nodiscard]] std::optional<std::filesystem::path> coverage_table_path() {
         if (const char* override_path = std::getenv("AURA_AOT_C_COVERAGE");
             override_path != nullptr && override_path[0] != '\0')
@@ -3422,7 +3276,6 @@ static void aura_c_use_runtime(void) {
         }
         return std::nullopt;
     }
-
     [[nodiscard]] std::optional<CovTable> load_coverage_table() {
         const auto path = coverage_table_path();
         if (!path)
@@ -3436,7 +3289,6 @@ static void aura_c_use_runtime(void) {
             return std::nullopt;
         return parse_coverage(buffer.str());
     }
-
     [[nodiscard]] CovHit lookup_cov(const CovTable& table, std::string_view name) {
         if (const auto found = table.exact.find(name); found != table.exact.end())
             return found->second;
@@ -3449,7 +3301,6 @@ static void aura_c_use_runtime(void) {
         }
         return {};
     }
-
     void note_refusal(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
                       const Site& site, bool unbound, std::string message) {
         if (unbound)
@@ -3465,7 +3316,6 @@ static void aura_c_use_runtime(void) {
         refusal.set_unbound(unbound);
         result.add(std::move(refusal));
     }
-
     // Operators are evaluator slots and are not inventory rows. apply is the
     // same: std/string's string-join calls it, and it is not a coverage name.
     // Issue #5719: std/ffi primitives implemented natively in lib/rt/ffi.c are
@@ -3493,7 +3343,6 @@ static void aura_c_use_runtime(void) {
                name == "bytes=?" || name == "bytes->list" || name == "string->bytes" ||
                name == "bytes->string";
     }
-
     void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
                        const std::unordered_set<std::string, aura::core::TransparentStringHash,
                                                 std::equal_to<>>& slots,
@@ -3525,7 +3374,6 @@ static void aura_c_use_runtime(void) {
         }
         note_refusal(result, saw_unbound, saw_other, site, true, std::string(name));
     }
-
     struct SlotFact {
         enum class Kind { None, Prim, Text, Top, Cell, Closure };
         Kind kind = Kind::None;
@@ -3537,33 +3385,28 @@ static void aura_c_use_runtime(void) {
         std::uint32_t cell_id = 0;
         std::uint32_t func_id = 0;
     };
-
     void remember_slot(std::vector<SlotFact>& slots, std::uint32_t slot, SlotFact fact) {
         if (slot >= slots.size())
             slots.resize(static_cast<std::size_t>(slot) + 1);
         slots[slot] = std::move(fact);
     }
-
     [[nodiscard]] std::string_view ir_prim_name(std::uint32_t prim) {
         const auto names = std::span{aura::ir::kPrimNames};
         if (prim >= names.size())
             return {};
         return names[prim];
     }
-
     [[nodiscard]] const SlotFact* fact_at(const std::vector<SlotFact>& facts, std::uint32_t slot) {
         if (slot >= facts.size())
             return nullptr;
         return &facts[slot];
     }
-
     void mark_top_reported(std::vector<SlotFact>& facts, std::string_view name) {
         for (auto& fact : facts) {
             if (fact.kind == SlotFact::Kind::Top && fact.name == name)
                 fact.reported = true;
         }
     }
-
     [[nodiscard]] std::string_view
     var_name_at(const std::unordered_map<std::uint32_t, std::string>* names, std::uint32_t node) {
         if (names == nullptr || node == 0)
@@ -3573,7 +3416,6 @@ static void aura_c_use_runtime(void) {
             return {};
         return found->second;
     }
-
     // A coverage hit or an evaluator slot is a name the walk may refuse.
     // A user variable (make-hash's `h`, a std function name) is neither.
     // A done-batch prefix still classifies `char-upper-case?` and `hash-set`
@@ -3590,7 +3432,6 @@ static void aura_c_use_runtime(void) {
             return true;
         return known.contains(name);
     }
-
     // Defines keep their names. Sentinels are not callable std functions.
     [[nodiscard]] std::unordered_map<std::string, std::uint32_t, aura::core::TransparentStringHash,
                                      std::equal_to<>>
@@ -3607,7 +3448,6 @@ static void aura_c_use_runtime(void) {
         }
         return found;
     }
-
     // True when `name` is a module function. `blocker` is the first
     // non-native primitive in that function, or empty when the body is
     // only native primitives and other calls.
@@ -3625,7 +3465,6 @@ static void aura_c_use_runtime(void) {
             blocker = blockers[found->second];
         return true;
     }
-
     // First non-native primitive used by this function's own instructions.
     // A user call of that closure is refused at the call. make-hash's body
     // is only `hash`, which is native, so it stays allowed.
@@ -3656,7 +3495,6 @@ static void aura_c_use_runtime(void) {
         }
         return {};
     }
-
     void walk_function(
         AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
         const std::vector<std::string>& prim_names,
@@ -3834,7 +3672,6 @@ static void aura_c_use_runtime(void) {
                           fact.name, known.contains(fact.name));
         }
     }
-
     void collect_aot_c_support(const AotCRequest& request, AotCSupportResult& result) {
         if (request.module() == nullptr)
             return;
@@ -3871,9 +3708,7 @@ static void aura_c_use_runtime(void) {
         else if (saw_other)
             result.set_exit_code(1);
     }
-
 } // namespace
-
 export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
     AotCResult result;
     if (request.module() == nullptr || request.module()->functions.empty()) {
@@ -3905,7 +3740,6 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
         "  return 0;\n}}\n"
         "static uint32_t aura_c_lit_count(void) {{ return aura_c_lit_n; }}\n",
         mod.string_pool.empty() ? 0u : static_cast<std::uint32_t>(mod.string_pool.size()));
-
     body += "static const char* aura_c_prim_names[] = {\n";
     if (request.prim_names().empty()) {
         body += "  \"\"\n";
@@ -4032,7 +3866,6 @@ static aura_v aura_c_prim_apply_idx(uint32_t idx, aura_v* base, uint32_t argc) {
     act->result = AURA_V_VOID;
     return 1;
 }
-
 static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v* env,
                            uint32_t env_n) {
     AuraCAct* cur;
@@ -4184,7 +4017,6 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
     }
     return AURA_V_VOID;
 }
-
 )DRV";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
         const bool profile_active = request.profile_active();
@@ -4194,7 +4026,6 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
     }
     body += R"HOST(
 static const char* aura_c_host_bytes(int64_t val, size_t* len) { return aura_c_bytes_n(val, len); }
-
 static int64_t aura_c_host_string(const char* text, size_t len) {
     aura_v made;
     made = aura_c_intern_n(text, len, 0);
@@ -4202,7 +4033,6 @@ static int64_t aura_c_host_string(const char* text, size_t len) {
         return aura_c_type_error("string pool exhausted");
     return made;
 }
-
 static int64_t aura_c_host_string_mut(const char* text, size_t len) {
     uint32_t slot;
     if (text == 0)
@@ -4217,7 +4047,6 @@ static int64_t aura_c_host_string_mut(const char* text, size_t len) {
     aura_c_mut_len[slot] = (uint32_t)len;
     return AURA_C_MAKE_STRING(aura_c_lit_count() + AURA_C_DYN_LIMIT + slot);
 }
-
 static int aura_c_host_store(int64_t val, const char* text, size_t len) {
     unsigned long long idx;
     uint32_t slot;
@@ -4267,13 +4096,9 @@ static int aura_c_host_store(int64_t val, const char* text, size_t len) {
     aura_c_mut_len[idx] = (uint32_t)len;
     return 0;
 }
-
 static int64_t aura_c_host_type_error(const char* msg) { return aura_c_type_error(msg); }
-
 static int64_t aura_c_host_bare_error(void) { return aura_c_make_error(AURA_V_VOID); }
-
 static int aura_c_host_is_error(int64_t val) { return aura_c_is_error(val); }
-
 static int aura_c_host_is_proc(int64_t val) {
     unsigned ty;
     if (!AURA_C_IS_REF(val))
@@ -4282,7 +4107,6 @@ static int aura_c_host_is_proc(int64_t val) {
     return ty == AURA_C_TY_CLOSURE || ty == AURA_C_TY_SCLOSURE || ty == AURA_C_TY_PRIM ||
            ty == AURA_C_TY_CELL || ty == AURA_C_TY_FFI_FN;
 }
-
 static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
     unsigned long long idx;
     uint32_t func;
@@ -4315,7 +4139,6 @@ static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
     }
     return aura_c_make_error(callee);
 }
-
 static void aura_c_prim_boot(void) {
     AuraRtPrimHost host;
     host.bytes = aura_c_host_bytes;
@@ -4329,7 +4152,6 @@ static void aura_c_prim_boot(void) {
     host.call = aura_c_host_call;
     aura_rt_prim_set_host(&host);
 }
-
 )HOST";
     const auto entry = mod.entry_function_id < mod.functions.size() ? mod.entry_function_id : 0u;
     body += "int main(void) {\n";
@@ -4361,11 +4183,9 @@ static void aura_c_prim_boot(void) {
     result.set_source(std::move(body));
     return result;
 }
-
 export [[nodiscard]] AotCSupportResult check_aot_c_support(const AotCRequest& request) {
     AotCSupportResult result;
     collect_aot_c_support(request, result);
     return result;
 }
-
 } // namespace aura::compiler

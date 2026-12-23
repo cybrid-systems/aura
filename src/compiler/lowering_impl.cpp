@@ -2,21 +2,18 @@ module;
 #include "core/scale_constants.hh"
 #include <bit>
 #include <cstdlib>
-
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
 #include "jit_typed_mutation_stats.h"
 #include "castop_typed_meta.h" // Issue #2624 Phase A: CastOp src/dst typed meta side table
 #include "typed_mutation_audit.h" // Issue #3140 Phase C: last_type_linear_commit_proof_stamp_v_read() for epoch_or_mid plumbing
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "float_repr.hh" // Issue #5295: same reader-legal float spelling as append_float
-
 // Issue #2254: production SoA-only default. Macro must be in this TU's
 // GMF — module imports do not re-export preprocessor definitions from
 // ir_soa.ixx. Keep in lockstep with ir_soa.ixx / coverage script AC1.
 #ifndef AURA_IR_SOA_ONLY
 #define AURA_IR_SOA_ONLY 1
 #endif
-
 module aura.compiler.lowering;
 import std;
 import aura.core.ast;
@@ -24,9 +21,7 @@ import aura.compiler.lowering_linear_types;
 import aura.compiler.value;
 import aura.compiler.ir_cache_pure; // Issue #2109: should_partial_relower
 import aura.compiler.ir_soa;        // #2254 g_soa_only_path_total_atomic etc.
-
 namespace aura::compiler {
-
 // Issue #4716: #4681 call-slot scratch is lower-call scoped state, not a
 // per-thread cache: a lower that yields (macro/IR re-entry inside the walk)
 // and resumes on another worker must see its own cells, and a sibling lower
@@ -40,10 +35,8 @@ std::vector<std::string>*& call_slot_hits() noexcept {
     return reinterpret_cast<std::vector<std::string>*&>(
         aura::core::fiber_ctx::active().lower_call_slot_hits);
 }
-
 using namespace aura::ir;
 using namespace aura::ast;
-
 // Issue #2177 / #3263: C-linkage helper (defined in aura_jit_bridge.cpp)
 // that bumps the AOT marker-propagated counter when a MacroIntroduced
 // marker is copied onto IRFunction. quote_lambda samples marker once
@@ -51,21 +44,16 @@ using namespace aura::ast;
 // "stripped". Forward-declared so lowering can call it without
 // aura_jit_bridge.h.
 extern "C" void aura_record_aot_marker_propagated(int propagated) noexcept;
-
 // Issue #684: thread-local snapshot of the last dual-emit lower.
 static thread_local LowerSoAEmitSnapshot g_last_soa_snapshot;
-
 // Issue #657: compiler-core incremental observability hooks.
 static thread_local LoweringObservabilityHooks g_lowering_hooks{};
-
 void set_lowering_observability_hooks(LoweringObservabilityHooks hooks) noexcept {
     g_lowering_hooks = hooks;
 }
-
 void clear_lowering_observability_hooks() noexcept {
     g_lowering_hooks = {};
 }
-
 void LoweringState::emit_with_metadata(aura::ir::IROpcode op, std::uint32_t tid,
                                        std::uint8_t linear_state, std::uint32_t adt_variant,
                                        std::uint32_t narrow_evidence, std::uint32_t op0,
@@ -90,7 +78,6 @@ void LoweringState::emit_with_metadata(aura::ir::IROpcode op, std::uint32_t tid,
         }
     }
 }
-
 // Issue #2624 Phase A: stamp src/dst type meta for a just-emitted CastOp.
 // Side table only (no SoA ABI change; not persisted in IR module cache).
 // Soft zero-cost when both type ids, tag, and evidence are zero.
@@ -116,11 +103,9 @@ static void stamp_last_castop_typed_meta(LoweringState& state, std::uint32_t src
     castop_meta::stamp_castop_typed_meta(site, src_type_id, dst, narrow_evidence, type_tag,
                                          cur_stamp);
 }
-
 const LowerSoAEmitSnapshot* lower_last_soa_snapshot() noexcept {
     return &g_last_soa_snapshot;
 }
-
 // Map TypeId to CastOp type_tag (used by IR interpreter / JIT).
 // INT→0, STRING→1, BOOL→2, DYNAMIC→3, FLOAT→4.
 // Issue #1925: VOID/PAIR/HASH/VECTOR map to Dynamic passthrough (tag=3)
@@ -151,7 +136,6 @@ static std::uint32_t type_tag_for_coercion(aura::core::TypeId tid,
             return 3; // Linear/Func/Var/… — runtime Any check
     }
 }
-
 // Issue #5933: a typed boundary (parameter slot, annotation, ADT field)
 // is a contract, not a conversion. Tags 8..10 are the checked Int/String/
 // Bool forms: the runtime reports a TypeError instead of coercing. Float
@@ -162,7 +146,6 @@ static std::uint32_t checked_cast_tag(std::uint32_t base_tag) {
         return base_tag + kStrictCastTagOffset;
     return base_tag;
 }
-
 // Issue #1925: can we elide a CastOp at lower time?
 //   - identity type_id match
 //   - Dynamic target (type_tag==3) passthrough
@@ -192,7 +175,6 @@ static bool can_elide_coercion_cast(std::uint32_t target_type_id, std::uint32_t 
     (void)narrow_ev;
     return false;
 }
-
 // Issue #5567: resolve a TypeAnnotation node's named type through the
 // registry. Returns nullopt for holes, unknown names, or Dynamic. This
 // is the same lookup shape of #4426's Float helper, generalized so the
@@ -211,7 +193,6 @@ static std::optional<aura::core::TypeId> annotation_type(const aura::ast::String
         return std::nullopt;
     return named;
 }
-
 // Issue #4426: TypeAnnotation name "Float". synthesize stamps the node
 // with the inner type, so Int and Float ids match and no CastOp is
 // emitted. Tag 4 is the conversion; tag 3 stays the Dynamic passthrough.
@@ -223,13 +204,11 @@ float_annotation_type(const aura::ast::StringPool& pool, aura::ast::NodeView ann
         return std::nullopt;
     return named;
 }
-
 // ── Internal: native FlatAST lowering helpers ──────────────────
 // Lower a FlatAST node to IR instructions. Returns the result slot.
 // Reads FlatAST directly without reconstructing to Expr*.
 // For Lambda nodes, reconstructs just the lambda body (needed by closure table).
 // cache: optional map from variable name → bundle of IRFunctions for cached defines.
-
 // Remap func ids inside a cached IRFunction when inlining into a new module.
 // Each MakeClosure instruction's func_id is offset by base_fid, because the new
 // module has functions added after its own __top__ function at a different base.
@@ -250,7 +229,6 @@ static void remap_func_ids(aura::ir::IRFunction& func, std::uint32_t base_fid) {
         }
     }
 }
-
 // Issue #4462: an integer literal outside the fixnum domain lowers as a
 // float. In-range values keep the full 64-bit ConstI64 split.
 static void emit_int_const(LoweringState& state, std::uint32_t slot, std::int64_t v) {
@@ -264,7 +242,6 @@ static void emit_int_const(LoweringState& state, std::uint32_t slot, std::int64_
     state.emit(IROpcode::ConstI64, slot, static_cast<std::uint32_t>(bits),
                static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32));
 }
-
 // Issue #4552: a non-tail body form that produced an error value leaves
 // the body the way the tree walker's begin does (#2570): into the
 // innermost try handler of this IR function, else out as the function's
@@ -285,7 +262,6 @@ static void emit_error_escape(LoweringState& state, std::uint32_t value_slot) {
     }
     state.cur_block = cont_blk;
 }
-
 // Issue #4552: forms whose value can never be an error value.
 static bool form_cannot_be_error(const FlatAST& flat, NodeId id) {
     if (id == NULL_NODE || id >= flat.size())
@@ -311,13 +287,11 @@ static bool form_cannot_be_error(const FlatAST& flat, NodeId id) {
             return false;
     }
 }
-
 static std::uint32_t
 lower_flat_expr(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
                 const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
                                          aura::core::TransparentStringHash, std::equal_to<>>* cache,
                 std::vector<std::string>* cache_hits);
-
 // Issue #4588: a value about to be used as data. An error leaves the
 // function, or the enclosing try, before the consumer runs. Literals
 // skip the branch. `escape` is false for display outside an IR try.
@@ -331,7 +305,6 @@ static std::uint32_t lower_data_operand(
         emit_error_escape(state, slot);
     return slot;
 }
-
 // Lower move, borrow, mutable borrow, and drop.
 static std::uint32_t lower_flat_linear(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -353,7 +326,6 @@ static std::uint32_t lower_flat_linear(
     state.emit(IROpcode::ConstI64, slot, 0, 0);
     return slot;
 }
-
 // Lower a coercion.
 static std::uint32_t lower_flat_coercion(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -435,7 +407,6 @@ static std::uint32_t lower_flat_coercion(
     stamp_last_castop_typed_meta(state, inner_type_id, cast_type_id, narrow_ev, emit_tag);
     return slot;
 }
-
 // Lower a type annotation.
 static std::uint32_t lower_flat_type_annotation(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -509,7 +480,6 @@ static std::uint32_t lower_flat_type_annotation(
     }
     return inner_slot;
 }
-
 // Lower quote.
 static std::uint32_t lower_flat_quote(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -558,7 +528,6 @@ static std::uint32_t lower_flat_quote(
         state.emit(IROpcode::ConstVoid, slot);
         return slot;
     }
-
     auto cons_slot = state.primitives->slot_for_name("cons");
     if (cons_slot >= state.primitives->slot_count()) {
         auto slot = state.alloc_local();
@@ -567,7 +536,6 @@ static std::uint32_t lower_flat_quote(
     }
     auto cons_fn = state.alloc_local();
     state.emit(IROpcode::Primitive, cons_fn, static_cast<std::uint32_t>(cons_slot));
-
     // Recursive helper: lower a quoted value as data
     // For lists/pairs, lower each car/cdr with Quote semantics
     // i.e. (1 2) as data is cons(1, cons(2, ())) with () = void (#2482).
@@ -669,10 +637,8 @@ static std::uint32_t lower_flat_quote(
         // Unknown node type
         return lower_flat_expr(state, flat, pool, nid, cache, cache_hits);
     };
-
     return lower_q(v.child(0));
 }
-
 // Lower set!.
 static std::uint32_t
 lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -683,7 +649,6 @@ lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     auto name = pool.resolve(v.sym_id);
     auto val_id = v.children.empty() ? NULL_NODE : v.child(0);
     auto val_slot = lower_flat_expr(state, flat, pool, val_id, cache, cache_hits);
-
     // Issue #5677: a lexical binding wins over a same-named top-level
     // value cell. The old order wrote the global cell first, so
     // (let ((sum 0)) (set! sum 7)) mutated the prelude's sum and the local
@@ -738,7 +703,6 @@ lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     // cache_define skips IR when the body set!s a non-local.
     return val_slot;
 }
-
 // Lower begin.
 static std::uint32_t lower_flat_begin(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -799,7 +763,6 @@ static std::uint32_t lower_flat_begin(
     state.emit(IROpcode::ConstI64, slot, 0, 0);
     return slot;
 }
-
 // Lower define.
 static std::uint32_t lower_flat_define(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -855,7 +818,6 @@ static std::uint32_t lower_flat_define(
     state.emit(IROpcode::CellSet, ci, val_slot, 0xFFFFFFFFu);
     return val_slot;
 }
-
 // Lower let and letrec.
 static std::uint32_t
 lower_flat_let(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -867,7 +829,6 @@ lower_flat_let(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     auto name = pool.resolve(v.sym_id);
     auto val_id = v.children.empty() ? NULL_NODE : v.child(0);
     auto body_id = v.children.size() < 2 ? NULL_NODE : v.child(1);
-
     if (rec) {
         // letrec: create cell, bind, init
         auto ci = state.alloc_local();
@@ -915,9 +876,7 @@ lower_flat_let(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
         return body_slot;
     }
 }
-
 namespace {
-
     // Names a lambda body reads or writes that are not its parameters.
     // Issue #5532: the set is SymId. A string is built once per free name
     // after the walk, not once per Variable. A nested lambda binds its
@@ -970,9 +929,7 @@ namespace {
             }
         }
     };
-
 } // namespace
-
 // Lower a lambda to an IR function and a closure.
 static std::uint32_t lower_flat_lambda(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -985,7 +942,6 @@ static std::uint32_t lower_flat_lambda(
     std::vector<std::string> param_names;
     for (auto pid : param_span)
         param_names.push_back(std::string(pool.resolve(pid)));
-
     // Collect free variables: vars in body not in param list.
     // Issue #5532: walk by SymId, then resolve each free id once.
     std::unordered_set<SymId> free_ids;
@@ -998,7 +954,6 @@ static std::uint32_t lower_flat_lambda(
         if (!name.empty())
             free_set.emplace(name);
     }
-
     // Filter to only vars actually in scope.
     // Issue #2292: exclude self_name — self-recursion uses
     // MakeClosure(self_func_id), not a free-var cell capture.
@@ -1030,7 +985,6 @@ static std::uint32_t lower_flat_lambda(
         if (state.value_cells && state.value_cells->find(fv) != state.value_cells->end())
             continue;
     }
-
     // Create new IR function.
     // Issue #4568: a define's own lambda keeps the define name so
     // type feedback is keyed by that name. Nested lambdas (self
@@ -1077,7 +1031,6 @@ static std::uint32_t lower_flat_lambda(
     if (auto opt_r = flat.get_function_region_for_lambda(id)) {
         func.region = static_cast<aura::ir::Region>(*opt_r);
     }
-
     // Save parent state
     auto* saved_func = state.cur_func;
     auto saved_block = state.cur_block;
@@ -1092,7 +1045,6 @@ static std::uint32_t lower_flat_lambda(
     auto saved_err_escapes = std::move(state.err_escapes);
     state.err_escapes.clear();
     ++state.lambda_depth;
-
     // Issue #2292: pre-allocate function id so self-references inside
     // the body can emit MakeClosure(self_func_id) before add_function.
     // Only claim when this is the define's own lambda (self_name set and
@@ -1108,15 +1060,12 @@ static std::uint32_t lower_flat_lambda(
         state.self_func_id = *preclaimed_fid;
         state.self_func_active = true;
     }
-
     state.cur_func = &func;
     state.cur_block = 0;
     state.local_count = 0;
     state.free_var_map.clear();
-
     state.env_slot = state.alloc_local(); // placeholder
     state.scopes.push_back({});
-
     // Load captured free vars from env prefix
     for (std::size_t i = 0; i < free_vars.size(); ++i) {
         auto& fv = free_vars[i];
@@ -1143,7 +1092,6 @@ static std::uint32_t lower_flat_lambda(
             state.free_var_map[fv] = static_cast<std::uint32_t>(i);
         }
     }
-
     // Bind parameters
     for (std::size_t i = 0; i < param_names.size(); ++i) {
         auto slot = state.alloc_local();
@@ -1210,13 +1158,10 @@ static std::uint32_t lower_flat_lambda(
             }
         }
     }
-
     // Lower body via native FlatAST path
     auto body_slot = lower_flat_expr(state, flat, pool, v.child(0), cache, cache_hits);
     state.emit(IROpcode::Return, body_slot);
-
     func.local_count = state.local_count;
-
     // Restore parent state
     state.cur_func = saved_func;
     state.cur_block = saved_block;
@@ -1228,7 +1173,6 @@ static std::uint32_t lower_flat_lambda(
     state.self_func_active = saved_self_func_active;
     state.err_escapes = std::move(saved_err_escapes);
     --state.lambda_depth;
-
     func.free_vars = free_vars;
     if (!state.current_flat)
         std::println("DEBUG: current_flat NULL at lambda bridge data");
@@ -1279,7 +1223,6 @@ static std::uint32_t lower_flat_lambda(
     }
     auto slot = state.alloc_local();
     state.emit(IROpcode::MakeClosure, slot, fid, static_cast<std::uint32_t>(free_vars.size()));
-
     // Capture each free variable into the closure
     // Cell values (CellRef) are captured directly — CellGet/CellSet
     // in the lambda body dereference via cell_heap_ for read/write.
@@ -1296,10 +1239,8 @@ static std::uint32_t lower_flat_lambda(
             }
         }
     }
-
     return slot;
 }
-
 // Lower if to Branch and a merge slot.
 static std::uint32_t
 lower_flat_if(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1311,7 +1252,6 @@ lower_flat_if(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeI
     auto then_blk = state.alloc_block();
     auto else_blk = state.alloc_block();
     auto merge_blk = state.alloc_block();
-
     // Issue #280 / #1925: attach if-predicate narrow_evidence to
     // Branch AND keep it live while lowering the then-branch so
     // Coercion / Call-arg / TypeAnnotation CastOps inside the
@@ -1324,15 +1264,12 @@ lower_flat_if(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeI
     } else {
         state.emit(IROpcode::Branch, cond_slot, then_blk, else_blk);
     }
-
     auto phi_slot = state.alloc_local();
-
     state.cur_block = then_blk;
     state.current_narrowing_evidence = if_narrow_ev;
     auto then_val = lower_flat_expr(state, flat, pool, v.child(1), cache, cache_hits);
     state.emit(IROpcode::Local, phi_slot, then_val);
     state.emit(IROpcode::Jump, merge_blk);
-
     state.cur_block = else_blk;
     state.current_narrowing_evidence = 0;
     // #4502 step 4: a missing else is the unspecified value
@@ -1349,11 +1286,9 @@ lower_flat_if(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeI
     state.emit(IROpcode::Jump, merge_blk);
     // Merge: no inherited narrow from this if.
     state.current_narrowing_evidence = 0;
-
     state.cur_block = merge_blk;
     return phi_slot;
 }
-
 // Lower a variable from a local, a capture, or a cell.
 static std::uint32_t lower_flat_variable(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -1662,7 +1597,6 @@ static std::uint32_t lower_flat_variable(
     state.emit(IROpcode::ConstI64, slot, 0, 0);
     return slot;
 }
-
 // Lower or.
 static std::uint32_t
 lower_call_or(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1688,24 +1622,20 @@ lower_call_or(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeI
     auto arg_count = static_cast<std::uint32_t>(v.children.size() - 1);
     auto result_slot = state.alloc_local();
     auto done_blk = decltype(state.alloc_block()){};
-
     for (std::size_t i = 1; i < arg_count; ++i) {
         auto val = lower_flat_expr(state, flat, pool, v.child(i), cache, cache_hits);
         auto done_val_blk = state.alloc_block();
         auto next_blk = state.alloc_block();
         state.emit(IROpcode::Branch, val, done_val_blk, next_blk);
-
         // done_val block: result = val, jump done
         state.cur_block = done_val_blk;
         state.emit(IROpcode::Local, result_slot, val);
         if (!done_blk)
             done_blk = state.alloc_block();
         state.emit(IROpcode::Jump, done_blk);
-
         // next block: evaluate next expression
         state.cur_block = next_blk;
     }
-
     // Last expression: result = expression value, jump done
     {
         auto last_slot = lower_flat_expr(state, flat, pool, v.child(arg_count), cache, cache_hits);
@@ -1714,12 +1644,10 @@ lower_call_or(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeI
             done_blk = state.alloc_block();
         state.emit(IROpcode::Jump, done_blk);
     }
-
     // Done block
     state.cur_block = done_blk;
     return result_slot;
 }
-
 // Lower and.
 static std::uint32_t
 lower_call_and(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1752,24 +1680,20 @@ lower_call_and(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     auto arg_count = static_cast<std::uint32_t>(v.children.size() - 1);
     auto result_slot = state.alloc_local();
     auto done_blk = decltype(state.alloc_block()){};
-
     for (std::size_t i = 1; i < arg_count; ++i) {
         auto val = lower_flat_expr(state, flat, pool, v.child(i), cache, cache_hits);
         auto nope_blk = state.alloc_block();
         auto ok_blk = state.alloc_block();
         state.emit(IROpcode::Branch, val, ok_blk, nope_blk);
-
         // nope block: result = falsy val, jump done
         state.cur_block = nope_blk;
         state.emit(IROpcode::Local, result_slot, val);
         if (!done_blk)
             done_blk = state.alloc_block();
         state.emit(IROpcode::Jump, done_blk);
-
         // ok block: continue to next expression
         state.cur_block = ok_blk;
     }
-
     // Last expression: result = expression value, jump done
     {
         auto last_slot = lower_flat_expr(state, flat, pool, v.child(arg_count), cache, cache_hits);
@@ -1778,12 +1702,10 @@ lower_call_and(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
             done_blk = state.alloc_block();
         state.emit(IROpcode::Jump, done_blk);
     }
-
     // Done block
     state.cur_block = done_blk;
     return result_slot;
 }
-
 // Lower not.
 static std::uint32_t
 lower_call_not(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1796,7 +1718,6 @@ lower_call_not(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     state.emit(IROpcode::Not, result_slot, arg_slot);
     return result_slot;
 }
-
 // Lower cond to nested branches.
 static std::uint32_t
 lower_call_cond(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1807,7 +1728,6 @@ lower_call_cond(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
     auto result_slot = state.alloc_local();
     auto done_blk = decltype(state.alloc_block()){};
     auto num_clauses = v.children.size() - 1;
-
     for (std::size_t ci = 1; ci <= num_clauses; ++ci) {
         auto clause = v.child(ci);
         if (clause >= flat.size())
@@ -1815,12 +1735,10 @@ lower_call_cond(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
         auto clause_node = flat.get(clause);
         if (clause_node.children.empty())
             continue;
-
         // Clause: child[0] = predicate, child[1] = body (single expression)
         auto pred_node = clause_node.child(0);
         auto body_node =
             (clause_node.children.size() > 1) ? clause_node.child(1) : clause_node.child(0);
-
         bool is_last = (ci == num_clauses);
         // Issue #4804: only a trailing `else` is unconditional;
         // a trailing ordinary test still branches (void when
@@ -1830,14 +1748,12 @@ lower_call_cond(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
             auto pn = flat.get(pred_node);
             is_else = pn.tag == NodeTag::Variable && pool.resolve(pn.sym_id) == "else";
         }
-
         if (!is_last || !is_else) {
             auto pred_slot = lower_flat_expr(state, flat, pool, pred_node, cache, cache_hits);
             // Branch on predicate: if true → body, else → next clause
             auto body_blk = state.alloc_block();
             auto next_blk = state.alloc_block();
             state.emit(IROpcode::Branch, pred_slot, body_blk, next_blk);
-
             // Body block
             state.cur_block = body_blk;
             auto body_val = lower_flat_expr(state, flat, pool, body_node, cache, cache_hits);
@@ -1845,7 +1761,6 @@ lower_call_cond(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
             if (!done_blk)
                 done_blk = state.alloc_block();
             state.emit(IROpcode::Jump, done_blk);
-
             // Next clause
             state.cur_block = next_blk;
             if (is_last) {
@@ -1861,11 +1776,9 @@ lower_call_cond(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
             state.emit(IROpcode::Jump, done_blk);
         }
     }
-
     state.cur_block = done_blk;
     return result_slot;
 }
-
 // Lower one prim_call_map primitive.
 static std::uint32_t lower_call_prim(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -1892,7 +1805,6 @@ static std::uint32_t lower_call_prim(
     state.emit(IROpcode::PrimCall, prim_id, arg_base, arg_count, result_slot);
     return result_slot;
 }
-
 // Lower hash-ref, hash-remove!, and hash-set!.
 static std::uint32_t
 lower_call_hash(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1916,7 +1828,6 @@ lower_call_hash(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
     }
     return result_slot;
 }
-
 // Lower require and import as already-executed forms.
 static std::uint32_t lower_call_require(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -1949,7 +1860,6 @@ static std::uint32_t lower_call_require(
     state.emit(IROpcode::Call, prim_slot, arg_base, 1, result_slot);
     return result_slot;
 }
-
 // Lower try/catch.
 static std::uint32_t
 lower_call_try(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -1972,23 +1882,19 @@ lower_call_try(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     state.err_escapes.pop_back();
     auto is_err_slot = state.alloc_local();
     state.emit(IROpcode::IsError, is_err_slot, body_slot);
-
     auto body_err_blk = state.alloc_block();
     auto continue_blk = state.alloc_block();
     auto end_blk = state.alloc_block();
     state.emit(IROpcode::Branch, is_err_slot, body_err_blk, continue_blk);
-
     // Body value is an error: hand it to the handler.
     state.cur_block = body_err_blk;
     state.emit(IROpcode::Local, err_value_slot, body_slot);
     state.emit(IROpcode::Jump, handler_blk);
-
     // Continue block: body succeeded, pass through
     state.cur_block = continue_blk;
     auto phi_slot = state.alloc_local();
     state.emit(IROpcode::Local, phi_slot, body_slot);
     state.emit(IROpcode::Jump, end_blk);
-
     // Handler block: find catch clause and execute
     state.cur_block = handler_blk;
     bool caught = false;
@@ -2056,11 +1962,9 @@ lower_call_try(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
         state.emit(IROpcode::Local, phi_slot, err_value_slot);
     }
     state.emit(IROpcode::Jump, end_blk);
-
     state.cur_block = end_blk;
     return phi_slot;
 }
-
 // Lower a matched arithmetic or pair opcode.
 static std::uint32_t lower_call_arith(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -2147,7 +2051,6 @@ static std::uint32_t lower_call_arith(
     }
     return result_slot;
 }
-
 // Lower with-arena.
 static std::uint32_t lower_call_with_arena(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -2157,7 +2060,6 @@ static std::uint32_t lower_call_with_arena(
     auto result_slot = state.alloc_local();
     std::uint32_t arena_size = ::aura::scale::kSixtyFourK; // default 64KB
     std::uint32_t body_start = 1;
-
     // Optional size: (with-arena 1024 body...) or (with-arena (1024) body...).
     // Any other first form is the body. (with-arena (cons 7 8)) must run the
     // cons, and (with-arena () body...) keeps the default size — a one-child
@@ -2177,10 +2079,8 @@ static std::uint32_t lower_call_with_arena(
             body_start = 2;
         }
     }
-
     auto saved_slot = state.alloc_local();
     state.emit(IROpcode::ArenaPush, saved_slot, arena_size, 0, 0);
-
     // Evaluate all body expressions, keep last result
     auto last_slot = result_slot;
     for (auto ci = body_start; ci < v.children.size(); ++ci) {
@@ -2194,7 +2094,6 @@ static std::uint32_t lower_call_with_arena(
     state.emit(IROpcode::ArenaPop, saved_slot, 0, 0, 0);
     return result_slot;
 }
-
 // Issue #5714: Lower (with-request-arena thunk) reusing ArenaPush/ArenaPop
 // (ops[2] == 1 marks request-arena mode; ArenaPop receives result_slot in
 // ops[0] so inliner slot renaming and liveness keep it exact).
@@ -2216,7 +2115,6 @@ static std::uint32_t lower_call_with_request_arena(
     state.emit(IROpcode::ArenaPop, result_slot, 0, 1, 0);
     return result_slot;
 }
-
 // Lower when and unless.
 static std::uint32_t
 lower_call_when(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -2261,7 +2159,6 @@ lower_call_when(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
     state.cur_block = merge_blk;
     return phi_slot;
 }
-
 // Lower list to a cons chain.
 static std::uint32_t
 lower_call_list(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -2333,7 +2230,6 @@ lower_call_list(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
     }
     return result_slot;
 }
-
 // Lower performance-region and evolution-region.
 static std::uint32_t lower_call_region(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -2353,7 +2249,6 @@ static std::uint32_t lower_call_region(
     }
     return result_slot;
 }
-
 // Lower float, int, bool, empty list, and string literals.
 static std::uint32_t lower_flat_literal(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -2396,7 +2291,6 @@ static std::uint32_t lower_flat_literal(
             return 0;
     }
 }
-
 // Lower a call that is not a recognized special form.
 static std::uint32_t lower_call_general(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
@@ -2406,7 +2300,6 @@ static std::uint32_t lower_call_general(
     // General function call: lower callee and args, then emit Call
     auto callee_slot = lower_flat_expr(state, flat, pool, v.child(0), cache, cache_hits);
     auto arg_count = static_cast<std::uint32_t>(v.children.size() - 1);
-
     // Try to get callee's expected parameter types for coercion (P0)
     aura::core::FuncType callee_func_type;
     bool have_callee_type = false;
@@ -2420,7 +2313,6 @@ static std::uint32_t lower_call_general(
             }
         }
     }
-
     // Reserve contiguous argument block
     auto arg_base = state.local_count;
     for (std::size_t i = 1; i < v.children.size(); ++i) {
@@ -2474,7 +2366,6 @@ static std::uint32_t lower_call_general(
     state.emit(IROpcode::Call, callee_slot, arg_base, arg_count, result_slot);
     return result_slot;
 }
-
 // Lower a call: special forms first, then a general call.
 static std::uint32_t
 lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -2483,12 +2374,10 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
                                          aura::core::TransparentStringHash, std::equal_to<>>* cache,
                 std::vector<std::string>* cache_hits) {
     auto callee_v = flat.get(v.child(0));
-
     // Check if callee is a known primitive (+, -, *, /, =, <, >, <=, >=)
     // and inline as direct IR opcode to avoid Call overhead.
     if (callee_v.tag == NodeTag::Variable) {
         auto callee_name = pool.resolve(callee_v.sym_id);
-
         // ── (list ...) → nested cons chain ────────────────────
         // Expand (list a b c) to (cons a (cons b (cons c ()))).
         // This avoids evaluator primitive dispatch and works in AOT.
@@ -2497,7 +2386,6 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
         if (callee_name == "list") {
             return lower_call_list(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // ── (when c body ...) / (unless c body ...) ──────────────
         // Issue #4903: these are tree-walker special forms. Under
         // force-soa (ContinueIr) a top-level `(when #t (display "a"))`
@@ -2511,29 +2399,24 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
         if ((callee_name == "when" || callee_name == "unless") && v.children.size() >= 2) {
             return lower_call_when(state, flat, pool, id, v, cache, cache_hits, callee_name);
         }
-
         // ── (with-arena (size) body ...) ──────────────────────
         if (callee_name == "with-arena") {
             return lower_call_with_arena(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // ── (with-request-arena thunk) (#5714) ────────────────
         if (callee_name == "with-request-arena") {
             return lower_call_with_request_arena(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // ── (performance-region body ...) → set region flag ──────
         if (callee_name == "performance-region") {
             return lower_call_region(state, flat, pool, id, v, cache, cache_hits,
                                      aura::ir::Region::Performance);
         }
-
         // ── (evolution-region body ...) → set region flag ────────
         if (callee_name == "evolution-region") {
             return lower_call_region(state, flat, pool, id, v, cache, cache_hits,
                                      aura::ir::Region::Evolution);
         }
-
         // Issue #893: fixed table + string_view compare (no std::string temp /
         // unordered_map).
         static constexpr std::pair<std::string_view, IROpcode> kPrimOps[] = {
@@ -2570,17 +2453,14 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
             return lower_call_arith(state, flat, pool, id, v, cache, cache_hits, *found_op,
                                     callee_name);
         }
-
         // Handle try/catch special form
         if (callee_name == "try") {
             return lower_call_try(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // Pre-executed require/import/use: skip (already handled by pre_exec_requires)
         if (callee_name == "require" || callee_name == "import") {
             return lower_call_require(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // Check if callee is a known non-arithmetic primitive (string ops, etc.)
         static const std::unordered_map<std::string, PrimId, aura::core::TransparentStringHash,
                                         std::equal_to<>>
@@ -2647,21 +2527,17 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
             !(callee_name == "hash-ref" && v.children.size() >= 4) && v.children.size() >= 3) {
             return lower_call_hash(state, flat, pool, id, v, cache, cache_hits, callee_name);
         }
-
-
         auto pcit = prim_call_map.find(callee_name);
         if (pcit != prim_call_map.end()) {
             return lower_call_prim(state, flat, pool, id, v, cache, cache_hits, callee_name,
                                    static_cast<std::uint32_t>(pcit->second));
         }
-
         // ── Expand cond to nested if/Branch IR ─────────────────
         // (cond (p1 b1) (p2 b2) ... (else bn))
         // → if p1: b1; elif p2: b2; ... else: bn
         if (callee_name == "cond" && v.children.size() >= 2) {
             return lower_call_cond(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // ── Expand and/or/not to IR opcodes ───────────────────────
         // These must NOT go through OpPrimitive + OpCall (which requires
         // the evaluator runtime for primitive dispatch). AOT binaries
@@ -2675,15 +2551,12 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
         if (callee_name == "not" && v.children.size() == 2) {
             return lower_call_not(state, flat, pool, id, v, cache, cache_hits);
         }
-
         if (callee_name == "and" && v.children.size() >= 2) {
             return lower_call_and(state, flat, pool, id, v, cache, cache_hits);
         }
-
         if (callee_name == "or" && v.children.size() >= 2) {
             return lower_call_or(state, flat, pool, id, v, cache, cache_hits);
         }
-
         // Issue #4320: (while cond body ...) re-evaluates every arm.
         // A general Call lowered the arms once, so force-soa ran
         // the body a single time. Same split as the tree walker.
@@ -2742,14 +2615,11 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
                 return result_slot;
             }
         }
-
         // Check if callee is a cached define function (now handled by Variable handler)
         // Fall through to general function call path
     }
-
     return lower_call_general(state, flat, pool, id, v, cache, cache_hits);
 }
-
 static std::uint32_t lower_flat_expr(
     LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
     const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
@@ -2769,13 +2639,11 @@ static std::uint32_t lower_flat_expr(
         return slot;
     }
     auto v = flat.get(id);
-
     switch (v.tag) {
         case NodeTag::LiteralFloat:
         case NodeTag::LiteralInt:
         case NodeTag::LiteralString:
             return lower_flat_literal(state, flat, pool, id, v, cache, cache_hits);
-
         case NodeTag::Variable: {
             return lower_flat_variable(state, flat, pool, id, v, cache, cache_hits);
         }
@@ -2826,7 +2694,6 @@ static std::uint32_t lower_flat_expr(
         }
     }
 }
-
 // ── Issue #150 Phase 2: automatic region inference helpers ─
 // Walk the FlatAST collecting all node ids that are calls
 // to mutation primitives (mutate:*, ast:*, current-eval).
@@ -2858,7 +2725,6 @@ static void collect_mutation_calls(const FlatAST& flat,
         out.insert(i);
     }
 }
-
 // Issue #896: cache Call-site set keyed by FlatAST address + generation.
 // Invalidated when FlatAST generation bumps (structural mutation).
 static const std::unordered_set<aura::ast::NodeId>& mutation_calls_cached(const FlatAST& flat) {
@@ -2877,7 +2743,6 @@ static const std::unordered_set<aura::ast::NodeId>& mutation_calls_cached(const 
     cache.gen = gen;
     return cache.nodes;
 }
-
 // Issue #896: memoized subtree reachability — O(N) total instead of
 // O(M·N·depth) repeated recursive walks. memo[id]: -1 unknown, 0/1 result.
 static bool subtree_uses_node_memo(const FlatAST& flat, aura::ast::NodeId root,
@@ -2901,7 +2766,6 @@ static bool subtree_uses_node_memo(const FlatAST& flat, aura::ast::NodeId root,
     memo[root] = 0;
     return false;
 }
-
 // ── Internal: lower_to_ir with optional cache ──────────────────
 static IRModule lower_to_ir_impl(
     FlatAST& flat, StringPool& pool, ASTArena& arena,
@@ -2959,7 +2823,6 @@ static IRModule lower_to_ir_impl(
     // compiled the reference as the constant 0 and dispatched 0 as
     // closure id 0).
     state.unbound_globals = unbound_globals;
-
     // Issue #150 Phase 2: automatic region inference pass.
     // Walk the FlatAST before main lowering. For each Define
     // and Lambda, recursively scan the body for mutation
@@ -3053,9 +2916,7 @@ static IRModule lower_to_ir_impl(
         (void)state.module_v2.add_block(state.cur_func_v2_idx);
         ++state.soa_functions_emitted;
     }
-
     auto result_slot = lower_flat_expr(state, flat, pool, flat.root, cache, cache_hits);
-
     // Emit return
     state.emit(IROpcode::Return, result_slot);
     top_func.local_count = state.local_count;
@@ -3130,7 +2991,6 @@ static IRModule lower_to_ir_impl(
     }
     return state.module;
 }
-
 // ── lower_to_ir (FlatAST path) — native, no full-tree reconstruct ──
 IRModule
 lower_to_ir(FlatAST& flat, StringPool& pool, ASTArena& arena, const Primitives* primitives,
@@ -3146,7 +3006,6 @@ lower_to_ir(FlatAST& flat, StringPool& pool, ASTArena& arena, const Primitives* 
                               unbound_globals)
         .value();
 }
-
 // ── lower_to_ir_with_cache ─────────────────────────────────────
 IRModule lower_to_ir_with_cache(
     FlatAST& flat, StringPool& pool, ASTArena& arena,
@@ -3166,7 +3025,6 @@ IRModule lower_to_ir_with_cache(
                                          value_cells, narrowing_evidence)
         .value();
 }
-
 // ── lower_to_ir_result / lower_to_ir_with_cache_result ─────────
 //
 // Issue #127: Result-returning variants. The implementation
@@ -3185,7 +3043,6 @@ aura::diag::LowerResult<IRModule> lower_to_ir_result(
     return lower_to_ir_impl(flat, pool, arena, nullptr, nullptr, primitives, type_reg, nullptr,
                             nullptr, nullptr, nullptr, narrowing_evidence, unbound_globals);
 }
-
 aura::diag::LowerResult<IRModule> lower_to_ir_with_cache_result(
     FlatAST& flat, StringPool& pool, ASTArena& arena,
     const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
@@ -3212,7 +3069,6 @@ aura::diag::LowerResult<IRModule> lower_to_ir_with_cache_result(
                             cache_bridge, cache_strings, self_name, value_cells,
                             narrowing_evidence);
 }
-
 // ── lower_function_at — per-function lowering (Issue #224 cycle 3) ─
 //
 // Lower a single Lambda AST node into a self-contained
@@ -3281,14 +3137,12 @@ IRFunction lower_function_at(
     }
     return IRFunction{};
 }
-
 // ── unparse_node — FlatAST → S-expression source ───────────────
 std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id, int indent) {
     if (id == NULL_NODE || id >= flat.size())
         return "()";
     auto v = flat.get(id);
     auto indent_str = [](int d) { return std::string(static_cast<std::size_t>(d * 2), ' '); };
-
     switch (v.tag) {
         case NodeTag::LiteralInt:
             // Issue #4357: pre-cache re-parses this text into function_sources_.
@@ -3300,7 +3154,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             if (flat.marker(id) == SyntaxMarker::EmptyList)
                 return "()";
             return std::to_string(v.int_value);
-
         case NodeTag::LiteralFloat: {
             // Issue #4475: the dirty-define relower and the closure-bridge
             // body_source both re-parse this text. The default arm printed
@@ -3310,7 +3163,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             // ".0" only when the spelling has no exponent and no fraction.
             return format_float_shortest(v.float_value);
         }
-
         case NodeTag::LiteralString: {
             auto s = pool.resolve(v.sym_id);
             std::string out = "\"";
@@ -3326,17 +3178,14 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             }
             return out + "\"";
         }
-
         case NodeTag::Variable:
             return std::string(pool.resolve(v.sym_id));
-
         case NodeTag::Call: {
             // Check: is this a lambda application? ((lambda ...) ...)
             // Format: (func arg1 arg2 ...)
             auto callee = v.child(0);
             std::string s = "(";
             s += unparse_node(flat, pool, callee, indent + 1);
-
             for (std::size_t i = 1; i < v.children.size(); ++i) {
                 auto arg_str = unparse_node(flat, pool, v.child(i), indent + 1);
                 // If arg is multiline or makes total line too long, use newline
@@ -3352,7 +3201,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += ")";
             return s;
         }
-
         case NodeTag::IfExpr: {
             std::string s = "(if ";
             s += unparse_node(flat, pool, v.child(0), indent + 1);
@@ -3367,7 +3215,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += ")";
             return s;
         }
-
         case NodeTag::Lambda: {
             // Bit 0 is the dotted-rest flag (FlatAST::add_lambda). Issue #5296:
             // workspace:switch republishes every define through this printer,
@@ -3390,7 +3237,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += ")";
             return s;
         }
-
         case NodeTag::Let:
         case NodeTag::LetRec: {
             std::string kw = (v.tag == NodeTag::LetRec) ? "letrec" : "let";
@@ -3403,7 +3249,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += ")";
             return s;
         }
-
         case NodeTag::Define: {
             std::string s = "(define ";
             s += pool.resolve(v.sym_id);
@@ -3416,7 +3261,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += ")";
             return s;
         }
-
         case NodeTag::Begin: {
             std::string s = "(begin";
             for (std::size_t i = 0; i < v.children.size(); ++i) {
@@ -3425,26 +3269,21 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             }
             return s + ")";
         }
-
         case NodeTag::Set: {
             return "(set! " + std::string(pool.resolve(v.sym_id)) + " " +
                    unparse_node(flat, pool, v.child(0), indent + 1) + ")";
         }
-
         case NodeTag::Pair: {
             return "(" + unparse_node(flat, pool, v.child(0), indent + 1) + " . " +
                    unparse_node(flat, pool, v.child(1), indent + 1) + ")";
         }
-
         case NodeTag::Quote: {
             return "(quote " + unparse_node(flat, pool, v.child(0), indent + 1) + ")";
         }
-
         case NodeTag::TypeAnnotation: {
             return "(the " + std::string(pool.resolve(v.sym_id)) + " " +
                    unparse_node(flat, pool, v.child(0), indent + 1) + ")";
         }
-
         case NodeTag::Coercion: {
             // Issue #4550: emit the parser's (cast expr : Type) form. The old
             // "(coerce expr)" re-parsed as a call to an unbound `coerce`, so a
@@ -3469,7 +3308,6 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             return "(cast " + unparse_node(flat, pool, v.child(0), indent + 1) + " : " +
                    std::string(tname) + ")";
         }
-
         case NodeTag::MacroDef: {
             std::string s = "(defmacro (";
             s += pool.resolve(v.sym_id);
@@ -3483,10 +3321,8 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += ")";
             return s;
         }
-
         default:
             return "()";
     }
 }
-
 } // namespace aura::compiler

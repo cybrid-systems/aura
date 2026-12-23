@@ -4,10 +4,8 @@
 // mark_define_dirty, mark_all_defines_dirty, and invalidate_function (hard
 // invalidate + cascade re-lower) leave service.ixx so the interface unit
 // stays thinner. Declarations remain on CompilerService.
-
 module;
 #include "rebind_phase_stats.h" // per-phase rebind timing (opt-in)
-
 #include "lock_order_audit.h"
 #include "gc_coord_scope.h" // Issue #2131: pin → cascade → audit
 #include "observability_metrics.h"
@@ -37,19 +35,13 @@ module;
 #include <unordered_set>
 #include <utility>
 #include <vector>
-
 #include "core/runtime_config.hh"
-
 module aura.compiler.service;
-
 import std;
 import aura.compiler.ast_walkers;
-
 extern "C" int aura_fiber_body_active() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
-
 namespace aura::compiler {
-
 // Issue #2730: function_sources_ for multi-define set-code often holds the
 // *full* multi-define text for every name. Re-lower must select the define
 // named `fname`, not pr.root (first form).
@@ -80,7 +72,6 @@ namespace aura::compiler {
     }
     return root;
 }
-
 // Issue #2244: source_to_ir Strict-mode toggle (file-scope; mirrors
 // g_macro_expand_sandbox_strict pattern from #2235). Default Off
 // (unit-test safe). When set via aura_source_to_ir_set_strict(1),
@@ -88,37 +79,29 @@ namespace aura::compiler {
 // inconsistency so the cascade forces mark_all_blocks_dirty
 // instead of serving stale clean blocks (under-invalidate fix).
 std::atomic<std::uint8_t> g_source_to_ir_strict{0};
-
 extern "C" std::uint64_t aura_source_to_ir_strict_v_read() noexcept {
     return g_source_to_ir_strict.load(std::memory_order_relaxed);
 }
-
 extern "C" void aura_source_to_ir_set_strict(int strict_mode) noexcept {
     g_source_to_ir_strict.store(strict_mode != 0 ? 1 : 0, std::memory_order_relaxed);
 }
-
 extern "C" void aura_test_set_source_to_ir_strict(int v) noexcept {
     aura_source_to_ir_set_strict(v);
 }
-
 static inline bool source_to_ir_strict_enabled() noexcept {
     return g_source_to_ir_strict.load(std::memory_order_relaxed) != 0;
 }
-
 // Issue #3226: one-shot inject so the REAL prod sample compare (not the
 // #2245 force-mismatch short-circuit) observes IR divergence.
 static std::atomic<int> g_test_soundness_inject_under_dirty{0};
-
 extern "C" void aura_test_set_soundness_inject_under_dirty(int v) noexcept {
     g_test_soundness_inject_under_dirty.store(v != 0 ? 1 : 0, std::memory_order_relaxed);
 }
-
 [[nodiscard]] static bool test_soundness_inject_under_dirty_for_next_sample() noexcept {
     int expected = 1;
     return g_test_soundness_inject_under_dirty.compare_exchange_strong(
         expected, 0, std::memory_order_acq_rel, std::memory_order_relaxed);
 }
-
 // ── Issue #2035 / #2046: HotUpdateRegistry cascade notify + region-mask reemit
 // + joint AOT/JIT epoch identity. Soft/hard invalidate already advanced
 // bridge + AOT table epoch under mutate_mtx_ via atomic_bump_epochs; this
@@ -294,7 +277,6 @@ void CompilerService::notify_hot_update_after_cascade_(const std::string& name,
             evaluator_.note_hot_update_recovery_done(evaluator_.defuse_version());
     }
 }
-
 // ── Issue #2137: drain deferred non-render cascades after present ────────
 void CompilerService::flush_frame_budget_deferred_() {
     // Re-enter mark_define_dirty for each coalesced name. Guard against
@@ -322,7 +304,6 @@ void CompilerService::flush_frame_budget_deferred_() {
     metrics_.present_p99_under_cascade_us.store(snap.present_p99_us, std::memory_order_relaxed);
     metrics_.render_hotpath_hold_ns.store(snap.hold_ns_total, std::memory_order_relaxed);
 }
-
 // ── mark_define_dirty (#1476 / #1523 / #1627 / #1505 / #2131 / #2137) ─────
 void CompilerService::mark_define_dirty(const std::string& name) {
     aura::compiler::phase_stats::Scope phase_mark_dirty(aura::compiler::phase_stats::MarkDirty);
@@ -354,7 +335,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
             evaluator_.is_render_critical_define(name))
             frame_budget::note_render_allowed_cascade();
     }
-
     // Issue #1476 + #1523: unify dirty mark + dual-epoch; acquire
     // mutate FIRST when safe (skip if would invert lock order).
     using aura::compiler::lock_order::Level;
@@ -370,7 +350,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
             sync_lock_order_metrics_();
         }
     }
-
     // Issue #4717 (P4): shared IR / closure cache gate, inside Mutate.
     IrCacheGate ir_gate(ir_cache_gate_); // #4765 parks exec holds while waiting
     // Issue #3112: production + mutate-driven dirty → forward to HotUpdateRegistry
@@ -456,7 +435,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
             return;
         }
     }
-
     // Issue #5147: a rebind must not bump the process bridge epoch.
     // atomic_bump_epochs_and_stamp_bridge walks every captured JIT
     // function (walk_active_closures) and drops its compile cache, so
@@ -501,7 +479,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
             jit_.invalidate_prefix(n.c_str());
         }
     };
-
     // Issue #4357: a one-line Soft rebind calls this several times (body,
     // nested cascade, outer cascade, drain restamp). The first call drops
     // the cone; later calls only stamp IR dirty bits on this name and its
@@ -531,15 +508,12 @@ void CompilerService::mark_define_dirty(const std::string& name) {
             stamp_body(dep);
         return;
     }
-
     // Issue #2131: GcCoordScope PrePin → Cascade → PostAudit around soft dirty.
     gc_coord::Scope gc_coord_scope(gc_coord::Path::SoftDirty);
-
     // Issue #1627: soft-path pre-cascade parity with invalidate_function
     // (live closures + linear + GC root audit before epoch publish).
     prepare_unified_invalidation_pre_cascade_(name);
     gc_coord_scope.enter_cascade();
-
     // Issue #2050: render-critical define protection (draw/present closures).
     // Auto-register evolution-named defines; soft-dirty prefers body-only +
     // deopt throttle so high-frequency Agent set-body does not storm JIT.
@@ -553,7 +527,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
         evaluator_.register_render_critical_define(name);
         metrics_.render_critical_define_dirty_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #1261 / #1476 / #1627: bump both epochs via unified helper.
     // Issue #5147: a mutate:rebind already dropped its cone. A second
     // process-wide bump here is what made unmodified defines leave native.
@@ -565,7 +538,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
     } else {
         atomic_bump_epochs_and_stamp_bridge(name);
     }
-
     // Issue #2050: under deopt throttle, clear deopt_pending + re-stamp JIT
     // epoch so previous native draw/present keeps serving frames.
     if (render_critical) {
@@ -579,7 +551,6 @@ void CompilerService::mark_define_dirty(const std::string& name) {
             metrics_.render_critical_deopt_applied_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     auto it = ir_cache_v2_.find(name);
     if (it != ir_cache_v2_.end()) {
         auto& primary = it->second;
@@ -906,18 +877,15 @@ void CompilerService::mark_define_dirty(const std::string& name) {
     }
     // Issue #2035: HotUpdateRegistry dirty notify + region-mask reemit.
     notify_hot_update_after_cascade_(name, cascade_dependents);
-
     // Issue #2110: hybrid NodeId cascade after string BFS (precise body
     // marks; nested free-var targeting remains authority for nested bits).
     (void)hybrid_node_cascade_(name, cascade_dependents);
     // Issue #3067: drain stale-reject queue after soft cascade too.
     drain_deferred_hybrid_cascade_();
-
     // Issue #2043: close linear+GC window under mutate_mtx_ before return
     // so concurrent apply / fiber steal cannot observe half-updated
     // linear_ownership_state or stale GC roots after soft dirty.
     finalize_linear_gc_invalidation_window_(name);
-
     // Issue #2051: publish render-critical mutate cost (relaxed atomics only).
     if (render_critical) {
         const auto ns =
@@ -929,11 +897,9 @@ void CompilerService::mark_define_dirty(const std::string& name) {
         metrics_.render_mutate_last_ns.store(ns, std::memory_order_relaxed);
     }
 }
-
 // Mark all defines dirty. Called when (set-code ...) re-parses the whole
 // workspace (which can change any define's body).
 // Issue #196: also flips every block in every entry to dirty.
-
 // ── mark_all_defines_dirty (#196 / #1999 Wave2 bulk invalidate) ───────────
 void CompilerService::mark_all_defines_dirty() {
     // Issue #4717 (P4): shared IR / closure cache gate.
@@ -1035,8 +1001,6 @@ void CompilerService::mark_all_defines_dirty() {
         notify_hot_update_after_cascade_(dirty_names.front(), rest);
     }
 }
-
-
 // ── invalidate_function (#59 / #1378 / #1476 / #1627 / #2131) ─────────────
 void CompilerService::invalidate_function(const std::string& name) {
     aura::compiler::phase_stats::Scope phase_invalidate_fn(
@@ -1077,7 +1041,6 @@ void CompilerService::invalidate_function(const std::string& name) {
     // AFTER Mutate (innermost rank) so a mutate caller that already holds
     // Mutate and then enters a gated compile helper keeps the same order.
     IrCacheGate ir_gate(ir_cache_gate_); // #4765 parks exec holds while waiting
-
     // Issue #4357: drain of a one-line Soft rebind still counts as
     // invalidate_function (callers are re-stamped by the drain). Skip the
     // impact parse and the second partial re-lower; the interpreter bind
@@ -1099,16 +1062,13 @@ void CompilerService::invalidate_function(const std::string& name) {
         clear_ir_define_env_binding(name);
         return;
     }
-
     // Issue #2131: GcCoordScope PrePin → Cascade → PostAudit (hard path).
     gc_coord::Scope gc_coord_scope(gc_coord::Path::Invalidate);
-
     // Issue #1545 / #1494 / #1606 / #1627: shared pre-cascade
     // (live closures + linear + GC root audit) — same helper as
     // mark_define_dirty soft path.
     prepare_unified_invalidation_pre_cascade_(name);
     gc_coord_scope.enter_cascade();
-
     // Issue #1496 / #1476: SINGLE dual-epoch + bridge stamp + JIT
     // soft-deopt protocol — same helper as mark_define_dirty.
     // Readers (apply_closure / aura_closure_call) that acquire-load
@@ -1222,7 +1182,6 @@ void CompilerService::invalidate_function(const std::string& name) {
     // GuardShape + linear_ownership_state re-specialize
     // after post-mutate shape/ownership change.
     invalidate_shape(name);
-
     // Issue #1286 / #1915: per-block dirty on ir_cache_v2_ for the
     // mutated function. Prefer body-only stamp so partial re-lower
     // wins (nested / __top__ stay clean) instead of always
@@ -1253,7 +1212,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             metrics_.minimal_recompile_scope_samples.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // Issue #401: real BFS over called_by chain.
     //
     // The previous implementation used std::vector + push_back/pop_back,
@@ -1282,18 +1240,14 @@ void CompilerService::invalidate_function(const std::string& name) {
         sync_lock_order_metrics_();
         std::deque<std::string> bfs;
         std::unordered_set<std::string> visited;
-
         bfs.push_back(name);
         visited.insert(name);
-
         while (!bfs.empty()) {
             auto current = bfs.front();
             bfs.pop_front();
-
             auto it = dep_graph_.find(current);
             if (it == dep_graph_.end())
                 continue;
-
             for (auto& dependent : it->second.called_by) {
                 // Issue #4681: slot caller of a same-arity define stays valid.
                 if (slot_edge_skippable(current, dependent, current == name))
@@ -1304,13 +1258,11 @@ void CompilerService::invalidate_function(const std::string& name) {
                 bfs.push_back(dependent);
             }
         }
-
         // Issue #401: stable re-lower order. Sort dependents lexicographically
         // so the iteration below doesn't depend on the unordered_map hash
         // layout. This is the determinism contract for the follow-up
         // record_dependency edge-creation order.
         std::sort(dependents.begin(), dependents.end());
-
         // Issue #1496: cascade depth for hard invalidate (root + dependents).
         // Pairs with mark_define_dirty cascade metrics so soft/hard share
         // the same observability surface.
@@ -1322,7 +1274,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             !metrics_.invalidate_cascade_depth_max.compare_exchange_weak(inv_expected, inv_depth)) {
             // retry
         }
-
         // Clean up old dependency info for all affected functions
         // (the redefined function and all its transitives)
         for (auto& f : dependents) {
@@ -1424,7 +1375,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             evaluator_.bump_incremental_closure_jit_sync();
         }
     }
-
     // Issue #225 cycle 3: invalidate bridge data for
     // the mutated function and all its dependents.
     // Bumps the bridge_epoch_ field so any closure
@@ -1573,7 +1523,6 @@ void CompilerService::invalidate_function(const std::string& name) {
     invalidate_bridge_with_impact(name);
     for (auto& dep_name : dependents)
         invalidate_bridge_with_impact(dep_name);
-
     // Issue #1536 / #2042: bulk JIT walk + comprehensive live-closure expire
     // (IR runtime_closures_ + tree-walker / fiber Closures + PrimCall cache).
     // Soft path already ran expire via atomic_bump_epochs_and_stamp_bridge;
@@ -1589,11 +1538,9 @@ void CompilerService::invalidate_function(const std::string& name) {
     } else {
         ++dirty_batch_coalesced_a;
     }
-
     // Issue #741: re-stamp EnvFrame version_ for live tree-walker
     // closures captured from quote/lambda paths in impacted blocks.
     (void)evaluator_.resync_live_closure_env_versions_on_invalidate();
-
     // Issue #272 Cycle 2: drop stale IR define env bindings before re-bind.
     clear_ir_define_env_binding(name);
     // Issue #4547: a dependent that is not a workspace lambda (a module
@@ -1610,7 +1557,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             continue;
         clear_ir_define_env_binding(dep_name);
     }
-
     // Clean up the original function's dep info
     {
         std::unique_lock dep_write(dep_graph_mtx_);
@@ -1623,7 +1569,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             dep_graph_.erase(name);
         }
     }
-
     // Issue #2041: cascade re-lower prefers partial (should_partial_relower)
     // when ir_cache_v2_ has a small body-only dirty mask — then feeds JIT
     // via relower_define_blocks → partial_recompile. Full lower_to_ir only
@@ -1838,11 +1783,9 @@ void CompilerService::invalidate_function(const std::string& name) {
         }
         return true;
     };
-
     // Root: body-only dirty → partial re-lower + JIT partial_recompile when
     // should_partial_relower holds (AI multi-round mutate hot path).
     (void)try_partial_invalidate_relower(name);
-
     // Re-lower each dependent. Prefer partial; full lower only when needed.
     // Dependents vector is BFS + lexicographically sorted (Issue #401).
     for (auto& dep_name : dependents) {
@@ -1857,11 +1800,9 @@ void CompilerService::invalidate_function(const std::string& name) {
             continue;
         if (try_partial_invalidate_relower(dep_name))
             continue;
-
         const std::string* src_text = function_source_(dep_name);
         if (src_text == nullptr)
             continue;
-
         // Full cascade re-lower (large dirty mask or partial failed).
         metrics_.incremental_full_fallback_total.fetch_add(1, std::memory_order_relaxed);
         metrics_.relower_full_called_count.fetch_add(1, std::memory_order_relaxed);
@@ -1885,7 +1826,6 @@ void CompilerService::invalidate_function(const std::string& name) {
                 }
             }
         }
-
         // Issue #2044: snapshot dirty masks BEFORE lower so the incremental
         // pass suite can skip clean blocks (preserve shape/linear/fold state).
         DefineDirtyMaskView define_mask;
@@ -1902,7 +1842,6 @@ void CompilerService::invalidate_function(const std::string& name) {
         }
         const DefineDirtyMaskView* mask_ptr =
             define_mask.block_dirty_per_func ? &define_mask : nullptr;
-
         auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
         std::vector<std::string> cache_hits;
@@ -1929,7 +1868,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             flat, pool, arena_, cache_ptr, &cache_hits, &evaluator_.primitives(), nullptr,
             cache_strings_ptr, &dep_name, &type_registry_, value_cells_for_lowering());
         aura::compiler::clear_current_escape_key();
-
         // Issue #2044: full incremental dirty suite (CK/CF/TypeProp/Shape/
         // Escape + DCE) — replaces prior CK+CF-only cascade path.
         metrics_.cascade_incremental_pass_pipeline_total.fetch_add(1, std::memory_order_relaxed);
@@ -1939,7 +1877,6 @@ void CompilerService::invalidate_function(const std::string& name) {
                 clean_skipped, std::memory_order_relaxed);
             metrics_.irsoa_cache_miss_reduction.fetch_add(clean_skipped, std::memory_order_relaxed);
         }
-
         // Issue #2287: CastOp density budget check (after lower +
         // DeadCoercionPass). density = 10000 * castop_emitted / max(1, insts).
         // If density > budget_bp, bump castop_density_over_budget_total and
@@ -1964,7 +1901,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             if (dens > budget) {
                 metrics_.castop_density_over_budget_total.fetch_add(1, std::memory_order_relaxed);
             }
-
             // Issue #2319 / #2358 / #2459: CastOp density closed-loop.
             // Soft: hint only. HARD env or production_defaults → force-JIT
             // (#2358); consecutive unannotated over-budget scopes accumulate
@@ -1974,7 +1910,6 @@ void CompilerService::invalidate_function(const std::string& name) {
             (void)castop_density::apply_hard_policy(metrics_, dens, budget);
             (void)mutate_type_gate::is_hard(); // #2219 lineage retained
         }
-
         // Issue #2045: update ir_cache_v2_ (not only v1) so source_to_ir_map
         // is rebuilt against the new IR layout after cascade full re-lower.
         // store_define_v2 rebuilds the map + dual-emit SoA and runs the
@@ -1999,32 +1934,25 @@ void CompilerService::invalidate_function(const std::string& name) {
                 std::make_shared<const std::vector<std::string>>(vit->second.strings);
         }
         snapshot_ir_for_disk(dep_name);
-
         for (auto& called_name : cache_hits) {
             record_dependency(dep_name, called_name);
         }
         note_slot_edges(dep_name);
-
         (void)bind_function_define_via_ir(ir_mod, dep_name);
     }
-
     // Issue #638: propagate shape invalidation to dependents.
     for (auto& dep_name : dependents)
         invalidate_shape(dep_name);
-
     // Mark dependent modules dirty
     mark_module_dirty(name);
     for (auto& d : dependents)
         mark_module_dirty(d);
-
     // Issue #683: post re-lower linear ownership revalidate probe.
     run_linear_ownership_revalidate_after_invalidate(name);
-
     // Issue #2035: HotUpdateRegistry dirty notify + region-mask reemit
     // after hard invalidate cascade (root + dependents).
     notify_hot_update_after_cascade_(name, dependents);
 }
-
 // Issue #2110 / #2187: hybrid NodeId cascade after string-keyed BFS.
 // Mirrors function-level edges (encode_fn_node) and block-level edges
 // (encode_block_dep_node). Prefer NodeId BFS when mirror is populated:
@@ -2053,7 +1981,6 @@ CompilerService::hybrid_node_cascade_(const std::string& root_name,
     using aura::compiler::dirty::is_fn_node;
     using lock_order::Level;
     using lock_order::OrderedSharedLock;
-
     std::uint32_t root_slot = UINT32_MAX;
     aura::compiler::dirty::DepGraph graph_snap;
     {
@@ -2066,15 +1993,12 @@ CompilerService::hybrid_node_cascade_(const std::string& root_name,
         root_slot = it->second;
         graph_snap = node_dep_graph_; // copy adj under lock
     }
-
     DirtySet set;
     // Prefer NodeId BFS when mirror has edges (#2187 AC2).
     const auto marked = cascade_mark_dirty(set, encode_fn_node(root_slot), graph_snap);
     metrics_.dep_graph_hybrid_cascade_hits.fetch_add(1, std::memory_order_relaxed);
-
     // Names that received a block-precise mark (skip full body-only).
     std::unordered_set<std::string> block_precise_names;
-
     // Issue #2187: apply block-precise dirty from block-dep nodes first.
     auto apply_block_precise = [&](std::uint32_t caller_slot, std::uint16_t func_idx,
                                    std::uint16_t block_idx) {
@@ -2116,14 +2040,12 @@ CompilerService::hybrid_node_cascade_(const std::string& root_name,
             finish_cascade_soa_dirty_sync_(centry);
         }
     };
-
     for (const auto nid : set.dirty_nodes()) {
         if (!is_block_dep_node(nid))
             continue;
         const auto dec = decode_block_dep_node(nid);
         apply_block_precise(dec.caller_slot, dec.func_idx, dec.block_idx);
     }
-
     // Apply body-only dirty for string dependents without block-precise mark.
     // Prefer string_dependents list for determinism (#401 FIFO/sorted order).
     auto apply_body_only = [&](const std::string& dep_name) {
@@ -2163,11 +2085,9 @@ CompilerService::hybrid_node_cascade_(const std::string& root_name,
             finish_cascade_soa_dirty_sync_(centry);
         }
     };
-
     // Walk string dependents first (stable / known cascade set).
     for (const auto& d : string_dependents)
         apply_body_only(d);
-
     // Also any fn node marked by NodeId cascade not in string list.
     for (const auto nid : set.dirty_nodes()) {
         if (!is_fn_node(nid))
@@ -2187,10 +2107,8 @@ CompilerService::hybrid_node_cascade_(const std::string& root_name,
             continue;
         apply_body_only(name);
     }
-
     return marked;
 }
-
 std::size_t CompilerService::precompute_callee_cascade_for_partial(const std::string& name) {
     // Cleared on every entry so a prior caller's safe set cannot leak.
     embed_safe_callees.clear();
@@ -2200,7 +2118,6 @@ std::size_t CompilerService::precompute_callee_cascade_for_partial(const std::st
     using aura::compiler::dirty::encode_fn_node;
     using lock_order::Level;
     using lock_order::OrderedSharedLock;
-
     if (!(aura::compiler::typed_audit::production_defaults_active() ||
           aura::compiler::typed_audit::get_strategy() ==
               aura::compiler::typed_audit::AuditStrategy::Full)) {
@@ -2276,7 +2193,6 @@ std::size_t CompilerService::precompute_callee_cascade_for_partial(const std::st
     g_partial_relower_callee_cascade_precompute_total.fetch_add(1, std::memory_order_relaxed);
     return callee_dirty_blocks;
 }
-
 void CompilerService::mark_direct_hybrid_dependents_body_dirty_(const std::string& name) {
     // Issue #3345: production hybrid residual after facade early-return.
     // Soft owns full dep_graph BFS. Production stays AOT-authoritative
@@ -2315,7 +2231,6 @@ void CompilerService::mark_direct_hybrid_dependents_body_dirty_(const std::strin
         }
     }
 }
-
 void CompilerService::mark_called_by_cone_body_dirty_(const std::string& name) {
     // Issue #3474: production transitive called_by IR dirty after facade.
     // Soft invalidate_function owns exclusive BFS teardown. This walk
@@ -2384,8 +2299,6 @@ void CompilerService::mark_called_by_cone_body_dirty_(const std::string& name) {
         }
     }
 }
-
-
 void CompilerService::mark_node_dep_dependents_body_dirty_(const std::string& name) {
     // Issue #3823: Production mark-time body-dirty for node-dep
     // dependents of encode_fn_node(slot(name)). #3474 walks string
@@ -2447,7 +2360,6 @@ void CompilerService::mark_node_dep_dependents_body_dirty_(const std::string& na
         }
     }
 }
-
 void CompilerService::record_dependency(const std::string& caller, const std::string& callee) {
     // Issue #687: idempotent — skip if (caller, callee) is
     // already recorded. Without this, dep edges double
@@ -2575,7 +2487,6 @@ void CompilerService::record_dependency(const std::string& caller, const std::st
         }
     }
 }
-
 void CompilerService::force_ir_cache_dirty_after_abort() {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     // Issue #3069 / #3117: publish the fence before the walk. When
@@ -2697,9 +2608,7 @@ void CompilerService::force_ir_cache_dirty_after_abort() {
             ir_cache_strings_.erase(name4513);
         }
     }
-
     abort_force_in_progress_.store(0, std::memory_order_release);
     aura::util::thread_fence(std::memory_order_release);
 }
-
 } // namespace aura::compiler

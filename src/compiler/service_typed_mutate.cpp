@@ -1,19 +1,13 @@
 // service_typed_mutate.cpp - CompilerService::typed_mutate moved out of the
 // module interface (#5242). Move-only: the body is unchanged.
-
 module;
-
 #include "compiler/typed_mutation_audit.h" // typed_audit::
 #include "core/workspace_epoch.hh"         // current_mutation_epoch
 #include "lock_order_audit.h"              // lock_order
 #include "per_defuse_index.h"              // PerDefUseIndexTracker
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 [[nodiscard]] CompilerService::MutationResult
 CompilerService::typed_mutate(std::string_view sexpr) {
     if (!current_ast_ || !current_pool_) {
@@ -27,7 +21,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
     OrderedUniqueLock<std::shared_mutex> mutate_guard =
         OrderedUniqueLock<std::shared_mutex>::acquire_if_needed(mutate_mtx_, Level::Mutate);
     sync_lock_order_metrics_();
-
     // Wrap in a transaction: if evaluation fails (parse or runtime),
     // all mutations performed by the sexpr are automatically rolled back.
     MutationTransaction tx(*current_ast_);
@@ -42,7 +35,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         auto diag = parse_error_diag(pr);
         return {0, false, diag.format()};
     }
-
     // Issue #184 Cycle 1: wrap the mutation effect in a
     // MutationBoundaryGuard (RAII). The guard acquires the
     // exclusive workspace_mtx_ write lock + bumps
@@ -66,7 +58,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         return {0, false, guard_r.error().message};
     }
     auto guard = std::move(*guard_r);
-
     // eval_flat(Define) set_pool's the caller onto scratch_pool. That
     // pool dies with this function. The next typed_mutate then interns
     // the primitive name into the freed pool (ASAN) or collides with a
@@ -103,7 +94,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
             }
         }
     } detach_scratch(evaluator_, &scratch_pool);
-
     auto result = evaluator_.eval_flat(scratch_flat, scratch_pool, pr.root, evaluator_.top_env());
     if (!result) {
         // Issue #213 follow-up: the eval failed (e.g. parse
@@ -118,7 +108,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         return {0, false, result.error().message};
     }
     auto& val = *result;
-
     // Check if the mutation's auto-typecheck reported errors (P2 #34)
     if (evaluator_.has_type_error()) {
         auto err = evaluator_.last_mutate_error();
@@ -130,7 +119,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         boundary_success = false;
         return {0, false, err};
     }
-
     // Mutation primitives return make_bool(true) on success or an int mutation ID.
     // Accept both: bool true = success, positive int = success with mutation ID.
     bool is_success = false;
@@ -142,7 +130,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         is_success = aura::compiler::types::as_bool(val);
         mid = 0; // no explicit mutation ID for bool returns
     }
-
     if (is_success) {
         // Issue #5533: invalidate the mutated define and its direct
         // callers. Fall back to every profile when the record has no
@@ -194,9 +181,7 @@ CompilerService::typed_mutate(std::string_view sexpr) {
                 }
             }
         }
-
         tx.commit();
-
         // Issue #1407 R1 / #1524: dual-epoch + bridge stamp + JIT
         // batch_deopt via the unified helper. NEVER bare
         // bump_bridge_epoch() here — that breaks the #1475 dual-epoch
@@ -210,7 +195,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         atomic_bump_epochs_and_stamp_bridge(/*name=*/{});
         metrics_.typed_mutate_epoch_bumps.fetch_add(1, std::memory_order_relaxed);
         metrics_.typed_mutate_atomic_invalidations_total.fetch_add(1, std::memory_order_relaxed);
-
         // Issue #147: post-mutation invariant check. Runs only
         // if invariant_check_mode_ is not Disabled. Iterates
         // every MutationRecord added during this transaction
@@ -236,7 +220,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         MutationResult res;
         res.mutation_id = mid;
         res.success = true;
-
         if (invariant_check_mode_ == InvariantCheckMode::Disabled) {
             res.invariant_status = aura::ast::InvariantStatus::NotChecked;
             // Issue #1383: throttled warn when Disabled is
@@ -255,7 +238,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
             }
             return res;
         }
-
         // Capture the post-eval workspace. Note: lazy COW may
         // have replaced workspace_flat_ with a new pointer; we
         // look it up via the evaluator.
@@ -265,7 +247,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
             res.invariant_status = aura::ast::InvariantStatus::Ok;
             return res;
         }
-
         // Issue #152 Phase 2: Mutation Impact Analysis. The
         // typed_mutate call may have changed a function's
         // value; any Define whose subtree references that
@@ -341,7 +322,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
             apply_linear_post_mutate_pipeline_(res, mid);
         }
         auto& log = ws_flat->all_mutations();
-
         // Issue #165 Phase 1B: post-mutation macro re-expansion.
         // For every MutationRecord we just processed, walk
         // its affected subtree and re-expand any macro call
@@ -371,7 +351,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
                 break; // one record per typed_mutate
             }
         }
-
         // Issue #411: post-mutation auto-incremental typecheck.
         // After a successful mutation, automatically invoke
         // TypeChecker::infer_flat_partial on the affected
@@ -434,7 +413,6 @@ CompilerService::typed_mutate(std::string_view sexpr) {
                            // expand above would have caught
                            // the same condition).
         }
-
         if (invariant_check_mode_ == InvariantCheckMode::Strict &&
             res.invariant_status == aura::ast::InvariantStatus::Warnings) {
             res.success = false;
@@ -454,5 +432,4 @@ CompilerService::typed_mutate(std::string_view sexpr) {
     boundary_success = false;
     return {0, false, "mutation returned zero (failed)"};
 }
-
 } // namespace aura::compiler

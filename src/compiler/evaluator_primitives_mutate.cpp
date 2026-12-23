@@ -1,12 +1,10 @@
 // evaluator_primitives_mutate.cpp — P0 step 11: mutate:* primitives
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
-
 module;
 #include "core/scale_constants.hh"
 #include <cstdio>
 #include "core/transparent_string_hash.hh"
 #include <cstdlib> // #2988 AURA_MUTATE_INVALIDATE_COARSE
-
 #include "runtime_shared.h"
 #include "messaging_bridge.h"
 #include "security_capabilities.h"
@@ -37,10 +35,8 @@ module;
 #include "compiler/dual_version_table.hh"
 #include "compiler/evo_speculative.hh"    // Issue #6105: dual-version atomic function table
 #include "compiler/module_fingerprint.hh" // Issue #6105: normalized body/interface fingerprint
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 #define AURA_HAVE_STD_MODULE 1 // Issue #5269: headers below skip std includes
 import aura.core.ast;
@@ -58,7 +54,6 @@ import aura.compiler.service; // Issue #1442: typed_mutate_atomic
 import aura.compiler.soa_view;
 import aura.compiler.macro_expansion; // Issue #3215: note_hygiene_last_limit_reason
 import aura.core.ast_unparse;         // Issue #4910: rebind old/new define text
-
 // Issue #1950: after module + imports so Evaluator/EvalValue are in scope.
 #include "compiler/replace_subtree_capture.hh" // Issue #4936: capture walk + rollback printer
 #include "compiler/mutation_guard_helpers.hh"
@@ -81,21 +76,17 @@ extern "C" std::uint64_t aura_unstamp_macro_introduced_with_counter(void* flat_p
 extern "C" void aura_rollback_macro_introduced_total_bump() noexcept;
 extern "C" void aura_rollback_strict_audited_total_bump() noexcept;
 extern "C" std::uint64_t aura_macro_expand_sandbox_strict_v_read() noexcept;
-
 // Issue #1956: C snapshot only (do not attach HotUpdateRegistry to module).
 extern "C" {
-
 void aura_hot_update_registry_get_snapshot(aura_hot_update_registry_snapshot* out);
 // Issue #2748: deferred reemit age (C ABI).
 extern "C" std::uint64_t aura_hot_update_deferred_reemit_age_ms(void);
 extern "C" std::uint64_t aura_hot_update_deferred_reemit_age_max_observed_ms(void);
 extern "C" std::uint64_t aura_hot_update_deferred_reemit_deadline_hit_total(void);
-
 // Issue #2367: ReloadRecovery agent snapshot (C ABI; no HotUpdateRegistry
 // class attach on module partitions — #1956 link discipline).
 // MUST stay in lockstep with hot_update_registry.hh — production
 // aura_hot_update_reload_recovery_get_snapshot() writes every field.
-
 void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recovery_snapshot* out);
 // Issue #2953: recovery playbook C ABI (lockstep with hot_update_registry.hh).
 // action: 0=idle 1=wait-storm 2=force-drain 3=reemit 4=retry-reload
@@ -129,13 +120,10 @@ std::uint64_t aura_specjit_storm_clear_total_v_read(void);
 std::uint64_t aura_specjit_per_eval_storm_clear_total_v_read(void);
 std::uint64_t aura_specjit_per_eval_storm_skip_foreign_total_v_read(void);
 } // extern "C"
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
 using MakeErrorVal = std::function<EvalValue(const std::string&, const std::string&)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -172,13 +160,11 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #4910: outermost-mutate depth for the evolution log (a mutate body
 // that reaches another mutate:* is one worldline step, not several).
 namespace {
     thread_local int g_evo_depth = 0;
 } // namespace
-
 // Issue #5473: the evolution-log step reads the live workspace (the target
 // define's source, the mutation id) on the calling fiber, outside the
 // mutation boundary. Unlocked, that read raced a peer fiber's rebind
@@ -198,11 +184,8 @@ namespace {
         WorkspaceRead5473& operator=(const WorkspaceRead5473&) = delete;
     };
 } // namespace
-
 namespace {
-
     using StableNodeRef = aura::ast::FlatAST::StableNodeRef;
-
     // Issue #3681: (define (f …)) is cached through cache_define, not the
     // tree-walker Define arm, so the live closure's name stays empty.
     // must_deopt_closures_named misses it. Poison the closure the env cell
@@ -230,7 +213,6 @@ namespace {
             cl.bridge_epoch = 0;
         });
     }
-
     // Issue #5147: structural identity of two subtrees. Ignores node id,
     // source position, and type_id (the live tree has been inferred; the
     // rebind parse has not). Symbol identity is the resolved spelling, so
@@ -281,7 +263,6 @@ namespace {
         }
         return true;
     }
-
     // Issue #5147: the live value child equals the parsed replacement.
     // A same-body rebind must not set_child, log a mutation, or dirty.
     [[nodiscard]] bool rebind_body_unchanged(const aura::ast::FlatAST& flat,
@@ -296,7 +277,6 @@ namespace {
         int budget = ::aura::scale::kLiteralTD;
         return rebind_subtree_same(flat, pool, def.child(0), new_value, budget);
     }
-
     // Issue #6105 (I7): normalized interface signature hash for a Define value
     // node (strips lambda body implementation details & parameter names).
     void hash_rebind_annotation_subtree(const aura::ast::FlatAST& flat,
@@ -315,7 +295,6 @@ namespace {
         for (std::uint32_t i = 0; i < v.children.size(); ++i)
             hash_rebind_annotation_subtree(flat, pool, v.child(i), h, budget);
     }
-
     [[nodiscard]] std::uint64_t rebind_interface_hash(const aura::ast::FlatAST& flat,
                                                       const aura::ast::StringPool& pool,
                                                       aura::ast::NodeId value_node) {
@@ -337,7 +316,6 @@ namespace {
         }
         return h;
     }
-
     // Issue #270: verify a node is still attached under its parent.
     std::optional<std::uint32_t> parent_child_index_if_attached(const aura::ast::FlatAST& flat,
                                                                 aura::ast::NodeId match_id) {
@@ -353,14 +331,12 @@ namespace {
         }
         return std::nullopt;
     }
-
     bool stable_match_still_attached(const aura::ast::FlatAST& flat,
                                      const StableNodeRef& match_ref) {
         if (!match_ref.is_valid_in(flat))
             return false;
         return parent_child_index_if_attached(flat, match_ref.id).has_value();
     }
-
     // Issue #1685 / #1687: thin wrapper → FlatAST::resolve_define_after_parse.
     [[nodiscard]] aura::ast::NodeId resolve_define_after_parse(const aura::ast::FlatAST& flat,
                                                                aura::ast::SymId sym,
@@ -368,7 +344,6 @@ namespace {
                                                                std::size_t size_before_parse) {
         return flat.resolve_define_after_parse(sym, preferred, size_before_parse);
     }
-
     // Issue #4357: one-line Soft rebind may arm the light path. Production,
     // the hard type gate, Full audit, an arity change, and a free name that
     // is not a primitive and not a workspace define stay on the full cascade
@@ -439,7 +414,6 @@ namespace {
         });
         if (!body_closed)
             return false;
-
         // Issue #4598: the define-arity map below is O(workspace). A body
         // whose calls are all primitives or parameters cannot miss a
         // workspace-define arity (#4362), so a closed `(lambda () …)`
@@ -481,7 +455,6 @@ namespace {
         }
         if (!needs_define_arity)
             return true;
-
         // Issue #4362: fixed lambdas need an exact arg count. A dotted rest
         // (int_value != 0) has no upper bound; min arity is params.size()-1,
         // matching selective typecheck. The name being rebound uses the new
@@ -567,7 +540,6 @@ namespace {
         call_walk(call_walk, new_value, {});
         return calls_ok;
     }
-
     // Issue #680: detect Lambda/closure descendants for precise invalidation.
     bool subtree_has_closure(const aura::ast::FlatAST& flat, aura::ast::NodeId root) {
         if (root == aura::ast::NULL_NODE || root >= flat.size())
@@ -586,7 +558,6 @@ namespace {
         };
         return walk(walk, root);
     }
-
     bool define_needs_precise_invalidation(const aura::ast::FlatAST& flat,
                                            aura::ast::NodeId define_id) {
         if (define_id == aura::ast::NULL_NODE || define_id >= flat.size())
@@ -602,7 +573,6 @@ namespace {
             return true;
         return subtree_has_closure(flat, body);
     }
-
     // Issue #3650: subtree would-clear predicate for the rollback prim —
     // true when any node under root still carries MacroIntroduced. The
     // unstamp walker (unstamp_macro_introduced) clears the whole subtree,
@@ -631,7 +601,6 @@ namespace {
         }
         return false;
     }
-
     // Issue #3542: :allow-macro? / global opt-out still requires MacroSelfEvo
     // under Restricted/Strict (wildcard-only is stripped by effects_for
     // #3144). Soft / Off: effect_sandbox_mode()==0 → one load, no scan.
@@ -677,7 +646,6 @@ namespace {
         return mev("hygiene-protected",
                    "mutation of MacroIntroduced requires MacroSelfEvo capability");
     }
-
     // Issue #373 / #2037: MacroIntroduced hygiene guard helper.
     //
     // mutate:* primitives call this before any structural
@@ -770,7 +738,6 @@ namespace {
         }
         return std::nullopt;
     }
-
     // Issue #2037: closed-loop MacroIntroduced hygiene on structural
     // mutate hotpaths (replace-pattern / query-and-replace).
     //
@@ -798,7 +765,6 @@ namespace {
             return std::nullopt;
         if (was_macro)
             *was_macro = true;
-
         // Always stamp provenance when we observe MacroIntroduced on mutate.
         // Issue #4043: same join mid as the SE / trail, not a literal 0.
         aura::core::provenance::record_macro_hygiene_provenance(
@@ -809,7 +775,6 @@ namespace {
             m->macro_hygiene_provenance_hits_total.fetch_add(1, std::memory_order_relaxed);
             m->last_hygiene_blame_node = static_cast<std::uint32_t>(id);
         }
-
         // Default: fail closed (hygiene-protected). Allowed opt-out still
         // requires MacroSelfEvo under Restricted/Strict (#3542) — same
         // helper; Soft is one sandbox-mode load inside it.
@@ -822,7 +787,6 @@ namespace {
             // already note_boundary_macro_allow_latch()'d on Restricted success
             // (Soft/Off early-out stays zero-cost). enforce inherits that latch.
         }
-
         // Allowed path: FailOnStale under Strict sandbox.
         const bool strict = (ev.effect_sandbox_mode() == 2) || aura::core::sandbox::is_strict();
         if (ref) {
@@ -852,7 +816,6 @@ namespace {
         }
         return std::nullopt;
     }
-
     // Issue #373: parse `:allow-macro? #t` from a mutate:*
     // primitive's argument span. Returns the boolean value
     // if the kwarg is present (default #f if absent or the
@@ -870,7 +833,6 @@ namespace {
     static bool parse_allow_macro_opt_out(Evaluator& ev, std::span<const EvalValue> args) {
         return ev.parse_allow_macro_opt_out(args);
     }
-
     // Issue #3027: residual structural-prim MacroIntroduced gate.
     // Same deny face as rename-symbol (#2961): kind "hygiene-protected"
     // (#3683 unified tag), "cannot <prim> MacroIntroduced without
@@ -920,7 +882,6 @@ namespace {
                                             "pass :allow-macro? #t or call "
                                             "(mutate :set-allow-macro-mutate #t) to opt out");
     }
-
     static aura::ast::NodeId first_macro_introduced_in_subtree(const aura::ast::FlatAST& flat,
                                                                aura::ast::NodeId root) {
         aura::ast::NodeId hit = aura::ast::NULL_NODE;
@@ -932,7 +893,6 @@ namespace {
         });
         return hit;
     }
-
     // Issue #2859: RAII guard for validate_schema_on_commit flag.
     // Captures the previous flag value on construction, sets the
     // desired value, restores the previous value on destruction.
@@ -954,7 +914,6 @@ namespace {
         ValidateSchemaGuard(ValidateSchemaGuard&&) = delete;
         ValidateSchemaGuard& operator=(ValidateSchemaGuard&&) = delete;
     };
-
     // Issue #2859: parse `:validate-schema-on-commit? #t` from a
     // mutate:* primitive's argument span. Returns true iff the
     // kwarg is present AND its value is true. Default #f if
@@ -990,7 +949,6 @@ namespace {
         }
         return false;
     }
-
     // Issue #4360: an added Define is invisible until it is a child of
     // flat.root. query:code unparses that root and eval-current evals it.
     // A Begin root is appended. Any other root (one set-code Define) is
@@ -1018,7 +976,6 @@ namespace {
         }
         return false;
     }
-
     // Issue #4540: a mutate:rebind whose post-mutate typecheck rejects is rolled
     // back - RebindAfterRejected re-binds top_env from the RESTORED tree - but the
     // OUTERMOST Guard still exits through its success path. The rebind body's
@@ -1037,9 +994,7 @@ namespace {
         static thread_local bool pending = false;
         return pending;
     }
-
 } // namespace
-
 // ── Issue #4665: the mutate:* hygiene-gate INVENTORY ────────────────────────
 //
 // ONE reviewable file for the MacroIntroduced default-deny face of every
@@ -1069,13 +1024,11 @@ namespace {
 // reflected is registered in evaluator_primitives_query_tail.cpp (a
 // read-only validator, no AST write) and is out of this inventory.
 enum class MutateHygienePolicy : std::uint8_t { Required, Exempt };
-
 struct MutateHygieneRow {
     const char* name;
     MutateHygienePolicy policy;
     const char* reason; // mandatory for Exempt, empty for Required
 };
-
 // Issue #4665: the registration point's lookup. A name with no row is NOT
 // gated - it is refused (see the add_mutate fail-closed arm). The table and
 // the definition live at the END of this file: the inventory lists every
@@ -1084,14 +1037,12 @@ struct MutateHygieneRow {
 // windows on the registration).
 [[nodiscard]] inline const MutateHygieneRow*
 lookup_mutate_hygiene_policy(std::string_view name) noexcept;
-
 // Issue #4665: the registration-time gate. Returns the prim's policy row, or
 // nullptr when the registration is REFUSED (no inventory row / no reason). A
 // refused prim is registered as a deny stub that names the offending prim, so
 // an ungated prim can never become callable by accident.
 const MutateHygieneRow* mutate_hygiene_gate_allow(PrimRegistrar add, Evaluator& ev,
                                                   MakeErrorVal mev, const std::string& name);
-
 // Issue #5033: this helper was a non-capturing lambda inside
 // register_mutate_primitives; it is file scope now so the peeled parts do not
 // have to carry it through the registration context.
@@ -1118,7 +1069,6 @@ resolve_call_target(const aura::ast::FlatAST& flat, aura::ast::NodeId call_id,
     }
     return NULL_NODE;
 }
-
 // ── Helper: collect free variables in a subtree ─────────────
 // Returns a list of SymIds for variables used but not defined within the subtree.
 // Scoped bindings (lambda params, let, letrec) are excluded.
@@ -1256,7 +1206,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_fingerprint_primitiv
             return make_int(static_cast<std::int64_t>(fp));
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& cx) {
     auto& add = cx.add_ref;
     auto& mev = cx.mev_ref;
@@ -1280,7 +1229,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
             ex.doc += std::string(" | HYGIENE_POLICY_EXEMPT (#4665): ") + fp_hyg->reason;
         ev.primitives().set_meta_for_name("mutate:set-agent-fingerprint", std::move(ex));
     }
-
     // Issue #489: unified StableNodeRef / raw NodeId resolution for mutate hot paths.
     // Issue #3396: production requires v2 packed pair format
     //   (id . (gen . (wrap . (tenant . (cow . (fiber . boundary)))))
@@ -1324,7 +1272,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
         }
         push_one(arg);
     };
-
     // (pin-stable-refs ref | (ref ...) ...) — pin into Agent pin table.
     // Returns count of pins registered. Tenant stamp + ensure_valid before pin
     // so #2056 cross-tenant denial is not bypassed.
@@ -1390,7 +1337,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
         meta.doc = "Issue #2189: pin StableNodeRef handles into Agent pin table";
         ev.primitives().set_meta_for_name("pin-stable-refs", std::move(meta));
     }
-
     // (unpin-stable-refs ref | (ref ...) ...) — remove from pin table.
     add("unpin-stable-refs",
         [mev, &ev, collect_pin_handles](std::span<const EvalValue> a) -> EvalValue {
@@ -1415,7 +1361,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
         meta.doc = "Issue #2189: unpin StableNodeRef handles from Agent pin table";
         ev.primitives().set_meta_for_name("unpin-stable-refs", std::move(meta));
     }
-
     // (with-pinned refs body) — RAII: pin on enter, restamp + unpin on exit.
     // body: closure (eval body_id) or passthrough value.
     add("with-pinned", [mev, &ev, collect_pin_handles](std::span<const EvalValue> a) -> EvalValue {
@@ -1462,9 +1407,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
         if (is_closure(body) && ev.workspace_flat_ && ev.workspace_pool_) {
             auto cid = as_closure_id(body);
             auto& cl_sh = ev.closures_shards_[ev.closures_shard_index(cid)];
-
             auto it = cl_sh.map.find(cid);
-
             if (it != cl_sh.map.end() && it->second.body_id != aura::ast::NULL_NODE)
                 result = ev.eval_flat(*ev.workspace_flat_, *ev.workspace_pool_, it->second.body_id,
                                       ev.top_env())
@@ -1484,7 +1427,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
         meta.doc = "Issue #2189: RAII pin table scope (pin → body → restamp+unpin)";
         ev.primitives().set_meta_for_name("with-pinned", std::move(meta));
     }
-
     // (engine:metrics "pin-table-size") — active Agent pin count.
     // Issue #5144: metrics-face only; the bare (pin-table-size) name is
     // retired (the query:stable-ref-boundary-stats-hash facade also folds
@@ -1493,8 +1435,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
         return make_int(static_cast<std::int64_t>(ev.cow_boundary_pinned_ref_count()));
     });
 }
-
-
 template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primitives(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -1521,7 +1461,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
             // Yield at mutation boundary (Issue #31) — safe point before/after mutation.
             if (aura::messaging::g_fiber_yield_mutation_boundary)
                 aura::messaging::g_fiber_yield_mutation_boundary();
-
             if (a.size() < 2 || !is_string(a[1])) {
                 ok = false;
                 return ev.make_merr("bad-arg",
@@ -1552,12 +1491,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
                 ok = false;
                 return ev.make_merr("bad-arg", "type string index out of range");
             }
-
             auto old_tid = flat.type_id(node);
             std::string old_type_str = (old_tid > 0) ? "#" + std::to_string(old_tid) : "Any";
             auto old_val = static_cast<std::uint64_t>(old_tid);
             auto new_val = static_cast<std::uint64_t>(ev.string_heap_.size()); // placeholder
-
             // Issue #5664: resolve the name through the registry instead
             // of a second hardcoded id table (Float/Bool used to swap
             // with Bool/Void). "Dyn"/"Dynamic" stay aliases of Any;
@@ -1572,7 +1509,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
                 return ev.make_merr("bad-arg", "unknown type name: " + std::string(type_str));
             }
             const std::uint32_t new_tid = new_type.index;
-
             auto mid = flat.add_mutation_with_rollback(
                 node, "replace-type", old_type_str, ev.string_at(type_idx),
                 "replace type annotation", aura::ast::MutationStatus::Committed, 1, old_val,
@@ -1598,7 +1534,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
                 aura::messaging::g_fiber_yield_mutation_boundary();
             return make_int(static_cast<std::int64_t>(mid));
         });
-
     // Issue #213 Cycle 2: migrate mutate:replace-value to use
     // the MutationBoundaryGuard. This primitive already uses
     // add_mutation_with_rollback for int_val_/float_val_/sym_id_
@@ -1667,10 +1602,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
                 ok = false;
                 return ev.make_merr("bad-arg", "summary string index out of range");
             }
-
             auto nv = flat.get(node);
             std::uint64_t old_val = 0;
-
             switch (nv.tag) {
                 case aura::ast::NodeTag::LiteralInt: {
                     if (!is_int(a[1])) {
@@ -1772,7 +1705,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
             }
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_record_patch_primitive(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -1848,7 +1780,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_record_patch_primiti
                 ok = false;
                 return *err;
             }
-
             auto mid = flat.add_mutation(node, ev.string_at(op_idx), "<runtime>", "<runtime>",
                                          ev.string_at(sum_idx));
             // Issue #3131: allowed MacroIntroduced record-patch still
@@ -1861,18 +1792,15 @@ template <typename Ctx> void RegSplitParts::register_mutate_record_patch_primiti
             return make_int(static_cast<std::int64_t>(mid));
         });
 }
-
 // Issue #5033: mutate:query-and-replace phases.
 struct QueryReplacePredicate {
     std::string field;
     std::string value;
 };
-
 std::optional<EvalValue> RegSplitParts::query_replace_collect_matches(
     Evaluator& ev, aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
     const std::vector<QueryReplacePredicate>& predicates, std::vector<StableNodeRef>& matches,
     bool& ok, const MakeErrorVal& mev) {
-
     // Collect matches. Snapshot flat.size() so set_child during replacement
     // (which grows flat) doesn't extend the match scan. (#110 fix: bug
     // exposed by re-evaluating flat.size() each iteration.)
@@ -1991,7 +1919,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_collect_matches(
     }
     return std::nullopt;
 }
-
 // Issue #5033: node -> source text (shared by query-and-replace / replace-pattern).
 std::string RegSplitParts::mutate_node_source(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                               aura::ast::NodeId root_id) {
@@ -2070,7 +1997,6 @@ std::string RegSplitParts::mutate_node_source(aura::ast::FlatAST& flat, aura::as
     };
     return node_to_source(root_id);
 }
-
 std::optional<EvalValue> RegSplitParts::query_replace_apply_matches(
     Evaluator& ev, aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
     std::vector<StableNodeRef>& matches, const std::string& repl_template, std::size_t dot_count,
@@ -2094,7 +2020,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_apply_matches(
         if (!child_idx_opt)
             continue;
         auto parent_id = flat.parent_of(match_id);
-
         std::vector<std::string> capture_sources;
         capture_sources.push_back(RegSplitParts::mutate_node_source(flat, pool, match_id));
         auto mv = flat.get(match_id);
@@ -2104,7 +2029,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_apply_matches(
             if (capture_sources.size() >= dot_count)
                 break;
         }
-
         std::string filled;
         if (dot_count == 0) {
             filled = repl_template;
@@ -2124,7 +2048,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_apply_matches(
                 pos = dot_pos + 3;
             }
         }
-
         // Issue #1685 / #1687: re-validate parent/slot after parse.
         const auto size_before_parse = static_cast<std::size_t>(flat.size());
         // Issue #4652: the parse appends nodes to the SoA columns
@@ -2176,7 +2099,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_apply_matches(
                 return mev("stale-ref", "mutate:query-and-replace: child slot invalid after parse");
             }
         }
-
         flat.set_child(parent_id, *child_idx_opt, repl_pr.root);
         // Issue #2906: set_child → set_child_locked moves
         // children_[parent] out, cow_set exclusive in-place when
@@ -2230,10 +2152,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                 ok = false;
                 return mev("no-workspace", "no workspace AST loaded");
             }
-
             auto& flat = *ev.workspace_flat_;
             auto& pool = *ev.workspace_pool_;
-
             // Issue #4652: every reject path in this body fails the nested
             // Guard (ok = false) BEFORE returning. The nested Guard's abort
             // path is the sole dual-topology restore; leaving ok true let the
@@ -2246,14 +2166,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                 ok = false;
                 return mev("bad-arg", "last arg must be a template string");
             }
-
             auto template_idx = as_string_idx(a.back());
             if (template_idx >= ev.string_heap_.size()) {
                 ok = false;
                 return mev("bad-arg", "template string index out of range");
             }
             std::string repl_template = ev.string_at(template_idx);
-
             // Optional [ppa-hint] and [summary] before the template.
             std::size_t pred_end = a.size() - 1;
             std::string summary = "query-and-replace";
@@ -2271,7 +2189,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                 ppa_hint = aura::compiler::hardware::parse_ppa_hint(as_int(a[a.size() - 2]));
                 pred_end = a.size() - 2;
             }
-
             std::vector<QueryReplacePredicate> predicates;
             for (std::size_t ai = 0; ai < pred_end; ++ai) {
                 if (!is_pair(a[ai])) {
@@ -2300,17 +2217,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                 ok = false;
                 return mev("bad-arg", "at least one predicate required");
             }
-
             std::vector<StableNodeRef> matches;
             if (auto err = RegSplitParts::query_replace_collect_matches(ev, flat, pool, predicates,
                                                                         matches, ok, mev))
                 return *err;
-
             if (matches.empty())
                 return make_bool(false);
-
             // Source reconstruction
-
             // Count "..." occurrences
             std::size_t dot_count = 0;
             {
@@ -2320,7 +2233,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                     pos += 3;
                 }
             }
-
             // Issue #1904: removed redundant manual defuse_version_ +
             // total_mutations_ bump — the MutationBoundaryGuard's dtor
             // bumps defuse_version_ exactly once on successful exit.
@@ -2328,7 +2240,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
             // machinery (mutation_log_ entries).
             if (aura::messaging::g_fiber_yield_mutation_boundary)
                 aura::messaging::g_fiber_yield_mutation_boundary();
-
             int replaced = 0;
             std::vector<aura::ast::NodeId> replaced_roots;
             // Issue #1265: all-or-nothing — capture log size so parse
@@ -2361,7 +2272,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                     ev, flat, pool, matches, repl_template, dot_count, summary, allow_macro_qar,
                     no_auto_restamp_qar, mev, ok, replaced, replaced_roots, initial_mutation_id))
                 return *err;
-
             if (replaced == 0) {
                 flat.rollback_atomic_batch();
                 return make_bool(false);
@@ -2369,7 +2279,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
             flat.commit_atomic_batch();
             if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
                 m->query_and_replace_all_or_nothing.fetch_add(1, std::memory_order_relaxed);
-
             // Issue #262: precise dirty + incremental defuse refresh
             // instead of destroying the index and marking all defines.
             const auto structural_reasons =
@@ -2380,7 +2289,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                     aura::compiler::hardware::on_structural_mutation(root, structural_reasons,
                                                                      ppa_hint);
             }
-
             std::unordered_set<std::string> affected_names;
             auto collect_def_syms = [&](aura::ast::NodeId id, auto& self) -> void {
                 if (id >= flat.size())
@@ -2399,7 +2307,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
             };
             for (auto root : replaced_roots)
                 collect_def_syms(root, collect_def_syms);
-
             for (auto& n : affected_names) {
                 ev.defuse_affected_syms_.insert(n);
                 if (ev.mark_define_dirty_fn_)
@@ -2408,7 +2315,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                 if (ev.defuse_touch_fn_ && s != aura::ast::INVALID_SYM)
                     ev.defuse_touch_fn_(ev.defuse_index_, s);
             }
-
             // Issue #680: precise IR/JIT/bridge invalidation for affected Defines.
             for (const auto& n : affected_names) {
                 const auto sid = pool.intern(n);
@@ -2423,20 +2329,16 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                 if (def_id != aura::ast::NULL_NODE)
                     ev.finalize_define_mutate_invalidation(flat, n, def_id, true);
             }
-
             if (ev.pre_cache_workspace_defines_fn_)
                 ev.pre_cache_workspace_defines_fn_();
-
             return make_bool(true);
         });
 }
-
 // Issue #5033: per-match skip record for the batch apply phase.
 struct QueryReplacePartialFail {
     aura::ast::NodeId id;
     std::string reason;
 };
-
 std::optional<EvalValue> RegSplitParts::query_replace_batch_apply_matches(
     Evaluator& ev, aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
     std::vector<StableNodeRef>& matches, std::vector<QueryReplacePartialFail>& partial_fails,
@@ -2480,7 +2382,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_batch_apply_matches(
             continue;
         }
         auto parent_id = flat.parent_of(match_id);
-
         std::vector<std::string> capture_sources;
         capture_sources.push_back(RegSplitParts::mutate_node_source(flat, pool, match_id));
         auto mv = flat.get(match_id);
@@ -2490,7 +2391,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_batch_apply_matches(
             if (capture_sources.size() >= dot_count)
                 break;
         }
-
         std::string filled;
         if (dot_count == 0) {
             filled = repl_template;
@@ -2510,7 +2410,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_batch_apply_matches(
                 pos = dot_pos + 3;
             }
         }
-
         const auto size_before_parse = static_cast<std::size_t>(flat.size());
         auto repl_pr = aura::parser::parse_to_flat(filled, flat, pool);
         if (!repl_pr.success || repl_pr.root == aura::ast::NULL_NODE) {
@@ -2530,7 +2429,6 @@ std::optional<EvalValue> RegSplitParts::query_replace_batch_apply_matches(
                 continue;
             }
         }
-
         flat.set_child(parent_id, *child_idx_opt, repl_pr.root);
         if (was_macro) {
             propagate_macro_introduced_marker(ev, flat, repl_pr.root, no_auto_restamp_batch);
@@ -2616,18 +2514,15 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
             }
             auto& flat = *ev.workspace_flat_;
             auto& pool = *ev.workspace_pool_;
-
             // Bump size counter once per call (Issue #2527 metric).
             if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
                 m->query_replace_batch_size.fetch_add(1, std::memory_order_relaxed);
-
             if (a.size() < 2 || !is_string(a.back()))
                 return mev("bad-arg", "last arg must be a template string");
             auto template_idx = as_string_idx(a.back());
             if (template_idx >= ev.string_heap_.size())
                 return mev("bad-arg", "template string index out of range");
             std::string repl_template = ev.string_at(template_idx);
-
             // Walk backwards parsing optional kwargs (:validate, :hygiene-keep)
             // and optional summary string before the template.
             std::string validate_type;
@@ -2683,7 +2578,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
             }
             if (pred_end < 1)
                 return mev("bad-arg", "at least one predicate required before template");
-
             std::vector<QueryReplacePredicate> predicates;
             for (std::size_t ai = 0; ai < pred_end; ++ai) {
                 if (!is_pair(a[ai]))
@@ -2700,12 +2594,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                     return mev("bad-arg", "predicate field/value out of range");
                 predicates.push_back({ev.keyword_table_[kidx2], ev.string_at(sidx2)});
             }
-
             std::vector<StableNodeRef> matches;
             if (auto err = RegSplitParts::query_replace_collect_matches(ev, flat, pool, predicates,
                                                                         matches, ok, mev))
                 return *err;
-
             // No-op fast path: no matches → return {:success #t, 0/0, []}.
             // We still bump size (above) and skip partial-fail + commit.
             if (matches.empty()) {
@@ -2713,7 +2605,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                 // hygiene_kept = 0 (no matches to keep markers on).
                 return make_bool(true);
             }
-
             // Source reconstruction helper (same shape as query-and-replace).
             // Count "..." occurrences in template.
             std::size_t dot_count = 0;
@@ -2724,11 +2615,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                     pos += 3;
                 }
             }
-
             // Optional pre-batch snapshot (mirrors mutate:atomic-batch).
             if (aura::messaging::g_fiber_yield_mutation_boundary)
                 aura::messaging::g_fiber_yield_mutation_boundary();
-
             // Issue #3509: same opt-in as query-and-replace. Soft extra parse
             // skipped when global allow is already on (C++ ||).
             const bool allow_macro_batch =
@@ -2743,7 +2632,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
             ValidateSchemaGuard schema_guard_batch(ev,
                                                    parse_validate_schema_on_commit_opt_in(ev, a) ||
                                                        ev.validate_schema_on_commit());
-
             // Issue #4689: same id-not-index handle as query-and-replace
             // above; the batch's own appends are the records with
             // mutation_id >= this capture.
@@ -2760,19 +2648,16 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                     (void)flat.free_orphan_nodes_from(
                         static_cast<aura::ast::NodeId>(size_before_batch));
             };
-
             std::vector<QueryReplacePartialFail> partial_fails;
             std::vector<aura::ast::NodeId> replaced_roots;
             std::size_t hygiene_kept = 0;
             int replaced = 0;
-
             // Apply template to each match.
             if (auto err = RegSplitParts::query_replace_batch_apply_matches(
                     ev, flat, pool, matches, partial_fails, repl_template, dot_count, summary,
                     hygiene_keep_mode, allow_macro_batch, no_auto_restamp_batch, mev, ok, replaced,
                     replaced_roots, hygiene_kept, initial_mutation_id, size_before_batch))
                 return *err;
-
             // Optional :validate (post-batch): if any fail, rollback all.
             bool validate_pass = true;
             std::string validate_reason;
@@ -2795,7 +2680,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                     }
                 }
             }
-
             // All-or-nothing: any partial-fail OR validate-fail → rollback all.
             if (!partial_fails.empty() || !validate_pass) {
                 flat.rollback_since(initial_mutation_id);
@@ -2813,20 +2697,17 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                 return mev("partial-fail", "mutate:query-and-replace-batch: batch rolled back (>=1 "
                                            "partial-fail or :validate failure); counters bumped");
             }
-
             // Success path: commit batch.
             flat.commit_atomic_batch();
             if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics())) {
                 m->query_replace_batch_hygiene_preserved_total.fetch_add(hygiene_kept,
                                                                          std::memory_order_relaxed);
             }
-
             // Return success (Issue #2527: structured result hash deferred to
             // follow-up — same reasoning as rollback section above).
             return make_bool(true);
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_stable_ref_policy_primitives(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -2897,7 +2778,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_stable_ref_policy_pr
             return make_bool(valid);
         },
         /*guard_exempt=*/true);
-
     // Issue #391: (mutate :set-stale-ref-policy "warn"|"strict"|"disabled")
     // — set the global StaleRefPolicy for automatic
     // staleness checks in core mutate primitives.
@@ -2929,7 +2809,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_stable_ref_policy_pr
             return make_bool(false);
         },
         /*guard_exempt=*/true);
-
     // Issue #2176: (mutate :rollback-macro-introduced root-id [:keep-provenance? #f])
     // — primary Agent-facing primitive for experimental self-evolution
     // rollback. Selectively clears MacroIntroduced marker (resets to User)
@@ -3050,7 +2929,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_stable_ref_policy_pr
             return make_int(static_cast<std::int64_t>(unstampped));
         });
 }
-
 template <typename Ctx>
 void RegSplitParts::register_mutate_pattern_index_policy_primitives(Ctx& cx) {
     auto& safe_str = cx.safe_str_ref;
@@ -3078,7 +2956,6 @@ void RegSplitParts::register_mutate_pattern_index_policy_primitives(Ctx& cx) {
             auto idx = ev.string_heap_.mint(name);
             return make_string(static_cast<std::int32_t>(idx));
         });
-
     // Issue #391: (query:stale-ref-stats) — return the
     // sum of stale_ref_blocked_count_ +
     // stale_ref_warned_count_ as an integer. Follow-up:
@@ -3091,7 +2968,6 @@ void RegSplitParts::register_mutate_pattern_index_policy_primitives(Ctx& cx) {
             return make_int(static_cast<std::int64_t>(ev.get_stale_ref_blocked_count() +
                                                       ev.get_stale_ref_warned_count()));
         });
-
     // Issue #490: (mutate :set-pattern-index-policy "lazy"|"eager-after-mutate"|"eager-after-cow")
     // GUARD_EXEMPT: policy setter — no AST write (#2986). PrimMeta.guard_exempt.
     add_mutate(
@@ -3118,7 +2994,6 @@ void RegSplitParts::register_mutate_pattern_index_policy_primitives(Ctx& cx) {
             return make_bool(false);
         },
         /*guard_exempt=*/true);
-
     // Issue #490: (query:pattern-index-policy) — current rebuild policy string.
     ObservabilityPrims::register_stats_impl(
         "query:pattern-index-policy", [&ev, safe_str](const auto& a) -> EvalValue {
@@ -3140,7 +3015,6 @@ void RegSplitParts::register_mutate_pattern_index_policy_primitives(Ctx& cx) {
             return make_string(static_cast<std::int32_t>(pidx));
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_as_stable_ref_primitive(Ctx& cx) {
     auto& add = cx.add_ref;
     auto& mev = cx.mev_ref;
@@ -3300,7 +3174,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_as_stable_ref_primit
             }
             return make_void();
         });
-
     // Issue #439: (mutate :request-gc-safepoint
     // [timeout-ms-int]) — request a GC safepoint.
     // Returns 0 if the safepoint can proceed
@@ -3327,7 +3200,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_as_stable_ref_primit
         },
         /*guard_exempt=*/true);
 }
-
 // Issue #5033: mutate:rebind phases. Each helper is one responsibility and
 // keeps the original body slice verbatim; the caller keeps the RAII guards.
 template <typename Guard>
@@ -3403,7 +3275,6 @@ RegSplitParts::rebind_preflight(Evaluator& ev, std::span<const EvalValue> a,
     }
     return std::nullopt;
 }
-
 std::optional<EvalValue> RegSplitParts::rebind_find_target(Evaluator& ev, aura::ast::FlatAST& flat,
                                                            const std::string& name,
                                                            aura::ast::SymId sym,
@@ -3445,7 +3316,6 @@ std::optional<EvalValue> RegSplitParts::rebind_find_target(Evaluator& ev, aura::
     }
     return std::nullopt;
 }
-
 template <typename Guard>
 std::optional<EvalValue> RegSplitParts::rebind_add_new_define(
     Evaluator& ev, aura::ast::FlatAST& flat, const std::string& name, aura::ast::SymId sym,
@@ -3570,7 +3440,6 @@ std::optional<EvalValue> RegSplitParts::rebind_add_new_define(
     }
     std::unreachable();
 }
-
 std::optional<EvalValue>
 RegSplitParts::rebind_parse_value(Evaluator& ev, aura::ast::FlatAST& flat, aura::ast::SymId sym,
                                   aura::ast::NodeId& old_define, std::uint64_t code_idx,
@@ -3608,7 +3477,6 @@ RegSplitParts::rebind_parse_value(Evaluator& ev, aura::ast::FlatAST& flat, aura:
         ok = false;
         return mev("parse-error", parse_err);
     }
-
     // Issue #1685: re-resolve target Define after SoA growth / append.
     old_define = resolve_define_after_parse(flat, sym, old_define, size_before_parse);
     if (old_define == aura::ast::NULL_NODE) {
@@ -3616,7 +3484,6 @@ RegSplitParts::rebind_parse_value(Evaluator& ev, aura::ast::FlatAST& flat, aura:
         ok = false;
         return mev("not-found", "rebind: define not found after parse");
     }
-
     // The parsed root may be a Define (if code includes "(define (name ...) ...)")
     // or a bare expression (just the value/lambda). Extract the value.
     new_value = pr.root;
@@ -3632,7 +3499,6 @@ RegSplitParts::rebind_parse_value(Evaluator& ev, aura::ast::FlatAST& flat, aura:
     }
     return std::nullopt;
 }
-
 std::optional<EvalValue> RegSplitParts::rebind_shape_and_hygiene(
     Evaluator& ev, aura::ast::FlatAST& flat, aura::ast::NodeId old_define,
     aura::ast::NodeId new_value, std::span<const EvalValue> a, const std::string& name,
@@ -3691,13 +3557,11 @@ std::optional<EvalValue> RegSplitParts::rebind_shape_and_hygiene(
             }
         }
     }
-
     // Issue #4357: closed one-line Soft lambda only. The eligibility
     // walk is above this handler.
     if (rebind_light_path_eligible(flat, old_define, new_value, ev.workspace_pool_,
                                    ev.primitives()))
         ev.arm_rebind_light_path();
-
     // Issue #2792: hygiene on new body — walk the parsed new_value subtree
     // for MacroIntroduced. The pre-parse check only probes old_define
     // (destination); a macro-introduced body can still be rebound onto a
@@ -3722,7 +3586,6 @@ std::optional<EvalValue> RegSplitParts::rebind_shape_and_hygiene(
     }
     return std::nullopt;
 }
-
 std::optional<EvalValue>
 RegSplitParts::rebind_link_new_body(Evaluator& ev, aura::ast::FlatAST& flat,
                                     aura::ast::NodeId old_define, aura::ast::NodeId new_value,
@@ -3797,7 +3660,6 @@ RegSplitParts::rebind_link_new_body(Evaluator& ev, aura::ast::FlatAST& flat,
                                     aura::ast::MutationStatus::Committed,
                                     /*field_offset=*/0, static_cast<std::uint64_t>(old_value_node),
                                     static_cast<std::uint64_t>(new_value), /*has_rollback=*/true);
-
     // Redirect old Define's value child to the new nodes
     // This is a valid NodeId in ev.workspace_flat_ since we parsed into it.
     // set_child also logs structural-set-child (redundant with rebind
@@ -3812,7 +3674,6 @@ RegSplitParts::rebind_link_new_body(Evaluator& ev, aura::ast::FlatAST& flat,
     flat.force_align_subtree_gen(old_define);
     return std::nullopt;
 }
-
 void RegSplitParts::rebind_propagate_and_source(Evaluator& ev, aura::ast::FlatAST& flat,
                                                 const std::string& name, aura::ast::SymId sym,
                                                 const std::vector<aura::ast::NodeId>& dep_callers,
@@ -3839,7 +3700,6 @@ void RegSplitParts::rebind_propagate_and_source(Evaluator& ev, aura::ast::FlatAS
         aura::compiler::auto_wire_k_occurrence_dirty_for_subtree(flat, ev.set_occurrence_dirty_fn_,
                                                                  new_value);
     }
-
     // ── 依赖图驱动：dirty 所有调用者 ────────────────────────
     // 利用从 def-use 索引预取的调用者列表，标记 dirty + 向上传播。
     // 这样下次 typecheck-current 就知道这些节点需要重新类型推断。
@@ -3851,7 +3711,6 @@ void RegSplitParts::rebind_propagate_and_source(Evaluator& ev, aura::ast::FlatAS
     ev.propagate_defuse_dirty(sym, name, dep_callers,
                               aura::ast::FlatAST::kGeneralDirty |
                                   aura::ast::FlatAST::kConstraintDirty);
-
     // Issue #2730: publish single-define canonical source BEFORE dirty
     // cascade so full re-lower / cascade never parses multi-define install
     // text under this name (sibling lambdas would steal the #0 body).
@@ -3860,7 +3719,6 @@ void RegSplitParts::rebind_propagate_and_source(Evaluator& ev, aura::ast::FlatAS
         ev.update_function_source_fn_(name, canonical_define_source(name, ev.string_at(code_idx)));
     }
 }
-
 void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat,
                                          const std::string& name, aura::ast::NodeId old_define,
                                          aura::ast::SymId sym, std::uint64_t cone_log_before) {
@@ -3887,7 +3745,6 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
     // reloaded host slot would keep serving the old native. Clear that slot
     // only. Unrelated defines stay native.
     aura_host_invalidate_reloaded_name(name.c_str(), &ev);
-
     // Issue #63723: re-populate the dep_graph so subsequent
     // public_invalidate_function(name) sees the same caller
     // edges the original (set-code ...) recorded. Without
@@ -3912,7 +3769,6 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
         ev.repopulate_dep_graph_one_fn(name, cone_log_before);
     else if (ev.repopulate_workspace_dep_graph_fn_ && !ev.rebind_light_path())
         ev.repopulate_workspace_dep_graph_fn_();
-
     // Issue #680: precise IR/JIT/bridge invalidation for closure-heavy Defines.
     // Pass run_full_invalidate=false: mutate:rebind uses
     // mark_define_dirty (not invalidate_function) per the
@@ -3926,7 +3782,6 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
     // not the design contract.
     ev.finalize_define_mutate_invalidation(flat, name, old_define,
                                            /*run_full_invalidate=*/false);
-
     // Bump observability counters directly (without the BFS
     // cascade) so query:jit-stats / query:hotswap-stats
     // surface rebinds as invalidation events for AI
@@ -3937,7 +3792,6 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
     // test_issue_401's per-evict assertion).
     ev.bump_rebind_invalidate();
 }
-
 template <typename Guard>
 std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
     Evaluator& ev, aura::ast::FlatAST& flat, Guard& guard, aura::ast::NodeId old_define,
@@ -3957,7 +3811,6 @@ std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
             return mev("typecheck-threw", std::string("post-mutate typecheck threw: ") + threw);
         }
     }
-
     // ── Ownership validation (Issue #1458 hardened) ──
     // Pre-#1458 only tracked the rebind *function name* as
     // the dirty set, so linear lets inside the new body were
@@ -4022,7 +3875,6 @@ std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
             return mev("ownership-threw", std::string("ownership validation threw: ") + threw);
         }
     }
-
     // ── Validation failure must not report success (#1019) ────
     // Issue #241: when panic_auto_rollback_ is on, Guard dtor restores.
     // Issue #1019: even without auto-rollback, never return #t when
@@ -4036,7 +3888,6 @@ std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
                        ? ("mutation rejected — auto-rolled back: " + ev.last_mutate_error_)
                        : ("mutation rejected: " + ev.last_mutate_error_));
     }
-
     // Issue #2145: Full/Strict hard-gate before Agent sees commit.
     // Runs invariant suite + linear enforce; on fail sets last_mutate_error_
     // and forces Guard rollback via ok=false.
@@ -4057,7 +3908,6 @@ std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
                            : ("mutation rejected: " + ev.last_mutate_error_));
         }
     }
-
     // Issue #1677: track render-logic rebinds for AI Native evolution stats.
     if (aura_is_render_evolution_name(name)) {
         if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
@@ -4065,7 +3915,6 @@ std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
     }
     return std::nullopt;
 }
-
 void RegSplitParts::rebind_refresh_env(Evaluator& ev, aura::ast::FlatAST& flat,
                                        const std::string& name, aura::ast::NodeId new_value,
                                        aura::ast::NodeId old_define) {
@@ -4300,7 +4149,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         rebind_after_rejected.target_name = name;
         // Phase 2.5.0: route via ev.canonical_pool() (== workspace_pool, explicit).
         auto sym = ev.canonical_pool()->intern(name);
-
         // Issue #4583: drop unlinked lambda region roots, then recycle so
         // parse reuses those slots. The linked body stays this guard's
         // rollback image. Skip a null root (#3618).
@@ -4308,7 +4156,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             (void)flat.drop_unreachable_lambda_region_roots();
             (void)flat.recycle_dead_nodes();
         }
-
         // ── 安全点：panic checkpoint 现在由 MutationBoundaryGuard 自动管理 ────
         // Issue #241: Guard 在 ctor 调 ev.save_panic_checkpoint()，dtor 根据 ok +
         // ev.panic_auto_rollback_ 决定 commit 或 restore。Body 不再需要手动 save / commit /
@@ -4316,7 +4163,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         //   ok == true  → Guard dtor commit（清除 checkpoint）
         //   ok == false + ev.panic_auto_rollback_ → Guard dtor restore
         //   ok == false + !ev.panic_auto_rollback_ → Guard dtor leave alone（caller 可 retry）
-
         // ── 依赖图查询：通过 ev.dep_caller_fn_ 获取调用者节点 ────
         // ev.dep_caller_fn_ 在 init_pair_primitives 中注册，使用
         // DefUseIndex 的 O(k) 依赖图查询（k = 调用者数量）。
@@ -4327,7 +4173,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         // Issue #1904: removed redundant manual defuse_version_ +
         // total_mutations_ bump — MutationBoundaryGuard owns the bump
         // (introduced at the function entry; lock site TBD).
-
         aura::ast::NodeId old_define = aura::ast::NULL_NODE;
         if (auto err =
                 RegSplitParts::rebind_find_target(ev, flat, name, sym, a, mev, ok, old_define))
@@ -4344,13 +4189,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             ev.defines_bound_flat_ = ev.workspace_flat_;
             return make_bool(true);
         }
-
         aura::ast::NodeId new_value = aura::ast::NULL_NODE;
         std::size_t size_before_parse = 0;
         if (auto err = RegSplitParts::rebind_parse_value(ev, flat, sym, old_define, code_idx, mev,
                                                          ok, new_value, size_before_parse))
             return *err;
-
         // Issue #5147: byte-identical (and whitespace-equivalent) body.
         // The lost optimisation is process-wide JIT freshness: mark_define_dirty
         // bumps the bridge epoch and walk_active_closures deopts every captured
@@ -4396,17 +4239,14 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             (void)ev.commit_pending_workspace_source_patch();
             return make_bool(true);
         }
-
         if (auto err = RegSplitParts::rebind_shape_and_hygiene(ev, flat, old_define, new_value, a,
                                                                name, size_before_parse, mev, ok))
             return *err;
-
         // Issue #5147: real body change. The outermost drain still runs;
         // precise deopt keeps it off the process-wide epoch walk, and the
         // skip flag keeps commit_panic_checkpoint off that same walk.
         ev.arm_rebind_precise_deopt();
         ev.arm_rebind_skip_bridge_bump();
-
         std::uint64_t old_iface_hash = 0;
         std::uint64_t new_iface_hash = 0;
         if (ev.workspace_pool_ && aura::compiler::rebind_rt::fast_path_enabled()) {
@@ -4417,24 +4257,18 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             }
             new_iface_hash = rebind_interface_hash(flat, *ev.workspace_pool_, new_value);
         }
-
         std::uint64_t cone_log_before_a = 0;
         if (auto err = RegSplitParts::rebind_link_new_body(ev, flat, old_define, new_value, a, name,
                                                            mev, ok, rebind_after_rejected.failed,
                                                            cone_log_before_a, size_before_parse))
             return *err;
-
         RegSplitParts::rebind_propagate_and_source(ev, flat, name, sym, dep_callers, new_value,
                                                    code_idx);
-
         RegSplitParts::rebind_invalidate_ir(ev, flat, name, old_define, sym, cone_log_before_a);
-
         if (auto err = RegSplitParts::rebind_typecheck_and_gate(ev, flat, guard, old_define,
                                                                 dep_callers, name, mev, ok))
             return *err;
-
         RegSplitParts::rebind_refresh_env(ev, flat, name, new_value, old_define);
-
         // Issue #6105 (I7): publish committed version to BEAM-style dual-version
         // atomic function table, trigger #6032 precise invalidation via offload:*,
         // and reclaim drained old versions (#6034).
@@ -4456,7 +4290,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
                 pub_req.callers = ev.get_dependents_fn_(name);
             (void)aura::compiler::rebind_rt::DualVersionTable::global().publish(pub_req);
         }
-
         // Env refresh / nested eval_flat must not fail-close a rebind
         // that already passed finish_mutate_hard_gate. Nested Guard
         // fail (#3423) would otherwise flip ok and the dtor would
@@ -4477,7 +4310,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         return make_bool(true);
     });
 }
-
 // Issue #5033: mutate:set-body — rewrite the matching Define/Lambda (parse,
 // hygiene gates, structural log, def-use dirty). Returns the error to the caller.
 std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
@@ -4498,7 +4330,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
         return mev("type-error",
                    std::string("function \"") + name + "\" body is not a Lambda node");
     }
-
     // Issue #3027: MacroIntroduced define / lambda default-reject.
     const bool allow_macro_set_body =
         ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
@@ -4513,7 +4344,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
         ok = false;
         return *err;
     }
-
     // Parse new body INTO workspace flat (all IDs stay valid).
     // Issue #1685 / #1687: snapshot size; re-resolve BOTH Define
     // id and lambda_id after parse_to_flat (double-stale risk).
@@ -4541,7 +4371,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
         ok = false;
         return mev("parse-error", parse_err);
     }
-
     // Issue #1685 / #1687: re-resolve Define + Lambda after parse
     // so neither pre-capture NodeId is used blindly for set_child.
     id = resolve_define_after_parse(flat, sym, id, size_before_parse);
@@ -4557,7 +4386,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
         return mev("type-error",
                    std::string("function \"") + name + "\" body is not a Lambda after parse");
     }
-
     // Issue #4406: walk the child set_child unlinks (Define's lambda,
     // or that lambda's body). Node gates miss a User parent. !allow.
     if (!allow_macro_set_body) {
@@ -4584,7 +4412,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
             return mev("hygiene-protected", "hygiene-macro-introduced");
         }
     }
-
     // Record mutation
     // Issue #369: capture old body id for structural
     // rollback (children_ column restore). The set-body
@@ -4593,7 +4420,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
     aura::ast::NodeId old_body =
         (flat.children(id).size() > 1) ? flat.children(id)[1] : aura::ast::NULL_NODE;
     flat.add_structural_mutation_log_entry(id, 1, old_body, pr.root, "set-body");
-
     // Issue #230 / #166 semantics: branch on the
     // shape of the new code.
     //
@@ -4670,7 +4496,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
         if (allow_macro_set_body && was_macro_set_body)
             propagate_macro_introduced_marker(ev, flat, body_to_set);
     }
-
     // 依赖图驱动：dirty 所有调用者
     // Issue #188: set-body changes the function body
     // (same as rebind but via the Lambda node instead
@@ -4684,7 +4509,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
                                   aura::ast::FlatAST::kConstraintDirty);
     return std::nullopt;
 }
-
 // Issue #5033: mutate:set-body — auto-typecheck, ownership validation and the
 // Full/Strict hard gate that runs before the caller observes a commit.
 template <typename Guard>
@@ -4702,7 +4526,6 @@ std::optional<EvalValue> RegSplitParts::set_body_typecheck_and_validate(
             return mev("typecheck-threw", std::string("post-mutate typecheck threw: ") + threw);
         }
     }
-
     // ── Ownership validation (Issue #1458 / #1684 / #1686) ──
     if (ev.workspace_flat_ && ev.workspace_pool_ && ev.last_mutate_error_.empty()) {
         std::string threw;
@@ -4743,7 +4566,6 @@ std::optional<EvalValue> RegSplitParts::set_body_typecheck_and_validate(
             return mev("ownership-threw", std::string("ownership validation threw: ") + threw);
         }
     }
-
     // Issue #352: auto-rollback now owned by the Guard.
     // On mutation failure, set ok = false; the Guard's
     // dtor will call restore_panic_checkpoint() iff
@@ -4757,7 +4579,6 @@ std::optional<EvalValue> RegSplitParts::set_body_typecheck_and_validate(
         ok = false;
         return mev("mutation-failed", "mutation rejected: " + ev.last_mutate_error_);
     }
-
     // Issue #2145: Full/Strict hard-gate before Agent sees commit.
     if (!ev.finish_mutate_hard_gate(/*nodes_changed=*/1, /*linear=*/false, "mutate:set-body")) {
         ok = false;
@@ -4765,7 +4586,6 @@ std::optional<EvalValue> RegSplitParts::set_body_typecheck_and_validate(
     }
     return std::nullopt;
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_set_body_primitive(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -4815,19 +4635,16 @@ template <typename Ctx> void RegSplitParts::register_mutate_set_body_primitive(C
         auto name = ev.string_at(name_idx);
         // Phase 2.5.0: route via ev.canonical_pool() (== workspace_pool, explicit).
         auto sym = ev.canonical_pool()->intern(name);
-
         // Issue #352: panic-checkpoint lifecycle now owned by
         // MutationBoundaryGuard (see #241 / #459). The Guard's
         // ctor calls save_panic_checkpoint() and the dtor calls
         // commit/restore based on ok + panic_auto_rollback_.
         // No manual save/commit/restore needed here.
-
         // ── 依赖图查询：通过 ev.dep_caller_fn_ 获取调用者节点 ────
         auto dep_callers = ev.dep_caller_fn_ ? ev.dep_caller_fn_(ev.defuse_index_, sym)
                                              : std::vector<aura::ast::NodeId>{};
         // Issue #1904: removed redundant manual defuse_version_ +
         // total_mutations_ bump — MutationBoundaryGuard owns the bump.
-
         // Find Define node with matching symbol name
         for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
             auto v = flat.get(id);
@@ -4838,7 +4655,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_set_body_primitive(C
                 if (auto err = RegSplitParts::set_body_typecheck_and_validate(
                         ev, guard, flat, id, name, dep_callers, mev, ok))
                     return *err;
-
                 // Issue #1506: mark IR cache dirty so eval / eval_ir /
                 // eval-current prefer relower_define_blocks (partial)
                 // over full cache_define. Parity with mutate:rebind.
@@ -4852,7 +4668,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_set_body_primitive(C
                 must_deopt_bound_define(ev, name);
                 if (ev.repopulate_workspace_dep_graph_fn_)
                     ev.repopulate_workspace_dep_graph_fn_();
-
                 // Issue #2730 / #3918: public rebind refreshes top_env
                 // from the live new value. set-body only dirtied IR, so
                 // (k 1) kept the pre-mutate closure until eval-current.
@@ -4913,7 +4728,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_set_body_primitive(C
         return mev("not-found", std::string("function \"") + name + "\" not found in AST");
     });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primitives(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -4960,7 +4774,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                 return mev("out-of-range", "node ID " + std::to_string(target) + " >= flat size " +
                                                std::to_string(flat.size()));
             }
-
             // Issue #3027: MacroIntroduced target default-reject.
             {
                 const bool allow_macro_rm =
@@ -4984,7 +4797,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                     }
                 }
             }
-
             // Issue #1688: remove from ALL parents (not just the first).
             // Issue #1686: wrap so a throw does not commit a partial multi-edge remove.
             std::string mut_err;
@@ -5016,7 +4828,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
             }
             return make_bool(true);
         });
-
     // (mutate :insert-child parent-id position code-string "summary")
     // Insert a child node into a parent's children list at the given position.
     // Position 0 = first child, child_count = append at end.
@@ -5080,7 +4891,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                 ok = false;
                 return mev("out-of-range", "insert-child: parent-id out of range");
             }
-
             // Issue #3027: injecting into a MacroIntroduced spine requires allow.
             const bool allow_macro_ins =
                 ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
@@ -5090,7 +4900,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                 ok = false;
                 return *err;
             }
-
             // Parse child code INTO workspace (append mode — all IDs stay valid)
             auto pr =
                 aura::parser::parse_to_flat(ev.string_at(code_idx), flat, *ev.workspace_pool_);
@@ -5110,7 +4919,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                 ok = false;
                 return mev("parse-error", parse_err);
             }
-
             // Issue #1690 / #1685: re-validate parent after SoA growth / append.
             // NodeId indices are stable under vector growth, but free-list recycle
             // or bulk topology restore can still invalidate the slot.
@@ -5119,7 +4927,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                 ok = false;
                 return mev("stale-ref", "insert-child: parent invalid after parse");
             }
-
             // Issue #3027: parsed child walk (do not install MacroIntroduced).
             {
                 const auto child_hit = first_macro_introduced_in_subtree(flat, pr.root);
@@ -5138,7 +4945,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                                    "(mutate :set-allow-macro-mutate #t) to opt out"); // #3683
                 }
             }
-
             // Phase 4: route the structural mutation through the
             // InsertChildMutator strategy. The strategy validates the
             // target id (gen-aware), calls flat.insert_child, and
@@ -5175,14 +4981,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_node_surface_primiti
                 ok = false;
                 return mev(mut_tag, mut_err.empty() ? "insert-child failed" : mut_err);
             }
-
             if (allow_macro_ins && parent_was_macro)
                 propagate_macro_introduced_marker(ev, flat, pr.root);
-
             return make_int(static_cast<std::int64_t>(pr.root));
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_tweak_literal_primitive(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -5295,7 +5098,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_tweak_literal_primit
             return make_int(static_cast<std::int64_t>(new_val));
         });
 }
-
 // Issue #5033: mutate:replace-pattern keyword/summary parse (one face with
 // query:pattern). Returns the error to the caller; ok mirrors the body contract.
 struct ReplacePatternOptions {
@@ -5304,7 +5106,6 @@ struct ReplacePatternOptions {
     bool include_macro_introduced = false;
     std::string summary = "replace-pattern";
 };
-
 std::optional<EvalValue> RegSplitParts::replace_pattern_parse_options(Evaluator& ev,
                                                                       std::span<const EvalValue> a,
                                                                       const MakeErrorVal& mev,
@@ -5425,7 +5226,6 @@ std::optional<EvalValue> RegSplitParts::replace_pattern_parse_options(Evaluator&
     opt.include_macro_introduced = include_macro_introduced;
     return std::nullopt;
 }
-
 // Issue #5033: mutate:replace-pattern source printer (resolves lambda params
 // through the pattern pool, same as the original inline helper).
 std::string RegSplitParts::replace_pattern_node_source(Evaluator& ev, aura::ast::FlatAST& flat,
@@ -5527,13 +5327,11 @@ std::string RegSplitParts::replace_pattern_node_source(Evaluator& ev, aura::ast:
     };
     return node_to_source(root_id);
 }
-
 // Issue #5033: one match record for the pattern apply phase.
 struct ReplacePatternMatch {
     StableNodeRef match_ref;
     std::vector<StableNodeRef> capture_refs;
 };
-
 std::optional<EvalValue> RegSplitParts::replace_pattern_apply_matches(
     Evaluator& ev, aura::ast::FlatAST& flat, std::vector<ReplacePatternMatch>& matches,
     const std::string& repl_template, int expected_captures, bool nested_arity,
@@ -5566,7 +5364,6 @@ std::optional<EvalValue> RegSplitParts::replace_pattern_apply_matches(
         }
         if (!captures_ok)
             continue;
-
         auto match_id = match.match_ref.id;
         // Issue #2037 / #2961: stamp / FailOnStale / hygiene-protected for
         // MacroIntroduced. Count replace_pattern_hygiene_reject on deny.
@@ -5586,7 +5383,6 @@ std::optional<EvalValue> RegSplitParts::replace_pattern_apply_matches(
         if (!child_idx_opt)
             continue;
         auto parent_id = flat.parent_of(match_id);
-
         // Build the replacement string by substituting captures
         std::string filled_repl;
         if (expected_captures == 0) {
@@ -5610,7 +5406,6 @@ std::optional<EvalValue> RegSplitParts::replace_pattern_apply_matches(
                 pos = dot_pos + 3; // skip "..."
             }
         }
-
         // Parse the filled replacement into workspace.
         // Issue #1694 / #1685: parent_id is captured before parse_to_flat
         // (loop may parse many times — each append can stress topology).
@@ -5656,7 +5451,6 @@ std::optional<EvalValue> RegSplitParts::replace_pattern_apply_matches(
                 continue;
             }
         }
-
         // Issue #4434: a User match can unlink a MacroIntroduced child.
         // Refuse the whole op before set_child when :allow-macro? is false.
         if (!allow_macro_all) {
@@ -5674,7 +5468,6 @@ std::optional<EvalValue> RegSplitParts::replace_pattern_apply_matches(
                 }
             }
         }
-
         // Replace the matched node
         flat.set_child(parent_id, *child_idx_opt, repl_pr.root);
         dirty_parents.push_back(parent_id);
@@ -5744,7 +5537,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
             return mev("bad-arg", "string index out of range");
         }
         auto& flat = *ev.workspace_flat_;
-
         auto pattern_str = ev.string_at(pattern_idx);
         std::string repl_template = ev.string_at(repl_idx);
         ReplacePatternOptions rp_opt;
@@ -5753,7 +5545,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
         bool nested_arity = rp_opt.nested_arity;
         bool include_macro_introduced = rp_opt.include_macro_introduced;
         std::string summary = std::move(rp_opt.summary);
-
         // Phase 2.5.0: pat_pool stays separate from canonical_pool.
         // Same rationale as the query:pattern site above — pattern AST
         // is parsed fresh per call and the wildcard "..." sym lives in
@@ -5800,16 +5591,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
             ok = false;
             return mev("parse-error", "pattern string could not be parsed");
         }
-
         auto wildcard_sym = pat_pool->intern("...");
-
         // ── Source-code reconstruction helper ─────────────────
         // Given a node ID in the workspace FlatAST, reconstruct its source
         // code as a string (same as current-source but for any node)
         auto node_to_source = [&](this auto&& self, NodeId id) -> std::string {
             return RegSplitParts::replace_pattern_node_source(ev, flat, pat_pool, id);
         };
-
         // ── Match + capture ────────────────────────────────────
         // Issue #482 / #1374: shared QueryMatcher with query:pattern.
         // Default Kleene (nested_arity=true) matches query:pattern so
@@ -5823,10 +5611,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
         // eval_flat_apply_mutate_replace_pattern — multi-match must not
         // rely on raw NodeId across parse_to_flat iterations).
         using PatternMatch = ReplacePatternMatch;
-
         aura::compiler::QueryMatcher matcher(&flat, ev.workspace_pool_, pat_flat, pat_pool,
                                              wildcard_sym, nested_arity, !include_macro_introduced);
-
         // Find all matching nodes in workspace. Snapshot end_id (#111)
         // and capture StableNodeRef per match (#270).
         const auto end_id = flat.size();
@@ -5868,11 +5654,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
             }
             matches.push_back(std::move(pm));
         }
-
         if (matches.empty())
             return mev("not-found", "pattern did not match any node in the AST");
-
-
         // Count wildcards in pattern
         auto count_wildcards = [&](this auto&& self, NodeId pat_id) -> int {
             if (pat_id >= pat_flat->size() || pat_id == NULL_NODE)
@@ -5886,7 +5669,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
             return total;
         };
         int expected_captures = count_wildcards(pat_pr.root);
-
         // ── Apply replacements via string substitution ────────
         // Issue #2037: MacroIntroduced closed-loop hygiene on each match.
         const bool allow_macro_kw = parse_allow_macro_opt_out(ev, a);
@@ -5918,7 +5700,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
                 ev, flat, matches, repl_template, expected_captures, nested_arity, allow_macro_all,
                 no_auto_restamp_rp, pat_pool, end_id, mev, ok, replaced_count, dirty_parents))
             return *err;
-
         if (replaced_count == 0) {
             flat.rollback_atomic_batch();
             // Issue #2798: free any parse appends that skip paths left behind.
@@ -5929,7 +5710,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
                        "no replacements were applied (capture mismatch or parse failure)");
         }
         flat.commit_atomic_batch();
-
         // Issue #2961: topology dirty cascade + StableNodeRef restamp so
         // subsequent query:*-stable does not hold pre-mutate gens.
         for (auto pid : dirty_parents) {
@@ -5937,7 +5717,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
                 flat.mark_dirty_upward(pid);
         }
         flat.restamp_all_node_generations();
-
         // Issue #484: invalidate the tag_arity_index. The index
         // walker (in query_workspace) now skips orphans (parent_
         // == NULL && id != root) so the OLD replaced children
@@ -5948,7 +5727,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
         // skip + mutate-time invalidate) ensures queries after
         // mutate:replace-pattern return only live nodes.
         ev.invalidate_tag_arity_index();
-
         // Issue #4935: eval-current specializes a define from
         // function_sources_, not from the flat, so publish the owning define of
         // every dirty parent and mark it dirty (mutate :rebind does the same).
@@ -5975,14 +5753,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_pattern_prim
                 cur = flat.parent_of(cur);
             }
         }
-
         // Issue #1696: multi-node op — log under NULL_NODE, not 0
         // (0 is a real NodeId; NULL_NODE = ~0u is the multi-op sentinel).
         flat.add_mutation(NULL_NODE, "replace-pattern", pattern_str, repl_template, summary);
         return make_bool(true);
     });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_primitive(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -6068,7 +5844,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                 ok = false;
                 return mev("bad-arg", "node-id out of range");
             }
-
             // Issue #3061 / #142 / #3027: target MacroIntroduced default-reject;
             // :allow-macro? / global allow-macro-mutate unlocks (parity with
             // remove-node / set-body). Soft / non-macro: one load.
@@ -6080,11 +5855,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                 ok = false;
                 return *err;
             }
-
             auto new_code = ev.string_at(code_idx);
             std::string summary =
                 (a.size() > 2 && is_string(a[2])) ? safe_str(a[2]) : "replace-subtree";
-
             // ── Locate parent + child_idx (the slot we're replacing) ──
             auto parent_id = flat.parent_of(target);
             std::uint32_t child_idx = 0;
@@ -6103,12 +5876,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                 ok = false;
                 return mev("no-parent", "target subtree has no parent slot to replace");
             }
-
             // ── Capture old subtree source (for rollback) ────────
             // Faithful representation of the old node for rollback. The
             // unparse helper in mutate:replace-pattern is a different printer.
             std::string old_source = replace_subtree_old_source(flat, *ev.workspace_pool_, target);
-
             // ── Parse the new code into the workspace ─────────────
             // Issue #1697 / #1685: snapshot size; re-validate parent+slot
             // after append. If the pre-parse edge broke, re-derive from
@@ -6131,7 +5902,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
             // subtree is attached at the original slot via set_child
             // below. Overwriting root would lose the parent linkage
             // and break eval / current-source.
-
             // Issue #2797: hygiene on the *new* subtree (not only target).
             // Target MacroIntroduced is gated above (#3061 allow-macro);
             // installing a macro-introduced body under a normal parent
@@ -6157,7 +5927,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                     }
                 }
             }
-
             // Issue #4434: set_child unlinks target. A User Define or Lambda
             // can still hold a MacroIntroduced child. Walk before the unlink.
             if (!allow_macro_rs) {
@@ -6171,7 +5940,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                     }
                 }
             }
-
             // Issue #1697: parent/slot may be stale after parse_to_flat.
             auto parent_slot_ok = [&]() -> bool {
                 if (parent_id == NULL_NODE ||
@@ -6200,7 +5968,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                     return mev("stale-ref", "replace-subtree: parent invalid after parse");
                 }
             }
-
             // ── Capture detection (Issue #142 AC) ────────────────
             // Free vars in the new subtree that are bound by an enclosing
             // scope (i.e. would be captured) are reported back. We walk
@@ -6227,7 +5994,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                     builtin_syms.insert(ev.workspace_pool_->intern(b));
                 captured = replace_subtree_captured_syms(flat, builtin_syms, pr.root);
             }
-
             // ── Replace target in parent's children list ──────────
             // Issue #1686: set_child / dirty / log under run_or_rollback so
             // a mid-op throw does not commit a half-applied subtree swap.
@@ -6260,7 +6026,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
                                std::string("replace-subtree apply threw: ") + threw);
                 }
             }
-
             // ── Return value: #t on success, or a captured-vars list
             //    so LLM callers can see what was implicitly captured.
             if (captured.empty()) {
@@ -6282,7 +6047,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_subtree_prim
             return make_pair(wrap);
         });
 }
-
 // Issue #5033: mutate:* wrapper phases (peeled from register_mutate_primitives).
 // Wrapped body: target resolve -> effect gate -> boundary enter -> fn(a) ->
 // post-body belt -> commit / persist-reject + IR reinstall.
@@ -6293,7 +6057,6 @@ struct MutateEffectTarget {
     std::optional<aura::ast::FlatAST::StableNodeRef> arg_ref;
     std::optional<EvalValue> error;
 };
-
 MutateEffectTarget RegSplitParts::mutate_effect_target(Evaluator& ev, const MakeErrorVal& mev,
                                                        const char* op,
                                                        std::span<const EvalValue> a) {
@@ -6385,7 +6148,6 @@ MutateEffectTarget RegSplitParts::mutate_effect_target(Evaluator& ev, const Make
             }
         }
     }
-
     // Issue #1566 / #2052 / Issue #2658: multi-tenant workspace isolation +
     // capability check. Issue #2942: concrete NodeId targets MUST go
     // through require_effect_for_node_id (principal stamp) or
@@ -6423,7 +6185,6 @@ MutateEffectTarget RegSplitParts::mutate_effect_target(Evaluator& ev, const Make
     t.arg_ref = arg_ref;
     return t;
 }
-
 std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const MakeErrorVal& mev,
                                                            const char* op,
                                                            std::span<const EvalValue> a,
@@ -6489,7 +6250,6 @@ std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const 
         }
         return mev("capability-denied", "mutate capability denied under sandbox");
     }
-
     // Issue #676: legacy string capability gate (still required when
     // sandbox is on but effect mode is Off — require_effect's effect
     // check always-allows under Off, so the string gate is the backstop
@@ -6504,10 +6264,8 @@ std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const 
         }
         return mev("capability-denied", "mutate capability required in sandbox mode");
     }
-
     if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
         m->mutate_force_effect_allowed_total.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #4438: packed v2 still carrying another Agent's mint
     // is stale before the guard. The body ensure already denies,
     // and the guard abort then replaces that stale-ref with
@@ -6520,10 +6278,8 @@ std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const 
             return mev("stale-ref", std::string(op) + ": stable-ref is stale");
         }
     }
-
     return std::nullopt;
 }
-
 template <typename GuardPtr>
 std::optional<EvalValue>
 RegSplitParts::mutate_wrapper_enter(Evaluator& ev, const MakeErrorVal& mev, const char* op,
@@ -6616,7 +6372,6 @@ RegSplitParts::mutate_wrapper_enter(Evaluator& ev, const MakeErrorVal& mev, cons
     // boundary guard; GUARD_EXEMPT metadata prims skip it.
     return std::nullopt;
 }
-
 template <typename GuardPtr>
 std::optional<EvalValue>
 RegSplitParts::mutate_post_body_belt(Evaluator& ev, const MakeErrorVal& mev, const char* op,
@@ -6672,7 +6427,6 @@ RegSplitParts::mutate_post_body_belt(Evaluator& ev, const MakeErrorVal& mev, con
     }
     return std::nullopt;
 }
-
 template <typename GuardPtr>
 EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal& mev,
                                                const char* op, bool guard_exempt,
@@ -6831,7 +6585,6 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
     }
     return result;
 }
-
 template <typename Fn>
 EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& mev, const Fn& fn,
                                              const std::string& op_name, bool guard_exempt,
@@ -6840,16 +6593,13 @@ EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& 
     using aura::compiler::security::kCapWildcard;
     using aura::compiler::security::kEffectMutate;
     const char* op = op_name.c_str();
-
     if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
         m->mutate_force_effect_check_total.fetch_add(1, std::memory_order_relaxed);
     // Issue #5274: a reason belongs to the boundary that is about to run.
     (void)aura::compiler::mutation_hold_take_fail_reason();
-
     const auto target = RegSplitParts::mutate_effect_target(ev, mev, op, a);
     if (target.error)
         return *target.error;
-
     struct AdmitSessionMid {
         bool armed = false;
         ~AdmitSessionMid() {
@@ -6878,10 +6628,8 @@ EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& 
     } admit_session;
     if (!guard_exempt)
         admit_session.arm_if_process_epoch(ev);
-
     if (auto err = RegSplitParts::mutate_effect_gate(ev, mev, op, a, target))
         return *err;
-
     // Issue #5317: the structural half of the #5253 constraint set, mirrored
     // from std/contract through the #5251 decision trace (the one std -> engine
     // summary surface; predicates stay in Aura). One relaxed load when no
@@ -6905,7 +6653,6 @@ EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& 
             return mev("contract-protected",
                        aura::compiler::mutate_type_gate::contract_refusal_message(ruling, op));
     }
-
     std::unique_ptr<Evaluator::MutationBoundaryGuard> wrapper_guard;
     bool wrapper_ok = true;
     std::uint64_t wraps_before = 0;
@@ -6930,7 +6677,6 @@ EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& 
     return RegSplitParts::mutate_wrapper_commit(ev, mev, op, guard_exempt, wrapper_guard,
                                                 wrapper_ok, result);
 }
-
 // Issue #5033: packed/v2 StableNodeRef unpack (was a lambda inside
 // register_mutate_primitives; shared by the resolve + wrapper paths).
 std::optional<aura::ast::FlatAST::StableNodeRef>
@@ -7024,7 +6770,6 @@ RegSplitParts::mutate_unpack_stable_ref_arg(Evaluator& ev, const EvalValue& arg)
     }
     return ref;
 }
-
 // Issue #5033: mutate:* node operand resolver (bare int / packed v2 / schema-2 hash).
 EvalValue RegSplitParts::mutate_resolve_node_arg(Evaluator& ev, const MakeErrorVal& mev,
                                                  aura::ast::FlatAST& flat,
@@ -7192,9 +6937,7 @@ EvalValue RegSplitParts::mutate_resolve_node_arg(Evaluator& ev, const MakeErrorV
 //   parse -> tenant gate -> snapshot -> Guard -> hygiene audit -> identity
 //   walk -> sub-ops -> commit/rollback
 // unchanged.
-
 using AtomicBatchOpFn = EvalResult (Evaluator::*)(std::span<const types::EvalValue>);
-
 // Issue #1899: one lockless dispatch row. Issue #3301: target_arg is the index
 // of the primary target node-id arg in the sub-op args; -1 = name/string-based
 // (no node-id arg - covered by the helper's own gate). New helpers MUST set
@@ -7208,7 +6951,6 @@ struct AtomicBatchOpEntry {
     int target_arg;
     int parent_arg = -1;
 };
-
 // Issue #5033: parsed atomic-batch kwargs plus the ops list.
 struct AtomicBatchArgs {
     bool want_snapshot = false;
@@ -7218,14 +6960,12 @@ struct AtomicBatchArgs {
     bool sync_query_index = true;
     EvalValue op_list = make_void();
 };
-
 // Issue #5033: batch-open rollback context (#2796 / #4361 / #4392).
 struct AtomicBatchAbortCtx {
     Evaluator& ev;
     std::uint64_t initial_log_size = 0;
     bool* rebind_failed = nullptr;
 };
-
 // Issue #4392: sub-op records keep a unique mutation_id; the allow/deny
 // audit mid joins through composite_transaction_id only. Armed after the
 // identity gate so a pre-write deny does not tag a later mutation, and only
@@ -7254,7 +6994,6 @@ struct AtomicBatchSeCompositeJoin {
     AtomicBatchSeCompositeJoin(AtomicBatchSeCompositeJoin&&) = delete;
     AtomicBatchSeCompositeJoin& operator=(AtomicBatchSeCompositeJoin&&) = delete;
 };
-
 std::string RegSplitParts::mutate_atomic_batch_safe_str(Evaluator& ev, const EvalValue& v,
                                                         std::string fallback) {
     if (!is_string(v))
@@ -7264,17 +7003,14 @@ std::string RegSplitParts::mutate_atomic_batch_safe_str(Evaluator& ev, const Eva
         return fallback;
     return ev.string_at(i);
 }
-
 void RegSplitParts::mutate_atomic_batch_restore_defines(Evaluator& ev) {
     ev.rebind_workspace_defines_after_rollback();
     ev.defines_bound_flat_ = ev.workspace_flat_;
 }
-
 RegSplitParts::AtomicBatchRebindRestore::~AtomicBatchRebindRestore() {
     if (failed)
         mutate_atomic_batch_restore_defines(ev);
 }
-
 std::span<const AtomicBatchOpEntry> RegSplitParts::mutate_atomic_batch_ops() {
     // Issue #1899: single source of truth for supported batch ops.
     static constexpr AtomicBatchOpEntry kAtomicBatchLocklessOps[] = {
@@ -7297,7 +7033,6 @@ std::span<const AtomicBatchOpEntry> RegSplitParts::mutate_atomic_batch_ops() {
     static_assert(kAtomicBatchLocklessOpCount == 13, "atomic-batch lockless table size drift");
     return kAtomicBatchLocklessOps;
 }
-
 std::vector<EvalValue> RegSplitParts::mutate_atomic_batch_list_to_vec(Evaluator& ev,
                                                                       EvalValue list) {
     std::vector<EvalValue> out;
@@ -7310,15 +7045,12 @@ std::vector<EvalValue> RegSplitParts::mutate_atomic_batch_list_to_vec(Evaluator&
     }
     return out;
 }
-
 EvalValue RegSplitParts::mutate_atomic_batch_pair_car(Evaluator& ev, EvalValue v) {
     return ev.pairs_.load_car(PairSlotId::from_size(as_pair_idx(v)));
 }
-
 EvalValue RegSplitParts::mutate_atomic_batch_pair_cdr(Evaluator& ev, EvalValue v) {
     return ev.pairs_.load_cdr(PairSlotId::from_size(as_pair_idx(v)));
 }
-
 // Issue #737: parse kwargs before the Guard (mutate :snapshot also takes
 // workspace_mtx_; a nested acquire deadlocks).
 std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_parse_args(Evaluator& ev,
@@ -7405,7 +7137,6 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_parse_args(Evaluator
     args.op_list = op_list;
     return std::nullopt;
 }
-
 // Issue #1878: multi-tenant isolation at the batch root, before the Guard.
 std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_check_isolation(
     Evaluator& ev, const MakeErrorVal& mev, bool have_tenant_target, std::uint64_t tenant_target) {
@@ -7445,7 +7176,6 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_check_isolation(
     }
     return std::nullopt;
 }
-
 // Issue #737 / #820: pre-batch snapshot capture (before the Guard).
 std::int64_t RegSplitParts::mutate_atomic_batch_capture_snapshot(Evaluator& ev,
                                                                  bool want_snapshot) {
@@ -7463,7 +7193,6 @@ std::int64_t RegSplitParts::mutate_atomic_batch_capture_snapshot(Evaluator& ev,
     }
     return batch_snap_id;
 }
-
 // Issue #2796 / #2559: shared abort cleanup for all batch-fail paths.
 void RegSplitParts::mutate_atomic_batch_abort_workspace(const AtomicBatchAbortCtx& c) {
     Evaluator& ev = c.ev;
@@ -7479,7 +7208,6 @@ void RegSplitParts::mutate_atomic_batch_abort_workspace(const AtomicBatchAbortCt
     // #2796: no linear_post_mutate_enforce_all() on abort path
     // (#2559 inventory: enforce remains on non-abort mutate paths)
 }
-
 std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_pre_audit(
     Evaluator& ev, const MakeErrorVal& mev, EvalValue op_list, bool batch_allow_macro,
     std::int64_t batch_snap_id, const AtomicBatchAbortCtx& aborts, bool& guard_ok) {
@@ -7617,7 +7345,6 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_pre_audit(
     }
     return std::nullopt;
 }
-
 std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_resolve_writes(
     Evaluator& ev, const MakeErrorVal& mev, EvalValue op_list, std::int64_t batch_snap_id,
     const AtomicBatchAbortCtx& aborts, std::vector<std::vector<EvalValue>>& rewritten_args) {
@@ -7799,7 +7526,6 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_resolve_writes(
     }
     return std::nullopt;
 }
-
 // Issue #4362: post-mutate gate for a batch-level mutate:rebind sub-op. Arity
 // mismatch rejects in both modes; a type error rejects only under the hard
 // gate. Blame rides the batch-failed value; false means the batch must abort.
@@ -7826,7 +7552,6 @@ bool RegSplitParts::mutate_atomic_batch_rebind_gate(Evaluator& ev, GuardPtr& gua
     }
     return true;
 }
-
 EvalValue RegSplitParts::mutate_atomic_batch_failed(Evaluator& ev,
                                                     const AtomicBatchAbortCtx& aborts,
                                                     std::int64_t batch_snap_id, bool& guard_ok,
@@ -7861,7 +7586,6 @@ EvalValue RegSplitParts::mutate_atomic_batch_failed(Evaluator& ev,
         fail_msg += ": " + batch_gate_blame;
     return ev.make_merr("batch-failed", fail_msg);
 }
-
 void RegSplitParts::mutate_atomic_batch_commit(Evaluator& ev, bool sync_query_index,
                                                std::size_t op_count, bool in_fiber) {
     // Issue #250: commit the batch. This performs the single
@@ -7891,8 +7615,6 @@ void RegSplitParts::mutate_atomic_batch_commit(Evaluator& ev, bool sync_query_in
         ev.atomic_batch_domain_.in_fiber_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
-
 // (mutate :atomic-batch) — Issue #192 (P0) / #1900 / #1878 / #1899:
 // apply a list of mutate operations atomically (all-or-nothing).
 // The list is a sequence of sub-lists, each (op-name arg1 arg2 ...)
@@ -7955,7 +7677,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_atomic_batch_primiti
             if (auto iso_err = mutate_atomic_batch_check_isolation(
                     ev, mev, batch_args.have_tenant_target, batch_args.tenant_target))
                 return *iso_err;
-
             // Issue #820: e2e atomic-batch observability (refine #790).
             ev.bump_mutate_batch_e2e_started();
             ev.begin_atomic_batch_pinning();
@@ -8187,8 +7908,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_atomic_batch_primiti
             return make_bool(true);
         });
 }
-
-
 template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_primitives(Ctx& cx) {
     auto& add = cx.add_ref;
     auto& mev = cx.mev_ref;
@@ -8210,7 +7929,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
         if (!svc_void)
             return mev("no-service", "typed-mutate-atomic requires CompilerService");
         auto* svc = static_cast<CompilerService*>(svc_void);
-
         // Collect mutation sexpr strings from either:
         //   (typed-mutate-atomic (list s1 s2 …))
         //   (typed-mutate-atomic s1 s2 …)
@@ -8224,10 +7942,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
             owned.push_back(ev.string_at(idx));
             return true;
         };
-
         if (a.empty())
             return make_bool(false); // empty → #f (matches C++ empty mutations)
-
         if (a.size() == 1 && (is_pair(a[0]) || is_void(a[0]))) {
             // Single list argument (void = empty list)
             EvalValue cur = a[0];
@@ -8248,15 +7964,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
                                "or (typed-mutate-atomic \"…\" \"…\")");
             }
         }
-
         if (owned.empty())
             return make_bool(false);
-
         std::vector<std::string_view> views;
         views.reserve(owned.size());
         for (const auto& s : owned)
             views.push_back(s);
-
         auto result = svc->typed_mutate_atomic(views);
         // Issue #4368: the batch's epoch bump drops the IR closure the
         // light rebind just installed. Re-eval the live flat so the
@@ -8267,7 +7980,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
         }
         return make_bool(result.success);
     });
-
     // (mutate :splice parent-id position code-strings... "summary")
     //   → list of inserted node IDs
     //   Parses and inserts multiple child expressions at the given position.
@@ -8334,7 +8046,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
             // pre-parse make_ref would spuriously fail. Parent is a
             // user-supplied insert target with no child edge to re-derive;
             // is_live_node + pre-parse size bounds are the contract.
-
             // Collect all code strings (variadic) before the optional summary
             std::vector<EvalValue> code_args;
             for (std::size_t i = 2; i < a.size(); ++i) {
@@ -8344,7 +8055,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
                 if (is_string(a[i]))
                     code_args.push_back(a[i]);
             }
-
             // Summary: last string arg (after parent, position, and at least one code)
             std::string summary = "splice";
             if (a.size() >= 4 && is_string(a[a.size() - 1])) {
@@ -8352,21 +8062,17 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
                 if (sidx < ev.string_heap_.size())
                     summary = ev.string_at(sidx);
             }
-
             if (code_args.empty()) {
                 ok = false;
                 return ev.make_merr("bad-arg", "no code strings provided to splice");
             }
-
             // Parse each code string and insert
             EvalValue result_list = make_void();
             std::uint32_t insert_pos = pos;
-
             for (auto& code_val : code_args) {
                 auto cidx = as_string_idx(code_val);
                 if (cidx >= ev.string_heap_.size())
                     continue;
-
                 // Issue #1699: snapshot size before each append-parse.
                 const auto size_before_parse = static_cast<std::size_t>(flat.size());
                 auto pr =
@@ -8380,19 +8086,15 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
                     ok = false;
                     return ev.make_merr("stale-ref", "splice: parent invalid after parse");
                 }
-
                 flat.insert_child(parent, insert_pos, pr.root);
                 if (allow_macro_spl && parent_was_macro_spl)
                     propagate_macro_introduced_marker(ev, flat, pr.root);
-
                 flat.add_mutation(parent, "splice", std::to_string(insert_pos), ev.string_at(cidx),
                                   summary);
                 ev.workspace_flat_->mark_dirty_upward(parent);
-
                 auto pid = ev.pairs_.size();
                 ev.pairs_.push_back({make_int(static_cast<std::int64_t>(pr.root)), result_list});
                 result_list = make_pair(pid);
-
                 insert_pos++;
             }
             // Reverse result list to match insertion order
@@ -8412,7 +8114,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
             return reversed;
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& cx) {
     auto& safe_str = cx.safe_str_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -8472,7 +8173,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
                                                         " >= flat size " +
                                                         std::to_string(flat.size()));
             }
-
             // Issue #3027: wrapping a MacroIntroduced node requires allow.
             const bool allow_macro_wrap =
                 ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
@@ -8487,13 +8187,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
                     return *err;
                 }
             }
-
             std::string summary = (a.size() > 2 && is_string(a[2]))
                                       ? safe_str(a[2])
                                       : "wrap node " + std::to_string(node);
-
             auto tmpl = ev.string_at(tmpl_idx);
-
             // Issue #1700 / #1689: parent via parent_of + attached index
             // (not O(N×C) scan). Captured before parse; re-derived after.
             auto parent_of_target = flat.parent_of(node);
@@ -8504,16 +8201,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
                                     "node " + std::to_string(node) + " has no parent in the AST");
             }
             auto child_idx_in_parent = static_cast<int>(*child_idx_opt);
-
             // Replace `_` in the template with a unique variable
             std::string sentinel = "__WRAP_TARGET_" + std::to_string(node) + "__";
             auto sentinel_pos = tmpl.find('_');
             if (sentinel_pos == std::string::npos)
                 return ev.make_merr("bad-arg", "wrapper-template must contain a '_' placeholder");
-
             auto parsed_tmpl =
                 tmpl.substr(0, sentinel_pos) + sentinel + tmpl.substr(sentinel_pos + 1);
-
             // Parse the wrapper into workspace
             // Issue #1700: 7th capture-before-parse site — re-validate node +
             // parent_of_target after append. Use is_live_node not is_valid_in
@@ -8536,7 +8230,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
                 ok = false;
                 return ev.make_merr("parse-error", parse_err);
             }
-
             // Re-validate target + re-derive parent edge after parse.
             if (static_cast<std::size_t>(node) >= size_before_parse || !flat.is_live_node(node)) {
                 ok = false;
@@ -8564,7 +8257,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
                     return ev.make_merr("stale-ref", "wrap: parent invalid after parse");
                 }
             }
-
             // Find the sentinel variable and its parent in the parsed AST.
             // Search only among nodes appended by this parse (post-parse
             // indices); resolve parent via parent_of (not O(N×C) scan).
@@ -8572,7 +8264,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
             aura::ast::NodeId sentinel_id = aura::ast::NULL_NODE;
             aura::ast::NodeId sentinel_parent = aura::ast::NULL_NODE;
             int sentinel_child_idx = -1;
-
             for (aura::ast::NodeId sid = static_cast<aura::ast::NodeId>(size_before_parse);
                  sid < flat.size(); ++sid) {
                 if (!flat.is_live_node(sid))
@@ -8588,21 +8279,17 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
                     break;
                 }
             }
-
             if (sentinel_id == aura::ast::NULL_NODE || sentinel_parent == aura::ast::NULL_NODE ||
                 sentinel_child_idx < 0 || !flat.is_live_node(sentinel_parent)) {
                 ok = false;
                 return ev.make_merr("internal",
                                     "sentinel placeholder not found in parsed wrapper template");
             }
-
             // Replace the sentinel variable in the wrapper with the target node
             flat.set_child(sentinel_parent, static_cast<std::uint32_t>(sentinel_child_idx), node);
-
             // Replace the original target node's position with the wrapper root
             flat.set_child(parent_of_target, static_cast<std::uint32_t>(child_idx_in_parent),
                            pr.root);
-
             flat.add_mutation(node, "wrap", parsed_tmpl, summary, summary);
             flat.mark_dirty_upward(parent_of_target);
             if (allow_macro_wrap && node_was_macro)
@@ -8610,7 +8297,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_wrap_primitive(Ctx& 
             return make_int(static_cast<std::int64_t>(pr.root));
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_primitive(Ctx& cx) {
     auto& safe_str = cx.safe_str_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -8665,7 +8351,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_pri
                                                         " >= flat size " +
                                                         std::to_string(flat.size()));
             }
-
             // Issue #3344 / #3027: same MacroIntroduced default-deny as
             // extract-function. Soft / non-macro: one is_macro_introduced load.
             const bool allow_macro_rx =
@@ -8680,40 +8365,33 @@ template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_pri
                     return *err;
                 }
             }
-
             auto new_name = ev.string_at(name_idx);
             std::string summary =
                 (a.size() > 2 && is_string(a[2])) ? safe_str(a[2]) : "extract " + new_name;
-
             // Get the source code of the target node (for parsing)
             auto src_fn = ev.primitives_.lookup("current-source");
             if (!src_fn)
                 return ev.make_merr("internal", "current-source primitive not found");
-
             // Build (define (new-name) <extracted-expr>)
             // First find the lambda params by analyzing free variables...
             // Simplified: extract as (define new-name (lambda () <expr>))
             // then let an Agent fix the parameters later.
-
             // For now, a minimal implementation:
             // 1. Save the current workspace
             // 2. Get the source of the target subtree
             // 3. Create a new define wrapping the source
             // 4. Parse and insert
-
             // Actually, simpler: just create the define form as a string
             // and parse it, then replace the original node with a call.
             // But we don't have the source of just the subtree easily.
             //
             // Simplest P0: wrap the expression in a lambda with no args,
             // define it, and replace the original with (new-name).
-
             // For P0, use the existing mutate:rebind + mutate:wrap pattern
             // 1. Record the original node's parent
             // 2. Create a new define with a dummy body
             // 3. Replace the body with the original expression
             // 4. Replace the original expression with a call to the new function
-
             // Get the parent of the target (parent_of, not O(N×C)).
             // Issue #1703: 8th capture-before-parse_to_flat instance
             // (landed with #1701 sibling harden; locked here with dedicated AC).
@@ -8729,13 +8407,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_pri
                                     "node " + std::to_string(node) + " has no parent in the AST");
             }
             int child_idx_in_parent = static_cast<int>(*child_idx_opt);
-
             // Create the new function definition string (local stack only).
             // Issue #1488 / #1691: do NOT push define_str into string_heap_ —
             // parse_to_flat takes the std::string directly; define_idx was
             // never consumed (dead heap pollution).
             std::string define_str = "(define (" + new_name + " x) x)";
-
             // Parse the define into workspace
             const auto size_before_parse = static_cast<std::size_t>(flat.size());
             auto pr = aura::parser::parse_to_flat(define_str, flat, *ev.workspace_pool_);
@@ -8755,7 +8431,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_pri
                 ok = false;
                 return ev.make_merr("parse-error", parse_err);
             }
-
             // Issue #1703: re-validate target + parent edge after parse
             // (is_live_node only — parse_to_flat restamps gens #273 / #1699).
             if (static_cast<std::size_t>(node) >= size_before_parse || !flat.is_live_node(node)) {
@@ -8786,14 +8461,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_pri
                                         "refactor/extract: parent invalid after parse");
                 }
             }
-
             // The define's body (the lambda body "x") should be at pr.root's child 0's child 0
             auto define_v = flat.get(pr.root);
             if (define_v.tag != aura::ast::NodeTag::Define || define_v.children.empty()) {
                 ok = false;
                 return ev.make_merr("internal", "parsed define form has unexpected structure");
             }
-
             // For simplicity, replace the define body's variable with the extracted node
             auto lambda_id = define_v.child(0);
             auto lambda_v = flat.get(lambda_id);
@@ -8804,25 +8477,20 @@ template <typename Ctx> void RegSplitParts::register_mutate_refactor_extract_pri
                 flat.set_child(parent_of_target, static_cast<std::uint32_t>(child_idx_in_parent),
                                pr.root); // replace with the define's call: (new-name x)
             }
-
             flat.add_mutation(pr.root, "extract-function", new_name, summary, summary);
-
             // Return (define-node-id . call-to-restore)
             auto result_pid = ev.pairs_.size();
             ev.pairs_.push_back({make_int(static_cast<std::int64_t>(pr.root)),
                                  make_int(static_cast<std::int64_t>(parent_of_target))});
             return make_pair(result_pid);
         });
-
     // ═══════════════════════════════════════════════════════════════
     // P11: 结构化变异 API — rename / inline / move / fix extract
     // ═══════════════════════════════════════════════════════════════
-
     // ── Helper: resolve a function body from a call node ──────────
     // Given a Call node where func is a Variable, find the Define node
     // it refers to and return the Define's body. Returns NULL_NODE if not found.
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primitive(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& safe_str = cx.safe_str_ref;
@@ -8873,16 +8541,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primit
         auto new_name = ev.string_at(new_name_idx);
         auto old_sym = ev.workspace_pool_->intern(old_name);
         auto new_sym = ev.workspace_pool_->intern(new_name);
-
         // Issue #2961: :allow-macro? opt-in (parity with replace-pattern / move-node).
         const bool allow_macro = ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
-
         std::string summary = "rename " + old_name + " → " + new_name;
         for (std::size_t ai = 2; ai < a.size(); ++ai) {
             if (is_string(a[ai]))
                 summary = safe_str(a[ai]);
         }
-
         // Issue #2961: pre-scan for MacroIntroduced / MacroDef sites. Default
         // reject without :allow-macro? so multi-site rename never touches
         // macro hygiene without explicit Agent opt-in (no partial write).
@@ -8940,7 +8605,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primit
                 }
             }
         }
-
         // Scan entire AST for nodes with this sym_id (defs + uses)
         int count = 0;
         NodeId first_define = NULL_NODE;
@@ -8966,7 +8630,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primit
                 }
             }
         }
-
         // Issue #139: also rename Lambda params. The Lambda's
         // params live in param_data_ (a separate field from
         // sym_id_), so the sym_id loop above doesn't see them.
@@ -8979,13 +8642,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primit
                 }
             }
         }
-
         if (count == 0) {
             ok = false;
             return ev.make_merr("not-found",
                                 std::string("symbol \"") + old_name + "\" not found in AST");
         }
-
         // Issue #2961: restamp all node gens so StableNodeRef captures
         // from before rename fail is_valid (no silent half-green query).
         flat.restamp_all_node_generations();
@@ -9001,7 +8662,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primit
             ev.mark_define_dirty_fn_(std::string(old_name));
             ev.mark_define_dirty_fn_(std::string(new_name));
         }
-
         // Issue #1696: rename may touch many Variable sites — multi-node log.
         // Prefer a live Define target so push_post_mutate note_define sees it.
         flat.add_mutation(first_define != NULL_NODE ? first_define : NULL_NODE, "rename-symbol",
@@ -9009,7 +8669,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_rename_symbol_primit
         return make_bool(true);
     });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_move_node_primitive(Ctx& cx) {
     auto& safe_str = cx.safe_str_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -9069,13 +8728,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_move_node_primitive(
             }
             auto new_pos = static_cast<std::uint32_t>(as_int(a[2]));
             auto& flat = *ev.workspace_flat_;
-
             if (node >= flat.size() || new_parent >= flat.size() || node == NULL_NODE ||
                 new_parent == NULL_NODE) {
                 ok = false;
                 return ev.make_merr("out-of-range", "node or parent ID out of range");
             }
-
             // Issue #3061 / Issue #2801 / #142: MacroIntroduced default-reject;
             // :allow-macro? / global unlocks. Deny still bumps
             // move_node_hygiene_reject_total (AC2/AC3 metric).
@@ -9106,12 +8763,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_move_node_primitive(
                     return *err;
                 }
             }
-
             if (node == new_parent) {
                 ok = false;
                 return ev.make_merr("cycle", "cannot move node to itself");
             }
-
             // Check if new_parent is a descendant of node (would create cycle)
             {
                 auto p = flat.parent_of(new_parent);
@@ -9126,13 +8781,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_move_node_primitive(
                     p = next;
                 }
             }
-
             auto cur_parent = flat.parent_of(node);
             if (cur_parent == NULL_NODE) {
                 ok = false;
                 return ev.make_merr("no-parent", "node has no parent (possibly the root)");
             }
-
             int cur_idx = -1;
             auto cpv = flat.get(cur_parent);
             for (std::size_t ci = 0; ci < cpv.children.size(); ++ci) {
@@ -9145,16 +8798,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_move_node_primitive(
                 ok = false;
                 return ev.make_merr("inconsistency", "node not found in parent's children list");
             }
-
             // Issue #2794: already at destination → idempotent no-op success
             // (#t). Avoid detach+insert (NULL hole) and keep atomic-batch happy.
             if (cur_parent == new_parent && static_cast<std::uint32_t>(cur_idx) == new_pos)
                 return make_bool(true);
-
             std::string summary = (a.size() > 3 && is_string(a[3]))
                                       ? safe_str(a[3])
                                       : "move node " + std::to_string(node);
-
             // Issue #2803: try_move_child — detach then insert; on insert
             // failure reattach so cur_parent[cur_idx] is not left as NULL_NODE
             // (dangling / hole). Metric:
@@ -9165,20 +8815,17 @@ template <typename Ctx> void RegSplitParts::register_mutate_move_node_primitive(
                 return ev.make_merr("move-failed",
                                     "insert failed; node reattached (no dangling NULL hole)");
             }
-
             // Issue #3061 / #3815: allowed MacroIntroduced move OR hop under
             // MacroIntroduced parent → propagate marker / restamp (parity with
             // insert-child parent_was_macro restamp).
             if (allow_macro_mv && (was_macro_mv || parent_was_macro_mv))
                 propagate_macro_introduced_marker(ev, flat, node,
                                                   parse_no_auto_restamp_opt_out(ev, a));
-
             flat.add_mutation(node, "move-node", std::to_string(cur_parent),
                               std::to_string(new_parent), summary);
             return make_bool(true);
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_extract_function_primitive(Ctx& cx) {
     auto& safe_str = cx.safe_str_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -9219,7 +8866,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
             if (node >= flat.size())
                 return ev.make_merr("out-of-range", std::to_string(node) + " >= flat size " +
                                                         std::to_string(flat.size()));
-
             // Issue #3027: gate BEFORE any set_marker(MacroIntroduced).
             // Never create MacroIntroduced nodes without :allow-macro? / global.
             const bool allow_macro_ex =
@@ -9233,11 +8879,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                                                                "extract-function", ex_mev))
                     return *err;
             }
-
             auto new_name = ev.string_at(name_idx);
             std::string summary =
                 (a.size() > 2 && is_string(a[2])) ? safe_str(a[2]) : "extract " + new_name;
-
             // Find parent of target node using parent_ vector
             if (node == NULL_NODE || !flat.is_live_node(node))
                 return ev.make_merr("out-of-range", "extract target not a live node");
@@ -9246,7 +8890,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
             if (parent_of_target == NULL_NODE || !child_idx_opt)
                 return ev.make_merr("no-parent", "extracted node has no parent");
             int child_idx_in_parent = static_cast<int>(*child_idx_opt);
-
             // Collect free variables in the extracted subtree
             // Filter out common built-in symbols
             auto raw_free_vars = collect_free_vars(flat, node, *ev.workspace_pool_);
@@ -9269,14 +8912,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                         free_vars.push_back(fv);
                 }
             }
-
             // Issue #1701: multiple flat.add_* (5+N) can each stress SoA /
             // free-list topology. Snapshot pre-append size; re-validate
             // parent_of_target / node / ws_root before set_child / insert.
             // Use is_live_node not is_valid_in (no gen-tagged restamp until
             // the explicit restamp_all_node_generations at the end).
             const auto size_before_appends = static_cast<std::size_t>(flat.size());
-
             // Issue #1950: MutationBoundaryGuard wrap around the mutation
             // block (AC #2: 100% Guard wrap on mutate:* primitives). The Guard
             // dtor (evaluator.ixx:12588, batched to ≤6 atomics per #1747)
@@ -9291,7 +8932,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                 [&]() -> EvalValue {
                     // Step 1: Create lambda with free vars as params, body = extracted node
                     auto lambda_id = flat.add_lambda(free_vars, node);
-
                     // Step 2: Create (define new-name lambda)
                     auto new_sym = ev.workspace_pool_->intern(new_name);
                     auto define_id = flat.add_define(new_sym, lambda_id);
@@ -9302,7 +8942,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                         flat.set_marker(define_id, SyntaxMarker::MacroIntroduced);
                         flat.set_marker(lambda_id, SyntaxMarker::MacroIntroduced);
                     }
-
                     // Step 3: Create call site (new-name free-var-1 ...)
                     auto var_id = flat.add_variable(new_sym);
                     if (stamp_macro)
@@ -9316,7 +8955,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                     auto call_id = flat.add_call(var_id, call_args);
                     if (stamp_macro)
                         flat.set_marker(call_id, SyntaxMarker::MacroIntroduced);
-
                     // Issue #1701: re-validate target + parent edge after multi-add_*.
                     if (static_cast<std::size_t>(node) >= size_before_appends ||
                         !flat.is_live_node(node))
@@ -9342,11 +8980,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                             return ev.make_merr("stale-ref",
                                                 "extract-function: parent invalid after add_*");
                     }
-
                     // Step 5: Replace original node slot with the call
                     flat.set_child(parent_of_target,
                                    static_cast<std::uint32_t>(child_idx_in_parent), call_id);
-
                     // Step 6: Insert new define as a child of the workspace root
                     // Insert at position 0 (before other defs) to avoid forward-reference issues
                     // Re-read root after appends; require live pre-append or still-valid root.
@@ -9355,17 +8991,14 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                         return ev.make_merr("stale-ref",
                                             "extract-function: workspace root invalid after add_*");
                     flat.insert_child(ws_root, 0, define_id);
-
                     ev.workspace_flat_->mark_dirty_upward(define_id);
                     ev.workspace_flat_->mark_dirty_upward(ws_root);
-
                     flat.add_mutation(define_id, "extract-function", new_name, summary, summary);
                     if (allow_macro_ex && target_was_macro) {
                         propagate_macro_introduced_marker(ev, flat, define_id);
                         propagate_macro_introduced_marker(ev, flat, call_id);
                     }
                     flat.restamp_all_node_generations();
-
                     // Return (define-node-id . call-node-id)
                     auto result_pid = ev.pairs_.size();
                     {
@@ -9379,7 +9012,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_extract_function_pri
                              "extract-function: MutationBoundaryGuard rejected the mutation"));
         });
 }
-
 // Issue #5033: mutate:inline-call DFS clone + child reconnect pass.
 // Mechanical subtree copy; no early exit, every add_* may stress SoA/free-list.
 void RegSplitParts::inline_call_clone_subtree(Evaluator& ev, aura::ast::FlatAST& flat,
@@ -9487,7 +9119,6 @@ void RegSplitParts::inline_call_clone_subtree(Evaluator& ev, aura::ast::FlatAST&
         if (a != aura::ast::NULL_NODE)
             clone_from(a, /*allow_subst=*/false);
     }
-
     // Issue #5252: point every substituted parameter at its argument's
     // clone. Both DFS passes above have run, so every clone exists (and
     // its own children are connected below).
@@ -9496,7 +9127,6 @@ void RegSplitParts::inline_call_clone_subtree(Evaluator& ev, aura::ast::FlatAST&
             body_var < old_to_new.size())
             old_to_new[body_var] = old_to_new[arg];
     }
-
     // Second pass: connect children in new nodes
     for (std::size_t old_nid = 0; old_nid < old_to_new.size(); ++old_nid) {
         auto new_id = old_to_new[old_nid];
@@ -9512,7 +9142,6 @@ void RegSplitParts::inline_call_clone_subtree(Evaluator& ev, aura::ast::FlatAST&
         }
         if (is_reused_arg)
             continue;
-
         auto old_v = flat.get(static_cast<NodeId>(old_nid));
         // Issue #5252: every node the first pass creates is EMPTY — the
         // add_raw_node / add_lambda(tag, no-body) constructors reserve no
@@ -9567,7 +9196,6 @@ void RegSplitParts::inline_call_clone_subtree(Evaluator& ev, aura::ast::FlatAST&
         }
     }
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitive(Ctx& cx) {
     auto& safe_str = cx.safe_str_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -9615,7 +9243,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
                 ok = false;
                 return ev.make_merr("out-of-range", "call node ID out of range");
             }
-
             // Issue #3027: inlining through MacroIntroduced requires allow.
             const bool allow_macro_inl =
                 ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
@@ -9630,25 +9257,20 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
                     return *err;
                 }
             }
-
             auto cv = flat.get(call_id);
             if (cv.tag != NodeTag::Call || cv.children.empty())
                 return ev.make_merr("type-error",
                                     "node " + std::to_string(call_id) + " is not a call node");
-
             std::string summary = (a.size() > 1 && is_string(a[1]))
                                       ? safe_str(a[1])
                                       : "inline call " + std::to_string(call_id);
-
             // Get the function node and actual arguments
             auto func_node = cv.child(0);
             auto fv = flat.get(func_node);
-
             // Find the function body and formal params
             NodeId func_body_node = NULL_NODE; // the lambda node
             std::vector<SymId> formal_params;
             bool is_closure_call = false;
-
             if (fv.tag == NodeTag::Variable) {
                 // Named function — find Define with matching name
                 auto sym = fv.sym_id;
@@ -9683,10 +9305,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
             } else {
                 return ev.make_merr("inline-error", "inline-call failed");
             }
-
             if (func_body_node == NULL_NODE)
                 return ev.make_merr("inline-error", "function definition not found for inlining");
-
             // Issue #3027: callee body / define MacroIntroduced also gated.
             {
                 const MakeErrorVal inl_mev = [&ev](const std::string& k, const std::string& m) {
@@ -9715,16 +9335,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
                     }
                 }
             }
-
             // Get actual arguments (children after the function node)
             std::vector<NodeId> actual_args;
             for (std::size_t i = 1; i < cv.children.size(); ++i)
                 actual_args.push_back(cv.child(i));
-
             // Parameter count must match
             if (formal_params.size() != actual_args.size())
                 return ev.make_merr("inline-error", "parameter count mismatch in inlining");
-
             // Find parent of the call node (re-validated after DFS clone — #1702).
             if (call_id == NULL_NODE || !flat.is_live_node(call_id))
                 return ev.make_merr("out-of-range", "call node is not live");
@@ -9733,13 +9350,11 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
             if (call_parent == NULL_NODE || !call_idx_opt)
                 return ev.make_merr("inline-error", "call node has no parent");
             int call_idx_in_parent = static_cast<int>(*call_idx_opt);
-
             // Issue #1702: DFS clone performs many flat.add_* (each may
             // stress SoA / free-list). Snapshot pre-clone size; re-validate
             // call_parent + call_id edge before set_child. is_live_node only
             // (restamp_all_node_generations runs at the end of this prim).
             const auto size_before_clone = static_cast<std::size_t>(flat.size());
-
             // Simple inline: replace the call with the body, substituting
             // Variable nodes for params with the actual argument nodes.
             // Walk the body subtree and replace Variable sym_ids matching params.
@@ -9748,12 +9363,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
             std::vector<std::uint32_t> old_to_new;
             RegSplitParts::inline_call_clone_subtree(ev, flat, func_body_node, formal_params,
                                                      actual_args, old_to_new);
-
             // Replace the call with the cloned body root
             auto cloned_body = old_to_new[func_body_node];
             if (cloned_body == aura::ast::NULL_NODE)
                 return ev.make_merr("inline-error", "function definition not found for inlining");
-
             // Issue #1702: re-validate call parent edge after multi-add DFS clone.
             if (static_cast<std::size_t>(call_id) >= size_before_clone ||
                 !flat.is_live_node(call_id))
@@ -9778,22 +9391,18 @@ template <typename Ctx> void RegSplitParts::register_mutate_inline_call_primitiv
                     return ev.make_merr("stale-ref",
                                         "inline-call: call_parent invalid after DFS clone");
             }
-
             flat.set_child(call_parent, static_cast<std::uint32_t>(call_idx_in_parent),
                            cloned_body);
             ev.workspace_flat_->mark_dirty_upward(call_parent);
             if (allow_macro_inl && was_macro_inl)
                 propagate_macro_introduced_marker(ev, flat, cloned_body);
-
             flat.add_mutation(call_id, "inline-call", summary, summary, summary);
             flat.restamp_all_node_generations();
             return make_bool(true);
         });
-
     // Issue #3239: mutate:sv-add-coverpoint / mutate:sv-weaken-property
     // retired with the residual EDA/SV surface (post-#1968 sv_ir).
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_hygiene_checkpoint_primitives(Ctx& cx) {
     auto& mev = cx.mev_ref;
     auto& add_mutate = cx.add_mutate_ref;
@@ -9823,7 +9432,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_hygiene_checkpoint_p
                    if (payload_idx >= ev.string_heap_.size())
                        return make_bool(false);
                    (void)payload_idx;
-
                    // Soft bare-int OOB path preserves #1772 metric face before resolve.
                    if (is_int(a[1]) && !aura::compiler::typed_audit::production_defaults_active()) {
                        const auto node_id = static_cast<std::int64_t>(as_int(a[1]));
@@ -9841,7 +9449,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_hygiene_checkpoint_p
                            return make_bool(false);
                        }
                    }
-
                    if (!ev.workspace_flat_) {
                        if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
                            m->mutate_from_feedback_invalid_node_total.fetch_add(
@@ -9857,14 +9464,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_hygiene_checkpoint_p
                                                "mutate:from-verification-feedback", &ok, node);
                    if (!ok)
                        return resolve_err;
-
                    // Issue #2839: stamp + require_effect_on_ref before write body.
                    // add_mutate wrapper gated capability on a[0] (strategy); re-gate
                    // on the resolved NodeId for isolation + principal stamp.
                    if (!ev.require_effect_for_node_id(kEffectMutate,
                                                       "mutate:from-verification-feedback", node))
                        return make_bool(false);
-
                    // Soft dormant #f body (Issue #3828 AC3) — retired eda:* strategies.
                    // When strategies return, writes land under add_mutate Guard
                    // (metrics + #3697 persist-reject + RO fence already held).
@@ -9894,7 +9499,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_hygiene_checkpoint_p
                    ev.bump_closed_loop_feedback_mutate_round();
                    return make_bool(true);
                });
-
     // ── Issue #2099: HygieneCheckpoint save / restore primitives ───
     // Lightweight Agent-visible primitives for what-if / self-evo
     // rollback semantics. (mutate :save-hygiene-checkpoint) returns
@@ -9963,7 +9567,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_hygiene_checkpoint_p
         return make_bool(restored);
     });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(Ctx& cx) {
     auto& add = cx.add_ref;
     auto& mev = cx.mev_ref;
@@ -10006,12 +9609,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
                 return mev("no-prim", std::string("mutate dispatch: missing ") + prim);
             return (*fn)(args);
         };
-
         if (a.empty())
             return mev("bad-arg",
                        "usage: (mutate :op …)  ops: :rebind :replace :move :extract :validate "
                        ":atomic :render-optimize :closed-loop-tick");
-
         // Issue #5009: a string op spells the retired primitive name verbatim
         // ("mw:overlay-commit"), the escape hatch for the long tail.
         const std::string op = as_text(a[0]);
@@ -10020,11 +9621,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
                        "usage: (mutate :op …)  ops: :rebind :replace :move :extract :validate "
                        ":atomic :render-optimize :closed-loop-tick");
         auto rest = a.subspan(1);
-
         // (mutate :rebind name code [summary] …)
         if (op == "rebind")
             return call_named("mutate:rebind", rest);
-
         // Issue #1677: (mutate :render-optimize [buf-id])
         // Facade-backed pattern optimize (no new public add name).
         if (op == "render-optimize" || op == "optimize-render") {
@@ -10033,7 +9632,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
                 return mev("no-prim", "mutate:render-optimize facade missing");
             return (*fn)(rest);
         }
-
         // Issue #2051: (mutate :closed-loop-tick [0|1|2])
         // Stamp Agent closed-loop round (0=round, 1=stable, 2=improve).
         if (op == "closed-loop-tick" || op == "render-closed-loop-tick") {
@@ -10042,7 +9640,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
                 return mev("no-prim", "mutate:render-closed-loop-tick facade missing");
             return (*fn)(rest);
         }
-
         // (mutate :replace target kind expr…)
         // kind ∈ pattern | subtree | value | type  (keyword or string)
         if (op == "replace") {
@@ -10082,23 +9679,18 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
                 prim = "mutate:replace-subtree";
             return call_named(prim, std::span<const EvalValue>(forwarded));
         }
-
         // (mutate :move node new-parent idx)
         if (op == "move" || op == "move-node")
             return call_named("mutate:move-node", rest);
-
         // (mutate :extract node-id name)
         if (op == "extract" || op == "extract-function")
             return call_named("mutate:extract-function", rest);
-
         // (mutate :validate code-or-target schema)
         if (op == "validate")
             return call_named("mutate:validate-against-schema", rest);
-
         // (mutate :atomic mutations-list …)
         if (op == "atomic" || op == "atomic-batch")
             return call_named("mutate:atomic-batch", rest);
-
         // Issue #5006: engine-state writes are ops of this verb.
         if (op == "auto-rollback-on-panic")
             return call_named("mw:auto-rollback-on-panic", rest);
@@ -10106,7 +9698,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
             return call_named("mw:define-strategy", rest);
         if (op == "define-struct" || op == "edsl-define-struct")
             return call_named("mw:define-struct", rest);
-
         // Issue #5097: a write op names one mutate: primitive. The verb does
         // not scan ast: / workspace: / ws: / syntax: / fiber:. Overlay ops
         // are mutate:overlay-*. fiber:spawn / yield / join / cancel are not
@@ -10142,7 +9733,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
             if (auto hit = try_named(std::string("mw:") + op))
                 return *hit;
         }
-
         return mev("bad-arg", "unknown mutate op ':" + op +
                                   "' — use :rebind :replace :move :extract :validate :atomic "
                                   ":render-optimize :closed-loop-tick");
@@ -10154,7 +9744,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
         dx.doc = "GUARD_EXEMPT: 6-op dispatcher delegates to named mutate:* (#2986)";
         ev.primitives().set_meta_for_name("mutate", std::move(dx));
     }
-
     // Issue #5095: mutate:rebind / replace-* / move-node / extract-function /
     // atomic-batch are the write surface the dispatcher calls, not a second
     // deprecated spelling. (mutate :rebind) and (mutate :rebind) are one verb.
@@ -10171,7 +9760,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_dispatch_primitive(C
         }
     }
 }
-
 template <typename Kv>
 void RegSplitParts::typed_audit_stats_snapshot_fields(Kv& insert_kv, std::uint64_t considered,
                                                       std::uint64_t skipped,
@@ -10259,7 +9847,6 @@ void RegSplitParts::typed_audit_stats_snapshot_fields(Kv& insert_kv, std::uint64
     insert_kv("full-force-rollback-wired", 1);
     insert_kv("dirty-aware-pass-inventory", 1);
 }
-
 template <typename Kv> void RegSplitParts::typed_audit_stats_hard_gate_fields(Kv& insert_kv) {
     using namespace aura::compiler::typed_audit;
     // Issue #2145: Full/Strict hard-gate surface
@@ -10293,7 +9880,6 @@ template <typename Kv> void RegSplitParts::typed_audit_stats_hard_gate_fields(Kv
         insert_kv("deny-restore-then-stamp-wired", 1);
     }
 }
-
 template <typename Kv>
 void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& ev) {
     using namespace aura::compiler::typed_audit;
@@ -10559,7 +10145,6 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
                    ::aura::scale::kLiteralIE));
     }
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_typed_audit_stats_primitives(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
     // ── Issue #1589 / #1614: TypedMutationAudit trail + invariant suite ──
@@ -10636,7 +10221,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_typed_audit_stats_pr
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 template <typename Ctx>
 void RegSplitParts::register_mutate_type_propagation_stats_primitives(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
@@ -10714,7 +10298,6 @@ void RegSplitParts::register_mutate_type_propagation_stats_primitives(Ctx& cx) {
             }
             return insert_kv.finish();
         });
-
     // ── Issue #1887: query:test-strategy-stats ──
     // Hot-path coverage matrix + AI self-mod loop SLO surface.
     // Purpose: agents read coverage-hit-rate-bp without scanning tests/
@@ -10769,7 +10352,6 @@ void RegSplitParts::register_mutate_type_propagation_stats_primitives(Ctx& cx) {
             }
             return insert_kv.finish();
         });
-
     // ── Issue #1890: query:envframe-resolve-distinction-stats ──
     // Invalid vs stale distinction + JIT multi-vector desync prevented.
     ObservabilityPrims::register_stats_impl(
@@ -10800,7 +10382,6 @@ void RegSplitParts::register_mutate_type_propagation_stats_primitives(Ctx& cx) {
             return insert_kv.finish();
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primitives(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
     // ── Issue #1889 / #1927 / #1955: query:envframe-truncate-epoch-stats ──
@@ -10988,7 +10569,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
                        ::aura::scale::kLiteralXE)); // bridge bump on truncate lineage
             return insert_kv.finish();
         });
-
     // ── Issue #1888 / #1926 / #1929 / #1954: query:closure-view-lifetime-stats ──
     // ClosureView lifetime stamp / dangling-prevented surface.
     // schema-1929 unifies ClosureView UAF + walk_active_closures boundary
@@ -11056,7 +10636,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
             return insert_kv.finish();
         });
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_architecture_stats_primitive(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
     // ── Issue #1964: query:architectural-simplification-stats ──
@@ -11112,7 +10691,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_architecture_stats_p
             return insert_kv.finish();
         });
 }
-
 template <typename Kv>
 static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
                                              const aura_hot_update_registry_snapshot& snap) {
@@ -11312,7 +10890,6 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
      insert_kv("signature-multi-eval-host-pereval-heuristic-wired-compat",
                ::aura::scale::kLiteralQF));
 }
-
 template <typename Kv>
 static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
                                              const aura_hot_update_registry_snapshot& snap) {
@@ -11426,7 +11003,6 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
     (insert_kv("issue-3744", ::aura::scale::kLiteralVF),
      insert_kv("signature-storm-clear-dirty-ring-budget-compat", ::aura::scale::kLiteralVF));
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_hot_update_stats_primitive(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
     // ── Issue #1956: query:hot-update-registry-stats ──
@@ -11448,7 +11024,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_hot_update_stats_pri
             return insert_kv.finish();
         });
 }
-
 template <typename Ctx>
 void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
@@ -11635,7 +11210,6 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
                                                 reload_recovery_builder);
     }
 }
-
 template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_primitive(Ctx& cx) {
     Evaluator& ev = cx.ev_ref;
     // ── Issue #2953: query:reload-recovery-playbook ──
@@ -11718,7 +11292,6 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
                        ::aura::scale::kLiteralXF));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
-
     // ── Issue #1882: query:aot-hotupdate-audit-stats ──
     // Dedicated AOT hot-update TypedMutationAudit surface (sampled success,
     // always-on failures). Complements query:aot-hotupdate-stats (#590) and
@@ -11770,10 +11343,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
             return insert_kv.finish();
         });
 }
-
 void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal mev,
                                 std::function<void()> destroy_defuse_index) {
-
     auto safe_str = [&ev](const EvalValue& v, std::string fallback = {}) -> std::string {
         if (!is_string(v))
             return fallback;
@@ -11782,7 +11353,6 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
             return fallback;
         return ev.string_at(i);
     };
-
     // — wrap + tenant + cow at minimum. Soft keeps the historical v1
     // (id . gen) shape. v1 packed refs under production fall through to
     // the bare-int #3395 reject gate (resolve_mutate_node_arg below).
@@ -11790,8 +11360,6 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
     auto unpack_stable_ref_arg = [&ev](const EvalValue& arg) -> std::optional<StableNodeRef> {
         return RegSplitParts::mutate_unpack_stable_ref_arg(ev, arg);
     };
-
-
     // Issue #1259 / #1565 / #1566 / #2052 / #2057: every mutate:* registration
     // goes through this wrapper (AURA_SIDE_EFFECT_PRIM pattern). Forces
     // capability effect + workspace isolation BEFORE the body runs; records
@@ -12009,14 +11577,11 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
                 " | HYGIENE_POLICY_REQUIRED (#4665): MacroIntroduced hygiene helper in body";
         ev.primitives().set_meta_for_name(*op_name, std::move(meta));
     };
-
     auto resolve_mutate_node_arg = [&ev, mev](aura::ast::FlatAST& flat,
                                               std::span<const EvalValue> a, const char* op,
                                               bool* ok, aura::ast::NodeId& out_node) -> EvalValue {
         return RegSplitParts::mutate_resolve_node_arg(ev, mev, flat, a, op, ok, out_node);
     };
-
-
     // Issue #5033: every peeled part re-binds these names at its top so the moved
     // slices stay verbatim. Each member refers to a helper defined above.
     struct Ctx {
@@ -12071,7 +11636,6 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
     RegSplitParts::register_mutate_reload_recovery_stats_primitive(cx);
     RegSplitParts::register_mutate_aot_audit_stats_primitive(cx);
 }
-
 // ── Issue #4665: the mutate:* hygiene-gate INVENTORY (the table) ────────────
 //
 // ONE reviewable policy table for the MacroIntroduced default-deny face of
@@ -12133,7 +11697,6 @@ inline constexpr MutateHygieneRow kMutateHygieneInventory[] = {
     {"mutate:set-agent-fingerprint", MutateHygienePolicy::Exempt,
      "metadata-only agent identity stamp; no AST write (#2986/#4037)"},
 };
-
 // Issue #4665: the registration point's lookup (defined after the table).
 [[nodiscard]] inline const MutateHygieneRow*
 lookup_mutate_hygiene_policy(std::string_view name) noexcept {
@@ -12143,7 +11706,6 @@ lookup_mutate_hygiene_policy(std::string_view name) noexcept {
     }
     return nullptr;
 }
-
 // Issue #4665: the registration-time gate (defined after the table).
 // Returns the policy row of a registered prim, or nullptr when the
 // registration is REFUSED. Fail-closed: a mutate:* prim with no inventory row
@@ -12156,7 +11718,6 @@ const MutateHygieneRow* mutate_hygiene_gate_allow(PrimRegistrar add, Evaluator& 
         row = lookup_mutate_hygiene_policy(name);
     if (row != nullptr && (row->policy != MutateHygienePolicy::Exempt || row->reason[0] != '\0'))
         return row;
-
     const std::string denied_name = name;
     add(denied_name, [mev, denied_name](std::span<const EvalValue>) -> EvalValue {
         return mev("hygiene-gate-undeclared",
@@ -12174,11 +11735,8 @@ const MutateHygieneRow* mutate_hygiene_gate_allow(PrimRegistrar add, Evaluator& 
     ev.primitives().set_meta_for_name(denied_name, std::move(denied_meta));
     return nullptr;
 }
-
 } // namespace aura::compiler::primitives_detail
-
 namespace aura::compiler {
-
 // Issue #348 / #1682: mark IfExpr nodes under a subtree for occurrence dirty.
 // Dense seen[] prevents infinite loops on cyclic FlatAST children (DAG/cycles).
 void auto_wire_k_occurrence_dirty_for_subtree(
@@ -12221,9 +11779,7 @@ void auto_wire_k_occurrence_dirty_for_subtree(
         }
     }
 }
-
 namespace {
-
     bool subtree_has_closure_for_inval(const aura::ast::FlatAST& flat, aura::ast::NodeId root) {
         if (root == aura::ast::NULL_NODE || root >= flat.size())
             return false;
@@ -12241,7 +11797,6 @@ namespace {
         };
         return walk(walk, root);
     }
-
     bool define_needs_precise_invalidation_for_inval(const aura::ast::FlatAST& flat,
                                                      aura::ast::NodeId define_id) {
         if (define_id == aura::ast::NULL_NODE || define_id >= flat.size())
@@ -12257,9 +11812,7 @@ namespace {
             return true;
         return subtree_has_closure_for_inval(flat, body);
     }
-
 } // namespace
-
 void Evaluator::finalize_define_mutate_invalidation(const aura::ast::FlatAST& flat,
                                                     const std::string& name,
                                                     aura::ast::NodeId define_id,
@@ -12283,7 +11836,6 @@ void Evaluator::finalize_define_mutate_invalidation(const aura::ast::FlatAST& fl
         bump_precise_define_inval_hit();
     }
 }
-
 // Issue #4753 follow-up (#4689 / #1687): a committed body mutation must be
 // visible to the next read of the define. A workspace function define is
 // published to its top_env cell as an IR define closure whose interpreter
@@ -12360,7 +11912,6 @@ void Evaluator::refresh_define_env_publication(aura::ast::FlatAST& flat, const s
     if (!have)
         tenv.bind(name, types::make_cell(ci));
 }
-
 // Issue #2812: queue define name for post-Guard BFS invalidate.
 void Evaluator::enqueue_cascade_bfs_invalidate(std::string name) noexcept {
     if (name.empty())
@@ -12376,7 +11927,6 @@ void Evaluator::enqueue_cascade_bfs_invalidate(std::string name) noexcept {
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->cascade_bfs_invalidate_pending_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 void Evaluator::drain_cascade_bfs_invalidate() noexcept {
     aura::compiler::phase_stats::Scope phase_drain(aura::compiler::phase_stats::Drain);
     // Issue #4717: queue is fed by any body's mutate primitive.
@@ -12469,7 +12019,6 @@ void Evaluator::drain_cascade_bfs_invalidate() noexcept {
             m->cascade_bfs_invalidate_total.fetch_add(drained, std::memory_order_relaxed);
     }
 }
-
 void Evaluator::clear_cascade_bfs_invalidate() noexcept {
     // Issue #4540: the failure exit is the other consumer of the armed
     // rollback suppression. Clearing here - not only when the batch itself
@@ -12483,7 +12032,6 @@ void Evaluator::clear_cascade_bfs_invalidate() noexcept {
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->cascade_bfs_invalidate_cleared_total.fetch_add(n, std::memory_order_relaxed);
 }
-
 // Issue #2038: single choke-point cascade for all successful mutate:*
 // under MutationBoundaryGuard. Ensures DefUse / IR cache dirty / JIT
 // soft paths see the mutation without a manual invalidate.
@@ -12496,7 +12044,6 @@ void Evaluator::clear_cascade_bfs_invalidate() noexcept {
         return false;
     return true;
 }
-
 // Issue #4682: the cascade path2 index only needs Defines whose SymId is
 // one of the looked-up names (a handful), not every Define in the
 // workspace. Same ids, same ascending order per SymId.
@@ -12511,7 +12058,6 @@ cascade_wanted_syms(const Names& names, Pool& pool) {
     });
     return out;
 }
-
 static void scan_path2_defines_fallback(
     const aura::ast::FlatAST& flat,
     const std::optional<std::unordered_set<aura::ast::SymId>>& wanted,
@@ -12527,7 +12073,6 @@ static void scan_path2_defines_fallback(
         ++path2_index_nodes;
     }
 }
-
 void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_begin,
                                                      bool defer_relower) noexcept {
     aura::compiler::phase_stats::Scope phase_cascade(aura::compiler::phase_stats::Cascade);
@@ -12574,7 +12119,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
     auto& flat = *workspace_flat_;
     auto& pool = *workspace_pool_;
     const auto& log = flat.all_mutations();
-
     // Issue #2815: collect unique Define NodeIds (not name→single-id).
     // Pre-#2815 used unordered_map::emplace(name, def_id) so a second
     // Define with the same name was silently dropped (first-sighting wins).
@@ -12587,7 +12131,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
     affected_defs.reserve(::aura::scale::kBits16);
     std::unordered_set<std::string> affected_names;
     std::uint64_t multi_define_extra = 0; // #2815: 2nd+ def_id for a name
-
     auto note_define = [&](aura::ast::NodeId def_id) {
         if (def_id == aura::ast::NULL_NODE || def_id >= flat.size())
             return;
@@ -12610,7 +12153,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
         }
         affected_names.insert(name);
     };
-
     // 1) Mutation log targets → enclosing Define (structural / value mutates).
     if (mutation_log_begin < log.size()) {
         for (std::size_t i = mutation_log_begin; i < log.size(); ++i) {
@@ -12626,12 +12168,10 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
                 note_define(flat.top_define_of(pid));
         }
     }
-
     // #4682: SymIds the path2 index needs (nullopt: index every Define).
     const auto wanted = defuse_affected_syms_.empty()
                             ? std::optional<std::unordered_set<aura::ast::SymId>>{}
                             : cascade_wanted_syms(defuse_affected_syms_, pool);
-
     // 2) Names already staged by precise mutates (query-and-replace etc.).
     // Issue #2815: note ALL Define nodes with this name (not first-only).
     // Issue #2816: O(N) build of SymId→Define NodeIds once, then O(1)
@@ -12688,13 +12228,11 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
                 note_define(id);
         }
     }
-
     // Names that have at least one live Define NodeId (for defuse_touch filter).
     std::unordered_set<std::string> names_with_def;
     names_with_def.reserve(affected_defs.size());
     for (const auto& [id, nm] : affected_defs)
         names_with_def.insert(nm);
-
     // Soft IR-cache dirty once per unique name; defuse_touch only when a
     // live Define exists (Issue #2817).
     std::uint64_t ghost_name_touches = 0;
@@ -12716,9 +12254,7 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             ++ghost_name_touches;
         }
     }
-
     phase_cascade_mark.reset();
-
     // Issue #2988: mutate success close-loop — binding_gen + JIT invalidate
     // signal so same-fiber apply_closure / eval-current cannot keep a stale
     // JIT body. Atomic-batch suppress (bump_generation_suppressed_) skips
@@ -12750,7 +12286,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             jit_inv = static_cast<std::uint64_t>(affected_names.size());
         }
     }
-
     // Per-Define finalize + BFS enqueue (every unique def_id).
     std::uint64_t defines_n = static_cast<std::uint64_t>(affected_defs.size());
     std::optional<aura::compiler::phase_stats::Scope> phase_cascade_fin;
@@ -12774,7 +12309,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
     phase_cascade_fin.reset();
     // Name-only (ghost) entries still count so relower may run for cache keys.
     defines_n += ghost_name_touches;
-
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_)) {
         if (multi_define_extra > 0)
             m->cascade_multi_define_stale_total.fetch_add(multi_define_extra,
@@ -12790,7 +12324,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             m->cascade_ghost_name_touch_total.fetch_add(ghost_name_touches,
                                                         std::memory_order_relaxed);
     }
-
     // 3) Eager partial re-lower of dirty ir_cache_v2 entries
     // (service-owned; must be re-entrant under Workspace hold).
     //
@@ -12845,7 +12378,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             }
         }
     }
-
     // 4) Issue #2762: post-mutate incremental macro re-expand +
     // MacroIntroduced restamp. Reuses post_mutation_macro_reexpand
     // (#165) so EDSL mutate:* under MutationBoundaryGuard sees fully
@@ -12859,7 +12391,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             reexpand_sites +=
                 static_cast<std::uint64_t>(post_mutation_macro_reexpand(flat, pool, log[i]));
     }
-
     const auto t1 = std::chrono::steady_clock::now();
     const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
     const auto uus = static_cast<std::uint64_t>(us > 0 ? us : 0);
@@ -12892,9 +12423,7 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
         }
     }
 }
-
 } // namespace aura::compiler
-
 // Issue #3399: call-site coverage trailer. The following structural
 // mutate:* prims route their workspace-node operand through
 // resolve_mutate_node_arg (the SSOT helper from #489) instead of
@@ -12907,7 +12436,6 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
 // #3395 bare-int production reject gate); Soft keeps the bare-int path
 // (Issue #2186 compat). See scripts/coverage/checks/check_structural_
 // mutate_resolve_helper_3399.py for the source-cite gate.
-
 // Issue #4127: module-linked definitions for the #2858 cascade restamp and
 // the :no-auto-restamp? parse (declared in evaluator.ixx, namespace
 // primitives_detail). The lockless atomic-batch arms in
@@ -12916,14 +12444,12 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
 // mirror (#3650 deny-helper precedent) would duplicate the marker channel,
 // which #4127 explicitly rules out.
 namespace aura::compiler::primitives_detail {
-
 void propagate_macro_introduced_marker(Evaluator& ev, aura::ast::FlatAST& flat,
                                        aura::ast::NodeId new_root, bool opt_out) {
     if (opt_out)
         return;
     if (new_root == aura::ast::NULL_NODE || new_root >= flat.size())
         return;
-
     // Cascade: marker + dirty bit + provenance on root + descendants.
     // Issue #4043: one join mid for the whole cascade, not a literal 0.
     // Issue #4309: do not stamp a descendant whose parent_ is a different
@@ -12961,12 +12487,10 @@ void propagate_macro_introduced_marker(Evaluator& ev, aura::ast::FlatAST& flat,
         for (auto child : child_ids)
             stack.push_back(WalkItem{child, cur});
     }
-
     // Mark dirty upward so incremental cache invalidation picks up
     // the new macro subtree on the next typecheck / impact probe.
     flat.mark_dirty_upward(
         new_root, static_cast<std::uint8_t>(aura::ast::FlatAST::MacroDirtyReason::kMacroExpansion));
-
     // Bump counters (issue #2858 AC3 metrics contract).
     if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics())) {
         m->hygiene_mutate_marker_propagate_total.fetch_add(1, std::memory_order_relaxed);
@@ -12974,7 +12498,6 @@ void propagate_macro_introduced_marker(Evaluator& ev, aura::ast::FlatAST& flat,
         m->macro_mutate_auto_restamp_nodes.fetch_add(stamped_count, std::memory_order_relaxed);
     }
 }
-
 bool parse_no_auto_restamp_opt_out(Evaluator& ev, std::span<const types::EvalValue> args) {
     const auto& kt = ev.keyword_table();
     std::size_t target_idx = std::string::npos;
@@ -12997,5 +12520,4 @@ bool parse_no_auto_restamp_opt_out(Evaluator& ev, std::span<const types::EvalVal
     }
     return false;
 }
-
 } // namespace aura::compiler::primitives_detail

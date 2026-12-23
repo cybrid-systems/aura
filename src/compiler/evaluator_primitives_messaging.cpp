@@ -1,15 +1,12 @@
 // evaluator_primitives_messaging.cpp — P0 step 16: messaging / fiber / channel primitives
 // aura.compiler.evaluator module partition; registered via evaluator_ctor.cpp.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "runtime_shared.h"
 #include "prim_registrar_scaffold.hh" // #5414: register_prim + PrimSpec (fiber:sleep)
 #include "core/diag_print.hh"         // #4936 eprintln_nothrow
 #include "messaging_bridge.h"
 #include "compiler/process_exit.hh" // Issue #5436: exit status for the drain
-
 #include "security_capabilities.h"
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
 #include "serve/fiber.h"
@@ -28,29 +25,22 @@ module;
 #include "core/perf_obs.hh"             // Issue #5720: fiber blocking duration observability
 #include "core/request_arena.hh"
 #include "core/moving_densify_health.hh" // Issue #5714: request-level arena write barriers & fiber wrap
-
 #include <pthread.h>
 #include <unistd.h>
 #include "core/ownership.hh" // #4936 opaque_ptr
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
 import aura.core.arena;
-
 // Issue #5274: a channel wait must not keep the mutation hold.
 extern "C" int aura_mutation_hold_release_before_block() noexcept;
-
 // Issue #5535: bump the queue generation while ch.mtx is held. Defined in
 // evaluator_gc.cpp. Lock order is ch.mtx, then the memo mutex.
 extern "C" void aura_channel_note_queue_mutated(const void* channel);
 extern "C" void aura_channel_queue_memo_erase(const void* channel);
-
 // Issue #5274: the tree-walker segment of a thread parked in one of the waits
 // below is certified markable for the length of the wait (tw_plain_park.h).
 using aura::compiler::TwPlainPark;
-
 // Issue #4768: body-liveness for the file-heap sweep gate (runtime_ssot.cpp).
 extern "C" void aura_fiber_body_enter() noexcept;
 extern "C" void aura_fiber_body_exit() noexcept;
@@ -64,12 +54,9 @@ extern "C" void aura_fiber_spawn_starting_begin() noexcept;
 extern "C" void aura_fiber_spawn_starting_end() noexcept;
 extern "C" int aura_fiber_spawn_starting() noexcept;
 extern "C" std::int64_t aura_active_fiber_private_frames_probe() noexcept;
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -106,12 +93,9 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #4778: defined in evaluator_primitives_workspace.cpp.
 void workspace_driver_release_fiber(std::uint64_t fiber_id) noexcept;
-
 namespace {
-
     struct FiberResult {
         std::shared_ptr<std::optional<EvalValue>> value;
         bool ready = false;
@@ -133,7 +117,6 @@ namespace {
     std::unordered_map<const void*, std::deque<int64_t>> s_fiber_joined_order;
     std::mutex s_fiber_results_mtx;
     std::condition_variable s_fiber_results_cv;
-
     // ---- Issue #4708: single-fiber cooperative cancellation ----
     // (fiber:cancel f) requests cancellation of ONE fiber by id. The
     // request is *cooperative*: the target observes it at its next
@@ -155,11 +138,9 @@ namespace {
     // 1 ms in idle polling fibers, and a mutex+hash lookup there dominated
     // the idle CPU. Counts entries in kPending state.
     std::atomic<std::uint64_t> g_fiber_cancel_pending{0};
-
     // Thread-backend current body id. Scheduler fibers answer through
     // aura::serve::g_current_fiber instead (current_fiber_body_id).
     thread_local std::int64_t s_tls_fiber_body_id = 0;
-
     // The fiber body running on this thread, 0 outside a body.
     std::int64_t current_fiber_body_id() {
         if (aura::serve::g_current_fiber)
@@ -167,21 +148,18 @@ namespace {
         return s_tls_fiber_body_id;
     }
 } // namespace
-
 // Issue #4778: the fiber body running on this thread (scheduler fiber id or
 // CLI thread-backend body id), 0 on the host. Read by the workspace driver
 // claim in evaluator_primitives_workspace.cpp.
 std::int64_t fiber_body_id() noexcept {
     return current_fiber_body_id();
 }
-
 // #5064: file-mode diagnostics must not rewrite a fiber body's error value.
 // The CLI thread backend does not set g_current_fiber, so aura_fiber_current_id
 // stays 0 there; this reads the same id the cancel safepoint uses.
 extern "C" int aura_fiber_body_active() noexcept {
     return fiber_body_id() != 0 ? 1 : 0;
 }
-
 // Issue #5716: non-destructive peek and destructive take of pending fiber
 // cancellation for non-blocking socket IO / wait-fd safepoints.
 extern "C" int aura_fiber_cancel_peek_current() noexcept {
@@ -197,7 +175,6 @@ extern "C" int aura_fiber_cancel_peek_current() noexcept {
         return 1;
     return 0;
 }
-
 extern "C" int aura_fiber_cancel_take_current() noexcept {
     bool cancelled = false;
     const auto fid = current_fiber_body_id();
@@ -215,16 +192,13 @@ extern "C" int aura_fiber_cancel_take_current() noexcept {
         cancelled = true;
     return cancelled ? 1 : 0;
 }
-
 // #5066: 0 keeps the historical unlimited thread-per-fiber default.
 // Called from aura_main once --worker-threads has been parsed. Module
 // scope so the CLI entry point and the anonymous-namespace permit share it.
 std::atomic<int> s_cli_body_limit{0};
-
 extern "C" void aura_set_cli_fiber_body_limit(int n) noexcept {
     s_cli_body_limit.store(n > 0 ? n : 0, std::memory_order_release);
 }
-
 // Issue #5919: live OS threads running CLI thread-backend fiber bodies, and
 // the optional cap (`--fiber-threads=N` / AURA_FIBER_THREADS). The thread
 // backend creates one std::thread per fiber, so a server that accepts one
@@ -234,13 +208,10 @@ extern "C" void aura_set_cli_fiber_body_limit(int n) noexcept {
 // websocket accept loop, already treats #f as busy).
 std::atomic<int> s_cli_thread_fiber_live{0};
 std::atomic<int> s_cli_thread_fiber_max{0};
-
 extern "C" void aura_set_cli_thread_fiber_max(int n) noexcept {
     s_cli_thread_fiber_max.store(n > 0 ? n : 0, std::memory_order_release);
 }
-
 namespace {
-
     // Arm cancellation for fid. Always re-arms (kDelivered -> kPending).
     void fiber_cancel_request(int64_t fid) {
         if (fid == 0)
@@ -252,7 +223,6 @@ namespace {
             g_fiber_cancel_pending.fetch_add(1, std::memory_order_release);
         }
     }
-
     // One-shot: consume a pending request. True iff this call is the
     // first safepoint to observe the request.
     bool fiber_cancel_take(int64_t fid) {
@@ -266,7 +236,6 @@ namespace {
         g_fiber_cancel_pending.fetch_sub(1, std::memory_order_release);
         return true;
     }
-
     // Drop all bookkeeping for a finished/joined fiber.
     void fiber_cancel_forget(int64_t fid) {
         std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
@@ -277,7 +246,6 @@ namespace {
             s_fiber_cancel.erase(it);
         }
     }
-
     // The catchable condition a cancelled fiber observes. Single source
     // so every safepoint reports the same payload (Agents match on it).
     // Takes the standard primitive error channels by reference: the
@@ -301,7 +269,6 @@ namespace {
         ev.mark_user_error(err);
         return err;
     }
-
     // The condition a cancelled body observes at a safepoint. Returns
     // nullopt when this body has no pending request.
     template <typename Heap>
@@ -324,7 +291,6 @@ namespace {
             return std::nullopt;
         return fiber_cancel_condition_value(ev, string_heap, error_values, error_counter);
     }
-
     // Issue #4710: publish the registry's values as GC roots. A body's
     // return value is stored HERE and nowhere else until fiber:join
     // fetches and erases the entry, so without this provider the
@@ -354,7 +320,6 @@ namespace {
                 out.push_back(joined.second.val);
         return out.size() - before;
     }
-
     // Issue #3394: joinable thread-fiber registry. Pre-#3394 the fallback
     // detached its worker, so an unjoined fiber could still be inside
     // ev.apply_closure while ~Evaluator tore down the workspace/arena →
@@ -367,7 +332,6 @@ namespace {
     std::unordered_map<std::int64_t, std::pair<const void*, std::thread>> s_thread_fiber_threads;
     std::atomic<std::uint64_t> g_thread_fiber_dtor_join_total{0};
     std::atomic<std::uint64_t> g_thread_fiber_dtor_abandon_total{0};
-
     // Issue #5446: a thread fiber whose body has exited but that nobody
     // joins. Before: its registry entry (a joinable std::thread, stack still
     // mapped) and its result root stayed until fiber:join or ~Evaluator,
@@ -386,7 +350,6 @@ namespace {
     std::atomic<std::uint64_t> g_thread_fiber_exited_pending{0};
     // guarded by s_fiber_results_mtx
     std::unordered_map<const void*, std::deque<std::int64_t>> s_fiber_unjoined_order;
-
     void note_thread_fiber_exited(const void* owner, std::int64_t fid) noexcept {
         try {
             std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
@@ -397,7 +360,6 @@ namespace {
             // note the fiber is reclaimed by its join or by the drain.
         }
     }
-
     bool reap_exited_thread_fibers(Evaluator& ev) noexcept {
         if (g_thread_fiber_exited_pending.load(std::memory_order_acquire) == 0)
             return false;
@@ -451,7 +413,6 @@ namespace {
         }
         return reaped;
     }
-
     // Issue #5446: an Evaluator that goes away takes the bookkeeping of its
     // unjoined fibers with it: their results are roots into its heaps.
     void forget_unjoined_fiber_results(const void* owner) noexcept {
@@ -477,7 +438,6 @@ namespace {
             // [SILENCE-PRIM-#5446] teardown is best-effort.
         }
     }
-
     // Issue #2738 -> #4717: this was the WHOLE-BODY serialization mutex for
     // CLI thread-fallback fibers (they share one Evaluator). Issue #4717
     // removed that: bodies run concurrently, and the state they touch is
@@ -509,7 +469,6 @@ namespace {
         return reinterpret_cast<std::unique_lock<std::mutex>*&>(
             aura::core::fiber_ctx::active().cli_body_lock);
     }
-
     // ── Issue #4699: cooperative-yield body-mutex handoff ─────────────
     //
     // The body mutex serializes the fiber bodies that share one Evaluator
@@ -539,7 +498,6 @@ namespace {
     // may not have started yet, and a yield that does not see it would hand
     // the turn over to nobody and run the body to completion.
     std::atomic<std::size_t> s_cli_body_pending{0};
-
     // #5066: --worker-threads N caps how many CLI fiber bodies run at once.
     // 0 means unlimited (one OS thread per fiber, the historical --load
     // default). The permit is taken for the whole body so a pure CPU loop
@@ -547,7 +505,6 @@ namespace {
     std::mutex s_cli_body_limit_mu;
     std::condition_variable s_cli_body_limit_cv;
     int s_cli_body_inflight = 0;
-
     // Issue #5919: reserve one live-thread slot for a thread-backend fiber
     // body. Admission is CAS-based so concurrent spawns cannot overshoot the
     // cap; the slot is released when the worker thread's lambda is destroyed.
@@ -577,7 +534,6 @@ namespace {
         CliThreadFiberSlot(const CliThreadFiberSlot&) = delete;
         CliThreadFiberSlot& operator=(const CliThreadFiberSlot&) = delete;
     };
-
     struct CliFiberBodyPermit {
         bool held = false;
         CliFiberBodyPermit() {
@@ -603,7 +559,6 @@ namespace {
         CliFiberBodyPermit(const CliFiberBodyPermit&) = delete;
         CliFiberBodyPermit& operator=(const CliFiberBodyPermit&) = delete;
     };
-
     // Monotonic counter of SPAWNED bodies. The parent spawns its children
     // ONE AT A TIME, so a body that yields early can see "no sibling yet"
     // even though the parent is about to spawn the next one. Without this
@@ -613,19 +568,16 @@ namespace {
     // while it waited: if it did, a sibling exists and the body must keep
     // waiting for the hand-off instead of latching "solo".
     std::atomic<std::uint64_t> s_cli_spawn_epoch{0};
-
     // True while this thread runs a spawned fiber body (the CLI main / the
     // root program is not a body). Used by the yield hand-off to tell
     // "another body exists" (a body counts itself) from "a body exists".
     thread_local bool s_tls_in_fiber_body = false;
-
     // Sticky per-body flag: "this body waited for a hand-off and nothing
     // happened - no sibling took over and the parent spawned nobody else".
     // It keeps the yield a cheap no-op for a single-fiber program (the old
     // cost) instead of paying the bounded wait on every turn. It is
     // cleared as soon as a sibling is seen again.
     thread_local bool s_tls_cli_body_solo = false;
-
     // RAII: mark the end of a spawned fiber body (the pending count was
     // already taken by the spawn path).
     struct CliBodyDoneScope {
@@ -642,7 +594,6 @@ namespace {
         CliBodyDoneScope(CliBodyDoneScope&&) = delete;
         CliBodyDoneScope& operator=(CliBodyDoneScope&&) = delete;
     };
-
     // Publish that a body has taken the body mutex over (the epoch bump
     // wakes a yielding sibling that is waiting for its turn).
     void cli_body_lock_publish_takeover() {
@@ -652,7 +603,6 @@ namespace {
         }
         s_cli_handoff_cv.notify_all();
     }
-
     // Acquire the body mutex and publish the takeover so a yielding sibling
     // wakes up (the CLI thread backend has no scheduler to do the hand-off,
     // so the takeover publish IS the hand-off).
@@ -664,8 +614,6 @@ namespace {
         s_cli_commit_waiters.fetch_sub(1, std::memory_order_acq_rel);
         cli_body_lock_publish_takeover();
     }
-
-
     // Issue #4699: release the body mutex across a cooperative yield.
     //
     // wait_for_takeover is true in the CLI thread backend (no scheduler to
@@ -773,7 +721,6 @@ namespace {
         CliBodyYieldHandoff(CliBodyYieldHandoff&&) = delete;
         CliBodyYieldHandoff& operator=(CliBodyYieldHandoff&&) = delete;
     };
-
     // RAII: temporarily release denseness body mutex around wait/yield.
     //
     // Issue #4054: Soft Ready workers=1 runs denseness fibers as cooperative
@@ -824,7 +771,6 @@ namespace {
         CliBodyLockJoinGuard(CliBodyLockJoinGuard&&) = delete;
         CliBodyLockJoinGuard& operator=(CliBodyLockJoinGuard&&) = delete;
     };
-
     // ── Issue #4700: fiber-cooperative channel waits ───────────────
     //
     // The channel send/recv primitives used to block the CALLING OS THREAD
@@ -864,7 +810,6 @@ namespace {
         out.raw = v.val;
         return true;
     }
-
     // Issue #4744: name the payload kind for the reject message, so a caller
     // that sent something undeliverable reads WHAT was rejected (the #4494
     // lesson: a silent drop turns a type mismatch into a deadlock).
@@ -899,7 +844,6 @@ namespace {
             return "error";
         return "unknown";
     }
-
     // Issue #4744: turn one queued payload into a value of the RECEIVING body.
     // An immediate is already the value; a string is minted into this
     // evaluator's string heap (unchanged #4714 behaviour).
@@ -912,7 +856,6 @@ namespace {
         auto idx = heap.mint(std::move(msg.text));
         return make_string(static_cast<std::uint64_t>(idx));
     }
-
     struct ChannelView {
         const void* key = nullptr; // stable channel identity (the Channel address)
         std::mutex& mtx;
@@ -928,11 +871,9 @@ namespace {
     };
     std::mutex s_channel_waiters_mtx;
     std::unordered_map<std::uint64_t, std::vector<ChannelWaiter>> s_channel_waiters;
-
     inline std::uint64_t channel_waiter_key(const void* ch) noexcept {
         return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(ch));
     }
-
     // Register the fiber as a waiter of the channel. The caller MUST hold
     // ch.mtx so a peer cannot slip between the predicate check and the
     // registration (the peer pushes under the same lock).
@@ -940,7 +881,6 @@ namespace {
         std::scoped_lock lk(s_channel_waiters_mtx);
         s_channel_waiters[channel_waiter_key(ch)].push_back(ChannelWaiter{fiber, sender});
     }
-
     // Drop the registration made by channel_register_waiter. Idempotent.
     void channel_unregister_waiter(const void* ch, aura::serve::Fiber* fiber, bool sender) {
         std::scoped_lock lk(s_channel_waiters_mtx);
@@ -957,7 +897,6 @@ namespace {
         if (vec.empty())
             s_channel_waiters.erase(it);
     }
-
     // Wake every parked waiter of the channel with the given role. Mirrors
     // MultiFiberMailbox::notify_all_unlocked: write the fiber's eventfd and
     // flip Waiting -> Ready so the scheduler may pick it up.
@@ -992,7 +931,6 @@ namespace {
                 f->set_state(aura::serve::FiberState::Ready);
         }
     }
-
     // Issue #2554 / #3692: Fiber::yield is rejected while a mutation
     // boundary is live — the yield never swaps out, so parking would
     // hot-spin. Fall back to the host-thread wait in that case.
@@ -1004,7 +942,6 @@ namespace {
             return false;
         return true;
     }
-
     // Park the calling fiber until it is woken. Returns true when the fiber
     // suspended, false when a wake was already pending (the caller must
     // re-check its predicate).
@@ -1047,7 +984,6 @@ namespace {
         fiber->set_state(aura::serve::FiberState::Running);
         return true;
     }
-
     // Issue #4700: cooperative (fiber) channel receive. Parks the calling
     // FIBER (never the worker thread) until a message is queued or the
     // channel is closed. Returns the message, or nullopt when the channel
@@ -1177,7 +1113,6 @@ namespace {
             // receiver may have taken the message.
         }
     }
-
     // Issue #4700: cooperative (fiber) channel send. Parks the calling FIBER
     // (never the worker thread) until the buffer has room (buffered
     // channel) or a receiver is posted (rendezvous).
@@ -1249,8 +1184,6 @@ namespace {
             // Re-check the predicate (the wake may have been spurious).
         }
     }
-
-
     void denseness_body_unlock_hook(void** lock_out, bool* unlocked_out) {
         *lock_out = nullptr;
         *unlocked_out = false;
@@ -1261,7 +1194,6 @@ namespace {
             *unlocked_out = true;
         }
     }
-
     void denseness_body_relock_hook(void* lock, bool unlocked) {
         if (unlocked && lock) {
             auto* l = static_cast<std::unique_lock<std::mutex>*>(lock);
@@ -1272,7 +1204,6 @@ namespace {
             }
         }
     }
-
     // Issue #5435: the commit lock serializes whole evals. A second eval
     // rebinds the workspace under the suspended one ("stale node id"), so a
     // session exec keeps the lock across its own (fiber:sleep). A session
@@ -1330,17 +1261,14 @@ namespace {
         // The C hook hands ownership to cli_main_body_lock_release_impl.
         return lk.release();
     }
-
     void* cli_main_body_lock_acquire_impl() {
         // Issue #4699: tracked acquire (takeover publish).
         return cli_main_body_lock_acquire_with(&cli_body_lock_acquire);
     }
-
     // Issue #5435: the session-loop form, parked for on a session fiber.
     void* cli_main_body_lock_acquire_parking_impl() {
         return cli_main_body_lock_acquire_with(&cli_body_lock_acquire_parking_fiber);
     }
-
     void cli_main_body_lock_release_impl(void* p) {
         if (!p)
             return;
@@ -1350,7 +1278,6 @@ namespace {
         if (s_tls_cli_body_lock() == lk.get())
             s_tls_cli_body_lock() = nullptr;
     }
-
     void wire_denseness_body_lock_hooks() {
         aura::messaging::g_denseness_body_unlock_for_wait = &denseness_body_unlock_hook;
         aura::messaging::g_denseness_body_relock_after_wait = &denseness_body_relock_hook;
@@ -1367,15 +1294,11 @@ namespace {
             return id > 0 ? static_cast<std::uint64_t>(id) : 0;
         });
     }
-
 } // namespace
-
 // Issue #5033: inter-agent messaging registration parts. The
 // registration is peeled by responsibility; the channel payload codec
 // keeps its #4763 shape and is built once by messaging_channel_codec.
-
 constexpr auto kChannelDatumKind4763 = static_cast<ChannelMessage::Kind>(2);
-
 // Issue #4763: the structured-payload codec shared by the channel:send /
 // channel:recv parts. The lambdas only name the evaluator, so the codec is
 // rebuilt per registration and never outlives it.
@@ -1384,7 +1307,6 @@ struct MessagingChannelCodec {
     std::function<EvalValue(const std::string&)> channel_decode;
     std::function<EvalValue(ChannelMessage&&)> channel_recv_value;
 };
-
 MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     // ── Issue #4763: structured channel payloads ─────────────────────────
     // A list / vector / hash payload (nested, with string and immediate
@@ -1699,24 +1621,15 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     };
     return codec;
 }
-
 void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evaluator& ev) {
     // ═══════════════════════════════════════════════════════════════
-
     // P14: Inter-Agent Messaging (P0)
-
     // ═══════════════════════════════════════════════════════════════
-
     // ── Messaging primitives ───────────────────────────────────
-
     //
-
     // send: global bridge (pushing to a target is session-independent)
-
     // recv: uses compiler_service_ + g_mailbox_read (per-service mailbox access)
-
     // my-id: uses compiler_service_ + g_session_id (per-service identity)
-
     // (send target-id message) → #t on success
     add("send", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !is_string(a[0]))
@@ -1743,7 +1656,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
             return make_bool(false);
         return make_bool(bridge.send(target, msg));
     });
-
     // (broadcast message) — Send a message to ALL registered sessions (P2)
     // Uses g_session_list to enumerate sessions and bridge.send for each.
     // Returns number of messages sent (0 if no sessions or no service).
@@ -1766,7 +1678,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
         }
         if (msg.empty())
             return make_int(0);
-
         // Enumerate sessions and send to each
         int sent = 0;
         if (aura::messaging::g_session_list && *aura::messaging::g_session_list) {
@@ -1778,7 +1689,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
         }
         return make_int(sent);
     });
-
     // (recv [timeout-ms]) → message value
     //   Returns: message (string or parsed JSON value) on success,
     //            #<void> on timeout (distinguishable from #f = no service),
@@ -1809,7 +1719,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
         auto idx = ev.string_heap_.mint(std::move(*result));
         return make_string(idx);
     });
-
     // (my-id) → current session ID string
     add("my-id", [&ev](const auto&) -> EvalValue {
         auto svc = aura::messaging::g_current_compiler_service;
@@ -1821,7 +1730,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
         auto idx = ev.string_heap_.mint(id);
         return make_string(idx);
     });
-
     // (reply msg) → #t on success (sends to last message's sender)
     // Supports non-string values via JSON encoding.
     add("reply", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -1851,7 +1759,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
             return make_bool(false);
         return make_bool(bridge.send(target, msg));
     });
-
     // (session-active? id) → #t if session exists
     add("session-active?", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_string(a[0]) || !aura::messaging::g_session_exists)
@@ -1859,7 +1766,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
         auto id = ev.string_at(as_string_idx(a[0]));
         return make_bool(aura::messaging::g_session_exists(id));
     });
-
     // (mailbox-count) → number of pending messages in our mailbox
     ObservabilityPrims::register_stats_impl("mailbox-count", [&ev](const auto&) -> EvalValue {
         auto svc = aura::messaging::g_current_compiler_service;
@@ -1868,7 +1774,6 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
         return make_int(static_cast<std::int64_t>(aura::messaging::g_mailbox_count(svc)));
     });
 }
-
 // Issue #1585: the mailbox stats dashboard is one flat insert sequence; the
 // phases below are the issue groups it appends, so no function exceeds the
 // 300-line ceiling. Order is unchanged (helpers run in issue order).
@@ -1918,7 +1823,6 @@ namespace {
         (insert_kv("issue-2551", ::aura::scale::kLiteralBD),
          insert_kv("signature-marker-compat-k", ::aura::scale::kLiteralBD));
     }
-
     // Issue #2680 / #2849 / #2903: shared-evaluator mid-mutation gate + wait histogram.
     template <typename InsertKv> void mf_mailbox_boundary_fields(InsertKv& insert_kv) {
         using namespace aura::serve::mf_mailbox;
@@ -2015,7 +1919,6 @@ namespace {
         (insert_kv("issue-2903", ::aura::scale::kLiteralED),
          insert_kv("signature-marker-compat-o", ::aura::scale::kLiteralED));
     }
-
     // Issue #2958 / #3002 / #2987 / #3036 / #2587 / #2347 / #2972: SLO, delivery and mutation
     // fields.
     template <typename InsertKv> void mf_mailbox_slo_fields(InsertKv& insert_kv) {
@@ -2148,9 +2051,7 @@ namespace {
          insert_kv("signature-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
                    kMailboxCreditInflightIssue));
     }
-
 } // namespace
-
 void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
     // Issue #1585: process-global MultiFiberMailbox stats surface.
     // Full attach/broadcast/recv API is C++ (multi_fiber_mailbox.h);
@@ -2299,7 +2200,6 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             return make_hash(hidx);
         });
 }
-
 void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& ev) {
     // Issue #1586 / #1881: process-global parallel_orch / parallel_intend stats.
     // Full spawn/join/aggregate API is C++ (parallel_orch.h); agent EDSL
@@ -2389,7 +2289,6 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             return make_hash(hidx);
         });
 }
-
 void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, Evaluator& ev) {
     // (fiber:spawn fn) — Spawn a fiber (async).
     // fn is a 0-arg closure. Result retrievable via (fiber:join fid).
@@ -2775,7 +2674,6 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
         return make_bool(false);
     });
 }
-
 void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar add,
                                                                   Evaluator& ev) {
     // Issue #2656: which backend (fiber:spawn) will use right now.
@@ -2789,7 +2687,6 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
             return make_int(1); // scheduler
         return make_int(2);     // thread fallback (CLI denseness)
     });
-
     // (fiber:cancel fiber-id) -- request cooperative cancellation of ONE fiber.
     //
     // Issue #4708: before this a host had only a shared 'stop' flag that
@@ -2858,7 +2755,6 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
         s_fiber_results_cv.notify_all();
         return make_bool(true);
     });
-
     // (fiber:yield) — Yield current fiber to scheduler (serve mode only)
     // Uses g_fiber_yield callback if available.
     //
@@ -2902,7 +2798,6 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
         }
         return make_void();
     });
-
     // (fiber:sleep ms) — wait ms milliseconds without burning the thread.
     // Issue #5414: the one kernel primitive a timer needs. Every deadline in
     // lib/std used to be a yield loop on the steady clock (orch-wait-sec),
@@ -3025,7 +2920,6 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
             s.safety_flags = aura::compiler::kPrimSafetyFiber;
             return s;
         }());
-
     // (mutate :session-create name) — Create a new isolated session (serve mode only)
     // Returns #t on success, #f in stdin mode or if name already exists
     ev.primitives().add_hidden(
@@ -3037,7 +2931,6 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                 return make_bool(false);
             return make_bool((*aura::messaging::g_session_create)(name));
         });
-
     // (_agent:spawn name) — Create a new named agent session (internal primitive)
     // Called by the Aura-level agent:spawn wrapper.
     // In serve mode: creates a full cross-session agent via g_session_create.
@@ -3050,7 +2943,6 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
         auto& name = ev.mutable_string_at(as_string_idx(a[0]));
         if (name.empty())
             return ev.make_merr("bad-arg", "agent name must not be empty");
-
         // Try serve-mode first (full session isolation)
         if (aura::messaging::g_session_create && *aura::messaging::g_session_create) {
             if ((*aura::messaging::g_session_create)(name)) {
@@ -3060,14 +2952,12 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
             return ev.make_merr("create-failed",
                                 std::string("could not create session \"") + name + "\"");
         }
-
         // Stdin/pipe mode: lightweight in-process agent via Aura-level *agents* registry
         // The Aura-level agent:spawn wraps this C++ primitive and falls back to
         // the *agents* registry when g_session_create is unavailable.
         return ev.make_merr("no-serve", "agent:spawn requires serve mode or a local handler");
     });
 }
-
 void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, Evaluator& ev) {
     // (fiber:join fiber-id) — Wait for a fiber to complete and return its result.
     //
@@ -3102,13 +2992,10 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
         // Issue #5446: reclaim finished threads first; a target that already
         // exited is joined here and only its result waits below.
         reap_exited_thread_fibers(ev);
-
         // Issue #4839 / #4872: an already-joined fid (or one that can never be
         // published) answers at once; see fiber_join_cached_result.
         if (auto cached = fiber_join_cached_result(ev, fid))
             return *cached;
-
-
         // Issue #4697: release the pending body root once this join has
         // consumed the fiber (the body has run). The root is the
         // evaluator's pinned-closure watermark, so the release is safe
@@ -3125,12 +3012,10 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
         };
         const PendingBodyRootRelease pending_body_root_release{
             {}, static_cast<void*>(&ev), static_cast<std::uint64_t>(fid)};
-
         auto is_ready = [fid] {
             auto it = s_fiber_results.find(fid);
             return it != s_fiber_results.end() && it->second.ready;
         };
-
         // Issue #164 sub-fix #4: capture the workspace's
         // ev.defuse_version_ at the start of the join, so we can
         // re-check it at wakeup to detect mutations that
@@ -3139,7 +3024,6 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
         // — guarded by `!= 0` so we don't false-positive on the
         // initial state.
         ev.defuse_version_at_wait_ = ev.defuse_version_.load(std::memory_order_relaxed);
-
         if (aura::messaging::g_fiber_yield && aura::messaging::g_fiber_lookup) {
             // Issue #119: serve-async proper-blocking path.
             //
@@ -3396,7 +3280,6 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
         return fiber_join_publish_result(ev, fid);
     });
 }
-
 EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t fid) {
     ev.release_cli_spawn_gate_on_owner_thread();
     // Issue #5099: the pending-body pin is released when this join returns
@@ -3444,7 +3327,6 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
         // Issue #4708: the fiber is joined -- drop its cancel state.
         fiber_cancel_forget(fid);
     }
-
     // Issue #3394: join the thread-backend worker now that its body
     // has published (registry miss = scheduler backend, no-op).
     // Extract under the registry mutex, join outside it so a slow
@@ -3471,7 +3353,6 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
     if ((static_cast<std::uint64_t>(fid) & ::aura::scale::kThreadFiberIdBaseU) != 0 &&
         ev.tw_reclaim_due())
         (void)ev.reclaim_tw_fiber_exit_slices();
-
     // Issue #164 sub-fix #4: re-validate ev.defuse_version_ after
     // wakeup. While the joiner was blocked (via the proper-
     // blocking path OR the cv-degradation path), mutate:*
@@ -3505,10 +3386,8 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
                      ev.defuse_version_at_wait_, dv_now);
     }
     ev.defuse_version_at_wait_ = 0; // reset for next join
-
     return std::move(**result_ptr);
 }
-
 std::optional<EvalValue> RegSplitParts::fiber_join_cached_result(Evaluator& ev, std::int64_t fid) {
     // Issue #4839: already joined once? Return the cached value (a
     // raised value is cached as that Error value, so a second join
@@ -3547,7 +3426,6 @@ std::optional<EvalValue> RegSplitParts::fiber_join_cached_result(Evaluator& ev, 
     }
     return std::nullopt;
 }
-
 void RegSplitParts::register_messaging_scheduler_primitives(PrimRegistrar add, Evaluator& ev) {
     // ── orch:metrics — scheduler metrics (Issue #32) ─────────────
     // (orch:metrics) → Returns a JSON string with scheduler counters.
@@ -3568,7 +3446,6 @@ void RegSplitParts::register_messaging_scheduler_primitives(PrimRegistrar add, E
         auto idx = ev.string_heap_.mint(json);
         return types::make_string(idx);
     });
-
     // ── scheduler:pin — pin current fiber to a specific worker (P2) ─
     // (mutate :scheduler-pin worker-id) → Pins the current fiber to the given
     // worker thread for cache-aware scheduling. The fiber will always
@@ -3594,14 +3471,12 @@ void RegSplitParts::register_messaging_scheduler_primitives(PrimRegistrar add, E
                                    }
                                    return make_bool(false);
                                });
-
     // (orch:reset-metrics) is retired: the namespace cleanup that closed the
     // v0.2.1 primitive alias window unregistered every non-kernel orch: name,
     // and no replacement was added. Scheduler metrics are reset in-process via
     // Metrics::reset() (src/serve/metrics.h); the observable Aura surface is
     // (stats:get "orch:metrics"), which this registration block still wires.
 }
-
 namespace {
     // Issue #6053: fiber-aware mutex/condition primitives. They sit beside the
     // channel park/wake machinery and park the calling FIBER (never a worker).
@@ -3626,7 +3501,6 @@ namespace {
     std::unordered_map<std::int64_t, std::shared_ptr<FiberMutexState>> g_sync_mutexes;
     std::unordered_map<std::int64_t, std::shared_ptr<FiberCondState>> g_sync_conds;
     std::atomic<std::int64_t> g_sync_seq{1};
-
     [[nodiscard]] std::uint64_t sync_owner_token() {
         if (auto* f = aura::serve::g_current_fiber)
             return (static_cast<std::uint64_t>(f->id()) << 1) | 1u;
@@ -3634,7 +3508,6 @@ namespace {
             static_cast<std::uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
         return (h << 1) == 0 ? 2u : (h << 1);
     }
-
     void fiber_sync_wake(aura::serve::Fiber* f) {
         if (!f || f->is_done())
             return;
@@ -3646,7 +3519,6 @@ namespace {
         if (f->state() == aura::serve::FiberState::Waiting)
             f->set_state(aura::serve::FiberState::Ready);
     }
-
     void remove_mutex_waiter(FiberMutexState& m, std::uint64_t token, aura::serve::Fiber* fiber) {
         for (auto it = m.waiters.begin(); it != m.waiters.end();) {
             if (it->first == token && it->second == fiber)
@@ -3655,21 +3527,18 @@ namespace {
                 ++it;
         }
     }
-
     [[nodiscard]] std::shared_ptr<FiberMutexState> lookup_mutex(std::int64_t id) {
         std::scoped_lock lock(g_sync_registry_mtx);
         if (auto it = g_sync_mutexes.find(id); it != g_sync_mutexes.end())
             return it->second;
         return nullptr;
     }
-
     [[nodiscard]] std::shared_ptr<FiberCondState> lookup_cond(std::int64_t id) {
         std::scoped_lock lock(g_sync_registry_mtx);
         if (auto it = g_sync_conds.find(id); it != g_sync_conds.end())
             return it->second;
         return nullptr;
     }
-
     // Acquire m for token. Returns 0 acquired, 1 timeout, 2 cancelled.
     int acquire_fiber_mutex(Evaluator& ev, FiberMutexState& m, std::uint64_t token,
                             aura::serve::Fiber* fiber,
@@ -3725,7 +3594,6 @@ namespace {
             remove_mutex_waiter(m, token, fiber);
         }
     }
-
     void release_fiber_mutex(FiberMutexState& m, std::uint64_t token, bool wake_waiter) {
         aura::serve::Fiber* wake = nullptr;
         {
@@ -3744,7 +3612,6 @@ namespace {
             fiber_sync_wake(wake);
     }
 } // namespace
-
 void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Evaluator& ev,
                                                           const MessagingChannelCodec& codec) {
     const auto& channel_encode = codec.channel_encode;
@@ -3789,7 +3656,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         // channel handle from an ordinary fixnum (see channel_id.hh).
         return make_int(channel_id::encode(id));
     });
-
     // (channel:send channel-id msg) — Send a message to a channel
     // Returns #t on success, #f if channel does not exist / closed.
     // Blocks if buffer full (buffered) or until a recv is posted (rendezvous).
@@ -3885,7 +3751,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         ch.cv.notify_all();
         return make_bool(true);
     });
-
     // (channel:recv channel-id [timeout-ms]) — Receive a message from a
     // channel. Without the timeout it blocks until a message is available
     // and returns the empty string when the channel is closed. With a
@@ -4021,7 +3886,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         // Issue #4744: an immediate payload is returned as itself.
         return channel_recv_value(std::move(msg));
     });
-
     // (channel:try-recv channel-id) — Non-blocking receive.
     // A queued message is returned as itself, including a queued empty
     // string. No message (empty queue, closed channel, bad id) is #f
@@ -4055,7 +3919,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         // Issue #4744: an immediate payload is returned as itself.
         return channel_recv_value(std::move(msg));
     });
-
     // (channel:close channel-id) — Close a channel
     // Wakes all waiters; subsequent recv returns empty string.
     add("channel:close", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -4100,7 +3963,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         }
         return make_bool(true);
     });
-
     auto sync_err = [&ev](std::string msg) -> EvalValue {
         return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
                                     ev.primitive_error_counter_ptr());
@@ -4125,7 +3987,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         return std::make_optional(std::chrono::steady_clock::now() +
                                   std::chrono::milliseconds(as_int(a[idx])));
     };
-
     add("mutex:make", [](std::span<const EvalValue>) -> EvalValue {
         auto state = std::make_shared<FiberMutexState>();
         const auto id = kSyncIdBase + g_sync_seq.fetch_add(1, std::memory_order_relaxed);
@@ -4135,7 +3996,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         }
         return make_int(id);
     });
-
     add("mutex:try-lock!", [&ev, sync_err, mutex_arg](std::span<const EvalValue> a) -> EvalValue {
         const auto id = mutex_arg(a, "mutex:try-lock!");
         if (id < 0)
@@ -4151,7 +4011,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         m->owner = token;
         return make_bool(true);
     });
-
     add("mutex:lock!",
         [&ev, sync_err, mutex_arg, parse_timeout](std::span<const EvalValue> a) -> EvalValue {
             const auto id = mutex_arg(a, "mutex:lock!");
@@ -4175,7 +4034,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                                                     ev.primitive_error_counter_ptr());
             return make_bool(false);
         });
-
     add("mutex:unlock!", [sync_err, mutex_arg](std::span<const EvalValue> a) -> EvalValue {
         const auto id = mutex_arg(a, "mutex:unlock!");
         if (id < 0)
@@ -4192,7 +4050,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         release_fiber_mutex(*m, token, true);
         return make_bool(true);
     });
-
     add("cond:make", [](std::span<const EvalValue>) -> EvalValue {
         auto state = std::make_shared<FiberCondState>();
         const auto id = kSyncIdBase + g_sync_seq.fetch_add(1, std::memory_order_relaxed);
@@ -4202,7 +4059,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         }
         return make_int(id);
     });
-
     add("cond:notify!", [](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
             return make_bool(false);
@@ -4233,7 +4089,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             fiber_sync_wake(f);
         return make_bool(true);
     });
-
     add("cond:wait!",
         [&ev, sync_err, mutex_arg, parse_timeout](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 2 || !is_int(a[0]) || !is_int(a[1]))
@@ -4333,7 +4188,6 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             return make_bool(reason == 0);
         });
 }
-
 void RegSplitParts::register_messaging_agent_list_primitive(PrimRegistrar add, Evaluator& ev) {
     // (_agent:list) — List all active agent sessions (internal primitive)
     // Called by the Aura-level agent:list wrapper.
@@ -4351,21 +4205,17 @@ void RegSplitParts::register_messaging_agent_list_primitive(PrimRegistrar add, E
         return result;
     });
 }
-
 void register_messaging_primitives(PrimRegistrar add, Evaluator& ev) {
     const auto codec = RegSplitParts::messaging_channel_codec(ev);
-
     // Issue #4710: install the fiber:join result-root provider so the
     // evaluator's reclaims (tree-walker + file-mode) mark the values of
     // finished-but-unjoined fibers. Registration is idempotent (first
     // install wins) and process-global, like the registry itself: a
     // serve session's later Evaluators reuse it.
     fiber_result_roots::install(&collect_fiber_result_roots);
-
     // Issue #4053: ensure denseness body unlock hooks are live for http-post
     // (module static ctor alone is not reliable across Soft --serve-async).
     wire_denseness_body_lock_hooks();
-
     RegSplitParts::register_messaging_core_primitives(add, ev);
     RegSplitParts::register_messaging_mailbox_stats_primitive(ev);
     RegSplitParts::register_messaging_parallel_orch_stats_primitive(ev);
@@ -4376,30 +4226,22 @@ void register_messaging_primitives(PrimRegistrar add, Evaluator& ev) {
     RegSplitParts::register_messaging_channel_primitives(add, ev, codec);
     RegSplitParts::register_messaging_agent_list_primitive(add, ev);
 }
-
 } // namespace aura::compiler::primitives_detail
-
 namespace aura::compiler {
-
 namespace {
-
     // The status a CLI run decided on, -1 while none is pending (process_exit.hh).
     // Function-local: it is read while other statics may already be destroyed.
     std::atomic<int>& process_exit_status() noexcept {
         static std::atomic<int> pending{-1};
         return pending;
     }
-
 } // namespace
-
 extern "C" void aura_note_process_exit(int code) noexcept {
     process_exit_status().store(code, std::memory_order_release);
 }
-
 extern "C" int aura_pending_process_exit() noexcept {
     return process_exit_status().load(std::memory_order_acquire);
 }
-
 // Issue #3394: join this Evaluator's outstanding thread-fiber workers
 // before ~Evaluator proceeds to arena/workspace teardown (the fiber:spawn
 // fallback captured `this` by reference). Bounded + best-effort, same
@@ -4508,5 +4350,4 @@ void Evaluator::drain_thread_fibers() noexcept {
         // propagate (noexcept).
     }
 }
-
 } // namespace aura::compiler

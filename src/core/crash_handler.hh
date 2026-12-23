@@ -7,7 +7,6 @@
 // here. Worker threads install their own alt stack (src/serve/worker.cpp).
 #ifndef AURA_CORE_CRASH_HANDLER_HH
 #define AURA_CORE_CRASH_HANDLER_HH
-
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -19,9 +18,7 @@
 #include <sys/ucontext.h>
 #include <unistd.h>
 #endif
-
 namespace aura::core {
-
 inline void install_fatal_signal_handlers() {
     // ── Crash handler: print backtrace on fatal signal ────────────
     // ── Crash handler: print backtrace on fatal signal ────────────
@@ -49,7 +46,6 @@ inline void install_fatal_signal_handlers() {
             (void)!::write(2, "aura: sigaltstack failed\n", ::aura::scale::kTwentyFour);
         }
     }
-
     // Issue #4931: a SIGSEGV whose si_addr sits on (or just below) the
     // faulting thread's own stack is an overflow, not a wild pointer. The
     // old handler only consulted dladdr(), so a 512K-stack exhaustion in
@@ -76,7 +72,6 @@ inline void install_fatal_signal_handlers() {
         if (total <= 0)
             return false;
         maps_buf[total] = '\0';
-
         const auto sp_u = reinterpret_cast<unsigned long long>(sp);
         const auto bad_u = reinterpret_cast<unsigned long long>(bad);
         unsigned long long lo = 0, hi = 0;   // mapping that holds sp
@@ -174,7 +169,6 @@ inline void install_fatal_signal_handlers() {
             (void)!::write(2, line, n);
         return true;
     };
-
     static auto crash_handler = +[](int sig, siginfo_t* info, void* ucontext) {
         // Use raw write(2) — stdio may be in undefined state.
         const char* name = sig == SIGSEGV   ? "SIGSEGV"
@@ -205,7 +199,6 @@ inline void install_fatal_signal_handlers() {
             sp = reinterpret_cast<void*>(mctx->sp);
 #endif
         }
-
         // 2) Header: name, signal#, si_addr (the data address being accessed),
         //    si_code (SEGV_MAPERR=1, etc.), plus IP and SP from ucontext.
         char hdr[512];
@@ -222,7 +215,6 @@ inline void install_fatal_signal_handlers() {
         }
         if (n > 0)
             (void)!::write(2, hdr, n);
-
         // 2b) SIGABRT is a deliberate abort(): the stack is intact, so
         // the frames can be walked. A memory fault is not — the frame
         // chain there can be corrupt, which is why backtrace(3) is only
@@ -246,7 +238,6 @@ inline void install_fatal_signal_handlers() {
                     (void)!::write(2, line, ln);
             }
         }
-
         // 3) Symbol-resolve the faulting IP (and si_addr) with dladdr.
         //    dladdr is async-signal-safe (POSIX) and works on the alt stack.
         //    Requires -rdynamic to see internal symbols; otherwise we still
@@ -317,7 +308,6 @@ inline void install_fatal_signal_handlers() {
         ::sigaction(sig, &dfl, nullptr);
         ::raise(sig);
     };
-
     struct sigaction sa{};
     sa.sa_sigaction = crash_handler;
     sigemptyset(&sa.sa_mask);
@@ -328,7 +318,5 @@ inline void install_fatal_signal_handlers() {
     ::sigaction(SIGFPE, &sa, nullptr);
 #endif
 }
-
 } // namespace aura::core
-
 #endif // AURA_CORE_CRASH_HANDLER_HH

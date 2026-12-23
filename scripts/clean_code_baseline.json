@@ -10,11 +10,11 @@
   },
   "whitelist": "0/1/2, decimals <16, array subscripts, test-data lines, FNV hash constants, bit-width/protocol values with bit context, constexpr/#define/enum lines.",
   "totals": {
-    "magic_numbers": 18832,
-    "long_functions": 207,
+    "magic_numbers": 18791,
+    "long_functions": 204,
     "many_params": 111,
     "deep_nesting": 214,
-    "large_files": 158
+    "large_files": 154
   },
   "directories": {
     "lib": {
@@ -37,7 +37,7 @@
     },
     "lib/rt": {
       "files": 15,
-      "lines": 9360,
+      "lines": 9176,
       "magic_numbers": 212,
       "long_functions": 2,
       "many_params": 0,
@@ -46,7 +46,7 @@
     },
     "src": {
       "files": 10,
-      "lines": 14132,
+      "lines": 13800,
       "magic_numbers": 52,
       "long_functions": 3,
       "many_params": 1,
@@ -55,7 +55,7 @@
     },
     "src/bus": {
       "files": 37,
-      "lines": 13404,
+      "lines": 13231,
       "magic_numbers": 62,
       "long_functions": 2,
       "many_params": 3,
@@ -73,18 +73,18 @@
     },
     "src/compiler": {
       "files": 316,
-      "lines": 451361,
+      "lines": 443828,
       "magic_numbers": 1823,
-      "long_functions": 91,
+      "long_functions": 89,
       "many_params": 77,
       "deep_nesting": 166,
-      "large_files": 66
+      "large_files": 62
     },
     "src/core": {
-      "files": 90,
-      "lines": 63659,
+      "files": 91,
+      "lines": 63981,
       "magic_numbers": 419,
-      "long_functions": 5,
+      "long_functions": 4,
       "many_params": 21,
       "deep_nesting": 6,
       "large_files": 8
@@ -145,7 +145,7 @@
     },
     "src/orch": {
       "files": 4,
-      "lines": 10200,
+      "lines": 9954,
       "magic_numbers": 8,
       "long_functions": 2,
       "many_params": 1,
@@ -199,7 +199,7 @@
     },
     "tests": {
       "files": 4,
-      "lines": 1371,
+      "lines": 1388,
       "magic_numbers": 59,
       "long_functions": 0,
       "many_params": 0,
@@ -226,8 +226,8 @@
     },
     "tests/compiler": {
       "files": 767,
-      "lines": 349557,
-      "magic_numbers": 9948,
+      "lines": 349559,
+      "magic_numbers": 9942,
       "long_functions": 64,
       "many_params": 4,
       "deep_nesting": 10,
@@ -236,7 +236,7 @@
     "tests/core": {
       "files": 141,
       "lines": 67626,
-      "magic_numbers": 2604,
+      "magic_numbers": 2598,
       "long_functions": 10,
       "many_params": 0,
       "deep_nesting": 13,
@@ -245,7 +245,7 @@
     "tests/orch": {
       "files": 25,
       "lines": 37324,
-      "magic_numbers": 1084,
+      "magic_numbers": 1064,
       "long_functions": 16,
       "many_params": 0,
       "deep_nesting": 2,
@@ -290,7 +290,7 @@
     "tests/serve": {
       "files": 78,
       "lines": 61224,
-      "magic_numbers": 1757,
+      "magic_numbers": 1748,
       "long_functions": 9,
       "many_params": 0,
       "deep_nesting": 4,
@@ -369,7 +369,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 1386,
+      "lines": 1300,
       "large_files": 0
     },
     "lib/rt/obj.c": {
@@ -385,7 +385,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2715,
+      "lines": 2617,
       "large_files": 1
     },
     "lib/rt/print.c": {
@@ -465,7 +465,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 686,
+      "lines": 649,
       "large_files": 0
     },
     "src/bus/image_format.hh": {
@@ -513,7 +513,7 @@
       "long_functions": 1,
       "many_params": 3,
       "deep_nesting": 1,
-      "lines": 4874,
+      "lines": 4738,
       "large_files": 1
     },
     "src/bus/transport.hh": {
@@ -617,7 +617,7 @@
       "long_functions": 2,
       "many_params": 4,
       "deep_nesting": 1,
-      "lines": 4371,
+      "lines": 4191,
       "large_files": 1
     },
     "src/compiler/aot_host_abi.cpp": {
@@ -665,7 +665,7 @@
       "long_functions": 3,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 8180,
+      "lines": 7916,
       "large_files": 1
     },
     "src/compiler/aura_jit.h": {
@@ -681,7 +681,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 6815,
+      "lines": 6369,
       "large_files": 1
     },
     "src/compiler/aura_jit_bridge_stub.cpp": {
@@ -697,7 +697,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 10437,
+      "lines": 9822,
       "large_files": 1
     },
     "src/compiler/aura_snapshot_abi.hh": {
@@ -721,7 +721,7 @@
       "long_functions": 1,
       "many_params": 1,
       "deep_nesting": 0,
-      "lines": 1716,
+      "lines": 1592,
       "large_files": 1
     },
     "src/compiler/castop_typed_meta.h": {
@@ -809,23 +809,23 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 922,
+      "lines": 854,
       "large_files": 0
     },
     "src/compiler/evaluator_defuse_index.cpp": {
       "magic_numbers": 3,
-      "long_functions": 1,
+      "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1545,
-      "large_files": 1
+      "lines": 1407,
+      "large_files": 0
     },
     "src/compiler/evaluator_env.cpp": {
       "magic_numbers": 2,
       "long_functions": 3,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 6970,
+      "lines": 6737,
       "large_files": 1
     },
     "src/compiler/evaluator_eval_flat.cpp": {
@@ -833,7 +833,7 @@
       "long_functions": 15,
       "many_params": 7,
       "deep_nesting": 18,
-      "lines": 22174,
+      "lines": 21554,
       "large_files": 1
     },
     "src/compiler/evaluator_fiber_mutation.cpp": {
@@ -841,7 +841,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 5623,
+      "lines": 5371,
       "large_files": 1
     },
     "src/compiler/evaluator_gc.cpp": {
@@ -849,7 +849,7 @@
       "long_functions": 3,
       "many_params": 2,
       "deep_nesting": 4,
-      "lines": 7398,
+      "lines": 7108,
       "large_files": 1
     },
     "src/compiler/evaluator_module_loader.cpp": {
@@ -857,15 +857,15 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1563,
-      "large_files": 1
+      "lines": 1490,
+      "large_files": 0
     },
     "src/compiler/evaluator_mutation_boundary.cpp": {
       "magic_numbers": 8,
       "long_functions": 4,
       "many_params": 1,
       "deep_nesting": 1,
-      "lines": 9892,
+      "lines": 9725,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_agent.cpp": {
@@ -889,7 +889,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1028,
+      "lines": 987,
       "large_files": 0
     },
     "src/compiler/evaluator_primitives_char.cpp": {
@@ -945,7 +945,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 3745,
+      "lines": 3591,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_json.cpp": {
@@ -969,7 +969,7 @@
       "long_functions": 5,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 4512,
+      "lines": 4353,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_misc.cpp": {
@@ -977,7 +977,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 3041,
+      "lines": 2936,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_mutate.cpp": {
@@ -985,7 +985,7 @@
       "long_functions": 2,
       "many_params": 10,
       "deep_nesting": 8,
-      "lines": 13001,
+      "lines": 12523,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_mutation.cpp": {
@@ -1001,7 +1001,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 16519,
+      "lines": 16191,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_obs_jit.cpp": {
@@ -1009,7 +1009,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 13689,
+      "lines": 13688,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_observability.cpp": {
@@ -1025,7 +1025,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 2087,
+      "lines": 2052,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_persist.cpp": {
@@ -1105,7 +1105,7 @@
       "long_functions": 1,
       "many_params": 2,
       "deep_nesting": 4,
-      "lines": 5892,
+      "lines": 5729,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_reflect.cpp": {
@@ -1161,7 +1161,7 @@
       "long_functions": 2,
       "many_params": 1,
       "deep_nesting": 0,
-      "lines": 2915,
+      "lines": 2814,
       "large_files": 1
     },
     "src/compiler/evaluator_primitives_workspace.cpp": {
@@ -1193,7 +1193,7 @@
       "long_functions": 1,
       "many_params": 1,
       "deep_nesting": 1,
-      "lines": 4182,
+      "lines": 4039,
       "large_files": 1
     },
     "src/compiler/evaluator_typecheck.cpp": {
@@ -1201,7 +1201,7 @@
       "long_functions": 1,
       "many_params": 1,
       "deep_nesting": 3,
-      "lines": 4243,
+      "lines": 4110,
       "large_files": 1
     },
     "src/compiler/evo_log.hh": {
@@ -1273,7 +1273,7 @@
       "long_functions": 2,
       "many_params": 1,
       "deep_nesting": 1,
-      "lines": 2030,
+      "lines": 1980,
       "large_files": 1
     },
     "src/compiler/gc_marker.hh": {
@@ -1441,7 +1441,7 @@
       "long_functions": 2,
       "many_params": 6,
       "deep_nesting": 2,
-      "lines": 3492,
+      "lines": 3328,
       "large_files": 1
     },
     "src/compiler/lowering_linear_types_impl.cpp": {
@@ -1457,7 +1457,7 @@
       "long_functions": 2,
       "many_params": 5,
       "deep_nesting": 3,
-      "lines": 4653,
+      "lines": 4491,
       "large_files": 1
     },
     "src/compiler/module_fingerprint.cpp": {
@@ -1633,7 +1633,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 728,
+      "lines": 692,
       "large_files": 0
     },
     "src/compiler/security_health.hh": {
@@ -1649,7 +1649,7 @@
       "long_functions": 1,
       "many_params": 3,
       "deep_nesting": 4,
-      "lines": 16886,
+      "lines": 16192,
       "large_files": 1
     },
     "src/compiler/service_cache_define.cpp": {
@@ -1657,7 +1657,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 396,
+      "lines": 378,
       "large_files": 0
     },
     "src/compiler/service_ctor.cpp": {
@@ -1665,7 +1665,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 766,
+      "lines": 753,
       "large_files": 0
     },
     "src/compiler/service_dirty.cpp": {
@@ -1673,7 +1673,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 2705,
+      "lines": 2614,
       "large_files": 1
     },
     "src/compiler/service_dispatch_define.cpp": {
@@ -1689,7 +1689,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1122,
+      "lines": 1080,
       "large_files": 0
     },
     "src/compiler/service_eval_ir.cpp": {
@@ -1697,7 +1697,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 679,
+      "lines": 635,
       "large_files": 0
     },
     "src/compiler/service_exec_jit.cpp": {
@@ -1705,15 +1705,15 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 1517,
-      "large_files": 1
+      "lines": 1459,
+      "large_files": 0
     },
     "src/compiler/service_fallback_decide.cpp": {
       "magic_numbers": 0,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 550,
+      "lines": 522,
       "large_files": 0
     },
     "src/compiler/service_jit.cpp": {
@@ -1721,23 +1721,23 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 720,
+      "lines": 689,
       "large_files": 0
     },
     "src/compiler/service_module_io.cpp": {
       "magic_numbers": 2,
-      "long_functions": 2,
+      "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 2,
-      "lines": 1537,
-      "large_files": 1
+      "lines": 1449,
+      "large_files": 0
     },
     "src/compiler/service_relower.cpp": {
       "magic_numbers": 0,
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 3,
-      "lines": 1716,
+      "lines": 1706,
       "large_files": 1
     },
     "src/compiler/service_snapshot.cpp": {
@@ -1745,7 +1745,7 @@
       "long_functions": 2,
       "many_params": 1,
       "deep_nesting": 1,
-      "lines": 1447,
+      "lines": 1436,
       "large_files": 0
     },
     "src/compiler/service_typed_mutate.cpp": {
@@ -1753,7 +1753,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 458,
+      "lines": 435,
       "large_files": 0
     },
     "src/compiler/service_while_tier.cpp": {
@@ -1761,7 +1761,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 463,
+      "lines": 449,
       "large_files": 0
     },
     "src/compiler/service_workspace_lambda.cpp": {
@@ -1865,7 +1865,7 @@
       "long_functions": 4,
       "many_params": 4,
       "deep_nesting": 13,
-      "lines": 17306,
+      "lines": 16661,
       "large_files": 1
     },
     "src/compiler/type_system_health.hh": {
@@ -1929,7 +1929,7 @@
       "long_functions": 1,
       "many_params": 4,
       "deep_nesting": 1,
-      "lines": 13563,
+      "lines": 13093,
       "large_files": 1
     },
     "src/core/ast_impl.cpp": {
@@ -1953,7 +1953,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 622,
+      "lines": 598,
       "large_files": 0
     },
     "src/core/boot_timing.hh": {
@@ -1998,10 +1998,10 @@
     },
     "src/core/crash_handler.hh": {
       "magic_numbers": 3,
-      "long_functions": 1,
+      "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 334,
+      "lines": 322,
       "large_files": 0
     },
     "src/core/crypto.cpp": {
@@ -2033,7 +2033,7 @@
       "long_functions": 1,
       "many_params": 1,
       "deep_nesting": 2,
-      "lines": 1676,
+      "lines": 1595,
       "large_files": 1
     },
     "src/core/flatast_restamp.hh": {
@@ -2297,7 +2297,7 @@
       "long_functions": 3,
       "many_params": 1,
       "deep_nesting": 2,
-      "lines": 9439,
+      "lines": 9107,
       "large_files": 1
     },
     "src/observability/perf_map.hh": {
@@ -2337,7 +2337,7 @@
       "long_functions": 2,
       "many_params": 1,
       "deep_nesting": 1,
-      "lines": 6721,
+      "lines": 6475,
       "large_files": 1
     },
     "src/parser/lexer_impl.cpp": {
@@ -3445,7 +3445,7 @@
       "large_files": 0
     },
     "tests/compiler/test_channel_rendezvous.cpp": {
-      "magic_numbers": 28,
+      "magic_numbers": 25,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -4797,7 +4797,7 @@
       "large_files": 0
     },
     "tests/compiler/test_inline_pass_batch.cpp": {
-      "magic_numbers": 2,
+      "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -6129,7 +6129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 562,
+      "lines": 564,
       "large_files": 0
     },
     "tests/compiler/test_peer_jit_name_soft_stale.cpp": {
@@ -6357,7 +6357,7 @@
       "large_files": 0
     },
     "tests/compiler/test_production_safety_p2.cpp": {
-      "magic_numbers": 37,
+      "magic_numbers": 36,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -7813,7 +7813,7 @@
       "large_files": 0
     },
     "tests/compiler/test_workspace_region_concurrency.cpp": {
-      "magic_numbers": 25,
+      "magic_numbers": 24,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8093,7 +8093,7 @@
       "large_files": 0
     },
     "tests/core/test_clear_macro_dirty_concurrent.cpp": {
-      "magic_numbers": 2,
+      "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
@@ -8285,7 +8285,7 @@
       "large_files": 0
     },
     "tests/core/test_get_nodeview_snapshot.cpp": {
-      "magic_numbers": 10,
+      "magic_numbers": 9,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8309,7 +8309,7 @@
       "large_files": 0
     },
     "tests/core/test_has_on_compact_hook_lock.cpp": {
-      "magic_numbers": 5,
+      "magic_numbers": 4,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8669,7 +8669,7 @@
       "large_files": 0
     },
     "tests/core/test_soa_column_atomic.cpp": {
-      "magic_numbers": 7,
+      "magic_numbers": 5,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
@@ -8773,7 +8773,7 @@
       "large_files": 0
     },
     "tests/core/test_tag_arity_index_lock.cpp": {
-      "magic_numbers": 3,
+      "magic_numbers": 2,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8845,7 +8845,7 @@
       "large_files": 0
     },
     "tests/orch/test_agent_apply_mutex.cpp": {
-      "magic_numbers": 31,
+      "magic_numbers": 30,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8853,7 +8853,7 @@
       "large_files": 0
     },
     "tests/orch/test_agent_ask.cpp": {
-      "magic_numbers": 24,
+      "magic_numbers": 21,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8877,7 +8877,7 @@
       "large_files": 1
     },
     "tests/orch/test_agent_max_no_yield.cpp": {
-      "magic_numbers": 23,
+      "magic_numbers": 22,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8893,7 +8893,7 @@
       "large_files": 0
     },
     "tests/orch/test_agent_scope.cpp": {
-      "magic_numbers": 54,
+      "magic_numbers": 49,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8901,7 +8901,7 @@
       "large_files": 1
     },
     "tests/orch/test_agent_scope_hierarchy.cpp": {
-      "magic_numbers": 30,
+      "magic_numbers": 28,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8925,7 +8925,7 @@
       "large_files": 1
     },
     "tests/orch/test_fiber_native_keepalive.cpp": {
-      "magic_numbers": 51,
+      "magic_numbers": 49,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8933,7 +8933,7 @@
       "large_files": 0
     },
     "tests/orch/test_join_drain_reclaim.cpp": {
-      "magic_numbers": 414,
+      "magic_numbers": 412,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -8941,7 +8941,7 @@
       "large_files": 1
     },
     "tests/orch/test_mailbox_bp_admit.cpp": {
-      "magic_numbers": 71,
+      "magic_numbers": 67,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9237,7 +9237,7 @@
       "large_files": 1
     },
     "tests/serve/test_chaos_steal_mutation_gc.cpp": {
-      "magic_numbers": 15,
+      "magic_numbers": 14,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9293,7 +9293,7 @@
       "large_files": 0
     },
     "tests/serve/test_fiber_mutation_steal_safety.cpp": {
-      "magic_numbers": 28,
+      "magic_numbers": 27,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9309,7 +9309,7 @@
       "large_files": 1
     },
     "tests/serve/test_fiber_orch_parallel_quota_batch.cpp": {
-      "magic_numbers": 128,
+      "magic_numbers": 127,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
@@ -9461,7 +9461,7 @@
       "large_files": 1
     },
     "tests/serve/test_mailbox_recv_mutation_boundary.cpp": {
-      "magic_numbers": 80,
+      "magic_numbers": 79,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9549,7 +9549,7 @@
       "large_files": 0
     },
     "tests/serve/test_orphan_reap_stress.cpp": {
-      "magic_numbers": 15,
+      "magic_numbers": 13,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9629,7 +9629,7 @@
       "large_files": 0
     },
     "tests/serve/test_safepoint_mutation.cpp": {
-      "magic_numbers": 8,
+      "magic_numbers": 7,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9645,7 +9645,7 @@
       "large_files": 0
     },
     "tests/serve/test_scheduler_gc_safepoint_mutation_coordination.cpp": {
-      "magic_numbers": 18,
+      "magic_numbers": 17,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9709,7 +9709,7 @@
       "large_files": 1
     },
     "tests/serve/test_steal_complete_strong_entry.cpp": {
-      "magic_numbers": 19,
+      "magic_numbers": 18,
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
@@ -9809,7 +9809,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 745,
+      "lines": 762,
       "large_files": 0
     }
   }

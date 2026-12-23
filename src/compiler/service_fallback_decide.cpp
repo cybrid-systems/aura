@@ -1,19 +1,13 @@
 // service_fallback_decide.cpp - CompilerService tree-walker fallback
 // decisions moved out of the module interface (#5242).
 // Move-only: the bodies are unchanged.
-
 module;
-
 #include "core/ownership.hh" // immortal<T>
 #include "core/transparent_string_hash.hh"
 #include "compiler/pipeline_policy.hh" // tree_walker_fallback_policy
-
 module aura.compiler.service;
-
 import std;
-
 namespace aura::compiler {
-
 bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                                                  const aura::ast::StringPool& pool,
                                                  aura::ast::NodeId root) const {
@@ -104,7 +98,6 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             break;
         }
     }
-
     // Issue #402: FAST PATH. When summary_flags_ == 0,
     // no MacroDef / DefineType / DefineModule / Set /
     // Lambda-dotted / TypeAnnotation-var is present ANY
@@ -143,14 +136,12 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                 1, std::memory_order_relaxed);
         return needs;
     }
-
     // Issue #402: SLOW PATH. summary_flags_ != 0 means
     // at least one fallback-relevant tag is present
     // somewhere in the flat. Fall back to the original
     // O(flat.size()) scan, which has the same logic as
     // before #402.
     metrics_.needs_tree_walker_slow_path_hits.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #272: top-level defines are IR-native when the body only
     // references params, self, primitives, cached functions, or IR value cells.
     auto root_v = flat.get(root);
@@ -161,7 +152,6 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             return define_body_needs_tree_walker_fallback(flat, pool, body_id, name_str);
         }
     }
-
     // ── Known names that must go through tree-walker ───────────────
     // Includes: EDSL primitives, special forms, module system operations.
     // Intentionally leaked (no destructor): the buckets of a function-local
@@ -234,7 +224,6 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             // Module system (env side-effects)
             // "import", "use", "require" — now in lowering_known
         }};
-
     // Root-level bare variables (like `pi`, `sort`) may come from runtime imports.
     // The lowering doesn't know about them, so fallback to tree-walker.
     // Issue #1284: ir_cache_v2_ define cache also counts as known.
@@ -245,7 +234,6 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             !name_in_ir_define_cache(std::string(root_name)))
             return true;
     }
-
     // Type annotations: if storing a variable name (3-arg form),
     // tree-walker handles variable binding; IR/JIT cannot.
     if (flat.get(root).tag == aura::ast::NodeTag::TypeAnnotation) {
@@ -256,7 +244,6 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                 return true;
         }
     }
-
     // Names that lowering explicitly handles (special forms lowered to IR)
     // These should NOT trigger tree-walker fallback even though they're
     // not primitives or cached defines.
@@ -276,10 +263,8 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             "performance-region",
             "evolution-region",
         }};
-
     for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
         auto nv = flat.get(id);
-
         // MacroDef cannot be lowered to IR
         if (nv.tag == aura::ast::NodeTag::MacroDef)
             return true;
@@ -287,17 +272,14 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             return true;
         if (nv.tag == aura::ast::NodeTag::DefineModule)
             return true;
-
         // Dotted rest lambda cannot be lowered to IR (rest param is
         // lowered as single Arg slot, not as pair list)
         if (nv.tag == aura::ast::NodeTag::Lambda && nv.int_value != 0)
             return true;
-
         // TypeAnnotation with var_annot (3-arg form (: name Type val)):
         // tree-walker handles variable binding; IR/JIT cannot.
         if (nv.tag == aura::ast::NodeTag::TypeAnnotation && nv.int_value != 0)
             return true;
-
         // General variable references to user-defined top-level values
         // (from (define name val) where val is not a lambda) need tree-walker
         // because IR lowering can't resolve them (they live in evaluator's env).
@@ -322,27 +304,22 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                 return true;
             }
         }
-
         // Set nodes (from set!) must go through tree-walker because they
         // mutate cells in the evaluator's cell heap, not the IR's local heap.
         if (nv.tag == aura::ast::NodeTag::Set)
             return true;
-
         if (nv.tag == aura::ast::NodeTag::Call) {
             auto callee = nv.child(0);
             if (callee != aura::ast::NULL_NODE && callee < flat.size()) {
                 auto callee_v = flat.get(callee);
                 if (callee_v.tag == aura::ast::NodeTag::Variable) {
                     auto name = std::string(pool.resolve(callee_v.sym_id));
-
                     // Names starting with query: / mutate:[ ] trigger AST server fallback
                     if (name.starts_with("query:") || name.starts_with("mutate:"))
                         return true;
-
                     // Known tree-walker-only names (EDSL, special forms, module)
                     if (tree_walker_only->count(name))
                         return true;
-
                     // Catch binding forms like (catch (e) handler) have the
                     // variable binding (e) as a Call node with callee="e".
                     // These should not trigger fallback — the try lowering
@@ -350,7 +327,6 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
                     // whose parent is a catch form.
                     if (name == "catch")
                         continue;
-
                     // Call callee that's not a known primitive or cached define
                     // may come from a runtime import — fallback to tree-walker.
                     // Issue #1284: ir_cache_v2_ counts as a define-cache hit.
@@ -365,14 +341,12 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
     }
     return false;
 }
-
 bool CompilerService::subtree_needs_tree_walker_fallback(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
     const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>*
         extra_known) const {
     if (root == aura::ast::NULL_NODE || root >= flat.size())
         return false;
-
     // Reuse the same known-names sets as the slow path.
     // They're already lazily-initialized static — no
     // allocation per call.
@@ -450,7 +424,6 @@ bool CompilerService::subtree_needs_tree_walker_fallback(
             "performance-region",
             "evolution-region",
         }};
-
     bool needs = false;
     const std::size_t visited = flat.walk_subtree(root, [&](aura::ast::NodeId id) {
         if (needs)
@@ -546,5 +519,4 @@ bool CompilerService::subtree_needs_tree_walker_fallback(
     (void)visited;
     return needs;
 }
-
 } // namespace aura::compiler

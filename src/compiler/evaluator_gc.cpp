@@ -1,9 +1,7 @@
 // evaluator_gc.cpp — P1-i: GC root flush, sweep, and pair compaction
 // aura.compiler.evaluator module partition.
-
 module;
 #include "core/scale_constants.hh"
-
 #include "runtime_shared.h"
 #include "hash_meta.h"        // Issue #4612: kTombstoneSlot (deleted hash slot)
 #include "channel_id.hh"      // Issue #4854: tagged channel ids
@@ -39,14 +37,11 @@ module;
 #include "codec_inflight_roots.hh"         // #5294: channel codec values under construction
 #include "compiler/gc_roots.hh"            // #6135: RootProvider registry & RAII roots
 #include "typed_mutation_audit.h"          // Issue #2984: compact vs proof linear_root_count
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.compiler.value;
 import aura.core.envframe_lifetime;
 import aura.core.lifetime_pin;
-
 // Issue #5518 phase 2: native-frame slot roots (root mode) and the opt-in
 // reclamation arming flag. Declared at module purview (the global module
 // fragment only takes preprocessor inclusion).
@@ -77,10 +72,7 @@ extern "C" void aura_host_gc_end(void);
 extern "C" void aura_host_gc_for_each_snapshot(void (*cb)(std::int64_t, void*), void* ud);
 extern "C" void aura_host_gc_visit_slots(void (*cb)(std::int64_t*, void*), void* ud);
 #include "compiler/gc_marker.hh" // Issue #6138: GC marking module interface
-
-
 namespace aura::compiler {
-
 namespace {
     // Issue #5754: pacer work budget must charge collector CPU, not wall
     // time: under runner contention a 40us slice can wait milliseconds for a
@@ -92,7 +84,6 @@ namespace {
         return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
                static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
     }
-
     // Issue #6081 follow-up: open-addressed Env* set over the reuse buffer.
     // Sizing the table from stack_envs.size() alone overflowed when one root
     // chain held more distinct envs than the projection allowed; a full table
@@ -100,7 +91,6 @@ namespace {
     class EnvPtrSet {
         std::vector<const Env*>& table_;
         std::size_t size_ = 0;
-
         static std::size_t hash_ptr(const Env* p) noexcept {
             return (reinterpret_cast<std::uintptr_t>(p) >> 4) * 11400714819323198485ull;
         }
@@ -141,7 +131,6 @@ namespace {
         }
     };
 } // namespace
-
 // Issue #4768: the closure-id cursor as it stood at the SWEEP'S STAND-DOWN
 // CHECK, published by each sweep's caller on the sweeping thread. The
 // stand-down check is the point at which the sweep certifies quiescence;
@@ -155,15 +144,12 @@ namespace {
 namespace {
     thread_local std::uint64_t t_gc_sweep_closure_hi = 0;
 }
-
 extern "C" void aura_gc_sweep_publish_closure_hi(std::uint64_t v) noexcept {
     t_gc_sweep_closure_hi = v;
 }
-
 extern "C" std::uint64_t aura_gc_sweep_published_closure_hi() noexcept {
     return t_gc_sweep_closure_hi;
 }
-
 // Issue #5535: closure-registry entries examined while expanding captured
 // envs, and channel-backlog bytes actually walked (not a remembered replay).
 // Relaxed counters, read by the reclaim test. Not on the alloc hot path.
@@ -172,11 +158,9 @@ std::atomic<std::uint64_t> g_aura_gc_channel_backlog_bytes{0};
 namespace {
     std::atomic<std::int64_t> g_active_fiber_private_frames{0};
 } // namespace
-
 extern "C" std::int64_t aura_active_fiber_private_frames_probe() noexcept {
     return g_active_fiber_private_frames.load(std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_gc_closure_mark_visits() noexcept {
     return g_aura_gc_closure_mark_visits.load(std::memory_order_relaxed);
 }
@@ -189,7 +173,6 @@ extern "C" std::uint64_t aura_gc_channel_backlog_bytes() noexcept {
 extern "C" void aura_gc_channel_backlog_bytes_reset() noexcept {
     g_aura_gc_channel_backlog_bytes.store(0, std::memory_order_relaxed);
 }
-
 using types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -233,7 +216,6 @@ using types::make_vector;
 using types::make_void;
 using types::opaque_generation_of;
 using types::opaque_slot_index;
-
 // Issue #5662: a mark/sweep frees unreachable pair slots onto the reuse
 // freelist but leaves pairs_ at its allocation high-water size. Direct
 // pairs_.push_back call sites (def-use index and friends) bypass the
@@ -295,7 +277,6 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const Mark> seen_pair,
         std::max<std::size_t>(keep * 4, ::aura::scale::kSixtyFourK))
         pair_reuse_freelist_.shrink_to_fit();
 }
-
 void Evaluator::trim_vector_tail_after_reclaim(std::span<const Mark> seen_vec,
                                                std::size_t marked_vecs) {
     if (vector_heap_.size() != marked_vecs)
@@ -328,8 +309,6 @@ void Evaluator::trim_vector_tail_after_reclaim(std::span<const Mark> seen_vec,
         vector_reuse_freelist_.shrink_to_fit();
     }
 }
-
-
 bool Evaluator::validate_linear_ownership_state(
     std::uint8_t linear_state, std::uint64_t frame_version, std::uint64_t current_version,
     std::uint64_t bridge_epoch, std::uint64_t current_bridge_epoch,
@@ -354,7 +333,6 @@ bool Evaluator::validate_linear_ownership_state(
     // validate_linear_provenance (only mismatches when both non-zero).
     return true;
 }
-
 static void record_linear_gc_probe(Evaluator& ev, bool violation,
                                    std::atomic<std::uint64_t>* site_counter) {
     if (site_counter)
@@ -383,7 +361,6 @@ static void record_linear_gc_probe(Evaluator& ev, bool violation,
         m->linear_postmutate_env_version_sync_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #1364 / #1515: called at GC safepoint. Linear ownership probe
 // coordinates EnvFrame.version_ + IRClosure.bridge_epoch against the
 // live defuse/bridge snapshots so moved or epoch-stale captures cannot
@@ -466,14 +443,12 @@ void Evaluator::probe_linear_ownership_at_gc_safepoint() noexcept {
             }
         record_linear_gc_probe(*this, violation, nullptr);
     }
-
     // Issue #3262: force auto-restamp on pinned StableNodeRefs at
     // GC safepoint AFTER dual shared_locks release (#1473 / #1497).
     // restamp_pinned mutates StableNodeRef / cow pin table; must not
     // run under closures_mtx_ / env_frames_mtx_ shared (lock-upgrade).
     (void)auto_restamp_pinned_stable_refs_at(StableRefRefreshSite::GcSafepoint);
 }
-
 void Evaluator::resync_linear_jit_gc_roots_after_invalidate() noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     if (m)
@@ -501,7 +476,6 @@ void Evaluator::resync_linear_jit_gc_roots_after_invalidate() noexcept {
         m->linear_ownership_gc_env_version_resync_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #1515: unified safepoint entry — re-register linear roots under
 // the live bridge_epoch, then probe EnvFrame/version ownership. Called
 // from request_gc_safepoint (immediate path) and invalidate revalidate.
@@ -511,7 +485,6 @@ void Evaluator::sync_linear_roots_and_bridge_epoch() noexcept {
     resync_linear_jit_gc_roots_after_invalidate();
     probe_linear_ownership_at_gc_safepoint();
 }
-
 // Issue #1543: path names for audit log / query surface.
 std::string_view Evaluator::linear_gc_root_audit_path_name(std::uint8_t path) noexcept {
     switch (path) {
@@ -533,7 +506,6 @@ std::string_view Evaluator::linear_gc_root_audit_path_name(std::uint8_t path) no
             return "unknown";
     }
 }
-
 // Issue #1543: GC root registration consistency audit.
 // Invariants (docs/design/linear-gc-roots.md):
 //   1. registrations / stale_hits / violations / resync are monotonic
@@ -545,7 +517,6 @@ bool Evaluator::run_linear_gc_root_audit(std::uint8_t path) noexcept {
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     if (m)
         m->linear_gc_root_audit_checks_total.fetch_add(1, std::memory_order_relaxed);
-
     const std::uint64_t reg =
         m ? m->linear_ownership_gc_root_registrations_total.load(std::memory_order_relaxed) : 0;
     const std::uint64_t stale =
@@ -558,7 +529,6 @@ bool Evaluator::run_linear_gc_root_audit(std::uint8_t path) noexcept {
         m ? m->linear_ownership_gc_violations_prevented_total.load(std::memory_order_acquire) : 0;
     const std::uint64_t resync =
         m ? m->linear_ownership_gc_env_version_resync_total.load(std::memory_order_relaxed) : 0;
-
     // Live root set under current bridge epoch (read-only collect).
     // Issue #6023: when no linear ownership state was ever written, the
     // root-set walk and dual-path checks cannot observe a linear capture;
@@ -575,7 +545,6 @@ bool Evaluator::run_linear_gc_root_audit(std::uint8_t path) noexcept {
                                                     "collect_gc_roots_env_2");
     }
     const std::uint64_t live = cl_roots.size() + env_roots.size();
-
     bool ok = true;
     // Serialize prev_* + ring publish across fibers sharing one Evaluator
     // (TSan: chaos soak concurrent run_linear_gc_root_audit).
@@ -589,12 +558,10 @@ bool Evaluator::run_linear_gc_root_audit(std::uint8_t path) noexcept {
     // path bumps registrations by at least 1 — see resync_linear_jit...).
     if (resync > reg)
         ok = false;
-
     linear_gc_root_audit_prev_reg_ = reg;
     linear_gc_root_audit_prev_stale_ = stale;
     linear_gc_root_audit_prev_viol_ = viol;
     linear_gc_root_audit_prev_resync_ = resync;
-
     const auto seq = linear_gc_root_audit_seq_.fetch_add(1, std::memory_order_relaxed);
     auto& slot = linear_gc_root_audit_ring_[seq % kLinearGcRootAuditRingSize];
     slot.seq = seq;
@@ -608,7 +575,6 @@ bool Evaluator::run_linear_gc_root_audit(std::uint8_t path) noexcept {
     linear_gc_root_audit_total_.fetch_add(1, std::memory_order_relaxed);
     return ok;
 }
-
 void Evaluator::record_linear_violation_audit(std::uint8_t path, std::uint8_t reason,
                                               std::uint32_t env_id,
                                               std::uint64_t closure_id) noexcept {
@@ -632,7 +598,6 @@ void Evaluator::record_linear_violation_audit(std::uint8_t path, std::uint8_t re
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->linear_violation_audit_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 void Evaluator::force_drop_or_mark_invalid(ClosureId id) noexcept {
     std::unique_lock<std::shared_mutex> cl_lock(closures_shards_[closures_shard_index(id)].mu);
     bump_closures_apply_epoch(); // Issue #3832
@@ -651,7 +616,6 @@ void Evaluator::force_drop_or_mark_invalid(ClosureId id) noexcept {
                                   static_cast<std::uint32_t>(it->second.env_id),
                                   static_cast<std::uint64_t>(id));
 }
-
 // Issue #1568: single entry for mutation / compact / JIT / fiber / Guard
 // consistency — scan + enforce_all + epoch fence + GC root audit.
 Evaluator::LinearBoundaryEnforceResult
@@ -660,7 +624,6 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     if (m)
         m->linear_boundary_consistency_total.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #5274: with no linear ownership column anywhere in the arena,
     // every pass below is provably a no-op for a non-bulk boundary:
     //   * step 1 skips a closure whose frame column is empty and, with
@@ -714,7 +677,6 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
             return out;
         }
     }
-
     // 1) Scan live closures; force Drop (bridge_epoch=0) on linear / Moved.
     const auto scan = scan_live_closures_for_linear_captures(
         /*mark_invalid=*/true, /*only_if_moved=*/!mark_all_linear);
@@ -727,7 +689,6 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
     if (scan.with_moved_capture > 0) {
         record_linear_violation_audit(path, kLinearViolReasonMoved, 0, 0);
     }
-
     // 2) EnvFrame SoA sweep — use-after-move intercept.
     const auto sweep = linear_post_mutate_enforce_all();
     out.frames_checked = sweep.frames_checked;
@@ -737,7 +698,6 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
             m->linear_ownership_violation_prevented.fetch_add(1, std::memory_order_relaxed);
         record_linear_violation_audit(path, kLinearViolReasonMoved, 0, 0);
     }
-
     // 3) Epoch fence: non-zero but stale bridge_epoch → force Drop.
     //    Dual-check EnvFrame.version_ under defuse snapshot.
     {
@@ -820,10 +780,8 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
                     m->linear_violation_audit_total.fetch_add(1, std::memory_order_relaxed);
             }
     }
-
     // 4) GC root registration consistency audit (monotonicity + balance).
     (void)run_linear_gc_root_audit(path);
-
     // 5) Issue #2026 / #2103: linear × provenance consistency after enforce
     // (shared with IR / steal / GC). Soft mode keeps require_complete=false;
     // Strict mode hard-fails incomplete trails (linear_enforce_require_complete).
@@ -872,7 +830,6 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
                     break;
             }
     }
-
     // 6) Mirror issue metrics aliases used by query surface.
     if (m) {
         // linear_post_mutate_enforcements already bumped per-frame in enforce;
@@ -881,7 +838,6 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
     }
     return out;
 }
-
 // Issue #1951: post-Guard-failure linear recovery consolidation.
 // Bundles the 4-step closed-loop pattern at evaluator.ixx:12800-12820
 // (linear_post_mutate_enforce_all + enforce_linear_boundary_consistency
@@ -893,10 +849,8 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
 Evaluator::LinearPostFailureResult
 Evaluator::enforce_linear_post_failure(std::uint8_t path) noexcept {
     LinearPostFailureResult out;
-
     // Step 1: scan + enforce post-mutation linear pipeline (no-op return).
     (void)linear_post_mutate_enforce_all();
-
     // Step 2: enforce linear boundary consistency (mark all linear
     // captures invalid — same path as invalidate/compact/steal).
     auto boundary = enforce_linear_boundary_consistency(path, /*mark_all_linear=*/true);
@@ -906,17 +860,14 @@ Evaluator::enforce_linear_post_failure(std::uint8_t path) noexcept {
     out.epoch_fence_hits = boundary.epoch_fence_hits;
     out.moved_violations = boundary.moved_violations;
     out.all_safe = boundary.all_safe;
-
     // Step 3: walk live closures (metrics-only probe; deopt driven by
     // is_bridge_stale on next apply_closure / closure_needs_safe_fallback).
     walk_active_closures([](ClosureId, Closure&) {
         // no-op; ensures registry is hot for the next apply.
     });
-
     // Step 4: bump the guard-failure linear-enforce metric.
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->guard_failure_linear_enforce_total.fetch_add(1, std::memory_order_relaxed);
-
     // Issue #3438 / #4031: post-abort / mutate-fail drains SCOPED on-fiber —
     // the outermost Guard's enter keep (published / lazy-armed) preserves
     // sibling fibers' live linear roots. Off-fiber (standalone/test
@@ -927,10 +878,8 @@ Evaluator::enforce_linear_post_failure(std::uint8_t path) noexcept {
         (void)aura::serve::unpin_linear_roots_scoped_for_fiber(f3438);
     else
         (void)aura::core::lifetime::unpin_linear_roots_owned_by(nullptr);
-
     return out;
 }
-
 // Issue #2003: EnvFrame explicit lifetime protocol — RAII guard ctor
 // site. run_envframe_lifetime_guard is the host.scan_skip_freed callback
 // body; it runs scan_live_closures_for_linear_captures (which skips
@@ -950,14 +899,12 @@ void Evaluator::run_envframe_lifetime_guard(
     }
     (void)site;
 }
-
 void Evaluator::envframe_lifetime_trampoline(
     void* ctx, aura::core::envframe_lifetime::EnvFrameLifetimeSite site) noexcept {
     auto* ev = static_cast<Evaluator*>(ctx);
     if (ev)
         ev->run_envframe_lifetime_guard(site);
 }
-
 // Helper: build an EnvFrameLifetimeHost bound to this Evaluator. The
 // returned host is passed to EnvFrameLifetimeGuard's ctor; the guard's
 // dtor invokes host.scan_skip_freed(ctx, site) which dispatches via
@@ -968,7 +915,6 @@ make_envframe_lifetime_host(Evaluator& ev) {
     return aura::core::envframe_lifetime::make_envframe_lifetime_host_with(
         static_cast<void*>(&ev), &Evaluator::envframe_lifetime_trampoline);
 }
-
 // Issue #2197: post-steal / GC-window linear×type provenance revalidate (R6).
 // Shared by fiber-steal probe and finalize_linear_gc_invalidation_window_.
 // Soft: revalidate always runs; incomplete trail is metric-only (no silent
@@ -979,22 +925,17 @@ bool Evaluator::revalidate_linear_type_provenance_after_migration(std::uint8_t p
     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
     if (m)
         m->post_steal_linear_revalidate_total.fetch_add(1, std::memory_order_relaxed);
-
     using aura::core::provenance::g_linear_soft_incomplete_continue_total;
     using aura::core::provenance::g_provenance_enforcement;
     using aura::core::provenance::linear_enforce_require_complete;
     using aura::core::provenance::validate_linear_provenance;
-
     const auto soft_incomplete_before =
         g_linear_soft_incomplete_continue_total.load(std::memory_order_relaxed);
-
     // enforce: scan + epoch fence + EnvFrame sweep + mode-aware step-5
     // provenance walk (linear_enforce_require_complete).
     const auto r = enforce_linear_boundary_consistency(path, mark_all_linear);
-
     g_provenance_enforcement().linear_provenance_steal_checks_total.fetch_add(
         1, std::memory_order_relaxed);
-
     // Extra Soft incomplete sample accounting (enforce step-5 already
     // bumped soft continue counters inside validate_linear_provenance).
     const auto soft_incomplete_after =
@@ -1003,7 +944,6 @@ bool Evaluator::revalidate_linear_type_provenance_after_migration(std::uint8_t p
         m->post_steal_linear_soft_incomplete_total.fetch_add(
             soft_incomplete_after - soft_incomplete_before, std::memory_order_relaxed);
     }
-
     const bool strict = linear_enforce_require_complete();
     bool hard_fail = false;
     if (!r.all_safe && strict) {
@@ -1013,7 +953,6 @@ bool Evaluator::revalidate_linear_type_provenance_after_migration(std::uint8_t p
         // incomplete trails without force_deopt stay metric-only.
         hard_fail = false;
     }
-
     // Second walk only when Strict: confirm require_complete=true hard-fail
     // path (AC1) even if enforce step-5 path was short-circuited.
     if (strict && !hard_fail) {
@@ -1049,7 +988,6 @@ bool Evaluator::revalidate_linear_type_provenance_after_migration(std::uint8_t p
                     break;
             }
     }
-
     if (hard_fail) {
         if (m) {
             m->post_steal_linear_hard_fail_total.fetch_add(1, std::memory_order_relaxed);
@@ -1064,7 +1002,6 @@ bool Evaluator::revalidate_linear_type_provenance_after_migration(std::uint8_t p
         m->post_steal_linear_force_audit_armed.store(0, std::memory_order_relaxed);
     return r.all_safe;
 }
-
 void Evaluator::probe_linear_ownership_on_fiber_steal() noexcept {
     // Issue #2003: EnvFrame explicit lifetime protocol — guard runs
     // scan_skip_freed_closures + bumps site-tagged counter on dtor
@@ -1096,8 +1033,6 @@ void Evaluator::probe_linear_ownership_on_fiber_steal() noexcept {
     (void)unified_restamp_after_boundary(UnifiedRestampSite::StealComplete);
     // Note: GC root audit already ran inside enforce_linear_boundary_consistency.
 }
-
-
 // ── GC sweep / compaction (Issue #113 Phase 3) ──────────────
 //
 // `compact_sweep` is called by the GC collector's `collect()`
@@ -1112,11 +1047,9 @@ void Evaluator::probe_linear_ownership_on_fiber_steal() noexcept {
 // gc_root_count cannot rehash under our erase iterator. Dual-lock
 // with env (if ever taken here): closures → env_frames (#1664).
 // For the vector heaps, compaction remaps indices (#2001).
-
 // Forward decl: helper is `static`, defined at file scope below
 // compact_sweep (per Issue #2003 — runs scan_skip_freed on dtor).
 static int run_envframe_lifetime_guard_compact_sweep_helper(Evaluator& ev);
-
 Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     if (in_startup_phase()) {
         constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
@@ -1141,7 +1074,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     CompactSweepResult result{};
     const std::uint64_t trace_compact_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_compact_wall_start_ms = aura::gc_trace::now_wall_ms();
-
     // The opaque pointer is aura::serve::GCSweepBuffers* (set by
     // the serve_async.cpp callback or directly by the GC collector
     // test). Cast is safe because both the message-bridge caller
@@ -1157,7 +1089,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
             m->gc_compact_sweep_null_marks_total.fetch_add(1, std::memory_order_relaxed);
         return result; // zeroed — no work
     }
-
     // Issue #2005: defer destructive compact while any (ffi:pin-buffer)
     // Issue #2088: single unified defer predicate (panic + ffi-pin +
     // future render-pin). Per-reason metric bumps below preserve the
@@ -1186,9 +1117,7 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
             aura::gc_hooks::note_gc_sweep_skipped_render();
         return result; // all zeros — reclaim skipped
     }
-
     std::unique_lock<std::mutex> lock(heap_mutex());
-
     // Issue #2000: invalidate pinned FFI buffers during sweep. Pins may
     // reference swept closure / heap state — conservatively mark them
     // dead. FFI consumers observe validate() returning false and re-pin
@@ -1203,7 +1132,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
                     static_cast<std::uint64_t>(n_invalidated), std::memory_order_relaxed);
         }
     }
-
     // 1. closures_ — erase unmarked entries.
     //    This is the main leak-reduction path: each closure holds
     //    an arena-allocated flat, pool, and env that can be
@@ -1263,7 +1191,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
             }
         }
     }
-
     // 2. string_heap_ — Issue #5915/#5931: slot compaction moved ids and
     //    was only safe on the all-live root face; the dead mover is gone.
     //    A partial mask (or a heap that outgrew the bitmap) keeps every id
@@ -1280,7 +1207,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
                                                                         std::memory_order_relaxed);
         }
     }
-
     // 3. pairs_ — Issue #5915: same fail-closed rule as strings. Moving a
     //    live pair id without rewriting every root (tree-walker results/
     //    vecs/spans, the collector's held copy, ...) leaves a stale value.
@@ -1301,13 +1227,11 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
         }
         result.pairs_freed = 0;
     }
-
     // 4. fiber_results — owned by s_fiber_results_ (TU-local). The
     //    GC sweep handles those separately when the
     //    message-bridge registers a fiber_result sweep callback.
     //    We report 0 here so the totals add up correctly.
     result.fiber_results_freed = 0;
-
     // Issue #2004: opportunistic live_compact(Soft) after a successful
     // compact_sweep. Soft-gates under render hotpath / MutationBoundary;
     // bumps generation + invalidates LifetimePins on layout change. Wired
@@ -1357,7 +1281,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
             static_cast<std::uint64_t>(lc.root_remap_closure_capture_fail_total),
             std::memory_order_relaxed);
     }
-
     // Issue #2984: note_arena_compact_linear_root_consistency (count).
     // Issue #3227: rebind / reject face + densify/steal invalidate_gen
     // so Move/Drop cannot elide against remapped roots.
@@ -1366,7 +1289,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     // next owned depth>0 gate / Agent poll consume the result; not an
     // immediate commit-barrier. Quiet means unknown, not invalid/green.
     (void)typed_audit::rebind_linear_proof_after_root_migration();
-
     // Issue #3677 / #4019: a Soft compact that bumped the arena gen / invalidated
     // LifetimePins must restamp the IR/JIT triad immediately — compact_sweep
     // runs at a GC safepoint with no guaranteed following mutate/steal, so
@@ -1398,7 +1320,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
         (lc.new_gen != 0 && lc.new_gen != gen_at_entry)) {
         (void)unified_restamp_after_boundary(UnifiedRestampSite::Densify);
     }
-
     aura::gc_trace::record_stw_phase(
         "compact", "compact_sweep", trace_compact_start_us, aura::gc_trace::now_steady_us(),
         trace_compact_wall_start_ms, aura::gc_trace::now_wall_ms(), 0,
@@ -1406,7 +1327,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
                                    result.closures_freed + result.fiber_results_freed));
     return result;
 }
-
 // Issue #2003: EnvFrame explicit lifetime protocol — compact_sweep itself
 // runs the guard. The guard's dtor invokes host.scan_skip_freed (which
 // dispatches to run_envframe_lifetime_guard(CompactSweep)). Issue #3679:
@@ -1434,8 +1354,6 @@ static int run_envframe_lifetime_guard_compact_sweep_helper(Evaluator& ev) {
     ev.scan_live_env_frame_refs_after_densify();
     return 0;
 }
-
-
 // Issue #4474: scale the next reclaim triggers from the live set the
 // mark just walked. The mark is a full-heap pass (seen_* vectors sized
 // by the heap), so firing it every 128 allocations costs O(live) per
@@ -1566,7 +1484,6 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     // Issue #5722: a successful mark cleared the deferred-reclaim debt.
     reset_gc_defer_backpressure();
 }
-
 // 2026-12-09: bound the shard-lock acquisition the in-epoch sweeps do.
 //
 // The collector takes the shards while the parked bodies are stopped. A body
@@ -1584,7 +1501,6 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
 // bounded retention for a process-wide stall.
 namespace {
     constexpr auto kTwSweepShardLockBound = std::chrono::milliseconds(20);
-
     // libstdc++'s shared_mutex is not TimedLockable (no try_lock_for), so the
     // bound is a bounded try_lock loop: short sleeps, never a blocking lock().
     bool tw_sweep_shard_try_lock(std::unique_lock<std::shared_mutex>& lk, const char* what,
@@ -1616,12 +1532,10 @@ namespace {
         return false;
     }
 } // namespace
-
 // Issue #6087 (G3): dead closures are unreachable at the mark snapshot and
 // ClosureId is monotonic (newborn ids >= job.hi are skipped), so we do not
 // hold all 16 closure shard locks across tw_stw_release.
 void Evaluator::tw_closure_sweep_lock(TwSweepDeferred& /*d*/) {}
-
 // Issue #5761 / #6087 (G3): bounded-batch closure sweep after tw_stw_release.
 // 1. Pre-build a compact O(1) live bitmap outside any shard lock so scanning
 //    avoids 3 unordered_set hash probes per closure under lock.
@@ -1634,7 +1548,6 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
     if (!job.armed)
         return;
     job.armed = false;
-
     constexpr std::uint64_t kMaxBitmapSpan = 1ULL << 22; // 4M ids = 512 KiB
     const bool use_bitmap =
         (job.hi > job.pin_freeze) && ((job.hi - job.pin_freeze) <= kMaxBitmapSpan);
@@ -1656,7 +1569,6 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
         for (const auto id : job.seen_ir)
             mark_bit(id);
     }
-
     const auto is_live_id = [&](std::uint64_t id) -> bool {
         if (id < job.pin_freeze || id >= job.hi)
             return true;
@@ -1666,7 +1578,6 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
         }
         return job.pinned.contains(id) || job.live_tw.contains(id) || job.seen_ir.contains(id);
     };
-
     constexpr std::size_t kClosureExtractBatch = 64;
     std::size_t total_extracted = 0;
     {
@@ -1716,12 +1627,10 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
     job.live_tw.clear();
     job.seen_ir.clear();
 }
-
 // Issue #6087 (G3): dead frames are withheld from env_frame_reuse_ until
 // cleared by tw_frame_sweep_run, so no mutator can reuse or read them and we
 // do not hold all 16 env shard locks across tw_stw_release.
 void Evaluator::tw_frame_sweep_lock(TwSweepDeferred& /*d*/) {}
-
 // Issue #5761 / #6087 (G3): clear dead frames in bounded batches per shard
 // after tw_stw_release, releasing the shard lock between batches, then publish
 // the cleared ids onto env_frame_reuse_ so mutators can allocate them safely.
@@ -1767,7 +1676,6 @@ void Evaluator::tw_frame_sweep_run(TwSweepDeferred& d) {
     job.held.clear();
     job.dead.clear();
 }
-
 // Issue #5761: unlink the capture snapshots of the freelisted frames after
 // the release, a short chunk at a time so the call path's shared reads of
 // the cache wait for one chunk at most. An entry built for an id reused in
@@ -1791,7 +1699,6 @@ void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
     }
     d.snap_ids.clear();
 }
-
 // ── Issue #5715: Incremental Tri-Color Mark + SATB Write Barrier + Bounded-Slice Sweep ──
 //
 // Persistent state across bounded STW slices for long-lived heaps (e.g., 2M+ live
@@ -1799,7 +1706,6 @@ void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
 // latency, and the gray worklist uses a LIFO stack so deep linked lists consume O(1)
 // scratch space instead of O(N).
 namespace {
-
     // Review R4 (2026-12-09): the phase graph lives beside the state instead of
     // being implied by the order of the assignments. A cycle starts at Idle and
     // walks RootScan (optional, only when the root snapshot is chunked) -> Marking
@@ -1813,7 +1719,6 @@ namespace {
         Remark = 3,
         Sweeping = 4,
     };
-
     constexpr bool inc_gc_phase_legal(IncGcPhase from, IncGcPhase to) noexcept {
         // A no-op transition is always legal: inc_gc_abort() publishes Idle
         // from whatever phase is current, including Idle (panic checkpoint
@@ -1835,10 +1740,8 @@ namespace {
         }
         return false;
     }
-
     std::atomic<std::uint64_t> g_gc_phase_transitions{0};
     std::atomic<std::uint64_t> g_gc_phase_violations{0};
-
     inline void inc_gc_move_phase(IncGcPhase& slot, IncGcPhase to) noexcept {
         // Observe-first: the counter makes a violation visible even in a build
         // with contract checking compiled out; the assertion is the fail-stop.
@@ -1851,7 +1754,6 @@ namespace {
         slot = to;
         g_gc_phase_transitions.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Review R5 (2026-12-09): the bounded sweep is one forward pass over the
     // heaps. The stage used to be a bare int compared against 0..6 in a
     // 900-line if-chain, where a skipped or repeated stage silently leaks a
@@ -1870,7 +1772,6 @@ namespace {
         Floats = 5,
         Finalize = 6,
     };
-
     constexpr bool inc_gc_sweep_stage_legal(SweepStage from, SweepStage to) noexcept {
         if (from == to)
             return true; // idempotent re-entry
@@ -1878,9 +1779,7 @@ namespace {
             return true; // only a new cycle may restart the pass
         return static_cast<std::uint8_t>(to) >= static_cast<std::uint8_t>(from);
     }
-
     std::atomic<std::uint64_t> g_gc_sweep_stage_violations{0};
-
     inline void inc_gc_move_sweep_stage(SweepStage& slot, SweepStage to) noexcept {
         contract_assert(inc_gc_sweep_stage_legal(slot, to));
         if (!inc_gc_sweep_stage_legal(slot, to)) [[unlikely]] {
@@ -1890,9 +1789,7 @@ namespace {
         }
         slot = to;
     }
-
 } // namespace
-
 // Review R4: observability for the phase graph (tests + query surface). The
 // counters are process-wide like the other GC accessors.
 extern "C" std::uint64_t aura_gc_phase_transitions_total() noexcept {
@@ -1916,18 +1813,15 @@ extern "C" bool aura_gc_phase_move_legal(std::uint8_t from, std::uint8_t to) noe
         return false;
     return inc_gc_phase_legal(static_cast<IncGcPhase>(from), static_cast<IncGcPhase>(to));
 }
-
 struct Evaluator::IncGcState {
     // The public shape of the enum is preserved for the ~30 existing
     // IncGcState::Phase::X uses; the graph and helper live at file scope.
     using Phase = IncGcPhase;
-
     Phase phase = Phase::Idle;
     bool satb_registered = false;
     // Issue #5923: the remark root snapshot is taken once per cycle; a
     // second snapshot after the slice budget is spent livelocks the mark.
     bool remark_roots_done = false;
-
     // Snapshot bounds at cycle start.
     std::size_t n_pairs = 0;
     std::size_t n_vecs = 0;
@@ -1951,7 +1845,6 @@ struct Evaluator::IncGcState {
     // append-only root tables instead of re-walking them every cycle.
     std::size_t idle_short_str_cache_n = 0;
     std::size_t idle_switch_snaps_n = 0;
-
     // Persistent mark registry (Issue #6134: HeapKind + GcHeapTraits + Mark)
     // & free-at-mark buffers (capacity reused across cycles).
     GcMarkRegistry marks;
@@ -1973,13 +1866,11 @@ struct Evaluator::IncGcState {
     std::vector<std::uint8_t> frame_scanned;
     std::vector<std::uint8_t> env_frame_free_at_mark;
     std::vector<EnvId> dead_snaps;
-
     std::unordered_set<std::uint64_t> seen_ir;
     std::unordered_set<std::uint64_t> live_tw;
     std::unordered_set<std::uint64_t> expanded;
     std::unordered_set<std::int64_t> live_channel_ids;
     std::vector<const void*> channels_at_mark;
-
     // LIFO gray worklist & pending closure expansion queue.
     std::vector<EvalValue> work;
     std::vector<std::uint64_t> pending_closures;
@@ -1987,12 +1878,10 @@ struct Evaluator::IncGcState {
     // 20k+ std::unordered_set node malloc/free on 10k-fiber root snapshots).
     std::vector<const Env*> visited_env_table;
     std::vector<EnvId> pending_env_ids;
-
     // Leaf-locked SATB buffer populated by mutators between mark slices.
     std::mutex satb_mtx;
     std::vector<EvalValue> satb_buf;
     std::atomic<bool> satb_overflowed{false};
-
     // Incremental sweep cursor & running totals.
     SweepStage sweep_stage = SweepStage::Cells;
     std::size_t sweep_cursor = 0;
@@ -2048,7 +1937,6 @@ struct Evaluator::IncGcState {
     std::size_t freed_vecs = 0;
     std::size_t freed_cells = 0;
     std::size_t freed_floats = 0;
-
     void set_satb_active(bool on) noexcept {
         if (on && !satb_registered) {
             const auto prev = g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
@@ -2065,7 +1953,6 @@ struct Evaluator::IncGcState {
             satb_registered = false;
         }
     }
-
     void set_card_active(bool on) noexcept {
         if (on && !card_registered) {
             const auto prev = g_aura_gc_card_active.fetch_add(1, std::memory_order_acq_rel);
@@ -2080,25 +1967,21 @@ struct Evaluator::IncGcState {
             card_registered = false;
         }
     }
-
     ~IncGcState() {
         set_satb_active(false);
         set_card_active(false);
     }
 };
-
 // Issue #5722 soak probe: 0=Idle .. 4=Sweeping, matching IncGcPhase.
 std::uint8_t Evaluator::inc_gc_phase_probe() const noexcept {
     if (!inc_gc_)
         return 0;
     return static_cast<std::uint8_t>(inc_gc_->phase);
 }
-
 void Evaluator::note_inc_gc_pair_sweep_deferred() noexcept {
     if (inc_gc_ != nullptr)
         inc_gc_->pair_sweep_deferred = true;
 }
-
 void Evaluator::trim_inc_gc_scratch_after_full_reclaim() noexcept {
     if (IncGcState* st = inc_gc_.get(); st != nullptr && st->phase == IncGcState::Phase::Idle) {
         const std::size_t live_pairs_cur = pairs_.size();
@@ -2123,7 +2006,6 @@ void Evaluator::trim_inc_gc_scratch_after_full_reclaim() noexcept {
         }
     }
 }
-
 // Issue #6129: explicit managed-heap manifest. This is the baseline for the
 // #6134 registry convergence: every heap/slot class the collector manages is
 // named here, and the test asserts the bitmap-name list matches the
@@ -2135,15 +2017,12 @@ namespace {
         "hash_table", "opaque",     "arena_promoted",
     };
 } // namespace
-
 std::span<const char* const> Evaluator::gc_liveness_manifest() noexcept {
     return kGcLivenessManifest;
 }
-
 std::span<const char* const> Evaluator::gc_liveness_seen_bitmap_names() noexcept {
     return AllHeapKinds::seen_names;
 }
-
 // Issue #6129: full-liveness verifier at a completed GC cycle. Runs a
 // complete stop-the-world reference mark from the current roots into private
 // bitmaps (never touching production mark state or scheduling) and compares
@@ -2170,7 +2049,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         std::fflush(stderr);
         std::_Exit(1);
     };
-
     const std::size_t n_pairs = pairs_.size();
     const std::size_t n_vecs = vector_heap_.size();
     const std::size_t n_strings = string_heap_.size();
@@ -2199,7 +2077,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         const auto frees = ffi_runtime_.opaque_free_flags();
         opaque_free_actual.assign(frees.begin(), frees.end());
     }
-
     GcMarkRegistry ref_marks;
     ref_marks.reset_all_exact(GcHeapBoundsProvider{
         .n_pairs = n_pairs,
@@ -2230,7 +2107,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     std::unordered_set<std::uint64_t> ref_expanded;
     std::unordered_set<std::int64_t> ref_channels;
     std::vector<types::EvalValue> work;
-
     auto push_env_bindings = [&](const Env& e) {
         auto bind_guard = e.lock_bindings_shared();
         const auto named = e.bindings();
@@ -2287,7 +2163,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
                 queue.push_back(parent);
         }
     };
-
     std::unordered_set<const Env*> visited_envs;
     auto visit_env_chain = [&](const Env* root) {
         const Env* cur = root;
@@ -2371,7 +2246,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         for (const auto& entry : snap.entries)
             work.push_back(entry.value);
     }
-
     // Request-arena-owned slots are protected by their owner tag, so they
     // are roots for the reference mark exactly as the sweep treats them.
     pairs_.for_each_owned([&](std::size_t idx, std::uint64_t owner) {
@@ -2403,7 +2277,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
                 work.push_back(types::make_hash(i));
         }
     }
-
     const PendingClosurePins verify_pins(*this);
     std::vector<std::uint64_t> pending_closures;
     seed_pinned_closures(closures_shards_, verify_pins, pending_closures);
@@ -2418,7 +2291,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
             }
         }
     }
-
     FileModeReclaimView empty_view{};
     FileModeMarkContext ref_ctx{
         work,       ref_pair,       ref_jit_pair, ref_vec,   ref_hash,     ref_cell, ref_err,
@@ -2468,7 +2340,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         if (work.empty() && pending_closures.empty())
             break;
     }
-
     auto mark_at_reg = [](const GcMarkArray& bits, std::size_t i) -> Mark {
         return bits.get_or_dead(i);
     };
@@ -2488,7 +2359,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     const bool sweep_floats = !was_minor || st.minor_sweep_floats;
     const bool sweep_hashes = !was_minor || st.minor_sweep_hashes;
     const bool sweep_full_only = !was_minor;
-
     // Pairs.
     for (std::size_t i = 0; i < n_pairs; ++i) {
         const bool ref_live = is_live(ref_pair.get_or_dead(i));
@@ -2660,8 +2530,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }
     (void)mark_at;
 }
-
-
 // Issue #5740: runtime config helpers for TLAB, work-packet parallel mark,
 // and SATB overflow fallback.
 [[nodiscard]] bool gc_tlab_enabled() noexcept {
@@ -2674,7 +2542,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }();
     return enabled;
 }
-
 [[nodiscard]] bool gc_concurrent_mark_enabled() noexcept {
     static const bool enabled = []() {
         // Issue #5931: the knob controls PARALLEL marking (several GC
@@ -2691,7 +2558,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }();
     return enabled;
 }
-
 [[nodiscard]] std::size_t gc_satb_max_entries() noexcept {
     static const std::size_t cap = []() {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_SATB_MAX);
@@ -2702,7 +2568,6 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }();
     return cap;
 }
-
 namespace {
     // Issue #5740: thread-local PairTlab holder supporting up to 4 live
     // Evaluators per thread. Marks nodes as thread_exited on thread exit so
@@ -2722,7 +2587,6 @@ namespace {
         std::uint64_t fast_instance = 0;
         PairTlabNode* fast_node = nullptr;
         ::aura::compiler::WorkerTlabContext* fast_ctx = nullptr;
-
         void clear_fast_if(PairTlabNode* old) noexcept {
             if (fast_node != old)
                 return;
@@ -2731,14 +2595,12 @@ namespace {
             fast_node = nullptr;
             fast_ctx = nullptr;
         }
-
         ~PairTlabTls5740() {
             for (std::size_t idx = 0; idx < count; ++idx) {
                 if (entries[idx].node)
                     entries[idx].node->thread_exited.store(true, std::memory_order_release);
             }
         }
-
         PairTlabNode* get_or_create(const Evaluator* eval, PairTlabRegistry& reg) {
             for (std::size_t idx = 0; idx < count; ++idx) {
                 if (entries[idx].eval == eval) {
@@ -2765,7 +2627,6 @@ namespace {
             }
             return raw;
         }
-
         [[nodiscard]] PairTlabNode* get_fast(const Evaluator* eval, std::uint64_t instance,
                                              PairTlabRegistry& reg) {
             if (fast_node != nullptr && fast_eval == eval && fast_instance == instance &&
@@ -2788,15 +2649,11 @@ namespace {
             return node;
         }
     };
-
     thread_local PairTlabTls5740 tls_pair_tlab{};
-
 } // namespace
-
 void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
     delete state;
 }
-
 // Issue #6135: built-in RootSource implementations registered into
 // Evaluator::root_providers_ on construction and unregistered on teardown.
 // Zero virtual dispatch, zero std::function — all dispatched via compile-time
@@ -2819,7 +2676,6 @@ struct Evaluator::BuiltinRootProviders {
             }
         }
     };
-
     struct FiberResultSource {
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
             std::vector<std::int64_t> values;
@@ -2827,7 +2683,6 @@ struct Evaluator::BuiltinRootProviders {
                 visitor.visit_span(values);
         }
     };
-
     struct FiberOverlaySource {
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
             std::vector<std::int64_t> values;
@@ -2835,7 +2690,6 @@ struct Evaluator::BuiltinRootProviders {
                 visitor.visit_span(values);
         }
     };
-
     struct MetricsInternSource {
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
             std::vector<std::int64_t> values;
@@ -2843,7 +2697,6 @@ struct Evaluator::BuiltinRootProviders {
                 visitor.visit_span(values);
         }
     };
-
     struct CodecInflightSource {
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
             codec_inflight_roots::RegistryLock codec_registry;
@@ -2852,7 +2705,6 @@ struct Evaluator::BuiltinRootProviders {
                 visitor.visit_span(values);
         }
     };
-
     struct EvaluatorInternsSource {
         Evaluator* ev;
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
@@ -2880,7 +2732,6 @@ struct Evaluator::BuiltinRootProviders {
                 visitor.visit_value(*ev->last_eval_current_result_);
         }
     };
-
     struct SwitchDefineSnapsSource {
         Evaluator* ev;
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
@@ -2901,13 +2752,11 @@ struct Evaluator::BuiltinRootProviders {
             }
         }
     };
-
     struct ScopedRaiiHandlesSource {
         void enumerate_roots(gc_roots::RootVisitor& visitor) const {
             gc_roots::GlobalRootSlotRegistry::instance().enumerate_roots(visitor);
         }
     };
-
     static_assert(gc_roots::RootSource<EnvAndModulesSource>);
     static_assert(gc_roots::RootSource<FiberResultSource>);
     static_assert(gc_roots::RootSource<FiberOverlaySource>);
@@ -2916,7 +2765,6 @@ struct Evaluator::BuiltinRootProviders {
     static_assert(gc_roots::RootSource<EvaluatorInternsSource>);
     static_assert(gc_roots::RootSource<SwitchDefineSnapsSource>);
     static_assert(gc_roots::RootSource<ScopedRaiiHandlesSource>);
-
     EnvAndModulesSource env_and_modules;
     FiberResultSource fiber_results{};
     FiberOverlaySource fiber_overlays{};
@@ -2925,13 +2773,11 @@ struct Evaluator::BuiltinRootProviders {
     EvaluatorInternsSource evaluator_interns;
     SwitchDefineSnapsSource switch_define_snaps;
     ScopedRaiiHandlesSource scoped_raii_handles{};
-
     explicit BuiltinRootProviders(Evaluator* ev)
         : env_and_modules{ev}
         , evaluator_interns{ev}
         , switch_define_snaps{ev} {}
 };
-
 void Evaluator::init_gc_root_providers() {
     if (builtin_root_providers_)
         return;
@@ -2946,7 +2792,6 @@ void Evaluator::init_gc_root_providers() {
     root_providers_.register_provider(p.switch_define_snaps, "switch_define_snaps");
     root_providers_.register_provider(p.scoped_raii_handles, "scoped_raii_handles");
 }
-
 void Evaluator::teardown_gc_root_providers() noexcept {
     if (!builtin_root_providers_)
         return;
@@ -2961,7 +2806,6 @@ void Evaluator::teardown_gc_root_providers() noexcept {
     root_providers_.unregister_provider(&p.env_and_modules);
     builtin_root_providers_.reset();
 }
-
 void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
     if (!inc_gc_marking_.load(std::memory_order_acquire))
         return;
@@ -2985,7 +2829,6 @@ void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
         st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
-
 void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
     if (types::is_bool(value) || types::is_void(value) || types::is_unspecified(value) ||
         types::is_primitive(value) || types::is_symbol(value))
@@ -3019,11 +2862,9 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
             st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
-
 void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     inc_gc_note_pair_reuse_n(std::span<const std::size_t>(&index, 1));
 }
-
 void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexcept {
     IncGcState* st = inc_gc_.get();
     if (ids.empty() || st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3090,7 +2931,6 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
             st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
-
 void Evaluator::inc_gc_note_string_mint(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3098,7 +2938,6 @@ void Evaluator::inc_gc_note_string_mint(std::size_t index) noexcept {
     if (index < st->marks.marks<HeapKind::String>().size())
         st->marks.marks<HeapKind::String>().mark_barrier_live(index, Mark::Old);
 }
-
 void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3110,7 +2949,6 @@ void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
             inc_gc_satb_push(element);
     }
 }
-
 void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3130,7 +2968,6 @@ void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
     if (index < cells_.size() && !cells_.slot_on_freelist(index))
         inc_gc_satb_push(cells_.load_slot(CellSlotId::from_size(index)));
 }
-
 void Evaluator::inc_gc_note_frame_reuse(EnvId index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3143,7 +2980,6 @@ void Evaluator::inc_gc_note_frame_reuse(EnvId index) noexcept {
         st->frame_scanned[index] = 0;
     }
 }
-
 bool Evaluator::inc_gc_needs_roots() const noexcept {
     const IncGcState* st = inc_gc_.get();
     if (st == nullptr)
@@ -3151,12 +2987,10 @@ bool Evaluator::inc_gc_needs_roots() const noexcept {
     return st->phase == IncGcState::Phase::Idle || st->phase == IncGcState::Phase::RootScan ||
            (st->phase == IncGcState::Phase::Remark && !st->remark_roots_done);
 }
-
 bool Evaluator::inc_gc_in_root_scan() const noexcept {
     const IncGcState* st = inc_gc_.get();
     return st != nullptr && st->phase == IncGcState::Phase::RootScan;
 }
-
 bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
     const IncGcState* st = inc_gc_.get();
     if (st == nullptr || !sticky_eval_enabled() || gc_verify_enabled() || aura_gc_pending_reclaim())
@@ -3180,7 +3014,6 @@ bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
     }
     return true;
 }
-
 void Evaluator::inc_gc_abort() noexcept {
     inc_gc_marking_.store(false, std::memory_order_release);
     inc_gc_starting_.store(false, std::memory_order_release);
@@ -3211,7 +3044,6 @@ void Evaluator::inc_gc_abort() noexcept {
         st->satb_overflowed.store(false, std::memory_order_release);
     }
 }
-
 bool Evaluator::reclaim_tw_incremental_step(
     std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
     std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
@@ -3234,7 +3066,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             return false;
         end_startup_phase();
     }
-
     if (aura::gc_hooks::should_defer_destructive_gc())
         (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
@@ -3253,7 +3084,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         return false;
     }
-
     struct Active {
         bool& flag;
         explicit Active(bool& f)
@@ -3266,14 +3096,12 @@ bool Evaluator::reclaim_tw_incremental_step(
         Active& operator=(Active&&) = delete;
         ~Active() { flag = false; }
     } active(file_reclaim_active_);
-
     if (!aura_host_gc_begin())
         return false;
     struct HostGcEnd {
         ~HostGcEnd() { aura_host_gc_end(); }
     } host_gc_end;
     (void)host_gc_end;
-
     if (!inc_gc_)
         inc_gc_.reset(new IncGcState());
     IncGcState& st = *inc_gc_;
@@ -3292,7 +3120,6 @@ bool Evaluator::reclaim_tw_incremental_step(
     } watchdog_done_guard{out_cycle_done};
     const std::uint64_t slice_cpu_start_us = gc_thread_cpu_us();
     std::uint64_t deadline_us = slice_start_us + slice_budget_us;
-
     auto push_env_to = [](const Env& e, std::vector<EvalValue>& dst) {
         auto bind_guard = e.lock_bindings_shared();
         const auto named = e.bindings();
@@ -3307,7 +3134,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                 dst.push_back(b.second);
         }
     };
-
     auto absorb_frames = [&](std::vector<EnvId>& ids) {
         if (ids.empty())
             return;
@@ -3349,7 +3175,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                 queue.push_back(parent);
         }
     };
-
     // Issue #6135: collect_roots_into iterates the Evaluator's RootProviderRegistry
     // instead of a hand-maintained per-source checklist.
     auto snapshot_heap_bounds_for_cycle = [&]() {
@@ -3405,21 +3230,18 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                  opaque_heap_.size());
         }
     };
-
     auto collect_roots_into = [&](bool initial_snapshot, const PendingClosurePins& pending_pins) {
         std::vector<EnvId> pending;
         // Open-addressed power-of-2 pointer set reusing st.visited_env_table
         // (zero per-node malloc/free when scanning 10k+ parked fibers, #5739).
         EnvPtrSet visited(st.visited_env_table,
                           (stack_envs.size() + modules_.size() + ::aura::scale::kBits32) * 2);
-
         struct VisitorCtx {
             IncGcState* st;
             std::vector<EnvId>* pending;
             EnvPtrSet* visited;
             void (*push_env)(const Env&, std::vector<EvalValue>&);
         } vctx{&st, &pending, &visited, +push_env_to};
-
         auto on_value = [](void* raw_ctx, std::int64_t raw) {
             static_cast<VisitorCtx*>(raw_ctx)->st->work.push_back(EvalValue(raw));
         };
@@ -3460,7 +3282,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                 cur = cur->parent();
             }
         };
-
         struct CallFrameRootSource {
             std::span<const Env* const> call_envs;
             std::span<const EvalValue> call_held;
@@ -3472,11 +3293,9 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
         };
         static_assert(gc_roots::RootSource<CallFrameRootSource>);
-
         const CallFrameRootSource call_source{stack_envs, held};
         const gc_roots::ScopedRootProvider call_reg(root_providers_, call_source, "call_frame");
         gc_roots::RootVisitor visitor(&vctx, on_value, on_frame, on_env, initial_snapshot);
-
         if (initial_snapshot) {
             // Issue #5294: hold the codec registry lock across root enumeration
             // and heap-bound sampling so a concurrent decode cannot mint between
@@ -3488,11 +3307,9 @@ bool Evaluator::reclaim_tw_incremental_step(
         } else {
             root_providers_.enumerate_all(visitor);
         }
-
         absorb_frames(pending);
         seed_pinned_closures(closures_shards_, pending_pins, st.pending_closures);
     };
-
     auto drain_satb = [&]() {
         {
             std::scoped_lock lock(st.satb_mtx);
@@ -3509,7 +3326,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.work.push_back(EvalValue(raw));
         }
     };
-
     // Issue #5784: objects minted after the snapshot are invisible to a
     // bitmap sized once at Idle (`id >= seen_*_n` returns without tracing).
     // Grow the bitmaps to the live heap so a reachable newborn is traced.
@@ -3538,7 +3354,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             },
             /*include_hash=*/false);
     };
-
     // Issue #5744: scan dirty cards in the lock-free remembered set and push
     // outgoing heap pointers from OLD containers (seen_* == 1) onto st.work.
     // O(dirty cards) via 2-level summary bitmasks; zero cost when clean.
@@ -3651,10 +3466,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                                               std::memory_order_relaxed);
         }
     };
-
     if (st.phase != IncGcState::Phase::Idle && st.cycle_id != 0)
         aura::gc_trace::set_current_cycle_context(st.cycle_id, st.minor_cycle);
-
     // ── Phase 1: Idle -> StartCycle (Root Snapshot STW) ────────────────────
     if (st.phase == IncGcState::Phase::Idle) {
         // Issue #5929: the drain of every PairTlab and the switch to the
@@ -3680,7 +3493,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         contract_assert(inc_gc_starting_.load(std::memory_order_relaxed));
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
-
         // Issue #5744: decide Sticky Minor vs Full cycle.
         constexpr std::uint32_t kStickyMaxMinorStreak = 8;
         constexpr std::uint32_t kStickyClosureFullThreshold = 2048;
@@ -3707,7 +3519,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         st.cycle_id = aura::gc_trace::next_cycle_id();
         st.cycle_slices = 0;
         aura::gc_trace::set_current_cycle_context(st.cycle_id, st.minor_cycle);
-
         // Atomically consume young-allocation flags for this cycle so any
         // allocation during the cycle is guaranteed to be seen by the next one.
         const std::uint64_t young_str_a =
@@ -3736,7 +3547,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.minor_sweep_hashes = true;
             st.minor_sweep_floats = true;
         }
-
         st.closure_hi_at_mark = aura_gc_sweep_published_closure_hi() != 0
                                     ? aura_gc_sweep_published_closure_hi()
                                     : closure_id_watermark();
@@ -3746,7 +3556,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         st.bytes_at_cells_swept = 0;
         st.cycle_gc_us = 0;
         st.marked_count = 0;
-
         if (!st.minor_cycle) {
             st.live_channel_ids.clear();
             st.channels_at_mark.clear();
@@ -3790,10 +3599,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::vector<std::int64_t> stale_satb;
             aura_gc_satb_drain(stale_satb);
         }
-
         const PendingClosurePins pending_pins(*this);
         collect_roots_into(/*initial_snapshot=*/true, pending_pins);
-
         const std::size_t jit_pair_n =
             static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base());
         const GcHeapBoundsProvider snap_bounds{
@@ -3850,7 +3657,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             // Enqueue all old->new edges recorded in the remembered set.
             scan_sticky_cards_into();
         }
-
         FileModeReclaimView view;
         FileModeMarkContext init_ctx{st.work,
                                      st.marks.marks<HeapKind::Pair>(),
@@ -3895,14 +3701,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                                         *static_cast<FileModeMarkContext*>(ud));
             },
             &init_ctx);
-
         inc_gc_move_phase(st.phase, more_root_chunks ? IncGcPhase::RootScan : IncGcPhase::Marking);
         st.set_satb_active(true);
         inc_gc_marking_.store(true, std::memory_order_release);
         inc_gc_active_.store(true, std::memory_order_release);
         tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
         cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
-
         const std::uint64_t roots_init_end_us = aura::gc_trace::now_steady_us();
         aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0, roots_init_end_us,
                                          roots_w0, aura::gc_trace::now_wall_ms());
@@ -3966,7 +3770,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             aura::gc_trace::RootsSubPhase::Scan,
             roots_scan_end_us >= roots_t0 ? (roots_scan_end_us - roots_t0) : 0);
     }
-
     // Issue #5923: a remark root scan can consume the whole slice budget.
     // Without a fresh deadline the remark body is skipped forever and the
     // same root scan repeats; grant the bounded remark one more budget.
@@ -3981,12 +3784,10 @@ bool Evaluator::reclaim_tw_incremental_step(
         const std::uint64_t mark_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t mark_w0 = aura::gc_trace::now_wall_ms();
         std::size_t slice_marked = 0;
-
         drain_satb();
         // Issue #5784: newborns minted since the snapshot are past the
         // bitmap. Grow before init_fast_ptrs so this slice traces them.
         grow_seen_to_heap();
-
         FileModeReclaimView view;
         FileModeMarkContext mark_ctx{st.work,
                                      st.marks.marks<HeapKind::Pair>(),
@@ -4018,7 +3819,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             mark_ctx.string_owner = &string_arena_owner_;
         }
         mark_ctx.pending_closures = &st.pending_closures;
-
         const PendingClosurePins pending_pins(*this);
         // Issue #5740: SATB queue overflow fallback — degrade cleanly to STW
         // Remark which re-scans all roots so no dropped SATB edge is lost.
@@ -4050,7 +3850,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         constexpr std::size_t kMarkCheckBatch = 1024;
         bool budget_exhausted = pre_mark_budget_hit.load(std::memory_order_relaxed);
-
         for (int guard = 0; st.phase == IncGcState::Phase::Marking && guard < 1000000; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
@@ -4106,7 +3905,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (st.work.empty() && st.pending_closures.empty())
                 break;
         }
-
         gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
                                               std::memory_order_relaxed);
         gc_nopointers_hashes_skipped_.fetch_add(mark_ctx.nopointers_hashes_skipped,
@@ -4115,20 +3913,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                                             std::memory_order_relaxed);
         gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
                                              std::memory_order_relaxed);
-
         if (slice_marked > 0) {
             aura::gc_trace::record_stw_phase(
                 "mark", "tw_inc_gc", mark_t0, aura::gc_trace::now_steady_us(), mark_w0,
                 aura::gc_trace::now_wall_ms(), static_cast<std::uint64_t>(slice_marked), 0);
         }
-
         if (st.work.empty() && st.pending_closures.empty() &&
             (!budget_exhausted || slice_marked == 0)) {
             inc_gc_move_phase(st.phase, IncGcPhase::Remark);
             st.remark_roots_done = false;
         }
     }
-
     // ── Phase 2b: Final Remark STW (requires fresh root snapshot) ──────────
     // Do not start remark after this slice's deadline. The old work.empty()
     // clause walked the whole live set in the slice that finished marking.
@@ -4140,11 +3935,9 @@ bool Evaluator::reclaim_tw_incremental_step(
          aura::gc_trace::now_steady_us() < deadline_us)) {
         const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
-
         // Issue #5784: last chance to see a newborn before SATB disarms.
         // init_fast_ptrs below must observe the grown buffers.
         grow_seen_to_heap();
-
         FileModeReclaimView view;
         FileModeMarkContext mark_ctx{st.work,
                                      st.marks.marks<HeapKind::Pair>(),
@@ -4176,7 +3969,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             mark_ctx.string_owner = &string_arena_owner_;
         }
         mark_ctx.pending_closures = &st.pending_closures;
-
         const PendingClosurePins remark_pins(*this);
         if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel))
             gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
@@ -4209,7 +4001,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         drain_satb();
         if (st.minor_cycle)
             scan_sticky_cards_into();
-
         constexpr std::size_t kRemarkCheckBatch = 1024;
         bool remark_budget_exhausted = false;
         for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
@@ -4252,7 +4043,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (st.work.empty() && st.pending_closures.empty())
                 break;
         }
-
         gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
                                               std::memory_order_relaxed);
         gc_nopointers_hashes_skipped_.fetch_add(mark_ctx.nopointers_hashes_skipped,
@@ -4307,7 +4097,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             deadline_us =
                 std::min(deadline_us, large_sweep_backlog ? now_us : now_us + slice_budget_us);
         }
-
         st.remark_roots_done = true;
         const std::uint64_t rem_end_us = aura::gc_trace::now_steady_us();
         aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0, rem_end_us, rem_w0,
@@ -4315,7 +4104,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         aura::gc_trace::record_roots_subphase(aura::gc_trace::RootsSubPhase::Remark,
                                               rem_end_us >= rem_t0 ? (rem_end_us - rem_t0) : 0);
     }
-
     // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────
     if (st.phase == IncGcState::Phase::Sweeping &&
         (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
@@ -4335,7 +4123,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         };
         std::size_t minor_blocks_per_chunk = 2; // 8192 pairs
         const auto voidv = types::make_void();
-
         // Issue #5784: remark disarms SATB, then the mutator runs between
         // sweep slices. A string that becomes reachable after remark (newborn
         // pair, reused black cell, or a frame entered since the last slice)
@@ -4398,7 +4185,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             for (const auto& h : held)
                 st.work.push_back(h);
             absorb_frames(pending);
-
             FileModeReclaimView view;
             FileModeMarkContext mark_ctx{st.work,
                                          st.marks.marks<HeapKind::Pair>(),
@@ -4486,7 +4272,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                  std::memory_order_relaxed);
             shade_done = st.work.empty() && st.pending_closures.empty();
         }
-
         // Issue #5739 follow-up: arena pairs minted between slices are shaded
         // here, once per slice, before any string slot can be freed. The
         // mutator is stopped inside this slice, so the per-chunk repeat in
@@ -4495,7 +4280,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::scoped_lock shade_lock(alloc_storage_lock_);
             shade_arena_pair_strings(st.marks.marks<HeapKind::String>());
         }
-
         // Escalation bursts (#5930) run several slices from one safepoint
         // with a shared slice start; those slices start past the nominal
         // deadline but must still advance one full chunk per slice. Only
@@ -4509,7 +4293,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             // sub-chunk checks below stop when a fresh slice deadline expires
             // so a full 8192-slot chunk cannot leak past the budget.
             minor_blocks_per_chunk = slice_overdue ? 1 : 2;
-
             if (st.sweep_stage == SweepStage::Pairs) {
                 // Stage 1: pairs_
                 std::scoped_lock lock(alloc_storage_lock_);
@@ -5127,7 +4910,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if (should_prune_closure_stamps_gc())
                         (void)prune_closure_tenant_stamps();
                 }
-
                 st.dead_snaps.clear();
                 {
                     std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount>
@@ -5198,7 +4980,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                     }
                     cap_snap_epoch.fetch_add(1, std::memory_order_release);
                 }
-
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
                     if (aura_pair_gc_armed() &&
@@ -5244,7 +5025,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 nullptr);
                         }
                     }
-
                     const auto cur_allocs =
                         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                     const auto cur_bytes =
@@ -5284,10 +5064,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                         std::max<std::uint64_t>(kReclaimBytesFloor, live_bytes / 4),
                         std::memory_order_relaxed);
                 }
-
                 tw_closure_allocs_.store(0, std::memory_order_relaxed);
                 ++file_heap_reclaim_runs_;
-
                 std::vector<std::pair<void*, void*>> native_fins;
                 if (!st.minor_cycle) {
                     std::scoped_lock lock(alloc_storage_lock_);
@@ -5310,7 +5088,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                      st.channels_at_mark,
                                                      std::move(st.live_channel_ids));
                 }
-
                 // Issue #5738: trim dead trailing string blocks, shrink oversized
                 // incremental mark bitmaps after spike-and-free, run bounded STW
                 // sparse-region evacuation if fragmentation > 25%, and scavenge
@@ -5358,7 +5135,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                     (void)aura::region_heap::global_heap().scavenge_free_regions(
                         /*force_all=*/false);
                 }
-
                 // Issue #5744: arm sticky old marks after a clean Full cycle.
                 if (sticky_eval_enabled()) {
                     std::scoped_lock lock(alloc_storage_lock_);
@@ -5405,14 +5181,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                 did_sweep_work = true;
             }
         }
-
         if (did_sweep_work) {
             aura::gc_trace::record_stw_phase("sweep", "tw_inc_gc", sweep_t0,
                                              aura::gc_trace::now_steady_us(), sweep_w0,
                                              aura::gc_trace::now_wall_ms());
         }
     }
-
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
     const std::uint64_t slice_cpu_us = gc_thread_cpu_us();
     st.cycle_gc_us +=
@@ -5426,7 +5200,6 @@ bool Evaluator::reclaim_tw_incremental_step(
     }
     return true;
 }
-
 void Evaluator::abandon_file_heap_freelists() {
     inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
@@ -5441,14 +5214,12 @@ void Evaluator::abandon_file_heap_freelists() {
     tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
     cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 }
-
 void Evaluator::abandon_vector_reuse_freelist() {
     inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
     vector_reuse_freelist_.clear();
     vector_on_freelist_.clear();
 }
-
 void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_n) {
     inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
@@ -5463,13 +5234,11 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
     tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
     cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 }
-
 // Issue #5781 / #5740: native car/cdr of an interpreter pair. PairHeap blocks
 // never reallocate, so in-range reads without production tenant stamps run
 // lock-free.
 extern "C" void aura_set_eval_pair_field_fn(int (*fn)(std::uint64_t, int, std::int64_t*)) noexcept;
 extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
-
 // Issue #6070 follow-up: a native JIT body reading an evaluator pair (e.g.
 // `(car r)` over an interpreter list) receives the field in the JIT value
 // model. Evaluator strings carry an evaluator-heap index, so re-mint them in
@@ -5484,7 +5253,6 @@ static std::int64_t eval_pair_field_for_jit(Evaluator* ev, std::int64_t raw) {
     const auto text = sh.view_at(sidx);
     return aura_alloc_string_len(text.data(), text.size());
 }
-
 extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t* out) {
     if (out == nullptr || id >= aura_pair_jit_base())
         return 0;
@@ -5512,14 +5280,12 @@ extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t
     *out = eval_pair_field_for_jit(ev, raw);
     return 1;
 }
-
 namespace {
     struct EvalPairFieldInstall {
         EvalPairFieldInstall() noexcept { aura_set_eval_pair_field_fn(&aura_eval_pair_field); }
     };
     const EvalPairFieldInstall g_eval_pair_field_install{};
 } // namespace
-
 // Issue #6163: PairTlab fast-path lockless drain contract.
 //
 // mint_pair's owner-thread fast path bumps cur_id / pops free_buf directly and
@@ -5572,7 +5338,6 @@ void Evaluator::drain_all_pair_tlabs_locked() noexcept {
                 gc_tlab_hits_total_.fetch_add(hit_count, std::memory_order_relaxed);
         });
 }
-
 // Issue #5924: the error-cause store is append-only for address stability,
 // so dead causes are reclaimed through a free list. Only a full mark proves
 // a slot dead: a sticky minor cycle skips old pairs and may not reach an
@@ -5581,7 +5346,6 @@ std::uint64_t Evaluator::primitive_error_reused_total() const {
     std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
     return primitive_error_state_ ? primitive_error_state_->reused_total : 0;
 }
-
 std::vector<std::uint8_t> Evaluator::primitive_error_free_snapshot(std::size_t& n) const {
     std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
     n = error_values_.size();
@@ -5594,7 +5358,6 @@ std::vector<std::uint8_t> Evaluator::primitive_error_free_snapshot(std::size_t& 
         flags[i] = source[i];
     return flags;
 }
-
 std::size_t Evaluator::sweep_primitive_error_store(const GcMarkArray& seen, std::size_t n,
                                                    const std::vector<std::uint8_t>& free_at_mark) {
     std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
@@ -5626,12 +5389,10 @@ std::size_t Evaluator::sweep_primitive_error_store(const GcMarkArray& seen, std:
         state.reclaim_armed = false;
     return freed;
 }
-
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
     auto* req_frame = aura::req_arena::current_frame();
     const bool pace_shared = (req_frame == nullptr || req_frame->fiber_private);
     const std::uint64_t owner_id = req_frame != nullptr ? req_frame->id : 0;
-
     // Issue #5740: per-thread 256-slot PairTlab lock-free bump / freelist-batch
     // fast path over stable-block PairHeap + PairOwnerHeap. Takes
     // alloc_storage_lock_ only once every 256 pairs on refill.
@@ -5831,7 +5592,6 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
             }
         }
     }
-
     std::scoped_lock lock(alloc_storage_lock_);
     // Issue #5761: a fiber-private frame is long-lived; its mints still pace
     // the shared collector (env frames and other untagged garbage need it).
@@ -5888,7 +5648,6 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     finish_pair_owner(id);
     return id;
 }
-
 std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::EvalValue> items,
                                                          types::EvalValue tail, bool check_quota) {
     const std::size_t n = items.size();
@@ -5994,7 +5753,6 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
     }
     return out;
 }
-
 std::optional<std::vector<types::EvalValue>>
 Evaluator::mint_pairs_shallow(std::span<const types::EvalValue> cars,
                               std::span<const types::EvalValue> cdrs) {
@@ -6043,7 +5801,6 @@ Evaluator::mint_pairs_shallow(std::span<const types::EvalValue> cars,
     }
     return out;
 }
-
 std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     note_sticky_young_vec_alloc();
@@ -6114,7 +5871,6 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
     finish_vec_owner(id);
     return id;
 }
-
 std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types::EvalValue> cells,
                                                           std::size_t ncols, bool check_quota) {
     if (cells.empty() || ncols == 0)
@@ -6298,7 +6054,6 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     inc_gc_note_pair_reuse_n(reused); // still under alloc_storage_lock_
     return out;
 }
-
 bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalValue>> items,
                                   std::span<std::size_t> ids, bool check_quota) {
     if (items.empty())
@@ -6426,7 +6181,6 @@ bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalVal
     }
     return true;
 }
-
 std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     note_sticky_young_vec_alloc();
@@ -6493,7 +6247,6 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
     finish_vec_owner(id);
     return id;
 }
-
 types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     // RFC 4180, bytes not code points. A quote is special only at the start
     // of a field; "" inside quotes is one quote; CR, LF and CRLF end a
@@ -6501,12 +6254,10 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     // record. Empty input is ().
     if (text.empty())
         return make_void();
-
     std::vector<std::size_t> sids;
     std::vector<std::uint32_t> row_ends;
     sids.reserve(text.size() / 2 + 1);
     row_ends.reserve(text.size() / 8 + 1);
-
     std::scoped_lock lock(alloc_storage_lock_);
     std::string cur;
     bool in_q = false;
@@ -6560,21 +6311,18 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     }
     if (row_ends.empty())
         return make_void();
-
     std::uint32_t prev_end = 0;
     for (const auto end : row_ends) {
         if (end < prev_end || static_cast<std::size_t>(end) > sids.size())
             return make_void();
         prev_end = end;
     }
-
     // Issue #6006: register every bulk-minted string with the incremental
     // GC / request-arena owners unconditionally; tenant stamps are gated
     // inside note_inrange_string_mints.
     if (!sids.empty())
         note_sticky_young_string_alloc();
     note_inrange_string_mints(sids);
-
     const auto npairs = sids.size() + row_ends.size();
     if (pairs_.size() > std::numeric_limits<std::size_t>::max() - npairs)
         return make_void();
@@ -6583,7 +6331,6 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
         pairs_.reserve(need);
     file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(npairs),
                                               std::memory_order_relaxed);
-
     // Same slot rules as mint_pair, without taking the lock again.
     auto cons = [this](types::EvalValue car, types::EvalValue cdr) -> types::EvalValue {
         while (!pair_reuse_freelist_.empty()) {
@@ -6616,7 +6363,6 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
             sticky_pair_young_blocks_.mark_dirty(id);
         return make_pair(static_cast<std::uint64_t>(id));
     };
-
     types::EvalValue result = make_void();
     for (std::size_t r = row_ends.size(); r-- > 0;) {
         const auto begin = r == 0 ? std::uint32_t{0} : row_ends[r - 1];
@@ -6628,17 +6374,13 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     }
     return result;
 }
-
 extern "C" std::size_t aura_jit_closure_env_snapshot(std::uint64_t cid,
                                                      std::int64_t** out_ptr) noexcept
     __attribute__((weak));
-
 // ── Issue #5714: Request-level arena enter / escape promotion / bulk exit ──
-
 aura::req_arena::RequestArenaFrame* Evaluator::enter_request_arena() noexcept {
     return aura::req_arena::push_frame();
 }
-
 aura::req_arena::RequestArenaFrame* Evaluator::enter_fiber_private_heap() noexcept {
     if (!aura::req_arena::fiber_private_heap_enabled())
         return nullptr;
@@ -6650,7 +6392,6 @@ aura::req_arena::RequestArenaFrame* Evaluator::enter_fiber_private_heap() noexce
     }
     return frame;
 }
-
 // Issue #5761: graduation is a promotion without the walk. Every object in
 // the frame's slot lists that still carries this frame's tag becomes an
 // ordinary shared-heap object; the shared collector already marks through
@@ -6734,7 +6475,6 @@ std::uint64_t Evaluator::graduate_fiber_private_heap(aura::req_arena::RequestAre
     }
     return objs + closures;
 }
-
 void Evaluator::arena_promote_value(const types::EvalValue& root, const char* site) {
     auto* frame = aura::req_arena::active_stack().raw_top();
     if (!frame)
@@ -6744,7 +6484,6 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         types::is_symbol(root) || types::is_keyword(root) || types::is_float(root) ||
         types::is_primitive(root))
         return;
-
     // Issue #6182: a value already on the shared heap has no arena-owned
     // reachable subgraph — every store into a global container promotes its
     // incoming value first. Return in O(1) instead of walking the entire
@@ -6783,11 +6522,9 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
     };
     if (!needs_promotion(root))
         return;
-
     aura::req_arena::GlobalAllocGuard suppress_arena;
     const auto escape_site =
         aura::req_arena::escape_site_from_name(site ? std::string_view(site) : "other");
-
     std::vector<types::EvalValue> work;
     work.push_back(root);
     std::unordered_set<std::uint64_t> seen_pair;
@@ -6797,10 +6534,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
     std::unordered_set<std::uint64_t> seen_cell;
     std::unordered_set<std::uint64_t> seen_err;
     std::unordered_set<std::uint32_t> seen_frame;
-
     std::uint64_t promoted_objs = 0;
     std::uint64_t promoted_bytes = 0;
-
     auto push_env_frame = [&](auto&& self, EnvId eid, int hops) -> void {
         if (hops > ::aura::scale::kBits64 || eid == NULL_ENV_ID || !is_valid_env_id(eid))
             return;
@@ -6829,7 +6564,6 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                 work.push_back(b);
         self(self, parent, hops + 1);
     };
-
     for (std::size_t wi = 0; wi < work.size(); ++wi) {
         const auto v = work[wi];
         if (types::is_string(v)) {
@@ -7057,11 +6791,9 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             continue;
         }
     }
-
     if (promoted_objs > 0)
         frame->note_promote(escape_site, promoted_objs, promoted_bytes);
 }
-
 types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFrame* frame,
                                                types::EvalValue result) {
     if (!frame)
@@ -7070,16 +6802,13 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
         g_active_fiber_private_frames.fetch_sub(1, std::memory_order_relaxed);
     const std::uint64_t fid = frame->id;
     const bool do_poison = aura::req_arena::poison_enabled();
-
     // 1. Promote return value out of this arena before releasing dead slots.
     const std::uint64_t t0_us = aura::perf_obs::now_steady_us();
     arena_promote_value(result, "return");
     const std::uint64_t promote_dur_us = aura::perf_obs::now_steady_us() - t0_us;
-
     // 2. Bulk-reclaim all remaining unpromoted slots owned by `fid`.
     std::uint64_t reclaimed = 0;
     std::vector<std::size_t> dead_strings;
-
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto voidv = types::make_void();
@@ -7089,7 +6818,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                                        !inc_gc_active_.load(std::memory_order_acquire);
         if (sticky_st != nullptr && sticky_st->sticky_valid && !clear_sticky_idle)
             sticky_st->sticky_valid = false; // mid-cycle arena pop: next cycle runs Full
-
         // Pairs
         for (auto* c = frame->pairs_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
@@ -7126,7 +6854,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 }
             }
         }
-
         // Vectors
         for (auto* c = frame->vectors_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
@@ -7157,7 +6884,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 }
             }
         }
-
         // Cells
         for (auto* c = frame->cells_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
@@ -7186,7 +6912,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 }
             }
         }
-
         // Collect dead string slot ids while clearing string_arena_owner_.
         for (auto* c = frame->strings_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
@@ -7216,7 +6941,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
             reclaimed += string_heap_.release_arena_slots(dead_strings, do_poison);
         }
     }
-
     // Hash tables (lock order: hash_tables_mtx_ before alloc_storage_lock_)
     if (frame->hashes_head != nullptr) {
         std::scoped_lock hlock(hash_tables_mtx_);
@@ -7266,7 +6990,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
             }
         }
     }
-
     // Closures (each shard locked independently)
     if (frame->closures_head != nullptr) {
         bool erased_any = false;
@@ -7293,7 +7016,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
             drop_apply_closure_tls();
         }
     }
-
     // Issue #6021: frame objects can be reused; drop any unused cell-batch
     // coordinates after the cells cleanup above returned their ids.
     frame->cell_tlab_clear();
@@ -7301,7 +7023,6 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
     aura::req_arena::finish_and_pop_frame(frame, reclaimed, promote_dur_us);
     return result;
 }
-
 // Issue #6107: startup-phase persistent bump arena lifecycle.
 void Evaluator::begin_startup_phase() {
     startup_phase_active_.store(true, std::memory_order_release);
@@ -7310,39 +7031,31 @@ void Evaluator::begin_startup_phase() {
     startup_arena_.begin_phase();
     ::aura::core::begin_startup_phase();
 }
-
 void Evaluator::end_startup_phase() {
     startup_phase_active_.store(false, std::memory_order_release);
     if (::aura::core::startup_phase_active())
         ::aura::core::end_startup_phase();
     promote_startup_phase_();
 }
-
 [[nodiscard]] bool Evaluator::in_startup_phase() const noexcept {
     return startup_phase_active_.load(std::memory_order_acquire) ||
            ::aura::core::startup_phase_active();
 }
-
 [[nodiscard]] bool Evaluator::startup_phase_promoted() const noexcept {
     return startup_phase_promoted_.load(std::memory_order_acquire);
 }
-
 [[nodiscard]] std::uint64_t Evaluator::startup_gc_trigger_count() const noexcept {
     return startup_gc_trigger_count_.load(std::memory_order_acquire);
 }
-
 [[nodiscard]] std::uint64_t Evaluator::startup_promoted_slabs() const noexcept {
     return startup_promoted_slabs_.load(std::memory_order_acquire);
 }
-
 [[nodiscard]] std::uint64_t Evaluator::startup_arena_used_bytes() const noexcept {
     return startup_arena_.used_bytes();
 }
-
 [[nodiscard]] std::size_t Evaluator::startup_module_record_count() const noexcept {
     return startup_module_records_.size();
 }
-
 void Evaluator::note_startup_module_loaded(const std::string& key, std::size_t source_bytes,
                                            const void* module_arena, const void* module_env,
                                            std::size_t pair_begin, std::size_t pair_end,
@@ -7369,7 +7082,6 @@ void Evaluator::note_startup_module_loaded(const std::string& key, std::size_t s
     startup_module_records_[key] = record;
     startup_phase_touched_.store(true, std::memory_order_release);
 }
-
 void Evaluator::retire_startup_module(const std::string& key) {
     const auto found = startup_module_records_.find(key);
     if (found == startup_module_records_.end())
@@ -7380,7 +7092,6 @@ void Evaluator::retire_startup_module(const std::string& key) {
     }
     startup_module_records_.erase(found);
 }
-
 void Evaluator::promote_startup_phase_() {
     if (!startup_phase_touched_.load(std::memory_order_acquire) ||
         startup_phase_promoted_.exchange(true, std::memory_order_acq_rel))
@@ -7394,5 +7105,4 @@ void Evaluator::promote_startup_phase_() {
     tw_closure_allocs_.store(0, std::memory_order_relaxed);
     reset_file_heap_allocs_since_reclaim();
 }
-
 } // namespace aura::compiler
