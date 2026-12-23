@@ -6347,7 +6347,7 @@ namespace {
 // deopt_pending consult (#3441), named gate (#3412), native invoke +
 // cache write (#1305/#1707). Future dispatch surfaces MUST route through
 // this entry: direct g_closure_func_ids reads / native fn-ptr invocation
-// outside this table TU fail scripts/check_closure_dispatch_entry_3635.py
+// outside this table TU fail scripts/coverage_closure_dispatch_entry.py
 // (gate; per-line "#3635-allow-direct" annotation opt-out).
 // Issue #4451: leave-native refuses return fixnum 0. Stamp the #4084
 // sentinel first so a JIT caller can leave native too. A real native

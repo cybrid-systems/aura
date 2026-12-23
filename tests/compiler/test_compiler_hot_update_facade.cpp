@@ -15,7 +15,7 @@
 //   AC3: Two threads concurrently call hard_invalidate_via_facade (100
 //        calls each) without crash / data race. Verifies the multi-eval
 //        + concurrent fiber soak entry point is race-free.
-//   AC4: scripts/check_dual_track_facade_3112.py --strict returns 0
+//   AC4: scripts/coverage_dual_track_facade.py --strict returns 0
 //        (audit clean — no residual direct bridge-symbol call sites
 //        outside the bridge impl + facades).
 //   AC5: Existing decide_and_reemit body still calls aura_reemit_aot_for_dirty
@@ -147,7 +147,7 @@ static void ac3_concurrent_facade_no_crash() {
 // failure here means a new direct call site was added without forwarding
 // to the facade.
 static void ac4_linter_strict_clean() {
-    const int rc = std::system("python3 scripts/check_dual_track_facade_3112.py --strict "
+    const int rc = std::system("python3 scripts/coverage_dual_track_facade.py --strict "
                                "> /tmp/linter_3112.log 2>&1");
     CHECK(rc == 0, "AC4: bridge symbol audit linter --strict returns 0 (no direct "
                    "calls outside bridge impl + facades)");
@@ -224,7 +224,7 @@ static void ac3129_facade_owns_full_invalidate() {
 
     // AC4: bridge audit linter (#3112) still passes after #3129.
     {
-        const int rc = std::system("python3 scripts/check_dual_track_facade_3112.py --strict "
+        const int rc = std::system("python3 scripts/coverage_dual_track_facade.py --strict "
                                    "> /tmp/linter_3112_after_3129.log 2>&1");
         CHECK(rc == 0, "ac3129 AC4: bridge audit linter still clean after #3129 fix");
     }
@@ -347,10 +347,10 @@ static void ac3150_facade_owns_full_joint_epoch_and_dirty() {
     // linter script introduced (extend the #3129 linter only).
     {
         const int rc_b =
-            std::system("python3 scripts/coverage/checks/check_facade_owns_full_invalidate_3129.py "
+            std::system("python3 scripts/coverage/modules/facade_owns_full_invalidate.py "
                         "--strict > /tmp/linter_3129_after_3150.log 2>&1");
         CHECK(rc_b == 0, "ac3150 AC4: #3129 facade linter still clean after #3150 extension");
-        const int rc_a = std::system("python3 scripts/check_dual_track_facade_3112.py "
+        const int rc_a = std::system("python3 scripts/coverage_dual_track_facade.py "
                                      "--strict > /tmp/linter_3112_after_3150.log 2>&1");
         CHECK(rc_a == 0, "ac3150 AC4: #3112 dual-track linter still clean after #3150 extension");
     }
@@ -494,7 +494,7 @@ static void ac3188_production_facade_minimal_ir_shape() {
 
     // AC5: no new tests/issues/test_issue_3188.cpp (per #81934); no
     // docs/design/3188-* (#1655); linter wired after #3187 (covered
-    // separately by check_production_facade_minimal_ir_shape_3188.py
+    // separately by check_domain_compiler.py
     // self-test).
     {
         const auto issue_test = read_file("tests/issues/test_issue_3188.cpp");
@@ -601,7 +601,7 @@ static void ac3219_eval_core_joint_after_production_facade() {
               "ac3219 AC2: invalidate_function calls helper after facade");
     }
 
-    CHECK(build.find("check_eval_core_joint_after_production_facade_3219") != std::string::npos,
+    CHECK(build.find("check_domain_core") != std::string::npos,
           "ac3219 AC5: build.py wires linter");
     CHECK(read_file("tests/issues/test_issue_3219.cpp").empty() &&
               read_file("tests/compiler/test_issue_3219.cpp").empty(),
@@ -699,7 +699,7 @@ static void ac3221_cascade_reason_not_residual_force_heal() {
           "ac3221 AC4: last_reemit_reason hook");
     CHECK(hh.find("kHotUpdateCascadeReasonIssue = 3221") != std::string::npos,
           "ac3221 AC4: issue constant");
-    CHECK(build.find("check_cascade_reason_not_residual_force_heal_3221") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "ac3221 AC3: build.py wires linter");
     CHECK(read_file("tests/compiler/test_issue_3221.cpp").empty() &&
               read_file("tests/issues/test_issue_3221.cpp").empty(),
@@ -818,10 +818,9 @@ static void ac3345_production_hybrid_depth1_fanout() {
     CHECK(svc.find("Issue #3188 AC1: residual of #3150") != std::string::npos,
           "3345 AC4: #3188 IR/shape preserved");
 
-    CHECK(build.find("check_production_hybrid_depth1_fanout_3345") != std::string::npos,
-          "3345 AC5: build.py");
-    const auto p3219 = build.find("check_eval_core_joint_after_production_facade_3219");
-    const auto p3345 = build.find("check_production_hybrid_depth1_fanout_3345");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3345 AC5: build.py");
+    const auto p3219 = build.find("check_domain_core");
+    const auto p3345 = build.find("check_domain_misc");
     CHECK(p3219 != std::string::npos && p3345 != std::string::npos && p3345 > p3219,
           "3345 AC5: wired after #3219");
     CHECK(read_file("docs/design/3345-hybrid-depth1-fanout.md").empty(),
@@ -962,10 +961,9 @@ static void ac3474_production_called_by_cone() {
     CHECK(svc.find("g_3474_") == std::string::npos && ixx.find("g_3474_") == std::string::npos,
           "3474 AC6: no g_3474_*");
     CHECK(ixx.find("schema-3474") == std::string::npos, "3474 AC6: no schema-3474");
-    CHECK(build.find("check_production_called_by_cone_bfs_3474") != std::string::npos,
-          "3474 AC5: build.py");
-    const auto p3345 = build.find("check_production_hybrid_depth1_fanout_3345");
-    const auto p3474 = build.find("check_production_called_by_cone_bfs_3474");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3474 AC5: build.py");
+    const auto p3345 = build.find("check_domain_misc");
+    const auto p3474 = build.find("check_domain_misc");
     CHECK(p3345 != std::string::npos && p3474 != std::string::npos && p3474 > p3345,
           "3474 AC5: wired after #3345");
     CHECK(read_file("docs/design/3474-called-by-cone.md").empty(), "3474 AC5: no docs/design");
@@ -1009,8 +1007,7 @@ static void ac3823_production_node_dep_mark_union() {
         CHECK(hwin.find("rebuild_node_dep_graph_from_string") == std::string::npos,
               "3823: no remirror at mark");
     }
-    CHECK(build.find("check_production_mark_node_dep_union_3823") != std::string::npos,
-          "3823: build.py linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3823: build.py linter");
     CHECK(read_file("tests/compiler/test_issue_3823.cpp").empty(), "3823: no invent");
     CHECK(read_file("docs/design/3823-node-dep-mark-union.md").empty(), "3823: no docs/design");
 }
@@ -1060,8 +1057,7 @@ static void ac3605_owner_scope_clock_isolation() {
                   "3605: global path keeps the Evaluator defuse dual-write (#4730 publisher)");
         }
     }
-    CHECK(build.find("check_facade_owner_scope_clock_skip_3605") != std::string::npos,
-          "3605: build.py wires the linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3605: build.py wires the linter");
     CHECK(read_file("tests/issues/test_issue_3605.cpp").empty() &&
               read_file("tests/compiler/test_issue_3605.cpp").empty(),
           "3605: no test_issue_3605.cpp per #81967");

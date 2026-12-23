@@ -12773,7 +12773,7 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             insert_kv("schema-3200", mdh::kMovingPinGuardSoftGateIssue);
             insert_kv("issue-3200", mdh::kMovingPinGuardSoftGateIssue);
             // Issue #4140: planned headroom pin joins the #3339 CI
-            // (check_agent_decision_facade_headroom_3339.py). Additive
+            // (agent_decision_facade_headroom.py). Additive
             // stamps at handler end only — no key renames.
             insert_kv("schema-4140", 4140);
             insert_kv("issue-4140", 4140);

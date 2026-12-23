@@ -157,7 +157,7 @@ static void ac5_source_and_gate() {
     const auto svc = aura_test::service_module_source();
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto script = read_file("scripts/coverage/manifests/2370.json");
+    const auto script = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(sj.find("Issue #2370") != std::string::npos, "AC5: #2370 in SpecJIT cpp");
     CHECK(sj.find("isolation_shape_epoch_") != std::string::npos, "AC5: isolation epoch");
     CHECK(sj.find("g_specjit_per_eval_storm_clear_total") != std::string::npos,
@@ -172,9 +172,9 @@ static void ac5_source_and_gate() {
     CHECK(mut.find("schema-2370") != std::string::npos, "AC5: query schema");
     CHECK(svc.find("set_eval_owner") != std::string::npos, "AC5: service binds owner");
     CHECK(cmake.find("test_specjit_per_eval_storm_isolation") != std::string::npos, "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2370.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2370.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: coverage cmd (manifest SSOT)");
     // Manifest-backed wrapper (scripts/coverage Phase 1) cites the
     // issue number; schema-2370 lives in the 2370.json manifest.

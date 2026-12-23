@@ -71,7 +71,7 @@ jobs:
       # If any residual panic / LayoutStamp mismatch / live MutationHold
       # / steal-after-degrade fires, the gate fails (exit non-zero) and
       # the release-asset upload step below is skipped. Static contract
-      # is asserted by scripts/coverage/checks/check_chaos_soak_hard_gate_2722.py
+      # is asserted by scripts/coverage/modules/chaos_soak_hard_gate.py
       # (also wired in build.py gate chain).
       - name: chaos SOAK hard gate (#2722) + production concurrency Ready residual gate (#4159)
         run: |

@@ -148,8 +148,7 @@ int run_test_dce_branch_block_id_overprotect() {
         CHECK(href(cs, "dce-branch-block-id-overprotect-total") >= 0, "AC4: total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2834") != std::string::npos, "AC4: obs schema-2834");
-        auto lint =
-            read_file("scripts/coverage/checks/check_dce_branch_block_id_overprotect_2834.py");
+        auto lint = read_file("scripts/coverage/modules/dce_branch_block_id_overprotect.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2834") != std::string::npos, "AC4: linter cites 2834");
     }

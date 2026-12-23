@@ -876,7 +876,7 @@ namespace {
     // :allow-macro? #t".
     // Soft / non-macro: one is_macro_introduced load.
     // Issue #3344: continuous coverage check
-    // (check_mutate_hygiene_continuous_gate_3344.py) requires every
+    // (mutate_hygiene_continuous_gate.py) requires every
     // add_mutate / eval_flat_apply_mutate_* to hit this helper,
     // enforce_macro_hygiene_mutate_hotpath, hygiene_protected_error,
     // or a documented HYGIENE_EXEMPT / GUARD_EXEMPT reason.
@@ -1055,7 +1055,7 @@ namespace {
 //     (reject_structural_macro_hygiene /
 //     enforce_macro_hygiene_mutate_hotpath / hygiene_protected_error /
 //     record_hygiene_violation_attempt). The static gate
-//     scripts/coverage/checks/check_mutate_hygiene_gate_4665.py
+//     scripts/coverage/modules/mutate_hygiene_gate.py
 //     cross-checks every Required row against its body.
 //   * Exempt - the prim does not rewrite live MacroIntroduced state. The
 //     reason is MANDATORY: it is the review record.
@@ -11920,7 +11920,7 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
 //     (reject_structural_macro_hygiene /
 //     enforce_macro_hygiene_mutate_hotpath / hygiene_protected_error /
 //     record_hygiene_violation_attempt). The static gate
-//     scripts/coverage/checks/check_mutate_hygiene_gate_4665.py
+//     scripts/coverage/modules/mutate_hygiene_gate.py
 //     cross-checks every Required row against its body.
 //   Exempt   - the prim does not rewrite live MacroIntroduced state. The
 //     reason is MANDATORY: it is the review record.

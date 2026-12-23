@@ -2388,7 +2388,7 @@ static int run_metrics_smoke_av() {
     // compile-out guard; #3421 refuse + FFI arm (#3602) untouched.
     const auto src = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto t = read_file("tests/compiler/test_obs_metrics_smoke_batch.cpp");
-    const auto lint = read_file("scripts/check_closure_calls_hotpath_3626.py");
+    const auto lint = read_file("scripts/coverage_closure_calls_hotpath.py");
     const auto build = read_file("build.py");
     const auto metrics_hdr = read_file("src/compiler/observability_metrics.h");
     const auto hot = src.find("AURA_HOT_RECORD();");
@@ -2410,7 +2410,7 @@ static int run_metrics_smoke_av() {
     CHECK(src.find("closure_ffi_calls.fetch_add") != std::string::npos,
           "3626: FFI arm counter untouched (#3602)");
     CHECK(!lint.empty() && lint.find("3626") != std::string::npos, "3626: linter");
-    CHECK(build.find("check_closure_calls_hotpath_3626") != std::string::npos, "3626: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3626: build.py");
     CHECK(metrics_hdr.find("3626") == std::string::npos, "3626: no new metric / no header change");
     CHECK(t.find("run_metrics_smoke_av") != std::string::npos, "3626: runtime AC present");
     CHECK(read_file("tests/compiler/test_issue_3626.cpp").empty(), "3626: no invent");

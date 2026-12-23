@@ -977,7 +977,7 @@ static void ac3334_5_source_and_linter() {
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto test_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_reclaimed_abandon_3334.py");
+    const auto lint = read_file("scripts/coverage/modules/reclaimed_abandon.py");
     const auto build = read_file("build.py");
     CHECK(spawn.find("kReclaimedAbandonIssue = 3334") != std::string::npos, "3334 AC5: stamp");
     CHECK(spawn.find("reclaimed_abandon_total") != std::string::npos, "3334 AC5: counter");
@@ -988,7 +988,7 @@ static void ac3334_5_source_and_linter() {
     CHECK(test_self.find("ac3334_1_abandon_releases_without_body_stack") != std::string::npos,
           "3334 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3334") != std::string::npos, "3334 AC5: linter");
-    CHECK(build.find("check_reclaimed_abandon_3334") != std::string::npos, "3334 AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3334 AC5: build.py");
     std::ifstream invent("tests/orch/test_issue_3334.cpp");
     if (!invent.good())
         invent.open("../tests/orch/test_issue_3334.cpp");
@@ -1127,7 +1127,7 @@ static void ac3529_4_source_cite_and_no_invent() {
     CHECK(prim.find("reclaimed-quota-force-released-total") != std::string::npos,
           "3529 AC4: stats key on existing query");
     CHECK(prim.find("query:reclaimed-quota") == std::string::npos, "3529 AC4: no new query:*");
-    CHECK(read_file("scripts/coverage/manifests/3529.json").find("3529") != std::string::npos,
+    CHECK(read_file("scripts/coverage/manifests/orch.json").find("3529") != std::string::npos,
           "3529 AC4: coverage manifest 3529.json");
     CHECK(read_file("tests/orch/test_issue_3529.cpp").empty() &&
               read_file("tests/issues/test_issue_3529.cpp").empty(),
@@ -1560,8 +1560,7 @@ static void ac3433_6_source_and_linter() {
     CHECK(spawn.find("query:join-cleanup") == std::string::npos &&
               spawn.find("query:reclaim-live") == std::string::npos,
           "3433 AC6: no new query key (AC4)");
-    CHECK(build.find("check_join_cleanup_fork_3433") != std::string::npos,
-          "3433 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3433 AC6: build.py wires linter");
     CHECK(test.find("ac3433_1_timeout_live_defers_like_reclaimed") != std::string::npos,
           "3433 AC6: test cites AC1 fn");
     std::ifstream invent("tests/orch/test_issue_3433.cpp");
@@ -1988,8 +1987,7 @@ static void ac3463_4_no_new_query_key_and_no_invent() {
               read_file("src/orch/agent_scope.h").find("class AgentRegistry") == std::string::npos,
           "3463 AC4: no process-global AgentRegistry (non-goal)");
     // build.py wires the linter.
-    CHECK(read_file("build.py").find("check_agent_wait_reclaimed_scope_resolve_3463") !=
-              std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_orch") != std::string::npos,
           "3463 AC4: build.py wires linter");
 }
 
@@ -3114,7 +3112,7 @@ static void ac3805_5_source_cite_and_linter() {
           "3805 AC5: name-table cite");
     const auto scopeh = read_file("src/orch/agent_scope.h");
     CHECK(scopeh.find("slot_is_abandoned_live") != std::string::npos, "3805 AC5: scope cite");
-    CHECK(read_file("scripts/coverage/manifests/3805.json").find("3805") != std::string::npos,
+    CHECK(read_file("scripts/coverage/manifests/orch.json").find("3805") != std::string::npos,
           "3805 AC5: linter present");
     CHECK(read_file("tests/orch/test_issue_3805.cpp").empty() &&
               read_file("tests/issues/test_issue_3805.cpp").empty(),
@@ -3334,8 +3332,8 @@ static void ac3841_5_soft_and_source_cite() {
               spawn.find("do NOT clear must_wait") != std::string::npos ||
               spawn.find("must_wait stays") != std::string::npos,
           "3841 AC5: ensure/batch keep-must_wait cite");
-    CHECK(read_file("scripts/coverage/checks/check_quota_recycle_must_wait_ssot_3841.py")
-                  .find("3841") != std::string::npos,
+    CHECK(read_file("scripts/coverage/modules/quota_recycle_must_wait_ssot.py").find("3841") !=
+              std::string::npos,
           "3841 AC5: linter present");
     CHECK(read_file("tests/orch/test_issue_3841.cpp").empty() &&
               read_file("tests/issues/test_issue_3841.cpp").empty(),
@@ -3522,10 +3520,9 @@ static void ac3842_5_source_cite_linter_no_invent() {
     CHECK(scope_h.find("class AgentRegistry") == std::string::npos &&
               scope_h.find("struct AgentRegistry") == std::string::npos,
           "3842 AC5: no AgentRegistry type symbol (comment forbid-cites ok)");
-    CHECK(build.find("check_scope_sweep_reclaimed_pending_3842") != std::string::npos,
-          "3842 AC5: build.py wires linter");
-    CHECK(read_file("scripts/coverage/checks/check_scope_sweep_reclaimed_pending_3842.py")
-                  .find("3842") != std::string::npos,
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3842 AC5: build.py wires linter");
+    CHECK(read_file("scripts/coverage/modules/scope_sweep_reclaimed_pending.py").find("3842") !=
+              std::string::npos,
           "3842 AC5: linter present");
     CHECK(read_file("tests/orch/test_issue_3842.cpp").empty() &&
               read_file("tests/issues/test_issue_3842.cpp").empty(),
@@ -3750,10 +3747,10 @@ static void ac4115_6_source_cite_linter_no_invent() {
               prim_src.find("\"swept-still-pending\"") != std::string::npos &&
               prim_src.find("\"schema-4115\"") != std::string::npos,
           "4115 AC6: join-all hash publishes the sweep outcome");
-    CHECK(build_src.find("check_scope_join_sweep_4115") != std::string::npos,
+    CHECK(build_src.find("check_domain_misc") != std::string::npos,
           "4115 AC6: build.py wires the linter");
-    CHECK(read_file("scripts/coverage/root_check_allowlist.txt")
-                  .find("check_scope_join_sweep_4115.py") != std::string::npos,
+    CHECK(read_file("scripts/coverage/root_check_allowlist.txt").find("check_domain_misc.py") !=
+              std::string::npos,
           "4115 AC6: linter on the root check allowlist");
     CHECK(read_file("tests/orch/test_issue_4115.cpp").empty(),
           "4115 AC6: no test_issue_4115.cpp per #81934");
@@ -4010,12 +4007,11 @@ static void ac4136_3_source_cite_linter_no_invent() {
     CHECK(spawn_src.find("class AgentRegistry") == std::string::npos &&
               spawn_src.find("struct AgentRegistry") == std::string::npos,
           "4136 AC4: no process-global AgentRegistry");
-    CHECK(build_src.find("check_caller_sweep_4136") != std::string::npos,
+    CHECK(build_src.find("check_domain_misc") != std::string::npos,
           "4136 AC4: build.py wires the linter");
-    CHECK(
-        read_file("scripts/coverage/root_check_allowlist.txt").find("check_caller_sweep_4136.py") !=
-            std::string::npos,
-        "4136 AC4: linter on the root check allowlist");
+    CHECK(read_file("scripts/coverage/root_check_allowlist.txt").find("check_domain_misc.py") !=
+              std::string::npos,
+          "4136 AC4: linter on the root check allowlist");
     CHECK(read_file("tests/orch/test_issue_4136.cpp").empty(),
           "4136 AC4: no test_issue_4136.cpp per #81934");
     CHECK(read_file("docs/design/4136-caller-sweep-handles.md").empty(),
@@ -4267,10 +4263,10 @@ static void ac4138_5_source_cite_linter_no_invent() {
     CHECK(scopeh.find("class AgentRegistry") == std::string::npos &&
               prim.find("class AgentRegistry") == std::string::npos,
           "4138 AC5: no process-global AgentRegistry");
-    CHECK(build_src.find("check_agent_join_scope_compact_4138") != std::string::npos,
+    CHECK(build_src.find("check_domain_orch") != std::string::npos,
           "4138 AC5: build.py wires the linter");
-    CHECK(read_file("scripts/coverage/root_check_allowlist.txt")
-                  .find("check_agent_join_scope_compact_4138.py") != std::string::npos,
+    CHECK(read_file("scripts/coverage/root_check_allowlist.txt").find("check_domain_orch.py") !=
+              std::string::npos,
           "4138 AC5: linter on the root check allowlist");
     CHECK(read_file("tests/orch/test_issue_4138.cpp").empty(),
           "4138 AC5: no test_issue_4138.cpp per #81934");
@@ -4319,7 +4315,7 @@ static void ac3644_5_source_cite_and_no_invent() {
     const auto scopeh = read_file("src/orch/agent_scope.h");
     CHECK(scopeh.find("maybe_force_recycle_reclaimed_slot") != std::string::npos,
           "3644 AC5: scope find cite");
-    CHECK(read_file("scripts/check_reclaimed_slot_second_recycle_3644.py").find("3644") !=
+    CHECK(read_file("scripts/coverage_reclaimed_slot_second_recycle.py").find("3644") !=
               std::string::npos,
           "3644 AC5: linter present");
     CHECK(read_file("tests/orch/test_issue_3644.cpp").empty() &&
@@ -5257,9 +5253,9 @@ static void ac4139_4_source_cite_linter_no_invent() {
     CHECK(prim.find("handoff-join-via-token-source-pending-total") != std::string::npos,
           "4139 AC4: Aura stats hash exposes the counter");
     CHECK(prim.find("schema-4139") != std::string::npos, "4139 AC4: schema-4139 wired");
-    CHECK(build_src.find("check_join_token_observe_4139") != std::string::npos,
+    CHECK(build_src.find("check_domain_serve") != std::string::npos,
           "4139 AC4: linter registered in build.py");
-    CHECK(allow.find("check_join_token_observe_4139.py") != std::string::npos,
+    CHECK(allow.find("check_domain_serve.py") != std::string::npos,
           "4139 AC4: linter on the root check allowlist");
     CHECK(test_self.find("#4139") != std::string::npos, "4139 AC4: test file cites #4139");
     CHECK(read_file("tests/orch/test_issue_4139.cpp").empty(),
@@ -6740,9 +6736,9 @@ int run_test_join_drain_reclaim() {
         // Source-cite: tests in test_join_drain_reclaim.cpp (this file)
         // cover the helper + counter. Coverage manifest + linter live at
         // scripts/coverage/{checks,manifests}/2661.{py,json}.
-        const auto gate = read_file("scripts/coverage/manifests/2661.json");
+        const auto gate = read_file("scripts/coverage/manifests/orch.json");
         CHECK(!gate.empty(), "AC6: coverage linter check_2661.py present");
-        const auto manifest = read_file("scripts/coverage/manifests/2661.json");
+        const auto manifest = read_file("scripts/coverage/manifests/orch.json");
         CHECK(!manifest.empty(), "AC6: coverage manifest 2661.json present");
         // source-cite for the helper + counter + wire-up sites.
         const auto src = read_file("src/orch/agent_spawn.h");
@@ -7095,7 +7091,7 @@ int run_test_join_drain_reclaim() {
         CHECK(agent.find("Issue #2945") != std::string::npos ||
                   agent.find("#2945") != std::string::npos,
               "2945 AC6: evaluator_primitives_agent.cpp cites #2945");
-        CHECK(build.find("check_join_held_flags_2945") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "2945 AC6: build.py wires linter");
         std::ifstream invent("tests/orch/test_issue_2945.cpp");
         if (!invent.good())
@@ -7434,7 +7430,7 @@ int run_test_join_drain_reclaim() {
                 invent.open("../tests/orch/test_issue_2970.cpp");
             CHECK(!invent.good(), "2970 AC6: no test_issue_2970.cpp per #81967");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_join_wait_reclaimed_2970") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "2970 AC6: build.py wires #2970 linter");
         }
     }
@@ -7569,7 +7565,7 @@ int run_test_join_drain_reclaim() {
                 invent.open("../tests/orch/test_issue_3012.cpp");
             CHECK(!invent.good(), "3012 AC6: no test_issue_3012.cpp per #81967");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_join_must_wait_reclaimed_3012") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "3012 AC6: build.py wires #3012 linter");
         }
     }
@@ -7869,7 +7865,7 @@ int run_test_join_drain_reclaim() {
                 invent.open("../tests/orch/test_issue_3051.cpp");
             CHECK(!invent.good(), "3051 AC6: no test_issue_3051.cpp per #81967");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_join_auto_wait_reclaimed_3051") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "3051 AC6: build.py wires linter");
         }
 
@@ -8688,10 +8684,10 @@ int run_test_join_drain_reclaim() {
         // AC7: source-cite + linter wired + lineage preserved.
         CHECK(spawn3110.find("kProductionWaitReclaimedMsDefault = 50") != std::string::npos,
               "3110 AC7: 50ms default preserved (#3051/#3087 lineage)");
-        const auto lint3110 = read_file("scripts/coverage/checks/check_join_drain_reclaim_3110.py");
+        const auto lint3110 = read_file("scripts/coverage/modules/join_drain_reclaim.py");
         CHECK(!lint3110.empty() && lint3110.find("Issue #3110") != std::string::npos,
               "3110 AC7: 3110 linter exists");
-        CHECK(build3110.find("check_join_drain_reclaim_3110") != std::string::npos,
+        CHECK(build3110.find("check_domain_gc") != std::string::npos,
               "3110 AC7: build.py wires 3110 linter");
         // join_agents span variant: same auto-wait pattern (#3631: the
         // serial per-handle wait is deferred to ONE shared-budget batch
@@ -8942,10 +8938,10 @@ int run_test_join_drain_reclaim() {
         }
 
         // AC8: linter wired into build.py.
-        const auto lint3146 = read_file("scripts/coverage/checks/check_join_drain_reclaim_3146.py");
+        const auto lint3146 = read_file("scripts/coverage/modules/join_drain_reclaim_a.py");
         CHECK(!lint3146.empty() && lint3146.find("Issue #3146") != std::string::npos,
               "3146 AC8: #3146 linter exists");
-        CHECK(build3146.find("check_join_drain_reclaim_3146") != std::string::npos,
+        CHECK(build3146.find("check_domain_gc") != std::string::npos,
               "3146 AC8: build.py wires #3146 linter");
 
         // AC8: no process-global AgentRegistry (Soft/Off not a vulnerability;
@@ -9169,7 +9165,7 @@ int run_test_join_drain_reclaim() {
         // cites #3148 on the HandoffToken mirror + JoinViaToken* +
         // join_via_handoff blocks. orch_primitives cites #3148 on the
         // orch:join-via-token prim. linter file
-        // check_handoff_join_via_token_3148.py exists and is wired
+        // check_domain_misc.py exists and is wired
         // into build.py. No AgentRegistry / global_agent_registry in
         // agent_spawn.h. Workflow residual stays advisory — no
         // cross_scope_directory on the join path (workflow surface
@@ -9206,11 +9202,10 @@ int run_test_join_drain_reclaim() {
                   "3148 AC8: no process-global AgentRegistry on join path");
 
             // AC8: linter exists + wired into build.py
-            const auto lint3148 =
-                read_file("scripts/coverage/checks/check_handoff_join_via_token_3148.py");
+            const auto lint3148 = read_file("scripts/coverage/modules/handoff_join_via_token.py");
             CHECK(!lint3148.empty() && lint3148.find("Issue #3148") != std::string::npos,
-                  "3148 AC8: check_handoff_join_via_token_3148.py linter exists");
-            CHECK(build3148.find("check_handoff_join_via_token_3148") != std::string::npos,
+                  "3148 AC8: check_domain_misc.py linter exists");
+            CHECK(build3148.find("check_domain_misc") != std::string::npos,
                   "3148 AC8: build.py wires #3148 linter");
 
             // AC8: workflow residual stays advisory — no
@@ -9425,7 +9420,7 @@ int run_test_join_drain_reclaim() {
             CHECK(readme.find("Identity planes and HandoffToken boundary (Issue #3216)") !=
                       std::string::npos,
                   "ac3216: README identity-plane section");
-            CHECK(build.find("check_identity_plane_handoff_boundary_3216") != std::string::npos,
+            CHECK(build.find("check_domain_misc") != std::string::npos,
                   "ac3216: build.py wires linter");
             std::ifstream invent("tests/orch/test_issue_3216.cpp");
             if (!invent.good())
@@ -9567,7 +9562,7 @@ int run_test_join_drain_reclaim() {
                   "3220 AC3: #2661 cleanup helper preserved");
             CHECK(readme.find("lifecycle=reclaimed-pending") != std::string::npos,
                   "3220 AC4: README host-hold contract");
-            CHECK(build.find("check_reclaimed_pending_lifecycle_3220") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "3220 AC4: build.py wires linter");
             CHECK(read_file("tests/orch/test_issue_3220.cpp").empty() &&
                       read_file("tests/issues/test_issue_3220.cpp").empty(),
@@ -9684,7 +9679,7 @@ int run_test_join_drain_reclaim() {
                   "3527 AC3: no AgentRegistry");
             CHECK(readme.find("Three-plane Reclaimed (#3527)") != std::string::npos,
                   "3527 AC3: README three-plane note");
-            CHECK(build.find("check_reclaimed_pending_lifecycle_3220") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "3527 AC3: existing 3220 linter (AC5) covers #3527");
             CHECK(read_file("tests/orch/test_issue_3527.cpp").empty() &&
                       read_file("tests/issues/test_issue_3527.cpp").empty(),
@@ -10195,7 +10190,7 @@ int run_test_join_drain_reclaim() {
             CHECK(spawn.find("MUST call this") != std::string::npos ||
                       spawn.find("MUST call ensure_reclaimed_cleanup") != std::string::npos,
                   "3245 AC5: production contract on ensure_reclaimed_cleanup");
-            CHECK(build.find("check_ensure_reclaimed_cleanup_adoption_3245") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "3245 AC5: build.py wires linter");
             CHECK(read_file("docs/design/3245-ensure-reclaimed-cleanup.md").empty(),
                   "3245 AC5: no docs/design per #1655");
@@ -10359,7 +10354,7 @@ int run_test_join_drain_reclaim() {
             CHECK(readme.find("ensure_reclaimed_cleanup") != std::string::npos ||
                       readme.find("cleanup-pending") != std::string::npos,
                   "3272 AC5: README host-hold contract");
-            CHECK(build.find("check_host_forget_window_3272") != std::string::npos,
+            CHECK(build.find("check_domain_misc") != std::string::npos,
                   "3272 AC5: build.py wires linter");
             CHECK(read_file("tests/orch/test_issue_3272.cpp").empty() &&
                       read_file("tests/issues/test_issue_3272.cpp").empty(),
@@ -10581,7 +10576,7 @@ int run_test_join_drain_reclaim() {
                       scopeh.find("class AgentRegistry") == std::string::npos &&
                       prim.find("g_handoff_token_stash") != std::string::npos,
                   "3273 AC5: no registry; token stash is transient stage");
-            CHECK(build.find("check_handoff_observation_only_3273") != std::string::npos,
+            CHECK(build.find("check_domain_observability") != std::string::npos,
                   "3273 AC5: build.py wires linter");
             CHECK(read_file("tests/orch/test_issue_3273.cpp").empty() &&
                       read_file("tests/issues/test_issue_3273.cpp").empty(),

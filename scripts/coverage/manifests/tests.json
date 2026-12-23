@@ -1,0 +1,2488 @@
+{
+  "schema_version": 2,
+  "domain": "tests",
+  "entries": [
+    {
+      "issue": 2352,
+      "title": "chaos mutate × steal × GC × mailbox production gate.",
+      "ok": "OK: chaos mutate×steal×GC×mailbox — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "AURA_CHAOS_SEED",
+            "run_chaos_pass",
+            "ac1_smoke",
+            "ac1_full_optional",
+            "AURA_CHAOS_FULL"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "ac2_inject_residual_panic",
+            "arm_gc_defer_pending_panic_for",
+            "residual_panic"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "ac3_inject_snapshot_mismatch",
+            "mutation_steal_snapshot_mismatch_total",
+            "AURA_STEAL_SNAPSHOT_HARD",
+            "bump_mutation_steal_snapshot_mismatch"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "90",
+            "resume_from_gc",
+            "watchdog",
+            "defer_reasons_snapshot"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "AURA_CHAOS_WORKERS",
+            "AURA_CHAOS_DURATION_S",
+            "AURA_CHAOS_FIBERS",
+            "MultiFiberMailbox",
+            "MutationBoundaryGuard"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2380,
+      "title": "nightly production-concurrency gate (canary + full chaos).",
+      "ok": "OK: folded from check_production_concurrency_gate_2380.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "AURA_PRODUCTION_CONCURRENCY_GATE",
+            "AURA_LOCK_ORDER_CANARY",
+            "AURA_CHAOS_FULL",
+            "production_concurrency_gate",
+            "ac2380_inject_densify_fail",
+            "ac2380_inject_lock_order_violation",
+            "bump_densify_consistency_fail_total",
+            "force_audit_mode_for_test",
+            "g_lock_order_violation_total",
+            "ac2_inject_residual_panic",
+            "ac3_inject_snapshot_mismatch",
+            "densify_consistency_fail",
+            "Soft steal forbidden",
+            "is_steal_snapshot_soft_mode",
+            "lock-order violation delta",
+            "snapshot mismatch delta",
+            "residual defer clean",
+            "no hang",
+            "if (!chaos_full() && !prod_gate",
+            "if (!chaos_full() && !prod_gate && !soak)",
+            "90",
+            "SKIPPED",
+            "ac2380_production_concurrency_docs"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "paths": [
+            "build.py",
+            "tools/build/chaos.py"
+          ],
+          "contains": [
+            "cmd_production_concurrency",
+            "production-concurrency",
+            "AURA_PRODUCTION_CONCURRENCY_GATE",
+            "AURA_LOCK_ORDER_CANARY",
+            "cmd_production_concurrency_coverage"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": ".github/workflows/nightly.yml",
+          "contains": [
+            "AURA_PRODUCTION_CONCURRENCY_GATE",
+            "AURA_LOCK_ORDER_CANARY",
+            "AURA_CHAOS_FULL",
+            "production-concurrency"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_chaos_mutate_steal_gc_mailbox"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2407,
+      "title": "AOT move/Linear of Copy literals as no-ops + emit-binary link.",
+      "ok": "OK: folded from check_aot_linear_literal_noop_2407.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/python/run-tests.sh",
+          "contains": [
+            "run_emit_test \"emit:move-int\"",
+            "run_emit_test \"emit:linear\"",
+            "run_emit_test \"emit:lin-drop\"",
+            "run_emit_test \"emit:drop-int\"",
+            "run_emit_test \"emit:borrow\"",
+            "run_emit_test \"emit:drop-pair\""
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/python/run-tests.sh",
+          "absent": [
+            "#run_emit_test \"emit:move-int\"",
+            "#run_emit_test \"emit:linear\"",
+            "#run_emit_test \"emit:lin-drop\""
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/lowering_linear_types_impl.cpp",
+          "contains": [
+            "copy_literal",
+            "LiteralInt"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/ir_executor_impl.cpp",
+          "contains": [
+            "!types::is_linear(val)"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "lib/runtime.c",
+          "contains": [
+            "aura_jit_pin_linear_root",
+            "aura_jit_unpin_linear_root",
+            "__attribute__((weak))"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2494,
+      "title": "hard-fail side_effect_security.py for new prims without",
+      "ok": "OK: side-effect security gate hard-fail — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "scripts/coverage/modules/side_effect_security.py",
+          "contains": [
+            "scan(path_override"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "scripts/coverage/modules/side_effect_security.py",
+          "contains": [
+            "EXEMPT_REASON_RE"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "scripts/coverage/run_checks.py",
+          "contains": [
+            "side_effect_security.py",
+            "--strict",
+            "_run_manifests"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": ".github/workflows/ci.yml",
+          "contains": [
+            "build.py gate"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/side-effect-security-allowlist.txt",
+          "contains": [
+            "SECURITY_EXEMPT:"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/security_side_effect.hh",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_side_effect_security_gate_hardfail.cpp",
+          "contains": [
+            "ac1_broken_fixture_fails"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_side_effect_security_gate_hardfail.cpp",
+          "contains": [
+            "ac2_existing_prim_set_passes"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_side_effect_security_gate_hardfail.cpp",
+          "contains": [
+            "ac3_ci_gate_runs_script"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_side_effect_security_gate_hardfail.cpp",
+          "contains": [
+            "ac4_allowlist_reason_enforced"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_side_effect_security_gate_hardfail.cpp",
+          "contains": [
+            "ac5_source_cite"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_side_effect_security_gate_hardfail.cpp",
+          "contains": [
+            "ac6_registrations"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_side_effect_security_gate_hardfail.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2513,
+      "title": "production-grade multi-fiber soak extension for concurrency gate.",
+      "ok": "OK: production-concurrency soak extension — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "AURA_CHAOS_SOAK",
+            "AURA_CHAOS_FIBERS",
+            "AURA_CHAOS_DURATION_S",
+            "ac2513_soak_optional"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "steal_snapshot_hard_fail",
+            "join_drain_residual_still_running",
+            "AURA_CHAOS_MB_STARVE_MAX",
+            "mailbox_hold_exit_starvation",
+            "no hang"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "ac2513_reclaim_residual_still_running",
+            "mark_reclaimed",
+            "note_body_exit_if_reclaimed",
+            "maybe_reap_orphans_on_tick"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "non_yield_spins",
+            "ac2513_docs_and_source"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "build.py",
+          "contains": [
+            "AURA_CHAOS_SOAK",
+            "production-concurrency",
+            "2513"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": ".github/workflows/nightly.yml",
+          "contains": [
+            "AURA_CHAOS_FULL",
+            "production-concurrency"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "paths": [
+            "build.py",
+            "tools/build/chaos.py"
+          ],
+          "contains": [
+            "AURA_PRODUCTION_CONCURRENCY_GATE"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2554,
+      "title": "promote chaos hard-fail counters into ./build.py gate.",
+      "ok": "OK: folded from check_chaos_pr_hard_fail_gate_2554.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "AURA_CHAOS_PR_GATE_INJECT_HARD_FAIL",
+            "bump_steal_snapshot_hard_fail",
+            "AURA_CHAOS_PR_GATE",
+            "chaos_pr_gate",
+            "hard_fail_invariants",
+            "ac2554_pr_gate_short",
+            "AURA_CHAOS_PR_GATE_ONLY",
+            "AURA_CHAOS_SOAK",
+            "AURA_CHAOS_FULL",
+            "if (!chaos_soak())",
+            "if (!chaos_full())",
+            "steal snapshot hard-fail delta == 0",
+            "residual still-running gauge == 0",
+            "deployment gate"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "paths": [
+            "build.py",
+            "tools/build/chaos.py"
+          ],
+          "contains": [
+            "AURA_CHAOS_PR_GATE_INJECT_HARD_FAIL",
+            "cmd_chaos_pr_hard_fail_gate",
+            "cmd_chaos_pr_hard_fail_coverage",
+            "AURA_CHAOS_PR_GATE",
+            "cmd_chaos_pr_hard_fail_gate()",
+            "CMakeCache",
+            "static coverage only"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": ".github/workflows/ci.yml",
+          "contains": [
+            "chaos-pr-hard-fail",
+            "Chaos PR hard-fail gate"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2902,
+      "title": "elevate production chaos gate to hard release blocker.",
+      "ok": "OK: folded from check_chaos_release_blocker_2902.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "AURA_CHAOS_RELEASE_BLOCKER",
+            "apply_production_audit_defaults",
+            "residual_rearm_race",
+            "residual_defer_steal_hard_fail",
+            "resume_fence",
+            "d_resume_fence_hard",
+            "fibers >= 32",
+            "composition-aware ceiling",
+            "AURA_CHAOS_PR_GATE_INJECT_HARD_FAIL",
+            "bump_steal_snapshot_hard_fail",
+            "Soft steal forbidden",
+            "AURA_CHAOS_SUSTAINED",
+            "chaos_sustained",
+            "AURA_CHAOS_SEED",
+            "run_chaos_pass",
+            "hard_fail_invariants",
+            "ac2554_pr_gate_short",
+            "ac2856_1_production_chaos_gate_runnable",
+            "ac2755_1_residual_zero_under_hard_gate",
+            "ac2902_1_clean_run_zero_hard_fail",
+            "ac2902_2_inject_fails_production",
+            "ac2902_3_sustained_mode",
+            "ac2902_4_structural_source_cite",
+            "ac2902_5_release_blocker_docs_and_linter",
+            "steal_snapshot_hard_fail",
+            "resume_fence hard"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "paths": [
+            "build.py",
+            "tools/build/chaos.py"
+          ],
+          "contains": [
+            "cmd_chaos_release_blocker_2902",
+            "AURA_CHAOS_RELEASE_BLOCKER",
+            "chaos-release-blocker-2902"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "forbid_glob": [
+            "docs/design/2902-*"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/serve/test_issue_2902.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2921,
+      "title": "roundtrip + regression matrix for current-source / snapshot.",
+      "ok": "OK: folded from check_current_source_roundtrip_2921.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_current_source_roundtrip.cpp",
+          "contains": [
+            "2921",
+            "kRoundtripNoMutate",
+            "2918",
+            "2919",
+            "2920",
+            "mutate:rebind",
+            "(mutate :snapshot"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_current_source_roundtrip.cpp",
+          "contains_any": [
+            "Extending the table",
+            "Extend here"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/suite/current_source_roundtrip.aura",
+          "contains": [
+            "2921",
+            "current-source :workspace"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_current_source_roundtrip"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "scripts/coverage/run_checks.py",
+          "contains": [
+            "_run_manifests",
+            "runner.py",
+            "--all"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "docs/stdlib/current-source-roundtrip.md",
+          "contains": [
+            "2921",
+            "kRoundtripNoMutate"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2931,
+      "title": "promote steal×mutate×GC×mailbox chaos soak to nightly hard gate.",
+      "ok": "OK: folded from check_chaos_steal_gc_nightly_2931.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": ".github/workflows/nightly.yml",
+          "contains": [
+            "AURA_CHAOS_STEAL_GC",
+            "AURA_CHAOS_DURATION_S",
+            "AURA_CHAOS_WORKERS",
+            "\"600\"",
+            "\"8\"",
+            "test_chaos_steal_mutation_gc",
+            "chaos-steal-gc-nightly"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "build.py",
+          "contains": [
+            "cmd_chaos_steal_gc_nightly_2931",
+            "chaos-steal-gc-nightly-2931",
+            "cmd_chaos_steal_gc_nightly_2931_coverage",
+            "\"chaos-steal-gc-nightly-2931\": cmd_chaos_steal_gc_nightly_2931,",
+            "\"chaos-steal-gc-nightly-2931-coverage\": cmd_chaos_steal_gc_nightly_2931_coverage,"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_chaos_steal_mutation_gc.cpp",
+          "contains": [
+            "residual_defer_after_exit",
+            "residual_defer_after_exit_total",
+            "matching_clears",
+            "resume_fence_fail_total",
+            "steal_safety_ticket_mismatch",
+            "residual_defer_steal_hard_fail",
+            "defer_reasons_snapshot",
+            "#2931: residual_defer_after_exit explained by matching clears",
+            "#2931: steal_safety_ticket_mismatch delta == 0",
+            "#2931: resume_fence hard/ticket surplus == 0",
+            "#2931: residual_defer_steal_hard_fail delta == 0",
+            "soft_steal_override",
+            "AURA_STEAL_SNAPSHOT_SOFT",
+            "reset_steal_snapshot_soft_for_test",
+            "production-like defaults",
+            "AURA_CHAOS_STEAL_GC",
+            "chaos_enabled",
+            "schema-2310",
+            "schema-2311",
+            "schema-2312",
+            "schema-2313",
+            "schema-2314",
+            "schema-2846",
+            "residual-defer-after-exit-total",
+            "residual-defer-after-exit-wired",
+            "ac2931_1_nightly_duration_workers",
+            "ac2931_2_residual_resume_fail_closed",
+            "ac2931_3_exclude_from_all_env_gate",
+            "ac2931_4_schema_2846_snapshot",
+            "ac2931_5_source_and_linter"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "EXCLUDE_FROM_ALL",
+            "test_chaos_steal_mutation_gc",
+            "set_target_properties(test_chaos_steal_mutation_gc PROPERTIES EXCLUDE_FROM_ALL TRUE)"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid_glob": [
+            "docs/design/2931-*"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/serve/test_issue_2931.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3073,
+      "title": "production soak readiness gate.",
+      "ok": "OK: folded from check_chaos_production_readiness_3073.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "prod_ready_gate",
+            "steal_safety_residual_envframe_lag_total_v_read",
+            "steal_safety_residual_lifetime_proof_reject_total_v_read",
+            "max_hold_after_cancel_us",
+            "#3073: residual_envframe_lag delta == 0",
+            "#3073: residual_lifetime_proof_reject delta == 0",
+            "#3073: max hold-after-cancel exceeds bound",
+            "#2755: residual_boundary_unsafe delta == 0",
+            "production_defaults_active()",
+            "print only",
+            "residual_zero_gate",
+            "ac3073_1_production_soak_binds_residual_and_hold",
+            "ac3073_2_soft_unit_no_abort",
+            "ac3073_3_reuse_counters_additive",
+            "ac3073_4_source_linter_gate"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "g_steal_safety_residual_envframe_lag_total",
+            "g_steal_safety_residual_lifetime_proof_reject_total",
+            "g_steal_safety_residual_boundary_unsafe_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/mutation_hold_budget.h",
+          "contains": [
+            "kChaosProductionReadinessIssue = 3073"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "schema-3073",
+            "issue-3073",
+            "production-readiness-soak-gate-wired",
+            "schema-3071"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/serve/test_issue_3073.cpp"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/3073-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3567,
+      "title": "ci/concurrent eventfd wakeup never touches Fiber* after run",
+      "ok": "OK: eventfd wakeup atomic protocol + gate --changed runs test_concurrent.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_concurrent.cpp",
+          "contains": [
+            "never touch Fiber*",
+            "evfd.store"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_concurrent.cpp",
+          "contains": [
+            "g_current_fiber was set in body"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_concurrent.cpp",
+          "contains": [
+            "setvbuf(stdout, nullptr, _IOLBF, 0)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "paths": [
+            "build.py",
+            "tools/build/gate.py"
+          ],
+          "contains": [
+            "_gate_changed_runtime_suites"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/serve/test_issue_3567.cpp",
+            "tests/issues/test_issue_3567.cpp",
+            "docs/design/3567-eventfd-wakeup.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3576,
+      "title": "enumerative mutate:* default-reject MacroIntroduced",
+      "ok": "OK: every registered mutate:* default-rejects MacroIntroduced; allowlist is documented non-structural.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
+          "contains": [
+            "3576 AC1",
+            "name_for_slot",
+            "starts_with(\"mutate:\")",
+            "registered_mutate_star"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
+          "contains": [
+            "3576 AC2",
+            "get_hygiene_violation_attempts",
+            "invoke_until_hygiene"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
+          "contains": [
+            "3576 AC3",
+            "kMutateHygieneExempt3576",
+            "GUARD_EXEMPT",
+            "HYGIENE_EXEMPT"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
+          "contains": [
+            "3576 AC4",
+            "ac3027_1_default_reject_all_prims",
+            "ac3115_1_default_reject"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3576.cpp",
+            "docs/design/3576-mutate-hygiene-enumerative.md",
+            "scripts/coverage/checks/check_mutate_hygiene_enumerative_3576.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3577,
+      "title": "enumerative TypeLinear publish-site ownership-quiet",
+      "ok": "OK: every TypeLinear proof/outcome publisher is ownership-aware; unowned remount Quiets.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_type_linear_commit_health.cpp",
+          "contains": [
+            "3577 AC1",
+            "publish_type_linear_proof_outcome(",
+            "g_last_type_linear_proof_outcome.store(",
+            "recursive_directory_iterator",
+            "discover_type_linear_publish_sites"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_type_linear_commit_health.cpp",
+          "contains": [
+            "3577 AC2",
+            "site_ownership_aware",
+            "kTypeLinearProofOutcomeQuiet"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_type_linear_commit_health.cpp",
+          "contains": [
+            "3577 AC3",
+            "kPublishOwnershipExempt3577",
+            "reject_fingerprint_cap_overflow",
+            "strip_green_face_on_remount_last_zero"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_type_linear_commit_health.cpp",
+          "contains": [
+            "3577 AC4",
+            "ac3448_1_prod_last0_green_drops_face",
+            "linear_zero_root_green_face_drop"
+          ]
+        },
+        {
+          "ac": "SOAK",
+          "path": "tests/compiler/test_type_linear_commit_health.cpp",
+          "contains": [
+            "3577 soak",
+            "rebind_linear_proof_after_root_migration",
+            "schema-2613"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3577.cpp",
+            "docs/design/3577-publish-ownership-quiet.md",
+            "scripts/coverage/checks/check_publish_ownership_quiet_3577.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3578,
+      "title": "background rebind/strip observability + Quiet=unknown",
+      "ok": "OK: rebind reject unbinds stamper; last==0-green Quiet=unknown; (void) sites cited.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_remount_force_deopt.cpp",
+          "contains": [
+            "3578 AC1",
+            "proof_reject_after_rebind_fail_total",
+            "last-proof-stamper-bound"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_remount_force_deopt.cpp",
+          "contains": [
+            "3578 AC2",
+            "kTypeLinearProofOutcomeQuiet",
+            "last-proof-outcome"
+          ]
+        },
+        {
+          "ac": "AC3-gc",
+          "path": "src/compiler/evaluator_gc.cpp",
+          "contains": [
+            "commit-barrier"
+          ]
+        },
+        {
+          "ac": "AC3-runtime",
+          "path": "src/compiler/aura_jit_runtime.cpp",
+          "contains": [
+            "Quiet=unknown"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_remount_force_deopt.cpp",
+          "contains": [
+            "3578 AC4",
+            "linear_zero_root_green_face_drop"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3578.cpp",
+            "docs/design/3578-rebind-observability.md",
+            "scripts/coverage/checks/check_rebind_observability_3578.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3579,
+      "title": "pending_full_solve residual consume scope at depth==0",
+      "ok": "OK: leftover pending without a still-green last-proof is not a depth==0 barrier; probe/depth>0 still refuse.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_commit_readiness_score.cpp",
+          "contains": [
+            "3579 AC1",
+            "pending face does not block real Quiet depth==0"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_commit_readiness_score.cpp",
+          "contains": [
+            "3579 AC2",
+            "probe override==0 still refuses pending",
+            "depth>0 consumes pending"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/typed_mutation_audit.h",
+          "contains": [
+            "kPendingFullSolveTypedEntryConsumeIssue = 3579",
+            "pending_full_solve residual consume scope",
+            "pending without a still-green last-proof is not a depth==0 barrier"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3579.cpp",
+            "docs/design/3579-pending-consume-scope.md",
+            "scripts/coverage/checks/check_pending_consume_scope_3579.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3580,
+      "title": "dual-DepGraph one-side write fail-closed to full, never silent partial",
+      "ok": "OK: one-side write is visible to graphs_consistent; production refuses silent partial via #3034/#3310; Soft under-cascade allowed with counters visible.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_dep_graph_hybrid_cascade.cpp",
+          "contains": [
+            "3580 AC1",
+            "string callee→caller + missing NodeId edge is inconsistent",
+            "live NodeId-drop fork is visible"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_dep_graph_hybrid_cascade.cpp",
+          "contains": [
+            "3580 AC2",
+            "#3310 production + dirty + ub==0 refuses partial",
+            "#3034 production + ub > dirty refuses partial",
+            "never silent partial"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_dep_graph_hybrid_cascade.cpp",
+          "contains": [
+            "3580 AC3",
+            "Soft + dirty + ub==0 still allows partial",
+            "dual_dep_graph_parity_fail_total visible"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_dep_graph_hybrid_cascade.cpp",
+          "contains": [
+            "3580 AC4",
+            "graphs_consistent",
+            "#3034 cite",
+            "#3310 cite"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3580.cpp",
+            "docs/design/3580-dual-depgraph-divergence.md",
+            "scripts/coverage/checks/check_dual_dep_graph_divergence_3580.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3581,
+      "title": "#3065 remirror × #3068 completeness catch cone-skipped CastOp type changes",
+      "ok": "OK: CastOp type-change + cone-skip is caught by #3065 remirror or #3068 missing_instr_loc upgrade; double-miss unreachable.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
+          "contains": [
+            "3581 AC1",
+            "cone-skip left type-changed CastOp in clean block",
+            "#3065 remirror marked skipped CastOp dirty",
+            "#3068 missing_instr_loc upgrades partial→full"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
+          "contains": [
+            "3581 AC2",
+            "double-miss",
+            "unreachable"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
+          "contains": [
+            "3581 AC3",
+            "#3065 remirror owner",
+            "#3068 completeness owner"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3581.cpp",
+            "docs/design/3581-cross-owner-castop.md",
+            "scripts/coverage/checks/check_cross_owner_castop_3581.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3582,
+      "title": "partial_relower_threshold forced-freeze observability + storm-alternation monotonicity",
+      "ok": "OK: threshold-forced face pins freeze/clear; Shape↔Global alternation stays monotonic under #3070 cooldown.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_adaptive_partial_relower_threshold.cpp",
+          "contains": [
+            "3582 AC1",
+            "threshold-forced==1 (existing face)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_adaptive_partial_relower_threshold.cpp",
+          "contains": [
+            "3582 AC2",
+            "clear unfreezes",
+            "adaptive raised thr after clear"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_adaptive_partial_relower_threshold.cpp",
+          "contains": [
+            "3582 AC3",
+            "#3070 cooldown keeps force-full",
+            "no oscillation"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_adaptive_partial_relower_threshold.cpp",
+          "contains": [
+            "3582 AC4",
+            "existing freeze face",
+            "#3101 cite",
+            "#3070 cite"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3582.cpp",
+            "docs/design/3582-threshold-forced-storm.md",
+            "scripts/coverage/checks/check_threshold_forced_3582.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3583,
+      "title": "InlinePass never reaches AOT table (inline-caller native silent-stale)",
+      "ok": "OK: route A — production AOT/incremental pack has no InlinePass; dual-eval callee mutate does not leave caller stale.",
+      "checks": [
+        {
+          "ac": "AC1-soak",
+          "path": "tests/compiler/test_soa_dirty_aware_pipeline.cpp",
+          "contains": [
+            "3583 AC1",
+            "g tracks callee (no silent-stale native)"
+          ]
+        },
+        {
+          "ac": "AC1-prove",
+          "path": "tests/compiler/test_soa_dirty_aware_pipeline.cpp",
+          "contains": [
+            "hot pack does not instantiate InlinePass",
+            "aura_jit.cpp has no InlinePass",
+            "SoA dirty entry does not rewrite Call / inline"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_soa_dirty_aware_pipeline.cpp",
+          "contains": [
+            "3583 AC2",
+            "reuse aot_incremental_reemit_success_total",
+            "no schema-3583"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_soa_dirty_aware_pipeline.cpp",
+          "contains": [
+            "3583 AC3",
+            "ring push gated on production probe"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3583.cpp",
+            "docs/design/3583-inline-caller-stale.md",
+            "scripts/coverage/checks/check_inline_aot_3583.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3584,
+      "title": "estimate_relower_blocks single block unit (hub callees do not force full)",
+      "ok": "OK: — precompute returns callee dirty-block sum; hub ≥8 callees + 1-block edit stays partial.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_partial_relower_cascade.cpp",
+          "contains": [
+            "3584 AC1",
+            "incremental_partial_relower_total +1",
+            "h tracks f (no stale)"
+          ]
+        },
+        {
+          "ac": "AC1-src",
+          "path": "src/compiler/service_relower.cpp",
+          "contains": [
+            "#3584",
+            "Do not merge-add"
+          ]
+        },
+        {
+          "ac": "AC1-def",
+          "path": "src/compiler/service_dirty.cpp",
+          "contains": [
+            "callee_dirty_blocks",
+            "return Σ dirty blocks"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_partial_relower_cascade.cpp",
+          "contains": [
+            "3584 AC2",
+            "schema-2113 retained",
+            "no soundness mismatch"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_partial_relower_cascade.cpp",
+          "contains": [
+            "3584 AC3",
+            "Soft does not bump precompute total",
+            "no schema-3584"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3584.cpp",
+            "docs/design/3584-estimate-relower-units.md",
+            "scripts/coverage/checks/check_estimate_relower_3584.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3585,
+      "title": "sampled production soundness oracle MapInconsistent closed loop",
+      "ok": "OK: — production shadow sample notes MapInconsistent; frame_budget skip; Soft/Off zero extra.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_incremental_soundness_oracle.cpp",
+          "contains": [
+            "3585 AC1",
+            "sampled mismatch == 0"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/service_dirty.cpp",
+          "contains": [
+            "frame_budget::active()"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/compiler/test_incremental_soundness_oracle.cpp",
+          "contains": [
+            "3585 AC2",
+            "did not empty budget"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/service_dirty.cpp",
+          "contains": [
+            "RelowerFallbackReason::MapInconsistent"
+          ]
+        },
+        {
+          "ac": "AC3-test",
+          "path": "tests/compiler/test_incremental_soundness_oracle.cpp",
+          "contains": [
+            "3585 AC3",
+            "MapInconsistent noted"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_incremental_soundness_oracle.cpp",
+          "contains": [
+            "3585 AC4",
+            "Soft does not shadow-sample",
+            "no schema-3585"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3585.cpp",
+            "docs/design/3585-prod-soundness-shadow.md",
+            "scripts/coverage/checks/check_prod_soundness_3585.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3587,
+      "title": "Ready-transition machine extends #3072 sole-enqueue linter",
+      "ok": "OK: — all set_state/store Ready on whitelist; naked Ready fails CI.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "scripts/coverage/modules/steal_enqueue_sole_gate.py",
+          "contains": [
+            "classify_ready_transitions",
+            "set_state(FiberState::Ready)"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "ac3587_1_head_scan_green",
+            "Waiting→Ready"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "scripts/coverage/modules/steal_enqueue_sole_gate.py",
+          "contains": [
+            "naked set_state(Ready)",
+            "state_.store(FiberState::Ready"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "ac3587_2_linter_rejects_naked_ready"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "ac3587_3_static_no_runtime",
+            "no schema-3587"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/serve/test_issue_3587.cpp",
+            "docs/design/3587-ready-transition-machine.md",
+            "scripts/coverage/checks/check_ready_transition_3587.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3589,
+      "title": "index-sync machine proof for structural AST writes",
+      "ok": "OK: — every structural write in mutation/mutators/pipeline syncs tag_arity/DefUse; unsynced write fails CI.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "scripts/coverage/modules/index_sync_structural_write.py",
+          "contains": [
+            "classify_structural_writes",
+            "src/core/mutators.ixx"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "ac3589_1_head_scan_green",
+            "mutators mark_dirty_upward"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "scripts/coverage/modules/index_sync_structural_write.py",
+          "contains": [
+            "unsynced set_child",
+            "mark_dirty_upward-synced write"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "ac3589_2_linter_rejects_unsynced_write"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "ac3589_3_static_no_runtime",
+            "no schema-3589"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/core/test_issue_3589.cpp",
+            "docs/design/3589-index-sync-machine.md",
+            "scripts/coverage/checks/check_index_sync_substring_3589.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3590,
+      "title": "QueryEpoch strict joins production bootstrap gate",
+      "ok": "OK: — armed process query_epoch_strict=true; unarmed=false unless AURA_QUERY_EPOCH_STRICT override.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "epoch strict must be armed under production defaults (#3075)",
+            "unbootstrapped process must not report strict armed",
+            "fail_if_prod(\"query_epoch_strict armed\""
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/serve/test_steal_safety_production_residual_zero.cpp",
+          "contains": [
+            "3590: QueryEpoch strict joins production bootstrap gate",
+            "joins 6 hard-fail path (no 7th counter)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "AURA_QUERY_EPOCH_STRICT",
+            "maybe_init_query_epoch_strict_from_env"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/serve/test_production_sweep.cpp",
+          "contains": [
+            "ac3590_bootstrap_order_matrix",
+            "AURA_QUERY_EPOCH_STRICT override arms strict"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "no schema-3590",
+            "no test_issue_3590.cpp"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/serve/test_issue_3590.cpp",
+            "docs/design/3590-query-epoch-bootstrap.md",
+            "scripts/coverage/checks/check_query_epoch_strict_3590.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3592,
+      "title": "effective Strict unify joins production bootstrap gate",
+      "ok": "OK: — armed process effective Strict unify; unarmed != Strict unless AURA_GRADUAL_PERMISSIVENESS; production downgrade fail-closed.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "effective Strict unify must be armed under production defaults (#3430/#3202)",
+            "unbootstrapped process must not silently report Strict",
+            "fail_if_prod(\"effective Strict unify\""
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/serve/test_steal_safety_production_residual_zero.cpp",
+          "contains": [
+            "3592: effective Strict unify joins production bootstrap gate",
+            "joins 6 hard-fail path (no new counter)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "AURA_GRADUAL_PERMISSIVENESS",
+            "AURA_GRADUAL_PERMISSIVENESS override arms"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/serve/test_production_sweep.cpp",
+          "contains": [
+            "ac3592_bootstrap_order_matrix",
+            "AURA_GRADUAL_PERMISSIVENESS override arms Strict"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "3592 AC3: production explicit downgrade stays Strict"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "no schema-3592",
+            "no test_issue_3592.cpp"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/serve/test_issue_3592.cpp",
+            "docs/design/3592-unify-strict-bootstrap.md",
+            "scripts/coverage/checks/check_unify_strict_3592.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4675,
+      "title": "test_hash_empty_string_key defines int main INSIDE the anonymous namespace - undefined symbol: main stops the whole ninja build",
+      "checks": [
+        {
+          "ac": "AC1-fix",
+          "path": "tests/compiler/test_hash_empty_string_key.cpp",
+          "contains": [
+            "} // namespace",
+            "int main()"
+          ]
+        },
+        {
+          "ac": "AC2-check",
+          "path": "scripts/coverage/modules/issue_test_main_linkage.py",
+          "contains": [
+            "AC1",
+            "AC2",
+            "AC3",
+            "find_main_in_anon_namespace",
+            "_closes_namespace_before_main",
+            "--self-test",
+            "#4675"
+          ]
+        },
+        {
+          "ac": "AC-no-issue-dir",
+          "forbid": [
+            "tests/issues/test_issue_4675.cpp",
+            "tests/compiler/test_issue_4675.cpp",
+            "docs/design/4675-hash-empty-string-main-linkage.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4677,
+      "title": "the interp_baseline.aura define-count ratio guard compared two absolute wall-clock samples minutes apart, so it fired on CI load drift instead of define-count scaling",
+      "checks": [
+        {
+          "ac": "AC1-steady-clock",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (time-ms th) (let ((t0 (monotonic-ms))) (th) (- (monotonic-ms) t0)))"
+          ]
+        },
+        {
+          "ac": "AC2-min-of-5",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (sample-f1-phase iters)",
+            "(define (sample-g-phase iters)",
+            "(if (< i 5)",
+            "(sample-f1-pair iters) (loop (+ i 1))",
+            "(sample-g-pair iters) (loop (+ i 1))"
+          ]
+        },
+        {
+          "ac": "AC3-controls",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (run-f1-ctl iters)",
+            "(define (run-g-ctl iters)",
+            "(define c-small *fc*)",
+            "(define cg-small *gc*)",
+            "(set! c-big *fc*)",
+            "(set! cg-big *gc*)"
+          ]
+        },
+        {
+          "ac": "AC4-normalized-bounds",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (f-round-ok?) (<= (* t-big c-small 100) (* 123 t-small c-big)))",
+            "(define (g-round-ok?) (<= (* tg-big cg-small 100) (* 208 tg-small cg-big)))",
+            "(check \"f1 ratio\" (>= (rounds-ok f-round-ok? 2) 1) #t)",
+            "(check \"g ratio\" (>= (rounds-ok g-round-ok? 2) 1) #t)"
+          ]
+        },
+        {
+          "ac": "AC5-warmup-rounds",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (rounds-ok pass? k)",
+            "(measure-round)  ; warm-up round: not counted, not asserted"
+          ]
+        },
+        {
+          "ac": "AC6-expect-and-tally",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            ";; expect: OK-4599 f1 stays within 1.2x as defines grow",
+            "(= *passes* 11)"
+          ]
+        },
+        {
+          "ac": "AC-no-issue-dir",
+          "forbid": [
+            "tests/issues/test_issue_4677.cpp",
+            "tests/compiler/test_issue_4677.cpp",
+            "docs/design/4677-interp-baseline-ratio.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4703,
+      "title": "the interp_baseline.aura define-count ratio guard sampled the four arms in four separate best-of-5 blocks, so a target and its own control could land minutes apart and one CI stall inflated one arm alone (CI 40244789089: g target 157 ms vs its own control 85 ms)",
+      "checks": [
+        {
+          "ac": "AC1-paired-sampling",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (sample-f1-pair iters)",
+            "(define (sample-g-pair iters)",
+            "(let ((t (time-ms (lambda () (run-f1 iters)))))",
+            "(let ((c (time-ms (lambda () (run-f1-ctl iters)))))",
+            "(let ((t (time-ms (lambda () (run-g iters)))))",
+            "(let ((c (time-ms (lambda () (run-g-ctl iters)))))"
+          ]
+        },
+        {
+          "ac": "AC2-quietest-pair",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (keep-f1-pair t c)",
+            "(define (keep-g-pair t c)",
+            "(if (< (+ t c) *fsum*)",
+            "(if (< (+ t c) *gsum*)",
+            "(define (reset-f1-pair)",
+            "(define (reset-g-pair)"
+          ]
+        },
+        {
+          "ac": "AC3-both-phases-paired",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(sample-f1-phase n)",
+            "(sample-g-phase n)",
+            "(define t-small *ft*)",
+            "(define tg-small *gt*)",
+            "(set! t-big *ft*)",
+            "(set! tg-big *gt*)"
+          ]
+        },
+        {
+          "ac": "AC4-bounds-unchanged",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            "(define (f-round-ok?) (<= (* t-big c-small 100) (* 123 t-small c-big)))",
+            "(define (g-round-ok?) (<= (* tg-big cg-small 100) (* 208 tg-small cg-big)))"
+          ]
+        },
+        {
+          "ac": "AC5-expect-and-tally",
+          "path": "tests/suite/interp_baseline.aura",
+          "contains": [
+            ";; expect: OK-4599 f1 stays within 1.2x as defines grow",
+            "(= *passes* 11)"
+          ]
+        },
+        {
+          "ac": "AC-no-issue-dir",
+          "forbid": [
+            "tests/issues/test_issue_4703.cpp",
+            "tests/compiler/test_issue_4703.cpp",
+            "docs/design/4703-interp-baseline-paired-sampling.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4709,
+      "title": "a global hash key string must survive concurrent mutate:rebind + eval-current from >=2 running fibers (key read back with length 0/3/8 or missing before #4706 parked the fiber's tree-walker root segment).",
+      "ok": "OK: hash key string under rebind fibers - a 9-char key of a global stats hash stays intact under 4 CLI fiber threads and a serve-async session with 2 workers (parked fiber root segments stay mark-visible)",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/python/test_regression.py",
+          "contains": [
+            "test_fiber_hash_key_survives_rebind",
+            "--worker-threads=2",
+            "(map string-length (hash-keys stats))"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "g_tw_registry",
+            "collect_tw_root_segment(set->frames",
+            "aura_tw_roots_detach"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/locked_string_heap.hh",
+          "contains": [
+            "release_unmarked",
+            "seen[i]"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4714,
+      "title": "per-fiber string arena - the fast path takes no lock (measured), a publish deep-copies the nursery batch into shared old space under ONE narrow lock, an unpublishing fiber exit releases the arena wholesale, and (Row 2) the PRODUCTION push_string_heap door claims an exclusive batch of real shared slots so a fiber mints with no shared lock at all",
+      "ok": "OK: per-fiber string arena - 2 fibers mint concurrently with 0 heap locks and 0 table locks on the steady-state path (Guard-observed, with a bound-heap control), promotion on publish is one lock per batch, the 10k promotion cost is measured (2.1 ms into the churned shared heap, 1.2 ms into a fresh one), a 10k-entry fiber:join is under 2 ms, and an unpublishing exit drops the arena in O(chunks); Row 2 (AC12-AC16): the PRODUCTION push_string_heap door routes through FiberSlabArena - inside a fiber it claims an exclusive batch of real shared-heap slots (one lock per batch, 512 slots doubling to 8192) and then mints with NO lock, measured through the same Guard observer as 0 heap locks over an 8000-mint steady-state window from 2 fibers against 4000 locks for the pre-#4714 host path over the same volume, with the bound-heap control still firing; the payload stays a plain space-0 index (no tag, ABI or reader change), publish is copy-free with exactly one narrow lock per batch, the unused tail goes back to the free list, fiber exit disclaims its batch so the file-heap reclaim owns the survivors, and the #4709 join shape returns byte-exact string keys from a real fiber:spawn/join; follow-up AC7-AC11: the String payload carries an index-space id in payload bits 48..55 (space 0 = the legacy shared heap, bit-identical for every reachable slot, ABI stays 4 and no tag predicate moves), all 309 direct heap readers now go through Evaluator::string_at()/string_at_or()/mutable_string_at() (0 direct indexes left outside the accessor), and a registered peer space resolves through the same accessor",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
+          "contains": [
+            "ac4714_fiber_string_arena",
+            "4714 AC1: steady-state nursery mints take NO heap lock",
+            "fiber_arena_fast_path_locks",
+            "fiber_arena_table_locks",
+            "fiber_arena_control_lock_delta"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/fiber_alloc_arena.hh",
+          "contains": [
+            "class FiberStringArena",
+            "PromoteResult publish_into(LockedStringHeap& shared)",
+            "mu_ is null: the mint contract's unlocked path."
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/locked_string_heap.hh",
+          "contains": [
+            "set_lock_observer",
+            "obs->fetch_add(1"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "publish_fiber_string_arena(static_cast<std::uint64_t>(fid))",
+            "arena_published"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "fiber_string_arenas_",
+            "fiber_arena_mint",
+            "publish_fiber_string_arena",
+            "fiber_arena_control_lock_delta"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
+          "contains": [
+            "4714 AC3: 10k-string promotion completes",
+            "4714 AC3: join of the 10k-entry hash < 2 ms",
+            "4714 AC3: the fresh-heap control promotes the same 10k batch",
+            "4714 AC4: 100k-slot arena release is wholesale"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "lib/aura_value_abi.h",
+          "contains": [
+            "AURA_STR_SPACE_SHIFT 48",
+            "AURA_MAKE_STRING_SPACED",
+            "AURA_STRING_SPACE(v)",
+            "AURA_STRING_SLOT(v)",
+            "AURA_VALUE_ABI stays 4"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/compiler/value_tags.h",
+          "contains": [
+            "string_space_raw_v2",
+            "string_slot_raw_v2",
+            "make_string_spaced_raw_v2",
+            "spaced string roundtrip keeps the String tag",
+            "space 0 is the legacy shared heap for every reachable slot"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "const std::string& string_at(std::uint64_t payload) const",
+            "std::string string_at_or(std::uint64_t payload",
+            "std::string& mutable_string_at(std::uint64_t payload)",
+            "register_string_space",
+            "string_space_nonzero_reads",
+            "string_space_unknown_reads"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
+          "contains": [
+            "4714S AC1: a space-0 payload still reads the shared heap",
+            "4714S AC2: string_at() decodes the space",
+            "4714S AC2: an unregistered space fails closed to empty",
+            "4714S AC3: no direct heap index left in",
+            "ac4714s_string_space_accessor"
+          ]
+        },
+        {
+          "ac": "AC11",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "string_at_or(",
+            "string_at("
+          ]
+        },
+        {
+          "ac": "AC12",
+          "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
+          "contains": [
+            "ac4714r2_production_mint_no_lock",
+            "4714R2 AC1: BEFORE - the host path takes one heap lock per mint",
+            "4714R2 AC1: AFTER - steady-state production mints take NO heap lock",
+            "4714R2 AC1: the window went through the production slab",
+            "4714R2 AC1: the lock observer fires for a bound heap",
+            "4714R2 AC2: exactly ONE shared-heap lock per publish batch",
+            "4714R2 AC3: joined string keys resolve byte-exact in the parent"
+          ]
+        },
+        {
+          "ac": "AC13",
+          "path": "src/compiler/locked_string_heap.hh",
+          "contains": [
+            "claim_slots",
+            "write_claimed_slot",
+            "close_claimed_batch",
+            "writable_slot"
+          ]
+        },
+        {
+          "ac": "AC14",
+          "path": "src/compiler/fiber_alloc_arena.hh",
+          "contains": [
+            "class FiberSlabArena",
+            "class FiberSlabTable"
+          ]
+        },
+        {
+          "ac": "AC15",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "fiber_slab_arenas_",
+            "fiber_slab_mint(",
+            "publish_fiber_slab(",
+            "string_heap_lock_total_",
+            "current_fiber_mint_id"
+          ]
+        },
+        {
+          "ac": "AC16",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "publish_fiber_slab(static_cast<std::uint64_t>(fid))"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4715,
+      "title": "per-fiber COW overlay for env bindings - a body opens a private overlay (base = workspace COW mutation epoch + commit-log sequence), defines/set!/mutate:rebind+eval-current stay private, ordinary env reads observe the overlay, commit merges fast-forward when the base did not move else per-binding, write-write on the same binding is a deterministic fiber:cow-conflict, rollback drops the overlay and leaves the shared env untouched.",
+      "ok": "OK: per-fiber COW env overlay - disjoint defines commit, same-name write-write is a deterministic conflict (first commit claims the binding, no partial apply), rollback leaves the shared env untouched, a concurrent committer is observed old-or-new (never torn), ordinary env reads / defines / set! / scalar mutate:rebind+eval-current are intercepted behind a one-thread_local fast path, and the fiber capability gate carries Strict sandbox semantics",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_fiber_spawn_cli.cpp",
+          "contains": [
+            "ac15_cow_overlay_disjoint_commit",
+            "ac16_cow_overlay_same_name_conflict",
+            "ac17_cow_overlay_rollback",
+            "ac18_cow_overlay_moved_base_merge",
+            "AC16: exactly one commit and one conflict recorded",
+            "AC18: sibling 2 still conflicts on the same binding after the epoch move"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/fiber_cow_overlay.hh",
+          "contains": [
+            "class OverlayRegistry",
+            "commit_seq > ov.base_seq",
+            "std::sort(names.begin(), names.end())",
+            "res.fast_forward = (ov.base_epoch == current_epoch)",
+            "Rollback by policy: the loser applies nothing."
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_primitives_fiber_cow.cpp",
+          "contains": [
+            "mw:overlay-begin",
+            "mw:overlay-define",
+            "mw:overlay-commit",
+            "mw:overlay-rollback",
+            "fiber:cow-conflict: ",
+            "ev.top_env().bind(name, make_cell(ci))",
+            "kCapFiber"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/python/test_regression.py",
+          "contains": [
+            "test_fiber_cow_overlay_disjoint_commit",
+            "test_fiber_cow_overlay_same_name_conflict",
+            "conflicts=1",
+            "commits=2"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_fiber_cow.cpp",
+          "contains": [
+            "mw:overlay-get",
+            "if (auto committed = ev.top_env().lookup(name))",
+            "copies one EvalValue",
+            "kThreadKeyDomain",
+            "thread_local std::uint32_t t_fiber_cow_overlay_depth",
+            "fiber_cow_overlay_env_read",
+            "fiber_cow_overlay_capture_define_cell"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "extern thread_local std::uint32_t t_fiber_cow_overlay_depth",
+            "fiber_cow_overlay_env_read",
+            "fiber_cow_overlay_env_cell",
+            "fiber_cow_overlay_capture_define",
+            "fiber_cow_overlay_capture_set"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_env.cpp",
+          "contains": [
+            "t_fiber_cow_overlay_depth != 0",
+            "fiber_cow_overlay_env_read",
+            "fiber_cow_overlay_env_cell"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "fiber_cow_overlay_capture_define_cell",
+            "fiber_cow_overlay_capture_set",
+            "t_fiber_cow_overlay_depth == 0"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/service.ixx",
+          "contains": [
+            "fiber_cow_overlay_capture_define"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/fiber_cow_overlay.hh",
+          "contains": [
+            "read_cell",
+            "write_cell",
+            "std::is_invocable_v<ApplyFn&"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_mutate.cpp",
+          "contains": [
+            "fiber_cow_overlay_capture_define_cell"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/python/test_regression.py",
+          "contains": [
+            "test_fiber_cow_overlay_torn_read",
+            "#4715 torn read",
+            "never torn",
+            "test_fiber_cow_overlay_rebind_eval_current",
+            "test_fiber_cow_overlay_scalar_rebind_private",
+            "test_fiber_cow_overlay_rebind_conflict",
+            "test_fiber_cow_overlay_set_bang_private",
+            "(1 1 49 1 1 49 #t ",
+            "(1 1 9 5 1 9 ",
+            "(9 1 1 11 "
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_fiber_spawn_cli.cpp",
+          "contains": [
+            "ac20_cow_overlay_env_intercept_cite",
+            "ac21_cow_overlay_rebind_eval_current",
+            "AC21: the overlay body reads its private 9 while a sibling fiber still reads",
+            "AC21: first committer wins, the loser reports fiber:cow-conflict and leaves no trace",
+            "AC20: commit publishes in bindings -> registry lock order",
+            "AC20: mutate:rebind refresh stays private under an overlay"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_registry.cpp",
+          "contains": [
+            "register_fiber_cow_primitives"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "register_fiber_cow_primitives"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/python/test_regression.py",
+          "contains": [
+            "test_fiber_cow_overlay_rollback_single_fiber",
+            "rollbacks=1",
+            "active=0"
+          ]
+        },
+        {
+          "ac": "AC2-regression",
+          "path": "src/compiler/service.ixx",
+          "contains": [
+            "retire_ir_define_closure_",
+            "retired_define_closure_owner_",
+            "kRetiredDefineHistory"
+          ]
+        },
+        {
+          "ac": "AC2-regression",
+          "path": "src/compiler/service_dispatch_define.cpp",
+          "contains": [
+            "run_pinned_ir_closure_(pinned, pinned->closure_id, args, 0, &out)"
+          ]
+        },
+        {
+          "ac": "AC2-regression",
+          "path": "src/compiler/service_dirty.cpp",
+          "contains": [
+            "retired_define_closure_owner_.clear()",
+            "retired_define_closure_order_.clear()"
+          ]
+        },
+        {
+          "ac": "AC2-regression",
+          "path": "tests/python/test_regression.py",
+          "contains": [
+            "test_fiber_sibling_dispatch_across_rebind_regression",
+            "invalid closure",
+            "BENCH fibers 1000010200"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4717,
+      "title": "(P4 keystone of #4707): split the Evaluator into a shared read-mostly core (code/IR, prim table, interned symbols, JIT code cache, promoted old space) and a per-body EvalContext (fiber Context: self-TCO stamp, eval depth, try depth, file-diag root/resume form); the whole-body mutex shrinks to a narrow CLI-main commit lock and bodies run concurrently.",
+      "ok": "OK: evaluator split - the thread-backend body no longer takes the CLI body mutex, per-body execution state lives in the fiber Context, and AC13 (#4720) observes two CPU-bound bodies runnable in one sample (the two-body ThreadSanitizer run is clean for this surface; the remaining string-heap report is #4714b)",
+      "checks": [
+        {
+          "ac": "AC13",
+          "path": "tests/compiler/test_fiber_spawn_cli.cpp",
+          "contains": [
+            "#4717",
+            "max concurrent runnable fiber bodies == 2",
+            "ac19_eval_split_source_cite",
+            "AC19: thread-backend body takes no whole-body lock",
+            "AC19: self-TCO stamp is fiber-local state"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/fiber_context.hh",
+          "contains": [
+            "struct TcoReuseState",
+            "std::size_t eval_depth = 0;",
+            "try_body_depth",
+            "file_diag_root_flat"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "Context& eval_ctx()",
+            "TcoReuseState& tco_reuse_ctx()",
+            "eval_depth_ctx()",
+            "set_file_resume_form"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "tco_reuse_ctx()",
+            "eval_depth_ctx()",
+            "set_file_diag_root_flat",
+            "try_body_depth_ctx()"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "s_cli_commit_mtx",
+            "the NARROW commit",
+            "whole-body serialization is gone"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_memory.cpp",
+          "contains": [
+            "last_gc_temp_eval_depth_ctx()",
+            "eval_depth_ctx()"
+          ]
+        },
+        {
+          "ac": "AC20",
+          "path": "src/compiler/locked_string_heap.hh",
+          "contains": [
+            "class StringSlotStore",
+            "a slot, once constructed, never",
+            "emplace_back(Args&&... args)",
+            "class StringPoolView"
+          ]
+        },
+        {
+          "ac": "AC20",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "::aura::compiler::StringPoolView string_heap() const",
+            "string_at(std::uint64_t payload)",
+            "payload & AURA_STR_SLOT_MASK"
+          ]
+        },
+        {
+          "ac": "AC21",
+          "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
+          "contains": [
+            "4717 AC1: concurrent mint plus read stays reference-valid",
+            "ac4717_concurrent_mint_read"
+          ]
+        },
+        {
+          "ac": "AC21",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "fiber_arena_mint",
+            "publish_fiber_string_arena"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5051,
+      "title": "a malformed character literal in an if/lambda operand must fail the form, not hang the reader.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/parser/parser_impl.cpp",
+          "contains": [
+            "consume_malformed_token"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_ir.cpp",
+          "contains": [
+            "test_malformed_operand_parse_error",
+            "#5051 AC"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_ir.cpp",
+          "contains": [
+            "legal if / lambda forms still parse"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5721,
+      "title": "the performance gate also measures open-loop metered latency (100 ms windows), the GC-CPU overrun window count, and LBO against an allocate-only baseline.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/bench/perf_gate.py",
+          "contains": [
+            "measure_metered",
+            "measure_lbo",
+            "s2.metered_p99_ms",
+            "s2.gc_cpu_overrun_windows",
+            "s2.lbo_cpu_ratio",
+            "ext.call_ratio"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/bench/metered_s2.aura",
+          "contains": [
+            "SAMPLE",
+            "gc_overrun_windows",
+            "S2_GC_TARGET_PCT"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/bench/pause_bench.py",
+          "contains": [
+            "cpu_s"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "docs/performance-gates.md",
+          "contains": [
+            "计量延迟 p99",
+            "AURA_GC_ALLOC_ONLY",
+            "LBO"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/bench/test_perf_gate.py",
+          "contains": [
+            "metered_stats",
+            "measure_lbo"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5722,
+      "title": "mixed serve + rebind + evo:trial + heal soak with per-minute RSS and heap sampling, a 2 h nightly form and a 72 h weekly form.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/soak/mixed_soak.aura",
+          "contains": [
+            "evo:trial",
+            "hot-strategy:heal!",
+            "mutate :rebind",
+            "tcp-listen",
+            "engine:alloc-stats"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/soak/mixed_soak.py",
+          "contains": [
+            "rss_slope_mib_per_hour",
+            "monotonically growing",
+            "samples.jsonl",
+            "--hours"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/soak/README.md",
+          "contains": [
+            "1 MiB/hour",
+            "72",
+            "record-only"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5743,
+      "title": "Aura vs JVM benchmark suite (W1 request, W2 large live, W3 state hash, W4 alloc rate, W5 cold start) with metered latency, Aura LBO baseline, peak RSS, cold start, JVM pause decomposition, default/128 MiB/1 GiB heap tiers and a 1C2G container/cgroup run; JVM side skipped when no JDK.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/bench/vs-jvm/driver.py",
+          "contains": [
+            "metered_p99_ms",
+            "AURA_GC_ALLOC_ONLY",
+            "peak_rss_bytes",
+            "JVM side skipped"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/bench/vs-jvm/run.sh",
+          "contains": [
+            "driver.py",
+            "no JDK"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/bench/vs-jvm/aura/w1_request.aura",
+          "contains": [
+            "SAMPLE",
+            "monotonic-ms"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/bench/vs-jvm/java/W1Request.java",
+          "contains": [
+            "SAMPLE",
+            "parseJson"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/bench/vs-jvm/REPORT.md",
+          "contains": [
+            "metered",
+            "LBO",
+            "W1 / W3 / W5",
+            "W2 / W4"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/core/runtime_config_table.inc",
+          "contains": [
+            "AURA_GC_ALLOC_ONLY"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "gc_alloc_only"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "tests/bench/vs-jvm/driver.py",
+          "contains": [
+            "UseZGC",
+            "UseG1GC",
+            "Xms128m",
+            "Xms1g",
+            "JVM_HEAPS"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "tests/bench/vs-jvm/driver.py",
+          "contains": [
+            "_gc_pause_stats",
+            "Xlog:gc"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "path": "tests/bench/vs-jvm/driver.py",
+          "contains": [
+            "cgroup_limits",
+            "memory.max",
+            "cpu.max",
+            "_cgroup_desc"
+          ]
+        },
+        {
+          "ac": "AC11",
+          "path": "tests/bench/vs-jvm/Containerfile",
+          "contains": [
+            "eclipse-temurin:21-jdk",
+            "BUNDLE",
+            "python3"
+          ]
+        },
+        {
+          "ac": "AC12",
+          "path": "tests/bench/vs-jvm/run.sh",
+          "contains": [
+            "--container",
+            "--cgroup",
+            "container_run.sh"
+          ]
+        },
+        {
+          "ac": "AC13",
+          "path": "tests/bench/vs-jvm/README.md",
+          "contains": [
+            "default",
+            "128 MiB",
+            "1 GiB",
+            "--container",
+            "cgroup"
+          ]
+        },
+        {
+          "ac": "AC14",
+          "path": "tests/bench/vs-jvm/REPORT.md",
+          "contains": [
+            "1C2G",
+            "1 GiB",
+            "Repeatability"
+          ]
+        },
+        {
+          "ac": "AC15",
+          "path": "tests/bench/test_vs_jvm_driver.py",
+          "contains": [
+            "JVM_HEAPS",
+            "_cgroup_desc"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5828,
+      "title": "aura test resolves the capability preset like aura run (CLI --preset, then AURA_PRESET, then aura.toml) and hands it to every test child.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/main.cpp",
+          "contains": [
+            "cli_preset",
+            "std::getenv(\"AURA_PRESET\")",
+            "aura::compiler::pkgcap::project_preset(root.string())",
+            "child_opts"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/python/process/test_pkg_commands.py",
+          "contains": [
+            "5828",
+            "test_test_uses_project_preset",
+            "1 passed, 0 failed"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "docs/getting-started.md",
+          "contains": [
+            "aura test",
+            "preset"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5832,
+      "title": "the evo:trial live-heap test turns the trial's wall-clock deadline off (it measures heap, not latency) and reports the first non-ok status instead of a bare count.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/python/process/evo_trial_live_heap.py",
+          "contains": [
+            "timeout-ms",
+            "measures steady-state live heap, not latency"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/python/process/evo_trial_live_heap.py",
+          "contains": [
+            "FIRST-FAIL status=",
+            "first_fail",
+            "no FIRST-FAIL line"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5854,
+      "title": "the #4890 never-joined stacks test spawns in drained waves so pool reuse no longer tracks the apply-gate backlog; hits >= N and live <= 8 unchanged.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "tests/python/process/fiber_never_joined.py",
+          "contains": [
+            "(define W 25)",
+            "self.assertGreaterEqual(hits, n, p.stdout)",
+            "self.assertLessEqual(live, 8, p.stdout)"
+          ]
+        }
+      ]
+    }
+  ]
+}

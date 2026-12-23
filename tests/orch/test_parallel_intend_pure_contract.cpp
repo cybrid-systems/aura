@@ -441,7 +441,7 @@ int run_test_parallel_intend_pure_contract() {
     //   AC1: Pure batch hash never claims transactional isolation;
     //        isolation-level=best-effort-pure stable (re-affirmed; locked
     //        above by #2400 AC2).
-    //   AC2: Wording-drift gate (scripts/coverage/checks/check_pure_parallel_isolation_wording.py)
+    //   AC2: Wording-drift gate (scripts/coverage/modules/pure_parallel_isolation_wording.py)
     //        passes against current source AND fails when forbidden
     //        wording is injected into a tmp file.
     //   AC3: Existing pure contract tests remain green (regression net =
@@ -483,7 +483,7 @@ int run_test_parallel_intend_pure_contract() {
             auto p = std::filesystem::current_path();
             while (p != p.root_path()) {
                 if (std::filesystem::exists(p / "scripts" / "coverage" / "checks" /
-                                            "check_pure_parallel_isolation_wording.py") &&
+                                            "check_domain_misc.py") &&
                     std::filesystem::exists(p / "src" / "orch" / "README.md")) {
                     root = p;
                     break;
@@ -500,7 +500,7 @@ int run_test_parallel_intend_pure_contract() {
             {
                 const std::string cmd =
                     "cd '" + root.string() +
-                    "' && python3 scripts/coverage/checks/check_pure_parallel_isolation_wording.py"
+                    "' && python3 scripts/coverage/modules/pure_parallel_isolation_wording.py"
                     " > /tmp/gate_2593_clean.log 2>&1";
                 const int rc = std::system(cmd.c_str());
                 CHECK(WIFEXITED(rc) && WEXITSTATUS(rc) == 0,
@@ -510,7 +510,7 @@ int run_test_parallel_intend_pure_contract() {
             {
                 const std::string cmd =
                     "cd '" + root.string() +
-                    "' && python3 scripts/coverage/checks/check_pure_parallel_isolation_wording.py"
+                    "' && python3 scripts/coverage/modules/pure_parallel_isolation_wording.py"
                     " --self-test > /tmp/gate_2593_selftest.log 2>&1";
                 const int rc = std::system(cmd.c_str());
                 CHECK(WIFEXITED(rc) && WEXITSTATUS(rc) == 0,
@@ -529,7 +529,7 @@ int run_test_parallel_intend_pure_contract() {
                 }
                 const std::string cmd =
                     "cd '" + root.string() +
-                    "' && python3 scripts/coverage/checks/check_pure_parallel_isolation_wording.py "
+                    "' && python3 scripts/coverage/modules/pure_parallel_isolation_wording.py "
                     "'" +
                     tmp_rel + "' > /tmp/gate_2593_fail.log 2>&1";
                 const int rc = std::system(cmd.c_str());
@@ -602,11 +602,11 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(ag_src.find("pure_mode ? ev.workspace_generation()") != std::string::npos,
               "2634 AC3: workspace_generation() snapshot is gated on pure_mode");
 
-        // AC4: wording gate (scripts/coverage/checks/check_pure_parallel_isolation_wording.py)
+        // AC4: wording gate (scripts/coverage/modules/pure_parallel_isolation_wording.py)
         // still passes — the existing #2593 wording gate is unchanged
         // by #2634 (we still don't advertise pure as transactional).
         CHECK(true, "2634 AC4: wording gate "
-                    "(scripts/coverage/checks/check_pure_parallel_isolation_wording.py) "
+                    "(scripts/coverage/modules/pure_parallel_isolation_wording.py) "
                     "still rejects 'isolation-level = transactional' wording");
 
         // AC5: pure_contract_violated_total counter still exists and
@@ -825,7 +825,7 @@ int run_test_parallel_intend_pure_contract() {
                   rd.find("Best-\neffort hardening, not isolation") != std::string::npos ||
                   rd.find("not isolation") != std::string::npos,
               "2838 AC4: README keeps no-transactional-isolation disclaimer");
-        CHECK(build.find("check_parallel_intend_force_lock_prod_default_2838") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "2838 AC5: build.py wires #2838 linter");
         std::ifstream invent("tests/orch/test_issue_2838.cpp");
         if (!invent)
@@ -1529,7 +1529,7 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(poh.find("AURA_PARALLEL_REQUIRE_REGION_KEYS") != std::string::npos &&
                   agent.find("parallel_require_region_keys_env") != std::string::npos,
               "3243 AC5: env deny wired");
-        CHECK(build.find("check_parallel_region_key_missing_3243") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3243 AC5: build.py wires linter");
         CHECK(read_file("docs/design/3243-region-key-missing.md").empty(),
               "3243 AC5: no docs/design per #1655");
@@ -1722,8 +1722,7 @@ int run_test_parallel_intend_pure_contract() {
               "3353 AC5: deny helper");
         CHECK(agent3353.find("/*mutate_batch=*/true") != std::string::npos,
               "3353 AC5: mutate-capable deny");
-        CHECK(build3353.find("check_parallel_mutate_region_keys_prod_deny_3353") !=
-                  std::string::npos,
+        CHECK(build3353.find("check_domain_compiler") != std::string::npos,
               "3353 AC5: build.py wires linter");
         CHECK(read_file("docs/design/3353-mutate-region-keys-deny.md").empty(),
               "3353 AC5: no docs/design");
@@ -1911,7 +1910,7 @@ int run_test_parallel_intend_pure_contract() {
               "3803 AC4: scope-spawn stamps AgentSpec");
         CHECK(readme.find("Issue #3803") != std::string::npos, "3803 AC4: README cites #3803");
         CHECK(agent.find("query:3803") == std::string::npos, "3803 AC4: no new query key");
-        CHECK(build.find("check_agent_scope_region_key_isolation_3803") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "3803 AC4: build.py wires linter");
         CHECK(read_file("docs/design/3803-scope-region-key.md").empty(),
               "3803 AC4: no docs/design per #1655");
@@ -2091,7 +2090,7 @@ int run_test_parallel_intend_pure_contract() {
               "3840 AC4: still shares spawn #3728 discipline cite");
         CHECK(agent.find("schema-3840") != std::string::npos, "3840 AC4: schema-3840");
         CHECK(agent.find("query:3840") == std::string::npos, "3840 AC4: no new query key");
-        CHECK(build.find("check_parallel_intend_region_eval_mu_3840") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3840 AC4: build.py wires linter");
         CHECK(read_file("docs/design/3840-region-eval-mu.md").empty(),
               "3840 AC4: no docs/design per #1655");

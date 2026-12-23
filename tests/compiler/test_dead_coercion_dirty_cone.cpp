@@ -385,7 +385,7 @@ static void ac3007_3_schema_and_source() {
 static void ac3007_4_linter_no_design() {
     std::println("\n--- #3007 AC4: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3007.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3007_1_production_sweeps_cone_external") != std::string::npos, "3007 AC4: AC1");
     CHECK(t.find("ac3007_2_soft_keeps_cone_skip") != std::string::npos, "3007 AC4: AC2");
@@ -624,7 +624,7 @@ static void ac3065_4_residual_and_linter() {
                                                                      std::memory_order_relaxed);
 
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3065.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3065_1_production_elim_reenters_cone") != std::string::npos, "3065 AC4: AC1");
     CHECK(t.find("ac3065_2_soft_no_permanent_bits") != std::string::npos, "3065 AC4: AC2");
@@ -755,7 +755,7 @@ static void ac3120_3_no_new_query_keys() {
 static void ac3120_4_linter_no_invent() {
     std::println("\n--- #3120 AC4: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3120.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3120_1_type_txn_remirrors_skipped_castop") != std::string::npos,
           "3120 AC4: AC1");
@@ -846,8 +846,7 @@ static void ac3228_4_linter_suites() {
     const auto col = read_file("tests/compiler/test_dead_coercion_columnar.cpp");
     const auto batch = read_file("tests/compiler/test_batch_dirty_cascade.cpp");
     const auto inc = read_file("tests/compiler/test_incremental_type_batch.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_residual_castop_undermark_cone_3228.py");
+    const auto lint = read_file("scripts/coverage/modules/residual_castop_undermark_cone.py");
     const auto build = read_file("build.py");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto passes = read_file("src/compiler/pass_impls.ixx");
@@ -856,8 +855,7 @@ static void ac3228_4_linter_suites() {
     CHECK(batch.find("3228") != std::string::npos, "3228 AC4: dirty_cascade suite");
     CHECK(inc.find("3228") != std::string::npos, "3228 AC4: incremental_type suite");
     CHECK(!lint.empty() && lint.find("3228") != std::string::npos, "3228 AC4: linter");
-    CHECK(build.find("check_residual_castop_undermark_cone_3228") != std::string::npos,
-          "3228 AC4: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3228 AC4: build.py");
     CHECK(etc.find("force_residual_castop_undermark_into_cone") != std::string::npos,
           "3228 AC4: mutate/commit remirror");
     CHECK(passes.find("Issue #3228") != std::string::npos, "3228 AC4: columnar leftover persist");
@@ -977,8 +975,7 @@ static void ac3347_3_invalidate_gen_success_path() {
 static void ac3347_4_linter_no_invent() {
     std::println("\n--- #3347 AC4: linter + no invent / no new query keys ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_residual_castop_readiness_undermark_3347.py");
+    const auto lint = read_file("scripts/coverage/modules/residual_castop_readiness_undermark.py");
     const auto build = read_file("build.py");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -988,8 +985,7 @@ static void ac3347_4_linter_no_invent() {
     CHECK(t.find("ac3347_1_live_policy_remirrors_before_auto_partial") != std::string::npos,
           "3347 AC4: suite");
     CHECK(!lint.empty() && lint.find("3347") != std::string::npos, "3347 AC4: linter");
-    CHECK(build.find("check_residual_castop_readiness_undermark_3347") != std::string::npos,
-          "3347 AC4: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3347 AC4: build.py");
     CHECK(impl.find("clear_residual_castop_undermark_pending") != std::string::npos,
           "3347 AC4: infer clears pending");
     CHECK(stubs.find("aura_force_residual_castop_undermark_into_cone") != std::string::npos,
@@ -1331,16 +1327,14 @@ static void ac3986_shape_partial_attributed_and_typechange_soak() {
 static void ac3349_4_linter_no_invent() {
     std::println("\n--- #3349 AC4: linter + no invent / no new query keys ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_dead_coercion_persist_before_partial_3349.py");
+    const auto lint = read_file("scripts/coverage/modules/dead_coercion_persist_before_partial.py");
     const auto build = read_file("build.py");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(t.find("ac3349_1_relower_remirrors_before_impact_ub") != std::string::npos,
           "3349 AC4: suite");
     CHECK(!lint.empty() && lint.find("3349") != std::string::npos, "3349 AC4: linter");
-    CHECK(build.find("check_dead_coercion_persist_before_partial_3349") != std::string::npos,
-          "3349 AC4: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3349 AC4: build.py");
     CHECK(q.find("schema-3349") == std::string::npos, "3349 AC4: no schema-3349");
     CHECK(dirty.find("g_3349_") == std::string::npos, "3349 AC4: no g_3349_*");
     CHECK(read_file("docs/design/3349-dead-coercion-persist-partial.md").empty(),
@@ -1843,7 +1837,7 @@ static void ac4154_4_quiet_soft_source_cite() {
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint = read_file("scripts/check_residual_castop_remirror_4154.py");
+    const auto lint = read_file("scripts/coverage_residual_castop_remirror.py");
     const auto build = read_file("build.py");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
     CHECK(dirty.find("Issue #4154") != std::string::npos, "4154 AC4: dirty cites #4154");
@@ -1856,10 +1850,8 @@ static void ac4154_4_quiet_soft_source_cite() {
     CHECK(t.find("ac4154_2_keep_alive_stays_clear") != std::string::npos, "4154 AC4: AC2");
     CHECK(t.find("ac4154_3_readiness_deny_and_authority") != std::string::npos, "4154 AC4: AC3");
     CHECK(!lint.empty() && lint.find("Issue #4154") != std::string::npos, "4154 AC4: linter");
-    CHECK(build.find("check_residual_castop_remirror_4154") != std::string::npos,
-          "4154 AC4: build.py");
-    CHECK(allow.find("check_residual_castop_remirror_4154.py") != std::string::npos,
-          "4154 AC4: allowlist");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "4154 AC4: build.py");
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos, "4154 AC4: allowlist");
     CHECK(read_file("tests/compiler/test_issue_4154.cpp").empty(),
           "4154 AC4: no invent (per #81934)");
     CHECK(read_file("docs/design/4154-residual-castop-remirror.md").empty(),
@@ -2003,7 +1995,7 @@ static void ac4155_4_source_cite_and_wiring() {
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto svc = aura_test::service_module_source();
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
-    const auto lint = read_file("scripts/check_residual_castop_densify_clear_4155.py");
+    const auto lint = read_file("scripts/coverage_residual_castop_densify_clear.py");
     const auto build = read_file("build.py");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
     CHECK(dirty.find("Issue #4155") != std::string::npos, "4155 AC4: dirty cites #4155");
@@ -2046,10 +2038,8 @@ static void ac4155_4_source_cite_and_wiring() {
           "4155 AC4: AC3");
     CHECK(t.find("ac4155_4_source_cite_and_wiring") != std::string::npos, "4155 AC4: AC4");
     CHECK(!lint.empty() && lint.find("Issue #4155") != std::string::npos, "4155 AC4: linter");
-    CHECK(build.find("check_residual_castop_densify_clear_4155") != std::string::npos,
-          "4155 AC4: build.py");
-    CHECK(allow.find("check_residual_castop_densify_clear_4155.py") != std::string::npos,
-          "4155 AC4: allowlist");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "4155 AC4: build.py");
+    CHECK(allow.find("check_domain_gc.py") != std::string::npos, "4155 AC4: allowlist");
     CHECK(read_file("tests/compiler/test_issue_4155.cpp").empty(),
           "4155 AC4: no invent (per #81934)");
     CHECK(read_file("docs/design/4155-densify-castop-persist-clear.md").empty(),
@@ -2270,10 +2260,10 @@ static void ac4172_6_schema_and_source() {
           "4172 AC6: relower arms the face");
     CHECK(svc.find("verify_residual_undermark_post_peel_4172") != std::string::npos,
           "4172 AC6: relower post-peel verification wired");
-    CHECK(!read_file("scripts/check_residual_undermark_jit_4172.py").empty(),
+    CHECK(!read_file("scripts/coverage_residual_undermark_jit.py").empty(),
           "4172 AC6: source-cite linter present");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_residual_undermark_jit_4172") != std::string::npos,
+    CHECK(build.find("check_domain_gc") != std::string::npos,
           "4172 AC6: build.py wires the linter");
     CHECK(read_file("tests/compiler/test_issue_4172.cpp").empty(),
           "4172 AC6: no test_issue_4172.cpp");

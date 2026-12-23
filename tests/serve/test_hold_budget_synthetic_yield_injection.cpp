@@ -683,8 +683,7 @@ int run_test_hold_budget_inbody_force_release() {
         std::println("\n--- AC4/AC6: reuse counters + linter ---");
         const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
         const auto t = read_file("tests/serve/test_hold_budget_synthetic_yield_injection.cpp");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_hold_budget_inbody_force_release_3194.py");
+        const auto lint = read_file("scripts/coverage/modules/hold_budget_inbody_force_release.py");
         const auto build = read_file("build.py");
         CHECK(mhb.find("kMutationHoldBudgetInbodyForceReleaseIssue") != std::string::npos,
               "3194 AC4: issue stamp");
@@ -699,8 +698,7 @@ int run_test_hold_budget_inbody_force_release() {
                   t.find("3194 AC3: Soft") != std::string::npos,
               "3194 AC5: AC3 in this suite");
         CHECK(!lint.empty() && lint.find("3194") != std::string::npos, "3194 AC6: linter");
-        CHECK(build.find("check_hold_budget_inbody_force_release_3194") != std::string::npos,
-              "3194 AC6: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3194 AC6: build.py");
         CHECK(read_file("docs/design/3194-hold-budget-inbody-force-release.md").empty(),
               "3194 AC6: no docs/design/");
         CHECK(read_file("tests/serve/test_issue_3194.cpp").empty(),
@@ -846,8 +844,7 @@ int run_test_hold_budget_inbody_force_unlock() {
         std::println("\n--- AC4/AC6: reuse counters + linter ---");
         const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
         const auto t = read_file("tests/serve/test_hold_budget_synthetic_yield_injection.cpp");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_hold_budget_inbody_force_unlock_3222.py");
+        const auto lint = read_file("scripts/coverage/modules/hold_budget_inbody_force_unlock.py");
         const auto build = read_file("build.py");
         CHECK(mhb.find("kMutationHoldBudgetInbodyForceUnlockIssue") != std::string::npos,
               "3222 AC4: issue stamp");
@@ -862,8 +859,7 @@ int run_test_hold_budget_inbody_force_unlock() {
                   t.find("3222 AC3: Soft") != std::string::npos,
               "3222 AC5: AC3 in this suite");
         CHECK(!lint.empty() && lint.find("3222") != std::string::npos, "3222 AC6: linter");
-        CHECK(build.find("check_hold_budget_inbody_force_unlock_3222") != std::string::npos,
-              "3222 AC6: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3222 AC6: build.py");
         CHECK(read_file("docs/design/3222-hold-budget-inbody-force-unlock.md").empty(),
               "3222 AC6: no docs/design/");
         CHECK(read_file("tests/serve/test_issue_3222.cpp").empty(),
@@ -1003,8 +999,7 @@ int run_test_hold_budget_cross_fiber_urgent_inbody_poll() {
         std::println("\n--- AC4/AC6: reuse counters + linter ---");
         const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
         const auto t = read_file("tests/serve/test_hold_budget_synthetic_yield_injection.cpp");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_cross_fiber_urgent_inbody_poll_3223.py");
+        const auto lint = read_file("scripts/coverage/modules/cross_fiber_urgent_inbody_poll.py");
         const auto build = read_file("build.py");
         const auto fc = read_file("src/serve/fiber.cpp");
         CHECK(mhb.find("kMutationHoldBudgetCrossFiberUrgentInbodyPollIssue") != std::string::npos,
@@ -1018,8 +1013,7 @@ int run_test_hold_budget_cross_fiber_urgent_inbody_poll() {
         CHECK(t.find("ac3223_2_soft_observe_only") != std::string::npos,
               "3223 AC5: AC2 in this suite");
         CHECK(!lint.empty() && lint.find("3223") != std::string::npos, "3223 AC6: linter");
-        CHECK(build.find("check_cross_fiber_urgent_inbody_poll_3223") != std::string::npos,
-              "3223 AC6: build.py");
+        CHECK(build.find("check_domain_serve") != std::string::npos, "3223 AC6: build.py");
         CHECK(read_file("docs/design/3223-cross-fiber-urgent-inbody-poll.md").empty(),
               "3223 AC6: no docs/design/");
         CHECK(read_file("tests/serve/test_issue_3223.cpp").empty(),
@@ -1228,8 +1222,7 @@ int run_test_hold_budget_noncoop_force_edge() {
         const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
         const auto t = read_file("tests/serve/test_hold_budget_synthetic_yield_injection.cpp");
         const auto fc = read_file("src/serve/fiber.cpp");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_hold_budget_noncoop_force_edge_3254.py");
+        const auto lint = read_file("scripts/coverage/modules/hold_budget_noncoop_force_edge.py");
         const auto build = read_file("build.py");
         CHECK(mhb.find("kMutationHoldBudgetNoncoopForceEdgeIssue") != std::string::npos,
               "3254 AC6: issue stamp");
@@ -1239,8 +1232,7 @@ int run_test_hold_budget_noncoop_force_edge() {
                   t.find("3254 AC1:") != std::string::npos,
               "3254 AC5: AC1 in this suite");
         CHECK(!lint.empty() && lint.find("3254") != std::string::npos, "3254 AC6: linter");
-        CHECK(build.find("check_hold_budget_noncoop_force_edge_3254") != std::string::npos,
-              "3254 AC6: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3254 AC6: build.py");
         CHECK(read_file("docs/design/3254-hold-budget-noncoop-force-edge.md").empty(),
               "3254 AC6: no docs/design/");
         CHECK(read_file("tests/serve/test_issue_3254.cpp").empty(),
@@ -1316,7 +1308,7 @@ int run_test_hold_budget_1slo_inject() {
                   fc.find("!mutation_hold_budget_reject_enabled()") != std::string::npos,
               "3285 AC3: Soft observe-only gate preserved");
         auto build = read_file("build.py");
-        CHECK(build.find("check_noncoop_force_release_1slo_3285") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3285 AC3: build.py wires linter");
         CHECK(read_file("tests/serve/test_issue_3285.cpp").empty(),
               "3285 AC3: no tests/serve/test_issue_3285.cpp");
@@ -1554,8 +1546,7 @@ int run_test_hold_budget_no_edge_force() {
         std::println("\n--- AC5: chaos extension + linter ---");
         const auto t = read_file("tests/serve/test_hold_budget_synthetic_yield_injection.cpp");
         const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_hold_budget_no_edge_force_3325.py");
+        const auto lint = read_file("scripts/coverage/modules/hold_budget_no_edge_force.py");
         const auto build = read_file("build.py");
         CHECK(t.find("ac3325_1_same_fiber_poll_consumes_without_natural_edge") !=
                       std::string::npos ||
@@ -1568,8 +1559,7 @@ int run_test_hold_budget_no_edge_force() {
         CHECK(chaos.find("aura_hold_budget_poll_inbody_window") != std::string::npos,
               "3325 AC5: chaos suite still exercises the poll path");
         CHECK(!lint.empty() && lint.find("3325") != std::string::npos, "3325 AC5: linter");
-        CHECK(build.find("check_hold_budget_no_edge_force_3325") != std::string::npos,
-              "3325 AC5: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3325 AC5: build.py");
         CHECK(read_file("docs/design/3325-hold-budget-no-edge-force.md").empty(),
               "3325 AC5: no docs/design/");
         CHECK(read_file("tests/serve/test_issue_3325.cpp").empty(),
@@ -1735,7 +1725,7 @@ int run_test_hold_budget_add_mutate_inbody_poll() {
         const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
         const auto t = read_file("tests/serve/test_hold_budget_synthetic_yield_injection.cpp");
         const auto lint =
-            read_file("scripts/coverage/checks/check_hold_budget_add_mutate_inbody_poll_3480.py");
+            read_file("scripts/coverage/modules/hold_budget_add_mutate_inbody_poll.py");
         const auto build = read_file("build.py");
         CHECK(mut.find("g_mutation_hold_budget_forced_unlock_total") != std::string::npos,
               "3480 AC4: reuse forced_unlock_total");
@@ -1746,8 +1736,7 @@ int run_test_hold_budget_add_mutate_inbody_poll() {
         CHECK(t.find("3480 AC1: workspace hold cleared after add_mutate") != std::string::npos,
               "3480 AC5: AC1 in this suite");
         CHECK(!lint.empty() && lint.find("3480") != std::string::npos, "3480 AC6: linter");
-        CHECK(build.find("check_hold_budget_add_mutate_inbody_poll_3480") != std::string::npos,
-              "3480 AC6: build.py");
+        CHECK(build.find("check_domain_compiler") != std::string::npos, "3480 AC6: build.py");
         CHECK(read_file("docs/design/3480-add-mutate-inbody-poll.md").empty(),
               "3480 AC6: no docs/design/");
         CHECK(read_file("tests/serve/test_issue_3480.cpp").empty(),
@@ -2487,8 +2476,7 @@ int run_test_hold_budget_no_edge_quarantine() {
         std::println("\n--- AC5: source-cite + no invent ---");
         const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
         const auto fc = read_file("src/serve/fiber.cpp");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_hold_budget_no_edge_force_3325.py");
+        const auto lint = read_file("scripts/coverage/modules/hold_budget_no_edge_force.py");
         CHECK(mhb.find("kMutationHoldBudgetNoEdgeQuarantineIssue = 3859") != std::string::npos,
               "AC5: stamp");
         CHECK(mhb.find("g_hold_budget_no_edge_quarantine_total") != std::string::npos,

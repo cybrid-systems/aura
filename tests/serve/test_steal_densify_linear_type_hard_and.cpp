@@ -290,7 +290,7 @@ static void ac5_source_and_schema() {
     CHECK(q.find("steal-densify-linear-type-hard-and-wired") != std::string::npos,
           "AC5: wired sentinel");
     CHECK(cmake.find("test_steal_densify_linear_type_hard_and") != std::string::npos, "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2609.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py script (manifest SSOT)");
 
     CompilerService cs;
@@ -556,7 +556,7 @@ static void ac2708_5_source_and_linter() {
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto m = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto t = read_file("tests/serve/test_steal_densify_linear_type_hard_and.cpp");
-    const auto linter = read_file("scripts/check_ownership_rebind_walk_2708.py");
+    const auto linter = read_file("scripts/coverage_ownership_rebind_walk.py");
 
     // Source-cite #2708 across header + impl + 3 call sites.
     CHECK(hdr.find("Issue #2708") != std::string::npos, "AC5: hdr cites #2708");
@@ -584,7 +584,7 @@ static void ac2708_5_source_and_linter() {
     CHECK(t.find("ac2708_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
 
     // Linter exists and self-tests.
-    CHECK(!linter.empty(), "AC5: scripts/check_ownership_rebind_walk_2708.py exists");
+    CHECK(!linter.empty(), "AC5: scripts/coverage_ownership_rebind_walk.py exists");
     CHECK(linter.find("#2708") != std::string::npos, "AC5: linter cites #2708");
     CHECK(linter.find("--self-test") != std::string::npos, "AC5: linter has --self-test mode");
 

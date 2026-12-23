@@ -198,8 +198,7 @@ static void ac5_source_and_gate() {
     const auto q = ::aura::test::aura_query_prims_source();
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto script =
-        read_file("scripts/coverage/checks/check_live_closure_stable_id_only_2369.py");
+    const auto script = read_file("scripts/coverage/modules/live_closure_stable_id_only.py");
     CHECK(rt.find("Issue #2369") != std::string::npos, "AC5: #2369 in runtime");
     CHECK(rt.find("stable_func_id") != std::string::npos ||
               rt.find("stable_func_id") != std::string::npos,
@@ -219,8 +218,7 @@ static void ac5_source_and_gate() {
     CHECK(::aura::test::aura_cxx_string_has(q, "stable-func-id-sole-primary-wired"),
           "AC5: wired key");
     CHECK(cmake.find("test_live_closure_stable_id_only") != std::string::npos, "AC5: cmake");
-    CHECK(build.find("check_live_closure_stable_id_only_2369") != std::string::npos,
-          "AC5: build script");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build script");
     CHECK(build.find("cmd_live_closure_stable_id_only_coverage") != std::string::npos,
           "AC5: coverage cmd");
     CHECK(script.find("schema-2369") != std::string::npos, "AC5: coverage script");

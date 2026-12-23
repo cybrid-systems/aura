@@ -283,7 +283,7 @@ static void ac5_concurrent_and_source_gate() {
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto script = read_file("scripts/coverage/manifests/2504.json");
+    const auto script = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(sj.find("g_specjit_per_eval_storm_skip_foreign_total") != std::string::npos,
           "AC5: foreign skip in SpecJIT");
     CHECK(sj.find("storm_isolation_is_per_eval") != std::string::npos, "AC5: PerEval gate");
@@ -295,9 +295,9 @@ static void ac5_concurrent_and_source_gate() {
     CHECK(mut.find("specjit-pereval-e2e-isolation-wired") != std::string::npos,
           "AC5: e2e wired key");
     CHECK(cmake.find("test_specjit_pereval_storm_e2e") != std::string::npos, "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2504.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py gate script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2504.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py coverage cmd (manifest SSOT)");
     // Manifest-backed wrapper (scripts/coverage Phase 1) cites the
     // issue number; schema-2504 lives in the 2504.json manifest.

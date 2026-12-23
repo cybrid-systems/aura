@@ -652,7 +652,7 @@ extern "C" std::int64_t aura_closure_call(std::int64_t closure_id, std::int64_t*
 // call-time transaction owner (fresh-check + MustDeopt + deopt_pending +
 // #2472 TOCTOU). New dispatch surfaces route here; direct closure-table
 // reads / native fn-ptr invocation outside the table TU fail
-// scripts/check_closure_dispatch_entry_3635.py (per-line
+// scripts/coverage_closure_dispatch_entry.py (per-line
 // "#3635-allow-direct" annotation opt-out).
 extern "C" std::int64_t aura_closure_dispatch_native_checked(std::int64_t closure_id,
                                                              std::int64_t* args, std::int64_t argc);

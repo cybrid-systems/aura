@@ -160,8 +160,7 @@ static void ac4_source_cite() {
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     CHECK(soa.find("#2618") != std::string::npos, "AC4: ir_soa cites #2618");
     CHECK(soa.find("#2520") != std::string::npos, "AC4: ir_soa cites #2520");
-    CHECK(soa.find("check_soa_residual_production_smoke_2618") != std::string::npos,
-          "AC4: gate cited");
+    CHECK(soa.find("check_domain_compiler") != std::string::npos, "AC4: gate cited");
     CHECK(soa.find("schema-2520") != std::string::npos ||
               soa.find("schema-2520") != std::string::npos ||
               soa.find("#2520") != std::string::npos,

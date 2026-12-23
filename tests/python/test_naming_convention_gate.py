@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "coverage" / "checks" / "check_naming_convention.py"
+SCRIPT = ROOT / "scripts" / "coverage" / "modules" / "naming_convention.py"
 
 
 def _load():

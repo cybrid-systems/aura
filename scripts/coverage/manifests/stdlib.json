@@ -1,0 +1,842 @@
+{
+  "schema_version": 2,
+  "domain": "stdlib",
+  "entries": [
+    {
+      "issue": 2582,
+      "title": "pure-Aura hot strategy contracts.",
+      "ok": "OK: pure-Aura hot strategy — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/std/hot-strategy.aura",
+          "contains": [
+            "#2582",
+            "hot-strategy:swap!",
+            "hot-strategy:heal!",
+            "mutate:rebind",
+            "ast:snapshot"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/std/hot-update.aura",
+          "contains": [
+            "#2582",
+            "hot-strategy",
+            "AOT"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/std/INDEX.aura",
+          "contains": [
+            "hot-strategy"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "docs/stdlib/hot-strategy.md",
+          "contains": [
+            "#2582"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_hot_strategy.cpp"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_hot_strategy.cpp",
+          "contains": [
+            "ac1_swap"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2874,
+      "title": "pluggable swarm intelligence stdlib family.",
+      "ok": "OK: folded from check_swarm_2874.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "#2874",
+            "swarm:init",
+            "swarm:step!",
+            "swarm:best",
+            "swarm:report",
+            "swarm:export",
+            "\"pso\"",
+            "\"ant\"",
+            "\"grid\"",
+            "pheromone:update",
+            "fiber:spawn",
+            "fiber:join",
+            "(> (swarm-score f) (swarm-score pf))",
+            "(> (swarm-score fn) (swarm-score f0))",
+            "(> (swarm-score fn) (swarm-score fi))",
+            "no join-in-worker"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/pso.aura",
+          "contains": [
+            "pso:init"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/std/INDEX.aura",
+          "contains": [
+            "\"swarm\"",
+            "\"pso\""
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "lib/std/adaptive.aura",
+          "contains": [
+            "std/swarm",
+            "std/pso"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/suite/swarm.aura",
+          "contains": [
+            "OK-2874",
+            "sphere",
+            "AC6b multi-objective across kinds",
+            "(list \"pso\" \"abc\" \"fss\" \"boids\")",
+            "front-non-dominated?",
+            "scalarized best vector"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/compiler/test_issue_2874.cpp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/2874-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2876,
+      "title": "std/ant mutation-type ranking as swarm kind:ant.",
+      "ok": "OK: folded from check_swarm_ant_bridge_2876.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/ant.aura",
+          "contains": [
+            "pheromone:evaporate!",
+            "pheromone:types",
+            "colony:search",
+            "#2876",
+            "mutation-type"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "swarm-step-ant!",
+            "pheromone:rank",
+            "pheromone:update",
+            "pheromone:evaporate!",
+            "*swarm-ant-ops*",
+            "ops",
+            "evaporate",
+            "#2876"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/suite/swarm_ant_bridge.aura",
+          "contains": [
+            "OK-2876",
+            "colony:search"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "docs/stdlib/ant.md",
+          "contains": [
+            "#2876"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "docs/stdlib/swarm.md",
+          "contains": [
+            "mutation-type"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/compiler/test_issue_2876.cpp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/2876-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4676,
+      "title": "#4671 per-op typed-entry readiness gate has no lib/runtime.c weak stub - standalone --emit-binary fails to link and emits no binary (8 import cases)",
+      "checks": [
+        {
+          "ac": "AC1-stub",
+          "path": "lib/runtime.c",
+          "contains": [
+            "aura_jit_linear_per_op_typed_entry_readiness_ok",
+            "__attribute__((weak))",
+            "aura_jit_ir_typed_entry_commit_readiness_ok"
+          ]
+        },
+        {
+          "ac": "AC2-check",
+          "path": "scripts/coverage/modules/aot_runtime_weak_stub.py",
+          "contains": [
+            "AC1",
+            "AC2",
+            "AC3",
+            "AC4",
+            "AC5",
+            "GATE_FAMILY_RE",
+            "PLUMBING_FAMILY_RE",
+            "BRIDGE_NS_RE",
+            "_weak_stub_bodies",
+            "_plumbing_family",
+            "--self-test",
+            "#4676",
+            "AC6",
+            "EVAL_FAMILY_VAR_RE",
+            "check_eval_family"
+          ]
+        },
+        {
+          "ac": "AC5-stub",
+          "path": "lib/runtime.c",
+          "contains": [
+            "aura_cell_set_jit_bind",
+            "aura_closure_capture_jit",
+            "__attribute__((weak))"
+          ]
+        },
+        {
+          "ac": "AC-no-issue-dir",
+          "forbid": [
+            "tests/issues/test_issue_4676.cpp",
+            "tests/compiler/test_issue_4676.cpp",
+            "docs/design/4676-aot-runtime-weak-stub.md"
+          ]
+        },
+        {
+          "ac": "AC6-stub",
+          "path": "lib/runtime.c",
+          "contains": [
+            "aura_jit_eval_hash_ref",
+            "__attribute__((weak))",
+            "aura_hash_ref_miss_error"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4727,
+      "title": "a quoted identifier atom materialized from workspace code (set-code + eval-current) is an interned symbol — symbol? #t and eq? to the same literal in the loaded program, under AURA_TIER_JIT on/off and after mutate:rebind — because the atom is interned by NAME in an evaluator-global symbol table (ImmKind 10) instead of being a string_heap_ index keyed by a pool-local SymId.",
+      "ok": "OK: interned workspace symbols - quoted atoms are ImmKind 10 symbols interned by name in the evaluator-global symbol table, so symbol? is #t, eq?/equal? to the caller's literal is #t across workspace COW layers and both tier faces, memv dispatch finds them, and a mutate:rebind tag swap keeps identity",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/aura_value_abi.h",
+          "contains": [
+            "AURA_KIND_SYMBOL 10",
+            "AURA_SYMBOL_LOW8 43LL",
+            "AURA_IS_SYMBOL(v)",
+            "AURA_MAKE_SYMBOL(i)"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/value_tags.h",
+          "contains": [
+            "kImmKindSymbol = AURA_KIND_SYMBOL",
+            "make_symbol_raw_v2",
+            "is_symbol_raw_v2",
+            "symbol_idx_raw_v2",
+            "#4727: symbol must not alias string/float low bytes"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/value.ixx",
+          "contains": [
+            "make_symbol(std::uint64_t idx)",
+            "is_symbol(const EvalValue& v)",
+            "as_symbol_idx"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "intern_symbol(std::string_view name)",
+            "std::vector<std::string> symbol_table_",
+            "symbol_index_",
+            "#4727 bug (quoted symbols were string_heap_ indices",
+            "std::map<std::string, std::uint64_t, std::less<>> symbol_index_"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "the datum flag marks a quoted-datum conversion",
+            "aura::ast::NodeId nid, bool datum",
+            "return intern_symbol(name);",
+            "/*datum=*/true",
+            "car_val = ident_text_value(car_val);"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/lowering_impl.cpp",
+          "contains": [
+            "operands[2]==2 interns a SYMBOL atom",
+            "/*symbol=*/2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "paths": [
+            "src/compiler/ir_executor_impl.cpp",
+            "src/compiler/ir_executor.ixx"
+          ],
+          "contains": [
+            "const_symbol_cache_",
+            "ops[2] == 2",
+            "st.context.evaluator->intern_symbol(content)"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "paths": [
+            "src/compiler/aura_jit.cpp",
+            "src/compiler/aura_jit_runtime.cpp"
+          ],
+          "contains": [
+            "aura_intern_symbol",
+            "fn_intern_symbol",
+            "aura_symbol_name",
+            "is_symbol_raw_v2",
+            "aura_set_symbol_hooks"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/service.ixx",
+          "contains": [
+            "aura_set_symbol_hooks",
+            "evp->intern_symbol("
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_core.cpp",
+          "contains": [
+            "types::is_symbol(a[0])"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_runtime.cpp",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC5",
+          "path": "lib/std/string.aura",
+          "contains": [
+            "(define (symbol->string s)",
+            "(if (symbol? s) (format \"~a\" s) (string-append s \"\"))"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/suite/workspace_symbol_intern.aura",
+          "contains": [
+            "(set-code",
+            "(eval-current)",
+            "(symbol? v)",
+            "(eq? v 'high)",
+            "(mutate :rebind \"ws-level\"",
+            "memv",
+            "OK-workspace-symbol-4727"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4738,
+      "title": "stdlib/ant: colony:search leaves its last failed mutation installed, ignores max-variants, and tweaks literals outside the target functions",
+      "ok": "OK: colony:search checkpoints with ast:snapshot and restores on every non-success exit, charges every variant (including each literal delta) against max-variants, scopes literal search to the enclosing define, and searches float thresholds with a relative delta",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/ant.aura",
+          "contains": [
+            "(mutate :snapshot)",
+            "(mutate :restore snap)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/ant.aura",
+          "contains": [
+            "(>= tried budget)",
+            "colony-try-ints",
+            "colony-try-floats"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/contrib/aura-evo-algos/ant.aura",
+          "contains": [
+            "colony-literals-in",
+            "colony-find-define",
+            "colony-collect-ids"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "lib/contrib/aura-evo-algos/ant.aura",
+          "contains": [
+            "colony:float-tweak",
+            "mutate :tweak-literal (car ids) factor"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/suite/colony.aura",
+          "contains": [
+            "#4738",
+            "colony:6var",
+            "workspace restored on failure"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_mutate.cpp",
+          "contains": [
+            "relative float tweak",
+            "LiteralFloat"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4739,
+      "title": "stdlib/pso (std/swarm): swarm instance handles + an ask/tell API so callers can gate, parallelise and record candidates themselves",
+      "ok": "OK: std/pso exposes pso:make / pso:ask / pso:tell! / pso:best / pso:export / pso:import over per-instance state (no globals), with rejected candidates recorded and velocity clamp + boundary handling; the legacy pso:init/pso:step! wrappers run over one default instance",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/pso.aura",
+          "contains": [
+            "(define (pso:make",
+            "(define (pso:ask",
+            "(define (pso:tell!",
+            "(define (pso:import"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/pso.aura",
+          "contains": [
+            "(define *pso-default* #f)",
+            "pso:default-instance",
+            "pso-make-instance"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/pso.aura",
+          "contains": [
+            "(define (pso:step! fitness-fn)",
+            "(pso:tell! s (pso-map fitness-fn inds))"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/contrib/aura-evo-algos/pso.aura",
+          "contains": [
+            "pso-velocity",
+            "vmax",
+            "reflect",
+            "absorb"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/suite/pso.aura",
+          "contains": [
+            "#4739",
+            "instance ask/tell",
+            "import keeps population"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4740,
+      "title": "stdlib/swarm: multi-objective support (vector fitness + Pareto archive)",
+      "ok": "OK: std/swarm accepts vector fitness with per-objective directions, keeps a bounded non-dominated Pareto archive with crowding-distance trimming, exposes swarm:front, scalarizes for guidance with swarm:scalarize, and reports front-size plus hypervolume",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "(define (swarm:scalarize",
+            "swarm-dir-sign"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "swarm-archive-insert!",
+            "swarm-dominates?"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/pareto.aura",
+          "contains": [
+            "pareto:crowding",
+            "pa-trim!"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "(define (swarm:front)",
+            "(define (swarm:archive-size)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "(define (swarm-hypervolume)",
+            "swarm-hv-ref-point",
+            "front-size",
+            "hypervolume"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/suite/swarm.aura",
+          "contains": [
+            "#4740",
+            "multi-objective front",
+            "archive-max caps the front"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4741,
+      "title": "stdlib/swarm: bounded, isolated fiber-parallel evaluation (parallel #t spawns the whole population with no isolation or failure handling)",
+      "ok": "OK: a hash parallel option caps the wave size (max-fibers), wraps each body in a fiber overlay when isolate is set, records per-individual failures instead of aborting the step, and exposes them through swarm:last-errors and the report",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "max-fibers",
+            "swarm-eval-pop-bounded",
+            "swarm-list-take"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "(mutate :overlay-begin",
+            "(mutate :overlay-rollback",
+            "isolate"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "swarm-eval-one-isolated",
+            "swarm-collect-results",
+            "swarm-error"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "lib/contrib/aura-evo-algos/swarm.aura",
+          "contains": [
+            "(define (swarm:last-errors)",
+            "errors"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/suite/swarm.aura",
+          "contains": [
+            "#4741",
+            "bounded parallel",
+            "failing individuals are recorded"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5007,
+      "title": "one search protocol; swarm modules demoted; synthesize strategy moved to aura",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/std/search.aura",
+          "contains": [
+            "search:init",
+            "search:step",
+            "search:best",
+            "search:export",
+            "es      (μ, λ)",
+            "anneal  simulated annealing",
+            "bandit  UCB / Thompson",
+            "beam    beam search"
+          ]
+        },
+        {
+          "ac": "AC1-state",
+          "path": "lib/std/search.aura",
+          "contains": [
+            "State: alist (string keys)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/std/INDEX.aura",
+          "contains": [
+            "search\"",
+            "Legacy (use std/search kind pso)",
+            "Legacy (use std/search kind abc)",
+            "Legacy (use std/search kind fss)",
+            "Coordination example for std/orch"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "lib/std/INDEX.aura",
+          "contains": [
+            "not a parallel surface"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "lib/std/synthesize.aura",
+          "contains": [
+            "kernel contract owns state Aura cannot reach"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/suite/test_issue_5007.cpp",
+            "docs/design/5007-"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5192,
+      "title": "std/list redefines foldl/take, shadowing the native primitives (foldl 72x slower on 1M elements)",
+      "checks": [
+        {
+          "ac": "AC1-shadow-gate",
+          "path": "scripts/coverage/modules/stdlib_list_prim_shadow.py",
+          "contains": [
+            "AC1",
+            "AC4",
+            "--self-test",
+            "#5192"
+          ]
+        },
+        {
+          "ac": "AC2-stdlib-delegates",
+          "path": "lib/std/list.aura",
+          "contains": [
+            "Do not redefine it",
+            "take: the native primitive"
+          ]
+        },
+        {
+          "ac": "AC3-prim-contract",
+          "path": "src/compiler/evaluator_primitives_list.cpp",
+          "contains": [
+            "take: list shorter than count",
+            "if (n > len)"
+          ]
+        },
+        {
+          "ac": "AC4-suite-pin",
+          "path": "tests/suite/list_srfi.aura",
+          "contains": [
+            "#5192",
+            "(try (take xs 9)"
+          ]
+        },
+        {
+          "ac": "AC5-primcall-row",
+          "path": "tests/compiler/test_primcall_narg.cpp",
+          "contains": [
+            "(#5192)",
+            "error? (take (list 1 2 3) 9)"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5194,
+      "title": "std/random:shuffle recurses per element (stack overflow above 512) and is O(n^2)",
+      "checks": [
+        {
+          "ac": "AC1-iterative",
+          "path": "lib/std/random.aura",
+          "contains": [
+            "Fisher-Yates",
+            "vector->list",
+            "constant stack"
+          ]
+        },
+        {
+          "ac": "AC2-generator-arg",
+          "path": "lib/std/random.aura",
+          "contains": [
+            "expected a generator, e.g. (random-integer (make-random))",
+            "(random-seed gen) → current seed"
+          ]
+        },
+        {
+          "ac": "AC3-suite",
+          "path": "tests/suite/random.aura",
+          "contains": [
+            "#5194",
+            "OK-5194-random",
+            "10000",
+            "permutation?"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5196,
+      "title": "std/csv violates RFC 4180: quoted newline splits records, doubled quotes dropped, CRLF leaves a stray CR",
+      "checks": [
+        {
+          "ac": "AC1-state-machine",
+          "path": "lib/std/csv.aura",
+          "contains": [
+            "csv-parse",
+            "closing quote",
+            "lone \\r"
+          ]
+        },
+        {
+          "ac": "AC2-generator",
+          "path": "lib/std/csv.aura",
+          "contains": [
+            "rows->csv",
+            "csv-needs-quote?",
+            "every internal quote is doubled"
+          ]
+        },
+        {
+          "ac": "AC3-suite",
+          "path": "tests/suite/csv_rfc4180.aura",
+          "contains": [
+            "#5196",
+            "OK-5196-csv",
+            "rows->csv",
+            "quoted newline"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5809,
+      "title": "AOT vectors are length-sized (no 64-element cap); make-vector/list->vector/vector-copy/vector->list construct and copy at any length, and all four faces agree at >=512 dimensions.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "lib/rt/obj.c",
+          "contains": [
+            "int64_t* item;",
+            "malloc((size_t)n * sizeof *cells)",
+            "for (j = 0; j < g_vecs[i].len; ++j)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "lib/rt/prim.c",
+          "contains": [
+            "list->vector: not a proper list",
+            "make-vector: out of memory",
+            "vector->list: out of memory"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/rt/test_aura_rt.c",
+          "contains": [
+            "big vec new",
+            "big vec len"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/python/process/xmode_vector_math.py",
+          "contains": [
+            "test_aot_long_vector_constructors",
+            "585 dimensions"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/python/process/test_cross_mode.py",
+          "contains": [
+            "5809",
+            "xmode_vector_math.VecHot.test_aot_long_vector_constructors"
+          ]
+        }
+      ]
+    }
+  ]
+}

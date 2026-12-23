@@ -3310,7 +3310,7 @@ public:
         // function's instruction total. The table is rebuilt lazily after
         // an irs layout change (irs_layout_epoch_ moves; every write to irs
         // must call invalidate_irs_layout_() — both halves are linted by
-        // scripts/check_block_prefix_offsets_4615.py). Before this cache,
+        // scripts/coverage_block_prefix_offsets.py). Before this cache,
         // cascade_block_to_instructions and is_instruction_dirty recomputed
         // the total and the prefix base per block/query, so mutate:rebind
         // was O(B^2) in a calling define's basic blocks.
@@ -3391,7 +3391,7 @@ public:
         // Safe to call after any cascade path that set AoS bits directly.
         // Issue #2522: batch mark_blocks_dirty per function (one generation
         // bump per function, not per block). Issue #2681 linter
-        // (check_batch_dirty_discipline_2615.py) enforces batch discipline
+        // (batch_dirty_discipline.py) enforces batch discipline
         // across all production TUs in src/compiler/.
         std::size_t force_soa_instruction_dirty_sync() {
             for (std::size_t fi = 0; fi < block_dirty_per_func_.size(); ++fi) {

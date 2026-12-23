@@ -425,24 +425,24 @@ static void ac13_pruned_reason() {
 // no docs/design/4240-* markdown (#1655).
 static void ac14_wiring_non_goals() {
     std::println("\n--- AC14 (#4240): linter wiring + non-goals ---");
-    auto lint = read_file("../scripts/check_wal_prune_fold_4240.py");
-    if (lint.find("check_wal_prune_fold_4240") == std::string::npos)
-        lint = read_file("scripts/check_wal_prune_fold_4240.py");
+    auto lint = read_file("../scripts/coverage_wal_prune_fold.py");
+    if (lint.find("check_domain_core") == std::string::npos)
+        lint = read_file("scripts/coverage_wal_prune_fold.py");
     CHECK(lint.find("#!/usr/bin/env python3") != std::string::npos,
           "ship linter script readable (python3 gate)");
-    CHECK(lint.find("check_wal_prune_fold_4240") != std::string::npos,
+    CHECK(lint.find("check_domain_core") != std::string::npos,
           "linter self-identifies (#4240 gate)");
     auto build_py = read_file("../build.py");
-    if (build_py.find("check_wal_prune_fold_4240.py") == std::string::npos)
+    if (build_py.find("check_domain_core.py") == std::string::npos)
         build_py = read_file("build.py");
     CHECK(build_py.find("def gate") != std::string::npos || build_py.size() > 1000,
           "build.py readable");
-    CHECK(build_py.find("check_wal_prune_fold_4240.py") != std::string::npos,
+    CHECK(build_py.find("check_domain_core.py") != std::string::npos,
           "build.py registers the #4240 linter");
     auto allow = read_file("../scripts/coverage/root_check_allowlist.txt");
-    if (allow.find("check_wal_prune_fold_4240.py") == std::string::npos)
+    if (allow.find("check_domain_core.py") == std::string::npos)
         allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    CHECK(allow.find("check_wal_prune_fold_4240.py") != std::string::npos,
+    CHECK(allow.find("check_domain_core.py") != std::string::npos,
           "root allowlist lists the #4240 linter");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,

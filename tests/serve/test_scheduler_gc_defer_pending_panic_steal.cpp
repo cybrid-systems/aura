@@ -1107,7 +1107,7 @@ static void ac2710_6_source_and_linter() {
     const auto ob = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     const auto t = read_file("tests/serve/test_scheduler_gc_defer_pending_panic_steal.cpp");
-    const auto lint = read_file("scripts/check_panic_checkpoint_steal_hard_2710.py");
+    const auto lint = read_file("scripts/coverage_panic_checkpoint_steal_hard.py");
     const auto build = read_file("build.py");
 
     CHECK(gh.find("Issue #2710") != std::string::npos, "AC6: gc_hooks.h cites #2710");
@@ -1128,7 +1128,7 @@ static void ac2710_6_source_and_linter() {
     CHECK(t.find("ac2710_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2710") != std::string::npos,
           "AC6: coverage linter present and cites #2710");
-    CHECK(build.find("check_panic_checkpoint_steal_hard_2710") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("cmd_panic_checkpoint_steal_hard_2710_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     const std::string design_path = "docs/design/2710-";

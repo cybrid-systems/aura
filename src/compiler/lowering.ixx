@@ -155,7 +155,7 @@ export struct LoweringState {
     // Issue #2292: self_func_id may legitimately be 0 (first function in the
     // module after preclaim). Use self_func_active — never test id != 0 alone.
     // Issue #2826: prefer is_self() / matches_self_name() helpers; linter
-    // scripts/coverage/checks/check_self_func_id_usage_2826.py flags bare
+    // scripts/coverage/modules/self_func_id_usage.py flags bare
     // self_func_id != 0 / == 0 comparisons.
     std::string self_name;
     std::uint32_t self_func_id = 0;

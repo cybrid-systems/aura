@@ -9,7 +9,7 @@
 //            AC4: clear coercion commit_readiness (sibling of proof clear)
 //            AC5: Soft/Quiet → zero cost on the abort rewind path
 //
-// Source-cite: scripts/check_coercion_map_abort_rewind.py verifies the
+// Source-cite: scripts/coverage_coercion_map_abort_rewind.py verifies the
 // 3 abort sites in evaluator_mutation_boundary.cpp wire the helpers.
 //
 //   AC1 source-cite: truncate_type_cone_to_size + coerced_nodes_tracker_take
@@ -418,7 +418,7 @@ void test_ac3281_mid_bound_abort_authority() {
                     src.find("g_mid_abort_authority_mismatch_total") != std::string::npos);
     }
     {
-        std::ifstream lint("scripts/coverage/checks/check_mid_bound_abort_authority_3281.py");
+        std::ifstream lint("scripts/coverage/modules/mid_bound_abort_authority.py");
         expect_true("3281 AC5: linter present", lint.good());
     }
     {
@@ -426,7 +426,7 @@ void test_ac3281_mid_bound_abort_authority() {
         std::stringstream ss;
         ss << bp.rdbuf();
         expect_true("3281 AC5: build.py wires linter",
-                    ss.str().find("check_mid_bound_abort_authority_3281.py") != std::string::npos);
+                    ss.str().find("check_domain_core.py") != std::string::npos);
     }
     expect_eq_i64("3281 AC5: no invented docs/design", 0,
                   static_cast<std::int64_t>(std::filesystem::exists("docs/design/3281-")));
@@ -560,7 +560,7 @@ void test_ac3359_castop_abort_elision_interleave() {
                     ss.str().find("abort_or_mid_abort_blocks_elision") != std::string::npos);
     }
     {
-        std::ifstream lint("scripts/coverage/checks/check_castop_abort_elision_interleave_3359.py");
+        std::ifstream lint("scripts/coverage/modules/castop_abort_elision_interleave.py");
         expect_true("3359 AC4: linter present", lint.good());
     }
     {
@@ -568,8 +568,7 @@ void test_ac3359_castop_abort_elision_interleave() {
         std::stringstream ss;
         ss << bp.rdbuf();
         expect_true("3359 AC4: build.py wires linter",
-                    ss.str().find("check_castop_abort_elision_interleave_3359") !=
-                        std::string::npos);
+                    ss.str().find("check_domain_core") != std::string::npos);
     }
     expect_eq_i64(
         "3359 AC4: no invent test", 0,

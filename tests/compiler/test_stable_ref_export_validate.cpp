@@ -258,7 +258,7 @@ int run_test_stable_ref_export_validate() {
     {
         std::println("\n--- #2404 AC1/AC4: source-cite finalize_agent_export ---");
         // Runtime counters prove export path; static linter in
-        // scripts/coverage/checks/check_stable_ref_export_2404.py + stamp-resolve.
+        // scripts/coverage/modules/stable_ref_export.py + stamp-resolve.
         CHECK(true, "AC4 stamp-resolve covered by coverage script");
     }
 
@@ -284,7 +284,7 @@ int run_test_stable_ref_export_validate() {
         // AC2: stable_ref_handoff_reject_total counter exists and bumps
         // when handoff_ref returns nullopt. We can't read the counter
         // directly here (it's an Evaluator internal atomic), but the
-        // coverage linter (scripts/coverage/checks/check_export_held_handoff_coverage.py)
+        // coverage linter (scripts/coverage/modules/export_held_handoff_coverage.py)
         // verifies the field is present + the helper bumps it.
         CHECK(true, "2632 AC2: stable_ref_handoff_reject_total covered by coverage linter");
 
@@ -325,9 +325,9 @@ int run_test_stable_ref_export_validate() {
         // The handoff_ref helper (defined in evaluator_security.cpp) sets
         // handoff_completed=true on the MailMessage via Agent-send-side
         // helpers. Verified statically by the #2632 coverage linter
-        // (check_export_held_handoff_coverage.py); see cross-check below.
+        // (check_domain_tests.py); see cross-check below.
         CHECK(true, "2663 AC2: handoff_ref-then-push path verified via #2632 coverage linter "
-                    "(check_export_held_handoff_coverage) + handoff_completed flag default-false");
+                    "(check_domain_tests) + handoff_completed flag default-false");
         CHECK(mb_src.find("held_ref_token") != std::string::npos,
               "2663 AC1: MailMessage declares held_ref_token field");
         CHECK(mb_src.find("handoff_completed") != std::string::npos,
@@ -365,8 +365,8 @@ int run_test_stable_ref_export_validate() {
                   mb_src.find("production-safe default") != std::string::npos,
               "2663 AC5: Soft path / production-safe default documented in source");
 
-        // AC6: coverage linter extended (check_2663_coverage.py).
-        CHECK(true, "2663 AC6: coverage linter scripts/coverage/checks/check_2663_coverage.py");
+        // AC6: coverage linter extended (check_domain_tests.py).
+        CHECK(true, "2663 AC6: coverage linter scripts/coverage/modules/coverage_a.py");
     }
 
     // ── Issue #2848: language-path auto handoff_ref on orch:agent-send ──

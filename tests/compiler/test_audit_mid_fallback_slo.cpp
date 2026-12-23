@@ -445,7 +445,7 @@ int run_test_audit_mid_fallback_slo() {
               "2635 AC4: would_arm_degraded signal shared");
 
         const auto build_text = read_repo_file("build.py");
-        CHECK(build_text.find("check_mid_fallback_hard_deny_2635") != std::string::npos,
+        CHECK(build_text.find("check_domain_misc") != std::string::npos,
               "2635 AC5: build.py wires #2635 linter");
 
         CHECK(tma_text.find("resolve_audit_mutation_id(std::uint64_t caller_mid = 0)") !=
@@ -539,7 +539,7 @@ int run_test_audit_mid_fallback_slo() {
         CHECK(tma.find("audit_mid_fallback_refused_total") != std::string::npos,
               "2836 AC6: refuse counter present");
         const auto build2_text = read_repo_file("build.py");
-        CHECK(build2_text.find("check_mid_fallback_zero_tolerance_2836") != std::string::npos,
+        CHECK(build2_text.find("check_domain_misc") != std::string::npos,
               "2836 AC6: build.py wires #2836 linter");
         CHECK(!repo_file_exists("tests/compiler/test_issue_2836.cpp"),
               "2836 AC6: no test_issue_2836.cpp (#81967)");
@@ -665,7 +665,7 @@ int run_test_audit_mid_fallback_slo() {
         CHECK(sec.find("mid-fallback-refused") != std::string::npos,
               "3054 AC6: reason filter surface");
         const auto build = read_repo_file("build.py");
-        CHECK(build.find("check_mid_fallback_refuse_se_3054") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3054 AC6: build.py wires linter");
         CHECK(!repo_file_exists("tests/compiler/test_issue_3054.cpp"),
               "3054 AC6: no test_issue_3054.cpp (#81967)");

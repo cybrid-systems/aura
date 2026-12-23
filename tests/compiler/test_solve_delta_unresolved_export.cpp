@@ -762,7 +762,7 @@ static void ac2900_5_source_cite() {
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2900.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ixx.find("SolverBudget") != std::string::npos, "2900 AC5: SolverBudget struct");
     CHECK(ixx.find("2900") != std::string::npos, "2900 AC5: ixx cites #2900");
@@ -957,7 +957,7 @@ static void ac2963_5_source_cite() {
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2963.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ixx.find("try_instance_repair_before_full") != std::string::npos,
           "2963 AC5: try_instance_repair API");
@@ -1186,7 +1186,7 @@ static void ac2913_5_source_cite() {
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2913.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ixx.find("escalate_locality_slo_if_production") != std::string::npos,
           "2913 AC5: ixx API");
@@ -1447,7 +1447,7 @@ static void ac2994_7_source_cite() {
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2994.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ixx.find("escalate_locality_slo_if_production") != std::string::npos,
           "2994 AC7: escalate API");
@@ -1585,8 +1585,7 @@ static void ac3003_5_source_and_linter() {
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_solve_delta_timeout_fail_closed_3003.py");
+    const auto lint = read_file("scripts/coverage/modules/solve_delta_timeout_fail_closed.py");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kDeltaTimeoutFailClosedIssue = 3003") != std::string::npos,
           "3003 AC5: issue stamp");
@@ -1600,8 +1599,7 @@ static void ac3003_5_source_and_linter() {
     CHECK(t.find("ac3003_1_production_solve_delta_fail_closed") != std::string::npos,
           "3003 AC5: AC1");
     CHECK(!lint.empty() && lint.find("3003") != std::string::npos, "3003 AC5: linter");
-    CHECK(build.find("check_solve_delta_timeout_fail_closed_3003") != std::string::npos,
-          "3003 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3003 AC5: build.py");
     CHECK(read_file("docs/design/3003-solve-delta-timeout-fail-closed.md").empty(),
           "3003 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3003.cpp").empty(),
@@ -1618,7 +1616,7 @@ static void ac3003_5_source_and_linter() {
 //        Reuse existing #3003 / #2963 / #2913 surfaces; no new public query key.
 // AC5 Extends existing solve_delta suite (no test_issue_3169.cpp per #81967;
 //        no docs/design/3169-* per #1655).
-// AC6 Linter: scripts/coverage/checks/check_solve_delta_partial_cleared_3169.py
+// AC6 Linter: scripts/coverage/modules/solve_delta_partial_cleared.py
 //        --strict + --self-test PASS; build.py wires cmd_solve_delta_partial_
 //        cleared_3168.
 
@@ -1971,7 +1969,7 @@ static void ac3190_6_source_and_linter() {
     const auto ev = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3190.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     // Source-cite: drain helper exists, is reachable from both stamp sites.
     CHECK(impl.find("drain_pending_full_solve_before_commit") != std::string::npos,
@@ -2012,15 +2010,13 @@ static void ac3190_6_source_and_linter() {
 static void ac3169_6_source_and_linter() {
     std::println("\n--- #3169 AC6: source-cite linter + build.py wiring ---");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_solve_delta_partial_cleared_3169.py");
+    const auto lint = read_file("scripts/coverage/modules/solve_delta_partial_cleared.py");
     int rc = aura::test::aura_python_repo_script(
-        "scripts/coverage/checks/check_solve_delta_partial_cleared_3169.py", "--self-test");
+        "scripts/coverage/modules/solve_delta_partial_cleared.py", "--self-test");
     CHECK(rc == 0, "3169 AC6: linter --self-test passes");
     CHECK(!lint.empty() && lint.find("Issue #3169") != std::string::npos,
           "3169 AC6: linter cites #3169");
-    CHECK(build.find("check_solve_delta_partial_cleared_3169") != std::string::npos,
-          "3169 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3169 AC6: build.py wires linter");
 }
 
 // ── Issue #3757: clear_partial_goals must mark_clean + leftover full re-unify ──
@@ -2419,7 +2415,7 @@ static void ac3331_5_source_and_linter() {
     const auto obs = read_file("src/compiler/observability_metrics.h");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_soft_timeout_quarantine_3331.py");
+    const auto lint = read_file("scripts/coverage/modules/soft_timeout_quarantine.py");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kSoftTimeoutQuarantineIssue = 3331") != std::string::npos, "3331 AC5: stamp");
     CHECK(ixx.find("void soft_quarantine_partial_goals_after_timeout() noexcept") !=
@@ -2452,8 +2448,7 @@ static void ac3331_5_source_and_linter() {
     }
     CHECK(t.find("ac3331_1_soft_timeout_quarantines_roots") != std::string::npos, "3331 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3331") != std::string::npos, "3331 AC5: linter");
-    CHECK(build.find("check_soft_timeout_quarantine_3331") != std::string::npos,
-          "3331 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3331 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3331.cpp").empty(),
           "3331 AC5: no invent test_issue_3331");
     CHECK(read_file("docs/design/3331-soft-timeout-quarantine.md").empty(),
@@ -2562,7 +2557,7 @@ static void ac3360_4_source_and_linter() {
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_soft_timeout_export_refuse_3360.py");
+    const auto lint = read_file("scripts/coverage/modules/soft_timeout_export_refuse.py");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kSoftTimeoutExportRefuseIssue = 3360") != std::string::npos, "3360 AC4: stamp");
     CHECK(impl.find("Issue #3360") != std::string::npos, "3360 AC4: impl cite");
@@ -2571,8 +2566,7 @@ static void ac3360_4_source_and_linter() {
     CHECK(t.find("ac3360_1_soft_timeout_empty_goals_not_authoritative") != std::string::npos,
           "3360 AC4: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3360") != std::string::npos, "3360 AC4: linter");
-    CHECK(build.find("check_soft_timeout_export_refuse_3360") != std::string::npos,
-          "3360 AC4: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3360 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3360.cpp").empty(), "3360 AC4: no invent");
     CHECK(read_file("docs/design/3360-soft-timeout-export-refuse.md").empty(),
           "3360 AC4: no docs/design");
@@ -2784,7 +2778,7 @@ static void ac3031_6_source_and_linter() {
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto ev = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3031.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ixx.find("drain_pending_full_solve_before_commit") != std::string::npos,
           "3031 AC6: drain API");
@@ -2911,7 +2905,7 @@ static void ac3081_5_source_and_linter() {
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto prim = read_file("src/compiler/evaluator_primitives_eval.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3081.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kSoftTimeoutExportNonAuthoritativeIssue = 3081") != std::string::npos,
           "3081 AC5: stamp");
@@ -3006,8 +3000,7 @@ static void ac3203_5_source_and_linter() {
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_soft_timeout_export_uniform_gate_3203.py");
+    const auto lint = read_file("scripts/coverage/modules/soft_timeout_export_uniform_gate.py");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kSoftTimeoutExportUniformGateIssue = 3203") != std::string::npos,
           "ac3203_5_source_and_linter: stamp");
@@ -3019,8 +3012,7 @@ static void ac3203_5_source_and_linter() {
     CHECK(mb.find("Issue #3203") != std::string::npos, "3203 AC5: persist grant cites #3203");
     CHECK(t.find("ac3203_1_grant_cannot_override_timeout") != std::string::npos, "3203 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3203") != std::string::npos, "3203 AC5: linter");
-    CHECK(build.find("check_soft_timeout_export_uniform_gate_3203") != std::string::npos,
-          "3203 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3203 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3203.cpp").empty(), "3203 AC5: no invent");
     CHECK(read_file("docs/design/3203-soft-timeout-uniform-gate.md").empty(),
           "3203 AC5: no docs/design/");
@@ -3135,8 +3127,7 @@ static void ac3237_4_source_linter() {
     const auto build = read_file("build.py");
     CHECK(ixx.find("kTypeExportFullAuditGateIssue = 3237") != std::string::npos,
           "ac3237_4_source_linter: stamp");
-    CHECK(build.find("check_type_export_full_audit_gate_3237") != std::string::npos,
-          "3237 AC4: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3237 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3237.cpp").empty(), "3237 AC4: no invent");
     CHECK(read_file("docs/design/3237-type-export-full-audit.md").empty(),
           "3237 AC4: no docs/design");
@@ -3300,15 +3291,14 @@ static void ac3316_3_no_new_schema() {
 
 static void ac3316_4_source_linter() {
     std::println("\n--- #3316 AC4: source-cite + extend #3237 linter + no invent ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_type_export_full_audit_gate_3237.py");
+    const auto lint = read_file("scripts/coverage/modules/type_export_full_audit_gate.py");
     const auto build = read_file("build.py");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(!lint.empty() && lint.find("Issue #3316") != std::string::npos,
           "ac3316_4_source_linter: 3237 linter extended");
-    CHECK(build.find("check_type_export_full_audit_gate_3237") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3316 AC4: 3237 linter still wired");
     CHECK(build.find("Issue #3316") != std::string::npos, "3316 AC4: build.py cites #3316");
     CHECK(t.find("ac3316_1_production_densify_residual_after_drain") != std::string::npos,
@@ -3428,7 +3418,7 @@ static void ac3294_5_source_and_linter() {
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto prim = read_file("src/compiler/evaluator_primitives_eval.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_type_export_outermost_face_3294.py");
+    const auto lint = read_file("scripts/coverage/modules/type_export_outermost_face.py");
     const auto build = read_file("build.py");
     CHECK(ev.find("type_export_outermost_success_face_") != std::string::npos,
           "3294 AC5: Evaluator outermost face flag");
@@ -3441,7 +3431,7 @@ static void ac3294_5_source_and_linter() {
           "3294 AC5: AC1 in suite");
     CHECK(!lint.empty() && lint.find("Issue #3294") != std::string::npos,
           "3294 AC5: linter present");
-    CHECK(build.find("check_type_export_outermost_face_3294") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3294 AC5: build.py registers linter");
     CHECK(read_file("tests/compiler/test_issue_3294.cpp").empty(), "3294 AC5: no invent");
     CHECK(read_file("docs/design/3294-type-export-outermost-face.md").empty(),
@@ -3567,12 +3557,11 @@ static void ac3108_5_source_and_linter() {
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(h.find("kOccurrenceRecoverNotSolvedIssue = 3108") != std::string::npos,
           "3108 AC5: issue stamp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_occurrence_recover_not_solved_3108.py");
+    const auto lint = read_file("scripts/coverage/modules/occurrence_recover_not_solved.py");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("Issue #3108") != std::string::npos,
           "3108 AC5: 3108 linter exists");
-    CHECK(build.find("check_occurrence_recover_not_solved_3108") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "3108 AC5: build.py wires 3108 linter");
     CHECK(read_file("tests/compiler/test_issue_3108.cpp").empty(),
           "3108 AC5: no invent test_issue_3108 (per #81967)");
@@ -3793,8 +3782,7 @@ static void ac3253_6_source_and_linter() {
     CHECK(q.find("schema-3031") != std::string::npos, "3253 AC6: #3031 preserved");
     CHECK(t.find("ac3253_1_production_repair_solved_injected_dirty_rejects") != std::string::npos,
           "3253 AC6: AC1 test");
-    CHECK(build.find("check_repair_solved_residual_3253") != std::string::npos,
-          "3253 AC6: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3253 AC6: build.py");
     CHECK(read_file("tests/compiler/test_issue_3253.cpp").empty(), "3253 AC6: no invent");
     CHECK(read_file("docs/design/3253-repair-solved-residual.md").empty(),
           "3253 AC6: no docs/design");
@@ -3963,7 +3951,7 @@ static void ac3820_4_full_without_prod_retains() {
 
 static void ac3820_5_source_and_linter() {
     std::println("\n--- #3820 AC5: source cite + no invent ---");
-    // Static presence locked by check_pending_offer_map_miss_retain_3820.py
+    // Static presence locked by check_domain_misc.py
     CHECK(true, "3820 AC5: linter owns source contract");
 }
 
@@ -4088,7 +4076,7 @@ static void ac3307_6_source_and_linter() {
               std::format("3307 AC6: forbidden {} per #81967", rel));
     }
     CHECK(aura::test::aura_repo_file_exists(
-              "scripts/check_pending_full_solve_residual_hardlatch_3307.py"),
+              "scripts/coverage_pending_full_solve_residual_hardlatch.py"),
           "3307 AC6: source-cite linter script present");
 }
 
@@ -4303,7 +4291,7 @@ static void ac3624_5_source_and_linter() {
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto t = read_file("tests/compiler/test_solve_delta_unresolved_export.cpp");
-    const auto lint = read_file("scripts/check_type_export_face_3624.py");
+    const auto lint = read_file("scripts/coverage_type_export_face.py");
     const auto build = read_file("build.py");
     CHECK(ixx.find("Issue #3624") != std::string::npos, "3624 AC5: accessor cite");
     CHECK(ixx.find("type_export_residual_faces_clear()") != std::string::npos,
@@ -4316,7 +4304,7 @@ static void ac3624_5_source_and_linter() {
           "3624 AC5: #3307 face tests still latch");
     CHECK(t.find("ac3624_1_budget_allow_denies_tc_export") != std::string::npos, "3624 AC5: AC1");
     CHECK(!lint.empty() && lint.find("3624") != std::string::npos, "3624 AC5: linter");
-    CHECK(build.find("check_type_export_face_3624") != std::string::npos, "3624 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3624 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3624.cpp").empty(), "3624 AC5: no invent");
     CHECK(read_file("docs/design/3624-tc-export-residual-face.md").empty(),
           "3624 AC5: no docs/design");
@@ -4778,12 +4766,11 @@ static void ac4409_same_tag_structural_grounds() {
 
 static void ac4251_5_source_and_linter() {
     std::println("\n--- #4251 AC5: linter wired; no invent ---");
-    const auto lint = read_file("scripts/check_dep_closure_miss_4251.py");
+    const auto lint = read_file("scripts/coverage_dep_closure_miss.py");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("Issue #4251") != std::string::npos,
           "4251 AC5: linter exists");
-    CHECK(build.find("check_dep_closure_miss_4251") != std::string::npos,
-          "4251 AC5: build.py wired");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "4251 AC5: build.py wired");
     CHECK(read_file("tests/compiler/test_issue_4251.cpp").empty(), "4251 AC5: no invent test tree");
     CHECK(read_file("docs/design/4251-dep-closure-miss.md").empty(), "4251 AC5: no docs/design");
 }

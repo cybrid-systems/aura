@@ -183,8 +183,7 @@ int run_test_linear_ownership_branch_cellget() {
         CHECK(href(cs, "linear-ownership-input-scan-missed-total") >= 0, "AC4: missed total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2828") != std::string::npos, "AC4: obs schema-2828");
-        auto lint =
-            read_file("scripts/coverage/checks/check_linear_ownership_branch_cellget_2828.py");
+        auto lint = read_file("scripts/coverage/modules/linear_ownership_branch_cellget.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2828") != std::string::npos, "AC4: linter cites 2828");
     }

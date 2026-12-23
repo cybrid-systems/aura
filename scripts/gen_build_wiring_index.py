@@ -15,6 +15,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,7 +23,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build.py"
 CHECKS = ROOT / "scripts" / "coverage" / "checks"
-LEGACY = ROOT / "scripts" / "coverage" / "build_wiring_legacy.txt"
 MARKER = "# --- coverage wiring index (#5246) ---------------------------------"
 
 
@@ -30,10 +30,29 @@ def names() -> list[str]:
     checks = sorted(p.stem for p in CHECKS.glob("check_*.py"))
     # Root scripts/check_*.py are discovered by run_checks.py too.
     checks += sorted(p.stem for p in (ROOT / "scripts").glob("check_*.py"))
+    reg_path = ROOT / "scripts" / "coverage" / "module_registry.json"
+    try:
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        for items in reg.get("domains", {}).values():
+            for item in items:
+                stem = Path(item["module"]).stem
+                checks.append(stem)
+    except (OSError, ValueError):
+        pass
     out = set(checks)
     out.update(c + ".py" for c in checks)
-    if LEGACY.is_file():
-        out.update(line.strip() for line in LEGACY.read_text().splitlines() if line.strip())
+    # W1 #6148: keep historical linter names as compatibility aliases so
+    # existing C++ source-cite assertions on build.py stay valid after the
+    # alias-list freeze file was retired. Structured provenance lives in
+    # scripts/coverage/consolidation_map.json (not a text freeze list).
+    cmap_path = ROOT / "scripts" / "coverage" / "consolidation_map.json"
+    try:
+        cmap = json.loads(cmap_path.read_text(encoding="utf-8"))
+        legacy = cmap.get("legacy_linter_names", [])
+        if isinstance(legacy, list):
+            out.update(str(n) for n in legacy if str(n))
+    except (OSError, ValueError):
+        pass
 
     def key(name: str) -> tuple[int, str]:
         m = re.search(r"(\d{3,5})(?:\.py)?$", name)

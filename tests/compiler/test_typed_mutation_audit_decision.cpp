@@ -142,7 +142,7 @@ static void ac3625_4_source_and_linter() {
     std::println("\n--- #3625 AC4: source-cite + linter ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto t = read_file("tests/compiler/test_typed_mutation_audit_decision.cpp");
-    const auto lint = read_file("scripts/check_render_fast_audit_3625.py");
+    const auto lint = read_file("scripts/coverage_render_fast_audit.py");
     const auto build = read_file("build.py");
     const auto gate_pos = mb.find("Issue #3625 (#2311/#3322 residual)");
     CHECK(gate_pos != std::string::npos, "3625 AC4: gate cite");
@@ -166,7 +166,7 @@ static void ac3625_4_source_and_linter() {
     CHECK(t.find("ac3625_1_production_render_still_audits") != std::string::npos,
           "3625 AC4: runtime AC1");
     CHECK(!lint.empty() && lint.find("3625") != std::string::npos, "3625 AC4: linter");
-    CHECK(build.find("check_render_fast_audit_3625") != std::string::npos, "3625 AC4: build.py");
+    CHECK(build.find("check_domain_core") != std::string::npos, "3625 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3625.cpp").empty(), "3625 AC4: no invent");
     CHECK(read_file("docs/design/3625-render-fast-audit.md").empty(), "3625 AC4: no docs/design");
 }
@@ -514,12 +514,12 @@ int run_test_typed_mutation_audit_decision() {
         CHECK(hdr.find("audit-skipped") != std::string::npos &&
                   hdr.find("sampled-ratio-skip") != std::string::npos,
               "4173 AC5: #3530 SE observability retained");
-        const auto lint = read_file("scripts/check_sampled_leftover_audit_4173.py");
+        const auto lint = read_file("scripts/coverage_sampled_leftover_audit.py");
         CHECK(!lint.empty() && lint.find("4173") != std::string::npos, "4173 AC5: linter");
-        CHECK(read_file("build.py").find("check_sampled_leftover_audit_4173") != std::string::npos,
+        CHECK(read_file("build.py").find("check_domain_core") != std::string::npos,
               "4173 AC5: build.py wires linter");
-        CHECK(read_file("scripts/coverage/root_check_allowlist.txt")
-                      .find("check_sampled_leftover_audit_4173") != std::string::npos,
+        CHECK(read_file("scripts/coverage/root_check_allowlist.txt").find("check_domain_core") !=
+                  std::string::npos,
               "4173 AC5: allowlist entry");
         CHECK(read_file("tests/compiler/test_issue_4173.cpp").empty(), "4173 AC5: no invent");
         CHECK(read_file("docs/design/4173-sampled-leftover-audit.md").empty(),

@@ -920,7 +920,7 @@ export constexpr std::uint64_t INVALID_VERSION = std::numeric_limits<std::uint64
 // Restricted+MT / Strict path-prefix isolation via check_tenant_host_path
 // (no new query key). Issue #3836 grows exempt inventory for shell /
 // command-output require_effect(Exec).
-// (scripts/coverage/checks/check_side_effect_fiber_principal_2839.py)
+// (scripts/coverage/modules/side_effect_fiber_principal.py)
 // validates these match the actual inventory in EXEMPT_2ARG_OPS +
 // SCOPE_FILES; drift trips the linter before commit. Counts:
 //   kResidualNodeIdExemptOpsCount   = total documented 2-arg exempt ops
@@ -939,7 +939,7 @@ export inline constexpr std::int64_t kResidualNodeIdInventoryCount = 25;
 // Issue #2942: late-isolation NodeId mandate — every workspace-mutating
 // prim with a concrete NodeId goes through require_effect_for_node_id
 // or require_effect_on_ref. Coverage linter
-// check_side_effect_node_id_mandate_2942.py validates EXEMPT_2ARG_OPS
+// side_effect_node_id_mandate.py validates EXEMPT_2ARG_OPS
 // (non-workspace file/io/network/exec only) and scans prim TUs for bare
 // require_effect near NodeId without the mandated helpers. Soft/Off
 // unchanged (additive schema only).
@@ -953,11 +953,11 @@ export inline constexpr std::int64_t kNodeIdMandateWired = 1;
 // via require_effect_for_node_id / require_effect_on_ref before Guard
 // (no 2-arg default ref_tenant=0). Soft/Off short-circuit at the
 // compile helper (zero extra stores). Coverage linter:
-// check_compile_node_id_entry_3040.py.
+// compile_node_id_entry.py.
 export inline constexpr std::int64_t kNodeIdOnlyEntryPreventedWired = 1;
 export inline constexpr std::int64_t kNodeIdOnlyEntryIssue = 3040;
 // Issue #3415: occupancy NodeId must not restamp a foreign owner as the
-// caller. Coverage linter: check_bare_nodeid_foreign_stamp_3415.py.
+// caller. Coverage linter: bare_nodeid_foreign_stamp.py.
 export inline constexpr std::int64_t kBareNodeIdIsolationIssue = 3415;
 // Issue #3629: occupancy ring backing the #3415 stamp store.
 export inline constexpr std::int64_t kNodeOccupancyRingIssue = 3629;
@@ -3154,7 +3154,7 @@ namespace primitives_detail {
     // planned_keys >= actual insert_kv count + kAgentDecisionFacadeHeadroom.
     // Additive insert_kv must raise planned_keys. Prefer
     // query_hash_capacity_for over a magic create(N). Those facades forbid
-    // hash-overflow (CI: check_agent_decision_facade_headroom_3339.py;
+    // hash-overflow (CI: agent_decision_facade_headroom.py;
     // live+8 > planned fails the gate).
     inline constexpr std::size_t kAgentDecisionFacadeHeadroom = 8;
     inline constexpr int kAgentDecisionFacadeHeadroomIssue = 3339;

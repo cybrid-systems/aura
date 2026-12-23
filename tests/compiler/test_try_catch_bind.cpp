@@ -136,9 +136,9 @@ static void ac5_source_gate() {
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_try_catch_bind") != std::string::npos, "AC5: cmake");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2567.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: check script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2567.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: gate cmd (manifest SSOT)");
 }
 

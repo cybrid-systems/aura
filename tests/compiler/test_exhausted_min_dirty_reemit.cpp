@@ -722,8 +722,7 @@ static void ac2601_schema_and_source() {
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto metrics = read_file("src/compiler/observability_metrics.h");
     const auto cmake = read_file("CMakeLists.txt");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_aot_exhausted_min_dirty_retry_2601.py");
+    const auto linter = read_file("scripts/coverage/modules/aot_exhausted_min_dirty_retry.py");
 
     CHECK(bridge.find("aura_hot_update_maybe_retry_exhausted_min_dirty") != std::string::npos,
           "AC5: retry C ABI in bridge");
@@ -828,8 +827,7 @@ static void ac2639_schema_and_source() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto qj = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto rt = read_file("src/compiler/runtime_shared.h");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_storm_clear_health_pass_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/storm_clear_health_pass_coverage.py");
     const auto build = read_file("build.py");
     CHECK(h.find("Issue #2639: storm-clear edge detection") != std::string::npos,
           "AC6: header cites #2639 storm-clear edge detection");
@@ -857,7 +855,7 @@ static void ac2639_schema_and_source() {
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_storm_clear_health_pass_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
-    CHECK(build.find("check_storm_clear_health_pass_coverage") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC6: build.py references linter");
     // #2605 / #2601 / #2550 / #2542 surfaces preserved.
     CHECK(h.find("Issue #2601: exhausted min-dirty retry closed loop") != std::string::npos,
@@ -975,7 +973,7 @@ static void ac2669_schema_and_source() {
     const auto h = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_storm_clear_drive_body_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/storm_clear_drive_body_coverage.py");
     // .hh: new atomic + getter + snapshot field + schema/issue sentinels.
     CHECK(h.find("reemit_storm_clear_health_pass_reemit_driven_total_") != std::string::npos,
           "AC6: header declares reemit_driven counter atomic");
@@ -998,8 +996,7 @@ static void ac2669_schema_and_source() {
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_storm_clear_drive_body_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
-    CHECK(build.find("check_storm_clear_drive_body_coverage") != std::string::npos,
-          "AC6: build.py references linter");
+    CHECK(build.find("check_domain_tests") != std::string::npos, "AC6: build.py references linter");
     // #2639 / #2601 / #2502 surfaces preserved (additive).
     CHECK(h.find("Issue #2639: storm-clear edge detection") != std::string::npos,
           "AC6: #2639 surface preserved");
@@ -1320,7 +1317,7 @@ int run_test_exhausted_min_dirty_reemit() {
             const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
             const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
             const auto build = read_file("build.py");
-            const auto lint = read_file("scripts/coverage/manifests/2952.json");
+            const auto lint = read_file("scripts/coverage/manifests/compiler.json");
             CHECK(hh.find("maybe_coverage_verify_min_dirty") != std::string::npos,
                   "2952 AC6: header declares maybe_coverage_verify_min_dirty");
             CHECK(cpp.find("Issue #2952") != std::string::npos, "2952 AC6: cpp cites #2952");
@@ -1417,7 +1414,7 @@ int run_test_exhausted_min_dirty_reemit() {
                 CHECK(cpp.find("if (current_storm_level() != StormLevel::None || "
                                "hard_storm_active())") != std::string::npos,
                       "3649 AC1: storm skip contract intact");
-                CHECK(build.find("check_storm_exit_coverage_verify_3649") != std::string::npos,
+                CHECK(build.find("check_domain_tests") != std::string::npos,
                       "3649 AC5: build.py wires linter");
                 const std::string issue_artifact = std::string("test_issue_") + "3649";
                 CHECK(cpp.find(issue_artifact) == std::string::npos,

@@ -174,7 +174,7 @@ static void ac6_source_and_schema() {
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2552.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
 
@@ -191,9 +191,9 @@ static void ac6_source_and_schema() {
     CHECK(q.find("type-dep-steal-prune-total") != std::string::npos, "AC6: type_dep counter");
     CHECK(!lint.empty(), "AC6: linter present");
     CHECK(cmake.find("test_type_freshness_steal_densify") != std::string::npos, "AC6: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2552.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC6: build script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2552.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC6: build cmd (manifest SSOT)");
 
     CompilerService cs;

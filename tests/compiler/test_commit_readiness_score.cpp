@@ -189,7 +189,7 @@ static void ac5_source_schema_live() {
     const auto th = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2553.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
 
@@ -203,9 +203,9 @@ static void ac5_source_schema_live() {
     CHECK(q.find("commit-readiness-wired") != std::string::npos, "AC5: wired key");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(cmake.find("test_commit_readiness_score") != std::string::npos, "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2553.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2553.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build cmd (manifest SSOT)");
 
     // Live policy under production → hard flags on. #3414: Quiet + no TLS

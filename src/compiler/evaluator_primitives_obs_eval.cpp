@@ -424,7 +424,7 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
     // Issue #1451: (primitive:validate-new name) — Agent-Proof proposal check.
     // Does NOT register. Returns a hash: ok / blocked / already-registered /
     // blocked-category / prefer-stdlib / requires-red-line / advice.
-    // Mirrors scripts/coverage/checks/check_primitive_surface.py freeze patterns.
+    // Mirrors scripts/coverage/modules/primitive_surface.py freeze patterns.
     ev.primitives_.add(
         "primitive:validate-new",
         [&ev](const auto& a) -> EvalValue {
@@ -498,7 +498,7 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
             const std::string name = ev.string_at(idx);
 
-            // Freeze categories — keep in sync with check_primitive_surface.py
+            // Freeze categories — keep in sync with primitive_surface.py
             auto blocked_category = [](std::string_view n) -> const char* {
                 if (n.ends_with("-stats") || n.ends_with("-stats-hash") ||
                     n.find("-stats-") != std::string_view::npos)

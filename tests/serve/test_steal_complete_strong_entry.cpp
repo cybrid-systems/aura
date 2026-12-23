@@ -495,15 +495,14 @@ int run_test_steal_complete_strong_entry() {
             const auto cpp = read_file("src/serve/runtime_production_abi.cpp");
             const auto fb = read_file("src/compiler/fiber_bridge.cpp");
             const auto build = read_file("build.py");
-            const auto lint =
-                read_file("scripts/coverage/checks/check_production_abi_selfcheck_2955.py");
+            const auto lint = read_file("scripts/coverage/modules/production_abi_selfcheck.py");
             CHECK(hh.find("Issue #2955") != std::string::npos, "2955 AC5: header cites #2955");
             CHECK(cpp.find("Issue #2955") != std::string::npos ||
                       cpp.find("#2955") != std::string::npos,
                   "2955 AC5: cpp cites #2955");
             CHECK(fb.find("aura_abi_strong_steal_complete_v") != std::string::npos,
                   "2955 AC5: weak markers in fiber_bridge");
-            CHECK(build.find("check_production_abi_selfcheck_2955") != std::string::npos,
+            CHECK(build.find("check_domain_misc") != std::string::npos,
                   "2955 AC5: build.py wires linter");
             CHECK(!lint.empty(), "2955 AC5: linter present");
             CHECK(read_file("docs/design/2955-production-abi-selfcheck.md").empty(),
@@ -1010,7 +1009,7 @@ int run_test_steal_complete_strong_entry() {
         const auto cpp = read_file("src/serve/runtime_production_abi.cpp");
         const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
         const auto lint =
-            read_file("scripts/coverage/checks/check_production_weak_abi_commit_readiness_3343.py");
+            read_file("scripts/coverage/modules/production_weak_abi_commit_readiness.py");
         const auto build = read_file("build.py");
 
         CHECK(fb.find("Issue #3343") != std::string::npos, "3343 AC1: fiber_bridge cites #3343");
@@ -1079,8 +1078,7 @@ int run_test_steal_complete_strong_entry() {
             pda.store(saved, std::memory_order_relaxed);
         }
         CHECK(!lint.empty() && lint.find("3343") != std::string::npos, "3343 AC5: linter");
-        CHECK(build.find("check_production_weak_abi_commit_readiness_3343") != std::string::npos,
-              "3343 AC5: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3343 AC5: build.py");
         CHECK(read_file("docs/design/3343-production-weak-abi-commit-readiness.md").empty(),
               "3343 AC5: no docs/design");
         CHECK(read_file("tests/serve/test_issue_3343.cpp").empty(), "3343 AC5: no invent");

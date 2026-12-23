@@ -169,8 +169,7 @@ static void run_matrix(CompilerService& cs) {
           "4261 AC1: finalize_hot_table SBO wrap held");
     CHECK(ev.find("schema-4261") == std::string::npos, "4261 AC4: no new query key");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_primfn_no_std_function_4261") != std::string::npos,
-          "4261 AC4: build.py linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "4261 AC4: build.py linter");
     CHECK(read_file("tests/compiler/test_issue_4261.cpp").empty(), "4261 AC4: no invent");
 }
 

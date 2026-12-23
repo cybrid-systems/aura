@@ -436,7 +436,7 @@ static void ac2643_source_cite() {
     auto obs = read_file("src/compiler/observability_metrics.h");
     auto q = ::aura::test::aura_query_prims_source();
     auto fields = read_file("src/compiler/compiler_metrics_fields.inc");
-    auto linter = read_file("scripts/coverage/manifests/2643.json");
+    auto linter = read_file("scripts/coverage/manifests/compiler.json");
     auto cmake = read_file("CMakeLists.txt");
 
     CHECK(ix.find("kInstanceRepairHintCap") != std::string::npos,
@@ -463,11 +463,11 @@ static void ac2643_source_cite() {
     CHECK(q.find("instance-depth-cap-repair-hint") != std::string::npos,
           "#2643 AC5: bounded sample keys exposed");
     CHECK(linter.find("#2643") != std::string::npos, "#2643 AC5: linter exists and cites #2643");
-    const auto manifest = read_file("scripts/coverage/manifests/2643.json");
+    const auto manifest = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(linter.find("2643") != std::string::npos || manifest.find("2643") != std::string::npos,
           "#2643 AC5: linter scans InstanceRepairHint");
-    CHECK(!read_file("scripts/coverage/manifests/2643.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "#2643 AC5: cmake wires linter (manifest SSOT)");
 }
 

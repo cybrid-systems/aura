@@ -4014,7 +4014,7 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
     // src/compiler/agent_name_table.h) so two CompilerService instances can
     // use the same agent name without cross-talk. Drained at ~Evaluator
     // via Evaluator::cleanup_orch_agents(). Not a multi-agent coordination
-    // API — check_orch_mvp_scope.py --strict still guards the public surface.
+    // API — orch_mvp_scope.py --strict still guards the public surface.
 
     // Issue #4017: orch:spawn-agent registers through add_raw (NOT the
     // kCapStrategy-gated add above). Under Restricted the strategy gate
@@ -5059,7 +5059,7 @@ void RegSplitParts::register_scope_spawn_primitive(Evaluator& ev, AddFn& add) {
     //   (orch:scope-join-all [:timeout-ms n] [:drain-ms n])
     //   (orch:scope-sweep-reclaimed-pending)  ; #3924
     //   (orch:scope-cancel-all)
-    // MVP linter guard: scripts/coverage/checks/check_orch_mvp_scope.py still rejects
+    // MVP linter guard: scripts/coverage/modules/orch_mvp_scope.py still rejects
     // AgentRegistry / global_agent_registry. The scope map is just a
     // storage convenience; the AgentScope objects themselves are
     // per-Evaluator and do not become a global agent map.
@@ -5546,7 +5546,7 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
     // #2588 flat per-Evaluator scope). Calls AgentScope::spawn_child()
     // on the parent; child is owned by parent, cancel_all propagates
     // top-down. Soft / sandbox=off stays observe-only (never denies).
-    // Not a global registry — linter check_orch_mvp_scope.py stays green
+    // Not a global registry — linter orch_mvp_scope.py stays green
     // (hierarchical scope bound to per-Evaluator scope map, no process-wide
     // discoverable agent map). Issue #2537 is the C++ primitive.
     // Issue #3444: return child-index / scope-path (directory encoding)
@@ -9208,7 +9208,7 @@ void RegSplitParts::orch_module_stats_part3(
     // (g_evaluator_agent_scopes in src/orch/agent_scope.h) is the
     // storage container; the AgentScope objects themselves are
     // per-Evaluator and do NOT become a global agent registry
-    // (#1966 / scripts/coverage/checks/check_orch_mvp_scope.py still guards
+    // (#1966 / scripts/coverage/modules/orch_mvp_scope.py still guards
     // AgentRegistry / global_agent_registry).
     insert_kv("scope-spawn-total",
               static_cast<std::int64_t>(os.scope_spawn_total.load(std::memory_order_relaxed)));
@@ -9535,7 +9535,7 @@ void RegSplitParts::register_agent_token_primitives(Evaluator& ev, AddFn& add) {
     // stages it in the process-local handoff token stash, and returns a
     // hash. The token is consumed on subsequent import. No global
     // AgentRegistry (stash is named `g_handoff_token_stash`, not
-    // AgentRegistry; check_orch_mvp_scope.py forbids AgentRegistry but
+    // AgentRegistry; orch_mvp_scope.py forbids AgentRegistry but
     // accepts the handoff-token stash as a transient token stage).
     add("orch:agent-export-via-token", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_string(a[0]))

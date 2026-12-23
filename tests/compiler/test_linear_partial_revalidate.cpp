@@ -252,14 +252,14 @@ static void ac3295_4_source_linter() {
     std::println("\n--- #3295 AC4: source-cite + linter + no invent ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_linear_force_full_validate_3295.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_force_full_validate.py");
     const auto build = read_file("build.py");
     CHECK(aud.find("kLinearForceFullValidateIssue = 3295") != std::string::npos, "3295 AC4: stamp");
     CHECK(tci.find("linear_force_full_validate_needed") != std::string::npos,
           "3295 AC4: impl helper");
     CHECK(tci.find("validate_ownership_full") != std::string::npos, "3295 AC4: full walk");
     CHECK(!lint.empty() && lint.find("Issue #3295") != std::string::npos, "3295 AC4: linter");
-    CHECK(build.find("check_linear_force_full_validate_3295") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3295 AC4: build.py registers linter");
     CHECK(read_file("tests/compiler/test_issue_3295.cpp").empty(), "3295 AC4: no invent");
     CHECK(read_file("docs/design/3295-linear-force-full-validate.md").empty(),

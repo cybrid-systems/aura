@@ -16,13 +16,13 @@
 // since is the version that moved the name. removed_in is the version that
 // deletes the forward (0.3.14 for the 0.3.9 moves). kStdProductVersion is
 // the version this tree ships. A row with removed_in <= that version must
-// not stay in the array: check_stdlib_layering.py fails and names it.
+// not stay in the array: stdlib_layering.py fails and names it.
 // AURA_STD_AS_OF=X.Y.Z judges the table as of that version for one process,
 // so a test can expire a forward without leaving a due row in this array.
 // AURA_STD_LEAVING=deny makes the leaving and merged-into-std warnings
 // errors (--deny-std-leaving sets the same variable).
 //
-// scripts/coverage/checks/check_stdlib_layering.py keeps both lists and the
+// scripts/coverage/modules/stdlib_layering.py keeps both lists and the
 // tables of layering.md in step.
 #ifndef AURA_COMPILER_STD_RETIRED_HH
 #define AURA_COMPILER_STD_RETIRED_HH

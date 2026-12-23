@@ -221,11 +221,11 @@ static void ac3554_1_evaluator_ctor_self_upgrade_source_cite() {
               std::string::npos,
           "3554 AC4: production_defaults_expected short-circuits when soft_default == 0");
 
-    // Linter exists: the wave named it check_evaluator_ctor_production_upgrade.py
+    // Linter exists: the wave named it check_domain_misc.py
     // (read_file() has no glob); require it + the #3554 cite inside.
-    const auto linter_file = read_file("scripts/check_evaluator_ctor_production_upgrade.py");
+    const auto linter_file = read_file("scripts/coverage_evaluator_ctor_production_upgrade.py");
     CHECK(!linter_file.empty() && linter_file.find("3554") != std::string::npos,
-          "3554: linter scripts/check_evaluator_ctor_production_upgrade.py exists");
+          "3554: linter scripts/coverage_evaluator_ctor_production_upgrade.py exists");
     CHECK(read_file("docs/design/3554-*.md").empty(),
           "3554: no docs/design/3554-* (agent repo philosophy)");
 }

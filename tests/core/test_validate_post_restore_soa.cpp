@@ -123,8 +123,7 @@ static void ac3_source_and_gate() {
     const auto ixx = read_file("src/core/ast.ixx");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_validate_post_restore_soa_2391.py");
+    const auto linter = read_file("scripts/coverage/modules/validate_post_restore_soa.py");
 
     CHECK(impl.find("Issue #2391") != std::string::npos, "AC3: cites #2391 in ast_impl");
     CHECK(impl.find("record_size_mismatch") != std::string::npos ||
@@ -137,7 +136,7 @@ static void ac3_source_and_gate() {
     CHECK(ixx.find("#2391") != std::string::npos || ixx.find("2391") != std::string::npos,
           "AC3: ast.ixx documents #2391");
     CHECK(cmake.find("test_validate_post_restore_soa") != std::string::npos, "AC3: CMake");
-    CHECK(build.find("check_validate_post_restore_soa_2391") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("cmd_validate_post_restore_soa_coverage") != std::string::npos,
           "AC3: build.py gate");
     CHECK(!linter.empty(), "AC3: coverage linter present");

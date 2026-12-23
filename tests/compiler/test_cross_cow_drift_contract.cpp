@@ -226,7 +226,7 @@ static void ac5_docs_query_gate() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto script = read_file("scripts/coverage/manifests/2505.json");
+    const auto script = read_file("scripts/coverage/manifests/compiler.json");
 
     CHECK(hh.find("Issue #2371 / #2505") != std::string::npos ||
               hh.find("#2505") != std::string::npos,
@@ -254,9 +254,9 @@ static void ac5_docs_query_gate() {
     CHECK(q.find("cross-cow-soft-migrate-max-drift") != std::string::npos, "AC5: max-drift query");
     CHECK(q.find("cross-cow-call-time-only-wired") != std::string::npos, "AC5: call-time wired");
     CHECK(cmake.find("test_cross_cow_drift_contract") != std::string::npos, "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2505.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build gate (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2505.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: coverage cmd (manifest SSOT)");
     CHECK(script.find("schema-2505") != std::string::npos, "AC5: coverage script");
 

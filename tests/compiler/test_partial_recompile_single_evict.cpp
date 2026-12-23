@@ -99,9 +99,8 @@ static void ac5_gate() {
     std::println("\n--- #2476 AC5: test + gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    auto script = read_file("scripts/coverage/checks/check_partial_recompile_single_evict_2476.py");
-    CHECK(build.find("check_partial_recompile_single_evict_2476") != std::string::npos,
-          "AC5: check script in build.py");
+    auto script = read_file("scripts/coverage/modules/partial_recompile_single_evict.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: check script in build.py");
     CHECK(build.find("cmd_partial_recompile_single_evict_coverage") != std::string::npos,
           "AC5: coverage cmd");
     CHECK(cmake.find("test_partial_recompile_single_evict") != std::string::npos,

@@ -87,7 +87,7 @@ The barrier matrix therefore covers both faces:
 
 ## Registry closure
 
-`scripts/coverage/checks/check_gc_write_barrier_coverage.py` pins the 14
+`scripts/coverage/modules/gc_write_barrier_coverage.py` pins the 14
 registered write paths (pair / vector / hash / cell / env / global-set /
 mutate / channel-send / fiber-spawn / JIT cell + hash) and now also asserts:
 

@@ -658,14 +658,13 @@ static void ac3268_5_source_and_linter() {
     std::println("\n--- #3268 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_mutation_guard_unit_batch.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_guard_flag_atomic_ref_3268.py");
+    const auto lint = read_file("scripts/coverage/modules/guard_flag_atomic_ref.py");
     CHECK(t.find("ac3268_1_cancel_exchange") != std::string::npos, "3268 AC5: AC1");
     CHECK(t.find("ac3268_2_region_lock_move") != std::string::npos, "3268 AC5: AC2");
     CHECK(t.find("ac3268_3_tls_noexcept") != std::string::npos, "3268 AC5: AC3");
     CHECK(t.find("ac3268_4_stack_bool_api") != std::string::npos, "3268 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3268") != std::string::npos, "3268 AC5: linter");
-    CHECK(build.find("check_guard_flag_atomic_ref_3268") != std::string::npos,
-          "3268 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3268 AC5: build.py");
     CHECK(read_file("docs/design/3268-guard-flag-atomic-ref.md").empty(),
           "3268 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3268.cpp").empty(), "3268 AC5: no invent");

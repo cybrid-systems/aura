@@ -306,10 +306,9 @@ int run_test_concurrent_clone_hygiene_depth() {
     {
         std::println("\n--- #3028 AC5: source-cite + linter + no invent ---");
         const auto build = read_file("build.py");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_tls_depth_same_flat_clone_3028.py");
+        const auto lint = read_file("scripts/coverage/modules/tls_depth_same_flat_clone.py");
         CHECK(!lint.empty() && lint.find("Issue #3028") != std::string::npos, "3028 AC5: linter");
-        CHECK(build.find("check_tls_depth_same_flat_clone_3028") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3028 AC5: build.py wires linter");
         CHECK(read_file("docs/design/3028-tls-depth-same-flat.md").empty(),
               "3028 AC5: no docs/design/");

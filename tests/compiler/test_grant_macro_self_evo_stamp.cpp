@@ -170,10 +170,10 @@ static void ac5_source_and_gate() {
     CHECK(cmake.find("test_grant_macro_self_evo_stamp") != std::string::npos,
           "AC5: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_grant_macro_self_evo_stamp_2386") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("cmd_grant_macro_self_evo_stamp_coverage") != std::string::npos,
           "AC5: build.py gate entry");
-    const auto gate = read_file("scripts/coverage/checks/check_grant_macro_self_evo_stamp_2386.py");
+    const auto gate = read_file("scripts/coverage/modules/grant_macro_self_evo_stamp.py");
     CHECK(!gate.empty() && gate.find("Issue #2386") != std::string::npos,
           "AC5: coverage linter present");
 }
@@ -247,7 +247,7 @@ static void ac3029_4_source_and_query() {
     CHECK(cap.find("macro-self-evo-grant-needs-tenant-admin") != std::string::npos,
           "3029 AC4: stable deny reason");
     CHECK(sec.find("schema-3029") != std::string::npos, "3029 AC4: posture schema-3029");
-    CHECK(build.find("check_macro_self_evo_grant_fence_3029") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3029 AC4: build.py wires linter");
     CHECK(read_file("docs/design/3029-macro-self-evo-grant-fence.md").empty(),
           "3029 AC4: no docs/design/");

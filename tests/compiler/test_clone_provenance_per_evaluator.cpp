@@ -119,8 +119,7 @@ void ac3260_5_source_and_linter() {
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto hdr = read_file("src/compiler/aura_jit_bridge.h");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_macro_provenance_counter_unify_3260.py");
+    const auto lint = read_file("scripts/coverage/modules/macro_provenance_counter_unify.py");
     CHECK(hdr.find("aura_bump_hygiene_violation_prevented_on_boundary_total") != std::string::npos,
           "3260 AC5: hygiene bump accessor");
     CHECK(hdr.find("was_violation") != std::string::npos, "3260 AC5: hook param");
@@ -131,8 +130,7 @@ void ac3260_5_source_and_linter() {
     CHECK(fiber.find("aura_bump_macro_provenance_repin_on_steal_total(1)") != std::string::npos,
           "3260 AC5: steal/panic dual-write repin");
     CHECK(!lint.empty() && lint.find("Issue #3260") != std::string::npos, "3260 AC5: linter");
-    CHECK(build.find("check_macro_provenance_counter_unify_3260") != std::string::npos,
-          "3260 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3260 AC5: build.py");
     {
         std::ifstream f("tests/compiler/test_issue_3260.cpp");
         CHECK(!f.good(), "3260 AC5: no test_issue_3260.cpp");
@@ -191,13 +189,11 @@ void ac3261_5_source_and_linter() {
     std::println("\n--- #3261 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_clone_provenance_per_evaluator.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_flush_mutation_boundary_toctou_3261.py");
+    const auto lint = read_file("scripts/coverage/modules/flush_mutation_boundary_toctou.py");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     CHECK(t.find("ac3261_1_depth_sampled_once") != std::string::npos, "3261 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3261") != std::string::npos, "3261 AC5: linter");
-    CHECK(build.find("check_flush_mutation_boundary_toctou_3261") != std::string::npos,
-          "3261 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3261 AC5: build.py");
     CHECK(ixx.find("Issue #3261") != std::string::npos, "3261 AC5: evaluator cite");
     {
         std::ifstream f("tests/compiler/test_issue_3261.cpp");

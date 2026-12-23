@@ -23,7 +23,7 @@
 //      production. Off does not sweep (AC5).
 // CapabilityRegistry::sandbox_mode is private (friend == set_mode), so
 // direct writes from TUs / tests fail to compile. The coverage linter
-// `scripts/check_sandbox_mode_authority.py` is the second gate.
+// `scripts/coverage_sandbox_mode_authority.py` is the second gate.
 
 #ifndef AURA_CORE_SANDBOX_HH
 #define AURA_CORE_SANDBOX_HH

@@ -168,7 +168,7 @@ inline constexpr int kCoercionProvenanceRejectProductionIssue = 2185;
 
 // Issue #2057: side-effect primitives inherit capability enforcement by
 // construction. See security_side_effect.hh +
-// scripts/coverage/checks/check_side_effect_security.py. Rule: new
+// scripts/coverage/modules/side_effect_security.py. Rule: new
 // mutate/ffi/render/exec/file-write prims MUST use add_mutate, require_effect,
 // PrimMeta.required_effects, or documented security_exempt.
 inline constexpr int kSideEffectInheritIssue = 2057;

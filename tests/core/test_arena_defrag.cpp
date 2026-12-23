@@ -285,13 +285,13 @@ static void ac3269_5_source_and_linter() {
     std::println("\n--- #3269 AC5: linter + no invent ---");
     const auto t = read_file("tests/core/test_arena_defrag.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_arena_compact_toctou_3269.py");
+    const auto lint = read_file("scripts/coverage/modules/arena_compact_toctou.py");
     CHECK(t.find("ac3269_1_unique_after_tls_skip") != std::string::npos, "3269 AC5: AC1");
     CHECK(t.find("ac3269_2_raced_counter") != std::string::npos, "3269 AC5: AC2");
     CHECK(t.find("ac3269_3_snapshot_comment") != std::string::npos, "3269 AC5: AC3");
     CHECK(t.find("ac3269_4_compact_under_guard") != std::string::npos, "3269 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3269") != std::string::npos, "3269 AC5: linter");
-    CHECK(build.find("check_arena_compact_toctou_3269") != std::string::npos, "3269 AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3269 AC5: build.py");
     CHECK(read_file("docs/design/3269-arena-compact-toctou.md").empty(),
           "3269 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3269.cpp").empty(), "3269 AC5: no invent");

@@ -439,7 +439,7 @@ INVENTORY_BUCKETS = (
 
 
 def inventory_bucket(name: str) -> str:
-    """Same buckets as check_primitive_surface.classify_public."""
+    """Same buckets as check_domain_misc.classify_public."""
     if name.endswith("-stats") or name.endswith("-stats-hash") or "-stats-" in name:
         return "stats-like"
     if name.startswith("query:") or name.startswith("query-"):

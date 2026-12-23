@@ -51,7 +51,7 @@ namespace aura::compiler::shape {
 // tests. shape_profiler is intentionally a non-module TU and cannot
 // import aura.core.lifetime_pin; module-inline atomics are not linkable
 // via plain extern. Names match lifetime_pin.ixx counters for source-cite
-// (scripts/coverage/checks/check_arena_moving_compaction_coverage.py / test_moving_compact).
+// (scripts/coverage/modules/arena_moving_compaction_coverage.py / test_moving_compact).
 namespace {
     std::atomic<std::uint64_t> g_moving_compact_count_total{0};
     std::atomic<std::uint64_t> g_moving_compact_remap_us_total{0};
@@ -978,13 +978,13 @@ void ShapeProfiler::invalidate_all() noexcept {
 // *** COMPACT ↛ STORM RING (#2617) ***
 // Do NOT call update_deopt_storm_state_ from this path. Compact pressure
 // is expected GC pressure, not mutation churn. Gate:
-// scripts/coverage/checks/check_shape_compact_storm_isolation_2617.py
+// scripts/coverage/modules/shape_compact_storm_isolation.py
 //
 // *** COMPACT ↛ PROCESS-GLOBAL shape_version UNDER PerEval (#2908) ***
-// Gate: scripts/coverage/checks/check_shape_compact_no_global_bump_2908.py
+// Gate: scripts/coverage/modules/shape_compact_no_global_bump.py
 //
 // *** COMPACT ↛ unique_lock_all_shards_ (#3199) ***
-// Gate: scripts/coverage/checks/check_shape_compact_no_all_shards_lock_3199.py
+// Gate: scripts/coverage/modules/shape_compact_no_all_shards_lock.py
 // Per-shard unique_lock_shard_ only so disjoint record_shape proceeds.
 // Issue #3628: the lock set is the shard cone of dirty_or_relocated —
 // only shards owning a span key take unique (bitmask dedupe); the old
@@ -992,7 +992,7 @@ void ShapeProfiler::invalidate_all() noexcept {
 // window (#3199 latency, striped residual).
 //
 // *** COMPACT ↛ FULL-TABLE DEOPT (#3455) ***
-// Gate: scripts/coverage/checks/check_shape_compact_dirty_fnkey_3455.py
+// Gate: scripts/coverage/modules/shape_compact_dirty_fnkey.py
 // Version + hook only dirty ∪ relocated FnKeys (span view over the
 // define-dirty mask / Moving cone). Empty span → touched==0 no-op.
 std::uint32_t ShapeProfiler::on_arena_compact(std::span<const FnKey> dirty_or_relocated) noexcept {

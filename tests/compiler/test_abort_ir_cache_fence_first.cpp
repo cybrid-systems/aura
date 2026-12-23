@@ -376,11 +376,10 @@ static void ac3258_5_source_and_linter() {
     std::println("\n--- #3258 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_abort_ir_cache_fence_first.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_abort_force_lookup_reject_3258.py");
+    const auto lint = read_file("scripts/coverage/modules/abort_force_lookup_reject.py");
     CHECK(t.find("ac3258_1_concurrent_lookup_during_walk") != std::string::npos, "3258 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3258") != std::string::npos, "3258 AC5: linter");
-    CHECK(build.find("check_abort_force_lookup_reject_3258") != std::string::npos,
-          "3258 AC5: build.py");
+    CHECK(build.find("check_domain_core") != std::string::npos, "3258 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3258.cpp").empty(),
           "3258 AC5: no test_issue_3258.cpp");
     CHECK(read_file("tests/issues/test_issue_3258.cpp").empty(),
@@ -471,13 +470,11 @@ static void ac3324_5_source_and_linter() {
     std::println("\n--- #3324 AC5: linter + no invent / no new query key ---");
     const auto t = read_file("tests/compiler/test_abort_ir_cache_fence_first.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_abort_restore_stale_map_stamp_3324.py");
+    const auto lint = read_file("scripts/coverage/modules/abort_restore_stale_map_stamp.py");
     CHECK(t.find("ac3324_1_lookup_refuses_after_abort") != std::string::npos, "3324 AC5: AC1");
     CHECK(t.find("ac3324_2_map_not_green_with_preabort_ids") != std::string::npos, "3324 AC5: AC2");
     CHECK(!lint.empty() && lint.find("Issue #3324") != std::string::npos, "3324 AC5: linter");
-    CHECK(build.find("check_abort_restore_stale_map_stamp_3324") != std::string::npos,
-          "3324 AC5: build.py");
+    CHECK(build.find("check_domain_core") != std::string::npos, "3324 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3324.cpp").empty(),
           "3324 AC5: no test_issue_3324.cpp");
     CHECK(read_file("tests/issues/test_issue_3324.cpp").empty(),
@@ -806,8 +803,8 @@ static void ac3852_3_source_and_linter() {
     const auto t = read_file("tests/compiler/test_abort_ir_cache_fence_first.cpp");
     const auto build = read_file("build.py");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    const auto lint = read_file("scripts/coverage/checks/check_abort_aot_invalidate_3852.py");
-    const auto man = read_file("scripts/coverage/manifests/3852.json");
+    const auto lint = read_file("scripts/coverage/modules/abort_aot_invalidate.py");
+    const auto man = read_file("scripts/coverage/manifests/compiler.json");
     const auto dirty = svc.find("void force_ir_cache_dirty_after_abort()");
     CHECK(dirty != std::string::npos, "3852 AC4: force_dirty present");
     // Brace-matched force_ir_cache_dirty_after_abort body: #4256 pushed the
@@ -824,9 +821,8 @@ static void ac3852_3_source_and_linter() {
           "3852 AC4: AC1 folded");
     CHECK(t.find("ac3852_2_soft_abort_aot_untouched") != std::string::npos, "3852 AC4: AC3 folded");
     CHECK(!lint.empty() && lint.find("Issue #3852") != std::string::npos, "3852 AC4: linter");
-    CHECK(build.find("check_abort_aot_invalidate_3852") != std::string::npos, "3852 AC4: build.py");
-    CHECK(gf.find("check_abort_aot_invalidate_3852.py") != std::string::npos,
-          "3852 AC4: grandfather");
+    CHECK(build.find("check_domain_jit") != std::string::npos, "3852 AC4: build.py");
+    CHECK(gf.find("check_domain_jit.py") != std::string::npos, "3852 AC4: grandfather");
     CHECK(!man.empty() && man.find("\"issue\": 3852") != std::string::npos, "3852 AC4: manifest");
     CHECK(svc.find("schema-3852") == std::string::npos, "3852 AC4: no schema-3852");
     CHECK(svc.find("g_3852_") == std::string::npos, "3852 AC4: no g_3852_*");

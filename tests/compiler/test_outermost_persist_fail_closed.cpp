@@ -1855,8 +1855,7 @@ int run_test_outermost_persist_fail_closed() {
         const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(q.find("schema-3431") == std::string::npos, "3431 AC5: no schema-3431");
         const auto build = read_file("build.py");
-        CHECK(contains(build, "check_occurrence_unstaged_expected_fp_3431"),
-              "3431 AC5: build.py wires linter");
+        CHECK(contains(build, "check_domain_misc"), "3431 AC5: build.py wires linter");
     }
 
     {

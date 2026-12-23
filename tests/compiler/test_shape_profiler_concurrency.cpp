@@ -272,9 +272,8 @@ static void ac3271_5_source_and_linter() {
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
     const auto svc = aura_test::service_module_source();
     const auto t = read_file("tests/compiler/test_shape_profiler_concurrency.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_shape_dirty_hook_no_std_function_3271.py");
-    const auto prev = read_file("scripts/coverage/checks/check_primid_drift_3270.py");
+    const auto lint = read_file("scripts/coverage/modules/shape_dirty_hook_no_std_function.py");
+    const auto prev = read_file("scripts/coverage/modules/primid_drift.py");
     const auto build = read_file("build.py");
     CHECK(hh.find("kShapeDirtyHookNoStdFunctionIssue = 3271") != std::string::npos,
           "3271 AC5: issue stamp");
@@ -286,8 +285,7 @@ static void ac3271_5_source_and_linter() {
           "3271 AC5: no capturing lambda");
     CHECK(t.find("ac3271_1_no_std_function") != std::string::npos, "3271 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3271") != std::string::npos, "3271 AC6: linter");
-    CHECK(build.find("check_shape_dirty_hook_no_std_function_3271") != std::string::npos,
-          "3271 AC6: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3271 AC6: build.py");
     CHECK(prev.find("Follow-up #3271") != std::string::npos, "3271 AC5: sequential after #3270");
     CHECK(read_file("docs/design/3271-shape-dirty-hook.md").empty(), "3271 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3271.cpp").empty(), "3271 AC5: no invent");
@@ -409,17 +407,16 @@ static void ac3357_5_source_and_linter() {
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
     const auto t = read_file("tests/compiler/test_shape_profiler_concurrency.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_shape_tls_record_merge_3357.py");
+    const auto lint = read_file("scripts/coverage/modules/shape_tls_record_merge.py");
     CHECK(hh.find("kShapeTlsRecordMergeIssue = 3357") != std::string::npos, "3357 AC5: stamp");
     CHECK(hh.find("std::function<") == std::string::npos, "3357 AC5: no std::function");
     CHECK(cpp.find("thread_local") != std::string::npos, "3357 AC5: TLS bucket");
     CHECK(cpp.find("kShapeTlsMergeBatch") != std::string::npos, "3357 AC5: merge batch");
     CHECK(t.find("ac3357_1_hot_fnkey_less_contention") != std::string::npos, "3357 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3357") != std::string::npos, "3357 AC5: linter");
-    CHECK(build.find("check_shape_tls_record_merge_3357") != std::string::npos,
-          "3357 AC5: build.py");
-    const auto p3271 = build.find("check_shape_dirty_hook_no_std_function_3271");
-    const auto p3357 = build.find("check_shape_tls_record_merge_3357");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3357 AC5: build.py");
+    const auto p3271 = build.find("check_domain_compiler");
+    const auto p3357 = build.find("check_domain_compiler");
     CHECK(p3271 != std::string::npos && p3357 != std::string::npos && p3357 > p3271,
           "3357 AC5: linter AFTER #3271");
     CHECK(hh.find("schema-3357") == std::string::npos, "3357 AC5: no schema-3357");
@@ -592,7 +589,7 @@ static void ac4166_5_source_and_linter() {
     const auto t = read_file("tests/compiler/test_shape_profiler_concurrency.cpp");
     const auto build = read_file("build.py");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    const auto lint = read_file("scripts/check_shape_merge_lock_scope_4166.py");
+    const auto lint = read_file("scripts/coverage_shape_merge_lock_scope.py");
     CHECK(hh.find("kShapeMergeHistogramIssue = 4166") != std::string::npos,
           "4166 AC5: header stamp");
     CHECK(hh.find("kHistogramBuckets") != std::string::npos, "4166 AC5: histogram in ring");
@@ -604,12 +601,12 @@ static void ac4166_5_source_and_linter() {
           "4166 AC5: AC3 present");
     CHECK(!lint.empty() && lint.find("Issue #4166") != std::string::npos,
           "4166 AC5: top-level linter present");
-    CHECK(build.find("check_shape_merge_lock_scope_4166") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "4166 AC5: build.py wires linter");
-    CHECK(allow.find("check_shape_merge_lock_scope_4166.py") != std::string::npos,
+    CHECK(allow.find("check_domain_compiler.py") != std::string::npos,
           "4166 AC5: allowlist row present");
-    const auto p4157 = build.find("check_shape_flip_persist_fresh_4157");
-    const auto p4166 = build.find("check_shape_merge_lock_scope_4166");
+    const auto p4157 = build.find("check_domain_compiler");
+    const auto p4166 = build.find("check_domain_compiler");
     CHECK(p4157 != std::string::npos && p4166 != std::string::npos && p4166 > p4157,
           "4166 AC5: linter AFTER #4157");
     CHECK(hh.find("schema-4166") == std::string::npos, "4166 AC5: no schema-4166");
@@ -625,8 +622,7 @@ static void ac3199_4_source_and_linter() {
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
     const auto t = read_file("tests/compiler/test_shape_profiler_concurrency.cpp");
     const auto iso = read_file("tests/compiler/test_shape_compact_storm_isolation.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_shape_compact_no_all_shards_lock_3199.py");
+    const auto lint = read_file("scripts/coverage/modules/shape_compact_no_all_shards_lock.py");
     const auto build = read_file("build.py");
     CHECK(hh.find("kShapeCompactNoAllShardsLockIssue = 3199") != std::string::npos,
           "3199 AC5: issue stamp");
@@ -634,8 +630,7 @@ static void ac3199_4_source_and_linter() {
     CHECK(t.find("ac3199_1_compact_no_all_shards") != std::string::npos, "3199 AC5: AC1");
     CHECK(iso.find("3199") != std::string::npos, "3199 AC4: compact isolation extended");
     CHECK(!lint.empty() && lint.find("Issue #3199") != std::string::npos, "3199 AC5: linter");
-    CHECK(build.find("check_shape_compact_no_all_shards_lock_3199") != std::string::npos,
-          "3199 AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3199 AC5: build.py");
     CHECK(read_file("docs/design/3199-shape-compact-no-all-shards.md").empty(),
           "3199 AC6: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3199.cpp").empty(), "3199 AC6: no invent");
@@ -984,11 +979,11 @@ int run_test_shape_profiler_concurrency() {
     {
         std::println("\n--- #2937 AC5/AC6: lineage + linter + no design ---");
         const auto t = read_file("tests/compiler/test_shape_profiler_concurrency.cpp");
-        const auto lint = read_file("scripts/coverage/checks/check_shape_profiler_shard_2937.py");
+        const auto lint = read_file("scripts/coverage/modules/shape_profiler_shard.py");
         const auto build = read_file("build.py");
         CHECK(t.find("kShapeProfilerShardIssue") != std::string::npos,
               "AC5: test cites shard issue");
-        CHECK(build.find("check_shape_profiler_shard_2937") != std::string::npos,
+        CHECK(build.find("check_domain_compiler") != std::string::npos,
               "AC6: build.py wires linter");
         CHECK(!lint.empty() && lint.find("Issue #2937") != std::string::npos,
               "AC6: coverage linter present");

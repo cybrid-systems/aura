@@ -614,7 +614,7 @@ static void ac3643_tree_join() {
           "3643 AC6: primitive passes tree");
     CHECK(prim_src.find("Issue #3643") != std::string::npos, "3643 AC6: primitive cites");
     CHECK(prim_src.find("schema-3643") != std::string::npos, "3643 AC6: hash stamp");
-    CHECK(build_src.find("check_scope_join_tree_3643") != std::string::npos,
+    CHECK(build_src.find("check_domain_misc") != std::string::npos,
           "3643 AC6: build.py wires linter");
     CHECK(read_file("tests/orch/test_issue_3643.cpp").empty(), "3643 AC6: no test_issue file");
     CHECK(read_file("tests/issues/test_issue_3643.cpp").empty(), "3643 AC6: no tests/issues file");

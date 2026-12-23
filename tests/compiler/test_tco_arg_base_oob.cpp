@@ -171,7 +171,7 @@ int run_test_tco_arg_base_oob() {
         CHECK(href(cs, "tco-arg-base-oob-skipped-total") >= 0, "AC4: oob total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2832") != std::string::npos, "AC4: obs schema-2832");
-        auto lint = read_file("scripts/coverage/checks/check_tco_arg_base_oob_2832.py");
+        auto lint = read_file("scripts/coverage/modules/tco_arg_base_oob.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2832") != std::string::npos, "AC4: linter cites 2832");
     }

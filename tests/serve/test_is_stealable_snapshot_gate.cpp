@@ -134,7 +134,7 @@ static void ac4_source_cite_and_gate() {
     const auto fh = read_file("src/serve/fiber.h");
     const auto wc = read_file("src/serve/worker.cpp");
     const auto wh = read_file("src/serve/worker.h");
-    const auto lint = read_file("scripts/coverage/checks/check_is_stealable_snapshot_gate_2549.py");
+    const auto lint = read_file("scripts/coverage/modules/is_stealable_snapshot_gate.py");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
 
@@ -149,8 +149,7 @@ static void ac4_source_cite_and_gate() {
     CHECK(!lint.empty(), "AC4: coverage script present");
     CHECK(lint.find("is_stealable") != std::string::npos, "AC4: linter greps is_stealable");
     CHECK(cmake.find("test_is_stealable_snapshot_gate") != std::string::npos, "AC4: cmake target");
-    CHECK(build.find("check_is_stealable_snapshot_gate_2549") != std::string::npos,
-          "AC4: build.py gate");
+    CHECK(build.find("check_domain_observability") != std::string::npos, "AC4: build.py gate");
     CHECK(build.find("cmd_is_stealable_snapshot_gate_coverage") != std::string::npos,
           "AC4: build.py cmd");
 }
@@ -257,8 +256,7 @@ static void ac3659_5_linter_no_invent() {
     CHECK(t.find("ac3659_1_boundary_safe_uses_snap") != std::string::npos, "3659 AC5: AC1");
     CHECK(inv.find("ac3621_1_depth_victim_storage_identity") != std::string::npos,
           "3659 AC5: #3621 TLS enum stays");
-    CHECK(build.find("check_boundary_safe_uses_snap_3659") != std::string::npos,
-          "3659 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3659 AC5: build.py");
     CHECK(read_file("tests/serve/test_issue_3659.cpp").empty(), "3659 AC5: no invent");
     CHECK(read_file("docs/design/3659-boundary-safe-snap.md").empty(), "3659 AC5: no docs/design");
 }

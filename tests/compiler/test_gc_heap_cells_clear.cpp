@@ -147,11 +147,10 @@ static void ac4_gate() {
     std::println("\n--- #2486 AC4: gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    CHECK(build.find("check_gc_heap_cells_clear_2486") != std::string::npos,
-          "AC4: check script in build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC4: check script in build.py");
     CHECK(build.find("cmd_gc_heap_cells_clear_coverage") != std::string::npos, "AC4: coverage cmd");
     CHECK(cmake.find("test_gc_heap_cells_clear") != std::string::npos, "AC4: cmake test");
-    CHECK(!read_file("scripts/coverage/checks/check_gc_heap_cells_clear_2486.py").empty(),
+    CHECK(!read_file("scripts/coverage/modules/gc_heap_cells_clear.py").empty(),
           "AC4: check script exists");
 }
 

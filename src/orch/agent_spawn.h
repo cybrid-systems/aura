@@ -9,7 +9,7 @@
 //   - AgentRegistry / global_agent_registry → evaluator-local name table
 //     (orch:spawn-agent / orch:agent-join bookkeeping only)
 //   - conduct_parallel → use serve::parallel_orch::parallel_intend
-// Linter: scripts/coverage/checks/check_orch_mvp_scope.py --strict (reintroduction guard).
+// Linter: scripts/coverage/modules/orch_mvp_scope.py --strict (reintroduction guard).
 // Header API under aura::orch; pairs with serve/parallel_orch and multi_fiber_mailbox.
 // Issue #1879: spawn body exit + join force StableNodeRef provenance refresh.
 // Issue #1880: ResourceQuota preflight (arena/mailbox/fibers) + try_acquire
@@ -979,8 +979,8 @@ struct OrchModuleStats {
     // stay zero-cost unless production resolves the default on.
     // NOT a transactional isolation promise — best-effort hardening only.
     // Cross-check: tests/orch/test_parallel_intend_pure_contract AC6 +
-    // scripts/coverage/checks/check_2662_coverage.py /
-    // check_parallel_intend_force_lock_prod_default_2838.py.
+    // scripts/coverage/modules/coverage.py /
+    // parallel_intend_force_lock_prod_default.py.
     std::atomic<bool> parallel_intend_force_lock_on_violation{false};
     // Issue #2838: bumped once per parallel-intend pure batch where the
     // production default force-lock policy was injected (host flag was

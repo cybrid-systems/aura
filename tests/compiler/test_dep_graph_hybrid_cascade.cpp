@@ -411,7 +411,7 @@ static void ac3067_4_soak_and_linter() {
     const auto svc = aura_test::service_module_source();
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3067.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(svc.find("Issue #3067") != std::string::npos, "3067 AC4: service cite");
     CHECK(svc.find("drain_deferred_hybrid_cascade_") != std::string::npos, "3067 AC4: drain");
@@ -871,8 +871,7 @@ static void ac3255_4_metrics_soak_and_linter() {
     const auto obs = read_file("src/compiler/observability_metrics.h");
     const auto svc = aura_test::service_module_source();
     const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_dual_dep_graph_soft_parity_partial_3255.py");
+    const auto lint = read_file("scripts/coverage/modules/dual_dep_graph_soft_parity_partial.py");
     const auto build = read_file("build.py");
     CHECK(obs.find("Issue #3255") != std::string::npos, "ac3255 AC4: obs cite");
     CHECK(obs.find("partial_forced_full_by_impact_total") != std::string::npos,
@@ -880,8 +879,7 @@ static void ac3255_4_metrics_soak_and_linter() {
     CHECK(svc.find("Issue #3255") != std::string::npos, "ac3255 AC4: service cite");
     CHECK(t.find("ac3255_1_soft_fork_forces_full") != std::string::npos, "ac3255 AC6: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3255") != std::string::npos, "ac3255 AC6: linter");
-    CHECK(build.find("check_dual_dep_graph_soft_parity_partial_3255") != std::string::npos,
-          "ac3255 AC6: build.py gate");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "ac3255 AC6: build.py gate");
     CHECK(read_file("tests/compiler/test_issue_3255.cpp").empty(),
           "ac3255 AC6: no test_issue_3255.cpp");
     CHECK(read_file("tests/issues/test_issue_3255.cpp").empty(),
@@ -1168,7 +1166,7 @@ static void ac3615_5_linter_self_test() {
     std::println("\n--- #3615 AC5: linter --self-test passes ---");
     // Test binaries run with cwd = repo root (CI gate + local); match the
     // repo-root-relative linter invocations used by the rest of the suite.
-    const std::string cmd = "python3 scripts/check_dual_graph_parity_cone_3615.py --self-test";
+    const std::string cmd = "python3 scripts/coverage_dual_graph_parity_cone.py --self-test";
     const int rc = std::system(cmd.c_str());
     CHECK(rc == 0, "3615 AC5: linter --self-test exits 0");
 }
@@ -1624,8 +1622,7 @@ static void ac3486_5_linter_no_invent() {
           "3486 AC5: #3255 counter tests stay");
     CHECK(t.find("ac3187_production_fail_closed_default") != std::string::npos,
           "3486 AC5: #3187 stays");
-    CHECK(build.find("check_dual_dep_graph_inject_oracle_3486") != std::string::npos,
-          "3486 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3486 AC5: build.py");
     CHECK(read_file("docs/design/3486-dual-graph-inject.md").empty(), "3486 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3486.cpp").empty(), "3486 AC5: no invent");
     CHECK(read_file("tests/issues/test_issue_3486.cpp").empty(), "3486 AC5: no tests/issues");
@@ -1922,8 +1919,7 @@ static void ac3657_5_linter_no_invent() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(t.find("ac3657_1_unslotted_production_inconsistent") != std::string::npos,
           "3657 AC5: AC1");
-    CHECK(build.find("check_unslotted_string_edge_parity_3657") != std::string::npos,
-          "3657 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3657 AC5: build.py");
     CHECK(q.find("query:dirty-cascade-stats") != std::string::npos ||
               q.find("dirty-cascade-stats") != std::string::npos,
           "3657 AC5: old query key retained");

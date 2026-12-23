@@ -247,7 +247,7 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(read_file("tests/issues/test_issue_3484.cpp").empty(),
               "3484 AC6: no tests/issues/test_issue_3484.cpp");
         auto build = read_file("build.py");
-        CHECK(build.find("check_peel_zero_mask_fail_closed_3484") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3484 AC6: build.py wires linter");
     }
 

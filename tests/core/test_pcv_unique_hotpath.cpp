@@ -279,10 +279,9 @@ int run_test_pcv_unique_hotpath() {
 
         std::println("\n--- #3491 AC4/AC5: suite + linter, no invent ---");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_pcv_unique_zero_atomic_3491") != std::string::npos,
-              "3491 AC4: build.py");
-        const auto p3429 = build.find("check_pcv_shared_cow_tls_3429");
-        const auto p3491 = build.find("check_pcv_unique_zero_atomic_3491");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3491 AC4: build.py");
+        const auto p3429 = build.find("check_domain_misc");
+        const auto p3491 = build.find("check_domain_misc");
         CHECK(p3429 != std::string::npos && p3491 != std::string::npos && p3491 > p3429,
               "3491 AC4: linter AFTER #3429");
         CHECK(hh.find("sizeof(PcvHotpathMetrics) == 136") != std::string::npos,

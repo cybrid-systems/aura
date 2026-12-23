@@ -169,12 +169,35 @@ def _manifest_issue_for_script(filename: str) -> str | None:
     return None
 
 
+def _grouped_manifest_has_issue(issue: int | str) -> bool:
+    """True when grouped domain manifests (W1 #6148) contain *issue*."""
+    import json
+
+    try:
+        want = int(issue)
+    except (TypeError, ValueError):
+        want = issue
+    for path in COVERAGE_MANIFESTS.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            entries = data.get("entries")
+            if isinstance(entries, list):
+                if any(isinstance(e, dict) and e.get("issue") == want for e in entries):
+                    return True
+            elif data.get("issue") == want:
+                return True
+    return False
+
+
 def coverage_run(script: Path) -> subprocess.CompletedProcess:
     """Run a check_*.py, or its folded manifest if the script was removed."""
     if script.exists():
         return subprocess.run([sys.executable, str(script)], cwd=ROOT)
     issue = _issue_from_check_stem(script.stem) or _manifest_issue_for_script(script.name)
-    if issue and (COVERAGE_MANIFESTS / f"{issue}.json").is_file():
+    if issue and _grouped_manifest_has_issue(issue):
         return subprocess.run([sys.executable, str(COVERAGE_RUNNER), "--issue", issue], cwd=ROOT)
     fail(f"missing {script}")
     return subprocess.CompletedProcess(args=[], returncode=1)

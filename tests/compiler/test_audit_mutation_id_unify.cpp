@@ -183,9 +183,9 @@ static void ac6_source_and_gate() {
     CHECK(cmake.find("test_audit_mutation_id_unify") != std::string::npos,
           "AC6: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2493.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2493.json");
+    const auto gate = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!gate.empty() && gate.find("Issue #2493") != std::string::npos,
           "AC6: coverage linter present");
 }
@@ -473,7 +473,7 @@ static void ac3066_3_soft_zero_extra() {
 static void ac3066_4_linter_no_design() {
     std::println("\n--- #3066 AC4: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3066.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(t.find("ac3066_1_production_batch_share_mid") != std::string::npos, "3066 AC4: AC1");
@@ -995,9 +995,8 @@ static void ac3843_3_source_cite_wiring_no_invent() {
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
     const auto build = read_file("build.py");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_require_effect_full_hard_mid_3843.py");
-    const auto man = read_file("scripts/coverage/manifests/3843.json");
+    const auto lint = read_file("scripts/coverage/modules/require_effect_full_hard_mid.py");
+    const auto man = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(sec.find("Issue #3843") != std::string::npos, "3843 AC3: evaluator_security cites #3843");
     CHECK(sec.find("AuditStrategy::Full") != std::string::npos,
           "3843 AC3: require_effect hard face includes Full");
@@ -1017,10 +1016,8 @@ static void ac3843_3_source_cite_wiring_no_invent() {
     CHECK(t.find("ac3843_2_soft_mid1_unchanged") != std::string::npos, "3843 AC3: AC2 present");
     CHECK(!lint.empty() && lint.find("Issue #3843") != std::string::npos, "3843 AC3: linter");
     CHECK(!man.empty() && man.find("\"issue\": 3843") != std::string::npos, "3843 AC3: manifest");
-    CHECK(gf.find("check_require_effect_full_hard_mid_3843.py") != std::string::npos,
-          "3843 AC3: grandfather");
-    CHECK(build.find("check_require_effect_full_hard_mid_3843") != std::string::npos,
-          "3843 AC3: build.py gate");
+    CHECK(gf.find("check_domain_misc.py") != std::string::npos, "3843 AC3: grandfather");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3843 AC3: build.py gate");
     CHECK(build.find("cmd_require_effect_full_hard_mid_3843") != std::string::npos,
           "3843 AC3: build.py cmd");
     // Not a dup of #3837 string-fence mid join.
@@ -1166,8 +1163,8 @@ static void ac3844_3_source_cite_wiring_no_invent() {
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
     const auto build = read_file("build.py");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    const auto lint = read_file("scripts/coverage/checks/check_grant_epoch_no_phantom_3844.py");
-    const auto man = read_file("scripts/coverage/manifests/3844.json");
+    const auto lint = read_file("scripts/coverage/modules/grant_epoch_no_phantom.py");
+    const auto man = read_file("scripts/coverage/manifests/core.json");
     CHECK(sec.find("Issue #3844") != std::string::npos, "3844 AC3: evaluator_security cites #3844");
     CHECK(cap.find("Issue #3844") != std::string::npos, "3844 AC3: capability_model cites #3844");
     CHECK(cap.find("stamp_grant_mutation_epoch") != std::string::npos,
@@ -1191,10 +1188,8 @@ static void ac3844_3_source_cite_wiring_no_invent() {
           "3844 AC3: AC2 present");
     CHECK(!lint.empty() && lint.find("Issue #3844") != std::string::npos, "3844 AC3: linter");
     CHECK(!man.empty() && man.find("\"issue\": 3844") != std::string::npos, "3844 AC3: manifest");
-    CHECK(gf.find("check_grant_epoch_no_phantom_3844.py") != std::string::npos,
-          "3844 AC3: grandfather");
-    CHECK(build.find("check_grant_epoch_no_phantom_3844") != std::string::npos,
-          "3844 AC3: build.py gate");
+    CHECK(gf.find("check_domain_core.py") != std::string::npos, "3844 AC3: grandfather");
+    CHECK(build.find("check_domain_core") != std::string::npos, "3844 AC3: build.py gate");
     CHECK(sec.find("#3837") != std::string::npos || cap.find("#3837") != std::string::npos ||
               t.find("#3837") != std::string::npos,
           "3844 AC3: cites #3837 as separate (not dup)");
@@ -1320,9 +1315,8 @@ static void ac3845_4_source_cite_wiring_no_invent() {
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
     const auto build = read_file("build.py");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_promote_force_join_mid_no_invent_3845.py");
-    const auto man = read_file("scripts/coverage/manifests/3845.json");
+    const auto lint = read_file("scripts/coverage/modules/promote_force_join_mid_no_invent.py");
+    const auto man = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(tma.find("Issue #3845") != std::string::npos,
           "3845 AC4: typed_mutation_audit.h cites #3845");
     CHECK(tma.find("promote_sampled_force_join_mid") != std::string::npos, "3845 AC4: promote fn");
@@ -1343,10 +1337,8 @@ static void ac3845_4_source_cite_wiring_no_invent() {
           "3845 AC4: AC3 present");
     CHECK(!lint.empty() && lint.find("Issue #3845") != std::string::npos, "3845 AC4: linter");
     CHECK(!man.empty() && man.find("\"issue\": 3845") != std::string::npos, "3845 AC4: manifest");
-    CHECK(gf.find("check_promote_force_join_mid_no_invent_3845.py") != std::string::npos,
-          "3845 AC4: grandfather");
-    CHECK(build.find("check_promote_force_join_mid_no_invent_3845") != std::string::npos,
-          "3845 AC4: build.py gate");
+    CHECK(gf.find("check_domain_misc.py") != std::string::npos, "3845 AC4: grandfather");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3845 AC4: build.py gate");
     CHECK(build.find("cmd_promote_force_join_mid_no_invent_3845") != std::string::npos,
           "3845 AC4: build.py cmd");
     // Not a refile of #3837/#3838.

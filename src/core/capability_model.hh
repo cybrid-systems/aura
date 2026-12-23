@@ -632,7 +632,7 @@ struct CapabilityRegistry {
     // (acquire-load via `reg.sandbox_mode.load()` or `==` comparison
     // are unchanged). Direct writes from outside the authority are
     // gated by the coverage linter
-    // `scripts/check_sandbox_mode_authority.py` — the existing
+    // `scripts/coverage_sandbox_mode_authority.py` — the existing
     // #2427 AC3 assignment+compare signature is preserved for
     // backwards compatibility with the 14 existing test files.
     AtomicEffectSandboxMode sandbox_mode{};

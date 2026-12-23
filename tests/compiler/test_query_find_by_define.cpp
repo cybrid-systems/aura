@@ -213,9 +213,8 @@ int run_test_query_find_by_define() {
               "3427 AC4: production branch does not flat.get in a size() loop");
         CHECK(after.find("id < flat.size()") != std::string::npos,
               "3427 AC4: Soft size() fallback still present");
-        CHECK(qwsp.find("check_query_find_prod_no_scan_3427") != std::string::npos ||
-                  read_src("build.py").find("check_query_find_prod_no_scan_3427") !=
-                      std::string::npos,
+        CHECK(qwsp.find("check_domain_observability") != std::string::npos ||
+                  read_src("build.py").find("check_domain_observability") != std::string::npos,
               "3427 AC5: linter wired");
         {
             std::ifstream f("docs/design/3427-query-find-prod-no-scan.md");

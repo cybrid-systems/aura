@@ -3,7 +3,7 @@
 Status: v0.3.12 memory closeout (#6110–#6114). This document is the
 source of truth for which allocators own which memory tier and where
 `std::pmr` remains intentionally allowed. The static audit
-`scripts/coverage/checks/check_memory_architecture_boundaries.py` enforces
+`scripts/coverage/modules/memory_architecture_boundaries.py` enforces
 the machine-checkable part of this contract in `python3 build.py gate`.
 
 ## 1. Layer map
@@ -89,7 +89,7 @@ retired.
 
 ## 5. Static audit and benchmark suite
 
-- Static audit: `scripts/coverage/checks/check_memory_architecture_boundaries.py`
+- Static audit: `scripts/coverage/modules/memory_architecture_boundaries.py`
   is discovered by `scripts/coverage/run_checks.py` and runs in
   `python3 build.py gate`. It checks hot-header PMR bans, FlatAST/IR epoch
   boundaries, startup/unload integration, and this document's contract.

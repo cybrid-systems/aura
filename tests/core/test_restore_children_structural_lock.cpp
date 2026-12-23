@@ -238,7 +238,7 @@ int run_test_restore_children_structural_lock() {
         const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
         const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         const auto build = read_file("build.py");
-        const auto lint = read_file("scripts/coverage/checks/check_topology_dual_restore_2959.py");
+        const auto lint = read_file("scripts/coverage/modules/topology_dual_restore.py");
         CHECK(ast.find("Issue #2959") != std::string::npos, "2959 AC5: ast cites #2959");
         CHECK(ast.find("abort_restore_dual_topology") != std::string::npos,
               "2959 AC5: dual abort API");
@@ -259,7 +259,7 @@ int run_test_restore_children_structural_lock() {
         CHECK(q.find("topology-dual-restore-inconsistency-total") != std::string::npos,
               "2959 AC2: inconsistency key");
         CHECK(!lint.empty() && lint.find("2959") != std::string::npos, "2959 AC5: linter present");
-        CHECK(build.find("check_topology_dual_restore_2959") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "2959 AC5: build.py wires linter");
         CHECK(read_file("docs/design/2959-topology-dual-restore.md").empty(),
               "2959 AC4: no docs/design/2959-* per #1655");

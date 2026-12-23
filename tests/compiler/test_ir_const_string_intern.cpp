@@ -104,9 +104,9 @@ static void ac4_source_gate() {
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_ir_const_string_intern") != std::string::npos, "AC4: cmake");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2573.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC4: check script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2573.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC4: gate cmd (manifest SSOT)");
 }
 

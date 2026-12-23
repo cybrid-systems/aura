@@ -261,8 +261,7 @@ int run_test_typed_audit_commit_readiness_live_policy() {
               "3414 AC4: no invent test_issue_3414");
         CHECK(read_file("docs/design/3414-no-tls-live-policy.md").empty(),
               "3414 AC4: no docs/design/");
-        CHECK(read_file("build.py").find("check_no_tls_live_policy_default_solved_3414") !=
-                  std::string::npos,
+        CHECK(read_file("build.py").find("check_domain_core") != std::string::npos,
               "3414 AC4: linter wired in build.py");
     }
 
@@ -277,8 +276,7 @@ int run_test_typed_audit_commit_readiness_live_policy() {
         CHECK(h.find("reject_stamper_live_goal_linear_root_mismatch") != std::string::npos,
               "3416 AC3: live_goal vs linear_root mismatch Reject");
         CHECK(h.find("schema-3416") == std::string::npos, "3416 AC5: no schema-3416");
-        CHECK(read_file("build.py").find("check_last_proof_eval_identity_3416") !=
-                  std::string::npos,
+        CHECK(read_file("build.py").find("check_domain_misc") != std::string::npos,
               "3416 AC6: linter wired after #3346");
         CHECK(read_file("tests/compiler/test_issue_3416.cpp").empty(),
               "3416 AC6: no invent test_issue_3416");

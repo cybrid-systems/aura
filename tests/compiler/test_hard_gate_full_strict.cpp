@@ -301,8 +301,7 @@ static void ac3217_deny_restore_then_stamp() {
     CHECK(load_u64(g_typed_mutation_audit_counters.trail_writes) == writes_soft,
           "ac3217_5: Soft/Off deny helper does not force extra trail I/O");
 
-    CHECK(build.find("check_deny_restore_then_stamp_3217") != std::string::npos,
-          "ac3217_6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "ac3217_6: build.py wires linter");
     std::ifstream invent("tests/compiler/test_issue_3217.cpp");
     if (!invent.good())
         invent.open("../tests/compiler/test_issue_3217.cpp");

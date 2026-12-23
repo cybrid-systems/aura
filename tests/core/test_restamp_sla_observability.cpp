@@ -263,7 +263,7 @@ static void ac2934_5_source_and_linter() {
     const auto astx = read_file("src/core/ast.ixx");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2934.json");
+    const auto lint = read_file("scripts/coverage/manifests/core.json");
     CHECK(emb.find("Issue #2934") != std::string::npos, "AC5: emb cites #2934");
     CHECK(eix.find("Issue #2934") != std::string::npos, "AC5: evaluator.ixx cites #2934");
     CHECK(astx.find("Issue #2934") != std::string::npos, "AC5: ast.ixx cites #2934");
@@ -372,7 +372,7 @@ static void ac3019_5_canary_soak_linter() {
     const auto t = read_file("tests/core/test_restamp_sla_observability.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_unified_restamp_3019.py");
+    const auto lint = read_file("scripts/coverage/modules/unified_restamp.py");
     const auto build = read_file("build.py");
     CHECK(mb.find("AbortRestore") != std::string::npos, "AC5: abort restore canary site");
     CHECK(fm.find("StealComplete") != std::string::npos && fm.find("Densify") != std::string::npos,
@@ -380,7 +380,7 @@ static void ac3019_5_canary_soak_linter() {
     CHECK(t.find("ac3019_1_unified_entry_four_sites") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac3019_3_budget_torn_visible") != std::string::npos, "AC5: query soak test");
     CHECK(!lint.empty() && lint.find("Issue #3019") != std::string::npos, "AC5: linter present");
-    CHECK(build.find("check_unified_restamp_3019") != std::string::npos, "AC5: build.py gate");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py gate");
     CHECK(read_file("tests/core/test_issue_3019.cpp").empty(), "AC5: no invent test file");
     CHECK(read_file("docs/design/3019-unified-restamp.md").empty(),
           "AC5: no docs/design/3019-* per #1655");
@@ -498,7 +498,7 @@ static void ac3041_4_schema_and_linter() {
           "AC4: unified restamp forces QueryEpoch");
     CHECK(fm.find("production") != std::string::npos, "AC4: production gate on force");
     CHECK(iso.find("#3041") != std::string::npos, "AC4: isolation suite cites #3041");
-    CHECK(build.find("check_restamp_budget_query_epoch_stale_3041") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(read_file("tests/core/test_issue_3041.cpp").empty(), "AC5: no invent test file");
     CHECK(read_file("docs/design/3041-restamp-query-epoch.md").empty(),
@@ -593,7 +593,7 @@ static void ac3058_5_canary_linter() {
     CHECK(t.find("ac3058_1_unified_entry_no_steal_split") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac3058_2_over_budget_query_stable_visible") != std::string::npos,
           "AC5: AC2 test");
-    CHECK(build.find("check_unified_restamp_query_visible_3058") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(read_file("tests/core/test_issue_3058.cpp").empty(), "AC5: no test_issue_3058.cpp");
     CHECK(read_file("docs/design/3058-unified-restamp-query.md").empty(),
@@ -666,7 +666,7 @@ static void ac3075_4_schema_and_linter() {
     CHECK(hh.find("kQueryEpochProductionStrictIssue = 3075") != std::string::npos, "AC4: stamp");
     CHECK(hh.find("do NOT OR production_defaults_active") != std::string::npos,
           "AC3: no extra production_defaults load in query_epoch_strict");
-    CHECK(build.find("check_query_epoch_production_strict_3075") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(read_file("tests/core/test_issue_3075.cpp").empty(), "AC5: no invent test file");
     CHECK(read_file("docs/design/3075-query-epoch-production-strict.md").empty(),

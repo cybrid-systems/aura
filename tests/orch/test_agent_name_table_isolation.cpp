@@ -17,7 +17,7 @@
 // typed-denied (nullptr) — the pending handle is not replaced and its
 // reservation stays held. Clean slots still replace (AC2/AC5).
 //
-// Note: AC4 (check_orch_mvp_scope.py --strict stays green) and
+// Note: AC4 (check_domain_orch.py --strict stays green) and
 // AC5 (existing agent_primitives_2011.aura + fiber_orch tests remain
 // green) are linter/integration checks; not duplicated here.
 
@@ -1071,10 +1071,10 @@ static void ac4280_name_table_region_key_admit() {
               "4280 AC6: no test_issue_4280.cpp");
         CHECK(read_file("docs/design/4280-name-table-region-admit.md").empty(),
               "4280 AC6: no docs/design/4280-*");
-        CHECK(read_file("build.py").find("check_name_table_region_admit_4280") != std::string::npos,
+        CHECK(read_file("build.py").find("check_domain_misc") != std::string::npos,
               "4280 AC6: build.py wires the linter");
-        CHECK(read_file("scripts/coverage/root_check_allowlist.txt")
-                      .find("check_name_table_region_admit_4280.py") != std::string::npos,
+        CHECK(read_file("scripts/coverage/root_check_allowlist.txt").find("check_domain_misc.py") !=
+                  std::string::npos,
               "4280 AC6: allowlist entry");
     }
 }

@@ -196,7 +196,7 @@ struct MultiFiberMailboxStats {
     // local_stats_.handoff_reject_total; Closed reserved for true closed).
     // Query / mutate observers on other fibers either block on workspace_mtx_
     // or see only committed post-exit state. The contract is verified by:
-    //   - scripts/coverage/checks/check_handoff_ref_mailbox_gate_2700.py (linter)
+    //   - scripts/coverage/modules/handoff_ref_mailbox_gate.py (linter)
     //   - tests/serve/test_mailbox_recv_mutation_boundary.cpp ac2700_* (chaos)
     std::atomic<std::uint64_t> handoff_reject_total{0};
     // Issue #2010: fanout-specific backpressure (also counted in backpressure_rejects).

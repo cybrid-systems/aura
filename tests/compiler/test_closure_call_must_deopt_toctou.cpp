@@ -301,9 +301,8 @@ static void ac5_gate() {
     std::println("\n--- #2472 AC5: test + gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    auto script = read_file("scripts/coverage/checks/check_closure_call_must_deopt_toctou_2472.py");
-    CHECK(build.find("check_closure_call_must_deopt_toctou_2472") != std::string::npos,
-          "AC5: check script in build.py");
+    auto script = read_file("scripts/coverage/modules/closure_call_must_deopt_toctou.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: check script in build.py");
     CHECK(build.find("cmd_closure_call_must_deopt_toctou_coverage") != std::string::npos,
           "AC5: coverage cmd");
     CHECK(cmake.find("test_closure_call_must_deopt_toctou") != std::string::npos,
@@ -374,7 +373,7 @@ static void ac3635_stale_entry_fallback() {
 // ── #3635 AC8: adversarial linter face ──
 static void ac3635_linter_probe() {
     std::println("--- #3635 AC8: adversarial probe-file face ---");
-    const auto script = find_path("scripts/check_closure_dispatch_entry_3635.py");
+    const auto script = find_path("scripts/coverage_closure_dispatch_entry.py");
     CHECK(!script.empty(), "AC8: linter script found");
     if (script.empty())
         return;
@@ -418,8 +417,7 @@ static void ac3635_gate_wiring() {
           "AC9: wrapper forwards to entry");
     CHECK(hdr.find("aura_closure_dispatch_native_checked") != std::string::npos,
           "AC9: header declares the entry");
-    CHECK(build.find("check_closure_dispatch_entry_3635") != std::string::npos,
-          "AC9: build.py wires the linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC9: build.py wires the linter");
     CHECK(rt.find("(g1 & 1ull) == 0") != std::string::npos,
           "AC9: fast-path generation double-check preserved");
 }
@@ -511,10 +509,10 @@ static void ac4606_gate_wiring() {
     std::println("--- #4606 AC4: gate wiring ---");
     auto build = read_file("build.py");
     auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    auto script = read_file("scripts/check_jit_prim_callee_refuse_4606.py");
-    CHECK(build.find("check_jit_prim_callee_refuse_4606") != std::string::npos,
+    auto script = read_file("scripts/coverage_jit_prim_callee_refuse.py");
+    CHECK(build.find("check_domain_jit") != std::string::npos,
           "ac4606_4_build: linter wired in build.py cmd_lint");
-    CHECK(allow.find("check_jit_prim_callee_refuse_4606") != std::string::npos,
+    CHECK(allow.find("check_domain_jit") != std::string::npos,
           "ac4606_4_allow: linter on the coverage root allowlist");
     CHECK(!script.empty() && script.find("4606") != std::string::npos,
           "ac4606_4_script: linter script exists");

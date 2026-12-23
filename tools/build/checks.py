@@ -109,7 +109,7 @@ def cmd_fixtures():
 def cmd_primitive_surface():
     """P0b/#1432 freeze + #1448 SlimSurface --strict (budget + facade report)."""
     print(f"{B}═══ Primitive surface freeze + SlimSurface ═══{N}")
-    script = COVERAGE_CHECKS / "check_primitive_surface.py"
+    script = COVERAGE_CHECKS.parent / "modules" / "primitive_surface.py"
     if not script.exists():
         fail(f"missing {script}")
         return 1
@@ -182,9 +182,9 @@ def cmd_test_binding():
             fail("magic-constant invariant failed — use hash_meta.h constants")
             return 1
     # check_test_coverage.py umbrella removed per Anqi 2026-07-19 directive
-    # (scripts/ audit wave 9). check_test_binding.py covers the same surface
+    # (scripts/ audit wave 9). test_binding.py covers the same surface
     # (production primitive sources must have tests/).
-    script = COVERAGE_CHECKS / "check_test_binding.py"
+    script = COVERAGE_CHECKS.parent / "modules" / "test_binding.py"
     r = _coverage_run(script)
     if r.returncode != 0:
         fail("test binding failed — production primitive sources changed without tests/")
@@ -251,7 +251,7 @@ def cmd_new_test_files():
     if r.returncode != 0:
         fail("new issue-numbered identifier blocked — use a domain name (docs/naming_convention.md)")
         return 1
-    nconv = COVERAGE_CHECKS / "check_naming_convention.py"
+    nconv = COVERAGE_CHECKS.parent / "modules" / "naming_convention.py"
     r = subprocess.run([sys.executable, str(nconv)], cwd=ROOT)
     if r.returncode != 0:
         fail("naming convention gate failed (docs/naming_convention.md)")
@@ -310,13 +310,13 @@ def cmd_catch_silent_swallow():
 def cmd_aot_env_linear_stamp():
     """Issue #2091 / #2168: forbid literal (0,0) env/linear on production mangle/emit.
 
-    Runs scripts/coverage/checks/check_aot_env_linear_stamp_coverage.py as a hard gate:
+    Runs scripts/coverage/modules/aot_env_linear_stamp_coverage.py as a hard gate:
     any production call to mangle_aot_name / aot_link_name that passes
     literal (0, 0) without `# 2091-allow-zero` (or `# 2091-legacy`) fails
     the build. Tests/stubs/header defaults remain allowed (script skip list).
     """
     print(f"{B}═══ AOT env/linear stamp coverage (#2091 / #2168) ═══{N}")
-    script = COVERAGE_CHECKS / "check_aot_env_linear_stamp_coverage.py"
+    script = COVERAGE_CHECKS.parent / "modules" / "aot_env_linear_stamp_coverage.py"
     if not script.exists():
         fail(f"missing {script}")
         return 1

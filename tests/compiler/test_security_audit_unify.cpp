@@ -632,7 +632,7 @@ int run_test_security_audit_unify() {
         CHECK(href_evol(cs, "issue-3114") == 3114,
               "3149 AC9: issue-3114 still present (coexists with 3149)");
         // AC10: no test_issue_3149.cpp / docs/design/3149-* — enforced
-        // by the linter (check_evolution_audit_decision_3114.py AC10).
+        // by the linter (check_domain_core.py AC10).
         // Suite-level coverage is sufficient (#3149 extends the existing
         // test_security_audit_unify.cpp file per #81967).
         CHECK(href_evol(cs, "schema-3205") == 3205, "3205 AC3: schema-3205 additive");
@@ -1107,12 +1107,11 @@ int run_test_security_audit_unify() {
         const auto boundary = read_file("src/compiler/evaluator_mutation_boundary.cpp");
         CHECK(boundary.find("record_boundary_deny_after_restore") != std::string::npos,
               "3280 AC5: boundary deny sites present");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_invariant_deny_se_dual_write_3280.py");
+        const auto lint = read_file("scripts/coverage/modules/invariant_deny_se_dual_write.py");
         CHECK(!lint.empty() && lint.find("Issue #3280") != std::string::npos,
               "3280 AC5: linter present");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_invariant_deny_se_dual_write_3280.py") != std::string::npos,
+        CHECK(build.find("check_domain_misc.py") != std::string::npos,
               "3280 AC5: build.py wires linter");
         CHECK(!std::filesystem::exists("docs/design/3280-"), "3280 AC5: no docs/design per #1655");
         CHECK(!std::filesystem::exists("tests/issues/test_issue_3280.cpp"),
@@ -1265,7 +1264,7 @@ int run_test_security_audit_unify() {
         const auto hyg = read_file("src/compiler/typed_mutation_audit.h");
         CHECK(hyg.find("emit_invariant_deny_se(join_mid, tenant_id, fiber_id") != std::string::npos,
               "3319 AC7: hygiene deny emits SE");
-        const auto lint = read_file("scripts/coverage/manifests/3319.json");
+        const auto lint = read_file("scripts/coverage/manifests/compiler.json");
         CHECK(!lint.empty() && lint.find("Issue #3319") != std::string::npos,
               "3319 AC7: linter present");
         const auto build = read_file("build.py");

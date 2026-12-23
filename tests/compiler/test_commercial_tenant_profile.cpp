@@ -233,7 +233,7 @@ int run_test_commercial_tenant_profile() {
             root = env;
         const std::string gate = "cd \"" + root +
                                  "\" && python3 scripts/coverage/checks/"
-                                 "check_side_effect_security.py --strict >/dev/null 2>&1";
+                                 "check_domain_core.py --strict >/dev/null 2>&1";
         const int rc = std::system(gate.c_str());
         CHECK(rc == 0, "AC6: live security gate passes");
     }

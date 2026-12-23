@@ -469,7 +469,7 @@ class StdRetired(unittest.TestCase):
         self.assertIn("aura --migrate-std", doc)
         self.assertIn("AURA_STD_LEAVING=deny", doc)
         self.assertIn("--deny-std-leaving", doc)
-        script = ROOT / "scripts" / "coverage" / "checks" / "check_stdlib_layering.py"
+        script = ROOT / "scripts" / "coverage" / "checks" / "check_domain_misc.py"
         clean = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=30)
         self.assertEqual(clean.returncode, 0, clean.stderr)
 

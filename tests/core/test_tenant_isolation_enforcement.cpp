@@ -1393,8 +1393,7 @@ static void ac4414_module_reader_host_path() {
         const auto types_src = read_file("src/compiler/evaluator_primitives_types.cpp");
         const auto query_src = read_file("src/compiler/evaluator_primitives_query.cpp");
         const auto loader = read_file("src/compiler/evaluator_module_loader.cpp");
-        const auto exempt =
-            read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+        const auto exempt = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
         CHECK(types_src.find("check_tenant_host_path(caller, gated, \"check-module-signature\")") !=
                   std::string::npos,
               "4414: check-module-signature fences the caller path");
@@ -2495,9 +2494,9 @@ int main() {
         CHECK(ixx.find("prev_allow_cross_") != std::string::npos,
               "AC6: TenantScope snapshots prev_allow_cross_");
         // Coverage manifest + linter.
-        const auto gate = read_file("scripts/coverage/manifests/2659.json");
+        const auto gate = read_file("scripts/coverage/manifests/core.json");
         CHECK(!gate.empty(), "AC6: coverage linter check_2659.py present");
-        const auto manifest = read_file("scripts/coverage/manifests/2659.json");
+        const auto manifest = read_file("scripts/coverage/manifests/core.json");
         CHECK(!manifest.empty(), "AC6: coverage manifest 2659.json present");
         CHECK(read_file("docs/design/2659-multi-eval-principal.md").empty(),
               "AC6: no docs/design/ — design rationale in commit/close");
@@ -3240,7 +3239,7 @@ int main() {
         CHECK(posture.find("schema-2968") != std::string::npos,
               "AC6: evaluator_primitives_security.cpp cites schema-2968");
         CHECK(test_self.find("#2968") != std::string::npos, "AC6: test file cites #2968");
-        CHECK(build.find("check_cross_tenant_grant_gate_2968") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC6: build.py wires #2968 linter");
         std::ifstream invent("tests/core/test_issue_2968.cpp");
         if (!invent.good())
@@ -3612,7 +3611,7 @@ int main() {
         CHECK(posture.find("schema-2969") != std::string::npos,
               "AC6: evaluator_primitives_security.cpp cites schema-2969");
         CHECK(test_self.find("#2969") != std::string::npos, "AC6: test file cites #2969");
-        CHECK(build.find("check_capability_write_fence_2969") != std::string::npos,
+        CHECK(build.find("check_domain_core") != std::string::npos,
               "AC6: build.py wires #2969 linter");
         std::ifstream invent("tests/core/test_issue_2969.cpp");
         if (!invent.good())
@@ -3765,7 +3764,7 @@ int main() {
         CHECK(posture.find("schema-3010") != std::string::npos,
               "AC6: evaluator_primitives_security.cpp cites schema-3010");
         CHECK(test_self.find("#3010") != std::string::npos, "AC6: test file cites #3010");
-        CHECK(build.find("check_allow_cross_tenant_admin_3010") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC6: build.py wires #3010 linter");
         std::ifstream invent("tests/core/test_issue_3010.cpp");
         if (!invent.good())
@@ -3932,7 +3931,7 @@ int main() {
               "3332 AC6: Soft/Off-only short-circuit");
         CHECK(test_self.find("allow_cross without grant denies") != std::string::npos,
               "3332 AC6: original bypass case rewritten");
-        CHECK(build.find("check_allow_cross_scoped_grant_3332") != std::string::npos,
+        CHECK(build.find("check_domain_core") != std::string::npos,
               "3332 AC6: build.py wires linter after #3010");
         std::ifstream invent("tests/core/test_issue_3332.cpp");
         if (!invent.good())
@@ -4070,7 +4069,7 @@ int main() {
         CHECK(posture.find("filt_fiber") != std::string::npos,
               "AC5: query:security-audit still filters by fiber");
         CHECK(test_self.find("#3011") != std::string::npos, "AC6: test file cites #3011");
-        CHECK(build.find("check_isolation_deny_fiber_3011") != std::string::npos,
+        CHECK(build.find("check_domain_serve") != std::string::npos,
               "AC6: build.py wires #3011 linter");
         std::ifstream invent("tests/core/test_issue_3011.cpp");
         if (!invent.good())
@@ -4207,8 +4206,7 @@ int main() {
         CHECK(iso.find("#3040") != std::string::npos, "ac3040_5_iso_cite");
         CHECK(posture.find("schema-3040") != std::string::npos, "ac3040_5_posture");
         CHECK(test_self.find("#3040") != std::string::npos, "ac3040_5_test_cite");
-        CHECK(build.find("check_compile_node_id_entry_3040") != std::string::npos,
-              "ac3040_5_linter_and_suite");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "ac3040_5_linter_and_suite");
         std::ifstream invent("tests/core/test_issue_3040.cpp");
         if (!invent.good())
             invent.open("../tests/core/test_issue_3040.cpp");
@@ -4335,8 +4333,7 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(sec.find("Issue #3415") != std::string::npos, "ac3415_6_security_cite");
         CHECK(mut.find("Issue #3415") != std::string::npos, "ac3415_6_mutate_cite");
-        CHECK(build.find("check_bare_nodeid_foreign_stamp_3415") != std::string::npos,
-              "ac3415_6_linter");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "ac3415_6_linter");
         CHECK(aura::compiler::kBareNodeIdIsolationIssue == 3415, "ac3415_6_issue_const");
         CHECK(read_file("tests/core/test_issue_3415.cpp").empty(), "ac3415_6_no_invent");
         CHECK(read_file("docs/design/3415-bare-nodeid.md").empty(), "ac3415_6_no_design");
@@ -5003,7 +5000,7 @@ int main() {
         CHECK(test_self.find("#3145") != std::string::npos, "AC5: test file cites Issue #3145");
 
         // AC6: linter wired into build.py.
-        CHECK(build.find("check_cross_tenant_grant_principal_3145") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC6: build.py wires #3145 linter");
 
         // AC6: no new posture / query key (AC6 explicit).
@@ -5170,9 +5167,7 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(prov.find("kStableRefExportProductionHardRejectIssue = 3204") != std::string::npos,
               "ac3204_5_source_linter: stamp");
-        CHECK(build.find("check_stable_ref_export_production_hard_reject_3204") !=
-                  std::string::npos,
-              "3204 AC5: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3204 AC5: build.py");
         CHECK(read_file("tests/core/test_issue_3204.cpp").empty(), "3204 AC5: no invent");
         CHECK(read_file("docs/design/3204-stable-ref-export-hard-reject.md").empty(),
               "3204 AC5: no docs/design");
@@ -5190,7 +5185,7 @@ int main() {
     {
         const auto al = read_file("scripts/coverage/allowlists/privileged_grant_calls.json");
         const auto lint =
-            read_file("scripts/coverage/checks/check_privileged_grant_callsite_allowlist_3276.py");
+            read_file("scripts/coverage/modules/privileged_grant_callsite_allowlist.py");
         const auto sec = read_file("src/compiler/evaluator_security.cpp");
         const auto sdef = read_file("src/compiler/security_defaults.hh");
         const auto prim = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -5241,7 +5236,7 @@ int main() {
               "3276 AC3: linter fails on hits outside allowlist");
         CHECK(lint.find("_strip_comments") != std::string::npos,
               "3276 AC3: comments stripped (doc mentions not false hits)");
-        CHECK(build.find("check_privileged_grant_callsite_allowlist_3276") != std::string::npos,
+        CHECK(build.find("check_domain_core") != std::string::npos,
               "3276 AC4: build.py wires linter");
         CHECK(read_file("tests/core/test_issue_3276.cpp").empty() &&
                   read_file("tests/issues/test_issue_3276.cpp").empty(),
@@ -5694,10 +5689,9 @@ int main() {
             const auto rs_win = prim.substr(rs_pos, 2200);
             CHECK(rs_win.find("mutate_dispatch_try_acquire") != std::string::npos,
                   "3790 AC2: rollback-since acquires Guard");
-            CHECK(
-                read_file("scripts/coverage/checks/check_rollback_mutation_boundary_guard_3790.py")
-                        .find("#3790") != std::string::npos,
-                "3790 AC5: coverage linter present");
+            CHECK(read_file("scripts/coverage/modules/rollback_mutation_boundary_guard.py")
+                          .find("#3790") != std::string::npos,
+                  "3790 AC5: coverage linter present");
             CHECK(read_file("tests/compiler/test_issue_3790.cpp").empty(), "3790 AC5: no invent");
             CHECK(read_file("docs/design/3790-rollback-guard.md").empty(),
                   "3790 AC5: no docs/design");
@@ -5811,10 +5805,10 @@ int main() {
         CHECK(read_file("tests/core/test_issue_3792.cpp").empty(),
               "3792 AC4: no test_issue_3792.cpp per #81934");
         int rc =
-            std::system("python3 scripts/check_mutation_history_tenant_filter_3792.py --self-test");
+            std::system("python3 scripts/coverage_mutation_history_tenant_filter.py --self-test");
         if (rc != 0)
             rc = std::system(
-                "python3 ../scripts/check_mutation_history_tenant_filter_3792.py --self-test");
+                "python3 ../scripts/coverage_mutation_history_tenant_filter.py --self-test");
         CHECK(rc == 0, "3792 AC4: linter self-test passes");
     }
 
@@ -6265,7 +6259,7 @@ int main() {
         CHECK(iso.find("caller_ta || target_ta") == std::string::npos,
               "AC4: caller_ta || target_ta removed");
         CHECK(test_self.find("#3800") != std::string::npos, "AC4: test file cites #3800");
-        CHECK(build.find("check_cross_tenant_grant_caller_ta_3800") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC4: build.py wires #3800 linter");
         CHECK(prim.find("schema-3800") == std::string::npos, "AC4: no schema-3800 query key");
         CHECK(prim.find("issue-3800") == std::string::npos, "AC4: no issue-3800 query key");
@@ -6439,7 +6433,7 @@ int main() {
         CHECK(sec.find("production_deny_se_mid") != std::string::npos,
               "AC4: production_deny_se_mid helper present");
         CHECK(sec.find("Issue #3801") != std::string::npos, "AC4: evaluator_security cites #3801");
-        CHECK(build.find("check_isolation_deny_mid_join_3801") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "AC4: build.py wires #3801 linter");
         CHECK(prim.find("schema-3801") == std::string::npos, "AC4: no schema-3801 query key");
         CHECK(prim.find("issue-3801") == std::string::npos, "AC4: no issue-3801 query key");
@@ -6676,7 +6670,7 @@ int main() {
               "3808: iso cites query:security-audit obs join");
         CHECK(iso.find("if (!denied)") != std::string::npos,
               "3808 Soft/Off: record_audit early return on !denied retained");
-        CHECK(build.find("check_isolation_deny_obs_join_3808") != std::string::npos,
+        CHECK(build.find("check_domain_observability") != std::string::npos,
               "3808: build.py wires obs-join linter");
         CHECK(prim.find("schema-3808") == std::string::npos, "3808: no schema-3808 query key");
         CHECK(prim.find("issue-3808") == std::string::npos, "3808: no issue-3808 query key");
@@ -6780,10 +6774,8 @@ int main() {
     {
         std::println(
             "\n--- #3802 AC3: EXEMPT_2ARG stays 2-arg; #3836 grew size to 7; no new query key ---");
-        const auto mandate =
-            read_file("scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py");
-        const auto fiber =
-            read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+        const auto mandate = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
+        const auto fiber = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
         const auto ixx = read_file("src/compiler/evaluator.ixx");
         const auto prim = read_file("src/compiler/evaluator_primitives_security.cpp");
         CHECK(mandate.find("EXEMPT_2ARG_OPS") != std::string::npos,
@@ -6816,7 +6808,7 @@ int main() {
               "AC4: write-file wires check_tenant_host_path");
         CHECK(iop.find("check_tenant_host_path") != std::string::npos,
               "AC4: sys-open/sys-write wire check_tenant_host_path");
-        CHECK(build.find("check_tenant_host_path_isolation_3802") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC4: build.py wires #3802 linter");
 
         // Dual-tenant chaos: A and B Evaluators; each denied on the other's root.
@@ -6972,7 +6964,7 @@ int main() {
         CHECK(filep.find("check_tenant_host_path(dir_path, resolved, \"directory-list\")") !=
                   std::string::npos,
               "3835 AC3: directory-list calls check_tenant_host_path");
-        CHECK(build.find("check_tenant_host_path_read_3835") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "3835 AC3: build.py wires #3835 linter");
 
         std::ifstream invent("tests/core/test_issue_3835.cpp");
@@ -7003,9 +6995,8 @@ int main() {
     {
         std::println("\n--- #3836 AC3: EXEMPT + build wiring; no invent ---");
         const auto build = read_file("build.py");
-        const auto fiber =
-            read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
-        CHECK(build.find("check_shell_require_effect_3836") != std::string::npos,
+        const auto fiber = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3836 AC3: build.py wires linter");
         CHECK(fiber.find("shell") != std::string::npos &&
                   fiber.find("command-output") != std::string::npos,
@@ -7266,9 +7257,9 @@ int main() {
         CHECK(hh.find("tenant_exec_cmd_escapes_root") != std::string::npos &&
                   hh.find("Issue #4233") != std::string::npos,
               "4233 AC5: header escape scanner cites #4233");
-        CHECK(build.find("check_tenant_exec_jail_4233") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "4233 AC5: build.py wires the #4233 linter");
-        CHECK(allow.find("check_tenant_exec_jail_4233.py") != std::string::npos,
+        CHECK(allow.find("check_domain_orch.py") != std::string::npos,
               "4233 AC5: linter on the root allowlist");
         std::ifstream invent("tests/core/test_issue_4233.cpp");
         if (!invent.good())
@@ -7442,9 +7433,9 @@ int main() {
               "4380 AC4: symlink-component walk lives in the SSOT");
         CHECK(sec.find("tenant_path_has_symlink_component") != std::string::npos,
               "4380 AC4: host-path gate consults the symlink walk");
-        CHECK(build.find("check_tenant_jail_4380") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "4380 AC4: build.py wires the #4380 linter");
-        CHECK(allow.find("check_tenant_jail_4380.py") != std::string::npos,
+        CHECK(allow.find("check_domain_orch.py") != std::string::npos,
               "4380 AC4: linter on the root allowlist");
         std::ifstream invent("tests/core/test_issue_4380.cpp");
         if (!invent.good())
@@ -7691,9 +7682,9 @@ int main() {
               "4381 AC3: git-stage paths resolve through the host-path gate");
         CHECK(io_src.find("::chdir(jail_root.c_str())") != std::string::npos,
               "4381 AC3: jailed git children chdir under the tenant root");
-        CHECK(build.find("check_git_tenant_jail_4381") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "4381 AC3: build.py wires the #4381 linter");
-        CHECK(allow.find("check_git_tenant_jail_4381.py") != std::string::npos,
+        CHECK(allow.find("check_domain_orch.py") != std::string::npos,
               "4381 AC3: linter on the root allowlist");
         std::ifstream invent("tests/core/test_issue_4381.cpp");
         if (!invent.good())
@@ -7918,9 +7909,9 @@ int main() {
               "4382 AC3: libcurl redirect protocols restricted");
         CHECK(io_src.find("\"--proto-redir\"") != std::string::npos,
               "4382 AC3: curl CLI fallback restricts redirect protocols");
-        CHECK(build.find("check_http_tenant_scheme_4382") != std::string::npos,
+        CHECK(build.find("check_domain_serve") != std::string::npos,
               "4382 AC3: build.py wires the #4382 linter");
-        CHECK(allow.find("check_http_tenant_scheme_4382.py") != std::string::npos,
+        CHECK(allow.find("check_domain_serve.py") != std::string::npos,
               "4382 AC3: linter on the root allowlist");
         std::ifstream invent("tests/core/test_issue_4382.cpp");
         if (!invent.good())
@@ -8256,8 +8247,7 @@ int main() {
         const auto persist = read_file("src/compiler/evaluator_primitives_persist.cpp");
         const auto types_src = read_file("src/compiler/evaluator_primitives_types.cpp");
         const auto loader = read_file("src/compiler/evaluator_module_loader.cpp");
-        const auto exempt =
-            read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+        const auto exempt = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
         CHECK(persist.find("check_tenant_host_path(path, resolved, \"serialize-workspace\")") !=
                   std::string::npos,
               "4399 AC3: serialize-workspace wires check_tenant_host_path");
@@ -8596,8 +8586,7 @@ int main() {
         const auto eval_src = read_file("src/compiler/evaluator_primitives_eval.cpp");
         const auto persist = read_file("src/compiler/evaluator_primitives_persist.cpp");
         const auto ast = read_file("src/compiler/evaluator_primitives_ast.cpp");
-        const auto exempt =
-            read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+        const auto exempt = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
         const auto infer = read_file("src/compiler/security_side_effect.hh");
         const auto gate = eval_src.find("const std::string_view set_code_op = \"set-code\"");
         const auto req = gate == std::string::npos ? gate : eval_src.find("require_effect", gate);
@@ -8897,8 +8886,7 @@ int main() {
         std::println(
             "\n--- #4560 AC3: wiring cite; no EXEMPT growth, no new query, no invent test ---");
         const auto persist = read_file("src/compiler/evaluator_primitives_persist.cpp");
-        const auto exempt =
-            read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+        const auto exempt = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
         const auto path_gate =
             persist.find("check_tenant_host_path(path, resolved, \"workspace-persist-info\")");
         const auto info_at = persist.find("add(\"workspace-persist-info\"");

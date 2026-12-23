@@ -152,7 +152,7 @@ int run_test_tco_jump_terminator_emitted() {
         CHECK(href(cs, "tco-jump-terminator-issue") == 2833, "AC4: issue key");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2833") != std::string::npos, "AC4: obs schema-2833");
-        auto lint = read_file("scripts/coverage/checks/check_tco_jump_terminator_2833.py");
+        auto lint = read_file("scripts/coverage/modules/tco_jump_terminator.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2833") != std::string::npos, "AC4: linter cites 2833");
     }

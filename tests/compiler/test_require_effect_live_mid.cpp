@@ -233,10 +233,10 @@ static void ac5_source_and_gate() {
     CHECK(cmake.find("test_require_effect_live_mid") != std::string::npos,
           "AC5: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_require_effect_live_mid_2384") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_require_effect_live_mid_coverage") != std::string::npos,
           "AC5: build.py gate entry");
-    const auto gate = read_file("scripts/coverage/checks/check_require_effect_live_mid_2384.py");
+    const auto gate = read_file("scripts/coverage/modules/require_effect_live_mid.py");
     CHECK(!gate.empty() && gate.find("Issue #2384") != std::string::npos,
           "AC5: coverage linter present");
 }
@@ -357,7 +357,7 @@ static void ac2707_5_6_query_and_source() {
     // Lineage preserved.
     CHECK(cap.find("#2055") != std::string::npos, "AC5: #2055 lineage");
     CHECK(cap.find("#2586") != std::string::npos, "AC5: #2586 single-use lineage");
-    const auto linter = read_file("scripts/coverage/checks/check_mid_join_fail_closed_2707.py");
+    const auto linter = read_file("scripts/coverage/modules/mid_join_fail_closed.py");
     CHECK(!linter.empty(), "AC6: coverage linter present");
     for (const auto& p :
          {"docs/design/mid_join_fail_closed_2707.md", "docs/mid_join_fail_closed_2707.md"}) {

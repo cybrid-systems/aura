@@ -401,7 +401,7 @@ static void ac2966_4_source_cite() {
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto q = read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
     const auto t = read_file("tests/compiler/test_current_source_roundtrip.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2966.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(ast.find("2966") != std::string::npos, "2966 AC4: ast cites #2966");
     CHECK(ast.find("qr:snapshot-fail-reason") != std::string::npos, "2966 AC4: fail-reason prim");
@@ -471,7 +471,7 @@ static void ac4130_4_source_cite() {
     std::println("\n--- #4130 AC4: source-cite + wiring + no design doc ---");
     const auto unp = read_file("src/core/ast_unparse.ixx");
     const auto t = read_file("tests/compiler/test_current_source_roundtrip.cpp");
-    const auto lint = read_file("scripts/check_empty_list_unparse_4130.py");
+    const auto lint = read_file("scripts/coverage_empty_list_unparse.py");
     const auto build = read_file("build.py");
     CHECK(unp.find("4130") != std::string::npos, "4130 AC4: unparse cites #4130");
     CHECK(unp.find("nil sentinel") != std::string::npos,
@@ -481,8 +481,7 @@ static void ac4130_4_source_cite() {
     CHECK(t.find("quote empty list (#4130)") != std::string::npos,
           "4130 AC4: roundtrip table row present");
     CHECK(!lint.empty() && lint.find("4130") != std::string::npos, "4130 AC4: linter present");
-    CHECK(build.find("check_empty_list_unparse_4130") != std::string::npos,
-          "4130 AC4: build.py registration");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "4130 AC4: build.py registration");
     CHECK(read_file("docs/design/4130-empty-list-unparse.md").empty(),
           "4130 AC4: no docs/design/4130-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_4130.cpp").empty(),
@@ -547,7 +546,7 @@ static void ac4132_4_source_cite() {
     std::println("\n--- #4132 AC4: source-cite + wiring + no design doc ---");
     const auto unp = read_file("src/core/ast_unparse.ixx");
     const auto t = read_file("tests/compiler/test_current_source_roundtrip.cpp");
-    const auto lint = read_file("scripts/check_export_name_unparse_4132.py");
+    const auto lint = read_file("scripts/coverage_export_name_unparse.py");
     const auto build = read_file("build.py");
     CHECK(unp.find("4132") != std::string::npos, "4132 AC4: unparse cites #4132");
     CHECK(unp.find("params side-table") != std::string::npos,
@@ -557,8 +556,7 @@ static void ac4132_4_source_cite() {
     CHECK(t.find("export names (#4132)") != std::string::npos,
           "4132 AC4: roundtrip table row present");
     CHECK(!lint.empty() && lint.find("4132") != std::string::npos, "4132 AC4: linter present");
-    CHECK(build.find("check_export_name_unparse_4132") != std::string::npos,
-          "4132 AC4: build.py registration");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "4132 AC4: build.py registration");
     CHECK(read_file("docs/design/4132-export-name-unparse.md").empty(),
           "4132 AC4: no docs/design/4132-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_4132.cpp").empty(),
@@ -683,7 +681,7 @@ static void ac4266_6_source_cite() {
     const auto stdlib = read_file("lib/std/safe-refactor.aura");
     const auto t = read_file("tests/compiler/test_current_source_roundtrip.cpp");
     const auto sh = read_file("tests/python/run-tests.sh");
-    const auto lint = read_file("scripts/check_safe_refactor_typecheck_4266.py");
+    const auto lint = read_file("scripts/coverage_safe_refactor_typecheck.py");
     const auto build = read_file("build.py");
     CHECK(prim.find("4266") != std::string::npos, "4266 AC6: primitive cites #4266");
     CHECK(prim.find("typecheck-status") != std::string::npos, "4266 AC6: primitive registered");
@@ -698,7 +696,7 @@ static void ac4266_6_source_cite() {
     CHECK(t.find("ac4266_1_structured_status") != std::string::npos, "4266 AC6: AC1 test present");
     CHECK(sh.find("4266") != std::string::npos, "4266 AC6: run-tests.sh smoke cases");
     CHECK(!lint.empty() && lint.find("4266") != std::string::npos, "4266 AC6: linter present");
-    CHECK(build.find("check_safe_refactor_typecheck_4266") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "4266 AC6: build.py registration");
     CHECK(read_file("docs/design/4266-replace-fn-typecheck.md").empty(),
           "4266 AC6: no docs/design/4266-* per #1655");
@@ -746,7 +744,7 @@ static void ac_wiring() {
     CHECK(build.find("current-source-roundtrip-2921") != std::string::npos ||
               build.find("current_source_roundtrip_2921") != std::string::npos,
           "AC15: build.py coverage cmd");
-    const auto check = read_file("scripts/coverage/manifests/2921.json");
+    const auto check = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!check.empty() && check.find("2921") != std::string::npos, "AC15: coverage script");
 }
 

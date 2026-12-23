@@ -622,7 +622,7 @@ int run_test_mutation_safety_snapshot_steal() {
         const auto wc = read_file("src/serve/worker.cpp");
         CHECK(wc.find("mutation_safety_snapshot_inconsistent") != std::string::npos,
               "2956 AC4: steal still independent check");
-        const auto lint = read_file("scripts/coverage/checks/check_mutation_mirror_canary_2956.py");
+        const auto lint = read_file("scripts/coverage/modules/mutation_mirror_canary.py");
         CHECK(!lint.empty(), "2956 AC5: linter present");
     }
 

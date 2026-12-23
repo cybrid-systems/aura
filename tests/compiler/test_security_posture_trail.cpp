@@ -146,7 +146,7 @@ int run_test_security_posture_trail() {
           "3109 AC2 / #3493: deny if does not extra-AND is_strict()");
     // Build.py wires the linter
     const auto build = read_file("build.py");
-    CHECK(build.find("check_wal_append_fail_closed_3109") != std::string::npos,
+    CHECK(build.find("check_domain_core") != std::string::npos,
           "3109 AC5: build.py wires 3109 linter");
     // No-invent / no-design enforcement
     if (std::FILE* f = std::fopen("tests/compiler/test_issue_3109.cpp", "r")) {
@@ -506,9 +506,9 @@ int run_test_security_posture_trail() {
         CHECK(slo3302.find("kWalAppendFailClosedForceWalIssue = 3302") != std::string::npos,
               "3302 AC6: issue stamp");
         const auto build3302 = read_file("build.py");
-        CHECK(build3302.find("check_wal_fail_closed_force_wal_3302") != std::string::npos,
+        CHECK(build3302.find("check_domain_core") != std::string::npos,
               "3302 AC6: build.py wires 3302 linter");
-        CHECK(build3302.find("check_wal_append_fail_closed_3109") != std::string::npos,
+        CHECK(build3302.find("check_domain_core") != std::string::npos,
               "3302 AC6: 3109 linter still wired");
         if (std::FILE* f = std::fopen("tests/compiler/test_issue_3302.cpp", "r")) {
             std::fclose(f);

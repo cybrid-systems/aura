@@ -170,9 +170,9 @@ static void ac5_gate() {
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_module_require_freevar") != std::string::npos, "AC5: cmake");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2566.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: check script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2566.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: gate cmd (manifest SSOT)");
 }
 
@@ -292,11 +292,9 @@ static void ac2766_4_source_cite() {
 static void ac2766_5_linter() {
     std::println("\n--- #2766 AC5: linter + no docs/design ---");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_module_require_export_order_2766.py");
+    const auto lint = read_file("scripts/coverage/modules/module_require_export_order.py");
     const auto t = read_file("tests/compiler/test_module_require_freevar.cpp");
-    CHECK(build.find("check_module_require_export_order_2766") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(t.find("ac2766_1_require_before_export_private_cell") != std::string::npos, "AC5: AC1");
     CHECK(t.find("ac2766_3_orchestrator_agent_registry") != std::string::npos, "AC5: AC3");
@@ -400,11 +398,10 @@ static void ac2768_4_parallel_with_yield_smoke() {
 static void ac2768_5_linter() {
     std::println("\n--- #2768 AC5: linter + no docs/design ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_orchestrator_agent_stdin_2768.py");
+    const auto lint = read_file("scripts/coverage/modules/orchestrator_agent_stdin.py");
     const auto t = read_file("tests/compiler/test_module_require_freevar.cpp");
     const auto orch = read_file("lib/std/orch.aura");
-    CHECK(build.find("check_orchestrator_agent_stdin_2768") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_orch") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(t.find("ac2768_2_spawn_ask_list_epoch") != std::string::npos, "AC5: AC2 test");
     CHECK(t.find("ac2768_3_status_stop_restart") != std::string::npos, "AC5: AC3 test");
@@ -448,8 +445,7 @@ static bool export_before_require_or_export_only(const std::string& src) {
 
 static void ac2769_1_inventory() {
     std::println("\n--- #2769 AC1: stdlib inventory + audit script ---");
-    const auto audit =
-        read_file("scripts/coverage/checks/check_stdlib_require_export_audit_2769.py");
+    const auto audit = read_file("scripts/coverage/modules/stdlib_require_export_audit.py");
     CHECK(!audit.empty(), "AC1: audit script present");
     CHECK(audit.find("ModuleInfo") != std::string::npos, "AC1: ModuleInfo inventory");
     CHECK(audit.find("require-first") != std::string::npos, "AC1: classifies require-first");
@@ -553,12 +549,10 @@ static void ac2769_4_form_order_policy() {
 static void ac2769_5_linter() {
     std::println("\n--- #2769 AC5: linter + INDEX authoring note ---");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_stdlib_require_export_audit_2769.py");
+    const auto lint = read_file("scripts/coverage/modules/stdlib_require_export_audit.py");
     const auto t = read_file("tests/compiler/test_module_require_freevar.cpp");
     const auto index = read_file("lib/std/INDEX.aura");
-    CHECK(build.find("check_stdlib_require_export_audit_2769") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_core") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(t.find("ac2769_1_inventory") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac2769_2_denseness_paths_green") != std::string::npos, "AC5: AC2 test");

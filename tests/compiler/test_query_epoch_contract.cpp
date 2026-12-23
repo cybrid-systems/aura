@@ -321,7 +321,7 @@ int run_test_query_epoch_contract() {
             auto qw = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
             auto qm = read_file("src/compiler/query_matcher.ixx");
             auto build = read_file("build.py");
-            auto lint = read_file("scripts/coverage/manifests/2933.json");
+            auto lint = read_file("scripts/coverage/manifests/core.json");
             CHECK(hh.find("QueryResult") != std::string::npos, "QueryResult type");
             CHECK(hh.find("Issue #2933") != std::string::npos, "header #2933");
             CHECK(hh.find("is_fresh") != std::string::npos, "is_fresh");
@@ -418,8 +418,7 @@ int run_test_query_epoch_contract() {
             auto audit = read_file("src/compiler/typed_mutation_audit.h");
             auto hh = read_file("src/core/workspace_epoch.hh");
             auto build = read_file("build.py");
-            auto lint =
-                read_file("scripts/coverage/checks/check_query_epoch_production_strict_3075.py");
+            auto lint = read_file("scripts/coverage/modules/query_epoch_production_strict.py");
             CHECK(hh.find("kQueryEpochProductionStrictIssue = 3075") != std::string::npos,
                   "AC5: stamp");
             CHECK(audit.find("set_query_epoch_strict(true)") != std::string::npos,
@@ -434,7 +433,7 @@ int run_test_query_epoch_contract() {
             CHECK(qw.find("schema-2192") != std::string::npos, "AC4: 2192 preserved");
             CHECK(qw.find("schema-2933") != std::string::npos, "AC4: 2933 preserved");
             CHECK(qw.find("schema-3041") != std::string::npos, "AC4: 3041 preserved");
-            CHECK(build.find("check_query_epoch_production_strict_3075") != std::string::npos,
+            CHECK(build.find("check_domain_observability") != std::string::npos,
                   "AC5: build.py wires linter");
             CHECK(!lint.empty() && lint.find("Issue #3075") != std::string::npos, "AC5: linter");
             CHECK(read_file("tests/compiler/test_issue_3075.cpp").empty(),

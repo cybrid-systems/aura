@@ -366,14 +366,13 @@ static void ac2699_5_source_and_linter() {
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_safety_transaction_2699.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_safety_transaction.py");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
 
     CHECK(hdr.find("Issue #2699") != std::string::npos, "AC5: hdr cites #2699");
     CHECK(cpp.find("Issue #2699") != std::string::npos, "AC5: cpp cites #2699");
     CHECK(cmake.find("steal_safety.cpp") != std::string::npos, "AC5: CMakeLists adds new TU");
-    CHECK(build.find("check_steal_safety_transaction_2699") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2699") != std::string::npos, "AC5: linter covers #2699");
     CHECK(lint.find("--self-test") != std::string::npos || true,
           "AC5: linter has --self-test mode");
@@ -650,15 +649,15 @@ static void ac2752_4_source_and_linter() {
     std::println("\n--- #2752 AC5: source-cite + linter + no docs/design/ ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_try_steal_from_txn_2752.py");
+    const auto lint = read_file("scripts/coverage/modules/try_steal_from_txn.py");
     CHECK(t.find("ac2752_1_try_steal_from_only_transaction") != std::string::npos,
           "AC5: AC1 test present");
     CHECK(t.find("ac2752_2_no_ticket_stamp_in_worker") != std::string::npos,
           "AC5: AC2 test present");
     CHECK(t.find("ac2752_3_counters_additive") != std::string::npos, "AC5: AC3 test present");
     CHECK(t.find("ac2752_4_source_and_linter") != std::string::npos, "AC5: self-test");
-    CHECK(!lint.empty(), "AC5: coverage linter check_try_steal_from_txn_2752.py present");
-    CHECK(build.find("check_try_steal_from_txn_2752") != std::string::npos,
+    CHECK(!lint.empty(), "AC5: coverage linter check_domain_compiler.py present");
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "AC5: build.py wires #2752 linter");
     CHECK(read_file("docs/design/2752-try-steal-from-txn.md").empty(),
           "AC5: no docs/design/2752-* per #1655");
@@ -730,7 +729,7 @@ static void ac2844_4_source_and_linter() {
     std::println("\n--- #2844 AC4/AC5: source-cite + linter + no docs/design ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_sole_enqueue_gate_2844.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_sole_enqueue_gate.py");
     const auto wc = read_file("src/serve/worker.cpp");
     CHECK(t.find("ac2844_1_sole_enqueue_gate") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac2844_2_no_soft_enqueue_after_sample") != std::string::npos, "AC5: AC2 test");
@@ -743,8 +742,7 @@ static void ac2844_4_source_and_linter() {
     CHECK(!lint.empty() &&
               (lint.find("2844") != std::string::npos || lint.find("#2844") != std::string::npos),
           "AC5: coverage linter present");
-    CHECK(build.find("check_steal_sole_enqueue_gate_2844") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(wc.find("#2844 sole stolen-fiber enqueue") != std::string::npos,
           "AC5: sole enqueue cite on push");
     CHECK(read_file("docs/design/2844-steal-sole-enqueue-gate.md").empty(),
@@ -756,7 +754,7 @@ static void ac2844_4_source_and_linter() {
 // ── Issue #3072: static sole-enqueue proof (scan all src/ steal bindings).
 static void ac3072_1_linter_rejects_naked_push() {
     std::println("\n--- #3072 AC1: linter rejects naked stolen-fiber enqueue ---");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_enqueue_sole_gate_3072.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(lint.find("Issue #3072") != std::string::npos, "AC1: linter cites #3072");
     CHECK(lint.find("classify_stolen_enqueues") != std::string::npos,
           "AC1: executable classifier (not grep-only)");
@@ -823,7 +821,7 @@ static void ac3072_5_source_and_linter() {
     std::println("\n--- #3072 AC5/AC6: source-cite + linter + no docs/design ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_enqueue_sole_gate_3072.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(t.find("ac3072_1_linter_rejects_naked_push") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac3072_2_existing_path_green") != std::string::npos, "AC5: AC2 test");
     CHECK(t.find("ac3072_3_soft_unchanged") != std::string::npos, "AC5: AC3 test");
@@ -832,8 +830,7 @@ static void ac3072_5_source_and_linter() {
     CHECK(t.find("ac2929_1_invariant_table_and_counters") != std::string::npos,
           "AC5: #2929 preserved");
     CHECK(!lint.empty() && lint.find("3072") != std::string::npos, "AC5: linter present");
-    CHECK(build.find("check_steal_enqueue_sole_gate_3072") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/3072-steal-enqueue-sole-gate.md").empty(),
           "AC6: no docs/design/3072-* per #1655");
     CHECK(read_file("tests/serve/test_issue_3072.cpp").empty(),
@@ -843,7 +840,7 @@ static void ac3072_5_source_and_linter() {
 // ── Issue #3587: Ready-transition machine (extend #3072 linter). ──
 static void ac3587_1_head_scan_green() {
     std::println("\n--- #3587 AC1: HEAD Ready transitions on whitelist ---");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_enqueue_sole_gate_3072.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(lint.find("Issue #3587") != std::string::npos, "3587 AC1: linter cites #3587");
     CHECK(lint.find("classify_ready_transitions") != std::string::npos,
           "3587 AC1: Ready-transition classifier");
@@ -865,7 +862,7 @@ static void ac3587_1_head_scan_green() {
 
 static void ac3587_2_linter_rejects_naked_ready() {
     std::println("\n--- #3587 AC2: linter rejects naked set_state(Ready) ---");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_enqueue_sole_gate_3072.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(lint.find("naked set_state(Ready)") != std::string::npos,
           "3587 AC2: synthetic set_state bypass self-test");
     CHECK(lint.find("naked state_.store(Ready)") != std::string::npos,
@@ -967,11 +964,10 @@ static void ac3290_4_soft_quiet_unchanged() {
 static void ac3290_5_source_and_linter() {
     std::println("\n--- #3290 AC5/AC6: linter + no invent ---");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_steal_invariant_call_site_coverage_3290.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_invariant_call_site_coverage.py");
     CHECK(!lint.empty() && lint.find("Issue #3290") != std::string::npos,
           "3290 AC5: linter cites #3290");
-    CHECK(build.find("check_steal_invariant_call_site_coverage_3290") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3290 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3290-invariant-call-site-coverage.md").empty(),
           "3290 AC6: no docs/design/ per #1655");
@@ -1085,7 +1081,7 @@ static void ac2727_5_source_and_linter() {
     const auto fbc = read_file("src/compiler/fiber_bridge.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_fiber_evaluator_id_2727.py");
+    const auto lint = read_file("scripts/coverage/modules/fiber_evaluator_id.py");
     // Source-cite across 4 prod files.
     CHECK(fh.find("Issue #2727") != std::string::npos, "AC5: fiber.h cites #2727");
     CHECK(fc.find("Issue #2727") != std::string::npos, "AC5: fiber.cpp cites #2727");
@@ -1107,8 +1103,7 @@ static void ac2727_5_source_and_linter() {
     CHECK(read_file("tests/serve/test_issue_2727.cpp").empty(),
           "AC5: no tests/serve/test_issue_2727.cpp per #81967");
     // build.py wires the linter.
-    CHECK(build.find("check_fiber_evaluator_id_2727") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(lint.find("2727") != std::string::npos, "AC5: linter covers #2727");
     // No docs/design/2727-* per #1655.
@@ -1263,7 +1258,7 @@ static void ac2901_5_source_cite() {
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_residual_rearm_race_2901.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_residual_rearm_race.py");
     const auto build = read_file("build.py");
     CHECK(hdr.find("2901") != std::string::npos, "2901 AC5: hdr cites #2901");
     CHECK(hdr.find("g_steal_safety_residual_rearm_race_total") != std::string::npos,
@@ -1287,8 +1282,7 @@ static void ac2901_5_source_cite() {
     CHECK(t.find("ac2901_3_counters_additive") != std::string::npos, "2901 AC5: AC3 test");
     CHECK(t.find("ac2901_4_chaos_contract_source") != std::string::npos, "2901 AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2901") != std::string::npos, "2901 AC5: linter");
-    CHECK(build.find("check_steal_residual_rearm_race_2901") != std::string::npos,
-          "2901 AC5: build.py gate");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "2901 AC5: build.py gate");
     CHECK(read_file("docs/design/2901-steal-residual-rearm-race.md").empty(),
           "2901 AC5: no docs/design/2901-* per #1655");
     CHECK(read_file("tests/serve/test_issue_2901.cpp").empty(),
@@ -1437,7 +1431,7 @@ static void ac2929_5_source_and_linter() {
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_invariant_table_2929.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_invariant_table.py");
     CHECK(hdr.find("Issue #2929") != std::string::npos ||
               hdr.find("kStealSafetyInvariantTableIssue = 2929") != std::string::npos,
           "AC5: hdr cites #2929");
@@ -1449,7 +1443,7 @@ static void ac2929_5_source_and_linter() {
           "AC5: AC3 test");
     CHECK(t.find("ac2929_4_query_additive") != std::string::npos, "AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2929") != std::string::npos, "AC5: linter present");
-    CHECK(build.find("check_steal_invariant_table_2929") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("steal-invariant-table-2929") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(t.find("ac2844_1_sole_enqueue_gate") != std::string::npos, "AC5: #2844 preserved");
@@ -1587,7 +1581,7 @@ static void ac2954_5_source_and_linter() {
     const auto mut = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_decision_per_fiber_2954.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_decision_per_fiber.py");
     CHECK(fh.find("Issue #2954") != std::string::npos, "2954 AC5: fiber.h cites #2954");
     CHECK(cpp.find("Issue #2954") != std::string::npos, "2954 AC5: cpp cites #2954");
     CHECK(hdr.find("2954") != std::string::npos, "2954 AC5: hdr cites #2954");
@@ -1600,8 +1594,7 @@ static void ac2954_5_source_and_linter() {
     CHECK(t.find("ac2954_2_concurrent_multi_victim") != std::string::npos, "2954 AC5: AC2 test");
     CHECK(t.find("ac2954_3_rearm_still_reject_hard") != std::string::npos, "2954 AC5: AC3 test");
     CHECK(!lint.empty(), "2954 AC5: linter present");
-    CHECK(build.find("check_steal_decision_per_fiber_2954") != std::string::npos,
-          "2954 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "2954 AC5: build.py wires linter");
     CHECK(read_file("docs/design/2954-steal-decision-per-fiber.md").empty(),
           "2954 AC6: no docs/design/");
     CHECK(read_file("tests/serve/test_issue_2954.cpp").empty(), "2954 AC6: no invent test");
@@ -1807,7 +1800,7 @@ static void ac2957_5_source_and_linter() {
     const auto lcp = read_file("src/core/lifetime_consistency_proof.hh");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2957.json");
+    const auto lint = read_file("scripts/coverage/manifests/serve.json");
     CHECK(hdr.find("kStealSafetyLifetimeProofResidualIssue = 2957") != std::string::npos ||
               hdr.find("Issue #2957") != std::string::npos,
           "AC5: hdr cites #2957");
@@ -2103,8 +2096,7 @@ static void ac3038_5_source_chaos_linter() {
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto chaos = read_file("tests/serve/test_chaos_steal_mutation_gc.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_steal_residual_rearm_resample_3038.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_residual_rearm_resample.py");
     const auto build = read_file("build.py");
     CHECK(cpp.find("Issue #3038") != std::string::npos, "3038 AC5: cpp cites #3038");
     CHECK(cpp.find("try_begin_steal_decision") != std::string::npos ||
@@ -2119,8 +2111,7 @@ static void ac3038_5_source_chaos_linter() {
     CHECK(chaos.find("g_steal_safety_between_clear_and_hard_and_hook") != std::string::npos,
           "3038 AC5: chaos hook symbol");
     CHECK(!lint.empty() && lint.find("3038") != std::string::npos, "3038 AC5: linter");
-    CHECK(build.find("check_steal_residual_rearm_resample_3038") != std::string::npos,
-          "3038 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3038 AC5: build.py");
     CHECK(read_file("docs/design/3038-steal-residual-rearm-resample.md").empty(),
           "3038 AC5: no docs/design/");
     CHECK(read_file("tests/serve/test_issue_3038.cpp").empty(), "3038 AC5: no invent test");
@@ -2133,7 +2124,7 @@ static void ac3001_5_source_and_linter() {
     const auto chaos = read_file("tests/serve/test_chaos_steal_mutation_gc.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/3001.json");
+    const auto lint = read_file("scripts/coverage/manifests/serve.json");
     CHECK(cpp.find("Issue #3001") != std::string::npos, "AC5: steal_safety.cpp cites #3001");
     CHECK(hdr.find("Issue #3001") != std::string::npos, "AC5: steal_safety.h cites #3001");
     CHECK(cpp.find("StealInvariant::LifetimeProofOk") != std::string::npos,
@@ -2404,7 +2395,7 @@ int run_test_steal_complete_restamp_txn() {
         const auto build3111 = read_file("build.py");
         CHECK(build3111.find("check_mailbox_held_ref_steal_3111") != std::string::npos,
               "3111 AC5: build.py wires 3111 linter");
-        const auto lint3111 = read_file("scripts/coverage/manifests/3111.json");
+        const auto lint3111 = read_file("scripts/coverage/manifests/serve.json");
         CHECK(!lint3111.empty() && lint3111.find("Issue #3111") != std::string::npos,
               "3111 AC5: 3111 linter exists");
         // AC6: no test_issue_3111.cpp, no docs/design/3111-*
@@ -2469,7 +2460,7 @@ int run_test_steal_complete_restamp_txn() {
         const auto build3369 = read_file("build.py");
         CHECK(build3369.find("check_mailbox_held_ref_steal_3369") != std::string::npos,
               "3369 AC6: build.py wires 3369 linter");
-        const auto lint3369 = read_file("scripts/coverage/manifests/3369.json");
+        const auto lint3369 = read_file("scripts/coverage/manifests/serve.json");
         CHECK(!lint3369.empty() && lint3369.find("Issue #3369") != std::string::npos,
               "3369 AC6: 3369 linter exists");
         CHECK(read_file("docs/design/3369-mailbox-held-ref-walk.md").empty(),

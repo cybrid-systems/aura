@@ -644,7 +644,7 @@ def main() -> int:
     reasons: Counter[str] = Counter()
 
     for path in sorted(CHECKS.glob("check_*.py")):
-        if path.name == "check_coverage_policy.py":
+        if path.name == "coverage_policy.py":
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         kind = classify(path, text)

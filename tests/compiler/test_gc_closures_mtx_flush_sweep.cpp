@@ -241,9 +241,8 @@ static void ac5_gate() {
     std::println("\n--- #2473 AC5: test + gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    auto script = read_file("scripts/coverage/checks/check_gc_closures_mtx_flush_sweep_2473.py");
-    CHECK(build.find("check_gc_closures_mtx_flush_sweep_2473") != std::string::npos,
-          "AC5: check script in build.py");
+    auto script = read_file("scripts/coverage/modules/gc_closures_mtx_flush_sweep.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: check script in build.py");
     CHECK(build.find("cmd_gc_closures_mtx_flush_sweep_coverage") != std::string::npos,
           "AC5: coverage cmd");
     CHECK(cmake.find("test_gc_closures_mtx_flush_sweep") != std::string::npos, "AC5: cmake test");

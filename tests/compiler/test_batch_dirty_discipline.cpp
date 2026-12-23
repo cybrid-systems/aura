@@ -473,8 +473,7 @@ static void ac2773_5_source_cite_quiet() {
     CHECK(soa.find("kInvSrcIrSoaBatch") != std::string::npos, "AC5: batch source bit");
     CHECK(soa.find("kInvSrcIrSoaSingle") != std::string::npos, "AC5: single source bit");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_unified_dirty_fence_2773") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/2773-unified-dirty-fence.md").empty(),
           "AC5: no docs/design/2773-* per #1655");
 }
@@ -574,8 +573,7 @@ static void ac2774_5_source_cite() {
     CHECK(soa.find("note_single_mark_for_residual") != std::string::npos, "AC5: residual helper");
     CHECK(soa.find("clear_single_mark_residual") != std::string::npos, "AC5: clear helper");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_batch_dirty_multi_via_single_ban_2774") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/2774-multi-via-single-ban.md").empty(),
           "AC5: no docs/design/2774-* per #1655");
 }
@@ -717,7 +715,7 @@ static void ac3105_hard_fail_armed() {
     // Cleanup: env=0 so subsequent Soft residual tests do not abort.
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
     // Note: the actual std::abort() path can't be directly tested (would kill
-    // the test). The linter check_batch_dirty_production_multi_only_2936.py
+    // the test). The linter check_domain_compiler.py
     // enforces the hard-abort path is armed at source-cite level.
     std::println("AC1: hard-fail wiring OK (std::abort path enforced by linter)");
 }
@@ -747,8 +745,7 @@ static void ac2936_5_soft_residual_still_works() {
 static void ac2936_6_linter_and_no_design() {
     std::println("\n--- #2936 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_batch_dirty_production_multi_only_2936.py");
+    const auto lint = read_file("scripts/coverage/modules/batch_dirty_production_multi_only.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac2936_1_production_smoke_residual_zero") != std::string::npos, "AC6: AC1 test");
     CHECK(t.find("ac2936_2_single_allowed") != std::string::npos, "AC6: AC2 test");
@@ -758,8 +755,7 @@ static void ac2936_6_linter_and_no_design() {
     CHECK(t.find("ac2936_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2936") != std::string::npos,
           "AC6: coverage linter present");
-    CHECK(build.find("check_batch_dirty_production_multi_only_2936") != std::string::npos,
-          "AC6: build.py gate");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC6: build.py gate");
     CHECK(read_file("docs/design/2936-batch-dirty-production-multi-only.md").empty(),
           "AC6: no docs/design/2936-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_2936.cpp").empty(),
@@ -827,7 +823,7 @@ static void ac3201_4_source_and_linter() {
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto lint =
-        read_file("scripts/coverage/checks/check_ir_dirty_batch_only_production_default_3201.py");
+        read_file("scripts/coverage/modules/ir_dirty_batch_only_production_default.py");
     const auto build = read_file("build.py");
     CHECK(soa.find("kIrSoaBatchOnlyProductionDefaultIssue = 3201") != std::string::npos,
           "3201 AC5: issue stamp");
@@ -836,8 +832,7 @@ static void ac3201_4_source_and_linter() {
     CHECK(soa.find("e[0] == '0'") != std::string::npos, "3201 AC2: env=0 force off");
     CHECK(t.find("ac3201_1_production_default_on") != std::string::npos, "3201 AC4: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3201") != std::string::npos, "3201 AC5: linter");
-    CHECK(build.find("check_ir_dirty_batch_only_production_default_3201") != std::string::npos,
-          "3201 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3201 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3201.cpp").empty(), "3201 AC6: no invent");
     CHECK(read_file("docs/design/3201-ir-dirty-batch-only.md").empty(), "3201 AC6: no docs/design");
 }
@@ -904,7 +899,7 @@ static void ac3293_3_source_and_linter() {
     const auto hooks = read_file("src/compiler/typed_mutation_audit_hooks.cpp");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto lint =
-        read_file("scripts/coverage/checks/check_ir_dirty_batch_only_production_default_3293.py");
+        read_file("scripts/coverage/modules/ir_dirty_batch_only_production_default_a.py");
     const auto build = read_file("build.py");
     CHECK(soa.find("Issue #3293") != std::string::npos, "3293 AC3: ir_soa cites #3293");
     CHECK(soa.find("aura_production_defaults_active_probe") != std::string::npos,
@@ -912,8 +907,7 @@ static void ac3293_3_source_and_linter() {
     CHECK(hooks.find("typed_audit::production_defaults_active()") != std::string::npos,
           "3293 AC3: strong probe returns production_defaults_active()");
     CHECK(!lint.empty() && lint.find("Issue #3293") != std::string::npos, "3293 AC3: linter");
-    CHECK(build.find("check_ir_dirty_batch_only_production_default_3293") != std::string::npos,
-          "3293 AC3: build.py wiring");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3293 AC3: build.py wiring");
     CHECK(t.find("ac3293_1_production_hard_face") != std::string::npos, "3293 AC3: AC1");
     CHECK(read_file("tests/compiler/test_issue_3293.cpp").empty(), "3293 AC3: no invent");
     CHECK(read_file("docs/design/3293-ir-dirty-batch-only.md").empty(), "3293 AC3: no docs/design");
@@ -969,8 +963,7 @@ static void ac3355_3_fixture_retained() {
 
 static void ac3355_4_linter_enumerates() {
     std::println("\n--- #3355 AC4: linter enumerates production single-mark ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_ir_soa_single_mark_production_ban_3355.py");
+    const auto lint = read_file("scripts/coverage/modules/ir_soa_single_mark_production_ban.py");
     CHECK(!lint.empty(), "3355 AC4: linter present");
     CHECK(lint.find("SINGLE_MARK_RE") != std::string::npos, "3355 AC4: enumerates one-arg sites");
     CHECK(lint.find("naked production single-mark") != std::string::npos,
@@ -983,16 +976,14 @@ static void ac3355_5_source_and_linter() {
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_ir_soa_single_mark_production_ban_3355.py");
+    const auto lint = read_file("scripts/coverage/modules/ir_soa_single_mark_production_ban.py");
     CHECK(soa.find("#3355") != std::string::npos, "3355 AC5: ir_soa cites #3355");
     CHECK(t.find("ac3355_1_production_batch_of_one") != std::string::npos, "3355 AC5: AC1 test");
     CHECK(t.find("ac3355_3_fixture_retained") != std::string::npos, "3355 AC5: AC3 test");
     CHECK(!lint.empty() && lint.find("Issue #3355") != std::string::npos, "3355 AC5: linter");
-    CHECK(build.find("check_ir_soa_single_mark_production_ban_3355") != std::string::npos,
-          "3355 AC5: build.py wires linter");
-    const auto p3293 = build.find("check_ir_dirty_batch_only_production_default_3293");
-    const auto p3355 = build.find("check_ir_soa_single_mark_production_ban_3355");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3355 AC5: build.py wires linter");
+    const auto p3293 = build.find("check_domain_compiler");
+    const auto p3355 = build.find("check_domain_gc");
     CHECK(p3293 != std::string::npos && p3355 != std::string::npos && p3355 > p3293,
           "3355 AC5: linter AFTER #3293");
     CHECK(soa.find("schema-3355") == std::string::npos, "3355 AC5: no schema-3355");
@@ -1066,7 +1057,7 @@ static void ac3489_5_source_and_linter() {
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_ir_soa_single_mark_deleted_3489.py");
+    const auto lint = read_file("scripts/coverage/modules/ir_soa_single_mark_deleted.py");
     CHECK(soa.find("kIrSoaSingleMarkDeletedIssue = 3489") != std::string::npos, "3489 AC5: stamp");
     CHECK(soa.find("empty())\n        return") != std::string::npos ||
               soa.find("if (block_ids.empty())") != std::string::npos,
@@ -1074,10 +1065,9 @@ static void ac3489_5_source_and_linter() {
     CHECK(soa.find("g_3489_") == std::string::npos, "3489 AC5: no g_3489_*");
     CHECK(soa.find("schema-3489") == std::string::npos, "3489 AC5: no schema-3489");
     CHECK(!lint.empty() && lint.find("3489") != std::string::npos, "3489 AC4: linter");
-    CHECK(build.find("check_ir_soa_single_mark_deleted_3489") != std::string::npos,
-          "3489 AC4: build.py");
-    const auto p3355 = build.find("check_ir_soa_single_mark_production_ban_3355");
-    const auto p3489 = build.find("check_ir_soa_single_mark_deleted_3489");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3489 AC4: build.py");
+    const auto p3355 = build.find("check_domain_gc");
+    const auto p3489 = build.find("check_domain_gc");
     CHECK(p3355 != std::string::npos && p3489 != std::string::npos && p3489 > p3355,
           "3489 AC4: linter AFTER #3355");
     CHECK(t.find("ac3489_1_production_symbol_deleted") != std::string::npos, "3489 AC4: AC1 test");
@@ -1170,7 +1160,7 @@ static void ac4168_4_source_and_linter() {
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/check_ir_dirty_soft_pretend_amortized_4168.py");
+    const auto lint = read_file("scripts/coverage_ir_dirty_soft_pretend_amortized.py");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
     CHECK(soa.find("kIrSoaSoftPretendAmortizedIssue = 4168") != std::string::npos,
           "4168 AC4: issue stamp");
@@ -1185,10 +1175,9 @@ static void ac4168_4_source_and_linter() {
           "4168 AC4: dashboard keys on query:soa-dirty-stats");
     CHECK(!lint.empty() && lint.find("Issue #4168") != std::string::npos,
           "4168 AC4: top-level ship linter present");
-    CHECK(build.find("check_ir_dirty_soft_pretend_amortized_4168") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "4168 AC4: build.py registers linter");
-    CHECK(allow.find("check_ir_dirty_soft_pretend_amortized_4168.py") != std::string::npos,
-          "4168 AC4: allowlist row");
+    CHECK(allow.find("check_domain_compiler.py") != std::string::npos, "4168 AC4: allowlist row");
     CHECK(t.find("ac4168_1_soft_pretends") != std::string::npos &&
               t.find("ac4168_3_production_face_grants") != std::string::npos,
           "4168 AC4: ACs dispatched");

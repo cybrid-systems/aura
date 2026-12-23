@@ -967,7 +967,7 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
 // ref should pass `ref.tenant_id` (or use require_effect_on_ref below).
 //
 // Issue #2689: mandate the on_ref overload on every StableNodeRef side-effect
-// path. Coverage linter `check_side_effect_security.py` flags `require_effect(`
+// path. Coverage linter `side_effect_security.py` flags `require_effect(`
 // inside a function/lambda that also names a `StableNodeRef` parameter/local
 // without `ref_tenant` / `require_effect_on_ref` (allowlist only documented
 // NodeId-only paths). Test extension per #81967 in
@@ -980,7 +980,7 @@ bool Evaluator::check_and_record_effect(std::uint16_t required_effect_bits,
 // silently takes the default and re-opens the #2658 window. Concrete
 // NodeId + default tenant routes through require_effect_for_node_id
 // (principal / existing stamp). Coverage linter
-// check_side_effect_node_id_mandate_2942.py AC7 flags residual 3-arg
+// side_effect_node_id_mandate.py AC7 flags residual 3-arg
 // production sites. 2-arg (EXEMPT_2ARG_OPS / no-target) and Off/Soft
 // `target_node==0` are unchanged.
 bool Evaluator::kernel_self_single_tenant() const noexcept {
@@ -1231,7 +1231,7 @@ bool Evaluator::require_effect_on_ref(std::uint16_t req_bits, std::string_view o
 // require_effect_on_ref with a stamped ref). Bare 2-arg require_effect is
 // only allowed for non-workspace ops (file/io/network/exec with no NodeId
 // target). The coverage linter inventory lives in
-// scripts/coverage/checks/check_side_effect_fiber_principal_2839.py and
+// scripts/coverage/modules/side_effect_fiber_principal.py and
 // tracks both exempt ops and per-file scope. New mutating prims MUST use
 // this helper; refactor sites that hit the late-isolation-deny window are
 // not allowed after #2881.
@@ -1241,7 +1241,7 @@ bool Evaluator::require_effect_on_ref(std::uint16_t req_bits, std::string_view o
 // window after #2881 (add_mutate + any new NodeId path). Bare 2-arg
 // require_effect remains only for documented non-workspace ops
 // (EXEMPT_2ARG_OPS). Coverage linter:
-// scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py.
+// scripts/coverage/modules/side_effect_node_id_mandate.py.
 //
 // Issue #3040: residual compile:/verify:/syntax: NodeId writers must
 // call this (or require_effect_on_ref for a stamped foreign tenant)

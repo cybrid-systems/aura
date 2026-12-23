@@ -1,6 +1,6 @@
 // @category: unit
 // @reason: Issue #2494 — ci(security): hard-fail
-// `check_side_effect_security.py` for new prims without `require_effect` /
+// `check_domain_core.py` for new prims without `require_effect` /
 // `PrimMeta`. The script already has --strict mode; this test confirms
 // it's wired as a hard-fail (PR CI via build.py gate) and that the
 // allowlist reason-format enforcement is operational.
@@ -54,9 +54,9 @@ static std::string read_build_source() {
 // chain (repo root, ../, ../../) like the read_file helper first.
 static int run_script(const std::vector<std::string>& args) {
     std::string script;
-    for (const auto& p : {"scripts/coverage/checks/check_side_effect_security.py",
-                          "../scripts/coverage/checks/check_side_effect_security.py",
-                          "../../scripts/coverage/checks/check_side_effect_security.py"}) {
+    for (const auto& p : {"scripts/coverage/modules/side_effect_security.py",
+                          "../scripts/coverage/modules/side_effect_security.py",
+                          "../../scripts/coverage/modules/side_effect_security.py"}) {
         std::error_code ec;
         if (std::filesystem::exists(p, ec)) {
             script = p;
@@ -64,11 +64,11 @@ static int run_script(const std::vector<std::string>& args) {
         }
     }
     if (script.empty())
-        script = "scripts/coverage/checks/check_side_effect_security.py";
+        script = "scripts/coverage/modules/side_effect_security.py";
     std::string cmd = "python3 " + script;
     for (const auto& a : args)
         cmd += " " + a;
-    cmd += " 2>&1 > /tmp/check_side_effect_security.out";
+    cmd += " 2>&1 > /tmp/check_domain_core.out";
     int rc = std::system(cmd.c_str());
     return rc;
 }
@@ -103,7 +103,7 @@ static void ac2_existing_prim_set_passes() {
     std::println("\n--- #2494 AC2: production prim set passes ---");
     const int rc = run_script({"--strict"});
     std::println("  rc={}", rc);
-    CHECK(rc == 0, "AC2: production prim set passes check_side_effect_security --strict");
+    CHECK(rc == 0, "AC2: production prim set passes check_domain_core --strict");
 }
 
 // AC3: PR CI job runs the script via build.py gate. Verify gate includes
@@ -113,8 +113,8 @@ static void ac3_ci_gate_runs_script() {
     const auto bp = read_build_source();
     // Issue #5246: the gate step list moved into a table; build.py keeps a
     // generated wiring index naming every check script it dispatches.
-    CHECK(bp.find("check_side_effect_security") != std::string::npos,
-          "AC3: build.py wiring index names check_side_effect_security");
+    CHECK(bp.find("check_domain_core") != std::string::npos,
+          "AC3: build.py wiring index names check_domain_core");
     CHECK(bp.find("--strict") != std::string::npos, "AC3: build.py calls script with --strict");
     CHECK(bp.find("\"coverage\", lambda: _run_parallel_coverage_checks") != std::string::npos,
           "AC3: build.py gate runs the shared coverage step");
@@ -135,7 +135,7 @@ static void ac4_allowlist_reason_enforced() {
     CHECK(allow.find("SECURITY_EXEMPT:") != std::string::npos,
           "AC4: existing allowlist entries have SECURITY_EXEMPT reason");
     // Source-cite the EXEMPT_REASON_RE enforcement in the script.
-    const auto script = read_file("scripts/coverage/checks/check_side_effect_security.py");
+    const auto script = read_file("scripts/coverage/modules/side_effect_security.py");
     CHECK(script.find("EXEMPT_REASON_RE") != std::string::npos,
           "AC4: script enforces SECURITY_EXEMPT reason token");
     CHECK(script.find("missing '# SECURITY_EXEMPT: <reason>'") != std::string::npos,
@@ -145,12 +145,12 @@ static void ac4_allowlist_reason_enforced() {
 // AC5: source-cite script + CI workflow path.
 static void ac5_source_cite() {
     std::println("\n--- #2494 AC5: source-cite script + CI workflow path ---");
-    const auto script = read_file("scripts/coverage/checks/check_side_effect_security.py");
+    const auto script = read_file("scripts/coverage/modules/side_effect_security.py");
     CHECK(script.find("Issue #2494") != std::string::npos,
           "AC5: script cites #2494 (--path argument)");
     CHECK(script.find("--strict") != std::string::npos, "AC5: script supports --strict");
     const auto ci = read_file(".github/workflows/ci.yml");
-    CHECK(ci.find("check_side_effect_security") != std::string::npos ||
+    CHECK(ci.find("check_domain_core") != std::string::npos ||
               ci.find("build.py gate") != std::string::npos,
           "AC5: ci.yml gate runs the gate (which runs the script)");
     const auto header = read_file("src/compiler/security_side_effect.hh");
@@ -165,9 +165,9 @@ static void ac6_registrations() {
     CHECK(cmake.find("test_side_effect_security_gate_hardfail") != std::string::npos,
           "AC6: CMake registers test");
     const auto build = read_build_source();
-    CHECK(!read_file("scripts/coverage/manifests/2494.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/tests.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2494.json");
+    const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty() && gate.find("Issue #2494") != std::string::npos,
           "AC6: coverage linter present");
 }

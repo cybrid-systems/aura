@@ -15,7 +15,7 @@
 // steal × mailbox soak + silent-corruption detection. The chaos binary already
 // covers all 6 production ACs (≥30 min SOAK / 8+ workers / 64+ fibers /
 // silent-corruption detection / hard-fail counters / Soft mode / build.py
-// nightly wiring / reproducible seed). Verified by check_chaos_soak_2679.py.
+// nightly wiring / reproducible seed). Verified by check_domain_compiler.py.
 //
 //   AC1: Fixed-seed chaos completes exit 0 (smoke default; full 30s via env)
 //   AC2: Injected residual Panic depth fails detection CHECK
@@ -44,7 +44,7 @@
 //   AC2: Clean short PR profile under production-like defaults passes
 //   AC3: AURA_CHAOS_SOAK / FULL path unchanged (still stricter / longer)
 //   AC4: build.py gate runs cmd_chaos_pr_hard_fail_gate; no flaky timeouts
-//   AC5: scripts/coverage/manifests/2554.json greps hard-fail asserts
+//   AC5: scripts/coverage/manifests/tests.json greps hard-fail asserts
 //
 // Env knobs (AURA_CHAOS_* / production gate):
 //   AURA_CHAOS_SEED          default 1 (deterministic RNG stream)
@@ -1021,9 +1021,9 @@ static void ac4_ac5_docs_and_source() {
     CHECK(cmake.find("test_chaos_mutate_steal_gc_mailbox") != std::string::npos,
           "CMake registers test");
     const auto build = read_build_source();
-    CHECK(!read_file("scripts/coverage/manifests/2352.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/tests.json").empty(),
           "build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2352.json");
+    const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty(), "coverage linter present");
     CHECK(gate.find("Issue #2352") != std::string::npos, "linter cites #2352");
 }
@@ -1143,7 +1143,7 @@ static void ac2554_docs_and_source() {
     CHECK(build.find("check_chaos_pr_hard_fail_gate_2554") != std::string::npos,
           "AC5: coverage script registered");
 
-    const auto gate = read_file("scripts/coverage/manifests/2554.json");
+    const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty(), "AC5: coverage linter present");
     CHECK(gate.find("Issue #2554") != std::string::npos, "AC5: linter cites #2554");
     CHECK(gate.find("steal_hard_fail") != std::string::npos ||
@@ -1186,10 +1186,10 @@ static void ac2513_docs_and_source() {
     CHECK(build.find("2513") != std::string::npos ||
               build.find("AURA_CHAOS_SOAK") != std::string::npos,
           "AC5: build.py soak knobs / #2513");
-    CHECK(!read_file("scripts/coverage/manifests/2513.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/tests.json").empty(),
           "AC5: soak gate / knobs registered (manifest SSOT)");
 
-    const auto gate = read_file("scripts/coverage/manifests/2513.json");
+    const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty(), "AC4: coverage linter present");
     CHECK(gate.find("Issue #2513") != std::string::npos, "AC4: linter cites #2513");
 
@@ -1303,7 +1303,7 @@ static void ac2715_6_source_and_linter() {
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.hh");
     const auto t = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
-    const auto lint = read_file("scripts/check_deferred_reemit_steal_sticky_2715.py");
+    const auto lint = read_file("scripts/coverage_deferred_reemit_steal_sticky.py");
     const auto build = read_build_source();
     CHECK(efm.find("Issue #2715") != std::string::npos,
           "AC6: evaluator_fiber_mutation.cpp cites #2715");
@@ -1319,7 +1319,7 @@ static void ac2715_6_source_and_linter() {
     CHECK(t.find("ac2715_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2715") != std::string::npos,
           "AC6: coverage linter present and cites #2715");
-    CHECK(build.find("check_deferred_reemit_steal_sticky_2715") != std::string::npos ||
+    CHECK(build.find("check_domain_jit") != std::string::npos ||
               build.find("cmd_deferred_reemit_steal_sticky_2715_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     // No docs/design/ per #1655.
@@ -1490,7 +1490,7 @@ static void ac2722_4_release_wired_required() {
     CHECK(upload_pos != std::string::npos, "AC4: release-asset upload step present");
     CHECK(gate_pos < upload_pos, "AC4: gate step PRECEDES upload (fail-closed)");
     // Coverage linter asserts the ordering too (cross-check).
-    const auto lint = read_file("scripts/coverage/checks/check_chaos_soak_hard_gate_2722.py");
+    const auto lint = read_file("scripts/coverage/modules/chaos_soak_hard_gate.py");
     CHECK(lint.find("chaos_step_pos >= upload_step") != std::string::npos,
           "AC4: linter asserts gate PRECEDES upload ordering");
 }
@@ -1573,7 +1573,7 @@ static void ac2755_3_counter_list_documented() {
     std::println("\n--- #2755 AC3: residual counter list documented ---");
     const auto build = read_build_source();
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_chaos_soak_residual_zero_2755.py");
+    const auto lint = read_file("scripts/coverage/modules/chaos_soak_residual_zero.py");
     CHECK(build.find("g_steal_safety_residual_boundary_unsafe_total") != std::string::npos,
           "AC3: boundary_unsafe in gate docstring");
     CHECK(build.find("g_steal_safety_residual_layout_stamp_mismatch_total") != std::string::npos,
@@ -1610,7 +1610,7 @@ static void ac2755_4_preserved() {
     const auto upload_pos = release.find("softprops/action-gh-release");
     CHECK(gate_pos != std::string::npos && upload_pos != std::string::npos && gate_pos < upload_pos,
           "AC4: gate still PRECEDES release-asset upload");
-    CHECK(build.find("check_chaos_soak_hard_gate_2722") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "AC4: #2722 coverage linter still wired");
 }
 
@@ -1619,12 +1619,12 @@ static void ac2755_5_source_and_linter() {
     std::println("\n--- #2755 AC5: source-cite + linter + no docs/design/ ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
-    const auto lint = read_file("scripts/coverage/checks/check_chaos_soak_residual_zero_2755.py");
+    const auto lint = read_file("scripts/coverage/modules/chaos_soak_residual_zero.py");
     CHECK(chaos.find("Issue #2755") != std::string::npos, "AC5: chaos harness cites #2755");
     CHECK(build.find("Issue #2755") != std::string::npos, "AC5: build.py cites #2755");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(lint.find("2755") != std::string::npos, "AC5: linter covers #2755");
-    CHECK(build.find("check_chaos_soak_residual_zero_2755") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "AC5: build.py wires 2755 linter");
     CHECK(build.find("\"coverage\", lambda: _run_parallel_coverage_checks") != std::string::npos,
           "AC5: main gate runs the shared coverage step");
@@ -1985,7 +1985,7 @@ static void ac2902_5_release_blocker_docs_and_linter() {
     std::println("\n--- #2902 AC5: release blocker docs + linter + no docs/design ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
-    const auto lint = read_file("scripts/coverage/manifests/2902.json");
+    const auto lint = read_file("scripts/coverage/manifests/tests.json");
     CHECK(chaos.find("#2902") != std::string::npos ||
               chaos.find("Issue #2902") != std::string::npos,
           "AC5: chaos cites #2902");
@@ -2154,7 +2154,7 @@ static void ac3073_4_source_linter_gate() {
     std::println("\n--- #3073 AC4/AC5/AC6: linter + no invent + no docs/design ---");
     const auto t = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
-    const auto lint = read_file("scripts/coverage/manifests/3073.json");
+    const auto lint = read_file("scripts/coverage/manifests/tests.json");
     CHECK(t.find("ac3073_1_production_soak_binds_residual_and_hold") != std::string::npos,
           "AC5: AC1 test");
     CHECK(t.find("ac3073_2_soft_unit_no_abort") != std::string::npos, "AC5: AC2 test");
@@ -2392,7 +2392,7 @@ static void ac3620_2_windows_source_cite() {
     const auto mbh = read_file("src/serve/multi_fiber_mailbox.h");
     const auto sh = read_file("src/serve/steal_safety.h");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
-    const auto soak = read_file("scripts/coverage/checks/check_chaos_soak_2679.py");
+    const auto soak = read_file("scripts/coverage/modules/chaos_soak.py");
     // AC3: Soft / sandbox=off path of the same binary remains observe-only
     // for force-unlock (existing production split in the inbody poll).
     CHECK(fcpp.find("if (!mutation_hold_budget_reject_enabled())") != std::string::npos,
@@ -2407,7 +2407,7 @@ static void ac3620_2_windows_source_cite() {
           "3620 AC4: no new counter / query key in production surfaces");
     // AC5: cite in the existing soak linter / AC comments only.
     CHECK(soak.find("3620") != std::string::npos,
-          "3620 AC5: check_chaos_soak_2679.py cites the PR smoke windows");
+          "3620 AC5: check_domain_compiler.py cites the PR smoke windows");
     // AC6: source-cite the case body + both companion fixes at file:function.
     CHECK(chaos.find("note_mailbox_deferred_under_boundary") != std::string::npos,
           "3620 AC6: case cites #3613 (multi_fiber_mailbox.h "

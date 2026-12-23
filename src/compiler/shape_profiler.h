@@ -317,9 +317,9 @@ public:
     //   - Does NOT bump mutation_induced_invalidations_ (#2617 hard contract)
     //   - Does NOT unique_lock_all_shards_ (#3199: per-shard unique only;
     //     #3628: lock set = the span's shard cone, one unique per hit shard)
-    // Gate: scripts/coverage/checks/check_shape_compact_storm_isolation_2617.py
-    //       scripts/coverage/checks/check_shape_compact_no_all_shards_lock_3199.py
-    //       scripts/coverage/checks/check_shape_compact_dirty_fnkey_3455.py
+    // Gate: scripts/coverage/modules/shape_compact_storm_isolation.py
+    //       scripts/coverage/modules/shape_compact_no_all_shards_lock.py
+    //       scripts/coverage/modules/shape_compact_dirty_fnkey.py
     // Returns number of profiles touched.
     std::uint32_t on_arena_compact(std::span<const FnKey> dirty_or_relocated = {}) noexcept;
 

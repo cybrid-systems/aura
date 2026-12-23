@@ -622,9 +622,9 @@ int run_test_security_schedule_gate() {
         CHECK(agent.find("make_security_schedule_input_live") != std::string::npos,
               "AC6: parallel-intend uses live helper");
         // Coverage manifest + linter.
-        const auto ck = read_file("scripts/coverage/manifests/2660.json");
+        const auto ck = read_file("scripts/coverage/manifests/orch.json");
         CHECK(!ck.empty(), "AC6: coverage linter check_2660.py present");
-        const auto mf = read_file("scripts/coverage/manifests/2660.json");
+        const auto mf = read_file("scripts/coverage/manifests/orch.json");
         CHECK(!mf.empty(), "AC6: coverage manifest 2660.json present");
         CHECK(read_file("docs/design/2660-security-schedule-admit.md").empty(),
               "AC6: no docs/design/ — design rationale in commit + close comment");
@@ -772,7 +772,7 @@ int run_test_security_schedule_gate() {
                   "2947 AC6: query key in prims");
             CHECK(prim.find("schema-2947") != std::string::npos, "2947 AC6: schema-2947 in prims");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_mailbox_hold_slo_security_schedule_2947") != std::string::npos,
+            CHECK(build.find("check_domain_serve") != std::string::npos,
                   "2947 AC6: build.py wires linter");
             const auto readme = read_file("src/orch/README.md");
             CHECK(readme.find("mailbox_hold_slo") != std::string::npos ||
@@ -933,7 +933,7 @@ int run_test_security_schedule_gate() {
             CHECK(prim.find("wal-append-fail-breach") != std::string::npos, "3211 AC4: query key");
             CHECK(prim.find("would-deny-admit") != std::string::npos, "3211 AC4: would-deny-admit");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_wal_append_fail_schedule_3211") != std::string::npos,
+            CHECK(build.find("check_domain_core") != std::string::npos,
                   "3211 AC6: build.py wires linter");
             CHECK(read_file("docs/design/3211-wal-append-fail-schedule.md").empty(),
                   "3211 AC6: no docs/design/ per #1655");
@@ -1118,7 +1118,7 @@ int run_test_security_schedule_gate() {
             CHECK(prim.find("schema-3244") != std::string::npos, "3244 AC4: schema-3244");
             CHECK(prim.find("schema-2590") != std::string::npos, "3244 AC4: schema-2590 preserved");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_metrics_hash_overflow_posture_3244") != std::string::npos,
+            CHECK(build.find("check_domain_observability") != std::string::npos,
                   "3244 AC5: build.py wires linter");
             CHECK(read_file("docs/design/3244-metrics-hash-overflow-posture.md").empty(),
                   "3244 AC5: no docs/design/ per #1655");

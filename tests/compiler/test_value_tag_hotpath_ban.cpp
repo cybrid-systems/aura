@@ -100,7 +100,7 @@ static void ac1_hot_files_clean() {
     }
     const auto tags = read_file("src/compiler/value_tags.h");
     CHECK(tags.find("HOT-PATH BAN") != std::string::npos, "AC1: HOT-PATH BAN comment on classify");
-    CHECK(tags.find("check_value_tag_hotpath_ban_2616") != std::string::npos, "AC1: gate cited");
+    CHECK(tags.find("check_domain_misc") != std::string::npos, "AC1: gate cited");
 }
 
 // ── AC2: pure is_* / as_* ──
@@ -244,7 +244,7 @@ void ac3391_note_zero_overhead() {
 // appears on eval/IR/apply hot paths — do not weaken the existing gate.
 void ac3391_ban_gate_still_wired() {
     std::println("\n--- #3391 AC3: #2616 ban gate still wired (do-not-weaken) ---");
-    std::ifstream f_gate("scripts/coverage/checks/check_value_tag_hotpath_ban_2616.py");
+    std::ifstream f_gate("scripts/coverage/modules/value_tag_hotpath_ban.py");
     std::string gate((std::istreambuf_iterator<char>(f_gate)), std::istreambuf_iterator<char>());
     CHECK(!gate.empty(), "3391 AC3: #2616 gate readable");
     CHECK(gate.find("Issue #2616") != std::string::npos, "3391 AC3: gate cites #2616");
@@ -256,11 +256,11 @@ void ac3391_ban_gate_still_wired() {
           "3391 AC3: gate checks AURA_CONTRACTS_OBSERVE guard on note");
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_value_tag_hotpath_ban_2616") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "3391 AC3: build.py still invokes #2616 gate");
     std::ifstream f_cmake("CMakeLists.txt");
     std::string cmake((std::istreambuf_iterator<char>(f_cmake)), std::istreambuf_iterator<char>());
-    CHECK(cmake.find("check_value_tag_hotpath_ban_2616") != std::string::npos,
+    CHECK(cmake.find("check_domain_misc") != std::string::npos,
           "3391 AC3: CMakeLists.txt still wires #2616 gate");
 }
 

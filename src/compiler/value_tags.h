@@ -463,7 +463,7 @@ static_assert(kTagPatterns[0] == EvalValueTag::Fixnum && kTagPatterns[3] == Eval
 // every invoke does atomic RMW on value_classify_call_count. Use
 // is_fixnum_hot / is_string_v2_hot / is_* / as_* (value.ixx) or
 // classify_eval_value_tag_consteval instead. Gate:
-// scripts/coverage/checks/check_value_tag_hotpath_ban_2616.py.
+// scripts/coverage/modules/value_tag_hotpath_ban.py.
 //
 // #4502: fixnum is bit0 == 0; float and string are exact low-byte kinds.
 //

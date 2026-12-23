@@ -288,13 +288,12 @@ static void ac3262_5_source_and_linter() {
     const auto t = read_file("tests/compiler/test_linear_provenance_steal_gc_closed_loop.cpp");
     const auto batch = read_file("tests/compiler/test_linear_batch.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_gc_safepoint_restamp_lock_3262.py");
+    const auto lint = read_file("scripts/coverage/modules/gc_safepoint_restamp_lock.py");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     CHECK(t.find("ac3262_1_restamp_after_locks") != std::string::npos, "3262 AC5: AC1");
     CHECK(batch.find("run_source_h") != std::string::npos, "3262 AC5: batch");
     CHECK(!lint.empty() && lint.find("Issue #3262") != std::string::npos, "3262 AC5: linter");
-    CHECK(build.find("check_gc_safepoint_restamp_lock_3262") != std::string::npos,
-          "3262 AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3262 AC5: build.py");
     CHECK(ixx.find("Issue #3262") != std::string::npos, "3262 AC5: evaluator cite");
     {
         std::ifstream f("tests/compiler/test_issue_3262.cpp");

@@ -180,7 +180,7 @@ enum : uint32_t {
 // Compile-time lockstep with ir.ixx PrimId enum.
 // If you add/remove/reorder a PrimId entry, both sides must change together.
 // Issue #3270: exhaustive — every ir.ixx PrimId has an assert (linter
-// check_primid_drift_3270.py keeps this list complete).
+// primid_drift.py keeps this list complete).
 static_assert(PrimHash == 0, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimHashLength == 1, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimHashHasKey == 2, "PrimId drift: aura_jit.cpp vs ir.ixx");

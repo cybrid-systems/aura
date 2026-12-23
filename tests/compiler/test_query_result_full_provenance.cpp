@@ -20,7 +20,7 @@
 //
 //   Issue #3198: :as-query-result / schema-2 stamp fail-closed on restamp
 //   budget exceed is live-covered in test_hygiene_mutate_closed_loop
-//   (ac3198_*) plus check_query_stable_restamp_export_uniform_3198.py.
+//   (ac3198_*) plus check_domain_observability.py.
 //   Issue #3230: stamp path consults restamp_over_budget_torn before
 //   make_ref_layout so durable QueryResult cannot carry a pre-mutate gen.
 //   Issue #3487: allow_query_stable_ref_export ORs the multi-worker latch
@@ -670,7 +670,7 @@ void test_ac2_production_mutate_bare_int_rejected() {
     // mutate:replace-subtree with bare int — must reject under production.
     auto mut = cs.eval("(mutate :replace-subtree 1 (lambda (x) 2))");
     expect_true("3395 AC2: mutate with bare int returns (must be error-tagged)", mut.has_value());
-    // Linter check_query_default_stamped_3395.py enforces the production
+    // Linter check_domain_observability.py enforces the production
     // raw-id reject semantics via source-cite gate (mutate.cpp must contain
     // "raw node-id rejected under production" + Issue #3395 cite). Runtime
     // check: result must exist (not a no-op success / not void).
@@ -1044,7 +1044,7 @@ void test_ac3660_5_soft_empty_fresh_and_linter() {
     std::ifstream fb("build.py");
     std::string build((std::istreambuf_iterator<char>(fb)), std::istreambuf_iterator<char>());
     expect_true("3660 AC5: linter wired",
-                build.find("check_query_result_per_match_fresh_3660") != std::string::npos);
+                build.find("check_domain_observability") != std::string::npos);
     std::ifstream fq("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(fq)), std::istreambuf_iterator<char>());
     expect_true("3660 AC5: query:query-epoch-stats retained",

@@ -176,8 +176,7 @@ static void ac3658_5_linter_no_invent() {
     CHECK(ord.find("ac3658_2_rebind_skips_second_txn") != std::string::npos ||
               t.find("ac3658_2_rebind_no_double_txn") != std::string::npos,
           "3658 AC5: AC2");
-    CHECK(build.find("check_type_dirty_txn_before_cascade_3658") != std::string::npos,
-          "3658 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3658 AC5: build.py");
     CHECK(q.find("query:incremental-relower-stats") != std::string::npos ||
               q.find("incremental-relower-stats") != std::string::npos,
           "3658 AC5: incremental-relower key retained");

@@ -205,8 +205,7 @@ static void ac5_zero_cost_pure_reasoning() {
     CHECK(s.depth == 0, "AC5: MutationSafetySnapshot.depth == 0");
 
     // Linter exists + mentions AC5.
-    const auto linter =
-        read_file("scripts/coverage/checks/check_orch_soft_boundary_unified_2515.py");
+    const auto linter = read_file("scripts/coverage/modules/orch_soft_boundary_unified.py");
     CHECK(!linter.empty(), "AC5: linter script present");
 }
 
@@ -295,9 +294,9 @@ static void ac9_includes_source_cite() {
 static void ac10_build_gate_wiring_source_cite() {
     std::println("\n--- #2600 AC10: build.py + gate script source-cite ---");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2600.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC10: build.py wires cmd_mutation_boundary_shared_exit_2600_coverage (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2600.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC10: build.py runs check_mutation_boundary_shared_exit_2600 gate (manifest SSOT)");
 }
 
@@ -394,15 +393,15 @@ static void ac14_host_face_unchanged() {
 
 static void ac15_linter_and_wiring() {
     std::println("\n--- #4089 AC15: linter + build.py wiring + allowlist ---");
-    const auto lint = read_file("scripts/check_fiber_type_belt_4089.py");
+    const auto lint = read_file("scripts/coverage_fiber_type_belt.py");
     CHECK(lint.find("Issue #4089") != std::string::npos,
-          "AC15: check_fiber_type_belt_4089.py linter present");
+          "AC15: check_domain_serve.py linter present");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_fiber_type_belt_4089") != std::string::npos,
+    CHECK(build.find("check_domain_serve") != std::string::npos,
           "AC15: build.py wires the #4089 linter");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    CHECK(allow.find("check_fiber_type_belt_4089.py") != std::string::npos,
-          "AC15: root allowlist carries check_fiber_type_belt_4089.py");
+    CHECK(allow.find("check_domain_serve.py") != std::string::npos,
+          "AC15: root allowlist carries check_domain_serve.py");
     CHECK(read_file("docs/design/4089-fiber-type-belt.md").empty(),
           "AC15: no docs/design/4089-* per #1655");
 }
@@ -495,15 +494,15 @@ static void ac18_flip_routes_first_write_outermost() {
 
 static void ac19_linter_and_wiring() {
     std::println("\n--- #4087 AC19: linter + build.py wiring + allowlist ---");
-    const auto lint = read_file("scripts/check_authority_gap_lifecycle_4087.py");
+    const auto lint = read_file("scripts/coverage_authority_gap_lifecycle.py");
     CHECK(lint.find("Issue #4087") != std::string::npos,
-          "AC19: check_authority_gap_lifecycle_4087.py linter present");
+          "AC19: check_domain_misc.py linter present");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_authority_gap_lifecycle_4087") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "AC19: build.py wires the #4087 linter");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    CHECK(allow.find("check_authority_gap_lifecycle_4087.py") != std::string::npos,
-          "AC19: root allowlist carries check_authority_gap_lifecycle_4087.py");
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
+          "AC19: root allowlist carries check_domain_misc.py");
     CHECK(read_file("docs/design/4087-nested-authority-gap.md").empty(),
           "AC19: no docs/design/4087-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_4087.cpp").empty() &&

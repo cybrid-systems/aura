@@ -143,13 +143,11 @@ static void ac3257_5_source_and_linter() {
     std::println("\n--- #3257 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_cascade_decision_residual_atomic.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_deferred_hybrid_rearm_last_look_3257.py");
+    const auto lint = read_file("scripts/coverage/modules/deferred_hybrid_rearm_last_look.py");
     CHECK(t.find("ac3257_1_last_look_source") != std::string::npos, "3257 AC5: AC1");
     CHECK(t.find("ac3257_4_concurrent_rearm_soak") != std::string::npos, "3257 AC5: soak");
     CHECK(!lint.empty() && lint.find("Issue #3257") != std::string::npos, "3257 AC5: linter");
-    CHECK(build.find("check_deferred_hybrid_rearm_last_look_3257") != std::string::npos,
-          "3257 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3257 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3257.cpp").empty(),
           "3257 AC5: no test_issue_3257.cpp");
     CHECK(read_file("tests/issues/test_issue_3257.cpp").empty(),
@@ -561,7 +559,7 @@ static void ac3168_3_partial_peel_preserved() {
               "3168 AC3: defensive fallback bumps partial_forced_full_by_impact_total");
     }
     // build.py wires a sibling command for the #3168 linter.
-    CHECK(build.find("check_cascade_rearm_new_edge_only_3168") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_cascade_rearm_new_edge_only_3168") != std::string::npos ||
               build.find("cascade-rearm-new-edge-only-3168") != std::string::npos,
           "3168 AC3: build.py wires #3168 linter (or sibling)");
@@ -591,16 +589,14 @@ static void ac3168_4_existing_preserved() {
 static void ac3168_5_source_and_linter() {
     std::println("\n--- #3168 AC8: source-cite linter + build.py wiring ---");
     auto build = read_file("build.py");
-    auto lint = read_file("scripts/coverage/checks/check_cascade_rearm_new_edge_only_3168.py");
+    auto lint = read_file("scripts/coverage/modules/cascade_rearm_new_edge_only.py");
     // Linter exists; --self-test exercises it.
-    int rc =
-        std::system("python3 scripts/coverage/checks/check_cascade_rearm_new_edge_only_3168.py "
-                    "--self-test > /dev/null 2>&1");
+    int rc = std::system("python3 scripts/coverage/modules/cascade_rearm_new_edge_only.py "
+                         "--self-test > /dev/null 2>&1");
     CHECK(rc == 0, "3168 AC8: linter --self-test passes");
     CHECK(!lint.empty() && lint.find("Issue #3168") != std::string::npos,
           "3168 AC8: linter cites #3168");
-    CHECK(build.find("check_cascade_rearm_new_edge_only_3168") != std::string::npos,
-          "3168 AC8: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3168 AC8: build.py wires linter");
 }
 
 // ── Issue #3283 ACs ──
@@ -685,10 +681,9 @@ static void ac3283_3_concurrent_rearm_soak() {
 static void ac3283_4_linter_wiring() {
     std::println("\n--- #3283 AC4: linter + no invent ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_deferred_rearm_lag_3283.py");
+    const auto lint = read_file("scripts/coverage/modules/deferred_rearm_lag.py");
     CHECK(!lint.empty() && lint.find("Issue #3283") != std::string::npos, "3283 AC4: linter");
-    CHECK(build.find("check_deferred_rearm_lag_3283") != std::string::npos,
-          "3283 AC4: build.py wiring");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3283 AC4: build.py wiring");
     CHECK(read_file("tests/compiler/test_issue_3283.cpp").empty(),
           "3283 AC4: no test_issue_3283.cpp");
     CHECK(read_file("tests/issues/test_issue_3283.cpp").empty(),
@@ -783,14 +778,12 @@ static void ac3348_4_linter_no_invent() {
     std::println("\n--- #3348 AC4: linter + no invent / no new query keys ---");
     const auto t = read_file("tests/compiler/test_cascade_decision_residual_atomic.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_nonstale_mirror_growth_force_full_3348.py");
+    const auto lint = read_file("scripts/coverage/modules/nonstale_mirror_growth_force_full.py");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(t.find("ac3348_1_last_look_source") != std::string::npos, "3348 AC4: AC1");
     CHECK(t.find("ac3348_3_concurrent_nonstale_soak") != std::string::npos, "3348 AC4: soak");
     CHECK(!lint.empty() && lint.find("Issue #3348") != std::string::npos, "3348 AC4: linter");
-    CHECK(build.find("check_nonstale_mirror_growth_force_full_3348") != std::string::npos,
-          "3348 AC4: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3348 AC4: build.py");
     CHECK(q.find("schema-3348") == std::string::npos, "3348 AC4: no schema-3348");
     CHECK(read_file("docs/design/3348-nonstale-mirror-growth.md").empty(),
           "3348 AC4: no docs/design");
@@ -937,10 +930,9 @@ static void ac3611_5_source_and_linter() {
     const auto build = read_file("build.py");
     CHECK(t.find("ac3611_1_peer_enters_peel_set") != std::string::npos, "3611 AC5: AC1");
     CHECK(t.find("ac3611_4_peer_soak_lookup_stays_hot") != std::string::npos, "3611 AC5: soak");
-    CHECK(build.find("check_cascade_rearm_reconsult_3611") != std::string::npos,
-          "3611 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3611 AC5: build.py wires linter");
     const int rc = std::system(
-        "python3 scripts/check_cascade_rearm_reconsult_3611.py --self-test > /dev/null 2>&1");
+        "python3 scripts/coverage_cascade_rearm_reconsult.py --self-test > /dev/null 2>&1");
     CHECK(rc == 0, "3611 AC5: linter --self-test passes");
     CHECK(read_file("tests/issues/test_issue_3611.cpp").empty(),
           "3611 AC5: no tests/issues/test_issue_3611.cpp");
@@ -987,8 +979,7 @@ static void ac3657_5_source_and_linter() {
     CHECK(t.find("ac3657_2_reject_arms_pending_ub") != std::string::npos, "3657 AC5: AC2 here");
     CHECK(hy.find("ac3657_1_unslotted_production_inconsistent") != std::string::npos,
           "3657 AC5: hybrid AC1");
-    CHECK(build.find("check_unslotted_string_edge_parity_3657") != std::string::npos,
-          "3657 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3657 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3657.cpp").empty(), "3657 AC5: no invent");
     CHECK(read_file("docs/design/3657-unslotted-parity.md").empty(), "3657 AC5: no docs/design");
     CHECK(read_file("src/compiler/evaluator_primitives_obs_eval.cpp")

@@ -1186,8 +1186,7 @@ static void ac3578_3_void_call_sites_observability_cite() {
 
 static void ac3578_4_linter_not_regressed() {
     std::println("\n--- #3578 AC4: #3448 remount/quiet linter does not regress ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_linear_zero_root_green_face_drop_3448.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_zero_root_green_face_drop.py");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(!lint.empty() && lint.find("kTypeLinearProofOutcomeQuiet") != std::string::npos,
           "3578 AC4: #3448 linter still requires Quiet");
@@ -1301,13 +1300,12 @@ static void ac3612_4_source_and_linter() {
     CHECK(t.find("ac3548_4_soft_observe_only") != std::string::npos,
           "3612 AC4: #3548 Soft AC retained");
     // Linter wired.
-    CHECK(build.find("check_remount_densify_pairing_strip_3612") != std::string::npos,
-          "3612 AC4: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3612 AC4: build.py wires linter");
     // Resolve from repo root or build/ (binary cwd varies).
     int rc = std::system(
-        "python3 scripts/check_remount_densify_pairing_strip_3612.py --self-test > /dev/null 2>&1");
+        "python3 scripts/coverage_remount_densify_pairing_strip.py --self-test > /dev/null 2>&1");
     if (rc != 0)
-        rc = std::system("python3 ../scripts/check_remount_densify_pairing_strip_3612.py "
+        rc = std::system("python3 ../scripts/coverage_remount_densify_pairing_strip.py "
                          "--self-test > /dev/null 2>&1");
     CHECK(rc == 0, "3612 AC4: linter --self-test passes");
     CHECK(read_file("tests/issues/test_issue_3612.cpp").empty(),

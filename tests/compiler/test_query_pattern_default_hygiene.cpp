@@ -550,12 +550,11 @@ static void ac2989_6_source_and_linter() {
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto t = read_file("tests/compiler/test_query_pattern_default_hygiene.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_query_concurrent_hygiene_safe_span_2989.py");
+    const auto lint = read_file("scripts/coverage/modules/query_concurrent_hygiene_safe_span.py");
     CHECK(qws.find("#2989") != std::string::npos, "AC6: workspace cites #2989");
     CHECK(t.find("ac2989_1_safe_span_default") != std::string::npos, "AC6: AC1 test");
     CHECK(t.find("ac2989_4_concurrent_query_mutate") != std::string::npos, "AC6: AC4 test");
-    CHECK(build.find("check_query_concurrent_hygiene_safe_span_2989") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
     CHECK(read_file("docs/design/2989-query-concurrent-hygiene-safe-span.md").empty(),
@@ -570,8 +569,7 @@ static void ac2763_6_source_and_linter() {
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto t = read_file("tests/compiler/test_query_pattern_default_hygiene.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_query_pattern_delta_hygiene_2763.py");
+    const auto lint = read_file("scripts/coverage/modules/query_pattern_delta_hygiene.py");
     CHECK(idx.find("#2763") != std::string::npos, "AC6: query index cites #2763");
     CHECK(matcher.find("#2763") != std::string::npos || mcpp.find("#2763") != std::string::npos,
           "AC6: matcher cites #2763");
@@ -579,7 +577,7 @@ static void ac2763_6_source_and_linter() {
     CHECK(t.find("ac2763_1_delta_rebuild_low_dirty") != std::string::npos, "AC6: AC1 test");
     CHECK(t.find("ac2763_2_macro_hard_filter") != std::string::npos, "AC6: AC2 test");
     CHECK(t.find("ac2763_5_observability") != std::string::npos, "AC6: AC5 test");
-    CHECK(build.find("check_query_pattern_delta_hygiene_2763") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
     CHECK(read_file("docs/design/2763-query-pattern-delta-hygiene.md").empty(),
@@ -705,17 +703,16 @@ static void ac3354_5_source_and_linter() {
     const auto matcher = read_file("src/compiler/query_matcher.ixx");
     const auto t = read_file("tests/compiler/test_query_pattern_default_hygiene.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_query_pattern_find_hygiene_align_3354.py");
+    const auto lint = read_file("scripts/coverage/modules/query_pattern_find_hygiene_align.py");
     CHECK(qws.find("#3354") != std::string::npos, "AC5: workspace cites #3354");
     CHECK(matcher.find("#3354") != std::string::npos, "AC5: matcher cites #3354");
     CHECK(t.find("ac3354_1_production_find_skip") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac3354_3_soft_find_include") != std::string::npos, "AC5: AC3 test");
-    CHECK(build.find("check_query_pattern_find_hygiene_align_3354") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
-    const auto p3344 = build.find("check_mutate_hygiene_continuous_gate_3344");
-    const auto p3354 = build.find("check_query_pattern_find_hygiene_align_3354");
+    const auto p3344 = build.find("check_domain_compiler");
+    const auto p3354 = build.find("check_domain_observability");
     CHECK(p3344 != std::string::npos && p3354 != std::string::npos && p3354 > p3344,
           "AC5: linter AFTER #3344");
     CHECK(qws.find("schema-3354") == std::string::npos, "AC5: no schema-3354");

@@ -31,8 +31,7 @@ using aura::test::g_passed;
 
 static void ac3589_1_head_scan_green() {
     std::println("\n--- #3589 AC1: HEAD structural writes sync index ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_index_sync_structural_write_3589.py");
+    const auto lint = read_file("scripts/coverage/modules/index_sync_structural_write.py");
     CHECK(lint.find("Issue #3589") != std::string::npos, "3589 AC1: linter cites #3589");
     CHECK(lint.find("classify_structural_writes") != std::string::npos,
           "3589 AC1: executable classifier");
@@ -51,8 +50,7 @@ static void ac3589_1_head_scan_green() {
 
 static void ac3589_2_linter_rejects_unsynced_write() {
     std::println("\n--- #3589 AC2: linter rejects unsynced structural write ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_index_sync_structural_write_3589.py");
+    const auto lint = read_file("scripts/coverage/modules/index_sync_structural_write.py");
     CHECK(lint.find("unsynced set_child") != std::string::npos,
           "3589 AC2: synthetic unsynced-write self-test");
     CHECK(lint.find("mark_dirty_upward-synced write") != std::string::npos,

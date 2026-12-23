@@ -869,13 +869,13 @@ static void ac2930_5_linter_and_no_design() {
     std::println("\n--- #2930 AC6: linter + no docs/design ---");
     const auto t = read_file("tests/compiler/test_envframe_epoch_batch.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_bridge_epoch_zero_stale_2930.py");
+    const auto lint = read_file("scripts/coverage/modules/bridge_epoch_zero_stale.py");
     CHECK(t.find("ac2930_1_production_zero_treated_stale") != std::string::npos, "AC6: AC1 test");
     CHECK(t.find("ac2930_2_legacy_trust_fixtures") != std::string::npos, "AC6: AC2 test");
     CHECK(t.find("ac2930_3_stamped_and_remount_unchanged") != std::string::npos, "AC6: AC3 test");
     CHECK(t.find("ac2930_4_query_and_source") != std::string::npos, "AC6: AC4/5 test");
     CHECK(!lint.empty() && lint.find("2930") != std::string::npos, "AC6: linter present");
-    CHECK(build.find("check_bridge_epoch_zero_stale_2930") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("bridge-epoch-zero-stale-2930") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(read_file("docs/design/2930-bridge-epoch-zero-stale.md").empty(),
@@ -999,13 +999,13 @@ static void ac3267_5_source_and_linter() {
     std::println("\n--- #3267 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_envframe_epoch_batch.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_env_publish_lock_3267.py");
+    const auto lint = read_file("scripts/coverage/modules/env_publish_lock.py");
     CHECK(t.find("ac3267_1_publish_takes_env_frames_lock") != std::string::npos, "3267 AC5: AC1");
     CHECK(t.find("ac3267_2_combined_bridge_state") != std::string::npos, "3267 AC5: AC2");
     CHECK(t.find("ac3267_3_epoch_before_lock_comment") != std::string::npos, "3267 AC5: AC3");
     CHECK(t.find("ac3267_4_legacy_trust_read_once") != std::string::npos, "3267 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3267") != std::string::npos, "3267 AC5: linter");
-    CHECK(build.find("check_env_publish_lock_3267") != std::string::npos, "3267 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3267 AC5: build.py");
     CHECK(read_file("docs/design/3267-env-publish-lock.md").empty(),
           "3267 AC5: no docs/design per #1655");
     CHECK(read_file("tests/compiler/test_issue_3267.cpp").empty(),

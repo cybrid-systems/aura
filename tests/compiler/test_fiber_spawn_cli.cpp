@@ -152,7 +152,7 @@ static void ac5_source() {
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_fiber_spawn_cli") != std::string::npos, "AC5: cmake");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_fiber_spawn_cli_2656") != std::string::npos, "AC5: coverage");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: coverage");
 }
 
 // ── AC6: #2685 binding contract — two spawns → two positive ids ──

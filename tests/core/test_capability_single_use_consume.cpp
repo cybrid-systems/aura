@@ -272,14 +272,13 @@ static void ac3142_4_additive_metrics_and_source_cite() {
           "AC4: fiber_mutation.cpp cites #3142");
 
     // Linter exists
-    const auto linter = read_file("scripts/coverage/checks/check_session_bound_dtor_cascade.py");
+    const auto linter = read_file("scripts/coverage/modules/session_bound_dtor_cascade.py");
     CHECK(!linter.empty() && linter.find("Issue #3142") != std::string::npos,
           "AC5: linter exists and cites #3142");
 
     // build.py wires linter
     const auto build = read_file("build.py");
-    CHECK(build.find("check_session_bound_dtor_cascade") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
 
     // No docs/design/, no tests/issues/test_issue_3142.cpp
     CHECK(!std::filesystem::exists("docs/design/3142-castop-typed-meta-phase-c.md"),
@@ -454,8 +453,7 @@ static void ac3207_4_source_cite_and_linter() {
           "AC5: steal path uses locked mark");
     CHECK(fiber.find("revoke_session_grants_on_steal_or_abort_locked") != std::string::npos,
           "AC5: steal path uses locked abort revoke");
-    CHECK(build.find("check_dual_evaluator_cascade_3207") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!std::filesystem::exists("tests/core/test_issue_3207.cpp"),
           "AC5: no tests/core/test_issue_3207.cpp");
     CHECK(!std::filesystem::exists("tests/issues/test_issue_3207.cpp"),
@@ -707,8 +705,7 @@ static void ac3209_5_soft_zero_cost_and_source() {
           "AC5: for-mid stolen mark");
     CHECK(steal.find("Issue #3209") != std::string::npos, "AC5: steal path cites #3209");
     CHECK(bound.find("Issue #3209") != std::string::npos, "AC5: Guard dtor cites #3209");
-    CHECK(build.find("check_session_grant_quiesce_3209") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_core") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!std::filesystem::exists("tests/core/test_issue_3209.cpp"), "AC5: no invent");
     CHECK(!std::filesystem::exists("docs/design/3209-session-quiesce.md"), "AC5: no docs/design");
 }
@@ -909,8 +906,7 @@ static void ac3241_4_source_cite_and_linter() {
           "AC5: steal/abort still locked helper");
     CHECK(eval_sec.find("revoke_session_grants_for_locked") != std::string::npos,
           "AC5: TenantScope cascade unchanged");
-    CHECK(build.find("check_session_grant_peer_fiber_3241") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC6: build.py wires linter");
     CHECK(!std::filesystem::exists("tests/core/test_issue_3241.cpp"), "AC6: no invent");
     CHECK(!std::filesystem::exists("docs/design/3241-session-grant-peer-fiber.md"),
           "AC6: no docs/design/");
@@ -1024,8 +1020,7 @@ static void ac3799_4_source_cite_and_linter() {
     CHECK(steal.find("captured_fiber_id()") != std::string::npos ||
               eval_ixx.find("captured_fiber_id()") != std::string::npos,
           "AC4: Guard captured_fiber_id accessor");
-    CHECK(build.find("check_session_revoke_fiber_zero_3799") != std::string::npos,
-          "AC4: build.py wires linter");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC4: build.py wires linter");
     CHECK(!std::filesystem::exists("tests/core/test_issue_3799.cpp"), "AC4: no invent");
     CHECK(!std::filesystem::exists("docs/design/3799-session-revoke-fiber-zero.md"),
           "AC4: no docs/design/");
@@ -1141,12 +1136,11 @@ static void ac3144_4_additive_counter_and_source_cite() {
           "AC4: security_capabilities.h cites #3144");
     CHECK(sec_cap.find("wildcard_strip_tenant_admin_effect_total_v_read") != std::string::npos,
           "AC4: accessor exported");
-    const auto linter = read_file("scripts/coverage/checks/check_wildcard_effects_for_fence.py");
+    const auto linter = read_file("scripts/coverage/modules/wildcard_effects_for_fence.py");
     CHECK(!linter.empty() && linter.find("Issue #3144") != std::string::npos,
           "AC5: linter exists and cites #3144");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_wildcard_effects_for_fence") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!std::filesystem::exists("docs/design/3144-castop-typed-meta-phase-c.md"),
           "AC5: no docs/design/3144-*.md");
     CHECK(!std::filesystem::exists("tests/issues/test_issue_3144.cpp"),
@@ -1961,12 +1955,11 @@ static void ac3279_5_source_cite_and_linter() {
           "AC5: outermost Guard enter trigger cites #3279");
     CHECK(boundary.find("sweep_session_bound_orphans") != std::string::npos,
           "AC5: trigger calls sweep");
-    const auto lint = read_file("scripts/coverage/checks/check_session_bound_orphan_sweep_3279.py");
+    const auto lint = read_file("scripts/coverage/modules/session_bound_orphan_sweep.py");
     CHECK(!lint.empty() && lint.find("#3279") != std::string::npos,
           "AC5: linter present and cites #3279");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_session_bound_orphan_sweep_3279.py") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc.py") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!std::filesystem::exists("docs/design/3279-"), "AC5: no docs/design per #1655");
     CHECK(!std::filesystem::exists("tests/issues/test_issue_3279.cpp"),
           "AC5: no invent test per #81967");
@@ -2086,9 +2079,8 @@ static void ac3333_6_source_and_linter() {
     std::println("\n--- #3333 AC6: source-cite + linter + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto test_self = read_file("tests/core/test_capability_single_use_consume.cpp");
-    const auto lint2707 = read_file("scripts/coverage/checks/check_mid_join_fail_closed_2707.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_provenance_contributing_mid_3333.py");
+    const auto lint2707 = read_file("scripts/coverage/modules/mid_join_fail_closed.py");
+    const auto lint = read_file("scripts/coverage/modules/provenance_contributing_mid.py");
     const auto build = read_file("build.py");
     CHECK(cap.find("Issue #3333") != std::string::npos, "3333 AC6: capability_model cites #3333");
     CHECK(cap.find("required != Effect::None && !has_effect(g.effects, required)") !=
@@ -2100,8 +2092,7 @@ static void ac3333_6_source_and_linter() {
     CHECK(!lint2707.empty() && lint2707.find("#2707") != std::string::npos,
           "3333 AC6: #2707 linter retained");
     CHECK(!lint.empty() && lint.find("Issue #3333") != std::string::npos, "3333 AC6: linter");
-    CHECK(build.find("check_provenance_contributing_mid_3333") != std::string::npos,
-          "3333 AC6: build.py after #2707");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3333 AC6: build.py after #2707");
     CHECK(test_self.find("ac3333_1_unrelated_grant_does_not_poison") != std::string::npos,
           "3333 AC6: AC1 in suite");
     CHECK(!std::filesystem::exists("tests/core/test_issue_3333.cpp"),
@@ -2124,7 +2115,7 @@ static void ac3333_6_source_and_linter() {
 //        self-deadlock and keeps #3177 session_bound + wrapper mid.
 //   AC5: Soft/Off — no forced single_use (zero-cost contract).
 //   AC6: source-cite + linter (scripts/coverage/checks/
-//        check_grant_lifetime_alignment_3436.py); no test_issue_3436.cpp;
+//        check_domain_core.py); no test_issue_3436.cpp;
 //        no docs/design/3436-*.
 
 static void ac3436_1_string_path_forced_single_use() {
@@ -2581,10 +2572,9 @@ static void ac3839_4_source_cite() {
     CHECK(sec.find("grant_capability(std::move(cap), single_use, session_bound,") !=
               std::string::npos,
           "3839 AC4: string path passes session_bound");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_string_grant_session_bound_3839.py");
+    const auto linter = read_file("scripts/coverage/modules/string_grant_session_bound.py");
     CHECK(!linter.empty(), "3839 AC4: coverage linter present");
-    CHECK(read_file("build.py").find("check_string_grant_session_bound_3839") != std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_core") != std::string::npos,
           "3839 AC4: build.py wires linter");
     CHECK(read_file("tests/core/test_issue_3839.cpp").empty(), "3839 AC4: no test_issue_3839.cpp");
     CHECK(!std::filesystem::exists("docs/design/3839-string-grant-session.md"),
@@ -3615,7 +3605,7 @@ int run_test_capability_single_use_consume() {
               "AC5: durable grants do not consume single_use");
 
         // Posture prim must reference kHighRiskMask — the linter (AC5 in
-        // check_production_default_single_use_2882.py) cross-checks both
+        // check_domain_misc.py) cross-checks both
         // sides (evaluator_security.cpp + evaluator_primitives_security.cpp).
         const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
         CHECK(posture.find("kHighRiskMask") != std::string::npos,
@@ -3641,7 +3631,7 @@ int run_test_capability_single_use_consume() {
               "AC6: evaluator_primitives_security.cpp cites schema-2882");
 
         // build.py wires the new linter.
-        CHECK(build.find("check_production_default_single_use_2882") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "AC6: build.py wires #2882 linter");
 
         // No new test_issue_2882.cpp (per #81967).
@@ -3801,7 +3791,7 @@ int run_test_capability_single_use_consume() {
               "AC5: mutation-session-grant-wired");
         CHECK(posture.find("capability-session-revoke-total") != std::string::npos,
               "AC5: session-revoke-total key");
-        CHECK(build.find("check_mutation_session_grant_2944") != std::string::npos,
+        CHECK(build.find("check_domain_compiler") != std::string::npos,
               "AC6: build.py wires linter");
         std::ifstream invent("tests/core/test_issue_2944.cpp");
         if (!invent.good())
@@ -3964,7 +3954,7 @@ int run_test_capability_single_use_consume() {
             CHECK(sec.find("Issue #2967") != std::string::npos,
                   "AC5: evaluator_security.cpp cites Issue #2967");
             CHECK(ixx.find("#2967") != std::string::npos, "AC5: evaluator.ixx cites #2967");
-            CHECK(build.find("check_capability_durable_gate_2967") != std::string::npos,
+            CHECK(build.find("check_domain_core") != std::string::npos,
                   "AC5: build.py wires #2967 linter");
 
             // No new test_issue_2967.cpp (per #81967).
@@ -4453,8 +4443,7 @@ static void ac4038_6_source_cite() {
           "AC6: provenance stale-session skip");
     CHECK(cap.find("effects_for_locked(tenant, prov.mutation_id)") != std::string::npos,
           "AC6: posture join on caller mid");
-    CHECK(build.find("check_session_revoke_host_cohort_4038") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(!std::filesystem::exists("tests/core/test_issue_4038.cpp"), "AC6: no invent");
     CHECK(!std::filesystem::exists("docs/design/4038-host-cohort-revoke.md"),
           "AC6: no docs/design/");
@@ -4766,8 +4755,8 @@ static void ac4234_5_source_cite() {
     CHECK(sec.find("// Issue #4234: Exec joins the production high-risk force family") !=
               std::string::npos,
           "4234 AC5: rationale comment cites #4234");
-    CHECK(!read_file("scripts/check_exec_high_risk_force_4234.py").empty(),
-          "4234 AC5: ship linter exists (scripts/check_exec_high_risk_force_4234.py)");
+    CHECK(!read_file("scripts/coverage_exec_high_risk_force.py").empty(),
+          "4234 AC5: ship linter exists (scripts/coverage_exec_high_risk_force.py)");
     CHECK(read_file("tests/core/test_issue_4234.cpp").empty(),
           "4234 AC5: no tests/**/test_issue_4234.cpp (per #81934)");
     CHECK(!std::filesystem::exists("docs/design/4234-exec-high-risk-force.md"),

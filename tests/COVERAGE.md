@@ -1,7 +1,7 @@
 # Coverage policy (runtime vs gate)
 
 This is the SSOT for how an issue ships its contract. Agents: follow the
-decision tree. Gate enforces it (`check_coverage_policy.py`).
+decision tree. Gate enforces it (`check_domain_tests.py`).
 
 ## Decision tree
 
@@ -54,14 +54,17 @@ better than a JSON row, and they break on renames.
 | Path | Role |
 |------|------|
 | `tests/<module>/test_*.cpp`, `tests/suite/*.aura` | behavior |
-| `scripts/coverage/manifests/<N>.json` | declarative source-cite |
-| `scripts/coverage/checks/check_*.py` | custom static logic only |
-| `scripts/coverage/runner.py` | runs manifests |
-| `scripts/coverage/run_checks.py` | gate: remaining check_*.py + manifests |
+| `scripts/coverage/manifests/<domain>.json` | declarative source-cite grouped by domain (`entries[].issue` provenance) |
+| `scripts/coverage/checks/check_domain_*.py` | domain aggregates (one per domain) |
+| `scripts/coverage/modules/<name>.py` | static coverage logic modules |
+| `scripts/coverage/module_registry.json` | module → domain + argv registry |
+| `scripts/coverage/consolidation_map.json` | old script/manifest → new carrier mapping (#6148) |
+| `scripts/coverage/runner.py` | runs grouped manifests |
+| `scripts/coverage/run_checks.py` | gate: domain aggregates + grouped manifests |
 | `scripts/coverage/fold_simple_checks.py` | fold leftover substring scripts (`--wrappers-only` / `--apply`) |
 | `scripts/coverage/retarget_pins.py` | rewrite a manifest path when a test file moves (`--from` / `--to`) |
-| `scripts/coverage/simple_check_grandfather.txt` | existing substring `check_*.py` still allowed; **do not add names** |
-| `scripts/coverage/manifest_skip.txt` | stale manifests skipped by `runner.py --all` |
+| `scripts/coverage/simple_check_grandfather.txt` | emptied (#6148); do not add names |
+| `docs/coverage-consolidation.md` | consolidated layout and freeze-list retirement details |
 
 ```bash
 python3 scripts/coverage/runner.py --issue 3457

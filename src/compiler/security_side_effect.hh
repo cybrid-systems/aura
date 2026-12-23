@@ -27,8 +27,8 @@
 // TU only). Do NOT call check_and_record_effect from primitives — the
 // check_sole_require_effect_2706 linter fails the gate on bare calls.
 //
-// Gate: scripts/coverage/checks/check_side_effect_security.py +
-// scripts/coverage/checks/check_sole_require_effect_2706.py (./build.py gate)
+// Gate: scripts/coverage/modules/side_effect_security.py +
+// scripts/coverage/modules/sole_require_effect.py (./build.py gate)
 // fails if a new effectful name is registered without coverage markers or
 // if production TUs call check_and_record_effect directly.
 //

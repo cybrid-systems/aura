@@ -26,9 +26,9 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 sys.path.insert(0, str(ROOT / "scripts" / "coverage" / "checks"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
-from check_stdlib_unbound_5169 import engine_names, unbound_qualified_calls  # noqa: E402
+from check_domain_misc import engine_names, unbound_qualified_calls  # noqa: E402
 
-CHECK = ROOT / "scripts" / "coverage" / "checks" / "check_stdlib_unbound_5169.py"
+CHECK = ROOT / "scripts" / "coverage" / "checks" / "check_domain_misc.py"
 DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)"
 
 

@@ -675,8 +675,7 @@ static void ac3651_5_source_wiring() {
               cpp.find("capability-deny") != std::string::npos,
           "3651 AC5: reason strings stable");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_expand_all_deny_codes_3651") != std::string::npos,
-          "3651 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3651 AC6: build.py wires linter");
     const std::string issue_artifact = std::string("test_issue_") + "3651";
     CHECK(cpp.find(issue_artifact) == std::string::npos, "3651 AC6: no tests/issues artifact");
     CHECK(read_file("docs/design/3651-expand-all-deny-restore.md").empty(),
@@ -1201,7 +1200,7 @@ static void ac3608_6_source_and_linter() {
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     const auto ast = read_file("src/core/ast.ixx");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/check_expand_checkpoint_local_rollback_3608.py");
+    const auto lint = read_file("scripts/coverage_expand_checkpoint_local_rollback.py");
     CHECK(cpp.find("Issue #3608") != std::string::npos, "3608 AC6: macro_expansion cites #3608");
     CHECK(cpp.find("install_local_snapshot") != std::string::npos,
           "3608 AC6: local snapshot armed");
@@ -1210,8 +1209,7 @@ static void ac3608_6_source_and_linter() {
     CHECK(ast.find("void truncate_to(std::size_t keep_size)") != std::string::npos,
           "3608 AC6: truncate primitive");
     CHECK(!lint.empty() && lint.find("3608") != std::string::npos, "3608 AC6: linter present");
-    CHECK(build.find("check_expand_checkpoint_local_rollback_3608") != std::string::npos,
-          "3608 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3608 AC6: build.py wires linter");
     CHECK(read_file("docs/design/3608-expand-checkpoint-local-rollback.md").empty(),
           "3608 AC6: no docs/design/3608-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_3608.cpp").empty(),

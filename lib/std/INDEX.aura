@@ -15,7 +15,7 @@
 ; either order since #2766 (prologue Phase 0 + dual-path pool),
 ; but export-first is the stdlib canonical form (orchestrator #2768,
 ; audit #2769). Do not reintroduce require-before-export without
-; updating scripts/coverage/checks/check_stdlib_require_export_audit_2769.py
+; updating scripts/coverage/modules/stdlib_require_export_audit.py
 ; (use --fix to reorder).
 
 ; ── Leaving std (#5693) ─────────────────────────────────────────

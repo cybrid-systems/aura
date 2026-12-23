@@ -14,7 +14,7 @@
 //        registry (single source of truth) — no separate write needed.
 //        Primary gate: CapabilityRegistry::sandbox_mode is private + the
 //        SOLE friend is `aura::core::sandbox::set_mode` (compile-time).
-//        Secondary gate: scripts/check_sandbox_mode_authority.py linter.
+//        Secondary gate: scripts/coverage_sandbox_mode_authority.py linter.
 //   AC4: AURA_SANDBOX=off / Restricted / Strict production defaults
 //        still apply via the same authority (covered by the existing
 //        test_production_security_defaults.cpp + the refactor that
@@ -213,11 +213,11 @@ int run_test_sandbox_mode_authority_a() {
         set_mode(SandboxMode::Strict);
         const auto after = snapshot_sandbox_authority_stats().authority_set_total;
         CHECK(after - before == 2, "AC3: authority_set_total += 2");
-        // The linter script `scripts/check_sandbox_mode_authority.py`
+        // The linter script `scripts/coverage_sandbox_mode_authority.py`
         // gates direct `reg.sandbox_mode =` writes outside the
         // authority. The compile-time gate is the friend declaration.
         const std::string linter_path =
-            std::string(AURA_SOURCE_DIR) + "/scripts/check_sandbox_mode_authority.py";
+            std::string(AURA_SOURCE_DIR) + "/scripts/coverage_sandbox_mode_authority.py";
         std::error_code ec;
         const bool exists = std::filesystem::exists(linter_path, ec);
         CHECK(exists, "AC3: linter script exists (secondary gate)");
@@ -272,7 +272,7 @@ int run_test_sandbox_mode_authority_a() {
         //   - src/compiler/security_defaults.hh (apply_aura_sandbox_env +
         //     apply_production_security_defaults step 2 use the authority)
         //   - 14 test files updated to use the authority
-        //   - scripts/check_sandbox_mode_authority.py (linter gate)
+        //   - scripts/coverage_sandbox_mode_authority.py (linter gate)
         // No docs/design/ — design rationale lives in the commit
         // message + close comment.
         std::println("  commit message + close comment carry the design rationale");

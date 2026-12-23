@@ -169,7 +169,7 @@ int run_test_grant_bound_mid_force() {
         // Verify the linter is wired (runs fast; ensures CI gate stays green).
         const std::string linter_out = [] {
             std::FILE* p =
-                popen("python3 scripts/check_grant_mid_refused_3090.py --strict 2>&1", "r");
+                popen("python3 scripts/coverage_grant_mid_refused.py --strict 2>&1", "r");
             if (!p)
                 return std::string{};
             char buf[4096]{};
@@ -180,7 +180,7 @@ int run_test_grant_bound_mid_force() {
             return out;
         }();
         CHECK(linter_out.find("[OK]") != std::string::npos,
-              "#3090 AC6: linter check_grant_mid_refused_3090.py stays clean");
+              "#3090 AC6: linter check_domain_core.py stays clean");
     }
     // ── AC7 (#3721): production MSE policy row is session-bound + single-use ──
     {

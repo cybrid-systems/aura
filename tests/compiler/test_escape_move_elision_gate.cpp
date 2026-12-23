@@ -634,7 +634,7 @@ static void ac2899_5_source_cite() {
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2899.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(aud.find("2899") != std::string::npos, "2899 AC5: audit cites #2899");
     CHECK(aud.find("linear_ir_fastpath_try_skip") != std::string::npos, "2899 AC5: try_skip");
@@ -818,7 +818,7 @@ static void ac2964_6_source_cite() {
     const auto low = read_file("src/compiler/lowering_linear_types_impl.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2964.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(aud.find("linear_fast_path_ok") != std::string::npos, "2964 AC6: linear_fast_path_ok");
     CHECK(aud.find("2964") != std::string::npos, "2964 AC6: audit cites #2964");
@@ -966,7 +966,7 @@ static void ac3006_5_schema_lineage() {
 static void ac3006_6_linter_no_design() {
     std::println("\n--- #3006 AC6: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3006.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3006_1_production_dirty_root") != std::string::npos, "3006 AC6: AC1");
     CHECK(t.find("ac3006_2_no_elide_under_false") != std::string::npos, "3006 AC6: AC2");
@@ -1118,14 +1118,12 @@ static void ac3030_5_schema_and_wire() {
 static void ac3030_6_linter_no_design() {
     std::println("\n--- #3030 AC6: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_type_linear_proof_clear_on_abort_3030.py");
+    const auto lint = read_file("scripts/coverage/modules/type_linear_proof_clear_on_abort.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3030_1_abort_clears_fast_path") != std::string::npos, "3030 AC6: AC1");
     CHECK(t.find("ac3030_2_fresh_stamp_restores") != std::string::npos, "3030 AC6: AC2");
     CHECK(!lint.empty() && lint.find("#3030") != std::string::npos, "3030 AC6: linter");
-    CHECK(build.find("check_type_linear_proof_clear_on_abort_3030") != std::string::npos,
-          "3030 AC6: build.py gate");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3030 AC6: build.py gate");
     CHECK(read_file("tests/compiler/test_issue_3030.cpp").empty(),
           "3030 AC6: no test_issue_3030.cpp");
     CHECK(read_file("docs/design/3030-type-linear-proof-abort.md").empty(),
@@ -1371,8 +1369,7 @@ static void ac3238_4_source_linter() {
     const auto build = read_file("build.py");
     CHECK(aud.find("kLinearFastPathLiveMutationDensifyIssue = 3238") != std::string::npos,
           "ac3238_4_source_linter: stamp");
-    CHECK(build.find("check_linear_fast_path_live_mutation_densify_3238") != std::string::npos,
-          "3238 AC4: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3238 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3238.cpp").empty(), "3238 AC4: no invent");
     CHECK(read_file("docs/design/3238-linear-fast-path-live-densify.md").empty(),
           "3238 AC4: no docs/design");
@@ -1501,7 +1498,7 @@ static void ac3446_5_soft_no_new_key() {
     const auto build = read_file("build.py");
     CHECK(jit.find("schema-3446") == std::string::npos, "3446 AC5: no schema-3446 in jit");
     CHECK(mut.find("schema-3446") == std::string::npos, "3446 AC5: no new query key");
-    CHECK(build.find("check_linear_epoch_fence_elision_typed_3446") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3446 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3446-linear-epoch-fence.md").empty(),
           "3446 AC5: no docs/design/3446-* per #1655");
@@ -1872,7 +1869,7 @@ static void ac3591_1_elision_routes_predicate() {
 
 static void ac3591_2_linter_rejects_unsynced_elide() {
     std::println("\n--- #3591 AC2: linter rejects unsynced elision ---");
-    const auto lint = read_file("scripts/coverage/checks/check_linear_elision_fast_path_3591.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_elision_fast_path.py");
     CHECK(lint.find("Issue #3591") != std::string::npos, "3591 AC2: linter cites #3591");
     CHECK(lint.find("classify_elision_decisions") != std::string::npos,
           "3591 AC2: executable classifier");
@@ -2071,16 +2068,15 @@ static void ac3663_4_drop_and_executor_unchanged() {
 
 static void ac3663_5_suite_linter_no_invent() {
     std::println("\n--- #3663 AC5: suite + linter; no invent / docs / query key ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_linear_move_elision_abort_live_3663.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_move_elision_abort_live.py");
     CHECK(lint.find("Issue #3663") != std::string::npos, "3663 AC5: linter cites #3663");
     CHECK(lint.find("aura_jit_linear_move_drop_elision_ok") != std::string::npos,
           "3663 AC5: linter requires elision_ok ABI");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_linear_move_elision_abort_live_3663") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3663 AC5: build.py wires linter");
-    const auto p3662 = build.find("check_is_coercible_dynamic_prod_3662");
-    const auto p3663 = build.find("check_linear_move_elision_abort_live_3663");
+    const auto p3662 = build.find("check_domain_misc");
+    const auto p3663 = build.find("check_domain_compiler");
     CHECK(p3662 != std::string::npos && p3663 != std::string::npos && p3662 < p3663,
           "3663 AC5: linter AFTER #3662");
     CHECK(read_file("tests/compiler/test_issue_3663.cpp").empty() &&

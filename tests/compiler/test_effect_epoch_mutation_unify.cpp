@@ -491,12 +491,11 @@ static void ac3335_6_source_and_linter() {
     auto ixx = read_file("src/compiler/evaluator.ixx");
     CHECK(ixx.find("std::uint64_t bridge_epoch = 0;") != std::string::npos,
           "3335 AC6: MutationAuditEntry END-appends bridge_epoch");
-    auto lint = read_file("scripts/coverage/checks/check_mutation_audit_epoch_3335.py");
+    auto lint = read_file("scripts/coverage/modules/mutation_audit_epoch.py");
     CHECK(!lint.empty() && lint.find("Issue #3335") != std::string::npos, "3335 AC6: linter");
     auto build = read_file("build.py");
-    CHECK(build.find("check_mutation_audit_epoch_3335") != std::string::npos, "3335 AC6: build.py");
-    CHECK(build.find("check_require_effect_mid_ssot_3296") != std::string::npos,
-          "3335 AC6: #3296 linter retained");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3335 AC6: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3335 AC6: #3296 linter retained");
     CHECK(read_file("tests/compiler/test_issue_3335.cpp").empty(),
           "3335 AC6: no test_issue_3335.cpp (#81967)");
 }

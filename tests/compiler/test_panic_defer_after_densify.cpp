@@ -179,7 +179,7 @@ static void ac5_source_cite() {
 // AC9: audit_panic_defer_after_densify modified to read production_lock +
 //     soft_override (mirrors #2338 / #2546 / #2596 pattern).
 // AC10: build.py wires cmd_panic_residual_densify_hard_2598_coverage +
-//      scripts/coverage/manifests/2598.json present.
+//      scripts/coverage/manifests/core.json present.
 static void ac6_production_lock_helper_source_cite() {
     std::println("\n--- #2598 AC6: gc_defer_production_locked helper source-cite ---");
     const auto gh = read_file("src/core/gc_hooks.h");
@@ -217,9 +217,9 @@ static void ac8_production_lock_source_cite() {
 static void ac9_build_gate_wiring_source_cite() {
     std::println("\n--- #2598 AC9: build.py + gate script source-cite ---");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2598.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC9: build.py wires cmd_panic_residual_densify_hard_2598_coverage (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2598.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC9: build.py runs check_panic_residual_densify_hard_2598 gate (manifest SSOT)");
 }
 

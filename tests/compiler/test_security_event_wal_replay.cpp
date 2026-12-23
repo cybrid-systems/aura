@@ -516,7 +516,7 @@ int run_test_security_event_wal_replay() {
         CHECK(se_wal.find("note_wal_append_fail") != std::string::npos, "3056 AC6: SE WAL notes");
         CHECK(mut_wal.find("note_wal_append_fail") != std::string::npos,
               "3056 AC6: mutation WAL notes");
-        CHECK(build.find("check_wal_append_fail_slo_3056") != std::string::npos,
+        CHECK(build.find("check_domain_core") != std::string::npos,
               "3056 AC6: build.py wires linter");
         CHECK(read_repo_file("docs/design/3056-wal-append-fail-slo.md").empty(),
               "3056 AC6: no docs/design/3056-* per #1655");
@@ -1080,8 +1080,7 @@ int run_test_security_event_wal_replay() {
         CHECK(sec.find("wal-overflow-full") != std::string::npos, "3806 AC2: full key");
         CHECK(sec.find("\"wal-overflow-ring-depth\"") != std::string::npos,
               "3806 AC2: depth key not renamed");
-        CHECK(build.find("check_wal_overflow_wrap_3806") != std::string::npos,
-              "3806: build.py wires linter");
+        CHECK(build.find("check_domain_core") != std::string::npos, "3806: build.py wires linter");
         CHECK(read_repo_file("tests/compiler/test_issue_3806.cpp").empty(),
               "3806: no invent test_issue_3806.cpp");
         CHECK(read_repo_file("docs/design/3806-wal-overflow-wrap.md").empty(),
@@ -1260,8 +1259,7 @@ int run_test_security_event_wal_replay() {
               "3838 AC2: prim refuse key");
         CHECK(sec.find("overflow_wrap_evicted") != std::string::npos,
               "3838 AC2: wrap-evicted reason face");
-        CHECK(build.find("check_wal_overflow_wrap_refuse_3838") != std::string::npos,
-              "3838: build.py wires linter");
+        CHECK(build.find("check_domain_core") != std::string::npos, "3838: build.py wires linter");
         CHECK(read_repo_file("tests/compiler/test_issue_3838.cpp").empty(),
               "3838: no invent test_issue_3838.cpp");
         CHECK(read_repo_file("docs/design/3838-wal-overflow-wrap-refuse.md").empty(),

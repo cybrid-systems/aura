@@ -1055,13 +1055,12 @@ static void ac2987_5_query_additive() {
 
 static void ac2987_6_source_and_linter() {
     std::println("\n--- #2987 AC6: source-cite + linter ---");
-    const auto lint = read_file("scripts/coverage/checks/check_mailbox_delivery_safety_2987.py");
+    const auto lint = read_file("scripts/coverage/modules/mailbox_delivery_safety.py");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("2987") != std::string::npos, "2987 AC6: linter");
     CHECK(t.find("ac2987_1_inject_residual_bp") != std::string::npos, "2987 AC6: AC1 test");
-    CHECK(build.find("check_mailbox_delivery_safety_2987") != std::string::npos,
-          "2987 AC6: build.py");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "2987 AC6: build.py");
     CHECK(read_file("docs/design/2987-mailbox-delivery-safety.md").empty(),
           "2987 AC6: no docs/design/");
     CHECK(read_file("tests/serve/test_issue_2987.cpp").empty(), "2987 AC6: no invent test");
@@ -1168,7 +1167,7 @@ static void ac3036_5_source_linter_chaos() {
     std::println("\n--- #3036 AC5: linter + chaos production_defaults ---");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3036.json");
+    const auto lint = read_file("scripts/coverage/manifests/serve.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3036_1_production_residual_hard_bp") != std::string::npos, "3036 AC5: AC1");
     CHECK(chaos.find("apply_production_audit_defaults") != std::string::npos,
@@ -1682,7 +1681,7 @@ static void ac2849_6_soft_never_weakens() {
     // Residual after budget still #2551 hard throttle (source-cite).
     CHECK(mb.find("mailbox_hold_starvation_hard_total") != std::string::npos,
           "2849 AC6: residual after budget #2551 hard counter retained");
-    CHECK(true, "2849 AC6: coverage linter check_mailbox_mid_mutation_delivery_2849.py");
+    CHECK(true, "2849 AC6: coverage linter check_domain_serve.py");
 }
 
 // ── Issue #2700 AC1+AC2: explicit happens-before contract — mailbox
@@ -1745,7 +1744,7 @@ static void ac2700_5_query_keys_and_source_cite() {
     const auto q = read_query_srcs();
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_handoff_ref_mailbox_gate_2700.py");
+    const auto lint = read_file("scripts/coverage/modules/handoff_ref_mailbox_gate.py");
 
     CHECK(mb.find("Issue #2700") != std::string::npos, "AC5: mb cites #2700");
     CHECK(q.find("handoff-reject-total") != std::string::npos, "AC5: query handoff-reject-total");
@@ -1761,8 +1760,7 @@ static void ac2700_5_query_keys_and_source_cite() {
           "AC5: AC4 test present");
     CHECK(t.find("ac2700_5_query_keys_and_source_cite") != std::string::npos, "AC5: AC5 self-test");
     CHECK(t.find("ac2700_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
-    CHECK(build.find("check_handoff_ref_mailbox_gate_2700") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2700") != std::string::npos, "AC5: linter covers #2700");
 }
 
@@ -1923,7 +1921,7 @@ static void ac2903_5_source_cite_no_docs_design() {
     const auto health = read_file("src/compiler/mutation_concurrency_health.hh");
     const auto query = read_query_srcs();
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2903.json");
+    const auto lint = read_file("scripts/coverage/manifests/serve.json");
     CHECK(mb.find("Issue #2903") != std::string::npos || mb.find("#2903") != std::string::npos,
           "AC5: mailbox cites #2903");
     CHECK(mb.find("note_mailbox_under_boundary_wait_sample") != std::string::npos,
@@ -2131,8 +2129,7 @@ static void ac2958_5_source_and_linter() {
     const auto msg = read_file("src/compiler/evaluator_primitives_messaging.cpp");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_mailbox_defer_slo_hold_cancel_2958.py");
+    const auto lint = read_file("scripts/coverage/modules/mailbox_defer_slo_hold_cancel.py");
     CHECK(mb.find("Issue #2958") != std::string::npos || mb.find("#2958") != std::string::npos,
           "AC5: mailbox cites #2958");
     CHECK(mb.find("maybe_mailbox_defer_slo_hold_cancel") != std::string::npos,
@@ -2148,8 +2145,7 @@ static void ac2958_5_source_and_linter() {
     CHECK(t.find("ac2958_3_one_shot_no_storm") != std::string::npos, "AC5: AC3");
     CHECK(t.find("ac2958_4_query_additive") != std::string::npos, "AC5: AC4");
     CHECK(!lint.empty() && lint.find("2958") != std::string::npos, "AC5: linter present");
-    CHECK(build.find("check_mailbox_defer_slo_hold_cancel_2958") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/2958-mailbox-defer-slo-hold-cancel.md").empty(),
           "AC5: no docs/design/2958-* per #1655");
     CHECK(read_file("tests/serve/test_issue_2958.cpp").empty(),
@@ -2302,7 +2298,7 @@ static void ac3002_5_source_and_linter() {
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/3002.json");
+    const auto lint = read_file("scripts/coverage/manifests/orch.json");
     CHECK(mb.find("kMailboxHoldSloSsotIssue = 3002") != std::string::npos, "AC5: issue stamp");
     CHECK(mb.find("sample_mailbox_hold_slo_live") != std::string::npos, "AC5: sample helper");
     CHECK(gate.find("Issue #3002") != std::string::npos, "AC5: gate cites #3002");
@@ -2450,8 +2446,7 @@ static void ac3256_5_source_and_linter() {
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_mailbox_defer_slo_hold_unify_3256.py");
+    const auto lint = read_file("scripts/coverage/modules/mailbox_defer_slo_hold_unify.py");
     CHECK(mb.find("Issue #3256") != std::string::npos, "3256 AC5: mailbox cites #3256");
     CHECK(mb.find("aura_evaluator_force_degrade_outermost_holder") != std::string::npos,
           "3256 AC5: force_degrade");
@@ -2464,8 +2459,7 @@ static void ac3256_5_source_and_linter() {
     CHECK(t.find("ac3256_3_residual_hard_and_preserved") != std::string::npos, "3256 AC5: AC3");
     CHECK(t.find("ac3256_4_soft_observe_only") != std::string::npos, "3256 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3256") != std::string::npos, "3256 AC5: linter");
-    CHECK(build.find("check_mailbox_defer_slo_hold_unify_3256") != std::string::npos,
-          "3256 AC5: build.py");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "3256 AC5: build.py");
     CHECK(read_file("docs/design/3256-mailbox-defer-slo-hold-unify.md").empty(),
           "3256 AC5: no docs/design/3256-* per #1655");
     CHECK(read_file("tests/serve/test_issue_3256.cpp").empty(),

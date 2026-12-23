@@ -256,11 +256,10 @@ static void ac3266_5_source_and_linter() {
     std::println("\n--- #3266 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_module_path_refuse.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_module_realpath_toctou_3266.py");
+    const auto lint = read_file("scripts/coverage/modules/module_realpath_toctou.py");
     CHECK(t.find("ac3266_1_realpath_then_lstat") != std::string::npos, "3266 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3266") != std::string::npos, "3266 AC5: linter");
-    CHECK(build.find("check_module_realpath_toctou_3266") != std::string::npos,
-          "3266 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3266 AC5: build.py");
     {
         std::ifstream f("tests/compiler/test_issue_3266.cpp");
         CHECK(!f.good(), "3266 AC5: no test_issue_3266.cpp");

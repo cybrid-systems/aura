@@ -224,8 +224,7 @@ static void ac4_source_and_schema() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_residual_defer_steal_hard_and_2546.py");
+    const auto lint = read_file("scripts/coverage/modules/residual_defer_steal_hard_and.py");
 
     CHECK(efm.find("Issue #2546") != std::string::npos, "AC4: fiber_mutation cites #2546");
     CHECK(efm.find("hard-AND residual") != std::string::npos ||
@@ -262,7 +261,7 @@ static void ac4_source_and_schema() {
 
     CHECK(cmake.find("test_residual_defer_steal_hard_and") != std::string::npos,
           "AC4: cmake target");
-    CHECK(build.find("check_residual_defer_steal_hard_and_2546") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("residual_defer_steal_hard_and") != std::string::npos,
           "AC4: build.py coverage");
     CHECK(!lint.empty() && lint.find("2546") != std::string::npos, "AC4: linter present");
@@ -365,10 +364,10 @@ static void ac2667_2_query_sentinel_source_cite() {
 }
 
 static void ac2667_3_coverage_linter_wired() {
-    std::println("\n--- #2667 AC5: build.py wires check_2667_coverage ---");
+    std::println("\n--- #2667 AC5: build.py wires check_domain_tests ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_2667_coverage") != std::string::npos,
-          "2667 AC5: build.py wires check_2667_coverage linter");
+    CHECK(build.find("check_domain_tests") != std::string::npos,
+          "2667 AC5: build.py wires check_domain_tests linter");
 }
 
 // ── Issue #2853: production residual policy lock (Clear/Hard default; Soft
@@ -709,7 +708,7 @@ static void ac2890_4_query_and_surface() {
 static void ac2890_5_linter_and_no_design() {
     std::println("\n--- #2890 AC5: linter + no docs/design/ ---");
     const auto t = read_file("tests/serve/test_residual_defer_steal_hard_and.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_checkpoint_residual_2890.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_checkpoint_residual.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac2890_1_prev_host_clear") != std::string::npos, "2890 AC5: AC1 test");
     CHECK(t.find("ac2890_2_soft_zero_extra_work") != std::string::npos, "2890 AC5: AC2 test");
@@ -718,7 +717,7 @@ static void ac2890_5_linter_and_no_design() {
     CHECK(t.find("ac2890_5_linter_and_no_design") != std::string::npos, "2890 AC5: AC5 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2890") != std::string::npos,
           "2890 AC5: coverage linter present and cites #2890");
-    CHECK(build.find("check_steal_checkpoint_residual_2890") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "2890 AC5: build.py gate entry");
     std::ifstream design("docs/design/2890-steal-checkpoint-residual.md");
     if (!design) {

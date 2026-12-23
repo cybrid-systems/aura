@@ -1,0 +1,2438 @@
+{
+  "schema_version": 2,
+  "domain": "serve",
+  "entries": [
+    {
+      "issue": 2347,
+      "title": "MultiFiberMailbox Guard-live blocking recv hard audit.",
+      "ok": "OK: mutate-mailbox Strict hard audit — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "recv_rejected_in_mutation_boundary",
+            "Policy A"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac2347_soft_only_soft_counter",
+            "AC1 Soft"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "AURA_MUTATE_MAILBOX_STRICT",
+            "is_mutate_mailbox_strict",
+            "recv_rejected_in_mutation_boundary_hard_total",
+            "aura_production_defaults_active_probe"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac2347_strict_hard_counter",
+            "AC2 Strict"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "AURA_MUTATE_MAILBOX_REJECT_THRESHOLD",
+            "mutate_mailbox_reject_threshold",
+            "recv_boundary_force_rollback_total",
+            "g_recv_boundary_reject_window",
+            "aura_evaluator_mark_outermost_mutation_failed"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "mark_outermost_mutation_failed"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_evaluator_mark_outermost_mutation_failed"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/fiber_bridge.cpp",
+          "contains": [
+            "aura_evaluator_mark_outermost_mutation_failed"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "clear_recv_boundary_reject_window"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac2347_threshold_force_rollback",
+            "AC3:"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac2347_happy_path_no_hard",
+            "AC4:"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "depth/held probe"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "schema-2347",
+            "issue-2347",
+            "recv-rejected-in-mutation-boundary-hard-total",
+            "recv-boundary-force-rollback-total",
+            "mutate-mailbox-strict-wired",
+            "recv-boundary-hard-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "try_recv"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac2347_schema_and_contract"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2396,
+      "title": "production tick periodically reaps orphan fibers.",
+      "ok": "OK: orphan reap on production tick — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/scheduler.h",
+          "contains": [
+            "maybe_reap_orphans_on_tick",
+            "orphan_count_cached_"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "maybe_reap_orphans_on_tick"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2396 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "orphan_count_cached_.load"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/scheduler.h",
+          "contains": [
+            "tick_orphan_mutex_acquired_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2396 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "AURA_ORPHAN_REAP_INTERVAL_MS",
+            "maybe_reap_orphans_on_tick()"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/scheduler.h",
+          "contains": [
+            "orphan_reap_interval_ms"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2396 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "AC3: residual not bumped on Ok"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2396 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/orch/test_join_drain_reclaim.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2397,
+      "title": "distinguish reclaimed vs body-still-running after residual.",
+      "ok": "OK: reclaim still-running — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "note_body_exit_if_reclaimed",
+            "join_drain_residual_still_running",
+            "join_drain_residual_body_retired_total"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "void Fiber::mark_reclaimed()",
+            "note_body_exit_if_reclaimed",
+            "still_running_after_reclaim_counted_"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "mark_reclaimed()"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2397 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2397 AC2",
+            "still-running unchanged on Ok join"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "join-drain-residual-still-running-total",
+            "join-drain-residual-body-retired-total",
+            "schema-2397",
+            "issue-2397",
+            "join-drain-reclaim-still-running-wired",
+            "join-drain-residual-reclaim-total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "join_drain_residual_still_running",
+            "join_drain_residual_body_retired_total",
+            "kJoinDrainReclaimStillRunningIssue"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2397 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_orch_note_join_drain_reclaim_still_running"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_orch_note_join_drain_reclaim_body_retired",
+            "aura_orch_note_join_drain_reclaim_still_running_drop"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/fiber_bridge.cpp",
+          "contains": [
+            "aura_orch_note_join_drain_reclaim_still_running"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2397 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "2397 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/orch/test_join_drain_reclaim.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2491,
+      "title": "mandate TenantScope at fiber spawn/resume entry",
+      "ok": "OK: TenantScope fiber mandate — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "assigned_tenant_id_",
+            "set_assigned_tenant_id",
+            "assigned_tenant_id()",
+            "static_tenant_scope_mismatch_total_",
+            "bump_tenant_scope_mismatch"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac1_assigned_tenant_id_accessor"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "aura_fiber_install_tenant_scope_for_resume",
+            "aura_fiber_release_tenant_scope_after_yield"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/fiber_bridge.cpp",
+          "contains": [
+            "aura_fiber_install_tenant_scope_for_resume",
+            "aura_fiber_release_tenant_scope_after_yield"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_fiber_install_tenant_scope_for_resume(this)",
+            "aura_fiber_release_tenant_scope_after_yield()"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac2_resume_reinstalls_and_release_restores"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_fiber_install_tenant_scope_for_resume",
+            "g_fiber_tenant_scope",
+            "TenantScope"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac3_cross_tenant_isolation_deny"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac4_nested_reentry_preserves_outer"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "mode == 0"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac5_off_sandbox_no_force"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac6_multi_tenant_stress_no_bleed"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/observability_metrics.h",
+          "contains": [
+            "tenant_scope_mismatch_total"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "tests/compiler/test_tenant_scope_fiber_mandate.cpp",
+          "contains": [
+            "ac7_source_and_gate"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC7",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_tenant_scope_fiber_mandate.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2511,
+      "title": "outermost Guard exit forced mailbox deferred drain under budget.",
+      "ok": "OK: mailbox hold-exit drain — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "drain_deferred_under_budget",
+            "AURA_MAILBOX_HOLD_DRAIN_BUDGET_US"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "drain_deferred_under_budget"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_mailbox_hold_exit_drain.cpp",
+          "contains": [
+            "AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "mailbox_hold_exit_drain_total",
+            "had_open_defer"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_mailbox_hold_exit_drain.cpp",
+          "contains": [
+            "AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "mailbox_hold_exit_starvation_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/mutation_concurrency_health.hh",
+          "contains": [
+            "mailbox_hold_exit_starvation_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "schema-2511",
+            "mailbox-hold-exit-drain-wired"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "schema-2511"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_mailbox_hold_exit_drain.cpp",
+          "contains": [
+            "AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_mailbox_hold_exit_drain.cpp",
+          "contains": [
+            "AC4",
+            "chaos"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "depth0 == 0"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_mailbox_hold_exit_drain.cpp",
+          "contains": [
+            "AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/serve/test_mailbox_hold_exit_drain.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "schema-2378"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2518,
+      "title": "MutationSafetySnapshot sequence ticket (sample→resume).",
+      "ok": "OK: steal safety ticket — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "ticket",
+            "s.ticket = seq1",
+            "set_resume_safety_ticket",
+            "has_resume_safety_ticket_"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "ticket_miss",
+            "bump_steal_safety_ticket_mismatch"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_steal_safety_ticket.cpp",
+          "contains": [
+            "ac1_ticket_match_ok"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_steal_safety_ticket.cpp",
+          "contains": [
+            "ac2_inject_mid_window",
+            "publish_mutation_safety_mirrors"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "check_and_enforce_resume_snapshot_invariant"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "paths": [
+            "src/serve/fiber.h",
+            "src/serve/worker.cpp"
+          ],
+          "contains": [
+            "2510"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/worker.cpp",
+          "contains": [
+            "steal_safety_transaction",
+            "StealSafetyDecision::Ok"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/steal_safety.cpp",
+          "contains": [
+            "set_resume_safety_ticket",
+            "aura_evaluator_on_steal_complete"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_steal_safety_ticket.cpp",
+          "contains": [
+            "ac3_coexist"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "current_safety_ticket"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2518",
+            "steal-safety-ticket-mismatch-total",
+            "steal-safety-ticket-wired",
+            "schema-2346"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_steal_safety_ticket.cpp",
+          "contains": [
+            "ac4_cost_and_query"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/serve/steal_safety.cpp",
+          "contains": [
+            "set_resume_safety_ticket(snap.ticket)"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/serve/worker.cpp",
+          "contains": [
+            "steal_safety_transaction(stolen)"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/serve/test_steal_safety_ticket.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_steal_safety_ticket.cpp",
+          "contains": [
+            "ac5_source_wiring"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2533,
+      "title": "Residual force safepoint\"\"\"",
+      "ok": "OK: check_2533: OK",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "request_force_safepoint"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "2533"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "residual-force-safepoint-total",
+            "schema-2533"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/serve/test_residual_force_safepoint.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2551,
+      "title": "mailbox hold-exit residual under production → hard + throttle.",
+      "ok": "OK: mailbox hold starvation hard — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "mailbox_hold_starvation_hard_total",
+            "agent_throttle_for_mailbox_starvation"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac1_production_hard_signal"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "clear_agent_throttle_for_mailbox_starvation"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac2_soft_and_free"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "AC3"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "clear_agent_throttle_for_mailbox_starvation"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "schema-2551",
+            "agent-throttle-for-mailbox-starvation",
+            "mailbox-hold-starvation-hard-total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "schema-2551"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/mutation_concurrency_health.hh",
+          "contains": [
+            "mailbox_hold_starvation_hard_total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac4_chaos_and_query"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "#2551",
+            "drain_deferred_under_budget"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/serve/test_mailbox_hold_starvation_hard.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac5_source_and_gate"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2636,
+      "title": "residual reclaim observability — body-age + env-opt-in force-safepoint.",
+      "ok": "OK: residual body-age — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "body_reclaim_start_ns_",
+            "set_body_reclaim_start_ns",
+            "join_drain_residual_body_age_ms_max"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "body_reclaim_start_ns_.store(now_ns"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/serve/test_residual_force_safepoint.cpp",
+          "contains": [
+            "2636 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "2636: finalize body-age",
+            "join_drain_residual_body_age_ms_max_.compare_exchange_weak",
+            "join_drain_residual_body_age_samples_"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "join_drain_residual_body_age_ms_max",
+            "join_drain_residual_body_age_ms_sum",
+            "join_drain_residual_body_age_samples",
+            "note_residual_body_age_ms"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_residual_force_safepoint.cpp",
+          "contains": [
+            "2636 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "AURA_FORCE_FIBER_SAFEPOINT_ON_ORPHAN"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "resolve_force_safepoint_on_orphan_enabled"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "force_safepoint_on_orphan_enabled"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_residual_force_safepoint.cpp",
+          "contains": [
+            "2636 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_force_safepoint_on_orphan_enabled_default",
+            "aura_orch_bump_force_safepoint_on_orphan_total",
+            "aura_orch_note_residual_body_age_ms"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_orch_bump_force_safepoint_on_orphan_total",
+            "aura_orch_note_residual_body_age_ms"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "force_safepoint_on_orphan_total",
+            "bump_force_safepoint_on_orphan_total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_residual_force_safepoint.cpp",
+          "contains": [
+            "2636 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "join-drain-residual-body-age-ms-max",
+            "join-drain-residual-body-age-ms-sum",
+            "join-drain-residual-body-age-samples",
+            "force-safepoint-on-orphan-total",
+            "force-safepoint-on-orphan-enabled",
+            "schema-2636",
+            "issue-2636",
+            "residual-body-age-wired",
+            "force-safepoint-on-orphan-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_orch_obs_facade.cpp",
+          "contains": [
+            "2636 AC5"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/serve/test_residual_force_safepoint.cpp",
+          "contains": [
+            "2636 AC6"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/serve/test_residual_force_safepoint.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2650,
+      "title": "fiber-local eval depth + module path refuse.",
+      "ok": "OK: fiber-local eval depth + #2653 path refuse — all AC rows satisfied",
+      "source_script": "scripts/coverage/checks/check_fiber_eval_depth_isolation_2650.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "eval_c_stack_depth_",
+            "env_lookup_depth_",
+            "aura_eval_c_stack_depth_slot"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "#2650",
+            "aura_eval_c_stack_depth_slot",
+            "fiber="
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_env.cpp",
+          "contains": [
+            "aura_env_lookup_depth_slot"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_module_loader.cpp",
+          "contains": [
+            "#2653",
+            "is_plausible_module_path",
+            "refuse empty path"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_fiber_eval_depth_isolation"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_fiber_eval_depth_isolation.cpp",
+          "contains": [
+            "ac1_fiber_depth_isolated",
+            "ac4_module_path_refuse"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.h",
+          "contains_any": [
+            "#2650",
+            "#2649"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_eval_c_stack_depth_slot",
+            "aura_env_lookup_depth_slot"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_env.cpp",
+          "contains_any": [
+            "#2650",
+            "#2649"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "tests/compiler/test_fiber_eval_depth_isolation.cpp",
+          "contains": [
+            "AC1",
+            "AC4"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2779,
+      "title": "resume fence fail aggregate (#2677 residual).",
+      "ok": "OK: folded from check_resume_fence_fail_aggregate_2779.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "kResumeFenceFailAggregateIssue",
+            "2779",
+            "resume_fence_fail_total",
+            "steal_snapshot_hard_fail_total()",
+            "steal_safety_ticket_mismatch_total()",
+            "layout_stamp_resume_mismatch_total()",
+            "aura_fiber_static_resume_fence_fail_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_fiber_static_resume_fence_fail_total",
+            "Fiber::resume_fence_fail_total()"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "resume-fence-fail-total",
+            "schema-2779",
+            "resume-fence-fail-wired",
+            "steal-snapshot-hard-fail-total",
+            "steal-safety-ticket-mismatch-total",
+            "layout-stamp-resume-mismatch-total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "resume-fence-fail-total",
+            "schema-2779"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_steal_safety_ticket.cpp",
+          "contains": [
+            "ac2779_1_sum_equals_components",
+            "ac2779_2_each_fence_bumps_aggregate",
+            "ac2779_3_query_keys",
+            "ac2779_4_source_and_no_design",
+            "2779"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/2779-*"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/serve/test_issue_2779.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2782,
+      "title": "AgentScope borrowed Scheduler lifetime (no UAF).",
+      "ok": "OK: folded from check_agent_scope_scheduler_lifetime_2782.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/scheduler.h",
+          "contains": [
+            "register_agent_scope_observer",
+            "unregister_agent_scope_observer",
+            "ScopeLifetimeFn"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "register_agent_scope_observer",
+            "2782"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "kAgentScopeSchedulerLifetimeIssue",
+            "scheduler_alive",
+            "on_scheduler_destroyed_",
+            "serve::Scheduler* sched_"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_scope.h",
+          "absent": [
+            "serve::Scheduler& sched_"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "agent_scope_scheduler_invalidated_total",
+            "agent_scope_scheduler_dangling_total"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2782",
+            "agent-scope-scheduler-lifetime-wired"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "tests/orch/test_agent_scope.cpp",
+          "contains": [
+            "ac2782_scheduler_destroyed_before_scope",
+            "ac2782_source_and_query"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid": [
+            "tests/orch/test_issue_2782.cpp"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "forbid_glob": [
+            "docs/design/2782-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2903,
+      "title": "deferred-under-boundary wait histogram + Agent-visible metrics.",
+      "ok": "OK: folded from check_mailbox_under_boundary_wait_2903.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "note_mailbox_under_boundary_wait_sample",
+            "mailbox_under_boundary_wait_us_total",
+            "mailbox_under_boundary_wait_samples",
+            "mailbox_under_boundary_wait_us_max",
+            "mailbox_under_boundary_wait_us_p50",
+            "mailbox_under_boundary_wait_us_p99",
+            "mailbox_under_boundary_wait_hist",
+            "kUnderBoundaryWaitHistBuckets",
+            "mailbox_under_boundary_wait_drop_total",
+            "note_mailbox_under_boundary_wait_sample(wait_us",
+            "/*dropped=*/true",
+            "if (depth == 0)",
+            "happy path — zero extra work beyond this load",
+            "never from the happy Ok path",
+            "note_mailbox_deferred_under_boundary",
+            "mailbox_deferred_flush_latency_us_total",
+            "drain_deferred_under_budget"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "schema-2903",
+            "mailbox-under-boundary-wait-us-p50",
+            "mailbox-under-boundary-wait-us-p99",
+            "mailbox-under-boundary-wait-us-max",
+            "mailbox-under-boundary-wait-wired",
+            "mailbox-under-boundary-wait-hist-lt-100us",
+            "mailbox-under-boundary-wait-hist-ge-100ms",
+            "schema-2849",
+            "schema-2511",
+            "schema-2378"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/mutation_concurrency_health.hh",
+          "contains": [
+            "mailbox_under_boundary_wait_us_max"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "component-mailbox-under-boundary-wait-us-max"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac2903_1_wait_recorded_after_exit_deliver",
+            "ac2903_2_no_defer_zero_extra",
+            "ac2903_3_schema_query_additive",
+            "ac2903_4_chaos_lite_long_vs_short_hold",
+            "ac2903_5_source_cite_no_docs_design"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/2903-*"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid": [
+            "tests/serve/test_issue_2903.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2932,
+      "title": "hold-budget overtime → forced outermost fail-closed",
+      "ok": "OK: folded from check_hold_budget_forced_fail_closed_2932.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "request_force_safepoint",
+            "aura_evaluator_try_hold_budget_fail_closed_at_safepoint",
+            "peek_hold_budget_cancel"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_evaluator_try_hold_budget_fail_closed_at_safepoint",
+            "mark_outermost_mutation_failed",
+            "consume_hold_budget_cancel",
+            "g_mutation_hold_budget_forced_fail_closed_total",
+            "aura_fiber_request_hold_budget_cancel",
+            "mutation_hold_budget_reject_enabled()",
+            "Soft / sandbox=off",
+            "outermost"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/mutation_hold_budget.h",
+          "contains": [
+            "g_mutation_hold_budget_forced_fail_closed_total",
+            "kMutationHoldBudgetForcedFailClosedIssue = 2932",
+            "Nested"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "request_force_safepoint"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "mutation_hold_budget_reject_enabled()",
+            "is_outermost_",
+            "close_residual_defer_after_exit",
+            "forced-failure"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "mutation-hold-budget-forced-fail-closed-total",
+            "mutation-hold-budget-forced-fail-closed-wired",
+            "schema-2932",
+            "issue-2932",
+            "schema-2726",
+            "schema-2701"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac2932_1_force_safepoint_fail_closed",
+            "ac2932_2_soft_metric_only",
+            "ac2932_3_nested_outermost_only",
+            "ac2932_4_residual_closed_loop",
+            "ac2932_5_source_and_linter",
+            "ac2932_6_no_docs_design"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/compiler/fiber_bridge.cpp",
+          "contains": [
+            "aura_evaluator_try_hold_budget_fail_closed_at_safepoint"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "forbid": [
+            "tests/serve/test_issue_2932.cpp"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "forbid_glob": [
+            "docs/design/2932-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2957,
+      "title": "residual hard-AND arm (f) consults last LifetimeConsistencyProof.",
+      "ok": "OK: folded from check_steal_lifetime_proof_residual_2957.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "LifetimeProofOk",
+            "g_steal_safety_residual_lifetime_proof_reject_total",
+            "kStealSafetyLifetimeProofResidualIssue",
+            "g_steal_safety_residual_rearm_race_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/steal_safety.cpp",
+          "contains": [
+            "StealInvariant::LifetimeProofOk",
+            "last_lifetime_consistency_proof_present",
+            "last_lifetime_consistency_would_allow",
+            "is_steal_snapshot_hard_mode",
+            "last_densify_call_seq",
+            "Soft",
+            "StealInvariant::BoundarySafe",
+            "StealInvariant::EnvFrameOk"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/lifetime_consistency_proof.hh",
+          "contains": [
+            "last_lifetime_consistency_would_allow",
+            "last_lifetime_consistency_proof_present",
+            "stamped_total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "ac2957_1_production_negative_proof_rejects",
+            "ac2957_2_soft_and_quiet_no_reject",
+            "ac2957_3_prior_arms_preserved",
+            "ac2957_4_query_additive",
+            "ac2957_5_source_and_linter"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
+          "contains": [
+            "schema-2957",
+            "steal-safety-residual-lifetime-proof-reject-total",
+            "steal-invariant-lifetime-proof-fail-total",
+            "schema-2888",
+            "schema-2929"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_query_type_stats.cpp",
+          "contains": [
+            "query:lifetime-consistency-proof"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/serve/test_issue_2957.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/2957-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3001,
+      "title": "chaos soak fail-closed on LifetimeProofOk + EnvFrameOk arms.",
+      "ok": "OK: folded from check_chaos_steal_lifetime_envframe_3001.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/steal_safety.cpp",
+          "contains": [
+            "StealInvariant::LifetimeProofOk",
+            "StealInvariant::EnvFrameOk"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "g_steal_safety_residual_lifetime_proof_reject_total",
+            "g_steal_safety_residual_envframe_lag_total",
+            "g_steal_safety_residual_rearm_race_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_chaos_steal_mutation_gc.cpp",
+          "contains": [
+            "residual_lifetime_proof_reject explained by RejectHard",
+            "residual_envframe_lag explained by RejectHard",
+            "residual_rearm_race explained by RejectHard",
+            "last_reject_invariant_bits",
+            "g_steal_safety_between_clear_and_hard_and_hook",
+            "has_resume_safety_ticket()==false",
+            "metric-only, no abort",
+            "AURA_STEAL_SNAPSHOT_SOFT",
+            "AURA_CHAOS_STEAL_GC",
+            "chaos_enabled",
+            "#2931: residual_defer_after_exit explained by matching clears",
+            "#2931: steal_safety_ticket_mismatch delta == 0",
+            "#2931: resume_fence hard/ticket surplus == 0",
+            "schema-2846",
+            "ac3001_4_2931_keys_remain_fail_closed",
+            "schema-2957",
+            "schema-2745",
+            "schema-2901",
+            "ac3001_1_lifetime_envframe_fail_closed",
+            "ac3001_2_inject_negative_proof_reject_hard",
+            "ac3001_5_source_and_linter"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "g_steal_safety_between_clear_and_hard_and_hook",
+            "ac3001_1_hook_inject_negative_proof_rejects",
+            "ac3001_2_soft_metric_only",
+            "ac3001_5_source_and_linter"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "EXCLUDE_FROM_ALL",
+            "set_target_properties(test_chaos_steal_mutation_gc PROPERTIES EXCLUDE_FROM_ALL TRUE)"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
+          "contains": [
+            "schema-2957",
+            "schema-2901",
+            "schema-2745"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/serve/test_issue_3001.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/*3001*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3036,
+      "title": "mailbox residual RejectHard stay fail-closed under production.",
+      "ok": "OK: folded from check_mailbox_residual_hard_reject_3036.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "mailbox_residual_hard_enabled",
+            "mailbox_residual_hard_reject_total",
+            "return true",
+            "mailbox_delivery_reject_soft_observe_total",
+            "mailbox_sandbox_explicit_off",
+            "g_mailbox_delivery_inject == MailboxDeliveryInject::None && target == nullptr",
+            "maybe_mailbox_defer_slo_hold_cancel"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac3036_1_production_residual_hard_bp",
+            "ac3036_2_soft_observe_only",
+            "ac3036_3_shared_steal_bits",
+            "ac3036_4_schema",
+            "ac3036_5_source_linter_chaos"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/steal_safety.cpp",
+          "contains": [
+            "evaluate_residual_hard_and_bits",
+            "StealInvariant::LayoutStampMatch",
+            "StealInvariant::TicketFresh",
+            "StealInvariant::GcDeferClear",
+            "mailbox_delivery_safety_transaction"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "StealInvariant"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "mailbox-residual-hard-reject-total",
+            "schema-3036",
+            "schema-2987"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "apply_production_audit_defaults",
+            "ac3036_mailbox_residual_prod_fail_closed_cite"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/serve/test_issue_3036.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3036-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3111,
+      "title": "Fiber steal × held_ref / handoff_completed consistency",
+      "ok": "OK: folded from check_mailbox_held_ref_steal_3111.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "held_ref_post_steal_check_total",
+            "held_ref_stale_after_steal_total",
+            "revalidate_held_ref_after_steal()",
+            "bump_held_ref_stale_after_steal()",
+            "if (msg.held_ref_token.has_value() && !msg.handoff_completed)",
+            "handoff_reject_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura::serve::mf_mailbox::revalidate_held_ref_after_steal",
+            "aura_evaluator_on_steal_complete",
+            "typed_audit::production_defaults_active()",
+            "if (aura::compiler::typed_audit::production_defaults_active() && fiber_ptr)",
+            "steal_complete_total",
+            "if (aura::compiler::typed_audit::production_defaults_active() && fiber_ptr) {"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "3111 AC1",
+            "3111 AC3",
+            "3111 AC4",
+            "3111 AC2",
+            "3111 AC5",
+            "3111 AC6"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/serve/test_issue_3111.cpp",
+            "tests/compiler/test_issue_3111.cpp"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/3111-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3133,
+      "title": "P0 — hold-budget cancel must force outermost fail-closed + cooperative yield for non-poll body (close #3071/#3035 residual)",
+      "ok": "OK: hold-budget synthetic yield injection — Fiber::inject_synthetic_mutation_boundary_yield() sets force_safepoint_requested_ + last_yield_reason_ synthetically, poll caller replaces request_force_safepoint() with inject() on subsequent polls; Soft/sandbox=off gated via mutation_hold_budget_reject_enabled(); existing #3035 + #3071 counters reused; no new query key",
+      "source_script": "scripts/coverage/modules/hold_budget_synthetic_yield.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "inject_synthetic_mutation_boundary_yield()",
+            "force_safepoint_requested_.store(true",
+            "last_yield_reason_.store(YieldReason::MutationBoundary"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "void Fiber::inject_synthetic_mutation_boundary_yield()",
+            "force_safepoint_requested_.store(true",
+            "last_yield_reason_.store(YieldReason::MutationBoundary",
+            "aura_hold_budget_poll_inbody_window(void) noexcept",
+            "inject_synthetic_mutation_boundary_yield()",
+            "aura_evaluator_force_degrade_outermost_holder(fid)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "mutation_hold_budget_reject_enabled()",
+            "if (!mutation_hold_budget_reject_enabled())",
+            "return 0; // Soft / sandbox=off"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_evaluator_force_degrade_outermost_holder",
+            "mark_outermost_mutation_failed",
+            "outermost"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/mutation_hold_budget.h",
+          "contains": [
+            "g_mutation_hold_budget_forced_fail_closed_total",
+            "g_mutation_hold_budget_inbody_window_exceeded_total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_hold_budget_synthetic_yield_injection.cpp",
+          "contains": [
+            "inject_synthetic_mutation_boundary_yield"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3134,
+      "title": "P0 — residual re-arm race / LifetimeProof reject must fail-closed under production multi-worker (chaos soak gate)",
+      "ok": "OK: production-readiness residual-zero check — steal_safety_production_residual_zero_v_read() returns 1 iff production_defaults_active() is 0 (Soft) OR both named residual counters (#2901/#3038 + #2957) are 0; wired into schema-3073 + additive schema-3134 / issue-3134; hot path steal_safety_transaction unchanged (zero extra atomics; AC3)",
+      "source_script": "scripts/coverage/modules/steal_safety_production_residual_zero.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "steal_safety_production_residual_zero_v_read()",
+            "g_steal_safety_residual_rearm_race_total",
+            "g_steal_safety_residual_lifetime_proof_reject_total",
+            "aura_production_defaults_active_probe",
+            "kStealSafetyProductionResidualZeroIssue = 3134",
+            "g_steal_safety_production_residual_zero_wired"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_primitives_query_type_stats.cpp",
+          "contains": [
+            "steal_safety_production_residual_zero_v_read",
+            "production-readiness-steal-residual-zero",
+            "schema-3134",
+            "issue-3134"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "aura_production_defaults_active_probe() == 0",
+            "return 1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/steal_safety.cpp",
+          "contains": [
+            "StealSafetyDecision steal_safety_transaction(",
+            "evaluate_residual_hard_and_bits"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/steal_safety.h",
+          "contains": [
+            "g_steal_safety_residual_rearm_race_total",
+            "g_steal_safety_residual_lifetime_proof_reject_total",
+            "g_steal_safety_last_reject_invariant_bits"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_steal_safety_production_residual_zero.cpp",
+          "contains": [
+            "steal_safety_production_residual_zero_v_read"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3369,
+      "title": "[orch/mailbox] #3111 residual — wire the production",
+      "ok": "OK: folded from check_mailbox_held_ref_steal_3369.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "for_each_pending_held_ref_for_fiber",
+            "std::scoped_lock lock(mu_);",
+            "held_ref_post_steal_check_total",
+            "held_ref_stale_after_steal_total",
+            "revalidate_held_ref_after_steal()",
+            "bump_held_ref_stale_after_steal()",
+            "if (msg.held_ref_token.has_value() && !msg.handoff_completed)",
+            "handoff_reject_total",
+            "f->set_mailbox(this)",
+            "f->set_mailbox(nullptr)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "for_each_pending_held_ref_for_fiber",
+            "bump_held_ref_stale_after_steal()",
+            "aura_evaluator_on_steal_complete",
+            "if (aura::compiler::typed_audit::production_defaults_active() && fiber_ptr) {",
+            "typed_audit::production_defaults_active()",
+            "m.handoff_completed = false",
+            "fiber->mailbox()"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
+          "contains": [
+            "3369 AC1",
+            "3369 AC2",
+            "3369 AC3",
+            "3369 AC4",
+            "3369 AC5",
+            "3369 AC6"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "class MultiFiberMailbox;",
+            "mf_mailbox::MultiFiberMailbox* mailbox_",
+            "mf_mailbox::MultiFiberMailbox* mailbox() const noexcept",
+            "void set_mailbox(mf_mailbox::MultiFiberMailbox* m) noexcept"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/serve/test_issue_3369.cpp",
+            "tests/compiler/test_issue_3369.cpp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/3369-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3476,
+      "title": "Scheduler::run welds production Ready before WorkerThread::start",
+      "ok": "OK: Scheduler Ready weld — multi-worker Ready before start; single-worker ABI",
+      "checks": [
+        {
+          "ac": "AC1-run",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "workers_.size() > 1",
+            "aura_runtime_require_production_multi_worker",
+            "aura_runtime_require_production_abi()"
+          ]
+        },
+        {
+          "ac": "AC5-tests",
+          "path": "tests/serve/test_steal_complete_strong_entry.cpp",
+          "contains": [
+            "3476 AC1: multi-worker Ready before WorkerThread::start",
+            "3476 AC2: Ready latched after Scheduler::run",
+            "3476 AC3: single-worker uses require_production_abi before start"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/serve/test_issue_3476.cpp",
+            "tests/issues/test_issue_3476.cpp",
+            "docs/design/3476-scheduler-ready-weld.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3483,
+      "title": "call_steal_complete refuses weak no-op when multi-worker latch is set",
+      "ok": "OK: steal-complete latch ∧ strong-only — weak no-op cannot skip residual",
+      "checks": [
+        {
+          "ac": "AC1-helper",
+          "path": "src/serve/worker.cpp",
+          "contains": [
+            "g_production_multi_worker_latched",
+            "aura_abi_strong_steal_complete_v()",
+            "g_production_abi_selfcheck_fail_total"
+          ]
+        },
+        {
+          "ac": "AC5-live",
+          "path": "tests/serve/test_steal_complete_gc_defer.cpp",
+          "contains": [
+            "3483 AC5: this binary links strong steal-complete",
+            "aura_test_call_steal_complete"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/serve/test_issue_3483.cpp",
+            "tests/issues/test_issue_3483.cpp",
+            "docs/design/3483-steal-complete-latch.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3565,
+      "title": "production recv of steal-cleared held_ref is not success",
+      "ok": "OK: recv gate after steal stamp-clear — Soft delivers; no new query:*.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "maybe_clear_stale_held_ref_on_recv"
+          ]
+        },
+        {
+          "ac": "AC1-recv",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kRecvHeldRefAfterStealIssue = 3565",
+            "stale_held"
+          ]
+        },
+        {
+          "ac": "AC2-aura",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-3565",
+            "kRecvHeldRefAfterStealIssue",
+            "handoff-required"
+          ]
+        },
+        {
+          "ac": "AC5-test",
+          "path": "tests/orch/test_orch_obs_facade.cpp",
+          "contains": [
+            "3565 AC1",
+            "3565 AC3",
+            "3565 AC4",
+            "3565 AC2"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/orch/test_issue_3565.cpp",
+            "tests/issues/test_issue_3565.cpp",
+            "docs/design/3565-recv-held-ref.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3566,
+      "title": "mailbox BP note/decay named-scope isolation",
+      "ok": "OK: named mailbox BP does not poison process bucket or freeze quiet-tenant decay. Soft empty stays process.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "g_mf_mailbox_bp_note_scope",
+            "note_self_backpressure",
+            "set_bp_scope_id"
+          ]
+        },
+        {
+          "ac": "AC2-decay",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kMailboxBpScopeNoteDecayIssue = 3566",
+            "do NOT early-return when the process clock is hot"
+          ]
+        },
+        {
+          "ac": "AC1-hook",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "g_mf_mailbox_bp_note_scope"
+          ]
+        },
+        {
+          "ac": "AC5-test",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "3566 AC1",
+            "3566 AC2",
+            "3566 AC3",
+            "3566 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/orch/test_issue_3566.cpp",
+            "tests/issues/test_issue_3566.cpp",
+            "docs/design/3566-mailbox-bp-scope.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3586,
+      "title": "Scheduler::run refuses unarmed multi-worker (no silent Soft)",
+      "ok": "OK: — unarmed worker>1 FATAL unless production bootstrap or AURA_SANDBOX=off.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "multi-worker needs production bootstrap",
+            "std::abort()"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/serve/chaos_soak_production_gate.cpp",
+          "contains": [
+            "3586 AC1: unarmed multi-worker abort",
+            "unarmed multi-worker must refuse start"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "aura_production_defaults_active_probe() == 0",
+            "AURA_SANDBOX=off"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/serve/test_steal_safety_production_residual_zero.cpp",
+          "contains": [
+            "3586: refuse before WorkerThread::start",
+            "3586: worker>1 then one probe",
+            "3586: test_concurrent latches sandbox=off"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_steal_safety_production_residual_zero.cpp",
+          "contains": [
+            "3586: no new query key"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/compiler/test_issue_3586.cpp",
+            "docs/design/3586-unarmed-multi-worker.md",
+            "scripts/coverage/checks/check_unarmed_multi_worker_3586.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3588,
+      "title": "busy-path hold-budget poll after fiber swap-back",
+      "ok": "OK: — all-busy + edge-free holder cancel+force-safepoint within 2×SLO; Soft skip.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/worker.cpp",
+          "contains": [
+            "aura_hold_budget_poll_busy_path()"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac3588_1_busy_all_workers_edge_free",
+            "all-busy + edge-free holder cancel within 2×SLO"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "mutation_hold_budget_reject_enabled()",
+            "slo * 2ULL"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac3588_2_happy_and_soft",
+            "one snapshot"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac3588_3_reuse_no_new_key",
+            "no schema-3588"
+          ]
+        },
+        {
+          "ac": "NO-INVENT",
+          "forbid": [
+            "tests/serve/test_issue_3588.cpp",
+            "docs/design/3588-busy-path-hold-budget.md",
+            "scripts/coverage/checks/check_hold_budget_busy_path_3588.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3826,
+      "title": "edge-free MutationHold under multi-worker latch gated (Ready sticky + Reclaimed)",
+      "ok": "OK: edge-free latch gate",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "steal_safety_production_residual_zero_v_read"
+          ]
+        },
+        {
+          "ac": "AC1-stamp",
+          "path": "src/compiler/mutation_hold_budget.h",
+          "contains": [
+            "kMutationHoldBudgetEdgeFreeLatchGateIssue = 3826"
+          ]
+        },
+        {
+          "ac": "AC1-foreign",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "aura_fiber_request_hold_budget_cancel"
+          ]
+        },
+        {
+          "ac": "AC2-oracles",
+          "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
+          "contains": [
+            "ac3764_2_no_edge_holder_disposed",
+            "ac3826_1_edge_free_peer_poll_gate"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "mutation_hold_budget_reject_enabled()"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/serve/test_issue_3826.cpp",
+            "tests/issues/test_issue_3826.cpp",
+            "docs/design/3826-edge-free-latch-gate.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3899,
+      "title": "single-worker Ready does not gate hot-contract arm",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/runtime_production_abi.cpp",
+          "contains": [
+            "kProductionAbiSelfcheckFailBitHotContracts"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/serve/test_steal_complete_strong_entry.cpp",
+          "contains": [
+            "3899 AC1: single-worker Ready asserts the hot-contract arm",
+            "3899 AC2: Soft/sandbox=off early-out unchanged",
+            "ac3899_single_worker_hot_contracts_source_cite"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "forbid": [
+            "tests/serve/test_issue_3899.cpp",
+            "tests/issues/test_issue_3899.cpp",
+            "docs/design/3899-single-worker-hot-contract.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4722,
+      "title": "orch:agent-ask can be answered by an in-process responder — a blocking mailbox wait yields the CLI denseness body/eval locks so the responder runs inside the ask window, the per-ask mailbox attaches the asker so a reply push wakes the park instead of waiting out the deadline, the delivered message exposes correlation-id + kind (the ask:<id>: prefix stays dual-written for #2231/#2401 compatibility), and the #4061 production reply gate accepts the fiber that actually consumed the ask (delivery receipt) without accepting a forger.",
+      "ok": "OK: in-process agent-ask - receiver runs during the ask window, correlation-id/kind on orch:agent-recv, reply from the delivery-receipt holder resolves the ask, timeout/unknown-corr/reply-not-target gone, no test_issue_4722.cpp",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "DensenessBodyLockWaitGuard unblock_body_for_wait",
+            "compiler/messaging_bridge.h"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "AskReplyAttach",
+            "reply_attach{reply_mb.get(), asker_fiber}",
+            "note_ask_delivered_to",
+            "delivered_to",
+            "orch_current_fiber_id",
+            "route.delivered_to"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/messaging_bridge.h",
+          "contains": [
+            "CliBodyFiberIdFn",
+            "g_cli_body_fiber_id"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/messaging_bridge_impl.cpp",
+          "contains": [
+            "g_cli_body_fiber_id"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "g_cli_body_fiber_id = &current_fiber_body_id"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "correlation-id",
+            "mail_kind_name",
+            "stays dual-written"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_agent_ask.cpp",
+          "contains": [
+            "4722 AC1: responder reply resolves the ask",
+            "4722 AC1: delivered request carries the ask correlation id",
+            "4722 AC2: Aura responder answers via correlation-id/kind",
+            "4722 AC3: reply gate accepts the receipt holder",
+            "4722 AC3: no test_issue_4722.cpp"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_4722.cpp",
+            "tests/issues/test_issue_4722.cpp",
+            "docs/design/4722-in-process-agent-ask.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5211,
+      "title": "fiber guard covers the probe assumption, mprotect failure fails the spawn, workers get an alternate signal stack.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "fiber_guard_size",
+            "64u * 1024u",
+            "return page_sz > probe ? page_sz : probe;",
+            "guard_size_ + stack_size_"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "AURA_TEST_FIBER_MPROTECT_FAIL",
+            "fiber mprotect guard",
+            "g_fiber_init_aura_result_err.fetch_add"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/serve/worker.cpp",
+          "contains": [
+            "t_worker_alt_stack_buf",
+            "::sigaltstack(&alt_ss, nullptr)",
+            "SS_DISABLE"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_fiber_guard_hardening.cpp",
+          "contains": [
+            "worker thread had an alternate signal stack installed",
+            "overflow probe hit SIGSEGV on the PROT_NONE guard"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/serve/test_fiber_guard_hardening.cpp",
+          "contains": [
+            "AURA CRASH banner reaches stderr from the worker fiber",
+            "banner classifies the fiber guard fault as stack exhaustion",
+            "aura::core::install_fatal_signal_handlers()"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5849,
+      "title": "the fiber stack pool is never destroyed, so orch workers that finish fibers during exit (after the LIFO atexit order destroyed a later-constructed function-local static) no longer push into a freed vector; the no-index aura add test uses a well-formed git url.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "static FiberStackPool* const pool = new FiberStackPool();"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/python/process/test_pkg_add_no_index.py",
+          "contains": [
+            "url = (self.root / \"no-such-repo\").as_uri()",
+            "self.assertIn(\"aura index update\", ran.stderr)"
+          ]
+        }
+      ]
+    }
+  ]
+}

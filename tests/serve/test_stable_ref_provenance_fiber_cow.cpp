@@ -442,7 +442,7 @@ static void ac9_task1() {
 // AC4: #2198 wire v2 (kStableRefSerializedSizeV2 = 56) + #2960 export stamp
 //      non-regress.
 // AC5: extend packed-ref / tenant-capture suite. Source-cite gate at
-//      scripts/coverage/checks/check_unpack_stable_ref_arg_v2_3396.py.
+//      scripts/coverage/modules/unpack_stable_ref_arg_v2.py.
 //      No docs/design/, no tests/issues/test_issue_3396.cpp.
 
 static void ac3396_1_production_v2_spine_walker() {
@@ -715,8 +715,8 @@ static void ac3398_5_no_docs_no_test_issue_cite_present() {
     // Linter for AC5 cite present (build.py gate registration)
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_as_stable_ref_v2_3398") != std::string::npos,
-          "3398 AC5: linter check_as_stable_ref_v2_3398 wired into build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos,
+          "3398 AC5: linter check_domain_misc wired into build.py");
     CHECK(build.find("cmd_as_stable_ref_v2_coverage") != std::string::npos,
           "3398 AC5: cmd_as_stable_ref_v2_coverage function in build.py");
 }
@@ -821,10 +821,10 @@ static void ac3425_5_no_docs_linter_after() {
     }
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_as_stable_ref_prod_int_reject_3425") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "3425 AC5: linter wired into build.py");
-    const auto prev = build.find("check_as_stable_ref_v2_3398");
-    const auto ours = build.find("check_as_stable_ref_prod_int_reject_3425");
+    const auto prev = build.find("check_domain_misc");
+    const auto ours = build.find("check_domain_misc");
     CHECK(prev != std::string::npos && ours != std::string::npos && ours > prev,
           "3425 AC5: linter after #3398");
 }
@@ -877,7 +877,7 @@ static void ac3399_1_all_structural_mutate_use_resolve_helper() {
           "3399 AC1: #3399 cite present in mutate.cpp (call-site coverage trailer)");
     for (const char* prim : affected_prims) {
         // Each prim must call resolve_mutate_node_arg with this prim's op string.
-        // The linter scripts/coverage/checks/check_structural_mutate_resolve_helper_3399.py
+        // The linter scripts/coverage/modules/structural_mutate_resolve_helper.py
         // enforces this at gate-time (source-cite gate).
         std::string prim_marker = std::string("\"") + prim + "\"";
         // Special case: refactor/extract is registered as "refactor/extract"
@@ -942,8 +942,8 @@ static void ac3399_5_no_docs_no_test_issue_cite_present() {
     // Linter wired into build.py
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_structural_mutate_resolve_helper_3399") != std::string::npos,
-          "3399 AC5: linter check_structural_mutate_resolve_helper_3399 wired into build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
+          "3399 AC5: linter check_domain_compiler wired into build.py");
     CHECK(build.find("cmd_structural_mutate_resolve_helper_coverage") != std::string::npos,
           "3399 AC5: cmd_structural_mutate_resolve_helper_coverage in build.py");
 }
@@ -1101,9 +1101,8 @@ static void test_ac3661_5_suites_and_linter() {
     std::println("\n=== #3661 AC5: suites + linter; no invent ===");
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_packed_v2_no_occupancy_refresh_3661") != std::string::npos,
-          "3661 AC5: linter wired");
-    CHECK(build.find("check_query_result_per_match_fresh_3660") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3661 AC5: linter wired");
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "3661 AC5: #3660 linter retained");
     std::ifstream f_hyg("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
     std::string hyg((std::istreambuf_iterator<char>(f_hyg)), std::istreambuf_iterator<char>());
@@ -1342,11 +1341,11 @@ static void ac4106_5_no_docs_linter_wired() {
     }
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_query_bare_nodeid_4106") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "4106 AC5: linter wired into build.py");
     std::ifstream f_allow("scripts/coverage/root_check_allowlist.txt");
     std::string allow((std::istreambuf_iterator<char>(f_allow)), std::istreambuf_iterator<char>());
-    CHECK(allow.find("check_query_bare_nodeid_4106.py") != std::string::npos,
+    CHECK(allow.find("check_domain_observability.py") != std::string::npos,
           "4106 AC5: root allowlist carries the linter");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
 }
@@ -1717,11 +1716,11 @@ static void ac4165_5_no_docs_linter_wired() {
     }
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_agent_fiber_isolation_4165") != std::string::npos,
+    CHECK(build.find("check_domain_serve") != std::string::npos,
           "4165 AC5: linter wired into build.py");
     std::ifstream f_allow("scripts/coverage/root_check_allowlist.txt");
     std::string allow((std::istreambuf_iterator<char>(f_allow)), std::istreambuf_iterator<char>());
-    CHECK(allow.find("check_agent_fiber_isolation_4165.py") != std::string::npos,
+    CHECK(allow.find("check_domain_serve.py") != std::string::npos,
           "4165 AC5: root allowlist carries the linter");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
 }
@@ -1886,11 +1885,11 @@ static void ac4235_5_source_cite() {
     }
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
-    CHECK(build.find("check_agent_mint_per_agent_4235") != std::string::npos,
+    CHECK(build.find("check_domain_orch") != std::string::npos,
           "4235 AC5: linter wired into build.py");
     std::ifstream f_allow("scripts/coverage/root_check_allowlist.txt");
     std::string allow((std::istreambuf_iterator<char>(f_allow)), std::istreambuf_iterator<char>());
-    CHECK(allow.find("check_agent_mint_per_agent_4235.py") != std::string::npos,
+    CHECK(allow.find("check_domain_orch.py") != std::string::npos,
           "4235 AC5: root allowlist carries the linter");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
 }
@@ -2088,7 +2087,7 @@ static void ac4688_4_source_cite() {
         CHECK(!f.good(), "4688 AC4: no docs/design/4688-*");
     }
     {
-        std::ifstream f("scripts/coverage/manifests/4688.json");
+        std::ifstream f("scripts/coverage/manifests/compiler.json");
         CHECK(f.good(), "4688 AC4: coverage manifest present");
     }
 }
@@ -2644,13 +2643,13 @@ static void ac4696_6_no_docs_linter_wired() {
     {
         std::ifstream f("build.py");
         std::string build((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        CHECK(build.find("check_pin_stable_refs_provenance_4696") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "4696 AC6: linter wired into build.py");
     }
     {
         std::ifstream f("scripts/coverage/root_check_allowlist.txt");
         std::string allow((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        CHECK(allow.find("check_pin_stable_refs_provenance_4696.py") != std::string::npos,
+        CHECK(allow.find("check_domain_misc.py") != std::string::npos,
               "4696 AC6: root allowlist carries the linter");
     }
 }

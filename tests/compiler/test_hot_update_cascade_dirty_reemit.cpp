@@ -579,8 +579,7 @@ static void ac3059_3_unwired_zero_cost() {
 static void ac3059_4_linter_no_invent() {
     std::println("\n--- #3059 AC5: linter + no invent ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_hot_update_decide_and_reemit_3059") != std::string::npos,
-          "3059 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_jit") != std::string::npos, "3059 AC5: build.py wires linter");
     CHECK(read_file("tests/compiler/test_issue_3059.cpp").empty(),
           "3059 AC5: no test_issue_3059.cpp");
     CHECK(read_file("docs/design/3059-decide-and-reemit.md").empty(),

@@ -2,7 +2,7 @@
   "schema": 1,
   "issue": 5008,
   "criterion": "A name stays kernel only when Aura code cannot implement it without losing atomicity or a host effect. Otherwise it is stdlib-candidate, or delete when another registered name already provides the same behaviour.",
-  "how_to_change": "Every name registered in src must appear here. Adding a registration requires deleting one elsewhere, or listing the new name in kernel_exceptions with a justification. scripts/coverage/checks/check_primitive_tiers_5008.py enforces this; docs/generated/primitives.md is rendered from this file.",
+  "how_to_change": "Every name registered in src must appear here. Adding a registration requires deleting one elsewhere, or listing the new name in kernel_exceptions with a justification. scripts/coverage/modules/primitive_tiers.py enforces this; docs/generated/primitives.md is rendered from this file.",
   "rule_notes": {
     "K-HOT": "hot table in evaluator_primitives_builtins.cpp: native dispatch, no Aura body",
     "K-CLOCK": "host clock (wall/monotonic time)",

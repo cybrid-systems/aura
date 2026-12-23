@@ -384,13 +384,12 @@ void run_evidence_chain() {
     // AC5: gate script + source-cite #2611 / #2624 / this issue
     {
         std::println("\n--- AC5: gate script + source-cite ---");
-        auto linter =
-            read_file("scripts/coverage/checks/check_dead_coercion_layered_evidence_2645.py");
+        auto linter = read_file("scripts/coverage/modules/dead_coercion_layered_evidence.py");
         auto build = read_file("build.py");
         CHECK(linter.find("#2645") != std::string::npos, "AC5: linter cites #2645");
         CHECK(linter.find("#2611") != std::string::npos, "AC5: linter cites #2611");
         CHECK(linter.find("#2624") != std::string::npos, "AC5: linter cites #2624");
-        CHECK(build.find("check_dead_coercion_layered_evidence_2645") != std::string::npos,
+        CHECK(build.find("check_domain_compiler") != std::string::npos,
               "AC5: build.py wires linter");
         auto cixx = read_file("src/compiler/coercion_map.ixx");
         CHECK(cixx.find("#2611") != std::string::npos, "AC5: coercion_map.ixx cites #2611");
@@ -421,7 +420,7 @@ void run_evidence_chain() {
 //   AC5: query surface has #2674 keys (schema-2674, issue-2674,
 //        ast-elided-with-evidence, layered-evidence-diverge-total,
 //        layered-evidence-coherence-wired)
-//   AC6: linter check_layered_evidence_coherence_2674.py + build.py wires it
+//   AC6: linter check_domain_misc.py + build.py wires it
 // ---------------------------------------------------------------------------
 namespace detail_m {
 
@@ -519,7 +518,7 @@ static void ac2674_query_surface_keys() {
 
 static void ac2674_linter_and_build_py() {
     std::println("\n--- AC6 #2674: linter + build.py wired ---");
-    auto lint = read_file("scripts/coverage/checks/check_layered_evidence_coherence_2674.py");
+    auto lint = read_file("scripts/coverage/modules/layered_evidence_coherence.py");
     CHECK(!lint.empty(), "AC6 #2674: linter script present");
     CHECK(lint.find("#2674") != std::string::npos, "AC6 #2674: linter cites #2674");
     CHECK(lint.find("g_dead_coercion_ast_elided_with_evidence_total") != std::string::npos,
@@ -531,8 +530,7 @@ static void ac2674_linter_and_build_py() {
     CHECK(lint.find("schema-2674") != std::string::npos,
           "AC6 #2674: linter covers schema-2674 sentinel");
     auto build = read_file("build.py");
-    CHECK(build.find("check_layered_evidence_coherence_2674") != std::string::npos,
-          "AC6 #2674: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6 #2674: build.py wires linter");
 }
 
 void run_layered_coherence() {
@@ -873,7 +871,7 @@ static void ac2912_6_soft_prod_table_linter() {
     CHECK(cixx.find("production / Full + diverge") != std::string::npos ||
               cixx.find("force-Full") != std::string::npos,
           "AC6: production force-Full documented");
-    auto lint = read_file("scripts/coverage/manifests/2912.json");
+    auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty(), "AC6: linter script present");
     CHECK(lint.find("#2912") != std::string::npos, "AC6: linter cites #2912");
     auto build = read_file("build.py");
@@ -1025,7 +1023,7 @@ static void ac2979_6_source_and_linter() {
     CHECK(cixx.find("Issue #2979") != std::string::npos, "AC6: coercion_map cites #2979");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #2979") != std::string::npos, "AC6: mb.cpp cites #2979");
-    auto lint = read_file("scripts/coverage/manifests/2979.json");
+    auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty() && lint.find("2979") != std::string::npos, "AC6: linter present");
     auto build = read_file("build.py");
     CHECK(build.find("check_layered_evidence_phase5_consume_2979") != std::string::npos,

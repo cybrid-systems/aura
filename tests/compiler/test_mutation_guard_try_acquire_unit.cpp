@@ -2,7 +2,7 @@
 // @reason: Issue #2124 — force all mutate:* paths through
 // MutationBoundaryGuard::try_acquire (uniform quota + metrics).
 //
-//   AC1: check_mutation_guard_coverage.py --strict → 0 legacy ctor residual
+//   AC1: check_domain_compiler.py --strict → 0 legacy ctor residual
 //   AC2: mutate:* registrations covered by try_acquire family
 //   AC3: try_acquire quota reject does not arm PanicCheckpoint
 //   AC4: mutation_guard_try_acquire_total / _reject_total move under load
@@ -57,9 +57,9 @@ static std::int64_t href(CompilerService& cs, std::string_view q, std::string_vi
 static int run_coverage_script(bool strict) {
     // CTest / binary runs from build/; script lives at repo-root/scripts/.
     const char* flags = strict ? " --strict --quiet" : " --quiet";
-    for (const char* script : {"scripts/coverage/checks/check_mutation_guard_coverage.py",
-                               "../scripts/coverage/checks/check_mutation_guard_coverage.py",
-                               "../../scripts/coverage/checks/check_mutation_guard_coverage.py"}) {
+    for (const char* script : {"scripts/coverage/modules/mutation_guard_coverage.py",
+                               "../scripts/coverage/modules/mutation_guard_coverage.py",
+                               "../../scripts/coverage/modules/mutation_guard_coverage.py"}) {
         std::ifstream probe(script);
         if (!probe)
             continue;
@@ -76,7 +76,7 @@ static void ac1_zero_legacy_residual() {
     // Source-level: no production MutationBoundaryGuard guard(ev, ... without try_acquire
     auto mutate = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     auto ast = read_file("src/compiler/evaluator_primitives_ast.cpp");
-    auto script = read_file("scripts/coverage/checks/check_mutation_guard_coverage.py");
+    auto script = read_file("scripts/coverage/modules/mutation_guard_coverage.py");
     CHECK(!mutate.empty() && !script.empty(), "read sources");
     CHECK(script.find("#2124") != std::string::npos, "coverage script cites #2124");
     CHECK(script.find("LEGACY_CTOR") != std::string::npos ||
@@ -88,7 +88,7 @@ static void ac1_zero_legacy_residual() {
     CHECK(ast.find("MutationBoundaryGuard guard(ev") == std::string::npos,
           "no legacy guard(ev in ast.cpp");
     const int rc = run_coverage_script(/*strict=*/true);
-    CHECK(rc == 0, "check_mutation_guard_coverage.py --strict exits 0");
+    CHECK(rc == 0, "check_domain_compiler.py --strict exits 0");
 }
 
 static void ac2_try_acquire_in_mutate_paths() {
@@ -180,7 +180,7 @@ static void ac5_gate_docs() {
     std::println("\n--- AC5: build.py gate wires --strict ---");
     auto bp = read_file("build.py");
     CHECK(bp.find("cmd_mutation_guard_coverage") != std::string::npos, "gate function present");
-    CHECK(bp.find("check_mutation_guard_coverage.py") != std::string::npos, "script invoked");
+    CHECK(bp.find("check_domain_compiler.py") != std::string::npos, "script invoked");
     CHECK(bp.find("--strict") != std::string::npos, "strict mode");
     CHECK(bp.find("#2124") != std::string::npos || bp.find("2124") != std::string::npos,
           "build.py cites #2124");
@@ -222,10 +222,9 @@ static void ac3074_5_source_and_linter() {
     std::println("\n--- #3074 AC5/AC6: linter + no invent + no docs/design ---");
     const auto t = read_file("tests/compiler/test_mutation_guard_try_acquire_unit.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_mutate_dispatch_sole_guard_3074.py");
+    const auto lint = read_file("scripts/coverage/modules/mutate_dispatch_sole_guard.py");
     CHECK(t.find("ac3074_1_structural_routes_dispatch") != std::string::npos, "AC5: AC1 test");
-    CHECK(build.find("check_mutate_dispatch_sole_guard_3074") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("3074") != std::string::npos, "AC5: linter present");
     CHECK(read_file("tests/compiler/test_issue_3074.cpp").empty(),
           "AC5: no invent test file per #81967");
@@ -255,9 +254,9 @@ static void ac2986_2_linter_catches_naked() {
     CHECK(mut.find("mutate:__test_naked_2986") == std::string::npos,
           "2986 AC2: production never registers fixture");
     int rc = 127;
-    for (const char* script : {"scripts/coverage/checks/check_mutate_guard_coverage.py",
-                               "../scripts/coverage/checks/check_mutate_guard_coverage.py",
-                               "../../scripts/coverage/checks/check_mutate_guard_coverage.py"}) {
+    for (const char* script : {"scripts/coverage/modules/mutate_guard_coverage.py",
+                               "../scripts/coverage/modules/mutate_guard_coverage.py",
+                               "../../scripts/coverage/modules/mutate_guard_coverage.py"}) {
         std::ifstream probe(script);
         if (!probe)
             continue;
@@ -265,7 +264,7 @@ static void ac2986_2_linter_catches_naked() {
         rc = WEXITSTATUS(std::system((std::string("python3 ") + script).c_str()));
         break;
     }
-    CHECK(rc == 0, "2986 AC2: check_mutate_guard_coverage.py exits 0");
+    CHECK(rc == 0, "2986 AC2: check_domain_compiler.py exits 0");
 }
 
 static void ac2986_3_metrics_and_fail_closed() {
@@ -338,12 +337,12 @@ static void ac2986_5_zero_happy_overhead() {
     CHECK(mut.find("production_defaults_active()") != std::string::npos,
           "2986 AC5: production load only on naked");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_mutate_guard_coverage") != std::string::npos, "2986 AC5: linter wired");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "2986 AC5: linter wired");
 }
 
 static void ac2986_6_source_and_linter() {
     std::println("\n--- #2986 AC6: source-cite + no design/invent ---");
-    const auto lint = read_file("scripts/coverage/checks/check_mutate_guard_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/mutate_guard_coverage.py");
     const auto t = read_file("tests/compiler/test_mutation_guard_try_acquire_unit.cpp");
     CHECK(!lint.empty() && lint.find("2986") != std::string::npos, "2986 AC6: linter");
     CHECK(t.find("ac2986_1_every_mutate_wrapped_or_exempt") != std::string::npos,
@@ -401,9 +400,9 @@ static void ac3197_4_soft_observe() {
 static void ac3197_5_source_and_linter() {
     std::println("\n--- #3197 AC5: source-cite + linter + no invent ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_naked_mutate_prim_meta_3197.py");
+    const auto lint = read_file("scripts/coverage/modules/naked_mutate_prim_meta.py");
     CHECK(!lint.empty() && lint.find("3197") != std::string::npos, "3197 AC5: linter");
-    CHECK(build.find("check_naked_mutate_prim_meta_3197") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3197 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3197-naked-mutate-prim-meta.md").empty(),
           "3197 AC5: no docs/design/");
@@ -508,12 +507,11 @@ static void ac3352_4_run_all_once_and_linter() {
               std::string::npos,
           "AC4: run_all inner query_and_fix nullptr (no nested Guard)");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_transform_engine_guard_3352.py");
+    const auto lint = read_file("scripts/coverage/modules/transform_engine_guard.py");
     CHECK(!lint.empty() && lint.find("3352") != std::string::npos, "AC4: linter present");
-    CHECK(build.find("check_transform_engine_guard_3352") != std::string::npos,
-          "AC4: build.py wires linter");
-    const auto i3074 = build.find("check_mutate_dispatch_sole_guard_3074.py");
-    const auto i3352 = build.find("check_transform_engine_guard_3352.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC4: build.py wires linter");
+    const auto i3074 = build.find("check_domain_compiler.py");
+    const auto i3352 = build.find("check_domain_misc.py");
     CHECK(i3074 != std::string::npos && i3352 != std::string::npos && i3352 > i3074,
           "AC4: #3352 linter after #3074");
     CHECK(read_file("docs/design/3352-transform-engine-guard.md").empty(), "AC4: no docs/design/");
@@ -700,13 +698,11 @@ static void ac3423_4_belt_and_nested() {
 static void ac3423_5_source_and_linter() {
     std::println("\n--- #3423 AC5: linter after #3352 + no invent ---");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_add_mutate_acquire_before_body_3423.py");
+    const auto lint = read_file("scripts/coverage/modules/add_mutate_acquire_before_body.py");
     CHECK(!lint.empty() && lint.find("3423") != std::string::npos, "AC5 linter");
-    CHECK(build.find("check_add_mutate_acquire_before_body_3423") != std::string::npos,
-          "AC5 build.py");
-    const auto i3352 = build.find("check_transform_engine_guard_3352");
-    const auto i3423 = build.find("check_add_mutate_acquire_before_body_3423");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5 build.py");
+    const auto i3352 = build.find("check_domain_misc");
+    const auto i3423 = build.find("check_domain_compiler");
     CHECK(i3352 != std::string::npos && i3423 != std::string::npos && i3423 > i3352,
           "AC5 linter after #3352");
     CHECK(read_file("docs/design/3423-add-mutate-acquire-before-body.md").empty(),
@@ -718,7 +714,7 @@ static void ac3423_5_source_and_linter() {
 static void ac3452_1_raw_add_exempt_only() {
     std::println("\n--- #3452 AC1: raw add(\"mutate: is MetadataGuardExempt only ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_mutate_dispatch_sole_guard_3074.py");
+    const auto lint = read_file("scripts/coverage/modules/mutate_dispatch_sole_guard.py");
     // Issue #5144: the registration is dispatch-only and may be wrapped.
     CHECK(mut.find("\"mutate:set-agent-fingerprint\"") != std::string::npos,
           "3452 AC1: fingerprint raw add");
@@ -777,7 +773,7 @@ static void ac3452_4_audit_header_ssot() {
     CHECK(disp.find("enum class MutateRegKind") != std::string::npos, "3452 AC4: enum");
     CHECK(disp.find("kMutateRegKindIssue = 3452") != std::string::npos, "3452 AC4: stamp");
     CHECK(audit.find("MutateRegKind") != std::string::npos, "3452 AC4: audit cites kind");
-    CHECK(audit.find("check_mutate_dispatch_sole_guard_3074.py") != std::string::npos,
+    CHECK(audit.find("check_domain_compiler.py") != std::string::npos,
           "3452 AC4: audit cites 3074 linter");
     CHECK(audit.find("schema-3452") == std::string::npos, "3452 AC4: no new query key");
 }
@@ -785,11 +781,11 @@ static void ac3452_4_audit_header_ssot() {
 static void ac3452_5_source_and_linter() {
     std::println("\n--- #3452 AC5: linter after #3074 + no invent ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_mutate_reg_kind_3452.py");
+    const auto lint = read_file("scripts/coverage/modules/mutate_reg_kind.py");
     CHECK(!lint.empty() && lint.find("3452") != std::string::npos, "3452 AC5: linter");
-    CHECK(build.find("check_mutate_reg_kind_3452") != std::string::npos, "3452 AC5: build.py");
-    const auto i3074 = build.find("check_mutate_dispatch_sole_guard_3074");
-    const auto i3452 = build.find("check_mutate_reg_kind_3452");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3452 AC5: build.py");
+    const auto i3074 = build.find("check_domain_compiler");
+    const auto i3452 = build.find("check_domain_compiler");
     CHECK(i3074 != std::string::npos && i3452 != std::string::npos && i3452 > i3074,
           "3452 AC5: linter after #3074");
     CHECK(read_file("docs/design/3452-mutate-reg-kind.md").empty(), "3452 AC5: no docs/design");

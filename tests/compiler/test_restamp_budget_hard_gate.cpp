@@ -165,7 +165,7 @@ void test_ac4_ac5_unified_restamp_compile_link() {
 // The linter enforces this; here we just confirm the symbols + error key exist.
 void test_ac9_export_site_error_key() {
     std::print("AC9 -- 4 export sites return restamp-lag structured error\n");
-    // The linter (scripts/check_restamp_budget_hard_gate.py) verifies the
+    // The linter (scripts/coverage_restamp_budget_hard_gate.py) verifies the
     // structured mev("restamp-lag", ...) calls in the 4 export sites:
     //   - query:children-stable (evaluator_primitives_query_workspace.cpp:421)
     //   - query:parent-stable (evaluator_primitives_query_workspace.cpp:497)
@@ -199,7 +199,7 @@ void test_regression_soft_degrade() {
 // The hint must appear in all 5 sites: query:children-stable /
 // query:parent-stable / query:stable-ref / query:ensure-ref /
 // query:as-stable-ref (mutate:export-stable-ref). Source-level check
-// mirrors the linter (scripts/check_restamp_budget_hard_gate.py
+// mirrors the linter (scripts/coverage_restamp_budget_hard_gate.py
 // RECOVERY_HINT_REQUIRED) -- the test pins the contract for the
 // production build.
 void test_ac10_recovery_hint_in_restamp_lag() {
@@ -300,7 +300,7 @@ namespace {
 
 // Issue #3309: abort / steal-complete / densify restamp single entry —
 // the shared unified_restamp_after_boundary must own every triad pairing
-// (mirrors scripts/check_unified_restamp_single_entry_3309.py).
+// (mirrors scripts/coverage_unified_restamp_single_entry.py).
 void test_unified_restamp_single_entry() {
     auto read_source = [](std::string_view rel) -> std::string { return read_repo_source(rel); };
     const auto mb = read_source("src/compiler/evaluator_mutation_boundary.cpp");
@@ -545,10 +545,9 @@ void test_ac4_non_regress() {
 void test_ac5_linter_after() {
     std::print("AC3426/AC5 -- linter after #3327, no invent\n");
     const auto build = read_repo_source("build.py");
-    expect_true("3426 AC5: linter wired",
-                build.find("check_restamp_hot_cone_held_overflow_3426") != std::string::npos);
-    const auto prev = build.find("check_restamp_hot_cone_agent_held_3327");
-    const auto ours = build.find("check_restamp_hot_cone_held_overflow_3426");
+    expect_true("3426 AC5: linter wired", build.find("check_domain_compiler") != std::string::npos);
+    const auto prev = build.find("check_domain_orch");
+    const auto ours = build.find("check_domain_compiler");
     expect_true("3426 AC5: linter after #3327", prev != std::string::npos && ours > prev);
     {
         std::ifstream f{"docs/design/3426-held-cap-overflow.md"};

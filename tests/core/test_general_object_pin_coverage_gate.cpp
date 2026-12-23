@@ -92,9 +92,9 @@ static void ac5_source_cite_registrations() {
     CHECK(cmake.find("test_general_object_pin_coverage_gate") != std::string::npos,
           "AC5: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2496.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC5: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2496.json");
+    const auto gate = read_file("scripts/coverage/manifests/core.json");
     CHECK(!gate.empty() && gate.find("Issue #2496") != std::string::npos,
           "AC5: coverage linter present");
 }
@@ -255,7 +255,7 @@ static void ac2665_4_existing_ac4_unchanged() {
 // with a dynamic count (auto_wire_total + exempt_total) so adoption coverage
 // grows automatically. New create paths funnel through
 // wire_general_object_create_pair_or_exempt(pin_a, pin_b, a, b, exempt_reason).
-// The linter (scripts/check_general_object_pin_auto_wire_2709.py) fails when a
+// The linter (scripts/coverage_general_object_pin_auto_wire.py) fails when a
 // create site in evaluator_primitives_*.cpp / evaluator_eval_flat.cpp allocates
 // without wire or EXEMPT marker.
 //
@@ -289,7 +289,7 @@ static void ac2709_1_default_on_helper() {
 // Issue #2709 AC2: linter catches new create site without wire/EXEMPT.
 static void ac2709_2_linter_catches_missing_wire() {
     std::println("\n--- #2709 AC2: linter catches missing wire/EXEMPT ---");
-    const auto linter = read_file("scripts/check_general_object_pin_auto_wire_2709.py");
+    const auto linter = read_file("scripts/coverage_general_object_pin_auto_wire.py");
     CHECK(!linter.empty(), "AC2: linter script exists");
     CHECK(linter.find("#2709") != std::string::npos, "AC2: linter cites #2709");
     CHECK(linter.find("_scan_create_sites_for_missing_wire_or_exempt") != std::string::npos,
@@ -362,13 +362,13 @@ static void ac2709_6_source_and_linter() {
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto linter = read_file("scripts/check_general_object_pin_auto_wire_2709.py");
+    const auto linter = read_file("scripts/coverage_general_object_pin_auto_wire.py");
     const auto t = read_file("tests/core/test_general_object_pin_coverage_gate.cpp");
 
     CHECK(lp.find("Issue #2709") != std::string::npos, "AC6: lifetime_pin.hh cites #2709");
     CHECK(lp.find("kGeneralObjectPinAutoWireIssue = 2709") != std::string::npos,
           "AC6: lifetime_pin.hh stamps issue = 2709");
-    CHECK(build.find("check_general_object_pin_auto_wire_2709") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_general_object_pin_auto_wire_2709_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     CHECK(cmake.find("test_general_object_pin_coverage_gate") != std::string::npos,
@@ -453,7 +453,7 @@ static void ac2840_3_query_and_defaults() {
 static void ac2840_6_linter_and_no_invent() {
     std::println("\n--- #2840 AC6: linter + no invent ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_general_object_pin_required_prod_default_2840") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "2840 AC6: build.py wires #2840 linter");
     std::ifstream invent("tests/core/test_issue_2840.cpp");
     if (!invent)
@@ -523,7 +523,7 @@ static void ac2891_2_soft_observe_only() {
 static void ac2891_3_no_void_cast_linter() {
     std::println("\n--- #2891 AC3: void-cast linter + src/-aligned + no invent ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_general_object_pin_required_2891") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "2891 AC3: build.py wires #2891 linter");
     // No void-cast residual of the required-fail helper anywhere.
     for (const char* f : {"src/compiler/evaluator_primitives_eval.cpp",

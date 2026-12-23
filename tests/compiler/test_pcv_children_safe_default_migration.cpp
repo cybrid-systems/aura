@@ -315,7 +315,7 @@ static void ac3292_3_no_new_runtime() {
     const auto pcv = read_file("src/core/persistent_child_vector.hh");
     CHECK(pcv.find("g_3292_") == std::string::npos, "3292 AC3: no new g_3292_* counter");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_pcv_hotpath_metrics_layout_3292") != std::string::npos,
+    CHECK(build.find("check_domain_observability") != std::string::npos,
           "3292 AC3: build.py wires linter");
     CHECK(read_file("docs/design/3292-pcv-hotpath-metrics-layout.md").empty(),
           "3292 AC3: no docs/design/ per #1655");

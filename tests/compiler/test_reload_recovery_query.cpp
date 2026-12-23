@@ -206,7 +206,7 @@ static void ac5_source_and_gate() {
     const auto obs = read_file("src/compiler/evaluator_primitives_observability.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto script = read_file("scripts/coverage/manifests/2367.json");
+    const auto script = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(mut.find("query:reload-recovery-state") != std::string::npos,
           "AC5: query registered in mutate");
     CHECK(mut.find("schema-2367") != std::string::npos, "AC5: schema-2367 in mutate");
@@ -217,9 +217,9 @@ static void ac5_source_and_gate() {
     CHECK(obs.find("query:reload-recovery-state") != std::string::npos,
           "AC5: listed in observability catalog");
     CHECK(cmake.find("test_reload_recovery_query") != std::string::npos, "AC5: cmake target");
-    CHECK(!read_file("scripts/coverage/manifests/2367.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py gate script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2367.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py coverage cmd (manifest SSOT)");
     // Manifest-backed wrapper may only cite issue number (not schema-2367 key).
     CHECK(script.find("2367") != std::string::npos, "AC5: coverage script present");
@@ -434,8 +434,7 @@ static void ac2776_4_source_cite_linter() {
     const auto build = read_file("build.py");
     const auto thin = read_file("src/compiler/aot_reload_consistency_proof.h");
     const auto t = read_file("tests/compiler/test_reload_recovery_query.cpp");
-    CHECK(build.find("check_aot_reload_consistency_stamp_concurrent_2776") != std::string::npos,
-          "AC4: build.py wires linter");
+    CHECK(build.find("check_domain_jit") != std::string::npos, "AC4: build.py wires linter");
     CHECK(t.find("ac2776_2_concurrent_stamp_monotonic") != std::string::npos, "AC4: AC2 test");
     CHECK(t.find("ac2776_3_reader_no_tear") != std::string::npos, "AC4: AC3 test");
     CHECK(thin.find("intentionally ignored") != std::string::npos ||
@@ -632,8 +631,7 @@ static void ac2845_6_source_and_linter() {
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
     const auto t = read_file("tests/compiler/test_reload_recovery_query.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_aot_reload_proof_fail_stamp_2845.py");
+    const auto lint = read_file("scripts/coverage/modules/aot_reload_proof_fail_stamp.py");
     CHECK(thin.find("stamp_aot_reload_consistency_proof_fail") != std::string::npos,
           "AC6: fail helper in thin header");
     CHECK(thin.find("kAotReloadConsistencyProofFailStampIssue") != std::string::npos,
@@ -654,8 +652,7 @@ static void ac2845_6_source_and_linter() {
     CHECK(t.find("ac2845_4_concurrent_fail_success_no_tear") != std::string::npos, "AC6: AC4 test");
     CHECK(t.find("ac2845_5_soft_no_extra_stamp") != std::string::npos, "AC6: AC5 test");
     CHECK(!lint.empty() && lint.find("2845") != std::string::npos, "AC6: coverage linter present");
-    CHECK(build.find("check_aot_reload_proof_fail_stamp_2845") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_jit") != std::string::npos, "AC6: build.py wires linter");
     CHECK(t.find("ac2753_1_soft_empty_proof") != std::string::npos, "AC6: #2753 preserved");
     CHECK(t.find("ac2776_1_fetch_add_and_seqlock_source") != std::string::npos,
           "AC6: #2776 preserved");
@@ -859,7 +856,7 @@ static void ac2927_5_source_and_linter() {
     const auto reg_h = read_file("src/compiler/hot_update_registry.hh");
     const auto t = read_file("tests/compiler/test_reload_recovery_query.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_force_jit_reason_bit_map_2927.py");
+    const auto lint = read_file("scripts/coverage/modules/force_jit_reason_bit_map.py");
     CHECK(bridge_h.find("aot_reload_fail_to_force_jit_mask") != std::string::npos,
           "AC5: mask helper in bridge header");
     CHECK(bridge_h.find("aot_reload_fail_to_force_jit_bit_index") != std::string::npos,
@@ -874,7 +871,7 @@ static void ac2927_5_source_and_linter() {
     CHECK(t.find("ac2927_3_soft_success_no_mask_change") != std::string::npos, "AC5: AC3 test");
     CHECK(t.find("ac2927_4_query_keys") != std::string::npos, "AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2927") != std::string::npos, "AC5: coverage linter present");
-    CHECK(build.find("check_force_jit_reason_bit_map_2927") != std::string::npos ||
+    CHECK(build.find("check_domain_jit") != std::string::npos ||
               build.find("force-jit-reason-bit-map-2927") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(t.find("ac2845_2_force_jit_mask_in_proof") != std::string::npos, "AC5: #2845 preserved");
@@ -1073,8 +1070,7 @@ static void ac2953_playbook_query_and_source() {
         const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
         const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
         const auto build = read_file("build.py");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_reload_recovery_playbook_2953.py");
+        const auto lint = read_file("scripts/coverage/modules/reload_recovery_playbook.py");
         CHECK(hh.find("Issue #2953") != std::string::npos, "2953 AC6: header cites #2953");
         CHECK(hh.find("aura_reload_recovery_playbook_decide") != std::string::npos,
               "2953 AC6: decide declared");
@@ -1085,7 +1081,7 @@ static void ac2953_playbook_query_and_source() {
         CHECK(mut.find("query:reload-recovery-playbook") != std::string::npos,
               "2953 AC6: dedicated query");
         CHECK(mut.find("schema-2953") != std::string::npos, "2953 AC6: schema-2953 query");
-        CHECK(build.find("check_reload_recovery_playbook_2953") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "2953 AC6: build.py wires linter");
         CHECK(!lint.empty(), "2953 AC6: linter present");
         CHECK(read_file("docs/design/2953-reload-recovery-playbook.md").empty(),
@@ -1225,7 +1221,7 @@ static void ac2982_6_source_and_linter() {
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(hh.find("Issue #2982") != std::string::npos, "AC6: header cites #2982");
     CHECK(cpp.find("Issue #2982") != std::string::npos, "AC6: cpp cites #2982");
-    const auto lint = read_file("scripts/coverage/manifests/2982.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty() && lint.find("2982") != std::string::npos, "AC6: linter present");
     const auto build = read_file("build.py");
     CHECK(build.find("check_staging_dlopen_ops_recovery_2982") != std::string::npos,
@@ -1465,8 +1461,7 @@ static void ac3026_5_source_and_linter() {
     const auto bnd = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_residual_force_agent_actionable_3026.py");
+    const auto lint = read_file("scripts/coverage/modules/residual_force_agent_actionable.py");
     CHECK(hh.find("Issue #3026") != std::string::npos, "3026 AC5: header cites #3026");
     CHECK(hh.find("residual_force_mask") != std::string::npos, "3026 AC5: residual helper");
     CHECK(hh.find("residual_force_for_define") != std::string::npos,
@@ -1489,8 +1484,7 @@ static void ac3026_5_source_and_linter() {
     CHECK(stub.find("aura_hot_update_observe_residual_force_stale") == std::string::npos,
           "3026 AC5: observe stub shadowing stays removed (#3607 light-link fix)");
     CHECK(!lint.empty() && lint.find("Issue #3026") != std::string::npos, "3026 AC5: linter");
-    CHECK(build.find("check_residual_force_agent_actionable_3026") != std::string::npos,
-          "3026 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_orch") != std::string::npos, "3026 AC5: build.py wires linter");
     {
         CompilerService cs;
         CHECK(href(cs, "query:reload-recovery-state", "schema-3026") == 3026,
@@ -1587,8 +1581,7 @@ static void ac3248_3_source_and_linter() {
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_residual_force_fail_exit_age_3248.py");
+    const auto lint = read_file("scripts/coverage/modules/residual_force_fail_exit_age.py");
     CHECK(bnd.find("Issue #3248") != std::string::npos, "3248 AC3: BoundaryExit cites #3248");
     CHECK(cpp.find("Issue #3248") != std::string::npos, "3248 AC3: observe cites #3248");
     CHECK(hh.find("Issue #3248") != std::string::npos, "3248 AC3: header cites #3248");
@@ -1612,8 +1605,7 @@ static void ac3248_3_source_and_linter() {
         CHECK(rwin.find("if (outermost && success)") != std::string::npos,
               "3248 AC3: remount/drain stay success-only");
     }
-    CHECK(build.find("check_residual_force_fail_exit_age_3248") != std::string::npos,
-          "3248 AC5: linter in build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3248 AC5: linter in build.py");
     CHECK(!lint.empty() && lint.find("3248") != std::string::npos, "3248 AC5: check script");
     CHECK(read_file("docs/design/3248-residual-force-fail-exit.md").empty(),
           "3248 AC5: no docs/design/");

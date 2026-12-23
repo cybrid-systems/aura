@@ -306,7 +306,7 @@ int main() {
                   std::string::npos,
               "ac4140_1_headroom: capacity helper consumes the planned constant");
         const auto headroom =
-            read_file("scripts/coverage/checks/check_agent_decision_facade_headroom_3339.py");
+            read_file("scripts/coverage/modules/agent_decision_facade_headroom.py");
         CHECK(headroom.find("query:arena-moving-densify-health") != std::string::npos,
               "ac4140_1_headroom: #3339 CI pins densify");
         CHECK(headroom.find("kArenaMovingDensifyHealthPlannedKeys") != std::string::npos,
@@ -374,7 +374,7 @@ int main() {
                   std::string::npos,
               "ac4141_1_headroom: capacity helper consumes the planned constant");
         const auto headroom =
-            read_file("scripts/coverage/checks/check_agent_decision_facade_headroom_3339.py");
+            read_file("scripts/coverage/modules/agent_decision_facade_headroom.py");
         CHECK(headroom.find("query:capability-effect-stats") != std::string::npos,
               "ac4141_1_headroom: #3339 CI pins capability-effect-stats");
         CHECK(headroom.find("kCapabilityEffectStatsPlannedKeys") != std::string::npos,
@@ -923,8 +923,7 @@ int main() {
               "3371 AC4: query:evolution-audit-decision unchanged (no new query:* keys)");
         // AC5: build.py wires the linter.
         const auto build3371 = read_file("build.py");
-        CHECK(build3371.find("check_evolution_audit_decision_forensic_source_3371") !=
-                  std::string::npos,
+        CHECK(build3371.find("check_domain_core") != std::string::npos,
               "3371 AC5: build.py wires 3371 linter");
         // AC5: no test_issue_3371.cpp + no docs/design/3371-*.
         std::ifstream inv3371("tests/compiler/test_issue_3371.cpp");
@@ -1008,7 +1007,7 @@ int main() {
         CHECK(read_file("docs/design/3737-compiler-metrics-fields.md").empty(),
               "3737 AC3: no docs/design/3737-*");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_compiler_metrics_fields_3737") != std::string::npos,
+        CHECK(build.find("check_domain_observability") != std::string::npos,
               "3737 AC3: build.py wires linter");
     }
 
@@ -1041,7 +1040,7 @@ int main() {
         CHECK(read_file("docs/design/3779-steal-complete-total-ssot.md").empty(),
               "3779 AC5: no docs/design/3779-*");
         const auto build3779 = read_file("build.py");
-        CHECK(build3779.find("check_steal_complete_total_ssot_3779") != std::string::npos,
+        CHECK(build3779.find("check_domain_compiler") != std::string::npos,
               "3779 AC5: build.py wires linter");
     }
 
@@ -1116,8 +1115,7 @@ int main() {
     // ── Issue #3882: Agent facade planned_keys CI live-vs-planned pins ──
     {
         std::println("\n--- #3882: Agent facade planned_keys CI pins ---");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_agent_decision_facade_headroom_3339.py");
+        const auto lint = read_file("scripts/coverage/modules/agent_decision_facade_headroom.py");
         CHECK(lint.find("query:security-posture") != std::string::npos,
               "3882 AC1: CI pins posture");
         CHECK(lint.find("query:reload-recovery-playbook") != std::string::npos,

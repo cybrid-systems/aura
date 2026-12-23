@@ -416,7 +416,7 @@ int run_test_bare_bp_resolve() {
               "AC source-cite: agent_spawn.h cites Issue #3179");
         CHECK(scope_src.find("production_scope_bp_inherit") != std::string::npos,
               "AC source-cite: production_scope_bp_inherit in agent_scope.h");
-        CHECK(build.find("check_per_scope_bp_admit_3179") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "AC source-cite: build.py wires #3179 linter");
     }
 

@@ -202,7 +202,7 @@ static void ac6_source_and_schema() {
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_linear_force_unified_2545.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_force_unified.py");
 
     // All production call sites use force_linear_rollback (not only deny_if)
     CHECK(emb.find("force_linear_rollback") != std::string::npos, "AC6: boundary uses unified");
@@ -234,7 +234,7 @@ static void ac6_source_and_schema() {
     CHECK(q.find("schema-2545") != std::string::npos, "AC6: query security surface");
     CHECK(mut.find("schema-2545") != std::string::npos, "AC6: mutate surface");
     CHECK(cmake.find("test_linear_force_unified") != std::string::npos, "AC6: cmake target");
-    CHECK(build.find("check_linear_force_unified_2545") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("linear_force_unified") != std::string::npos,
           "AC6: build.py coverage");
     CHECK(!lint.empty() && lint.find("force_linear_rollback") != std::string::npos,

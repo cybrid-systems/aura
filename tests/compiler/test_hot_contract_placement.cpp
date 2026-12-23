@@ -274,7 +274,7 @@ int run_test_hot_contract_placement() {
         // #3139 AC4a: probe considers production_defaults_active() so
         // self-modify preset binaries are implicitly armed without env/HARDEN-flag.
         // Source-level check (mirrors linter scripts/coverage/checks/
-        // check_hot_contract_harden_3106.py AC4 closure).
+        // check_domain_misc.py AC4 closure).
         auto test_ac4a_probe_consults_production_defaults = []() {
             std::println("3139 AC4a -- probe considers production_defaults_active()");
             std::ifstream in{"src/core/cpp26_contract_stats.h"};
@@ -474,7 +474,7 @@ int run_test_hot_contract_placement() {
         std::println("\n--- #3313 AC4: linter + no invent / docs ---");
         auto build = read_file("build.py");
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(build.find("check_hot_contract_production_harden_3313") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3313 AC4: build.py wires linter");
         CHECK(q.find("schema-3313") != std::string::npos, "3313 AC4: additive schema stamp");
         CHECK(read_file("tests/compiler/test_issue_3313.cpp").empty(), "3313 AC4: no invent");
@@ -541,11 +541,11 @@ int run_test_hot_contract_placement() {
         CHECK(soa.find("AURA_HOT_CHECK_CONSTEXPR") != std::string::npos,
               "3428 AC3: CHECK_CONSTEXPR kept on constexpr getters");
         auto build = read_file("build.py");
-        CHECK(build.find("check_hot_contract_harden_3106") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3428 AC3: 3106 linter still wired");
 
         std::println("\n--- #3428 AC4: placement test + linter, no invent ---");
-        CHECK(build.find("check_hot_contract_view_at_harden_3428") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3428 AC4: build.py wires linter");
         CHECK(read_file("tests/compiler/test_issue_3428.cpp").empty(), "3428 AC4: no invent");
         CHECK(read_file("tests/issues/test_issue_3428.cpp").empty(), "3428 AC4: no issues invent");
@@ -646,10 +646,9 @@ int run_test_hot_contract_placement() {
         std::println("\n--- #3490 AC5: unarmed NDEBUG no extra atomics / no invent ---");
         auto build = read_file("build.py");
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(build.find("check_hot_contract_harden_cache_3490") != std::string::npos,
-              "3490 AC5: build.py");
-        const auto p3313 = build.find("check_hot_contract_production_harden_3313");
-        const auto p3490 = build.find("check_hot_contract_harden_cache_3490");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3490 AC5: build.py");
+        const auto p3313 = build.find("check_domain_misc");
+        const auto p3490 = build.find("check_domain_misc");
         CHECK(p3313 != std::string::npos && p3490 != std::string::npos && p3490 > p3313,
               "3490 AC5: linter AFTER #3313");
         CHECK(q.find("schema-3490") == std::string::npos, "3490 AC5: no schema-3490");
@@ -742,10 +741,10 @@ int run_test_hot_contract_placement() {
         std::println("\n--- #3666 AC5: linter + no invent / docs ---");
         auto build = read_file("build.py");
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(build.find("check_hot_contract_production_pack_3666") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3666 AC5: build.py wires linter");
-        const auto p3665 = build.find("check_insert_remove_child_locked_dense_splice_3665");
-        const auto p3666 = build.find("check_hot_contract_production_pack_3666");
+        const auto p3665 = build.find("check_domain_misc");
+        const auto p3666 = build.find("check_domain_misc");
         CHECK(p3665 != std::string::npos && p3666 != std::string::npos && p3665 < p3666,
               "3666 AC5: linter AFTER #3665");
         CHECK(q.find("schema-3666") == std::string::npos, "3666 AC5: no new query key");

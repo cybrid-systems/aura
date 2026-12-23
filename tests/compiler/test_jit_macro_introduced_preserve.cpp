@@ -449,7 +449,7 @@ static void ac3064_4_source_and_linter() {
     const auto low = read_file("src/compiler/lowering.ixx");
     const auto q = read_file("src/compiler/evaluator_primitives_query_lifecycle.cpp");
     const auto t = read_file("tests/compiler/test_jit_macro_introduced_preserve.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3064.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(pass.find("Issue #3064") != std::string::npos, "3064 AC4: InlinePass cite");
     CHECK(pass.find("body_has_macro_introduced") != std::string::npos, "3064 AC4: helper");
@@ -568,11 +568,11 @@ static void ac3270_4_source_and_linter() {
     std::println("\n--- #3270 AC4/AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_jit_macro_introduced_preserve.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_primid_drift_3270.py");
+    const auto lint = read_file("scripts/coverage/modules/primid_drift.py");
     CHECK(t.find("ac3270_1_exhaustive_primid_asserts") != std::string::npos, "3270 AC5: AC1");
     CHECK(t.find("ac3270_2_guardshape_uses_probe") != std::string::npos, "3270 AC5: AC2");
     CHECK(!lint.empty() && lint.find("Issue #3270") != std::string::npos, "3270 AC5: linter");
-    CHECK(build.find("check_primid_drift_3270") != std::string::npos, "3270 AC5: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3270 AC5: build.py");
     CHECK(read_file("docs/design/3270-primid-drift.md").empty(), "3270 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3270.cpp").empty(), "3270 AC5: no invent");
 }
@@ -582,13 +582,13 @@ static void ac3265_5_source_and_linter() {
     const auto t = read_file("tests/compiler/test_jit_macro_introduced_preserve.cpp");
     const auto arena = read_file("tests/core/test_arena_lifecycle.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_jit_fn_marker_atomic_3265.py");
+    const auto lint = read_file("scripts/coverage/modules/jit_fn_marker_atomic.py");
     CHECK(t.find("ac3265_1_atomic_side_table") != std::string::npos, "3265 AC5: AC1");
     CHECK(arena.find("ac3265_4_mark_stack") != std::string::npos ||
               arena.find("3265") != std::string::npos,
           "3265 AC5: arena family");
     CHECK(!lint.empty() && lint.find("Issue #3265") != std::string::npos, "3265 AC5: linter");
-    CHECK(build.find("check_jit_fn_marker_atomic_3265") != std::string::npos, "3265 AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3265 AC5: build.py");
     {
         std::ifstream f("tests/compiler/test_issue_3265.cpp");
         CHECK(!f.good(), "3265 AC5: no test_issue_3265.cpp");

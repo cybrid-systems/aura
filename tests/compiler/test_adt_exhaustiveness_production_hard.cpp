@@ -20,7 +20,7 @@
 //        EvalValue) on non-exhaustive match under Production/Full.
 //   AC3: Soft / Off path keeps observe-only behavior — counter bumps
 //        (`adt_exhaustiveness_fail_total`), no reject, no face store.
-//   AC4: linter scripts/coverage/checks/check_adt_exhaustiveness_production_hard.py
+//   AC4: linter scripts/coverage/modules/adt_exhaustiveness_production_hard.py
 //        exists and refuses evaluator_eval_flat.cpp match-check path without
 //        the `production_hard_face_active()` wire.
 //   AC5: sibling counter families untouched (no metrics-middle insert) —
@@ -111,7 +111,7 @@ bool check_counter_family_unchanged(std::string_view src) {
 }
 
 bool check_linter_exists() {
-    auto linter = read_file("scripts/coverage/checks/check_adt_exhaustiveness_production_hard.py");
+    auto linter = read_file("scripts/coverage/modules/adt_exhaustiveness_production_hard.py");
     if (linter.empty())
         return false;
     if (!contains(linter, "evaluator_eval_flat.cpp"))

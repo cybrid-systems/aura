@@ -106,10 +106,10 @@ static void ac4_wiring() {
     CHECK(cmake.find("test_arena_compact_hook_stats") != std::string::npos,
           "AC4: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_arena_compact_hook_stats_2381") != std::string::npos ||
+    CHECK(build.find("check_domain_gc") != std::string::npos ||
               build.find("cmd_arena_compact_hook_stats_coverage") != std::string::npos,
           "AC4: build.py gate entry");
-    const auto gate = read_file("scripts/coverage/checks/check_arena_compact_hook_stats_2381.py");
+    const auto gate = read_file("scripts/coverage/modules/arena_compact_hook_stats.py");
     CHECK(!gate.empty() && gate.find("Issue #2381") != std::string::npos,
           "AC4: coverage linter present");
 }

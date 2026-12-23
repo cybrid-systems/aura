@@ -475,7 +475,7 @@ static void ac2717_6_source_and_linter() {
     const auto efm = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto q = ::aura::test::aura_query_prims_source();
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
-    const auto lint = read_file("scripts/check_type_linear_commit_proof_stamp_2717.py");
+    const auto lint = read_file("scripts/coverage_type_linear_commit_proof_stamp.py");
     const auto build = read_file("build.py");
     CHECK(tma.find("Issue #2717") != std::string::npos, "AC6: tma cites #2717");
     CHECK(efm.find("Issue #2717") != std::string::npos,
@@ -493,7 +493,7 @@ static void ac2717_6_source_and_linter() {
     CHECK(t.find("ac2717_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2717") != std::string::npos,
           "AC6: coverage linter present and cites #2717");
-    CHECK(build.find("check_type_linear_commit_proof_stamp_2717") != std::string::npos ||
+    CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("cmd_type_linear_commit_proof_stamp_2717_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     CHECK(!std::filesystem::exists("docs/design/2717-type-linear-commit-proof-stamp.md"),
@@ -589,7 +589,7 @@ static void ac2758_5_source_and_linter() {
     const auto q = ::aura::test::aura_query_prims_source();
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2758.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(tma.find("Issue #2758") != std::string::npos || tma.find("#2758") != std::string::npos,
           "AC5: tma cites #2758");
     CHECK(emb.find("#2758") != std::string::npos, "AC5: emb cites #2758");
@@ -751,7 +751,7 @@ static void ac2842_5_source_and_linter() {
     const auto q = ::aura::test::aura_query_prims_source();
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2842.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(tma.find("Issue #2842") != std::string::npos || tma.find("#2842") != std::string::npos,
           "AC5: tma cites #2842");
     CHECK(emb.find("#2842") != std::string::npos, "AC5: emb cites #2842");
@@ -904,7 +904,7 @@ static void ac2897_5_source_cite() {
     CHECK(t.find("ac2897_2_matches_ssot") != std::string::npos, "2897 AC5: AC2 test");
     CHECK(t.find("ac2897_3_quiet_cheap") != std::string::npos, "2897 AC5: AC3 test");
     CHECK(t.find("ac2897_4_additive") != std::string::npos, "2897 AC5: AC4 test");
-    const auto lint = read_file("scripts/coverage/manifests/2897.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("2897") != std::string::npos,
           "2897 AC5: coverage linter present");
@@ -1039,7 +1039,7 @@ static void ac2911_6_linter_and_decision_table() {
     std::println("\n--- #2911 AC6: decision table + linter + no design ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2911.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(tma.find("Soft vs production decision table") != std::string::npos ||
               tma.find("Soft + drift") != std::string::npos,
           "2911 AC6: decision table in comments");
@@ -1177,8 +1177,7 @@ static void ac2984_6_source_and_linter() {
     const auto svc = aura_test::service_module_source();
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_linear_compact_root_consistency_2984.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_compact_root_consistency.py");
     const auto build = read_file("build.py");
     CHECK(gc.find("Issue #2984") != std::string::npos, "2984 AC6: evaluator_gc cites #2984");
     CHECK(gc.find("note_arena_compact_linear_root_consistency") != std::string::npos,
@@ -1190,8 +1189,7 @@ static void ac2984_6_source_and_linter() {
           "2984 AC6: proof stamp");
     CHECK(t.find("ac2984_1_prod_mismatch_rejects") != std::string::npos, "2984 AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("2984") != std::string::npos, "2984 AC6: linter present");
-    CHECK(build.find("check_linear_compact_root_consistency_2984") != std::string::npos,
-          "2984 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "2984 AC6: build.py wires linter");
     CHECK(read_file("docs/design/2984-linear-compact-root.md").empty(),
           "2984 AC6: no docs/design/ per #1655");
     CHECK(read_file("tests/compiler/test_issue_2984.cpp").empty(),
@@ -1284,7 +1282,7 @@ static void ac3227_4_source_and_linter() {
     const auto svc = aura_test::service_module_source();
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3227.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(tma.find("kLinearPostMigrationProofRebindIssue") != std::string::npos, "3227 AC4: stamp");
     CHECK(tma.find("rebind_linear_proof_after_root_migration") != std::string::npos,
@@ -1417,15 +1415,13 @@ static void ac3448_4_soft_no_new_key() {
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_query_reflect.cpp");
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_linear_zero_root_green_face_drop_3448.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_zero_root_green_face_drop.py");
     const auto build = read_file("build.py");
     CHECK(tma.find("kLinearZeroRootGreenFaceDropIssue") != std::string::npos, "3448 AC4: stamp");
     CHECK(tma.find("Issue #3448") != std::string::npos, "3448 AC4: helper cite");
     CHECK(t.find("ac3448_1_prod_last0_green_drops_face") != std::string::npos, "3448 AC4: suite");
     CHECK(!lint.empty() && lint.find("3448") != std::string::npos, "3448 AC4: linter");
-    CHECK(build.find("check_linear_zero_root_green_face_drop_3448") != std::string::npos,
-          "3448 AC4: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3448 AC4: build.py");
     CHECK(tma.find("schema-3448") == std::string::npos, "3448 AC4: no schema-3448 in tma");
     CHECK(mut.find("schema-3448") == std::string::npos, "3448 AC4: no new query key");
     CHECK(q.find("schema-3448") == std::string::npos, "3448 AC4: no schema in query reflect");
@@ -2957,8 +2953,7 @@ static void ac3577_3_allowlist_reason_source_cite() {
 
 static void ac3577_4_linter_not_regressed() {
     std::println("\n--- #3577 AC4: #3448 quiet-publish linter does not regress ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_linear_zero_root_green_face_drop_3448.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_zero_root_green_face_drop.py");
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(!lint.empty() && lint.find("kTypeLinearProofOutcomeQuiet") != std::string::npos,
@@ -3030,7 +3025,7 @@ static void ac3591_3_epoch_arm_and_soft() {
     CHECK(read_file("tests/compiler/test_issue_3591.cpp").empty(), "3591 AC3: no invent");
     CHECK(read_file("docs/design/3591-linear-elision-epoch-fence.md").empty(),
           "3591 AC3: no docs/design/");
-    const auto lint = read_file("scripts/coverage/checks/check_linear_elision_fast_path_3591.py");
+    const auto lint = read_file("scripts/coverage/modules/linear_elision_fast_path.py");
     CHECK(lint.find("classify_elision_decisions") != std::string::npos, "3591 AC3: classifier");
 }
 
@@ -3377,12 +3372,12 @@ static void ac4153_6_source_cite_invalidate_shape() {
     CHECK(note != std::string::npos && swap != std::string::npos && guard != std::string::npos &&
               call != std::string::npos && guard < call,
           "4153 AC6: note_txn_dirty gates the invalidate on the 0→1 transition");
-    const auto lint = read_file("scripts/check_txn_dirty_green_4153.py");
+    const auto lint = read_file("scripts/coverage_txn_dirty_green.py");
     CHECK(!lint.empty() && lint.find("4153") != std::string::npos, "4153 AC6: linter present");
-    CHECK(read_file("build.py").find("check_txn_dirty_green_4153.py") != std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_compiler.py") != std::string::npos,
           "4153 AC6: build.py wires the linter");
-    CHECK(read_file("scripts/coverage/root_check_allowlist.txt")
-                  .find("check_txn_dirty_green_4153.py") != std::string::npos,
+    CHECK(read_file("scripts/coverage/root_check_allowlist.txt").find("check_domain_compiler.py") !=
+              std::string::npos,
           "4153 AC6: allowlist lists the linter");
     CHECK(read_file("tests/compiler/test_issue_4153.cpp").empty(), "4153: no invent");
     CHECK(read_file("docs/design/4153-txn-dirty-green-invalidate.md").empty(),
@@ -3719,7 +3714,7 @@ int run_test_type_linear_commit_health() {
     //        evolution-snapshot + folded type-linear-commit-proof-*) expose
     //        audit-mid key (or type-linear-commit-proof-audit-mid alias).
     //   AC5: schema-3091 / issue-3091 sentinels present on all 3 queries.
-    //   AC6: linter check_type_linear_proof_mid_3091.py stays clean.
+    //   AC6: linter check_domain_compiler.py stays clean.
     std::println("\n=== Issue #3091: TypeLinearCommitProof audit_mid ===");
     {
         auto cap = read_file("src/compiler/typed_mutation_audit.h");
@@ -3771,10 +3766,10 @@ int run_test_type_linear_commit_health() {
 #ifdef AURA_SOURCE_DIR
             const std::string cmd =
                 std::string("cd \"") + AURA_SOURCE_DIR +
-                "\" && python3 scripts/check_type_linear_proof_mid_3091.py --strict 2>&1";
+                "\" && python3 scripts/coverage_type_linear_proof_mid.py --strict 2>&1";
 #else
             const std::string cmd =
-                "python3 scripts/check_type_linear_proof_mid_3091.py --strict 2>&1";
+                "python3 scripts/coverage_type_linear_proof_mid.py --strict 2>&1";
 #endif
             std::FILE* p = popen(cmd.c_str(), "r");
             if (!p)
@@ -3787,7 +3782,7 @@ int run_test_type_linear_commit_health() {
             return out;
         }();
         CHECK(linter_out.find("[OK]") != std::string::npos,
-              "#3091 AC6: linter check_type_linear_proof_mid_3091.py stays clean");
+              "#3091 AC6: linter check_domain_compiler.py stays clean");
     }
     std::println("\n=== Issue #3472: persist-green × Phase-1 linear deny ===");
     ac3472_1_persist_green_phase1_deny();

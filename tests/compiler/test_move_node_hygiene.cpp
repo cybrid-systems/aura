@@ -321,7 +321,7 @@ int run_test_move_node_hygiene() {
         CHECK(mut.find("reject_structural_macro_hygiene") != std::string::npos &&
                   mut.find("\"move-node\"") != std::string::npos,
               "3061 AC5: move-node uses shared helper");
-        CHECK(build.find("check_move_replace_allow_macro_3061") != std::string::npos,
+        CHECK(build.find("check_domain_serve") != std::string::npos,
               "3061 AC5: build.py wires linter");
         CHECK(read_file("docs/design/3061-move-replace-allow-macro.md").empty(),
               "3061 AC5: no docs/design/");

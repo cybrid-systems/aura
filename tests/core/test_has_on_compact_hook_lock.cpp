@@ -160,10 +160,10 @@ static void ac3_semantics() {
     CHECK(cmake.find("test_has_on_compact_hook_lock") != std::string::npos,
           "AC3: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_has_on_compact_hook_lock_2383") != std::string::npos ||
+    CHECK(build.find("check_domain_gc") != std::string::npos ||
               build.find("cmd_has_on_compact_hook_lock_coverage") != std::string::npos,
           "AC3: build.py gate entry");
-    const auto gate = read_file("scripts/coverage/checks/check_has_on_compact_hook_lock_2383.py");
+    const auto gate = read_file("scripts/coverage/modules/has_on_compact_hook_lock.py");
     CHECK(!gate.empty() && gate.find("Issue #2383") != std::string::npos,
           "AC3: coverage linter present");
 }
@@ -203,7 +203,7 @@ static void ac3124_5_source_and_linter() {
     const auto build = read_file("build.py");
     CHECK(t.find("ac3124_1_no_std_function_api") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac3124_2_two_slots_fire") != std::string::npos, "AC5: AC2 test");
-    CHECK(build.find("check_nonalloc_arena_hooks_3124") != std::string::npos, "AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py");
     CHECK(read_file("tests/core/test_issue_3124.cpp").empty(), "AC5: no test_issue_3124.cpp");
     std::ifstream design("docs/design/3124-nonalloc-hooks.md");
     if (!design)

@@ -127,7 +127,7 @@ static void ac4_source_and_gate() {
     const auto ixx = read_file("src/core/ast.ixx");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto linter = read_file("scripts/coverage/checks/check_fixup_deltas_2392.py");
+    const auto linter = read_file("scripts/coverage/modules/fixup_deltas.py");
 
     CHECK(impl.find("Issue #2392") != std::string::npos, "AC4: cites #2392");
     CHECK(impl.find("fixup_deltas") != std::string::npos, "AC4: fixup_deltas present");
@@ -139,7 +139,7 @@ static void ac4_source_and_gate() {
           "AC4: checked rebased/cand path");
     CHECK(ixx.find("2392") != std::string::npos, "AC4: export declaration cites #2392");
     CHECK(cmake.find("test_fixup_deltas") != std::string::npos, "AC4: CMake");
-    CHECK(build.find("check_fixup_deltas_2392") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_fixup_deltas_coverage") != std::string::npos,
           "AC4: build.py gate");
     CHECK(!linter.empty(), "AC4: coverage linter present");

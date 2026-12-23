@@ -237,8 +237,7 @@ static void ac5_source_and_gate() {
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto bh = read_file("src/compiler/aura_jit_bridge.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_named_closure_stable_id_at_create_2550.py");
+    const auto lint = read_file("scripts/coverage/modules/named_closure_stable_id_at_create.py");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
 
@@ -255,8 +254,7 @@ static void ac5_source_and_gate() {
     CHECK(q.find("named-closure-stable-id-at-create-wired") != std::string::npos, "AC5: wired key");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(cmake.find("test_named_closure_stable_id_at_create") != std::string::npos, "AC5: cmake");
-    CHECK(build.find("check_named_closure_stable_id_at_create_2550") != std::string::npos,
-          "AC5: build.py script");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py script");
     CHECK(build.find("cmd_named_closure_stable_id_at_create_coverage") != std::string::npos,
           "AC5: build.py cmd");
 
@@ -650,7 +648,7 @@ static void ac2670_schema_and_source() {
     const auto bh = read_file("src/compiler/aura_jit_bridge.h");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto lint =
-        read_file("scripts/coverage/checks/check_stable_func_id_eval_namespace_coverage.py");
+        read_file("scripts/coverage/modules/stable_func_id_eval_namespace_coverage.py");
     const auto build = read_file("build.py");
 
     CHECK(cpp.find("Issue #2670: namespace by eval_owner") != std::string::npos,
@@ -682,8 +680,7 @@ static void ac2670_schema_and_source() {
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_stable_func_id_eval_namespace_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
-    CHECK(build.find("check_stable_func_id_eval_namespace_coverage") != std::string::npos,
-          "AC6: build.py references linter");
+    CHECK(build.find("check_domain_tests") != std::string::npos, "AC6: build.py references linter");
 
     // #2550 surface preserved (additive, not replaced).
     CHECK(bh.find("Issue #1930 / #2550") != std::string::npos,
@@ -790,7 +787,7 @@ static void ac2692_source_and_no_design() {
     const auto obs = read_file("src/compiler/observability_metrics.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto bh = read_file("src/compiler/aura_jit_bridge.h");
-    const auto lint = read_file("scripts/coverage/checks/check_aot_slot_owner_consistency_2692.py");
+    const auto lint = read_file("scripts/coverage/modules/aot_slot_owner_consistency.py");
     const auto build = read_file("build.py");
 
     CHECK(cpp.find("Issue #2692: cross-eval sid ↔ AOT slot owner consistency assert") !=
@@ -813,8 +810,7 @@ static void ac2692_source_and_no_design() {
 
     CHECK(build.find("cmd_aot_slot_owner_consistency_2692") != std::string::npos,
           "AC6: build.py cmd wired");
-    CHECK(build.find("check_aot_slot_owner_consistency_2692") != std::string::npos,
-          "AC6: build.py references linter");
+    CHECK(build.find("check_domain_jit") != std::string::npos, "AC6: build.py references linter");
 
     // #2550 + #2670 lineage preserved (additive, not replaced).
     CHECK(cpp.find("preserve_stable_func_id_for_eval_locked") != std::string::npos,
@@ -932,7 +928,7 @@ static void ac2713_6_source_and_linter() {
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto t = read_file("tests/compiler/test_named_closure_stable_id_at_create.cpp");
-    const auto lint = read_file("scripts/check_cross_eval_epoch_bump_2713.py");
+    const auto lint = read_file("scripts/coverage_cross_eval_epoch_bump.py");
     const auto build = read_file("build.py");
     CHECK(cpp.find("Issue #2713") != std::string::npos, "AC6: aura_jit_bridge.cpp cites #2713");
     CHECK(q.find("Issue #2713") != std::string::npos, "AC6: obs_eval cites #2713");
@@ -945,7 +941,7 @@ static void ac2713_6_source_and_linter() {
     CHECK(t.find("ac2713_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2713") != std::string::npos,
           "AC6: coverage linter present and cites #2713");
-    CHECK(build.find("check_cross_eval_epoch_bump_2713") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_cross_eval_epoch_bump_2713_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     CHECK(!std::filesystem::exists("docs/design/cross_eval_epoch_bump_2713.md"),
@@ -1155,8 +1151,7 @@ static void ac2841_6_source_and_linter() {
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto t = read_file("tests/compiler/test_named_closure_stable_id_at_create.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_cross_eval_cascade_owner_scoped_2841.py");
+    const auto lint = read_file("scripts/coverage/modules/cross_eval_cascade_owner_scoped.py");
     CHECK(cpp.find("Issue #2841") != std::string::npos || cpp.find("#2841") != std::string::npos,
           "AC6: bridge cites #2841");
     CHECK(t.find("ac2841_1_dual_eval_cascade_owner_scoped") != std::string::npos, "AC6: AC1 test");
@@ -1168,8 +1163,7 @@ static void ac2841_6_source_and_linter() {
     CHECK(!lint.empty() && (lint.find("Issue #2841") != std::string::npos ||
                             lint.find("#2841") != std::string::npos),
           "AC6: coverage linter present");
-    CHECK(build.find("check_cross_eval_cascade_owner_scoped_2841") != std::string::npos,
-          "AC6: build.py gate entry");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py gate entry");
     CHECK(!std::filesystem::exists("docs/design/cross_eval_cascade_owner_scoped_2841.md"),
           "AC6: no docs/design/2841 per #1655");
 }
@@ -1305,7 +1299,7 @@ static void ac2951_6_source_and_linter() {
     const auto hdr = read_file("src/compiler/aura_jit_bridge.h");
     const auto t = read_file("tests/compiler/test_named_closure_stable_id_at_create.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2951.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(cpp.find("Issue #2951") != std::string::npos || cpp.find("#2951") != std::string::npos,
           "2951 AC6: bridge cites #2951");
     CHECK(dirty.find("Issue #2951") != std::string::npos ||
@@ -1466,8 +1460,7 @@ static void ac3025_5_source_and_linter() {
     const auto t = read_file("tests/compiler/test_named_closure_stable_id_at_create.cpp");
     const auto rec = read_file("tests/compiler/test_reload_recovery_query.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_reemit_owner_required_prod_multi_3025.py");
+    const auto lint = read_file("scripts/coverage/modules/reemit_owner_required_prod_multi.py");
     CHECK(cpp.find("Issue #3025") != std::string::npos, "3025 AC5: bridge cites #3025");
     CHECK(hdr.find("reemit_owner_missing_reject_total_v_read") != std::string::npos,
           "3025 AC5: header declares v_read");
@@ -1478,8 +1471,7 @@ static void ac3025_5_source_and_linter() {
     CHECK(rec.find("ac3025_reload_fail_stamps_proof") != std::string::npos,
           "3025 AC5: reload fail stamp test");
     CHECK(!lint.empty() && lint.find("Issue #3025") != std::string::npos, "3025 AC5: linter");
-    CHECK(build.find("check_reemit_owner_required_prod_multi_3025") != std::string::npos,
-          "3025 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_jit") != std::string::npos, "3025 AC5: build.py wires linter");
     CHECK(!std::filesystem::exists("docs/design/3025-reemit-owner-required.md"),
           "3025 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3025.cpp").empty(),

@@ -22,7 +22,7 @@
 //        block checks both signals independently in the same predicate.
 //   AC3: typed_mutation_audit_hooks.cpp aura_linear_fast_path_depth_or_densify_block
 //        early-returns 1 on either signal — name finally matches behavior.
-//   AC4: linter scripts/coverage/checks/check_linear_fast_path_or_semantics.py
+//   AC4: linter scripts/coverage/modules/linear_fast_path_or_semantics.py
 //        exists and references both source files.
 //   AC5: no regression markers — no `max(override, depth)` pattern at any of
 //        the three sites.
@@ -143,7 +143,7 @@ int main() {
     }
 
     // AC4: linter exists and references both source files.
-    const auto linter = read_file("scripts/coverage/checks/check_linear_fast_path_or_semantics.py");
+    const auto linter = read_file("scripts/coverage/modules/linear_fast_path_or_semantics.py");
     if (!linter.empty() && contains(linter, "typed_mutation_audit.h") &&
         contains(linter, "typed_mutation_audit_hooks.cpp")) {
         std::fprintf(stdout, "AC4 PASS: linter exists and references both source files\n");

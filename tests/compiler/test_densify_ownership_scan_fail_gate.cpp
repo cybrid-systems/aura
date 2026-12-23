@@ -547,7 +547,7 @@ static void ac2673_chaos_soak_and_linter() {
           "AC6 #2673: chaos observe counter unchanged under production (all forced)");
 
     // Linter row present.
-    const auto linter_path = "scripts/coverage/manifests/2642.json";
+    const auto linter_path = "scripts/coverage/manifests/compiler.json";
     const auto linter = read_file(linter_path);
     CHECK(!linter.empty(), "AC6 #2673: linter script present");
     CHECK(linter.find("#2673") != std::string::npos, "AC6 #2673: linter covers #2673");
@@ -565,8 +565,7 @@ static void ac5_source_cite() {
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    const auto linter_path =
-        "scripts/coverage/checks/check_densify_ownership_scan_fail_gate_2497.py";
+    const auto linter_path = "scripts/coverage/modules/densify_ownership_scan_fail_gate.py";
     const auto linter = read_file(linter_path);
 
     // #2497 cited in Phase 5 driver.
@@ -724,7 +723,7 @@ static void ac2711_6_source_and_linter() {
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     const auto q = read_query_surface();
     const auto t = read_file("tests/compiler/test_densify_ownership_scan_fail_gate.cpp");
-    const auto lint = read_file("scripts/check_envframe_lifetime_proof_2711.py");
+    const auto lint = read_file("scripts/coverage_envframe_lifetime_proof.py");
     const auto build = read_file("build.py");
 
     CHECK(efl.find("Issue #2711") != std::string::npos, "AC6: envframe_lifetime.ixx cites #2711");
@@ -740,7 +739,7 @@ static void ac2711_6_source_and_linter() {
     CHECK(t.find("ac2711_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2711") != std::string::npos,
           "AC6: coverage linter present and cites #2711");
-    CHECK(build.find("check_envframe_lifetime_proof_2711") != std::string::npos ||
+    CHECK(build.find("check_domain_core") != std::string::npos ||
               build.find("cmd_envframe_lifetime_proof_2711_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     const std::string design_path = "docs/design/2711-";
@@ -919,7 +918,7 @@ static void ac2888_5_source_and_linter() {
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto q = read_query_surface();
     const auto t = read_file("tests/compiler/test_densify_ownership_scan_fail_gate.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_lifetime_consistency_proof_2888.py");
+    const auto lint = read_file("scripts/coverage/modules/lifetime_consistency_proof.py");
     const auto build = read_file("build.py");
     CHECK(h.find("Issue #2888") != std::string::npos, "AC5: header cites #2888");
     CHECK(mb.find("Issue #2888") != std::string::npos, "AC5: boundary TU cites #2888");
@@ -932,8 +931,7 @@ static void ac2888_5_source_and_linter() {
     CHECK(t.find("ac2888_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2888") != std::string::npos,
           "AC5: coverage linter present and cites #2888");
-    CHECK(build.find("check_lifetime_consistency_proof_2888") != std::string::npos,
-          "AC5: build.py gate entry");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py gate entry");
     CHECK(read_file("docs/design/2888-lifetime-consistency-proof.md").empty(),
           "AC5: no docs/design/2888-* per #1655");
 }
@@ -1097,7 +1095,7 @@ static void ac2892_5_source_and_linter() {
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/compiler/test_densify_ownership_scan_fail_gate.cpp");
     const auto t2 = read_file("tests/core/test_general_object_pin_coverage_gate.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_post_compact_lifecycle_2892.py");
+    const auto lint = read_file("scripts/coverage/modules/post_compact_lifecycle.py");
     const auto build = read_file("build.py");
     CHECK(hh.find("Issue #2892") != std::string::npos, "AC5: header cites #2892");
     CHECK(mb.find("Issue #2892") != std::string::npos, "AC5: boundary TU cites #2892");
@@ -1111,8 +1109,7 @@ static void ac2892_5_source_and_linter() {
     CHECK(t2.find("Issue #2892") != std::string::npos, "AC5: pin suite cites #2892");
     CHECK(!lint.empty() && lint.find("Issue #2892") != std::string::npos,
           "AC5: coverage linter present and cites #2892");
-    CHECK(build.find("check_post_compact_lifecycle_2892") != std::string::npos,
-          "AC5: build.py gate entry");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py gate entry");
     CHECK(read_file("docs/design/2892-post-compact-lifecycle.md").empty(),
           "AC5: no docs/design/2892-* per #1655");
 }

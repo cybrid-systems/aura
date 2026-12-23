@@ -196,8 +196,7 @@ int run_test_atomic_batch_replace_pattern_sibling() {
     }
     {
         std::println("\n--- #3664 AC2: #3042 PureWrap still bans std::function dirty pred ---");
-        const auto pw =
-            read_file("scripts/coverage/checks/check_pure_wrap_no_std_function_3042.py");
+        const auto pw = read_file("scripts/coverage/modules/pure_wrap_no_std_function.py");
         CHECK(pw.find("Issue #3042") != std::string::npos, "3664 AC2: #3042 linter present");
         CHECK(pw.find("std::function") != std::string::npos, "3664 AC2: #3042 still bans");
         const auto ev = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -254,11 +253,10 @@ int run_test_atomic_batch_replace_pattern_sibling() {
         CHECK(read_file("docs/design/3664-replace-pattern-match-sub.md").empty(),
               "3664 AC4: no docs/design/");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_replace_pattern_match_sub_no_std_function_3664") !=
-                  std::string::npos,
+        CHECK(build.find("check_domain_serve") != std::string::npos,
               "3664 AC4: build.py wires linter");
-        const auto p3663 = build.find("check_linear_move_elision_abort_live_3663");
-        const auto p3664 = build.find("check_replace_pattern_match_sub_no_std_function_3664");
+        const auto p3663 = build.find("check_domain_compiler");
+        const auto p3664 = build.find("check_domain_serve");
         CHECK(p3663 != std::string::npos && p3664 != std::string::npos && p3663 < p3664,
               "3664 AC4: linter AFTER #3663");
     }

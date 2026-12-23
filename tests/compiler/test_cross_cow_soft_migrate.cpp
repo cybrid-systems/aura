@@ -176,7 +176,7 @@ static void ac5_source_and_gate() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto script = read_file("scripts/coverage/manifests/2371.json");
+    const auto script = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(rt.find("Issue #2371") != std::string::npos, "AC5: #2371 in runtime");
     CHECK(rt.find("try_cross_cow_soft_migrate_") != std::string::npos, "AC5: soft helper");
     CHECK(rt.find("cross_cow_soft_migrate_total") != std::string::npos, "AC5: soft metric");
@@ -185,8 +185,9 @@ static void ac5_source_and_gate() {
     CHECK(obs.find("cross_cow_soft_migrate_total") != std::string::npos, "AC5: metrics field");
     CHECK(q.find("schema-2371") != std::string::npos, "AC5: query schema");
     CHECK(cmake.find("test_cross_cow_soft_migrate") != std::string::npos, "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2371.json").empty(), "AC5: build (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2371.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
+          "AC5: build (manifest SSOT)");
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: coverage cmd (manifest SSOT)");
     CHECK(script.find("schema-2371") != std::string::npos, "AC5: coverage manifest");
 }
@@ -421,7 +422,7 @@ static void ac3410_build_and_metric() {
     const auto build = read_file("build.py");
     CHECK(build.find("cmd_dual_fresh_mutate_soft_migrate_3410_coverage") != std::string::npos,
           "AC8: cmd_dual_fresh_mutate_soft_migrate_3410_coverage in build.py");
-    CHECK(build.find("check_dual_fresh_mutate_soft_migrate_3410") != std::string::npos,
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
           "AC8: linter script registered");
     const auto obs = read_file("src/compiler/observability_metrics.h");
     // Per AC5: reuse existing MustDeopt + cross_cow_hard_reject_total

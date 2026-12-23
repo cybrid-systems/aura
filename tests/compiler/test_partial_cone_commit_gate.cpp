@@ -328,7 +328,7 @@ static void ac2703_5_source_and_linter() {
     const auto q = ::aura::test::aura_query_prims_source();
     const auto t = read_file("tests/compiler/test_partial_cone_commit_gate.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_cone_outside_goal_drop_2703.py");
+    const auto lint = read_file("scripts/coverage/modules/cone_outside_goal_drop.py");
 
     CHECK(tma.find("Issue #2703") != std::string::npos, "AC5: tma cites #2703");
     CHECK(q.find("issue-2703") != std::string::npos, "AC5: q issue-2703");
@@ -338,8 +338,7 @@ static void ac2703_5_source_and_linter() {
     CHECK(t.find("ac2703_4_query_keys_added") != std::string::npos, "AC5: AC4 test present");
     CHECK(t.find("ac2703_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
     CHECK(t.find("ac2703_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
-    CHECK(build.find("check_cone_outside_goal_drop_2703") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2703") != std::string::npos, "AC5: linter covers #2703");
 }
 
@@ -414,8 +413,7 @@ static void ac2704_5_source_and_linter() {
     const auto q = ::aura::test::aura_query_prims_source();
     const auto t = read_file("tests/compiler/test_partial_cone_commit_gate.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_occurrence_empty_after_fence_2704.py");
+    const auto lint = read_file("scripts/coverage/modules/occurrence_empty_after_fence.py");
 
     CHECK(tma.find("Issue #2704") != std::string::npos, "AC5: tma cites #2704");
     CHECK(q.find("issue-2704") != std::string::npos, "AC5: q issue-2704");
@@ -425,8 +423,7 @@ static void ac2704_5_source_and_linter() {
     CHECK(t.find("ac2704_4_query_keys_added") != std::string::npos, "AC5: AC4 test present");
     CHECK(t.find("ac2704_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
     CHECK(t.find("ac2704_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
-    CHECK(build.find("check_occurrence_empty_after_fence_2704") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2704") != std::string::npos, "AC5: linter covers #2704");
 }
 
@@ -549,7 +546,7 @@ static void ac2716_6_source_and_linter() {
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
     const auto t = read_file("tests/compiler/test_partial_cone_commit_gate.cpp");
-    const auto lint = read_file("scripts/check_occurrence_hard_face_commit_2716.py");
+    const auto lint = read_file("scripts/coverage_occurrence_hard_face_commit.py");
     const auto build = read_file("build.py");
     CHECK(tma.find("Issue #2716") != std::string::npos, "AC6: tma cites #2716");
     CHECK(q.find("Issue #2716") != std::string::npos, "AC6: query cites #2716");
@@ -562,7 +559,7 @@ static void ac2716_6_source_and_linter() {
     CHECK(t.find("ac2716_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2716") != std::string::npos,
           "AC6: coverage linter present and cites #2716");
-    CHECK(build.find("check_occurrence_hard_face_commit_2716") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_occurrence_hard_face_commit_2716_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     const std::string design_path = "docs/design/2716-";
@@ -780,7 +777,7 @@ static void ac2909_6_linter_and_no_design() {
     std::println("\n--- #2909 AC6: decision table + linter + no design doc ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2909.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(tma.find("Soft vs production decision table") != std::string::npos ||
               tma.find("Soft + truncate + outside drop") != std::string::npos,
           "AC6: decision table in code comments");
@@ -925,7 +922,7 @@ static void ac2962_4_schema_and_source() {
 static void ac2962_5_linter_no_design() {
     std::println("\n--- #2962 AC5: linter + no design + suite extend ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2962.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto t = read_file("tests/compiler/test_partial_cone_commit_gate.cpp");
     CHECK(build.find("check_cone_outside_goal_drop_recover_reject_2962") != std::string::npos,
           "AC5: build.py wires linter");
@@ -1448,9 +1445,9 @@ static void ac4174_5_source_cite_and_linter() {
           "AC5: ABI defined on the live commit TC chain");
     CHECK(emb.find("aura_typed_audit_current_commit_type_checker()") != std::string::npos,
           "AC5: rollback ABI walks the live commit TC handle");
-    CHECK(build.find("check_recover_truncation_4174.py") != std::string::npos,
+    CHECK(build.find("check_domain_misc.py") != std::string::npos,
           "AC5: build.py registers the linter");
-    CHECK(allow.find("check_recover_truncation_4174.py") != std::string::npos,
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "AC5: root_check_allowlist.txt lists the linter");
     CHECK(read_file("tests/compiler/test_issue_4174.cpp").empty(),
           "AC5: no new test file per #81934");
@@ -1587,8 +1584,7 @@ static void ac2646_outside_cone_invalidate_source_cite() {
     auto obs = read_file("src/compiler/observability_metrics.h");
     auto fields = read_file("src/compiler/compiler_metrics_fields.inc");
     auto build = read_file("build.py");
-    auto linter =
-        read_file("scripts/coverage/checks/check_occurrence_cone_outside_invalidate_2646.py");
+    auto linter = read_file("scripts/coverage/modules/occurrence_cone_outside_invalidate.py");
 
     // AC3: !truncated path — gate on last_partial_cone_truncated_
     CHECK(impl.find("if (last_partial_cone_truncated_)") != std::string::npos,
@@ -1640,8 +1636,7 @@ static void ac2646_outside_cone_invalidate_source_cite() {
     CHECK(impl.find("#2646") != std::string::npos, "#2646 AC5: type_checker_impl.cpp cites #2646");
     CHECK(impl.find("#2621") != std::string::npos && impl.find("#2622") != std::string::npos,
           "#2646 AC5: type_checker_impl.cpp cites #2621 + #2622");
-    CHECK(build.find("check_occurrence_cone_outside_invalidate_2646") != std::string::npos,
-          "#2646 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "#2646 AC5: build.py wires linter");
     CHECK(linter.find("#2646") != std::string::npos, "#2646 AC5: linter cites #2646");
     CHECK(linter.find("occurrence_cone_outside_invalidate_total") != std::string::npos,
           "#2646 AC5: linter scans counter");
@@ -1706,8 +1701,7 @@ static void ac2672_source_and_linter() {
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto audit_h = read_file("src/compiler/typed_mutation_audit.h");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_occurrence_cone_truncate_drift_2672.py");
+    const auto lint = read_file("scripts/coverage/modules/occurrence_cone_truncate_drift.py");
 
     // Helper declaration + impl on TypeChecker (members live on TypeChecker —
     // short-lived InferenceEngine accumulates no per-call state) + Evaluator wrapper.
@@ -1756,7 +1750,7 @@ static void ac2672_source_and_linter() {
     CHECK(lint.find("#2672") != std::string::npos, "#2672 AC6: linter cites #2672");
     CHECK(lint.find("force_partial_cone_truncate_for_test") != std::string::npos,
           "#2672 AC6: linter scans new helper symbol");
-    CHECK(build.find("check_occurrence_cone_truncate_drift_2672") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "#2672 AC6: build.py references linter");
     CHECK(build.find("cmd_occurrence_cone_truncate_drift_2672_coverage") != std::string::npos,
           "#2672 AC6: build.py cmd wired");

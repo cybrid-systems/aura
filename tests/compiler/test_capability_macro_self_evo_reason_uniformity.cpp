@@ -37,7 +37,7 @@
 //        746, 1545, 1717 + gen-drift/restore-metadata 5217, 5235);
 //        Soft/Off remains zero-cost
 //   AC8: this suite + linter; no docs/design/3304-*; source-cite
-//        via check_capability_deny_reason_uniformity_3304.py
+//        via check_domain_core.py
 
 #include "test_harness.hpp"
 

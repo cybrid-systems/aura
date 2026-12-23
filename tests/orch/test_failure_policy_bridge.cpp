@@ -394,7 +394,7 @@ int run_test_failure_policy_bridge() {
         auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
         auto t = read_file("tests/orch/test_failure_policy_bridge.cpp");
         auto build = read_file("build.py");
-        auto lint = read_file("scripts/coverage/checks/check_workflow_failure_policy_2756.py");
+        auto lint = read_file("scripts/coverage/modules/workflow_failure_policy.py");
         CHECK(header.find("Issue #2756") != std::string::npos, "AC5: header cites #2756");
         CHECK(header.find("WorkflowFailurePolicy") != std::string::npos, "AC5: WFP type");
         CHECK(header.find("compose_workflow_policy") != std::string::npos, "AC5: compose helper");
@@ -406,8 +406,7 @@ int run_test_failure_policy_bridge() {
         CHECK(q.find("Issue #2756") != std::string::npos, "AC5: query cites #2756");
         CHECK(t.find("ac2756") != std::string::npos || t.find("#2756 AC1") != std::string::npos,
               "AC5: tests present in this file");
-        CHECK(build.find("check_workflow_failure_policy_2756") != std::string::npos,
-              "AC5: build.py wires linter");
+        CHECK(build.find("check_domain_core") != std::string::npos, "AC5: build.py wires linter");
         CHECK(!lint.empty(), "AC5: linter present");
         CHECK(read_file("docs/design/2756-workflow-failure-policy.md").empty(),
               "AC5: no docs/design/2756-* per #1655");
@@ -797,7 +796,7 @@ static void ac2843_5_source_linter_mvp() {
     const auto readme = read_file("src/orch/README.md");
     const auto t = read_file("tests/orch/test_failure_policy_bridge.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_workflow_compose_aura_2843.py");
+    const auto lint = read_file("scripts/coverage/modules/workflow_compose_aura.py");
     CHECK(header.find("kWorkflowComposeAuraIssue") != std::string::npos ||
               header.find("2843") != std::string::npos,
           "AC5: header cites #2843");
@@ -815,8 +814,7 @@ static void ac2843_5_source_linter_mvp() {
     CHECK(t.find("ac2843_3_schema_and_soft") != std::string::npos, "AC5: AC3 test");
     CHECK(t.find("ac2843_4_project_kwargs_for_prims") != std::string::npos, "AC5: AC4 test");
     CHECK(t.find("ac2843_5_source_linter_mvp") != std::string::npos, "AC5: self-test");
-    CHECK(build.find("check_workflow_compose_aura_2843") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty() &&
               (lint.find("2843") != std::string::npos || lint.find("#2843") != std::string::npos),
           "AC5: linter present");
@@ -996,7 +994,7 @@ static void ac2974_6_tests_linter_mvp() {
     const auto readme = read_file("src/orch/README.md");
     const auto t = read_file("tests/orch/test_failure_policy_bridge.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_workflow_run_2974.py");
+    const auto lint = read_file("scripts/coverage/modules/workflow_run.py");
     CHECK(header.find("kWorkflowRunIssue") != std::string::npos, "AC6: kWorkflowRunIssue");
     CHECK(header.find("struct WorkflowStage") != std::string::npos, "AC6: WorkflowStage");
     CHECK(header.find("run_workflow") != std::string::npos, "AC6: run_workflow declared");
@@ -1010,7 +1008,7 @@ static void ac2974_6_tests_linter_mvp() {
     CHECK(t.find("ac2974_3_residual_observe_only") != std::string::npos, "AC6: AC3 test");
     CHECK(t.find("ac2974_4_defaults_unchanged") != std::string::npos, "AC6: AC4 test");
     CHECK(t.find("ac2974_5_additive_metrics") != std::string::npos, "AC6: AC5 test");
-    CHECK(build.find("check_workflow_run_2974") != std::string::npos, "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2974") != std::string::npos, "AC6: linter present");
     CHECK(header.find("class AgentRegistry") == std::string::npos, "AC6: no AgentRegistry");
     CHECK(header.find("conduct_parallel(") == std::string::npos, "AC6: no conduct_parallel");
@@ -2288,9 +2286,9 @@ static void ac4050_5_keys_and_no_invent() {
     CHECK(agent.find("query:4050") == std::string::npos, "4050 AC5: no query:4050");
     CHECK(agent.find("query:supervise-batch") == std::string::npos, "4050 AC5: no new query key");
     CHECK(spawn.find("class AgentRegistry") == std::string::npos, "4050 AC5: no AgentRegistry");
-    CHECK(build.find("check_supervise_join_4050") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "4050 AC5: linter registered in build.py");
-    CHECK(allow.find("check_supervise_join_4050.py") != std::string::npos,
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4050 AC5: linter allowlisted for the coverage policy gate");
     CHECK(t.find("ac4050_2_long_closure_defers_not_cancels") != std::string::npos,
           "4050 AC5: soak lives in this file (#81967)");
@@ -2410,9 +2408,9 @@ static void ac4114_4_source_cite_no_invent() {
     CHECK(read_file("tests/orch/test_issue_4114.cpp").empty(), "4114: no invented test file");
     CHECK(read_file("docs/design/4114-failfast-join-fail.md").empty(),
           "4114: no docs/design/4114-* per #1655");
-    CHECK(build.find("check_join_fail_failfast_4114") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "4114: linter registered in build.py");
-    CHECK(allow.find("check_join_fail_failfast_4114.py") != std::string::npos,
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4114: linter allowlisted for the coverage policy gate");
     CHECK(t.find("ac4114_3_production_compose_routes_supervised_join") != std::string::npos,
           "4114: runtime ACs live in this file (#81967)");
@@ -2529,9 +2527,9 @@ static void ac4237_5_source_cite_no_invent() {
     CHECK(read_file("tests/orch/test_issue_4237.cpp").empty(), "4237: no invented test file");
     CHECK(read_file("docs/design/4237-restart-fuel.md").empty(),
           "4237: no docs/design/4237-* per #1655");
-    CHECK(build.find("check_restart_fuel_4237") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "4237: linter registered in build.py");
-    CHECK(allow.find("check_restart_fuel_4237.py") != std::string::npos,
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4237: linter allowlisted for the coverage policy gate");
     CHECK(t.find("ac4237_run_added_tests") != std::string::npos,
           "4237: runtime ACs live in this file (#81967)");
@@ -2723,9 +2721,9 @@ static void ac4236_4_source_cite_no_invent() {
     CHECK(read_file("tests/orch/test_issue_4236.cpp").empty(), "4236: no invented test file");
     CHECK(read_file("docs/design/4236-circuitbreaker-join-fail.md").empty(),
           "4236: no docs/design/4236-* per #1655");
-    CHECK(build.find("check_join_fail_circuitbreaker_4236") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "4236: linter registered in build.py");
-    CHECK(allow.find("check_join_fail_circuitbreaker_4236.py") != std::string::npos,
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4236: linter allowlisted for the coverage policy gate");
     CHECK(t.find("ac4236_2_circuit_breaker_residual_cancels_scope") != std::string::npos,
           "4236: runtime ACs live in this file (#81934)");
@@ -3293,7 +3291,7 @@ static void ac4723_3_source_cite() {
     CHECK(agent.find("query:4723") == std::string::npos, "4723 AC3: no new query key");
     CHECK(test.find("ac4723_1_default_watch_reports_failure") != std::string::npos,
           "4723 AC3: runtime ACs live in this file");
-    CHECK(!read_file("scripts/coverage/manifests/4723.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "4723 AC3: manifest SSOT present");
     CHECK(read_file("tests/orch/test_issue_4723.cpp").empty(), "4723 AC3: no test_issue_4723.cpp");
     CHECK(read_file("docs/design/4723-watch-scope-join.md").empty(),

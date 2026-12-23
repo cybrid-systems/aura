@@ -16,7 +16,7 @@ names keep their .inc position; new struct fields are appended in struct
 order; names whose atomic disappeared from the struct are dropped. Comment
 lines in the .inc are preserved as-is (they are not field state).
 
-Gate: scripts/coverage/checks/check_compiler_metrics_fields_3737.py runs this
+Gate: scripts/coverage/modules/compiler_metrics_fields.py runs this
 module in --check mode, so a struct field with no .inc row (or a hand-edited
 .inc row) fails "python3 build.py gate".
 """

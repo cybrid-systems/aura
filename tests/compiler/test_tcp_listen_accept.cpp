@@ -129,11 +129,10 @@ static void ac4_stdlib_docs() {
 static void ac5_linter() {
     std::println("\n--- #2771 AC5: linter + budget + no docs/design ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_tcp_listen_accept_2771") != std::string::npos,
-          "AC5: build.py wires linter");
-    const auto lint = read_file("scripts/coverage/checks/check_tcp_listen_accept_2771.py");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
+    const auto lint = read_file("scripts/coverage/modules/tcp_listen_accept.py");
     CHECK(!lint.empty(), "AC5: linter present");
-    const auto surface = read_file("scripts/coverage/checks/check_primitive_surface.py");
+    const auto surface = read_file("scripts/coverage/modules/primitive_surface.py");
     // The budget entry is the contract; its number follows the #1967 waves
     // (45 today), so pin the key, not a stale count.
     CHECK(surface.find("\"tcp-\":") != std::string::npos, "AC5: commercial budget declares tcp-");
@@ -268,9 +267,8 @@ static void ac_optional_ipv4_host() {
 static void ac2865_4_linter() {
     std::println("\n--- #2865 AC4: linter + no docs/design ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_std_socket_require_path_2865") != std::string::npos,
-          "2865 AC4: build.py wires linter");
-    const auto lint = read_file("scripts/coverage/checks/check_std_socket_require_path_2865.py");
+    CHECK(build.find("check_domain_serve") != std::string::npos, "2865 AC4: build.py wires linter");
+    const auto lint = read_file("scripts/coverage/modules/std_socket_require_path.py");
     CHECK(!lint.empty(), "2865 AC4: linter present");
     CHECK(read_file("docs/design/2865-std-socket-require.md").empty(),
           "2865 AC4: no docs/design/2865-* per #1655");

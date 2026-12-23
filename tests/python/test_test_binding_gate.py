@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/coverage/checks/check_test_binding.py (#1453)."""
+"""Unit tests for scripts/coverage/modules/test_binding.py (#1453)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]  # #1932: tests/python → repo
-SCRIPT = ROOT / "scripts" / "coverage" / "checks" / "check_test_binding.py"
+SCRIPT = ROOT / "scripts" / "coverage" / "modules" / "test_binding.py"
 
 
 def _load():

@@ -139,10 +139,10 @@ static void ac4_source_and_registration() {
     CHECK(cmake.find("test_arena_dtor_clears_hooks") != std::string::npos,
           "AC4: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_arena_dtor_clears_hooks_2382") != std::string::npos ||
+    CHECK(build.find("check_domain_gc") != std::string::npos ||
               build.find("cmd_arena_dtor_clears_hooks_coverage") != std::string::npos,
           "AC4: build.py gate entry");
-    const auto gate = read_file("scripts/coverage/checks/check_arena_dtor_clears_hooks_2382.py");
+    const auto gate = read_file("scripts/coverage/modules/arena_dtor_clears_hooks.py");
     CHECK(!gate.empty() && gate.find("Issue #2382") != std::string::npos,
           "AC4: coverage linter present");
 }

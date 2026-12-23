@@ -170,7 +170,7 @@ Agent-facing schema text. The issue's Phase C probe hardening (sampling
 `total_mutations_` / workspace generation) is a follow-up if the probe
 window proves too loose in production.
 
-MVP scope is single-agent only (`scripts/coverage/checks/check_orch_mvp_scope.py --strict`). C++ entry points: `spawn_agent_with_mailbox`, `join_agent`, `agent_send`/`agent_recv`, `parallel_intend`. Production C++ recv under Guard-live must use `agent_recv_result` / `agent_recv_safe` (`RecvResult.status=recv-under-boundary`) — do not wait-retry on raw `agent_recv` nullopt (#4001). Soft quiet empty unchanged. `join_via_handoff` / `orch:join-via-token` check the Scheduler `source_live` flag before Fiber deref (`source-gone` when the source session is torn down, #4004).
+MVP scope is single-agent only (`scripts/coverage/modules/orch_mvp_scope.py --strict`). C++ entry points: `spawn_agent_with_mailbox`, `join_agent`, `agent_send`/`agent_recv`, `parallel_intend`. Production C++ recv under Guard-live must use `agent_recv_result` / `agent_recv_safe` (`RecvResult.status=recv-under-boundary`) — do not wait-retry on raw `agent_recv` nullopt (#4001). Soft quiet empty unchanged. `join_via_handoff` / `orch:join-via-token` check the Scheduler `source_live` flag before Fiber deref (`source-gone` when the source session is torn down, #4004).
 
 ### `AgentScope` (Issue #2083, default multi-agent supervision root)
 
@@ -702,7 +702,7 @@ Semantics:
    `child_at` on the same per-Evaluator root. Omit path = today's root.
    HardDeny / dangling scheduler on `scope-child` → `ok=#f` (never the
    parent stub). Not a second Evaluator map and not a global registry.
-5. **Not a global registry** — `scripts/coverage/checks/check_orch_mvp_scope.py` still
+5. **Not a global registry** — `scripts/coverage/modules/orch_mvp_scope.py` still
    rejects `AgentRegistry` / `global_agent_registry` / `conduct_parallel`.
    The map `g_evaluator_agent_scopes()` is storage only; the `AgentScope`
    objects inside it are per-Evaluator. Name→handle **ownership** stays
@@ -741,7 +741,7 @@ Metrics (`query:orch-module-stats`, schema-2588):
 - `orch-scope-wired` — sentinel 1.
 
 Regression: `tests/orch/test_orch_scope` (Aura prims + scope lifecycle).
-`scripts/coverage/checks/check_orch_mvp_scope.py` (reintroduction guard) is unchanged
+`scripts/coverage/modules/orch_mvp_scope.py` (reintroduction guard) is unchanged
 but the new surface introduces no removed-identifier symbols.
 
 See [`docs/architecture.md`](../../docs/architecture.md) § multi-agent.

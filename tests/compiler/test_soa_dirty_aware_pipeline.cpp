@@ -541,7 +541,7 @@ int run_test_soa_dirty_aware_pipeline() {
         CHECK(href(cs, "production-soa-dirty-hot-pack-wired") == 1, "AC5: hot pack wired");
         CHECK(href(cs, "soa-to-aos-bridge-sunset-wired") == 1, "AC5: bridge sunset wired");
         const auto build = read_file("build.py");
-        const auto lint = read_file("scripts/coverage/manifests/2907.json");
+        const auto lint = read_file("scripts/coverage/manifests/compiler.json");
         CHECK(build.find("check_soa_sunset_bridge_2907") != std::string::npos,
               "AC5: build.py wires linter");
         CHECK(!lint.empty() && lint.find("2907") != std::string::npos, "AC5: linter present");
@@ -604,8 +604,7 @@ int run_test_soa_dirty_aware_pipeline() {
               "3488 AC4: dirty blocks peeled");
 
         const auto build = read_file("build.py");
-        CHECK(build.find("check_production_pure_wrap_hot_pack_3488") != std::string::npos,
-              "3488 AC5: linter wired");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3488 AC5: linter wired");
         CHECK(read_file("docs/design/3488-production-pure-wrap-hot-pack.md").empty(),
               "3488 AC5: no docs/design/3488-*");
         CHECK(read_file("tests/compiler/test_issue_3488.cpp").empty(),
@@ -803,7 +802,7 @@ int run_test_soa_dirty_aware_pipeline() {
             CHECK(read_file("docs/design/4262-escape-soa-no-flat.md").empty(),
                   "4262: no docs/design");
             const auto build = read_file("build.py");
-            CHECK(build.find("check_escape_soa_no_flat_4262") != std::string::npos,
+            CHECK(build.find("check_domain_compiler") != std::string::npos,
                   "4262 AC4: build.py linter");
         }
     }

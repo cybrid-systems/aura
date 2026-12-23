@@ -176,9 +176,9 @@ static void ac6_source_and_gate() {
     CHECK(cmake.find("test_security_audit_wal_force_restricted") != std::string::npos,
           "AC6: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2492.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2492.json");
+    const auto gate = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!gate.empty() && gate.find("Issue #2492") != std::string::npos,
           "AC6: coverage linter present");
 }

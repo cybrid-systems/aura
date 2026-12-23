@@ -320,7 +320,7 @@ static void ac2991_5_source_linter() {
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto t = read_file("tests/compiler/test_coercion_stamp_at_add.cpp");
     const auto build = read_build_source();
-    const auto lint = read_file("scripts/coverage/manifests/2991.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(cm.find("#2991") != std::string::npos, "AC5: coercion_map cites #2991");
     CHECK(cm.find("resolve_deferred_coercion_provenance") != std::string::npos, "AC5: resolver");
     CHECK(impl.find("explicit_source_mutation_id") != std::string::npos, "AC5: explicit param");
@@ -406,7 +406,7 @@ static void ac3046_5_source_cites() {
     CHECK(read_file("src/compiler/optimization_passes.ixx")
                   .find("note_hot_residual_nonidentity_castops") != std::string::npos,
           "3046 AC5: DCE sweep cites density keep");
-    const auto lint = read_file("scripts/coverage/manifests/3046.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty() && lint.find("#3046") != std::string::npos, "3046 AC5: linter");
     CHECK(read_build_source().find("\"coverage\", lambda: _run_parallel_coverage_checks") !=
               std::string::npos,
@@ -489,7 +489,7 @@ static void ac3318_4_no_new_schema() {
     CHECK(q.find("coercion-blame-epoch-restamp-total") != std::string::npos,
           "3318 AC4: reuse restamp key");
     CHECK(q.find("Issue #3318") != std::string::npos, "3318 AC4: query cite");
-    const auto lint = read_file("scripts/coverage/manifests/3318.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_build_source();
     CHECK(!lint.empty() && lint.find("Issue #3318") != std::string::npos,
           "ac3318_4_no_new_schema: linter");

@@ -190,7 +190,7 @@ contracts, so `cmake/clang_contract_shim.h` expands `pre` / `post` / `contract_a
 - GC1 **[hard]** 任何对 GC 可达对象（pair/cell/vector/hash/table/closure/env-frame）的引用写入，
   必须经过统一写屏障接口（`aura_gc_barrier` / `gc_card_mark_*` / `gc_satb_write_*` /
   `arena_promote_value`），不得在屏障之外的普通赋值中直接写入 `EvalValue` 字段或槽位。
-  AST 语义检查：`scripts/coverage/checks/check_gc_semantic_ast.py`（规则 `GC-WRITE-BARRIER`）。
+  AST 语义检查：`scripts/coverage/modules/gc_semantic_ast.py`（规则 `GC-WRITE-BARRIER`）。
 - GC2 **[hard]** 跨 JIT / FFI / ext / overlay / codec 边界的根必须注册到 `RootProvider`，
   持有期使用 `Rooted<EvalValue>` / `RootSpan` RAII 根句柄；全局/静态 `EvalValue` 容器
   没有注册根来源即视为内存泄漏/悬垂风险（AST 规则 `GC-ROOT-REGISTRATION`）。

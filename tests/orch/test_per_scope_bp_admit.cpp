@@ -360,7 +360,7 @@ int run_test_per_scope_bp_admit() {
                   "2948 AC6: policy_zero flag");
             CHECK(scope_h.find("resolve_bp_threshold") != std::string::npos,
                   "2948 AC6: watch_all uses resolve_bp_threshold");
-            CHECK(build.find("check_bp_threshold_ssot_2948") != std::string::npos,
+            CHECK(build.find("check_domain_misc") != std::string::npos,
                   "2948 AC6: build.py wires linter");
             CHECK(read_file("docs/design/2948-bp-threshold-ssot.md").empty(),
                   "2948 AC6: no docs/design/");
@@ -639,11 +639,10 @@ int run_test_per_scope_bp_admit() {
                       std::string("3147 AC8: no docs/design/") + name + " (forbidden per #1655)");
             }
         }
-        const auto lint3147 =
-            read_file("scripts/coverage/checks/check_mailbox_bp_scope_handle_3147.py");
+        const auto lint3147 = read_file("scripts/coverage/modules/mailbox_bp_scope_handle.py");
         CHECK(!lint3147.empty() && lint3147.find("Issue #3147") != std::string::npos,
               "3147 AC8: #3147 linter exists");
-        CHECK(build3147.find("check_mailbox_bp_scope_handle_3147") != std::string::npos,
+        CHECK(build3147.find("check_domain_serve") != std::string::npos,
               "3147 AC8: build.py wires #3147 linter");
         CHECK(spawn3147.find("class AgentRegistry") == std::string::npos &&
                   spawn3147.find("struct AgentRegistry") == std::string::npos &&

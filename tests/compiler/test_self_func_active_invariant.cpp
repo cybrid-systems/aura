@@ -86,7 +86,7 @@ int run_test_self_func_active_invariant() {
                   low.find("never test id") != std::string::npos,
               "AC3: footgun documented");
         // Linter file present
-        auto lint = read_file("scripts/coverage/checks/check_self_func_id_usage_2826.py");
+        auto lint = read_file("scripts/coverage/modules/self_func_id_usage.py");
         CHECK(!lint.empty(), "AC3: linter script present");
         CHECK(lint.find("BARE_ID_CMP") != std::string::npos ||
                   lint.find("self_func_id") != std::string::npos,

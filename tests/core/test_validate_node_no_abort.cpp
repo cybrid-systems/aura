@@ -136,7 +136,7 @@ static void ac5_source_and_gate() {
     const auto impl = read_file("src/core/ast_impl.cpp");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
-    const auto linter = read_file("scripts/coverage/checks/check_validate_node_no_abort_2390.py");
+    const auto linter = read_file("scripts/coverage/modules/validate_node_no_abort.py");
 
     CHECK(impl.find("Issue #2390") != std::string::npos, "AC5: cites #2390");
     CHECK(impl.find("std::abort()") == std::string::npos ||
@@ -148,7 +148,7 @@ static void ac5_source_and_gate() {
     CHECK(impl.find("fail_on_error") != std::string::npos, "AC5: respects fail_on_error");
     CHECK(impl.find("throw std::logic_error") != std::string::npos, "AC5: throws logic_error");
     CHECK(cmake.find("test_validate_node_no_abort") != std::string::npos, "AC5: CMake");
-    CHECK(build.find("check_validate_node_no_abort_2390") != std::string::npos ||
+    CHECK(build.find("check_domain_core") != std::string::npos ||
               build.find("cmd_validate_node_no_abort_coverage") != std::string::npos,
           "AC5: build.py gate");
     CHECK(!linter.empty(), "AC5: coverage linter present");

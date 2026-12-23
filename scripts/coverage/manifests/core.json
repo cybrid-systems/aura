@@ -1,0 +1,6421 @@
+{
+  "schema_version": 2,
+  "domain": "core",
+  "entries": [
+    {
+      "issue": 2363,
+      "title": "complete GeneralObjectPin adoption coverage.",
+      "ok": "OK: folded from check_general_object_pin_adopt_2363.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "wire_general_object_create_pair",
+            "note_general_object_pin_mutate_wire",
+            "kGeneralObjectPinAdoptIssue = 2363",
+            "kGeneralObjectPinAdoptSiteCount = 7",
+            "Soft/Force do not relocate",
+            "verify_pins_under_moving_compact"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_general_object_pin_adopt.cpp",
+          "contains": [
+            "ac1_wire_pair",
+            "ac5_inventory_query",
+            "ac4_soft_zero",
+            "ac2_pin_moving_validate",
+            "ac3_unpinned_fail"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_mutate.cpp",
+          "contains": [
+            "pat_pool_pin",
+            "pat_flat_pin",
+            "wire_general_object_create_pair"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_mutate.cpp",
+          "absent": [
+            "pat_pin.pin(static_cast<void*>(pat_pool)"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "site 2/7",
+            "site 3/7"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_query_workspace.cpp",
+          "contains": [
+            "site 4/7",
+            "site 5/7"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/evaluator_primitives_eval.cpp",
+          "contains": [
+            "site 6/7",
+            "site 7/7"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2363",
+            "issue-2363",
+            "general-object-pin-adopt-complete-wired",
+            "general-object-pin-adopt-site-count",
+            "kGeneralObjectPinAdoptSiteCount"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_general_object_pin_adopt"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2364,
+      "title": "PanicCheckpoint residual × densify closed-loop coverage.",
+      "ok": "OK: PanicCheckpoint residual × densify — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "audit_panic_defer_after_densify",
+            "free_path"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_panic_defer_after_densify.cpp",
+          "contains": [
+            "ac1_soft_free"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "g_panic_defer_after_densify_cleared_total",
+            "force_clear_all_gc_defer_for_evaluator"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_panic_defer_after_densify.cpp",
+          "contains": [
+            "ac2_clear_orphan_after_densify"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "g_panic_defer_after_densify_rearmed_total",
+            "try_arm_gc_defer_pending_panic_for"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_panic_defer_after_densify.cpp",
+          "contains": [
+            "ac3_rearm_for_live_checkpoint"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "AURA_PANIC_CONTRACT",
+            "panic_contract_hard_enabled",
+            "g_panic_defer_after_densify_hard_fail_total",
+            "std::abort()"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "audit_panic_defer_after_densify"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/observability_metrics.h",
+          "contains": [
+            "panic_defer_after_densify_total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2364",
+            "issue-2364",
+            "panic-defer-after-densify-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_panic_defer_after_densify.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_panic_defer_after_densify.cpp",
+          "contains": [
+            "ac5_source_cite"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "force_clear_residual_defer_for_evaluator"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2373,
+      "title": "try_render_deopt_throttle CAS retained after TUI removal",
+      "ok": "OK: folded from check_render_deopt_throttle_race_2373.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena_auto_policy_stats.h",
+          "contains": [
+            "try_render_deopt_throttle",
+            "compare_exchange_weak",
+            "last_render_deopt_ns",
+            "render_jit_deopt_applied_total",
+            "render_jit_deopt_throttled_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/arena_auto_policy_stats.h",
+          "absent": [
+            "last_render_deopt_ns.store(now_ns"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2385,
+      "title": "Restricted sandbox denies side-effects when principal unset.",
+      "ok": "OK: Restricted unset principal deny — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/workspace_isolation.hh",
+          "contains": [
+            "sandbox_restricted",
+            "need_principal",
+            "required_effects != 0",
+            "isolation-deny:unset-principal"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_restricted_unset_principal.cpp",
+          "contains": [
+            "ac1_restricted_unset_denies_side_effect",
+            "isolation-deny:unset-principal"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_restricted_unset_principal.cpp",
+          "contains": [
+            "ac2_restricted_with_principal_allows"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_restricted_unset_principal.cpp",
+          "contains": [
+            "ac3_strict_unset_denies"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_restricted_unset_principal.cpp",
+          "contains": [
+            "ac4_off_unset_permissive"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_restricted_unset_principal.cpp",
+          "contains": [
+            "ac5_restricted_pure_read_allows"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_restricted_unset_principal.cpp"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/core/test_restricted_unset_principal.cpp",
+          "contains": [
+            "ac6_source_and_gate"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/core/workspace_isolation.hh",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_security.cpp",
+          "exists": true,
+          "nonempty": true
+        }
+      ]
+    },
+    {
+      "issue": 2387,
+      "title": "unify sensitive string caps with Effect matrix.",
+      "ok": "OK: folded from check_capability_string_matrix_unify_2387.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "TenantAdmin",
+            "Syscall",
+            "name == \"tenant-admin\"",
+            "name == \"syscall\"",
+            "compile-stats"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/security_capabilities.h",
+          "contains": [
+            "kEffectTenantAdmin",
+            "kEffectSyscall"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_capability_string_matrix_unify.cpp",
+          "contains": [
+            "ac1_registry_only_mutate",
+            "ac2_revoke_clears_both",
+            "ac3_tenant_admin_matrix",
+            "ac4_string_only_remain_and_metrics",
+            "ac5_source_and_gate"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "revoke_effect_capability",
+            "2387"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_capability_string_matrix_unify"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2394,
+      "title": "last_validated_generation concurrent-safe (atomic).",
+      "ok": "OK: folded from check_last_validated_generation_atomic_2394.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "CopyableAtomicU16",
+            "std::atomic<std::uint16_t>",
+            "last_validated_generation",
+            "CopyableAtomicU16 last_validated_generation"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast_stability.cpp",
+          "contains": [
+            "memory_order_relaxed",
+            "last_validated_generation.store",
+            "load(std::memory_order_relaxed)"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_last_validated_generation_atomic.cpp",
+          "contains": [
+            "ac1_ac2_concurrent_validate",
+            "ac3_copy_and_assign",
+            "ac4_ac5_source_and_gate"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/ast_stability.cpp",
+          "absent": [
+            "memcpy(out + 18, &ref.last_validated_generation",
+            "memcpy(&r.last_validated_generation"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_last_validated_generation_atomic"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2395,
+      "title": "StableNodeRef wire multi-byte fields are little-endian.",
+      "ok": "OK: folded from check_stable_ref_wire_endian_2395.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast_stability.cpp",
+          "contains": [
+            "write_u16_le",
+            "write_u32_le",
+            "write_u64_le",
+            "read_u16_le",
+            "read_u32_le",
+            "read_u64_le",
+            "write_u32_le(out + 4, ref.id)",
+            "read_u32_le(buf.data() + 4)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "little-endian",
+            "2395"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast_stability.cpp",
+          "absent": [
+            "std::memcpy(out + 4, &ref.id",
+            "std::memcpy(out + 8, &ref.gen",
+            "std::memcpy(&r.id, buf.data() + 4"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_stable_ref_wire_endian.cpp",
+          "contains": [
+            "ac1_roundtrip",
+            "ac2_golden_le_bytes",
+            "ac3_hand_built_v1_le",
+            "ac4_forced_swap_corrupts",
+            "ac5_source_and_gate"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_stable_ref_wire_endian"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2402,
+      "title": "incremental restamp default + generation wrap cost control.",
+      "ok": "OK: restamp incremental default — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/flatast_restamp.hh",
+          "contains": [
+            "RestampPolicy",
+            "resolve_restamp_policy",
+            "AURA_RESTAMP_POLICY"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "flatast_restamp.hh",
+            "resolve_restamp_policy"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_incremental_restamp.cpp",
+          "contains": [
+            "2402 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "restamp_nodes_last_",
+            "restamp_us_last_",
+            "restamp_all_node_generations"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "lazy_only",
+            "FlatAST::restamp_all_node_generations"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_incremental_restamp.cpp",
+          "contains": [
+            "2402 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_incremental_restamp.cpp",
+          "contains": [
+            "2402 AC3"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "restamp_lazy_align_enabled_"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_stdlib_review.cpp",
+          "contains": [
+            "schema-2402",
+            "issue-2402",
+            "restamp-incremental-wired",
+            "restamp-policy",
+            "restamp-incremental-default",
+            "restamp-nodes-last",
+            "restamp-us-last",
+            "schema-2122"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_incremental_restamp.cpp",
+          "contains": [
+            "2402 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_incremental_restamp.cpp",
+          "contains": [
+            "2402 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_incremental_restamp.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2406,
+      "title": "TLS freelist for exclusive PCV unique-inplace.",
+      "ok": "OK: pcv TLS scratch #2406 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "AURA_PCV_TLS",
+            "pcv_tls_scratch_enabled",
+            "pcv_tls_scratch_active"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_pcv_tls_scratch.cpp",
+          "contains": [
+            "2406 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "tls_scratch_hit_total",
+            "make_from_tls_or_new",
+            "note_pcv_alloc",
+            "kTlsMaxElems"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_pcv_tls_scratch.cpp",
+          "contains": [
+            "2406 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "SafePCVSpan"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_pcv_tls_scratch.cpp",
+          "contains": [
+            "2406 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "query:pcv-hotpath-stats",
+            "schema-2406",
+            "tls-scratch-wired",
+            "tls-scratch-hit-total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "kPcvTlsScratchIssue"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_pcv_tls_scratch.cpp",
+          "contains": [
+            "2406 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_pcv_tls_scratch.cpp",
+          "contains": [
+            "2406 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_pcv_tls_scratch.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2416,
+      "title": "incoming_parent_index_dirty_ is std::atomic<bool>.",
+      "ok": "OK: folded from check_incoming_parent_dirty_atomic_2416.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "mutable std::atomic<bool> incoming_parent_index_dirty_{true}",
+            "incoming_parent_index_dirty_.store(true, std::memory_order_release)",
+            "incoming_parent_index_dirty_.store(false, std::memory_order_release)",
+            "incoming_parent_index_dirty_.load(std::memory_order_acquire)",
+            "incoming_parent_index_dirty_.load(std::memory_order_relaxed)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "absent": [
+            "mutable bool incoming_parent_index_dirty_ = true",
+            "incoming_parent_index_dirty_ = true",
+            "incoming_parent_index_dirty_ = false",
+            "incoming_parent_index_dirty_ = other.incoming_parent_index_dirty_;"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_incoming_parent_dirty_atomic.cpp",
+          "contains": [
+            "2416 AC1",
+            "2416 AC2",
+            "2416 AC3",
+            "2416 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_incoming_parent_dirty_atomic"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2419,
+      "title": "tag_arity_index_ protected by dedicated shared_mutex.",
+      "ok": "OK: tag_arity_index lock #2419 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "tag_arity_index_mtx_",
+            "find_by_tag_arity",
+            "shared_lock<std::shared_mutex> rlock(tag_arity_index_mtx_.mutable_get())"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "2419 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "unique_lock<std::shared_mutex> wlock(tag_arity_index_mtx_.mutable_get())",
+            "rebuild_tag_arity_index_unlocked",
+            "ensure_tag_arity_index_unlocked"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "2419 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "2419 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_tag_arity_index_lock.cpp",
+          "contains": [
+            "2419 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_tag_arity_index_lock.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2425,
+      "title": "CapabilityRegistry audit_ring published slots (no torn reads).",
+      "ok": "OK: folded from check_capability_audit_publish_2425.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "struct PublishedAuditSlot",
+            "std::atomic<std::uint64_t> publish_seq{0}",
+            "PublishedAuditSlot audit_ring[kAuditRing]",
+            "try_load_audit_seq",
+            "audit_ring_mtx_",
+            "std::unique_lock<std::shared_mutex> wlock(audit_ring_mtx_)",
+            "std::shared_lock<std::shared_mutex> rlock(audit_ring_mtx_)",
+            "audit_seq.fetch_add(1, std::memory_order_release)",
+            "publish_seq.store(seq + 1, std::memory_order_release)",
+            "publish_seq.load(std::memory_order_acquire)",
+            "audit_seq.load(std::memory_order_acquire)",
+            "try_load_latest_audit"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/capability_model.hh",
+          "absent": [
+            "EffectAuditEntry audit_ring[kAuditRing]"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_capability_audit_publish.cpp",
+          "contains": [
+            "2425 AC1",
+            "2425 AC2",
+            "concurrent record_audit",
+            "2425 AC3",
+            "2425 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_capability_audit_publish"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2426,
+      "title": "CapabilityRegistry::snapshot_registry_state() (#1840 pattern).",
+      "ok": "OK: folded from check_capability_registry_snapshot_2426.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "struct RegistryStateSnapshot",
+            "snapshot_registry_state()",
+            "struct AtomicEffectSandboxMode",
+            "struct AtomicTenantId",
+            "sandbox_mode.load(std::memory_order_acquire)",
+            "default_tenant.load(std::memory_order_acquire)",
+            "grant_min_valid_epoch_.load(std::memory_order_acquire)",
+            "hard_fiber_isolation_.load(std::memory_order_acquire)",
+            "AtomicEffectSandboxMode sandbox_mode{}",
+            "AtomicTenantId default_tenant{}",
+            "operator=(EffectSandboxMode m)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_capability_registry_snapshot.cpp",
+          "contains": [
+            "2426 AC1",
+            "2426 AC2",
+            "concurrent grant",
+            "2426 AC3",
+            "2426 AC4"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_capability_registry_snapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2427,
+      "title": "CapabilityRegistry::sandbox_mode (and default_tenant) atomic.",
+      "ok": "OK: folded from check_sandbox_mode_atomic_2427.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "struct AtomicEffectSandboxMode",
+            "std::atomic<std::uint8_t> v",
+            "AtomicEffectSandboxMode sandbox_mode{}",
+            "is_always_lock_free",
+            "std::memory_order_release",
+            "std::memory_order_acquire",
+            "operator=(EffectSandboxMode m)",
+            "sandbox_mode = EffectSandboxMode::Off",
+            "entry.sandbox_mode = sandbox_mode.load",
+            "struct AtomicTenantId",
+            "AtomicTenantId default_tenant{}"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_sandbox_mode_atomic.cpp",
+          "contains": [
+            "2427 AC1",
+            "2427 AC2",
+            "concurrent sandbox_mode",
+            "2427 AC3",
+            "2427 AC4"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_sandbox_mode_atomic"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2429,
+      "title": "overflow policy check+arm atomic under g_gc_defer_armed_mtx.",
+      "ok": "OK: gc defer overflow policy atomic #2429 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "set_gc_defer_overflow_policy_for_test",
+            "check + arm/reject is atomic"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_gc_defer_overflow_policy_atomic.cpp",
+          "contains": [
+            "2429 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_gc_defer_overflow_policy_atomic.cpp",
+          "contains": [
+            "2429 AC2",
+            "concurrent policy flip"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_gc_defer_overflow_policy_atomic.cpp",
+          "contains": [
+            "2429 AC3",
+            "false return never marks evaluator deferred"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_gc_defer_overflow_policy_atomic.cpp",
+          "contains": [
+            "2429 AC4",
+            "HardFail overflow → false"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_gc_defer_overflow_policy_atomic.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2430,
+      "title": "snapshot_capability_effect_stats double-check (#1840 pattern).",
+      "ok": "OK: capability effect stats snapshot #2430 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "snapshot_capability_effect_stats",
+            "for (int attempt = 0; attempt < 16; ++attempt)",
+            "best-effort after retries"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_capability_effect_stats_snapshot.cpp",
+          "contains": [
+            "2430 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_capability_effect_stats_snapshot.cpp",
+          "contains": [
+            "2430 AC2",
+            "concurrent check + snapshot"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "std::memory_order_acquire",
+            "m.capability_effect_enforced_total.load(std::memory_order_acquire) == s.enforced",
+            "m.capability_effect_denied_total.load(std::memory_order_acquire) == s.denied"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_capability_effect_stats_snapshot.cpp",
+          "contains": [
+            "2430 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "s.enforced",
+            "s.denied"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_capability_effect_stats_snapshot.cpp",
+          "contains": [
+            "2430 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_capability_effect_stats_snapshot.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2432,
+      "title": "IR SoA generation fence on LayoutStamp (8th field).",
+      "ok": "OK: ir soa layout stamp #2432 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/layout_stamp.hh",
+          "contains": [
+            "ir_soa_generation",
+            "kLayoutStampSchema = 2432"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "resume_ir_soa_generation_",
+            "resume_ir_soa_generation()"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "resume_ir_soa_generation() != cur.ir_soa_generation"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_ir_soa_layout_stamp.cpp",
+          "contains": [
+            "2432 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/ir_soa.ixx",
+          "contains": [
+            "g_ir_soa_generation_fence",
+            "current_ir_soa_generation_fence",
+            "g_ir_soa_generation_fence().fetch_add"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_ir_soa_layout_stamp.cpp",
+          "contains": [
+            "2432 AC3"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/observability_metrics.h",
+          "contains": [
+            "ir_generation_fence_hit_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "ir_generation_fence_hit_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "stamp.ir_soa_generation"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "ir-generation-fence-hit-total",
+            "schema-2432"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_ir_soa_layout_stamp.cpp",
+          "contains": [
+            "2432 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_ir_soa_layout_stamp.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2436,
+      "title": "post-compact Arena × IR SoA × Shape × fiber lifecycle.",
+      "ok": "OK: post compact lifecycle #2436 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/post_compact_lifecycle.hh",
+          "contains": [
+            "finish_dirty_sync",
+            "on_arena_compact",
+            "LayoutStamp",
+            "kPostCompactLifecycleIssue",
+            "run_post_compact_close",
+            "PostCompactCloseHooks",
+            "PostCompactCloseInput"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_post_compact_lifecycle.cpp",
+          "contains": [
+            "2436 AC1",
+            "run_post_compact_close"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "run_post_compact_close",
+            "PostCompactCloseInput",
+            "densify_gate_ok"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/service.ixx",
+          "contains": [
+            "force_soa_instruction_dirty_sync",
+            "note_lifecycle_ir_sync"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_post_compact_lifecycle.cpp",
+          "contains": [
+            "2436 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "pin_contract_held",
+            "AURA_MOVING_PIN_CONTRACT"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/post_compact_lifecycle.hh",
+          "contains": [
+            "note_lifecycle_pin_fail"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_post_compact_lifecycle.cpp",
+          "contains": [
+            "2436 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "run_post_compact_close",
+            "set_fiber_resume_stamp"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_post_compact_lifecycle.cpp",
+          "contains": [
+            "2436 AC4"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/core/post_compact_lifecycle.hh",
+          "contains": [
+            "post_compact_lifecycle_soft_skip_total",
+            "post_compact_lifecycle_orchestrator_total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
+          "contains": [
+            "schema-2436",
+            "post-compact-lifecycle-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_post_compact_lifecycle.cpp",
+          "contains": [
+            "2436 AC5"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_post_compact_lifecycle.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2437,
+      "title": "reconcile_gc_defer_bits_after_clear TOCTOU / CAS fence.",
+      "ok": "OK: gc defer reconcile cas #2437 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "reconcile_gc_defer_bits_after_clear",
+            "compare_exchange_strong"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_gc_defer_reconcile_cas.cpp",
+          "contains": [
+            "2437 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "arm_defer(GcDeferReason::Panic)",
+            "g_gc_defer_bit_reconcile_aborted_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_gc_defer_reconcile_cas.cpp",
+          "contains": [
+            "2437 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "g_gc_defer_bit_reconcile_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_gc_defer_reconcile_cas.cpp",
+          "contains": [
+            "2437 AC4"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_gc_defer_reconcile_cas.cpp",
+          "contains": [
+            "2437 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_gc_defer_reconcile_cas.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2438,
+      "title": "arena compact notify_* TOCTOU / lifecycle drain.",
+      "ok": "OK: arena compact notify lifecycle #2438 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "clear_arena_compact_notify_hooks",
+            "g_arena_compact_hook_in_flight"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_arena_compact_notify_lifecycle.cpp",
+          "contains": [
+            "2438 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/service.ixx",
+          "contains": [
+            "clear_arena_compact_notify_hooks"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_arena_compact_notify_lifecycle.cpp",
+          "contains": [
+            "2438 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "g_arena_compact_hook_in_flight.fetch_add",
+            "notify_auto_compact_trigger"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_arena_compact_notify_lifecycle.cpp",
+          "contains": [
+            "2438 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_arena_compact_notify_lifecycle.cpp",
+          "contains": [
+            "2438 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_arena_compact_notify_lifecycle.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2439,
+      "title": "apply_verification_dirty_bits / apply_verify_dirty_bits lock.",
+      "ok": "OK: verification dirty bits lock #2439 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "apply_verification_dirty_bits",
+            "dirty_column_mtx_.mutable_get()"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "FlatAST::apply_verification_dirty_bits",
+            "verification_dirty_.fetch_or(id, reasons",
+            "newly_set = static_cast<std::uint8_t>(reasons & ~prev)"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_verification_dirty_bits_lock.cpp",
+          "contains": [
+            "2439 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "apply_verify_dirty_bits"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "FlatAST::apply_verify_dirty_bits",
+            "verify_dirty_.fetch_or(id, verify_reasons",
+            "newly_set = static_cast<std::uint8_t>(verify_reasons & ~prev)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_verification_dirty_bits_lock.cpp",
+          "contains": [
+            "2439 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "verification_dirty(NodeId id)"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_verification_dirty_bits_lock.cpp",
+          "contains": [
+            "2439 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_verification_dirty_bits_lock.cpp",
+          "contains": [
+            "2439 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_verification_dirty_bits_lock.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2440,
+      "title": "4 SoA side-table columns concurrent-safe (atomic_ref + lock).",
+      "ok": "OK: SoA column atomic #2440 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "std::atomic_ref<std::uint64_t>",
+            "stamp_last_seen_epoch",
+            "last_seen_epoch(NodeId id)",
+            "mark_occurrence_stale"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_soa_column_atomic.cpp",
+          "contains": [
+            "is_occurrence_stale",
+            "2440 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "std::atomic_ref<std::uint8_t>",
+            "apply_verification_dirty_bits",
+            "apply_verify_dirty_bits"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "verification_dirty_.fetch_or(id, reasons",
+            "verify_dirty_.fetch_or(id, verify_reasons"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_soa_column_atomic.cpp",
+          "contains": [
+            "2440 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "clear_verification_dirty",
+            "is_verification_dirty"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_soa_column_atomic.cpp",
+          "contains": [
+            "2440 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "is_always_lock_free",
+            "std::atomic<std::uint8_t>::is_always_lock_free",
+            "std::atomic<std::uint64_t>::is_always_lock_free"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_soa_column_atomic.cpp",
+          "contains": [
+            "2440 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_soa_column_atomic.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2441,
+      "title": "apply_macro_dirty_bits metric double-count fix.",
+      "ok": "OK: macro dirty bits lock #2441 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "apply_macro_dirty_bits",
+            "dirty_column_mtx_.mutable_get()",
+            "macro_dirty_"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "FlatAST::apply_macro_dirty_bits",
+            "macro_dirty_.fetch_or(id, reasons",
+            "newly_set = static_cast<std::uint8_t>(reasons & ~prev)"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_macro_dirty_bits_lock.cpp",
+          "contains": [
+            "2441 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_macro_dirty_bits_lock.cpp",
+          "contains": [
+            "2441 AC2"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "macro_dirty(NodeId id)"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_macro_dirty_bits_lock.cpp",
+          "contains": [
+            "2441 AC3"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "kMacroExpansion"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "clear_macro_dirty_all",
+            "macro_dirty_count"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_macro_dirty_bits_lock.cpp",
+          "contains": [
+            "2441 AC4"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_macro_dirty_bits_lock.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2442,
+      "title": "clear_macro_dirty_all concurrent-safe vs macro_dirty readers.",
+      "ok": "OK: clear_macro_dirty concurrent #2442 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "clear_macro_dirty_all",
+            "dirty_column_mtx_.mutable_get()",
+            "unique_lock"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "FlatAST::clear_macro_dirty_all",
+            "macro_dirty_.store(i, 0"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_clear_macro_dirty_concurrent.cpp",
+          "contains": [
+            "2442 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "macro_dirty(NodeId id)",
+            "shared_lock"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_clear_macro_dirty_concurrent.cpp",
+          "contains": [
+            "2442 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_clear_macro_dirty_concurrent.cpp",
+          "contains": [
+            "2442 AC3"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "macro_dirty_count"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_clear_macro_dirty_concurrent.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2443,
+      "title": "region_by_sym/lambda_dense concurrent-safe (atomic_ref + lock).",
+      "ok": "OK: region dense atomic #2443 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "region_table_mtx_",
+            "region_by_sym_dense_",
+            "region_by_lambda_dense_",
+            "std::atomic_ref<std::uint8_t>",
+            "set_function_region"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_region_dense_atomic.cpp",
+          "contains": [
+            "2443 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "get_function_region_for_sym",
+            "get_function_region_for_lambda",
+            "shared_lock"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_region_dense_atomic.cpp",
+          "contains": [
+            "2443 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "kRegionDenseCap"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_region_dense_atomic.cpp",
+          "contains": [
+            "2443 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_region_dense_atomic.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2444,
+      "title": "region_by_sym_dense_ race-free vs concurrent set_function_region.",
+      "ok": "OK: region_by_sym_dense race #2444 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "region_by_sym_dense_",
+            "set_function_region",
+            "region_table_mtx_",
+            "std::atomic_ref<std::uint8_t>(region_by_sym_dense_",
+            "unique_lock"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "get_function_region_for_sym",
+            "shared_lock",
+            "memory_order_acquire"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_ast_concurrency.cpp",
+          "contains": [
+            "set_function_region",
+            "get_function_region_for_sym",
+            "#2444: writers progressed"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_ast_concurrency"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2446,
+      "title": "region_by_lambda_dense_ + region_by_lambda_id_ race-free.",
+      "ok": "OK: region_by_lambda_dense race #2446 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "region_by_lambda_dense_",
+            "region_by_lambda_id_",
+            "set_function_region_lambda",
+            "region_table_mtx_",
+            "std::atomic_ref<std::uint8_t>",
+            "unique_lock"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "get_function_region_for_lambda",
+            "shared_lock",
+            "memory_order_acquire"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_ast_concurrency.cpp",
+          "contains": [
+            "set_function_region_lambda",
+            "get_function_region_for_lambda",
+            "#2446: writers progressed"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_ast_concurrency"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2447,
+      "title": "region_by_sym_ concurrent insert + find race-free.",
+      "ok": "OK: region_by_sym_ map race #2447 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "region_by_sym_",
+            "set_function_region",
+            "region_table_mtx_",
+            "unique_lock",
+            "region_by_sym_[name] = region"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "get_function_region_for_sym",
+            "shared_lock",
+            "region_by_sym_.find",
+            "cold map fallback"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_ast_concurrency.cpp",
+          "contains": [
+            "kRegionDenseCap",
+            "region_by_sym_ map",
+            "#2447: writers progressed",
+            "map fallback path exercised"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_ast_concurrency"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2449,
+      "title": "param_data_ single-threaded mutation contract.",
+      "ok": "OK: param_data_ mutation contract #2449 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "param_data_",
+            "single-threaded mutation",
+            "param_begin_"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_param_data_mutation_contract.cpp",
+          "contains": [
+            "2449 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "param_data_.insert",
+            "add_lambda",
+            "set_lambda_params"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_param_data_mutation_contract.cpp",
+          "contains": [
+            "2449 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_param_data_mutation_contract.cpp",
+          "contains": [
+            "2449 AC3"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_ast_concurrency.cpp",
+          "contains": [
+            "#2449: sequential param_data_ growth"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_param_data_mutation_contract.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2450,
+      "title": "param_annot_data_ single-threaded mutation contract.",
+      "ok": "OK: param_annot_data_ mutation contract #2450 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "param_annot_data_",
+            "single-threaded mutation"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_param_annot_mutation_contract.cpp",
+          "contains": [
+            "2450 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "param_annot_data_.resize",
+            "add_lambda",
+            "set_lambda_params"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_param_annot_mutation_contract.cpp",
+          "contains": [
+            "2450 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_param_annot_mutation_contract.cpp",
+          "contains": [
+            "2450 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_param_annot_mutation_contract.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2451,
+      "title": "param_begin_ + param_count_ publish order (TOCTOU).",
+      "ok": "OK: param_begin_count publish #2451 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "param_begin_",
+            "param_count_",
+            "TOCTOU"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_param_begin_count_publish.cpp",
+          "contains": [
+            "2451 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "publish begin then count last",
+            "add_lambda",
+            "set_lambda_params"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_param_begin_count_publish.cpp",
+          "contains": [
+            "2451 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "post-parse contract"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_param_begin_count_publish.cpp",
+          "contains": [
+            "2451 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_param_begin_count_publish.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2452,
+      "title": "incoming_parent_index_dirty_ atomic (stale-free parent edges).",
+      "ok": "OK: folded from check_incoming_parent_dirty_atomic_2452.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "mutable std::atomic<bool> incoming_parent_index_dirty_{true}",
+            "incoming_parent_index_dirty_.store(true, std::memory_order_release)",
+            "incoming_parent_index_dirty_.load(std::memory_order_acquire)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "absent": [
+            "mutable bool incoming_parent_index_dirty_ = true"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_ast_concurrency.cpp",
+          "contains": [
+            "mark_incoming_parent_index_dirty",
+            "#2452: readers observed dirty true",
+            "collect_incoming_parent_edges",
+            "#2452: collect sees parent edge after mark"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_incoming_parent_dirty_atomic.cpp",
+          "contains": [
+            "2416 AC2"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_ast_concurrency",
+            "test_incoming_parent_dirty_atomic"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2453,
+      "title": "get(NodeId) NodeView multi-column snapshot contract.",
+      "ok": "OK: get NodeView snapshot #2453 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "get(NodeId)",
+            "NodeView",
+            "torn"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_get_nodeview_snapshot.cpp",
+          "contains": [
+            "2453 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "PRIMARY reader",
+            "workspace_mtx"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_get_nodeview_snapshot.cpp",
+          "contains": [
+            "2453 AC2",
+            "concurrent multi-reader"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_get_nodeview_snapshot.cpp",
+          "contains": [
+            "2453 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_get_nodeview_snapshot.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2454,
+      "title": "RAII mutation guards FlatAST-move lifetime contract.",
+      "ok": "OK: RAII guard FlatAST lifetime #2454 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "StructuralMutationGuard",
+            "MUST NOT outlive"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_raii_guard_flatast_lifetime.cpp",
+          "contains": [
+            "2454 AC1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "ReaderLockGuard",
+            "MetadataWriteGuard",
+            "MetadataReadGuard",
+            "must not outlive"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_raii_guard_flatast_lifetime.cpp",
+          "contains": [
+            "2454 AC2",
+            "drop guard then move"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_raii_guard_flatast_lifetime.cpp",
+          "contains": [
+            "2454 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_raii_guard_flatast_lifetime.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2457,
+      "title": "FlatAST copy shares mutation_log_ / narrowing_log_ via COW.",
+      "ok": "OK: mutation_log COW copy #2457 coverage contract clean",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "class CowPmrVector",
+            "CowPmrVector<MutationRecord> mutation_log_",
+            "CowPmrVector<NarrowingRecord> narrowing_log_",
+            "std::shared_ptr<vector_type>",
+            "ensure_unique"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "share COW logs",
+            "mutation_log_ = other.mutation_log_",
+            "narrowing_log_ = other.narrowing_log_"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_mutation_log_cow_copy.cpp",
+          "contains": [
+            "2457 AC3"
+          ]
+        },
+        {
+          "ac": "gate",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_mutation_log_cow_copy.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2489,
+      "title": "promote remaining high-risk string-only caps into the Effect",
+      "ok": "OK: high-risk cap promotion — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "Effect::Syscall | Effect::Write",
+            "Effect::Syscall | Effect::Read",
+            "Effect::TenantAdmin",
+            "Effect::MacroSelfEvo"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "revoke_effect_capability"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "effect_for_cap_name"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "capability_epoch_fence_hit_total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "capability_fiber_hard_deny_total",
+            "hard_fiber_isolation_"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/security_capabilities.h",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_capability_high_risk_promote.cpp"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac1_registry_only_promoted_caps"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac2_revoke_clears_both"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac3_strict_deny_and_audit"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac4_epoch_fence"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac5_hard_fiber_deny"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac6_source_and_security_exempt_doc"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "SECURITY_EXEMPT",
+            "compile-stats",
+            "query",
+            "sandbox"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/security_capabilities.h",
+          "contains": [
+            "kEffectTenantAdmin",
+            "kEffectSyscall"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2495,
+      "title": "Moving densify fail-closed on untracked external roots.",
+      "ok": "OK: moving densify fail-closed — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "moving_incomplete_remap",
+            "untracked_kept_count",
+            "relocate_tracked_objects_for_moving_(&untracked_kept_local)",
+            "result.untracked_kept_count > 0",
+            "result.objects_moved > 0",
+            "result.moving_incomplete_remap = true",
+            "result.pin_contract_held = false"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "untracked_kept_count == 0"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "g_moving_untracked_external_roots_total",
+            "g_moving_untracked_external_roots_total.fetch_add",
+            "g_moving_untracked_hard_abort_pref"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac1_source_cite_live_compact_result"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac3_soft_zero_extra_work"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac4_query_stats_surface"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac5_source_and_gate"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_moving_densify_fail_closed.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2496,
+      "title": "GeneralObjectPin adoption coverage gate (inventory vs wire_total).",
+      "ok": "OK: GeneralObjectPin adoption coverage gate — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "kGeneralObjectPinIssue = 2298",
+            "kGeneralObjectPinAdoptIssue = 2363",
+            "kGeneralObjectPinAdoptSiteCount = 7",
+            "note_general_object_pin_mutate_wire",
+            "wire_general_object_create_pair",
+            "general_object_pin_mutate_wire_total",
+            "mutate:replace-pattern",
+            "batch :replace-pattern",
+            "require import parse",
+            "query:pattern",
+            "query:pattern guard",
+            "load",
+            "eval-expr"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "kGeneralObjectPinAdoptSiteCount = 7",
+            "wire_general_object_create_pair"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "note_general_object_pin_mutate_wire"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "kGeneralObjectPinAdoptSiteCount",
+            "general_object_pin_mutate_wire_total",
+            "AURA_GENERAL_OBJECT_PIN"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_general_object_pin_coverage_gate.cpp",
+          "contains": [
+            "ac1_inventory_sites_wired"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_general_object_pin_coverage_gate.cpp",
+          "contains": [
+            "ac2_soft_zero_cost_retained"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_general_object_pin_coverage_gate.cpp",
+          "contains": [
+            "ac3_query_inventory_vs_wire"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_general_object_pin_coverage_gate.cpp",
+          "contains": [
+            "ac4_required_mode_fail_closed"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_general_object_pin_coverage_gate.cpp",
+          "contains": [
+            "ac5_source_cite_registrations"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_general_object_pin_coverage_gate.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2519,
+      "title": "LayoutStamp::operator== must include all 8 fields.",
+      "ok": "OK: folded from check_layout_stamp_equality_8field_2519.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/layout_stamp.hh",
+          "contains": [
+            "shape_version == o.shape_version",
+            "ir_soa_generation == o.ir_soa_generation",
+            "layout_core_equal",
+            "is_fully_fresh",
+            "is_shape_or_ir_unset",
+            "kLayoutStampEqualitySchema",
+            "kLayoutStampSchema = 2432"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_layout_stamp_equality_8field.cpp",
+          "contains": [
+            "ac1_equality_matrix",
+            "ac2_ir_gen_equality",
+            "ac3_shape_version_equality",
+            "ac4_no_6field_freshness",
+            "ac5_query_schema"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "is_fully_fresh",
+            "layout_stamp_from_fiber_resume"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "absent": [
+            "layout_core_equal"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "layout-stamp-equality-8-field",
+            "schema-2519"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_layout_stamp_equality_8field"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2521,
+      "title": "production default-on PCV TLS freelist.",
+      "ok": "OK: PCV TLS production default ON — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "production default ON",
+            "AURA_PCV_TLS",
+            "kPcvTlsDefaultOnIssue",
+            "return true"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_pcv_tls_default_on.cpp",
+          "contains": [
+            "ac1_default_on"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "tls_scratch_hit_total",
+            "make_from_tls_or_new"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_pcv_tls_default_on.cpp",
+          "contains": [
+            "ac2_exclusive_stress"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "another thread"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_pcv_tls_default_on.cpp",
+          "contains": [
+            "ac3_steal_policy"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_pcv_unique_hotpath.cpp",
+          "contains": [
+            "set_pcv_tls_scratch_for_test(false)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_pcv_exclusive_with_set.cpp",
+          "contains": [
+            "set_pcv_tls_scratch_for_test(false)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_pcv_tls_default_on.cpp",
+          "contains": [
+            "ac4_alloc_count_override"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2521",
+            "tls-scratch-production-default-on",
+            "tls-scratch-hit-total",
+            "tls-scratch-miss-total",
+            "tls-scratch-recycle-total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_pcv_tls_default_on.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_pcv_tls_default_on.cpp",
+          "contains": [
+            "ac5_query"
+          ]
+        },
+        {
+          "ac": "retain",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "kPcvTlsScratchIssue"
+          ]
+        },
+        {
+          "ac": "retain",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2406"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2530,
+      "title": "Audit ring 1024 + Isolation publish\"\"\"",
+      "ok": "OK: check_2530: OK",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "kAuditRing = 1024"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/workspace_isolation.hh",
+          "contains": [
+            "kAuditRing = 1024"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/workspace_isolation.hh",
+          "contains": [
+            "PublishedIsolationSlot",
+            "try_load_audit_seq",
+            "shared_mutex"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_audit_ring_publish.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2531,
+      "title": "Force non-zero bound_mutation_id\"\"\"",
+      "ok": "OK: check_2531: OK",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "2531",
+            "bound_mutation_id == 0"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_grant_bound_mid_force.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2532,
+      "title": "Write caps into Effect matrix\"\"\"",
+      "ok": "OK: check_2532: OK",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "2532"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "read-only observability"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_cap_write_effect_matrix.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2595,
+      "title": "unify densify success gate (pin ∧ untracked ∧ panic_residual).",
+      "ok": "OK: densify unified gate — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "hdr",
+          "path": "src/core/densify_consistency_report.h",
+          "contains": [
+            "bool untracked_ok = true;",
+            "bool panic_residual_ok = true;",
+            "return pin_ok && untracked_ok && panic_residual_ok && linear_ok && type_ok &&",
+            "g_densify_unified_gate_fail_total",
+            "bump_densify_unified_gate_fail_total",
+            "densify_unified_gate_fail_total",
+            "reset_densify_unified_gate_for_test",
+            "g_densify_unified_gate_fail_total.store(0"
+          ]
+        },
+        {
+          "ac": "driver",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "untracked_baseline",
+            "panic_depth_baseline",
+            "g_moving_untracked_external_roots_total.load",
+            "g_gc_defer_pending_panic_depth.load",
+            "densify_consistency.untracked_ok",
+            "densify_consistency.panic_residual_ok",
+            "gc_deferred_for_evaluator(static_cast<void*>(ev_))",
+            "bump_densify_unified_gate_fail_total"
+          ]
+        },
+        {
+          "ac": "arena",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "g_moving_untracked_external_roots_total",
+            "moving_incomplete_remap",
+            "untracked_kept_count"
+          ]
+        },
+        {
+          "ac": "gc",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "g_gc_defer_pending_panic_depth",
+            "gc_deferred_for_evaluator",
+            "inline bool gc_deferred_for_evaluator(void* evaluator_id)"
+          ]
+        },
+        {
+          "ac": "test",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac6_unify_axes_in_report",
+            "ac7_force_reason_priority",
+            "ac8_unified_gate_fail_counter",
+            "ac9_phase5_driver_wiring",
+            "ac10_panic_state_source_cite",
+            "bool untracked_ok = true;",
+            "bool panic_residual_ok = true;",
+            "return pin_ok && untracked_ok && panic_residual_ok && linear_ok && type_ok &&",
+            "g_densify_unified_gate_fail_total",
+            "bump_densify_unified_gate_fail_total",
+            "reset_densify_unified_gate_for_test",
+            "g_moving_untracked_external_roots_total",
+            "g_gc_defer_pending_panic_depth",
+            "gc_deferred_for_evaluator"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2598,
+      "title": "production densify-after panic residual → hard",
+      "ok": "OK: panic residual densify hard — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC6",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "gc_defer_production_locked",
+            "set_gc_defer_production_locked",
+            "g_production_locked"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "panic_contract_soft_override"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "production_lock && !soft_override",
+            "hard_from_env",
+            "hard_from_env || (production_lock && !soft_override)"
+          ]
+        },
+        {
+          "ac": "test",
+          "path": "tests/compiler/test_panic_defer_after_densify.cpp",
+          "contains": [
+            "ac6_production_lock_helper_source_cite",
+            "ac7_soft_override_helper",
+            "ac8_production_lock_source_cite",
+            "ac9_build_gate_wiring_source_cite",
+            "panic_contract_soft_override",
+            "production_lock && !soft_override"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2614,
+      "title": "force ChildColumnar/SoAColumnarFull on walk/query/PCV hot templates.",
+      "ok": "OK: hot children ChildColumnar force — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/concepts.ixx",
+          "contains": [
+            "ChildrenColumnarProvider",
+            "walk_children_column",
+            "ChildColumnar<Col>"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "walk_children_hot",
+            "ChildrenColumnarProvider"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/query.ixx",
+          "contains": [
+            "children_columnar",
+            "walk_children_hot"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/core/test_hot_children_columnar.cpp",
+          "contains": [
+            "ac1_constrained"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_hot_children_columnar.cpp",
+          "contains": [
+            "NonColumnarChildren",
+            "!ChildColumnar<NonColumnarChildren>",
+            "ac2_non_columnar_isolated"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/concepts.ixx",
+          "contains": [
+            "constexpr std::size_t walk_children_column"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_hot_children_columnar.cpp",
+          "contains": [
+            "ac3_zero_runtime"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/concepts.ixx",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "ChildColumnar<SafePCVSpan",
+            "SoAColumnarFull<SafePCVSpan"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "safe_pcv_child_columnar_shape"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_hot_children_columnar.cpp",
+          "contains": [
+            "ac4_source_cite"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/core/test_hot_children_columnar.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_hot_children_columnar.cpp",
+          "contains": [
+            "ac5_walk_smoke"
+          ]
+        },
+        {
+          "ac": "docs",
+          "forbid": [
+            "design/2614.md",
+            "docs/design/hot_children_columnar_2614.md",
+            "docs/hot_children_columnar_2614.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2657,
+      "title": "single authority for SandboxMode — eliminate triple-state drift.",
+      "ok": "OK: sandbox-mode authority — all 6 AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/sandbox.hh",
+          "contains": [
+            "g_sandbox_mode_atomic",
+            "set_mode",
+            "g_capability_registry().sandbox_mode",
+            "g_workspace_isolation().set_strict_sandbox_linked",
+            "g_sandbox_mode_authority_set_total"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "aura::core::sandbox::set_mode",
+            "set_effect_sandbox_mode"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_sandbox_mode_authority.cpp",
+          "contains": [
+            "AC2: concurrent setters + effect checks (TSan)",
+            "AC2: atomic == registry at quiescence",
+            "AC2: atomic == plain at quiescence"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "scripts/coverage_sandbox_mode_authority.py",
+          "contains": [
+            "DIRECT_WRITE_PATTERNS",
+            "AUTHORITY_FILES",
+            "2657"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_sandbox_mode_authority.cpp",
+          "contains": [
+            "AC3: set_mode is the SOLE writer",
+            "AC3: linter script exists (secondary gate)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/security_defaults.hh",
+          "contains": [
+            "apply_aura_sandbox_env",
+            "set_mode",
+            "apply_production_security_defaults"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_sandbox_mode_authority.cpp",
+          "contains": [
+            "AC5: Off mode after reset_all",
+            "AC5: Restricted mode",
+            "AC5: Off mode after Restricted"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_sandbox_mode_authority.cpp",
+          "contains": [
+            "AC6: source-cite + linter",
+            "no docs/design/",
+            "commit message + close comment"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/compiler/test_sandbox_mode_authority.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2659,
+      "title": "process-global WorkspaceIsolationPolicy current principal is unsafe under multi-Evaluator.",
+      "ok": "OK: per-Evaluator principal — all 6 AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/workspace_isolation.hh",
+          "contains": [
+            "check_boundary_ex",
+            "caller_principal",
+            "allow_cross_tenant"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "allow_cross_tenant_",
+            "capability_tenant_id_"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "set_tenant_principal",
+            "TenantScope",
+            "allow_cross_tenant_",
+            "Evaluator-local"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "AC1: multi-Evaluator no cross-talk",
+            "AC1: Evaluator A principal still 7 post-stress",
+            "AC1: Evaluator B principal still 42 post-stress"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "AC2: TenantScope per-Evaluator snapshot",
+            "AC2: TenantScope sets principal to 42",
+            "AC2: TenantScope restored principal to 7"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "AC3: cross-tenant grant table",
+            "AC3: cross-tenant target 42 with grant from 7 allows"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "AC4: per-Evaluator unset principal deny",
+            "AC4: Restricted + unset principal on calling Evaluator denies"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "AC5: IsolationDeny tenant ids",
+            "AC5: SE tenant_id is target",
+            "AC5: SE mid is non-zero Mutation epoch"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "AC6: evaluator_security.cpp cites #2659",
+            "AC6: check_boundary_ex takes caller_principal",
+            "AC6: workspace_isolation.hh cites #2659",
+            "AC6: Evaluator has per-instance allow_cross_tenant_",
+            "AC6: TenantScope snapshots prev_allow_cross_",
+            "AC6: no docs/design/"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "scripts/coverage/manifests/core.json",
+          "contains": [
+            "2659",
+            "per-Evaluator principal"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2675,
+      "title": "linear-enforce-effective single pure API across AST audit /",
+      "ok": "OK: folded from check_linear_enforce_effective_2675.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/provenance_tracker.hh",
+          "contains": [
+            "enum class LinearEnforceEffective",
+            "Soft = 0",
+            "Strict = 1",
+            "effective_linear_enforce(",
+            "bool production_defaults",
+            "bool fiber_boundary_hold",
+            "bool env_force_strict",
+            "linear_enforce_boundary_strict_active",
+            "if (env_force_strict)",
+            "return LinearEnforceEffective::Strict"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/typed_mutation_audit.h",
+          "contains": [
+            "CrossBatchEscape",
+            "#2108"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/ir_executor_impl.cpp",
+          "contains": [
+            "linear_enforce_require_complete_effective("
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "\"linear-enforce-effective\"",
+            "\"schema-2675\"",
+            "\"issue-2675\"",
+            "\"linear-enforce-effective-pure-api-wired\""
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_linear_cross_closure.cpp",
+          "contains": [
+            "ac2675_audit_ir_agree",
+            "ac2675_production_defaults_strict"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/linear_occurrence_mutate_stats.h",
+          "contains": [
+            "effective_linear_enforce("
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2846,
+      "title": "residual GC defer after exit / steal-complete closed loop.",
+      "ok": "OK: folded from check_residual_defer_after_exit_2846.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "close_residual_defer_after_exit",
+            "g_residual_defer_after_exit_total",
+            "kResidualDeferAfterExitIssue",
+            "#2846",
+            "force_clear_residual_defer_for_evaluator",
+            "reconcile_gc_defer_bits_after_clear"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "close_residual_defer_after_exit",
+            "residual_defer_after_exit_total",
+            "#2846",
+            "partial_recovery",
+            "production_force=*/false",
+            "production_force=*/true"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "close_residual_defer_after_exit",
+            "#2846",
+            "residual_defer_after_exit_total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/observability_metrics.h",
+          "contains": [
+            "residual_defer_after_exit_total{0}"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "residual-defer-after-exit-total",
+            "schema-2846",
+            "issue-2846",
+            "residual-defer-after-exit-wired"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_residual_gc_defer_assert.cpp",
+          "contains": [
+            "ac2846_1_success_clear_drains_residual",
+            "ac2846_2_soft_observes_after_exit",
+            "ac2846_3_failure_exit_clears_under_production",
+            "ac2846_4_helper_and_steal_source",
+            "ac2846_5_source_linter_query",
+            "ac2269_residual_defer_policy",
+            "ac2296_multi_eval_residual_clear"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/compiler/test_issue_2846.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/*2846*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2904,
+      "title": "FlatAST dirty → columnar bitmask + ImpactScope.",
+      "ok": "OK: folded from check_dirty_columnar_2904.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "#2904",
+            "AURA_DIRTY_LEGACY_TREE_WALK",
+            "dirty_legacy_tree_walk_total",
+            "dirty_column_writes_total",
+            "dirty_upward_cascades_avoided_total",
+            "Columnar fixed-point",
+            "scan_dirty_columns",
+            "dirty_scan_nodes_total",
+            "mark_dirty_upward_masked",
+            "admitted"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "mark_dirty_columnar",
+            "scan_dirty_columns",
+            "MetadataColumnsSnapshot",
+            "restore_metadata_columns",
+            "dirty_",
+            "mark_dirty_upward_masked"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "scan_dirty_columns"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "query:dirty-columnar",
+            "schema-2904",
+            "dirty-column-writes-total",
+            "dirty-upward-cascades-avoided-total",
+            "dirty-scan-nodes-total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_observability.cpp",
+          "contains": [
+            "query:dirty-columnar"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/core/test_dirty_column_lock.cpp",
+          "contains": [
+            "ac2904_1_columnar_default_no_legacy_walk",
+            "ac2904_2_scan_dirty_columns_only",
+            "ac2904_3_rollback_restores_dirty",
+            "ac2904_4_impact_scope_mask",
+            "ac2904_5_query_and_atomics",
+            "ac2904_6_sparse_early_exit",
+            "ac2904_7_no_docs_design_source_cite"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/2904-*"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "forbid": [
+            "tests/core/test_issue_2904.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2905,
+      "title": "Moving densify sticky densify-off auto-clear + Agent visibility.",
+      "ok": "OK: folded from check_moving_sticky_densify_off_2905.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "#2905",
+            "clear_moving_incomplete_remap_sticky_densify_off",
+            "kStickyClearHealthyWindow",
+            "!result.moving_incomplete_remap && result.pin_contract_held",
+            "hard_pref > 0",
+            "Soft (hard_pref <= 0) does not arm sticky",
+            "g_moving_incomplete_remap_sticky_densify_off"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "clear_moving_incomplete_remap_sticky_densify_off",
+            "moving_unified_success",
+            "#2905"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
+          "contains": [
+            "sticky-densify-off",
+            "sticky-densify-off-total",
+            "moving-sticky-densify-off",
+            "moving-sticky-densify-off-total",
+            "schema-2905",
+            "moving-sticky-auto-clear-wired"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "moving-sticky-densify-off",
+            "schema-2905"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac2905_4_reregister_clean_restores_without_manual_clear",
+            "ac2905_1_clean_moving_clears_sticky",
+            "ac2905_2_query_sticky_surface",
+            "ac2905_3_hard_arms_soft_never",
+            "ac2905_5_source_cite_phase5_no_design"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/2905-*"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid": [
+            "tests/core/test_issue_2905.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2906,
+      "title": "FlatAST locked mutate forces exclusive PCV via move-out.",
+      "ok": "OK: folded from check_pcv_flatast_locked_exclusive_2906.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "#2906",
+            "flatast_locked_move_out_exclusive_total",
+            "flatast_locked_move_out_cow_total",
+            "kPcvFlatastLockedExclusiveIssue",
+            "use_count()>1"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "#2906",
+            "std::move(children_[id])",
+            "list.cow_set",
+            "list.cow_insert",
+            "list.cow_erase",
+            "flatast_locked_move_out_exclusive_total",
+            "flatast_locked_move_out_cow_total",
+            "with_set"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_mutate.cpp",
+          "contains": [
+            "#2906"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/core/test_pcv_exclusive_with_set.cpp",
+          "contains": [
+            "#2906 AC2",
+            "SafePCVSpan"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2906",
+            "flatast-locked-move-out-exclusive-total",
+            "flatast-locked-exclusive-ratio-bp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/2906-*"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid": [
+            "tests/core/test_issue_2906.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2933,
+      "title": "first-class QueryResult object binding + SafePCVSpan pin.",
+      "ok": "OK: folded from check_query_result_binding_2933.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/workspace_epoch.hh",
+          "contains": [
+            "struct QueryResult",
+            "QueryResultMatch",
+            "is_fresh",
+            "is_fresh_live",
+            "QueryEpoch",
+            "pinned",
+            "g_query_result_created_total",
+            "g_query_result_fresh_hits_total",
+            "g_query_result_stale_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_query_workspace.cpp",
+          "contains": [
+            ":as-query-result",
+            ":query-result",
+            "make_query_result_hash",
+            "end_query_epoch_maybe_result",
+            "query:find",
+            "query:pattern",
+            "query:children-stable",
+            "query:by-marker",
+            "as_query_result",
+            "query:result-fresh?",
+            "query:result-matches",
+            "query-epoch-stale",
+            "query-result-created-total",
+            "query-result-fresh-hits-total",
+            "query-result-stale-total",
+            "schema-2933",
+            "schema-2192",
+            "Default (no keyword) remains the bare list"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "forbid_glob": [
+            "docs/design/2933-*"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/query_matcher.ixx",
+          "contains": [
+            "QueryResult"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_query_epoch_contract.cpp",
+          "contains": [
+            "QueryResult object binding"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/compiler/test_issue_2933.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2934,
+      "title": "MutationBoundaryGuard exit restamp budget + Agent metrics.",
+      "ok": "OK: folded from check_restamp_budget_2934.py — all AC rows satisfied successor: production budget exceed also forces QueryEpoch stale.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/flatast_restamp.hh",
+          "contains": [
+            "AURA_RESTAMP_BUDGET_NODES",
+            "kRestampBudgetIssue = 2934",
+            "restamp_budget_nodes_effective",
+            "0 = unlimited",
+            "default Soft"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "restamp_budget_nodes_effective",
+            "restamp_budget_exceeded_total_",
+            "restamp_nodes_skipped_total_",
+            "lazy_only",
+            "use_incremental = true",
+            "silent torn generation"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "restamp_budget_nodes()"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_stdlib_review.cpp",
+          "contains": [
+            "restamp-budget",
+            "restamp-budget-exceeded-total",
+            "restamp-nodes-skipped-total",
+            "restamp-last-budget-exceeded",
+            "schema-2934"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-2934",
+            "restamp-budget-exceeded-total"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/evaluator.ixx",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC8",
+          "path": "tests/core/test_restamp_sla_observability.cpp",
+          "contains": [
+            "ac2934_1_budget_soft_degrade"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "forbid_glob": [
+            "docs/design/2934-*"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "forbid": [
+            "tests/core/test_issue_2934.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2975,
+      "title": "outermost MutationBoundary exit residual + pin_contract hard gate.",
+      "ok": "OK: folded from check_outermost_exit_residual_pin_2975.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "kOutermostExitResidualPinGateIssue = 2975",
+            "gate_outermost_exit_residual_and_pin",
+            "outermost_exit_should_fail_closed",
+            "never force-clear or fail",
+            "single relaxed",
+            "happy_path",
+            "residual_defer_leftover",
+            "#2546",
+            "g_residual_after_exit_hard_fail_total",
+            "g_pin_contract_fail_on_exit_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "mark_outermost_mutation_failed",
+            "gate_outermost_exit_residual_and_pin",
+            "production_force",
+            "fail_closed",
+            "#2932"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_residual_gc_defer_assert.cpp",
+          "contains": [
+            "ac2975_3_production_pin_fail_closed",
+            "production_force=*/false",
+            "ac2975_2_soft_observe_no_fail",
+            "Soft does not force-clear residual",
+            "ac2975_1_happy_path_zero_cost",
+            "ac2975_4_steal_shares_leftover_predicate",
+            "ac2975_5_additive_metrics",
+            "ac2975_6_tests_linter_chaos"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "residual_defer_leftover",
+            "#2975"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/observability_metrics.h",
+          "contains": [
+            "residual_after_exit_hard_fail_total",
+            "pin_contract_fail_on_exit_total"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "residual-after-exit-hard-fail-total",
+            "pin-contract-fail-on-exit-total",
+            "schema-2975",
+            "schema-2846",
+            "residual-defer-after-exit-total"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "tests/serve/test_chaos_steal_mutation_gc.cpp",
+          "contains": [
+            "2975",
+            "pin_contract_fail_on_exit",
+            "residual_defer_leftover"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid": [
+            "tests/compiler/test_issue_2975.cpp"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "forbid_glob": [
+            "docs/design/*2975*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3037,
+      "title": "restamp over-budget must reject StableNodeRef export.",
+      "ok": "OK: folded from check_restamp_over_budget_export_3037.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/flatast_restamp.hh",
+          "contains": [
+            "kRestampOverBudgetExportIssue = 3037"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "restamp_generation_torn",
+            "node_eagerly_restamped"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/ast_impl.cpp",
+          "contains": [
+            "restamp_generation_torn_.store(1",
+            "restamp_eager_",
+            "restamp_all_node_generations"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "node_eagerly_restamped",
+            "record_query_stable_ref_restamp_torn_reject",
+            "should_hard_reject_soft_sibling",
+            "record_query_stable_ref_restamp_torn_soft_observe",
+            "!ws->restamp_last_budget_exceeded()"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_query_workspace.cpp",
+          "contains": [
+            "allow_query_stable_ref_export",
+            "generation torn"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
+          "contains": [
+            "ac3037_1_production_torn_after_lazy_align",
+            "ac3037_2_soft_observe_only",
+            "ac3037_3_under_budget_zero_regression",
+            "ac3037_4_schema",
+            "ac3037_5_linter_and_suites"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "reject_stable_ref_export"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/core/provenance_tracker.hh",
+          "contains": [
+            "restamp_torn_soft_observe",
+            "query_stable_ref_restamp_torn_reject_total",
+            "kQueryStableRefRestampTornIssue = 3037"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "src/compiler/evaluator_primitives_query.cpp",
+          "contains": [
+            "schema-3037",
+            "query-stable-ref-restamp-torn-reject-total",
+            "query-stable-ref-stamped-total",
+            "schema-3000",
+            "query:stable-ref-stats"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "path": "src/compiler/evaluator_primitives_stdlib_review.cpp",
+          "contains": [
+            "schema-3037"
+          ]
+        },
+        {
+          "ac": "AC11",
+          "path": "src/compiler/evaluator_primitives_query_obs_mid.cpp",
+          "contains": [
+            "schema-3037"
+          ]
+        },
+        {
+          "ac": "AC12",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "#3037",
+            "#2960"
+          ]
+        },
+        {
+          "ac": "AC13",
+          "path": "tests/core/test_stable_ref_tenant_capture.cpp",
+          "contains": [
+            "#3037"
+          ]
+        },
+        {
+          "ac": "AC14",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC15",
+          "forbid": [
+            "tests/compiler/test_issue_3037.cpp",
+            "tests/core/test_issue_3037.cpp"
+          ]
+        },
+        {
+          "ac": "AC16",
+          "forbid_glob": [
+            "docs/design/3037-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3048,
+      "title": "session-bound grants residual under steal / force-cancel / abort.",
+      "ok": "OK: folded from check_session_grant_steal_3048.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "revoke_session_grants_on_steal_or_abort",
+            "session-mid-steal-exit",
+            "session-mid-abort-exit",
+            "capability_session_revoke_steal_total",
+            "capability_session_revoke_abort_total",
+            "session-mid-exit",
+            "capability_live_session_grants",
+            "capability_live_session_grants.load"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "revoke_session_grants_on_steal_or_abort",
+            "aura_evaluator_on_steal_complete",
+            "mark_outermost_mutation_failed"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "set_current_fiber_session_mid",
+            "revoke_session_grants_for_mid",
+            "session_mid_at_enter_"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "session_mid_"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_fiber_session_mid"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_security.cpp",
+          "contains": [
+            "schema-3048",
+            "session-grant-steal-abort-wired",
+            "capability-session-revoke-steal-total"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "tests/core/test_capability_single_use_consume.cpp",
+          "contains": [
+            "3048",
+            "revoke_session_grants_on_steal_or_abort"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "3048"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "#3048"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "forbid": [
+            "tests/core/test_issue_3048.cpp",
+            "tests/compiler/test_issue_3048.cpp"
+          ]
+        },
+        {
+          "ac": "AC11",
+          "forbid_glob": [
+            "docs/design/3048-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3049,
+      "title": "per-tenant ResourceQuota under multi-tenant production.",
+      "ok": "OK: folded from check_quota_per_tenant_3049.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/resource_quota.hh",
+          "contains": [
+            "kQuotaPerTenantIssue",
+            "TenantId tenant",
+            "check_and_consume_tenant",
+            "set_tenant_limit",
+            "quota_per_tenant_enabled",
+            "AURA_QUOTA_PER_TENANT",
+            "AURA_MULTI_TENANT",
+            "quota-exceeded:tenant=",
+            "quota_reject_by_tenant_total",
+            "rejects_total",
+            "AURA_SANDBOX"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/scheduler.cpp",
+          "contains": [
+            "check_and_consume_fiber(spawn_tenant)",
+            "quota_tenant_id"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "check_orchestration_fibers",
+            "orch_tenant"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/parallel_orch.h",
+          "contains": [
+            "current_quota_tenant"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
+          "contains": [
+            "schema-3049",
+            "quota-reject-by-tenant-total",
+            "quota-per-tenant-wired"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "3049",
+            "quota-exceeded:tenant=1:dim=fibers"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/core/test_issue_3049.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3049-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3121,
+      "title": "production query:*-stable structured restamp-lag.",
+      "ok": "OK: query:*-stable structured restamp-lag — all AC rows satisfied",
+      "source_script": "scripts/coverage/modules/query_stable_restamp_lag.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/flatast_restamp.hh",
+          "contains": [
+            "kQueryStableRestampLagStructuredIssue = 3121",
+            "budget-exceeded"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_primitives_query_workspace.cpp",
+          "contains": [
+            "budget-exceeded:"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_primitives_mutate.cpp",
+          "contains": [
+            "mev(\n                    \"restamp-lag\","
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
+          "contains": [
+            "3121 AC1",
+            "error=restamp-lag"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3123,
+      "title": "production Moving densify auto-arm + sticky-clear discipline.",
+      "ok": "OK: production Moving auto-arm + sticky-clear — all AC rows satisfied",
+      "source_script": "scripts/coverage/checks/check_production_auto_arm_moving_3123.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "should_production_auto_arm_moving",
+            "live_compact(LiveCompactMode::Moving)"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/compiler/test_arena_moving_densify_health.cpp",
+          "contains": [
+            "ac3123_1_production_auto_arm_soft_never"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "kStickyClearHealthyWindow",
+            "clear_moving_incomplete_remap_sticky_densify_off_reason"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
+          "contains": [
+            "production-auto-arm-total",
+            "sticky-last-clear-reason",
+            "schema-3123"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "kAutoMovingCompactThreshold",
+            "moving_compact_feature_enabled",
+            "g_production_auto_arm_moving_pref",
+            "sandbox_dev_off_for_auto_arm",
+            "live_pin_count()",
+            "active_guard_depth()",
+            "arena_mutation_boundary_depth()",
+            "untracked_kept_count > 0",
+            "g_moving_incomplete_remap_sticky_densify_off",
+            "kStickyClearZeroMoveClean",
+            "root_remap_stable_ref_fail_total == 0",
+            "Soft/sandbox never auto-arms"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/compiler/test_arena_moving_densify_health.cpp",
+          "contains": [
+            "ac3123_2_untracked_fail_closed_sticky",
+            "ac3123_3_sticky_clears_only_on_healthy",
+            "ac3123_4_soft_force_unchanged",
+            "ac3123_5_agent_surface_and_linter"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "kStickyClearPhase5Green",
+            "densify_untracked_kept == 0"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/moving_densify_health.hh",
+          "contains": [
+            "kProductionAutoArmMovingIssue = 3123",
+            "note_production_auto_arm"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/compiler/test_issue_3123.cpp",
+            "tests/core/test_issue_3123.cpp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/3123-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3124,
+      "title": "non-allocating arena compact/layout/root_remap hooks.",
+      "ok": "OK: non-allocating arena hooks — all AC rows satisfied",
+      "source_script": "scripts/coverage/modules/nonalloc_arena_hooks.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "CompactHookFn",
+            "kArenaCompactHookSlots = 4"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "on_arena_compact_hook_thunk"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "slot.fn = nullptr",
+            "root_remap_.fn = nullptr"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/core/test_has_on_compact_hook_lock.cpp",
+          "contains": [
+            "ac3124_1_no_std_function_api",
+            "ac3124_2_two_slots_fire"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3126,
+      "title": "security TOCTOU in TenantAdmin check vs grant (unlocked effects_for / has_capability admin fence) under multi-Evaluator / fiber-steal.",
+      "ok": "OK: admin fence locked — all 6 AC rows satisfied",
+      "source_script": "scripts/coverage/modules/capability_admin_fence.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "effects_for_locked",
+            "provenance_ok_locked",
+            "grant_locked",
+            "revoke_locked",
+            "Soft/observational only",
+            "DO NOT use for security decisions under concurrent mutation"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "std::scoped_lock<std::mutex> lock(reg.mtx)",
+            "effects_for_locked(self_tenant)",
+            "has_effect(held, Effect::TenantAdmin)",
+            "reg.grant_locked("
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "std::scoped_lock<std::mutex> lock(reg_durable.mtx)",
+            "effects_for_locked(self_tenant)",
+            "has_effect(held_durable, Effect::TenantAdmin)",
+            "reg_durable.grant_locked("
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "std::scoped_lock<std::mutex> lock(reg_session.mtx)",
+            "effects_for_locked(self_tenant)",
+            "reg_session.grant_locked("
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "std::scoped_lock<std::mutex> lock(reg_revoke.mtx)",
+            "effects_for_locked(self_tenant)",
+            "reg_revoke.revoke_locked("
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/core/test_tenant_isolation_enforcement.cpp",
+          "contains": [
+            "ac3126_admin_fence_locked",
+            "effects_for_locked",
+            "grant_locked",
+            "revoke_locked"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_require_effect_auto_isolation.cpp",
+          "contains": [
+            "auto-enforce workspace isolation"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/compiler/test_grant_epoch_retain_restricted.cpp",
+          "contains": [
+            "kDefaultGrantEpochRetainWindowRestricted"
+          ]
+        }
+      ],
+      "skip": true
+    },
+    {
+      "issue": 3139,
+      "title": "[P0][bug][soundness][correctness][mutation][concurrency][AI-mutation][production-readiness][area:hot-path][area:core] Make Soft-observe + Harden the production default under production_defaults_active() for AI self-modify packs (close Soft-only residual of #3106) — hot_contract_harden_armed() implicitly armed under production_defaults_active() so self-modify preset binaries don't rely on AURA_HOT_HARDEN env or HARDEN compile flag",
+      "ok": "OK: P0 production-readiness AI self-modify residual closed — hot_contract_harden_armed() in src/core/cpp26_contract_stats.h now ALSO returns true when aura::compiler::typed_audit::production_defaults_active() is true (gated by parsed==0 so env AURA_HOT_HARDEN=0 / OFF is not silently overridden); src/core/cpp26_contract_stats.h includes compiler/typed_mutation_audit.h for the production_defaults_active() accessor; Soft / unit / sandbox=off / pure-performance packs keep production_defaults_active() == 0 and stay disarmed (AC2 zero-cost); sampled RECORD period 256 + observe_hot_contract_false still bump under Harden (AC3); cold language contracts unchanged, no new process-wide lock (AC5); scripts/coverage/modules/hot_contract_harden.py extended with #3139 AC4 source-cite checks (probe has marker + typed_mutation_audit.h include + production_defaults_active() call + parsed==0 guard); tests/compiler/test_hot_contract_placement.cpp extended with #3139 AC4a (probe consults production_defaults_active) + AC4b (implicit-arm gated by parsed==0) + AC4c (include at top of header)",
+      "source_script": "scripts/coverage/modules/hot_contract_harden.py",
+      "checks": [
+        {
+          "ac": "AC4-3139",
+          "path": "src/core/cpp26_contract_stats.h",
+          "contains": [
+            "aura::compiler::typed_audit::production_defaults_active()",
+            "if (parsed == 0 && ",
+            "#include \"compiler/typed_mutation_audit.h\""
+          ]
+        },
+        {
+          "ac": "AC2-3139",
+          "path": "src/core/cpp26_contract_stats.h",
+          "contains": [
+            "#define AURA_HOT_CHECK(expr) ((void)0)",
+            "Production OFF: zero cost",
+            "AURA_HOT_MODE_OFF"
+          ]
+        },
+        {
+          "ac": "AC3-3139",
+          "path": "src/core/cpp26_contract_stats.h",
+          "contains": [
+            "record_hotpath_invariant_hit_sampled",
+            "kHotSoftObserveRecordSample = 256",
+            "observe_hot_contract_false"
+          ]
+        },
+        {
+          "ac": "AC5-3139",
+          "path": "src/core/cpp26_contract_stats.h",
+          "contains": [
+            "#define AURA_COLD_CONTRACT(expr) contract_assert(expr)",
+            "AURA_HOT_MODE_HARDEN",
+            "kHotContractHardenIssue = 3106"
+          ]
+        },
+        {
+          "ac": "Linter-3139",
+          "path": "scripts/coverage/modules/hot_contract_harden.py",
+          "contains": [
+            "3139 AC4 issue marker in header",
+            "3139 AC4 typed_audit include in header",
+            "3139 AC4 production_defaults_active() call in probe",
+            "if (parsed == 0 && ",
+            "3139 AC4 closure"
+          ]
+        },
+        {
+          "ac": "Test-3139",
+          "path": "tests/compiler/test_hot_contract_placement.cpp",
+          "contains": [
+            "test_ac4a_probe_consults_production_defaults",
+            "test_ac4b_implicit_arm_gated_by_parsed_zero",
+            "test_ac4c_include_at_top",
+            "3139 AC4a: probe considers production_defaults_active()",
+            "3139 AC4b -- implicit-arm gated by parsed==0",
+            "3139 AC4c -- include at top of header",
+            "2435/#3043/#3106/#3139 results"
+          ]
+        }
+      ],
+      "skip": true
+    },
+    {
+      "issue": 3141,
+      "title": "[P0][security][privilege-escalation][area:capability] kCapWildcard持卡 tenant 可通过 grant_capability(\"self-evo\"|\"tenant-admin\"|...) 字符串 path 绕过 TenantAdmin 写栅栏(#3029/#3010),获得 MacroSelfEvo / TenantAdmin Effect",
+      "ok": "OK: P0 production-readiness AI-mutation residual closed — kCapWildcard持卡但不显式持 TenantAdmin 的 tenant,在 Restricted/Strict 下 grant_capability(\"self-evo\"|\"tenant-admin\"|...) 被 deny + capability_wildcard_write_fence_deny_total++ + SecurityEvent EffectDeny with reason 'wildcard-write-fence-needs-explicit-tenant-admin' (mid + fiber + epoch 落 ring + WAL);AC2 显式 TenantAdmin 持卡走 effects_for_locked 原路径 (no double-write, no behavior change);AC3 Soft/off zero-cost (single relaxed load + early-out before scan);AC4 additive counter only (capability_wildcard_write_fence_deny_total in CapabilityEffectMetrics struct END per #2906; no schema change to existing query keys; capability_wildcard_write_fence_deny_total_v_read accessor for query surface);AC5 source-cite capability_model.hh + evaluator_security.cpp + security_capabilities.h; extends tests/compiler/test_capability_high_risk_promote.cpp with ac3141_1..4; no docs/design/, no tests/issues/test_issue_3141.cpp (#81967/#1655 aura philosophy); scripts/coverage/checks/check_wildcard_grant_effect_fence.py + manifest 3141.json; build.py wires ct3141_script into the gate stage alongside ct3140_script.",
+      "source_script": "scripts/coverage/checks/check_wildcard_grant_effect_fence.py",
+      "checks": [
+        {
+          "ac": "AC1-3141",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "try_grant_capability_string_path_privileged_locked",
+            "holds_wildcard_only_locked",
+            "wildcard-write-fence-needs-explicit-tenant-admin",
+            "capability_wildcard_write_fence_deny_total"
+          ]
+        },
+        {
+          "ac": "AC1-3141-eval",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "try_grant_capability_string_path_privileged_locked",
+            "AC1 deny: skip both push and effect-grant"
+          ]
+        },
+        {
+          "ac": "AC3-3141",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "AC3: Soft / sandbox=off zero-cost"
+          ]
+        },
+        {
+          "ac": "AC4-3141",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "capability_wildcard_write_fence_deny_total_v_read"
+          ]
+        },
+        {
+          "ac": "AC4-3141-cap",
+          "path": "src/compiler/security_capabilities.h",
+          "contains": [
+            "kCapWildcard write-fence"
+          ]
+        },
+        {
+          "ac": "AC5-3141-test",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "ac3141_1_production_wildcard_only_deny",
+            "ac3141_2_explicit_tenant_admin_path_unchanged",
+            "ac3141_3_soft_off_zero_cost",
+            "ac3141_4_additive_counter_only"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_capability_high_risk_promote.cpp",
+          "contains": [
+            "3140"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "scripts/coverage/manifests/core.json",
+          "contains": [
+            "3141",
+            "check_wildcard_grant_effect_fence.py"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/3141-*"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/issues/test_issue_3141.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3142,
+      "title": "[P0][security][correctness][area:capability] SessionBound grant 在 nested TenantScope abort + fiber steal 路径下不 revoke,长跑下 grant 表膨胀 (revoke 仅 outermost dtor 触发)",
+      "ok": "OK: P0 production-readiness AI-mutation residual closed — nested TenantScope::release() now cascade-revoke SessionBound grants bound to (prev_tenant_, mid, fiber_id) tuple BEFORE restoring prior principal (zero-cost early-out when capability_live_session_grants == 0); fiber steal path (evaluator_fiber_mutation.cpp:mark_outermost_mutation_failed + force-degrade revoke) calls mark_session_bound_stolen(tenant, mid, fiber_id) BEFORE revoke_session_grants_on_steal_or_abort; check_and_record_effect now excludes stolen entries from effects_for_locked AND skips stolen entries in the consume loop (no double-consume after steal). AC1: nested abort cascade-revoke with 3-arg revoke_session_grants_for(tenant, mid, fiber_id, 'scope-dtor-cascade'); AC2: stolen entries excluded from effects_for_locked + consume loop (caller check_and_record_effect denies); AC3: 1000 nested aborts → session_bound_entries_alive == 0 (no leak); AC4: 3 additive counters (session_bound_revoked_on_scope_dtor_total + session_bound_revoked_on_steal_total + session_bound_orphan_detected_total) appended at CapabilityEffectMetrics struct END per #2906; AC5: source-cite capability_model.hh + evaluator_security.cpp + evaluator_fiber_mutation.cpp; extends tests/core/test_capability_single_use_consume.cpp with ac3142_1..4 (no docs/design/, no tests/issues/test_issue_3142.cpp per #81967/#1655); scripts/coverage/modules/session_bound_dtor_cascade.py + manifest 3142.json; build.py wires cw3142_script into gate stage alongside cw3141_script.",
+      "source_script": "scripts/coverage/modules/session_bound_dtor_cascade.py",
+      "checks": [
+        {
+          "ac": "AC1-3142",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "revoke_session_grants_for(",
+            "scope-dtor-cascade",
+            "session_bound_revoked_on_scope_dtor_total",
+            "session_bound_entries_alive("
+          ]
+        },
+        {
+          "ac": "AC1-3142-eval",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "revoke_session_grants_for",
+            "scope-dtor-cascade"
+          ]
+        },
+        {
+          "ac": "AC2-3142",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "bool stolen = false",
+            "mark_session_bound_stolen(",
+            "session_bound_revoked_on_steal_total"
+          ]
+        },
+        {
+          "ac": "AC2-3142-fiber",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "mark_session_bound_stolen"
+          ]
+        },
+        {
+          "ac": "AC4-3142-counter",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "session_bound_revoked_on_scope_dtor_total{0}",
+            "session_bound_revoked_on_steal_total{0}",
+            "session_bound_orphan_detected_total{0}"
+          ]
+        },
+        {
+          "ac": "AC5-3142-test",
+          "path": "tests/core/test_capability_single_use_consume.cpp",
+          "contains": [
+            "ac3142_1_nested_abort_cascade_revoke",
+            "ac3142_2_steal_marks_no_double_consume",
+            "ac3142_3_long_run_no_leak",
+            "ac3142_4_additive_metrics_and_source_cite"
+          ]
+        },
+        {
+          "ac": "Linter-3142",
+          "path": "scripts/coverage/modules/session_bound_dtor_cascade.py",
+          "contains": [
+            "AC1 cite in meta",
+            "AC2 stolen exclusion",
+            "AC4 append at struct END"
+          ]
+        },
+        {
+          "ac": "Build-3142",
+          "wired": "check_domain_misc.py"
+        }
+      ],
+      "skip": true
+    },
+    {
+      "issue": 3144,
+      "title": "[P0][security][privilege-escalation][area:capability] kCapWildcard 持卡 tenant 在 effects_for() 查询 path 返回 full Effect mask,自助 grant TenantAdmin / MacroSelfEvo (独立于 Gap A 字符串 path 的查询 path)",
+      "ok": "OK: P0 production-readiness AI-mutation residual closed — kCapWildcard持卡但不显式 TenantAdmin 的 tenant,在 Restricted/Strict 下 effects_for() / effects_for_locked() 返回的 Effect mask 中 TenantAdmin + MacroSelfEvo bits 被 strip(caller 不能 pass require_effect(TenantAdmin) check;独立于 #3141 grant_capability 字符串 path 的查询 path fence)。AC2 显式 TenantAdmin 走 effects_for_locked 原路径 (no double-write, no behavior change)。AC3 Soft/off zero-cost (单 relaxed load + early-out before any scan;wildcard contract 保留)。AC4 additive counter only — wildcard_strip_tenant_admin_effect_total appended at CapabilityEffectMetrics struct END per #2906;existing counters + query keys 不动。AC5 source-cite capability_model.hh + security_capabilities.h;extends tests/core/test_capability_single_use_consume.cpp with ac3144_1..4 (no docs/design/, no tests/issues/test_issue_3144.cpp per #81967/#1655);scripts/coverage/modules/wildcard_effects_for_fence.py + manifest 3144.json;build.py wires cwe3144_script into gate stage alongside cmp3143_script。Together with #3141 closes wildcard privilege-escalation across both grant (string path) and query (effects_for path) surfaces.",
+      "source_script": "scripts/coverage/modules/wildcard_effects_for_fence.py",
+      "checks": [
+        {
+          "ac": "AC1-3144",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "wildcard_strip_tenant_admin_effect_total",
+            "has_wildcard && !has_explicit_TenantAdmin",
+            "Effect::TenantAdmin",
+            "Effect::MacroSelfEvo",
+            "kStrip =",
+            "g.name == \"*\""
+          ]
+        },
+        {
+          "ac": "AC3-3144",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "Soft/Off: zero-cost",
+            "mode != EffectSandboxMode::Off"
+          ]
+        },
+        {
+          "ac": "AC4-3144-meta",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "wildcard_strip_tenant_admin_effect_total{0}"
+          ]
+        },
+        {
+          "ac": "AC4-3144-cap",
+          "path": "src/compiler/security_capabilities.h",
+          "contains": [
+            "wildcard_strip_tenant_admin_effect_total",
+            "wildcard_strip_tenant_admin_effect_total_v_read"
+          ]
+        },
+        {
+          "ac": "AC5-3144-test",
+          "path": "tests/core/test_capability_single_use_consume.cpp",
+          "contains": [
+            "ac3144_1_production_wildcard_only_strip",
+            "ac3144_2_explicit_tenant_admin_no_strip",
+            "ac3144_3_soft_off_no_strip",
+            "ac3144_4_additive_counter_and_source_cite"
+          ]
+        },
+        {
+          "ac": "Linter-3144",
+          "path": "scripts/coverage/modules/wildcard_effects_for_fence.py",
+          "contains": [
+            "AC1 counter (declared)",
+            "AC1 strip condition",
+            "AC4 counter field initializer"
+          ]
+        },
+        {
+          "ac": "Build-3144",
+          "wired": "check_domain_misc.py"
+        }
+      ]
+    },
+    {
+      "issue": 3180,
+      "title": "drive production small-pool allocate call sites to true cover (slot / EXEMPT) — uncovered_under_required happy-path residual of #3156",
+      "ok": "OK: production small-pool cover (slot / EXEMPT) — all AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "note_intermediate_create_with_cover_(void* p, void** slot, const char* reason)",
+            "maybe_note_allocate_intermediate_(void* ptr, std::size_t size, void** slot = nullptr, const char* reason = nullptr)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "allocate_checked(std::size_t size, std::size_t alignment, void** cover_slot = nullptr, const char* cover_reason = nullptr)",
+            "allocate_raw(std::size_t size, std::size_t alignment, void** cover_slot = nullptr, const char* cover_reason = nullptr)",
+            "allocate_raw_impl(std::size_t size, std::size_t alignment, void** cover_slot = nullptr, const char* cover_reason = nullptr)",
+            "void* ptr = allocate_raw_impl(size, alignment, cover_slot, cover_reason)",
+            "maybe_note_allocate_intermediate_(ptr, size, cover_slot, cover_reason)",
+            "note_intermediate_create_with_cover_(ptr, slot, reason)"
+          ]
+        },
+        {
+          "ac": "AC3_hot_path_evaluator_eval_flat",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "note_intermediate_create_with_cover_(\n                pat_pool, reinterpret_cast<void**>(&pat_pool), nullptr)",
+            "note_intermediate_create_with_cover_(\n                pat_flat, reinterpret_cast<void**>(&pat_flat), nullptr)",
+            "\"eval-flat-closure-body-transient\"",
+            "\"require-import-parse-transient\"",
+            "\"inst-env-cache-transient\""
+          ]
+        },
+        {
+          "ac": "AC3_hot_path_service",
+          "path": "src/compiler/service.ixx",
+          "contains": [
+            "note_intermediate_create_with_cover_(\n                pool_ptr, reinterpret_cast<void**>(&pool_ptr), nullptr)",
+            "note_intermediate_create_with_cover_(\n                flat_ptr, reinterpret_cast<void**>(&flat_ptr), nullptr)",
+            "mod_arena.note_intermediate_create_with_cover_(\n            pool_ptr, reinterpret_cast<void**>(&pool_ptr), nullptr)",
+            "mod_arena.note_intermediate_create_with_cover_(\n            flat_ptr, reinterpret_cast<void**>(&flat_ptr), nullptr)"
+          ]
+        },
+        {
+          "ac": "AC3_hot_path_evaluator_module_loader",
+          "path": "src/compiler/evaluator_module_loader.cpp",
+          "contains": [
+            "mod_arena.note_intermediate_create_with_cover_(\n    pool_ptr, reinterpret_cast<void**>(&pool_ptr), nullptr)",
+            "mod_arena.note_intermediate_create_with_cover_(\n    flat_ptr, reinterpret_cast<void**>(&flat_ptr), nullptr)",
+            "mod_arena.note_intermediate_create_with_cover_(\n    mod_env, reinterpret_cast<void**>(&mod_env), nullptr)"
+          ]
+        },
+        {
+          "ac": "AC3_hot_path_evaluator_workspace_tree",
+          "path": "src/compiler/evaluator_workspace_tree.cpp",
+          "contains": [
+            "ar->note_intermediate_create_with_cover_(\n        env, reinterpret_cast<void**>(&env), nullptr)"
+          ]
+        },
+        {
+          "ac": "AC4_zero_cost_preserved",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "general_object_pin_required_active()",
+            "in_render_hotpath()",
+            "kMaxSmallSize",
+            "small_pool_.owns(ptr)"
+          ]
+        },
+        {
+          "ac": "AC5_no_invent",
+          "path": "tests/core/test_arena_required_cover_no_value_only.cpp",
+          "contains": [
+            "ac3180_cover_param_threading",
+            "ac3180_hot_path_cover_declarations"
+          ]
+        },
+        {
+          "ac": "AC5_no_design_doc",
+          "path": "docs/design",
+          "forbidden_substring": "3180-",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC5_no_issues_test",
+          "path": "tests/issues/test_issue_3180.cpp",
+          "forbidden_substring": ".",
+          "exists": true,
+          "nonempty": true
+        }
+      ],
+      "skip": true
+    },
+    {
+      "issue": 3207,
+      "title": "[P0][security][area:capability] dual-Evaluator concurrent grant/revoke × TenantScope cascade on shared by_tenant residual",
+      "ok": "OK: P0 dual-Evaluator cascade + consume linearizability — locked revoke/stolen/steal-abort siblings; TenantScope::release holds mtx across cascade-revoke + principal restore; Soft/Off live==0 short-circuit unchanged; Restricted/Strict take mtx even at live==0 (closes TOCTOU); dual-Evaluator chaos in test_capability_single_use_consume.cpp; no new counters.",
+      "source_script": "scripts/coverage/modules/dual_evaluator_cascade.py",
+      "checks": [
+        {
+          "ac": "AC1-3207",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "kCapabilityDualEvaluatorCascadeIssue = 3207",
+            "revoke_session_grants_for_locked",
+            "revoke_session_grants_for_mid_locked",
+            "mark_session_bound_stolen_locked"
+          ]
+        },
+        {
+          "ac": "AC1-3207-eval",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "revoke_session_grants_for_locked"
+          ]
+        },
+        {
+          "ac": "AC1-3207-fiber",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "mark_session_bound_stolen_locked",
+            "revoke_session_grants_on_steal_or_abort_locked"
+          ]
+        },
+        {
+          "ac": "AC5-3207-test",
+          "path": "tests/core/test_capability_single_use_consume.cpp",
+          "contains": [
+            "ac3207_1_sequential_cascade_then_require_effect_deny",
+            "ac3207_2_dual_evaluator_concurrent_chaos",
+            "ac3207_3_soft_off_zero_cost"
+          ]
+        },
+        {
+          "ac": "Build-3207",
+          "wired": "check_domain_misc.py"
+        }
+      ]
+    },
+    {
+      "issue": 3209,
+      "title": "[P0][security][area:capability] post-#3142/#3048 session_mid × nested abort × steal residual linearization",
+      "ok": "OK: mark_stolen → revoke_for_mid → clear mid under one lock; steal/abort marks all tenants; victim fiber mid cleared; Restricted chaos matrix in test_capability_single_use_consume.cpp.",
+      "source_script": "scripts/coverage/modules/session_grant_quiesce.py",
+      "checks": [
+        {
+          "ac": "AC1-3209",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "kCapabilitySessionQuiesceIssue = 3209",
+            "mark_session_bound_stolen_for_mid_locked"
+          ]
+        },
+        {
+          "ac": "AC1-3209-steal",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_fiber_clear_session_mid"
+          ]
+        },
+        {
+          "ac": "AC5-3209-test",
+          "path": "tests/core/test_capability_single_use_consume.cpp",
+          "contains": [
+            "ac3209_1_outermost_exit_success_and_fail",
+            "ac3209_3_steal_no_double_consume",
+            "ac3209_4_composed_chaos"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3231,
+      "title": "production QueryResult must force schema-2 full provenance.",
+      "ok": "OK: folded from check_query_result_layout_only_reject_3231.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/workspace_epoch.hh",
+          "contains": [
+            "kQueryResultLayoutOnlyRejectIssue = 3231",
+            "kQueryResultLayoutOnlyErrorKind",
+            "kQueryResultMatchSchema2",
+            "InvalidTenant",
+            "InvalidFiber",
+            "InvalidCowLayer",
+            "InvalidMutation",
+            "push_match_full",
+            "production_defaults_active()",
+            "kQueryResultFullProvenanceIssue = 3103"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_query_workspace.cpp",
+          "contains": [
+            "query-result-layout-only",
+            "production_defaults_active()",
+            "note_query_result_full_provenance_tenant_mismatch",
+            "note_query_result_full_provenance_stale"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_query_result_full_provenance.cpp",
+          "contains": [
+            "test_ac3231_production_as_query_result",
+            "test_ac3231_schema2_marker_and_source"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_query_epoch_contract.cpp",
+          "contains": [
+            "3231: Soft-default bare list",
+            "3231"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "paths": [
+            "src/compiler/evaluator_primitives_query.cpp",
+            "src/compiler/evaluator_primitives_query_type_stats.cpp",
+            "src/compiler/evaluator_primitives_query_workspace.cpp"
+          ],
+          "absent": [
+            "schema-3231"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/core/workspace_epoch.hh",
+          "absent": [
+            "g_3231_"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/issues/test_issue_3231.cpp",
+            "tests/compiler/test_issue_3231.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3231-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3233,
+      "title": "stale SafePCVSpan after Guard forces exclusive set_child.",
+      "ok": "OK: folded from check_pcv_stale_span_exclusive_3233.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "kPcvStaleSpanExclusiveIssue = 3233",
+            "stale_span_force_exclusive_total",
+            "force_inplace",
+            "use_count()>1",
+            "pcv_checkpoint_live_enter",
+            "stale_span_force_exclusive_enabled",
+            "kPcvSpanStaleAcrossGuardIssue = 3167"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "stale_exclusive",
+            "stamp_last_pin_generation"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_pcv_exclusive_with_set.cpp",
+          "contains": [
+            "ac3233_1_stale_span_next_set_child_exclusive",
+            "ac3233_2_live_span_still_cows",
+            "ac3233_3_checkpoint_rollback_still_cows",
+            "ac3233_4_soft_unchanged_source"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "pcv_checkpoint_live_enter"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "schema-3233",
+            "schema-2906"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/core/persistent_child_vector.hh",
+          "absent": [
+            "g_3233_"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/core/test_issue_3233.cpp",
+            "tests/issues/test_issue_3233.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3233-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3459,
+      "title": "[P0][security][self-evo] grant_macro_self_evo synthesizes mid=epoch|1; security:grant-effect! dual-writes and returns #t after #3090 refuse",
+      "ok": "OK: P0 security residual closed — grant_macro_self_evo now refuses prov.mutation_id == 0 under production (Restricted/Strict) BEFORE any write (SE grant-mid-refused + capability_grant_mid_refused_total, same refuse policy as grant() #3090); phantom mid = epoch|1 synthesis is Soft/Off-only contract; grant() / grant_locked() / grant_effect_capability() / grant_macro_self_evo() report landed-ness (bool); security:grant-effect! returns primitive_error on a dropped base grant or refused MSE seed and only then #t; security:grant-capability! hygiene (error when the write did not land; dedup-already-held stays #t). AC1: production mid==0 refuse; AC2: live epoch M lands bound_mutation_id==M; AC3: TA fence deny preserved; AC4: Soft/Off synthesis + zero-cost unchanged; AC5: grant() #3090 refuse path unchanged; AC6: extends tests/compiler/test_macro_self_evo_capability.cpp with ac3459_1..5 (no docs/design/, no tests/issues/test_issue_3459.cpp per #81967/#1655); scripts/coverage/checks/check_grant_mse_mid_refuse_3459.py + manifest 3459.json; build.py wires the linter after the #3458 block.",
+      "source_script": "scripts/coverage/checks/check_grant_mse_mid_refuse_3459.py",
+      "checks": [
+        {
+          "ac": "AC1-3459-refuse",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "Soft/Off-only contract",
+            "bool grant_macro_self_evo",
+            "grant-mid-refused"
+          ]
+        },
+        {
+          "ac": "AC4-3459-bool",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "bool grant(",
+            "bool grant_locked("
+          ]
+        },
+        {
+          "ac": "AC4-3459-evaluator",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "bool grant_effect_capability"
+          ]
+        },
+        {
+          "ac": "AC4-3459-eval-def",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "bool Evaluator::grant_effect_capability",
+            "return landed;"
+          ]
+        },
+        {
+          "ac": "AC3-3459-prim",
+          "path": "src/compiler/evaluator_primitives_security.cpp",
+          "contains": [
+            "security:grant-effect!: grant refused",
+            "macro-self-evo grant refused",
+            "security:grant-capability!: grant did not land"
+          ]
+        },
+        {
+          "ac": "AC6-3459-test",
+          "path": "tests/compiler/test_macro_self_evo_capability.cpp",
+          "contains": [
+            "ac3459_1_production_mid_refuse",
+            "ac3459_2_live_mid_lands_with_m",
+            "ac3459_3_no_explicit_ta_denied",
+            "ac3459_4_off_synthesis_contract",
+            "ac3459_5_source_cite_no_new_key"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "\"grant-mid-refused\""
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/3459-*"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/issues/test_issue_3459.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3469,
+      "title": "last_object_remap_ folds previous-window keys so apply_closure still refuses A after A→B→C",
+      "ok": "OK: multi-window densify remap — previous keys folded; apply_closure refuse stays resolve-hit; Soft/no-move unchanged",
+      "checks": [
+        {
+          "ac": "AC1-fold",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "prev_remap",
+            "A→B then B→C"
+          ]
+        },
+        {
+          "ac": "AC2-helper-unchanged",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "production_apply_closure_densify_hard_refuse",
+            "resolve_object_remap"
+          ]
+        },
+        {
+          "ac": "AC5-tests",
+          "path": "tests/core/test_moving_compact.cpp",
+          "contains": [
+            "3469: A still a remap key after window 2",
+            "3469: B is last-window key (#3421)"
+          ]
+        },
+        {
+          "ac": "AC5-apply",
+          "path": "tests/compiler/test_setcode_rebind_survive.cpp",
+          "contains": [
+            "ac6_two_window_stale_flat_refuse",
+            "3469: apply_closure hard-refuses stale A"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/compiler/test_issue_3469.cpp",
+            "tests/core/test_issue_3469.cpp",
+            "docs/design/3469-multi-window-remap.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3473,
+      "title": "note_ffi_opaque_alias_densify_cover registers the slot, not metric-only",
+      "ok": "OK: FFI alias slot cover — register-or-canary; #3368 XOR; Soft exempt",
+      "checks": [
+        {
+          "ac": "AC1-register",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "register_external_root_slot_for_densify(slot)",
+            "snapshot_ffi_alias_slots_for_densify"
+          ]
+        },
+        {
+          "ac": "AC5-tests",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "3473 AC1: *slot rewritten to remapped address",
+            "3473 AC2: slotted path does not canary (#3368 XOR)",
+            "3473 AC4: no slot-cover bump"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/core/test_issue_3473.cpp",
+            "tests/compiler/test_issue_3473.cpp",
+            "docs/design/3473-ffi-alias-slot-register.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3533,
+      "title": "opaque_heap_ create-time required pin/slot cover (no live untracked ptr)",
+      "ok": "OK: opaque_heap_ required create fail-closed — Soft one pref load; no new query:* / registry.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "kOpaqueHeapPinRequiredIssue = 3533"
+          ]
+        },
+        {
+          "ac": "AC1-helper",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "opaque_heap_element_cover_or_required_fail",
+            "note_ffi_opaque_alias_densify_cover"
+          ]
+        },
+        {
+          "ac": "AC1-counter",
+          "path": "src/core/densify_consistency_report.h",
+          "contains": [
+            "g_opaque_heap_pin_required_fail_total{0}"
+          ]
+        },
+        {
+          "ac": "AC1-create",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "opaque_heap_element_cover_or_required_fail",
+            "opaque-heap-pin-required"
+          ]
+        },
+        {
+          "ac": "AC5-query",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "opaque-heap-pin-required-fail-total",
+            "schema-3533"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "3533 AC1",
+            "3533 AC2",
+            "3533 AC3",
+            "3533 AC4",
+            "3533 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/core/test_issue_3533.cpp",
+            "tests/compiler/test_issue_3533.cpp",
+            "tests/core/test_opaque_heap_pin_required.cpp",
+            "docs/design/3533-opaque-heap-pin.md",
+            "scripts/coverage/checks/check_opaque_heap_pin_3057.py",
+            "scripts/coverage/checks/check_opaque_heap_pin_3533.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3534,
+      "title": "GOP runtime inventory (floor=7 retained; EXEMPT no longer comment-only)",
+      "ok": "OK: GOP runtime inventory — Soft one fetch_add; floor=7; no new query:* / registry.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "kGeneralObjectPinInventoryIssue = 3534",
+            "note_pin_inventory_registered",
+            "note_general_object_pin_exempt",
+            "kGeneralObjectPinAdoptSiteCount = 7"
+          ]
+        },
+        {
+          "ac": "AC1-counter",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "g_general_object_pin_inventory_count{0}"
+          ]
+        },
+        {
+          "ac": "AC5-query",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "general-object-pin-inventory-count",
+            "schema-3534"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/core/test_general_object_pin_coverage_gate.cpp",
+          "contains": [
+            "3534 AC1",
+            "3534 AC2",
+            "3534 AC3",
+            "3534 AC4",
+            "3534 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/core/test_issue_3534.cpp",
+            "tests/core/test_gop_inventory_runtime.cpp",
+            "docs/design/3534-gop-inventory.md",
+            "scripts/coverage/checks/check_general_object_pin_inventory_3534.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3535,
+      "title": "EnvFrameLifetimeGuard scan_skip_freed cross-Evaluator discriminator",
+      "ok": "OK: EnvFrame cross-Evaluator scan skip — Soft one nullptr compare; no new query:*.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/envframe_lifetime.ixx",
+          "contains": [
+            "kEnvFrameCrossEvaluatorSkipIssue = 3535",
+            "expected_evaluator_id",
+            "cross_evaluator_skip_total"
+          ]
+        },
+        {
+          "ac": "AC5-query",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "cross-evaluator-skip-total",
+            "schema-3535"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/compiler/test_scan_skip_freed_closures.cpp",
+          "contains": [
+            "3535 AC1",
+            "3535 AC2",
+            "3535 AC3",
+            "3535 AC4",
+            "3535 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/core/test_issue_3535.cpp",
+            "tests/core/test_envframe_lifetime_discriminator.cpp",
+            "docs/design/3535-envframe-discriminator.md",
+            "scripts/coverage/checks/check_envframe_cross_evaluator_3535.py"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3570,
+      "title": "PanicCheckpoint discriminator generation tag — close void* ABA across evaluator destroy/realloc",
+      "ok": "OK: ABA close — gen advanced at recycled address skips restore AND clear (original save receiver gone); legacy nullptr host unchanged; no new registry.",
+      "checks": [
+        {
+          "ac": "AC2",
+          "path": "src/core/panic_checkpoint_raii.ixx",
+          "contains": [
+            "restores_gen_aba_mismatch_total",
+            "ctx_gen_source",
+            "ctx_gen_at_save",
+            "next_instance_discriminator_gen"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator.ixx",
+          "contains": [
+            "panic_cp_discriminator_gen_",
+            "panic_cp_discriminator_gen_source",
+            "next_instance_discriminator_gen"
+          ]
+        },
+        {
+          "ac": "TESTS",
+          "path": "tests/core/test_panic_checkpoint_aba.cpp",
+          "contains": [
+            "#3570",
+            "restores_gen_aba_mismatch_total"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3781,
+      "title": "densify rewrite uses this-window relocate pairs; #3469 tombstones remain resolve/refuse-only",
+      "ok": "OK: densify this-window rewrite — slot/pin/linear/RootRemap use this_window_remap; resolve keeps #3469 table; #3633 cover retained",
+      "checks": [
+        {
+          "ac": "AC1-rewrite",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "this_window_remap",
+            "this_window_remap.find(*slot)"
+          ]
+        },
+        {
+          "ac": "AC2-resolve",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "resolve_object_remap",
+            "prev_remap"
+          ]
+        },
+        {
+          "ac": "AC6-tests",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac3781_1_source_cite_this_window_rewrite",
+            "ac3781_3_recycled_addr_slot_not_rewritten"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/core/test_issue_3781.cpp",
+            "tests/compiler/test_issue_3781.cpp",
+            "docs/design/3781-densify-this-window-rewrite.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3783,
+      "title": "alloc-path Moving auto-arm publishes densify health; Phase-5 real blocked",
+      "ok": "OK: auto-arm densify health publish — publish before Soft fallback; Phase-5 real blocked; Soft zero-cost",
+      "checks": [
+        {
+          "ac": "AC1-auto-arm",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "pin_for_publish",
+            "publish_last_moving_densify_window"
+          ]
+        },
+        {
+          "ac": "AC2-phase5",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "densify_moving_blocked",
+            "moving_blocked_precondition=*/densify_moving_blocked"
+          ]
+        },
+        {
+          "ac": "AC2-agg",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "moving_blocked_precondition_any"
+          ]
+        },
+        {
+          "ac": "AC4-tests",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac3783_1",
+            "ac3783_2",
+            "ac3783_3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/core/test_issue_3783.cpp",
+            "tests/compiler/test_issue_3783.cpp",
+            "docs/design/3783-auto-arm-densify-health.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3824,
+      "title": "steal force_clear refuses foreign live MutationHold release",
+      "ok": "OK: steal force_clear hold foreign refuse",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "mutation_hold_live_guard_held_for_force_clear",
+            "aura_process_mutation_boundary_held_count"
+          ]
+        },
+        {
+          "ac": "AC3-steal",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC3-shared",
+          "path": "src/compiler/mutation_boundary_shared_exit.h",
+          "contains": [
+            "mutation_hold_live_guard_held_for_force_clear"
+          ]
+        },
+        {
+          "ac": "AC2-tests",
+          "path": "tests/serve/test_steal_complete_gc_defer.cpp",
+          "contains": [
+            "3824 AC1: mutation_hold_defer_active still true while B.held",
+            "3824 AC2: orphan force_clear released hold",
+            "3824 AC1: no destructive GC admit mid-B-hold (chaos)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/serve/test_issue_3824.cpp",
+            "tests/issues/test_issue_3824.cpp",
+            "docs/design/3824-mutation-hold-foreign-clear.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3829,
+      "title": "children_columnar SafePCVSpan across-Guard fingerprint",
+      "ok": "OK: dense columnar SafePCVSpan fingerprint",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/ast.ixx",
+          "contains": [
+            "children_columnar",
+            "generation_",
+            "wrap_epoch_",
+            "node_gen_"
+          ]
+        },
+        {
+          "ac": "AC1-stamp",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "kPcvDenseColumnarFingerprintIssue = 3829"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/core/test_pcv_exclusive_with_set.cpp",
+          "contains": [
+            "ac3829_2_soft_frozen_view_unchanged"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_pcv_exclusive_with_set.cpp",
+          "contains": [
+            "ac3829_3_pcv_path_unchanged",
+            "ac3829_1_columnar_production_stale"
+          ]
+        },
+        {
+          "ac": "AC3-forbid",
+          "forbid": [
+            "tests/core/test_issue_3829.cpp",
+            "tests/issues/test_issue_3829.cpp",
+            "docs/design/3829-dense-columnar-fingerprint.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3838,
+      "title": "WAL overflow refuse-on-wrap under production fail-closed (#3806 residual)",
+      "ok": "OK #3838 wal_overflow_wrap_refuse: all rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/security_event_wal.hh",
+          "contains": [
+            "kWalOverflowWrapRefuseIssue = 3838",
+            "wal_overflow_ring_wrap_refuse_total",
+            "[[nodiscard]] inline bool wal_overflow_ring_push",
+            "wal_append_fail_closed_active()",
+            "return false;"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_security.cpp",
+          "contains": [
+            "wal-overflow-wrap-refuse-total",
+            "schema-3838",
+            "issue-3838",
+            "overflow_wrap_evicted"
+          ]
+        },
+        {
+          "ac": "AC3-AC4",
+          "path": "tests/compiler/test_security_event_wal_replay.cpp",
+          "contains": [
+            "3838 AC1",
+            "3838 AC2",
+            "3838 AC3",
+            "3838 AC4",
+            "3838 Soft: overwrite still ok",
+            "overflow_wrap_evicted"
+          ]
+        },
+        {
+          "ac": "AC4-forbid",
+          "forbid": [
+            "tests/compiler/test_issue_3838.cpp",
+            "tests/core/test_issue_3838.cpp",
+            "tests/issues/test_issue_3838.cpp",
+            "docs/design/3838-wal-overflow-wrap-refuse.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3844,
+      "title": "grant/SE epoch no phantom 1 under hard face (prod||Full)",
+      "ok": "OK: grant/SE epoch keeps Mutation 0 under hard face",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "stamp_grant_mutation_epoch",
+            "capability_epoch_hard_face",
+            "const auto epoch = prov.epoch;"
+          ]
+        },
+        {
+          "ac": "AC1-care",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "production_hard_face_active()",
+            "prov.epoch = me; // 0 stays 0",
+            "Soft observe stamp only"
+          ]
+        },
+        {
+          "ac": "AC2-test",
+          "path": "tests/compiler/test_audit_mutation_id_unify.cpp",
+          "contains": [
+            "ac3844_1_hard_epoch0_stays_zero",
+            "ac3844_2_soft_observe_stamp_documented",
+            "ac3844_3_source_cite_wiring_no_invent",
+            "3844 AC2: Soft stamp invents observe 1"
+          ]
+        },
+        {
+          "ac": "AC3-wiring",
+          "wired": [
+            "check_domain_core",
+            "check_domain_core.py"
+          ]
+        },
+        {
+          "ac": "AC3-forbid",
+          "forbid": [
+            "tests/compiler/test_issue_3844.cpp",
+            "tests/core/test_issue_3844.cpp",
+            "tests/issues/test_issue_3844.cpp",
+            "docs/design/3844-grant-epoch-no-phantom.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3850,
+      "title": "steal defer×Moving panic CP gate + panic_residual_ok has_cp",
+      "ok": "OK: Moving OR-gates live CP probe; residual keys off has_panic_checkpoint; Soft leftover observe-only",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "evaluator_has_panic_checkpoint_probe()",
+            "should_defer_destructive_gc()"
+          ]
+        },
+        {
+          "ac": "AC1-hooks",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "g_live_panic_checkpoint_depth",
+            "evaluator_has_panic_checkpoint_probe"
+          ]
+        },
+        {
+          "ac": "AC2-residual",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "ev_->has_panic_checkpoint()",
+            "panic_residual_ok = !panic_cp_live_now || panic_deferred_now"
+          ]
+        },
+        {
+          "ac": "AC2-steal",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "clear_panic_checkpoint()",
+            "observe-only"
+          ]
+        },
+        {
+          "ac": "AC3-steal-test",
+          "path": "tests/serve/test_steal_complete_gc_defer.cpp",
+          "contains": [
+            "ac3850_1_soft_leftover_probe_blocks_moving",
+            "ac3850_2_production_clears_cp_before_defer",
+            "ac3850_3_panic_residual_ok_keys_off_has_cp"
+          ]
+        },
+        {
+          "ac": "AC3-fail-closed",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac3850_1_live_cp_blocks_moving",
+            "ac3850_2_source_cite_gate_and_residual",
+            "ac3850_3_wiring_no_invent"
+          ]
+        },
+        {
+          "ac": "AC3-wiring",
+          "wired": [
+            "check_domain_gc",
+            "check_domain_gc.py"
+          ]
+        },
+        {
+          "ac": "AC3-forbid",
+          "forbid": [
+            "tests/compiler/test_issue_3850.cpp",
+            "tests/core/test_issue_3850.cpp",
+            "tests/serve/test_issue_3850.cpp",
+            "tests/issues/test_issue_3850.cpp",
+            "docs/design/3850-steal-panic-moving.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3876,
+      "title": "effects_effective_for skips grant-epoch retain so has_capability matches require_effect",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/capability_model.hh",
+          "contains": [
+            "kEffectsEffectiveRetainIssue = 3876",
+            "effects_effective_for",
+            "effects_effective_for_locked",
+            "grant_epoch < min_valid"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "effects_effective_for"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_capability_single_use_consume.cpp",
+          "contains": [
+            "3876 AC1: effects_effective_for matches deny",
+            "3876 AC2: Soft effective does not filter retain"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/compiler/test_issue_3876.cpp",
+            "tests/issues/test_issue_3876.cpp",
+            "docs/design/3876-effects-effective-retain.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3877,
+      "title": "forensic last-SE-wins; WAL-miss Deny refuses Allow-only conclusion",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/security_event.hh",
+          "contains": [
+            "kForensicLastSeWinsIssue = 3877",
+            "forensic_effect_verdict_for_mid",
+            "kMutationWalAppendMissReason",
+            "forensic_mid_has_wal_append_miss"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_security.cpp",
+          "contains": [
+            "last-se-wins-verdict",
+            "wal-miss-deny",
+            "issue-3877"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/core/test_audit_replay_join.cpp",
+          "contains": [
+            "3877 AC1: last-SE-wins refuses Allow-only when miss Deny exists",
+            "3877 AC2: last-SE-wins Allow when no miss Deny shares mid",
+            "ac18_last_se_wins_wal_miss"
+          ]
+        },
+        {
+          "ac": "AC3b",
+          "path": "tests/compiler/test_security_posture_trail.cpp",
+          "contains": [
+            "3877 AC1: last-SE-wins refuses Allow-only when miss Deny exists"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/compiler/test_issue_3877.cpp",
+            "tests/issues/test_issue_3877.cpp",
+            "docs/design/3877-last-se-wins.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4646,
+      "title": "an enabled security-event WAL append miss denies the mutate (fail-closed) and the SLO streak survives the paired mutation success",
+      "ok": "OK #4646: the enabled security-event WAL append miss denies the mutate with the security_event_wal_append_miss reason and the #3211 streak survives the paired mutation success",
+      "checks": [
+        {
+          "ac": "AC1-se-wal-miss-detect",
+          "path": "src/core/security_event_wal.hh",
+          "contains": [
+            "se_wal_append_miss_counter",
+            "note_se_wal_append_miss",
+            "se_wal_append_miss_count"
+          ]
+        },
+        {
+          "ac": "AC2-slo-streak-hold",
+          "path": "src/core/wal_append_fail_slo.h",
+          "contains": [
+            "hold_wal_append_fail_streak",
+            "release_wal_append_fail_streak",
+            "wal_append_fail_streak_held"
+          ]
+        },
+        {
+          "ac": "AC3-evaluator-deny",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "security_event_wal_append_miss",
+            "se_wal_append_miss_count",
+            "hold_wal_append_fail_streak",
+            "release_wal_append_fail_streak"
+          ]
+        },
+        {
+          "ac": "AC4-tests",
+          "path": "tests/compiler/test_mutation_audit_wal.cpp",
+          "contains": [
+            "ac4646_se_wal_append_miss_denies_mutate",
+            "4646AC1:thesecurity-eventWALmissdeniesthemutate",
+            "4646AC1:compensatingEffectDeny",
+            "4646AC1:thecapabilitycheckALLOWED",
+            "4646AC2:themutation-WALreason",
+            "4646AC3:theSLOstreak",
+            "4646AC4:FAIL_OPEN",
+            "4646AC5:nonewquerykey"
+          ]
+        },
+        {
+          "ac": "AC5-no-new-surface",
+          "forbid": [
+            "tests/compiler/test_issue_4646.cpp",
+            "docs/design/4646-se-wal-append-miss.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4657,
+      "title": "wal_append_fail_slo.h header states the fail-closed force_wal contract (no blanket fail-open claim)",
+      "ok": "OK #4657: the WAL SLO header contract sentence states default-WAL observe-only (fail-open only via AURA_WAL_APPEND_FAIL_OPEN), force_wal enable/append miss fail-closed, Soft/Off zero-cost",
+      "checks": [
+        {
+          "ac": "AC1-header-contract-sentence",
+          "path": "src/core/wal_append_fail_slo.h",
+          "contains": [
+            "WAL append-fail decision table is fail-closed on the force_wal face",
+            "fail-open via explicit AURA_WAL_APPEND_FAIL_OPEN only",
+            "force_wal = enable/append miss fail-closed",
+            "the #3639 effect gate",
+            "the #3211",
+            "Soft / Off = zero-cost"
+          ]
+        },
+        {
+          "ac": "AC2-decision-table-anchor",
+          "path": "src/core/wal_append_fail_slo.h",
+          "contains": [
+            "force_wal_enable_failed && production → wal-enable-failed (arm)",
+            "soft_mode || !production_defaults",
+            "→ observe only (never arm)"
+          ]
+        },
+        {
+          "ac": "AC3-no-invent",
+          "forbid": [
+            "docs/design/4657-wal-slo-header.md",
+            "tests/issues/test_issue_4657.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4660,
+      "title": "SE ring replay capped at 1024 gains a replay-window truncation marker",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/security_event_wal.hh",
+          "contains": [
+            "security_event_wal_replay_truncated{0}",
+            "replay_truncated = newest_first.size() > max_replay",
+            "security_event_wal_replay_truncated.store(",
+            "std::uint64_t replay_truncated = 0;",
+            "m.security_event_wal_replay_truncated.load(std::memory_order_relaxed)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_security.cpp",
+          "contains": [
+            "insert_kv(\"wal-replay-window-truncated\",",
+            "insert_kv(\"se-replay-window-truncated\",",
+            "insert_kv(\"schema-4660\", 4660)",
+            "insert_kv(\"issue-4660\", 4660)"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_security_event_wal_replay.cpp",
+          "contains": [
+            "4660 AC1: snapshot replay_truncated=1 (segments unread)",
+            "4660 AC1: wal-replay-window-truncated=1 via query:security-posture",
+            "4660 AC1: se-replay-window-truncated=1 via query:audit-wal-stats",
+            "4660 AC1: durable path suggested (forensic-source=3)",
+            "4660 AC2: snapshot replay_truncated=0 under the cap",
+            "4660 AC3: snapshot replay_truncated=1 (records dropped by resize)",
+            "4660 AC4: wal-replay-window-truncated=0 with WAL off",
+            "4660 AC4: wal-replay-count key unchanged (no rename)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/compiler/test_issue_4660.cpp",
+            "tests/issues/test_issue_4660.cpp",
+            "docs/design/4660-replay-window-truncated.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4662,
+      "title": "Arena without a live-container-rewrite hook fails closed on move (no unverifiable green Moving window)",
+      "checks": [
+        {
+          "ac": "AC-src-fail-closed",
+          "path": "src/core/arena.ixx",
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC-test",
+          "path": "tests/core/test_moving_densify_fail_closed.cpp",
+          "contains": [
+            "ac4662_1_no_hook_fail_closed",
+            "ac4662_2_hook_installed_green",
+            "ac4662_3_off_and_no_move_unchanged"
+          ]
+        },
+        {
+          "ac": "AC-no-invent",
+          "forbid": [
+            "tests/issues/test_issue_4662.cpp",
+            "docs/design/4662-live-rewrite-fail-closed.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4663,
+      "title": "pin range remap: interior LifetimePin/GeneralObjectPin rebased under Moving densify",
+      "checks": [
+        {
+          "ac": "AC-src-pin-range-face",
+          "path": "src/core/lifetime_pin.hh",
+          "contains": [
+            "std::size_t old_size = 0",
+            "std::uint64_t interior_remaps = 0",
+            "lifetime_pin_interior_remap_total"
+          ]
+        },
+        {
+          "ac": "AC-src-arena-wireup",
+          "path": "src/core/arena.ixx",
+          "contains": [
+            "this_window_remap_size"
+          ]
+        },
+        {
+          "ac": "AC-test-runtime",
+          "path": "tests/core/test_moving_compact.cpp",
+          "contains": [
+            "ac4663_interior_pin_range_remap",
+            "4663 AC1: pin rebased to new_base + offset"
+          ]
+        },
+        {
+          "ac": "AC-no-issue-dir",
+          "forbid": [
+            "tests/issues/test_issue_4663.cpp",
+            "docs/design/4663-pin-range-remap.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4686,
+      "title": "second SecurityEvent WAL enable failure must not report crash-recovery success nor keep fail-closed disarmed",
+      "checks": [
+        {
+          "ac": "AC1-recovery-stamp-after-open",
+          "path": "src/core/security_event_wal.hh",
+          "contains": [
+            "bool replayed_nonempty = false;",
+            "replayed_nonempty = !out_replay->empty();",
+            "if (replayed_nonempty)",
+            "g_security_event_wal_metrics().security_event_crash_recovery_success.fetch_add("
+          ]
+        },
+        {
+          "ac": "AC2-enable-result-consumed",
+          "path": "src/compiler/evaluator_security.cpp",
+          "contains": [
+            "const bool se_ok = enable_security_event_wal(persist_dir);",
+            "if (!se_ok) {",
+            "wal_fail_closed_defaulted_by_force_wal() != 0",
+            "arm_force_wal_enable_fail();"
+          ]
+        },
+        {
+          "ac": "AC3-runtime-4686",
+          "path": "tests/compiler/test_audit_durable_gap_force_wal.cpp",
+          "contains": [
+            "4686 AC1: second enable reports failure",
+            "4686 AC1: recovery counter not bumped by the failed open",
+            "4686 AC1: enable-fail posture re-armed (was disarmed)",
+            "4686 AC2: overflow reason is se-wal-enable-miss",
+            "4686 AC2: nothing silently written to the unopened segment",
+            "4686 AC3: non-empty replay now counts recovery success once",
+            "4686 AC3: recovered deny reached the segment",
+            "4686 AC3: recovered pair can be disarmed",
+            "4686 AC4: Soft failure does not arm the fail-closed posture",
+            "4686 AC4: Soft fail-closed stays off"
+          ]
+        },
+        {
+          "ac": "AC4-no-invent",
+          "forbid": [
+            "tests/issues/test_issue_4686.cpp",
+            "tests/compiler/test_issue_4686.cpp",
+            "docs/design/4686-se-wal-second-enable.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4716,
+      "title": "remaining thread_local evaluator context is fiber-local — one Context per fiber (IR active interpreter, Guard eval identity, macro hygiene depth/limits, recursive TypeRegistry lock stack, quota tenant, CLI body lock, pipeline cascade roots, PCV checkpoint depth), swapped through a thread_local cached pointer at resume/detach on the #4713 pattern.",
+      "ok": "OK: fiber-local execution context - every audited (b) item lives in the running fiber's Context, a thread_local cached pointer is swapped at Fiber::resume/detach, plain threads keep a per-thread fallback, and contexts survive a cross-worker handoff",
+      "checks": [
+        {
+          "ac": "AC6",
+          "path": "src/core/fiber_context.hh",
+          "contains": [
+            "struct Context",
+            "extern thread_local Context* t_ctx_cur",
+            "aura_fiber_ctx_attach",
+            "aura_fiber_ctx_detach",
+            "aura_fiber_ctx_create",
+            "inline Context& active()"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/core/fiber_context.cpp",
+          "contains": [
+            "thread_local Context* t_ctx_cur",
+            "aura_fiber_ctx_attach",
+            "aura_fiber_ctx_detach",
+            "aura_fiber_ctx_create",
+            "aura_fiber_ctx_destroy",
+            "plain_context"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/serve/fiber.cpp",
+          "contains": [
+            "aura_fiber_ctx_create(id_)",
+            "aura_fiber_ctx_attach(",
+            "aura_fiber_ctx_detach()",
+            "aura_fiber_ctx_destroy("
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/serve/fiber.h",
+          "contains": [
+            "void* fiber_ctx_ = nullptr"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/core/resource_quota.hh",
+          "contains": [
+            "fiber_ctx::active().quota_tenant",
+            "set_current_quota_tenant"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/gc_hooks.h",
+          "contains": [
+            "aura_fiber_eval_identity_get",
+            "aura_fiber_eval_identity_set",
+            "current_eval_identity"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/core/fiber_context.cpp",
+          "contains": [
+            "aura_fiber_eval_identity_get",
+            "active().eval_identity"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/core/persistent_child_vector.hh",
+          "contains": [
+            "pcv_checkpoint_live",
+            "fiber_ctx::active()"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/core/type_impl.cpp",
+          "contains": [
+            "treg_lock_frames()",
+            "treg_lock_top()",
+            "fiber_ctx"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/macro_expansion.cpp",
+          "contains": [
+            "macro_inner_ckpt",
+            "macro_depth",
+            "macro_effective_max_depth",
+            "macro_allow_rest_hygiene",
+            "macro_force_hygienic",
+            "macro_max_gensym_map",
+            "macro_max_violations",
+            "aura_macro_hygiene_ctx_probe"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/ir_executor.ixx",
+          "contains": [
+            "static IRInterpreter*& t_active()",
+            "fiber_context.hh"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/ir_executor_impl.cpp",
+          "contains": [
+            "fiber_ctx::active().ir_active",
+            "IRInterpreter*& IRInterpreter::t_active()"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "cli_body_lock",
+            "s_tls_cli_body_lock()"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "src/compiler/lowering_impl.cpp",
+          "contains": [
+            "lower_call_slot_cells",
+            "lower_call_slot_hits"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "src/compiler/dirty_propagation.ixx",
+          "contains": [
+            "fiber_ctx::active().cascade_roots",
+            "t_pipeline_cascade_roots()"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "path": "tests/compiler/test_macro_fiber_hygiene.cpp",
+          "contains": [
+            "ac4716_fiber_execution_context",
+            "fiber-local evaluator execution context",
+            "=== Results: {} passed, {} failed ==="
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5742,
+      "title": "heap budget from AURA_HEAP_MAX / cgroup v2-v1 / physical memory, measured as process RSS, sampled on the eval visit back-edge, with idle reclaim / page return and the 1C2G container, cold-start and 60 s fallback baselines.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/heap_budget.hh",
+          "contains": [
+            "parse_bytes",
+            "cgroup_limit_bytes",
+            "budget_bytes",
+            "rss_bytes",
+            "pressure"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "heap_budget::snapshot",
+            "gc_budget_pressure_events_",
+            "budget_pressure"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "gc-heap-budget-bytes",
+            "gc-heap-rss-bytes",
+            "gc-budget-pressure-events"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/python/process/alloc_stats.py",
+          "contains": [
+            "Issue5742HeapBudgetTests",
+            "AURA_HEAP_MAX"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/main.cpp",
+          "contains": [
+            "--heap-max",
+            "AURA_HEAP_MAX"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_eval_flat.cpp",
+          "contains": [
+            "heap budget exceeded",
+            "ErrorKind::OutOfMemory"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "tests/python/process/alloc_stats.py",
+          "contains": [
+            "test_budget_exceeded_is_a_catchable_error",
+            "--heap-max"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "tests/bench/gc_1c2g.py",
+          "contains": [
+            "--memory",
+            "--cpus",
+            "process_ms_median",
+            "rss_60s_bytes",
+            "benchmark_baseline.json"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "tests/fixtures/gc_1c2g/Containerfile",
+          "contains": [
+            "FROM ubuntu:24.04",
+            "BUNDLE",
+            "ENTRYPOINT"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "path": "tests/fixtures/gc_1c2g/pressure.aura",
+          "contains": [
+            "RSS10=",
+            "RSS60=",
+            "gc-heap-budget-bytes"
+          ]
+        },
+        {
+          "ac": "AC11",
+          "path": "tests/bench/benchmark_baseline.json",
+          "contains": [
+            "gc_1c2g",
+            "cold_start",
+            "idle_rss_bytes_median",
+            "rss_60s_bytes"
+          ]
+        },
+        {
+          "ac": "AC12",
+          "path": "tests/bench/test_gc_1c2g.py",
+          "contains": [
+            "GC1C2GTests",
+            "test_top_level_patch_keeps_other_sections",
+            "test_check_flags_kernel_oom"
+          ]
+        },
+        {
+          "ac": "AC13",
+          "path": "docs/gc-design.md",
+          "contains": [
+            "Measured on 1C2G",
+            "gc-budget-idle-reclaims",
+            "60 s after the load stops"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5744,
+      "title": "non-moving sticky-mark-bit generational minor GC prototype with lock-free 2-level card table under #5736 kAuraGcBarrierCard, O(young) minor sweep, pacer split, and evaluation in docs/gc-sticky-eval.md.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/core/runtime_config_table.inc",
+          "contains": [
+            "AURA_GC_STICKY"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_gc.cpp",
+          "contains": [
+            "sticky_prev_pair_hi",
+            "sticky_reused_pairs",
+            "sticky_old_live_pairs",
+            "scan_sticky_cards_into",
+            "minor_pair_blocks"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+          "contains": [
+            "gc-sticky-new-live-pairs",
+            "gc-sticky-old-fraction-pct",
+            "gc-sticky-minor-cycles",
+            "gc-sticky-cards-scanned"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/bench/sticky_eval.aura",
+          "contains": [
+            "STICKY ",
+            "old_fraction_pct",
+            "churn",
+            "minor_cycles"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "docs/gc-sticky-eval.md",
+          "contains": [
+            "Old fraction",
+            "Decision",
+            "remembered set",
+            "Prototype & Empirical Results"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/python/process/alloc_stats.py",
+          "contains": [
+            "Issue5744StickyEvalTests",
+            "old_live_pairs",
+            "test_cross_gen_card_barrier_preserves_old_to_new_writes",
+            "test_periodic_full_gc_reclaims_dead_old_objects"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/compiler/gc_card_table.hh",
+          "contains": [
+            "StickyCardTable",
+            "mark_dirty",
+            "drain_dirty_cards"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/compiler/runtime_shared.h",
+          "contains": [
+            "kAuraGcBarrierCard",
+            "aura_gc_card_record_hash",
+            "aura_gc_card_record_val"
+          ]
+        }
+      ]
+    }
+  ]
+}

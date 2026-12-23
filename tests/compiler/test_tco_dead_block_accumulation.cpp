@@ -193,7 +193,7 @@ int run_test_tco_dead_block_accumulation() {
         CHECK(href(cs, "tco-dead-block-total") >= 0, "AC4: dead total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2831") != std::string::npos, "AC4: obs schema-2831");
-        auto lint = read_file("scripts/coverage/checks/check_tco_dead_block_accumulation_2831.py");
+        auto lint = read_file("scripts/coverage/modules/tco_dead_block_accumulation.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2831") != std::string::npos, "AC4: linter cites 2831");
     }

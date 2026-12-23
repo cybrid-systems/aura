@@ -852,7 +852,7 @@ static void ac3200_5_source_and_linter() {
     const auto hh = read_file("src/core/moving_densify_health.hh");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/compiler/test_arena_moving_densify_health.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_moving_pin_guard_soft_gate_3200.py");
+    const auto lint = read_file("scripts/coverage/modules/moving_pin_guard_soft_gate.py");
     const auto build = read_file("build.py");
     CHECK(arena_src.find("Issue #3200") != std::string::npos, "3200 AC6: arena cites");
     CHECK(arena_src.find("arm_production_pin_guard_soft_gate") != std::string::npos,
@@ -863,8 +863,7 @@ static void ac3200_5_source_and_linter() {
     CHECK(q.find("pin-or-guard-soft-gate-total") != std::string::npos, "3200 AC5: query key");
     CHECK(t.find("ac3200_1_production_pin_sticky_throttle") != std::string::npos, "3200 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3200") != std::string::npos, "3200 AC5: linter");
-    CHECK(build.find("check_moving_pin_guard_soft_gate_3200") != std::string::npos,
-          "3200 AC5: build.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3200 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3200.cpp").empty(), "3200 AC5: no invent");
     CHECK(read_file("docs/design/3200-pin-guard-soft-gate.md").empty(), "3200 AC5: no docs/design");
 }
@@ -1195,7 +1194,7 @@ int run_test_arena_moving_densify_health() {
               "3370 AC5: Soft/Off + sticky-densify-off unchanged");
         // Issue #3370 AC6: linter wired in build.py + no new test_issue file.
         const auto build3370 = read_file("build.py");
-        CHECK(build3370.find("check_arena_auto_arm_known_roots_3370") != std::string::npos &&
+        CHECK(build3370.find("check_domain_gc") != std::string::npos &&
                   build3370.find("Issue #3370") != std::string::npos,
               "3370 AC6: build.py wires 3370 linter");
         std::ifstream inv3370("tests/compiler/test_issue_3370.cpp");

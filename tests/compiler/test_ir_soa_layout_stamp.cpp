@@ -222,7 +222,7 @@ int run_test_ir_soa_layout_stamp() {
         CHECK(dens.find("g_3314_") == std::string::npos, "3314 AC2: no g_3314_* in densify");
         CHECK(ls.find("g_3314_") == std::string::npos, "3314 AC2: no g_3314_* in layout_stamp");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_append_only_layout_stamps_3314") != std::string::npos,
+        CHECK(build.find("check_domain_tests") != std::string::npos,
               "3314 AC2: build.py wires linter");
 
         std::println("\n--- #3314 AC3: compile-time only ---");
@@ -236,7 +236,7 @@ int run_test_ir_soa_layout_stamp() {
         CHECK(read_file("tests/compiler/test_issue_3314.cpp").empty(), "3314 AC4: no invent");
         CHECK(read_file("docs/design/3314-append-only-layout-stamps.md").empty(),
               "3314 AC4: no docs/design");
-        CHECK(build.find("check_pcv_hotpath_metrics_layout_3292") != std::string::npos,
+        CHECK(build.find("check_domain_observability") != std::string::npos,
               "3314 AC4: 3292 linter still wired");
     }
 

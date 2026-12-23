@@ -153,7 +153,7 @@ int run_test_dce_pass_variable_args() {
         CHECK(href(cs, "dce-operand-under-count-total") >= 0, "AC4: under-count total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2830") != std::string::npos, "AC4: obs schema-2830");
-        auto lint = read_file("scripts/coverage/checks/check_dce_pass_variable_args_2830.py");
+        auto lint = read_file("scripts/coverage/modules/dce_pass_variable_args.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2830") != std::string::npos, "AC4: linter cites 2830");
     }

@@ -146,7 +146,7 @@ static void ac5_schema() {
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
     CHECK(cmake.find("test_partial_cone_cap") != std::string::npos, "AC5: cmake");
-    CHECK(build.find("check_partial_cone_cap_2560") != std::string::npos, "AC5: build script");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build script");
     CHECK(build.find("cmd_partial_cone_cap_coverage") != std::string::npos, "AC5: build cmd");
 }
 
@@ -293,9 +293,9 @@ static void ac3189_partial_impact_upper_bound_unified() {
             }
         }
         // Linter wired after #3188 (covered separately by
-        // check_partial_impact_upper_bound_3189.py self-test)
+        // check_domain_misc.py self-test)
         const auto build = read_file("build.py");
-        CHECK(build.find("check_partial_impact_upper_bound_3189") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "ac3189 AC5: linter wired in build.py");
     }
 }

@@ -578,7 +578,7 @@ static bool test_resume_invariants() {
         // LayoutStamp mismatch shim is linked + a real mismatch occurs.
         // We do not assert a positive delta here (light / no-evaluator
         // link would skip the bump); the source-cite linter
-        // (check_resume_invariants_2677.py) covers the structural
+        // (check_domain_misc.py) covers the structural
         // guarantee.
     }
 

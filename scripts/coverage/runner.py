@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Declarative issue-coverage runner (architecture Phase 1 + Phase 2).
+"""Declarative coverage runner (architecture Phase 1 + Phase 2).
 
-Phase 1: JSON manifests under scripts/coverage/manifests/<issue>.json
-Phase 2: --changed selects only manifests whose declared paths intersect
+Phase 1: grouped domain JSON manifests under scripts/coverage/manifests/<domain>.json.
+Each manifest carries `entries`, one per historical issue, with structured
+`issue` provenance (no issue-number file names or comment-text pins).
+Phase 2: --changed selects only entries whose declared paths intersect
          the git diff against --base (default: origin/main...HEAD, with
          staged/unstaged worktree files included).
 
@@ -179,6 +181,14 @@ def run_manifest(data: dict) -> list[str]:
             continue
 
         label, text = _haystack(check)
+        if "path" in check or "paths" in check:
+            for rel in [check["path"]] if "path" in check else list(check.get("paths", []) or []):
+                p = ROOT / rel
+                if not p.is_file():
+                    fails.append(f"{prefix}: missing source {rel!r}")
+                    continue
+                if check.get("nonempty") and p.stat().st_size == 0:
+                    fails.append(f"{prefix}: empty source {rel!r}")
         wants_text = bool(check.get("contains") or check.get("contains_any") or _absent_needles(check))
         if ("path" in check or "paths" in check) and not text and (check.get("contains") or check.get("contains_any")):
             fails.append(f"{prefix}: empty or missing source {label!r}")
@@ -207,14 +217,40 @@ def run_manifest(data: dict) -> list[str]:
     return fails
 
 
+_ENTRY_CACHE: list[tuple[Path, dict]] | None = None
+
+
+def iter_entries() -> list[tuple[Path, dict]]:
+    """Return (manifest path, entry) pairs from grouped domain manifests."""
+    global _ENTRY_CACHE
+    if _ENTRY_CACHE is not None:
+        return _ENTRY_CACHE
+    out: list[tuple[Path, dict]] = []
+    if MANIFEST_DIR.is_dir():
+        for path in sorted(MANIFEST_DIR.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(data, dict) and isinstance(data.get("entries"), list):
+                for entry in data["entries"]:
+                    if isinstance(entry, dict) and "issue" in entry:
+                        out.append((path, entry))
+            elif isinstance(data, dict) and "issue" in data:
+                out.append((path, data))
+    _ENTRY_CACHE = out
+    return out
+
+
 def load_manifest(issue: int | str) -> dict:
-    path = MANIFEST_DIR / f"{issue}.json"
-    if not path.is_file():
-        raise FileNotFoundError(f"manifest not found: {path}")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if int(data.get("issue", -1)) != int(issue):
-        raise ValueError(f"manifest issue field mismatch: {path}")
-    return data
+    target = int(issue)
+    for _path, entry in iter_entries():
+        try:
+            if int(entry.get("issue", -1)) == target:
+                return entry
+        except (TypeError, ValueError):
+            continue
+    raise FileNotFoundError(f"manifest entry not found: {issue}")
 
 
 def run_issue(issue: int | str, *, silent: bool = False) -> int:
@@ -236,35 +272,30 @@ def run_issue(issue: int | str, *, silent: bool = False) -> int:
 
 
 def _skip_ids() -> set[int]:
-    p = Path(__file__).resolve().parent / "manifest_skip.txt"
-    if not p.is_file():
-        return set()
     out: set[int] = set()
-    for ln in p.read_text(encoding="utf-8").splitlines():
-        ln = ln.strip()
-        if not ln or ln.startswith("#"):
-            continue
-        try:
-            out.add(int(ln))
-        except ValueError:
-            continue
+    for _path, entry in iter_entries():
+        if entry.get("skip"):
+            try:
+                out.add(int(entry.get("issue")))
+            except (TypeError, ValueError):
+                continue
     return out
 
 
 def list_manifests(*, include_skip: bool = False) -> list[int]:
-    out: list[int] = []
-    if not MANIFEST_DIR.is_dir():
-        return out
     skip = set() if include_skip else _skip_ids()
-    for p in sorted(MANIFEST_DIR.glob("*.json")):
+    out: list[int] = []
+    for _path, entry in iter_entries():
+        if entry.get("skip"):
+            continue
         try:
-            n = int(p.stem)
-        except ValueError:
+            n = int(entry.get("issue"))
+        except (TypeError, ValueError):
             continue
         if n in skip:
             continue
         out.append(n)
-    return out
+    return sorted(out)
 
 
 def manifest_paths(data: dict) -> set[str]:

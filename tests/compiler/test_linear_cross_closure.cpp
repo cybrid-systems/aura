@@ -852,7 +852,7 @@ static void ac6_schema_source() {
 static void ac7_inventory() {
     std::println("\n--- #2623 AC7: #2559 inventory lists env keys ---");
     reset_g();
-    const auto inv = read_file("scripts/coverage/checks/check_linear_three_layer_wire_2559.py");
+    const auto inv = read_file("scripts/coverage/modules/linear_three_layer_wire.py");
     CHECK(inv.find("LINEAR_CROSS_CLOSURE_ENV_KEYS") != std::string::npos,
           "AC7: inventory tuple present");
     CHECK(inv.find("AURA_LINEAR_CROSS_CLOSURE_HARD") != std::string::npos, "AC7: HARD env listed");
@@ -1026,7 +1026,7 @@ static void ac2675_query_surface_keys() {
     CHECK(hdr.find("effective_linear_enforce(") != std::string::npos,
           "AC6 #2675: effective_linear_enforce() function exported from provenance_tracker.hh");
     // Linter self-coverage.
-    auto lint = read_file("scripts/coverage/manifests/2675.json");
+    auto lint = read_file("scripts/coverage/manifests/core.json");
     CHECK(!lint.empty(), "AC6 #2675: linter script present");
     CHECK(lint.find("#2675") != std::string::npos, "AC6 #2675: linter cites #2675");
     CHECK(lint.find("effective_linear_enforce") != std::string::npos,

@@ -1809,7 +1809,7 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
         insert_kv("issue-3971", kProcessSeTenantJoinIssue);
     }
     // Issue #4141: planned headroom pin joins the #3339 CI
-    // (check_agent_decision_facade_headroom_3339.py). Additive
+    // (agent_decision_facade_headroom.py). Additive
     // stamps at handler end only — no key renames.
     insert_kv("schema-4141", 4141);
     insert_kv("issue-4141", 4141);

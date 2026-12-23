@@ -167,8 +167,8 @@ static void ac5_source_and_query() {
 //     aura_epoch_invariant_must_deopt_stale_live_closures).
 // AC5: additive query sentinels (epoch-invariant-event-walks-total +
 //     epoch-invariant-event-wired + schema-2668 + issue-2668).
-// AC6: build.py wires check_2668_coverage into the gate after
-//     check_2667_coverage.
+// AC6: build.py wires check_domain_tests into the gate after
+//     check_domain_tests.
 static void ac2668_1_event_driven_walk_wired() {
     std::println("\n--- #2668 AC1: event-driven soft walk wired on bump ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -209,10 +209,10 @@ static void ac2668_2_query_keys_added() {
 }
 
 static void ac2668_3_build_linter_wired() {
-    std::println("\n--- #2668 AC6: build.py wires check_2668_coverage ---");
+    std::println("\n--- #2668 AC6: build.py wires check_domain_tests ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_2668_coverage") != std::string::npos,
-          "2668 AC6: build.py wires check_2668_coverage linter");
+    CHECK(build.find("check_domain_tests") != std::string::npos,
+          "2668 AC6: build.py wires check_domain_tests linter");
 }
 
 // ── Issue #2980: merge residual remount into event-driven Soft walk ──
@@ -405,7 +405,7 @@ static void ac2640_source_and_linter() {
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_reflect.cpp") +
                    read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/2640.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     const auto t = read_file("tests/compiler/test_epoch_invariant_walk.cpp");
 
@@ -433,7 +433,7 @@ static void ac2640_source_and_linter() {
     CHECK(lint.find("2640") != std::string::npos, "AC6: linter covers #2640");
     // Issue #3683-follow-up: the periodic-coverage wrapper wiring went
     // away with the dropped script — coverage is manifest-SSOT now.
-    CHECK(!read_file("scripts/coverage/manifests/2640.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC6: linter wired into build.py (2640 manifest SSOT)");
 }
 
@@ -549,7 +549,7 @@ static void ac2693_4_linter_self_test() {
     // beyond the runtime interpreter OpenClaw already loaded.
     auto run_linter = []() -> bool {
         const std::string cmd =
-            std::format("python3 scripts/coverage/checks/check_joint_epoch_bump_coverage.py "
+            std::format("python3 scripts/coverage/modules/joint_epoch_bump_coverage.py "
                         "--self-test");
         std::FILE* p = ::popen(cmd.c_str(), "r");
         if (!p)
@@ -564,7 +564,7 @@ static void ac2693_4_linter_self_test() {
     };
     CHECK(run_linter(), "AC4: linter --self-test passes (catches bad patch, allow-list passes)");
     // Source-cite: linter contains the forbidden-pattern check + allow-list.
-    const auto lint = read_file("scripts/coverage/checks/check_joint_epoch_bump_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/joint_epoch_bump_coverage.py");
     CHECK(lint.find("g_current_bridge_epoch.fetch_add") != std::string::npos,
           "AC4: linter scans for split-domain g_current_bridge_epoch.fetch_add");
     CHECK(lint.find("g_aot_table_epoch.fetch_add") != std::string::npos,
@@ -622,7 +622,7 @@ static void ac2693_6_source_and_linter() {
     const auto brh = read_file("src/compiler/aura_jit_bridge.h");
     const auto brs = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_joint_epoch_bump_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/joint_epoch_bump_coverage.py");
     const auto build = read_file("build.py");
     const auto t = read_file("tests/compiler/test_epoch_invariant_walk.cpp");
 
@@ -642,8 +642,7 @@ static void ac2693_6_source_and_linter() {
     CHECK(lint.find("--self-test") != std::string::npos, "AC6: linter has --self-test mode");
     CHECK(lint.find("check_split_bumps") != std::string::npos,
           "AC6: linter exposes check_split_bumps helper");
-    CHECK(build.find("check_joint_epoch_bump_coverage") != std::string::npos,
-          "AC6: linter wired into build.py");
+    CHECK(build.find("check_domain_tests") != std::string::npos, "AC6: linter wired into build.py");
     CHECK(t.find("ac2693_1_consecutive_dirty_fuse_fires") != std::string::npos,
           "AC6: AC1 test present");
     CHECK(t.find("ac2693_2_clean_resets_consecutive_and_K0") != std::string::npos,
@@ -784,7 +783,7 @@ static void ac2712_6_source_and_linter() {
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto t = read_file("tests/compiler/test_epoch_invariant_walk.cpp");
-    const auto lint = read_file("scripts/check_epoch_invariant_soft_fuse_heal_2712.py");
+    const auto lint = read_file("scripts/coverage_epoch_invariant_soft_fuse_heal.py");
     const auto build = read_file("build.py");
     CHECK(br.find("Issue #2712") != std::string::npos, "AC6: bridge cites #2712");
     CHECK(q.find("Issue #2712") != std::string::npos, "AC6: obs_eval cites #2712");
@@ -797,7 +796,7 @@ static void ac2712_6_source_and_linter() {
     CHECK(t.find("ac2712_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2712") != std::string::npos,
           "AC6: coverage linter present and cites #2712");
-    CHECK(build.find("check_epoch_invariant_soft_fuse_heal_2712") != std::string::npos ||
+    CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("cmd_epoch_invariant_soft_fuse_heal_2712_coverage") != std::string::npos,
           "AC6: build.py gate entry");
     const std::string design_path = "docs/design/2712-";

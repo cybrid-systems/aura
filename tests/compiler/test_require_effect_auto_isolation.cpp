@@ -268,8 +268,7 @@ static void ac6_source_and_gate() {
     // Regression: #2384 live mid provenance still present in require_effect.
     CHECK(sec.find("Issue #2384") != std::string::npos, "AC6: #2384 live mid provenance preserved");
     // Coverage linter present.
-    const auto gate =
-        read_file("scripts/coverage/checks/check_require_effect_auto_isolation_2490.py");
+    const auto gate = read_file("scripts/coverage/modules/require_effect_auto_isolation.py");
     CHECK(!gate.empty(), "AC6: coverage linter present");
 }
 
@@ -440,9 +439,9 @@ static void ac2658_6_source_and_coverage() {
     }
 
     // Coverage manifest + linter exist (secondary gate).
-    const auto gate = read_file("scripts/coverage/manifests/2658.json");
+    const auto gate = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!gate.empty(), "AC6: coverage linter check_2658.py present");
-    const auto manifest = read_file("scripts/coverage/manifests/2658.json");
+    const auto manifest = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!manifest.empty(), "AC6: coverage manifest 2658.json present");
     // No docs/design/ — design rationale lives in commit + close comment.
     const auto docs_design = read_file("docs/design/2658-ref-tenant.md");
@@ -487,7 +486,7 @@ static void ac2689_1_inventory_stable_node_ref_paths() {
 static void ac2689_5_linter_self_test() {
     std::println("\n--- #2689 AC5: coverage linter self-test ---");
     // The linter must exist + run successfully on current source.
-    const auto linter = read_file("scripts/coverage/checks/check_require_effect_on_ref_2689.py");
+    const auto linter = read_file("scripts/coverage/modules/require_effect_on_ref.py");
     CHECK(!linter.empty(), "AC5: linter file present");
     // Linter contract documentation.
     CHECK(linter.find("AC5") != std::string::npos, "AC5: linter covers AC5");
@@ -572,7 +571,7 @@ static void ac2706_2_private_and_linter() {
     CHECK(sec.find("return check_and_record_effect(") != std::string::npos ||
               sec.find("check_and_record_effect(req_bits") != std::string::npos,
           "AC2: require_effect calls private check_and_record_effect");
-    const auto linter = read_file("scripts/coverage/checks/check_sole_require_effect_2706.py");
+    const auto linter = read_file("scripts/coverage/modules/sole_require_effect.py");
     CHECK(!linter.empty(), "AC2: coverage linter present");
     CHECK(linter.find("check_and_record_effect") != std::string::npos,
           "AC2: linter forbids bare check_and_record_effect");
@@ -686,10 +685,9 @@ static void ac2839_1b_for_node_id_allow_then_deny() {
 static void ac2839_6_linter_and_no_invent() {
     std::println("\n--- #2839 AC6: linter wire + no invent ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_side_effect_fiber_principal_2839") != std::string::npos,
+    CHECK(build.find("check_domain_serve") != std::string::npos,
           "2839 AC6: build.py wires #2839 linter");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+    const auto linter = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
     CHECK(!linter.empty() && linter.find("Issue #2839") != std::string::npos,
           "2839 AC6: coverage linter present");
     std::ifstream invent("tests/compiler/test_issue_2839.cpp");
@@ -706,8 +704,7 @@ static void ac2839_6_linter_and_no_invent() {
 // Agent dashboards can verify the residual coverage from observability.
 static void ac2881_1_residual_scope_expanded() {
     std::println("\n--- #2881 AC1: residual scope expanded (6 new prim files) ---");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+    const auto linter = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
     CHECK(!linter.empty() && linter.find("Issue #2881") != std::string::npos,
           "2881 AC1: #2881 contract block in linter");
     // 6 new prim files added to SCOPE_FILES for #2881 coverage.
@@ -732,8 +729,7 @@ static void ac2881_1_residual_scope_expanded() {
 
 static void ac2881_2_residual_exempt_ops_documented() {
     std::println("\n--- #2881 AC2: residual exempt ops documented (git-commit, deny_sys) ---");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
+    const auto linter = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
     const auto io_cpp = read_file("src/compiler/evaluator_primitives_io.cpp");
     // 2 new EXEMPT_2ARG_OPS entries for #2881.
     CHECK(linter.find("git-commit") != std::string::npos,
@@ -826,7 +822,7 @@ static void ac2881_5_linter_self_test_and_no_invent() {
     std::println("\n--- #2881 AC5: linter self-test + no invent + no docs/design ---");
     // build.py still wires the linter.
     const auto build = read_file("build.py");
-    CHECK(build.find("check_side_effect_fiber_principal_2839") != std::string::npos,
+    CHECK(build.find("check_domain_serve") != std::string::npos,
           "2881 AC5: build.py wires #2839 linter (covers #2881 ACs)");
     // No new test_issue_2881.cpp (lineage goes through existing
     // test_require_effect_auto_isolation.cpp per #81967).
@@ -906,10 +902,8 @@ static void ac3836_3_soft_off_deny_exec_contract() {
 
 static void ac3836_4_exempt_inventory_and_no_invent() {
     std::println("\n--- #3836 AC4: EXEMPT_2ARG + wiring; no invent / docs ---");
-    const auto fiber =
-        read_file("scripts/coverage/checks/check_side_effect_fiber_principal_2839.py");
-    const auto mandate =
-        read_file("scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py");
+    const auto fiber = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
+    const auto mandate = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto build = read_file("build.py");
     const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -923,7 +917,7 @@ static void ac3836_4_exempt_inventory_and_no_invent() {
           "3836 AC4: exempt count = 7");
     CHECK(ixx.find("kNodeIdMandateExemptOpsCount = 8") != std::string::npos,
           "3836 AC4: mandate exempt count = 7");
-    CHECK(build.find("check_shell_require_effect_3836") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "3836 AC4: build.py wires #3836 linter");
     CHECK(posture.find("schema-3836") == std::string::npos, "3836 AC4: no schema-3836");
     CHECK(posture.find("issue-3836") == std::string::npos, "3836 AC4: no issue-3836");
@@ -1015,10 +1009,8 @@ static void ac2942_5_schema_and_lineage() {
 static void ac2942_6_linter_and_no_invent() {
     std::println("\n--- #2942 AC6: linter + no invent + no docs/design ---");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py");
-    CHECK(build.find("check_side_effect_node_id_mandate_2942") != std::string::npos,
-          "2942 AC6: build.py wires linter");
+    const auto lint = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "2942 AC6: build.py wires linter");
     CHECK(lint.find("Issue #2942") != std::string::npos, "2942 AC6: linter present");
     CHECK(lint.find("EXEMPT_2ARG_OPS") != std::string::npos, "2942 AC6: EXEMPT inventory");
     CHECK(lint.find("require_effect_for_node_id") != std::string::npos,
@@ -1044,8 +1036,8 @@ static void ac2942_6_linter_and_no_invent() {
 // routes that shape through require_effect_for_node_id; the #2942 linter AC7
 // flags residual production 3-arg / 4-arg-literal-0 sites.
 static int run_linter_a(const char* extra_args) {
-    const auto script = std::string(AURA_SOURCE_DIR) +
-                        "/scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py";
+    const auto script =
+        std::string(AURA_SOURCE_DIR) + "/scripts/coverage/modules/side_effect_node_id_mandate.py";
     auto cmd = std::string("python3 ") + script;
     if (extra_args && extra_args[0] != '\0') {
         cmd += " ";
@@ -1057,8 +1049,7 @@ static int run_linter_a(const char* extra_args) {
 
 static void ac3526_1_linter_flags_three_arg_probe() {
     std::println("\n--- #3526 AC1: linter flags 3-arg require_effect probe ---");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py");
+    const auto lint = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
     CHECK(lint.find("Issue #3526") != std::string::npos, "3526 AC1: linter cites #3526");
     CHECK(lint.find("scan_three_arg_default") != std::string::npos,
           "3526 AC1: reverse-rule scanner present");
@@ -1298,18 +1289,16 @@ static void ac3296_5_linter_and_no_invent() {
     std::println(
         "\n--- #3296 AC5: linter self-test + no docs/design/ + no test_issue_3296.cpp ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_require_effect_mid_ssot_3296.py");
-    CHECK(build.find("check_require_effect_mid_ssot_3296") != std::string::npos,
-          "3296 AC5: build.py wires linter");
+    const auto lint = read_file("scripts/coverage/modules/require_effect_mid_ssot.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3296 AC5: build.py wires linter");
     CHECK(lint.find("Issue #3296") != std::string::npos, "3296 AC5: linter present");
     CHECK(lint.find("TypedMid") != std::string::npos, "3296 AC5: linter scans TypedMid SSOT order");
     // Run linter --self-test (verifies its own anchor + the 3 production sites).
-    const int rc_lint = std::system(
-        "python3 scripts/coverage/checks/check_require_effect_mid_ssot_3296.py --self-test");
+    const int rc_lint =
+        std::system("python3 scripts/coverage/modules/require_effect_mid_ssot.py --self-test");
     CHECK(WIFEXITED(rc_lint) && WEXITSTATUS(rc_lint) == 0, "3296 AC5: linter --self-test exit 0");
     // Run linter full mode (production source-cite gates).
-    const int rc_full =
-        std::system("python3 scripts/coverage/checks/check_require_effect_mid_ssot_3296.py");
+    const int rc_full = std::system("python3 scripts/coverage/modules/require_effect_mid_ssot.py");
     CHECK(WIFEXITED(rc_full) && WEXITSTATUS(rc_full) == 0, "3296 AC5: linter full mode exit 0");
     // AC5 forbids test_issue_3296.cpp (per #81967).
     std::ifstream invent("tests/compiler/test_issue_3296.cpp");
@@ -1496,7 +1485,7 @@ static void ac3365_5_strict_unstamped_denies() {
 static void ac3365_6_source_cite_and_no_invent() {
     std::println("\n--- #3365 AC6: source-cite + no docs/design/ ---");
     // Source-cite linter covers the new code paths.
-    // check_test_binding.py will reject if provenance_tracker.hh /
+    // check_domain_tests.py will reject if provenance_tracker.hh /
     // workspace_isolation.hh / security_defaults.hh / evaluator_security.cpp
     // change without a tests/ pairing. We pair via the new ACs above.
     const std::filesystem::path docs_design =
@@ -1617,8 +1606,7 @@ static void ac3415_6_source_cite_and_no_invent() {
           "3415 AC6: for_node_id consults existing stamp");
     CHECK(mut.find("Issue #3415") != std::string::npos, "3415 AC6: mutate cites #3415");
     CHECK(ixx.find("kBareNodeIdIsolationIssue = 3415") != std::string::npos, "3415 AC6: ixx stamp");
-    CHECK(build.find("check_bare_nodeid_foreign_stamp_3415") != std::string::npos,
-          "3415 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3415 AC6: build.py wires linter");
     CHECK(read_file("tests/compiler/test_issue_3415.cpp").empty() &&
               read_file("tests/core/test_issue_3415.cpp").empty() &&
               read_file("tests/issues/test_issue_3415.cpp").empty(),
@@ -1782,7 +1770,7 @@ static void ac3629_4_source_cite_and_no_invent() {
           "3629: ixx re-export");
     CHECK(slurp("src/compiler/evaluator_security.cpp").find("Issue #3629") != std::string::npos,
           "3629: consult site cites");
-    CHECK(slurp("scripts/coverage/checks/check_bare_nodeid_foreign_stamp_3415.py").find("3629") !=
+    CHECK(slurp("scripts/coverage/modules/bare_nodeid_foreign_stamp.py").find("3629") !=
               std::string::npos,
           "3629: linter extended");
     CHECK(slurp("tests/issues/test_issue_3629.cpp").empty(), "3629: no tests/issues file");
@@ -2007,11 +1995,10 @@ static void ac3641_6_source_cite_and_no_invent() {
     CHECK(sec.find("Issue #3641") != std::string::npos, "3641: consult site cites");
     CHECK(sec.find("occupying_stamp_for_node") != std::string::npos,
           "3641: consult collision borrow");
-    CHECK(read_file("scripts/check_occupancy_collision_failclosed_3641.py").find("3641") !=
+    CHECK(read_file("scripts/coverage_occupancy_collision_failclosed.py").find("3641") !=
               std::string::npos,
           "3641: linter present");
-    CHECK(read_file("build.py").find("check_occupancy_collision_failclosed_3641") !=
-              std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_misc") != std::string::npos,
           "3641: build.py wires linter");
     CHECK(read_file("tests/issues/test_issue_3641.cpp").empty(), "3641: no tests/issues file");
     CHECK(read_file("tests/compiler/test_issue_3641.cpp").empty(), "3641: no test_issue file");
@@ -2369,7 +2356,7 @@ static void ac3640_gate_single_spine_source_cite() {
     CHECK(resolve != std::string::npos && mut.find("if (auto packed = unpack_stable_ref_arg(arg))",
                                                    resolve) != std::string::npos,
           "3640 AC2: resolve_mutate_node_arg still unpacks (#3415 AC7)");
-    CHECK(read_file("build.py").find("check_unpack_stable_ref_arg_v2_3396") != std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_misc") != std::string::npos,
           "3640 AC2: #3396 v2 linter still wired");
     CHECK(mut.find("Issue #3991") != std::string::npos,
           "3991: add_mutate hash consult cites #3991");
@@ -2793,7 +2780,7 @@ static void ac4039_6_source_cite_and_no_invent() {
     CHECK(comp.find("Issue #4039") != std::string::npos, "4039: gate cites issue");
     CHECK(comp.find("arg.tenant == 0 && ev.capability_tenant_id() == 0") == std::string::npos,
           "4039: principal-0 gate early allow deleted");
-    CHECK(read_file("scripts/check_nodeid_collision_4039.py").find("4039") != std::string::npos,
+    CHECK(read_file("scripts/coverage_nodeid_collision.py").find("4039") != std::string::npos,
           "4039: ship linter present");
     CHECK(read_file("tests/compiler/test_issue_4039.cpp").empty() &&
               read_file("tests/core/test_issue_4039.cpp").empty() &&
@@ -2980,9 +2967,9 @@ static void ac4051_4_source_cite_and_no_invent() {
     CHECK(sec.find("Issue #4051") != std::string::npos, "4051: consult site cites the issue");
     CHECK(sec.find("NodeOccupancyRead::Uncertain") != std::string::npos,
           "4051: consult denies on Uncertain");
-    CHECK(read_file("scripts/check_occupancy_torn_read_4051.py").find("4051") != std::string::npos,
+    CHECK(read_file("scripts/coverage_occupancy_torn_read.py").find("4051") != std::string::npos,
           "4051: ship linter present");
-    CHECK(read_file("build.py").find("check_occupancy_torn_read_4051") != std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_misc") != std::string::npos,
           "4051: build.py wires the linter");
     CHECK(read_file("tests/compiler/test_issue_4051.cpp").empty() &&
               read_file("tests/core/test_issue_4051.cpp").empty() &&

@@ -408,6 +408,6 @@
     "write",
     "write-file"
   ],
-  "note": "Registration-count ratchet baseline (Issue #5008). Written by check_primitive_tiers_5008.py --update-baseline. The count may only shrink; growth needs a matching removal or an entry in kernel_exceptions.",
+  "note": "Registration-count ratchet baseline (Issue #5008). Written by check_domain_jit.py --update-baseline. The count may only shrink; growth needs a matching removal or an entry in kernel_exceptions.",
   "schema": 1
 }

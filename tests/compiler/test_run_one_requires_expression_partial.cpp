@@ -185,8 +185,7 @@ int run_test_run_one_requires_expression_partial() {
         CHECK(obs.find("schema-2827") != std::string::npos, "AC4: obs schema-2827");
         CHECK(obs.find("pipeline-epoch-sync-partial-skipped-total") != std::string::npos,
               "AC4: obs partial key");
-        auto lint =
-            read_file("scripts/coverage/checks/check_run_one_requires_expression_partial_2827.py");
+        auto lint = read_file("scripts/coverage/modules/run_one_requires_expression_partial.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2827") != std::string::npos, "AC4: linter cites 2827");
     }

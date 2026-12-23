@@ -187,9 +187,8 @@ static void ac5_gate() {
     std::println("\n--- #2485 AC5: test + gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    auto script = read_file("scripts/coverage/checks/check_load_cap_io_read_2485.py");
-    CHECK(build.find("check_load_cap_io_read_2485") != std::string::npos,
-          "AC5: check script in build.py");
+    auto script = read_file("scripts/coverage/modules/load_cap_io_read.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: check script in build.py");
     CHECK(build.find("cmd_load_cap_io_read_coverage") != std::string::npos, "AC5: coverage cmd");
     CHECK(cmake.find("test_load_cap_io_read") != std::string::npos, "AC5: cmake test");
     CHECK(!script.empty() && script.find("2485") != std::string::npos, "AC5: check script exists");

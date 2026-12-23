@@ -230,7 +230,7 @@ int run_test_must_deopt_before_next_call() {
         auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
         auto hdr = read_file("src/compiler/runtime_shared.h");
         auto build = read_file("build.py");
-        auto script = read_file("scripts/coverage/checks/check_must_deopt_getter_sticky_3247.py");
+        auto script = read_file("scripts/coverage/modules/must_deopt_getter_sticky.py");
         CHECK(!rt.empty(), "3247: runtime readable");
         // Issue #4148: anchor at the definition signature — a comment above
         // the getter (landed while this member was dark after the Aug-23
@@ -287,8 +287,7 @@ int run_test_must_deopt_before_next_call() {
         CHECK(hdr.find("does **not** clear") != std::string::npos ||
                   hdr.find("does not clear") != std::string::npos,
               "3247 AC1: header sticky contract");
-        CHECK(build.find("check_must_deopt_getter_sticky_3247") != std::string::npos,
-              "3247 AC5: linter in build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3247 AC5: linter in build.py");
         CHECK(build.find("cmd_must_deopt_getter_sticky_3247_coverage") != std::string::npos,
               "3247 AC5: coverage cmd");
         CHECK(!script.empty() && script.find("3247") != std::string::npos,
@@ -438,9 +437,9 @@ int run_test_must_deopt_before_next_call() {
                   "4148 AC4: existing teardown intact (additive fix)");
         }
         const auto build = read_file("build.py");
-        CHECK(build.find("check_jit_drop_must_deopt_4148.py") != std::string::npos,
+        CHECK(build.find("check_domain_jit.py") != std::string::npos,
               "4148 AC4: linter registered in build.py");
-        CHECK(!read_file("scripts/check_jit_drop_must_deopt_4148.py").empty(),
+        CHECK(!read_file("scripts/coverage_jit_drop_must_deopt.py").empty(),
               "4148 AC4: gate linter present");
         CHECK(read_file("tests/compiler/test_issue_4148.cpp").empty(), "4148: no invent");
         CHECK(read_file("docs/design/4148-jit-drop-must-deopt.md").empty(), "4148: no docs/design");

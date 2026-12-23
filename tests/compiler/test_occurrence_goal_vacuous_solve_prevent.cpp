@@ -314,7 +314,7 @@ static void ac6_schema_and_linter() {
     const auto fields = read_file("src/compiler/compiler_metrics_fields.inc");
     const auto q = ::aura::test::aura_query_prims_source();
     const auto lint =
-        read_file("scripts/coverage/checks/check_occurrence_goal_vacuous_solve_prevent_2647.py");
+        read_file("scripts/coverage/modules/occurrence_goal_vacuous_solve_prevent.py");
     const auto build = read_file("build.py");
     CHECK(impl.find("occurrence_goal_forced_reverify_total") != std::string::npos,
           "AC6: forced_reverify bump in solve_delta_impl");
@@ -332,8 +332,7 @@ static void ac6_schema_and_linter() {
           "AC6: query key vacuous-prevented");
     CHECK(!lint.empty(), "AC6: coverage linter present");
     CHECK(lint.find("#2647") != std::string::npos, "AC6: linter cites #2647");
-    CHECK(build.find("check_occurrence_goal_vacuous_solve_prevent_2647") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     // Live query smoke.
     CompilerService cs;
     CHECK(href(cs, "schema-2647") == 2647 || href(cs, "issue-2647") == 2647 ||

@@ -56,7 +56,19 @@ def discovered() -> list[str]:
             out.append(str(p.resolve().relative_to(ROOT)))
         except ValueError:  # pragma: no cover - defensive
             continue
-    return sorted(out)
+    # #6148: consolidated domain modules remain individually gated through
+    # their aggregate; list them too so wiring assertions on module names hold.
+    reg_path = ROOT / "scripts" / "coverage" / "module_registry.json"
+    try:
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        for items in reg.get("domains", {}).values():
+            for item in items:
+                rel = str(item.get("module", ""))
+                if rel and (ROOT / rel).is_file():
+                    out.append(rel)
+    except (OSError, ValueError):
+        pass
+    return sorted(set(out))
 
 
 def manifest_rows() -> list[tuple[str, str]]:
@@ -70,12 +82,20 @@ def manifest_rows() -> list[tuple[str, str]]:
         except (OSError, ValueError):  # pragma: no cover - defensive
             rows.append((path.stem, str(path.relative_to(ROOT))))
             continue
-        issue = str(data.get("issue") or path.stem)
-        rows.append((issue, str(path.relative_to(ROOT))))
-        for row in data.get("checks") or ():
-            rel = str(row.get("path") or "")
-            if rel:
-                rows.append((issue, rel))
+        entries = data.get("entries") if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            entries = [data]
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            issue = str(entry.get("issue") or path.stem)
+            rows.append((issue, str(path.relative_to(ROOT))))
+            for row in entry.get("checks") or ():
+                if not isinstance(row, dict):
+                    continue
+                rel = str(row.get("path") or "")
+                if rel:
+                    rows.append((issue, rel))
     return rows
 
 

@@ -263,7 +263,7 @@ static void ac8_source_gate() {
     // Issue #4936 B1b: the enter site captures cp.version into entry_version
     // before cp is moved onto the active boundary stack, so the publisher is
     // invoked with either spelling. Keep this in lockstep with
-    // check_materialize_defuse_4109.py (AC3) — one call per boundary site.
+    // check_domain_jit.py (AC3) — one call per boundary site.
     std::size_t boundary_bumps = 0;
     for (const char* callee :
          {"bump_defuse_and_restamp(entry_version", "bump_defuse_and_restamp(cp.version"}) {
@@ -283,7 +283,7 @@ static void ac8_source_gate() {
         CHECK(pub_win.find("restamp_live_capture_frames_locked") != std::string::npos,
               "AC8: publisher runs the #4109 restamp under its own barrier");
     }
-    CHECK(read_file("scripts/check_materialize_defuse_4109.py").find("4109") != std::string::npos,
+    CHECK(read_file("scripts/coverage_materialize_defuse.py").find("4109") != std::string::npos,
           "AC8: #4109 linter present");
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_module_rebind_residual") != std::string::npos, "AC8: cmake");

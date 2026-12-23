@@ -16,7 +16,7 @@
 //   AC3: security_exempt=true + documented reason passes gate;
 //        undocumented allowlist entry fails CI script (#2583 AC3)
 //   AC4: New prefix-matching name without coverage fails
-//        check_side_effect_security.py
+//        check_domain_core.py
 //   AC5: Off sandbox / legacy tests still green (AURA_SANDBOX=off,
 //        #2583 AC4)
 //   AC6: dispatch_effect_auto_check_total / _deny_total surface
@@ -4344,7 +4344,7 @@ int run_test_dispatch_required_effects() {
                   al.find("SECURITY_EXEMPT:") != std::string::npos,
               "allowlist uses SECURITY_EXEMPT: token");
         // Gate script cites #2152 and checks reasons.
-        const auto script = read_file("scripts/coverage/checks/check_side_effect_security.py");
+        const auto script = read_file("scripts/coverage/modules/side_effect_security.py");
         CHECK(script.find("2152") != std::string::npos, "gate cites #2152");
         CHECK(script.find("SECURITY_EXEMPT") != std::string::npos, "gate checks exempt reason");
         // Live allowlist is clean. Anchor to the source tree: add_test runs
@@ -4352,7 +4352,7 @@ int run_test_dispatch_required_effects() {
         // CWD trap as 3308 AC6; AURA_SOURCE_DIR anchoring, 2026-10-15).
         const std::string gate_cmd = std::string("cd \"") + AURA_SOURCE_DIR +
                                      "\" && python3 scripts/coverage/checks/"
-                                     "check_side_effect_security.py --strict >/dev/null 2>&1";
+                                     "check_domain_core.py --strict >/dev/null 2>&1";
         const int rc = std::system(gate_cmd.c_str());
         CHECK(rc == 0, "AC3: live allowlist passes gate");
     }
@@ -4382,7 +4382,7 @@ int run_test_dispatch_required_effects() {
             out << "}\n";
         }
         const std::string script =
-            std::string(AURA_SOURCE_DIR) + "/scripts/coverage/checks/check_side_effect_security.py";
+            std::string(AURA_SOURCE_DIR) + "/scripts/coverage/modules/side_effect_security.py";
         const std::string gate_fixture =
             "python3 \"" + script + "\" --strict --path \"" + tmp.string() + "\" >/dev/null 2>&1";
         const int rc = std::system(gate_fixture.c_str());
@@ -4390,7 +4390,7 @@ int run_test_dispatch_required_effects() {
         std::filesystem::remove(tmp, rm_ec);
         const std::string gate_cmd2 = std::string("cd \"") + AURA_SOURCE_DIR +
                                       "\" && python3 scripts/coverage/checks/"
-                                      "check_side_effect_security.py --strict >/dev/null 2>&1";
+                                      "check_domain_core.py --strict >/dev/null 2>&1";
         const int rc_clean = std::system(gate_cmd2.c_str());
         CHECK(rc != 0, "AC4: bare mutate: without coverage fails --strict");
         CHECK(rc_clean == 0, "AC4: tree clean after probe removed");
@@ -4543,7 +4543,7 @@ int run_test_dispatch_required_effects() {
         test_clear_render_effect_fiber_id();
         reset_ffi_hot_path_for_test();
 
-        const auto script = read_file("scripts/coverage/checks/check_side_effect_security.py");
+        const auto script = read_file("scripts/coverage/modules/side_effect_security.py");
         CHECK(script.find("3524") != std::string::npos, "#3524: linter cites issue");
         CHECK(script.find("aura_jit_bridge.cpp") != std::string::npos,
               "#3524: JIT bridge in scope");
@@ -4564,7 +4564,7 @@ int run_test_dispatch_required_effects() {
             out << "}\n";
         }
         const auto probe_cmd =
-            std::string("python3 scripts/coverage/checks/check_side_effect_security.py "
+            std::string("python3 scripts/coverage/modules/side_effect_security.py "
                         "--strict --dispatch-path ") +
             tmp + " >/dev/null 2>&1";
         const int rc_probe = std::system(probe_cmd.c_str());
@@ -4573,10 +4573,10 @@ int run_test_dispatch_required_effects() {
         CHECK(rc_probe != 0 || rc_probe2 != 0,
               "#3524 AC: dispatch without require_effect fails --strict");
         const int rc_live =
-            std::system("python3 scripts/coverage/checks/check_side_effect_security.py --strict "
+            std::system("python3 scripts/coverage/modules/side_effect_security.py --strict "
                         ">/dev/null 2>&1");
         const int rc_live2 = std::system(
-            "cd .. 2>/dev/null; python3 scripts/coverage/checks/check_side_effect_security.py "
+            "cd .. 2>/dev/null; python3 scripts/coverage/modules/side_effect_security.py "
             "--strict >/dev/null 2>&1");
         CHECK(rc_live == 0 || rc_live2 == 0, "#3524 AC: production dispatch TUs pass --strict");
     }

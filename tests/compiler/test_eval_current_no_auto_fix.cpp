@@ -90,12 +90,11 @@ static void ac4_gate() {
     std::println("\n--- #2484 AC4: gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    CHECK(build.find("check_eval_current_no_auto_fix_2484") != std::string::npos,
-          "AC4: check script in build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC4: check script in build.py");
     CHECK(build.find("cmd_eval_current_no_auto_fix_coverage") != std::string::npos,
           "AC4: coverage cmd");
     CHECK(cmake.find("test_eval_current_no_auto_fix") != std::string::npos, "AC4: cmake test");
-    CHECK(!read_file("scripts/coverage/checks/check_eval_current_no_auto_fix_2484.py").empty(),
+    CHECK(!read_file("scripts/coverage/modules/eval_current_no_auto_fix.py").empty(),
           "AC4: check script exists");
 }
 

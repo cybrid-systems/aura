@@ -268,14 +268,13 @@ static void ac5_source_cite_no_design() {
     // No direct edits required if TypedMid is correctly read at require_effect.
 
     // Linter exists
-    const auto lint = read_file("scripts/coverage/checks/check_mid_provenance_unified.py");
+    const auto lint = read_file("scripts/coverage/modules/mid_provenance_unified.py");
     CHECK(!lint.empty() && lint.find("Issue #3143") != std::string::npos,
           "AC5: linter exists and cites #3143");
 
     // build.py wires linter
     const auto build = read_file("build.py");
-    CHECK(build.find("check_mid_provenance_unified") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
 
     // No docs/design/, no tests/issues/test_issue_3143.cpp
     CHECK(!std::filesystem::exists("docs/design/3143-castop-typed-meta-phase-c.md"),

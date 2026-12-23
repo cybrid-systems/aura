@@ -2878,7 +2878,7 @@ void RegSplitParts::register_compile_safety_stats_primitives(PrimRegistrar add, 
             insert_kv("compile-mutate-guard-coverage-100pct", 1); // linter --strict
             insert_kv("shared-helper-header-wired", 1);           // mutation_guard_helpers.hh
             insert_kv("coverage-linter-wired",
-                      1); // scripts/coverage/checks/check_mutation_guard_coverage.py
+                      1); // scripts/coverage/modules/mutation_guard_coverage.py
             insert_kv("exception-auto-rollback-wired", 1); // uncaught_exceptions dtor flip
             insert_kv("run-under-mutation-guard-helper", 1);
             insert_kv("active", 1);

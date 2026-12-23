@@ -82,7 +82,7 @@ int run_test_rebind_rollback_nodeid_validity() {
             pos = mut.find("mutate:rebind");
         CHECK(pos != std::string::npos, "AC1: rebind present");
         // #4579's procedure gate pushed the capture past 20000. Same bound as
-        // check_rebind_rollback_nodeid_validity_2795.py.
+        // check_domain_misc.py.
         auto win = mut.substr(pos, 28000);
         // Issue #5902: parse/resolve/capture were peeled into phase helpers;
         // append them in pipeline order as the coverage linter does.

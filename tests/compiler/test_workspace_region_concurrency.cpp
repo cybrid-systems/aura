@@ -592,15 +592,13 @@ static void ac3039_5_linter_and_suite() {
     std::println("\n--- #3039 AC5/AC6: extend #2990 suite + linter ---");
     const auto t = read_file("tests/compiler/test_workspace_region_concurrency.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_scoped_parallel_overlap_hard_reject_3039.py");
-    const auto lint2990 = read_file("scripts/coverage/manifests/2990.json");
+    const auto lint = read_file("scripts/coverage/modules/scoped_parallel_overlap_hard_reject.py");
+    const auto lint2990 = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(t.find("ac3039_1_production_overlap_hard_reject") != std::string::npos, "3039 AC5: AC1");
     CHECK(t.find("ac2990_3_overlap_fallback") != std::string::npos, "3039 AC5: #2990 Soft kept");
     CHECK(!lint.empty() && lint.find("3039") != std::string::npos, "3039 AC6: successor linter");
     CHECK(lint2990.find("3039") != std::string::npos, "3039 AC6: 2990 linter updated");
-    CHECK(build.find("check_scoped_parallel_overlap_hard_reject_3039") != std::string::npos,
-          "3039 AC6: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3039 AC6: build.py");
     CHECK(read_file("docs/design/3039-scoped-parallel-overlap-hard-reject.md").empty(),
           "3039 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3039.cpp").empty(), "3039 AC5: no invent test");
@@ -867,7 +865,7 @@ static void ac2990_5_throughput_and_linter() {
     std::println("\n--- #2990 AC5: source-cite + linter + no invented test ---");
     const auto t = read_file("tests/compiler/test_workspace_region_concurrency.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2990.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(t.find("ac2990_1_single_writer_default") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac2990_3_overlap_fallback") != std::string::npos, "AC5: AC3 test");
     CHECK(build.find("check_workspace_concurrent_policy_2990") != std::string::npos,

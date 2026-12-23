@@ -127,9 +127,9 @@ static void ac5_source_and_gate() {
     CHECK(cmake.find("test_moving_densify_fail_closed") != std::string::npos,
           "AC5: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2495.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC5: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2495.json");
+    const auto gate = read_file("scripts/coverage/manifests/core.json");
     CHECK(!gate.empty() && gate.find("Issue #2495") != std::string::npos,
           "AC5: coverage linter present");
 }
@@ -396,7 +396,7 @@ static void ac18_source_cite() {
 //       AND-extends the gate — env still wins).
 // AC5: source-cite Phase 5 gate (moving_blocked_precondition propagation
 //       into densify_consistency.overall_ok()).
-// AC6: coverage linter check_2664_coverage wired into build.py gate.
+// AC6: coverage linter check_domain_tests wired into build.py gate.
 static void ac2664_1_production_default_hard_fail() {
     std::println("\n--- #2664 AC1: production-default hard-fail (close false-safety) ---");
     const auto arena = read_file("src/core/arena.ixx");
@@ -443,10 +443,10 @@ static void ac2664_5_phase5_gate_source_cite() {
 }
 
 static void ac2664_6_coverage_linter_wired() {
-    std::println("\n--- #2664 AC6: coverage linter check_2664_coverage wired ---");
+    std::println("\n--- #2664 AC6: coverage linter check_domain_tests wired ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_2664_coverage") != std::string::npos,
-          "2664 AC6: build.py wires check_2664_coverage into the gate");
+    CHECK(build.find("check_domain_tests") != std::string::npos,
+          "2664 AC6: build.py wires check_domain_tests into the gate");
 }
 
 // ── Issue #2837: external-root slot remap + sticky densify-off ─────────────
@@ -663,7 +663,7 @@ static void ac2837_6_source_cite_and_surface() {
     CHECK(obs.find("sticky-densify-off") != std::string::npos, "2837 AC6: sticky-densify-off key");
     CHECK(obs.find("external-root-slot-remap-total") != std::string::npos,
           "2837 AC6: external-root-slot-remap-total key");
-    CHECK(build.find("check_moving_external_root_remap_2837") != std::string::npos,
+    CHECK(build.find("check_domain_gc") != std::string::npos,
           "2837 AC6: build.py wires #2837 linter");
     // No invent test_issue_2837.cpp (#81967); no design doc (#1655).
     std::ifstream invent("tests/core/test_issue_2837.cpp");
@@ -932,7 +932,7 @@ static void ac2905_5_source_cite_phase5_no_design() {
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2905.json");
+    const auto lint = read_file("scripts/coverage/manifests/core.json");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     CHECK(arena.find("#2905") != std::string::npos ||
               arena.find("Issue #2905") != std::string::npos,
@@ -956,8 +956,7 @@ static void ac2905_5_source_cite_phase5_no_design() {
 static void ac2889_5_linter_and_no_design() {
     std::println("\n--- #2889 AC5: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_moving_known_roots_auto_register_2889.py");
+    const auto lint = read_file("scripts/coverage/modules/moving_known_roots_auto_register.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac2889_1_auto_register_walk_source") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac2889_2_counter_additive") != std::string::npos, "AC5: AC2 test");
@@ -966,8 +965,7 @@ static void ac2889_5_linter_and_no_design() {
     CHECK(t.find("ac2889_5_linter_and_no_design") != std::string::npos, "AC5: AC5 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2889") != std::string::npos,
           "AC5: coverage linter present and cites #2889");
-    CHECK(build.find("check_moving_known_roots_auto_register_2889") != std::string::npos,
-          "AC5: build.py gate entry");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py gate entry");
     std::ifstream design("docs/design/2889-moving-known-roots-auto-register.md");
     if (!design) {
         design.open("../docs/design/2889-moving-known-roots-auto-register.md");
@@ -1156,8 +1154,7 @@ static void ac2935_5_soft_zero_work_and_moving_off() {
 static void ac2935_6_linter_and_no_design() {
     std::println("\n--- #2935 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_moving_known_roots_sticky_recovery_2935.py");
+    const auto lint = read_file("scripts/coverage/modules/moving_known_roots_sticky_recovery.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac2935_1_full_inventory_and_shared_helper") != std::string::npos,
           "AC6: AC1 test");
@@ -1168,8 +1165,7 @@ static void ac2935_6_linter_and_no_design() {
     CHECK(t.find("ac2935_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2935") != std::string::npos,
           "AC6: coverage linter present and cites #2935");
-    CHECK(build.find("check_moving_known_roots_sticky_recovery_2935") != std::string::npos,
-          "AC6: build.py gate entry");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
     std::ifstream design("docs/design/2935-moving-sticky-recovery.md");
     if (!design) {
         design.open("../docs/design/2935-moving-sticky-recovery.md");
@@ -1388,8 +1384,7 @@ static void ac2971_5_soft_zero_cost() {
 static void ac2971_6_linter_and_no_design() {
     std::println("\n--- #2971 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_general_object_pin_create_densify_2971.py");
+    const auto lint = read_file("scripts/coverage/modules/general_object_pin_create_densify.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac2971_1_production_default_and_create_auto_wire") != std::string::npos,
           "AC6: AC1 test");
@@ -1400,8 +1395,7 @@ static void ac2971_6_linter_and_no_design() {
     CHECK(t.find("ac2971_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2971") != std::string::npos,
           "AC6: coverage linter present and cites #2971");
-    CHECK(build.find("check_general_object_pin_create_densify_2971") != std::string::npos,
-          "AC6: build.py gate entry");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
     std::ifstream design("docs/design/2971-general-object-pin-create-densify.md");
     if (!design) {
         design.open("../docs/design/2971-general-object-pin-create-densify.md");
@@ -1545,8 +1539,7 @@ static void ac2973_5_recovery_and_soft_zero() {
 static void ac2973_6_linter_and_no_design() {
     std::println("\n--- #2973 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_moving_pre_densify_completeness_2973.py");
+    const auto lint = read_file("scripts/coverage/modules/moving_pre_densify_completeness.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac2973_1_hard_blocks_before_move") != std::string::npos, "AC6: AC1 test");
     CHECK(t.find("ac2973_2_soft_still_observe_only") != std::string::npos, "AC6: AC2 test");
@@ -1556,8 +1549,7 @@ static void ac2973_6_linter_and_no_design() {
     CHECK(t.find("ac2973_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2973") != std::string::npos,
           "AC6: coverage linter present and cites #2973");
-    CHECK(build.find("check_moving_pre_densify_completeness_2973") != std::string::npos,
-          "AC6: build.py gate entry");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
     std::ifstream design("docs/design/2973-pre-densify-completeness.md");
     if (!design) {
         design.open("../docs/design/2973-pre-densify-completeness.md");
@@ -1586,7 +1578,7 @@ static void ac3017_1_audit_value_only_not_cover() {
     std::println("\n--- #3017 AC1: value-only prep is not safe cover ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto lp = read_file("src/core/lifetime_pin.hh");
-    const auto lint = read_file("scripts/coverage/checks/check_moving_incomplete_remap_3017.py");
+    const auto lint = read_file("scripts/coverage/modules/moving_incomplete_remap.py");
     CHECK(arena.find("Issue #3017: value-only prep is observability only, not safe cover") !=
               std::string::npos,
           "AC1: register_external_root_for_densify cites not-safe-cover");
@@ -1747,7 +1739,7 @@ static void ac3017_5_soft_zero_cost() {
 static void ac3017_6_linter_and_no_design() {
     std::println("\n--- #3017 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_moving_incomplete_remap_3017.py");
+    const auto lint = read_file("scripts/coverage/modules/moving_incomplete_remap.py");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3017_1_audit_value_only_not_cover") != std::string::npos, "AC6: AC1 test");
     CHECK(t.find("ac3017_2_untracked_inject_canary") != std::string::npos, "AC6: AC2 test");
@@ -1757,8 +1749,7 @@ static void ac3017_6_linter_and_no_design() {
     CHECK(t.find("ac3017_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #3017") != std::string::npos,
           "AC6: coverage linter present and cites #3017");
-    CHECK(build.find("check_moving_incomplete_remap_3017") != std::string::npos,
-          "AC6: build.py gate entry");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
     std::ifstream design("docs/design/3017-incomplete-remap-residual.md");
     if (!design) {
         design.open("../docs/design/3017-incomplete-remap-residual.md");
@@ -1881,8 +1872,7 @@ static void ac3053_5_source_cite_no_invent() {
           "AC6: AC1 test");
     CHECK(gate.find("#3053") != std::string::npos || gate.find("3053") != std::string::npos,
           "AC6: coverage-gate suite cites #3053");
-    CHECK(build.find("check_general_object_pin_allocate_3053") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(read_file("docs/design/3053-pin-allocate-residual.md").empty(),
           "AC6: no docs/design/3053-* per #1655");
     CHECK(read_file("tests/core/test_issue_3053.cpp").empty(),
@@ -1975,8 +1965,7 @@ static void ac3214_4_source_cite_no_invent() {
     CHECK(t.find("ac3214_1_nonsmall_allocate_blocks") != std::string::npos, "AC4: AC1 test");
     CHECK(cover.find("ac3214_") != std::string::npos, "AC4: required-cover suite cites #3214");
     CHECK(gate.find("3214") != std::string::npos, "AC4: coverage-gate suite cites #3214");
-    CHECK(build.find("check_production_all_densify_allocate_cover_3214") != std::string::npos,
-          "AC4: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC4: build.py wires linter");
     CHECK(read_file("docs/design/3214-densify-allocate-cover.md").empty(),
           "AC4: no docs/design/3214-* per #1655");
     CHECK(read_file("tests/core/test_issue_3214.cpp").empty(),
@@ -2200,8 +2189,7 @@ static void ac3326_4_source_cite_no_invent() {
     CHECK(t.find("ac3326_2_create_with_cover_no_uncovered_sticky") != std::string::npos,
           "3326 AC6: AC2 test");
     CHECK(cover.find("ac3326_") != std::string::npos, "3326 AC6: required-cover suite cites #3326");
-    CHECK(build.find("check_factory_default_cover_3326") != std::string::npos,
-          "3326 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3326 AC6: build.py wires linter");
     CHECK(arena.find("g_3326_") == std::string::npos, "3326 AC5: no new g_3326_* counter");
     CHECK(read_file("docs/design/3326-factory-default-cover.md").empty(),
           "3326 AC5: no docs/design/3326-* per #1655");
@@ -2283,8 +2271,7 @@ static void ac3420_5_source_cite_no_invent() {
           "3420 AC3: zero_copy_output listed residual (vector fallback)");
     CHECK(t.find("ac3420_1_factory_refuses_both_null") != std::string::npos, "3420 AC7: AC1 test");
     CHECK(cover.find("ac3420_") != std::string::npos, "3420 AC7: required-cover suite cites #3420");
-    CHECK(build.find("check_factory_refuse_uncovered_3420") != std::string::npos,
-          "3420 AC7: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3420 AC7: build.py wires linter");
     CHECK(arena.find("g_3420_") == std::string::npos, "3420 AC6: no new g_3420_*");
     CHECK(read_file("docs/design/3420-factory-refuse.md").empty(),
           "3420 AC7: no docs/design/3420-* per #1655");
@@ -2406,8 +2393,7 @@ static void ac3055_6_source_cite_no_invent() {
     CHECK(dc.find("kMovingPostMovingStaleIssue = 3055") != std::string::npos, "AC6: stamp");
     CHECK(arena.find("Issue #3055") != std::string::npos, "AC6: arena cites #3055");
     CHECK(health.find("schema-3055") != std::string::npos, "AC6: densify-health schema");
-    CHECK(build.find("check_moving_post_moving_stale_3055") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(read_file("docs/design/3055-post-moving-stale.md").empty(),
           "AC6: no docs/design/3055-* per #1655");
     CHECK(read_file("tests/core/test_issue_3055.cpp").empty(),
@@ -2510,8 +2496,7 @@ static void ac3057_5_source_cite_no_invent() {
     const auto build = read_file("build.py");
     CHECK(obs.find("schema-3057") != std::string::npos, "AC5: schema-3057");
     CHECK(obs.find("ffi-opaque-slot-cover-wired") != std::string::npos, "AC5: wired");
-    CHECK(build.find("check_ffi_opaque_pin_or_remap_3057") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/3057-ffi-opaque-slot.md").empty(),
           "AC5: no docs/design/3057-* per #1655");
     CHECK(read_file("tests/core/test_issue_3057.cpp").empty(),
@@ -2890,8 +2875,7 @@ static void ac3210_6_source_cite_no_invent() {
           "AC5: Evaluator inventory documents #3210 temps");
     CHECK(dc.find("kMovingTemporaryCanaryIssue = 3210") != std::string::npos,
           "AC5: stamp at densify_consistency_report.h end");
-    CHECK(build.find("check_moving_temporary_canary_3210") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(arena.find("class PostMovingPinRegistry") == std::string::npos &&
               arena.find("g_moving_pin_registry_3210") == std::string::npos,
           "AC5: no extra pin registry");
@@ -3066,8 +3050,7 @@ static void ac3857_5_source_cite_no_invent() {
           "AC5: apply_closure canaries remain observe-only (#3210 shape)");
     CHECK(dc.find("kMovingTempCanaryEntryGateIssue = 3857") != std::string::npos,
           "AC5: counter stamps at header end");
-    CHECK(build.find("check_temp_canary_moving_gate_3857") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/3857-temp-canary-gate.md").empty(),
           "AC5: no docs/design/3857-* per #1655");
     CHECK(read_file("tests/core/test_issue_3857.cpp").empty(),
@@ -3182,7 +3165,7 @@ static void ac3308_6_source_and_linter() {
     // CWD-independent: the test may run from the build dir (add_test has no
     // WORKING_DIRECTORY), so anchor the linter-script path at the source root.
     CHECK(std::filesystem::exists(std::filesystem::path(AURA_SOURCE_DIR) /
-                                  "scripts/check_post_moving_canary_steal_lcp_3308.py"),
+                                  "scripts/coverage_post_moving_canary_steal_lcp.py"),
           "3308 AC6: source-cite linter script present");
 }
 
@@ -3248,14 +3231,13 @@ static void ac3356_5_source_and_linter() {
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_densify_cone_rewrite_3356.py");
+    const auto lint = read_file("scripts/coverage/modules/densify_cone_rewrite.py");
     CHECK(hh.find("#3356") != std::string::npos, "3356 AC5: lifecycle cites #3356");
     CHECK(t.find("ac3356_1_cone_limited_rewrite") != std::string::npos, "3356 AC5: AC1 test");
     CHECK(!lint.empty() && lint.find("Issue #3356") != std::string::npos, "3356 AC5: linter");
-    CHECK(build.find("check_densify_cone_rewrite_3356") != std::string::npos,
-          "3356 AC5: build.py wires linter");
-    const auto p3350 = build.find("check_linear_root_moving_remap_3350");
-    const auto p3356 = build.find("check_densify_cone_rewrite_3356");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3356 AC5: build.py wires linter");
+    const auto p3350 = build.find("check_domain_gc");
+    const auto p3356 = build.find("check_domain_gc");
     CHECK(p3350 != std::string::npos && p3356 != std::string::npos && p3356 > p3350,
           "3356 AC5: linter AFTER #3350");
     CHECK(hh.find("schema-3356") == std::string::npos, "3356 AC5: no schema-3356");
@@ -3398,7 +3380,7 @@ static void ac3443_6_source_cite_no_invent() {
           "3443 AC6: stamp in densify_consistency_report.h");
     // #5246 folded the per-linter gate chain into the coverage runner; the
     // wiring fact is now "the check exists under scripts/coverage/checks".
-    CHECK(!read_file("scripts/coverage/checks/check_ffi_jit_live_ptr_inventory_3443.py").empty(),
+    CHECK(!read_file("scripts/coverage/modules/ffi_jit_live_ptr_inventory.py").empty(),
           "3443 AC6: linter present in coverage checks");
     CHECK(read_file("docs/design/3443-ffi-jit-live-ptr.md").empty(),
           "3443 AC6: no docs/design/3443-* per #1655");
@@ -3641,8 +3623,7 @@ static void ac3435_5_source_and_linter() {
           "3435 AC5: test-only alloc-fail seam present");
     CHECK(ixx.find("last_object_remap_[p.old] = neu") != std::string::npos,
           "3435 AC5: remap still only on successful relocate");
-    CHECK(build.find("check_relocate_drop_tracking_3435") != std::string::npos,
-          "3435 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3435 AC5: build.py wires linter");
     CHECK(test.find("ac3435_1_inject_alloc_fail_no_hole") != std::string::npos,
           "3435 AC5: test cites AC1");
     std::ifstream invent("tests/core/test_issue_3435.cpp");
@@ -3831,8 +3812,7 @@ static void ac3600_4_source_and_linter() {
     CHECK(arena_src.find("count_pre_densify_untracked_external_roots_") != std::string::npos,
           "3600 AC4: pre-densify external-root SSOT preserved");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_moving_untracked_split_3600") != std::string::npos,
-          "3600 AC4: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3600 AC4: build.py wires linter");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     CHECK(t.find("ac3600_1_mixed_size_green_window") != std::string::npos, "3600 AC4: AC1 present");
     CHECK(read_file("docs/design/3600-moving-untracked-split.md").empty(),
@@ -4175,7 +4155,7 @@ static void ac3571_2_source_cite() {
 //        membership-union (pin+slot double cover counts once).
 //   AC4: Soft/Off zero-cost — no Moving window ⇒ zero extra atomics
 //        (check gated inside the moved_live_objects block).
-//   AC5: scripts/check_moving_cover_reconciliation_3633.py locks the
+//   AC5: scripts/coverage_moving_cover_reconciliation.py locks the
 //        call site before publish + probe recording; --self-test green.
 //   AC6: Hard face — uncovered + pref=1 → blocked_precondition +
 //        soft_gated + #2664 hard-fail counter + #2837 sticky densify-off.
@@ -4301,13 +4281,12 @@ static void ac3633_4_soft_off_zero_cost() {
 
 static void ac3633_5_linter_locks_call_site() {
     std::println("\n--- #3633 AC5: source-cite linter locks the call site ---");
-    const auto lint = read_file("scripts/check_moving_cover_reconciliation_3633.py");
+    const auto lint = read_file("scripts/coverage_moving_cover_reconciliation.py");
     CHECK(!lint.empty(), "AC5: linter exists");
     CHECK(lint.find("Issue #3633") != std::string::npos, "AC5: linter cites the issue");
     CHECK(lint.find("--self-test") != std::string::npos, "AC5: self-test mode present");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_moving_cover_reconciliation_3633") != std::string::npos,
-          "AC5: build.py wires the linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py wires the linter");
     const auto pass = read_file("src/compiler/root_remap_pass.ixx");
     CHECK(pass.find("record_covered_old(it->first)") != std::string::npos,
           "AC5: RootRemapPass records covered old addresses");
@@ -4519,9 +4498,10 @@ static void ac3781_5_no_second_registry_or_issue_test() {
           "AC5: no test_issue_3781.cpp");
     CHECK(read_file("docs/design/3781-densify-this-window-rewrite.md").empty(),
           "AC5: no docs/design/3781-*");
-    CHECK(read_file("scripts/coverage/checks/check_densify_this_window_rewrite_3781.py")
-                  .find("Issue #3781") != std::string::npos,
-          "AC5: coverage linter present");
+    CHECK(
+        read_file("scripts/coverage/modules/densify_this_window_rewrite.py").find("Issue #3781") !=
+            std::string::npos,
+        "AC5: coverage linter present");
 }
 
 // ── Issue #3782: densify-entry LCP skip-compact (no relocate-then-poison) ──
@@ -5466,10 +5446,10 @@ static void ac4144_3_source_cite_and_wiring() {
     CHECK(read_file("docs/design/4144-envframe-pool-slot-remap.md").empty(),
           "4144 AC3: no docs/design/4144-*");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_envframe_pool_slot_remap_4144.py") != std::string::npos,
+    CHECK(build.find("check_domain_core.py") != std::string::npos,
           "4144 AC3: linter wired in build.py");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    CHECK(allow.find("check_envframe_pool_slot_remap_4144.py") != std::string::npos,
+    CHECK(allow.find("check_domain_core.py") != std::string::npos,
           "4144 AC3: linter on the root check allowlist");
 }
 
@@ -5599,10 +5579,10 @@ static void ac4145_4_single_residual_site_and_wiring() {
     CHECK(read_file("docs/design/4145-soft-autowire-unreachable.md").empty(),
           "4145 AC4: no docs/design/4145-*");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_soft_autowire_unreachable_4145.py") != std::string::npos,
+    CHECK(build.find("check_domain_misc.py") != std::string::npos,
           "4145 AC4: linter wired in build.py");
     const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-    CHECK(allow.find("check_soft_autowire_unreachable_4145.py") != std::string::npos,
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4145 AC4: linter on the root check allowlist");
 }
 
@@ -5929,15 +5909,13 @@ static void ac3848_3_wiring_no_invent() {
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
     CHECK(survive.find("ac16_zero_move_publish_still_refuse();") != std::string::npos,
           "3848 AC3: densify-stale suite wired");
-    const auto lint = read_file("scripts/coverage/checks/check_densify_refuse_zero_move_3848.py");
+    const auto lint = read_file("scripts/coverage/modules/densify_refuse_zero_move.py");
     CHECK(!lint.empty() && lint.find("Issue #3848") != std::string::npos,
           "3848 AC3: linter present");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_densify_refuse_zero_move_3848") != std::string::npos,
-          "3848 AC3: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3848 AC3: build.py wires linter");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    CHECK(gf.find("check_densify_refuse_zero_move_3848.py") != std::string::npos,
-          "3848 AC3: grandfather lists linter");
+    CHECK(gf.find("check_domain_gc.py") != std::string::npos, "3848 AC3: grandfather lists linter");
     for (const char* forbid :
          {"tests/compiler/test_issue_3848.cpp", "tests/core/test_issue_3848.cpp",
           "tests/issues/test_issue_3848.cpp"}) {
@@ -5976,16 +5954,13 @@ static void ac3849_2_wiring_no_invent() {
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
     CHECK(survive.find("ac17_happy_path_densify_refuse();") != std::string::npos,
           "3849 AC2: densify-stale suite wired");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_apply_closure_happy_path_densify_3849.py");
+    const auto lint = read_file("scripts/coverage/modules/apply_closure_happy_path_densify.py");
     CHECK(!lint.empty() && lint.find("Issue #3849") != std::string::npos,
           "3849 AC2: linter present");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_apply_closure_happy_path_densify_3849") != std::string::npos,
-          "3849 AC2: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3849 AC2: build.py wires linter");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    CHECK(gf.find("check_apply_closure_happy_path_densify_3849.py") != std::string::npos,
-          "3849 AC2: grandfather lists linter");
+    CHECK(gf.find("check_domain_gc.py") != std::string::npos, "3849 AC2: grandfather lists linter");
     for (const char* forbid :
          {"tests/compiler/test_issue_3849.cpp", "tests/core/test_issue_3849.cpp",
           "tests/issues/test_issue_3849.cpp"}) {
@@ -6090,14 +6065,12 @@ static void ac3850_3_wiring_no_invent() {
     const auto steal = read_file("tests/serve/test_steal_complete_gc_defer.cpp");
     CHECK(steal.find("ac3850_1_soft_leftover_probe_blocks_moving();") != std::string::npos,
           "3850 AC3: steal suite extended");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_panic_moving_gate_3850.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_panic_moving_gate.py");
     CHECK(!lint.empty() && lint.find("Issue #3850") != std::string::npos, "3850 AC3: linter");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_steal_panic_moving_gate_3850") != std::string::npos,
-          "3850 AC3: build.py wires linter");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "3850 AC3: build.py wires linter");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    CHECK(gf.find("check_steal_panic_moving_gate_3850.py") != std::string::npos,
-          "3850 AC3: grandfather");
+    CHECK(gf.find("check_domain_gc.py") != std::string::npos, "3850 AC3: grandfather");
     for (const char* forbid :
          {"tests/compiler/test_issue_3850.cpp", "tests/core/test_issue_3850.cpp",
           "tests/serve/test_issue_3850.cpp", "tests/issues/test_issue_3850.cpp"}) {
@@ -7593,8 +7566,7 @@ static void ac4243_4_source_and_linter() {
           "4243 AC4: #3435 restore-to-old anchor preserved");
     CHECK(ixx.find("g_relocate_alloc_fail_inject_index_for_test") != std::string::npos,
           "4243 AC4: index-targeted inject seam present (#4329 collision reach)");
-    CHECK(build.find("check_relocate_identity_4243") != std::string::npos,
-          "4243 AC4: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "4243 AC4: build.py wires linter");
     CHECK(test.find("ac4243_1_alloc_fail_never_drops_identity") != std::string::npos,
           "4243 AC4: test cites AC1");
     std::ifstream invent("tests/core/test_issue_4243.cpp");
@@ -9481,7 +9453,7 @@ int run_test_moving_densify_fail_closed() {
             CHECK(arena.find("class FfiOpaquePinRegistry") == std::string::npos &&
                       arena.find("g_ffi_opaque_registry_3274") == std::string::npos,
                   "3274 AC5: no second pin registry");
-            CHECK(build.find("check_ffi_opaque_densify_cover_3274") != std::string::npos,
+            CHECK(build.find("check_domain_gc") != std::string::npos,
                   "3274 AC5: build.py wires linter");
             CHECK(read_file("tests/core/test_issue_3274.cpp").empty(),
                   "3274 AC5: no test_issue_3274.cpp per #81967");
@@ -9498,8 +9470,7 @@ int run_test_moving_densify_fail_closed() {
     //    push fails CI. No runtime change; Soft zero extra.
     {
         std::println("\n--- #3291 AC1: every opaque push site classified ---");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_ffi_opaque_create_site_cover_3291.py");
+        const auto lint = read_file("scripts/coverage/modules/ffi_opaque_create_site_cover.py");
         const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
         const auto ev = read_file("src/compiler/evaluator_eval_flat.cpp");
         const auto arena = read_file("src/core/arena.ixx");
@@ -9522,8 +9493,7 @@ int run_test_moving_densify_fail_closed() {
     }
     {
         std::println("\n--- #3291 AC2: EXEMPT reasons whitelist ---");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_ffi_opaque_create_site_cover_3291.py");
+        const auto lint = read_file("scripts/coverage/modules/ffi_opaque_create_site_cover.py");
         CHECK(lint.find("_ALLOWED_EXEMPT_REASONS") != std::string::npos,
               "3291 AC2: linter whitelists EXEMPT reasons");
         CHECK(lint.find("libc-heap") != std::string::npos &&
@@ -9543,9 +9513,8 @@ int run_test_moving_densify_fail_closed() {
     {
         std::println("\n--- #3291 AC4: source-cite + no invent ---");
         const auto build = read_file("build.py");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_ffi_opaque_create_site_cover_3291.py");
-        CHECK(build.find("check_ffi_opaque_create_site_cover_3291") != std::string::npos,
+        const auto lint = read_file("scripts/coverage/modules/ffi_opaque_create_site_cover.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3291 AC4: build.py wires linter");
         CHECK(!lint.empty() && lint.find("3291") != std::string::npos, "3291 AC4: linter present");
         CHECK(read_file("docs/design/3291-ffi-opaque-create-site-cover.md").empty(),

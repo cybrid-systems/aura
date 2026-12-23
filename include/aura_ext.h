@@ -53,7 +53,7 @@ typedef int64_t aura_v;
  * nothing sets this flag yet; declaring it now keeps the barrier ABI stable
  * for the day a store helper is added. An extension that writes a reference
  * without this flag is a missed write barrier: the loader copies the flag
- * into aura_ext_sym.flags, and check_gc_write_barrier_coverage.py fails the
+ * into aura_ext_sym.flags, and check_domain_gc.py fails the
  * build when a store-shaped host helper appears without the flag plumbing. */
 #define AURA_EXT_WRITES_REF (1u << 4)
 

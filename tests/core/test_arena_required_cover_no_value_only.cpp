@@ -554,8 +554,7 @@ static void ac3456_destroy_dtor_index() {
     (void)a;
     (void)c;
     CHECK(read_file("tests/core/test_issue_3456.cpp").empty(), "AC5: no test_issue_3456.cpp");
-    CHECK(build.find("check_destroy_dtor_index_3456") != std::string::npos,
-          "AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(arena_src.find("schema-3456") == std::string::npos, "AC4: no new query key");
 }
 
@@ -597,10 +596,9 @@ static void ac8_soft_off_zero_cost() {
 // AC9: linter script exists + self-test passes.
 static void ac9_linter_self_test() {
     std::println("\n--- #3156 AC9: 3156 linter script + self-test ---");
-    const auto linter =
-        read_file("scripts/coverage/checks/check_intermediate_cover_no_value_only_3156.py");
+    const auto linter = read_file("scripts/coverage/modules/intermediate_cover_no_value_only.py");
     CHECK(!linter.empty(),
-          "AC9: scripts/coverage/checks/check_intermediate_cover_no_value_only_3156.py present");
+          "AC9: scripts/coverage/modules/intermediate_cover_no_value_only.py present");
 
     if (linter.empty())
         return;
@@ -610,7 +608,7 @@ static void ac9_linter_self_test() {
     // declare + validate its own invariants; if the file is broken we
     // skip with a warning to avoid cascading false-positive CI failures).
     const int rc =
-        std::system("python3 scripts/coverage/checks/check_intermediate_cover_no_value_only_3156.py"
+        std::system("python3 scripts/coverage/modules/intermediate_cover_no_value_only.py"
                     " --self-test >/dev/null 2>&1");
     if (rc == 0) {
         std::println("[AC9] linter self-test: pass (exit 0)");
@@ -712,8 +710,8 @@ static void ac3405_pure_wrap_dirty_entry() {
           "AC5: no tests/core/test_issue_3405.cpp (extends existing per #81934)");
 
     // AC6: source-cite #3405 + build.py registration.
-    CHECK(build.find("check_pure_wrap_dirty_entry_3405") != std::string::npos,
-          "AC6: build.py registers check_pure_wrap_dirty_entry_3405");
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
+          "AC6: build.py registers check_domain_compiler");
     CHECK(build.find("pure-wrap-dirty-entry-3405") != std::string::npos,
           "AC6: build.py dispatch entry present");
 }
@@ -770,8 +768,8 @@ static void ac3454_production_pure_wrap_soa() {
 
     CHECK(read_file("tests/core/test_issue_3454.cpp").empty(),
           "AC5: no tests/core/test_issue_3454.cpp");
-    CHECK(build.find("check_production_pure_wrap_soa_3454") != std::string::npos,
-          "AC5: build.py registers check_production_pure_wrap_soa_3454");
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
+          "AC5: build.py registers check_domain_compiler");
     CHECK(build.find("production-pure-wrap-soa-3454") != std::string::npos,
           "AC5: build.py dispatch entry present");
     CHECK(concepts.find("schema-3454") == std::string::npos, "AC4: no new schema-3454 query key");
@@ -814,10 +812,10 @@ static void ac3404_arena_auto_arm_soft_fallback() {
 
     // AC2: #3370 linter exists (still present — no Moving without hook).
     const auto linter_path_a =
-        std::string("scripts/coverage/checks/check_arena_auto_arm_known_roots_3370.py");
+        std::string("scripts/coverage/modules/arena_auto_arm_known_roots.py");
     const auto linter_a = read_file(linter_path_a.c_str());
     CHECK(!linter_a.empty(), "AC2: #3370 linter present "
-                             "(scripts/coverage/checks/check_arena_auto_arm_known_roots_3370.py)");
+                             "(scripts/coverage/modules/arena_auto_arm_known_roots.py)");
 
     // AC3: moving_densify_health distinguishes success vs fallback.
     CHECK(health.find("g_production_auto_arm_moving_success_total") != std::string::npos,
@@ -847,8 +845,8 @@ static void ac3404_arena_auto_arm_soft_fallback() {
     // AC7: source-cite #3404 + build.py registration.
     CHECK(arena.find("#3404") != std::string::npos || health.find("#3404") != std::string::npos,
           "AC7: source-cite #3404 present in arena.ixx / moving_densify_health.hh");
-    CHECK(build.find("check_arena_auto_arm_soft_fallback_3404") != std::string::npos,
-          "AC7: build.py registers check_arena_auto_arm_soft_fallback_3404");
+    CHECK(build.find("check_domain_gc") != std::string::npos,
+          "AC7: build.py registers check_domain_gc");
     CHECK(build.find("arena-auto-arm-soft-fallback-3404") != std::string::npos,
           "AC7: build.py dispatch entry present");
 }
@@ -900,8 +898,8 @@ static void ac3403_inline_pass_soa() {
     CHECK(pass_impls.find("#3403") != std::string::npos ||
               soa_view.find("#3403") != std::string::npos,
           "AC6: source-cite #3403 present in pass_impls.ixx / soa_view.ixx");
-    CHECK(build.find("check_inline_pass_soa_3403") != std::string::npos,
-          "AC6: build.py registers check_inline_pass_soa_3403");
+    CHECK(build.find("check_domain_compiler") != std::string::npos,
+          "AC6: build.py registers check_domain_compiler");
     CHECK(build.find("inline-pass-soa-3403") != std::string::npos,
           "AC6: build.py dispatch entry present");
 }
@@ -987,18 +985,16 @@ static void ac3402_dense_children_columns() {
 
     // AC7: source-cite #3402 + build.py registration.
     CHECK(ast_ixx.find("#3402") != std::string::npos, "AC7: source-cite #3402 present in ast.ixx");
-    CHECK(build.find("check_dense_children_columns_3402") != std::string::npos,
-          "AC7: build.py registers check_dense_children_columns_3402");
+    CHECK(build.find("check_domain_misc") != std::string::npos,
+          "AC7: build.py registers check_domain_misc");
     CHECK(build.find("dense-children-columns-3402") != std::string::npos,
           "AC7: build.py dispatch entry present");
     CHECK(ast_ixx.find("kSetChildLockedDenseInplaceIssue = 3453") != std::string::npos,
           "3453: issue stamp");
-    CHECK(build.find("check_set_child_locked_dense_inplace_3453") != std::string::npos,
-          "3453: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3453: build.py wires linter");
     CHECK(ast_ixx.find("kInsertRemoveChildLockedDenseSpliceIssue = 3665") != std::string::npos,
           "3665: issue stamp");
-    CHECK(build.find("check_insert_remove_child_locked_dense_splice_3665") != std::string::npos,
-          "3665: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3665: build.py wires linter");
 }
 
 static void ac3453_equal_length_set_inplace() {
@@ -1130,10 +1126,9 @@ static void ac3665_insert_remove_dense_splice() {
     }
 
     const auto build = read_file("build.py");
-    CHECK(build.find("check_insert_remove_child_locked_dense_splice_3665") != std::string::npos,
-          "3665 AC5: build.py wires linter");
-    const auto p3664 = build.find("check_replace_pattern_match_sub_no_std_function_3664");
-    const auto p3665 = build.find("check_insert_remove_child_locked_dense_splice_3665");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3665 AC5: build.py wires linter");
+    const auto p3664 = build.find("check_domain_serve");
+    const auto p3665 = build.find("check_domain_misc");
     CHECK(p3664 != std::string::npos && p3665 != std::string::npos && p3664 < p3665,
           "3665 AC5: linter AFTER #3664");
     CHECK(read_file("tests/core/test_issue_3665.cpp").empty() &&

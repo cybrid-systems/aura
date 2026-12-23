@@ -10,7 +10,7 @@
 // is NON_ESCAPING, so MakePair mirrors it with the arena and must not
 // push that pointer onto g_owned_pair_slots_ (PairSlotCleanup free()s
 // the vector). Heap cons (ESCAPED) still take the locked push (#1998).
-// The linter (scripts/coverage/checks/check_owned_pair_slots_lock_coverage.py)
+// The linter (scripts/coverage/modules/owned_pair_slots_lock_coverage.py)
 // is the structural CI gate: the IR owned push stays inside the write
 // lock, and aura_alloc_pair does not take that lock (#898).
 //
@@ -186,9 +186,8 @@ int main() {
     // Invoked via system() to keep the test self-contained (linter is
     // a separate Python script in scripts/).
     {
-        int rc =
-            std::system("python3 scripts/coverage/checks/check_owned_pair_slots_lock_coverage.py "
-                        "--self-test > /dev/null 2>&1");
+        int rc = std::system("python3 scripts/coverage/modules/owned_pair_slots_lock_coverage.py "
+                             "--self-test > /dev/null 2>&1");
         check_eq_i64(rc, 0, "AC4: linter self-test exit code = 0 (structurally verifies lock fix)");
     }
 

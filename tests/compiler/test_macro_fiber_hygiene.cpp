@@ -534,11 +534,10 @@ static void ac3341_per_fiber_last_limit_reason() {
           "3341: last_mutate_error_ is steal-abort-mid-expand");
     aura::compiler::Evaluator::set_query_evaluator(nullptr);
 
-    auto lint = read_file("scripts/coverage/checks/check_fiber_hygiene_last_limit_reason_3341.py");
+    auto lint = read_file("scripts/coverage/modules/fiber_hygiene_last_limit_reason.py");
     CHECK(!lint.empty() && lint.find("3341") != std::string::npos, "3341: linter present");
     auto bp = read_file("build.py");
-    CHECK(bp.find("check_fiber_hygiene_last_limit_reason_3341.py") != std::string::npos,
-          "3341: build.py wires linter");
+    CHECK(bp.find("check_domain_serve.py") != std::string::npos, "3341: build.py wires linter");
 }
 
 // Issue #3575: per-fiber hygiene map is bounded; LRU-evict idle slots.

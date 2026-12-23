@@ -27,7 +27,7 @@
 //     tree_settled_now / descendants_live / join_guard_deny + deny intern
 //     (by-value add_deny_class capture — a reference capture of the
 //     register-scope local dangles after registration returns).
-//   - scripts/check_scope_join_tree_visibility_3671.py: ship linter.
+//   - scripts/coverage_scope_join_tree_visibility.py: ship linter.
 //
 // No docs/design/ per #1655 / #1485.
 

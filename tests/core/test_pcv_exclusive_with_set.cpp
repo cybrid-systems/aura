@@ -381,7 +381,7 @@ int run_test_pcv_exclusive_with_set() {
         std::println("\n--- #2906 AC4: schema + rollback with_* + linter ---");
         const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         const auto build = read_file("build.py");
-        const auto lint = read_file("scripts/coverage/manifests/2906.json");
+        const auto lint = read_file("scripts/coverage/manifests/core.json");
         CHECK(obs.find("schema-2906") != std::string::npos, "AC4: schema-2906");
         CHECK(obs.find("flatast-locked-move-out-exclusive-total") != std::string::npos,
               "AC4: exclusive total key");
@@ -649,8 +649,7 @@ static void ac3429_3_soft_flag_off_unchanged() {
 static void ac3429_4_extend_suite_no_invent() {
     std::println("\n--- #3429 AC4: extend exclusive-with-set suite; no invent ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_pcv_shared_cow_tls_3429") != std::string::npos,
-          "3429 AC4: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3429 AC4: build.py wires linter");
     CHECK(read_file("tests/core/test_issue_3429.cpp").empty(), "3429 AC4: no invent");
     CHECK(read_file("tests/issues/test_issue_3429.cpp").empty(), "3429 AC4: no issues invent");
 }
@@ -950,8 +949,7 @@ static void ac3328_3_non_regression() {
     CHECK(qws.find("across-guard") != std::string::npos, "3328 AC5: across-guard reason");
     CHECK(fiber.find("pcv_span_for_agent_export") != std::string::npos,
           "3328 AC5: children_stable_batch production refresh");
-    CHECK(build.find("check_pcv_stale_span_query_refresh_3328") != std::string::npos,
-          "3328 AC5: build.py");
+    CHECK(build.find("check_domain_observability") != std::string::npos, "3328 AC5: build.py");
     CHECK(read_file("docs/design/3328-pcv-query-refresh.md").empty(),
           "3328 AC4: no docs/design per #1655");
     CHECK(read_file("tests/core/test_issue_3328.cpp").empty(), "3328 AC4: no invent per #81967");
@@ -1042,8 +1040,7 @@ static void ac3829_3_pcv_path_unchanged() {
           "3829 AC3: stamp");
     CHECK(ast.find("Issue #3829") != std::string::npos, "3829 AC3: ast cite");
     CHECK(qws.find("Issue #3829") != std::string::npos, "3829 AC3: pin_query_children cite");
-    CHECK(build.find("check_dense_columnar_fingerprint_3829") != std::string::npos,
-          "3829 AC3: build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3829 AC3: build.py");
     CHECK(read_file("docs/design/3829-dense-columnar-fingerprint.md").empty(),
           "3829 AC3: no docs/design");
     CHECK(read_file("tests/core/test_issue_3829.cpp").empty(), "3829 AC3: no invent");

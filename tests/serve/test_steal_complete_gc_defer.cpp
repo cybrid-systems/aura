@@ -488,8 +488,7 @@ static void ac3483_2_4_6_source() {
     const auto worker = read_file("src/serve/worker.cpp");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_gc_defer.cpp");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_steal_complete_latch_strong_3483.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_complete_latch_strong.py");
     const auto build = read_file("build.py");
 
     const auto fn = worker.find("static inline void call_steal_complete");
@@ -509,8 +508,7 @@ static void ac3483_2_4_6_source() {
     CHECK(t.find("ac3483_1_runtime_latch_strong_only") != std::string::npos,
           "3483 AC5: runtime AC");
     CHECK(!lint.empty() && lint.find("3483") != std::string::npos, "3483 AC6: linter");
-    CHECK(build.find("check_steal_complete_latch_strong_3483") != std::string::npos,
-          "3483 AC6: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3483 AC6: build.py");
     CHECK(worker.find("schema-3483") == std::string::npos, "3483 AC4: no schema-3483");
     CHECK(worker.find("g_3483_") == std::string::npos, "3483 AC4: no g_3483_*");
     CHECK(read_file("docs/design/3483-steal-complete-latch.md").empty(),
@@ -1201,7 +1199,7 @@ static void ac3850_4_soft_leftover_observe_wiring() {
           "3850 AC4: Soft leftover observe-only retained");
     CHECK(read_file("tests/serve/test_issue_3850.cpp").empty(), "3850: no invent");
     CHECK(read_file("docs/design/3850-steal-panic-moving.md").empty(), "3850: no docs/design");
-    const auto lint = read_file("scripts/coverage/checks/check_steal_panic_moving_gate_3850.py");
+    const auto lint = read_file("scripts/coverage/modules/steal_panic_moving_gate.py");
     CHECK(!lint.empty() && lint.find("Issue #3850") != std::string::npos,
           "3850 AC4: linter present");
 }

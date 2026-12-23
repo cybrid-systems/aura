@@ -648,7 +648,7 @@ bool WorkerThread::try_steal_from(WorkerThread* victim) {
             // Issue #2844: sole enqueue of a stolen fiber — dominated by
             // StealSafetyDecision::Ok from steal_safety_transaction above.
             // Issue #3072: static coverage linter
-            // (check_steal_enqueue_sole_gate_3072.py) proves every
+            // (steal_enqueue_sole_gate.py) proves every
             // stolen-fiber Ready enqueue in src/ is this push. Owner
             // enqueue / post-yield requeue use a non-steal binding
             // (fiber). victim->enqueue(stolen) returns the candidate

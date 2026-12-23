@@ -344,11 +344,10 @@ static void ac6_gate_wiring() {
     std::println("\n--- #4612 AC6: gate wiring ---");
     const auto build = read_source("build.py");
     const auto allow = read_source("scripts/coverage/root_check_allowlist.txt");
-    CHECK(build.find("check_hash_probe_4612.py") != std::string::npos,
-          "AC6: build.py runs the linter");
-    CHECK(allow.find("check_hash_probe_4612.py") != std::string::npos,
+    CHECK(build.find("check_domain_misc.py") != std::string::npos, "AC6: build.py runs the linter");
+    CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "AC6: the allowlist lists the linter");
-    const auto linter = read_source("scripts/check_hash_probe_4612.py");
+    const auto linter = read_source("scripts/coverage_hash_probe.py");
     CHECK(!linter.empty(), "AC6: the source-cite linter exists");
     CHECK(linter.find("test_hash_probe.cpp") != std::string::npos,
           "AC6: the linter names the test home");

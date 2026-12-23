@@ -396,7 +396,7 @@ static void ac3141_4_additive_counter_only() {
           "AC4: kCapWildcard write-fence block present");
 
     // Linter exists
-    const auto linter = read_file("scripts/coverage/manifests/3141.json");
+    const auto linter = read_file("scripts/coverage/manifests/core.json");
     CHECK(!linter.empty() && linter.find("Issue #3141") != std::string::npos,
           "AC4: linter exists and cites #3141");
 
@@ -448,9 +448,9 @@ static void ac6_source_and_security_exempt_doc() {
     CHECK(cmake.find("test_capability_high_risk_promote") != std::string::npos,
           "AC6: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2489.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2489.json");
+    const auto gate = read_file("scripts/coverage/manifests/core.json");
     CHECK(!gate.empty() && gate.find("Issue #2489") != std::string::npos,
           "AC6: coverage linter present");
 }

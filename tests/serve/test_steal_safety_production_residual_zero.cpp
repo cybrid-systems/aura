@@ -858,7 +858,7 @@ int run_test_steal_safety_production_residual_zero() {
         must_inline(sh, "kStealSafetyProductionConcurrencyReadyGateIssue = 4159");
         // Continuous deploy wiring: build.py deploy gate AND + table row +
         // release.yml step (machine-checked on every gate by
-        // scripts/check_chaos_ready_residual_gate_4159.py).
+        // scripts/coverage_chaos_ready_residual_gate.py).
         must_inline(build, "def cmd_production_concurrency_ready_gate_4159(");
         must_inline(
             build,

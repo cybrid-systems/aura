@@ -1754,7 +1754,7 @@ public:
             // (clean_skips / dirty_runs metrics via record_dirty_block_*).
             // Issue #2615 / #2681: collect changed block ids → one mark_blocks_dirty
             // (single generation fence), not N× mark_block_dirty. #2681 linter
-            // (check_batch_dirty_discipline_2615.py) verifies no residual loop
+            // (batch_dirty_discipline.py) verifies no residual loop
             // of mark_block_dirty in any production TU under src/compiler/.
             std::vector<std::uint32_t> changed_blocks;
             auto [runs, skips] = func.for_each_block(

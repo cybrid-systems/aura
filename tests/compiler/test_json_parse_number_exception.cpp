@@ -88,9 +88,8 @@ static void ac5_gate() {
     std::println("\n--- #2480 AC5: test + gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    auto script = read_file("scripts/coverage/checks/check_json_parse_number_exception_2480.py");
-    CHECK(build.find("check_json_parse_number_exception_2480") != std::string::npos,
-          "AC5: check script in build.py");
+    auto script = read_file("scripts/coverage/modules/json_parse_number_exception.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: check script in build.py");
     CHECK(build.find("cmd_json_parse_number_exception_coverage") != std::string::npos,
           "AC5: coverage cmd");
     CHECK(cmake.find("test_json_parse_number_exception") != std::string::npos, "AC5: cmake test");

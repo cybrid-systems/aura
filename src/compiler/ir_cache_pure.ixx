@@ -1773,7 +1773,7 @@ inline void apply_shape_storm_partial_preference(AdaptiveRelowerDecision& d,
 // AC5: StormLevel still ORs (caller uses
 //      should_partial_relower_workload_storm_aware + adaptive check).
 struct AdaptiveThrPolicy {
-    std::uint32_t base_partial_cost_thr = 8; // #2112 default (pinned by check_adaptive_thr_4156.py)
+    std::uint32_t base_partial_cost_thr = 8; // #2112 default (pinned by coverage_adaptive_thr.py)
     std::uint32_t current_thr = 8;           // #4156: lowered under bad reasons, <= base always
     std::uint32_t bad_window_count = 0;      // MapInconsistent + DesyncForceFull
     std::uint32_t bad_window_cap = 50;       // prevent unbounded growth

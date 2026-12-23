@@ -803,7 +803,7 @@ def cmd_chaos_soak_hard_gate_2722_coverage():
            (popped under the hard gate env matrix)
     """
     print(f"{B}=== chaos SOAK hard gate (#2722) coverage ==={N}")
-    script = COVERAGE_CHECKS / "check_chaos_soak_hard_gate_2722.py"
+    script = COVERAGE_CHECKS.parent / "modules" / "chaos_soak_hard_gate.py"
     r = _coverage_run(script)
     if r.returncode != 0:
         fail("chaos SOAK hard gate (#2722) coverage contract rows failed")
@@ -818,7 +818,7 @@ def cmd_chaos_soak_residual_zero_2755_coverage():
     is still owned by cmd_chaos_soak_hard_gate_2722.
     """
     print(f"{B}=== chaos SOAK residual-zero (#2755) coverage ==={N}")
-    script = COVERAGE_CHECKS / "check_chaos_soak_residual_zero_2755.py"
+    script = COVERAGE_CHECKS.parent / "modules" / "chaos_soak_residual_zero.py"
     r = _coverage_run(script)
     if r.returncode != 0:
         fail("chaos SOAK residual-zero (#2755) coverage contract rows failed")
@@ -858,12 +858,12 @@ def cmd_production_concurrency_ready_gate_4159():
     #3162/#3195 sticky faces and the #4158 edge-free hold contract are
     not weakened. release.yml runs this gate after the 2722 coverage row
     and before release-asset upload; the static rows run on EVERY
-    build.py gate via scripts/check_chaos_ready_residual_gate_4159.py —
+    build.py gate via scripts/coverage_chaos_ready_residual_gate.py —
     continuous proof, not RELEASE-only.
     """
     print(f"{B}=== production concurrency Ready residual-zero deploy gate (#4159) ==={N}")
     # Static deploy-AND contract first — fast fail on missing wire-up.
-    script = ROOT / "scripts" / "check_chaos_ready_residual_gate_4159.py"
+    script = ROOT / "scripts" / "coverage_chaos_ready_residual_gate.py"
     if not script.exists():
         fail(f"missing {script}")
         return 1

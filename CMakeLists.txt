@@ -2898,7 +2898,7 @@ aura_domain_test_link_light(test_typed_audit_commit_readiness_recover_acl)
 # enter_mutation_boundary() + concurrent fiber flipping override mid-boundary;
 # covered by existing #3006 (depth-or-densify block) and #3085 (rehydrate-miss)
 # regression tests through the full mutate flow. Linter:
-# scripts/coverage/checks/check_linear_fast_path_or_semantics.py.
+# scripts/coverage/modules/linear_fast_path_or_semantics.py.
 aura_add_domain_test(test_linear_fast_path_or_semantics)
 # Issue #3559: ADT exhaustiveness production/Full hard-reject after variant
 # mutate. evaluator_eval_flat.cpp match-check path (tree-walker) consults
@@ -2910,7 +2910,7 @@ aura_add_domain_test(test_linear_fast_path_or_semantics)
 # in metrics middle). Source-cite only — full runtime needs live evaluator
 # with ADT registry + match expression + soft→Production strategy switch
 # mid-eval; covered by existing #2223 ADT exhaustiveness invariant tests.
-# Linter: scripts/coverage/checks/check_adt_exhaustiveness_production_hard.py.
+# Linter: scripts/coverage/modules/adt_exhaustiveness_production_hard.py.
 aura_add_domain_test(test_adt_exhaustiveness_production_hard)
 # Issue #3560: DeadCoercion decision cache doesn't sense type_id /
 # narrow_evidence drift. `current_narrow_evidence(NodeId)` read API in
@@ -3595,7 +3595,7 @@ add_dependencies(all_domain_test_targets test_partial_relower_impact_production)
 # atomic, race-free under concurrent threads, callable in any state,
 # linter --strict stays clean post-ship. Soft / Off zero-cost preserved.
 # Test home: tests/compiler/test_compiler_hot_update_facade.cpp (issue
-# number in banner + scripts/coverage/manifests/3112.json per HOMES.md).
+# number in banner + scripts/coverage/manifests/compiler.json per HOMES.md).
 aura_add_domain_test(test_compiler_hot_update_facade)
 aura_domain_test_link_light(test_compiler_hot_update_facade)
 add_dependencies(all_domain_test_targets test_compiler_hot_update_facade)
@@ -5353,7 +5353,7 @@ endif()
 
 # Domain batch: Value-tag hotpath ban/path ACs (Stream A10i) (2 members + driver). Stream S2.
 # Issue #2616 / #3391: hot-path classify_eval_value_tag ban gate is wired
-# via build.py (check_value_tag_hotpath_ban_2616) — comment-fold alias kept
+# via build.py (check_domain_misc) — comment-fold alias kept
 # here for the #3391 AC3 source-cite needle (batch-rename wave safe).
 add_executable(test_value_tag_hotpath_batch
     tests/compiler/test_value_tag_hotpath_batch.cpp
@@ -5949,7 +5949,7 @@ add_dependencies(all_domain_test_targets test_ir_runtime_require)
 # orch:scope-cancel-all). Per-Evaluator scope (not process-static —
 # g_evaluator_agent_scopes map in src/orch/agent_scope.h is storage;
 # AgentScope objects themselves are per-Evaluator). NO global registry
-# (MVP linter scripts/coverage/checks/check_orch_mvp_scope.py still rejects
+# (MVP linter scripts/coverage/modules/orch_mvp_scope.py still rejects
 # AgentRegistry / global_agent_registry / conduct_parallel). Source-cite
 # in src/orch/agent_scope.h (per-Evaluator map + helpers) /
 # src/orch/agent_spawn.h (OrchModuleStats 6 new metrics) /

@@ -144,8 +144,7 @@ int run_test_linear_ownership_refcount_inc() {
               "AC4: false-positive total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("schema-2829") != std::string::npos, "AC4: obs schema-2829");
-        auto lint =
-            read_file("scripts/coverage/checks/check_linear_ownership_refcount_inc_2829.py");
+        auto lint = read_file("scripts/coverage/modules/linear_ownership_refcount_inc.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2829") != std::string::npos, "AC4: linter cites 2829");
     }

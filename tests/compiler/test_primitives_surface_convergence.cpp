@@ -5,7 +5,7 @@
 // infrastructure acceptance criteria (runtime half).
 //
 // Script / freeze / --strict are covered by:
-//   scripts/coverage/checks/check_primitive_surface.py
+//   scripts/coverage/modules/primitive_surface.py
 //   tests/test_primitive_surface_gate.py
 //   ./build.py gate
 //
@@ -97,7 +97,7 @@ void ac3_stats_count_budget() {
     CHECK(n > 0, "stats catalog non-empty");
     // Issue #1448 AC5: stats catalog target ≤ 420 (already met after
     // P5a facade migration). Public add() budget is enforced by
-    // check_primitive_surface.py --strict.
+    // check_domain_misc.py --strict.
     CHECK(n <= 420, std::format("(stats:count)={} ≤ 420 SlimSurface catalog target", n));
     std::println("  info: stats:count = {}", n);
 }

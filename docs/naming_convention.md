@@ -1,7 +1,7 @@
 # Aura naming convention
 
 This document is the authoritative naming policy for Aura. It is enforced by
-`scripts/coverage/checks/check_naming_convention.py` and the clean-code gates
+`scripts/coverage/modules/naming_convention.py` and the clean-code gates
 added in v0.3.14 (#6143 / #6156). Issue numbers are provenance metadata, not
 part of any public name.
 
@@ -31,7 +31,7 @@ part of any public name.
 - Source and test file names use lower_snake_case describing the domain and
   scenario, e.g. `tests/suite/string_join.aura`,
   `tests/compiler/test_mutation_boundary_batch.cpp`,
-  `scripts/coverage/checks/check_test_binding.py`.
+  `scripts/coverage/modules/test_binding.py`.
 - Directories are domain names, never an issue identifier (`issue_5373/` is
   forbidden for new trees).
 - CTest names, CMake targets and functions follow the same rule as file names.

@@ -292,7 +292,7 @@ static void ac3084_5_schema_and_linter() {
     CHECK(href_layered(cs, "hot-residual-soft-must-deopt-total") >= 0, "3084 AC5: total");
     CHECK(href_layered(cs, "schema-3046") == 3046, "3084 AC5: schema-3046 preserved");
     const auto t = read_file("tests/compiler/test_castop_density_hard.cpp");
-    const auto lint = read_file("scripts/coverage/manifests/3084.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3084_1_soft_residual_must_deopt") != std::string::npos, "3084 AC5: AC1");
     CHECK(t.find("ac3084_2_production_relower_unchanged") != std::string::npos, "3084 AC5: AC2");
@@ -402,11 +402,11 @@ static void ac3107_5_schema_and_linter() {
     const auto pol = read_file("src/compiler/castop_density_policy.hh");
     CHECK(pol.find("kCastOpHotResidualSoftRelowerIssue = 3107") != std::string::npos,
           "3107 AC5: issue stamp");
-    const auto lint = read_file("scripts/coverage/checks/check_hot_residual_soft_relower_3107.py");
+    const auto lint = read_file("scripts/coverage/modules/hot_residual_soft_relower.py");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("Issue #3107") != std::string::npos,
           "3107 AC5: 3107 linter exists");
-    CHECK(build.find("check_hot_residual_soft_relower_3107") != std::string::npos,
+    CHECK(build.find("check_domain_jit") != std::string::npos,
           "3107 AC5: build.py wires 3107 linter");
     CHECK(read_file("tests/compiler/test_issue_3107.cpp").empty(),
           "3107 AC5: no invent test_issue_3107 (per #81967)");
@@ -553,12 +553,11 @@ static void ac3140_5_additive_counter_and_source_cite() {
     CHECK(low.find("last_type_linear_commit_proof_stamp_v_read") != std::string::npos,
           "3140 AC5: lowering plumbs current stamp");
     CHECK(low.find("Issue #3140 Phase C") != std::string::npos, "3140 AC5: lowering cite");
-    CHECK(read_file("scripts/coverage/checks/check_castop_typed_meta_phase_c_3140.py").size() > 0,
+    CHECK(read_file("scripts/coverage/modules/castop_typed_meta_phase_c.py").size() > 0,
           "3140 AC5: linter exists");
-    CHECK(read_file("build.py").find("check_castop_typed_meta_phase_c_3140.py") !=
-              std::string::npos,
+    CHECK(read_file("build.py").find("check_domain_compiler.py") != std::string::npos,
           "3140 AC5: build.py wires 3140 linter");
-    CHECK(read_file("scripts/coverage/manifests/3140.json").size() > 0,
+    CHECK(read_file("scripts/coverage/manifests/compiler.json").size() > 0,
           "3140 AC5: manifest 3140.json exists");
     CHECK(!std::filesystem::exists("docs/design/3140-castop-typed-meta-phase-c.md"),
           "3140 AC5: no docs/design/3140-*.md");

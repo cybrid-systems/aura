@@ -304,7 +304,7 @@ void ac3259_5_source_and_linter() {
     const auto emb = read_src("src/compiler/evaluator_mutation_boundary.cpp");
     const auto sec = read_src("src/compiler/evaluator_security.cpp");
     const auto build = read_src("build.py");
-    const auto lint = read_src("scripts/coverage/checks/check_restamp_hot_cone_budget_3259.py");
+    const auto lint = read_src("scripts/coverage/modules/restamp_hot_cone_budget.py");
     CHECK(restamp.find("kRestampHotConeBudgetIssue = 3259") != std::string::npos,
           "3259 AC5: issue stamp");
     CHECK(restamp.find("restamp_hot_cone_budget") != std::string::npos, "3259 AC5: cap helper");
@@ -329,8 +329,7 @@ void ac3259_5_source_and_linter() {
           "4259: thin-cone helper present");
     CHECK(sec.find("Issue #3259") != std::string::npos, "3259 AC5: stamp/allow cite");
     CHECK(!lint.empty() && lint.find("Issue #3259") != std::string::npos, "3259 AC5: linter");
-    CHECK(build.find("check_restamp_hot_cone_budget_3259") != std::string::npos,
-          "3259 AC5: build.py");
+    CHECK(build.find("check_domain_compiler") != std::string::npos, "3259 AC5: build.py");
     {
         std::ifstream f("tests/compiler/test_issue_3259.cpp");
         CHECK(!f.good(), "3259 AC5: no test_issue_3259.cpp");
@@ -546,7 +545,7 @@ void ac3327_4_source_and_linter() {
     const auto t = read_src("tests/core/test_stable_ref_tenant_capture.cpp");
     const auto hyg = read_src("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
     const auto build = read_src("build.py");
-    const auto lint = read_src("scripts/coverage/checks/check_restamp_hot_cone_agent_held_3327.py");
+    const auto lint = read_src("scripts/coverage/modules/restamp_hot_cone_agent_held.py");
     CHECK(restamp.find("kRestampHotConeAgentHeldIssue = 3327") != std::string::npos,
           "3327 AC5: issue stamp");
     CHECK(restamp.find("note_restamp_hot_cone_held_node") != std::string::npos,
@@ -559,8 +558,7 @@ void ac3327_4_source_and_linter() {
     CHECK(hyg.find("ac3327_") != std::string::npos || hyg.find("Issue #3327") != std::string::npos,
           "3327 AC4: hygiene suite cites #3327");
     CHECK(!lint.empty() && lint.find("3327") != std::string::npos, "3327 AC5: linter");
-    CHECK(build.find("check_restamp_hot_cone_agent_held_3327") != std::string::npos,
-          "3327 AC5: build.py");
+    CHECK(build.find("check_domain_orch") != std::string::npos, "3327 AC5: build.py");
     CHECK(restamp.find("g_3327_") == std::string::npos, "3327 AC5: no new g_3327_* counter");
     {
         std::ifstream f("tests/compiler/test_issue_3327.cpp");

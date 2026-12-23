@@ -474,7 +474,7 @@ NodeId parse_expr(ParserState& s) {
             // deferred parse error instead of returning a silent
             // NULL_NODE that parse_list would consume as a closing ')'.
             // Issue #4736 (reopened): this site keeps its #4129 spelling —
-            // scripts/check_character_literal_4129.py pins the exact guard and
+            // scripts/coverage_character_literal.py pins the exact guard and
             // the malformed-literal face does not need a position.
             // Issue #4875: a bare # or an unclosed block comment must not be
             // skipped silently by the tree-walker reader.

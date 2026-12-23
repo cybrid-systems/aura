@@ -14,7 +14,7 @@ of the public catalog:
    channel reports 503 names where the engine actually exposes 516.
 
 scripts/tools/gen_docs.py and
-scripts/coverage/checks/check_primitive_tiers_5008.py both import this module,
+scripts/coverage/modules/primitive_tiers.py both import this module,
 so the generated docs and the CI tier gate can never see different catalogs.
 
 The scan is regex based on purpose: every registration form in the tree is one

@@ -14,7 +14,7 @@
 //   AC4: Soft/Off: JIT path still executes the stub (gate is a no-op).
 //   AC5: source-cite — the dispatch body keeps its
 //        invoke_prim_with_telemetry routing (guarded by
-//        check_side_effect_security.py's #3593 dispatch scan); the stub
+//        check_domain_core.py's #3593 dispatch scan); the stub
 //        link still returns 0.
 //
 // Sibling residual (noted per #3593 — no second effect model here): the

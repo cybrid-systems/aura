@@ -15,7 +15,7 @@
 //
 // Issue #3074 (cycle 4 follow-up): structural mutate:* bodies acquire
 // the Guard only via mutate_dispatch_try_acquire. Metrics are live.
-// GUARD_EXEMPT metadata prims stay exempt. See check_mutate_dispatch_sole_guard_3074.py.
+// GUARD_EXEMPT metadata prims stay exempt. See mutate_dispatch_sole_guard.py.
 //
 // See docs/agent-safety-mechanisms-simplification.md §"Mutation
 // paths" for the design rationale.
@@ -91,7 +91,7 @@ inline constexpr int kAddMutateReadOnlyFenceIssue = 3450;
 // Issue #3452: I4 compile-time registration contract. Structural
 // mutate:* must register via add_mutate (Guard). Raw add("mutate: is
 // only MetadataGuardExempt (fingerprint / policy). Enforced by
-// check_mutate_dispatch_sole_guard_3074.py — typed_mutation_audit.h
+// mutate_dispatch_sole_guard.py — typed_mutation_audit.h
 // is trail/strategy, not this gate.
 enum class MutateRegKind : std::uint8_t {
     StructuralRequiresGuard = 0,

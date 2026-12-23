@@ -1,0 +1,2115 @@
+{
+  "schema_version": 2,
+  "domain": "orch",
+  "entries": [
+    {
+      "issue": 2398,
+      "title": "mailbox_bp_recent_total quiet-period window / decay.",
+      "ok": "OK: mailbox BP recent window — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "note_mailbox_bp_recent_event",
+            "maybe_decay_mailbox_bp_recent",
+            "g_mailbox_bp_last_event_us",
+            "AURA_ORCH_BP_WINDOW_MS",
+            "resolve_mailbox_bp_window_ms"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "2398 AC1"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "tests/orch/test_orch_admission_decay.cpp",
+          "contains": [
+            "note_mailbox_bp_recent_event"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "send_backpressure_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "2398 AC2"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "threshold > 0"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "2398 AC3"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "mailbox-bp-window-ms",
+            "mailbox-bp-decay-wired",
+            "schema-2398",
+            "issue-2398",
+            "schema-2228"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kMailboxBpRecentWindowIssue"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "2398 AC4"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "note_mailbox_bp_recent_event"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "2398 AC5"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/orch/test_mailbox_bp_admit.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2399,
+      "title": "AgentScope concurrent access detection (metric + optional abort).",
+      "ok": "OK: folded from check_agent_scope_concurrent_2399.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "ScopeEnterGuard",
+            "enter_depth_",
+            "agent_scope_concurrent_misuse_total",
+            "AURA_AGENT_SCOPE_CONCURRENT_ABORT",
+            "agent_scope_concurrent_abort_enabled",
+            "SingleOwner",
+            "zero lock"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_agent_scope.cpp",
+          "contains": [
+            "2399 AC1",
+            "2399 AC2",
+            "2399 AC3",
+            "2399 AC4",
+            "2399 AC5"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "agent_scope_concurrent_misuse_total",
+            "kAgentScopeConcurrentMisuseIssue"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "agent-scope-concurrent-misuse-total",
+            "schema-2399",
+            "issue-2399",
+            "agent-scope-concurrent-detect-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/agent_scope.h",
+          "absent": [
+            "class AgentRegistry",
+            "static AgentRegistry"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_agent_scope"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "scripts/coverage/modules/orch_mvp_scope.py",
+          "contains": [
+            "AgentRegistry"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2401,
+      "title": "agent-reply helper + orch:agent-reply Aura primitive.",
+      "ok": "OK: folded from check_agent_reply_2401.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "agent_reply",
+            "format_reply_payload",
+            "g_pending_asks",
+            "unknown-corr",
+            "agent_reply_fail_total",
+            "PendingAskGuard",
+            "kAgentReplyIssue"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_agent_ask.cpp",
+          "contains": [
+            "2401",
+            "agent_reply",
+            "unknown-corr",
+            "concurrent asks",
+            "AC4: no class AgentRegistry",
+            "AC5"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "class AgentRegistry"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "orch:agent-reply",
+            "agent-reply-total",
+            "agent-reply-fail-total",
+            "schema-2401",
+            "agent-reply-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/README.md",
+          "contains": [
+            "agent_reply"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "test_agent_ask",
+            "tests/orch/test_agent_ask.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2535,
+      "title": "production default mild mailbox BP admit (threshold=32).\"\"\"",
+      "ok": "OK: check_2535: OK",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kMailboxBpAdmitThresholdDefault = 32",
+            "2535",
+            "kMailboxBpAdmitDefaultOnIssue"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "AURA_ORCH_BP_ADMIT_THRESHOLD"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2535",
+            "mailbox-bp-admit-threshold-default"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/README.md",
+          "contains": [
+            "2535"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "CMakeLists.txt",
+          "contains": [
+            "tests/orch/test_mailbox_bp_admit_default.cpp"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/orch/test_mailbox_bp_admit_default.cpp",
+          "contains": [
+            "AC1"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2660,
+      "title": "wire evaluate_security_schedule into agent-body / parallel-intend / mutate admit.",
+      "ok": "OK: security-schedule production admit wiring — all 6 AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/security_schedule_gate.h",
+          "contains": [
+            "commit_readiness_live_signals",
+            "make_security_schedule_input_live",
+            "admit_security_schedule"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "make_security_schedule_input_live",
+            "admit_security_schedule"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/security_schedule_gate.h",
+          "contains": [
+            "capability_deny_storm_live",
+            "g_capability_deny_storm_threshold",
+            "deny_storm"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_security_schedule_gate.cpp",
+          "contains": [
+            "AC2: deny_storm threshold",
+            "AC2: capability_deny_storm_live = true under threshold",
+            "AC2: production + deny_storm",
+            "AC2: reject reason = deny-storm",
+            "AC2: soft + deny_storm"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_security_schedule_gate.cpp",
+          "contains": [
+            "AC3: all-clear inputs",
+            "AC3: all-clear",
+            "AC3: decide_security_schedule all-clear"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_mutation_boundary.cpp",
+          "contains": [
+            "aura_orch_mailbox_starvation_throttled",
+            "evaluate_security_schedule"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_security_schedule_gate.cpp",
+          "contains": [
+            "AC4: #2587 mailbox starvation gate",
+            "AC4: #2587 mailbox starvation gate fires before #2590/#2660"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_security_schedule_gate.cpp",
+          "contains": [
+            "AC5: query mirrors deny",
+            "AC5: query would-allow-new-mutate = 0 after deny",
+            "AC5: query force-reason-code = commit-not-ready"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/orch/security_schedule_gate.h",
+          "contains": [
+            "make_security_schedule_input_live",
+            "admit_security_schedule",
+            "commit_readiness_live_signals",
+            "capability_deny_storm_live",
+            "mid_fallback_slo_breach_live",
+            "posture_wal_off_restricted_live"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "make_security_schedule_input_live"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/orch/test_security_schedule_gate.cpp",
+          "contains": [
+            "AC6: source-cite + coverage",
+            "AC6: no docs/design/"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "scripts/coverage/manifests/orch.json",
+          "contains": [
+            "2660",
+            "security-schedule production admit wiring"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2661,
+      "title": "JoinStatus::Reclaimed resource safety — unify orphan roots + agent reservation + mailbox detach.",
+      "ok": "OK: Reclaimed resource safety — all 6 AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "join_reclaimed_deferred_cleanup_total",
+            "complete_agent_join_cleanup"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "complete_agent_join_cleanup",
+            "Fiber::release_orphan_roots"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "complete_agent_join_cleanup(h, jr)",
+            "complete_agent_join_cleanup(a, local)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/parallel_orch.h",
+          "contains": [
+            "note_orphan_fiber"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/README.md",
+          "contains": [
+            "Reclaimed",
+            "complete_agent_join_cleanup",
+            "join_reclaimed_deferred_cleanup_total",
+            "No docs/design/ per #1655"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "#2661 AC1: Reclaimed",
+            "#2661 AC2: orphan roots HWM",
+            "#2661 AC3: Ok join",
+            "#2661 AC4: parallel Timeout",
+            "#2661 AC5: README Agent-facing",
+            "#2661 AC6: src-aligned test"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "scripts/coverage/manifests/orch.json",
+          "contains": [
+            "2661",
+            "Reclaimed resource safety"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2777,
+      "title": "AgentScope read APIs take ScopeEnterGuard (#2399 residual).",
+      "ok": "OK: folded from check_agent_scope_read_guard_2777.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "#2777",
+            "kAgentScopeReadGuardIssue",
+            "\"directory_snapshot\"",
+            "\"handles\"",
+            "\"handles_mut\"",
+            "\"child_at\"",
+            "\"size\"",
+            "\"empty\"",
+            "\"parent\"",
+            "\"is_root\"",
+            "\"child_count\"",
+            "ScopeEnterGuard g(this, \"directory_snapshot\")",
+            "directory_snapshot_concurrent_total",
+            "merge_directory_under_guard_",
+            "2399"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "directory_snapshot_concurrent_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "directory-snapshot-concurrent-total",
+            "schema-2777",
+            "agent-scope-read-guard-wired"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_scope.h",
+          "absent": [
+            "std::mutex",
+            "class AgentRegistry"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_agent_scope.cpp",
+          "contains": [
+            "ac2777_read_apis_guarded"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/2777-*"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/orch/test_issue_2777.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2778,
+      "title": "g_scope_bp_map lifecycle (erase / reset / LRU at cap).",
+      "ok": "OK: folded from check_scope_bp_map_lifecycle_2778.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kMailboxBpScopeMapLifecycleIssue",
+            "2778",
+            "erase_scope_bp_gauge",
+            "reset_scope_bp_map_for_test",
+            "scope_bp_map_size_for_test",
+            "std::shared_ptr<ScopeBpGauge>",
+            "std::make_shared<ScopeBpGauge>",
+            "last_event_us",
+            "coldest",
+            "spawn_bp_scope_overflow_total"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "unique_ptr<ScopeBpGauge>"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "reset_scope_bp_map_for_test",
+            "2778"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "ac2778_reset_clears_map",
+            "ac2778_erase_one",
+            "ac2778_lru_at_cap"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2778",
+            "scope-bp-map-lifecycle-wired",
+            "scope-bp-map-size"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/2778-*"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/orch/test_issue_2778.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2780,
+      "title": "maybe_decay vs note_mailbox_bp_recent race (#2633 residual).",
+      "ok": "OK: folded from check_scope_bp_decay_race_2780.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kMailboxBpScopeDecayRaceIssue",
+            "2780",
+            "note_mailbox_bp_recent_event",
+            "gauge->last_event_us.store",
+            "gauge->recent.fetch_add",
+            "g_scope_bp_map_mtx",
+            "maybe_decay_mailbox_bp_recent",
+            "std::scoped_lock<std::mutex> lock(g_scope_bp_map_mtx)",
+            "g->recent.store(0",
+            "still inside the quiet window",
+            "last_event_us.load"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "snapshot.reserve"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "ac2780_concurrent_note_decay",
+            "ac2780_skip_active",
+            "ac2780_source_and_query"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2780",
+            "scope-bp-decay-race-wired"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid_glob": [
+            "docs/design/2780-*"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/orch/test_issue_2780.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2781,
+      "title": "hierarchy cancel_all must not false-positive #2399 misuse.",
+      "ok": "OK: folded from check_agent_scope_hierarchy_cancel_2781.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "kAgentScopeHierarchyCancelIssue",
+            "2781",
+            "cancel_all_unlocked_",
+            "from_hierarchy",
+            "agent_scope_hierarchy_cancel_total",
+            "agent_scope_concurrent_misuse_total",
+            "ScopeEnterGuard",
+            "try_enter"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_scope.h",
+          "absent": [
+            "c->cancel_all()"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "agent_scope_hierarchy_cancel_total"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_agent_scope_hierarchy.cpp",
+          "contains": [
+            "ac2781_hierarchy_cancel_no_misuse",
+            "ac2781_stress_deep_cancel",
+            "ac2781_source_and_query"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2781",
+            "agent-scope-hierarchy-cancel-total",
+            "agent-scope-hierarchy-cancel-wired"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid_glob": [
+            "docs/design/2781-*"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/orch/test_issue_2781.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2783,
+      "title": "keepalive helper exits on body hard-reclaim (no orphan leak).",
+      "ok": "OK: folded from check_keepalive_helper_reclaim_2783.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kKeepaliveHelperReclaimIssue",
+            "2783",
+            "is_reclaimed()",
+            "keepalive_helper_reclaim_exit_total",
+            "body_ptr",
+            "keepalive_helper_orphan_total",
+            "note_orphan_fiber",
+            "request_force_safepoint"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2783",
+            "keepalive-helper-orphan-total",
+            "keepalive-helper-reclaim-exit-total",
+            "keepalive-helper-reclaim-wired"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_fiber_native_keepalive.cpp",
+          "contains": [
+            "ac2783_reclaimed_body_helper_joins",
+            "2783"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_2783.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid_glob": [
+            "docs/design/2783-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2884,
+      "title": "agent_send_safe — unify C++/language handoff_ref path for",
+      "ok": "OK: folded from check_agent_send_safe_2884.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "agent_send_safe",
+            "Evaluator*",
+            "void* ev",
+            "HandoffRequired",
+            "agent_send_safe_handoff_required_total",
+            "agent_send_safe_total",
+            "aura_orch_agent_send_handoff",
+            "msg.held_ref_token.has_value()",
+            "stamp_mail_message_handoff_completed",
+            "agent_send_safe_total.fetch_add"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "import aura.compiler.evaluator;"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "aura_orch_agent_send_handoff",
+            "make_stamped_ref",
+            "handoff_ref"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "HandoffRequired = 3",
+            "Closed = 2",
+            "handoff_reject_total",
+            "handoff_completed is false, reject"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2848",
+            "agent-send-auto-handoff-wired",
+            "agent-send-auto-handoff-total",
+            "agent-send-handoff-fail-total",
+            "ev.handoff_ref",
+            "stamp_mail_message_handoff_completed",
+            "schema-2884",
+            "issue-2884",
+            "agent-send-safe-wired",
+            "agent-send-safe-total",
+            "agent-send-safe-handoff-required-total"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/orch/test_orch_obs_facade.cpp",
+          "contains": [
+            "#2884"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/core/test_issue_2884.cpp",
+            "tests/orch/test_issue_2884.cpp",
+            "tests/compiler/test_issue_2884.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/2884-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 2946,
+      "title": "production default AgentScope concurrent hard deny.",
+      "ok": "OK: folded from check_agent_scope_concurrent_hard_deny_2946.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "HardDeny",
+            "resolve_agent_scope_concurrent_policy",
+            "production_defaults_active",
+            "denied_hard",
+            "concurrent hard deny",
+            "AURA_AGENT_SCOPE_CONCURRENT_ABORT",
+            "SoftMetric",
+            "AURA_SANDBOX",
+            "enter_depth_",
+            "cancel_all_unlocked_",
+            "2781"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "agent_scope_concurrent_hard_deny_total",
+            "kAgentScopeConcurrentHardDenyIssue",
+            "agent_scope_concurrent_misuse_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_agent_scope.cpp",
+          "contains": [
+            "2946 AC1",
+            "2946 AC2",
+            "2946 AC3",
+            "ac2946"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-2946",
+            "agent-scope-concurrent-hard-deny-total",
+            "agent-scope-concurrent-hard-deny-wired",
+            "schema-2399"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/agent_scope.h",
+          "absent": [
+            "std::mutex",
+            "class AgentRegistry"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/orch/test_issue_2946.cpp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/2946-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3002,
+      "title": "mailbox hold p99 SSOT + soak fail-closed cancel/release.",
+      "ok": "OK: folded from check_mailbox_hold_slo_ssot_soak_3002.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/security_schedule_gate.h",
+          "contains": [
+            "maybe_mailbox_defer_slo_hold_cancel",
+            "mailbox_hold_slo_signal",
+            "sample_mailbox_hold_slo_live",
+            "two relaxed loads",
+            "kSecurityScheduleMailboxHoldSloIssue = 2947"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "request_hold_budget_cancel",
+            "sample_mailbox_hold_slo_live",
+            "mailbox_hold_slo_live_signal",
+            "no second hist walk",
+            "kMailboxHoldSloSsotIssue = 3002"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
+          "contains": [
+            "ac3002_1_gate_sample_cancels_holder",
+            "ac3002_2_shared_sample_quiet_path",
+            "ac3002_4_schema_and_lineage",
+            "ac3002_5_source_and_linter"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
+          "contains": [
+            "hot p99 without hold-cancel",
+            "holder released after cancel+safepoint",
+            "ac3002_mailbox_hold_slo_soak_cite",
+            "AURA_CHAOS_PR_GATE_ONLY"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/compiler/evaluator_primitives_messaging.cpp",
+          "contains": [
+            "schema-3002",
+            "mailbox-hold-slo-ssot-wired",
+            "schema-2958",
+            "mailbox-defer-slo-hold-cancel-total",
+            "schema-2903"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "forbid": [
+            "tests/serve/test_issue_3002.cpp"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid_glob": [
+            "docs/design/*3002*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3125,
+      "title": "cross-scope directory merge — explicit span<AgentScope* const> caller-owned list (NOT a global registry).",
+      "ok": "OK: cross-scope directory merge — all 6 AC rows satisfied",
+      "source_script": "scripts/coverage/modules/cross_scope_directory.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "kCrossScopeDirectoryIssue = 3125",
+            "struct CrossScopeEntry",
+            "struct CrossScopeFilter",
+            "struct CrossScopeSnapshot",
+            "cross_scope_directory(std::span<AgentScope* const>",
+            "source_path",
+            "source_seq",
+            "dedup_by_name",
+            "bp_scope_id()"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "cross_scope_directory_total",
+            "cross_scope_directory_entries_total",
+            "cross_scope_directory_sources_total",
+            "agent_directory_total",
+            "agent_directory_entries_total"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "cross-scope-directory-total",
+            "cross-scope-directory-entries-total",
+            "cross-scope-directory-sources-total",
+            "schema-3125",
+            "issue-3125",
+            "cross-scope-directory-wired",
+            "kCrossScopeDirectoryIssue"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/README.md",
+          "contains": [
+            "orch:cross-scope-directory",
+            "cross-scope directory merge",
+            "CrossScopeFilter",
+            "CrossScopeEntry",
+            "CrossScopeSnapshot",
+            "cross_scope_directory",
+            "bp_scope_id()",
+            "dedup_by_name",
+            "no process-global registry"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_agent_scope.cpp",
+          "contains": [
+            "ac3125_cross_scope_directory",
+            "kCrossScopeDirectoryIssue = 3125",
+            "cross_scope_directory(std::span<AgentScope* const>",
+            "cross_scope_directory_sources_total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_agent_name_table_isolation.cpp",
+          "contains": [
+            "ac3125_cross_scope_isolation",
+            "#3125",
+            "cross_scope_directory",
+            "agent_name_table.h does NOT reference cross_scope_directory"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_orch_scope.cpp",
+          "contains": [
+            "ac3125",
+            "kCrossScopeDirectoryIssue = 3125",
+            "cross-scope-directory-wired",
+            "schema-3125"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "tests/",
+          "contains": [
+            "no tests/issues/test_issue_3125.cpp (per #81967 src/-aligned suite)"
+          ]
+        }
+      ],
+      "skip": true
+    },
+    {
+      "issue": 3127,
+      "title": "[P0][orch/mailbox] Scope BP gauge map overflow falls back to process-global bucket — multi-tenant / multi-scope storm can mis-admit or mis-deny.",
+      "ok": "OK: mailbox BP scope map overflow isolation — all 6 AC rows satisfied",
+      "source_script": "scripts/coverage/modules/mailbox_bp_overflow.py",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "struct ScopeBpOverflowGauge",
+            "inline ScopeBpOverflowGauge g_scope_bp_overflow{}",
+            "spawn_bp_scope_overflow_dropped_total",
+            "production_defaults_active()",
+            "kMailboxBpScopeMapCap",
+            "spawn_bp_scope_overflow_total",
+            "g_scope_bp_map"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "if (production_defaults_active())",
+            "g_scope_bp_overflow.recent.fetch_add",
+            "g_scope_bp_overflow.last_event_us.store",
+            "spawn_bp_scope_overflow_dropped_total.fetch_add",
+            "return;",
+            "g_scope_bp_map.erase(coldest)"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "return gauge->recent.load(std::memory_order_relaxed)",
+            "g_scope_bp_overflow.last_event_us.load(std::memory_order_acquire)",
+            "if (production_defaults_active())",
+            "return 0;"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "g_scope_bp_overflow.recent.store(0, std::memory_order_release)",
+            "g_scope_bp_overflow.last_event_us.store(0, std::memory_order_release)",
+            "production_defaults_active()",
+            "for (const auto& [_, g] : g_scope_bp_map)"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "#3127",
+            "ScopeBpOverflowGauge",
+            "spawn_bp_scope_overflow_dropped_total",
+            "production_defaults_active()",
+            "load_mailbox_bp_recent",
+            "Soft/Off",
+            "kMailboxBpScopeMapCap"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_per_scope_bp_admit.cpp",
+          "contains": [
+            "spawn_bp_admit_reject_override_total"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3179,
+      "title": "production bare spawn defaults bp_scope_id to a non-empty non-process key (cross-tenant admit isolation gap)",
+      "ok": "OK: bare spawn bp_scope_id resolver — all AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "resolve_bare_bp_scope_id",
+            "current_quota_tenant",
+            "\"t:\" + std::to_string(tid)",
+            "\"bare:\" + std::to_string(n)",
+            "h.bp_scope_id = resolve_bare_bp_scope_id(spec.bp_scope_id);",
+            "production_scope_bp_inherit"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "if (!production_scope_bp_inherit()) return {};",
+            "AURA_SANDBOX"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "if (!explicit_id.empty()) return std::string(explicit_id);"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "if (spec.bp_scope_id.empty() && production_scope_bp_inherit())",
+            "spec.bp_scope_id = bp_scope_id_;",
+            "spawn_bp_scope_inherited_total"
+          ]
+        },
+        {
+          "ac": "AC4_negative",
+          "path": "src/orch/agent_scope.h",
+          "must_not_contain": [
+            "resolve_bare_bp_scope_id"
+          ],
+          "exists": true,
+          "nonempty": true
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "spawn_agent_with_mailbox",
+            "h.bp_scope_id",
+            "note_mailbox_bp_recent_event"
+          ]
+        },
+        {
+          "ac": "AC6_test",
+          "path": "tests/orch/test_bare_bp_resolve.cpp",
+          "contains": [
+            "#3179",
+            "resolve_bare_bp_scope_id",
+            "production_scope_bp_inherit",
+            "spawn_agent_with_mailbox",
+            "h_a.bp_scope_id != h_b.bp_scope_id"
+          ]
+        },
+        {
+          "ac": "lineage_#3015",
+          "path": "scripts/coverage/modules/scope_bp_inherit.py",
+          "contains": [
+            "production_scope_bp_inherit",
+            "bp_scope_id"
+          ]
+        },
+        {
+          "ac": "lineage_#3147",
+          "path": "scripts/coverage/modules/mailbox_bp_scope_handle.py",
+          "contains": [
+            "h.bp_scope_id"
+          ]
+        },
+        {
+          "ac": "build_py_wire",
+          "wired": "check_domain_misc"
+        }
+      ],
+      "skip": true
+    },
+    {
+      "issue": 3206,
+      "title": "apply_workflow residual Cancel/JoinDrain under production.",
+      "ok": "OK: folded from check_workflow_residual_action_3206.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kWorkflowResidualActionIssue = 3206",
+            "CancelOnResidual",
+            "JoinDrainOnResidual",
+            "kResidualJoinDrainMs",
+            "workflow_residual_cancel_total",
+            "complete_agent_join_cleanup"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_failure_policy_bridge.cpp",
+          "contains": [
+            "ac3206_1_soft_quiet",
+            "ac3206_2_prod_cancel",
+            "ac3206_3_join_drain",
+            "ac3206_5_source_linter"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "production_defaults_active()",
+            "apply_residual_reclaim_action",
+            "scope.cancel_all()"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "residual-action",
+            "schema-3206",
+            "workflow-residual-join-drain-total"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/README.md",
+          "contains": [
+            "3206"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "class AgentRegistry"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/orch/test_issue_3206.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3206-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3208,
+      "title": "[P1][orch/scope] Production default on_join_fail remains ReportOnly after #3052",
+      "ok": "OK: production default on_join_fail Cancel when unset — Soft/explicit ReportOnly unchanged; Reclaimed skip #2661; orch:scope-join-all hash on-join-fail-effective + join-fail-action-taken; additive agent_join_fail_action_cancel_total.",
+      "source_script": "scripts/coverage/checks/check_join_fail_production_default_3208.py",
+      "checks": [
+        {
+          "ac": "AC2-3208",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "resolve_on_join_fail",
+            "AURA_JOIN_FAIL_ACTION",
+            "request_cancel()"
+          ]
+        },
+        {
+          "ac": "AC4-3208",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "on-join-fail-effective",
+            "join-fail-action-taken",
+            "schema-3208"
+          ]
+        },
+        {
+          "ac": "AC5-3208-test",
+          "path": "tests/orch/test_agent_failure_policy.cpp",
+          "contains": [
+            "ac3208_1_soft_explicit_report_only",
+            "ac3208_2_prod_unset_cancel",
+            "ac3208_3_reclaimed_skip"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kJoinFailProductionDefaultIssue = 3208",
+            "agent_join_fail_action_cancel_total",
+            "on_join_fail = AgentFailureAction::ReportOnly"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "production_defaults_active()",
+            "reclaimed_deferred_cleanup",
+            "#2661",
+            "std::optional<AgentFailurePolicy>"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "agent-join-fail-action-cancel-total",
+            "join-fail-production-default-wired"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_agent_failure_policy.cpp",
+          "contains": [
+            "ac3208_4_hash_and_soak",
+            "HardDeny"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/README.md",
+          "contains": [
+            "3208"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "class AgentRegistry"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/orch/test_issue_3208.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3208-*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3529,
+      "title": "production Reclaimed + body-alive quota recycle after timeout",
+      "ok": "OK: timeout-gated Reclaimed quota force-release — Soft zero-cost; #2661 body-stack; #3012 dtor still releases.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kReclaimedQuotaForceReleaseIssue = 3529",
+            "reclaimed_quota_force_released_total{0}",
+            "AURA_RECLAIMED_QUOTA_TIMEOUT_MS",
+            "kReclaimedQuotaTimeoutMsDefault = 60000",
+            "reclaimed_quota_stuck_past_timeout"
+          ]
+        },
+        {
+          "ac": "AC3-ensure",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "ensure_reclaimed_cleanup",
+            "reclaimed_quota_force_released_total.fetch_add"
+          ]
+        },
+        {
+          "ac": "AC4-query",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "reclaimed-quota-force-released-total",
+            "schema-3529"
+          ]
+        },
+        {
+          "ac": "AC1-test",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac3529_1_dtor_timeout_force_releases",
+            "ac3529_2_soft_zero_cost",
+            "ac3529_3_ensure_timeout_force_releases",
+            "ac3529_4_source_cite_and_no_invent"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_3529.cpp",
+            "tests/issues/test_issue_3529.cpp",
+            "docs/design/3529-reclaimed-quota.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3564,
+      "title": "Aura name-table / Scope find+put recycle Reclaimed quota",
+      "ok": "OK: non-dtor Reclaimed quota recycle on find/put — Soft zero-cost; #2661 body-stack; #3467 flags stay.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kReclaimedNameTableQuotaRecycleIssue = 3564",
+            "maybe_force_release_reclaimed_quota"
+          ]
+        },
+        {
+          "ac": "AC1-find",
+          "path": "src/compiler/agent_name_table.h",
+          "contains": [
+            "maybe_force_release_reclaimed_quota"
+          ]
+        },
+        {
+          "ac": "AC3-scope",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "maybe_force_release_reclaimed_quota"
+          ]
+        },
+        {
+          "ac": "AC5-query",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "schema-3564",
+            "issue-3564"
+          ]
+        },
+        {
+          "ac": "AC5-test",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac3564_1_name_table_find_recycles",
+            "ac3564_2_soft_find_zero_cost",
+            "ac3564_3_scope_find_recycles",
+            "ac3564_4_put_other_name_walks",
+            "ac3564_5_source_cite_and_no_invent"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/orch/test_issue_3564.cpp",
+            "tests/issues/test_issue_3564.cpp",
+            "docs/design/3564-name-table-quota.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3632,
+      "title": "mailbox BP sender attribution sketch — cross-scope storms name the flooding scope.",
+      "ok": "OK: sender attribution — all AC contract rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "std::atomic<std::uint64_t> top_sender_fiber[4]{}",
+            "std::atomic<std::uint64_t> top_sender_bp[4]{}"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "std::uint64_t from_fiber = 0) noexcept"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "gauge->top_sender_bp[i].fetch_add(1, std::memory_order_relaxed)",
+            "gauge->top_sender_fiber[min_i].store(from_fiber, std::memory_order_relaxed)"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "if (from_fiber != 0) {"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "for (auto& s : g->top_sender_fiber)",
+            "for (auto& b : g->top_sender_bp)"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "const auto send_from_fiber = msg.from_fiber;",
+            "note_mailbox_bp_recent_event(h.bp_scope_id, send_from_fiber);"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "const auto keepalive_from_fiber = msg.from_fiber;",
+            "note_mailbox_bp_recent_event(h.bp_scope_id, keepalive_from_fiber);"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "g_mf_mailbox_bp_note_sender",
+            "g_mf_mailbox_bp_note_sender = from_fiber;"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "path": "src/compiler/evaluator_fiber_mutation.cpp",
+          "contains": [
+            "g_mf_mailbox_bp_note_sender);"
+          ]
+        },
+        {
+          "ac": "AC9",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "bp-hot-sender-scopes",
+            "bp-hot-scope[",
+            "\"schema-3632\", 3632",
+            "\"issue-3632\", 3632"
+          ]
+        },
+        {
+          "ac": "AC10",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "if (scope_id.empty()) {"
+          ]
+        },
+        {
+          "ac": "AC12",
+          "path": "tests/orch/test_mailbox_bp_admit.cpp",
+          "contains": [
+            "3632 AC1: sketch names sender 4242",
+            "3632 AC2: quiet window resets sketch",
+            "3632 AC3: empty scope skips sketch (process bucket only)"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3805,
+      "title": "abandon/force-recycle live-body husk must not be",
+      "ok": "OK: folded from check_abandoned_live_name_reuse_3805.py — all AC rows satisfied",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kAbandonedLiveNameReuseIssue = 3805",
+            "slot_is_abandoned_live",
+            "h.name.empty() && !h.mailbox",
+            "#2661"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/agent_name_table.h",
+          "contains": [
+            "slot_is_abandoned_live(it->second)",
+            "impl_->agents_.erase(it);",
+            "aura::orch::slot_is_reclaimable_clean(it->second) ||\n                aura::orch::slot_is_abandoned_live(it->second)",
+            "if (it->second.must_wait_reclaimed || it->second.reclaimed_deferred_cleanup)",
+            "slot_is_reclaimable_clean"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "slot_is_abandoned_live(h)",
+            "filter-out; identity plane consistent"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "src/orch/agent_spawn.h",
+          "absent": [
+            "delete h.fiber"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac3805_1_put_retires_abandoned_live_not_move_assign",
+            "ac3805_2_directory_scope_skip_abandoned_ghost",
+            "ac3805_3_soft_and_done_path_unchanged",
+            "ac3805_4_no_body_stack_free_on_retire",
+            "ac3805_5_source_cite_and_linter"
+          ]
+        },
+        {
+          "ac": "AC6",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "absent": [
+            "abandoned-live-name-reuse"
+          ]
+        },
+        {
+          "ac": "AC7",
+          "forbid": [
+            "tests/orch/test_issue_3805.cpp",
+            "tests/issues/test_issue_3805.cpp"
+          ]
+        },
+        {
+          "ac": "AC8",
+          "forbid_glob": [
+            "docs/design/3805*"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3841,
+      "title": "quota recycle must not clear must_wait as cleaned",
+      "ok": "OK: quota-only recycle keeps must_wait; auto-wait/abandon SSOT; Soft production-gated.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kQuotaRecycleMustWaitSsotIssue = 3841",
+            "quota_recycled_pending"
+          ]
+        },
+        {
+          "ac": "AC1-ensure",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "(void)maybe_force_release_reclaimed_quota(h);"
+          ]
+        },
+        {
+          "ac": "AC4-test",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac3841_1_ensure_keeps_must_wait_after_quota_recycle",
+            "ac3841_2_auto_wait_not_done_from_quota_alone",
+            "ac3841_3_abandon_after_quota_recycle_not_invalid",
+            "ac3841_4_batch_keeps_must_wait_after_quota_recycle",
+            "ac3841_5_soft_and_source_cite"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_3841.cpp",
+            "tests/issues/test_issue_3841.cpp",
+            "docs/design/3841-quota-recycle-must-wait.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3842,
+      "title": "AgentScope::sweep_reclaimed_pending for Scope-owned vector hosts",
+      "ok": "OK: Scope sweep drains Reclaimed-pending via ensure SSOT; Soft gated; no AgentRegistry.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "kScopeSweepReclaimedPendingIssue = 3842"
+          ]
+        },
+        {
+          "ac": "AC1-sweep",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "sweep_reclaimed_pending()",
+            "SweepReclaimedPendingResult",
+            "ensure_reclaimed_cleanup(h)"
+          ]
+        },
+        {
+          "ac": "AC4-test",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac3842_1_scope_sweep_cleans_vector_host_after_body_exit",
+            "ac3842_2_scope_sweep_timeout_keeps_pending_no_force",
+            "ac3842_3_soft_zero_cost_no_force",
+            "ac3842_4_spawn_registers_with_scope_lifetime",
+            "ac3842_5_source_cite_linter_no_invent"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_3842.cpp",
+            "tests/issues/test_issue_3842.cpp",
+            "docs/design/3842-scope-sweep-reclaimed.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 3880,
+      "title": "live-Reclaimed dtor detaches mailbox so Fiber::mailbox_ is not dangling",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "mailbox->detach(fiber)",
+            "mailbox.reset()"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "3880 AC1: Fiber::mailbox_ cleared after live dtor",
+            "3880 AC2: Soft does not detach (Soft/Off zero-cost)",
+            "ac3880_1_live_dtor_detaches_mailbox"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "forbid": [
+            "tests/orch/test_issue_3880.cpp",
+            "tests/issues/test_issue_3880.cpp",
+            "docs/design/3880-reclaimed-dtor-mailbox.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4645,
+      "title": "the owner-drop reclaim writers close the source mailbox, so a stale import proxy cannot push into a queue whose only consumer is gone",
+      "ok": "OK #4645 owner-drop close: abandon_reclaimed / maybe_force_recycle_reclaimed_slot / the live-Reclaimed ~AgentHandle arm close the source mailbox before the reset, so the later import-proxy send is Closed (existing deny-class 'closed')",
+      "checks": [
+        {
+          "ac": "AC1-owner-drop-close",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "close_owner_dropped_mailbox",
+            "h.mailbox->close();",
+            "h.mailbox.reset();"
+          ]
+        },
+        {
+          "ac": "AC2-mailbox-close-contract",
+          "path": "src/serve/multi_fiber_mailbox.h",
+          "contains": [
+            "void close() noexcept",
+            "PushStatus::Closed"
+          ]
+        },
+        {
+          "ac": "AC3-runtime-acs",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac4645_1_abandon_closes_source_mailbox_proxy_send_closed",
+            "ac4645_2_name_table_resolve_retires_abandoned_source",
+            "ac4645_3_live_dtor_closes_source_mailbox",
+            "ac4645_4_soft_face_unchanged",
+            "ac4645_5_source_cite_three_writers_no_invent",
+            "4645 AC1: proxy send is Closed after the owner drop"
+          ]
+        },
+        {
+          "ac": "AC4-no-invent",
+          "forbid": [
+            "tests/orch/test_issue_4645.cpp",
+            "tests/issues/test_issue_4645.cpp",
+            "docs/design/4645-owner-drop-mailbox-close.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4658,
+      "title": "production AgentScope adopt so bare handles are covered by the Scope-local reclaimed sweep",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "bool adopt(AgentHandle& h)",
+            "specs_.push_back(AgentSpec{})",
+            "not restartable (#3250 plane)"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "AgentScope::adopt",
+            "deliberately no process-global registry",
+            "adopt keep today's contract"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac4658_1_bare_spawn_adopt_then_sweep_cleans",
+            "ac4658_2_bare_spawn_no_adopt_contract_unchanged",
+            "ac4658_3_soft_face_zero_cost_adopt_opt_in",
+            "ac4658_4_adopt_rejects_and_source_cite"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_4658.cpp",
+            "tests/issues/test_issue_4658.cpp",
+            "docs/design/4658-scope-adopt.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4659,
+      "title": "drain_ms=0 joins get a floor auto-wait budget (max(drain_ms, 1) * 8)",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "std::max(drain_ms, std::uint64_t{1}) * 8",
+            "kJoinDrainResidualHardMsDefault",
+            "wr.status == serve::JoinStatus::Invalid || elapsed_ms >= retry_budget_ms"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "scripts/coverage_join_reclaim_retry.py",
+          "contains": [
+            "#4659 zero-drain floor",
+            "3595 AC2: budget reuses the #2227 min(drain*8, hard) shape "
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_join_drain_reclaim.cpp",
+          "contains": [
+            "ac4659_1_zero_drain_batch_floor_cleans_late_exit",
+            "ac4659_2_budget_formula_floor",
+            "ac4659_3_drain_window_unchanged",
+            "ac4659_4_single_join_one_shot_window_unchanged",
+            "ac4659_6_source_cite"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_4659.cpp",
+            "tests/issues/test_issue_4659.cpp",
+            "docs/design/4659-drain-zero-floor.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4725,
+      "title": "a scope task spawned after orch:supervise-batch keeps its body closure alive until the worker fiber applies it (the #4713 tree-walker reclaim no longer erases a pending body, so the first K yield-waiting tasks run instead of being silently dropped while join-all reports ok).",
+      "ok": "OK: scope waiter pin - spawn_agent_with_mailbox roots the pending body closure from spawn until the body applies it (keyed #4697 watermark), all six yield waiters run after supervise-batch, no test_issue_* file",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "next_orch_pending_body_token",
+            "aura_fiber_root_pending_body(pin_ev, pin_cid, pin_token)",
+            "pending_body_pin.handed_off = true;",
+            "aura_fiber_release_pending_body(ev, token)",
+            "std::uint64_t body_closure_id = 0;"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "spec.body_evaluator = static_cast<void*>(&ev);",
+            "spec.body_closure_id = cid.value_or(0);"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_scope_join_tree_visibility.cpp",
+          "contains": [
+            "4725 AC1",
+            "4725 AC2",
+            "run_waiters",
+            "ok:dddddd",
+            "supervise_prefix",
+            "agent_cid_live"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/orch/test_scope_join_tree_visibility.cpp",
+          "contains": [
+            "4725 AC3: no test_issue_4725.cpp"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "forbid": [
+            "tests/orch/test_issue_4725.cpp",
+            "tests/issues/test_issue_4725.cpp",
+            "docs/design/4725-scope-waiter-pin.md"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 4726,
+      "title": "the same pending-body pin removes the intermittent post-orch:run-workflow waiter loss (join-all no longer times out with every waiter body never applied).",
+      "ok": "OK: workflow waiter pin - the shared pending-body closure root covers the run-workflow entry, five consecutive runs all six waiters done, no test_issue_* file",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "aura_fiber_root_pending_body(pin_ev, pin_cid, pin_token)",
+            "next_orch_pending_body_token"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "spec.body_closure_id = cid.value_or(0);"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/orch/test_scope_join_tree_visibility.cpp",
+          "contains": [
+            "4726 AC1: yield waiters survive orch:run-workflow",
+            "workflow_prefix",
+            "orch:run-workflow",
+            "workflow_ok == 5"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "forbid": [
+            "tests/orch/test_issue_4726.cpp",
+            "tests/issues/test_issue_4726.cpp"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 5053,
+      "title": "an agent body must not run before the spawn published the handle in the name table.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_spawn.h",
+          "contains": [
+            "AgentPublishGate"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/orch/agent_scope.h",
+          "contains": [
+            "publish_gate"
+          ]
+        },
+        {
+          "ac": "AC1",
+          "path": "src/compiler/evaluator_primitives_agent.cpp",
+          "contains": [
+            "publish_gate"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "tests/orch/test_agent_ask.cpp",
+          "contains": [
+            "5053: the body waits until the handle is published",
+            "5053: a cancelled spawn never runs its body"
+          ]
+        }
+      ]
+    }
+  ]
+}

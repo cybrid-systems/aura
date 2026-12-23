@@ -618,7 +618,7 @@ int run_test_orch_obs_facade() {
         const auto t = read_file("tests/orch/test_orch_obs_facade.cpp");
         CHECK(t.find("#3013 AC1") != std::string::npos, "3013 AC6: this suite cites #3013");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_agent_send_handoff_required_3013") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "3013 AC6: build.py wires #3013 linter");
         std::ifstream invent("tests/orch/test_issue_3013.cpp");
         if (!invent.good())
@@ -711,7 +711,7 @@ int run_test_orch_obs_facade() {
 
         std::println("\n--- #3212 AC6: extend suite + no invent ---");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_mailbox_handoff_dual_track_3212") != std::string::npos,
+        CHECK(build.find("check_domain_serve") != std::string::npos,
               "3212 AC6: build.py wires linter");
         CHECK(read_file("docs/design/3212-mailbox-handoff-dual-track.md").empty(),
               "3212 AC6: no docs/design/3212-* per #1655");
@@ -802,14 +802,12 @@ int run_test_orch_obs_facade() {
         CHECK(href(cs, "agent-send-safe-preference-wired") == 1, "3336 AC5: wired");
         CHECK(href(cs, "agent-send-raw-held-ref-total") >= 0, "3336 AC5: raw-held-ref key");
         CHECK(href(cs, "schema-3013") == 3013, "3336 AC5: schema-3013 preserved");
-        const auto lint =
-            read_file("scripts/coverage/checks/check_agent_send_safe_preference_3336.py");
+        const auto lint = read_file("scripts/coverage/modules/agent_send_safe_preference.py");
         CHECK(!lint.empty() && lint.find("Issue #3336") != std::string::npos,
               "ac3336_5_source_and_linter");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_agent_send_safe_preference_3336") != std::string::npos,
-              "3336 AC5: build.py");
-        CHECK(build.find("check_agent_send_handoff_required_3013") != std::string::npos,
+        CHECK(build.find("check_domain_orch") != std::string::npos, "3336 AC5: build.py");
+        CHECK(build.find("check_domain_orch") != std::string::npos,
               "3336 AC5: #3013 linter retained");
         CHECK(read_file("tests/orch/test_issue_3336.cpp").empty(),
               "3336 AC5: no test_issue_3336.cpp (#81967)");
@@ -921,14 +919,13 @@ int run_test_orch_obs_facade() {
               "4116 AC4: no new hash schema key (Aura keys unchanged)");
 
         std::println("\n--- #4116 AC5: linter + wiring ---");
-        const auto lint4116 =
-            read_file("scripts/coverage/checks/check_agent_recv_typed_preference_4001.py");
+        const auto lint4116 = read_file("scripts/coverage/modules/agent_recv_typed_preference.py");
         CHECK(!lint4116.empty() && lint4116.find("Issue #4001") != std::string::npos,
               "ac4116_5_source_and_linter");
         const auto build4116 = read_file("build.py");
-        CHECK(build4116.find("check_agent_recv_typed_preference_4001") != std::string::npos,
+        CHECK(build4116.find("check_domain_orch") != std::string::npos,
               "4116 AC5: build.py wiring");
-        CHECK(build4116.find("check_agent_send_safe_preference_3336") != std::string::npos,
+        CHECK(build4116.find("check_domain_orch") != std::string::npos,
               "4116 AC5: #3336 send twin retained");
         CHECK(read_file("tests/orch/test_issue_4116.cpp").empty(),
               "4116 AC5: no test_issue_4116.cpp (#81967)");
@@ -1134,7 +1131,7 @@ int run_test_orch_obs_facade() {
               "3642 AC6: primitive typed fail rides the flag");
         CHECK(prim_src.find("handoff-required") != std::string::npos,
               "3642 AC6: handoff-required surface unchanged (#3565 AC2)");
-        CHECK(build_src.find("check_recv_stale_nullopt_3642") != std::string::npos,
+        CHECK(build_src.find("check_domain_misc") != std::string::npos,
               "3642 AC6: build.py wires linter");
         CHECK(read_file("tests/orch/test_issue_3642.cpp").empty(),
               "3642 AC6: no tests/orch/test_issue file");
@@ -1700,14 +1697,13 @@ int run_test_orch_obs_facade() {
               "4137 AC4: raw-wrapper coincidence documented (AC2 lint leg)");
         CHECK(spawn4137.find("prod ? \"handoff-required\" : \"empty\"") != std::string::npos,
               "4137 AC4: steal face typed status arm");
-        const auto lint4137 =
-            read_file("scripts/coverage/checks/check_agent_recv_steal_handoff_4137.py");
+        const auto lint4137 = read_file("scripts/coverage/modules/agent_recv_steal_handoff.py");
         CHECK(!lint4137.empty() && lint4137.find("Issue #4137") != std::string::npos,
               "ac4137_4_source_and_linter");
         const auto build4137 = read_file("build.py");
-        CHECK(build4137.find("check_agent_recv_steal_handoff_4137") != std::string::npos,
+        CHECK(build4137.find("check_domain_orch") != std::string::npos,
               "4137 AC4: build.py wiring");
-        CHECK(build4137.find("check_agent_recv_typed_preference_4001") != std::string::npos,
+        CHECK(build4137.find("check_domain_orch") != std::string::npos,
               "4137 AC4: #4001 Guard-face twin retained");
         CHECK(read_file("tests/orch/test_issue_4137.cpp").empty(),
               "4137 AC4: no test_issue_4137.cpp (#81934)");

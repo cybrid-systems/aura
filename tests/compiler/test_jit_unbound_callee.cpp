@@ -138,10 +138,10 @@ int run_test_jit_unbound_callee() {
     {
         std::println("\n--- AC4: gate wiring ---");
         auto build = read_file("build.py");
-        CHECK(build.find("check_jit_unbound_callee_4607.py") != std::string::npos,
+        CHECK(build.find("check_domain_jit.py") != std::string::npos,
               "AC4: build.py registers the linter");
         auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-        CHECK(allow.find("check_jit_unbound_callee_4607.py") != std::string::npos,
+        CHECK(allow.find("check_domain_jit.py") != std::string::npos,
               "AC4: root_check_allowlist.txt lists the linter");
     }
 

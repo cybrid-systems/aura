@@ -218,9 +218,9 @@ static void ac7_source_and_gate() {
     CHECK(cmake.find("test_tenant_scope_fiber_mandate") != std::string::npos,
           "AC7: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2491.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/serve.json").empty(),
           "AC7: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2491.json");
+    const auto gate = read_file("scripts/coverage/manifests/serve.json");
     CHECK(!gate.empty() && gate.find("Issue #2491") != std::string::npos,
           "AC7: coverage linter present");
 }
@@ -267,7 +267,7 @@ static void ac2839_4_soft_no_hard_on_off() {
 static void ac2839_6_linter_wire() {
     std::println("\n--- #2839 AC6: linter wire ---");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_side_effect_fiber_principal_2839") != std::string::npos,
+    CHECK(build.find("check_domain_serve") != std::string::npos,
           "2839 AC6: build.py wires #2839 linter");
     std::ifstream invent("tests/compiler/test_issue_2839.cpp");
     if (!invent)
@@ -279,7 +279,7 @@ static void ac2839_6_linter_wire() {
 // Verifies the #2881 residual coverage markers are present in the three
 // lineage TUs (evaluator_security, posture prim, compile prim) — mirrors
 // the #2839 cross-cite above. Source-cite ships with the constants; the
-// linter (check_side_effect_fiber_principal_2839.py) cross-checks these
+// linter (check_domain_serve.py) cross-checks these
 // references plus the inventory counts.
 static void ac2881_residual_coverage_cross_cite() {
     std::println("\n--- #2881: residual coverage cross-cite ---");
@@ -522,8 +522,7 @@ static void ac2942_node_id_mandate_cross_cite() {
     const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_side_effect_node_id_mandate_2942.py");
+    const auto lint = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
     CHECK(sec.find("Issue #2942") != std::string::npos,
           "2942: evaluator_security.cpp cites Issue #2942");
     CHECK(mutate.find("require_effect_for_node_id") != std::string::npos,
@@ -536,8 +535,7 @@ static void ac2942_node_id_mandate_cross_cite() {
     CHECK(ixx.find("kNodeIdMandateWired") != std::string::npos, "2942: kNodeIdMandateWired");
     CHECK(ixx.find("kNodeIdMandateExemptOpsCount") != std::string::npos,
           "2942: kNodeIdMandateExemptOpsCount");
-    CHECK(build.find("check_side_effect_node_id_mandate_2942") != std::string::npos,
-          "2942: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "2942: build.py wires linter");
     CHECK(lint.find("Issue #2942") != std::string::npos, "2942: linter present");
     // Lineage preserved.
     CHECK(posture.find("schema-2881") != std::string::npos, "2942: schema-2881 preserved");
@@ -613,11 +611,10 @@ static void ac3275_3_soft_no_abort_path() {
 static void ac3275_4_linter_and_no_invent() {
     std::println("\n--- #3275 AC4: linter wired + no invent ---");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_tenant_scope_link_gate_3275.py");
+    const auto lint = read_file("scripts/coverage/modules/tenant_scope_link_gate.py");
     CHECK(!lint.empty() && lint.find("Issue #3275") != std::string::npos,
           "3275 AC4: linter file present");
-    CHECK(build.find("check_tenant_scope_link_gate_3275") != std::string::npos,
-          "3275 AC4: build.py wires linter");
+    CHECK(build.find("check_domain_orch") != std::string::npos, "3275 AC4: build.py wires linter");
     std::ifstream invent("tests/compiler/test_issue_3275.cpp");
     if (!invent.good())
         invent.open("../tests/compiler/test_issue_3275.cpp");
@@ -865,8 +862,7 @@ static void ac3434_6_source_and_linter() {
     CHECK(prim.find("spec.tenant_id = tenant_id != 0 ? tenant_id : ev.capability_tenant_id()") !=
               std::string::npos,
           "3434 AC6: prim wires tenant (explicit > Evaluator capability)");
-    CHECK(build.find("check_tenant_spawn_mandate_3434") != std::string::npos,
-          "3434 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_orch") != std::string::npos, "3434 AC6: build.py wires linter");
     std::ifstream invent("tests/compiler/test_issue_3434.cpp");
     if (!invent.good())
         invent.open("../tests/compiler/test_issue_3434.cpp");

@@ -2898,7 +2898,7 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(build.find("cmd_deopt_pending_closure_call_3412_coverage") != std::string::npos,
               "3412 AC7: cmd_deopt_pending_closure_call_3412_coverage in build.py");
-        CHECK(build.find("check_deopt_pending_closure_call_3412") != std::string::npos,
+        CHECK(build.find("check_domain_gc") != std::string::npos,
               "3412 AC7: linter script registered");
     }
 
@@ -2951,7 +2951,7 @@ int main() {
                   read_file("tests/core/test_issue_3441.cpp").empty(),
               "3441 AC5: no test_issue_3441.cpp per #81934");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_deopt_pending_fast_path_3441") != std::string::npos,
+        CHECK(build.find("check_domain_misc") != std::string::npos,
               "3441 AC5: build.py wires linter");
     }
 
@@ -3052,7 +3052,7 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(build.find("cmd_partial_reemit_success_coverage_3413_coverage") != std::string::npos,
               "3413 AC7: cmd_partial_reemit_success_coverage_3413_coverage in build.py");
-        CHECK(build.find("check_partial_reemit_success_coverage_3413") != std::string::npos,
+        CHECK(build.find("check_domain_jit") != std::string::npos,
               "3413 AC7: linter script registered");
     }
 
@@ -3216,7 +3216,7 @@ int main() {
                   read_file("tests/core/test_issue_3445.cpp").empty(),
               "3445 AC6: no test_issue_3445.cpp per #81934");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_reemit_pipeline_reason_coverage_3445") != std::string::npos,
+        CHECK(build.find("check_domain_jit") != std::string::npos,
               "3445 AC6: build.py wires linter");
         CHECK(build.find("cmd_reemit_pipeline_reason_coverage_3445_coverage") != std::string::npos,
               "3445 AC6: coverage cmd registered");
@@ -3469,7 +3469,7 @@ int main() {
                   read_file("tests/core/test_issue_3447.cpp").empty(),
               "3447 AC6: no test_issue_3447.cpp per #81934");
         const auto build = read_file("build.py");
-        CHECK(build.find("check_jit_dual_fresh_c_bridge_3447") != std::string::npos,
+        CHECK(build.find("check_domain_jit") != std::string::npos,
               "3447 AC6: build.py wires linter");
         CHECK(read_file("src/compiler/evaluator_primitives_mutate.cpp").find("schema-3447") ==
                   std::string::npos,

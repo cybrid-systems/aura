@@ -478,17 +478,16 @@ static void ac3278_source_cite() {
     CHECK(src.find("is_sandbox_active()") != std::string::npos &&
               src.find("schema_homology_prod") != std::string::npos,
           "AC11: homology gate includes is_sandbox_active (#4249)");
-    auto lint = read_file("scripts/coverage/checks/check_cross_flat_schema_homology_3278.py");
+    auto lint = read_file("scripts/coverage/modules/cross_flat_schema_homology.py");
     CHECK(!lint.empty(), "AC11: linter present");
     CHECK(lint.find("3278") != std::string::npos, "AC11: linter cites #3278");
-    auto lint3340 =
-        read_file("scripts/coverage/checks/check_cross_flat_provenance_homology_3340.py");
+    auto lint3340 = read_file("scripts/coverage/modules/cross_flat_provenance_homology.py");
     CHECK(!lint3340.empty(), "AC11: #3340 linter present");
     CHECK(lint3340.find("3340") != std::string::npos, "AC11: linter cites #3340");
     auto bp = read_file("build.py");
-    CHECK(bp.find("check_cross_flat_schema_homology_3278.py") != std::string::npos,
+    CHECK(bp.find("check_domain_observability.py") != std::string::npos,
           "AC11: build.py wires #3278 linter");
-    CHECK(bp.find("check_cross_flat_provenance_homology_3340.py") != std::string::npos,
+    CHECK(bp.find("check_domain_misc.py") != std::string::npos,
           "AC11: build.py wires #3340 linter");
     CHECK(read_file("docs/design/3278-").empty(), "AC11: no docs/design per #1655");
     CHECK(read_file("tests/issues/test_issue_3278.cpp").empty(), "AC11: no invent test per #81967");

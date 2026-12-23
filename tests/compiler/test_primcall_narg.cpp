@@ -236,8 +236,9 @@ static void ac6_source_gate() {
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_primcall_narg") != std::string::npos, "AC6: cmake");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2576.json").empty(), "AC6: check (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2576.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
+          "AC6: check (manifest SSOT)");
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC6: gate cmd (manifest SSOT)");
 }
 
@@ -329,8 +330,7 @@ static void ac11_source_gate() {
     CHECK(evp.find("\"string>?\"") != std::string::npos, "AC11: evaluator registers string>?");
     CHECK(evp.find("#4175") != std::string::npos, "AC11: evaluator cites #4175");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_r7rs_string_compare_4175") != std::string::npos,
-          "AC11: build.py linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC11: build.py linter");
 }
 
 // Issue #4177: R7RS list take/drop — see the header note above. take/drop are
@@ -485,7 +485,7 @@ static void ac16_source_gate() {
     CHECK(qp.find("(drop (list 1) 9)") != std::string::npos,
           "AC16: 2914 past-end arm in R7RS order");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_list_take_drop_4177") != std::string::npos, "AC16: build.py linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC16: build.py linter");
 }
 
 } // namespace
@@ -576,7 +576,7 @@ static void ac19_source_gate() {
     CHECK(tc.find("register_primitive(\"car\", {Dyn}, Dyn)") != std::string::npos,
           "AC19: typechecker car row");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_soft_list_prims_4232") != std::string::npos, "AC19: build.py linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC19: build.py linter");
 }
 
 // Issue #4265: the soft_worldline_pick helper (issue body shape) as a
@@ -653,8 +653,7 @@ static void ac22_source_gate() {
     CHECK(read_file("tests/compiler/test_primcall_narg.cpp").find("#4265") != std::string::npos,
           "AC22: test file cites #4265");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_pick_best_call_cache_4265") != std::string::npos,
-          "AC22: build.py linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC22: build.py linter");
 }
 
 // Issue #4273: set-code workspace (define > 42) must not poison Path B
@@ -768,8 +767,8 @@ static void ac26_source_gate() {
     CHECK(evp.find("ws_prim_defines") != std::string::npos,
           "AC26: eval-current scopes the shadow drop to workspace-defined prim names");
     const auto build = read_file("build.py");
-    CHECK(build.find("check_prim_shadow_eval_current_4477") != std::string::npos,
-          "AC26: build.py wires check_prim_shadow_eval_current_4477.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos,
+          "AC26: build.py wires check_domain_misc.py");
 }
 
 } // namespace

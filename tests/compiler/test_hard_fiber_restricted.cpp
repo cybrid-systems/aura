@@ -272,7 +272,7 @@ int run_test_hard_fiber_restricted() {
                   def.find("#2943") != std::string::npos,
               "ac2943 AC6: security_defaults cites #2943");
         CHECK(cap.find("2943") != std::string::npos, "ac2943 AC6: capability_model cites #2943");
-        CHECK(build.find("check_production_hard_fiber_default_2943") != std::string::npos,
+        CHECK(build.find("check_domain_serve") != std::string::npos,
               "ac2943 AC6: build.py wires linter");
         std::ifstream invent("tests/compiler/test_issue_2943.cpp");
         if (!invent.good())

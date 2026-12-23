@@ -216,11 +216,10 @@ static void ac4_gate() {
     std::println("\n--- #2483 AC4: gate wiring ---");
     auto build = read_file("build.py");
     auto cmake = read_file("CMakeLists.txt");
-    CHECK(build.find("check_channel_rendezvous_2483") != std::string::npos,
-          "AC4: check script in build.py");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC4: check script in build.py");
     CHECK(build.find("cmd_channel_rendezvous_coverage") != std::string::npos, "AC4: coverage cmd");
     CHECK(cmake.find("test_channel_rendezvous") != std::string::npos, "AC4: cmake test");
-    CHECK(!read_file("scripts/coverage/checks/check_channel_rendezvous_2483.py").empty(),
+    CHECK(!read_file("scripts/coverage/modules/channel_rendezvous.py").empty(),
           "AC4: check script exists");
 }
 
@@ -334,7 +333,7 @@ static void ac6_source_a() {
 // ── Issue #4700 AC7: coverage manifest wiring ────────────────────
 static void ac7_coverage_manifest() {
     std::println("\n--- #4700 AC7: coverage manifest ---");
-    auto manifest = read_file("scripts/coverage/manifests/4700.json");
+    auto manifest = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!manifest.empty(), "AC7: manifest exists");
     CHECK(manifest.find("\"issue\": 4700") != std::string::npos,
           "AC7: manifest declares issue 4700");
@@ -463,7 +462,7 @@ static void ac10_source() {
     auto hdr = read_file("src/compiler/evaluator.ixx");
     CHECK(hdr.find("struct ChannelMessage") != std::string::npos,
           "AC10: the channel queue carries a ChannelMessage envelope");
-    auto manifest = read_file("scripts/coverage/manifests/4744.json");
+    auto manifest = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!manifest.empty(), "AC10: manifest exists");
     CHECK(manifest.find("\"issue\": 4744") != std::string::npos,
           "AC10: manifest declares issue 4744");

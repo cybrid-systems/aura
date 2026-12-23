@@ -115,7 +115,7 @@ Three channels register primitives and all are part of the catalog:
 
 `scripts/tools/prim_surface.py` is the single scan for all three channels.
 `scripts/tools/gen_docs.py` (docs) and
-`scripts/coverage/checks/check_primitive_tiers_5008.py` (gate) both import it, and
+`scripts/coverage/modules/primitive_tiers.py` (gate) both import it, and
 both read the same tier list, so `docs/generated/primitives.md` and the CI check
 cannot disagree.
 
@@ -136,7 +136,7 @@ per-name `note`. Do not hand-maintain a second list in a document.
 
 ### The growth gate
 
-`check_primitive_tiers_5008.py` enforces four things:
+`check_domain_jit.py` enforces four things:
 
 1. **Coverage** — every registered name has a tier; every tier entry still
    matches a registration (renames must update the list).
@@ -162,7 +162,7 @@ through `kernel_exceptions`, which is the contract's kernel exception table:
 > SRFI-151 bitwise names added with #5003, whose justification is recorded in
 > `rule_notes` (no bit operation existed in Aura before them).
 
-Run it directly (`python3 scripts/coverage/checks/check_primitive_tiers_5008.py`) or
+Run it directly (`python3 scripts/coverage/modules/primitive_tiers.py`) or
 through `./build.py gate --changed`, which auto-discovers `check_*.py`.
 `--report` prints the tier table plus which names have no `lib/std` caller —
 the evidence the deletion issues work from.

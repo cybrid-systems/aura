@@ -292,7 +292,7 @@ static void ac2644_source_cite() {
     auto audit_h = read_file("src/compiler/typed_mutation_audit.h");
     auto eval_tc = read_file("src/compiler/evaluator_typecheck.cpp");
     auto build = read_file("build.py");
-    auto linter = read_file("scripts/coverage/manifests/2644.json");
+    auto linter = read_file("scripts/coverage/manifests/compiler.json");
 
     // Helper declaration + implementation
     CHECK(tc.find("check_occurrence_refined_consistency") != std::string::npos,
@@ -320,7 +320,7 @@ static void ac2644_source_cite() {
           "#2644 AC5: production/Soft routing comment + key");
 
     // Linter registration in build.py
-    CHECK(!read_file("scripts/coverage/manifests/2644.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "#2644 AC5: build.py wires linter (manifest SSOT)");
     CHECK(linter.find("#2644") != std::string::npos, "#2644 AC5: linter cites #2644");
     CHECK(linter.find("check_occurrence_refined_consistency") != std::string::npos,
@@ -432,7 +432,7 @@ static void ac2671_schema_and_source() {
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto audit_h = read_file("src/compiler/typed_mutation_audit.h");
-    const auto lint = read_file("scripts/coverage/checks/check_composite_drift_inject_2671.py");
+    const auto lint = read_file("scripts/coverage/modules/composite_drift_inject.py");
     const auto build = read_file("build.py");
 
     // Helper declaration + definition.
@@ -460,7 +460,7 @@ static void ac2671_schema_and_source() {
     CHECK(lint.find("#2671") != std::string::npos, "#2671 AC6: linter cites #2671");
     CHECK(lint.find("inject_commit_occurrence_drift_for_test") != std::string::npos,
           "#2671 AC6: linter scans new helper symbol");
-    CHECK(build.find("check_composite_drift_inject_2671") != std::string::npos,
+    CHECK(build.find("check_domain_misc") != std::string::npos,
           "#2671 AC6: build.py references linter");
     CHECK(build.find("cmd_composite_drift_inject_2671_coverage") != std::string::npos,
           "#2671 AC6: build.py cmd wired");

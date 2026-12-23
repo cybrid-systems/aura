@@ -811,7 +811,7 @@ int run_test_agent_failure_policy() {
             std::println("  src/orch/agent_scope.h       watch_all BP pass after stall");
             std::println("  evaluator_primitives_agent   orch:scope-watch kwargs + query");
             std::println("  tests/orch/test_agent_failure_policy.cpp  #2887 ACs");
-            std::println("  scripts/coverage/checks/check_agent_bp_degrade_2887.py");
+            std::println("  scripts/coverage/modules/agent_bp_degrade.py");
             CHECK(true, "2887 AC6: source-cite");
         }
 

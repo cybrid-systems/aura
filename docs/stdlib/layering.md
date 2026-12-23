@@ -186,7 +186,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `bytevector` | 61 | 下沉 | R7RS surface stays as a wrapper over std/bytes (the pinnable, zero-copy core type). | core (std keeps the wrapper) | #5711 |
 | `vector-math` | 261 | 下沉 | f64 batch ops (dot, norm, axpy, cosine) are a hot path. The module stays as a wrapper, with a pure reference for differential tests. | core (std keeps the wrapper) | #5711 |
 
-A new `lib/std/*.aura` fails `scripts/coverage/checks/check_stdlib_layering.py`
+A new `lib/std/*.aura` fails `scripts/coverage/modules/stdlib_layering.py`
 until it has a row here. A row whose module is gone fails the same check.
 
 ## Retired (#5710)

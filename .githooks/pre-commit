@@ -207,10 +207,10 @@ if [ -n "$test_files" ]; then
     fi
 
     echo "pre-commit: running test includes linter (tests/ has staged changes)..."
-    if ! python3 "$ROOT/scripts/coverage/checks/check_test_includes.py" > /tmp/test_includes_check.log 2>&1; then
+    if ! python3 "$ROOT/scripts/coverage/modules/test_includes.py" > /tmp/test_includes_check.log 2>&1; then
         echo "❌ pre-commit: test includes linter failed. See /tmp/test_includes_check.log" >&2
         cat /tmp/test_includes_check.log >&2
-        echo "   Hint: run python3 scripts/coverage/checks/check_test_includes.py to see which include is broken." >&2
+        echo "   Hint: run python3 scripts/coverage/modules/test_includes.py to see which include is broken." >&2
         exit 1
     fi
     echo "pre-commit: test includes linter clean ✓"

@@ -165,9 +165,9 @@ static void ac6_source_and_gate() {
     CHECK(cmake.find("test_restricted_unset_principal") != std::string::npos,
           "AC6: CMake registers test");
     const auto build = read_file("build.py");
-    CHECK(!read_file("scripts/coverage/manifests/2385.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
-    const auto gate = read_file("scripts/coverage/manifests/2385.json");
+    const auto gate = read_file("scripts/coverage/manifests/core.json");
     CHECK(!gate.empty() && gate.find("Issue #2385") != std::string::npos,
           "AC6: coverage linter present");
 }

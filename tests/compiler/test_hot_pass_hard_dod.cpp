@@ -444,7 +444,7 @@ int run_test_hot_pass_hard_dod() {
 
         std::println("\n--- #3315 AC4: linter + no invent / docs ---");
         auto build = read_file("build.py");
-        CHECK(build.find("check_production_dirty_soa_no_pred_3315") != std::string::npos,
+        CHECK(build.find("check_domain_compiler") != std::string::npos,
               "3315 AC4: build.py wires linter");
         CHECK(read_file("tests/compiler/test_issue_3315.cpp").empty(), "3315 AC4: no invent");
         CHECK(read_file("docs/design/3315-production-dirty-soa-no-pred.md").empty(),
@@ -501,8 +501,7 @@ int run_test_hot_pass_hard_dod() {
         CHECK(svc.find("run_production_pipeline") != std::string::npos, "3329 AC4: service");
         CHECK(opt.find("run_production_pipeline") != std::string::npos, "3329 AC4: default pack");
         CHECK(core.find("no extra atomics") != std::string::npos, "3329 AC5: zero extra");
-        CHECK(build.find("check_production_pipeline_purity_3329") != std::string::npos,
-              "3329 AC4: build.py");
+        CHECK(build.find("check_domain_misc") != std::string::npos, "3329 AC4: build.py");
         CHECK(read_file("tests/compiler/test_issue_3329.cpp").empty(), "3329 AC4: no invent");
         CHECK(read_file("docs/design/3329-pass-purity.md").empty(), "3329 AC4: no docs/design");
         CHECK(cc.find("g_3329_") == std::string::npos, "3329 AC5: no g_3329_*");
@@ -555,7 +554,7 @@ int run_test_hot_pass_hard_dod() {
               "3870 AC4: negative static_assert");
         CHECK(core3870.find("purity declared") != std::string::npos,
               "3870 AC4: entry gate message updated");
-        CHECK(build3870.find("check_pass_purity_effect_3870") != std::string::npos,
+        CHECK(build3870.find("check_domain_compiler") != std::string::npos,
               "3870 AC4: build.py wires linter");
         CHECK(read_file("tests/compiler/test_issue_3870.cpp").empty(), "3870 AC4: no invent");
         CHECK(read_file("docs/design/3870-pass-purity-declared.md").empty(),

@@ -590,7 +590,7 @@ static void ac4157_shape_flip_stale_persist_fails_closed() {
 //        result cone via the mark_blocks_dirty batch entry — not
 //        mark_all_blocks_dirty).
 //   AC3: the cache entry resolves via the FnKey → name side index (O(1) in
-//        the FnKey; structural pin in check_shape_dirty_cone_4091.py) and
+//        the FnKey; structural pin in check_domain_compiler.py) and
 //        the flipped define still evaluates after the flip.
 static void ac4091_shape_flip_dirty_cone() {
     std::println("\n--- #4091: shape flip → result-block cone ---");
@@ -675,7 +675,7 @@ static void ac4091_shape_flip_dirty_cone() {
 //   #4108 AC3: make_fn_key collision safety — the stored-name recheck
 //        before insert_or_assign, the FnKey → name side index consulted
 //        before any scan, and result-block-only entry-function stamping —
-//        is pinned structurally by check_shape_sync_index_4108 (the
+//        is pinned structurally by check_domain_compiler (the
 //        #4091 O(1) discipline; no eval record path can drive a colliding
 //        or define-named key at runtime).
 static void ac4108_stable_sync_side_index() {

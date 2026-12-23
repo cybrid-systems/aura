@@ -222,7 +222,7 @@ static void ac5_source_and_linter() {
     const auto bh = read_file("src/compiler/aura_jit_bridge.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto met = read_file("src/compiler/observability_metrics.h");
-    const auto lint = read_file("scripts/coverage/manifests/2605.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto cmake = read_file("CMakeLists.txt");
     const auto build = read_file("build.py");
 
@@ -245,9 +245,9 @@ static void ac5_source_and_linter() {
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(cmake.find("test_anonymous_residual_stable_id_policy") != std::string::npos,
           "AC5: cmake");
-    CHECK(!read_file("scripts/coverage/manifests/2605.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py script (manifest SSOT)");
-    CHECK(!read_file("scripts/coverage/manifests/2605.json").empty(),
+    CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py cmd (manifest SSOT)");
 }
 
@@ -323,7 +323,7 @@ static void ac2637_schema_and_source_cite() {
     const auto shared = read_file("src/compiler/runtime_shared.h");
     const auto met = read_file("src/compiler/observability_metrics.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_sync_remount_anon_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/sync_remount_anon_coverage.py");
     const auto build = read_file("build.py");
     CHECK(rt.find("Issue #2637") != std::string::npos, "AC6: runtime cites #2637");
     CHECK(rt.find("aura_sync_remount_anon_live_closures") != std::string::npos,
@@ -352,8 +352,7 @@ static void ac2637_schema_and_source_cite() {
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_sync_remount_anon_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
-    CHECK(build.find("check_sync_remount_anon_coverage") != std::string::npos,
-          "AC6: build.py references linter");
+    CHECK(build.find("check_domain_tests") != std::string::npos, "AC6: build.py references linter");
 }
 
 // ── #2638: residual sid=0 growth hard cap + fail-closed drop/MustDeopt ──
@@ -525,7 +524,7 @@ static void ac2638_source_and_schema_cite() {
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto met = read_file("src/compiler/observability_metrics.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    const auto lint = read_file("scripts/coverage/checks/check_residual_sid0_cap_coverage.py");
+    const auto lint = read_file("scripts/coverage/modules/residual_sid0_cap_coverage.py");
     const auto build = read_file("build.py");
     CHECK(rt.find("Issue #2638") != std::string::npos, "AC6: runtime cites #2638");
     CHECK(rt.find("aura_residual_sid0_cap_default") != std::string::npos,
@@ -554,8 +553,7 @@ static void ac2638_source_and_schema_cite() {
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_residual_sid0_cap_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
-    CHECK(build.find("check_residual_sid0_cap_coverage") != std::string::npos,
-          "AC6: build.py references linter");
+    CHECK(build.find("check_domain_tests") != std::string::npos, "AC6: build.py references linter");
 }
 
 // ── Issue #2666: production-default anon sync remount ON ────────────────────
@@ -723,7 +721,7 @@ static void ac2893_5_source_and_linter() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto t = read_file("tests/compiler/test_anonymous_residual_stable_id_policy.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_pure_anon_adaptive_budget_2893.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_adaptive_budget.py");
     CHECK(rt.find("Issue #2893") != std::string::npos, "2893 AC5: runtime cites #2893");
     CHECK(br.find("Issue #2893") != std::string::npos, "2893 AC5: bridge cites #2893");
     CHECK(q.find("Issue #2893") != std::string::npos, "2893 AC5: obs_jit cites #2893");
@@ -733,8 +731,7 @@ static void ac2893_5_source_and_linter() {
         CHECK(t.find(fn) != std::string::npos, "2893 AC5: test fn " + std::string(fn));
     CHECK(!lint.empty() && lint.find("Issue #2893") != std::string::npos,
           "2893 AC5: linter present and cites #2893");
-    CHECK(build.find("check_pure_anon_adaptive_budget_2893") != std::string::npos,
-          "2893 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "2893 AC5: build.py wires linter");
     CHECK(read_file("docs/design/2893-pure-anon-adaptive-budget.md").empty(),
           "2893 AC5: no docs/design/2893-* per #1655");
 }
@@ -869,7 +866,7 @@ static void ac2950_6_source_and_linter() {
     const auto sh = read_file("src/compiler/runtime_shared.h");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_pure_anon_bg_remount_2950.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_bg_remount.py");
     CHECK(rt.find("Issue #2950") != std::string::npos, "2950 AC6: runtime cites #2950");
     CHECK(br.find("Issue #2950") != std::string::npos ||
               br.find("pure_anon_bg") != std::string::npos,
@@ -877,8 +874,7 @@ static void ac2950_6_source_and_linter() {
     CHECK(sh.find("aura_pure_anon_bg_enqueue") != std::string::npos, "2950 AC6: shared API");
     CHECK(stub.find("aura_pure_anon_bg_enqueue") != std::string::npos, "2950 AC6: weak stubs");
     CHECK(!lint.empty() && lint.find("Issue #2950") != std::string::npos, "2950 AC6: linter");
-    CHECK(build.find("check_pure_anon_bg_remount_2950") != std::string::npos,
-          "2950 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "2950 AC6: build.py wires linter");
     CHECK(read_file("docs/design/2950-pure-anon-bg-remount.md").empty(),
           "2950 AC6: no docs/design/");
 }
@@ -990,8 +986,7 @@ static void ac3024_5_source_and_linter() {
     const auto sh = read_file("src/compiler/runtime_shared.h");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_pure_anon_bg_overflow_must_deopt_3024.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_bg_overflow_must_deopt.py");
     CHECK(rt.find("Issue #3024") != std::string::npos, "3024 AC5: runtime cites #3024");
     CHECK(rt.find("pure_anon_bg_overflow_force_leave_native") != std::string::npos,
           "3024 AC5: overflow helper");
@@ -1004,8 +999,7 @@ static void ac3024_5_source_and_linter() {
     CHECK(stub.find("aura_pure_anon_bg_overflow_must_deopt_total_v_read") != std::string::npos,
           "3024 AC5: weak stub");
     CHECK(!lint.empty() && lint.find("Issue #3024") != std::string::npos, "3024 AC5: linter");
-    CHECK(build.find("check_pure_anon_bg_overflow_must_deopt_3024") != std::string::npos,
-          "3024 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3024 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3024-pure-anon-bg-overflow-must-deopt.md").empty(),
           "3024 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3024.cpp").empty(),
@@ -1137,8 +1131,7 @@ static void ac3060_5_source_and_linter() {
     std::println("\n--- #3060 AC5: source-cite + linter + no invent ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_pure_anon_pressure_force_leave_3060.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_pressure_force_leave.py");
     CHECK(rt.find("Issue #3060") != std::string::npos, "3060 AC5: runtime cites #3060");
     CHECK(rt.find("pure_anon_pressure_force_leave_oldest") != std::string::npos,
           "3060 AC5: pressure helper");
@@ -1146,8 +1139,7 @@ static void ac3060_5_source_and_linter() {
     CHECK(rt.find("pure_anon_bg_overflow_force_leave_native") != std::string::npos,
           "3060 AC5: reuses #3024 helper");
     CHECK(!lint.empty() && lint.find("Issue #3060") != std::string::npos, "3060 AC5: linter");
-    CHECK(build.find("check_pure_anon_pressure_force_leave_3060") != std::string::npos,
-          "3060 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3060 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3060-pure-anon-pressure-force.md").empty(),
           "3060 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3060.cpp").empty(),
@@ -1264,16 +1256,14 @@ static void ac3277_5_source_and_linter() {
     std::println("\n--- #3277 AC5: source-cite + linter + no invent ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_pure_anon_no_boundary_force_leave_3277.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_no_boundary_force_leave.py");
     CHECK(rt.find("Issue #3277") != std::string::npos, "3277 AC5: runtime cites #3277");
     CHECK(rt.find("close the no-boundary first-call hole") != std::string::npos,
           "3277 AC5: walk force-leave documented");
     CHECK(rt.find("pure_anon_pressure_force_leave_oldest(skip)") != std::string::npos,
           "3277 AC5: reuses #3060 pressure helper");
     CHECK(!lint.empty() && lint.find("Issue #3277") != std::string::npos, "3277 AC5: linter");
-    CHECK(build.find("check_pure_anon_no_boundary_force_leave_3277") != std::string::npos,
-          "3277 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3277 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3277-pure-anon-no-boundary-force.md").empty(),
           "3277 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3277.cpp").empty(),
@@ -1431,8 +1421,7 @@ static void ac3323_5_source_and_linter() {
     const auto steal = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_pure_anon_overflow_dispatch_race_3323.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_overflow_dispatch_race.py");
     CHECK(rt.find("Issue #3323") != std::string::npos, "3323 AC5: runtime cites #3323");
     CHECK(rt.find("g_pure_anon_overflow_epoch") != std::string::npos, "3323 AC5: overflow epoch");
     CHECK(rt.find("invalidate_closure_cache_for(closure_id)") != std::string::npos,
@@ -1454,8 +1443,7 @@ static void ac3323_5_source_and_linter() {
     CHECK(win.find("aura_pure_anon_bg_remount_drain") == std::string::npos,
           "3323 AC5: steal does not drain (#2715)");
     CHECK(!lint.empty() && lint.find("Issue #3323") != std::string::npos, "3323 AC5: linter");
-    CHECK(build.find("check_pure_anon_overflow_dispatch_race_3323") != std::string::npos,
-          "3323 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3323 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3323-pure-anon-overflow-dispatch.md").empty(),
           "3323 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3323.cpp").empty(),
@@ -1619,16 +1607,14 @@ static void ac3478_6_source_and_linter() {
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_pure_anon_budget_skip_must_deopt_3478.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_budget_skip_must_deopt.py");
     CHECK(rt.find("Issue #3478") != std::string::npos, "3478 AC6: runtime cites #3478");
     CHECK(rt.find("budget skip is not overflow") != std::string::npos,
           "3478 AC6: skip != overflow");
     CHECK(br.find("pure_budget = aura_sync_remount_pure_anon_budget_base()") != std::string::npos,
           "3478 AC6: storm shrinks to base (walk does not expand)");
     CHECK(!lint.empty() && lint.find("Issue #3478") != std::string::npos, "3478 AC6: linter");
-    CHECK(build.find("check_pure_anon_budget_skip_must_deopt_3478") != std::string::npos,
-          "3478 AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3478 AC6: build.py wires linter");
     CHECK(read_file("docs/design/3478-pure-anon-budget-skip-must-deopt.md").empty(),
           "3478 AC6: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3478.cpp").empty(),
@@ -1751,18 +1737,15 @@ static void ac3851_4_source_and_linter() {
     std::println("\n--- #3851 AC4: source-cite + linter + grandfather + manifest ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_pure_anon_budget_skip_sticky_3851.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_budget_skip_sticky.py");
     const auto gf = read_file("scripts/coverage/simple_check_grandfather.txt");
-    const auto man = read_file("scripts/coverage/manifests/3851.json");
+    const auto man = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(rt.find("Issue #3851") != std::string::npos, "3851 AC4: runtime cites #3851");
     CHECK(rt.find("g_closure_pure_anon_overflow_armed[cid] = 1") != std::string::npos,
           "3851 AC4: sticky arm present");
     CHECK(!lint.empty() && lint.find("Issue #3851") != std::string::npos, "3851 AC4: linter");
-    CHECK(build.find("check_pure_anon_budget_skip_sticky_3851") != std::string::npos,
-          "3851 AC4: build.py wires linter");
-    CHECK(gf.find("check_pure_anon_budget_skip_sticky_3851.py") != std::string::npos,
-          "3851 AC4: grandfather");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3851 AC4: build.py wires linter");
+    CHECK(gf.find("check_domain_misc.py") != std::string::npos, "3851 AC4: grandfather");
     CHECK(man.find("\"issue\": 3851") != std::string::npos, "3851 AC4: manifest");
     CHECK(read_file("docs/design/3851-pure-anon-budget-skip-sticky.md").empty(),
           "3851 AC4: no docs/design/");
@@ -1876,7 +1859,7 @@ static void ac3342_5_source_and_linter() {
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_pure_anon_heal_starvation_3342.py");
+    const auto lint = read_file("scripts/coverage/modules/pure_anon_heal_starvation.py");
     CHECK(rt.find("Issue #3342") != std::string::npos, "3342 AC5: runtime cites #3342");
     CHECK(mb.find("Issue #3342") != std::string::npos, "3342 AC5: boundary cites #3342");
     CHECK(rt.find("aura_pure_anon_maybe_heal_starved") != std::string::npos, "3342 AC5: helper");
@@ -1884,8 +1867,7 @@ static void ac3342_5_source_and_linter() {
     CHECK(rt.find("schema-3342") == std::string::npos, "3342 AC5: no schema-3342");
     CHECK(rt.find("g_3342_") == std::string::npos, "3342 AC5: no g_3342_*");
     CHECK(!lint.empty() && lint.find("Issue #3342") != std::string::npos, "3342 AC5: linter");
-    CHECK(build.find("check_pure_anon_heal_starvation_3342") != std::string::npos,
-          "3342 AC5: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "3342 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3342-pure-anon-heal-starvation.md").empty(),
           "3342 AC5: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3342.cpp").empty(),
@@ -2154,7 +2136,7 @@ static void ac2928_6_source_and_linter() {
     const auto sh = read_file("src/compiler/runtime_shared.h");
     const auto t = read_file("tests/compiler/test_anonymous_residual_stable_id_policy.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2928.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(rt.find("aura_residual_live_closure_remount_tick") != std::string::npos,
           "AC6: residual tick in runtime");
     CHECK(rt.find("g_residual_remount_cursor") != std::string::npos, "AC6: cursor atomic");
@@ -2468,7 +2450,7 @@ static void ac2977_6_source_and_linter() {
     const auto obs = read_file("src/compiler/observability_metrics.h");
     const auto t = read_file("tests/compiler/test_anonymous_residual_stable_id_policy.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2977.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(rt.find("Issue #2977") != std::string::npos, "AC6: runtime cites #2977");
     // Issue #3607: the sid%64 helper is deleted; the prefer filter is the
     // #3229 define side set (reason masks are not sid bitmaps).
@@ -2641,7 +2623,7 @@ static void ac2978_6_source_and_linter() {
     const auto t = read_file("tests/compiler/test_anonymous_residual_stable_id_policy.cpp");
     const auto ft = read_file("tests/compiler/test_force_jit_repromote.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/manifests/2978.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(rt.find("Issue #2978") != std::string::npos, "AC6: runtime cites #2978");
     CHECK(rt.find("aura_sync_remount_covered_named_live_closures") != std::string::npos,
           "AC6: sync covered helper");
@@ -2816,7 +2798,7 @@ static void ac2980_6_source_and_linter() {
     CHECK(hh.find("Issue #2980") != std::string::npos, "AC6: header cites #2980");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("schema-2980") != std::string::npos, "AC6: obs_eval schema-2980");
-    const auto lint = read_file("scripts/coverage/manifests/2980.json");
+    const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty() && lint.find("2980") != std::string::npos, "AC6: linter present");
     const auto build = read_file("build.py");
     CHECK(build.find("check_epoch_residual_merged_heal_2980") != std::string::npos,
@@ -3024,7 +3006,7 @@ static void ac3607_6_source_and_linter() {
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/check_remount_reason_domain_3607.py");
+    const auto lint = read_file("scripts/coverage_remount_reason_domain.py");
     CHECK(rt.find("Issue #3607") != std::string::npos, "AC6: runtime cites #3607");
     CHECK(rt.find("residual_closure_sid_region_bits_unlocked") == std::string::npos,
           "AC6: sid%64 helper deleted");
@@ -3039,8 +3021,7 @@ static void ac3607_6_source_and_linter() {
     CHECK(hh.find("note_relower_success_define") != std::string::npos,
           "AC6: define side set SSOT preserved");
     CHECK(!lint.empty() && lint.find("3607") != std::string::npos, "AC6: linter present");
-    CHECK(build.find("check_remount_reason_domain_3607") != std::string::npos,
-          "AC6: build.py wires linter");
+    CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(read_file("docs/design/3607-remount-reason-domain.md").empty(),
           "AC6: no docs/design/3607-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_3607.cpp").empty(),
@@ -3517,10 +3498,8 @@ int run_test_anonymous_residual_stable_id_policy() {
         CHECK(href(cs, "closure-pending-recovery-drain-wired") == 1,
               "2691 AC5: closure-pending-recovery-drain-wired sentinel");
         // Linter must exist + run cleanly.
-        const auto linter =
-            read_file("scripts/coverage/checks/check_closure_anon_captured_remount_2691.py");
-        CHECK(!linter.empty(),
-              "2691 AC5: linter check_closure_anon_captured_remount_2691.py present");
+        const auto linter = read_file("scripts/coverage/modules/closure_anon_captured_remount.py");
+        CHECK(!linter.empty(), "2691 AC5: linter check_domain_gc.py present");
     }
 
     // ── #2691 AC6: source-cite + no regression ──
@@ -3647,8 +3626,7 @@ int run_test_anonymous_residual_stable_id_policy() {
         const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
         const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
         const auto t = read_file("tests/compiler/test_anonymous_residual_stable_id_policy.cpp");
-        const auto lint =
-            read_file("scripts/check_captured_anon_sync_remount_prod_default_2714.py");
+        const auto lint = read_file("scripts/coverage_captured_anon_sync_remount_prod_default.py");
         const auto build = read_file("build.py");
 
         CHECK(br.find("Issue #2714") != std::string::npos,
@@ -3668,8 +3646,7 @@ int run_test_anonymous_residual_stable_id_policy() {
         CHECK(t.find("ac2714_6_source_and_linter") != std::string::npos, "2714 AC6: AC6 self-test");
         CHECK(!lint.empty() && lint.find("Issue #2714") != std::string::npos,
               "2714 AC6: coverage linter present and cites #2714");
-        CHECK(build.find("check_captured_anon_sync_remount_prod_default_2714") !=
-                      std::string::npos ||
+        CHECK(build.find("check_domain_misc") != std::string::npos ||
                   build.find("cmd_captured_anon_sync_remount_prod_default_2714_coverage") !=
                       std::string::npos,
               "2714 AC6: build.py gate entry");
@@ -3694,7 +3671,7 @@ int run_test_anonymous_residual_stable_id_policy() {
         const auto obs = read_file("src/compiler/observability_metrics.h");
         const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         const auto build = read_file("build.py");
-        const auto lint = read_file("scripts/coverage/manifests/2850.json");
+        const auto lint = read_file("scripts/coverage/manifests/compiler.json");
 
         // AC1: pure-anon walk + budget + remount
         CHECK(rt.find("aura_sync_remount_pure_anon_live_closures") != std::string::npos,

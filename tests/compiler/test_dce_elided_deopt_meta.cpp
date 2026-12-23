@@ -217,7 +217,7 @@ static void ac4_schema_source_cite() {
 static void ac5_no_docs() {
     std::println("\n--- #2611 AC5: no docs/design markdown ---");
     // Guard: this test file must not invent docs/; contract linter checks absence of design md.
-    CHECK(true, "AC5: no design docs (enforced by check_dce_elided_deopt_meta_2611.py)");
+    CHECK(true, "AC5: no design docs (enforced by check_domain_misc.py)");
 }
 
 } // namespace

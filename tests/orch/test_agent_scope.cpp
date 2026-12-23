@@ -5,7 +5,7 @@
 // AURA_ENABLE_AGENT_SCOPE in #2083 / #2161) to the default multi-agent
 // supervision root. The class body in src/orch/agent_scope.h no longer
 // lives inside #ifdef AURA_ENABLE_AGENT_SCOPE, so this TU does NOT need
-// to #define the flag. The MVP linter (scripts/coverage/checks/check_orch_mvp_scope.py
+// to #define the flag. The MVP linter (scripts/coverage/modules/orch_mvp_scope.py
 // --strict) still forbids process-global registry symbols.
 //
 // Tests:
@@ -1250,7 +1250,7 @@ static void ac2976_5_source_linter() {
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto t = read_file("tests/orch/test_agent_scope.cpp");
     const auto build = read_file("build.py");
-    const auto lint = read_file("scripts/coverage/checks/check_agent_scope_concurrency_2976.py");
+    const auto lint = read_file("scripts/coverage/modules/agent_scope_concurrency.py");
     const auto readme = read_file("src/orch/README.md");
     CHECK(header.find("kAgentScopeConcurrencyIssue") != std::string::npos, "AC5: stamp");
     CHECK(header.find("struct AgentScopeOptions") != std::string::npos, "AC5: options");
@@ -1265,7 +1265,7 @@ static void ac2976_5_source_linter() {
     CHECK(t.find("ac2976_2_mutex_guarded_concurrent_spawn") != std::string::npos, "AC5: AC2 test");
     CHECK(t.find("ac2976_3_mutex_guarded_join_cancel_concurrent") != std::string::npos,
           "AC5: AC3 test");
-    CHECK(build.find("check_agent_scope_concurrency_2976") != std::string::npos, "AC5: build.py");
+    CHECK(build.find("check_domain_orch") != std::string::npos, "AC5: build.py");
     CHECK(!lint.empty() && lint.find("2976") != std::string::npos, "AC5: linter present");
     CHECK(readme.find("2976") != std::string::npos, "AC5: README cites #2976");
     CHECK(read_file("docs/design/2976-agent-scope-concurrency.md").empty(),
@@ -1893,10 +1893,10 @@ static void ac4238_region_key_admit_deny() {
         CHECK(prim_src.find("!handle.ok") != std::string::npos,
               "4238 AC7: scope-spawn failed-handle mapping intact");
         const auto build_src = read_file("build.py");
-        CHECK(build_src.find("check_scope_region_admit_4238") != std::string::npos,
+        CHECK(build_src.find("check_domain_misc") != std::string::npos,
               "4238 AC7: build.py wires the linter");
         const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
-        CHECK(allow.find("check_scope_region_admit_4238.py") != std::string::npos,
+        CHECK(allow.find("check_domain_misc.py") != std::string::npos,
               "4238 AC7: allowlist entry present");
     }
 }

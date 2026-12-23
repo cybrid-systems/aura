@@ -381,7 +381,7 @@ concept DirtyPropagatorAwarePass = DirtyAwarePass<P> || PureWrapPass<P>;
 // const-run PureAnalysisPass discipline or an explicit kPureWrap
 // author annotation. The annotation stays author trust (concepts
 // cannot type-check the run() body); the soft audit
-// scripts/check_pass_purity_effect_3870.py greps every kPureWrap
+// scripts/coverage_pass_purity_effect.py greps every kPureWrap
 // body for workspace / lock / heap-write escape tokens.
 template <typename P>
 concept ProductionPipelinePass =

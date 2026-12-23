@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // This file is fragile to accidental truncation under C++20 module merge.
 // Module import block MUST be contiguous after `module aura.compiler.evaluator;`
-// (see check_module_import_contiguity_2678.py). Critical-path sections:
+// (see module_import_contiguity.py). Critical-path sections:
 //
 //   1. try_acquire / try_acquire_for_region    (~L1024-1272)
 //   2. enter/exit_mutation_boundary             (~L155-987)
@@ -23,7 +23,7 @@
 // at the top of each new TU. LifetimePin SSOT is lifetime_pin.hh (sharded
 // registry, #2342/#2375); lifetime_pin.ixx only re-exports. Do not both
 // #include and import the pin API in this TU (GCC module ambiguity).
-// See check_module_import_contiguity_2678.py for lint gate.
+// See module_import_contiguity.py for lint gate.
 //
 // Issue #3217 deny-path stamp order (all abort variants, including
 // composite / nested / lockless-child / linear-synth / densify force /
@@ -122,7 +122,7 @@ import aura.compiler.dirty_propagation;
 module aura.compiler.evaluator;
 
 // Issue #2678: module import block MUST be contiguous after
-// `module aura.compiler.evaluator;` — see check_module_import_contiguity_2678.py.
+// `module aura.compiler.evaluator;` — see module_import_contiguity.py.
 // Do NOT add blank lines between import statements (triggers module contiguity
 // rule violation + linter reject). Inline comments on the same line are OK.
 import aura.core.lifetime_pin;

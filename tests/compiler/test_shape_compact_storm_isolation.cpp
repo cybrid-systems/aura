@@ -96,7 +96,7 @@ static void ac1_gate_compact_no_storm_ring() {
     const auto sph = read_file("src/compiler/shape_profiler.h");
     CHECK(!spc.empty() && !sph.empty(), "AC1: readable shape_profiler sources");
     CHECK(spc.find("COMPACT") != std::string::npos &&
-              spc.find("check_shape_compact_storm_isolation_2617") != std::string::npos,
+              spc.find("check_domain_gc") != std::string::npos,
           "AC1: COMPACT↛storm banner + gate cite");
     CHECK(spc.find("Explicitly do NOT call update_deopt_storm_state_") != std::string::npos,
           "AC1: explicit do-not-call on compact path");
@@ -457,10 +457,8 @@ static void ac2908_compact_no_global_bump() {
     CHECK(href(cs, "shape-storm-fence-hard") == 1 || href(cs, "shape-storm-fence-hard") == 0,
           "AC4: fence-hard key present");
     const auto build = read_file("build.py");
-    const auto lint =
-        read_file("scripts/coverage/checks/check_shape_compact_no_global_bump_2908.py");
-    CHECK(build.find("check_shape_compact_no_global_bump_2908") != std::string::npos,
-          "AC5: build.py wires linter");
+    const auto lint = read_file("scripts/coverage/modules/shape_compact_no_global_bump.py");
+    CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2908") != std::string::npos, "AC5: linter present");
     CHECK(read_file("docs/design/2908-shape-compact-no-global.md").empty(),
           "AC5: no docs/design/2908-* per #1655");
@@ -510,7 +508,7 @@ static void ac3199_compact_no_all_shards_source() {
     CHECK(kShapeCompactNoAllShardsLockIssue == 3199, "3199: issue stamp");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
     CHECK(cpp.find("Issue #3199") != std::string::npos, "3199: cpp cites");
-    CHECK(read_file("scripts/coverage/checks/check_shape_compact_no_all_shards_lock_3199.py")
+    CHECK(read_file("scripts/coverage/modules/shape_compact_no_all_shards_lock.py")
                   .find("Issue #3199") != std::string::npos,
           "3199: coverage linter");
 }
