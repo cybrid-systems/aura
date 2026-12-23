@@ -112,3 +112,9 @@ is reserved for contracts JSON cannot express.
 `schema-NNNN` / `issue-NNNN` result keys are dual-written with semantic keys
 from `scripts/coverage/compat_output_keys.json`; see
 `docs/output-key-migration.md` and `tests/python/test_output_key_compat.py`.
+
+## W3 function/file compaction (#6153)
+
+Production source whitespace compaction keeps every assertion, fixture and
+test entry unchanged; coverage contracts still inspect the same symbols and
+the clean-code baseline ratchets down. See `docs/w3-function-decomposition.md`.
