@@ -223,6 +223,40 @@ contracts, so `cmake/clang_contract_shim.h` expands `pre` / `post` / `contract_a
   ordinary I/O and use `std::print`.
 - **[review]** Split functions longer than 300 lines.
 
+## 10. Naming (N.*)
+- **[hard]** Names describe behaviour, data or invariants; issue numbers are
+  provenance metadata (comments or `(hash "issue" N)`), never identifiers,
+  file names or CTest names. Enforced by `scripts/tools/check_new_test_files.py`
+  and `scripts/tools/check_issue_numbered_identifiers.py` via `build.py gate`.
+- **[hard]** Canonical naming rules live in `docs/naming_convention.md`:
+  snake_case for C++/Python/Aura bindings, PascalCase for types, `k` prefix
+  for constexpr constants, no `check_*_NNNN.py` / `test_*_NNNN.*` additions.
+
+## 11. Constants and units (K.*)
+- **[hard]** Numeric limits/capacities/timeouts use `inline constexpr` named
+  constants from `src/core/scale_constants.hh` (public) or module
+  `*_limits.hh` (private). Zero-cost strong units (`ByteCount`, `PageCount`,
+  `std::chrono` durations) are preferred at new API boundaries.
+- **[review]** Fixed-duration test sleeps are named `aura::test::k*` constants
+  or condition waits (`wait_until` / `wait_for_event` / `wait_utils.wait_until`).
+
+## 12. Size and complexity (S.*)
+- **[hard/soft by baseline]** Files >1500 lines, functions >300 lines,
+  parameters >8, nesting >5 and un-named numeric literals are ratcheted by
+  `scripts/clean_code_baseline.json` through the clean-code metrics gate
+  (hard since W4 #6156; baseline may only go down).
+- **[review]** Giant functions are split by cleanup/validation/dispatch phase;
+  primitive registration uses `constexpr` descriptor tables or zero-overhead
+  `PrimRegistrar` callbacks, never virtual dispatch or `std::function` on hot paths.
+
+## 13. Testing (Test.*)
+- **[hard]** Tests use `tests/test_harness.hpp` / `tests/python/wait_utils.py`
+  condition waits and sanitizer-scaled timeouts; no new hard-coded sleeps or
+  bare `timeout=N` without a named/scaled constant. New test files must be
+  registered in the home/batch inventory and carry no issue number in the name.
+- **[hard]** Coverage contracts remain the source of behaviour; refactors do
+  not delete assertions, lower thresholds or edit `clang_tidy_baseline.json`.
+
 ## Gate
 
 - `scripts/clang_tidy_gate.py` (#4829, #4837) is the per-(file, check) baseline ratchet: existing debt may not grow.

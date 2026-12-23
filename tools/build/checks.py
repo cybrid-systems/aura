@@ -200,7 +200,7 @@ def cmd_clean_code_metrics():
     it prints findings and never aborts the gate; v0.3.14 W4 (#6156) turns it
     hard against the monotonic baseline.
     """
-    print(f"{B}═══ Clean-code metrics (soft) ═══{N}")
+    print(f"{B}═══ Clean-code metrics (hard) ═══{N}")
     ut = ROOT / "tests" / "python" / "test_clean_code_metrics_gate.py"
     if ut.exists():
         r0 = subprocess.run([sys.executable, str(ut)], cwd=ROOT)
@@ -211,11 +211,11 @@ def cmd_clean_code_metrics():
     if not script.exists():
         fail(f"missing {script}")
         return 1
-    r = subprocess.run([sys.executable, str(script), "--soft"], cwd=ROOT)
+    r = subprocess.run([sys.executable, str(script)], cwd=ROOT)
     if r.returncode != 0:
-        fail("clean-code metrics soft gate crashed")
+        fail("clean-code metrics hard gate failed")
         return r.returncode
-    ok("clean-code metrics soft gate reported")
+    ok("clean-code metrics hard gate clean")
     return 0
 
 
