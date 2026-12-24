@@ -1147,6 +1147,7 @@ extern "C" void aura_pair_roots_scan(void (*cb)(std::int64_t, void*), void* ud) 
 
 extern "C" void aura_stackmap_roots_scan_cb(void (*callback)(std::int64_t, void*), void* user_data)
     __attribute__((weak));
+extern "C" std::uint64_t aura_stackmap_roots_stackmap_depth() noexcept __attribute__((weak));
 // Every registered execution context: used by the collector (all parked
 // fibers + thread fallbacks) and by the sweep gate.
 extern "C" void aura_pair_roots_scan_all(void (*cb)(std::int64_t, void*), void* ud) {
@@ -1173,9 +1174,16 @@ extern "C" std::uint32_t aura_pair_roots_depth() {
 
 extern "C" std::uint64_t aura_pair_roots_total_depth() {
     std::uint64_t total = 0;
-    std::scoped_lock lock(g_pair_roots_reg_mtx);
-    for (auto* c : g_pair_roots_registered)
-        total += c->depth;
+    {
+        std::scoped_lock lock(g_pair_roots_reg_mtx);
+        for (auto* c : g_pair_roots_registered)
+            total += c->depth;
+    }
+    // Stackmap-backed JIT frames keep their roots in the frame-stack registry
+    // instead of PairRootCtx, but still count as rooted native frames for the
+    // JIT sweep gate (aura_jit_frames_active == total root depth).
+    if (aura_stackmap_roots_stackmap_depth != nullptr)
+        total += aura_stackmap_roots_stackmap_depth();
     return total;
 }
 

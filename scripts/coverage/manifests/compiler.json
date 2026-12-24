@@ -25669,7 +25669,7 @@
  "checks": [
  {
  "ac": "AC1",
- "path": "tests/pgo_train.py",
+ "path": "tests/python/pgo_train.py",
  "contains": [
  "LLVM_PROFILE_FILE",
  "llvm-profdata",

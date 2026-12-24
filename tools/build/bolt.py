@@ -28,14 +28,18 @@ def find_llvm_bolt() -> str | None:
     return None
 
 
+def _bolt_argv(tool: str, binary: Path, output: Path, profile: Path | None) -> list[str]:
+    cmd = [tool, str(binary), "-o", str(output), *BOLT_FLAGS]
+    if profile is not None and profile.exists():
+        cmd.append(f"-data={profile}")
+    return cmd
+
+
 def bolt_command(binary: Path, output: Path, profile: Path | None = None) -> list[str] | None:
     bolt = find_llvm_bolt()
     if bolt is None:
         return None
-    cmd = [bolt, str(binary), "-o", str(output), *BOLT_FLAGS]
-    if profile is not None and profile.exists():
-        cmd.append(f"-data={profile}")
-    return cmd
+    return _bolt_argv(bolt, binary, output, profile)
 
 
 def run_bolt(binary: Path, output: Path, profile: Path | None = None) -> int:
@@ -64,7 +68,7 @@ def self_test() -> int:
     bolt = find_llvm_bolt()
     compiler = shutil.which("clang++") or shutil.which("clang")
     if bolt is None or compiler is None:
-        print("bolts: self-test skipped (llvm-bolt or clang not installed)")
+        print("BOLT self-test skipped (llvm-bolt or clang not installed)")
         return 0
     with tempfile.TemporaryDirectory(prefix="aura-bolt-self-") as td:
         source = Path(td) / "tiny.cpp"
@@ -141,11 +145,12 @@ def cmd_pgo_bolt() -> int:
             if candidate.exists():
                 profile = candidate
                 break
+    if dry_run:
+        tool = find_llvm_bolt() or "llvm-bolt"
+        print(" ".join(_bolt_argv(tool, binary, output, profile)))
+        return 0
     cmd = bolt_command(binary, output, profile)
     if cmd is None:
         print("bolts: llvm-bolt not found on PATH")
         return 1
-    if dry_run:
-        print(" ".join(cmd))
-        return 0
     return run_bolt(binary, output, profile)

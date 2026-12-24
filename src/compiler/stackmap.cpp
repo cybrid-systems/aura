@@ -73,6 +73,7 @@ namespace {
     std::mutex g_frame_reg_mu;
     std::array<FrameStack*, 64> g_frame_regs{};
     std::size_t g_frame_reg_count = 0;
+    std::atomic<std::uint64_t> g_stackmap_frame_depth{0};
     thread_local FrameStack* t_active_frame_stack = nullptr;
 
     [[nodiscard]] std::span<FrameStack*> frame_reg_view() noexcept {
@@ -347,6 +348,7 @@ bool FrameStack::push(std::string_view function_name, const void* frame_base,
     if (use_stackmap) {
         frame.layout = layout;
         stackmap_depth_.fetch_add(1, std::memory_order_relaxed);
+        g_stackmap_frame_depth.fetch_add(1, std::memory_order_release);
         g_push_count.fetch_add(1, std::memory_order_relaxed);
     } else {
         g_fallback_push_count.fetch_add(1, std::memory_order_relaxed);
@@ -365,6 +367,7 @@ void FrameStack::pop() noexcept {
     const Frame& frame = frame_view[current - 1U];
     if (frame.using_stackmap) {
         stackmap_depth_.fetch_sub(1, std::memory_order_relaxed);
+        g_stackmap_frame_depth.fetch_sub(1, std::memory_order_release);
     } else if (aura_pair_roots_pop != nullptr) {
         aura_pair_roots_pop();
     }
@@ -460,6 +463,10 @@ void scan_registered_frame_stacks(void (*callback)(std::int64_t, void*), void* u
 std::uint64_t registered_frame_stack_count() noexcept {
     const std::scoped_lock lock(g_frame_reg_mu);
     return static_cast<std::uint64_t>(g_frame_reg_count);
+}
+
+extern "C" std::uint64_t aura_stackmap_roots_stackmap_depth() noexcept {
+    return g_stackmap_frame_depth.load(std::memory_order_acquire);
 }
 
 } // namespace aura::compiler::stackmap

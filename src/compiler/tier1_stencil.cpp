@@ -24,7 +24,6 @@ namespace {
     constexpr std::uint32_t kMaxSlots = 128;
     constexpr std::uint32_t kMaxInstructions = 512;
     constexpr std::size_t kMaxCodeBytes = 4096;
-    constexpr std::uint32_t kBackedgePollMask = 63;
     constexpr std::int64_t kFalseTag = ::aura::compiler::types::kSpecialFalse;
     constexpr std::int64_t kTrueTag = ::aura::compiler::types::kSpecialTrue;
     constexpr std::int64_t kFixnumMin = std::numeric_limits<std::int64_t>::min() / 2;
@@ -345,11 +344,14 @@ namespace {
         std::memcpy(slice.data(), &value, sizeof(value));
     }
 
+#if !defined(__aarch64__)
     void write_u64(std::vector<std::uint8_t>& code, std::size_t offset, std::uint64_t value) {
         const auto slice = std::span<std::uint8_t>(code).subspan(offset, sizeof(value));
         std::memcpy(slice.data(), &value, sizeof(value));
     }
+#endif
 
+#if defined(__aarch64__)
     [[nodiscard]] std::uint32_t read_u32(const std::vector<std::uint8_t>& code,
                                          std::size_t offset) {
         std::uint32_t value = 0;
@@ -357,6 +359,7 @@ namespace {
         std::memcpy(&value, slice.data(), sizeof(value));
         return value;
     }
+#endif
 
     struct ImmPatch {
         std::size_t offset = 0;
@@ -514,7 +517,7 @@ namespace {
                 const std::uint64_t tagged = static_cast<std::uint64_t>(raw) << 1U;
                 const std::size_t start = append_stencil(ctx.code, kTier1_const64);
                 patch_imm_arch(ctx.code, start, {0U, 2U}, tagged);
-                patch_slot_arch(ctx.code, start, {16U, 12U}, dst);
+                patch_slot_arch(ctx.code, start, {16U, 14U}, dst);
                 return true;
             }
             case 32: {
@@ -522,7 +525,7 @@ namespace {
                 const auto tagged = static_cast<std::uint64_t>(raw);
                 const std::size_t start = append_stencil(ctx.code, kTier1_const64);
                 patch_imm_arch(ctx.code, start, {0U, 2U}, tagged);
-                patch_slot_arch(ctx.code, start, {16U, 12U}, dst);
+                patch_slot_arch(ctx.code, start, {16U, 14U}, dst);
                 return true;
             }
             case 38: {
@@ -531,7 +534,7 @@ namespace {
                 const auto tagged = static_cast<std::uint64_t>(kFalseTag);
                 const std::size_t start = append_stencil(ctx.code, kTier1_const64);
                 patch_imm_arch(ctx.code, start, {0U, 2U}, tagged);
-                patch_slot_arch(ctx.code, start, {16U, 12U}, dst);
+                patch_slot_arch(ctx.code, start, {16U, 14U}, dst);
                 return true;
             }
             case 3: {
