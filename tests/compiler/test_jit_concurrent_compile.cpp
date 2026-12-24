@@ -16,11 +16,62 @@
 #include <print>
 #include <cstring>
 #include <cstdint>
+#include <array>
 #include <atomic>
+#include <chrono>
+#include <functional>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "compiler/aura_jit.h"
+
+#ifdef AURA_HAVE_LLVM
+// Issue #6167: real LLVM pipeline helpers. Build a tiny leaf function
+//   (const k; const 7; add; return) returning tagged fixnum (k+7)<<1.
+namespace {
+struct FlatFnStorage {
+    std::array<aura::jit::FlatInstruction, 4> insts{};
+    aura::jit::FlatBlock block{};
+    aura::jit::FlatFunction fn{};
+    std::string name;
+    std::int64_t k = 0;
+
+    FlatFnStorage(const char* fn_name, std::int64_t value)
+        : name(fn_name)
+        , k(value) {
+        insts[0] = aura::jit::FlatInstruction{};
+        insts[0].opcode = 1; // ConstI64
+        insts[0].ops[0] = 0;
+        insts[0].ops[1] = static_cast<std::uint32_t>(static_cast<std::uint64_t>(k) & 0xffffffffu);
+        insts[0].ops[2] = static_cast<std::uint32_t>(static_cast<std::uint64_t>(k) >> 32u);
+        insts[1] = aura::jit::FlatInstruction{};
+        insts[1].opcode = 1; // ConstI64
+        insts[1].ops[0] = 1;
+        insts[1].ops[1] = 7;
+        insts[2] = aura::jit::FlatInstruction{};
+        insts[2].opcode = 5; // Add
+        insts[2].ops[0] = 0;
+        insts[2].ops[1] = 0;
+        insts[2].ops[2] = 1;
+        insts[3] = aura::jit::FlatInstruction{};
+        insts[3].opcode = 20; // Return
+        insts[3].ops[0] = 0;
+        block.id = 0;
+        block.instructions = insts.data();
+        block.num_instructions = static_cast<std::uint32_t>(insts.size());
+        fn.name = name.c_str();
+        fn.entry_block = 0;
+        fn.local_count = 2;
+        fn.arg_count = 0;
+        fn.blocks = &block;
+        fn.num_blocks = 1;
+    }
+    std::int64_t expected_tagged() const { return ((k + 7) << 1); }
+};
+} // namespace
+#endif
 
 static int g_passed = 0;
 static int g_failed = 0;
@@ -149,12 +200,193 @@ bool test_concurrent_stress_with_format() {
     return true;
 }
 
-int main() {
+#ifdef AURA_HAVE_LLVM
+// Issue #6167: real LLVM pipeline across threads: every function is
+// compiled on its own ThreadSafeContext and must return the right value.
+static bool test_real_parallel_compile() {
+    std::println("\n--- Test: real parallel compile (LLVM pipeline) ---");
+    aura::jit::AuraJIT jit;
+    constexpr int kThreads = 4;
+    constexpr int kFns = 64;
+    std::vector<std::unique_ptr<FlatFnStorage>> storage;
+    storage.reserve(kFns);
+    std::vector<aura::jit::ScalarFn> compiled(kFns, nullptr);
+    for (int i = 0; i < kFns; ++i)
+        storage.push_back(
+            std::make_unique<FlatFnStorage>(("c6167_par_" + std::to_string(i)).c_str(), i + 1));
+    std::atomic<int> next{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < kThreads; ++t) {
+        threads.emplace_back([&]() {
+            for (;;) {
+                const int idx = next.fetch_add(1, std::memory_order_relaxed);
+                if (idx >= kFns)
+                    break;
+                compiled[idx] = jit.compile(storage[idx]->fn);
+            }
+        });
+    }
+    for (auto& th : threads)
+        th.join();
+    int ok_count = 0;
+    for (int i = 0; i < kFns; ++i) {
+        std::int64_t locals[2] = {0, 0};
+        if (compiled[i] != nullptr && compiled[i](locals, 0) == storage[i]->expected_tagged())
+            ++ok_count;
+    }
+    CHECK(ok_count == kFns, "all 64 functions compiled and returned correct tagged values");
+    CHECK(jit.peak_concurrent_compiles() >= 2,
+          "at least two compiles ran concurrently (no global pipeline lock)");
+    return true;
+}
+
+// Issue #6167: concurrent invalidate of an in-flight compile must drop the
+// stale artifact instead of publishing it over the newer generation.
+static bool test_epoch_arbitration_drops_stale() {
+    std::println("\n--- Test: epoch arbitration drops stale compile ---");
+    aura::jit::AuraJIT jit;
+    FlatFnStorage f("c6167_stale_fn", 5);
+    const auto drops_before = jit.stale_compile_drops();
+    std::atomic<int> fired{0};
+    jit.set_before_publish_hook_for_test([&]() {
+        if (fired.fetch_add(1, std::memory_order_acq_rel) == 0)
+            jit.invalidate("c6167_stale_fn");
+    });
+    auto* ptr = jit.compile(f.fn);
+    jit.set_before_publish_hook_for_test({});
+    CHECK(fired.load() == 1, "before-publish hook fired once");
+    CHECK(ptr == nullptr, "stale compile artifact dropped");
+    CHECK(jit.stale_compile_drops() > drops_before, "stale drop counter incremented");
+    // A fresh compile after invalidation must publish and execute.
+    auto* fresh = jit.compile(f.fn);
+    CHECK(fresh != nullptr, "fresh compile after invalidation publishes");
+    if (fresh) {
+        std::int64_t locals[2] = {0, 0};
+        CHECK(fresh(locals, 0) == f.expected_tagged(), "fresh native returns correct value");
+    }
+    return true;
+}
+
+// Issue #6167: same-name concurrent compile + invalidate churn must not
+// crash or corrupt cache state.
+static bool test_compile_invalidate_churn() {
+    std::println("\n--- Test: compile/invalidate churn ---");
+    aura::jit::AuraJIT jit;
+    FlatFnStorage f("c6167_stale_fn", 9);
+    std::atomic<bool> stop{false};
+    std::atomic<std::uint64_t> invalidations{0};
+    std::thread invalidator([&]() {
+        for (int i = 0; i < 12; ++i) {
+            jit.invalidate("c6167_stale_fn");
+            invalidations.fetch_add(1, std::memory_order_relaxed);
+        }
+        stop.store(true, std::memory_order_release);
+    });
+    std::vector<std::thread> compilers;
+    for (int t = 0; t < 4; ++t) {
+        compilers.emplace_back([&]() {
+            std::int64_t locals[2] = {0, 0};
+            while (!stop.load(std::memory_order_acquire)) {
+                auto* fn = jit.compile(f.fn);
+                if (fn != nullptr)
+                    (void)fn(locals, 0);
+            }
+        });
+    }
+    invalidator.join();
+    for (auto& th : compilers)
+        th.join();
+    CHECK(invalidations.load() == 12, "invalidator completed 12 invalidations");
+    CHECK(true, "concurrent compile + invalidate churn survived without crash");
+    return true;
+}
+// Issue #6167 benchmark: 64 functions compiled serially vs 4/8 threads.
+static int run_parallel_compile_bench() {
+    constexpr int kFns = 64;
+    auto measure = [&](int nthreads, const char* prefix) -> double {
+        aura::jit::AuraJIT jit;
+        std::vector<std::unique_ptr<FlatFnStorage>> storage;
+        storage.reserve(kFns + 1);
+        const std::string warm_name = std::string(prefix) + "_warm";
+        storage.push_back(std::make_unique<FlatFnStorage>(warm_name.c_str(), 0));
+        if (!jit.compile(storage[0]->fn)) {
+            std::println(std::cerr, "bench: warmup compile failed");
+            return -1.0;
+        }
+        for (int i = 0; i < kFns; ++i) {
+            const std::string nm = std::string(prefix) + "_" + std::to_string(i);
+            storage.push_back(std::make_unique<FlatFnStorage>(nm.c_str(), i + 1));
+        }
+        auto t0 = std::chrono::steady_clock::now();
+        if (nthreads <= 1) {
+            for (int i = 0; i < kFns; ++i) {
+                if (!jit.compile(storage[i + 1]->fn)) {
+                    std::println(std::cerr, "bench: compile failed");
+                    return -1.0;
+                }
+            }
+        } else {
+            std::atomic<int> next{0};
+            std::vector<std::thread> threads;
+            std::atomic<bool> failed{false};
+            for (int t = 0; t < nthreads; ++t) {
+                threads.emplace_back([&]() {
+                    for (;;) {
+                        const int idx = next.fetch_add(1, std::memory_order_relaxed);
+                        if (idx >= kFns)
+                            break;
+                        if (!jit.compile(storage[idx + 1]->fn))
+                            failed.store(true, std::memory_order_release);
+                    }
+                });
+            }
+            for (auto& th : threads)
+                th.join();
+            if (failed.load())
+                return -1.0;
+        }
+        auto t1 = std::chrono::steady_clock::now();
+        return std::chrono::duration<double, std::micro>(t1 - t0).count();
+    };
+    double serial[3];
+    for (int r = 0; r < 3; ++r)
+        serial[r] = measure(1, ("c6167_ser_" + std::to_string(r)).c_str());
+    double serial_med = serial[0];
+    for (int r = 1; r < 3; ++r)
+        serial_med = std::min(serial_med, serial[r]);
+    const double p4 = measure(4, "c6167_p4");
+    const double p8 = measure(8, "c6167_p8");
+    std::println("bench parallel compile (64 fns): serial={:.1f}us p4={:.1f}us ({:.1f}%) "
+                 "p8={:.1f}us ({:.1f}%)",
+                 serial_med, p4, 100.0 * (1.0 - p4 / serial_med), p8,
+                 100.0 * (1.0 - p8 / serial_med));
+    if (serial_med <= 0.0 || p4 < 0.0 || p8 < 0.0)
+        return 1;
+    const bool ok4 = p4 <= serial_med * 0.5;
+    const bool ok8 = p8 <= serial_med * 0.5;
+    std::println("bench gate (>=50% wall reduction): p4={} p8={}", ok4, ok8);
+    return (ok4 && ok8) ? 0 : 1;
+}
+#endif
+
+int main(int argc, char** argv) {
     std::println("═══ JIT concurrent compile stress tests (Issue #114) ═══");
+    if (argc > 1 && std::string_view(argv[1]) == "--bench") {
+#ifdef AURA_HAVE_LLVM
+        return run_parallel_compile_bench();
+#else
+        return 1;
+#endif
+    }
 
     test_concurrent_compile_count();
     test_metric_independence();
     test_concurrent_stress_with_format();
+#ifdef AURA_HAVE_LLVM
+    test_real_parallel_compile();
+    test_epoch_arbitration_drops_stale();
+    test_compile_invalidate_churn();
+#endif
 
     std::println("\n──────────────────────────────────────");
     std::println("Total: %d passed, %d failed", g_passed, g_failed);

@@ -25221,6 +25221,39 @@
           ]
         }
       ]
+    },
+    {
+      "issue": 6167,
+      "title": "Parallel ORC JIT compile pipeline: per-module LLVMContext, short publish lock, epoch arbitration.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/compiler/aura_jit.cpp",
+          "contains": [
+            "per-compile llvm::LLVMContext",
+            "emit_llvm_module_to_object_buffer",
+            "ActiveCompileProbe"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/aura_jit.cpp",
+          "contains": [
+            "generation_still_current_locked",
+            "bump_generation_locked",
+            "stale_compile_drops_"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+          "contains": [
+            "test_real_parallel_compile",
+            "test_epoch_arbitration_drops_stale",
+            "run_parallel_compile_bench"
+          ]
+        }
+      ]
     }
   ]
 }

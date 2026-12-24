@@ -55,7 +55,11 @@ static_assert(jit_fits_fixnum(-5000000000000000LL));
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
 #include <llvm/ExecutionEngine/Orc/ThreadSafeModule.h>
 #include <llvm/ExecutionEngine/Orc/Shared/ExecutorSymbolDef.h>
+#include <llvm/ExecutionEngine/Orc/Shared/ExecutorAddress.h>
+#include <llvm/ExecutionEngine/Orc/Core.h>
+#include <llvm/ExecutionEngine/Orc/AbsoluteSymbols.h>
 #include <llvm/ExecutionEngine/Orc/ExecutorProcessControl.h>
+#include <llvm/Support/Error.h>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/raw_ostream.h>
@@ -65,14 +69,20 @@ static_assert(jit_fits_fixnum(-5000000000000000LL));
 #include <llvm/TargetParser/Host.h>
 #include <llvm/TargetParser/Triple.h>
 #include <llvm/IR/LegacyPassManager.h>
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <memory>
 #include <mutex>
-#include <vector>
+#include <shared_mutex>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
-#include <memory>
-#include <string>
+#include <utility>
+#include <vector>
 #include "hash_meta.h"                     // #908
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 namespace {
@@ -5585,14 +5595,100 @@ int64_t aura_request_arena_pop(int64_t raw_res);
 int64_t aura_alloc_closure_arena(int64_t);
 int64_t aura_arena_offset();
 }
+// Issue #6167: object emission helper used by compile() to run LLVM
+// optimization + CodeGen in parallel on a per-compile ThreadSafeContext
+// before the short publish critical section.
+static bool emit_llvm_module_to_object_buffer(llvm::Module* mod, std::string& out) {
+    if (!mod)
+        return false;
+    ensure_native_target_initialized();
+    auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
+    if (!jtmb) {
+        llvm::consumeError(jtmb.takeError());
+        return false;
+    }
+    auto tm_or_err = jtmb->createTargetMachine();
+    if (!tm_or_err) {
+        llvm::consumeError(tm_or_err.takeError());
+        return false;
+    }
+    const std::unique_ptr<llvm::TargetMachine> tm = std::move(*tm_or_err);
+    mod->setDataLayout(tm->createDataLayout());
+    llvm::SmallVector<char, 0> buffer;
+    llvm::raw_svector_ostream os(buffer);
+    llvm::legacy::PassManager cgpm;
+    if (tm->addPassesToEmitFile(cgpm, os, nullptr, llvm::CodeGenFileType::ObjectFile))
+        return false;
+    cgpm.run(*mod);
+    out.assign(buffer.data(), buffer.size());
+    return true;
+}
+namespace {
+    // Issue #6167: per-function generation snapshot used for epoch arbitration
+    // between an in-flight compile and concurrent invalidate/partial_recompile.
+    // Layout: [name_gen, prefix_gen, global_gen, bridge_epoch].
+    using CompileGenerationSnapshot = std::array<std::uint64_t, 4>;
+    inline constexpr std::size_t kGenName = 0;
+    inline constexpr std::size_t kGenPrefix = 1;
+    inline constexpr std::size_t kGenGlobal = 2;
+    inline constexpr std::size_t kGenBridge = 3;
+    inline std::string_view jit_fn_prefix(std::string_view name) noexcept {
+        const auto pos = name.find('#');
+        return pos == std::string_view::npos ? name : name.substr(0, pos);
+    }
+    // RAII peak-concurrency tracker (test observability for #6167).
+    // `counters[0]` = active compiles, `counters[1]` = peak compiles.
+    class ActiveCompileProbe {
+    public:
+        explicit ActiveCompileProbe(std::array<std::atomic<std::uint64_t>, 2>* counters) noexcept
+            : counters_(counters) {
+            const std::uint64_t now = (*counters_)[0].fetch_add(1, std::memory_order_acq_rel) + 1;
+            std::uint64_t peak = (*counters_)[1].load(std::memory_order_relaxed);
+            while (now > peak &&
+                   !(*counters_)[1].compare_exchange_weak(peak, now, std::memory_order_relaxed,
+                                                          std::memory_order_relaxed)) {
+            }
+        }
+        ~ActiveCompileProbe() { (*counters_)[0].fetch_sub(1, std::memory_order_acq_rel); }
+        ActiveCompileProbe(const ActiveCompileProbe&) = delete;
+        ActiveCompileProbe& operator=(const ActiveCompileProbe&) = delete;
+
+    private:
+        std::array<std::atomic<std::uint64_t>, 2>* counters_;
+    };
+} // namespace
 // C standard library functions (declared in <cstdio>, registered as JIT symbols)
 struct AuraJIT::Impl {
     std::unique_ptr<llvm::orc::LLJIT> jit;
     llvm::orc::JITDylib* main_dylib = nullptr;
-    llvm::LLVMContext ctx;
-    uint64_t module_counter = 0;
-    bool initialized = false;
+    std::atomic<std::uint64_t> module_counter{0};
+    std::atomic<bool> initialized{false};
     bool optimize = true;
+
+private:
+    // Issue #6167: guards one-time LLJIT/runtime-symbol initialization;
+    // never nested inside compile_mtx_. Recursive so runtime reset hooks
+    // cannot deadlock a re-entrant init() on the same thread.
+    std::recursive_mutex init_mtx_;
+    // Issue #6167: parallel compile observability + arbitration state.
+    std::array<std::atomic<std::uint64_t>, 2> compile_probe_{};
+    std::atomic<std::uint64_t> stale_compile_drops_{0};
+    std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        fn_generations_;
+    std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        prefix_generations_;
+    std::atomic<std::uint64_t> global_generation_{0};
+    // Issue #6167: AOT snapshots keep their per-compile LLVMContext alive.
+    std::shared_ptr<llvm::LLVMContext> last_module_ctx_;
+    std::unordered_map<std::string, std::shared_ptr<llvm::LLVMContext>,
+                       aura::core::TransparentStringHash, std::equal_to<>>
+        fn_aot_contexts_;
+    std::function<void()> compile_begin_hook_;
+    std::function<void()> before_publish_hook_;
+
+public:
     std::vector<FunctionMeta> compiled_fns_{};
     const std::vector<std::string>* string_pool_{nullptr};
     // Issue #59 Iter 1: serialize addIRModule + lookup across threads.
@@ -5765,23 +5861,81 @@ struct AuraJIT::Impl {
         }
         epochs_uniform_.store(word, std::memory_order_release);
     }
-    // Tracks the most recent function being compiled (set by
-    // compile() before calling lower()).
-    std::string current_compile_fn_{};
-    // Helper: increment the per-function counter for the most
-    // recent compile. Called by lower()'s default branch.
-    void note_unhandled_for_current_fn() {
-        if (current_compile_fn_.empty())
-            return;
-        fn_unhandled_counts_[current_compile_fn_].fetch_add(1, std::memory_order_relaxed);
+    // Issue #6167: epoch/generation arbitration helpers. Captured under
+    // compile_mtx_ before IR lowering; validated again at publish.
+    CompileGenerationSnapshot capture_generation_locked(std::string_view name) const {
+        CompileGenerationSnapshot snap{};
+        if (const auto it = fn_generations_.find(name); it != fn_generations_.end())
+            snap[kGenName] = it->second;
+        if (const auto pit = prefix_generations_.find(jit_fn_prefix(name));
+            pit != prefix_generations_.end())
+            snap[kGenPrefix] = pit->second;
+        snap[kGenGlobal] = global_generation_.load(std::memory_order_acquire);
+        snap[kGenBridge] = aura_aot_func_table_epoch();
+        return snap;
     }
+    bool generation_still_current_locked(std::string_view name,
+                                         const CompileGenerationSnapshot& snap) const {
+        if (snap[kGenGlobal] != global_generation_.load(std::memory_order_acquire))
+            return false;
+        if (snap[kGenBridge] != aura_aot_func_table_epoch())
+            return false;
+        std::uint64_t name_gen = 0;
+        std::uint64_t prefix_gen = 0;
+        if (const auto it = fn_generations_.find(name); it != fn_generations_.end())
+            name_gen = it->second;
+        if (const auto pit = prefix_generations_.find(jit_fn_prefix(name));
+            pit != prefix_generations_.end())
+            prefix_gen = pit->second;
+        return name_gen == snap[kGenName] && prefix_gen == snap[kGenPrefix];
+    }
+    void bump_generation_locked(std::string_view name) {
+        ++fn_generations_[std::string(name)];
+        ++prefix_generations_[std::string(jit_fn_prefix(name))];
+    }
+    void bump_prefix_generation_locked(std::string_view prefix) {
+        ++prefix_generations_[std::string(prefix)];
+    }
+
+public:
+    [[nodiscard]] std::uint64_t peak_concurrent_compiles() const noexcept {
+        return compile_probe_[1].load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t stale_compile_drop_count() const noexcept {
+        return stale_compile_drops_.load(std::memory_order_relaxed);
+    }
+    void set_compile_begin_hook(std::function<void()> hook) {
+        const std::scoped_lock<std::mutex> lock(compile_mtx_);
+        compile_begin_hook_ = std::move(hook);
+    }
+    void set_before_publish_hook(std::function<void()> hook) {
+        const std::scoped_lock<std::mutex> lock(compile_mtx_);
+        before_publish_hook_ = std::move(hook);
+    }
+    void bump_global_generation() noexcept {
+        global_generation_.fetch_add(1, std::memory_order_acq_rel);
+    }
+    void erase_aot_context(std::string_view name) { fn_aot_contexts_.erase(std::string(name)); }
+    void erase_aot_contexts_with_prefix(std::string_view prefix) {
+        const std::string base(prefix);
+        const std::string prefixed = base + "#";
+        for (auto it = fn_aot_contexts_.begin(); it != fn_aot_contexts_.end();) {
+            if (it->first == base || it->first.rfind(prefixed, 0) == 0)
+                it = fn_aot_contexts_.erase(it);
+            else
+                ++it;
+        }
+    }
+    void clear_aot_contexts() { fn_aot_contexts_.clear(); }
+
+public:
     // Helper: query the per-function counter (returns 0 if the
     // function has never been seen).
     // Issue #1323 (P0): lock compile_mtx_ — concurrent find + operator[]
     // (insert under compile()) is UB on unordered_map without a lock.
     std::uint64_t unhandled_count_for_fn(const std::string& name) const {
-        std::scoped_lock<std::mutex> lock(compile_mtx_);
-        auto it = fn_unhandled_counts_.find(name);
+        const std::scoped_lock<std::mutex> lock(compile_mtx_);
+        const auto it = fn_unhandled_counts_.find(name);
         if (it == fn_unhandled_counts_.end())
             return 0;
         return it->second.load(std::memory_order_relaxed);
@@ -5807,7 +5961,10 @@ struct AuraJIT::Impl {
     // Issue #1516: IR func_id → function name (set by register_fn_func).
     std::unordered_map<std::uint32_t, std::string> fn_id_to_name_;
     bool init() {
-        if (initialized)
+        // Issue #6167: serialize one-time LLJIT + runtime symbol setup.
+        // init_mtx_ is never acquired while compile_mtx_ is held.
+        const std::scoped_lock<std::recursive_mutex> init_lock(init_mtx_);
+        if (initialized.load(std::memory_order_acquire))
             return true;
         ensure_native_target_initialized();
         auto jit_or_err = llvm::orc::LLJITBuilder().create();
@@ -5817,9 +5974,8 @@ struct AuraJIT::Impl {
         }
         jit = std::move(*jit_or_err);
         main_dylib = &jit->getMainJITDylib();
-        initialized = true;
         // Register runtime function symbols
-        auto reg = [&](const char* name, void* ptr) {
+        const auto reg = [&](const char* name, void* ptr) {
             auto sym = llvm::orc::ExecutorSymbolDef(llvm::orc::ExecutorAddr::fromPtr(ptr),
                                                     llvm::JITSymbolFlags::Callable);
             // Issue #5461 ubsan-smoke: ExecutionSession::intern delegates to
@@ -5970,51 +6126,67 @@ struct AuraJIT::Impl {
         // builds a private JIT next to a live program: the tier worker).
         if (!aura_jit_runtime_reset_suppressed_this_thread())
             aura_reset_runtime();
+        initialized.store(true, std::memory_order_release);
         return true;
     }
     ScalarFn compile(const FlatFunction& fn, Metrics* metrics = nullptr) {
-        // Issue #59 Iter 1: serialize addIRModule + lookup across threads.
-        // Held through the whole LLVM pipeline run + verify + addIRModule
-        // + lookup. Sub-ms per call in practice.
-        //
-        // Issue #114 / #2475: compile_mtx_ is the global serializer for
-        // all compile() calls (ORC JITDylib inserts are not fully
-        // thread-safe across concurrent modules here). fn_compile_mtx_
-        // protects only the compile_fns_ name→ScalarFn cache map:
-        // shared_lock for hit lookup, unique_lock when publishing a new
-        // entry after a successful compile. It does NOT enable parallel
-        // compiles of different functions while compile_mtx_ is held.
+        // Issue #2475: compile_mtx_ is the short serializer for ORC
+        // symbol publication / ResourceTracker registration + eviction and
+        // epoch arbitration only. LLVM IR construction, optimization,
+        // verification and object emission run in parallel on a
+        // per-compile llvm::LLVMContext (#6167).
+        // fn_compile_mtx_ protects only the compile_fns_ name→ScalarFn
+        // cache map: shared_lock for hit lookup, unique_lock when
+        // publishing a new entry after a successful compile.
         //
         // Issue #2475: removed unused default-constructed `fn_lock`
         // (unique_lock not bound to any mutex) that suggested a
         // per-function exclusive upgrade which was never assigned.
-        std::scoped_lock<std::mutex> compile_lock(compile_mtx_);
         if (!init())
             return nullptr;
-        // Cache lookup under shared fn_compile_mtx_ (compile_mtx_ already
-        // held — same-function concurrent callers serialize on the global
-        // lock; one wins the compile, later callers hit compile_fns_).
+        const std::string fn_name = fn.name ? std::string(fn.name) : std::string();
+        if (fn_name.empty())
+            return nullptr;
+        // Cache lookup under shared fn_compile_mtx_ (lock order: publish
+        // nests fn_compile_mtx_ inside compile_mtx_, never the reverse).
         {
-            std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
-            const char* fname = fn.name ? fn.name : "";
-            auto it = compile_fns_.find(std::string_view(fname));
-            if (it != compile_fns_.end() && it->second.fn != nullptr) {
-                // Issue #1522: refuse cache hit when batch_deopt marked pending.
-                auto tit = fn_trackers_.find(std::string_view(fname));
-                if (tit != fn_trackers_.end() && tit->second.deopt_pending) {
-                    if (metrics)
-                        metrics->deopt_pending_invoke_fallbacks.fetch_add(
-                            1, std::memory_order_relaxed);
-                    // Fall through to full recompile (hot-swap clears pending).
-                } else if (tit != fn_trackers_.end() && tit->second.source_marker == 1 &&
-                           aura_macro_hygiene_production_fail_closed() != 0) {
+            const std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
+            const auto it = compile_fns_.find(std::string_view(fn_name));
+            if (it != compile_fns_.end() && it->second.fn != nullptr &&
+                deopt_pending_live_.load(std::memory_order_acquire) == 0) {
+                if (it->second.source_marker == 1 &&
+                    aura_macro_hygiene_production_fail_closed() != 0) {
                     // Issue #3475: do not serve cached native of a
                     // MacroIntroduced envelope under production.
                     aura_jit_macro_introduced_deopt_inc();
                     return nullptr;
-                } else {
-                    // Cache hit — return the previously compiled fn_ptr
-                    // without re-running the LLVM pipeline.
+                }
+                // Cache hit — return the previously compiled fn_ptr
+                // without re-running the LLVM pipeline.
+                if (metrics) {
+                    metrics->compile_count.fetch_add(1, std::memory_order_relaxed);
+                    metrics->cached_function_count.fetch_add(1, std::memory_order_relaxed);
+                }
+                return it->second.fn;
+            }
+        }
+        if (deopt_pending_live_.load(std::memory_order_acquire) != 0) {
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
+            const auto tit = fn_trackers_.find(std::string_view(fn_name));
+            if (tit != fn_trackers_.end() && tit->second.deopt_pending) {
+                // Issue #1522: refuse cache hit when batch_deopt marked pending.
+                if (metrics)
+                    metrics->deopt_pending_invoke_fallbacks.fetch_add(1, std::memory_order_relaxed);
+                // Fall through to full recompile (hot-swap clears pending).
+            } else {
+                const std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
+                const auto it = compile_fns_.find(std::string_view(fn_name));
+                if (it != compile_fns_.end() && it->second.fn != nullptr) {
+                    if (it->second.source_marker == 1 &&
+                        aura_macro_hygiene_production_fail_closed() != 0) {
+                        aura_jit_macro_introduced_deopt_inc();
+                        return nullptr;
+                    }
                     if (metrics) {
                         metrics->compile_count.fetch_add(1, std::memory_order_relaxed);
                         metrics->cached_function_count.fetch_add(1, std::memory_order_relaxed);
@@ -6023,19 +6195,31 @@ struct AuraJIT::Impl {
                 }
             }
         }
-        // Time the full compile (including all LLVM passes + addIRModule
-        // + lookup). The metric is the average for telemetry dashboards.
-        auto t0 = std::chrono::steady_clock::now();
+        // Time the full compile (including LLVM passes + object emission +
+        // symbol publish). The metric is the average for telemetry dashboards.
+        const auto t0 = std::chrono::steady_clock::now();
+        CompileGenerationSnapshot gens{};
+        std::atomic<std::uint64_t>* fn_counter = nullptr;
+        std::function<void()> begin_hook;
+        {
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
+            gens = capture_generation_locked(fn_name);
+            fn_counter = &fn_unhandled_counts_[fn_name];
+            begin_hook = compile_begin_hook_;
+        }
+        const ActiveCompileProbe active_probe(&compile_probe_);
+        if (begin_hook)
+            begin_hook();
+        // Issue #6167: one ThreadSafeContext per compile task; the Module,
+        // AOT clones and CodeGen all belong to it and never touch the shared
+        // publish lock.
+        const auto task_ctx = std::make_shared<llvm::LLVMContext>();
+        llvm::LLVMContext& ctx = *task_ctx;
         auto mod = std::make_unique<llvm::Module>(
-            std::string("mod_") + std::to_string(module_counter++), ctx);
-        // Issue #193: tag the most recent compile so the lower()
-        // default branch can record per-function unhandled
-        // opcodes. Cleared at function exit (RAII via a small
-        // guard struct would be cleaner, but a try/finally
-        // pattern isn't needed — compile() always returns
-        // after the lower() loop, so the cleanup below always
-        // runs).
-        current_compile_fn_ = fn.name ? fn.name : "";
+            std::string("mod_") +
+                std::to_string(module_counter.fetch_add(1, std::memory_order_relaxed)),
+            ctx);
+        mod->setTargetTriple(llvm::Triple(llvm::sys::getDefaultTargetTriple()));
         LLVMBuilder builder{ctx};
         builder.mod = mod.get();
         builder.declare_runtime();
@@ -6054,13 +6238,9 @@ struct AuraJIT::Impl {
         // (it's the AuraJIT::Metrics from the public API); the
         // AOT path is metric-free for now.
         builder.metrics = metrics;
-        // Issue #193: per-function unhandled counter, allocated
-        // from fn_unhandled_counts_ so the map owns the storage.
-        // The builder holds a non-owning pointer; the lower()
-        // loop bumps it. After the loop we fold it into the
-        // map (if non-zero) and clear the builder's pointer.
-        auto& fn_counter = fn_unhandled_counts_[std::string(fn.name)];
-        builder.fn_unhandled = &fn_counter;
+        // Issue #193: per-function unhandled counter pinned under the
+        // short map lock above; the atomic entry is address-stable.
+        builder.fn_unhandled = fn_counter;
         if (string_pool_)
             builder.string_pool = string_pool_;
         // Build function
@@ -6685,113 +6865,137 @@ struct AuraJIT::Impl {
             fprintf(stderr, "JIT: verification failed\n");
             if (metrics)
                 metrics->verify_fail_count.fetch_add(1, std::memory_order_relaxed);
-            current_compile_fn_.clear();
             return nullptr;
         }
-        // Issue #170 Phase 1 + #1516: snapshot the verified + optimized
-        // module for AOT entry points. One clone for last_module_
-        // (most-recent AOT) and one for the per-function map so
-        // multi-function static-link can select by name/func_id.
-        // Clones are necessary because the original `mod` is
-        // moved into the ThreadSafeModule below and handed off
-        // to the JIT.
-        {
-            auto cloned = llvm::CloneModule(*mod);
-            if (cloned) {
-                // Replace last_module_ in a thread-safe way (compile_mtx_
-                // already held; last_module_ is only touched here)
-                last_module_ = std::move(cloned);
-                if (fn.name && fn.name[0]) {
-                    auto per_fn = llvm::CloneModule(*last_module_);
-                    if (per_fn)
-                        fn_aot_modules_[std::string(fn.name)] = std::move(per_fn);
-                }
-            }
-        }
-        auto tsm =
-            llvm::orc::ThreadSafeModule(std::move(mod), std::make_unique<llvm::LLVMContext>());
-        auto rt = get_or_create_tracker(std::string(fn.name), metrics);
-        if (auto err = jit->addIRModule(rt, std::move(tsm))) {
-            fprintf(stderr, "JIT: addIRModule failed\n");
-            if (metrics)
-                metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
-            current_compile_fn_.clear();
-            return nullptr;
-        }
-        auto sym = jit->lookup(std::string(fn.name));
-        if (!sym) {
-            fprintf(stderr, "JIT: lookup failed\n");
-            current_compile_fn_.clear();
-            return nullptr;
-        }
-        auto fn_ptr = sym->toPtr<ScalarFn>();
         // Issue #2022: preserve MacroIntroduced into native metadata after
         // successful compile so query/deopt/blame still see the marker once
         // native code is live. Scan FlatInstructions once; OR with
         // FlatFunction::source_marker (set by service from IRFunction::marker).
         // Non-macro path: all markers 0 → no side-table write / no counter bump.
-        // Issue #5539: publish the pointer and the marker together. A hit
-        // reader takes only fn_compile_mtx_, so the marker must already be
-        // in the cache entry when that lock is released.
-        {
-            uint8_t max_marker = fn.source_marker;
-            uint32_t first_prov = fn.provenance;
-            for (uint32_t bi = 0; bi < fn.num_blocks; ++bi) {
-                const auto& fb = fn.blocks[bi];
-                if (!fb.instructions)
-                    continue;
-                for (uint32_t ii = 0; ii < fb.num_instructions; ++ii) {
-                    const auto& inst = fb.instructions[ii];
-                    if (inst.source_marker == 1) {
-                        max_marker = 1;
-                        if (first_prov == 0 && inst.provenance != 0)
-                            first_prov = inst.provenance;
-                    } else if (first_prov == 0 && inst.provenance != 0) {
+        uint8_t max_marker = fn.source_marker;
+        uint32_t first_prov = fn.provenance;
+        for (uint32_t bi = 0; bi < fn.num_blocks; ++bi) {
+            const auto& fb = fn.blocks[bi];
+            if (!fb.instructions)
+                continue;
+            for (uint32_t ii = 0; ii < fb.num_instructions; ++ii) {
+                const auto& inst = fb.instructions[ii];
+                if (inst.source_marker == 1) {
+                    max_marker = 1;
+                    if (first_prov == 0 && inst.provenance != 0)
                         first_prov = inst.provenance;
-                    }
-                    if (max_marker == 1 && first_prov != 0)
-                        break;
+                } else if (first_prov == 0 && inst.provenance != 0) {
+                    first_prov = inst.provenance;
                 }
                 if (max_marker == 1 && first_prov != 0)
                     break;
             }
-            // If marker is MacroIntroduced but provenance still 0, keep 0 here;
-            // register_function / note will apply weak func_id fallback.
-            if (fn.name && fn.name[0]) {
-                auto tit = fn_trackers_.find(std::string_view(fn.name));
-                if (tit != fn_trackers_.end()) {
-                    tit->second.source_marker = max_marker;
-                    if (first_prov != 0)
-                        tit->second.provenance = first_prov;
-                }
-                std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
-                compile_fns_.insert_or_assign(std::string(fn.name),
-                                              CachedNative{fn_ptr, max_marker});
-            }
-            if (max_marker == 1)
-                aura_jit_note_native_macro_preserved(max_marker, first_prov);
+            if (max_marker == 1 && first_prov != 0)
+                break;
         }
+        // Issue #170 Phase 1 + #1516: snapshot the verified + optimized
+        // module for AOT entry points while still outside the publish lock.
+        // The clones share task_ctx, which is kept alive alongside them.
+        std::unique_ptr<llvm::Module> aot_last = llvm::CloneModule(*mod);
+        std::unique_ptr<llvm::Module> aot_per_fn;
+        if (aot_last && fn.name && fn.name[0])
+            aot_per_fn = llvm::CloneModule(*aot_last);
+        // Issue #6167: parallel CodeGen. Emit a relocatable object on the
+        // calling thread; only linking/symbol publication is serialized.
+        std::string object_bytes;
+        if (!emit_llvm_module_to_object_buffer(mod.get(), object_bytes)) {
+            fprintf(stderr, "JIT: object emission failed\n");
+            if (metrics)
+                metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
+            return nullptr;
+        }
+        std::function<void()> pre_publish;
+        {
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
+            pre_publish = before_publish_hook_;
+        }
+        if (pre_publish)
+            pre_publish();
+        ScalarFn fn_ptr = nullptr;
+        bool stale = false;
+        {
+            // Short critical section: epoch arbitration, ResourceTracker
+            // registration/eviction, JITDylib symbol publish + cache update.
+            const std::scoped_lock<std::mutex> compile_lock(compile_mtx_);
+            if (!generation_still_current_locked(fn_name, gens)) {
+                stale = true;
+                stale_compile_drops_.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                {
+                    const std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
+                    const auto cached = compile_fns_.find(std::string_view(fn_name));
+                    if (cached != compile_fns_.end() && cached->second.fn != nullptr)
+                        fn_ptr = cached->second.fn;
+                }
+                if (fn_ptr == nullptr) {
+                    const auto rt = get_or_create_tracker(fn_name, metrics, gens[kGenBridge]);
+                    auto buf = llvm::MemoryBuffer::getMemBufferCopy(
+                        llvm::StringRef(object_bytes.data(), object_bytes.size()), fn_name);
+                    if (auto err = jit->addObjectFile(rt, std::move(buf))) {
+                        llvm::consumeError(std::move(err));
+                        fprintf(stderr, "JIT: addObjectFile failed\n");
+                        if (metrics)
+                            metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
+                    } else {
+                        auto sym = jit->lookup(fn_name);
+                        if (!sym) {
+                            fprintf(stderr, "JIT: lookup failed\n");
+                        } else {
+                            fn_ptr = sym->toPtr<ScalarFn>();
+                        }
+                    }
+                    if (fn_ptr != nullptr) {
+                        if (aot_last) {
+                            last_module_ctx_ = task_ctx;
+                            last_module_ = std::move(aot_last);
+                        }
+                        if (fn.name && fn.name[0]) {
+                            if (aot_per_fn) {
+                                fn_aot_modules_[fn_name] = std::move(aot_per_fn);
+                                fn_aot_contexts_[fn_name] = task_ctx;
+                            }
+                            // Issue #2022: marker + provenance published with
+                            // the pointer for post-native queries.
+                            const auto tit = fn_trackers_.find(std::string_view(fn.name));
+                            if (tit != fn_trackers_.end()) {
+                                tit->second.source_marker = max_marker;
+                                if (first_prov != 0)
+                                    tit->second.provenance = first_prov;
+                            }
+                            // Issue #5539: publish pointer + marker together.
+                            const std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
+                            compile_fns_.insert_or_assign(std::string(fn.name),
+                                                          CachedNative{fn_ptr, max_marker});
+                        }
+                        if (max_marker == 1)
+                            aura_jit_note_native_macro_preserved(max_marker, first_prov);
+                    }
+                }
+            }
+        }
+        if (stale || fn_ptr == nullptr)
+            return nullptr;
         // Update metrics. The compile_count covers all calls
         // including cache hits (visible at the top of the function).
         if (metrics) {
             metrics->compile_count.fetch_add(1, std::memory_order_relaxed);
-            auto t1 = std::chrono::steady_clock::now();
-            auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+            const auto t1 = std::chrono::steady_clock::now();
+            const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
             metrics->compile_total_us.fetch_add(static_cast<std::uint64_t>(us),
                                                 std::memory_order_relaxed);
         }
-        // Issue #193: clear the current-compile tag so subsequent
-        // (out-of-band) unhandled-opcode notes don't attribute to
-        // the most recent function. The fn_unhandled_counts_ map
-        // retains the count for spec_jit_controller to consult.
-        current_compile_fn_.clear();
         return fn_ptr;
     }
     std::vector<std::uint8_t> deopt_pcell_mask(const char* name) {
         if (!name || !name[0])
             return {};
-        std::scoped_lock<std::mutex> lock(compile_mtx_);
-        auto it = deopt_pcell_masks_.find(name);
+        const std::scoped_lock<std::mutex> lock(compile_mtx_);
+        const auto it = deopt_pcell_masks_.find(name);
         return it == deopt_pcell_masks_.end() ? std::vector<std::uint8_t>{} : it->second;
     }
     void* get_function_ptr(const char* name, Metrics* metrics = nullptr) {
@@ -6813,10 +7017,12 @@ struct AuraJIT::Impl {
             return nullptr;
         // Issue #1522: refuse native lookup when deopt_pending (stale after
         // bridge epoch bump). Caller falls back to interpreter / recompile.
+        // Issue #6167: lookup shares the short JITDylib lock with publish.
         bool hygiene_refuse = false;
+        void* resolved = nullptr;
         {
-            std::scoped_lock<std::mutex> lock(compile_mtx_);
-            auto it = fn_trackers_.find(name);
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
+            const auto it = fn_trackers_.find(name);
             if (it != fn_trackers_.end() && it->second.deopt_pending) {
                 if (metrics)
                     metrics->deopt_pending_invoke_fallbacks.fetch_add(1, std::memory_order_relaxed);
@@ -6827,20 +7033,22 @@ struct AuraJIT::Impl {
             if (it != fn_trackers_.end() && it->second.source_marker == 1 &&
                 aura_macro_hygiene_production_fail_closed() != 0) {
                 hygiene_refuse = true;
+            } else {
+                auto sym = jit->lookup(name);
+                if (sym)
+                    resolved = sym->toPtr<void*>();
             }
         }
         if (hygiene_refuse) {
             aura_jit_macro_introduced_deopt_inc();
             return nullptr;
         }
-        auto sym = jit->lookup(name);
-        if (!sym)
-            return nullptr;
-        return sym->toPtr<void*>();
+        return resolved;
     }
     void register_symbol_func(const char* name, void* ptr) {
         if (!init())
             return;
+        const std::scoped_lock<std::mutex> lock(compile_mtx_);
         auto sym = llvm::orc::ExecutorSymbolDef(llvm::orc::ExecutorAddr::fromPtr(ptr),
                                                 llvm::JITSymbolFlags::Callable);
         auto k = jit->getExecutionSession().intern(name);
@@ -6862,15 +7070,14 @@ struct AuraJIT::Impl {
             // closures that carry the id with an empty closure name.
             if (func_id >= 0)
                 aura_note_ir_func_define(func_id, name);
+            // Issue #6167: one short lock covers the id→name map + marker.
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
             // Issue #1516: map IR func_id → name for per-function AOT.
-            if (func_id >= 0) {
-                std::scoped_lock<std::mutex> lock(compile_mtx_);
+            if (func_id >= 0)
                 fn_id_to_name_[static_cast<std::uint32_t>(func_id)] = name;
-            }
             // Issue #2022: mirror marker into name-keyed tracker when live.
             if (source_marker == 1) {
-                std::scoped_lock<std::mutex> lock(compile_mtx_);
-                auto tit = fn_trackers_.find(name);
+                const auto tit = fn_trackers_.find(name);
                 if (tit != fn_trackers_.end()) {
                     tit->second.source_marker = 1;
                     if (provenance != 0)
@@ -6884,15 +7091,34 @@ struct AuraJIT::Impl {
         // Issue #2022: func_id side-table for AOT/native query after register.
         if (source_marker == 1)
             aura_jit_stamp_fn_macro_marker(func_id, source_marker, provenance);
-        compiled_fns_.push_back({name ? std::string(name) : std::string(), fn_ptr, local_count,
-                                 arg_count, env_count, source_marker, provenance});
+        {
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
+            compiled_fns_.push_back({name ? std::string(name) : std::string(), fn_ptr, local_count,
+                                     arg_count, env_count, source_marker, provenance});
+        }
     }
 };
 AuraJIT::AuraJIT()
     : impl_(std::make_unique<Impl>()) {}
 AuraJIT::~AuraJIT() = default;
 bool AuraJIT::available() const {
-    return impl_->initialized;
+    return impl_ && impl_->initialized.load(std::memory_order_acquire);
+}
+std::uint64_t AuraJIT::peak_concurrent_compiles() const noexcept {
+    return impl_ ? impl_->peak_concurrent_compiles() : 0;
+}
+std::uint64_t AuraJIT::stale_compile_drops() const noexcept {
+    return impl_ ? impl_->stale_compile_drop_count() : 0;
+}
+void AuraJIT::set_compile_begin_hook_for_test(std::function<void()> hook) {
+    if (!impl_)
+        return;
+    impl_->set_compile_begin_hook(std::move(hook));
+}
+void AuraJIT::set_before_publish_hook_for_test(std::function<void()> hook) {
+    if (!impl_)
+        return;
+    impl_->set_before_publish_hook(std::move(hook));
 }
 ScalarFn AuraJIT::compile(const FlatFunction& fn) {
     // Issue #114: pass our metrics into the impl so compile/verify/
@@ -7104,31 +7330,6 @@ std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char* name) {
     os.flush();
     metrics_.aot_per_function_ir_total.fetch_add(1, std::memory_order_relaxed);
     return buf;
-}
-static bool emit_llvm_module_to_object_buffer(llvm::Module* mod, std::string& out) {
-    if (!mod)
-        return false;
-    ensure_native_target_initialized();
-    auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
-    if (!jtmb) {
-        llvm::consumeError(jtmb.takeError());
-        return false;
-    }
-    auto tm_or_err = jtmb->createTargetMachine();
-    if (!tm_or_err) {
-        llvm::consumeError(tm_or_err.takeError());
-        return false;
-    }
-    std::unique_ptr<llvm::TargetMachine> tm = std::move(*tm_or_err);
-    mod->setDataLayout(tm->createDataLayout());
-    llvm::SmallVector<char, 0> buffer;
-    llvm::raw_svector_ostream os(buffer);
-    llvm::legacy::PassManager cgpm;
-    if (tm->addPassesToEmitFile(cgpm, os, nullptr, llvm::CodeGenFileType::ObjectFile))
-        return false;
-    cgpm.run(*mod);
-    out.assign(buffer.data(), buffer.size());
-    return true;
 }
 bool AuraJIT::compile_function_to_object_by_name(const char* name, const std::string& path) {
     if (!impl_ || !name || !name[0]) {
@@ -7398,13 +7599,17 @@ extern "C" int aura_jit_linear_live_closure_scan(void);
 void AuraJIT::invalidate(const char* name) {
     if (!impl_ || !name)
         return;
-    std::string n(name);
+    const std::string n(name);
     // Issue #1324 (P0): acquire compile_mtx_ BEFORE any erase of
     // fn_trackers_ / fn_unhandled_counts_. Previously erases ran
     // unlocked while compile() inserts under compile_mtx_ → UB.
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    // Issue #6167: epoch arbitration — in-flight compiles captured before
+    // this invalidation must drop their artifacts at publish.
+    impl_->bump_generation_locked(n);
     // Issue #1516: drop per-function AOT snapshot on invalidate.
     impl_->fn_aot_modules_.erase(n);
+    impl_->erase_aot_context(n);
     // Issue #1545: pre-evict linear live-closure scan (mark invalid +
     // deopt surface) BEFORE ResourceTracker::remove tears down code.
     (void)aura_jit_linear_live_closure_scan();
@@ -7414,7 +7619,7 @@ void AuraJIT::invalidate(const char* name) {
     // does on a hot-swap; we're exposing it publicly so the
     // CompilerService can call it on (re)define without going
     // through the compile path.
-    auto it = impl_->fn_trackers_.find(n);
+    const auto it = impl_->fn_trackers_.find(n);
     if (it != impl_->fn_trackers_.end()) {
         if (it->second.tracker) {
             if (auto err = it->second.tracker->remove())
@@ -7426,7 +7631,7 @@ void AuraJIT::invalidate(const char* name) {
     // Issue #993: also drop unhandled-opcode counters so hot-swap
     // / multi-agent sessions do not accumulate dead keys forever.
     impl_->fn_unhandled_counts_.erase(n);
-    std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+    const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
     impl_->compile_fns_.erase(n);
 }
 // Issue #1514: partial recompile — evict native code for a define
@@ -7443,9 +7648,9 @@ bool AuraJIT::partial_recompile(const char* name, const std::uint32_t* dirty_blo
     // Do NOT hold compile_mtx_ across invalidate_prefix() — it re-locks.
     bool had = false;
     if (impl_) {
-        std::string n(name);
-        std::string p_hash = n + "#";
-        std::shared_lock<std::shared_mutex> rlock(impl_->fn_compile_mtx_);
+        const std::string n(name);
+        const std::string p_hash = n + "#";
+        const std::shared_lock<std::shared_mutex> rlock(impl_->fn_compile_mtx_);
         if (impl_->compile_fns_.count(n) > 0)
             had = true;
         else {
@@ -7475,12 +7680,15 @@ bool AuraJIT::partial_recompile(const char* name, const std::uint32_t* dirty_blo
 void AuraJIT::invalidate_prefix(const char* prefix) {
     if (!impl_ || !prefix)
         return;
-    std::string p(prefix);
+    const std::string p(prefix);
     if (p.empty())
         return;
-    std::string p_hash = p + "#";
+    const std::string p_hash = p + "#";
     // Issue #1324 (P0): lock compile_mtx_ before any trackers/unhandled erase.
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    // Issue #6167: prefix invalidation invalidates every in-flight compile
+    // whose name shares this base prefix.
+    impl_->bump_prefix_generation_locked(p);
     for (auto it = impl_->fn_trackers_.begin(); it != impl_->fn_trackers_.end();) {
         if (it->first == p || it->first.rfind(p_hash, 0) == 0) {
             if (it->second.tracker) {
@@ -7506,7 +7714,8 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
         else
             ++it;
     }
-    std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+    impl_->erase_aot_contexts_with_prefix(p);
+    const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
     for (auto it = impl_->compile_fns_.begin(); it != impl_->compile_fns_.end();) {
         if (it->first == p || it->first.rfind(p_hash, 0) == 0) {
             it = impl_->compile_fns_.erase(it);
@@ -7522,7 +7731,9 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
 std::size_t AuraJIT::invalidate_all() noexcept {
     if (!impl_)
         return 0;
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    // Issue #6167: global generation bump drops every in-flight compile.
+    impl_->bump_global_generation();
     (void)aura_jit_linear_live_closure_scan();
     std::size_t n = 0;
     for (auto& [name, tr] : impl_->fn_trackers_) {
@@ -7537,8 +7748,9 @@ std::size_t AuraJIT::invalidate_all() noexcept {
     impl_->deopt_pending_live_.store(0, std::memory_order_release);
     impl_->fn_unhandled_counts_.clear();
     impl_->fn_aot_modules_.clear();
+    impl_->clear_aot_contexts();
     {
-        std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+        const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
         impl_->compile_fns_.clear();
     }
     return n;
@@ -7549,7 +7761,7 @@ std::size_t AuraJIT::invalidate_all() noexcept {
 void AuraJIT::capture_fn_epoch(const char* name, std::uint64_t current_bridge_epoch) {
     if (!impl_ || !name)
         return;
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
     impl_->fn_captured_epochs_[name].store(current_bridge_epoch, std::memory_order_release);
     impl_->recompute_epochs_uniform_locked();
     metrics_.jit_epoch_stale_check_total.fetch_add(1, std::memory_order_relaxed);
@@ -7569,8 +7781,8 @@ bool AuraJIT::is_fn_epoch_stale(const char* name, std::uint64_t current_bridge_e
             (w >> 2) == current_bridge_epoch)
             return false;
     }
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
-    auto it = impl_->fn_captured_epochs_.find(name);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const auto it = impl_->fn_captured_epochs_.find(name);
     if (it == impl_->fn_captured_epochs_.end())
         return false; // never captured → pass-through
     return it->second.load(std::memory_order_acquire) != current_bridge_epoch;
@@ -7583,7 +7795,7 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
     metrics_.walk_active_closures_total.fetch_add(1, std::memory_order_relaxed);
     if (!impl_)
         return 0;
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
     // Phase 1: O(C) — collect stale names from fn_captured_epochs_.
     std::unordered_set<std::string> stale_names;
     stale_names.reserve(impl_->fn_captured_epochs_.size());
@@ -7605,7 +7817,7 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
     if (stale_names.empty())
         return 0;
     // Phase 2: O(T) — mark matching trackers deopt_pending (deopt-on-next-apply).
-    auto base_name = [](const std::string& key) -> std::string {
+    const auto base_name = [](const std::string& key) -> std::string {
         const auto pos = key.find('#');
         return pos == std::string::npos ? key : key.substr(0, pos);
     };
@@ -7618,9 +7830,12 @@ std::size_t AuraJIT::walk_active_closures(std::uint64_t current_bridge_epoch) no
             metrics_.batch_deopt_entries_marked.fetch_add(1, std::memory_order_relaxed);
         }
     }
+    // Issue #6167: epoch arbitration for in-flight compiles too.
+    for (const auto& nm : stale_names)
+        impl_->bump_generation_locked(nm);
     // Drop compile cache for stale names so next compile re-runs the pipeline.
     {
-        std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+        const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
         for (auto it = impl_->compile_fns_.begin(); it != impl_->compile_fns_.end();) {
             if (stale_names.count(it->first) || stale_names.count(base_name(it->first)))
                 it = impl_->compile_fns_.erase(it);
@@ -7642,10 +7857,11 @@ std::size_t AuraJIT::batch_deopt_for(const char* name, std::uint64_t current_epo
     if (aura_aot_last_table_bump_owner_scoped() != 0 &&
         aura_aot_peer_jit_name_is_soft_stale(name) != 0)
         return 0;
-    std::string n(name);
-    std::string n_hash = n + "#";
+    const std::string n(name);
+    const std::string n_hash = n + "#";
     std::size_t marked = 0;
-    std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> compile_lock(impl_->compile_mtx_);
+    impl_->bump_prefix_generation_locked(n);
     for (auto& [key, entry] : impl_->fn_trackers_) {
         if (key != n && key.rfind(n_hash, 0) != 0)
             continue;
@@ -7657,7 +7873,7 @@ std::size_t AuraJIT::batch_deopt_for(const char* name, std::uint64_t current_epo
         }
     }
     {
-        std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+        const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
         for (auto it = impl_->compile_fns_.begin(); it != impl_->compile_fns_.end();) {
             if (it->first == n || it->first.rfind(n_hash, 0) == 0)
                 it = impl_->compile_fns_.erase(it);
@@ -7676,8 +7892,8 @@ bool AuraJIT::is_deopt_pending(const char* name) const noexcept {
     // Issue #4572: no tracker pending => no name pending (lock-free).
     if (impl_->deopt_pending_live_.load(std::memory_order_acquire) == 0)
         return false;
-    std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
-    auto it = impl_->fn_trackers_.find(name);
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    const auto it = impl_->fn_trackers_.find(name);
     return it != impl_->fn_trackers_.end() && it->second.deopt_pending;
 }
 std::uint64_t AuraJIT::deopt_pending_count() const noexcept {
@@ -7702,7 +7918,7 @@ std::size_t AuraJIT::clear_deopt_pending_keep_native(const char* name,
                                                      std::uint64_t current_epoch) noexcept {
     if (!impl_ || !name || !*name)
         return 0;
-    std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
     std::size_t cleared = 0;
     const std::string base(name);
     const std::string prefix = base + "#";
@@ -7750,6 +7966,14 @@ AuraJIT::~AuraJIT() = default;
 bool AuraJIT::available() const {
     return false;
 }
+std::uint64_t AuraJIT::peak_concurrent_compiles() const noexcept {
+    return 0;
+}
+std::uint64_t AuraJIT::stale_compile_drops() const noexcept {
+    return 0;
+}
+void AuraJIT::set_compile_begin_hook_for_test(std::function<void()>) {}
+void AuraJIT::set_before_publish_hook_for_test(std::function<void()>) {}
 ScalarFn AuraJIT::compile(const FlatFunction&) {
     return nullptr;
 }
