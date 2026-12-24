@@ -1436,6 +1436,16 @@ namespace {
         bool guard_failed = false;
     };
 
+    // Issue #6175: one-slot thread-local cache removes the pool mutex for the
+    // common spawn->join pair on the same scheduler thread. Larger churn still
+    // drains into the bounded global pool.
+    thread_local PooledStack t_fiber_stack_tls{};
+    thread_local bool t_fiber_stack_tls_full = false;
+    std::atomic<std::uint64_t> g_fiber_stack_tls_hits{0};
+    std::atomic<std::uint64_t> g_fiber_stack_global_hits{0};
+    std::atomic<std::uint64_t> g_fiber_stack_mmaps{0};
+    std::atomic<std::uint64_t> g_fiber_stack_reuses{0};
+
     class FiberStackPool {
     public:
         static FiberStackPool& instance() {
@@ -1453,6 +1463,15 @@ namespace {
         }
 
         PooledStack acquire(std::size_t stack_size, std::size_t guard) {
+            if (t_fiber_stack_tls_full && t_fiber_stack_tls.guard == guard &&
+                t_fiber_stack_tls.stack_size == stack_size && t_fiber_stack_tls.base != nullptr) {
+                PooledStack got = t_fiber_stack_tls;
+                t_fiber_stack_tls = PooledStack{};
+                t_fiber_stack_tls_full = false;
+                g_fiber_stack_tls_hits.fetch_add(1, std::memory_order_relaxed);
+                g_fiber_stack_reuses.fetch_add(1, std::memory_order_relaxed);
+                return got;
+            }
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 for (std::size_t i = 0; i < free_.size(); ++i) {
@@ -1460,6 +1479,8 @@ namespace {
                         PooledStack got = free_[i];
                         free_[i] = free_.back();
                         free_.pop_back();
+                        g_fiber_stack_global_hits.fetch_add(1, std::memory_order_relaxed);
+                        g_fiber_stack_reuses.fetch_add(1, std::memory_order_relaxed);
                         return got;
                     }
                 }
@@ -1481,12 +1502,20 @@ namespace {
                 return fresh;
             }
             fresh.base = base;
+            g_fiber_stack_mmaps.fetch_add(1, std::memory_order_relaxed);
             return fresh;
         }
 
         void release(void* base, std::size_t guard, std::size_t stack_size) noexcept {
             if (!base)
                 return;
+            // Issue #6175: keep the most recent stack on this thread so the
+            // next spawn->join reuses it without taking the pool mutex.
+            if (!t_fiber_stack_tls_full) {
+                t_fiber_stack_tls = PooledStack{base, guard, stack_size, 0, false};
+                t_fiber_stack_tls_full = true;
+                return;
+            }
             bool drop = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
@@ -1506,6 +1535,21 @@ namespace {
     };
 
 } // namespace
+
+extern "C" {
+std::uint64_t aura_fiber_stack_pool_tls_hits() {
+    return g_fiber_stack_tls_hits.load(std::memory_order_relaxed);
+}
+std::uint64_t aura_fiber_stack_pool_global_hits() {
+    return g_fiber_stack_global_hits.load(std::memory_order_relaxed);
+}
+std::uint64_t aura_fiber_stack_pool_mmaps() {
+    return g_fiber_stack_mmaps.load(std::memory_order_relaxed);
+}
+std::uint64_t aura_fiber_stack_pool_reuses() {
+    return g_fiber_stack_reuses.load(std::memory_order_relaxed);
+}
+}
 
 Fiber::Fiber(Func func, size_t stack_size)
     : id_(next_id_++)

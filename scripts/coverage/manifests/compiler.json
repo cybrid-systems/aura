@@ -25616,6 +25616,47 @@
  ]
  }
  ]
+ },
+ {
+ "issue": 6175,
+ "title": "Short-lived fiber stack TLS reuse to reduce spawn-join frame allocation and switch overhead.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "src/serve/fiber.cpp",
+ "contains": [
+ "t_fiber_stack_tls",
+ "g_fiber_stack_reuses",
+ "aura_fiber_stack_pool_tls_hits"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "src/serve/metrics.h",
+ "contains": [
+ "aura_fiber_stack_pool_reuses",
+ "aura_fiber_stack_pool_tls_hits"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "src/compiler/evaluator_primitives_security.cpp",
+ "contains": [
+ "fiber-stack-tls-hits",
+ "fiber-stack-reuses",
+ "fiber-stack-mmaps"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "tests/serve/test_per_fiber_stack_pool_high_concurrency.cpp",
+ "contains": [
+ "fiber frame stack pool reuse",
+ "fiber stack reuse counter advances",
+ "fiber stack TLS/global hits explain reuses"
+ ]
+ }
+ ]
  }
 ]
 }

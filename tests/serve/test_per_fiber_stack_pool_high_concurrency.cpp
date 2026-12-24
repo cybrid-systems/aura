@@ -182,6 +182,16 @@ static void run_matrix(CompilerService& cs) {
     auto panic = cs.eval("(engine:metrics \"query:panic-checkpoint-fiber-stats\")");
     CHECK(steal && is_hash(*steal), "scheduler-stealbudget-adaptive-stats regression");
     CHECK(panic && is_hash(*panic), "panic-checkpoint-fiber-stats regression");
+
+    std::println("\n--- #6175: fiber frame stack pool reuse ---");
+    const auto reuses_before = hash_int(cs, "fiber-stack-reuses");
+    run_wave(3);
+    const auto reuses_after = hash_int(cs, "fiber-stack-reuses");
+    CHECK(reuses_after > reuses_before, "fiber stack reuse counter advances");
+    CHECK(hash_int(cs, "fiber-stack-mmaps") > 0, "fiber stack mmap counter tracked");
+    CHECK(hash_int(cs, "fiber-stack-tls-hits") + hash_int(cs, "fiber-stack-global-hits") >=
+              reuses_after,
+          "fiber stack TLS/global hits explain reuses");
 }
 
 } // namespace aura_detail_ba

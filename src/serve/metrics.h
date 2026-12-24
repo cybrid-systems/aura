@@ -498,6 +498,10 @@ std::uint64_t aura_per_fiber_stack_pool_size_mismatches();
 std::uint64_t aura_per_fiber_stack_pool_growth_warnings();
 std::uint64_t aura_per_fiber_stack_pool_restamps();
 std::int64_t aura_per_fiber_stack_pool_live_stacks();
+std::uint64_t aura_fiber_stack_pool_tls_hits();
+std::uint64_t aura_fiber_stack_pool_global_hits();
+std::uint64_t aura_fiber_stack_pool_mmaps();
+std::uint64_t aura_fiber_stack_pool_reuses();
 }
 
 #endif // AURA_SERVE_METRICS_H

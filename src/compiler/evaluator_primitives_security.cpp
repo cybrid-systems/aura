@@ -3373,6 +3373,15 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(aura_per_fiber_stack_pool_restamps()))},
                 // Issue #4890: stacks held by fibers right now (gauge).
                 {"live-stacks", make_int(aura_per_fiber_stack_pool_live_stacks())},
+                // Issue #6175: Fiber stack TLS/global reuse and Context pool.
+                {"fiber-stack-tls-hits",
+                 make_int(static_cast<std::int64_t>(aura_fiber_stack_pool_tls_hits()))},
+                {"fiber-stack-global-hits",
+                 make_int(static_cast<std::int64_t>(aura_fiber_stack_pool_global_hits()))},
+                {"fiber-stack-mmaps",
+                 make_int(static_cast<std::int64_t>(aura_fiber_stack_pool_mmaps()))},
+                {"fiber-stack-reuses",
+                 make_int(static_cast<std::int64_t>(aura_fiber_stack_pool_reuses()))},
                 {"schema", make_int(kLiteralBJA)},
             };
             return build_hash(kv);
