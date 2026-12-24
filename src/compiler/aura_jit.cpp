@@ -6,6 +6,7 @@
 #include <span>
 #include "compiler/ffi_addr.hh"        // #4936 named JIT/FFI addresses
 #include "compiler/function_hashes.hh" // Issue #6168: function interface/body hashes
+#include "compiler/stackmap.hh"        // Issue #6172: LLVM StackMap v3 roots
 #include <bit>
 #include <string_view>
 #include "aura_jit.h"
@@ -1474,6 +1475,8 @@ private:
     std::uint32_t pair_root_n = 0;
     llvm::Function* fn_pair_roots_push = nullptr;
     llvm::Function* fn_pair_roots_pop = nullptr;
+    llvm::Function* fn_stackmap_push = nullptr;
+    llvm::Function* fn_stackmap_pop = nullptr;
     // Issue #6140: return-value root handle (published before root-frame pop).
     llvm::Function* fn_jit_ret_root_set = nullptr;
     // Issue #6215: JIT-native-only STW park poll on Jump / self-call edges.
@@ -1485,6 +1488,7 @@ public:
     llvm::Type* pair_root_type() const { return pair_root_arr_ty; }
     llvm::Function* jit_frame_enter_fn() const { return fn_jit_frame_enter; }
     llvm::Function* pair_roots_push_fn() const { return fn_pair_roots_push; }
+    llvm::Function* stackmap_push_fn() const { return fn_stackmap_push; }
     void set_pair_root(llvm::Value* const root_slots, llvm::Type* const root_ty,
                        const std::uint32_t root_count) {
         pair_root_arr = root_slots;
@@ -1716,6 +1720,19 @@ public:
         fn_pair_roots_pop =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {}, false),
                                    llvm::Function::ExternalLinkage, "aura_pair_roots_pop", mod);
+        // Issue #6172: stackmap-backed root frame protocol. Direct reads
+        // frame slots according to parsed .llvm_stackmaps metadata; falls
+        // back to PairRootCtx when the layout is unavailable.
+        fn_stackmap_push = llvm::Function::Create(
+            llvm::FunctionType::get(void_ty,
+                                    {llvm::PointerType::getUnqual(ctx),
+                                     llvm::PointerType::getUnqual(ctx),
+                                     llvm::PointerType::getUnqual(ctx), i32_ty},
+                                    false),
+            llvm::Function::ExternalLinkage, "aura_stackmap_roots_push", mod);
+        fn_stackmap_pop =
+            llvm::Function::Create(llvm::FunctionType::get(void_ty, {}, false),
+                                   llvm::Function::ExternalLinkage, "aura_stackmap_roots_pop", mod);
         fn_jit_ret_root_set =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_jit_ret_root_set", mod);
@@ -2184,8 +2201,12 @@ public:
         // register handoff window without a sweep grace cycle.
         if (fn_jit_ret_root_set != nullptr)
             irb->CreateCall(llvm::FunctionCallee(fn_jit_ret_root_set), {v});
-        if (pair_root_arr != nullptr && fn_pair_roots_pop != nullptr)
-            irb->CreateCall(llvm::FunctionCallee(fn_pair_roots_pop), {});
+        if (pair_root_arr != nullptr) {
+            if (fn_stackmap_pop != nullptr)
+                irb->CreateCall(llvm::FunctionCallee(fn_stackmap_pop), {});
+            else if (fn_pair_roots_pop != nullptr)
+                irb->CreateCall(llvm::FunctionCallee(fn_pair_roots_pop), {});
+        }
         if (fn_jit_frame_leave != nullptr)
             irb->CreateCall(llvm::FunctionCallee(fn_jit_frame_leave), {});
         irb->CreateRet(v);
@@ -6204,6 +6225,9 @@ public:
         // Issue #4601: direct self-call activation id.
         reg("aura_jit_native_self_id", (void*)aura_jit_native_self_id);
         // Issue #5174: native frame ceiling. The host take lives in exec_jit.
+        reg("aura_stackmap_roots_push", reinterpret_cast<void*>(&aura_stackmap_roots_push));
+        reg("aura_stackmap_roots_pop", reinterpret_cast<void*>(&aura_stackmap_roots_pop));
+        reg("aura_stackmap_roots_scan_cb", reinterpret_cast<void*>(&aura_stackmap_roots_scan_cb));
         reg("aura_jit_depth_enter", (void*)aura_jit_depth_enter);
         reg("aura_jit_depth_leave", (void*)aura_jit_depth_leave);
         reg("aura_deopt_inc", (void*)aura_deopt_inc);
@@ -6623,8 +6647,28 @@ public:
             // (frames=262147 after one seam) and no sweep could run.
             if (builder.jit_frame_enter_fn() != nullptr)
                 builder.irb->CreateCall(llvm::FunctionCallee(builder.jit_frame_enter_fn()), {});
-            builder.irb->CreateCall(builder.pair_roots_push_fn(),
-                                    {slots0, builder.irb->getInt32(static_cast<int>(root_n))});
+            auto* ptr_any = llvm::PointerType::getUnqual(ctx);
+            auto stackmap_decl = mod->getOrInsertFunction(
+                "llvm.experimental.stackmap",
+                llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), {i64_ty, i32_ty}, true));
+            const std::array<llvm::Value*, 3> stackmap_args = {
+                llvm::ConstantInt::get(i64_ty, 0x6172ULL), builder.irb->getInt32(0), slots0};
+            (void)builder.irb->CreateCall(stackmap_decl, stackmap_args);
+            if (builder.stackmap_push_fn() != nullptr) {
+                auto frameaddr_decl = mod->getOrInsertFunction(
+                    "llvm.frameaddress.p0", llvm::FunctionType::get(ptr_any, {i32_ty}, false));
+                const std::array<llvm::Value*, 1> frameaddr_args = {builder.irb->getInt32(0)};
+                auto* frame_base = builder.irb->CreateCall(frameaddr_decl, frameaddr_args);
+                auto* name_gv = builder.irb->CreateGlobalString(fn.name != nullptr ? fn.name : "",
+                                                                "stackmap_fn_name");
+                const std::array<llvm::Value*, 4> push_args = {
+                    name_gv, frame_base, slots0, builder.irb->getInt32(static_cast<int>(root_n))};
+                builder.irb->CreateCall(llvm::FunctionCallee(builder.stackmap_push_fn()),
+                                        push_args);
+            } else {
+                builder.irb->CreateCall(builder.pair_roots_push_fn(),
+                                        {slots0, builder.irb->getInt32(static_cast<int>(root_n))});
+            }
         }
         // Issue #1537 + #1540: Apply prologue — dual-epoch + linear_post_mutate.
         //   %cur = call @aura_jit_get_current_bridge_epoch()
@@ -7076,6 +7120,15 @@ public:
             if (metrics)
                 metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
             return nullptr;
+        }
+        if (pair_gc_root_mode()) {
+            const auto root_n = fn.local_count > 0 ? fn.local_count : 1;
+            (void)aura::compiler::stackmap::register_jit_stackmap(
+                fn_name.c_str(),
+                std::span<const std::uint8_t>(
+                    reinterpret_cast<const std::uint8_t*>(object_bytes.data()),
+                    object_bytes.size()),
+                root_n);
         }
         std::function<void()> pre_publish;
         {

@@ -1145,11 +1145,15 @@ extern "C" void aura_pair_roots_scan(void (*cb)(std::int64_t, void*), void* ud) 
         scan_jit_pairs_conservatively(cb, ud);
 }
 
+extern "C" void aura_stackmap_roots_scan_cb(void (*callback)(std::int64_t, void*), void* user_data)
+    __attribute__((weak));
 // Every registered execution context: used by the collector (all parked
 // fibers + thread fallbacks) and by the sweep gate.
 extern "C" void aura_pair_roots_scan_all(void (*cb)(std::int64_t, void*), void* ud) {
     if (!cb)
         return;
+    if (aura_stackmap_roots_scan_cb != nullptr)
+        aura_stackmap_roots_scan_cb(cb, ud);
     bool need_conservative = false;
     {
         std::scoped_lock lock(g_pair_roots_reg_mtx);

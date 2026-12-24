@@ -16,6 +16,7 @@
 #include <print>
 #include <cstring>
 #include <cstdint>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -26,6 +27,11 @@
 #include <vector>
 
 #include "compiler/aura_jit.h"
+#include "compiler/stackmap.hh"
+#include <bit>
+#include <cstdio>
+#include <fstream>
+#include <unistd.h>
 
 #ifdef AURA_HAVE_LLVM
 // Issue #6167: real LLVM pipeline helpers. Build a tiny leaf function
@@ -383,6 +389,120 @@ static bool test_feedback_branch_weights() {
     return true;
 }
 
+static void stackmap_collect_raw(void* ctx, std::int64_t raw) {
+    static_cast<std::vector<std::int64_t>*>(ctx)->push_back(raw);
+}
+
+static void stackmap_collect_cb(std::int64_t raw, void* user_data) {
+    static_cast<std::vector<std::int64_t>*>(user_data)->push_back(raw);
+}
+
+// Issue #6172/#6173: LLVM StackMap v3 parser, ELF section extraction,
+// zero-allocation frame root walking, fallback PairRootCtx path and root
+// provider registry integration.
+static bool test_stackmap_parser_and_frame_walk() {
+    std::println("\n--- Test: stackmap v3 roots and fiber frame walk ---");
+    std::array<aura::jit::FlatInstruction, 2> insts{};
+    insts[0].opcode = 1; // ConstI64
+    insts[0].ops[0] = 0;
+    insts[0].ops[1] = 7;
+    insts[1].opcode = 20; // Return
+    insts[1].ops[0] = 0;
+    aura::jit::FlatBlock block{};
+    block.id = 0;
+    block.instructions = insts.data();
+    block.num_instructions = static_cast<std::uint32_t>(insts.size());
+    aura::jit::FlatFunction fn{};
+    fn.name = "c6172_stackmap_fn";
+    fn.entry_block = 0;
+    fn.local_count = 4;
+    fn.arg_count = 0;
+    fn.blocks = &block;
+    fn.num_blocks = 1;
+    aura::jit::AuraJIT jit;
+    auto* compiled = jit.compile(fn);
+    CHECK(compiled != nullptr, "stackmap function compiled");
+    namespace sm = aura::compiler::stackmap;
+    sm::JitLayout layout;
+    CHECK(sm::lookup_jit_layout("c6172_stackmap_fn", layout), "stackmap layout registered");
+    CHECK(layout.usable, "stackmap layout has direct/indirect frame root location");
+    CHECK(layout.root_count == 4, "stackmap root count matches local_count");
+    const std::string obj_path =
+        "/tmp/aura_stackmap_" + std::to_string(static_cast<long long>(::getpid())) + ".o";
+    CHECK(jit.compile_to_object_file(obj_path), "stackmap object emitted");
+    std::ifstream input(obj_path, std::ios::binary);
+    std::vector<std::uint8_t> object((std::istreambuf_iterator<char>(input)),
+                                     std::istreambuf_iterator<char>());
+    input.close();
+    (void)std::remove(obj_path.c_str());
+    std::span<const std::uint8_t> section;
+    CHECK(sm::extract_elf_stackmap_section(object, section),
+          "ELF .llvm_stackmaps section extracted");
+    sm::Table table;
+    std::string parse_error;
+    CHECK(sm::parse_stackmap(section, table, &parse_error), "LLVM stackmap v3 parsed");
+    CHECK(table.version == 3 && table.record_count >= 1 && !table.records.empty(),
+          "stackmap table has v3 record");
+    bool has_direct = false;
+    for (const auto& record : table.records) {
+        for (const auto& location : record.locations) {
+            if (location.kind == static_cast<std::uint8_t>(sm::LocationKind::Direct) ||
+                location.kind == static_cast<std::uint8_t>(sm::LocationKind::Indirect)) {
+                has_direct = true;
+            }
+        }
+    }
+    CHECK(has_direct, "stackmap record describes frame root pointer location");
+    std::array<std::int64_t, 4> roots = {11, 22, 33, 44};
+    const auto roots_addr = std::bit_cast<std::uintptr_t>(roots.data());
+    const auto fake_base = std::bit_cast<const void*>(
+        static_cast<std::uintptr_t>(static_cast<std::intptr_t>(roots_addr) - layout.fp_offset));
+    aura_stackmap_roots_push("c6172_stackmap_fn", fake_base, roots.data(), 4);
+    std::vector<std::int64_t> scanned;
+    aura_stackmap_roots_scan_cb(&stackmap_collect_cb, &scanned);
+    CHECK(scanned.size() >= 4, "active stackmap frame scanned roots");
+    CHECK(std::find(scanned.begin(), scanned.end(), 33) != scanned.end(),
+          "stackmap frame walk found root slot value");
+    aura_stackmap_roots_pop();
+    const auto fallback_before = sm::stackmap_fallback_push_count();
+    aura_stackmap_roots_push("__no_stackmap_for_this_fn__", nullptr, roots.data(), 4);
+    CHECK(sm::stackmap_fallback_push_count() == fallback_before + 1,
+          "missing layout uses PairRootCtx fallback");
+    aura_stackmap_roots_pop();
+    // #6173: 8 simulated fibers with independent fixed frame stacks walk
+    // without heap allocation through the registered-frame path.
+    std::array<sm::FrameStack, 8> fibers;
+    std::array<std::array<std::int64_t, 4>, 8> fiber_roots{};
+    for (std::size_t idx = 0; idx < fibers.size(); ++idx) {
+        sm::register_frame_stack(&fibers[idx]);
+        for (std::size_t slot = 0; slot < 4; ++slot)
+            fiber_roots[idx][slot] = static_cast<std::int64_t>(idx * 100 + slot + 1);
+        const auto data_addr = std::bit_cast<std::uintptr_t>(fiber_roots[idx].data());
+        const auto fiber_base = std::bit_cast<const void*>(
+            static_cast<std::uintptr_t>(static_cast<std::intptr_t>(data_addr) - layout.fp_offset));
+        CHECK(fibers[idx].push("c6172_stackmap_fn", fiber_base, fiber_roots[idx].data(), 4),
+              "fiber stackmap frame push");
+    }
+    std::vector<std::int64_t> fiber_scanned;
+    sm::scan_registered_frame_stacks(&stackmap_collect_cb, &fiber_scanned);
+    CHECK(fiber_scanned.size() >= 8 * 4, "all simulated fiber frames walked");
+    CHECK(std::find(fiber_scanned.begin(), fiber_scanned.end(), 704) != fiber_scanned.end(),
+          "fiber frame walk sees last fiber root value");
+    aura::compiler::gc_roots::RootProviderRegistry registry;
+    sm::RootSource source;
+    registry.register_provider(source, "stackmap_frames");
+    std::vector<std::int64_t> provider_roots;
+    aura::compiler::gc_roots::RootVisitor visitor(&provider_roots, &stackmap_collect_raw);
+    registry.enumerate_all(visitor);
+    CHECK(provider_roots.size() >= 8 * 4, "RootProviderRegistry enumerates stackmap roots");
+    registry.unregister_provider(&source);
+    for (auto& stack : fibers) {
+        stack.pop();
+        sm::unregister_frame_stack(&stack);
+    }
+    return true;
+}
+
 // Issue #6167: same-name concurrent compile + invalidate churn must not
 // crash or corrupt cache state.
 static bool test_compile_invalidate_churn() {
@@ -503,6 +623,7 @@ int main(int argc, char** argv) {
     test_epoch_arbitration_drops_stale();
     test_function_hash_body_only_recompile();
     test_feedback_branch_weights();
+    test_stackmap_parser_and_frame_walk();
     test_compile_invalidate_churn();
 #endif
 

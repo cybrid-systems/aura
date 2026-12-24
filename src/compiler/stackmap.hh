@@ -1,0 +1,132 @@
+// stackmap.hh - Issue #6172/#6173: LLVM StackMap v3 parser, ELF section
+// extractor, JIT layout registry and zero-allocation frame root traversal.
+#ifndef AURA_COMPILER_STACKMAP_HH
+#define AURA_COMPILER_STACKMAP_HH
+
+#include "compiler/gc_roots.hh"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace aura::compiler::stackmap {
+
+enum class LocationKind : std::uint8_t {
+    Register = 1,
+    Direct = 2,
+    Indirect = 3,
+    Constant = 4,
+    ConstantIndex = 5,
+};
+
+struct Location {
+    std::uint8_t kind = 0;
+    std::uint16_t size = 0;
+    std::uint16_t reg = 0;
+    std::int32_t offset = 0;
+    std::uint32_t constant_index = 0;
+};
+
+struct Record {
+    std::uint64_t patchpoint_id = 0;
+    std::uint32_t instruction_offset = 0;
+    std::vector<Location> locations;
+};
+
+struct Table {
+    std::uint8_t version = 0;
+    std::uint32_t function_count = 0;
+    std::uint32_t constant_count = 0;
+    std::uint32_t record_count = 0;
+    std::vector<Record> records;
+    std::vector<std::uint64_t> constants;
+};
+
+[[nodiscard]] bool parse_stackmap(std::span<const std::uint8_t> bytes, Table& out,
+                                  std::string* error = nullptr);
+[[nodiscard]] bool extract_elf_stackmap_section(std::span<const std::uint8_t> object_bytes,
+                                                std::span<const std::uint8_t>& section);
+
+struct JitLayout {
+    std::uint32_t root_count = 0;
+    std::int32_t fp_offset = 0;
+    bool indirect = false;
+    bool usable = false;
+};
+
+[[nodiscard]] bool register_jit_stackmap(const char* function_name,
+                                         std::span<const std::uint8_t> object_bytes,
+                                         std::uint32_t root_count);
+[[nodiscard]] bool lookup_jit_layout(std::string_view function_name, JitLayout& out);
+
+[[nodiscard]] std::uint64_t registered_jit_layout_count() noexcept;
+[[nodiscard]] std::uint64_t stackmap_push_count() noexcept;
+[[nodiscard]] std::uint64_t stackmap_fallback_push_count() noexcept;
+[[nodiscard]] std::uint64_t stackmap_scan_root_count() noexcept;
+void reset_stackmap_stats_for_test() noexcept;
+
+// Fixed-capacity, zero-heap frame descriptor stack. A frame holds either a
+// stackmap layout (read roots from frame_base + location) or a fallback
+// PairRootCtx slot range for functions without a parsed stackmap.
+class FrameStack {
+public:
+    static constexpr std::size_t kMaxFrames = 64;
+
+    FrameStack() = default;
+    ~FrameStack() = default;
+    FrameStack(const FrameStack&) = delete;
+    FrameStack& operator=(const FrameStack&) = delete;
+    FrameStack(FrameStack&&) = delete;
+    FrameStack& operator=(FrameStack&&) = delete;
+
+    bool push(std::string_view function_name, const void* frame_base,
+              const std::int64_t* fallback_slots, std::uint32_t fallback_count);
+    void pop() noexcept;
+    void scan_all(void (*callback)(std::int64_t, void*), void* user_data) const;
+    void enumerate_roots(gc_roots::RootVisitor& visitor) const;
+    [[nodiscard]] std::size_t depth() const noexcept;
+    [[nodiscard]] bool empty() const noexcept { return depth() == 0; }
+    [[nodiscard]] std::uint64_t stackmap_frames() const noexcept;
+
+private:
+    struct Frame {
+        JitLayout layout{};
+        const void* frame_base = nullptr;
+        bool using_stackmap = false;
+    };
+    Frame frames_[kMaxFrames]{};
+    std::atomic<std::uint32_t> depth_{0};
+    std::atomic<std::uint64_t> stackmap_depth_{0};
+};
+
+FrameStack& current_thread_frames() noexcept;
+void register_frame_stack(FrameStack* stack) noexcept;
+void unregister_frame_stack(const FrameStack* stack) noexcept;
+void scan_registered_frame_stacks(void (*callback)(std::int64_t, void*), void* user_data);
+[[nodiscard]] std::uint64_t registered_frame_stack_count() noexcept;
+
+struct RootSource {
+    void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+        scan_registered_frame_stacks(
+            [](std::int64_t raw, void* ctx) {
+                static_cast<gc_roots::RootVisitor*>(ctx)->visit_raw(raw);
+            },
+            &visitor);
+    }
+};
+
+[[nodiscard]] bool stackmap_roots_enabled() noexcept;
+
+} // namespace aura::compiler::stackmap
+
+extern "C" void aura_stackmap_roots_push(const char* function_name, const void* frame_base,
+                                         const std::int64_t* fallback_slots,
+                                         std::uint32_t fallback_count);
+extern "C" void aura_stackmap_roots_pop();
+extern "C" void aura_stackmap_roots_scan_cb(void (*callback)(std::int64_t, void*), void* user_data);
+
+#endif // AURA_COMPILER_STACKMAP_HH

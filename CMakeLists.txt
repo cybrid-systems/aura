@@ -111,6 +111,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/adaptive_jit.cpp
     src/compiler/jit_disk_cache.cpp
     src/compiler/tier1_stencil.cpp
+    src/compiler/stackmap.cpp
     src/compiler/pure_init_snapshot.cpp
     src/compiler/module_fingerprint.cpp
     src/compiler/super_bundle.cpp

@@ -25489,6 +25489,57 @@
  ]
  }
  ]
+ },
+ {
+ "issue": 6172,
+ "title": "LLVM 23 StackMap v3 parsing and JIT GC roots through stackmap frame metadata replacing explicit PairRootCtx shadow root slots.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "src/compiler/stackmap.hh",
+ "contains": [
+ "parse_stackmap",
+ "extract_elf_stackmap_section",
+ "JitLayout",
+ "register_jit_stackmap"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "src/compiler/stackmap.cpp",
+ "contains": [
+ "llvm_stackmaps",
+ "aura_stackmap_roots_push",
+ "register_jit_stackmap",
+ "FrameStack::scan_all"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "src/compiler/aura_jit.cpp",
+ "contains": [
+ "llvm.experimental.stackmap",
+ "aura_stackmap_roots_push",
+ "register_jit_stackmap"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "src/compiler/runtime_ssot.cpp",
+ "contains": [
+ "aura_stackmap_roots_scan_cb"
+ ]
+ },
+ {
+ "ac": "AC5",
+ "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+ "contains": [
+ "LLVM stackmap v3 parsed",
+ "active stackmap frame scanned roots",
+ "missing layout uses PairRootCtx fallback"
+ ]
+ }
+ ]
  }
 ]
 }
