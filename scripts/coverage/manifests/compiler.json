@@ -25377,6 +25377,61 @@
     ]
    }
   ]
+ },
+ {
+  "issue": 6170,
+  "title": "Profile-feedback driven Aura IR specialization: guarded monomorphic/bimorphic devirtualization with cross-function inlining and LLVM prof/llvm.expect branch weights.",
+  "checks": [
+   {
+    "ac": "AC1",
+    "path": "src/compiler/service_snapshot.cpp",
+    "contains": [
+     "apply_profile_guided_specialization",
+     "build_inline_expansion",
+     "inline-sites=",
+     "branch-weights=",
+     "unparse_to_string"
+    ]
+   },
+   {
+    "ac": "AC2",
+    "path": "src/compiler/aura_jit.cpp",
+    "contains": [
+     "setup_devirt_guards",
+     "finish_devirt_guards",
+     "createBranchWeights",
+     "Intrinsic::expect"
+    ]
+   },
+   {
+    "ac": "AC3",
+    "path": "src/compiler/aura_jit.h",
+    "contains": [
+     "FlatDevirtSpec",
+     "FlatBranchWeight",
+     "devirt_specs",
+     "branch_weights"
+    ]
+   },
+   {
+    "ac": "AC4",
+    "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+    "contains": [
+     "test_feedback_branch_weights",
+     "branch_weights metadata survives optimization",
+     "cold false arm returns else"
+    ]
+   },
+   {
+    "ac": "AC5",
+    "path": "tests/python/process/test_adaptive_jit.py",
+    "contains": [
+     "test_profile_guided_devirt_inline_guard_fallback",
+     "inline-sites=1",
+     "devirt-specs=1"
+    ]
+   }
+  ]
  }
 ]
 }

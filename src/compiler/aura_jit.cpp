@@ -2554,6 +2554,51 @@ public:
         }
         irb->SetInsertPoint(bb_cont);
     }
+    // Issue #6170: emit the monomorphic/bimorphic closure-word guard chain.
+    // Each hit branches straight into the inlined callee entry block; all
+    // misses fall through into the unchanged generic/self call lowering.
+    llvm::BasicBlock* setup_devirt_guards(const FlatFunction& fn, uint32_t block_id,
+                                          uint32_t instr_idx, llvm::Value* callee) {
+        if (aot_mode || fn.num_devirt_specs == 0)
+            return nullptr;
+        bool matched = false;
+        for (uint32_t idx = 0; idx < fn.num_devirt_specs && idx < fn.devirt_specs.size(); ++idx) {
+            const auto& spec = fn.devirt_specs[idx];
+            if (spec.block_id == block_id && spec.instr_index == instr_idx) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched)
+            return nullptr;
+        auto* parent_func = irb->GetInsertBlock()->getParent();
+        auto* join = llvm::BasicBlock::Create(ctx, "devirt_join", parent_func);
+        for (uint32_t idx = 0; idx < fn.num_devirt_specs && idx < fn.devirt_specs.size(); ++idx) {
+            const auto& spec = fn.devirt_specs[idx];
+            if (spec.block_id != block_id || spec.instr_index != instr_idx)
+                continue;
+            const auto target_it = block_map.find(spec.entry_block);
+            if (target_it == block_map.end())
+                continue;
+            auto* hit = llvm::BasicBlock::Create(ctx, "devirt_hit", parent_func);
+            auto* miss = llvm::BasicBlock::Create(ctx, "devirt_miss", parent_func);
+            auto* word = c64u(spec.expected_callee_word);
+            auto* is_target = irb->CreateICmpEQ(callee, word);
+            br_likely(is_target, hit, miss);
+            irb->SetInsertPoint(hit);
+            irb->CreateBr(target_it->second);
+            irb->SetInsertPoint(miss);
+        }
+        return join;
+    }
+    void finish_devirt_guards(llvm::BasicBlock* join) {
+        if (join == nullptr)
+            return;
+        auto* slow_end = irb->GetInsertBlock();
+        if (slow_end->empty() || slow_end->getTerminator() == nullptr)
+            irb->CreateBr(join);
+        irb->SetInsertPoint(join);
+    }
     bool lower(const FlatInstruction& inst, uint32_t block_id, const FlatFunction& fn)
         pre(block_id < fn.num_blocks) pre(fn.num_blocks == 0 || fn.blocks != nullptr) {
         // Issue #1610: MacroIntroduced hygiene at JIT lower entry.
@@ -3519,8 +3564,34 @@ public:
                 if (fn.adaptive_state != nullptr &&
                     (inst.ops[1] <= cur_block || inst.ops[2] <= cur_block))
                     emit_adaptive_safe_point(fn);
-                irb->CreateCondBr(jit_truthy(cond_val), block_map[inst.ops[1]],
-                                  block_map[inst.ops[2]]);
+                auto* truth = jit_truthy(cond_val);
+                const FlatBranchWeight* matched_weight = nullptr;
+                for (uint32_t widx = 0;
+                     widx < fn.num_branch_weights && widx < fn.branch_weights.size(); ++widx) {
+                    if (fn.branch_weights[widx].block_id == block_id &&
+                        fn.branch_weights[widx].instr_index == cur_instr) {
+                        matched_weight = &fn.branch_weights[widx];
+                        break;
+                    }
+                }
+                if (matched_weight != nullptr) {
+                    auto* i1_ty = llvm::Type::getInt1Ty(ctx);
+                    auto* expect_fn = llvm::Intrinsic::getOrInsertDeclaration(
+                        mod, llvm::Intrinsic::expect, {i1_ty});
+                    const bool likely_taken = matched_weight->taken >= matched_weight->not_taken;
+                    auto* expected = llvm::ConstantInt::get(i1_ty, likely_taken ? 1 : 0);
+                    auto* hinted =
+                        irb->CreateCall(llvm::FunctionCallee(expect_fn), {truth, expected});
+                    auto* br =
+                        irb->CreateCondBr(hinted, block_map[inst.ops[1]], block_map[inst.ops[2]]);
+                    llvm::MDBuilder mdb(ctx);
+                    auto* weights = mdb.createBranchWeights(
+                        std::max<std::uint32_t>(1U, matched_weight->taken),
+                        std::max<std::uint32_t>(1U, matched_weight->not_taken));
+                    br->setMetadata(llvm::LLVMContext::MD_prof, weights);
+                } else {
+                    irb->CreateCondBr(truth, block_map[inst.ops[1]], block_map[inst.ops[2]]);
+                }
                 return true;
             }
             // Issue #61 Iter 3: lazy-deopt guard. Computes the runtime
@@ -3966,6 +4037,8 @@ public:
                 }
                 auto closure = load(inst.ops[0]);
                 auto arg_count = inst.ops[1];
+                auto* devirt_join =
+                    lin ? nullptr : setup_devirt_guards(fn, block_id, cur_instr, closure);
                 auto generic_apply = [&]() {
                     auto alloca_ty = llvm::ArrayType::get(llvm::Type::getInt64Ty(ctx), arg_count);
                     // Entry-block alloca: a call site inside a loop must not
@@ -3992,6 +4065,7 @@ public:
                         [&](uint32_t i) { return load(inst.ops[0] + 1 + i); }, generic_apply,
                         self_call_is_tail(fn, inst.ops[2])))
                     generic_apply();
+                finish_devirt_guards(devirt_join);
                 if (lin)
                     end_linear_epoch_fence(fb);
                 return true;
@@ -4004,6 +4078,7 @@ public:
                 auto callee = load(inst.ops[0]);
                 auto arg_base = inst.ops[1];
                 auto arg_count = inst.ops[2];
+                auto* devirt_join = setup_devirt_guards(fn, block_id, cur_instr, callee);
                 auto generic_call = [&]() {
                     auto alloca_ty = llvm::ArrayType::get(llvm::Type::getInt64Ty(ctx), arg_count);
                     auto* args_arr = create_entry_alloca(alloca_ty, "call_args");
@@ -4026,6 +4101,7 @@ public:
                         [&](uint32_t i) { return load(arg_base + i); }, generic_call,
                         self_call_is_tail(fn, inst.ops[3])))
                     generic_call();
+                finish_devirt_guards(devirt_join);
                 return true;
             }
             // Cells
@@ -6406,6 +6482,11 @@ public:
                 builder.spill_buf = builder.irb->CreateAlloca(
                     llvm::ArrayType::get(llvm::Type::getInt64Ty(ctx), fn.local_count));
             }
+            // Issue #6170: inlined callee blocks have no corresponding
+            // interpreter resume PC; fall back whole-function on any guard
+            // exit instead of emitting frame-deopt resume metadata.
+            if (fn.num_devirt_specs != 0)
+                builder.frame_deopt_ok = false;
         }
         // Issue #5643: publish the integer-pcell mask. The mid-body spill
         // stores the pcell CONTENT in the slot; the frame-deopt host must

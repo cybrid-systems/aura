@@ -310,6 +310,67 @@ static bool test_function_hash_body_only_recompile() {
     return true;
 }
 
+// Issue #6170: feedback branch weights inject llvm.expect + !prof metadata
+// and preserve branch semantics on both arms.
+static bool test_feedback_branch_weights() {
+    std::println("\n--- Test: profile-guided branch weights ---");
+    std::array<aura::jit::FlatInstruction, 4> head{};
+    head[0].opcode = 4; // Arg
+    head[0].ops[0] = 0;
+    head[0].ops[1] = 0;
+    head[1].opcode = 1; // ConstI64 10
+    head[1].ops[0] = 1;
+    head[1].ops[1] = 10;
+    head[2].opcode = 10; // Lt
+    head[2].ops[0] = 2;
+    head[2].ops[1] = 0;
+    head[2].ops[2] = 1;
+    head[3].opcode = 17; // Branch
+    head[3].ops[0] = 2;
+    head[3].ops[1] = 1;
+    head[3].ops[2] = 2;
+    std::array<aura::jit::FlatInstruction, 2> then_blk{};
+    then_blk[0].opcode = 1;
+    then_blk[0].ops[0] = 3;
+    then_blk[0].ops[1] = 100;
+    then_blk[1].opcode = 20;
+    then_blk[1].ops[0] = 3;
+    std::array<aura::jit::FlatInstruction, 2> else_blk{};
+    else_blk[0].opcode = 1;
+    else_blk[0].ops[0] = 3;
+    else_blk[0].ops[1] = 200;
+    else_blk[1].opcode = 20;
+    else_blk[1].ops[0] = 3;
+    std::array<aura::jit::FlatBlock, 3> blocks{};
+    blocks[0] = {0, head.data(), static_cast<std::uint32_t>(head.size())};
+    blocks[1] = {1, then_blk.data(), static_cast<std::uint32_t>(then_blk.size())};
+    blocks[2] = {2, else_blk.data(), static_cast<std::uint32_t>(else_blk.size())};
+    aura::jit::FlatFunction fn{};
+    fn.name = "c6170_branch_weights";
+    fn.entry_block = 0;
+    fn.local_count = 4;
+    fn.arg_count = 1;
+    fn.blocks = blocks.data();
+    fn.num_blocks = static_cast<std::uint32_t>(blocks.size());
+    fn.branch_weights[0] = {0, 3, 200, 1};
+    fn.num_branch_weights = 1;
+    aura::jit::AuraJIT jit;
+    auto* compiled = jit.compile(fn);
+    CHECK(compiled != nullptr, "branch-weight function compiled");
+    if (compiled != nullptr) {
+        std::array<std::int64_t, 4> locals{};
+        locals[0] = 5 << 1;
+        CHECK(compiled(locals.data(), 1) == (100 << 1), "likely true arm returns then");
+        locals[0] = 50 << 1;
+        CHECK(compiled(locals.data(), 1) == (200 << 1), "cold false arm returns else");
+    }
+    const auto ir = jit.compile_to_llvm_ir();
+    CHECK(ir.find("branch_weights") != std::string::npos,
+          "branch_weights metadata survives optimization");
+    CHECK(ir.find("!prof") != std::string::npos, "branch weight !prof metadata emitted");
+    return true;
+}
+
 // Issue #6167: same-name concurrent compile + invalidate churn must not
 // crash or corrupt cache state.
 static bool test_compile_invalidate_churn() {
@@ -429,6 +490,7 @@ int main(int argc, char** argv) {
     test_real_parallel_compile();
     test_epoch_arbitration_drops_stale();
     test_function_hash_body_only_recompile();
+    test_feedback_branch_weights();
     test_compile_invalidate_churn();
 #endif
 

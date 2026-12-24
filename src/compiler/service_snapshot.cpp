@@ -11,6 +11,7 @@ module;
 #include "compiler/tier_bandit.hh"     // Issue #6106: online cost model / UCB Bandit router
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh" // Issue #6036: persistent cache records/seeds
+#include "aura_jit.h"                     // Issue #6170: FlatDevirtSpec / branch weights
 #include <cstdio>                         // Issue #6030: tier2 spec trace
 #include <ctime>                          // Issue #6029: short-script elapsed CPU
 module aura.compiler.service;
@@ -714,6 +715,432 @@ namespace {
         };
         return kPure.contains(name);
     }
+
+    // Issue #6170: profile-guided devirtualization. A callee eligible for
+    // inlining is a small, user-origin, capture-free IRFunction whose body
+    // only uses scalar/branch/return ops (so cloning slots and returns into
+    // the caller is mechanical and cannot introduce hidden closure state).
+    bool profile_inline_opcode(uint32_t opcode) noexcept {
+        switch (static_cast<aura::ir::IROpcode>(opcode)) {
+            case aura::ir::IROpcode::Nop:
+            case aura::ir::IROpcode::ConstI64:
+            case aura::ir::IROpcode::ConstBool:
+            case aura::ir::IROpcode::ConstVoid:
+            case aura::ir::IROpcode::Local:
+            case aura::ir::IROpcode::Arg:
+            case aura::ir::IROpcode::Add:
+            case aura::ir::IROpcode::Sub:
+            case aura::ir::IROpcode::Mul:
+            case aura::ir::IROpcode::Div:
+            case aura::ir::IROpcode::Eq:
+            case aura::ir::IROpcode::Lt:
+            case aura::ir::IROpcode::Gt:
+            case aura::ir::IROpcode::Le:
+            case aura::ir::IROpcode::Ge:
+            case aura::ir::IROpcode::And:
+            case aura::ir::IROpcode::Or:
+            case aura::ir::IROpcode::Not:
+            case aura::ir::IROpcode::Branch:
+            case aura::ir::IROpcode::Jump:
+            case aura::ir::IROpcode::Return:
+            case aura::ir::IROpcode::IsError:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool profile_inline_eligible(const aura::ir::IRFunction& fn) noexcept {
+        if (!fn.free_vars.empty() || fn.variadic || fn.marker != 0 || fn.local_count == 0 ||
+            fn.local_count > 64 || fn.arg_count > fn.local_count || fn.blocks.empty())
+            return false;
+        std::size_t total_instr = 0;
+        bool entry_found = false;
+        for (const auto& block : fn.blocks) {
+            if (block.id == fn.entry_block)
+                entry_found = true;
+            if (block.instructions.empty())
+                return false;
+            total_instr += block.instructions.size();
+            if (total_instr > 128)
+                return false;
+            for (const auto& in : block.instructions) {
+                if (!profile_inline_opcode(static_cast<uint32_t>(in.opcode)))
+                    return false;
+                if (in.opcode == aura::ir::IROpcode::Local && in.operands[2] != 0)
+                    return false;
+                if (in.opcode == aura::ir::IROpcode::Arg && in.operands[1] >= fn.arg_count)
+                    return false;
+            }
+            const auto last_op = static_cast<aura::ir::IROpcode>(block.instructions.back().opcode);
+            if (last_op != aura::ir::IROpcode::Branch && last_op != aura::ir::IROpcode::Jump &&
+                last_op != aura::ir::IROpcode::Return)
+                return false;
+        }
+        return entry_found;
+    }
+
+    const aura::ir::IRFunction* find_inline_callee(const aura::ir::IRModule& mod,
+                                                   const aura::compiler::feedback::Site& site,
+                                                   std::uint32_t slot) noexcept {
+        constexpr std::uint32_t kInvalid = 0xffffffffu;
+        const std::uint64_t source_id = site.target_source_id[slot].load(std::memory_order_acquire);
+        const std::uint32_t define_sym =
+            site.target_define_sym[slot].load(std::memory_order_acquire);
+        const std::uint32_t source_node =
+            site.target_source_node[slot].load(std::memory_order_acquire);
+        const std::uint32_t body_id = site.target_body_id[slot].load(std::memory_order_acquire);
+        if (source_id == 0 && define_sym == kInvalid && source_node == kInvalid &&
+            body_id == kInvalid)
+            return nullptr;
+        const aura::ir::IRFunction* match = nullptr;
+        for (const auto& fn : mod.functions) {
+            if (source_id != 0 && fn.hot_source_id != source_id)
+                continue;
+            if (define_sym != kInvalid && fn.hot_define_sym != define_sym)
+                continue;
+            if (source_node != kInvalid && fn.hot_source_node != source_node)
+                continue;
+            if (body_id != kInvalid && fn.hot_body_id != body_id)
+                continue;
+            if (!profile_inline_eligible(fn))
+                continue;
+            if (match != nullptr)
+                return nullptr; // ambiguous unit key: do not guess
+            match = &fn;
+        }
+        return match;
+    }
+
+    struct InlineExpansion {
+        std::uint32_t entry_block = 0;
+        std::vector<std::uint32_t> block_ids;
+        std::vector<std::vector<aura::jit::FlatInstruction>> blocks;
+    };
+
+    bool build_inline_expansion(const aura::ir::IRFunction& callee, std::uint32_t slot_offset,
+                                std::uint32_t caller_arg_base, std::uint32_t caller_result_slot,
+                                std::uint32_t cont_block_id, std::uint32_t& next_block_id,
+                                InlineExpansion& out) {
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> id_map;
+        id_map.reserve(callee.blocks.size());
+        std::uint32_t tentative = next_block_id;
+        for (const auto& block : callee.blocks) {
+            for (const auto& existing : id_map)
+                if (existing.first == block.id)
+                    return false;
+            id_map.emplace_back(block.id, tentative++);
+        }
+        auto remap = [&](std::uint32_t old_id, std::uint32_t& new_id) {
+            for (const auto& entry : id_map) {
+                if (entry.first == old_id) {
+                    new_id = entry.second;
+                    return true;
+                }
+            }
+            return false;
+        };
+        out.entry_block = 0;
+        if (!remap(callee.entry_block, out.entry_block))
+            return false;
+        out.block_ids.clear();
+        out.blocks.clear();
+        for (const auto& block : callee.blocks) {
+            std::uint32_t new_id = 0;
+            if (!remap(block.id, new_id))
+                return false;
+            std::vector<aura::jit::FlatInstruction> lowered;
+            lowered.reserve(block.instructions.size() + 2);
+            for (const auto& in : block.instructions) {
+                const auto op = static_cast<aura::ir::IROpcode>(in.opcode);
+                aura::jit::FlatInstruction fi{};
+                fi.opcode = static_cast<std::uint32_t>(op);
+                fi.ops[0] = in.operands[0];
+                fi.ops[1] = in.operands[1];
+                fi.ops[2] = in.operands[2];
+                fi.ops[3] = in.operands[3];
+                fi.narrow_evidence = in.narrow_evidence;
+                fi.type_id = in.type_id;
+                fi.linear_ownership_state = in.linear_ownership_state;
+                fi.source_marker = in.source_marker;
+                fi.provenance = in.provenance;
+                auto add_slot = [&](std::uint32_t& operand) -> bool {
+                    if (operand >= callee.local_count)
+                        return false;
+                    operand += slot_offset;
+                    return true;
+                };
+                switch (op) {
+                    case aura::ir::IROpcode::Nop:
+                        break;
+                    case aura::ir::IROpcode::ConstI64:
+                    case aura::ir::IROpcode::ConstBool:
+                    case aura::ir::IROpcode::ConstVoid:
+                        if (!add_slot(fi.ops[0]))
+                            return false;
+                        break;
+                    case aura::ir::IROpcode::Local:
+                        if (!add_slot(fi.ops[0]) || !add_slot(fi.ops[1]))
+                            return false;
+                        break;
+                    case aura::ir::IROpcode::Arg: {
+                        const std::uint32_t arg_index = in.operands[1];
+                        if (!add_slot(fi.ops[0]) || arg_index >= callee.arg_count)
+                            return false;
+                        fi.opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Local);
+                        fi.ops[1] = caller_arg_base + arg_index;
+                        fi.ops[2] = 0;
+                        fi.ops[3] = 0;
+                        break;
+                    }
+                    case aura::ir::IROpcode::Add:
+                    case aura::ir::IROpcode::Sub:
+                    case aura::ir::IROpcode::Mul:
+                    case aura::ir::IROpcode::Div:
+                    case aura::ir::IROpcode::Eq:
+                    case aura::ir::IROpcode::Lt:
+                    case aura::ir::IROpcode::Gt:
+                    case aura::ir::IROpcode::Le:
+                    case aura::ir::IROpcode::Ge:
+                    case aura::ir::IROpcode::And:
+                    case aura::ir::IROpcode::Or:
+                        if (!add_slot(fi.ops[0]) || !add_slot(fi.ops[1]) || !add_slot(fi.ops[2]))
+                            return false;
+                        break;
+                    case aura::ir::IROpcode::Not:
+                    case aura::ir::IROpcode::IsError:
+                        if (!add_slot(fi.ops[0]) || !add_slot(fi.ops[1]))
+                            return false;
+                        break;
+                    case aura::ir::IROpcode::Branch: {
+                        if (!add_slot(fi.ops[0]))
+                            return false;
+                        std::uint32_t true_id = 0;
+                        std::uint32_t false_id = 0;
+                        if (!remap(in.operands[1], true_id) || !remap(in.operands[2], false_id))
+                            return false;
+                        fi.ops[1] = true_id;
+                        fi.ops[2] = false_id;
+                        break;
+                    }
+                    case aura::ir::IROpcode::Jump: {
+                        std::uint32_t target_id = 0;
+                        if (!remap(in.operands[0], target_id))
+                            return false;
+                        fi.ops[0] = target_id;
+                        break;
+                    }
+                    case aura::ir::IROpcode::Return: {
+                        if (!add_slot(fi.ops[0]))
+                            return false;
+                        aura::jit::FlatInstruction copy{};
+                        copy.opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Local);
+                        copy.ops[0] = caller_result_slot;
+                        copy.ops[1] = fi.ops[0];
+                        lowered.push_back(copy);
+                        aura::jit::FlatInstruction jump{};
+                        jump.opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Jump);
+                        jump.ops[0] = cont_block_id;
+                        lowered.push_back(jump);
+                        continue;
+                    }
+                    default:
+                        return false;
+                }
+                lowered.push_back(fi);
+            }
+            out.block_ids.push_back(new_id);
+            out.blocks.push_back(std::move(lowered));
+        }
+        next_block_id = tentative;
+        return true;
+    }
+
+    struct ProfileInlineCandidate {
+        const aura::ir::IRFunction* callee = nullptr;
+        std::uint64_t expected_word = 0;
+    };
+
+    bool unit_matches_target(const aura::ir::IRFunction& fn,
+                             const aura::compiler::feedback::Site& site,
+                             std::uint32_t slot) noexcept {
+        constexpr std::uint32_t kInvalid = 0xffffffffu;
+        const std::uint64_t source_id = site.target_source_id[slot].load(std::memory_order_acquire);
+        const std::uint32_t define_sym =
+            site.target_define_sym[slot].load(std::memory_order_acquire);
+        const std::uint32_t source_node =
+            site.target_source_node[slot].load(std::memory_order_acquire);
+        const std::uint32_t body_id = site.target_body_id[slot].load(std::memory_order_acquire);
+        if (source_id == 0 && define_sym == kInvalid && source_node == kInvalid &&
+            body_id == kInvalid)
+            return false;
+        if (source_id != 0 && fn.hot_source_id != source_id)
+            return false;
+        if (define_sym != kInvalid && fn.hot_define_sym != define_sym)
+            return false;
+        if (source_node != kInvalid && fn.hot_source_node != source_node)
+            return false;
+        if (body_id != kInvalid && fn.hot_body_id != body_id)
+            return false;
+        return true;
+    }
+
+    std::size_t apply_profile_guided_specialization(
+        CompilerService::TierJob4682& job, const aura::ir::IRFunction& caller,
+        const aura::ir::IRModule& mod, std::uint32_t& expanded_local_count,
+        const std::vector<ProfileInlineCandidate>& pre_resolved) {
+        if (job.feedback_profile == nullptr || !job.feedback_profile->sites ||
+            job.feedback_profile->site_count == 0)
+            return 0;
+        const auto& prof = *job.feedback_profile;
+        const aura::compiler::feedback::Site* call_site = nullptr;
+        const aura::compiler::feedback::Site* branch_site = nullptr;
+        for (std::uint32_t si = 0; si < prof.site_count; ++si) {
+            const auto& site = prof.sites[si];
+            const auto kind = site.kind.load(std::memory_order_relaxed);
+            if (kind == aura::compiler::feedback::kKindCall && call_site == nullptr &&
+                site.mega.load(std::memory_order_relaxed) == 0) {
+                const auto ntargets = site.ntargets.load(std::memory_order_relaxed);
+                if (ntargets >= 1 && ntargets <= 2)
+                    call_site = &site;
+            } else if (kind == aura::compiler::feedback::kKindBranch && branch_site == nullptr) {
+                const auto taken = site.taken.load(std::memory_order_relaxed);
+                const auto not_taken = site.not_taken.load(std::memory_order_relaxed);
+                if (taken + not_taken > 0)
+                    branch_site = &site;
+            }
+        }
+        std::size_t inline_sites = 0;
+        if (call_site != nullptr) {
+            struct Candidate {
+                const aura::ir::IRFunction* callee = nullptr;
+                std::uint64_t expected_word = 0;
+            };
+            std::vector<Candidate> candidates;
+            if (!pre_resolved.empty()) {
+                for (const auto& pre : pre_resolved) {
+                    if (pre.callee != nullptr)
+                        candidates.push_back({pre.callee, pre.expected_word});
+                }
+            } else {
+                for (std::uint32_t slot = 0; slot < 2; ++slot) {
+                    const auto target_id = call_site->target[slot].load(std::memory_order_acquire);
+                    if (target_id == aura::compiler::feedback::kEmptyTarget)
+                        continue;
+                    const auto* callee = find_inline_callee(mod, *call_site, slot);
+                    if (callee != nullptr)
+                        candidates.push_back({callee, static_cast<std::uint64_t>(target_id)});
+                }
+            }
+            if (!candidates.empty()) {
+                std::uint32_t next_block_id = 1;
+                for (const auto& blk : job.blocks)
+                    next_block_id = std::max(next_block_id, blk.id + 1U);
+                std::uint32_t next_local = expanded_local_count;
+                for (std::size_t bi = 0; bi < job.blocks.size(); ++bi) {
+                    auto& instrs = job.instrs[bi];
+                    for (std::size_t ii = 0; ii < instrs.size(); ++ii) {
+                        const auto op = static_cast<aura::ir::IROpcode>(instrs[ii].opcode);
+                        if (op != aura::ir::IROpcode::Call && op != aura::ir::IROpcode::Apply)
+                            continue;
+                        const auto& inst = instrs[ii];
+                        std::uint32_t arg_base = 0;
+                        std::uint32_t arg_count = 0;
+                        std::uint32_t result_slot = 0;
+                        if (op == aura::ir::IROpcode::Call) {
+                            arg_base = inst.ops[1];
+                            arg_count = inst.ops[2];
+                            result_slot = inst.ops[3];
+                        } else {
+                            arg_base = inst.ops[0] + 1U;
+                            arg_count = inst.ops[1];
+                            result_slot = inst.ops[2];
+                        }
+                        const std::uint32_t call_block_id = job.blocks[bi].id;
+                        const std::uint32_t cont_block_id = next_block_id++;
+                        std::vector<InlineExpansion> expansions;
+                        std::vector<aura::jit::FlatDevirtSpec> specs;
+                        std::uint32_t tentative_next_local = next_local;
+                        for (const auto& cand : candidates) {
+                            if (cand.callee->arg_count != arg_count)
+                                continue;
+                            if (specs.size() + job.fn.num_devirt_specs >=
+                                aura::jit::FlatFunction::kMaxDevirtSpecs)
+                                break;
+                            if (job.instrs.size() + cand.callee->blocks.size() > 256)
+                                break;
+                            std::uint32_t tentative_block = next_block_id;
+                            InlineExpansion expansion;
+                            if (!build_inline_expansion(*cand.callee, tentative_next_local,
+                                                        arg_base, result_slot, cont_block_id,
+                                                        tentative_block, expansion))
+                                continue;
+                            next_block_id = tentative_block;
+                            tentative_next_local += cand.callee->local_count;
+                            specs.push_back({call_block_id, static_cast<std::uint32_t>(ii),
+                                             expansion.entry_block, 0, cand.expected_word});
+                            expansions.push_back(std::move(expansion));
+                        }
+                        if (expansions.empty())
+                            continue;
+                        std::vector<aura::jit::FlatInstruction> trailing(
+                            instrs.begin() + static_cast<std::ptrdiff_t>(ii + 1), instrs.end());
+                        instrs.resize(ii + 1);
+                        aura::jit::FlatInstruction jump{};
+                        jump.opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Jump);
+                        jump.ops[0] = cont_block_id;
+                        instrs.push_back(jump);
+                        job.blocks[bi].num_instructions = static_cast<std::uint32_t>(instrs.size());
+                        job.blocks.push_back(
+                            {cont_block_id, nullptr, static_cast<std::uint32_t>(trailing.size())});
+                        job.instrs.push_back(std::move(trailing));
+                        for (auto& expansion : expansions) {
+                            for (std::size_t k = 0; k < expansion.blocks.size(); ++k) {
+                                job.blocks.push_back(
+                                    {expansion.block_ids[k], nullptr,
+                                     static_cast<std::uint32_t>(expansion.blocks[k].size())});
+                                job.instrs.push_back(std::move(expansion.blocks[k]));
+                            }
+                        }
+                        for (const auto& spec : specs)
+                            job.fn.devirt_specs[job.fn.num_devirt_specs++] = spec;
+                        next_local = tentative_next_local;
+                        expanded_local_count = next_local;
+                        ++inline_sites;
+                        break;
+                    }
+                }
+            }
+        }
+        if (branch_site != nullptr &&
+            branch_site->taken.load(std::memory_order_relaxed) +
+                    branch_site->not_taken.load(std::memory_order_relaxed) >
+                0) {
+            const std::uint32_t taken = branch_site->taken.load(std::memory_order_relaxed) > 0
+                                            ? branch_site->taken.load(std::memory_order_relaxed)
+                                            : 1U;
+            const std::uint32_t not_taken =
+                branch_site->not_taken.load(std::memory_order_relaxed) > 0
+                    ? branch_site->not_taken.load(std::memory_order_relaxed)
+                    : 1U;
+            for (std::size_t bi = 0;
+                 bi < job.blocks.size() &&
+                 job.fn.num_branch_weights < aura::jit::FlatFunction::kMaxBranchWeights;
+                 ++bi) {
+                for (std::size_t ii = 0;
+                     ii < job.instrs[bi].size() &&
+                     job.fn.num_branch_weights < aura::jit::FlatFunction::kMaxBranchWeights;
+                     ++ii) {
+                    if (job.instrs[bi][ii].opcode !=
+                        static_cast<std::uint32_t>(aura::ir::IROpcode::Branch))
+                        continue;
+                    job.fn.branch_weights[job.fn.num_branch_weights++] = {
+                        job.blocks[bi].id, static_cast<std::uint32_t>(ii), taken, not_taken};
+                }
+            }
+        }
+        return inline_sites;
+    }
 } // namespace
 std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
@@ -1239,6 +1666,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     static std::atomic<std::uint64_t> seq{0};
     job->name =
         "__tier4682__" + name + "#" + std::to_string(seq.fetch_add(1, std::memory_order_relaxed));
+    std::uint32_t expanded_local_count = f.local_count;
     job->instrs.resize(f.blocks.size());
     job->blocks.resize(f.blocks.size());
     for (std::size_t bi = 0; bi < f.blocks.size(); ++bi) {
@@ -1395,6 +1823,178 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
             }
         }
     }
+    std::vector<aura::ir::IRFunction> external_storage;
+    external_storage.reserve(4);
+    std::vector<ProfileInlineCandidate> pre_resolved;
+    if (job->feedback_profile != nullptr && job->feedback_profile->sites &&
+        job->feedback_profile->site_count > 0) {
+        const auto& prof = *job->feedback_profile;
+        const aura::compiler::feedback::Site* call_site = nullptr;
+        for (std::uint32_t si = 0; si < prof.site_count; ++si) {
+            const auto& site = prof.sites[si];
+            if (site.kind.load(std::memory_order_relaxed) == aura::compiler::feedback::kKindCall &&
+                site.mega.load(std::memory_order_relaxed) == 0) {
+                const auto ntargets = site.ntargets.load(std::memory_order_relaxed);
+                if (ntargets >= 1 && ntargets <= 2) {
+                    call_site = &site;
+                    break;
+                }
+            }
+        }
+        if (call_site != nullptr) {
+            for (std::uint32_t slot = 0; slot < 2; ++slot) {
+                const auto target_id = call_site->target[slot].load(std::memory_order_acquire);
+                if (target_id == aura::compiler::feedback::kEmptyTarget)
+                    continue;
+                bool resolved = false;
+                {
+                    IrCacheGate gate(ir_cache_gate_);
+                    const auto try_binding =
+                        [&](const std::shared_ptr<IRDefineEnvBinding>& binding) -> bool {
+                        if (!binding)
+                            return false;
+                        const auto bound_word =
+                            static_cast<std::uint64_t>(binding->bound_closure.val);
+                        const auto closure_id = static_cast<std::uint64_t>(binding->closure_id);
+                        const bool id_match =
+                            target_id == static_cast<std::uint32_t>(bound_word) ||
+                            target_id == static_cast<std::uint32_t>(closure_id) ||
+                            target_id ==
+                                static_cast<std::uint32_t>(types::ir_closure_id_index(bound_word));
+                        if (!id_match)
+                            return false;
+                        for (const auto& fn : binding->module.functions) {
+                            if (!profile_inline_eligible(fn) ||
+                                !unit_matches_target(fn, *call_site, slot))
+                                continue;
+                            external_storage.push_back(fn);
+                            pre_resolved.push_back(
+                                {&external_storage.back(), static_cast<std::uint64_t>(bound_word)});
+                            return true;
+                        }
+                        return false;
+                    };
+                    for (const auto& [binding_name, binding] : ir_define_env_bindings_) {
+                        (void)binding_name;
+                        if (try_binding(binding)) {
+                            resolved = true;
+                            break;
+                        }
+                    }
+                    if (!resolved) {
+                        for (const auto& [binding_key, binding] : ir_value_define_closure_owners_) {
+                            (void)binding_key;
+                            if (try_binding(binding)) {
+                                resolved = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                // Tree-walker defines keep their source in the workspace AST.
+                // Unparse + lower the target define on demand so the caller can
+                // inline a monomorphic callee with a closure-word guard.
+                if (!resolved) {
+                    auto* ws_flat = evaluator_.workspace_flat();
+                    auto* ws_pool = evaluator_.workspace_pool();
+                    if (ws_flat != nullptr && ws_pool != nullptr) {
+                        std::string define_name;
+                        std::string define_source;
+                        {
+                            Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+                            auto soa_guard = ws_flat->try_acquire_soa_reader_lock();
+                            std::shared_lock<std::shared_mutex> publish_guard(
+                                ws_flat->node_slot_publish_mutex());
+                            auto structural_guard = ws_flat->try_acquire_reader_lock();
+                            aura::ast::NodeId node = aura::ast::NULL_NODE;
+                            const auto source_node =
+                                call_site->target_source_node[slot].load(std::memory_order_acquire);
+                            const auto body_id =
+                                call_site->target_body_id[slot].load(std::memory_order_acquire);
+                            if (source_node < ws_flat->size() &&
+                                ws_flat->tag(source_node) == aura::ast::NodeTag::Define)
+                                node = source_node;
+                            else if (body_id < ws_flat->size()) {
+                                auto cur = static_cast<aura::ast::NodeId>(body_id);
+                                for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE &&
+                                                  cur < ws_flat->size();
+                                     ++hop) {
+                                    if (ws_flat->tag(cur) == aura::ast::NodeTag::Define) {
+                                        node = cur;
+                                        break;
+                                    }
+                                    cur = ws_flat->parent_of(cur);
+                                }
+                            }
+                            if (node != aura::ast::NULL_NODE &&
+                                ws_flat->sym_id(node) != aura::ast::INVALID_SYM) {
+                                define_name = std::string(ws_pool->resolve(ws_flat->sym_id(node)));
+                                if (!define_name.empty())
+                                    define_source =
+                                        aura::ast::unparse_to_string(*ws_flat, *ws_pool, node);
+                            }
+                        }
+                        if (!define_name.empty() && !define_source.empty()) {
+                            std::uint64_t expected_word = 0;
+                            if (auto bound = evaluator_.top_env().lookup_binding(define_name)) {
+                                types::EvalValue val = *bound;
+                                if (types::is_cell(val)) {
+                                    const auto ci = types::as_cell_id(val);
+                                    if (ci < evaluator_.cells().size())
+                                        val = types::EvalValue(evaluator_.cells()[ci]);
+                                }
+                                if (types::is_closure(val))
+                                    expected_word = static_cast<std::uint64_t>(val.val);
+                            }
+                            if (expected_word != 0) {
+                                std::scoped_lock lower_lock(tw_lower_mu);
+                                std::pmr::monotonic_buffer_resource scratch;
+                                const auto alloc =
+                                    std::pmr::polymorphic_allocator<std::byte>(&scratch);
+                                aura::ast::StringPool pool(alloc);
+                                aura::ast::FlatAST flat(alloc);
+                                auto pr = aura::parser::parse_to_flat(define_source, flat, pool);
+                                if (pr.success && pr.root != aura::ast::NULL_NODE) {
+                                    flat.root = pr.root;
+                                    auto value_cells = tw_value_cells_snapshot();
+                                    auto callee_mod = [&] {
+                                        const IrCacheGate ir_gate(ir_cache_gate_);
+                                        return lower_to_ir_with_cache_tracked(
+                                            flat, pool, arena_, nullptr, nullptr,
+                                            &evaluator_.primitives(), nullptr, nullptr,
+                                            &define_name, &type_registry_, &value_cells);
+                                    }();
+                                    for (const auto& fn : callee_mod.functions) {
+                                        if (fn.name != define_name || !profile_inline_eligible(fn))
+                                            continue;
+                                        external_storage.push_back(fn);
+                                        pre_resolved.push_back(
+                                            {&external_storage.back(), expected_word});
+                                        resolved = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    const std::size_t inline_sites =
+        apply_profile_guided_specialization(*job, f, mod, expanded_local_count, pre_resolved);
+    if (inline_sites > 0 || job->fn.num_branch_weights > 0) {
+        static const bool spec_trace = [] {
+            const char* e = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
+            return e && e[0] != '\0' && e[0] != '0';
+        }();
+        if (spec_trace) {
+            std::fprintf(
+                stderr, "[tier2-spec] %s inline-sites=%zu devirt-specs=%u branch-weights=%u\n",
+                name.c_str(), inline_sites, static_cast<unsigned>(job->fn.num_devirt_specs),
+                static_cast<unsigned>(job->fn.num_branch_weights));
+        }
+    }
     job->self_calls = self_calls;
     job->makes_ref = job_makes_ref;
     job->zero_self_unsafe = job_zero_self_unsafe;
@@ -1411,7 +2011,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     slot.top_gen = evaluator_.top_bind_generation();
     slot.debug_name = name;
     job->fn.entry_block = f.entry_block;
-    job->fn.local_count = f.local_count;
+    job->fn.local_count = expanded_local_count;
     // Issue #5491: keep the IR arity (user params only) and record the
     // env prefix separately. The L1 self-call lowering compares the call
     // site argc against fn.arg_count and copies fn.env_count leading
@@ -1428,7 +2028,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     job->fn.region = static_cast<std::uint8_t>(f.region);
     job->fn.source_marker = 0;
     job->fn.provenance = 0;
-    slot.local_count = f.local_count;
+    slot.local_count = expanded_local_count;
     slot.arg_count = f.arg_count + env_prefix;
     slot.self_cell = self_cell;
     return job;

@@ -3,6 +3,7 @@
 #ifndef AURA_JIT_H
 #define AURA_JIT_H
 
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <atomic>
@@ -59,6 +60,27 @@ struct FlatBlock {
     uint32_t id;
     const FlatInstruction* instructions;
     uint32_t num_instructions;
+};
+
+// Issue #6170: profile-guided guarded devirtualization/inlining hint.
+// When the caller block/instr matches, the JIT guards the callee word against
+// expected_callee_word and branches to the inlined entry block on a hit,
+// otherwise it falls through to the unchanged generic call path.
+struct FlatDevirtSpec {
+    std::uint32_t block_id = 0;
+    std::uint32_t instr_index = 0;
+    std::uint32_t entry_block = 0;
+    std::uint32_t reserved = 0;
+    std::uint64_t expected_callee_word = 0;
+};
+
+// Issue #6170: feedback branch direction counts injected as LLVM branch-weight
+// metadata and llvm.expect on the conditional branch.
+struct FlatBranchWeight {
+    std::uint32_t block_id = 0;
+    std::uint32_t instr_index = 0;
+    std::uint32_t taken = 0;
+    std::uint32_t not_taken = 0;
 };
 
 struct FlatFunction {
@@ -123,6 +145,15 @@ struct FlatFunction {
     // Human-readable name for the perf map when name is a deterministic
     // persistent-cache symbol (__tieraot_<key>).
     const char* perf_name = nullptr;
+    // Issue #6170: monomorphic/bimorphic guarded devirtualization specs and
+    // feedback branch weights. Fixed inline arrays keep the function record
+    // pointer-stable across tier jobs and AOT snapshots.
+    static constexpr std::uint32_t kMaxDevirtSpecs = 8;
+    static constexpr std::uint32_t kMaxBranchWeights = 8;
+    std::array<FlatDevirtSpec, kMaxDevirtSpecs> devirt_specs{};
+    std::uint32_t num_devirt_specs = 0;
+    std::array<FlatBranchWeight, kMaxBranchWeights> branch_weights{};
+    std::uint32_t num_branch_weights = 0;
 };
 
 using ScalarFn = int64_t (*)(int64_t*, uint32_t);

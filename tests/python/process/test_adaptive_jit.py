@@ -53,6 +53,11 @@ CASES = (
         "Copy-and-Patch Tier-1 stencil four-mode consistency",
         "AdaptiveJit.test_tier1_stencil_modes_consistency",
     ),
+    (
+        6170,
+        "profile-guided devirtualization/inlining with guarded fallback",
+        "AdaptiveJit.test_profile_guided_devirt_inline_guard_fallback",
+    ),
 )
 
 PROGRAM = """\
@@ -187,6 +192,33 @@ class AdaptiveJit(unittest.TestCase):
                 self.assertIn("stencil bytes=", proc.stderr)
         self.assertEqual(set(outputs.values()), {"39665"}, outputs)
         self.assertEqual(set(outputs.keys()), {"plain", "--ir", "--jit"})
+
+    def test_profile_guided_devirt_inline_guard_fallback(self) -> None:
+        program = """\
+(set-code "(define (inc x) (+ x 1)) (define (dec x) (- x 1)) (define (apply2 f x) (f x))")
+(eval-current)
+(define acc 0)
+(let loop ((i 0))
+  (if (< i 5000)
+      (begin (set! acc (+ acc (apply2 inc i))) (loop (+ i 1)))
+      (begin (display acc) (newline))))
+(display (apply2 dec 10)) (newline)
+(display (apply2 inc 10)) (newline)
+(mutate :rebind "inc" "(lambda (x) (+ x 2))" "t")
+(display (apply2 inc 10)) (newline)
+"""
+        env = {
+            "AURA_SANDBOX": "restricted",
+            "AURA_TIER_JIT_HOT": "300",
+            "AURA_JIT_SPEC_TRACE": "1",
+            "AURA_TIER_JIT_SYNC": "1",
+        }
+        proc = run_program(program, env)
+        self.assertEqual(proc.stdout.strip().splitlines(), ["12502500", "9", "11", "12"])
+        self.assertIn("inline-sites=1", proc.stderr)
+        self.assertIn("devirt-specs=1", proc.stderr)
+        baseline = run_program(program, {"AURA_SANDBOX": "restricted", "AURA_JIT": "0"})
+        self.assertEqual(proc.stdout.strip(), baseline.stdout.strip())
 
     def test_jit_adaptive_stats_fields(self) -> None:
         program = """\
