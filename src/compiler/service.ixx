@@ -8745,6 +8745,9 @@ public:
                 }
                 return std::nullopt;
             }
+            // Issue #6171: loop OSR enters the Tier-2 O3 pipeline with
+            // adaptive_state armed for precise backedge deopt on rebind.
+            job->adaptive_key.tier = 2;
             job->slot = e.slot;
             if (!try_publish_tier1_stencil(*job))
                 slot.state.store(1, std::memory_order_release);

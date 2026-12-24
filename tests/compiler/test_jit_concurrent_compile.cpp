@@ -354,6 +354,7 @@ static bool test_feedback_branch_weights() {
     fn.num_blocks = static_cast<std::uint32_t>(blocks.size());
     fn.branch_weights[0] = {0, 3, 200, 1};
     fn.num_branch_weights = 1;
+    aura::jit::deopt_metadata_clear_for_test();
     aura::jit::AuraJIT jit;
     auto* compiled = jit.compile(fn);
     CHECK(compiled != nullptr, "branch-weight function compiled");
@@ -368,6 +369,17 @@ static bool test_feedback_branch_weights() {
     CHECK(ir.find("branch_weights") != std::string::npos,
           "branch_weights metadata survives optimization");
     CHECK(ir.find("!prof") != std::string::npos, "branch weight !prof metadata emitted");
+    const auto points = aura::jit::deopt_metadata_snapshot();
+    CHECK(!points.empty(), "deopt metadata registered for compiled frame");
+    bool found_point = false;
+    for (const auto& point : points) {
+        if (point.function_name == "c6170_branch_weights" && point.local_count == 4 &&
+            point.spill_slot_bytes == 8 && point.deopt_id != 0) {
+            found_point = true;
+            break;
+        }
+    }
+    CHECK(found_point, "deopt point maps logical slots with resume block/instr");
     return true;
 }
 

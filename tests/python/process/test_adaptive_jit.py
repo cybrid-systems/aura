@@ -58,6 +58,11 @@ CASES = (
         "profile-guided devirtualization/inlining with guarded fallback",
         "AdaptiveJit.test_profile_guided_devirt_inline_guard_fallback",
     ),
+    (
+        6171,
+        "Tier-2 loop OSR in top-level and fiber contexts",
+        "AdaptiveJit.test_tier2_loop_osr_top_level_and_fiber",
+    ),
 )
 
 PROGRAM = """\
@@ -218,6 +223,30 @@ class AdaptiveJit(unittest.TestCase):
         self.assertIn("inline-sites=1", proc.stderr)
         self.assertIn("devirt-specs=1", proc.stderr)
         baseline = run_program(program, {"AURA_SANDBOX": "restricted", "AURA_JIT": "0"})
+        self.assertEqual(proc.stdout.strip(), baseline.stdout.strip())
+
+    def test_tier2_loop_osr_top_level_and_fiber(self) -> None:
+        program = """\
+(define i 0)
+(define acc 0)
+(while (< i 20000)
+  (set! acc (+ acc i))
+  (set! i (+ i 1)))
+(display acc) (newline)
+(define fb (fiber:spawn (lambda ()
+  (let ((j 0) (sum 0))
+    (while (< j 20000)
+      (set! sum (+ sum j))
+      (set! j (+ j 1)))
+    sum))))
+(display (fiber:join fb)) (newline)
+"""
+        env = {"AURA_TIER_JIT_HOT": "2", "AURA_TIER_JIT_TRACE": "1", "AURA_TIER_JIT_SYNC": "1"}
+        proc = run_program(program, env)
+        self.assertEqual(proc.stdout.strip().splitlines(), ["199990000", "199990000"])
+        self.assertIn("__tier6161__while", proc.stderr)
+        self.assertIn("native call ok", proc.stderr)
+        baseline = run_program(program, {"AURA_JIT": "0"})
         self.assertEqual(proc.stdout.strip(), baseline.stdout.strip())
 
     def test_jit_adaptive_stats_fields(self) -> None:

@@ -169,6 +169,22 @@ using JitCellGetFn = int64_t (*)(int64_t cell_id);
 using JitCellSetFn = void (*)(int64_t cell_id, int64_t val);
 
 // Function metadata for registering compiled functions with runtime
+// Issue #6171: read-only precise deoptimization metadata. Each guard exit maps
+// the spilled Aura frame slots (spill_buf[i] == logical local slot i, 8 bytes
+// each) back to the logical block/instruction resume coordinate.
+struct DeoptPoint {
+    std::string function_name;
+    std::uint32_t block_id = 0;
+    std::uint32_t instruction_index = 0;
+    std::uint32_t local_count = 0;
+    std::uint32_t deopt_id = 0;
+    std::uint32_t spill_slot_bytes = 8;
+};
+
+std::uint64_t deopt_metadata_count() noexcept;
+std::vector<DeoptPoint> deopt_metadata_snapshot();
+void deopt_metadata_clear_for_test() noexcept;
+
 struct FunctionMeta {
     std::string name;
     ScalarFn fn_ptr;

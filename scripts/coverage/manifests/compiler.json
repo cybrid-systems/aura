@@ -25422,16 +25422,73 @@
      "cold false arm returns else"
     ]
    },
-   {
-    "ac": "AC5",
-    "path": "tests/python/process/test_adaptive_jit.py",
-    "contains": [
-     "test_profile_guided_devirt_inline_guard_fallback",
-     "inline-sites=1",
-     "devirt-specs=1"
-    ]
-   }
-  ]
+ {
+ "ac": "AC5",
+ "path": "tests/python/process/test_adaptive_jit.py",
+ "contains": [
+ "test_profile_guided_devirt_inline_guard_fallback",
+ "inline-sites=1",
+ "devirt-specs=1"
+ ]
+ }
+ ]
+ },
+ {
+ "issue": 6171,
+ "title": "Tier-2 aggressive assumptions, precise deoptimization metadata and loop OSR upgrade to O3 Tier-2.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "src/compiler/aura_jit.h",
+ "contains": [
+ "struct DeoptPoint",
+ "deopt_metadata_snapshot",
+ "spill_slot_bytes"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "src/compiler/aura_jit.cpp",
+ "contains": [
+ "record_deopt_metadata",
+ "deopt_metadata_count",
+ "tier2 ? llvm::OptimizationLevel::O3"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "src/compiler/service.ixx",
+ "contains": [
+ "Issue #6171",
+ "job->adaptive_key.tier = 2"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "src/compiler/service_while_tier.cpp",
+ "contains": [
+ "Issue #6171",
+ "job->adaptive_key.tier = 2"
+ ]
+ },
+ {
+ "ac": "AC5",
+ "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+ "contains": [
+ "deopt metadata registered for compiled frame",
+ "deopt point maps logical slots with resume block/instr"
+ ]
+ },
+ {
+ "ac": "AC6",
+ "path": "tests/python/process/test_adaptive_jit.py",
+ "contains": [
+ "test_tier2_loop_osr_top_level_and_fiber",
+ "native call ok",
+ "__tier6161__while"
+ ]
+ }
+ ]
  }
 ]
 }

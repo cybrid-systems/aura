@@ -361,6 +361,9 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
             entry.arg_kinds.reserve(values.size());
             for (const auto& v : values)
                 entry.arg_kinds.push_back(while_tier_value_kind(v));
+            // Issue #6171: while-loop OSR enters the Tier-2 O3 pipeline
+            // with adaptive_state armed for precise backedge deopt.
+            job->adaptive_key.tier = 2;
             auto slot = entry.slot;
             job->slot = slot;
             if (!try_publish_tier1_stencil(*job))

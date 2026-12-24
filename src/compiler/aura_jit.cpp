@@ -21,6 +21,38 @@
 // lowering builder calls it at compile time, before the runtime decl block).
 extern "C" std::uintptr_t aura_jit_defuse_word_slot_addr();
 #include "value_tags.h"
+namespace aura::jit {
+namespace {
+    std::mutex g_deopt_meta_mu;
+    std::vector<DeoptPoint> g_deopt_meta;
+    std::atomic<std::uint32_t> g_deopt_meta_id{1};
+    void record_deopt_metadata(const char* name, std::uint32_t block, std::uint32_t instr,
+                               std::uint32_t local_count, std::uint32_t stride) {
+        DeoptPoint point;
+        point.function_name = name != nullptr ? name : "<anon>";
+        point.block_id = block;
+        point.instruction_index = instr;
+        point.local_count = local_count;
+        point.deopt_id = g_deopt_meta_id.fetch_add(1, std::memory_order_relaxed);
+        point.spill_slot_bytes = stride;
+        const std::scoped_lock lock(g_deopt_meta_mu);
+        g_deopt_meta.push_back(std::move(point));
+    }
+} // namespace
+std::uint64_t deopt_metadata_count() noexcept {
+    const std::scoped_lock lock(g_deopt_meta_mu);
+    return static_cast<std::uint64_t>(g_deopt_meta.size());
+}
+std::vector<DeoptPoint> deopt_metadata_snapshot() {
+    const std::scoped_lock lock(g_deopt_meta_mu);
+    return g_deopt_meta;
+}
+void deopt_metadata_clear_for_test() noexcept {
+    const std::scoped_lock lock(g_deopt_meta_mu);
+    g_deopt_meta.clear();
+    g_deopt_meta_id.store(1, std::memory_order_relaxed);
+}
+} // namespace aura::jit
 #if AURA_HAVE_LLVM
 #include <llvm/Config/llvm-config.h> // Issue #6168: shared code cache LLVM version
 // Short alias for the value tag namespace — keeps the JIT/IR
@@ -2072,6 +2104,7 @@ public:
     // into spill_buf with argc=0 (Arg ops are past the resume point).
     void emit_frame_deopt_exit(const FlatFunction& fn, std::uint32_t block, std::uint32_t instr,
                                bool from_entry) {
+        record_deopt_metadata(fn.name, block, instr, fn.local_count, 8);
         auto* i32_ty = llvm::Type::getInt32Ty(ctx);
         llvm::Value* slots = nullptr;
         llvm::Value* nslots = nullptr;
@@ -6487,6 +6520,8 @@ public:
             // exit instead of emitting frame-deopt resume metadata.
             if (fn.num_devirt_specs != 0)
                 builder.frame_deopt_ok = false;
+            if (builder.frame_deopt_ok)
+                record_deopt_metadata(fn.name, fn.entry_block, 0, fn.local_count, 8);
         }
         // Issue #5643: publish the integer-pcell mask. The mid-body spill
         // stores the pcell CONTENT in the slot; the frame-deopt host must
@@ -6984,9 +7019,13 @@ public:
             // O2/O3 pipeline showed up as InstCombine CPU under HTTP load;
             // O1 keeps the scalar fast paths while cutting compile cost.
             const bool tier_worker = aura_jit_runtime_reset_suppressed_this_thread() != 0;
-            const auto jit_opt = tier_worker ? llvm::OptimizationLevel::O1
-                                             : (fn.region == 1 ? llvm::OptimizationLevel::O3
-                                                               : llvm::OptimizationLevel::O2);
+            // Issue #6171: Tier-2 units (adaptive_state armed) use the full O3
+            // pipeline; Tier-1 worker bodies keep the lightweight O1 pipeline.
+            const bool tier2 = fn.adaptive_state != nullptr && fn.region != 2;
+            const auto jit_opt =
+                tier_worker
+                    ? (tier2 ? llvm::OptimizationLevel::O3 : llvm::OptimizationLevel::O1)
+                    : (fn.region == 1 ? llvm::OptimizationLevel::O3 : llvm::OptimizationLevel::O2);
             auto mpm = pb.buildPerModuleDefaultPipeline(jit_opt);
             mpm.run(*mod, mam);
         }
