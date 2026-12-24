@@ -376,14 +376,19 @@ namespace {
 #endif
     }
 
-    void patch_slot_field(std::vector<std::uint8_t>& code, std::size_t offset,
-                          std::uint32_t slot_index) {
+    struct SlotPatch {
+        std::size_t offset = 0;
+        std::uint32_t slot_index = 0;
+    };
+
+    void patch_slot_field(std::vector<std::uint8_t>& code, SlotPatch patch) {
 #if defined(__aarch64__)
-        const std::uint32_t word = read_u32(code, offset);
-        write_u32(code, offset, (word & ~(0xfffU << 10U)) | ((slot_index & 0xfffU) << 10U));
+        const std::uint32_t word = read_u32(code, patch.offset);
+        write_u32(code, patch.offset,
+                  (word & ~(0xfffU << 10U)) | ((patch.slot_index & 0xfffU) << 10U));
 #else
-        const std::uint32_t disp = slot_index * 8U;
-        write_u32(code, offset, disp);
+        const std::uint32_t disp = patch.slot_index * 8U;
+        write_u32(code, patch.offset, disp);
 #endif
     }
 
@@ -395,9 +400,9 @@ namespace {
     void patch_slot_arch(std::vector<std::uint8_t>& code, std::size_t start, ArchOffsets offsets,
                          std::uint32_t slot_index) {
 #if defined(__aarch64__)
-        patch_slot_field(code, start + offsets.arm64, slot_index);
+        patch_slot_field(code, {start + offsets.arm64, slot_index});
 #else
-        patch_slot_field(code, start + offsets.x86, slot_index);
+        patch_slot_field(code, {start + offsets.x86, slot_index});
 #endif
     }
 
@@ -557,12 +562,12 @@ namespace {
                 const std::size_t dst_at = start + (opcode == 7 ? 32U : 16U);
                 ctx.pending.push_back(
                     {branch_at, BranchKind::Arm64Branch19, TargetKind::Fallback, 0});
-                patch_slot_field(ctx.code, dst_at, dst);
+                patch_slot_field(ctx.code, {dst_at, dst});
 #else
                 const std::size_t branch_at = start + (opcode == 7 ? 26U : 21U);
                 const std::size_t dst_at = start + (opcode == 7 ? 34U : 29U);
                 ctx.pending.push_back({branch_at, BranchKind::X86Rel32, TargetKind::Fallback, 0});
-                patch_slot_field(ctx.code, dst_at, dst);
+                patch_slot_field(ctx.code, {dst_at, dst});
 #endif
                 return true;
             }
@@ -584,9 +589,9 @@ namespace {
                 patch_slot_arch(ctx.code, start, {0U, 4U}, lhs);
                 patch_slot_arch(ctx.code, start, {4U, 12U}, rhs);
 #if defined(__aarch64__)
-                patch_slot_field(ctx.code, start + 24U, dst);
+                patch_slot_field(ctx.code, {start + 24U, dst});
 #else
-                patch_slot_field(ctx.code, start + 38U, dst);
+                patch_slot_field(ctx.code, {start + 38U, dst});
 #endif
                 return true;
             }

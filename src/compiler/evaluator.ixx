@@ -88,6 +88,7 @@ module;
 #include "compiler/handoff_token_stash_fwd.h"
 #include "core/ownership.hh" // #4936 opaque_ptr
 #include "core/runtime_config.hh"
+#include "compiler/gc_card_table.hh" // Issue #5744: sticky-mark-bit card table & young blocks
 export module aura.compiler.evaluator;
 import aura.compiler.macro_expansion;
 import std;
@@ -102,7 +103,6 @@ import aura.compiler.root_remap_pass; // Issue #2294: RootRemapPass install
 import aura.compiler.type_checker;    // Issue #4310: abort CS high-water on the checkpoint
 #include "compiler/slot_index.hh"     // 2026-12-09: typed heap slot ids + SlotHeap
 #include "compiler/cell_heap.hh"      // Issue #5476: stable-address atomic cell heap
-#include "compiler/gc_card_table.hh"  // Issue #5744: sticky-mark-bit card table & young blocks
 // 2026-12-09 design: both heaps must satisfy the shared mutable-access
 // surface. Adding a heap that drifts from it is now a compile error at the
 // point of use, not a runtime out-of-bounds months later.

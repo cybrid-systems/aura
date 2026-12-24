@@ -11,6 +11,7 @@
 #include <arm_neon.h>
 #endif
 #if defined(__x86_64__)
+#include <cstring>
 #include <immintrin.h>
 #endif
 
@@ -47,6 +48,55 @@ inline const char* backend_name() noexcept {
     return "scalar";
 }
 
+#if defined(__x86_64__)
+namespace detail {
+
+    struct CopyU64SpanPair {
+        std::span<std::uint64_t> dst;
+        std::span<const std::uint64_t> src;
+    };
+
+    [[gnu::noinline, gnu::target("avx2")]] inline void
+    fill_zero_bytes_avx2(std::span<std::uint8_t> view) noexcept {
+        std::size_t index = 0;
+        const __m256i zero = _mm256_setzero_si256();
+        for (; index + 32 <= view.size(); index += 32) {
+            std::memcpy(view.subspan(index, 32).data(), &zero, sizeof(zero));
+        }
+        for (; index < view.size(); ++index) {
+            view[index] = 0;
+        }
+    }
+
+    [[gnu::noinline, gnu::target("avx2")]] inline void fill_u64_avx2(std::span<std::uint64_t> view,
+                                                                     std::uint64_t value) noexcept {
+        std::size_t index = 0;
+        const __m256i duplicated = _mm256_set1_epi64x(static_cast<long long>(value));
+        for (; index + 4 <= view.size(); index += 4) {
+            std::memcpy(view.subspan(index, 4).data(), &duplicated, sizeof(duplicated));
+        }
+        for (; index < view.size(); ++index) {
+            view[index] = value;
+        }
+    }
+
+    [[gnu::noinline, gnu::target("avx2")]] inline void
+    copy_u64_avx2(CopyU64SpanPair args) noexcept {
+        const std::size_t count = args.src.size();
+        std::size_t index = 0;
+        for (; index + 4 <= count; index += 4) {
+            __m256i block;
+            std::memcpy(&block, args.src.subspan(index, 4).data(), sizeof(block));
+            std::memcpy(args.dst.subspan(index, 4).data(), &block, sizeof(block));
+        }
+        for (; index < count; ++index) {
+            args.dst[index] = args.src[index];
+        }
+    }
+
+} // namespace detail
+#endif
+
 inline void fill_zero_bytes(void* dst, std::size_t bytes) noexcept {
     if (dst == nullptr || bytes == 0) {
         return;
@@ -66,10 +116,8 @@ inline void fill_zero_bytes(void* dst, std::size_t bytes) noexcept {
     }
 #elif defined(__x86_64__)
     if (active_backend() == Backend::Avx2) {
-        for (; index + 32 <= bytes; index += 32) {
-            _mm256_storeu_si256(reinterpret_cast<__m256i*>(view.subspan(index, 32).data()),
-                                _mm256_setzero_si256());
-        }
+        detail::fill_zero_bytes_avx2(view);
+        return;
     }
 #endif
     for (; index < bytes; ++index) {
@@ -94,11 +142,8 @@ inline void fill_u64(std::span<std::uint64_t> view, std::uint64_t value) noexcep
     }
 #elif defined(__x86_64__)
     if (active_backend() == Backend::Avx2) {
-        const __m256i duplicated = _mm256_set1_epi64x(static_cast<long long>(value));
-        for (; index + 4 <= count; index += 4) {
-            _mm256_storeu_si256(reinterpret_cast<__m256i*>(view.subspan(index, 4).data()),
-                                duplicated);
-        }
+        detail::fill_u64_avx2(view, value);
+        return;
     }
 #endif
     for (; index < count; ++index) {
@@ -129,11 +174,8 @@ inline void copy_u64(void* dst, const void* src, std::size_t count) noexcept {
     }
 #elif defined(__x86_64__)
     if (active_backend() == Backend::Avx2) {
-        for (; index + 4 <= count; index += 4) {
-            const __m256i block = _mm256_loadu_si256(
-                reinterpret_cast<const __m256i*>(input_view.subspan(index, 4).data()));
-            _mm256_storeu_si256(reinterpret_cast<__m256i*>(out.subspan(index, 4).data()), block);
-        }
+        detail::copy_u64_avx2({out, input_view});
+        return;
     }
 #endif
     for (; index < count; ++index) {

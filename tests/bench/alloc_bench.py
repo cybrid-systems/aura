@@ -287,6 +287,11 @@ def s3_source() -> str:
         f"(while (< __i {ARITH_ITERS})\n"
         "  (begin\n"
         "    (set! __acc (+ __acc (modulo __i 17)))\n"
+        "    ;; Keep the arithmetic control loop interpreted. Issue #6161\n"
+        "    ;; promotes hot top-level while loops to native code; the baseline\n"
+        "    ;; ratio was calibrated against the interpreter control, and the\n"
+        "    ;; unreachable display keeps this loop outside the native subset.\n"
+        '    (if (< __i 0) (display "") 0)\n'
         "    (set! __i (+ __i 1))))\n"
         "(define __arith_ms (- (monotonic-ms) __t0))\n"
         "(define __t1 (monotonic-ms))\n"

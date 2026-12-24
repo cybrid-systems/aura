@@ -11,6 +11,7 @@ module;
 #include "security_side_effect.hh"    // Issue #4298: kEffectMutate on the in-range consult
 #include "lib/rt/hot_prims_core.h"    // Issue #5723: Aho-Corasick & f32/f64 batch top-k
 #include "core/request_arena.hh"      // Issue #6182: global COW clone publication
+#include "core/simd_kernels.hh"       // Issue #6176: SIMD vector fill/copy kernels
 #include <cstring>                    // Issue #4614: hash-copy slot-for-slot table copy
 module aura.compiler.evaluator;
 import std;
