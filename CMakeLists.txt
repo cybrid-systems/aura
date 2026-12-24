@@ -173,6 +173,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_primitives_bytes.cpp
     src/compiler/evaluator_primitives_crypto.cpp
     src/core/crypto.cpp
+    src/core/simd_kernels.cpp # Issue #6176: non-module SIMD kernels
     src/compiler/evaluator_primitives_mutation.cpp
     src/compiler/package_roots.cpp
     src/compiler/package_fetch_guard.cpp # Issue #5816: fetch transport guard
@@ -905,6 +906,7 @@ target_sources(test_concurrent PRIVATE
     src/compiler/aura_jit_runtime.cpp
     src/compiler/tl_arena_tls.cpp
     src/compiler/runtime_ssot.cpp # g_pair_slots / g_use_arena / g_hash_tables SSOT
+    src/core/simd_kernels.cpp # Issue #6176: runtime_ssot calls simd::fill_zero_bytes
     src/compiler/aura_jit_bridge.cpp
     src/compiler/hot_update_registry.cpp # Issue #1956
     # aura_jit.cpp is the JIT translation unit. Standalone
@@ -1026,6 +1028,7 @@ file(MAKE_DIRECTORY ${AURA_MODULE_BMI_DIR})
 add_library(aura_tl_arena SHARED
     src/compiler/tl_arena_tls.cpp
     src/compiler/runtime_ssot.cpp
+    src/core/simd_kernels.cpp # Issue #6176: runtime_ssot calls simd::fill_zero_bytes
 )
 set_target_properties(aura_tl_arena PROPERTIES
     POSITION_INDEPENDENT_CODE ON
@@ -1608,7 +1611,7 @@ target_link_libraries(test_shape PRIVATE stdc++ aura_test_objects)
 # (aura_hot_update_set_shape_storm_active) lives in runtime_ssot.cpp —
 # the standalone link broke when #2433 added the call. Surfaced by the
 # #3868 full-tree rebuild.
-target_sources(test_shape PRIVATE src/core/contract_handler.cpp src/compiler/runtime_ssot.cpp src/compiler/test_concurrent_stubs.cpp)
+target_sources(test_shape PRIVATE src/core/contract_handler.cpp src/compiler/runtime_ssot.cpp src/core/simd_kernels.cpp src/compiler/test_concurrent_stubs.cpp)
 set_source_files_properties(src/core/contract_handler.cpp PROPERTIES COMPILE_FLAGS "${AURA_CONTRACT_INCLUDE_FLAGS}")
 add_test(NAME test_shape COMMAND test_shape
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -1637,7 +1640,7 @@ target_link_libraries(test_spec_jit PRIVATE stdc++ aura_test_objects)
 # Issue #278 follow-up: same contract_handler link fix as test_shape.
 # Issue #2433 follow-up: same runtime_ssot link fix as test_shape —
 # shape_profiler.cpp references aura_hot_update_set_shape_storm_active.
-target_sources(test_spec_jit PRIVATE src/core/contract_handler.cpp src/compiler/runtime_ssot.cpp)
+target_sources(test_spec_jit PRIVATE src/core/contract_handler.cpp src/compiler/runtime_ssot.cpp src/core/simd_kernels.cpp)
 set_source_files_properties(src/core/contract_handler.cpp PROPERTIES COMPILE_FLAGS "${AURA_CONTRACT_INCLUDE_FLAGS}")
 # Issue #278 follow-up: spec_jit_controller.cpp calls
 # AuraJIT::unhandled_opcode_count_for_function, which lives in
@@ -1673,6 +1676,7 @@ add_executable(test_jit_metrics tests/compiler/test_jit_metrics.cpp
     src/compiler/aura_jit_bridge_stub.cpp
     src/compiler/tl_arena_tls.cpp
     src/compiler/runtime_ssot.cpp
+    src/core/simd_kernels.cpp # Issue #6176: runtime_ssot calls simd::fill_zero_bytes
     src/compiler/hot_update_registry.cpp)
 target_include_directories(test_jit_metrics PRIVATE src)
 set_source_files_properties(src/compiler/aura_jit.cpp PROPERTIES COMPILE_FLAGS "-fno-rtti")
@@ -1701,6 +1705,7 @@ add_executable(test_jit_concurrent_compile tests/compiler/test_jit_concurrent_co
     src/compiler/aura_jit_runtime.cpp
     src/compiler/aura_jit_bridge_stub.cpp
     src/compiler/tl_arena_tls.cpp
+    src/core/simd_kernels.cpp # Issue #6176: test_simd_kernels links the real kernels
     # Issue #4128 asan-build: weak stubs for the C bridges the JIT TUs
     # (compiled into aura_test_objects) reference — no-arena /
     # no-principal fallbacks, overridden by the strong definitions in
@@ -1740,6 +1745,7 @@ add_executable(test_jit_consistency tests/compiler/test_jit_consistency.cpp
     src/compiler/aura_jit_bridge_stub.cpp
     src/compiler/tl_arena_tls.cpp
     src/compiler/runtime_ssot.cpp
+    src/core/simd_kernels.cpp # Issue #6176: runtime_ssot calls simd::fill_zero_bytes
     # Issue #4128 asan-build: weak stubs for C bridges whose strong
     # definitions live in TUs this target does not compile.
     src/compiler/test_concurrent_stubs.cpp)
@@ -3783,6 +3789,7 @@ add_dependencies(all_domain_test_targets test_gc_liveness_verify)
 
 # Issue #6134: HeapKind + GcHeapTraits registry & Mark tri-state contracts.
 aura_add_domain_test(test_gc_heap_registry)
+target_sources(test_gc_heap_registry PRIVATE src/core/simd_kernels.cpp) # Issue #6176: mark table SIMD fill
 aura_domain_test_link_light(test_gc_heap_registry)
 add_dependencies(all_domain_test_targets test_gc_heap_registry)
 
@@ -5159,6 +5166,7 @@ add_executable(test_gc_misc_batch
     tests/compiler/test_gc_pin_cell.cpp
     tests/compiler/test_gc_card_table_sticky.cpp
     tests/compiler/test_gc_phase_contracts.cpp
+    src/core/simd_kernels.cpp # Issue #6176: GC card/mark tables call SIMD fill
     tests/compiler/test_gc_slo_pacer.cpp
     tests/serve/test_atomic_mark_bitvector.cpp
     tests/serve/test_gc_mark_size_inject.cpp

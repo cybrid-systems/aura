@@ -25718,7 +25718,7 @@
  "checks": [
  {
  "ac": "AC1",
- "path": "src/core/simd_kernels.hh",
+ "path": "src/core/simd_kernels.cpp",
  "contains": [
  "active_backend",
  "vdupq_n_u64",
