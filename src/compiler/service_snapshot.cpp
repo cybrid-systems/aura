@@ -12,6 +12,7 @@ module;
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh" // Issue #6036: persistent cache records/seeds
 #include "aura_jit.h"                     // Issue #6170: FlatDevirtSpec / branch weights
+#include "core/escape_analysis.hh"        // Issue #6174: interprocedural escape map
 #include <cstdio>                         // Issue #6030: tier2 spec trace
 #include <ctime>                          // Issue #6029: short-script elapsed CPU
 module aura.compiler.service;
@@ -2024,7 +2025,83 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     job->fn.num_callees = 0;
     job->fn.const_tags = nullptr;
     job->fn.shape_map = nullptr;
-    job->fn.escape_map = nullptr;
+    // Issue #6174: carry the interprocedural 3-tier escape analysis map into
+    // the native FlatFunction. The IR pass already classified Pair / closure
+    // env / temporary containers using module callee summaries; inlined
+    // slots are scalar-only and default NoEscape. JIT uses this for stack
+    // scalar replacement and arena-vs-heap allocation routing.
+    job->escape_map.assign(expanded_local_count, 0);
+    if (expanded_local_count > 0) {
+        if (!f.escape_map.empty()) {
+            const std::size_t copy_n =
+                std::min<std::size_t>(expanded_local_count, f.escape_map.size());
+            std::copy_n(f.escape_map.begin(), copy_n, job->escape_map.begin());
+        } else if (aura::escape::escape_enabled()) {
+            std::uint32_t max_func_id = f.id;
+            for (const auto& mfn : mod.functions)
+                max_func_id = std::max(max_func_id, mfn.id);
+            std::vector<aura::escape::FuncEscapeSummary> summaries(
+                static_cast<std::size_t>(max_func_id) + 1U);
+            auto prim_lookup = [&](std::uint32_t slot_id) -> std::string_view {
+                if (slot_id < evaluator_.primitives().slot_count())
+                    return evaluator_.primitives().name_for_slot(slot_id);
+                return {};
+            };
+            auto analyze_ir_fn = [&](const aura::ir::IRFunction& fn,
+                                     std::vector<std::uint8_t>* map) {
+                auto for_each = [&](auto&& visitor) {
+                    for (const auto& blk : fn.blocks) {
+                        for (const auto& in : blk.instructions) {
+                            aura::escape::InstrView view;
+                            view.block_id = blk.id;
+                            view.opcode = static_cast<std::uint32_t>(in.opcode);
+                            view.ops[0] = in.operands[0];
+                            view.ops[1] = in.operands[1];
+                            view.ops[2] = in.operands[2];
+                            view.ops[3] = in.operands[3];
+                            view.linear_state = in.linear_ownership_state;
+                            visitor(view);
+                        }
+                    }
+                };
+                std::vector<std::uint8_t> scratch;
+                auto& out_map = map != nullptr ? *map : scratch;
+                aura::escape::analyze_function_escape(
+                    fn.id, fn.local_count, fn.arg_count, !fn.free_vars.empty(), for_each,
+                    &summaries, prim_lookup, out_map,
+                    map == nullptr && fn.id < summaries.size() ? &summaries[fn.id] : nullptr);
+            };
+            for (int pass_idx = 0; pass_idx < 2; ++pass_idx) {
+                for (const auto& mfn : mod.functions)
+                    analyze_ir_fn(mfn, nullptr);
+            }
+            auto for_each_job = [&](auto&& visitor) {
+                for (std::size_t bi = 0; bi < job->instrs.size(); ++bi) {
+                    for (const auto& in : job->instrs[bi]) {
+                        aura::escape::InstrView view;
+                        view.block_id = bi < job->blocks.size() ? job->blocks[bi].id
+                                                                : static_cast<std::uint32_t>(bi);
+                        view.opcode = in.opcode;
+                        view.ops[0] = in.ops[0];
+                        view.ops[1] = in.ops[1];
+                        view.ops[2] = in.ops[2];
+                        view.ops[3] = in.ops[3];
+                        view.linear_state = in.linear_ownership_state;
+                        visitor(view);
+                    }
+                }
+            };
+            std::vector<std::uint8_t> computed;
+            aura::escape::analyze_function_escape(f.id, expanded_local_count, f.arg_count,
+                                                  !f.free_vars.empty(), for_each_job, &summaries,
+                                                  prim_lookup, computed, nullptr);
+            const std::size_t copy_n = std::min<std::size_t>(expanded_local_count, computed.size());
+            std::copy_n(computed.begin(), copy_n, job->escape_map.begin());
+        }
+        job->fn.escape_map = job->escape_map.data();
+    } else {
+        job->fn.escape_map = nullptr;
+    }
     job->fn.region = static_cast<std::uint8_t>(f.region);
     job->fn.source_marker = 0;
     job->fn.provenance = 0;

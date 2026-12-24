@@ -6860,6 +6860,10 @@ public:
         std::vector<std::vector<aura::jit::FlatInstruction>> instrs;
         std::vector<aura::jit::FlatBlock> blocks;
         std::vector<std::string> string_pool;
+        // Issue #6174: interprocedural 3-tier escape map snapshot for the
+        // expanded (post-inline) flat body; JIT reads fn.escape_map for
+        // NoEscape/FiberLocal pair, closure-env and temp-container routing.
+        std::vector<std::uint8_t> escape_map;
         std::string name;
         aura::jit::FlatFunction fn{};
         // Self-calls the body makes; each must lower to the direct native

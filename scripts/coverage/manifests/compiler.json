@@ -25576,6 +25576,46 @@
  ]
  }
  ]
+ },
+ {
+ "issue": 6174,
+ "title": "Interprocedural Aura IR escape analysis propagation into Tier-JIT FlatFunction for Pair / closure env / temp container SROA and arena-vs-stack allocation.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "src/compiler/service.ixx",
+ "contains": [
+ "std::vector<std::uint8_t> escape_map",
+ "Issue #6174"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "src/compiler/service_snapshot.cpp",
+ "contains": [
+ "interprocedural 3-tier escape analysis",
+ "analyze_function_escape",
+ "job->fn.escape_map = job->escape_map.data()"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "src/compiler/aura_jit.cpp",
+ "contains": [
+ "is_escaped(fn.escape_map[result_slot])",
+ "fn_alloc_closure_arena"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "tests/python/process/test_adaptive_jit.py",
+ "contains": [
+ "test_escape_sroa_pair_stack_allocation",
+ "stack-replaced-objs",
+ "AURA_ESCAPE"
+ ]
+ }
+ ]
  }
 ]
 }

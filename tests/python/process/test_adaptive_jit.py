@@ -63,6 +63,11 @@ CASES = (
         "Tier-2 loop OSR in top-level and fiber contexts",
         "AdaptiveJit.test_tier2_loop_osr_top_level_and_fiber",
     ),
+    (
+        6174,
+        "Escape analysis driven pair SROA stack allocation",
+        "AdaptiveJit.test_escape_sroa_pair_stack_allocation",
+    ),
 )
 
 PROGRAM = """\
@@ -248,6 +253,43 @@ class AdaptiveJit(unittest.TestCase):
         self.assertIn("native call ok", proc.stderr)
         baseline = run_program(program, {"AURA_JIT": "0"})
         self.assertEqual(proc.stdout.strip(), baseline.stdout.strip())
+
+    def test_escape_sroa_pair_stack_allocation(self) -> None:
+        program = """\
+(define i 0)
+(define acc 0)
+(while (< i 20000)
+  (let ((p (cons i (+ i 1))))
+    (set! acc (+ acc (car p) (cdr p))))
+  (set! i (+ i 1)))
+(display acc) (newline)
+(define m (engine:metrics "query:alloc-stats"))
+(display "STACK=") (display (hash-ref m "stack-replaced-objs" 0))
+(display " SREP=") (display (hash-ref m "stack-replaced-bytes" 0))
+(newline)
+"""
+        base_env = {
+            "AURA_SANDBOX": "off",
+            "AURA_PIPELINE_STRICT": "0",
+            "AURA_TIER_JIT_HOT": "2",
+            "AURA_TIER_JIT_SYNC": "1",
+            "AURA_TIER_JIT_TRACE": "1",
+            "AURA_ESCAPE": "1",
+        }
+        proc_on = run_program(program, base_env)
+        env_off = dict(base_env)
+        env_off["AURA_ESCAPE"] = "0"
+        proc_off = run_program(program, env_off)
+        self.assertIn("native call ok", proc_on.stderr)
+        on_lines = proc_on.stdout.strip().splitlines()
+        off_lines = proc_off.stdout.strip().splitlines()
+        self.assertEqual(on_lines[0], "400000000")
+        self.assertEqual(off_lines[0], on_lines[0])
+        on_fields = dict(tok.split("=") for tok in on_lines[1].split())
+        off_fields = dict(tok.split("=") for tok in off_lines[1].split())
+        self.assertGreater(int(on_fields["STACK"]), 0)
+        self.assertGreater(int(on_fields["SREP"]), 0)
+        self.assertEqual(int(off_fields["STACK"]), 0)
 
     def test_jit_adaptive_stats_fields(self) -> None:
         program = """\
