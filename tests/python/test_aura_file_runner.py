@@ -23,6 +23,7 @@ from aura_file_runner import (  # noqa: E402
     judge_aura_file,
     judge_snippet,
     stdin_payload,
+    suite_env,
 )
 
 
@@ -35,6 +36,11 @@ class TestAuraFileRunner(unittest.TestCase):
     def test_stdin_payload_strips_leading_header(self) -> None:
         text = ';; expect: ok\n;; note\n\n(display "ok")\n;; later\n'
         self.assertEqual(stdin_payload(text), '(display "ok")\n;; later')
+
+    def test_suite_env_parses_assignments(self) -> None:
+        text = ";; suite-env: AURA_JIT=0\n;; suite-env: X=1\n;; suite-env: X=2\n;; suite-env: broken\n"
+        self.assertEqual(suite_env(text), {"AURA_JIT": "0", "X": "2"})
+        self.assertEqual(suite_env(";; suite-mode: serve-async\n"), {})
 
     def test_judge_default_exit(self) -> None:
         self.assertTrue(judge(0, "ok", "", None)[0])

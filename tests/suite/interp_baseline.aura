@@ -1,4 +1,8 @@
 ;; expect: OK-4599 f1 stays within 1.2x as defines grow
+;; suite-env: AURA_JIT=0
+; Tier JIT is default-on even under --load: it compiles these hot loops and
+; LLVM can elide the timed work (0 ms) or compile one arm before the other,
+; which breaks the define-count ratio. This guard measures the tree walker.
 ; Issue #4599: file-mode defines stay on the tree walker (--load is one
 ; eval, not set-code + eval-current). Measure (f1 1) before any fillers,
 ; eval define chunks onto the same top, then measure again. A binding

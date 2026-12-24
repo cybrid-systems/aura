@@ -50,6 +50,24 @@ def invoke_aura_load(
 
 
 SUITE_MODE_MARKER = ";; suite-mode:"
+SUITE_ENV_MARKER = ";; suite-env:"
+
+
+def suite_env(text: str) -> dict[str, str]:
+    """Per-file environment overrides: ``;; suite-env: KEY=VALUE`` lines.
+
+    Later assignments win. Lines without ``=`` or with an empty key are
+    ignored so a malformed comment cannot poison the child environment.
+    """
+    overrides: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.startswith(SUITE_ENV_MARKER):
+            continue
+        key, sep, value = line[len(SUITE_ENV_MARKER) :].strip().partition("=")
+        key = key.strip()
+        if sep and key:
+            overrides[key] = value.strip()
+    return overrides
 
 
 def suite_mode(text: str) -> str | None:
@@ -514,11 +532,13 @@ def run_aura_file_suite(
             return case.rel, False, str(exc)[:80]
         if not text.strip():
             return case.rel, False, "empty"
+        overrides = suite_env(text)
+        case_env = {**env, **overrides} if overrides else env
         try:
             if suite_mode(text) == "serve-async":
-                proc = invoke_aura_serve_async(text, aura_bin=aura_bin, env=env, timeout_s=timeout_s)
+                proc = invoke_aura_serve_async(text, aura_bin=aura_bin, env=case_env, timeout_s=timeout_s)
             elif mode == "load":
-                proc = invoke_aura_load(case.path, aura_bin=aura_bin, env=env, timeout_s=timeout_s)
+                proc = invoke_aura_load(case.path, aura_bin=aura_bin, env=case_env, timeout_s=timeout_s)
             else:
                 proc = subprocess.run(
                     [aura_bin],
@@ -526,7 +546,7 @@ def run_aura_file_suite(
                     capture_output=True,
                     text=True,
                     timeout=timeout_s,
-                    env=env,
+                    env=case_env,
                 )
         except subprocess.TimeoutExpired:
             return case.rel, False, f"timeout {timeout_s:g}s"

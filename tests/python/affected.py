@@ -26,6 +26,7 @@ from aura_file_runner import (
     invoke_aura_load,
     invoke_aura_serve_async,
     judge_aura_file,
+    suite_env,
     suite_mode,
 )
 from homes import HOMES, Home, match_homes
@@ -304,14 +305,16 @@ def _run_aura_file(rel: str, *, env: dict[str, str], timeout_s: float, kind: str
         return [row]
     case = _file_case(rel)
     text = path.read_text(encoding="utf-8", errors="replace")
+    overrides = suite_env(text)
+    run_env = {**env, **overrides} if overrides else env
     try:
         # A `;; suite-mode: serve-async` file is one exec request over a
         # pipe, the way the suite runner starts it (#5414). Under --load it
         # would run on the thread backend and test the wrong path.
         if suite_mode(text) == "serve-async":
-            proc = invoke_aura_serve_async(text, aura_bin=AURA_BIN, env=env, timeout_s=timeout_s)
+            proc = invoke_aura_serve_async(text, aura_bin=AURA_BIN, env=run_env, timeout_s=timeout_s)
         else:
-            proc = invoke_aura_load(path, aura_bin=AURA_BIN, env=env, timeout_s=timeout_s, cwd=ROOT)
+            proc = invoke_aura_load(path, aura_bin=AURA_BIN, env=run_env, timeout_s=timeout_s, cwd=ROOT)
     except subprocess.TimeoutExpired:
         row = CaseRow(rel, "(file)", None, False, kind)
         _emit(row)
