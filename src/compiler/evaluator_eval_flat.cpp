@@ -1280,10 +1280,6 @@ namespace {
     // stopped workers can resume and finish the blocking wait that missed
     // the safepoint.
     std::atomic<std::uint64_t> g_tw_stw_cooldown_until_us{0};
-    // Issue #5991: tier/JIT hook can spend a long time in C++/native code
-    // without a walker safepoint. Collectors stand down while any hook runs;
-    // hook entry parks on an in-flight epoch through the normal node poll.
-    std::atomic<std::uint32_t> g_tw_tier_hook_blocking_threads{0};
     std::mutex g_tw_collect_mu;
     // Issue #5722 soak probe: true while a collector owns g_tw_collect_mu.
     // A collector that never reaches tw_stw_end leaves this set, which is
@@ -2142,17 +2138,6 @@ namespace {
                 return;
         }
     }
-    // Issue #5991: tier/JIT hook blocking-region marker.
-    struct TwTierHookBlockingGuard {
-        TwTierHookBlockingGuard() noexcept {
-            g_tw_tier_hook_blocking_threads.fetch_add(1, std::memory_order_acq_rel);
-        }
-        ~TwTierHookBlockingGuard() noexcept {
-            g_tw_tier_hook_blocking_threads.fetch_sub(1, std::memory_order_acq_rel);
-        }
-        TwTierHookBlockingGuard(const TwTierHookBlockingGuard&) = delete;
-        TwTierHookBlockingGuard& operator=(const TwTierHookBlockingGuard&) = delete;
-    };
     // Issue #4713: one collector at a time. A concurrent collector would wait
     // on this one for an epoch the first can never release, so the second
     // skips instead (reclaim is opportunistic).
@@ -2186,11 +2171,10 @@ namespace {
     }
     bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1,
                       bool verify_mode = false) {
-        // Cooldown/tier-hook skips are not failed STW attempts: leave the
-        // allocation window due so the next safepoint after the skip retries
-        // instead of forgetting the whole debt.
-        if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0)
-            return false;
+        // Issue #6215: a tier/JIT hook is no longer a global GC stand-down.
+        // Native loops poll aura_tw_safepoint at their back-edges and the
+        // evaluator bridge re-enters the walker, so the hook thread parks
+        // like any other mutator instead of starving frame reclamation.
         if (tw_steady_us() < g_tw_stw_cooldown_until_us.load(std::memory_order_relaxed))
             return false;
         if (!g_tw_collect_mu.try_lock())
@@ -2271,10 +2255,6 @@ namespace {
         }
         if (skipped_in_snap != 0)
             aura::gc_trace::record_root_segment_stats(0, skipped_in_snap, 0);
-        if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
-            tw_stw_end(h);
-            return false;
-        }
         const auto t0 = std::chrono::steady_clock::now();
         bool ready = true;
         // A fiber that already passed the parked-parent stand-down can still
@@ -2313,10 +2293,6 @@ namespace {
                 if (plain && set->plain_parked.load(std::memory_order_acquire)) {
                     if (fiber_collector)
                         ready = false;
-                    break;
-                }
-                if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
-                    ready = false;
                     break;
                 }
                 if (std::chrono::steady_clock::now() - t0 > budget) {
@@ -15494,7 +15470,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (tier_armed && tw_tier_name.empty())
                 tw_tier_name = "__closure__";
             if (tier_armed && !tw_tier_name.empty()) {
-                TwTierHookBlockingGuard tier_hook_guard;
                 if (auto tr = tw_tier_hook(
                         tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
                         cl.lifetime_version, cl.env_id,

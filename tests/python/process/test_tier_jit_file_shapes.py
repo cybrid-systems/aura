@@ -44,6 +44,11 @@ CASES = (
         "module handler closure through table call tiers natively",
         "TierJitFileShapes.test_module_handler_closure_tiers",
     ),
+    (
+        6215,
+        "reclaim capture frames created by tier native calls",
+        "TierJitFileShapes.test_tier_native_call_reclaims_env_frames",
+    ),
 )
 
 GLOBAL_PROBE = """\
@@ -124,6 +129,21 @@ MODULE_HANDLER_SOURCE = """\
 (define (helper2 x) (+ x 5))
 (define (h-call x) (helper2 x))
 (define (h-inc x) (+ x 7))
+"""
+
+TIER_ENV_FRAME_PROBE = """\
+(define N 20000)
+(define (mk i) (lambda () i))
+(define (loop n acc)
+  (if (= n 0) acc
+      (let ((f (mk n)))
+        (loop (- n 1) (+ acc (f))))))
+(define total (loop N 0))
+(define c (hash-ref (engine:metrics) "compiler"))
+(display total) (display " ")
+(display (hash-ref c "env_frames_size_total" -1)) (display " ")
+(display (hash-ref c "env_frames_live_total" -1)) (display " ")
+(display (hash-ref c "env_frames_reclaimed_total" -1)) (newline)
 """
 
 
@@ -264,6 +284,22 @@ class TierJitFileShapes(unittest.TestCase):
         self.assertIn("h-call native call ok", err, text[-2000:])
         self.assertIn("h-inc native call ok", err, text[-2000:])
         self.assertIn("abump native call ok", err, text[-2000:])
+
+    def test_tier_native_call_reclaims_env_frames(self) -> None:
+        rc, out, err = run_probe(TIER_ENV_FRAME_PROBE, {"AURA_TIER_JIT_HOT": "1"})
+        text = out + err
+        self.assertEqual(rc, 0, text[-2000:])
+        self.assertIn("loop native call ok", err, text[-2000:])
+        parts = out.split()
+        self.assertEqual(len(parts), 4, text[-2000:])
+        self.assertEqual(parts[0], str(20000 * 20001 // 2), text[-2000:])
+        slots, live, reclaimed = (int(x) for x in parts[1:])
+        # The native loop calls a tree-walker closure that mints one capture
+        # frame per iteration. Those frames are dead after the call returns;
+        # the arena must reuse slots instead of retaining every allocation.
+        self.assertLess(slots, 5000, text[-2000:])
+        self.assertLess(live, 5000, text[-2000:])
+        self.assertGreaterEqual(reclaimed, 15000, text[-2000:])
 
 
 if __name__ == "__main__":
