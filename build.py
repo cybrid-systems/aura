@@ -27,6 +27,7 @@ Usage:
   ./build.py pgo train         # PGO 训练
   ./build.py pgo merge         # 合并 profiles
   ./build.py pgo optimize      # PGO 优化构建
+  ./build.py pgo bolt          # LLVM BOLT 布局优化
   ./build.py pgo all           # 全流程
   ./build.py docs              # 从源码生成 docs/generated/*.md
   ./build.py docs --check      # 校验生成文档未过期（CI）
@@ -170,6 +171,7 @@ from tools.build.gate import _run_parallel_coverage_checks, cmd_gate  # noqa: E4
 # PGO commands live in tools/build/pgo.py; the command table below binds them.
 from tools.build.pgo import (  # noqa: E402
     cmd_pgo_all,
+    cmd_pgo_bolt,
     cmd_pgo_instrument,
     cmd_pgo_merge,
     cmd_pgo_optimize,
@@ -2898,6 +2900,7 @@ def cmd_pgo():
         "train": cmd_pgo_train,
         "merge": cmd_pgo_merge,
         "optimize": cmd_pgo_optimize,
+        "bolt": cmd_pgo_bolt,
         "all": cmd_pgo_all,
     }
     if subcmd in subcommands:

@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 
+from tools.build.bolt import cmd_pgo_bolt
 from tools.build.core import AURA, BUILD, ROOT, B, N, fail, ok, run, warn
 
 # ═══════════════════════════════════════════════════════════════
@@ -34,7 +35,7 @@ def cmd_pgo_instrument():
             "Ninja",
             "-Wno-author",
             "-DCMAKE_CXX_FLAGS=-fprofile-instr-generate",
-            "-DCMAKE_EXE_LINKER_FLAGS=-fprofile-instr-generate",
+            "-DCMAKE_EXE_LINKER_FLAGS=-fprofile-instr-generate -Wl,--emit-relocs",
             "-DCMAKE_SHARED_LINKER_FLAGS=-fprofile-instr-generate",
         ],
         cwd=ROOT,
@@ -151,7 +152,7 @@ def cmd_pgo_optimize():
             "Ninja",
             "-Wno-author",
             f"-DCMAKE_CXX_FLAGS=-fprofile-instr-use={profdata}",
-            f"-DCMAKE_EXE_LINKER_FLAGS=-fprofile-instr-use={profdata}",
+            f"-DCMAKE_EXE_LINKER_FLAGS=-fprofile-instr-use={profdata} -Wl,--emit-relocs",
             f"-DCMAKE_SHARED_LINKER_FLAGS=-fprofile-instr-use={profdata}",
         ],
         cwd=ROOT,
@@ -177,6 +178,7 @@ def cmd_pgo_all():
         ("Instrument build", cmd_pgo_instrument),
         ("Training + Merge", cmd_pgo_train),
         ("Optimize build", cmd_pgo_optimize),
+        ("BOLT layout optimization", cmd_pgo_bolt),
     ]
     for name, fn in steps:
         print()

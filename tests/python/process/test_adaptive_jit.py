@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,6 +73,11 @@ CASES = (
         6176,
         "SIMD vector-fill and vector-copy builtins",
         "AdaptiveJit.test_simd_vector_fill_copy",
+    ),
+    (
+        6177,
+        "PGO + LLVM BOLT toolchain pipeline",
+        "AdaptiveJit.test_pgo_bolt_toolchain_pipeline",
     ),
 )
 
@@ -311,6 +317,38 @@ class AdaptiveJit(unittest.TestCase):
         self.assertEqual(proc.stdout.strip(), "42 42")
         baseline = run_program(program, {"AURA_JIT": "0"})
         self.assertEqual(proc.stdout.strip(), baseline.stdout.strip())
+
+    def test_pgo_bolt_toolchain_pipeline(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        self.assertTrue((root / "tests" / "pgo_train.py").exists())
+        proc = subprocess.run(
+            [sys.executable, str(root / "build.py"), "pgo", "bolt", "--self-test"],
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(180),
+            cwd=root,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-1000:])
+        self.assertIn("BOLT", proc.stdout)
+        dry = subprocess.run(
+            [
+                sys.executable,
+                str(root / "build.py"),
+                "pgo",
+                "bolt",
+                "--dry-run",
+                "--binary",
+                str(AURA_BIN),
+                "--output",
+                "/tmp/aura.bolt",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=root,
+        )
+        self.assertEqual(dry.returncode, 0, dry.stderr[-800:])
+        self.assertIn("--reorder-functions=hfsort", dry.stdout)
 
     def test_jit_adaptive_stats_fields(self) -> None:
         program = """\

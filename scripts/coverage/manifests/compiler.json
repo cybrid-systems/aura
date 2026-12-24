@@ -25618,6 +25618,55 @@
  ]
  },
  {
+ "issue": 6177,
+ "title": "Release build PGO training corpus and LLVM 23 BOLT post-link layout optimization pipeline.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "tests/pgo_train.py",
+ "contains": [
+ "LLVM_PROFILE_FILE",
+ "llvm-profdata",
+ "WORKLOADS"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "tools/build/bolt.py",
+ "contains": [
+ "llvm-bolt",
+ "reorder-functions=hfsort",
+ "self_test"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "tools/build/pgo.py",
+ "contains": [
+ "cmd_pgo_bolt",
+ "emit-relocs",
+ "BOLT layout optimization"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "build.py",
+ "contains": [
+ "cmd_pgo_bolt",
+ "\"bolt\": cmd_pgo_bolt"
+ ]
+ },
+ {
+ "ac": "AC5",
+ "path": "tests/python/process/test_adaptive_jit.py",
+ "contains": [
+ "test_pgo_bolt_toolchain_pipeline",
+ "reorder-functions=hfsort"
+ ]
+ }
+ ]
+ },
+ {
  "issue": 6176,
  "title": "Runtime-dispatched AVX2/NEON/scalar SIMD kernels for GC mark-bitmap clear, card-block scrub and vector fill/copy.",
  "checks": [
