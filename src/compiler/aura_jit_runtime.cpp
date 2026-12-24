@@ -7222,6 +7222,7 @@ extern "C" int64_t aura_pack_rest(int64_t* locals, int64_t start, int64_t count)
 extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" void aura_maybe_collect_pairs();
 extern "C" void aura_maybe_collect_pairs_incremental();
+extern "C" void aura_gc_note_pending_reclaim() noexcept;
 // Issue #5518 phase 2: reclaimed heap slots. The sweep frees the slot after
 // clearing its table cell; the same thread's next cons reuses it instead of
 // bumping a fresh slab slot, so a reclaimed loop keeps its slab footprint
@@ -8997,17 +8998,22 @@ extern "C" std::uint64_t aura_jit_string_pool_capacity_exhausted_total() noexcep
     return g_string_pool_capacity_exhausted.load(std::memory_order_relaxed);
 }
 static std::mutex g_string_pool_mtx;
-// Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT
-// slots are mirrored in the frame roots there). Trigger the evaluator's
-// full collection every 4096 string allocations; never from inside
-// aura_alloc_string, where a live JIT temporary may not yet be in a slot.
+// Issue #6013 / #6215: called at the JIT Jump / self-call safepoint (all
+// tagged JIT slots are mirrored in the frame roots there). Advance one
+// bounded incremental slice every 4096 string allocations; a full STW mark
+// here ran inside tier native calls and blew the incremental pause budget.
+// Never collect from inside aura_alloc_string, where a live JIT temporary
+// may not yet be in a slot.
 extern "C" void aura_jit_string_gc_poll() noexcept {
     const std::uint64_t cur = g_string_alloc_since_gc.load(std::memory_order_relaxed);
     std::uint64_t next = g_string_gc_next.load(std::memory_order_relaxed);
     while (cur >= next) {
         if (g_string_gc_next.compare_exchange_weak(next, cur + kStringGcStride,
                                                    std::memory_order_relaxed)) {
-            aura_maybe_collect_pairs();
+            // JIT strings are swept at full-cycle completion only; request a
+            // full incremental cycle so a minor streak cannot retain them.
+            aura_gc_note_pending_reclaim();
+            aura_maybe_collect_pairs_incremental();
             break;
         }
     }

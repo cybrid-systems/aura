@@ -1427,6 +1427,8 @@ private:
     llvm::Function* fn_pair_roots_pop = nullptr;
     // Issue #6140: return-value root handle (published before root-frame pop).
     llvm::Function* fn_jit_ret_root_set = nullptr;
+    // Issue #6215: JIT-native-only STW park poll on Jump / self-call edges.
+    llvm::Function* fn_safepoint_poll = nullptr;
 
 public:
     bool has_pair_root() const { return pair_root_arr != nullptr; }
@@ -1703,6 +1705,10 @@ public:
         fn_poll_hold_budget = llvm::Function::Create(llvm::FunctionType::get(i32_ty, false),
                                                      llvm::Function::ExternalLinkage,
                                                      "aura_jit_poll_hold_budget_safepoint", mod);
+        // Issue #6215: native JIT frame STW park at loop/self-call back-edges.
+        fn_safepoint_poll =
+            llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
+                                   llvm::Function::ExternalLinkage, "aura_jit_safepoint_poll", mod);
         // Issue #1534: i32 aura_jit_guard_shape_epoch_check(i8* name)
         fn_guard_shape_epoch_check = llvm::Function::Create(
             llvm::FunctionType::get(i32_ty, {ptr_i8}, false), llvm::Function::ExternalLinkage,
@@ -2342,6 +2348,8 @@ public:
                 auto* gep = irb->CreateGEP(i64_ty, args, c64(self_env_count + i));
                 irb->CreateStore(arg_at(i), gep);
             }
+            if (fn_safepoint_poll)
+                irb->CreateCall(llvm::FunctionCallee(fn_safepoint_poll));
             if (fn_poll_hold_budget)
                 irb->CreateCall(llvm::FunctionCallee(fn_poll_hold_budget));
             // Issue #6025: a self tail-call is a named-let / tail loop
@@ -3625,6 +3633,8 @@ public:
                 // loop back-edge (same helper as IR opcode stride). Soft:
                 // runtime returns 0 after reject_enabled. Do not invent a
                 // second scheduler.
+                if (fn_safepoint_poll)
+                    irb->CreateCall(llvm::FunctionCallee(fn_safepoint_poll));
                 if (fn_poll_hold_budget)
                     irb->CreateCall(llvm::FunctionCallee(fn_poll_hold_budget));
                 irb->CreateBr(block_map[inst.ops[0]]);
@@ -5491,6 +5501,8 @@ void* aura_pair_seg_dir_base();
 void aura_deopt_inc();
 // Issue #3988: Jump back-edge hold-budget poll.
 int aura_jit_poll_hold_budget_safepoint() noexcept;
+// Issue #6215: JIT frame STW park poll (strong in evaluator_fiber_mutation).
+void aura_jit_safepoint_poll() noexcept;
 // Issue #1610: MacroIntroduced hygiene consult / deopt counters.
 void aura_jit_macro_hygiene_consult_inc();
 void aura_jit_macro_introduced_deopt_inc();
@@ -5891,6 +5903,8 @@ struct AuraJIT::Impl {
         reg("aura_deopt_inc", (void*)aura_deopt_inc);
         // Issue #3988: Jump back-edge poll (strong in evaluator_fiber_mutation).
         reg("aura_jit_poll_hold_budget_safepoint", (void*)aura_jit_poll_hold_budget_safepoint);
+        // Issue #6215: JIT frame STW park poll.
+        reg("aura_jit_safepoint_poll", reinterpret_cast<void*>(aura_jit_safepoint_poll));
         reg("aura_get_defuse_version", (void*)aura_get_defuse_version);
         // Issue #4600 §4: car/cdr guard slow-path deopt attribution.
         reg("aura_jit_note_guard_deopt", (void*)aura_jit_note_guard_deopt);

@@ -370,16 +370,22 @@ static void unpark_exec_holds() {
     }
 }
 // Blocking acquisition from a thread that may hold exec mutexes (the IR
-// cache gate, or another define's exec_mtx): park while blocked.
+// cache gate, or another define's exec_mtx): park while blocked. A blocked
+// tree-walker cannot reach its node safepoint, so a collector that holds the
+// sweep gate would time out behind it while its owner is parked in
+// gate_wait_held_sweep; poll the walker safepoint while waiting (Issue #6215).
 static void lock_park_aware(std::recursive_mutex& m) {
     if (m.try_lock())
         return;
-    if (!park_exec_holds()) {
-        m.lock();
-        return;
+    const bool parked_holds = park_exec_holds();
+    for (;;) {
+        aura_tw_safepoint();
+        if (m.try_lock())
+            break;
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
     }
-    m.lock();
-    unpark_exec_holds();
+    if (parked_holds)
+        unpark_exec_holds();
 }
 static void lock_ir_gate_body_safe(std::recursive_mutex& gate) {
     lock_park_aware(gate);

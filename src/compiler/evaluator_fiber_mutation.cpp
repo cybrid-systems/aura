@@ -1640,18 +1640,20 @@ extern "C" int aura_evaluator_try_hold_budget_fail_closed_at_safepoint() noexcep
 extern "C" int aura_mutation_hold_poll_host_thread() noexcept;
 extern "C" void aura_jit_string_gc_poll() noexcept __attribute__((weak));
 extern "C" void aura_tw_safepoint() noexcept __attribute__((weak));
-extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept {
-    using namespace aura::compiler;
-    // Issue #6013: JIT string pool GC runs at this loop-back-edge safepoint
-    // where every tagged slot is mirrored in the frame roots.
-    if (aura_jit_string_gc_poll != nullptr)
-        aura_jit_string_gc_poll();
-    // Issue #6215: native JIT / tier loop back-edges and self-call edges are
-    // walker-compatible safepoints. Park here so a collector can stop the
-    // native frame (its roots are registered) instead of standing down while
-    // native code calls back into the evaluator and allocates EnvFrames.
+// Issue #6215: JIT-native-only safepoint face (Jump / self-call back-edges).
+// Kept separate from the hold-budget poll: native dispatch and IR call that
+// poll while holding the closure-table/workspace read locks, where parking
+// or a collection would stall a writer. At a JIT back-edge every tagged slot
+// is mirrored in the frame roots, so both the STW park and the #6013 string
+// pool GC poll are safe here.
+extern "C" void aura_jit_safepoint_poll() noexcept {
     if (aura_tw_safepoint != nullptr)
         aura_tw_safepoint();
+    if (aura_jit_string_gc_poll != nullptr)
+        aura_jit_string_gc_poll();
+}
+extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept {
+    using namespace aura::compiler;
     if (!mutation_hold_budget_reject_enabled())
         return 0;
     auto* cur = aura::serve::g_current_fiber;
