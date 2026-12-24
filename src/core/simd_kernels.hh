@@ -51,7 +51,7 @@ inline void fill_zero_bytes(void* dst, std::size_t bytes) noexcept {
     if (dst == nullptr || bytes == 0) {
         return;
     }
-    auto view = std::span<std::uint8_t>(static_cast<std::uint8_t*>(dst), bytes);
+    const auto view = std::span<std::uint8_t>(static_cast<std::uint8_t*>(dst), bytes);
     std::size_t index = 0;
 #if defined(__aarch64__)
     const uint8x16_t zero = vdupq_n_u8(0);
@@ -110,8 +110,9 @@ inline void copy_u64(void* dst, const void* src, std::size_t count) noexcept {
     if (dst == nullptr || src == nullptr || count == 0) {
         return;
     }
-    auto out = std::span<std::uint64_t>(static_cast<std::uint64_t*>(dst), count);
-    auto input_view = std::span<const std::uint64_t>(static_cast<const std::uint64_t*>(src), count);
+    const auto out = std::span<std::uint64_t>(static_cast<std::uint64_t*>(dst), count);
+    const auto input_view =
+        std::span<const std::uint64_t>(static_cast<const std::uint64_t*>(src), count);
     if (out.data() == input_view.data()) {
         return;
     }
