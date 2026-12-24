@@ -73,6 +73,7 @@ namespace {
     std::mutex g_frame_reg_mu;
     std::array<FrameStack*, 64> g_frame_regs{};
     std::size_t g_frame_reg_count = 0;
+    thread_local FrameStack* t_active_frame_stack = nullptr;
 
     [[nodiscard]] std::span<FrameStack*> frame_reg_view() noexcept {
         return {g_frame_regs};
@@ -239,6 +240,14 @@ bool extract_elf_stackmap_section(std::span<const std::uint8_t> object_bytes,
     return false;
 }
 
+std::uint16_t expected_frame_register() noexcept {
+#if defined(__aarch64__)
+    return 29U;
+#else
+    return 6U;
+#endif
+}
+
 bool register_jit_stackmap(const char* function_name, std::span<const std::uint8_t> object_bytes,
                            std::uint32_t root_count) {
     if (function_name == nullptr || *function_name == '\0')
@@ -257,9 +266,10 @@ bool register_jit_stackmap(const char* function_name, std::span<const std::uint8
                  location.kind == static_cast<std::uint8_t>(LocationKind::Indirect)) &&
                 location.size == 8U) {
                 layout.fp_offset = location.offset;
+                layout.fp_register = location.reg;
                 layout.indirect =
                     location.kind == static_cast<std::uint8_t>(LocationKind::Indirect);
-                layout.usable = true;
+                layout.usable = location.reg == expected_frame_register();
                 break;
             }
         }
@@ -408,7 +418,17 @@ std::uint64_t FrameStack::stackmap_frames() const noexcept {
 FrameStack& current_thread_frames() noexcept {
     thread_local FrameStack stack;
     thread_local const ThreadStackRegistrar registrar(&stack);
+    if (t_active_frame_stack != nullptr)
+        return *t_active_frame_stack;
     return stack;
+}
+
+FrameStack* current_active_frame_stack() noexcept {
+    return t_active_frame_stack;
+}
+
+void set_current_frame_stack(FrameStack* stack) noexcept {
+    t_active_frame_stack = stack;
 }
 
 void register_frame_stack(FrameStack* stack) noexcept {

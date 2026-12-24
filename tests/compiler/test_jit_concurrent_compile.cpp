@@ -426,6 +426,8 @@ static bool test_stackmap_parser_and_frame_walk() {
     sm::JitLayout layout;
     CHECK(sm::lookup_jit_layout("c6172_stackmap_fn", layout), "stackmap layout registered");
     CHECK(layout.usable, "stackmap layout has direct/indirect frame root location");
+    CHECK(layout.fp_register == sm::expected_frame_register(),
+          "stackmap frame register matches architecture FP DWARF register");
     CHECK(layout.root_count == 4, "stackmap root count matches local_count");
     const std::string obj_path =
         "/tmp/aura_stackmap_" + std::to_string(static_cast<long long>(::getpid())) + ".o";
@@ -469,10 +471,10 @@ static bool test_stackmap_parser_and_frame_walk() {
     CHECK(sm::stackmap_fallback_push_count() == fallback_before + 1,
           "missing layout uses PairRootCtx fallback");
     aura_stackmap_roots_pop();
-    // #6173: 8 simulated fibers with independent fixed frame stacks walk
+    // #6173: 16 simulated fibers with independent fixed frame stacks walk
     // without heap allocation through the registered-frame path.
-    std::array<sm::FrameStack, 8> fibers;
-    std::array<std::array<std::int64_t, 4>, 8> fiber_roots{};
+    std::array<sm::FrameStack, 16> fibers;
+    std::array<std::array<std::int64_t, 4>, 16> fiber_roots{};
     for (std::size_t idx = 0; idx < fibers.size(); ++idx) {
         sm::register_frame_stack(&fibers[idx]);
         for (std::size_t slot = 0; slot < 4; ++slot)
@@ -485,16 +487,58 @@ static bool test_stackmap_parser_and_frame_walk() {
     }
     std::vector<std::int64_t> fiber_scanned;
     sm::scan_registered_frame_stacks(&stackmap_collect_cb, &fiber_scanned);
-    CHECK(fiber_scanned.size() >= 8 * 4, "all simulated fiber frames walked");
-    CHECK(std::find(fiber_scanned.begin(), fiber_scanned.end(), 704) != fiber_scanned.end(),
+    CHECK(fiber_scanned.size() >= 16 * 4, "all simulated fiber frames walked");
+    CHECK(std::find(fiber_scanned.begin(), fiber_scanned.end(), 1504) != fiber_scanned.end(),
           "fiber frame walk sees last fiber root value");
+    // 100 preemptive STW-style walk rounds while all 16 fiber frames stay
+    // live; the scan path performs no heap allocation.
+    std::uint64_t round_roots = 0;
+    bool all_rounds_ok = true;
+    for (std::uint32_t round = 0; round < 100U; ++round) {
+        round_roots = 0;
+        sm::scan_registered_frame_stacks(
+            [](std::int64_t, void* ctx) { ++(*static_cast<std::uint64_t*>(ctx)); }, &round_roots);
+        if (round_roots < 16 * 4)
+            all_rounds_ok = false;
+    }
+    CHECK(all_rounds_ok, "STW round sees all fiber roots");
+    // Fiber migration across a worker thread: switch the active frame stack
+    // without copying or allocating, then restore.
+    sm::FrameStack migrated_a;
+    sm::FrameStack migrated_b;
+    sm::register_frame_stack(&migrated_a);
+    sm::register_frame_stack(&migrated_b);
+    std::array<std::int64_t, 4> migrate_a = {1, 3, 5, 7};
+    std::array<std::int64_t, 4> migrate_b = {2, 4, 6, 8};
+    const auto migrate_a_base = std::bit_cast<const void*>(static_cast<std::uintptr_t>(
+        static_cast<std::intptr_t>(std::bit_cast<std::uintptr_t>(migrate_a.data())) -
+        layout.fp_offset));
+    const auto migrate_b_base = std::bit_cast<const void*>(static_cast<std::uintptr_t>(
+        static_cast<std::intptr_t>(std::bit_cast<std::uintptr_t>(migrate_b.data())) -
+        layout.fp_offset));
+    {
+        sm::ScopedActiveFrameStack active_a(&migrated_a);
+        aura_stackmap_roots_push("c6172_stackmap_fn", migrate_a_base, migrate_a.data(), 4);
+        sm::ScopedActiveFrameStack active_b(&migrated_b);
+        aura_stackmap_roots_push("c6172_stackmap_fn", migrate_b_base, migrate_b.data(), 4);
+        CHECK(migrated_a.depth() == 1 && migrated_b.depth() == 1,
+              "fiber migration keeps per-fiber frame stacks independent");
+    }
+    {
+        sm::ScopedActiveFrameStack active_b(&migrated_b);
+        aura_stackmap_roots_pop();
+        sm::ScopedActiveFrameStack active_a(&migrated_a);
+        aura_stackmap_roots_pop();
+    }
+    sm::unregister_frame_stack(&migrated_a);
+    sm::unregister_frame_stack(&migrated_b);
     aura::compiler::gc_roots::RootProviderRegistry registry;
     sm::RootSource source;
     registry.register_provider(source, "stackmap_frames");
     std::vector<std::int64_t> provider_roots;
     aura::compiler::gc_roots::RootVisitor visitor(&provider_roots, &stackmap_collect_raw);
     registry.enumerate_all(visitor);
-    CHECK(provider_roots.size() >= 8 * 4, "RootProviderRegistry enumerates stackmap roots");
+    CHECK(provider_roots.size() >= 16 * 4, "RootProviderRegistry enumerates stackmap roots");
     registry.unregister_provider(&source);
     for (auto& stack : fibers) {
         stack.pop();

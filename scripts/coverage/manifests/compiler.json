@@ -25540,6 +25540,42 @@
  ]
  }
  ]
+ },
+ {
+ "issue": 6173,
+ "title": "Multi-fiber cooperative/preemptive stackmap safepoint frame traversal with zero-allocation fixed frame stacks on x86_64 / ARM64.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "src/compiler/stackmap.hh",
+ "contains": [
+ "ScopedActiveFrameStack",
+ "kMaxFrames = 64",
+ "expected_frame_register",
+ "RootSource"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "src/compiler/stackmap.cpp",
+ "contains": [
+ "t_active_frame_stack",
+ "scan_registered_frame_stacks",
+ "registered_frame_stack_count",
+ "expected_frame_register"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+ "contains": [
+ "16 simulated fibers",
+ "STW round sees all fiber roots",
+ "fiber migration keeps per-fiber frame stacks independent",
+ "stackmap frame register matches architecture FP DWARF register"
+ ]
+ }
+ ]
  }
 ]
 }

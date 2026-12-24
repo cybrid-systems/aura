@@ -54,9 +54,12 @@ struct Table {
 struct JitLayout {
     std::uint32_t root_count = 0;
     std::int32_t fp_offset = 0;
+    std::uint16_t fp_register = 0;
     bool indirect = false;
     bool usable = false;
 };
+
+[[nodiscard]] std::uint16_t expected_frame_register() noexcept;
 
 [[nodiscard]] bool register_jit_stackmap(const char* function_name,
                                          std::span<const std::uint8_t> object_bytes,
@@ -103,7 +106,28 @@ private:
     std::atomic<std::uint64_t> stackmap_depth_{0};
 };
 
+// Issue #6173: active frame stack hook for fiber migration. The default
+// thread-local stack is used unless a fiber context installs its own
+// FrameStack through ScopedActiveFrameStack.
 FrameStack& current_thread_frames() noexcept;
+[[nodiscard]] FrameStack* current_active_frame_stack() noexcept;
+void set_current_frame_stack(FrameStack* stack) noexcept;
+
+class ScopedActiveFrameStack {
+public:
+    explicit ScopedActiveFrameStack(FrameStack* stack) noexcept
+        : previous_(current_active_frame_stack()) {
+        set_current_frame_stack(stack);
+    }
+    ~ScopedActiveFrameStack() { set_current_frame_stack(previous_); }
+    ScopedActiveFrameStack(const ScopedActiveFrameStack&) = delete;
+    ScopedActiveFrameStack& operator=(const ScopedActiveFrameStack&) = delete;
+    ScopedActiveFrameStack(ScopedActiveFrameStack&&) = delete;
+    ScopedActiveFrameStack& operator=(ScopedActiveFrameStack&&) = delete;
+
+private:
+    FrameStack* previous_ = nullptr;
+};
 void register_frame_stack(FrameStack* stack) noexcept;
 void unregister_frame_stack(const FrameStack* stack) noexcept;
 void scan_registered_frame_stacks(void (*callback)(std::int64_t, void*), void* user_data);
