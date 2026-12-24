@@ -10,9 +10,11 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -80,6 +82,12 @@ int main() {
         other = base;
         other.config_bits = 0x56;
         CHECK(jc::compute_key(other) != k0, "config bits change the key");
+        other = base;
+        other.interface_hash = 7;
+        CHECK(jc::compute_key(other) != k0, "interface hash changes the key");
+        other = base;
+        other.body_hash = 9;
+        CHECK(jc::compute_key(other) != k0, "body hash changes the key");
     }
 
     const auto dir = make_temp_dir();
@@ -277,6 +285,107 @@ int main() {
         CHECK(stress_cache.stats().evictions > 0, "6158 concurrent evictions triggered");
         std::error_code rm_ec;
         std::filesystem::remove_all(stress_dir, rm_ec);
+    }
+
+    // Issue #6168: compat-stamped read-only mmap code cache.
+    {
+        const auto code_dir = make_temp_dir();
+        jc::MmapCodeCache code_cache(code_dir);
+        jc::CodeCacheCompat compat;
+        compat.abi_version = jc::kCodeCacheAbiVersion;
+        compat.llvm_version_hash = 1111;  // test-data
+        compat.cpu_features_hash = 2222;  // test-data
+        compat.target_triple_hash = 3333; // test-data
+        constexpr std::uint64_t kKey = 4242;
+        constexpr std::uint64_t kIface = 5151;
+        constexpr std::uint64_t kBody = 6262;
+        const jc::CodeCacheKey key{kKey, kIface, kBody};
+        CHECK(code_cache.store(key, compat, "machine-code-v1"), "6168 mmap cache store");
+        std::string got_obj;
+        CHECK(code_cache.lookup(key, compat, got_obj) && got_obj == "machine-code-v1",
+              "6168 mmap cache lookup hit");
+        auto stored_file = std::filesystem::path();
+        for (const auto& entry : std::filesystem::directory_iterator(code_dir)) {
+            if (entry.path().extension() == ".ausc")
+                stored_file = entry.path();
+        }
+        CHECK(!stored_file.empty(), "6168 mmap cache file exists");
+        struct stat st{};
+        CHECK(::stat(stored_file.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600,
+              "6168 mmap cache file is 0600");
+        CHECK(!code_cache.lookup(jc::CodeCacheKey{kKey, kIface, kBody + 1}, compat, got_obj),
+              "6168 body hash mismatch is a safe miss");
+        CHECK(!code_cache.lookup(jc::CodeCacheKey{kKey, kIface + 1, kBody}, compat, got_obj),
+              "6168 interface hash mismatch is a safe miss");
+        auto mismatched = compat;
+        mismatched.abi_version += 1;
+        CHECK(!code_cache.lookup(key, mismatched, got_obj), "6168 ABI mismatch is a safe miss");
+        mismatched = compat;
+        mismatched.llvm_version_hash += 1;
+        CHECK(!code_cache.lookup(key, mismatched, got_obj),
+              "6168 LLVM version mismatch is a safe miss");
+        mismatched = compat;
+        mismatched.cpu_features_hash += 1;
+        CHECK(!code_cache.lookup(key, mismatched, got_obj),
+              "6168 CPU feature mismatch is a safe miss");
+        mismatched = compat;
+        mismatched.target_triple_hash += 1;
+        CHECK(!code_cache.lookup(key, mismatched, got_obj), "6168 target mismatch is a safe miss");
+        CHECK(code_cache.stats().version_mismatch >= 4, "6168 compatibility mismatches counted");
+        // Multi-process shared mmap read.
+        const pid_t child = ::fork();
+        if (child == 0) {
+            jc::MmapCodeCache child_cache(code_dir);
+            std::string child_obj;
+            const bool ok =
+                child_cache.lookup(key, compat, child_obj) && child_obj == "machine-code-v1";
+            _exit(ok ? 0 : 1);
+        }
+        int status = -1;
+        CHECK(child > 0 && ::waitpid(child, &status, 0) == child && WIFEXITED(status) &&
+                  WEXITSTATUS(status) == 0,
+              "6168 child process reads shared mmap cache");
+        // Atomic replacement: new write is visible to a fresh reader.
+        CHECK(code_cache.store(key, compat, "machine-code-v2"),
+              "6168 mmap cache atomic replace store");
+        got_obj.clear();
+        CHECK(code_cache.lookup(key, compat, got_obj) && got_obj == "machine-code-v2",
+              "6168 replaced artifact readable");
+        // Corrupt payload checksum -> safe miss.
+        {
+            std::fstream file(stored_file, std::ios::binary | std::ios::in | std::ios::out);
+            CHECK(static_cast<bool>(file), "6168 open cache file for corruption");
+            file.seekp(-1, std::ios::end);
+            const char flipped = 'X';
+            file.write(&flipped, 1);
+            file.close();
+        }
+        got_obj.clear();
+        CHECK(!code_cache.lookup(key, compat, got_obj), "6168 corrupt payload rejected");
+        CHECK(code_cache.stats().corrupt >= 1, "6168 corruption counted");
+        // Truncated file -> safe miss.
+        std::filesystem::resize_file(stored_file, jc::MmapCodeCache::kHeaderSize - 1);
+        got_obj.clear();
+        CHECK(!code_cache.lookup(key, compat, got_obj), "6168 truncated file rejected");
+        // Concurrent stores/lookups on distinct keys.
+        std::vector<std::thread> workers;
+        for (int t = 0; t < 4; ++t) {
+            workers.emplace_back([&code_cache, &compat, t] {
+                for (std::uint64_t i = 0; i < 16; ++i) {
+                    const std::uint64_t cache_key = 9000 + static_cast<std::uint64_t>(t) * 100 + i;
+                    const std::string payload = "obj-" + std::to_string(cache_key);
+                    const jc::CodeCacheKey worker_key{cache_key, 1, 2};
+                    (void)code_cache.store(worker_key, compat, payload);
+                    std::string out;
+                    (void)code_cache.lookup(worker_key, compat, out);
+                }
+            });
+        }
+        for (auto& worker : workers)
+            worker.join();
+        CHECK(code_cache.stats().writes >= 4 * 16, "6168 concurrent stores completed");
+        std::error_code rm_ec;
+        std::filesystem::remove_all(code_dir, rm_ec);
     }
 
     std::error_code ec;

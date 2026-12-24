@@ -165,6 +165,9 @@ public:
     // Issue #6167: parallel ORC compile observability and test hooks.
     [[nodiscard]] std::uint64_t peak_concurrent_compiles() const noexcept;
     [[nodiscard]] std::uint64_t stale_compile_drops() const noexcept;
+    // Issue #6168: function-level two-level hash cache observability.
+    [[nodiscard]] std::uint64_t body_only_recompiles() const noexcept;
+    [[nodiscard]] std::uint64_t interface_changed_recompiles() const noexcept;
     void set_compile_begin_hook_for_test(std::function<void()> hook);
     void set_before_publish_hook_for_test(std::function<void()> hook);
     // Issue #5643: per-function byte mask of integer promoted cells (1 =

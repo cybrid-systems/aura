@@ -46,6 +46,9 @@ struct KeyInputs {
     std::string_view llvm_version;
     std::uint32_t abi_version = 0;
     std::uint32_t config_bits = 0;
+    // Issue #6168: function-level two-level incremental hashes.
+    std::uint64_t interface_hash = 0;
+    std::uint64_t body_hash = 0;
 };
 
 [[nodiscard]] std::uint64_t compute_key(const KeyInputs& inputs) noexcept;
@@ -179,6 +182,69 @@ private:
     bool async_started_ = false;
     std::thread async_thread_;
 };
+
+// Issue #6168: ABI / LLVM / CPU target compatibility stamp stored in the
+// shared read-only mmap code cache header. A mismatch is a safe miss
+// (recompile) and never a crash.
+inline constexpr std::uint32_t kCodeCacheAbiVersion = 4;
+
+struct CodeCacheCompat {
+    std::uint32_t abi_version = 0;
+    std::uint64_t llvm_version_hash = 0;
+    std::uint64_t cpu_features_hash = 0;
+    std::uint64_t target_triple_hash = 0;
+};
+
+struct MmapCodeCacheStats {
+    std::uint64_t hits = 0;
+    std::uint64_t misses = 0;
+    std::uint64_t corrupt = 0;
+    std::uint64_t version_mismatch = 0;
+    std::uint64_t writes = 0;
+    std::uint64_t bytes = 0;
+};
+
+struct CodeCacheKey {
+    std::uint64_t cache_key = 0;
+    std::uint64_t interface_hash = 0;
+    std::uint64_t body_hash = 0;
+};
+
+// Issue #6168: cross-process mmap-shareable read-only code cache for
+// relocatable native objects. Each file is a fixed 96-byte self-describing
+// header (magic, version, ABI, LLVM version hash, CPU feature hash, target
+// triple hash, interface/body hashes, payload size, content checksum)
+// followed by the object bytes. Files are written temp+rename (atomic) and
+// read via mmap(MAP_SHARED, PROT_READ); corruption or compatibility
+// mismatch returns false so the caller recompiles safely.
+class MmapCodeCache {
+public:
+    static constexpr std::size_t kHeaderSize = 96;
+
+    explicit MmapCodeCache(std::filesystem::path dir);
+    ~MmapCodeCache() = default;
+    MmapCodeCache(const MmapCodeCache&) = delete;
+    MmapCodeCache& operator=(const MmapCodeCache&) = delete;
+
+    [[nodiscard]] bool lookup(const CodeCacheKey& key, const CodeCacheCompat& compat,
+                              std::string& out_object) noexcept;
+    bool store(const CodeCacheKey& key, const CodeCacheCompat& compat,
+               std::string_view object_bytes);
+
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept { return dir_; }
+    [[nodiscard]] MmapCodeCacheStats stats() const noexcept;
+    void reset_stats_for_test() noexcept;
+
+private:
+    std::filesystem::path dir_;
+    mutable std::mutex mu_;
+    MmapCodeCacheStats stats_{};
+};
+
+[[nodiscard]] const char* code_cache_llvm_version() noexcept;
+[[nodiscard]] CodeCacheCompat current_code_cache_compat() noexcept;
+[[nodiscard]] bool mmap_code_cache_enabled() noexcept;
+MmapCodeCache& global_mmap_code_cache();
 
 [[nodiscard]] bool disk_cache_enabled() noexcept;
 DiskCache& global_disk_cache();

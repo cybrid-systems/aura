@@ -25254,6 +25254,67 @@
           ]
         }
       ]
+    },
+    {
+      "issue": 6168,
+      "title": "Function-level interface/body hash cache and cross-process mmap-shareable read-only code cache.",
+      "checks": [
+        {
+          "ac": "AC1",
+          "path": "src/compiler/function_hashes.hh",
+          "contains": [
+            "compute_flat_function_hashes",
+            "classify_function_change",
+            "FunctionChangeKind"
+          ]
+        },
+        {
+          "ac": "AC2",
+          "path": "src/compiler/aura_jit.cpp",
+          "contains": [
+            "cached_hashes_match",
+            "body_only_recompiles",
+            "fn_hashes"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/jit_disk_cache.hh",
+          "contains": [
+            "MmapCodeCache",
+            "CodeCacheCompat",
+            "kCodeCacheAbiVersion"
+          ]
+        },
+        {
+          "ac": "AC3",
+          "path": "src/compiler/jit_disk_cache.cpp",
+          "contains": [
+            "kCodeCacheMagic",
+            "MappedReadOnlyFile",
+            "code_cache_checksum",
+            "version_mismatch"
+          ]
+        },
+        {
+          "ac": "AC4",
+          "path": "tests/compiler/test_jit_disk_cache.cpp",
+          "contains": [
+            "6168 mmap cache lookup hit",
+            "6168 child process reads shared mmap cache",
+            "6168 corrupt payload rejected",
+            "6168 truncated file rejected"
+          ]
+        },
+        {
+          "ac": "AC5",
+          "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+          "contains": [
+            "test_function_hash_body_only_recompile",
+            "body-only recompile counter increments once"
+          ]
+        }
+      ]
     }
   ]
 }

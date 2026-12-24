@@ -40,6 +40,7 @@ module;
 #include <vector>
 #include "aura_jit.h"
 #include "aura_jit_bridge.h"
+#include "compiler/function_hashes.hh"    // Issue #6168: interface/body two-level hashes
 #include "aot_reload_consistency_proof.h" // Issue #4510: hook demotion stamps would_allow_native=false
 #include "lock_order_audit.h"
 #include "gc_coord_scope.h" // Issue #2131: pin → cascade → audit state machine
@@ -6984,6 +6985,10 @@ public:
             job->fn.blocks = job->blocks.data();
             job->fn.num_blocks = static_cast<std::uint32_t>(job->blocks.size());
             job->fn.adaptive_state = job->adaptive_key.tier >= 2 ? &job->slot->state : nullptr;
+            // Issue #6168: compute interface/body hashes before the
+            // deterministic object symbol rename overwrites fn.name.
+            const auto fn_hashes = aura::compiler::jit_hash::compute_flat_function_hashes(
+                job->fn, job->string_pool.empty() ? nullptr : &job->string_pool);
             aura::jit::ScalarFn p = nullptr;
             bool raw_ok = false;
             std::uint64_t lowered_n = 0;
@@ -7016,6 +7021,8 @@ public:
                 ki.ast_canonical = ast;
                 ki.dependency_fingerprint = dep_fp;
                 ki.profile_summary = prof_summary;
+                ki.interface_hash = fn_hashes.interface_hash;
+                ki.body_hash = fn_hashes.body_hash;
                 ki.tier = job->adaptive_cache_tier;
 #if defined(__aarch64__)
                 ki.target_triple = "aarch64-linux-gnu";
@@ -7026,8 +7033,8 @@ public:
 #endif
                 ki.cpu_features = "baseline";
                 ki.build_id = "aura-adaptive";
-                ki.llvm_version = "23.1.7";
-                ki.abi_version = 4;
+                ki.llvm_version = ::aura::compiler::jit_cache::code_cache_llvm_version();
+                ki.abi_version = ::aura::compiler::jit_cache::kCodeCacheAbiVersion;
                 ki.config_bits = ::aura::compiler::pure_init::current_config_bits();
                 obj_cache_key = ::aura::compiler::jit_cache::compute_key(ki);
                 job->adaptive_cache_key = obj_cache_key;
@@ -7057,7 +7064,18 @@ public:
                 if (disk_cache_on) {
                     std::string object_bytes;
                     auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
-                    if (dc.lookup(job->adaptive_cache_key, object_bytes)) {
+                    const bool shared_code_on =
+                        ::aura::compiler::jit_cache::mmap_code_cache_enabled();
+                    const auto code_compat =
+                        ::aura::compiler::jit_cache::current_code_cache_compat();
+                    bool loaded = dc.lookup(job->adaptive_cache_key, object_bytes);
+                    const ::aura::compiler::jit_cache::CodeCacheKey shared_key{
+                        job->adaptive_cache_key, fn_hashes.interface_hash, fn_hashes.body_hash};
+                    if (!loaded && shared_code_on) {
+                        loaded = ::aura::compiler::jit_cache::global_mmap_code_cache().lookup(
+                            shared_key, code_compat, object_bytes);
+                    }
+                    if (loaded) {
                         p = jit->load_object_buffer(job->fn.name, object_bytes, 0, 0,
                                                     job->name.c_str());
                         if (p) {
@@ -7089,6 +7107,15 @@ public:
                         if (jit->compile_function_to_object_buffer(job->fn.name, object_bytes)) {
                             auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
                             (void)dc.store(job->adaptive_cache_key, object_bytes);
+                            if (::aura::compiler::jit_cache::mmap_code_cache_enabled()) {
+                                const auto code_compat =
+                                    ::aura::compiler::jit_cache::current_code_cache_compat();
+                                const ::aura::compiler::jit_cache::CodeCacheKey shared_key{
+                                    job->adaptive_cache_key, fn_hashes.interface_hash,
+                                    fn_hashes.body_hash};
+                                (void)::aura::compiler::jit_cache::global_mmap_code_cache().store(
+                                    shared_key, code_compat, object_bytes);
+                            }
                         }
                     }
                     const auto lowered =

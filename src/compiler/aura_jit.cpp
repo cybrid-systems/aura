@@ -4,7 +4,8 @@
 #include "core/escape_analysis.hh"
 #include "core/runtime_config.hh"
 #include <span>
-#include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
+#include "compiler/ffi_addr.hh"        // #4936 named JIT/FFI addresses
+#include "compiler/function_hashes.hh" // Issue #6168: function interface/body hashes
 #include <bit>
 #include <string_view>
 #include "aura_jit.h"
@@ -21,8 +22,14 @@
 extern "C" std::uintptr_t aura_jit_defuse_word_slot_addr();
 #include "value_tags.h"
 #if AURA_HAVE_LLVM
+#include <llvm/Config/llvm-config.h> // Issue #6168: shared code cache LLVM version
 // Short alias for the value tag namespace — keeps the JIT/IR
 // builder code free of fully-qualified names.
+// Issue #6168: hook consumed by jit_disk_cache's shared mmap code cache
+// compatibility header. Returns the real LLVM version linked here.
+extern "C" const char* aura_jit_llvm_version_tag() {
+    return LLVM_VERSION_STRING;
+}
 namespace types = aura::compiler::types;
 // Issue #4462: keep in lockstep with types::fits_fixnum. This TU does not
 // import the value module. -2^62 is not a fixnum (tag is INT64_MIN).
@@ -5673,6 +5680,8 @@ private:
     // Issue #6167: parallel compile observability + arbitration state.
     std::array<std::atomic<std::uint64_t>, 2> compile_probe_{};
     std::atomic<std::uint64_t> stale_compile_drops_{0};
+    // Issue #6168: [0] body-only recompiles, [1] interface changes.
+    std::array<std::atomic<std::uint64_t>, 2> hash_change_probe_{};
     std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
                        std::equal_to<>>
         fn_generations_;
@@ -5710,10 +5719,36 @@ public:
     struct CachedNative {
         ScalarFn fn = nullptr;
         uint8_t source_marker = 0;
+        // Issue #6168: function-level two-level hash identity. Zero/zero
+        // marks legacy object-buffer entries that are name-addressed.
+        std::uint64_t interface_hash = 0;
+        std::uint64_t body_hash = 0;
     };
     std::unordered_map<std::string, CachedNative, aura::core::TransparentStringHash,
                        std::equal_to<>>
         compile_fns_{};
+    // Issue #6168: only a body_hash drift forces a target-only recompile;
+    // downstream callers keep their cached entries.
+    [[nodiscard]] static bool
+    cached_hashes_match(const CachedNative& cached,
+                        const aura::compiler::jit_hash::FunctionHashPair& hashes) noexcept {
+        if (cached.interface_hash == 0 && cached.body_hash == 0)
+            return true;
+        return cached.interface_hash == hashes.interface_hash &&
+               cached.body_hash == hashes.body_hash;
+    }
+    void note_hash_change(const CachedNative& cached,
+                          const aura::compiler::jit_hash::FunctionHashPair& hashes) noexcept {
+        if (cached.interface_hash == 0 && cached.body_hash == 0)
+            return;
+        const aura::compiler::jit_hash::FunctionHashPair before{cached.interface_hash,
+                                                                cached.body_hash};
+        const auto kind = aura::compiler::jit_hash::classify_function_change(before, hashes);
+        if (kind == aura::compiler::jit_hash::FunctionChangeKind::BodyOnly)
+            hash_change_probe_[0].fetch_add(1, std::memory_order_relaxed);
+        else if (kind == aura::compiler::jit_hash::FunctionChangeKind::InterfaceChanged)
+            hash_change_probe_[1].fetch_add(1, std::memory_order_relaxed);
+    }
     // 1 = usable hit, -1 = hygiene refuse, 0 = miss or some deopt is live
     // (the caller takes compile_mtx_ and checks the name). Never takes
     // compile_mtx_.
@@ -5903,6 +5938,12 @@ public:
     }
     [[nodiscard]] std::uint64_t stale_compile_drop_count() const noexcept {
         return stale_compile_drops_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t body_only_recompiles() const noexcept {
+        return hash_change_probe_[0].load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t interface_changed_recompiles() const noexcept {
+        return hash_change_probe_[1].load(std::memory_order_relaxed);
     }
     void set_compile_begin_hook(std::function<void()> hook) {
         const std::scoped_lock<std::mutex> lock(compile_mtx_);
@@ -6147,6 +6188,8 @@ public:
         const std::string fn_name = fn.name ? std::string(fn.name) : std::string();
         if (fn_name.empty())
             return nullptr;
+        const auto fn_hashes =
+            aura::compiler::jit_hash::compute_flat_function_hashes(fn, string_pool_);
         // Cache lookup under shared fn_compile_mtx_ (lock order: publish
         // nests fn_compile_mtx_ inside compile_mtx_, never the reverse).
         {
@@ -6154,20 +6197,24 @@ public:
             const auto it = compile_fns_.find(std::string_view(fn_name));
             if (it != compile_fns_.end() && it->second.fn != nullptr &&
                 deopt_pending_live_.load(std::memory_order_acquire) == 0) {
-                if (it->second.source_marker == 1 &&
-                    aura_macro_hygiene_production_fail_closed() != 0) {
-                    // Issue #3475: do not serve cached native of a
-                    // MacroIntroduced envelope under production.
-                    aura_jit_macro_introduced_deopt_inc();
-                    return nullptr;
+                if (!cached_hashes_match(it->second, fn_hashes)) {
+                    note_hash_change(it->second, fn_hashes);
+                } else {
+                    if (it->second.source_marker == 1 &&
+                        aura_macro_hygiene_production_fail_closed() != 0) {
+                        // Issue #3475: do not serve cached native of a
+                        // MacroIntroduced envelope under production.
+                        aura_jit_macro_introduced_deopt_inc();
+                        return nullptr;
+                    }
+                    // Cache hit — return the previously compiled fn_ptr
+                    // without re-running the LLVM pipeline.
+                    if (metrics) {
+                        metrics->compile_count.fetch_add(1, std::memory_order_relaxed);
+                        metrics->cached_function_count.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    return it->second.fn;
                 }
-                // Cache hit — return the previously compiled fn_ptr
-                // without re-running the LLVM pipeline.
-                if (metrics) {
-                    metrics->compile_count.fetch_add(1, std::memory_order_relaxed);
-                    metrics->cached_function_count.fetch_add(1, std::memory_order_relaxed);
-                }
-                return it->second.fn;
             }
         }
         if (deopt_pending_live_.load(std::memory_order_acquire) != 0) {
@@ -6181,7 +6228,8 @@ public:
             } else {
                 const std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
                 const auto it = compile_fns_.find(std::string_view(fn_name));
-                if (it != compile_fns_.end() && it->second.fn != nullptr) {
+                if (it != compile_fns_.end() && it->second.fn != nullptr &&
+                    cached_hashes_match(it->second, fn_hashes)) {
                     if (it->second.source_marker == 1 &&
                         aura_macro_hygiene_production_fail_closed() != 0) {
                         aura_jit_macro_introduced_deopt_inc();
@@ -6929,7 +6977,8 @@ public:
                 {
                     const std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
                     const auto cached = compile_fns_.find(std::string_view(fn_name));
-                    if (cached != compile_fns_.end() && cached->second.fn != nullptr)
+                    if (cached != compile_fns_.end() && cached->second.fn != nullptr &&
+                        cached_hashes_match(cached->second, fn_hashes))
                         fn_ptr = cached->second.fn;
                 }
                 if (fn_ptr == nullptr) {
@@ -6967,10 +7016,12 @@ public:
                                 if (first_prov != 0)
                                     tit->second.provenance = first_prov;
                             }
-                            // Issue #5539: publish pointer + marker together.
+                            // Issue #5539/#6168: publish pointer + marker + hashes.
                             const std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
                             compile_fns_.insert_or_assign(std::string(fn.name),
-                                                          CachedNative{fn_ptr, max_marker});
+                                                          CachedNative{fn_ptr, max_marker,
+                                                                       fn_hashes.interface_hash,
+                                                                       fn_hashes.body_hash});
                         }
                         if (max_marker == 1)
                             aura_jit_note_native_macro_preserved(max_marker, first_prov);
@@ -7109,6 +7160,12 @@ std::uint64_t AuraJIT::peak_concurrent_compiles() const noexcept {
 }
 std::uint64_t AuraJIT::stale_compile_drops() const noexcept {
     return impl_ ? impl_->stale_compile_drop_count() : 0;
+}
+std::uint64_t AuraJIT::body_only_recompiles() const noexcept {
+    return impl_ ? impl_->body_only_recompiles() : 0;
+}
+std::uint64_t AuraJIT::interface_changed_recompiles() const noexcept {
+    return impl_ ? impl_->interface_changed_recompiles() : 0;
 }
 void AuraJIT::set_compile_begin_hook_for_test(std::function<void()> hook) {
     if (!impl_)
@@ -7414,7 +7471,7 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
             }
             std::unique_lock<std::shared_mutex> cache_lock(impl_->fn_compile_mtx_);
             impl_->compile_fns_.insert_or_assign(std::string(name),
-                                                 Impl::CachedNative{fn_ptr, source_marker});
+                                                 Impl::CachedNative{fn_ptr, source_marker, 0, 0});
         }
     }
     capture_fn_epoch(name, aura_aot_func_table_epoch());
@@ -7958,6 +8015,9 @@ bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
 } // namespace aura::jit
 #else
 #include <cstdio>
+extern "C" const char* aura_jit_llvm_version_tag() {
+    return "unknown";
+}
 namespace aura::jit {
 struct AuraJIT::Impl {};
 AuraJIT::AuraJIT()
@@ -7970,6 +8030,12 @@ std::uint64_t AuraJIT::peak_concurrent_compiles() const noexcept {
     return 0;
 }
 std::uint64_t AuraJIT::stale_compile_drops() const noexcept {
+    return 0;
+}
+std::uint64_t AuraJIT::body_only_recompiles() const noexcept {
+    return 0;
+}
+std::uint64_t AuraJIT::interface_changed_recompiles() const noexcept {
     return 0;
 }
 void AuraJIT::set_compile_begin_hook_for_test(std::function<void()>) {}

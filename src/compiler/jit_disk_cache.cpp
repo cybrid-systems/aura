@@ -8,23 +8,27 @@
 #include "compiler/hash_meta.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
 #include <ios>
-#include <iterator>
 #include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <system_error>
 #include <thread>
+#include <type_traits>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -93,6 +97,60 @@ namespace {
         mix_bytes(hash, bytes);
         return hash;
     }
+
+    // Issue #6168: read-only shared mmap view used by both DiskCache
+    // records and the compat-stamped shared code cache. Multiple processes
+    // map the same immutable file MAP_SHARED so machine-code pages are
+    // shared through the OS page cache.
+    class MappedReadOnlyFile {
+    public:
+        MappedReadOnlyFile() = default;
+        ~MappedReadOnlyFile() { reset(); }
+        MappedReadOnlyFile(const MappedReadOnlyFile&) = delete;
+        MappedReadOnlyFile& operator=(const MappedReadOnlyFile&) = delete;
+
+        bool open(const std::filesystem::path& path) noexcept {
+            reset();
+            using OpenReadFn = int (*)(const char*, int);
+            const auto open_read = reinterpret_cast<OpenReadFn>(&::open);
+            const int handle = open_read(path.c_str(), O_RDONLY | O_CLOEXEC);
+            if (handle < 0)
+                return false;
+            struct stat info{};
+            if (::fstat(handle, &info) != 0) {
+                (void)::close(handle);
+                return false;
+            }
+            if (info.st_size <= 0) {
+                (void)::close(handle);
+                return info.st_size == 0;
+            }
+            const auto file_size = static_cast<std::size_t>(info.st_size);
+            void* const mapping = ::mmap(nullptr, file_size, PROT_READ, MAP_SHARED, handle, 0);
+            (void)::close(handle);
+            if (mapping == MAP_FAILED)
+                return false;
+            mapping_ = mapping;
+            size_ = file_size;
+            return true;
+        }
+
+        [[nodiscard]] const unsigned char* data() const noexcept {
+            return static_cast<const unsigned char*>(mapping_);
+        }
+        [[nodiscard]] std::size_t size() const noexcept { return size_; }
+        void reset() noexcept {
+            if (mapping_ != nullptr) {
+                (void)::munmap(mapping_, size_);
+                mapping_ = nullptr;
+                size_ = 0;
+            }
+        }
+
+    private:
+        void* mapping_ = nullptr;
+        std::size_t size_ = 0;
+    };
 
     std::string hex_key(std::uint64_t key) {
         return std::format("{:016x}", key);
@@ -227,6 +285,14 @@ std::uint64_t compute_key(const KeyInputs& inputs) noexcept {
     put32(numbers, inputs.abi_version);
     put32(numbers, inputs.config_bits);
     mix_field(numbers);
+    // Issue #6168: mix the function-level hashes only when supplied so
+    // legacy single-key callers keep their historical key values.
+    if (inputs.interface_hash != 0 || inputs.body_hash != 0) {
+        std::string hashes;
+        put64(hashes, inputs.interface_hash);
+        put64(hashes, inputs.body_hash);
+        mix_field(hashes);
+    }
     return hash;
 }
 
@@ -422,38 +488,36 @@ bool DiskCache::store_record(std::uint64_t key, std::string_view payload, std::u
 bool DiskCache::read_record(std::string& payload, std::uint64_t key, const char* extension,
                             std::uint32_t expected_flags) {
     const auto path = dir_ / (hex_key(key) + extension);
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error)) {
+    // Issue #6168: immutable records are read via read-only MAP_SHARED mmap
+    // so worker processes share the machine-code pages instead of copying
+    // every artifact through ifstream.
+    MappedReadOnlyFile mapped;
+    if (!mapped.open(path)) {
         const ScopedMuLock lock(mu_);
         ++stats_.misses;
         ::aura::compiler::adaptive::note_disk_miss();
         return false;
     }
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        const ScopedMuLock lock(mu_);
-        ++stats_.misses;
-        ::aura::compiler::adaptive::note_disk_miss();
-        return false;
-    }
-    std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    const std::string_view view(bytes);
-    bool corrupt = bytes.size() < kHeaderSize || view.substr(0, kMagic.size()) != kMagic;
+    const std::size_t file_size = mapped.size();
+    const std::string_view view =
+        mapped.data() != nullptr
+            ? std::string_view(reinterpret_cast<const char*>(mapped.data()), file_size)
+            : std::string_view();
+    bool corrupt = file_size < kHeaderSize || view.substr(0, kMagic.size()) != kMagic;
     std::uint32_t flags = 0;
     std::uint32_t payload_len = 0;
     std::uint64_t file_key = 0;
     std::uint64_t checksum = 0;
     std::string_view body;
     if (!corrupt) {
-        const std::span<const unsigned char> data(
-            reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size());
+        const std::span<const unsigned char> data(mapped.data(), file_size);
         const std::uint32_t version = get32(data, 8);
         flags = get32(data, 12);
         file_key = get64(data, ::aura::scale::kBits16);
         payload_len = get32(data, ::aura::scale::kTwentyFour);
         checksum = get64(data, ::aura::scale::kTwentyEight);
         if (version != kFormatVersion || file_key != key ||
-            payload_len != bytes.size() - kHeaderSize) {
+            payload_len != file_size - kHeaderSize) {
             corrupt = true;
         } else {
             body = view.substr(kHeaderSize, payload_len);
@@ -466,11 +530,12 @@ bool DiskCache::read_record(std::string& payload, std::uint64_t key, const char*
         }
     }
     if (corrupt || flags != expected_flags) {
+        mapped.reset();
         std::error_code remove_error;
         const bool removed = std::filesystem::remove(path, remove_error);
         const ScopedMuLock lock(mu_);
         if (removed) {
-            const auto removed_size = static_cast<std::uint64_t>(bytes.size());
+            const auto removed_size = static_cast<std::uint64_t>(file_size);
             accounted_bytes_ =
                 accounted_bytes_ >= removed_size ? (accounted_bytes_ - removed_size) : 0;
             stats_.bytes = accounted_bytes_;
@@ -698,6 +763,235 @@ std::size_t DiskCache::prewarm_module_seeds(std::span<const std::string> fn_name
     return loaded;
 }
 
+namespace {
+    constexpr std::array<char, 8> kCodeCacheMagic = {'A', 'U', 'R', 'A', 'C', 'O', 'D', '1'};
+    constexpr std::uint32_t kCodeCacheFormatVersion = 1;
+    constexpr std::uint32_t kCodeCacheHeaderSize = 96;
+    constexpr std::uint32_t kCodeCacheFlagsNone = 0;
+    constexpr std::size_t kCodeCacheHeaderBytes = 96;
+
+    enum class CodeCacheMissKind : std::uint8_t {
+        Plain = 0,
+        Corrupt = 1,
+        VersionMismatch = 2,
+    };
+
+    struct CodeCacheFileHeader {
+        std::array<char, 8> magic{};
+        std::uint32_t version = 0;
+        std::uint32_t header_size = 0;
+        std::uint32_t abi_version = 0;
+        std::uint32_t flags = 0;
+        std::uint64_t key = 0;
+        std::uint64_t interface_hash = 0;
+        std::uint64_t body_hash = 0;
+        std::uint64_t llvm_version_hash = 0;
+        std::uint64_t cpu_features_hash = 0;
+        std::uint64_t target_triple_hash = 0;
+        std::uint64_t payload_size = 0;
+        std::uint64_t content_checksum = 0;
+        std::uint64_t reserved = 0;
+    };
+    static_assert(sizeof(CodeCacheFileHeader) == kCodeCacheHeaderBytes);
+    static_assert(std::is_trivially_copyable_v<CodeCacheFileHeader>);
+
+    [[nodiscard]] std::uint64_t code_cache_checksum(const CodeCacheFileHeader& header,
+                                                    std::span<const unsigned char> payload) {
+        CodeCacheFileHeader copy = header;
+        copy.content_checksum = 0;
+        std::uint64_t checksum = ::aura::compiler::hash::kFnvOffsetBasis;
+        const auto header_bytes = std::span<const unsigned char>(
+            reinterpret_cast<const unsigned char*>(&copy), sizeof(copy));
+        mix_bytes(checksum, std::string_view(reinterpret_cast<const char*>(header_bytes.data()),
+                                             header_bytes.size()));
+        if (!payload.empty()) {
+            mix_bytes(checksum, std::string_view(reinterpret_cast<const char*>(payload.data()),
+                                                 payload.size()));
+        }
+        return checksum;
+    }
+
+    [[nodiscard]] std::string_view code_cache_target_triple() noexcept {
+#if defined(__aarch64__)
+        return "aarch64-linux-gnu";
+#elif defined(__x86_64__)
+        return "x86_64-linux-gnu";
+#else
+        return "unknown-linux-gnu";
+#endif
+    }
+
+    [[nodiscard]] std::string_view code_cache_cpu_features() noexcept {
+        const char* env = std::getenv("AURA_CODE_CACHE_CPU_FEATURES");
+        if (env != nullptr && *env != '\0')
+            return env;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+        return "aarch64+neon";
+#elif defined(__aarch64__)
+        return "aarch64";
+#elif defined(__x86_64__) && defined(__AVX2__)
+        return "x86_64+avx2";
+#elif defined(__x86_64__)
+        return "x86_64";
+#else
+        return "generic";
+#endif
+    }
+} // namespace
+
+extern "C" const char* aura_jit_llvm_version_tag() __attribute__((weak));
+
+const char* code_cache_llvm_version() noexcept {
+    if (aura_jit_llvm_version_tag != nullptr) {
+        const char* version = aura_jit_llvm_version_tag();
+        if (version != nullptr && *version != '\0')
+            return version;
+    }
+    return "unknown";
+}
+
+CodeCacheCompat current_code_cache_compat() noexcept {
+    CodeCacheCompat compat;
+    compat.abi_version = kCodeCacheAbiVersion;
+    compat.llvm_version_hash = fnv1a_64(code_cache_llvm_version());
+    compat.cpu_features_hash = fnv1a_64(code_cache_cpu_features());
+    compat.target_triple_hash = fnv1a_64(code_cache_target_triple());
+    return compat;
+}
+
+bool mmap_code_cache_enabled() noexcept {
+    const char* raw = std::getenv("AURA_JIT_SHARED_CODE");
+    if (raw != nullptr && std::string_view(raw) == "0")
+        return false;
+    return disk_cache_enabled();
+}
+
+MmapCodeCache::MmapCodeCache(std::filesystem::path dir)
+    : dir_(std::move(dir)) {}
+
+MmapCodeCacheStats MmapCodeCache::stats() const noexcept {
+    const std::scoped_lock<std::mutex> lock(mu_);
+    return stats_;
+}
+
+void MmapCodeCache::reset_stats_for_test() noexcept {
+    const std::scoped_lock<std::mutex> lock(mu_);
+    stats_ = {};
+}
+
+bool MmapCodeCache::lookup(const CodeCacheKey& key, const CodeCacheCompat& compat,
+                           std::string& out_object) noexcept {
+    const auto record = [&](CodeCacheMissKind kind) {
+        const std::scoped_lock<std::mutex> lock(mu_);
+        ++stats_.misses;
+        if (kind == CodeCacheMissKind::Corrupt)
+            ++stats_.corrupt;
+        else if (kind == CodeCacheMissKind::VersionMismatch)
+            ++stats_.version_mismatch;
+    };
+    const auto path = dir_ / (hex_key(key.cache_key) + ".ausc");
+    MappedReadOnlyFile mapped;
+    if (!mapped.open(path)) {
+        record(CodeCacheMissKind::Plain);
+        return false;
+    }
+    const std::size_t file_size = mapped.size();
+    if (file_size < kCodeCacheHeaderBytes || mapped.data() == nullptr) {
+        record(CodeCacheMissKind::Corrupt);
+        return false;
+    }
+    const auto bytes = std::span<const unsigned char>(mapped.data(), file_size);
+    CodeCacheFileHeader header{};
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    if (header.magic != kCodeCacheMagic || header.version != kCodeCacheFormatVersion ||
+        header.header_size != kCodeCacheHeaderSize || header.flags != kCodeCacheFlagsNone) {
+        record(CodeCacheMissKind::Corrupt);
+        return false;
+    }
+    if (header.key != key.cache_key || header.interface_hash != key.interface_hash ||
+        header.body_hash != key.body_hash) {
+        record(CodeCacheMissKind::Plain);
+        return false;
+    }
+    const auto payload = bytes.subspan(kCodeCacheHeaderBytes);
+    if (header.payload_size != payload.size()) {
+        record(CodeCacheMissKind::Corrupt);
+        return false;
+    }
+    if (header.abi_version != compat.abi_version ||
+        header.llvm_version_hash != compat.llvm_version_hash ||
+        header.cpu_features_hash != compat.cpu_features_hash ||
+        header.target_triple_hash != compat.target_triple_hash) {
+        record(CodeCacheMissKind::VersionMismatch);
+        return false;
+    }
+    if (code_cache_checksum(header, payload) != header.content_checksum) {
+        record(CodeCacheMissKind::Corrupt);
+        return false;
+    }
+    out_object.assign(reinterpret_cast<const char*>(payload.data()), payload.size());
+    {
+        const std::scoped_lock<std::mutex> lock(mu_);
+        ++stats_.hits;
+    }
+    return true;
+}
+
+bool MmapCodeCache::store(const CodeCacheKey& key, const CodeCacheCompat& compat,
+                          std::string_view object_bytes) {
+    std::error_code error;
+    std::filesystem::create_directories(dir_, error);
+    if (error)
+        return false;
+    const std::string dir_string = dir_.string();
+    (void)::chmod(dir_string.c_str(), 0700);
+    const auto target = dir_ / (hex_key(key.cache_key) + ".ausc");
+    static std::atomic<std::uint64_t> nonce{0};
+    const auto temp =
+        dir_ / ("." + hex_key(key.cache_key) + ".ausc.tmp." + std::to_string(::getpid()) + "." +
+                std::to_string(nonce.fetch_add(1, std::memory_order_relaxed)));
+    CodeCacheFileHeader header{};
+    header.magic = kCodeCacheMagic;
+    header.version = kCodeCacheFormatVersion;
+    header.header_size = kCodeCacheHeaderSize;
+    header.abi_version = compat.abi_version;
+    header.flags = kCodeCacheFlagsNone;
+    header.key = key.cache_key;
+    header.interface_hash = key.interface_hash;
+    header.body_hash = key.body_hash;
+    header.llvm_version_hash = compat.llvm_version_hash;
+    header.cpu_features_hash = compat.cpu_features_hash;
+    header.target_triple_hash = compat.target_triple_hash;
+    header.payload_size = object_bytes.size();
+    const auto payload = std::span<const unsigned char>(
+        reinterpret_cast<const unsigned char*>(object_bytes.data()), object_bytes.size());
+    header.content_checksum = code_cache_checksum(header, payload);
+    std::ofstream output(temp, std::ios::binary | std::ios::out | std::ios::trunc);
+    if (!output)
+        return false;
+    output.write(reinterpret_cast<const char*>(&header), sizeof(header));
+    if (!object_bytes.empty())
+        output.write(object_bytes.data(), static_cast<std::streamsize>(object_bytes.size()));
+    output.flush();
+    const bool success = output.good();
+    output.close();
+    (void)::chmod(temp.c_str(), 0600);
+    if (!success) {
+        (void)::unlink(temp.c_str());
+        return false;
+    }
+    if (std::rename(temp.c_str(), target.c_str()) != 0) {
+        (void)::unlink(temp.c_str());
+        return false;
+    }
+    {
+        const std::scoped_lock<std::mutex> lock(mu_);
+        ++stats_.writes;
+        stats_.bytes += kCodeCacheHeaderBytes + object_bytes.size();
+    }
+    return true;
+}
+
 bool disk_cache_enabled() noexcept {
     const char* raw = std::getenv("AURA_JIT_CACHE");
     return raw == nullptr || *raw != '0';
@@ -718,6 +1012,14 @@ DiskCache& global_disk_cache() {
             dir = std::filesystem::temp_directory_path() / "aura-jit";
         const auto megabytes = env_size_mb("AURA_JIT_CACHE_MB", ::aura::scale::kBits64);
         return DiskCache(std::move(dir), megabytes * 1024ull * 1024ull);
+    }();
+    return cache;
+}
+
+MmapCodeCache& global_mmap_code_cache() {
+    static MmapCodeCache cache = [] {
+        const auto base = global_disk_cache().directory();
+        return MmapCodeCache(base / "shared-code");
     }();
     return cache;
 }

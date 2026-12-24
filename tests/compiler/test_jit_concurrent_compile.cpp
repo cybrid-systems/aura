@@ -267,6 +267,49 @@ static bool test_epoch_arbitration_drops_stale() {
     return true;
 }
 
+// Issue #6168: body-only function change recompiles only that function and
+// updates its entry; other cached callers are not invalidated/recompiled.
+static bool test_function_hash_body_only_recompile() {
+    std::println("\n--- Test: function interface/body hash cache ---");
+    aura::jit::AuraJIT jit;
+    FlatFnStorage target("c6168_body_fn", 10);
+    FlatFnStorage caller("c6168_caller_fn", 3);
+    auto* target_v1 = jit.compile(target.fn);
+    auto* caller_v1 = jit.compile(caller.fn);
+    CHECK(target_v1 != nullptr && caller_v1 != nullptr, "initial target + caller compile");
+    if (target_v1 != nullptr) {
+        std::int64_t locals[2] = {0, 0};
+        CHECK(target_v1(locals, 0) == target.expected_tagged(), "v1 semantics");
+    }
+    const auto body_before = jit.body_only_recompiles();
+    const auto iface_before = jit.interface_changed_recompiles();
+    const auto cached_before = jit.mutable_metrics().cached_function_count.load();
+    // Body-only edit: Add -> Sub; constants / signature unchanged.
+    target.insts[2].opcode = 6;
+    auto* target_v2 = jit.compile(target.fn);
+    CHECK(target_v2 != nullptr, "body-only change recompiles target");
+    CHECK(jit.body_only_recompiles() == body_before + 1,
+          "body-only recompile counter increments once");
+    CHECK(jit.interface_changed_recompiles() == iface_before, "interface-change counter unchanged");
+    if (target_v2 != nullptr) {
+        std::int64_t locals[2] = {0, 0};
+        CHECK(target_v2(locals, 0) == ((target.k - 7) << 1), "v2 body semantics returned");
+    }
+    // Downstream cached caller stays untouched: cache hit, zero recompiles.
+    auto* caller_v2 = jit.compile(caller.fn);
+    CHECK(caller_v2 == caller_v1, "caller entry unchanged after target body edit");
+    CHECK(jit.mutable_metrics().cached_function_count.load() > cached_before,
+          "caller served from cache without recompiling");
+    // Interface change (arity) is classified separately.
+    target.insts[2].opcode = 5;
+    target.fn.arg_count = 1;
+    auto* target_v3 = jit.compile(target.fn);
+    CHECK(target_v3 != nullptr, "interface change compiles");
+    CHECK(jit.interface_changed_recompiles() == iface_before + 1,
+          "interface-change recompile counter increments");
+    return true;
+}
+
 // Issue #6167: same-name concurrent compile + invalidate churn must not
 // crash or corrupt cache state.
 static bool test_compile_invalidate_churn() {
@@ -385,6 +428,7 @@ int main(int argc, char** argv) {
 #ifdef AURA_HAVE_LLVM
     test_real_parallel_compile();
     test_epoch_arbitration_drops_stale();
+    test_function_hash_body_only_recompile();
     test_compile_invalidate_churn();
 #endif
 
