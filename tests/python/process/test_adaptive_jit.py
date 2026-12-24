@@ -48,6 +48,11 @@ CASES = (
         "jit:adaptive stats exposes adaptive runtime fields",
         "AdaptiveJit.test_jit_adaptive_stats_fields",
     ),
+    (
+        6169,
+        "Copy-and-Patch Tier-1 stencil four-mode consistency",
+        "AdaptiveJit.test_tier1_stencil_modes_consistency",
+    ),
 )
 
 PROGRAM = """\
@@ -83,7 +88,7 @@ def run_aura(mode: str, extra_env: dict[str, str] | None = None) -> str:
     return proc.stdout
 
 
-def run_program(program: str, extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def run_program(program: str, extra_env: dict[str, str], mode: str = "") -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["AURA_SANDBOX"] = "off"
     env.update(extra_env)
@@ -91,8 +96,12 @@ def run_program(program: str, extra_env: dict[str, str]) -> subprocess.Completed
         fh.write(program)
         path = fh.name
     try:
+        args = [str(AURA_BIN), "--quiet", "--preset", "dev"]
+        if mode:
+            args.append(mode)
+        args.append(path)
         proc = subprocess.run(
-            [str(AURA_BIN), "--quiet", "--preset", "dev", path],
+            args,
             capture_output=True,
             text=True,
             timeout=wait_utils.scaled_timeout(90),
@@ -154,6 +163,30 @@ class AdaptiveJit(unittest.TestCase):
         self.assertIn("branches-eliminated=", proc.stderr)
         self.assertIn("guard-failed", proc.stderr)
         self.assertIn("deopt", proc.stderr)
+
+    def test_tier1_stencil_modes_consistency(self) -> None:
+        program = """\
+(define (f x) (if (< x 10) (+ (* x 3) 1) (- (* x 2) 1)))
+(define total 0)
+(let loop ((i 0))
+  (if (< i 200)
+      (begin (set! total (+ total (f i))) (loop (+ i 1)))
+      #f))
+(display total) (newline)
+"""
+        base_env = {"AURA_TIER_JIT_HOT": "2", "AURA_TIER_JIT_SYNC": "0", "AURA_TIER_JIT_TRACE": "1"}
+        outputs: dict[str, str] = {}
+        for mode in ("", "--typecheck", "--ir", "--jit"):
+            proc = run_program(program, base_env, mode)
+            if mode == "--typecheck":
+                self.assertIn("no errors", proc.stdout)
+                continue
+            outputs[mode or "plain"] = proc.stdout.strip()
+            if mode == "":
+                self.assertIn("[tier1]", proc.stderr)
+                self.assertIn("stencil bytes=", proc.stderr)
+        self.assertEqual(set(outputs.values()), {"39665"}, outputs)
+        self.assertEqual(set(outputs.keys()), {"plain", "--ir", "--jit"})
 
     def test_jit_adaptive_stats_fields(self) -> None:
         program = """\

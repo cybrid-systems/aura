@@ -41,6 +41,7 @@ module;
 #include "aura_jit.h"
 #include "aura_jit_bridge.h"
 #include "compiler/function_hashes.hh"    // Issue #6168: interface/body two-level hashes
+#include "compiler/tier1_stencil.hh"      // Issue #6169: Copy-and-Patch Tier-1
 #include "aot_reload_consistency_proof.h" // Issue #4510: hook demotion stamps would_allow_native=false
 #include "lock_order_audit.h"
 #include "gc_coord_scope.h" // Issue #2131: pin → cascade → audit state machine
@@ -6765,6 +6766,8 @@ public:
         std::atomic<std::uint64_t> calls{0};
         // Issue #6030: tier1 baseline / tier2 profile-specialized.
         std::atomic<std::uint8_t> tier{0};
+        // Issue #6169: Tier-1 Copy-and-Patch entry protocol active.
+        std::uint8_t tier1_stencil = 0;
         std::atomic<std::uint64_t> native_calls{0};
         std::atomic<bool> upgrading{false};
         std::atomic<bool> force_tier2{false};
@@ -6973,7 +6976,8 @@ public:
                 if (!cell || cell->load(std::memory_order_acquire) != dep.version) {
                     adaptive::units().note_dropped_stale();
                     adaptive::units().note_compile_attempt(false);
-                    job->slot->state.store(3, std::memory_order_release);
+                    if (job->slot->fn.load(std::memory_order_acquire) == nullptr)
+                        job->slot->state.store(3, std::memory_order_release);
                     if (stats)
                         stats->failed.fetch_add(1, std::memory_order_relaxed);
                     return;
@@ -7183,7 +7187,8 @@ public:
                 const auto uid = adaptive::units().intern(job->adaptive_key);
                 adaptive::units().set_state(uid, adaptive::UnitState::Invalidated);
                 adaptive::units().note_compile_attempt(false);
-                job->slot->state.store(3, std::memory_order_release);
+                if (job->slot->fn.load(std::memory_order_acquire) == nullptr)
+                    job->slot->state.store(3, std::memory_order_release);
                 if (stats)
                     stats->failed.fetch_add(1, std::memory_order_relaxed);
             }
@@ -8082,6 +8087,10 @@ public:
         metrics_.define_ir_env_bind_count.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
+    // Issue #6169: synchronously publish a Copy-and-Patch Tier-1 entry from
+    // a prepared TierJob (before/without waiting for LLVM). Returns false
+    // when the body is outside the scalar stencil subset.
+    bool try_publish_tier1_stencil(TierJob4682& job);
     // Issue #4682 (6b): snapshot an eligible define body for the worker.
     // Returns null when the body is outside the pure subset.
     std::unique_ptr<TierJob4682>
@@ -8737,7 +8746,8 @@ public:
                 return std::nullopt;
             }
             job->slot = e.slot;
-            slot.state.store(1, std::memory_order_release);
+            if (!try_publish_tier1_stencil(*job))
+                slot.state.store(1, std::memory_order_release);
             tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace())
                 std::println(stderr, "[tier4682] loop {} queued as {}", std::string(name),
@@ -9032,7 +9042,8 @@ public:
                 return std::nullopt;
             }
             job->slot = slot_ref;
-            slot.state.store(1, std::memory_order_release);
+            if (!try_publish_tier1_stencil(*job))
+                slot.state.store(1, std::memory_order_release);
             tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] tw %s queued as %s\n", nm.c_str(),
@@ -9119,7 +9130,8 @@ public:
             }
             tw_state().self_cell[name] = {self_cell, b.bound_closure};
             job->slot = b.tier;
-            slot.state.store(1, std::memory_order_release);
+            if (!try_publish_tier1_stencil(*job))
+                slot.state.store(1, std::memory_order_release);
             tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] %s queued as %s\n", name.c_str(),
@@ -9719,7 +9731,10 @@ public:
         const ActiveNative4682 active_native_guard(&active_native[0], &active_native_n,
                                                    self_word.val);
         const std::int64_t prev_self = aura_jit_exchange_native_self_id(self_word.val);
+        if (slot.tier1_stencil != 0)
+            aura::jit::tier1::begin_call(&slot.state);
         const std::int64_t raw = fn(locals, slot.arg_count);
+        const bool tier1_fallback = slot.tier1_stencil != 0 && aura::jit::tier1::end_call();
         std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_seq_cst);
         if (is_str_val(raw))
             aura_jit_string_pool_touch(raw);
@@ -9730,7 +9745,7 @@ public:
         // Issue #5747: a float result is a boxed immediate word; bool/void
         // keep their special tags (3 = #f, 7 = #t). Issue #5749: a pair
         // result is a rooted ref returned into the caller's slot.
-        if (deopted || !self_ok() ||
+        if (tier1_fallback || deopted || !self_ok() ||
             !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
               types::is_void(rv) || types::is_string(rv) || types::is_hash(rv) ||
               types::is_vector(rv) || types::is_keyword(rv) || types::is_symbol(rv) ||
@@ -9858,7 +9873,8 @@ public:
             }
             slot.self_env_index_a = self_env;
             job->slot = slotp;
-            slot.state.store(1, std::memory_order_release);
+            if (!try_publish_tier1_stencil(*job))
+                slot.state.store(1, std::memory_order_release);
             tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] %s queued as %s\n", nm, job->name.c_str());

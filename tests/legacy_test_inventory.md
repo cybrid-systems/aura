@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-23 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-24 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1026 | Preferred destination suites |
-| **Total scanned** | **1026** | |
+| `tests/core/test_*.cpp` | 1027 | Preferred destination suites |
+| **Total scanned** | **1027** | |
 
 ### Related artifacts
 
@@ -40,7 +40,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 125 | 125 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 34 | 34 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 65 | 65 | P1 — domain hygiene suite exists |
-| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 91 | 91 | P2 — link-profile heavy; migrate AC smoke first |
+| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 92 | 92 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 159 | 159 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 95 | 95 | P3 — review case-by-case |
@@ -1146,6 +1146,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_tenant_scope_fiber_mandate.cpp`
 - `tests/orch/test_tenant_scope_soft.cpp`
 - `tests/compiler/test_test_strategy.cpp`
+- `tests/compiler/test_tier1_stencil.cpp`
 - `tests/compiler/test_tier_bandit.cpp`
 - `tests/compiler/test_tier_dispatch.cpp`
 - `tests/compiler/test_tier_ineligible_cache.cpp`
@@ -1917,13 +1918,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_symbol_eq.cpp` (—) [domain_suite, theme_compiler] — AC1: (eq? 'commit 'commit) → #t  (interned short-str cache)
 - `tests/compiler/test_unquote_splicing_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — AC1: pre_scan cites #2807; unquote-splicing boundary + metric
 
-### `jit_incremental` — JIT / AOT / incremental relower (91)
+### `jit_incremental` — JIT / AOT / incremental relower (92)
 
 **Target:** domain suite for incremental_*; keep heavy JIT in issue bundles
 
 **Priority:** P2 — link-profile heavy; migrate AC smoke first
 
-#### domain/ (91)
+#### domain/ (92)
 
 - `tests/compiler/test_adaptive_cascade_depth_partial_thr.cpp` (—) [domain_suite, theme_compiler] — AC1: After enough samples, high cascade-depth raises the threshold.
 - `tests/compiler/test_adaptive_partial_relower_threshold.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Cold-start stays at default 8 until enough samples
@@ -2012,6 +2013,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_specjit_per_eval_storm_isolation.cpp` (—) [domain_suite, theme_compiler] — AC1: Soft / Global path — process-wide stamp path unchanged
 - `tests/compiler/test_specjit_pereval_storm_e2e.cpp` (—) [domain_suite, theme_compiler] — AC1: Dual eval, PerEval — storm in B does not clear A's specializations
 - `tests/compiler/test_storm_isolation.cpp` (—) [domain_suite, theme_compiler] — too — "prefer per-region hard too" per the issue AC2 note).
+- `tests/compiler/test_tier1_stencil.cpp` (—) [domain_suite, theme_compiler] — latency, scalar/control-flow semantics, interpreter speedup, backedge
 - `tests/compiler/test_tier_bandit.cpp` (—) [domain_suite, theme_compiler] — compilation router: O(1) lookup, < 50 KB stats table, startup-once filter,
 - `tests/compiler/test_typechecker_incremental_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — tests/compiler/test_typechecker_incremental_batch.cpp — typechecker_incremental pair dup-merge
 - `tests/compiler/test_workload_adaptive_relower.cpp` (—) [domain_suite, theme_compiler] — AC1: default base=8 compatible with #2032 (no forced signals)

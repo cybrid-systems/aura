@@ -9,6 +9,7 @@
 // refused with a named reason.
 module;
 #include "core/scale_constants.hh"
+#include "compiler/tier1_stencil.hh"
 #include <cstdio>
 module aura.compiler.service;
 import std;
@@ -46,6 +47,30 @@ namespace {
         return 0;
     }
 } // namespace
+bool CompilerService::try_publish_tier1_stencil(TierJob4682& job) {
+    if (!job.slot)
+        return false;
+    if (job.instrs.size() != job.blocks.size())
+        return false;
+    job.fn.name = job.name.c_str();
+    job.fn.blocks = job.blocks.data();
+    job.fn.num_blocks = static_cast<std::uint32_t>(job.blocks.size());
+    for (std::size_t idx = 0; idx < job.blocks.size(); ++idx)
+        job.blocks[idx].instructions = job.instrs[idx].data();
+    const auto compiled = aura::jit::tier1::compile(job.fn);
+    if (compiled.fn == nullptr)
+        return false;
+    if (tier_jit_trace())
+        std::fprintf(stderr, "[tier1] %s stencil bytes=%u\n", job.name.c_str(),
+                     static_cast<unsigned>(compiled.code_bytes));
+    job.slot->local_count = job.fn.local_count;
+    job.slot->arg_count = job.fn.arg_count;
+    job.slot->tier1_stencil = 1;
+    job.slot->fn.store(compiled.fn, std::memory_order_release);
+    job.slot->tier.store(1, std::memory_order_release);
+    job.slot->state.store(2, std::memory_order_release);
+    return true;
+}
 int CompilerService::tw_while_hook_thunk(void* ctx, const Env* env, const void* flat,
                                          const void* pool, std::uint32_t node_id,
                                          std::uint64_t flat_generation) {
@@ -338,7 +363,8 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
                 entry.arg_kinds.push_back(while_tier_value_kind(v));
             auto slot = entry.slot;
             job->slot = slot;
-            slot->state.store(1, std::memory_order_release);
+            if (!try_publish_tier1_stencil(*job))
+                slot->state.store(1, std::memory_order_release);
             tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] while %u queued as %s\n", node_id,

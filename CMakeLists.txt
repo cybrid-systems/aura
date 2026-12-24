@@ -110,6 +110,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
  src/compiler/hotness.cpp
     src/compiler/adaptive_jit.cpp
     src/compiler/jit_disk_cache.cpp
+    src/compiler/tier1_stencil.cpp
     src/compiler/pure_init_snapshot.cpp
     src/compiler/module_fingerprint.cpp
     src/compiler/super_bundle.cpp
@@ -3689,6 +3690,9 @@ add_dependencies(all_domain_test_targets test_adaptive_runtime)
 aura_add_domain_test(test_jit_disk_cache)
 aura_domain_test_link_light(test_jit_disk_cache)
 add_dependencies(all_domain_test_targets test_jit_disk_cache)
+aura_add_domain_test(test_tier1_stencil)
+aura_domain_test_link_light(test_tier1_stencil)
+add_dependencies(all_domain_test_targets test_tier1_stencil)
 
 # Issue #6102 (I4): Pure-Init value snapshot & unified #6037 profile seed prewarm.
 aura_add_domain_test(test_pure_init_snapshot)

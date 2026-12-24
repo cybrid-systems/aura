@@ -25306,15 +25306,77 @@
             "6168 truncated file rejected"
           ]
         },
-        {
-          "ac": "AC5",
-          "path": "tests/compiler/test_jit_concurrent_compile.cpp",
-          "contains": [
-            "test_function_hash_body_only_recompile",
-            "body-only recompile counter increments once"
-          ]
-        }
-      ]
-    }
+ {
+  "ac": "AC5",
+  "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+  "contains": [
+   "test_function_hash_body_only_recompile",
+   "body-only recompile counter increments once"
   ]
+ }
+ ]
+ },
+ {
+  "issue": 6169,
+  "title": "Copy-and-Patch Tier-1 baseline JIT stencil compiler and synchronous Tier-1 publication with async LLVM Tier-2 upgrade.",
+  "checks": [
+   {
+    "ac": "AC1",
+    "path": "tools/gen_tier1_stencils.py",
+    "contains": [
+     "aarch64-linux-gnu",
+     "x86_64-linux-gnu",
+     "llvm-objcopy",
+     "kTier1_"
+    ]
+   },
+   {
+    "ac": "AC2",
+    "path": "src/compiler/tier1_stencil.cpp",
+    "contains": [
+     "kTier1_prologue",
+     "aura_tier1_backedge_slow",
+     "patch_relative_branch",
+     "PROT_READ | PROT_EXEC"
+    ]
+   },
+   {
+    "ac": "AC3",
+    "path": "src/compiler/service_while_tier.cpp",
+    "contains": [
+     "try_publish_tier1_stencil",
+     "[tier1]",
+     "stencil bytes="
+    ]
+   },
+   {
+    "ac": "AC4",
+    "path": "src/compiler/service.ixx",
+    "contains": [
+     "tier1_stencil",
+     "tier1::begin_call",
+     "tier1_fallback"
+    ]
+   },
+   {
+    "ac": "AC5",
+    "path": "tests/compiler/test_tier1_stencil.cpp",
+    "contains": [
+     "tier1 compile latency",
+     "Tier-1 is >=3x faster than interpreter",
+     "invalidated tier state aborts at backedge poll"
+    ]
+   },
+   {
+    "ac": "AC6",
+    "path": "tests/python/process/test_adaptive_jit.py",
+    "contains": [
+     "test_tier1_stencil_modes_consistency",
+     "[tier1]",
+     "stencil bytes="
+    ]
+   }
+  ]
+ }
+]
 }
