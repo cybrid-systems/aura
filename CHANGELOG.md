@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.15
+
+v0.3.15 是 JIT/GC 性能与并发安全收口版本，汇总 v0.3.14 以来 21 个提交：落地并行 ORC 编译、Tier-1 Copy-and-Patch、Tier-2 精确去优化/OSR 与 StackMap v3 GC 根遍历，加入 SIMD 向量化、Fiber 栈池缓存与 PGO/BOLT 布局流程，并修复 JIT/GC 并发与内存超限回归。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.15 延后至 0.3.16，`AURA_STD_AS_OF=0.3.16` 可验证到期行为。
+
+- JIT 编译管线（#6167-#6171）：拆分全局编译锁并接入并行 ORC 编译；函数接口/体两级哈希缓存与 mmap 共享只读代码缓存；Copy-and-Patch Tier-1 基线 JIT 与同步发布路径；Profile 反馈驱动的守护去虚化内联与分支权重特化；Tier-2 精确去优化元数据与循环 OSR 直切 O3。
+- StackMap/GC 根遍历与逃逸分析（#6172-#6174）：接入 LLVM 23 StackMap v3 解析与栈图 GC 根遍历；多 fiber StackMap 帧遍历与迁移帧栈切换；逃逸分析结果注入 Tier-JIT 以启用 Pair/闭包环境栈分配。
+- 性能（#6175-#6178）：Fiber 栈池线程本地一级缓存复用短命帧；运行时分发 AVX2/NEON SIMD 清位图与向量内建；接入 PGO 训练语料与 LLVM 23 BOLT 布局优化流程；建立 v0.3.13→v0.3.15 全量基准矩阵与防回退门禁。
+- GC/JIT 修复（#6215 及回归修复）：修复 Tier-1 native 调用期间 GC stand-down 导致的 EnvFrame 泄漏及随后的 STW 暂停、并发 rebind 超时与 mailbox 源码门禁回归；修复 `--jit-session` 上下文崩溃、并发 rebind 死锁、JIT 字符串内存超限与 cross-mode JIT 字符串超限、`partial_recompile` 源码窗口误判；修复 x86 Tier-1 stencil 编码、JIT 字符串 GC 根深度与 PGO 布局门禁；StackMap 集成符号改为弱链接以修复 standalone JIT 目标。
+- 构建/CI：SIMD 实现移出模块头以修复 GCC 模块 target 属性错误，kernel span 视图声明 const 以满足模块 tidy；修复 x86_64 AVX2、tidy、模块门禁与 Nightly S3 基准回归。
+- 发布兼容：保留 0.3.9 的 std 转发/迁出表并延后至 v0.3.16，现有 `tests/suite`、templates 与 contrib package 迁移路径保持不变；`aura --migrate-std` 与 `AURA_STD_LEAVING=deny` 继续可用。
+
 ## 0.3.14
 
 v0.3.14 是 Clean Code 治理与并发内存安全收口版本，落地了 W0–W4 去编号、常量、重复与空白治理，并完成并发 rebind 内存安全审计的全部 P0/P1 项。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.14 延后至 0.3.15，`AURA_STD_AS_OF=0.3.15` 可验证到期行为。

@@ -15,7 +15,7 @@
 // lib/contrib is not on the std search path for any other spec.
 //
 // since is the version that moved the name. removed_in is the version that
-// deletes the forward (0.3.15 for the 0.3.9 moves). kStdProductVersion is
+// deletes the forward (0.3.16 for the 0.3.9 moves). kStdProductVersion is
 // the version this tree ships. A row with removed_in <= that version must
 // not stay in the array: stdlib_layering.py fails and names it.
 // AURA_STD_AS_OF=X.Y.Z judges the table as of that version for one process,
@@ -37,7 +37,7 @@ namespace aura::module_search {
 
 // The release this tree's forwards are judged against. AURA_BUILD_VERSION
 // may be dev or nightly, which is not a product version.
-inline constexpr std::string_view kStdProductVersion = "0.3.14";
+inline constexpr std::string_view kStdProductVersion = "0.3.15";
 
 struct StdVersion {
     int major = 0;
@@ -109,14 +109,14 @@ struct StdRetired {
 };
 
 inline constexpr StdRetired kStdRetired[] = {
-    {"synthesize-v2", "synthesize", "0.3.9", "0.3.15", "(require \"std/synthesize\" all:)"},
-    {"pipeline", "synthesize", "0.3.9", "0.3.15", "(require \"std/synthesize\" all:)"},
-    {"compat", "", "0.3.9", "0.3.15",
+    {"synthesize-v2", "synthesize", "0.3.9", "0.3.16", "(require \"std/synthesize\" all:)"},
+    {"pipeline", "synthesize", "0.3.9", "0.3.16", "(require \"std/synthesize\" all:)"},
+    {"compat", "", "0.3.9", "0.3.16",
      "the engine forms (query :children (query :parent n)), (query :find name), and (query "
      ":by-marker m)"},
-    {"edsl-test-harness", "", "0.3.9", "0.3.15", "std/test (test-case / check)"},
-    {"ast-viz", "", "0.3.9", "0.3.15", "tools/ast-viz.aura in the aura source tree"},
-    {"bench", "", "0.3.9", "0.3.15", "tests/bench/bench.aura in the aura source tree"},
+    {"edsl-test-harness", "", "0.3.9", "0.3.16", "std/test (test-case / check)"},
+    {"ast-viz", "", "0.3.9", "0.3.16", "tools/ast-viz.aura in the aura source tree"},
+    {"bench", "", "0.3.9", "0.3.16", "tests/bench/bench.aura in the aura source tree"},
 };
 
 struct StdLeaving {
@@ -129,27 +129,27 @@ struct StdLeaving {
 };
 
 inline constexpr StdLeaving kStdLeaving[] = {
-    {"abc", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"algo-select", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"ant", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"boids", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"cgen", "aura-kir", "#5708", true, "0.3.9", "0.3.15"},
-    {"fss", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"git", "aura-git", "#5709", true, "0.3.9", "0.3.15"},
-    {"hyper-heuristic", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"kir", "aura-kir", "#5708", true, "0.3.9", "0.3.15"},
-    {"kir-build", "aura-kir", "#5708", true, "0.3.9", "0.3.15"},
-    {"kir-gpu", "aura-kir", "#5708", true, "0.3.9", "0.3.15"},
-    {"kir-sched", "aura-kir", "#5708", true, "0.3.9", "0.3.15"},
-    {"mcp", "aura-mcp", "#5709", true, "0.3.9", "0.3.15"},
-    {"moead", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"negative", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"pareto", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"portfolio", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"pso", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"qd", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"surrogate", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
-    {"swarm", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.15"},
+    {"abc", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"algo-select", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"ant", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"boids", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"cgen", "aura-kir", "#5708", true, "0.3.9", "0.3.16"},
+    {"fss", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"git", "aura-git", "#5709", true, "0.3.9", "0.3.16"},
+    {"hyper-heuristic", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"kir", "aura-kir", "#5708", true, "0.3.9", "0.3.16"},
+    {"kir-build", "aura-kir", "#5708", true, "0.3.9", "0.3.16"},
+    {"kir-gpu", "aura-kir", "#5708", true, "0.3.9", "0.3.16"},
+    {"kir-sched", "aura-kir", "#5708", true, "0.3.9", "0.3.16"},
+    {"mcp", "aura-mcp", "#5709", true, "0.3.9", "0.3.16"},
+    {"moead", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"negative", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"pareto", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"portfolio", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"pso", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"qd", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"surrogate", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
+    {"swarm", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.16"},
 };
 
 // "std/<stem>" or "std/<stem>.aura" → "<stem>", else "".

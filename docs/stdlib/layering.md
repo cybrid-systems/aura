@@ -198,7 +198,7 @@ table disagree, or when a retired name is back on disk or in the table above.
 
 Each row records `since` (the version that moved the name) and `removed_in`
 (the version that deletes the forward). The product version is
-`kStdProductVersion` in `src/compiler/std_retired.hh` (0.3.14 for this tree).
+`kStdProductVersion` in `src/compiler/std_retired.hh` (0.3.15 for this tree).
 `AURA_BUILD_VERSION` may be `dev` or `nightly`, so it is not the clock.
 `AURA_STD_AS_OF=X.Y.Z` judges the table as of that version for one process.
 A forward whose `removed_in` is still ahead of the current version loads and
@@ -237,30 +237,30 @@ capability check (#5700), not as std.
 
 | name | kind | since | removed_in | now |
 |------|------|-------|------------|-----|
-| `synthesize-v2` | forward | 0.3.9 | 0.3.15 | `std/synthesize` |
-| `pipeline` | forward | 0.3.9 | 0.3.15 | `std/synthesize` |
-| `compat` | removed | 0.3.9 | 0.3.15 | engine forms: `(query :children (query :parent n))`, `(query :find name)`, `(query :by-marker m)` |
-| `edsl-test-harness` | removed | 0.3.9 | 0.3.15 | `std/test` (`test-case` / `check`) |
-| `ast-viz` | removed | 0.3.9 | 0.3.15 | `tools/ast-viz.aura` |
-| `bench` | removed | 0.3.9 | 0.3.15 | `tests/bench/bench.aura` (with `tests/bench/bench-tasks.json`) |
-| `abc` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/abc.aura`, #5707) |
-| `algo-select` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/algo-select.aura`, #5707) |
-| `ant` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/ant.aura`, #5707) |
-| `boids` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/boids.aura`, #5707) |
-| `fss` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/fss.aura`, #5707) |
-| `hyper-heuristic` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/hyper-heuristic.aura`, #5707) |
-| `moead` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/moead.aura`, #5707) |
-| `negative` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/negative.aura`, #5707) |
-| `pareto` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pareto.aura`, #5707) |
-| `portfolio` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/portfolio.aura`, #5707) |
-| `pso` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pso.aura`, #5707) |
-| `qd` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/qd.aura`, #5707) |
-| `surrogate` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/surrogate.aura`, #5707) |
-| `swarm` | package | 0.3.9 | 0.3.15 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/swarm.aura`, #5707) |
-| `cgen` | package | 0.3.9 | 0.3.15 | `aura-kir` (`lib/contrib/aura-kir/cgen.aura`, #5708) |
-| `kir` | package | 0.3.9 | 0.3.15 | `aura-kir` (`lib/contrib/aura-kir/kir.aura`, #5708) |
-| `kir-build` | package | 0.3.9 | 0.3.15 | `aura-kir` (`lib/contrib/aura-kir/kir-build.aura`, #5708) |
-| `kir-gpu` | package | 0.3.9 | 0.3.15 | `aura-kir` (`lib/contrib/aura-kir/kir-gpu.aura`, #5708) |
-| `kir-sched` | package | 0.3.9 | 0.3.15 | `aura-kir` (`lib/contrib/aura-kir/kir-sched.aura`, #5708) |
-| `git` | package | 0.3.9 | 0.3.15 | `aura-git` (`lib/contrib/aura-git/git.aura`, #5709) |
-| `mcp` | package | 0.3.9 | 0.3.15 | `aura-mcp` (`lib/contrib/aura-mcp/mcp.aura`, #5709) |
+| `synthesize-v2` | forward | 0.3.9 | 0.3.16 | `std/synthesize` |
+| `pipeline` | forward | 0.3.9 | 0.3.16 | `std/synthesize` |
+| `compat` | removed | 0.3.9 | 0.3.16 | engine forms: `(query :children (query :parent n))`, `(query :find name)`, `(query :by-marker m)` |
+| `edsl-test-harness` | removed | 0.3.9 | 0.3.16 | `std/test` (`test-case` / `check`) |
+| `ast-viz` | removed | 0.3.9 | 0.3.16 | `tools/ast-viz.aura` |
+| `bench` | removed | 0.3.9 | 0.3.16 | `tests/bench/bench.aura` (with `tests/bench/bench-tasks.json`) |
+| `abc` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/abc.aura`, #5707) |
+| `algo-select` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/algo-select.aura`, #5707) |
+| `ant` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/ant.aura`, #5707) |
+| `boids` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/boids.aura`, #5707) |
+| `fss` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/fss.aura`, #5707) |
+| `hyper-heuristic` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/hyper-heuristic.aura`, #5707) |
+| `moead` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/moead.aura`, #5707) |
+| `negative` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/negative.aura`, #5707) |
+| `pareto` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pareto.aura`, #5707) |
+| `portfolio` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/portfolio.aura`, #5707) |
+| `pso` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pso.aura`, #5707) |
+| `qd` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/qd.aura`, #5707) |
+| `surrogate` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/surrogate.aura`, #5707) |
+| `swarm` | package | 0.3.9 | 0.3.16 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/swarm.aura`, #5707) |
+| `cgen` | package | 0.3.9 | 0.3.16 | `aura-kir` (`lib/contrib/aura-kir/cgen.aura`, #5708) |
+| `kir` | package | 0.3.9 | 0.3.16 | `aura-kir` (`lib/contrib/aura-kir/kir.aura`, #5708) |
+| `kir-build` | package | 0.3.9 | 0.3.16 | `aura-kir` (`lib/contrib/aura-kir/kir-build.aura`, #5708) |
+| `kir-gpu` | package | 0.3.9 | 0.3.16 | `aura-kir` (`lib/contrib/aura-kir/kir-gpu.aura`, #5708) |
+| `kir-sched` | package | 0.3.9 | 0.3.16 | `aura-kir` (`lib/contrib/aura-kir/kir-sched.aura`, #5708) |
+| `git` | package | 0.3.9 | 0.3.16 | `aura-git` (`lib/contrib/aura-git/git.aura`, #5709) |
+| `mcp` | package | 0.3.9 | 0.3.16 | `aura-mcp` (`lib/contrib/aura-mcp/mcp.aura`, #5709) |
