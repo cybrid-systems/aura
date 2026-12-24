@@ -72,7 +72,23 @@ static void ac3_prefix_covers_bare() {
     auto pos = src.find("void AuraJIT::invalidate_prefix");
     CHECK(pos != std::string::npos, "AC3: invalidate_prefix defined");
     if (pos != std::string::npos) {
-        auto win = src.substr(pos, 1500);
+        const auto brace = src.find('{', pos);
+        std::size_t end = src.size();
+        if (brace != std::string::npos) {
+            int depth = 0;
+            for (std::size_t i = brace; i < src.size(); ++i) {
+                if (src[i] == '{')
+                    ++depth;
+                else if (src[i] == '}') {
+                    --depth;
+                    if (depth == 0) {
+                        end = i + 1;
+                        break;
+                    }
+                }
+            }
+        }
+        auto win = src.substr(pos, end - pos);
         // Match bare equality and hash prefix
         CHECK(win.find("it->first == p") != std::string::npos ||
                   win.find("first == p") != std::string::npos,

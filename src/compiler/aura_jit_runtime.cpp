@@ -324,6 +324,10 @@ std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
 // W2's 2M-live trickle collect ~75 times in 64k string-heavy iterations;
 // a 64K stride amortizes that while still bounding dead-string growth.
 constexpr std::uint64_t kStringGcStride = 65536;
+// Once an incremental GC cycle is already active, advance remaining slices on a
+// tighter stride so the cycle completes and sweeps dead JIT/evaluator strings
+// before allocation churn snowballs the heap (cross-mode/dist #6013).
+constexpr std::uint64_t kStringGcActiveStride = 2048;
 std::atomic<std::uint64_t> g_string_gc_next{kStringGcStride};
 inline JitStringSlot* jit_string_slot_ptr(std::size_t idx) noexcept {
     const std::size_t chunk_idx = idx >> kStrChunkBits;
@@ -9014,6 +9018,10 @@ extern "C" void aura_jit_string_gc_poll() noexcept {
             // full incremental cycle so a minor streak cannot retain them.
             aura_gc_note_pending_reclaim();
             aura_maybe_collect_pairs_incremental();
+            const std::uint64_t after = g_string_alloc_since_gc.load(std::memory_order_relaxed);
+            const std::uint64_t stride =
+                aura_gc_scheduler_work_pending() ? kStringGcActiveStride : kStringGcStride;
+            g_string_gc_next.store(after + stride, std::memory_order_relaxed);
             break;
         }
     }
