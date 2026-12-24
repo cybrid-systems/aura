@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "issue": 6178,
+  "generated_at": "2026-12-24T09:36:22Z",
+  "quick": true,
+  "current_bin": "/home/dev/code/aura/build/aura",
+  "baseline_bin": "build_rel/aura",
+  "thresholds": "tests/bench/matrix_thresholds.json",
+  "results": [
+    {
+      "id": "parallel_compile",
+      "issue": 6167,
+      "description": "64-function module compile + invoke",
+      "target_speedup": 1.05,
+      "current_ms": 227.609,
+      "baseline_ms": 217.269,
+      "speedup_vs_v0313": 0.955,
+      "output": "3200160000",
+      "regression_floor": 0.7,
+      "status": "below_target"
+    },
+    {
+      "id": "cache_hit",
+      "issue": 6168,
+      "description": "warm object-cache compile path",
+      "target_speedup": 0.9,
+      "current_ms": 65.553,
+      "baseline_ms": 59.405,
+      "speedup_vs_v0313": 0.906,
+      "output": "450015000",
+      "regression_floor": 0.7,
+      "status": "pass"
+    },
+    {
+      "id": "tier1_cold_call",
+      "issue": 6169,
+      "description": "first native call through Tier-1 stencil",
+      "target_speedup": 0.9,
+      "current_ms": 23.933,
+      "baseline_ms": 20.997,
+      "speedup_vs_v0313": 0.877,
+      "output": "12502500",
+      "regression_floor": 0.7,
+      "status": "below_target"
+    },
+    {
+      "id": "hof_devirt",
+      "issue": 6170,
+      "description": "higher-order closure guarded devirtualization/inline",
+      "target_speedup": 1.05,
+      "current_ms": 68.655,
+      "baseline_ms": 66.203,
+      "speedup_vs_v0313": 0.964,
+      "output": "200010000",
+      "v8_ms": 9.652,
+      "aura_vs_v8": 0.141,
+      "regression_floor": 0.7,
+      "status": "below_target"
+    },
+    {
+      "id": "loop_osr",
+      "issue": 6171,
+      "description": "long loop OSR to Tier-2",
+      "target_speedup": 0.7,
+      "current_ms": 19.057,
+      "baseline_ms": 17.422,
+      "speedup_vs_v0313": 0.914,
+      "output": "3199960000",
+      "v8_ms": 8.922,
+      "aura_vs_v8": 0.468,
+      "regression_floor": 0.7,
+      "status": "pass"
+    },
+    {
+      "id": "gc_stackmap_roots",
+      "issue": 6172,
+      "description": "pair allocation + GC root scanning under stackmap roots",
+      "target_speedup": 0.9,
+      "current_ms": 19.985,
+      "baseline_ms": 20.11,
+      "speedup_vs_v0313": 1.006,
+      "output": "6400000000",
+      "regression_floor": 0.7,
+      "status": "pass"
+    },
+    {
+      "id": "tree_alloc",
+      "issue": 6172,
+      "description": "tree/cons allocation and root marking",
+      "target_speedup": 0.9,
+      "current_ms": 82.867,
+      "baseline_ms": 77.95,
+      "speedup_vs_v0313": 0.941,
+      "output": "120000",
+      "v8_ms": 13.802,
+      "aura_vs_v8": 0.167,
+      "regression_floor": 0.7,
+      "status": "pass"
+    },
+    {
+      "id": "large_heap_gc",
+      "issue": 6176,
+      "description": "large-heap allocation and GC pause",
+      "target_speedup": 0.9,
+      "current_ms": 101.636,
+      "baseline_ms": 91.281,
+      "speedup_vs_v0313": 0.898,
+      "output": "150000",
+      "v8_ms": 9.925,
+      "aura_vs_v8": 0.098,
+      "regression_floor": 0.7,
+      "status": "below_target"
+    },
+    {
+      "id": "fiber_stackmap_walk",
+      "issue": 6173,
+      "description": "multi-fiber STW frame traversal",
+      "target_speedup": 0.7,
+      "current_ms": 9.226,
+      "baseline_ms": 8.976,
+      "speedup_vs_v0313": 0.973,
+      "output": "528",
+      "regression_floor": 0.7,
+      "status": "pass"
+    },
+    {
+      "id": "escape_pair_sroa",
+      "issue": 6174,
+      "description": "escape-analysis pair SROA/stack allocation",
+      "target_speedup": 1.05,
+      "current_ms": 20.743,
+      "baseline_ms": 21.583,
+      "speedup_vs_v0313": 1.04,
+      "output": "6400000000",
+      "regression_floor": 0.7,
+      "status": "below_target"
+    },
+    {
+      "id": "fiber_frame_reuse",
+      "issue": 6175,
+      "description": "high-frequency spawn-join frame reuse",
+      "target_speedup": 0.95,
+      "current_ms": 9.21,
+      "baseline_ms": 9.323,
+      "speedup_vs_v0313": 1.012,
+      "output": "496",
+      "regression_floor": 0.7,
+      "status": "pass"
+    },
+    {
+      "id": "simd_vector_fill",
+      "issue": 6176,
+      "description": "vector-fill!/vector-copy SIMD kernels vs V8",
+      "target_speedup": 1.05,
+      "current_ms": 15.265,
+      "baseline_ms": 14.527,
+      "speedup_vs_v0313": 0.952,
+      "output": "319600",
+      "v8_ms": 9.938,
+      "aura_vs_v8": 0.651,
+      "regression_floor": 0.7,
+      "status": "below_target"
+    },
+    {
+      "id": "pgo_bolt_toolchain",
+      "issue": 6177,
+      "description": "PGO+BOLT toolchain self-test",
+      "target_speedup": 0.95,
+      "current_ms": 76.334,
+      "baseline_ms": 76.334,
+      "speedup_vs_v0313": 1.0,
+      "output": "BOLT self-test",
+      "regression_floor": 0.7,
+      "status": "pass"
+    }
+  ],
+  "gate": {
+    "passed": true,
+    "failures": []
+  },
+  "vs_v8": {
+    "available": true,
+    "rows": [
+      {
+        "id": "hof_devirt",
+        "v8_ms": 9.652,
+        "aura_vs_v8": 0.141
+      },
+      {
+        "id": "loop_osr",
+        "v8_ms": 8.922,
+        "aura_vs_v8": 0.468
+      },
+      {
+        "id": "tree_alloc",
+        "v8_ms": 13.802,
+        "aura_vs_v8": 0.167
+      },
+      {
+        "id": "large_heap_gc",
+        "v8_ms": 9.925,
+        "aura_vs_v8": 0.098
+      },
+      {
+        "id": "simd_vector_fill",
+        "v8_ms": 9.938,
+        "aura_vs_v8": 0.651
+      }
+    ]
+  },
+  "vs_jvm": {
+    "available": true,
+    "source": "tests/bench/vs-jvm/results/vs-jvm-20261221T142913Z.json",
+    "rows": [
+      {
+        "workload": "W1",
+        "tool": "aura",
+        "wall_ms": 5226.079456973821,
+        "rss_bytes": null
+      },
+      {
+        "workload": "W2",
+        "tool": "aura",
+        "wall_ms": 2922.305857995525,
+        "rss_bytes": null
+      },
+      {
+        "workload": "W3",
+        "tool": "aura",
+        "wall_ms": 1075.4954760195687,
+        "rss_bytes": null
+      },
+      {
+        "workload": "W4",
+        "tool": "aura",
+        "wall_ms": 274.41166096832603,
+        "rss_bytes": null
+      },
+      {
+        "workload": "W5",
+        "tool": "aura",
+        "wall_ms": 546.3707300368696,
+        "rss_bytes": null
+      }
+    ]
+  }
+}

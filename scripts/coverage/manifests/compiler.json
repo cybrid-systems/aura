@@ -25618,6 +25618,52 @@
  ]
  },
  {
+ "issue": 6178,
+ "title": "v0.3.15 full benchmark matrix (v0.3.13 baseline + V8/JVM), structured JSON report, diff summary and anti-regression gate.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "tests/bench/matrix_gate.py",
+ "contains": [
+ "workload_specs",
+ "check_gate",
+ "diff_reports",
+ "vs_v8",
+ "vs_jvm"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "tests/bench/matrix_thresholds.json",
+ "contains": [
+ "regression_tolerance_percent",
+ "simd_vector_fill",
+ "hof_devirt",
+ "pgo_bolt_toolchain"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "tests/bench/matrix_gate.py",
+ "contains": [
+ "parallel_compile",
+ "escape_pair_sroa",
+ "fiber_frame_reuse",
+ "fiber_stackmap_walk"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "tests/python/process/test_adaptive_jit.py",
+ "contains": [
+ "test_v0315_benchmark_matrix_gate",
+ "matrix_gate.py",
+ "matrix self-test passed"
+ ]
+ }
+ ]
+ },
+ {
  "issue": 6177,
  "title": "Release build PGO training corpus and LLVM 23 BOLT post-link layout optimization pipeline.",
  "checks": [

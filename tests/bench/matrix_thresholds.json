@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "issue": 6178,
+  "baseline_note": "v0.3.13 baseline is build_rel/aura or AURA_V0313_BIN; values are medians of timed workload runs.",
+  "regression_tolerance_percent": 15,
+  "regression_floor": 0.70,
+  "workloads": {
+    "parallel_compile": {"issue": 6167, "target_speedup": 1.05, "description": "64-function module compile + invoke"},
+    "cache_hit": {"issue": 6168, "target_speedup": 0.90, "description": "warm object-cache compile path"},
+    "tier1_cold_call": {"issue": 6169, "target_speedup": 0.90, "description": "first native call through Tier-1 stencil"},
+    "hof_devirt": {"issue": 6170, "target_speedup": 1.05, "description": "higher-order closure guarded devirtualization/inline"},
+    "loop_osr": {"issue": 6171, "target_speedup": 0.70, "description": "long loop OSR to Tier-2"},
+    "gc_stackmap_roots": {"issue": 6172, "target_speedup": 0.90, "description": "pair allocation + GC root scanning under stackmap roots"},
+    "tree_alloc": {"issue": 6172, "target_speedup": 0.90, "description": "tree/cons allocation and root marking"},
+    "large_heap_gc": {"issue": 6176, "target_speedup": 0.90, "description": "large-heap allocation and GC pause"},
+    "fiber_stackmap_walk": {"issue": 6173, "target_speedup": 0.70, "description": "multi-fiber STW frame traversal"},
+    "escape_pair_sroa": {"issue": 6174, "target_speedup": 1.05, "description": "escape-analysis pair SROA/stack allocation"},
+    "fiber_frame_reuse": {"issue": 6175, "target_speedup": 0.95, "description": "high-frequency spawn-join frame reuse"},
+    "simd_vector_fill": {"issue": 6176, "target_speedup": 1.05, "description": "vector-fill!/vector-copy SIMD kernels vs V8"},
+    "pgo_bolt_toolchain": {"issue": 6177, "target_speedup": 0.95, "description": "PGO+BOLT toolchain self-test"},
+    "external_matrix": {"issue": 6178, "target_speedup": 1.00, "description": "full matrix report + diff gate"}
+  }
+}

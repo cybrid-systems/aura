@@ -79,6 +79,11 @@ CASES = (
         "PGO + LLVM BOLT toolchain pipeline",
         "AdaptiveJit.test_pgo_bolt_toolchain_pipeline",
     ),
+    (
+        6178,
+        "v0.3.15 benchmark matrix and regression gate",
+        "AdaptiveJit.test_v0315_benchmark_matrix_gate",
+    ),
 )
 
 PROGRAM = """\
@@ -349,6 +354,20 @@ class AdaptiveJit(unittest.TestCase):
         )
         self.assertEqual(dry.returncode, 0, dry.stderr[-800:])
         self.assertIn("--reorder-functions=hfsort", dry.stdout)
+
+    def test_v0315_benchmark_matrix_gate(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        self.assertTrue((root / "tests" / "bench" / "matrix_gate.py").exists())
+        self.assertTrue((root / "tests" / "bench" / "matrix_thresholds.json").exists())
+        proc = subprocess.run(
+            [sys.executable, str(root / "tests" / "bench" / "matrix_gate.py"), "--self-test"],
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(120),
+            cwd=root,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-1000:] + proc.stdout[-1000:])
+        self.assertIn("matrix self-test passed", proc.stdout)
 
     def test_jit_adaptive_stats_fields(self) -> None:
         program = """\
