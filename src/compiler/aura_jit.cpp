@@ -6225,9 +6225,13 @@ public:
         // Issue #4601: direct self-call activation id.
         reg("aura_jit_native_self_id", (void*)aura_jit_native_self_id);
         // Issue #5174: native frame ceiling. The host take lives in exec_jit.
-        reg("aura_stackmap_roots_push", reinterpret_cast<void*>(&aura_stackmap_roots_push));
-        reg("aura_stackmap_roots_pop", reinterpret_cast<void*>(&aura_stackmap_roots_pop));
-        reg("aura_stackmap_roots_scan_cb", reinterpret_cast<void*>(&aura_stackmap_roots_scan_cb));
+        if (aura_stackmap_roots_push != nullptr)
+            reg("aura_stackmap_roots_push", reinterpret_cast<void*>(&aura_stackmap_roots_push));
+        if (aura_stackmap_roots_pop != nullptr)
+            reg("aura_stackmap_roots_pop", reinterpret_cast<void*>(&aura_stackmap_roots_pop));
+        if (aura_stackmap_roots_scan_cb != nullptr)
+            reg("aura_stackmap_roots_scan_cb",
+                reinterpret_cast<void*>(&aura_stackmap_roots_scan_cb));
         reg("aura_jit_depth_enter", (void*)aura_jit_depth_enter);
         reg("aura_jit_depth_leave", (void*)aura_jit_depth_leave);
         reg("aura_deopt_inc", (void*)aura_deopt_inc);
@@ -7121,7 +7125,7 @@ public:
                 metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
             return nullptr;
         }
-        if (pair_gc_root_mode()) {
+        if (pair_gc_root_mode() && aura::compiler::stackmap::register_jit_stackmap != nullptr) {
             const auto root_n = fn.local_count > 0 ? fn.local_count : 1;
             (void)aura::compiler::stackmap::register_jit_stackmap(
                 fn_name.c_str(),

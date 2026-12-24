@@ -63,7 +63,7 @@ struct JitLayout {
 
 [[nodiscard]] bool register_jit_stackmap(const char* function_name,
                                          std::span<const std::uint8_t> object_bytes,
-                                         std::uint32_t root_count);
+                                         std::uint32_t root_count) __attribute__((weak));
 [[nodiscard]] bool lookup_jit_layout(std::string_view function_name, JitLayout& out);
 
 [[nodiscard]] std::uint64_t registered_jit_layout_count() noexcept;
@@ -149,8 +149,9 @@ struct RootSource {
 
 extern "C" void aura_stackmap_roots_push(const char* function_name, const void* frame_base,
                                          const std::int64_t* fallback_slots,
-                                         std::uint32_t fallback_count);
-extern "C" void aura_stackmap_roots_pop();
-extern "C" void aura_stackmap_roots_scan_cb(void (*callback)(std::int64_t, void*), void* user_data);
+                                         std::uint32_t fallback_count) __attribute__((weak));
+extern "C" void aura_stackmap_roots_pop() __attribute__((weak));
+extern "C" void aura_stackmap_roots_scan_cb(void (*callback)(std::int64_t, void*), void* user_data)
+    __attribute__((weak));
 
 #endif // AURA_COMPILER_STACKMAP_HH
