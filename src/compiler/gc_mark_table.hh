@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "compiler/gc_heap_registry.hh"
+#include "core/simd_kernels.hh" // Issue #6176: SIMD mark-bitmap clear
 
 namespace aura::compiler {
 
@@ -101,8 +102,9 @@ public:
     // Only valid while the owning vector is not resized (same rule as
     // data()); mark phases use it to zero the bitmap for a new cycle.
     void clear_all() const noexcept {
-        for (std::size_t i = 0; i < size_; ++i)
-            std::atomic_ref<Mark>(data_[i]).store(Mark::Dead, std::memory_order_relaxed);
+        static_assert(sizeof(Mark) == 1 && static_cast<unsigned>(Mark::Dead) == 0,
+                      "SIMD mark bitmap clear requires Dead == 0");
+        simd::fill_zero_bytes(data_, size_ * sizeof(Mark));
     }
 
 private:

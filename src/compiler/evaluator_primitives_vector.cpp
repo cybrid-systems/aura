@@ -1275,10 +1275,16 @@ void RegSplitParts::register_vector_seq_primitives(
                 start = end;
             // Copy the slice out BEFORE the mint: mint_vector may reuse a
             // dead slot and reallocate the heap's element storage.
-            std::vector<EvalValue> elems;
-            elems.reserve(end - start);
-            for (std::size_t i = start; i < end; ++i)
-                elems.push_back(vector_heap[idx][i]);
+            static_assert(sizeof(EvalValue) == sizeof(std::uint64_t) &&
+                              std::is_trivially_copyable_v<EvalValue>,
+                          "vector SIMD copy requires 8-byte trivially copyable EvalValue");
+            std::vector<EvalValue> elems(end - start);
+            if (end > start) {
+                const std::span<const EvalValue> source(vector_heap[idx].data(),
+                                                        vector_heap[idx].size());
+                const auto slice = source.subspan(start, end - start);
+                aura::simd::copy_u64(elems.data(), slice.data(), end - start);
+            }
             const auto out = ev.mint_vector(std::move(elems), /*check_quota=*/true);
             if (out == Evaluator::kFileHeapMintDenied) {
                 return make_primitive_error(
@@ -1349,8 +1355,15 @@ void RegSplitParts::register_vector_seq_primitives(
                     ev.gc_satb_write_slow(slot);
                 ev.inc_gc_satb_push(a[1]);
             }
-            for (auto& slot : vector_heap[idx])
-                slot = a[1];
+            static_assert(sizeof(EvalValue) == sizeof(std::uint64_t) &&
+                              std::is_trivially_copyable_v<EvalValue>,
+                          "vector SIMD fill requires 8-byte trivially copyable EvalValue");
+            auto vector_slots =
+                std::span<EvalValue>(vector_heap[idx].data(), vector_heap[idx].size());
+            aura::simd::fill_u64(
+                std::span<std::uint64_t>(reinterpret_cast<std::uint64_t*>(vector_slots.data()),
+                                         vector_slots.size()),
+                static_cast<std::uint64_t>(a[1].val));
             if ((barrier & kAuraGcBarrierCard) != 0)
                 ev.gc_card_mark_vector(idx, a[1]);
             ev.set_vector_layout_fill(idx, a[1]);

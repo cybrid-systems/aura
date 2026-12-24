@@ -68,6 +68,11 @@ CASES = (
         "Escape analysis driven pair SROA stack allocation",
         "AdaptiveJit.test_escape_sroa_pair_stack_allocation",
     ),
+    (
+        6176,
+        "SIMD vector-fill and vector-copy builtins",
+        "AdaptiveJit.test_simd_vector_fill_copy",
+    ),
 )
 
 PROGRAM = """\
@@ -276,10 +281,14 @@ class AdaptiveJit(unittest.TestCase):
             "AURA_TIER_JIT_TRACE": "1",
             "AURA_ESCAPE": "1",
         }
-        proc_on = run_program(program, base_env)
-        env_off = dict(base_env)
-        env_off["AURA_ESCAPE"] = "0"
-        proc_off = run_program(program, env_off)
+        with tempfile.TemporaryDirectory() as cache_on, tempfile.TemporaryDirectory() as cache_off:
+            env_on = dict(base_env)
+            env_on["AURA_JIT_CACHE_DIR"] = cache_on
+            env_off = dict(base_env)
+            env_off["AURA_ESCAPE"] = "0"
+            env_off["AURA_JIT_CACHE_DIR"] = cache_off
+            proc_on = run_program(program, env_on)
+            proc_off = run_program(program, env_off)
         self.assertIn("native call ok", proc_on.stderr)
         on_lines = proc_on.stdout.strip().splitlines()
         off_lines = proc_off.stdout.strip().splitlines()
@@ -290,6 +299,18 @@ class AdaptiveJit(unittest.TestCase):
         self.assertGreater(int(on_fields["STACK"]), 0)
         self.assertGreater(int(on_fields["SREP"]), 0)
         self.assertEqual(int(off_fields["STACK"]), 0)
+
+    def test_simd_vector_fill_copy(self) -> None:
+        program = """\
+(define v (make-vector 1000 1))
+(vector-fill! v 42)
+(define w (vector-copy v 10 20))
+(display (vector-ref v 999)) (display " ") (display (vector-ref w 9)) (newline)
+"""
+        proc = run_program(program, {})
+        self.assertEqual(proc.stdout.strip(), "42 42")
+        baseline = run_program(program, {"AURA_JIT": "0"})
+        self.assertEqual(proc.stdout.strip(), baseline.stdout.strip())
 
     def test_jit_adaptive_stats_fields(self) -> None:
         program = """\

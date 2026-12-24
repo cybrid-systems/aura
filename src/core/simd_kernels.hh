@@ -1,0 +1,145 @@
+// simd_kernels.hh - Issue #6176: runtime-dispatched AVX2 / NEON / scalar
+// kernels for GC mark-bitmap clearing and core container builtins.
+#ifndef AURA_CORE_SIMD_KERNELS_HH
+#define AURA_CORE_SIMD_KERNELS_HH
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+#if defined(__x86_64__)
+#include <immintrin.h>
+#endif
+
+namespace aura::simd {
+
+enum class Backend : std::uint8_t {
+    Scalar = 0,
+    Neon = 1,
+    Avx2 = 2,
+};
+
+inline Backend active_backend() noexcept {
+    static const Backend backend = [] {
+#if defined(__aarch64__)
+        return Backend::Neon;
+#elif defined(__x86_64__)
+        return __builtin_cpu_supports("avx2") ? Backend::Avx2 : Backend::Scalar;
+#else
+        return Backend::Scalar;
+#endif
+    }();
+    return backend;
+}
+
+inline const char* backend_name() noexcept {
+    switch (active_backend()) {
+        case Backend::Neon:
+            return "neon";
+        case Backend::Avx2:
+            return "avx2";
+        case Backend::Scalar:
+            return "scalar";
+    }
+    return "scalar";
+}
+
+inline void fill_zero_bytes(void* dst, std::size_t bytes) noexcept {
+    if (dst == nullptr || bytes == 0) {
+        return;
+    }
+    auto view = std::span<std::uint8_t>(static_cast<std::uint8_t*>(dst), bytes);
+    std::size_t index = 0;
+#if defined(__aarch64__)
+    const uint8x16_t zero = vdupq_n_u8(0);
+    for (; index + 64 <= bytes; index += 64) {
+        vst1q_u8(view.subspan(index, 16).data(), zero);
+        vst1q_u8(view.subspan(index + 16, 16).data(), zero);
+        vst1q_u8(view.subspan(index + 32, 16).data(), zero);
+        vst1q_u8(view.subspan(index + 48, 16).data(), zero);
+    }
+    for (; index + 16 <= bytes; index += 16) {
+        vst1q_u8(view.subspan(index, 16).data(), zero);
+    }
+#elif defined(__x86_64__)
+    if (active_backend() == Backend::Avx2) {
+        for (; index + 32 <= bytes; index += 32) {
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(view.subspan(index, 32).data()),
+                                _mm256_setzero_si256());
+        }
+    }
+#endif
+    for (; index < bytes; ++index) {
+        view[index] = 0;
+    }
+}
+
+inline void fill_u64(std::span<std::uint64_t> view, std::uint64_t value) noexcept {
+    const std::size_t count = view.size();
+    if (view.data() == nullptr || count == 0) {
+        return;
+    }
+    std::size_t index = 0;
+#if defined(__aarch64__)
+    const uint64x2_t duplicated = vdupq_n_u64(value);
+    for (; index + 4 <= count; index += 4) {
+        vst1q_u64(view.subspan(index, 2).data(), duplicated);
+        vst1q_u64(view.subspan(index + 2, 2).data(), duplicated);
+    }
+    for (; index + 2 <= count; index += 2) {
+        vst1q_u64(view.subspan(index, 2).data(), duplicated);
+    }
+#elif defined(__x86_64__)
+    if (active_backend() == Backend::Avx2) {
+        const __m256i duplicated = _mm256_set1_epi64x(static_cast<long long>(value));
+        for (; index + 4 <= count; index += 4) {
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(view.subspan(index, 4).data()),
+                                duplicated);
+        }
+    }
+#endif
+    for (; index < count; ++index) {
+        view[index] = value;
+    }
+}
+
+inline void copy_u64(void* dst, const void* src, std::size_t count) noexcept {
+    if (dst == nullptr || src == nullptr || count == 0) {
+        return;
+    }
+    auto out = std::span<std::uint64_t>(static_cast<std::uint64_t*>(dst), count);
+    auto input_view = std::span<const std::uint64_t>(static_cast<const std::uint64_t*>(src), count);
+    if (out.data() == input_view.data()) {
+        return;
+    }
+    std::size_t index = 0;
+#if defined(__aarch64__)
+    for (; index + 4 <= count; index += 4) {
+        const uint64x2_t first = vld1q_u64(input_view.subspan(index, 2).data());
+        const uint64x2_t second = vld1q_u64(input_view.subspan(index + 2, 2).data());
+        vst1q_u64(out.subspan(index, 2).data(), first);
+        vst1q_u64(out.subspan(index + 2, 2).data(), second);
+    }
+    for (; index + 2 <= count; index += 2) {
+        vst1q_u64(out.subspan(index, 2).data(), vld1q_u64(input_view.subspan(index, 2).data()));
+    }
+#elif defined(__x86_64__)
+    if (active_backend() == Backend::Avx2) {
+        for (; index + 4 <= count; index += 4) {
+            const __m256i block = _mm256_loadu_si256(
+                reinterpret_cast<const __m256i*>(input_view.subspan(index, 4).data()));
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(out.subspan(index, 4).data()), block);
+        }
+    }
+#endif
+    for (; index < count; ++index) {
+        out[index] = input_view[index];
+    }
+}
+
+} // namespace aura::simd
+
+#endif // AURA_CORE_SIMD_KERNELS_HH

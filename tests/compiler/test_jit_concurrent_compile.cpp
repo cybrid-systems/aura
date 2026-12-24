@@ -28,6 +28,8 @@
 
 #include "compiler/aura_jit.h"
 #include "compiler/stackmap.hh"
+#include "compiler/gc_mark_table.hh"
+#include "core/simd_kernels.hh"
 #include <bit>
 #include <cstdio>
 #include <fstream>
@@ -389,6 +391,58 @@ static bool test_feedback_branch_weights() {
     return true;
 }
 
+// Issue #6176: runtime-dispatched AVX2/NEON/scalar kernels and mark-table
+// clear integration.
+static bool test_simd_kernels() {
+    std::println("\n--- Test: SIMD kernel backend ---");
+    CHECK(std::string_view(aura::simd::backend_name()) != "", "SIMD backend named");
+    bool zero_exact = true;
+    std::array<std::uint8_t, 257> byte_scratch{};
+    for (std::size_t size = 0; size <= byte_scratch.size(); ++size) {
+        byte_scratch.fill(0xA5U);
+        aura::simd::fill_zero_bytes(byte_scratch.data(), size);
+        for (std::size_t index = 0; index < byte_scratch.size(); ++index) {
+            const auto expected = index < size ? std::uint8_t{0} : std::uint8_t{0xA5};
+            if (byte_scratch[index] != expected) {
+                zero_exact = false;
+                break;
+            }
+        }
+    }
+    CHECK(zero_exact, "SIMD fill_zero_bytes exact for every tail length");
+    std::array<std::uint64_t, 65> source{};
+    std::array<std::uint64_t, 65> copied{};
+    bool fill_exact = true;
+    bool copy_exact = true;
+    for (std::size_t size = 0; size <= source.size(); ++size) {
+        for (std::size_t index = 0; index < source.size(); ++index) {
+            source[index] = index * 0x10001ULL + 7U;
+            copied[index] = 0xDEADBEEFULL;
+        }
+        aura::simd::fill_u64(std::span<std::uint64_t>(copied.data(), size), 0x123456789ULL);
+        fill_exact = fill_exact &&
+                     std::all_of(copied.begin(), copied.begin() + static_cast<std::ptrdiff_t>(size),
+                                 [](std::uint64_t value) { return value == 0x123456789ULL; }) &&
+                     std::all_of(copied.begin() + static_cast<std::ptrdiff_t>(size), copied.end(),
+                                 [](std::uint64_t value) { return value == 0xDEADBEEFULL; });
+        aura::simd::copy_u64(copied.data(), source.data(), size);
+        copy_exact = copy_exact &&
+                     std::equal(source.begin(), source.begin() + static_cast<std::ptrdiff_t>(size),
+                                copied.begin()) &&
+                     std::all_of(copied.begin() + static_cast<std::ptrdiff_t>(size), copied.end(),
+                                 [](std::uint64_t value) { return value == 0xDEADBEEFULL; });
+    }
+    CHECK(fill_exact, "SIMD fill_u64 exact for every tail length");
+    CHECK(copy_exact, "SIMD copy_u64 exact for every tail length");
+    std::vector<aura::compiler::Mark> marks(257, aura::compiler::Mark::Old);
+    aura::compiler::ByteMarkTable table(marks);
+    table.clear_all();
+    CHECK(std::all_of(marks.begin(), marks.end(),
+                      [](aura::compiler::Mark mark) { return mark == aura::compiler::Mark::Dead; }),
+          "SIMD mark table clear resets every slot to Dead");
+    return true;
+}
+
 static void stackmap_collect_raw(void* ctx, std::int64_t raw) {
     static_cast<std::vector<std::int64_t>*>(ctx)->push_back(raw);
 }
@@ -667,6 +721,7 @@ int main(int argc, char** argv) {
     test_epoch_arbitration_drops_stale();
     test_function_hash_body_only_recompile();
     test_feedback_branch_weights();
+    test_simd_kernels();
     test_stackmap_parser_and_frame_walk();
     test_compile_invalidate_churn();
 #endif

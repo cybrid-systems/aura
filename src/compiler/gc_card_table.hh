@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include "core/simd_kernels.hh" // Issue #6176: SIMD card-block scrub
 
 namespace aura::compiler {
 
@@ -42,6 +43,11 @@ public:
     ~StickyCardTable() {
         for (auto& slot : blocks_) {
             CardBlock* block_ptr = slot.exchange(nullptr, std::memory_order_acq_rel);
+            if (block_ptr != nullptr) {
+                // Issue #6176: scrub the retired block's dirty-word bitmap
+                // with the shared SIMD zero kernel before free.
+                simd::fill_zero_bytes(block_ptr->words.data(), sizeof(block_ptr->words));
+            }
             delete block_ptr;
         }
     }

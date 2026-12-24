@@ -25618,6 +25618,62 @@
  ]
  },
  {
+ "issue": 6176,
+ "title": "Runtime-dispatched AVX2/NEON/scalar SIMD kernels for GC mark-bitmap clear, card-block scrub and vector fill/copy.",
+ "checks": [
+ {
+ "ac": "AC1",
+ "path": "src/core/simd_kernels.hh",
+ "contains": [
+ "active_backend",
+ "vdupq_n_u64",
+ "_mm256_set1_epi64x",
+ "fill_zero_bytes",
+ "copy_u64"
+ ]
+ },
+ {
+ "ac": "AC2",
+ "path": "src/compiler/gc_mark_table.hh",
+ "contains": [
+ "simd::fill_zero_bytes"
+ ]
+ },
+ {
+ "ac": "AC3",
+ "path": "src/compiler/gc_card_table.hh",
+ "contains": [
+ "simd::fill_zero_bytes"
+ ]
+ },
+ {
+ "ac": "AC4",
+ "path": "src/compiler/evaluator_primitives_vector.cpp",
+ "contains": [
+ "aura::simd::fill_u64",
+ "aura::simd::copy_u64"
+ ]
+ },
+ {
+ "ac": "AC5",
+ "path": "tests/compiler/test_jit_concurrent_compile.cpp",
+ "contains": [
+ "SIMD kernel backend",
+ "SIMD fill_u64 exact",
+ "SIMD mark table clear"
+ ]
+ },
+ {
+ "ac": "AC6",
+ "path": "tests/python/process/test_adaptive_jit.py",
+ "contains": [
+ "test_simd_vector_fill_copy",
+ "vector-fill!"
+ ]
+ }
+ ]
+ },
+ {
  "issue": 6175,
  "title": "Short-lived fiber stack TLS reuse to reduce spawn-join frame allocation and switch overhead.",
  "checks": [
