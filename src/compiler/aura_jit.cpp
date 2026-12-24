@@ -7177,8 +7177,11 @@ public:
                     }
                     if (fn_ptr != nullptr) {
                         if (aot_last) {
-                            last_module_ctx_ = task_ctx;
+                            // Destroy the previous snapshot module while its
+                            // context is still alive; module destructors
+                            // unlink from the owning LLVMContext.
                             last_module_ = std::move(aot_last);
+                            last_module_ctx_ = task_ctx;
                         }
                         if (fn.name && fn.name[0]) {
                             if (aot_per_fn) {

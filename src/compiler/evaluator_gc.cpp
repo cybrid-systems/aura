@@ -3046,9 +3046,10 @@ void Evaluator::inc_gc_abort() noexcept {
 }
 bool Evaluator::reclaim_tw_incremental_step(
     std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
-    std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
-    bool have_roots, bool more_root_chunks, bool remark_roots_complete, bool force_full_cycle,
-    bool& out_cycle_done, std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
+    std::uint64_t /*slice_start_us*/, std::int64_t /*slice_wall_start_ms*/,
+    std::uint64_t slice_budget_us, bool have_roots, bool more_root_chunks,
+    bool remark_roots_complete, bool force_full_cycle, bool& out_cycle_done,
+    std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
     // Pair TLAB reservations can run ahead of the heap snapshot between GC
     // slices; keep enough mark-bitmap headroom that a fresh pair always gets
     // its seen bit at mint time instead of accumulating an unmarked prefix
@@ -3118,8 +3119,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                 gc_watchdog::note_cycle_end();
         }
     } watchdog_done_guard{out_cycle_done};
+    // Issue #5754 follow-up: budget slices by collector CPU time, not wall
+    // time. Under runner contention a wall-budgeted slice can be preempted
+    // before doing its marking work, delaying full-cycle JIT string sweeps.
     const std::uint64_t slice_cpu_start_us = gc_thread_cpu_us();
-    std::uint64_t deadline_us = slice_start_us + slice_budget_us;
+    std::uint64_t deadline_us = slice_cpu_start_us + slice_budget_us;
     auto push_env_to = [](const Env& e, std::vector<EvalValue>& dst) {
         auto bind_guard = e.lock_bindings_shared();
         const auto named = e.bindings();
@@ -3776,11 +3780,11 @@ bool Evaluator::reclaim_tw_incremental_step(
     // Issue #6081: cap remark extension to max(2*slice, 16ms) instead of 100ms
     // so remark still finishes without livelock while bounding tail STW pause.
     if (st.phase == IncGcState::Phase::Remark && have_roots)
-        deadline_us = aura::gc_trace::now_steady_us() +
+        deadline_us = gc_thread_cpu_us() +
                       std::max<std::uint64_t>(slice_budget_us * 2, ::aura::scale::kSixteenThousand);
     // ── Phase 2: Incremental Mark Slice ────────────────────────────────────
     if (st.phase == IncGcState::Phase::Marking &&
-        (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
+        (!have_roots || gc_thread_cpu_us() < deadline_us)) {
         const std::uint64_t mark_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t mark_w0 = aura::gc_trace::now_wall_ms();
         std::size_t slice_marked = 0;
@@ -3869,7 +3873,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     batch += done_here;
                     if (batch >= kMarkCheckBatch) {
                         batch = 0;
-                        if (aura::gc_trace::now_steady_us() >= deadline_us) {
+                        if (gc_thread_cpu_us() >= deadline_us) {
                             budget_exhausted = true;
                             break;
                         }
@@ -3898,7 +3902,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     [](std::uint64_t id) { return closures_shard_index(id); });
             if (!more.empty())
                 absorb_frames(more);
-            if (aura::gc_trace::now_steady_us() >= deadline_us) {
+            if (gc_thread_cpu_us() >= deadline_us) {
                 budget_exhausted = true;
                 break;
             }
@@ -3931,8 +3935,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     // (#5715 max < 20 ms). The loop yields like the incremental mark. SATB
     // stays armed until the worklist drains.
     if (st.phase == IncGcState::Phase::Remark && (have_roots || st.remark_roots_done) &&
-        (st.marked_count == 0 || st.remark_roots_done ||
-         aura::gc_trace::now_steady_us() < deadline_us)) {
+        (st.marked_count == 0 || st.remark_roots_done || gc_thread_cpu_us() < deadline_us)) {
         const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
         // Issue #5784: last chance to see a newborn before SATB disarms.
@@ -4019,7 +4022,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                           chain_before);
                     if (batch >= kRemarkCheckBatch) {
                         batch = 0;
-                        if (aura::gc_trace::now_steady_us() >= deadline_us) {
+                        if (gc_thread_cpu_us() >= deadline_us) {
                             remark_budget_exhausted = true;
                             break;
                         }
@@ -4036,7 +4039,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     [](std::uint64_t id) { return closures_shard_index(id); });
             if (!more.empty())
                 absorb_frames(more);
-            if (aura::gc_trace::now_steady_us() >= deadline_us) {
+            if (gc_thread_cpu_us() >= deadline_us) {
                 remark_budget_exhausted = true;
                 break;
             }
@@ -4087,7 +4090,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             // bounded-sweep guard. The next slice starts Sweeping with a
             // fresh budget (same-slice sweep is kept for tiny heaps so
             // one-slice cycles do not double their reclaim window).
-            const std::uint64_t now_us = aura::gc_trace::now_steady_us();
+            const std::uint64_t now_us = gc_thread_cpu_us();
             constexpr std::size_t kRemarkSweepBacklogSlots = std::size_t{4} * std::size_t{8192};
             const std::size_t sweep_backlog =
                 st.n_pairs + st.n_strings + st.n_vecs + st.n_cells + st.n_floats + st.n_hashes;
@@ -4106,7 +4109,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     }
     // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────
     if (st.phase == IncGcState::Phase::Sweeping &&
-        (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
+        (!have_roots || gc_thread_cpu_us() < deadline_us)) {
         inc_sweep_deferred_.store(false, std::memory_order_relaxed);
         const std::uint64_t sweep_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t sweep_w0 = aura::gc_trace::now_wall_ms();
@@ -4118,9 +4121,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         // slower core. One sub-chunk still guarantees forward progress when
         // a remark/root slice already consumed the budget.
         constexpr std::size_t kSweepSubChunk = 512;
-        auto sweep_deadline_passed = [&]() noexcept {
-            return aura::gc_trace::now_steady_us() >= deadline_us;
-        };
+        auto sweep_deadline_passed = [&]() noexcept { return gc_thread_cpu_us() >= deadline_us; };
         std::size_t minor_blocks_per_chunk = 2; // 8192 pairs
         const auto voidv = types::make_void();
         // Issue #5784: remark disarms SATB, then the mutator runs between
@@ -4284,9 +4285,9 @@ bool Evaluator::reclaim_tw_incremental_step(
         // with a shared slice start; those slices start past the nominal
         // deadline but must still advance one full chunk per slice. Only
         // enforce the mid-chunk deadline when this slice began with budget.
-        const bool sweep_started_overdue = aura::gc_trace::now_steady_us() >= deadline_us;
+        const bool sweep_started_overdue = gc_thread_cpu_us() >= deadline_us;
         while (shade_done && st.phase == IncGcState::Phase::Sweeping) {
-            const bool slice_overdue = aura::gc_trace::now_steady_us() >= deadline_us;
+            const bool slice_overdue = gc_thread_cpu_us() >= deadline_us;
             if (did_sweep_work && slice_overdue)
                 break;
             // Always advance at least one full chunk (progress); the
@@ -4769,7 +4770,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 }
             } else if (did_sweep_work && !sweep_started_overdue &&
                        (sweep_deadline_passed() ||
-                        deadline_us - aura::gc_trace::now_steady_us() <
+                        deadline_us - gc_thread_cpu_us() <
                             std::min<std::uint64_t>(::aura::scale::kTwoThousand,
                                                     slice_budget_us / 2))) {
                 // Issue #5920: both finalize branches do unbounded closure /

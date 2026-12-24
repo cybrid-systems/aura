@@ -1464,6 +1464,34 @@ std::vector<const std::vector<types::EvalValue>*>& tw_vecs() {
 std::vector<TwSpanRoot>& tw_spans() {
     return tw_current_roots().spans;
 }
+// A native JIT frame may call a tree-walker closure
+// through aura_jit_call_tw_closure while an outer tree-walker frame is still
+// active. eval_flat()'s nested hot path runs that new body before
+// eval_flat_body() can push its TwFrameReg, so the freshly materialized call
+// env (its parameter bindings) would not be visible to a GC triggered inside
+// the hot evaluator. Register the env for the duration of the hot attempt.
+struct TwNestedFrameGuard {
+    const Env* env_ptr = nullptr;
+    std::vector<TwFrame>& frames;
+    explicit TwNestedFrameGuard(const Env& env)
+        : env_ptr(&env)
+        , frames(tw_current_roots().frames) {
+        if (frames.empty() && t_tw_cur == nullptr)
+            tw_mark_plain_walking(true);
+        frames.push_back(TwFrame{&env_ptr, nullptr, nullptr});
+    }
+    ~TwNestedFrameGuard() {
+        if (!frames.empty()) {
+            frames.pop_back();
+            if (frames.empty() && t_tw_cur == nullptr)
+                tw_mark_plain_walking(false);
+        }
+    }
+    TwNestedFrameGuard(const TwNestedFrameGuard&) = delete;
+    TwNestedFrameGuard& operator=(const TwNestedFrameGuard&) = delete;
+    TwNestedFrameGuard(TwNestedFrameGuard&&) = delete;
+    TwNestedFrameGuard& operator=(TwNestedFrameGuard&&) = delete;
+};
 struct TwPinResult {
     explicit TwPinResult(const EvalResult& r) { tw_results().push_back(&r); }
     ~TwPinResult() {
@@ -12213,6 +12241,7 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
             std::size_t& d;
             ~NestedHotDepthPop() { --d; }
         } nested_pop{c_stack_depth};
+        TwNestedFrameGuard nested_frame(env);
         if (auto hot = try_eval_flat_hot(flat, pool, id, env))
             return std::move(*hot);
     }

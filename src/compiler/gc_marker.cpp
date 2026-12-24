@@ -1055,9 +1055,10 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 if (g_pair_slots.release(id, jit_slot)) {
                     static const bool trace5518 = std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
                     if (trace5518)
-                        std::fprintf(stderr, "[5518] jit-sweep free id=%zu frames=%llu roots=%u\n",
-                                     id, static_cast<unsigned long long>(aura_jit_frames_active()),
-                                     aura_pair_roots_depth());
+                        std::fprintf(
+                            stderr, "[5518] jit-sweep free id=%zu frames=%llu roots=%llu\n", id,
+                            static_cast<unsigned long long>(aura_jit_frames_active()),
+                            static_cast<unsigned long long>(aura_pair_roots_total_depth()));
                     aura_pair_slot_free(jit_slot);
                     aura_pair_id_recycle(id);
                     ++jit_freed;
@@ -1867,9 +1868,10 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 if (g_pair_slots.release(id, jit_slot)) {
                     static const bool trace5518 = std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
                     if (trace5518)
-                        std::fprintf(stderr, "[5518] jit-sweep free id=%zu frames=%llu roots=%u\n",
-                                     id, static_cast<unsigned long long>(aura_jit_frames_active()),
-                                     aura_pair_roots_depth());
+                        std::fprintf(
+                            stderr, "[5518] jit-sweep free id=%zu frames=%llu roots=%llu\n", id,
+                            static_cast<unsigned long long>(aura_jit_frames_active()),
+                            static_cast<unsigned long long>(aura_pair_roots_total_depth()));
                     aura_pair_slot_free(jit_slot);
                     aura_pair_id_recycle(id);
                     ++jit_freed;

@@ -3,6 +3,7 @@
 
 module;
 #include "compiler/user_arity.hh" // Issue #5437: arity channel of the define bridge
+#include "compiler/value_tags.h"  // is_ir_closure_id for the dispatch fallback guard
 
 module aura.compiler.service;
 
@@ -102,6 +103,13 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
             }
             return std::nullopt;
         }
+        // A non-IR closure id (e.g. a tree-walker closure that the IR OpCall
+        // bridge could not apply) cannot name an IR binding closure or an
+        // IR-minted runtime closure. Probing every binding's exec_mtx here
+        // would invert lock order against a sibling body holding another
+        // define's exec_mtx and waiting on this one.
+        if (!types::is_ir_closure_id(cid))
+            return std::nullopt;
         // Issue #4450: a closure minted at RUNTIME by a define's body
         // (an escaping lambda) carries a fresh id that is in no owner
         // map — it lives in the minting interpreter's runtime_closures_.
