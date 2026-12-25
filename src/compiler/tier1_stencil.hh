@@ -28,9 +28,16 @@ struct Stats {
     std::uint64_t compile_ns_max = 0;
     std::uint64_t calls = 0;
     std::uint64_t code_bytes = 0;
+    std::uint64_t live_mappings = 0;
+    std::uint64_t retired_mappings = 0;
+    std::uint64_t unmapped_mappings = 0;
 };
 
 [[nodiscard]] CompileResult compile(const FlatFunction& flat_fn);
+// Issue #6233: release a Tier-1 executable mapping once superseded (Tier-2
+// promotion, rebind, or slot teardown). Actual munmap waits until no Tier-1
+// frame is active on any thread (zero-UAF W^X reclamation).
+void release(ScalarFn entry) noexcept;
 
 // Native call bridge for stencil-compiled slots: sets the current tier state
 // pointer (checked by loop backedges) and clears/reads the fallback flag.

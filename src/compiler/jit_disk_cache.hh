@@ -202,6 +202,7 @@ struct MmapCodeCacheStats {
     std::uint64_t version_mismatch = 0;
     std::uint64_t writes = 0;
     std::uint64_t bytes = 0;
+    std::uint64_t evictions = 0;
 };
 
 struct CodeCacheKey {
@@ -220,8 +221,9 @@ struct CodeCacheKey {
 class MmapCodeCache {
 public:
     static constexpr std::size_t kHeaderSize = 96;
+    static constexpr std::size_t kDefaultMaxBytes = 64ULL * 1024ULL * 1024ULL;
 
-    explicit MmapCodeCache(std::filesystem::path dir);
+    explicit MmapCodeCache(std::filesystem::path dir, std::size_t max_bytes = kDefaultMaxBytes);
     ~MmapCodeCache() = default;
     MmapCodeCache(const MmapCodeCache&) = delete;
     MmapCodeCache& operator=(const MmapCodeCache&) = delete;
@@ -232,11 +234,15 @@ public:
                std::string_view object_bytes);
 
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return dir_; }
+    [[nodiscard]] std::size_t max_bytes() const noexcept { return max_bytes_; }
     [[nodiscard]] MmapCodeCacheStats stats() const noexcept;
     void reset_stats_for_test() noexcept;
 
 private:
+    void evict_if_needed(const std::filesystem::path& keep_path);
+
     std::filesystem::path dir_;
+    std::size_t max_bytes_ = kDefaultMaxBytes;
     mutable std::mutex mu_;
     MmapCodeCacheStats stats_{};
 };

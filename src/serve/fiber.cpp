@@ -1436,15 +1436,35 @@ namespace {
         bool guard_failed = false;
     };
 
-    // Issue #6175: one-slot thread-local cache removes the pool mutex for the
-    // common spawn->join pair on the same scheduler thread. Larger churn still
-    // drains into the bounded global pool.
-    thread_local PooledStack t_fiber_stack_tls{};
-    thread_local bool t_fiber_stack_tls_full = false;
     std::atomic<std::uint64_t> g_fiber_stack_tls_hits{0};
     std::atomic<std::uint64_t> g_fiber_stack_global_hits{0};
     std::atomic<std::uint64_t> g_fiber_stack_mmaps{0};
     std::atomic<std::uint64_t> g_fiber_stack_reuses{0};
+
+    class FiberStackPool;
+    void return_tls_stack_on_thread_exit(void* base, std::size_t guard,
+                                         std::size_t stack_size) noexcept;
+
+    // Issue #6175 / #6234: one-slot thread-local RAII cache removes the pool
+    // mutex for the common spawn->join pair on the same scheduler thread and
+    // returns (or unmaps) any cached stack cleanly when a short-lived OS
+    // thread exits.
+    struct FiberStackTlsSlot {
+        PooledStack stack{};
+        bool full = false;
+        FiberStackTlsSlot() = default;
+        ~FiberStackTlsSlot() noexcept {
+            if (full && stack.base != nullptr) {
+                const PooledStack owned = stack;
+                stack = PooledStack{};
+                full = false;
+                return_tls_stack_on_thread_exit(owned.base, owned.guard, owned.stack_size);
+            }
+        }
+        FiberStackTlsSlot(const FiberStackTlsSlot&) = delete;
+        FiberStackTlsSlot& operator=(const FiberStackTlsSlot&) = delete;
+    };
+    thread_local FiberStackTlsSlot t_fiber_stack_tls{};
 
     class FiberStackPool {
     public:
@@ -1463,11 +1483,12 @@ namespace {
         }
 
         PooledStack acquire(std::size_t stack_size, std::size_t guard) {
-            if (t_fiber_stack_tls_full && t_fiber_stack_tls.guard == guard &&
-                t_fiber_stack_tls.stack_size == stack_size && t_fiber_stack_tls.base != nullptr) {
-                PooledStack got = t_fiber_stack_tls;
-                t_fiber_stack_tls = PooledStack{};
-                t_fiber_stack_tls_full = false;
+            if (t_fiber_stack_tls.full && t_fiber_stack_tls.stack.guard == guard &&
+                t_fiber_stack_tls.stack.stack_size == stack_size &&
+                t_fiber_stack_tls.stack.base != nullptr) {
+                PooledStack got = t_fiber_stack_tls.stack;
+                t_fiber_stack_tls.stack = PooledStack{};
+                t_fiber_stack_tls.full = false;
                 g_fiber_stack_tls_hits.fetch_add(1, std::memory_order_relaxed);
                 g_fiber_stack_reuses.fetch_add(1, std::memory_order_relaxed);
                 return got;
@@ -1511,11 +1532,17 @@ namespace {
                 return;
             // Issue #6175: keep the most recent stack on this thread so the
             // next spawn->join reuses it without taking the pool mutex.
-            if (!t_fiber_stack_tls_full) {
-                t_fiber_stack_tls = PooledStack{base, guard, stack_size, 0, false};
-                t_fiber_stack_tls_full = true;
+            if (!t_fiber_stack_tls.full) {
+                t_fiber_stack_tls.stack = PooledStack{base, guard, stack_size, 0, false};
+                t_fiber_stack_tls.full = true;
                 return;
             }
+            release_to_global(base, guard, stack_size);
+        }
+
+        void release_to_global(void* base, std::size_t guard, std::size_t stack_size) noexcept {
+            if (!base)
+                return;
             bool drop = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
@@ -1533,6 +1560,14 @@ namespace {
         std::mutex mu_;
         std::vector<PooledStack> free_;
     };
+
+    void return_tls_stack_on_thread_exit(void* base, std::size_t guard,
+                                         std::size_t stack_size) noexcept {
+        // FiberStackPool::instance() is intentionally immortal (#5849), so
+        // returning the stack to the global pool (or unmapping when full) is
+        // safe even during process teardown.
+        FiberStackPool::instance().release_to_global(base, guard, stack_size);
+    }
 
 } // namespace
 

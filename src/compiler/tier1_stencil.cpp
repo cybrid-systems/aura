@@ -6,6 +6,11 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <unordered_map>
+#include <utility>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -45,6 +50,90 @@ namespace {
     std::atomic<std::uint64_t> g_compile_ns_max{0};
     std::atomic<std::uint64_t> g_call_count{0};
     std::atomic<std::uint64_t> g_code_bytes{0};
+    std::atomic<std::uint64_t> g_active_tier1_calls{0};
+    std::atomic<std::uint64_t> g_unmapped_mappings{0};
+
+    // Issue #6233: centralized W^X executable mapping registry with deferred
+    // munmap. Active mappings are released when superseded (Tier-2 promotion,
+    // rebind, or slot teardown) and unmapped as soon as g_active_tier1_calls
+    // reaches zero so no executing Tier-1 frame can ever be unmapped.
+    class ExecCodeArena {
+    public:
+        static ExecCodeArena& instance() noexcept {
+            static ExecCodeArena arena;
+            return arena;
+        }
+
+        void track(void* base, std::size_t size) {
+            if (base == nullptr || size == 0)
+                return;
+            drain_retired_if_quiescent();
+            const std::scoped_lock<std::mutex> lock(mu_);
+            live_.insert_or_assign(base, size);
+        }
+
+        void release(ScalarFn entry) noexcept {
+            if (entry == nullptr)
+                return;
+            auto* const key = reinterpret_cast<void*>(entry);
+            std::vector<std::pair<void*, std::size_t>> to_unmap;
+            {
+                const std::scoped_lock<std::mutex> lock(mu_);
+                const auto found = live_.find(key);
+                if (found != live_.end()) {
+                    retired_.emplace_back(found->first, found->second);
+                    live_.erase(found);
+                }
+                if (g_active_tier1_calls.load(std::memory_order_seq_cst) == 0 &&
+                    !retired_.empty()) {
+                    to_unmap.swap(retired_);
+                }
+            }
+            for (const auto& [base, size] : to_unmap) {
+                (void)::munmap(base, size);
+                g_unmapped_mappings.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+
+        void drain_retired_if_quiescent() noexcept {
+            if (g_active_tier1_calls.load(std::memory_order_seq_cst) != 0)
+                return;
+            std::vector<std::pair<void*, std::size_t>> to_unmap;
+            {
+                const std::scoped_lock<std::mutex> lock(mu_);
+                if (g_active_tier1_calls.load(std::memory_order_seq_cst) == 0 &&
+                    !retired_.empty()) {
+                    to_unmap.swap(retired_);
+                }
+            }
+            for (const auto& [base, size] : to_unmap) {
+                (void)::munmap(base, size);
+                g_unmapped_mappings.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+
+        std::pair<std::uint64_t, std::uint64_t> counts() const noexcept {
+            const std::scoped_lock<std::mutex> lock(mu_);
+            return {static_cast<std::uint64_t>(live_.size()),
+                    static_cast<std::uint64_t>(retired_.size())};
+        }
+
+        ~ExecCodeArena() {
+            const std::scoped_lock<std::mutex> lock(mu_);
+            for (const auto& [base, size] : retired_)
+                (void)::munmap(base, size);
+            retired_.clear();
+            for (const auto& [base, size] : live_)
+                (void)::munmap(base, size);
+            live_.clear();
+        }
+
+    private:
+        ExecCodeArena() = default;
+        mutable std::mutex mu_;
+        std::unordered_map<void*, std::size_t> live_;
+        std::vector<std::pair<void*, std::size_t>> retired_;
+    };
 
     extern "C" void aura_tier1_fallback_signal() noexcept {
         t_fallback = true;
@@ -725,6 +814,12 @@ namespace {
             (void)::munmap(mapping, mapped_size);
             return fail();
         }
+        // Issue #6233(a): flush D-cache / invalidate I-cache for freshly
+        // emitted machine code (required on AArch64; portable no-op on x86_64).
+        const std::span<char> code_span(static_cast<char*>(mapping), code.size());
+        __builtin___clear_cache(code_span.data(), std::to_address(code_span.end()));
+        // Issue #6233(b): track mapping in ExecCodeArena for bounded W^X reuse/munmap.
+        ExecCodeArena::instance().track(mapping, mapped_size);
         return CompileResult{reinterpret_cast<ScalarFn>(mapping),
                              static_cast<std::uint32_t>(code.size()),
                              static_cast<std::uint32_t>(flat_fn.num_blocks)};
@@ -751,7 +846,12 @@ CompileResult compile(const FlatFunction& flat_fn) {
     return result;
 }
 
+void release(ScalarFn entry) noexcept {
+    ExecCodeArena::instance().release(entry);
+}
+
 void begin_call(const std::atomic<int>* tier_state) noexcept {
+    g_active_tier1_calls.fetch_add(1, std::memory_order_seq_cst);
     t_tier_state = tier_state;
     t_fallback = false;
 }
@@ -760,6 +860,8 @@ bool end_call() noexcept {
     const bool fallback = t_fallback;
     t_fallback = false;
     t_tier_state = nullptr;
+    if (g_active_tier1_calls.fetch_sub(1, std::memory_order_seq_cst) == 1)
+        ExecCodeArena::instance().drain_retired_if_quiescent();
     return fallback;
 }
 
@@ -774,11 +876,15 @@ bool take_fallback() noexcept {
 }
 
 Stats stats() noexcept {
+    const auto [live_n, retired_n] = ExecCodeArena::instance().counts();
     return Stats{g_compile_count.load(std::memory_order_relaxed),
                  g_compile_ns_total.load(std::memory_order_relaxed),
                  g_compile_ns_max.load(std::memory_order_relaxed),
                  g_call_count.load(std::memory_order_relaxed),
-                 g_code_bytes.load(std::memory_order_relaxed)};
+                 g_code_bytes.load(std::memory_order_relaxed),
+                 live_n,
+                 retired_n,
+                 g_unmapped_mappings.load(std::memory_order_relaxed)};
 }
 
 void reset_stats_for_test() noexcept {

@@ -334,6 +334,58 @@ bool run_interpreter_speedup() {
     return true;
 }
 
+
+bool run_arena_release_and_deferred_unmap() {
+    std::println("\n--- #6233 AC: Tier-1 ExecCodeArena release, bounded VMAs & deferred unmap ---");
+    const auto before = aura::jit::tier1::stats();
+    constexpr int kRounds = 64;
+    for (int i = 0; i < kRounds; ++i) {
+        const std::string name = "tier1_rel_" + std::to_string(i);
+        SimpleProgram prog(name.c_str(),
+                           {inst_of(4, 0, 0), inst_of(1, 1, static_cast<std::uint32_t>(i + 1), 0),
+                            inst_of(5, 2, 0, 1), inst_of(20, 2)},
+                           3, 1);
+        const auto res = aura::jit::tier1::compile(prog.fn);
+        CHECK(res.fn != nullptr, "#6233: stencil compiled");
+        if (res.fn != nullptr) {
+            std::array<std::int64_t, 4> locals{};
+            locals[0] = 10 << 1;
+            aura::jit::tier1::begin_call(nullptr);
+            const auto got = res.fn(locals.data(), 1);
+            const bool fb = aura::jit::tier1::end_call();
+            CHECK(!fb && got == ((10 + i + 1) << 1), "#6233: freshly emitted stencil executed");
+            aura::jit::tier1::release(res.fn);
+        }
+    }
+    const auto after = aura::jit::tier1::stats();
+    CHECK(after.live_mappings == before.live_mappings,
+          "#6233: live_mappings bounded after release (no VMA leak)");
+    CHECK(after.unmapped_mappings >= before.unmapped_mappings + kRounds,
+          "#6233: released Tier-1 mappings munmapped");
+
+    // Deferred unmap while a Tier-1 frame is active: must stay retired until end_call().
+    SimpleProgram deferred_prog("tier1_deferred", {inst_of(4, 0, 0), inst_of(20, 0)}, 1, 1);
+    const auto def_res = aura::jit::tier1::compile(deferred_prog.fn);
+    CHECK(def_res.fn != nullptr, "#6233: deferred test stencil compiled");
+    if (def_res.fn != nullptr) {
+        const auto unmap_before = aura::jit::tier1::stats().unmapped_mappings;
+        aura::jit::tier1::begin_call(nullptr);
+        aura::jit::tier1::release(def_res.fn);
+        const auto during = aura::jit::tier1::stats();
+        CHECK(during.retired_mappings >= 1 && during.unmapped_mappings == unmap_before,
+              "#6233: active Tier-1 call defers munmap until quiescent");
+        std::array<std::int64_t, 2> locals{};
+        locals[0] = 42 << 1;
+        const auto got = def_res.fn(locals.data(), 1);
+        const bool fb = aura::jit::tier1::end_call();
+        CHECK(!fb && got == (42 << 1), "#6233: active Tier-1 call finished safely before unmap");
+        const auto drained = aura::jit::tier1::stats();
+        CHECK(drained.retired_mappings == 0 && drained.unmapped_mappings > unmap_before,
+              "#6233: deferred mapping unmapped once end_call() drained active calls");
+    }
+    return true;
+}
+
 } // namespace
 
 int main() {
@@ -341,6 +393,7 @@ int main() {
     run_semantics_and_fallback();
     run_compile_latency();
     run_interpreter_speedup();
+    run_arena_release_and_deferred_unmap();
     std::println("\n──────────────────────────────────────");
     std::println("Total: {}/{} passed", aura::test::g_passed,
                  aura::test::g_passed + aura::test::g_failed);

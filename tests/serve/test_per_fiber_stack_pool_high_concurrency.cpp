@@ -192,6 +192,26 @@ static void run_matrix(CompilerService& cs) {
     CHECK(hash_int(cs, "fiber-stack-tls-hits") + hash_int(cs, "fiber-stack-global-hits") >=
               reuses_after,
           "fiber stack TLS/global hits explain reuses");
+
+    // Issue #6234: short-lived OS threads that populate the TLS L1 stack cache
+    // must return their stack to the global pool on thread exit (bounded mmaps).
+    std::println("\n--- #6234: TLS stack cache returns stack on OS thread exit ---");
+    const auto mmaps_before_tls_exit = hash_int(cs, "fiber-stack-mmaps");
+    const auto global_hits_before = hash_int(cs, "fiber-stack-global-hits");
+    for (int t = 0; t < 16; ++t) {
+        std::thread ephemeral([] {
+            aura::serve::Fiber f([] {});
+            f.release_done_resources();
+        });
+        ephemeral.join();
+    }
+    const auto mmaps_after_tls_exit = hash_int(cs, "fiber-stack-mmaps");
+    const auto global_hits_after = hash_int(cs, "fiber-stack-global-hits");
+    CHECK(
+        mmaps_after_tls_exit - mmaps_before_tls_exit <= 2,
+        "#6234: 16 sequential short-lived threads reuse returned TLS stacks without leaking mmaps");
+    CHECK(global_hits_after > global_hits_before,
+          "#6234: exiting thread TLS stacks returned to global pool for reuse");
 }
 
 } // namespace aura_detail_ba

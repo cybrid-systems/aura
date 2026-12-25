@@ -6766,8 +6766,17 @@ public:
         std::atomic<std::uint64_t> calls{0};
         // Issue #6030: tier1 baseline / tier2 profile-specialized.
         std::atomic<std::uint8_t> tier{0};
-        // Issue #6169: Tier-1 Copy-and-Patch entry protocol active.
-        std::uint8_t tier1_stencil = 0;
+        // Issue #6169 / #6233: atomic Tier-1 Copy-and-Patch entry protocol
+        // flag and owned mapping pointer so Tier-2 promotion clears the flag
+        // and releases the superseded Tier-1 mmap cleanly.
+        std::atomic<std::uint8_t> tier1_stencil{0};
+        std::atomic<aura::jit::ScalarFn> tier1_owned_fn{nullptr};
+        ~TierSlot4682() {
+            if (const auto old_t1 = tier1_owned_fn.exchange(nullptr, std::memory_order_acq_rel);
+                old_t1 != nullptr) {
+                aura::jit::tier1::release(old_t1);
+            }
+        }
         std::atomic<std::uint64_t> native_calls{0};
         std::atomic<bool> upgrading{false};
         std::atomic<bool> force_tier2{false};
@@ -7176,8 +7185,17 @@ public:
                                           std::memory_order_release);
                     if (job->adaptive_key.tier == 2)
                         job->slot->upgrading.store(false, std::memory_order_release);
-                    job->slot->fn.store(p, std::memory_order_release);
+                    // Issue #6233(c): publish Tier-2/ORC entry with seq_cst
+                    // before clearing tier1_stencil and releasing old Tier-1
+                    // mmap (Dekker pair with tier1::begin_call + fn reload).
+                    job->slot->fn.store(p, std::memory_order_seq_cst);
+                    job->slot->tier1_stencil.store(0, std::memory_order_seq_cst);
                     job->slot->state.store(2, std::memory_order_release);
+                    if (const auto old_t1 =
+                            job->slot->tier1_owned_fn.exchange(nullptr, std::memory_order_acq_rel);
+                        old_t1 != nullptr && old_t1 != p) {
+                        aura::jit::tier1::release(old_t1);
+                    }
                     // Issue #6161: publish tier compiles in the host JIT's
                     // metrics line so query:jit-stats reports them.
                     if (host_jit_ != nullptr)
@@ -9738,10 +9756,29 @@ public:
         const ActiveNative4682 active_native_guard(&active_native[0], &active_native_n,
                                                    self_word.val);
         const std::int64_t prev_self = aura_jit_exchange_native_self_id(self_word.val);
-        if (slot.tier1_stencil != 0)
+        // Issue #6233(b)(c): Dekker-paired reload of slot.fn with
+        // tier1::begin_call() so a concurrent Tier-2 promotion can never
+        // munmap a Tier-1 stencil between the fn load and execution, while
+        // steady-state Tier-2 calls skip begin_call/end_call entirely.
+        bool is_tier1 = slot.tier1_stencil.load(std::memory_order_acquire) != 0;
+        if (is_tier1) {
             aura::jit::tier1::begin_call(&slot.state);
+            fn = slot.fn.load(std::memory_order_seq_cst);
+        } else {
+            fn = slot.fn.load(std::memory_order_acquire);
+            if (fn != nullptr && fn == slot.tier1_owned_fn.load(std::memory_order_acquire)) {
+                aura::jit::tier1::begin_call(&slot.state);
+                is_tier1 = true;
+                fn = slot.fn.load(std::memory_order_seq_cst);
+            }
+        }
+        if (fn == nullptr) {
+            if (is_tier1)
+                (void)aura::jit::tier1::end_call();
+            return std::nullopt;
+        }
         const std::int64_t raw = fn(locals, slot.arg_count);
-        const bool tier1_fallback = slot.tier1_stencil != 0 && aura::jit::tier1::end_call();
+        const bool tier1_fallback = is_tier1 && aura::jit::tier1::end_call();
         std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_seq_cst);
         if (is_str_val(raw))
             aura_jit_string_pool_touch(raw);

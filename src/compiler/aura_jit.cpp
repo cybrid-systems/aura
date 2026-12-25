@@ -7175,8 +7175,12 @@ public:
                         if (metrics)
                             metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
                     } else {
+                        // Issue #6235: always consume Expected<ExecutorSymbolDef>
+                        // errors on lookup failure to prevent abort() under
+                        // LLVM_ENABLE_ABI_BREAKING_CHECKS and ErrorInfo leaks.
                         auto sym = jit->lookup(fn_name);
                         if (!sym) {
+                            llvm::consumeError(sym.takeError());
                             fprintf(stderr, "JIT: lookup failed\n");
                         } else {
                             fn_ptr = sym->toPtr<ScalarFn>();
@@ -7281,8 +7285,11 @@ public:
                 hygiene_refuse = true;
             } else {
                 auto sym = jit->lookup(name);
-                if (sym)
+                if (sym) {
                     resolved = sym->toPtr<void*>();
+                } else {
+                    llvm::consumeError(sym.takeError());
+                }
             }
         }
         if (hygiene_refuse) {
@@ -7655,8 +7662,10 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
                 return nullptr;
             }
             auto sym = impl_->jit->lookup(std::string(name));
-            if (!sym)
+            if (!sym) {
+                llvm::consumeError(sym.takeError());
                 return nullptr;
+            }
             fn_ptr = sym->toPtr<ScalarFn>();
             auto tit = impl_->fn_trackers_.find(name);
             if (tit != impl_->fn_trackers_.end()) {

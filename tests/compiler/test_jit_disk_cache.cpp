@@ -384,6 +384,36 @@ int main() {
         for (auto& worker : workers)
             worker.join();
         CHECK(code_cache.stats().writes >= 4 * 16, "6168 concurrent stores completed");
+        // Issue #6236: MmapCodeCache max_bytes_ quota evicts oldest .ausc entries
+        // while keeping the most recently written entry readable.
+        {
+            const auto quota_dir =
+                std::filesystem::temp_directory_path() /
+                ("aura_mmap_quota_6236_" + std::to_string(static_cast<long long>(::getpid())));
+            std::error_code qec;
+            std::filesystem::remove_all(quota_dir, qec);
+            // Each entry is 96-byte header + 128-byte payload = 224 bytes; cap at 400 bytes
+            // so at most 1 entry stays resident after eviction.
+            jc::MmapCodeCache quota_cache(quota_dir, 400);
+            const std::string payload(128, 'Z');
+            jc::CodeCacheKey last_key{};
+            for (std::uint64_t i = 0; i < 8; ++i) {
+                last_key = jc::CodeCacheKey{70000 + i, 11, 22 + i};
+                CHECK(quota_cache.store(last_key, compat, payload), "6236 quota store");
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            std::uint64_t dir_bytes = 0;
+            for (const auto& entry : std::filesystem::directory_iterator(quota_dir, qec)) {
+                if (entry.is_regular_file(qec) && entry.path().extension() == ".ausc")
+                    dir_bytes += entry.file_size(qec);
+            }
+            CHECK(dir_bytes <= 400, "6236 MmapCodeCache directory bounded by max_bytes_");
+            CHECK(quota_cache.stats().evictions > 0, "6236 MmapCodeCache eviction counter bumped");
+            std::string latest_obj;
+            CHECK(quota_cache.lookup(last_key, compat, latest_obj) && latest_obj == payload,
+                  "6236 most recent entry remains readable after eviction");
+            std::filesystem::remove_all(quota_dir, qec);
+        }
         std::error_code rm_ec;
         std::filesystem::remove_all(code_dir, rm_ec);
     }
