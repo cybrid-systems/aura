@@ -232,7 +232,8 @@ as_expansion_registry(
         out;
     out.reserve(macros.size());
     for (const auto& [name, md] : macros) {
-        out.emplace(name, MacroExpansionDef{md.params, md.dotted, md.flat, md.pool, md.body_id});
+        out.emplace(name, MacroExpansionDef{md.params, md.dotted, md.flat, md.pool, md.body_id,
+                                            md.stdlib_module});
     }
     return out;
 }
@@ -17142,10 +17143,10 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
                            std::equal_to<>>
             rename_map;
         auto* src_pool = md.pool ? md.pool : p;
-        auto expanded =
-            clone_macro_body(*f, *p, *md.flat, *src_pool, md.body_id, &subst, &rename_map,
-                             /*cloned_marker=*/aura::ast::SyntaxMarker::MacroIntroduced,
-                             rest_spine_pending ? rest_spine_ckpt : static_cast<std::size_t>(-1));
+        auto expanded = clone_macro_body(
+            *f, *p, *md.flat, *src_pool, md.body_id, &subst, &rename_map,
+            /*cloned_marker=*/aura::ast::SyntaxMarker::MacroIntroduced,
+            rest_spine_pending ? rest_spine_ckpt : static_cast<std::size_t>(-1), md.stdlib_module);
         if (expanded == aura::ast::NULL_NODE) {
             // Issue #3817: production rewind pre-clone
             // MacroIntroduced rest spine. #4101:

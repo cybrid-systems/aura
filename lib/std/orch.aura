@@ -174,12 +174,16 @@
          (loop))
         (else (loop))))))
 
-; ── orch:spawn — start one agent ──
-; (orch:spawn name handler) → handle hash (local actor)
-; (orch:spawn name)         → name on a successful serve-mode spawn, else #f
+; ── orch:spawn — start one agent or spawn a kernel fiber ──
+; Issue #6254: preserves the K-ORCH-VERB-5006 kernel contract alongside local actors:
+;   (orch:spawn thunk)        → fiber id (forwards to fiber:spawn)
+;   (orch:spawn name handler) → handle hash (local actor)
+;   (orch:spawn name)         → name on a successful serve-mode spawn, else #f
 ; Issue #3961: a failed serve-mode spawn is #f, never a silent echo agent.
 (define (orch:spawn name . handler-arg)
   (cond
+    ((and (null? handler-arg) (procedure? name))
+     (fiber:spawn name))
     ((pair? handler-arg)
      (let* ((inbox (channel:create))
             (outbox (channel:create))
@@ -190,7 +194,7 @@
                      "status" "running")))
        (orch-register! name h)
        h))
-    (else
+    ((string? name)
      (try
        (let ((sid (_agent:spawn name)))
          (if (string? sid)
@@ -199,7 +203,9 @@
                                         "status" "running"))
              name)
            #f))
-       (catch (e) #f)))))
+       (catch (e) #f)))
+    (else
+     (error "orch:spawn: expected (orch:spawn thunk), (orch:spawn name handler), or (orch:spawn name)"))))
 
 (define (orch:handle-of name)
   (if (and (hash? name)) name (orch:handle name)))
@@ -250,19 +256,23 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (define (orch:send target value . args)
-  (let ((h (orch:handle-of target)))
-    (cond
-      ((and (hash? h) (orch-channel? (hash-ref h "inbox" #f)))
-       (channel:send (hash-ref h "inbox") (list "call" value)))
-      ((string? target)
-       (try (send target (json-encode value)) (catch (e) #f)))
-      (else #f))))
+  (if (integer? target)
+    (channel:send target value)
+    (let ((h (orch:handle-of target)))
+      (cond
+        ((and (hash? h) (orch-channel? (hash-ref h "inbox" #f)))
+         (channel:send (hash-ref h "inbox") (list "call" value)))
+        ((string? target)
+         (try (send target (json-encode value)) (catch (e) #f)))
+        (else #f)))))
 
 (define (orch:recv target)
-  (let ((h (orch:handle-of target)))
-    (if (and (hash? h) (orch-channel? (hash-ref h "outbox" #f)))
-      (channel:recv (hash-ref h "outbox"))
-      (try (recv 1) (catch (e) #f)))))
+  (if (integer? target)
+    (channel:recv target)
+    (let ((h (orch:handle-of target)))
+      (if (and (hash? h) (orch-channel? (hash-ref h "outbox" #f)))
+        (channel:recv (hash-ref h "outbox"))
+        (try (recv 1) (catch (e) #f))))))
 
 (define (orch:try-recv target)
   (let ((h (orch:handle-of target)))
@@ -349,19 +359,23 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (define (orch:join target)
-  (let ((h (orch:handle-of target)))
-    (if (and (hash? h) (hash-ref h "fiber" #f))
-      (try (fiber:join (hash-ref h "fiber")) (catch (e) 'error))
-      #f)))
+  (if (integer? target)
+    (fiber:join target)
+    (let ((h (orch:handle-of target)))
+      (if (and (hash? h) (hash-ref h "fiber" #f))
+        (try (fiber:join (hash-ref h "fiber")) (catch (e) 'error))
+        #f))))
 
 (define (orch:cancel target)
-  (let ((h (orch:handle-of target)))
-    (if (and (hash? h) (hash-ref h "fiber" #f))
-      (begin
-        (try (channel:send (hash-ref h "inbox") "stop") (catch (e) #f))
-        (try (fiber:cancel (hash-ref h "fiber")) (catch (e) #f))
-        (orch-set-status! (hash-ref h "name") "stopped"))
-      #f)))
+  (if (integer? target)
+    (fiber:cancel target)
+    (let ((h (orch:handle-of target)))
+      (if (and (hash? h) (hash-ref h "fiber" #f))
+        (begin
+          (try (channel:send (hash-ref h "inbox") "stop") (catch (e) #f))
+          (try (fiber:cancel (hash-ref h "fiber")) (catch (e) #f))
+          (orch-set-status! (hash-ref h "name") "stopped"))
+        #f))))
 
 ;; ═══════════════════════════════════════════════════════════════
 ;; Roles and score

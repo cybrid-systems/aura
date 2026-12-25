@@ -82,6 +82,11 @@ namespace {
             return name == "string-join";
         if (module == "std/math")
             return name == "gcd" || name == "lcm";
+        // Issue #6254: std/orch preserves the K-ORCH-VERB-5006 kernel contract
+        // for procedure/integer targets while adding named-agent dispatch.
+        if (module == "std/orch")
+            return name == "orch:spawn" || name == "orch:send" || name == "orch:recv" ||
+                   name == "orch:join" || name == "orch:cancel";
         if (module == "std/test")
             return name == "check" || name == "check=";
         // std/evo (#5004) owns the value-based strategy layer: it deliberately

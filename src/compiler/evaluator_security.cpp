@@ -2418,7 +2418,20 @@ std::string Evaluator::take_effect_deny_message(std::uint16_t req_bits, std::str
         package_deny_[0] = '\0';
         return message;
     }
-    return aura::compiler::security::format_deny_reason(req_bits, capability_tenant_id_, op);
+    // Issue #6257: multi-bit requirements (e.g. agent:* -> Mutate | MacroSelfEvo)
+    // must report the bit(s) actually missing for this tenant, not a bit that is
+    // already granted (such as Mutate under --preset dev).
+    std::uint16_t missing_bits = req_bits;
+    if (req_bits != 0 && (req_bits & (req_bits - 1)) != 0) {
+        auto& reg = ::aura::core::capability::g_capability_registry();
+        std::scoped_lock lk(reg.mtx);
+        const auto granted =
+            static_cast<std::uint16_t>(reg.effects_effective_for(capability_tenant_id_));
+        const auto diff = static_cast<std::uint16_t>(req_bits & ~granted);
+        if (diff != 0)
+            missing_bits = diff;
+    }
+    return aura::compiler::security::format_deny_reason(missing_bits, capability_tenant_id_, op);
 }
 // Issue #2076: unified Agent-readable deny reason formatter.
 // Shape: "effect-denied: <EffectName> not granted tenant=<id> op=<op>"

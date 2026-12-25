@@ -604,6 +604,8 @@ public:
         // instance). specs_ / restart_counts_ / consecutive_stall_counts_
         // stay aligned with handles_ via push_back in the same order.
         specs_.push_back(spec);
+        batch_isolation_specs_.push_back(
+            BatchIsolationSpec{spec.region_key, spec.mutation_boundary});
         restart_counts_.push_back(0);
         consecutive_stall_counts_.push_back(0);
         return handles_.back().snapshot();
@@ -624,6 +626,7 @@ public:
         }
         handles_.push_back(std::move(h));
         specs_.push_back(AgentSpec{}); // empty body — not restartable
+        batch_isolation_specs_.push_back(BatchIsolationSpec{});
         restart_counts_.push_back(0);
         consecutive_stall_counts_.push_back(0);
         // Issue #4590: by-value snapshot — same dangling-reference fix as
@@ -679,6 +682,7 @@ public:
         }
         handles_.push_back(std::move(h));
         specs_.push_back(AgentSpec{}); // empty spec — not restartable (#3250 plane)
+        batch_isolation_specs_.push_back(BatchIsolationSpec{});
         restart_counts_.push_back(0);
         consecutive_stall_counts_.push_back(0);
         return true;
@@ -952,6 +956,7 @@ public:
             handles.swap(handles_);
             children.swap(children_);
             specs_.clear();
+            batch_isolation_specs_.clear();
             restart_counts_.clear();
             consecutive_stall_counts_.clear();
         }
@@ -2139,26 +2144,32 @@ private:
     // Counts all specs_ slots (aligned with handles_); mutate_agent_count
     // tracks mutation_boundary for hosts that filter pure-reasoning agents.
     [[nodiscard]] ScopeIsolationObservation observe_isolation_unlocked_() const noexcept {
+        // Issue #6256: production husk compaction (#3776) retires finished
+        // handles + specs_ during spawn and join_all. Read from
+        // batch_isolation_specs_ (cleared only on release_settled_members)
+        // when populated so join reports preserve the batch's region keys.
+        const bool use_batch = !batch_isolation_specs_.empty();
+        const std::size_t total = use_batch ? batch_isolation_specs_.size() : specs_.size();
         ScopeIsolationObservation out;
-        out.agent_count = static_cast<std::uint32_t>(specs_.size());
-        // Small stack buffer — decide_isolation only reads region_key.
-        // Cap observation at 64 specs for the stack vector (larger scopes
-        // still count via distinct walk below when needed).
+        out.agent_count = static_cast<std::uint32_t>(total);
         constexpr std::size_t kCap = 64;
         serve::parallel_orch::TaskSpec stack[kCap]{};
-        const std::size_t n = specs_.size() < kCap ? specs_.size() : kCap;
-        for (std::size_t i = 0; i < specs_.size(); ++i) {
-            if (specs_[i].mutation_boundary)
+        const std::size_t n = total < kCap ? total : kCap;
+        for (std::size_t i = 0; i < total; ++i) {
+            const bool mb = use_batch ? batch_isolation_specs_[i].mutation_boundary
+                                      : specs_[i].mutation_boundary;
+            const std::uint64_t rk =
+                use_batch ? batch_isolation_specs_[i].region_key : specs_[i].region_key;
+            if (mb)
                 ++out.mutate_agent_count;
             if (i < n)
-                stack[i].region_key = specs_[i].region_key;
+                stack[i].region_key = rk;
         }
-        // When >kCap, still count distinct via the same O(n²) walk used by
-        // count_distinct_nonzero_region_keys — allocate a small vector.
-        if (specs_.size() > kCap) {
-            std::vector<serve::parallel_orch::TaskSpec> tasks(specs_.size());
-            for (std::size_t i = 0; i < specs_.size(); ++i)
-                tasks[i].region_key = specs_[i].region_key;
+        if (total > kCap) {
+            std::vector<serve::parallel_orch::TaskSpec> tasks(total);
+            for (std::size_t i = 0; i < total; ++i)
+                tasks[i].region_key =
+                    use_batch ? batch_isolation_specs_[i].region_key : specs_[i].region_key;
             out.decision = serve::parallel_orch::decide_isolation(
                 serve::parallel_orch::ParallelPolicy{}, tasks, /*pure_mode=*/false);
         } else {
@@ -2169,7 +2180,7 @@ private:
         }
         const bool production = aura::compiler::typed_audit::production_defaults_active();
         out.region_key_missing = serve::parallel_orch::region_key_missing_serialized(
-            out.decision, /*pure_mode=*/false, specs_.size(), production);
+            out.decision, /*pure_mode=*/false, total, production);
         return out;
     }
 
@@ -2357,7 +2368,13 @@ private:
 
     // Issue #2782: nullable; nulled by Scheduler observer before fiber teardown.
     serve::Scheduler* sched_ = nullptr;
+    struct BatchIsolationSpec {
+        std::uint64_t region_key = 0;
+        bool mutation_boundary = false;
+    };
     std::vector<AgentHandle> handles_;
+    // Issue #6256: survives production Done-husk compaction until the batch settles.
+    std::vector<BatchIsolationSpec> batch_isolation_specs_;
     // Issue #2229: parallel vectors for the RestartN supervision
     // policy. All three stay aligned with handles_ via push_back in
     // spawn (same order). specs_ preserves the original AgentSpec

@@ -1150,7 +1150,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     } base_dir_guard(*this, resolved);
     auto expanded = preloaded_expanded_valid
                         ? preloaded_expanded
-                        : aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
+                        : aura::compiler::macro_expand_all(
+                              *flat_ptr, *pool_ptr, flat_ptr->root, ::aura::scale::kBits32,
+                              /*stdlib_module=*/is_stdlib_module_path(resolved));
     const auto mt_expanded = std::chrono::steady_clock::now();
     // Issue #4078: do not eval a refused half-expand. fail_load (below)
     // drops the partial module; the reason string is the existing one.

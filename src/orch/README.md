@@ -1232,3 +1232,39 @@ still-running gauge.
 
 Regression: `tests/orch/test_join_drain_reclaim` (extended per #2661
 AC1-AC6). No docs/design/ per #1655.
+
+## Kernel `orch:*` verbs and `std/orch` (#6254)
+
+Before `(require "std/orch")`, the five kernel verbs (`K-ORCH-VERB-5006`)
+are direct aliases of the fiber/channel primitives:
+- `(orch:spawn thunk)` → `fiber:spawn` (returns integer fiber id)
+- `(orch:send ch val)` → `channel:send`
+- `(orch:recv ch)` → `channel:recv`
+- `(orch:join fiber-id)` → `fiber:join`
+- `(orch:cancel fiber-id)` → `fiber:cancel`
+
+After `(require "std/orch")`, `std/orch` preserves the exact kernel contract
+for procedure/integer arguments (forwarding to `fiber:*` / `channel:*`) while
+adding named-agent dispatch for string names and agent handle hashes
+(`(orch:spawn name handler)`, `(orch:spawn name)`, `(orch:send name val)`,
+`(orch:recv name)`, `(orch:join name)`, `(orch:cancel name)`). Invalid
+`orch:spawn` argument shapes raise an explicit error instead of silently
+returning `#f`.
+
+## Region concurrency prerequisites and report fields (#6256)
+
+`orch:scope-join-all` and `parallel-intend` distinguish key-based eligibility
+from actual runtime concurrency:
+- `isolation-level`: key-based eligibility from `decide_isolation`
+  (`"region-concurrent"` when ≥2 distinct non-zero `:region-key` values were
+  supplied for the batch, else `"serialized"`).
+- `effective-isolation-level`: actual runtime execution isolation —
+  `"region-concurrent"` **only** when all four prerequisites hold:
+  1. ≥2 distinct non-zero `:region-key` values for the batch,
+  2. production defaults active (default / `--preset dev` / `ci` / `prod`;
+     `AURA_SANDBOX=off` stays serialized),
+  3. workspace region concurrency enabled,
+  4. `AURA_WORKSPACE_CONCURRENT_MUTATION_POLICY=scoped-parallel` (default
+     policy is `single-writer`, which serializes bodies on `eval_mu`).
+- `eval-serialized`: `#f` iff `effective-isolation-level` is
+  `"region-concurrent"` (or `"best-effort-pure"` under `parallel-intend :pure #t`).

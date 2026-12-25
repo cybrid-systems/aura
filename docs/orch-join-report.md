@@ -1,10 +1,10 @@
 # orch join report schema
 
-Issue #4832. `orch:agent-join` and `orch:scope-join-all` return a hash whose
-default key set is a stable, documented API. Development markers named
-`issue-NNNN`, `schema-NNNN`, and `*-wired` are diagnostics, not business
-fields: they used to be mixed into the same layer, drifted with every issue,
-and made up roughly half of a scope-join report.
+Issue #4832 / #6255. `orch:agent-join` and `orch:scope-join-all` return a hash
+whose default key set is a stable, documented API. Development markers named
+`issue-NNNN`, `schema-NNNN`, `signature-*`, and `*-wired` are diagnostics, not
+business fields: they used to be mixed into the same layer, drifted with every
+issue, and made up roughly half of a scope-join report.
 
 Pass `:debug #t` (or `:verbose #t`) to get the diagnostic view; the extra
 keys are additive and no default key changes meaning.
@@ -18,10 +18,11 @@ keys are additive and no default key changes meaning.
 | `wait-us` | int | microseconds spent waiting |
 | `drain-ms` | int | cancel/drain window applied |
 | `schema` | int | report schema version |
+| `identity-plane` | string | `"name-table"` under production defaults (#3216); omitted when `AURA_SANDBOX=off` |
 | `error` | string | body failure message (only when the body failed) |
 
 `:debug #t` adds the Reclaimed/identity-plane markers (`still-running`,
-`reclaim-age-ms`, `schema-*`, `issue-*`, `*-wired`).
+`reclaim-age-ms`, `schema-*`, `issue-*`, `signature-*`, `*-wired`).
 
 ## `orch:scope-join-all [:timeout-ms n] [:drain-ms n] [:tree bool] [:debug bool]`
 
@@ -52,10 +53,21 @@ keys are additive and no default key changes meaning.
 | `tree` | bool | tree join requested (default local) |
 | `tree-settled` / `descendants-live` | bool | tree-settlement blame fields |
 | `swept-cleaned` / `swept-still-pending` | int | end-of-join Reclaimed sweep |
-| `isolation-level`, `region-key-missing`, `region-key-missing-serialized`, `distinct-region-keys` | string / bool / int / int | isolation observation |
+| `isolation-level` | string | key-based isolation eligibility from `decide_isolation` (`"region-concurrent"` when ≥2 distinct non-zero `:region-key` values were spawned in this batch, else `"serialized"`) |
+| `effective-isolation-level` | string | actual runtime execution isolation (#6256): `"region-concurrent"` only when `isolation-level` is `"region-concurrent"`, production defaults are active, workspace region concurrency is enabled, and `AURA_WORKSPACE_CONCURRENT_MUTATION_POLICY=scoped-parallel`; otherwise `"serialized"` |
+| `eval-serialized` | bool | `#f` iff `effective-isolation-level` is `"region-concurrent"` (matches `parallel-intend`) |
+| `region-key-missing`, `region-key-missing-serialized`, `distinct-region-keys` | bool / int / int | region-key observation for the joined batch (preserved across production Done-husk compaction, #6256) |
 
-`:debug #t` additionally exposes the `schema-*` / `issue-*` / `*-wired`
+`:debug #t` additionally exposes the `schema-*` / `issue-*` / `signature-*` / `*-wired`
 self-test sentinels.
+
+### Region concurrency prerequisites (#6256)
+
+Actual concurrent body execution without `eval_mu` serialization requires **all** of:
+1. At least two distinct non-zero `:region-key` values supplied to `orch:scope-spawn` (or `parallel-intend :region-keys`).
+2. Production defaults active (default / `--preset dev` / `ci` / `prod`; **not** `AURA_SANDBOX=off`).
+3. Workspace region concurrency enabled (enabled by default).
+4. `AURA_WORKSPACE_CONCURRENT_MUTATION_POLICY=scoped-parallel` (the default policy is `single-writer`, which serializes bodies even when distinct region keys are supplied).
 
 ## Example: a `restart-n` join whose body failed once and recovered
 

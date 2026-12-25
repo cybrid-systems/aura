@@ -73,6 +73,10 @@ static bool is_internal_join_marker(std::string_view k) {
         return true;
     if (k.rfind("schema-", 0) == 0)
         return true;
+    // Issue #6255: #6150 dual-wrote semantic signature-* aliases for issue-NNNN
+    // markers; strip them from default join reports alongside issue-/schema-.
+    if (k.rfind("signature-", 0) == 0)
+        return true;
     if (k.size() > 6 && k.compare(k.size() - 6, 6, "-wired") == 0)
         return true;
     return false;
@@ -3749,6 +3753,12 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         {"force-lock-applied", make_bool(ash->force_lock_on_violation_policy)},
         // Issue #2400: explicit isolation-level enum (additive).
         {"isolation-level", make_string(iso_sidx)},
+        // Issue #6256: actual runtime execution isolation (region-concurrent
+        // only when eval_mu is actually skipped under production + ScopedParallel).
+        {"effective-isolation-level",
+         make_string(ev.push_string_heap(
+             region_unlocked_engaged ? "region-concurrent"
+                                     : (pure_engaged ? "best-effort-pure" : "serialized")))},
         {"isolation-level-wired", make_int(1)},
         // Issue #2743: Fiber join status (reclaimed residual visible).
         {"join-status", make_string(join_sidx)},
@@ -6327,7 +6337,20 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         const char* iso_cstr =
             aura::serve::parallel_orch::isolation_level_cstr(iso_obs.decision.level);
         const auto iso_sidx = ev.push_string_heap(iso_cstr);
+        // Issue #6256: effective-isolation-level / eval-serialized reflect
+        // whether bodies actually ran without eval_mu (requires production
+        // defaults + workspace region concurrency + ScopedParallel), whereas
+        // isolation-level reports key-based eligibility from decide_isolation.
+        const bool effective_region_concurrent =
+            iso_obs.decision.level ==
+                aura::serve::parallel_orch::IsolationLevel::RegionConcurrent &&
+            aura::compiler::typed_audit::production_defaults_active() &&
+            ev.workspace_region_concurrency_enabled() && ev.scoped_parallel_enabled();
+        const auto eff_iso_sidx =
+            ev.push_string_heap(effective_region_concurrent ? "region-concurrent" : "serialized");
         kv.push_back({"isolation-level", make_string(iso_sidx)});
+        kv.push_back({"effective-isolation-level", make_string(eff_iso_sidx)});
+        kv.push_back({"eval-serialized", make_bool(!effective_region_concurrent)});
         kv.push_back({"isolation-level-wired", make_int(1)});
         kv.push_back({"region-key-missing", make_bool(iso_obs.region_key_missing)});
         kv.push_back(

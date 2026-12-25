@@ -13,6 +13,10 @@
   (st (parallel-intend
        (vector (lambda () (fiber:join (fiber:spawn (lambda () 77))))
                (lambda () (fiber:join (fiber:spawn (lambda () 78)))))
+       ;; #6258: production defaults deny a multi-task !pure batch without
+       ;; distinct region keys; keys keep the batch admitted while the default
+       ;; single-writer policy still serializes the bodies on eval_mu.
+       :region-keys (vector 1 2)
        :max-concurrency 4 :timeout-ms 6000 :fail-fast #f)))
 (display r) (newline)
 (if (= (car (cdr r)) 2)

@@ -329,6 +329,8 @@ struct CloneSessionPolicy {
     // from before the spine add_* so the fresh list/pair stays owned and
     // substituted caller args do not. Nested frames copy this field; not TLS.
     std::size_t owned_floor = static_cast<std::size_t>(-1);
+    // Issue #6258 / #5195: runtime-shipped lib/std hygienic macro.
+    bool stdlib_macro = false;
 };
 // Issue #3685: session-aware ceiling — process-wide test override wins,
 // else the walk's captured session cap (not TLS).
@@ -608,7 +610,7 @@ std::atomic<std::uint64_t> g_dotted_rest_builtin_rename_prevented_total{0};
 // Forward decl — body runs under MacroSelfEvo TLS depth policy set by expand entry.
 static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                                                aura::ast::StringPool& pool, aura::ast::NodeId root,
-                                               int max_passes);
+                                               int max_passes, bool stdlib_module = false);
 // Issue #1245 Phase 1: concurrent hygiene / dirty observability.
 std::atomic<std::uint64_t> g_macro_clone_concurrent_fiber_total{0};
 std::atomic<std::uint64_t> g_macro_clone_hygiene_dirty_total{0};
@@ -2815,9 +2817,39 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         int session_depth_limit = MAX_HYGIENE_DEPTH;
         int prev_depth = MAX_HYGIENE_DEPTH;
         bool prev_rest = true;
+        static bool& s_entry_stdlib_macro() noexcept {
+            thread_local bool v = false;
+            return v;
+        }
         explicit TopLevelMacroCapGuard(int depth) noexcept {
+            const bool stdlib_macro = s_entry_stdlib_macro();
+            s_entry_stdlib_macro() = false;
             if (depth != 0)
                 return;
+            // Issue #6258 / #5195: a hygienic macro defined by a lib/std
+            // module is shipped with the runtime — expanding it does not
+            // require the user-macro MacroSelfEvo grant. Keep runtime depth
+            // cap and per-fiber hygiene budget intact.
+            if (stdlib_macro) {
+                const std::uint32_t cur_fid = aura_fiber_current_id();
+                if (aura_macro_self_evo_check_fiber_hygiene_budget(cur_fid) != 0) {
+                    denied_ = true;
+                    return;
+                }
+                armed = true;
+                prev_depth = s_effective_max_depth();
+                prev_rest = s_allow_rest_hygiene();
+                session_depth_limit = combine_depth_limit(0);
+                s_effective_max_depth() = session_depth_limit;
+                s_allow_rest_hygiene() = true;
+                s_force_hygienic() = false;
+                s_max_gensym_map_size() = 0;
+                s_max_violations_per_fiber() = 0;
+                aura_macro_self_evo_set_fiber_violation_budget(0);
+                session = CloneSessionPolicy{true, 0, false};
+                session.stdlib_macro = true;
+                return;
+            }
             using aura::core::capability::check_macro_self_evo;
             const auto tenant = tenant_for_macro_self_evo_check();
             const bool sandbox_active = aura::core::sandbox::is_sandbox_active();
@@ -2903,7 +2935,9 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
         // not TLS (fiber-yield immunity; TLS mirrors stay diagnostics).
         CloneSessionPolicy session{};
         [[nodiscard]] bool denied() const noexcept { return denied_; }
-    } top_cap_guard{hygiene_depth};
+    };
+    TopLevelMacroCapGuard::s_entry_stdlib_macro() = session.stdlib_macro;
+    TopLevelMacroCapGuard top_cap_guard{hygiene_depth};
     // Issue #3685: depth==0 armed the guard and captured the session from
     // check_macro_self_evo; nested calls keep the caller's session.
     // Issue #4309: capture the caller's floor before depth-0 replaces the
@@ -3377,25 +3411,24 @@ aura::ast::NodeId clone_macro_body(
                              std::equal_to<>>* subst,
     std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                        std::equal_to<>>* name_map,
-    aura::ast::SyntaxMarker cloned_marker, std::size_t owned_floor) {
+    aura::ast::SyntaxMarker cloned_marker, std::size_t owned_floor, bool stdlib_macro) {
     // Issue #2806 / #3028: public API is always top-level depth=0.
     // session_depth_limit=0 → compute at entry from capability+runtime (not TLS).
     // Issue #4309: sentinel lets depth-0 snapshot target.size() before add_*.
     // An explicit floor (rest spine checkpoint) rides the session, which
     // nested frames copy. Depth stays the explicit argument.
-    if (owned_floor == static_cast<std::size_t>(-1)) {
+    if (owned_floor == static_cast<std::size_t>(-1) && !stdlib_macro) {
         return clone_macro_body_at_depth(target, target_pool, source, source_pool, body_id, subst,
                                          name_map, cloned_marker, /*hygiene_depth=*/0,
-                                         /*session_depth_limit=*/0,
-                                         /*in_quote=*/false,
+                                         /*session_depth_limit=*/0, /*in_quote=*/false,
                                          /*qq_depth=*/0, CloneSessionPolicy{});
     }
     CloneSessionPolicy session{};
     session.owned_floor = owned_floor;
+    session.stdlib_macro = stdlib_macro;
     return clone_macro_body_at_depth(target, target_pool, source, source_pool, body_id, subst,
                                      name_map, cloned_marker, /*hygiene_depth=*/0,
-                                     /*session_depth_limit=*/0,
-                                     /*in_quote=*/false,
+                                     /*session_depth_limit=*/0, /*in_quote=*/false,
                                      /*qq_depth=*/0, session);
 }
 static aura::ast::NodeId clone_macro_body_at_depth(
@@ -3570,7 +3603,8 @@ static aura::ast::NodeId expand_inner_macros_walk(
     aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId root,
     aura::ast::NodeId parent, int depth, int max_depth,
     const std::unordered_map<std::string, MacroExpansionDef, aura::core::TransparentStringHash,
-                             std::equal_to<>>& macros) {
+                             std::equal_to<>>& macros,
+    int ast_depth = 0) {
     using namespace aura::ast;
     // Issue #2809: this walk keeps the targeted restamp_after_qq_unwrap.
     if (root == NULL_NODE)
@@ -3582,7 +3616,7 @@ static aura::ast::NodeId expand_inner_macros_walk(
     // set-code would detach the caller. Nested sees the same flat.
     const bool in_place_workspace = aura_evaluator_expand_flat_is_workspace(flat) != 0;
     [[maybe_unused]] InnerExpandCkptFrame expand_ckpt(production_surface && !in_place_workspace);
-    if (depth >= max_depth) {
+    if (depth >= max_depth || ast_depth >= 256) {
         // Issue #3470: inner depth ceiling is DepthLimit (2), not PassLimit (3).
         // Issue #3304 / #3029: public note API (stable Agent reason).
         note_hygiene_last_limit_reason(kHygieneLimitReasonDepthLimit);
@@ -3744,7 +3778,7 @@ static aura::ast::NodeId expand_inner_macros_walk(
                     auto cloned =
                         clone_macro_body(*flat, *pool, *md.flat, *src_pool, md.body_id, &subst,
                                          &rename_map, aura::ast::SyntaxMarker::MacroIntroduced,
-                                         clone_floor);
+                                         clone_floor, md.stdlib_module);
                     // clang-format on
                     if (cloned == NULL_NODE) {
                         if (rest_spine_pending && production_surface)
@@ -3842,7 +3876,11 @@ static aura::ast::NodeId expand_inner_macros_walk(
         // node that actually lists this child. parent_of(child) is
         // the CALLER for a shared subst argument, so a nested splice
         // that used it wrote the caller's edge.
-        (void)expand_inner_macros_walk(flat, pool, child, root, depth + 1, max_depth, macros);
+        // Issue #6258: walking non-macro AST children advances ast_depth, not
+        // macro expansion depth, so normal nested test-case bodies do not hit
+        // max_depth=10 under sandboxed --preset dev.
+        (void)expand_inner_macros_walk(flat, pool, child, root, depth, max_depth, macros,
+                                       ast_depth + 1);
         // Issue #4511: this consult widens from inner_expand_production_limit_deny
         // to deny_all so sibling-refuse codes 8/9/10 (same-flat /
         // name-map-shared / concurrent-top-level, stamped by the next
@@ -4094,7 +4132,7 @@ bool splice_expansion_into_live_slot(aura::ast::FlatAST& flat, aura::ast::NodeId
     return false;
 }
 aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
-                                   aura::ast::NodeId root, int max_passes) {
+                                   aura::ast::NodeId root, int max_passes, bool stdlib_module) {
     using namespace aura::ast;
     // Issue #4034-residual / #4598: retire THIS fiber's pre-walk deny stamp at
     // TOP-LEVEL ENTRY — the #4598 macro-free fast path and the #2023
@@ -4107,6 +4145,16 @@ aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPo
     // Issue #2023: MacroSelfEvo capability gate — consult before any clone work.
     // Sandbox Off → permissive (no clamp). Strict / Restricted+active without
     // grant → reject with clear error and return root unchanged.
+    // Issue #6258 / #5195: lib/std modules are runtime-shipped; loading and
+    // expanding their hygienic macros does not require user MacroSelfEvo.
+    if (stdlib_module) {
+        const int rt_pass = runtime_hygiene_pass_cap();
+        if (rt_pass > 0 && max_passes > rt_pass)
+            max_passes = rt_pass;
+        if (!flat.summary_has(SummaryFlag::HasMacroDef))
+            return root;
+        return macro_expand_all_body(flat, pool, root, max_passes, /*stdlib_module=*/true);
+    }
     {
         using aura::core::capability::check_macro_self_evo;
         using aura::core::capability::g_capability_effect_metrics;
@@ -4231,7 +4279,7 @@ aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPo
 // is held by the caller via TLS already set).
 static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                                                aura::ast::StringPool& pool, aura::ast::NodeId root,
-                                               int max_passes) {
+                                               int max_passes, bool stdlib_module) {
     using namespace aura::ast;
     // Issue #4034-residual: a prior walk's own deny stamp must not abort
     // this pass-loop before its own ceiling can stamp (see helper note).
@@ -4408,7 +4456,8 @@ static aura::ast::NodeId macro_expand_all_body(aura::ast::FlatAST& flat,
                         auto expanded = clone_macro_body(
                             flat, pool, *md.src_flat, *md.src_pool, md.body_id, &subst, &rename_map,
                             /*cloned_marker=*/aura::ast::SyntaxMarker::MacroIntroduced,
-                            rest_spine_pending ? rest_spine_ckpt : static_cast<std::size_t>(-1));
+                            rest_spine_pending ? rest_spine_ckpt : static_cast<std::size_t>(-1),
+                            stdlib_module);
                         if (expanded == NULL_NODE) {
                             if (rest_spine_pending && production_surface)
                                 flat.truncate_to(rest_spine_ckpt);

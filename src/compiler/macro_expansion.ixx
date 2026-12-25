@@ -232,6 +232,7 @@ export struct MacroExpansionDef {
     aura::ast::FlatAST* flat = nullptr;
     aura::ast::StringPool* pool = nullptr;
     aura::ast::NodeId body_id = aura::ast::NULL_NODE;
+    bool stdlib_module = false;
 };
 
 // Issue #2097: per-fiber hygiene metrics for Agent query under concurrent
@@ -295,7 +296,9 @@ export aura::ast::NodeId clone_macro_body(
     // Issue #4309: size recorded before this frame's add_* calls.
     // static_cast<std::size_t>(-1) captures target.size() at entry.
     // A node is owned iff id >= owned_floor && id < target.size().
-    std::size_t owned_floor = static_cast<std::size_t>(-1));
+    std::size_t owned_floor = static_cast<std::size_t>(-1),
+    // Issue #6258 / #5195: true for runtime-shipped lib/std hygienic macros.
+    bool stdlib_macro = false);
 
 export aura::ast::NodeId expand_inner_macros(
     aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId root, int depth,
@@ -305,7 +308,8 @@ export aura::ast::NodeId expand_inner_macros(
 
 export aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                           aura::ast::NodeId root,
-                                          int max_passes = ::aura::scale::kBits32);
+                                          int max_passes = ::aura::scale::kBits32,
+                                          bool stdlib_module = false);
 
 // Issue #4687: install a successfully expanded non-root macro Call into
 // the LIVE tree slot that actually lists it. `live_root` is the root of

@@ -12,14 +12,19 @@
 
 (define (mk-id i) (lambda () i))
 ;; #4814: inline IR closures handed straight to a batch.
+;; #6258: supply distinct :region-keys so production defaults (default /
+;; --preset dev) admit these !pure batches instead of structured-denying them
+;; with missing-or-overlap-keys; the default single-writer policy still
+;; serializes bodies, so the #4814/#4815 liveness checks are unchanged.
 (define a (hash-ref (parallel-intend (vector (mk-id 0) (mk-id 1) (mk-id 2))
+                                     :region-keys (vector 1 2 3)
                                      :max-concurrency 8 :timeout-ms 5000 :fail-fast #f)
                     "ok-count" -1))
 ;; #4815: closures held by value defines, used by later forms.
 (define t (mk-id 7))
 (define tv (vector (mk-id 10) (mk-id 11) (mk-id 12)))
 (define direct (list (t) ((vector-ref tv 2))))
-(define b (hash-ref (parallel-intend tv :max-concurrency 8 :timeout-ms 5000 :fail-fast #f)
+(define b (hash-ref (parallel-intend tv :region-keys (vector 1 2 3) :max-concurrency 8 :timeout-ms 5000 :fail-fast #f)
                     "ok-count" -1))
 (define c (fiber:join (fiber:spawn t)))
 ;; A re-define replaces the owner; the new value works.

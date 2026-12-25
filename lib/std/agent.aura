@@ -602,14 +602,24 @@
         (else 'escalate)))))
 
 ; ── agent:recover! — run recovery and land it on the worldline ──
+; Issue #6257: distinguish sandbox capability denial from recovery escalation.
 (define (agent:recover! error-text code)
-  (let* ((result (try (agent:recover-from-error error-text code)
-                      (catch (e) #f)))
-         (plan (agent:recover-plan result))
-         (round (list (cons ":ok" (if (eq? plan 'commit) #t #f))
-                      (cons ":decision" plan)
-                      (cons ":eval-ok" #f)
-                      (cons ":metrics" (agent:decision-metrics)))))
+  (let* ((err-msg #f)
+         (result (try (agent:recover-from-error error-text code)
+                      (catch (e)
+                        (set! err-msg (if (string? e) e (format "~a" e)))
+                        #f)))
+         (denied? (and (string? err-msg)
+                       (string-prefix? err-msg "effect-denied:")))
+         (plan (if denied? 'denied (agent:recover-plan result)))
+         (base-round (list (cons ":ok" (if (eq? plan 'commit) #t #f))
+                           (cons ":decision" plan)
+                           (cons ":eval-ok" #f)
+                           (cons ":metrics" (agent:decision-metrics))))
+         (round (if denied?
+                  (append base-round (list (cons ":denied" #t)
+                                           (cons ":error" err-msg)))
+                  base-round)))
     (agent:record round (string-append "recover:" (symbol->string plan)))))
 
 ; ── replacement step: the four hot-update modules, composed ──
