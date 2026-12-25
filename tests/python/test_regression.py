@@ -3470,6 +3470,107 @@ def test_tier_jit_file_mode():
     print("  PASS: test_tier_jit_file_mode")
 
 
+def test_jit_pair_roots_flocal_self_call_and_zero_init():
+    """JIT pair_root_arr coherence across flocal stores, non-tail self-calls, and frame entry.
+
+    Covers three root-mode JIT bugs exposed under AURA_GC_LIVENESS_VERIFY=1:
+    1. LLVMBuilder::store() in the is_flocal(slot) branch must mirror tagged
+       values into pair_root_arr[slot].
+    2. Non-tail direct emit_self_call must write result_slot via store() so
+       returned pairs/hashes are mirrored into pair_root_arr (and float shadows).
+    3. Entry-block pair_roots alloca must be zero-initialized so stale swept
+       pair IDs from earlier frames are not re-observed by GC / liveness verify.
+    """
+    src = """
+(define (flocal-pair n x)
+  (if (<= n 0)
+      (if (pair? x) (+ (car x) (cdr x)) x)
+      (if (= (modulo n 2) 0)
+          (flocal-pair (- n 1) (+ (if (pair? x) 1.5 x) 0.25))
+          (flocal-pair (- n 1) (cons n (+ n 10))))))
+(define (nontail-self n base)
+  (if (<= n 0)
+      base
+      (cons (+ 1 n) (nontail-self (- n 1) base))))
+(define (dirty-rec n acc)
+  (if (<= n 0)
+      acc
+      (dirty-rec (- n 1) (cons n (cons (+ n 1) acc)))))
+(define (sparse-rec n flag acc)
+  (if (<= n 0)
+      acc
+      (if flag
+          (sparse-rec (- n 1) #f (cons n acc))
+          (sparse-rec (- n 1) #t acc))))
+(let loop ((i 0))
+  (when (< i 20)
+    (flocal-pair 20 1.5)
+    (nontail-self 12 '())
+    (dirty-rec 20 '())
+    (sparse-rec 20 #t '())
+    (loop (+ i 1))))
+(define r1
+  (let loop ((i 0) (s 0))
+    (if (>= i 150) s (loop (+ i 1) (+ s (flocal-pair 30 1.5))))))
+(define r2
+  (let loop ((i 0) (s 0))
+    (if (>= i 150)
+        s
+        (let ((p (nontail-self 35 '())))
+          (loop (+ i 1) (+ s (+ (car p) (car (cdr p)))))))))
+(define r3
+  (let loop ((i 0) (s 0))
+    (if (>= i 150)
+        s
+        (let ((a (dirty-rec 40 '()))
+              (b (sparse-rec 40 #t '())))
+          (loop (+ i 1) (+ s (+ (car a) (car b))))))))
+(display (list r1 r2 r3))
+(newline)
+"""
+    with tempfile.TemporaryDirectory(prefix="aura-jit-pair-roots-") as td:
+        path = Path(td) / "pair_roots.aura"
+        path.write_text(src)
+
+        def run(extra_env):
+            env = {k: v for k, v in os.environ.items() if k not in ("AURA_TIER_JIT", "AURA_JIT_L1")}
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_GC_LIVENESS_VERIFY"] = "1"
+            env.update(extra_env)
+            r = subprocess.run(
+                [AURA, "--quiet", str(path)],
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(180),
+                env=env,
+            )
+            assert r.returncode == 0, f"rc={r.returncode} stderr={(r.stderr or '')[-800:]}"
+            return (r.stdout or "").strip(), (r.stderr or "")
+
+        l1_out, l1_err = run(
+            {
+                "AURA_TIER_JIT_SYNC": "1",
+                "AURA_TIER_JIT_HOT": "5",
+                "AURA_TIER_JIT_TRACE": "1",
+            }
+        )
+        l0_out, _l0_err = run(
+            {
+                "AURA_TIER_JIT_SYNC": "1",
+                "AURA_TIER_JIT_HOT": "5",
+                "AURA_JIT_L1": "0",
+            }
+        )
+        interp_out, _interp_err = run({"AURA_TIER_JIT": "0"})
+        assert l1_out == l0_out == interp_out == "(1800 10650 450)", (
+            f"pair-roots output mismatch: l1={l1_out!r} l0={l0_out!r} interp={interp_out!r}"
+        )
+        for fn_name in ("flocal-pair", "nontail-self", "dirty-rec", "sparse-rec"):
+            assert f"__tier4682__{fn_name}#" in l1_err, f"{fn_name} not queued: {l1_err[-800:]!r}"
+        assert l1_err.count("compiled (raw=1") >= 4, f"expected all 4 fns compiled: {l1_err[-800:]!r}"
+    print("  PASS: test_jit_pair_roots_flocal_self_call_and_zero_init")
+
+
 def test_tc_infer_flat_in_rebind_count():
     """Issue #4682: tc-infer per rebind must not grow with the rebind count.
 
@@ -6936,6 +7037,7 @@ for tf in [
     test_native_cell_write_barrier,
     test_tier_jit_or_nontail_len,
     test_tier_jit_file_mode,
+    test_jit_pair_roots_flocal_self_call_and_zero_init,
     test_tc_infer_flat_in_rebind_count,
     test_tw_reclaim_ir_frame_roots,
     test_reclaim_live_string,

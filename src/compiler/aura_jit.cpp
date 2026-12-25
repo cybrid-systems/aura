@@ -2082,6 +2082,11 @@ public:
         // readers (exception payload machinery) stay coherent.
         if (is_flocal(slot)) {
             irb->CreateStore(val, llvm_locals[slot]);
+            if (pair_root_arr != nullptr && slot < pair_root_n) {
+                auto* gep =
+                    irb->CreateConstInBoundsGEP2_64(pair_root_arr_ty, pair_root_arr, 0, slot);
+                irb->CreateStore(val, gep);
+            }
             auto* is_f = jit_is_float(val);
             auto* unbox = irb->CreateCall(llvm::FunctionCallee(fn_float_ref),
                                           llvm::ArrayRef<llvm::Value*>{val});
@@ -2486,7 +2491,9 @@ public:
                 irb->CreateBr(bb_store);
             }
             irb->SetInsertPoint(bb_store);
-            irb->CreateStore(own, llvm_locals[result_slot]);
+            // Mirror non-tail direct self-call results into pair_root_arr (and
+            // float shadows) via store() so GC roots the returned pair/hash.
+            store(result_slot, own);
             irb->CreateBr(bb_done);
         }
         irb->SetInsertPoint(bb_gen);
@@ -6620,10 +6627,11 @@ public:
                 if (fn.blocks[mbi].instructions[mii].opcode == OpMakeClosure)
                     builder.mc_value_slots.insert(fn.blocks[mbi].instructions[mii].ops[0]);
         // Issue #5518 phase 2: root mode. One contiguous mirror of the tagged
-        // slots, alloca'd and registered at the very start of the entry block
-        // (executed once per call, dominates every store). The array is
-        // intentionally not zeroed: a stale value can only retain, and the
-        // mark range-checks every id.
+        // slots, alloca'd, zeroed, and registered at the very start of the
+        // entry block (executed once per call, dominates every store). Zeroing
+        // prevents stale tagged IDs from earlier frames (whose slots may
+        // already have been swept) from being re-observed as live roots by GC
+        // and AURA_GC_LIVENESS_VERIFY.
         //
         // Issue #6131 follow-up: emit this BEFORE the prologue/shape/depth guards
         // below. Those guards emit early returns via emit_ret(); emit_ret only
@@ -6646,6 +6654,10 @@ public:
                                   root_n);
             auto* slots0 = builder.irb->CreateConstInBoundsGEP2_64(builder.pair_root_type(),
                                                                    builder.pair_root_value(), 0, 0);
+            builder.irb->CreateMemSet(
+                slots0, builder.irb->getInt8(0),
+                builder.c64u(static_cast<std::uint64_t>(root_n) * sizeof(std::int64_t)),
+                llvm::MaybeAlign(8));
             // Issue #5518: the frame count is incremented here, in the same
             // entry block as the root push, so both run exactly once per
             // call. entry_body_bb is the loop header for a self-tail-call
