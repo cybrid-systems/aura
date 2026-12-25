@@ -2357,11 +2357,26 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
             // for the thread-local lookup before lower_to_ir.
             PostMutationInvariantVisitor visitor(*pool, *reg, compiler_metrics(),
                                                  current_cache_epoch());
-            for (const auto& rec : flat->all_mutations()) {
-                if (rec.invariant_status == aura::ast::InvariantStatus::NotChecked)
-                    visitor.visit_mutation(*flat, rec);
+            const auto& log = std::as_const(*flat).all_mutations();
+            const std::size_t start = flat->invariant_checked_prefix();
+            for (std::size_t i = start; i < log.size(); ++i) {
+                if (log[i].invariant_status == aura::ast::InvariantStatus::NotChecked)
+                    visitor.visit_mutation(*flat, log[i]);
             }
             visitor.apply_status_updates(*flat);
+            const auto& updated_log = std::as_const(*flat).all_mutations();
+            std::size_t next_prefix = start;
+            while (next_prefix < updated_log.size()) {
+                const auto& rec = updated_log[next_prefix];
+                if (rec.invariant_status != aura::ast::InvariantStatus::NotChecked ||
+                    (rec.target_node == aura::ast::NULL_NODE &&
+                     rec.parent_id == aura::ast::NULL_NODE)) {
+                    ++next_prefix;
+                } else {
+                    break;
+                }
+            }
+            flat->advance_invariant_checked_prefix(next_prefix);
             r.notes_count = static_cast<std::uint32_t>(visitor.notes().size());
             // Ok / NotChecked with zero notes = type_ok; Warnings with notes = fail.
             r.type_ok = visitor.worst_status() != aura::ast::InvariantStatus::Warnings ||

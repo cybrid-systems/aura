@@ -15288,6 +15288,28 @@ bool recheck_all_live_adt_exhaust_before_proof(FlatAST* flat, const StringPool* 
     const bool goals =
         cs && (cs->adt_match_goals_size() != 0 || cs->adt_reverify_roots_size() != 0);
     const bool cone = dirty::type_ir_union_cone_nonempty();
+    const bool hard = aura::compiler::typed_audit::production_defaults_active() ||
+                      aura::compiler::typed_audit::get_strategy() ==
+                          aura::compiler::typed_audit::AuditStrategy::Full;
+    auto* m = static_cast<CompilerMetrics*>(metrics);
+    if (!hard) {
+        bool has_seed = goals || cone;
+        if (!has_seed && flat) {
+            const auto& log = std::as_const(*flat).all_mutations();
+            for (std::size_t i = log.size(); i > 0; --i) {
+                const auto& rec = log[i - 1];
+                if (rec.target_node != 0 || rec.parent_id != 0) {
+                    has_seed = true;
+                    break;
+                }
+            }
+        }
+        if (!has_seed)
+            return true; // Quiet: empty mutated-ADT set
+        if (m)
+            m->adt_exhaust_soft_observe_total.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
     std::vector<NodeId> seeds;
     if (flat) {
         for (const auto& rec : std::as_const(*flat).all_mutations()) {
@@ -15299,15 +15321,6 @@ bool recheck_all_live_adt_exhaust_before_proof(FlatAST* flat, const StringPool* 
     }
     if (!goals && !cone && seeds.empty())
         return true; // Quiet: empty mutated-ADT set
-    const bool hard = aura::compiler::typed_audit::production_defaults_active() ||
-                      aura::compiler::typed_audit::get_strategy() ==
-                          aura::compiler::typed_audit::AuditStrategy::Full;
-    auto* m = static_cast<CompilerMetrics*>(metrics);
-    if (!hard) {
-        if (m)
-            m->adt_exhaust_soft_observe_total.fetch_add(1, std::memory_order_relaxed);
-        return true;
-    }
     if (!flat || !pool || !reg) {
         if (m)
             m->adt_exhaust_production_reject_total.fetch_add(1, std::memory_order_relaxed);

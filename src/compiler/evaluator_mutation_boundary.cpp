@@ -1331,7 +1331,7 @@ void Evaluator::enter_mutation_boundary() {
     // threads); the version increment is release (publishes any
     // writes the caller will make under the boundary to acquirers
     // on other threads).
-    std::size_t log_size = workspace_flat_ ? workspace_flat_->all_mutations().size() : 0;
+    std::size_t log_size = workspace_flat_ ? workspace_flat_->mutation_log_size() : 0;
     // Issue #1355: inside render hot path, use lightweight checkpoint —
     // no full children_ snapshot, field mutations go to side log.
     // Issue #2121: region-mode Guards also force lightweight (no full

@@ -352,6 +352,11 @@ CASES = (
         "xmode_vector_math.VecHot.test_cosine_is_fast",
     ),
     (
+        5711,
+        "test_cosine_tail_lengths_and_zero",
+        "xmode_vector_math.VecHot.test_cosine_tail_lengths_and_zero",
+    ),
+    (
         5809,
         "test_aot_long_vector_constructors",
         "xmode_vector_math.VecHot.test_aot_long_vector_constructors",

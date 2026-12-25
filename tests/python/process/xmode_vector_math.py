@@ -282,6 +282,42 @@ class VecHot(unittest.TestCase):
                 print(f"native 512-d cosine kernel: {ns:.1f} ns", file=sys.stderr)
                 self.assertLess(ns, 1000.0)
 
+    def test_cosine_tail_lengths_and_zero(self) -> None:
+        # Exercise single-pass AVX2/scalar cosine across all SIMD remainder lengths
+        # (1..17, 33, 513) and zero-norm vectors.
+        prog = r"""
+(require "std/vector-math" all:)
+(define (ref-cos a b)
+  (let ((n (vector-length a)))
+    (let loop ((i 0) (ab 0.0) (aa 0.0) (bb 0.0))
+      (if (= i n)
+          (if (or (= aa 0.0) (= bb 0.0)) 0.0 (/ ab (* (sqrt aa) (sqrt bb))))
+          (let ((x (vector-ref a i)) (y (vector-ref b i)))
+            (loop (+ i 1) (+ ab (* x y)) (+ aa (* x x)) (+ bb (* y y))))))))
+(define (check-len n)
+  (let ((a (make-vector n 0.0)) (b (make-vector n 0.0)))
+    (let loop ((i 0))
+      (if (< i n)
+          (begin
+            (vector-set! a i (+ 0.25 (* 0.13 (modulo (+ (* i 7) 3) 19))))
+            (vector-set! b i (- (* 0.17 (modulo (+ (* i 11) 5) 23)) 0.5))
+            (loop (+ i 1)))))
+    (let ((got (vec:cosine a b)) (want (ref-cos a b)))
+      (if (> (abs (- got want)) 1e-12)
+          (error (string-append "cosine mismatch at len=" (number->string n)))))))
+(for-each check-len '(1 3 7 8 9 15 16 17 33 513))
+(let ((z (make-vector 17 0.0)) (v (make-vector 17 1.0)))
+  (if (not (= (vec:cosine z v) 0.0)) (error "zero-left cosine"))
+  (if (not (= (vec:cosine v z) 0.0)) (error "zero-right cosine")))
+(display "OK-COSINE-TAILS")
+"""
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "tails.aura").write_text(prog)
+            p = run_aura(["--load", "tails.aura"], work)
+            self.assertEqual(p.returncode, 0, p.stderr[-1200:])
+            self.assertIn("OK-COSINE-TAILS", p.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

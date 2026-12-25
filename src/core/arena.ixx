@@ -714,7 +714,7 @@ private:
         // Slab exhausted: fall back to the configured upstream. Freed
         // fallback blocks return to upstream immediately.
         void* ptr = upstream_->allocate(bytes, alignment);
-        fallback_.push_back(FallbackBlock{ptr, bytes, alignment});
+        fallback_.insert_or_assign(ptr, FallbackBlock{ptr, bytes, alignment});
         return ptr;
     }
 
@@ -723,41 +723,38 @@ private:
         if (ptr == nullptr)
             return;
         (void)bytes;
-        for (std::size_t index = 0; index < fallback_.size(); ++index) {
-            if (fallback_[index].ptr != ptr)
-                continue;
-            const FallbackBlock block = fallback_[index];
-            fallback_[index] = fallback_.back();
-            fallback_.pop_back();
-            upstream_->deallocate(ptr, block.bytes, block.align);
-            return;
+        if (base_ != nullptr && cap_ > 0) {
+            const auto base_addr = reinterpret_cast<std::uintptr_t>(slab_.data());
+            const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
+            if (addr >= base_addr + kHeaderBytes + kTagBytes && addr < base_addr + cap_) {
+                const auto payload_off = static_cast<std::size_t>(addr - base_addr);
+                auto* tag = block_at<AllocTag>(payload_off - kTagBytes);
+                if (tag->magic != kTagMagic)
+                    return;
+                const std::size_t offset = tag->block_offset;
+                const std::uint32_t units = tag->units;
+                if (offset >= cap_ || units < 2 ||
+                    offset + static_cast<std::size_t>(units) * kGranule > cap_)
+                    return;
+                const auto* header = block_at<BlockHeader>(offset);
+                if (header->magic != kAllocMagic || header->units != units)
+                    return;
+                tag->magic = 0;
+                free_extent_(Extent{offset, units});
+                return;
+            }
         }
-        if (base_ == nullptr || cap_ == 0)
-            return;
-        const auto base_addr = reinterpret_cast<std::uintptr_t>(slab_.data());
-        const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
-        if (addr < base_addr + kHeaderBytes + kTagBytes || addr >= base_addr + cap_)
-            return;
-        const auto payload_off = static_cast<std::size_t>(addr - base_addr);
-        auto* tag = block_at<AllocTag>(payload_off - kTagBytes);
-        if (tag->magic != kTagMagic)
-            return;
-        const std::size_t offset = tag->block_offset;
-        const std::uint32_t units = tag->units;
-        if (offset >= cap_ || units < 2 ||
-            offset + static_cast<std::size_t>(units) * kGranule > cap_)
-            return;
-        const auto* header = block_at<BlockHeader>(offset);
-        if (header->magic != kAllocMagic || header->units != units)
-            return;
-        tag->magic = 0;
-        free_extent_(Extent{offset, units});
+        if (const auto it = fallback_.find(ptr); it != fallback_.end()) {
+            const FallbackBlock block = it->second;
+            fallback_.erase(it);
+            upstream_->deallocate(ptr, block.bytes, block.align);
+        }
     }
 
     void release_upstream_() noexcept {
-        for (const FallbackBlock& block : fallback_) {
-            if (block.ptr != nullptr)
-                upstream_->deallocate(block.ptr, block.bytes, block.align);
+        for (const auto& [ptr, block] : fallback_) {
+            if (ptr != nullptr)
+                upstream_->deallocate(ptr, block.bytes, block.align);
         }
         fallback_.clear();
     }
@@ -772,7 +769,7 @@ private:
     std::pmr::memory_resource* upstream_ = nullptr;
     mutable std::mutex mtx_;
     std::array<BlockHeader*, kNumBins> bins_{};
-    std::vector<FallbackBlock> fallback_;
+    std::unordered_map<void*, FallbackBlock> fallback_;
 };
 
 // ── SmallObjectPool — fixed-size class allocator ─────────────────

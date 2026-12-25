@@ -2775,6 +2775,9 @@ private:
     bool mutation_log_prefix_dirty_ = false;
     // Records inspected by the rebind-rollback walk (not the log length).
     std::uint64_t rebind_rollback_scan_visits_ = 0;
+    // Monotonic prefix of mutation_log_ already audited by
+    // run_typed_mutation_invariant_audit (checked or targetless metadata).
+    std::size_t invariant_checked_prefix_ = 0;
 
 public:
     // Issue #1419: provenance context stamped into new MutationRecords
@@ -4232,6 +4235,7 @@ public:
         , mutation_log_frozen_(std::move(other.mutation_log_frozen_))
         , mutation_log_prefix_dirty_(other.mutation_log_prefix_dirty_)
         , rebind_rollback_scan_visits_(other.rebind_rollback_scan_visits_)
+        , invariant_checked_prefix_(other.invariant_checked_prefix_)
         // Issue #2457: transfer COW narrowing log (was missing from
         // move path — left other with the log, this empty).
         , narrowing_log_(std::move(other.narrowing_log_))
@@ -4378,6 +4382,8 @@ public:
             other.mutation_log_prefix_dirty_ = false;
             rebind_rollback_scan_visits_ = other.rebind_rollback_scan_visits_;
             other.rebind_rollback_scan_visits_ = 0;
+            invariant_checked_prefix_ = other.invariant_checked_prefix_;
+            other.invariant_checked_prefix_ = 0;
             // Issue #2457: transfer COW narrowing log on move-assign.
             narrowing_log_ = std::move(other.narrowing_log_);
             node_first_mutation_ = std::move(other.node_first_mutation_);
@@ -4501,6 +4507,7 @@ public:
         , mutation_log_frozen_(other.mutation_log_frozen_)
         , mutation_log_prefix_dirty_(other.mutation_log_prefix_dirty_)
         , rebind_rollback_scan_visits_(other.rebind_rollback_scan_visits_)
+        , invariant_checked_prefix_(other.invariant_checked_prefix_)
         , narrowing_log_(other.narrowing_log_)
         , node_first_mutation_(other.node_first_mutation_)
         // Issue #320: per-node epoch tracking column.
@@ -4619,6 +4626,7 @@ public:
         mutation_log_frozen_ = other.mutation_log_frozen_;
         mutation_log_prefix_dirty_ = other.mutation_log_prefix_dirty_;
         rebind_rollback_scan_visits_ = other.rebind_rollback_scan_visits_;
+        invariant_checked_prefix_ = other.invariant_checked_prefix_;
         narrowing_log_ = other.narrowing_log_;
         next_mutation_id_ = other.next_mutation_id_;
         generation_.store(other.generation_.load(std::memory_order_acquire));
@@ -4816,6 +4824,7 @@ public:
             mutation_log_frozen_.clear();
             live_rebind_rollback_.clear();
             mutation_log_prefix_dirty_ = false;
+            invariant_checked_prefix_ = 0;
         }
         finish_wholesale_assign_();
         image_base_ = img;
@@ -8191,6 +8200,7 @@ private:
     void note_mutation_log_prefix_edited() {
         mutation_log_prefix_dirty_ = true;
         mutation_log_frozen_.clear();
+        invariant_checked_prefix_ = 0;
     }
     void sync_frozen_mutation_record(std::size_t index) {
         constexpr auto kChunkSize = Image::MutationLogSnap::kChunk;
@@ -8254,6 +8264,7 @@ private:
         mutation_log_ = std::move(rebuilt);
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
+        invariant_checked_prefix_ = 0;
         for (const auto& chunk : snap.chunks) {
             if (!chunk || chunk->size() != kChunkSize)
                 break;
@@ -8269,6 +8280,7 @@ public:
     void rebuild_mutation_log_rollback_index() {
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
+        invariant_checked_prefix_ = 0;
         rebuild_live_rebind_rollback();
     }
     // In-place edit of one record (invariant stamp, rollback-flag
@@ -8876,6 +8888,7 @@ public:
         live_rebind_rollback_.clear();
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
+        invariant_checked_prefix_ = 0;
         // Issue #282: clear narrowing provenance on FlatAST reset.
         narrowing_log_.clear();
         node_first_mutation_.clear();
@@ -10468,6 +10481,7 @@ public:
         // Indices shifted. Published chunks described the old vector.
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
+        invariant_checked_prefix_ = 0;
         rebuild_live_rebind_rollback();
         compact_invalidation_trace_for_log();
         return old_size - mutation_log_.size();
@@ -10507,6 +10521,15 @@ public:
     // Get all mutation records (unfiltered).
     const std::pmr::vector<MutationRecord>& all_mutations() const { return mutation_log_; }
     std::pmr::vector<MutationRecord>& all_mutations() { return mutation_log_; }
+    [[nodiscard]] std::size_t invariant_checked_prefix() const noexcept {
+        return std::min(invariant_checked_prefix_, mutation_log_.size());
+    }
+    void advance_invariant_checked_prefix(std::size_t n) noexcept {
+        const auto clamped = std::min(n, mutation_log_.size());
+        if (clamped > invariant_checked_prefix_)
+            invariant_checked_prefix_ = clamped;
+    }
+    void reset_invariant_checked_prefix() noexcept { invariant_checked_prefix_ = 0; }
     // Issue #1638: compact mutation_log to reclaim excess capacity.
     // Called from Evaluator::compact_mutation_log() at
     // exit_mutation_boundary success path when mutation_log_.size()
@@ -12495,6 +12518,7 @@ public:
         // from the old layout do not apply.
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
+        invariant_checked_prefix_ = 0;
         rebuild_live_rebind_rollback();
         compact_invalidation_trace_for_log();
         return dropped;

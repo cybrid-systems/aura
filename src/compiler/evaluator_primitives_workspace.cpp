@@ -1510,6 +1510,8 @@ void RegSplitParts::register_workspace_merge_primitives(
             // (query :mutation-log N) and
             // (query :last-mutation-provenance) see the merge.
             if (pre_merge_flat && pre_merge_flat != ev.workspace_flat_) {
+                const std::size_t carried_checked_prefix =
+                    pre_merge_flat->invariant_checked_prefix();
                 std::pmr::vector<aura::ast::MutationRecord>& old_log =
                     pre_merge_flat->all_mutations();
                 std::pmr::vector<aura::ast::MutationRecord>& new_log =
@@ -1522,6 +1524,8 @@ void RegSplitParts::register_workspace_merge_primitives(
                     old_log.clear();
                     old_log.shrink_to_fit();
                 }
+                pre_merge_flat->reset_invariant_checked_prefix();
+                ev.workspace_flat_->advance_invariant_checked_prefix(carried_checked_prefix);
             }
             ev.workspace_flat_->adopt_mutation_log({}, carried_next);
             std::string symbols;

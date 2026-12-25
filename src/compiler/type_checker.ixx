@@ -4557,7 +4557,8 @@ public:
         std::vector<OwnershipNote> notes;
         auto st =
             post_mutation_invariant_check(flat, pool_, reg_, rec, notes, metrics_, cache_epoch_);
-        status_updates_[rec.mutation_id] = st;
+        if (st != rec.invariant_status)
+            status_updates_[rec.mutation_id] = st;
         if (st == aura::ast::InvariantStatus::Warnings) {
             worst_ = aura::ast::InvariantStatus::Warnings;
             for (auto& n : notes)
@@ -4574,15 +4575,20 @@ public:
         if (status_updates_.empty())
             return;
         auto& log = flat.all_mutations();
-        for (std::size_t i = 0; i < log.size(); ++i) {
-            const auto it = status_updates_.find(log[i].mutation_id);
-            if (it == status_updates_.end() || log[i].invariant_status == it->second)
+        std::size_t remaining = status_updates_.size();
+        for (std::size_t i = log.size(); i > 0 && remaining > 0; --i) {
+            const std::size_t idx = i - 1;
+            const auto it = status_updates_.find(log[idx].mutation_id);
+            if (it == status_updates_.end())
                 continue;
-            log[i].invariant_status = it->second;
+            --remaining;
+            if (log[idx].invariant_status == it->second)
+                continue;
+            log[idx].invariant_status = it->second;
             // Issue #5312: a frozen snapshot chunk must see this stamp.
             // Tail records (the usual post-rebind case) are not published
             // yet, so this is a no-op there.
-            flat.note_mutation_record_written(i);
+            flat.note_mutation_record_written(idx);
         }
     }
 

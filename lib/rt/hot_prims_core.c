@@ -798,6 +798,54 @@ __attribute__((target("avx2,fma"))) static double l2sq_f64_avx2(const double* a,
     }
     return acc;
 }
+__attribute__((target("avx2,fma"))) static double cosine_f64_avx2(const double* a, const double* b,
+                                                                  size_t n) {
+    __m256d d0 = _mm256_setzero_pd();
+    __m256d d1 = _mm256_setzero_pd();
+    __m256d na0 = _mm256_setzero_pd();
+    __m256d na1 = _mm256_setzero_pd();
+    __m256d nb0 = _mm256_setzero_pd();
+    __m256d nb1 = _mm256_setzero_pd();
+    size_t i = 0u;
+    for (; i + 8u <= n; i += 8u) {
+        __m256d va0 = _mm256_loadu_pd(a + i);
+        __m256d vb0 = _mm256_loadu_pd(b + i);
+        __m256d va1 = _mm256_loadu_pd(a + i + 4u);
+        __m256d vb1 = _mm256_loadu_pd(b + i + 4u);
+        d0 = _mm256_fmadd_pd(va0, vb0, d0);
+        na0 = _mm256_fmadd_pd(va0, va0, na0);
+        nb0 = _mm256_fmadd_pd(vb0, vb0, nb0);
+        d1 = _mm256_fmadd_pd(va1, vb1, d1);
+        na1 = _mm256_fmadd_pd(va1, va1, na1);
+        nb1 = _mm256_fmadd_pd(vb1, vb1, nb1);
+    }
+    for (; i + 4u <= n; i += 4u) {
+        __m256d va0 = _mm256_loadu_pd(a + i);
+        __m256d vb0 = _mm256_loadu_pd(b + i);
+        d0 = _mm256_fmadd_pd(va0, vb0, d0);
+        na0 = _mm256_fmadd_pd(va0, va0, na0);
+        nb0 = _mm256_fmadd_pd(vb0, vb0, nb0);
+    }
+    d0 = _mm256_add_pd(d0, d1);
+    na0 = _mm256_add_pd(na0, na1);
+    nb0 = _mm256_add_pd(nb0, nb1);
+    __m128d d_sum = _mm_add_pd(_mm256_castpd256_pd128(d0), _mm256_extractf128_pd(d0, 1));
+    __m128d na_sum = _mm_add_pd(_mm256_castpd256_pd128(na0), _mm256_extractf128_pd(na0, 1));
+    __m128d nb_sum = _mm_add_pd(_mm256_castpd256_pd128(nb0), _mm256_extractf128_pd(nb0, 1));
+    double d = _mm_cvtsd_f64(_mm_hadd_pd(d_sum, d_sum));
+    double na = _mm_cvtsd_f64(_mm_hadd_pd(na_sum, na_sum));
+    double nb = _mm_cvtsd_f64(_mm_hadd_pd(nb_sum, nb_sum));
+    for (; i < n; ++i) {
+        double x = a[i];
+        double y = b[i];
+        d += x * y;
+        na += x * x;
+        nb += y * y;
+    }
+    if (na <= 0.0 || nb <= 0.0)
+        return 0.0;
+    return d / (sqrt(na) * sqrt(nb));
+}
 #endif /* AURA_HOT_HAVE_X86_SIMD */
 static float dot_f32_scalar(const float* a, const float* b, size_t n) {
     float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
@@ -866,6 +914,34 @@ static double l2sq_f64_scalar(const double* a, const double* b, size_t n) {
         acc += d * d;
     }
     return acc;
+}
+static double cosine_f64_scalar(const double* a, const double* b, size_t n) {
+    double d0 = 0.0, d1 = 0.0;
+    double na0 = 0.0, na1 = 0.0;
+    double nb0 = 0.0, nb1 = 0.0;
+    size_t i = 0u;
+    for (; i + 2u <= n; i += 2u) {
+        double x0 = a[i], y0 = b[i];
+        double x1 = a[i + 1u], y1 = b[i + 1u];
+        d0 += x0 * y0;
+        na0 += x0 * x0;
+        nb0 += y0 * y0;
+        d1 += x1 * y1;
+        na1 += x1 * x1;
+        nb1 += y1 * y1;
+    }
+    double d = d0 + d1;
+    double na = na0 + na1;
+    double nb = nb0 + nb1;
+    for (; i < n; ++i) {
+        double x = a[i], y = b[i];
+        d += x * y;
+        na += x * x;
+        nb += y * y;
+    }
+    if (na <= 0.0 || nb <= 0.0)
+        return 0.0;
+    return d / (sqrt(na) * sqrt(nb));
 }
 int64_t aura_vec_pack_f32(const float* data, size_t rows, size_t dim) {
     if (!data || rows == 0u || dim == 0u)
@@ -1272,12 +1348,11 @@ double aura_vec_pair_metric_f64(const double* a, const double* b, size_t dim, in
         return metric == AURA_METRIC_L2 ? sqrt(d2) : d2;
     }
     /* Cosine */
-    double d = dot_f64_scalar(a, b, dim);
-    double na = dot_f64_scalar(a, a, dim);
-    double nb = dot_f64_scalar(b, b, dim);
-    if (na <= 0.0 || nb <= 0.0)
-        return 0.0;
-    return d / (sqrt(na) * sqrt(nb));
+#if AURA_HOT_HAVE_X86_SIMD
+    return has_avx2_fma() ? cosine_f64_avx2(a, b, dim) : cosine_f64_scalar(a, b, dim);
+#else
+    return cosine_f64_scalar(a, b, dim);
+#endif
 }
 int aura_vec_pair_metric_handles(int64_t ha, int64_t hb, int metric, double* out_val) {
     if (!out_val)
