@@ -109,6 +109,14 @@ extern "C" void aura_tw_roots_free(void* state) noexcept;
 extern "C" void* aura_pair_roots_ctx_new();
 extern "C" void aura_pair_roots_ctx_free(void* ctx);
 extern "C" void aura_pair_roots_bind(void* ctx);
+// Issue #6226: per-fiber stackmap::FrameStack. Lazily created on first resume,
+// bound for the body (so JIT native push/pop stay on this fiber's stack across
+// yield/migrate), unbound on yield, registered for STW root scans, freed with
+// the other root segments. Weak no-ops when the stackmap TU is not linked.
+extern "C" void* aura_fiber_frame_stack_new();
+extern "C" void aura_fiber_frame_stack_free(void* stack);
+// Returns the previously active frame stack (may be nullptr = worker TLS).
+extern "C" void* aura_fiber_frame_stack_bind(void* stack);
 // Issue #5561: host-frame owner for the resumed fiber. Weak no-op when the
 // host AOT ABI is not linked. nullptr clears it on yield.
 extern "C" void aura_host_bind_owner(void* token);
@@ -1755,6 +1763,10 @@ private:
     void* tw_roots_ = nullptr;
     // Issue #5518: this fiber's pair root chain (bound on resume).
     void* pair_roots_ctx_ = nullptr;
+    // Issue #6226: this fiber's stackmap::FrameStack (bound on resume with the
+    // pair root chain). Owns the JIT native frame descriptors so push/pop
+    // cannot cross fiber boundaries under M:N scheduling.
+    void* frame_stack_ = nullptr;
     // Issue #4716: this fiber's evaluator EXECUTION CONTEXT (IRInterpreter
     // active pointer, Guard eval identity, macro hygiene depth/limits, the
     // recursive TypeRegistry lock stack, the quota tenant, the CLI body

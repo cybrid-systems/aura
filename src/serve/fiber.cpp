@@ -2051,6 +2051,11 @@ void Fiber::free_claimed_resources() noexcept {
     // it, and the segment's frame pointers point into this stack.
     aura_tw_roots_free(tw_roots_);
     tw_roots_ = nullptr;
+    // Issue #6226: drop the per-fiber FrameStack while the pair-root chain
+    // still exists (free asserts depth == 0; a non-empty stack would still
+    // need the chain for a balanced fallback pop).
+    aura_fiber_frame_stack_free(frame_stack_);
+    frame_stack_ = nullptr;
     // Issue #5518: same for the pair root chain (idempotent with ~Fiber).
     aura_pair_roots_ctx_free(pair_roots_ctx_);
     pair_roots_ctx_ = nullptr;
@@ -2321,6 +2326,14 @@ void Fiber::resume() {
         pair_roots_ctx_ = aura_pair_roots_ctx_new();
     aura_pair_roots_bind(pair_roots_ctx_);
     aura_host_bind_owner(pair_roots_ctx_);
+    // Issue #6226: bind this fiber's FrameStack next to the pair root chain.
+    // Without this, M:N yield/migrate leaves the worker thread_local FrameStack
+    // holding another fiber's frames; the next native pop then drains the wrong
+    // pair-root chain (aura_pair_roots_pop depth underflow). Restore the
+    // previous active stack (usually nullptr → worker TLS) after yield returns.
+    if (!frame_stack_)
+        frame_stack_ = aura_fiber_frame_stack_new();
+    void* const prev_frame_stack = aura_fiber_frame_stack_bind(frame_stack_);
 
     // Issue #5950: lock_order ranks are logical-fiber state. Replace the
     // worker's TLS table with this fiber's saved table before entering it.
@@ -2340,6 +2353,9 @@ void Fiber::resume() {
 
     // Issue #5950: do not leak the yielded fiber's ranks/root scope into the worker.
     ::aura::compiler::lock_order::clear_depth();
+    // Issue #6226: restore the worker's previous FrameStack before dropping
+    // the pair-root binding (push/pop must stay paired on one context).
+    (void)aura_fiber_frame_stack_bind(prev_frame_stack);
     // Issue #5518: back on the worker — drop the fiber's chain binding.
     aura_pair_roots_bind(nullptr);
     aura_host_bind_owner(nullptr);

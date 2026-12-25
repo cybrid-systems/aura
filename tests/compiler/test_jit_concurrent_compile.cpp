@@ -990,6 +990,131 @@ static int run_parallel_compile_bench() {
 }
 #endif
 
+
+// Issue #6226: per-fiber FrameStack C ABI — simulate M:N yield/migrate.
+// Fiber A pushes a fallback frame on its own FrameStack + pair-root chain,
+// "yields" (unbind), fiber B does the same on the same worker, then each
+// pops only its own frame. Without per-fiber binding this underflows B's
+// (or A's) pair-root chain — the closed-loop crash in aura_pair_roots_pop.
+extern "C" {
+void* aura_fiber_frame_stack_new();
+void aura_fiber_frame_stack_free(void*);
+void* aura_fiber_frame_stack_bind(void*);
+void* aura_pair_roots_ctx_new();
+void aura_pair_roots_ctx_free(void*);
+void aura_pair_roots_bind(void*);
+std::uint32_t aura_pair_roots_depth();
+}
+
+static bool test_fiber_frame_stack_mn_bind() {
+    std::println("\n--- Test: #6226 per-fiber FrameStack M:N bind ---");
+
+    const auto before_reg = aura::compiler::stackmap::registered_frame_stack_count();
+
+    void* stack_a = aura_fiber_frame_stack_new();
+    void* stack_b = aura_fiber_frame_stack_new();
+    CHECK(stack_a != nullptr && stack_b != nullptr && stack_a != stack_b,
+          "#6226: distinct per-fiber FrameStacks allocated");
+    CHECK(aura::compiler::stackmap::registered_frame_stack_count() == before_reg + 2,
+          "#6226: both FrameStacks registered for STW scan");
+
+    void* roots_a = aura_pair_roots_ctx_new();
+    void* roots_b = aura_pair_roots_ctx_new();
+    CHECK(roots_a != nullptr && roots_b != nullptr, "#6226: pair root contexts allocated");
+
+    constexpr std::int64_t kSlotA0 = 11;
+    constexpr std::int64_t kSlotA1 = 22;
+    constexpr std::int64_t kSlotB0 = 33;
+    constexpr std::int64_t kSlotB1 = 44;
+    std::array<std::int64_t, 2> slots_a = {kSlotA0, kSlotA1};
+    std::array<std::int64_t, 2> slots_b = {kSlotB0, kSlotB1};
+
+    // --- fiber A resume: bind + push fallback frame, then "yield" ---
+    void* prev = aura_fiber_frame_stack_bind(stack_a);
+    aura_pair_roots_bind(roots_a);
+    aura_stackmap_roots_push("c6226_fn_a", nullptr, slots_a.data(), 2);
+    CHECK(aura_pair_roots_depth() == 1, "#6226: fiber A fallback push lands on its pair roots");
+    CHECK(static_cast<aura::compiler::stackmap::FrameStack*>(stack_a)->depth() == 1,
+          "#6226: fiber A FrameStack depth 1 after push");
+    // yield: unbind frame stack first, then pair roots (mirrors Fiber::resume)
+    (void)aura_fiber_frame_stack_bind(prev);
+    aura_pair_roots_bind(nullptr);
+    CHECK(aura_pair_roots_depth() == 0,
+          "#6226: worker sees empty pair roots after A yield (A's chain parked)");
+
+    // --- fiber B resume on same worker: must not see A's frame ---
+    prev = aura_fiber_frame_stack_bind(stack_b);
+    aura_pair_roots_bind(roots_b);
+    aura_stackmap_roots_push("c6226_fn_b", nullptr, slots_b.data(), 2);
+    CHECK(aura_pair_roots_depth() == 1, "#6226: fiber B push on its own empty chain");
+    CHECK(static_cast<aura::compiler::stackmap::FrameStack*>(stack_b)->depth() == 1,
+          "#6226: fiber B FrameStack depth 1");
+    CHECK(static_cast<aura::compiler::stackmap::FrameStack*>(stack_a)->depth() == 1,
+          "#6226: fiber A FrameStack still depth 1 while parked");
+    aura_stackmap_roots_pop();
+    CHECK(aura_pair_roots_depth() == 0, "#6226: fiber B pop drains only B's chain");
+    CHECK(static_cast<aura::compiler::stackmap::FrameStack*>(stack_b)->depth() == 0,
+          "#6226: fiber B FrameStack empty after pop");
+    (void)aura_fiber_frame_stack_bind(prev);
+    aura_pair_roots_bind(nullptr);
+
+    // --- fiber A resume again and pop its parked frame ---
+    prev = aura_fiber_frame_stack_bind(stack_a);
+    aura_pair_roots_bind(roots_a);
+    CHECK(aura_pair_roots_depth() == 1, "#6226: fiber A chain still has its parked frame");
+    aura_stackmap_roots_pop();
+    CHECK(aura_pair_roots_depth() == 0, "#6226: fiber A pop balanced");
+    CHECK(static_cast<aura::compiler::stackmap::FrameStack*>(stack_a)->depth() == 0,
+          "#6226: fiber A FrameStack empty after pop");
+    (void)aura_fiber_frame_stack_bind(prev);
+    aura_pair_roots_bind(nullptr);
+
+    // current_thread_frames() may have registered the worker TLS FrameStack
+    // on the first push (ThreadStackRegistrar); only require our two stacks
+    // to leave the registry.
+    const auto before_free = aura::compiler::stackmap::registered_frame_stack_count();
+    aura_fiber_frame_stack_free(stack_a);
+    aura_fiber_frame_stack_free(stack_b);
+    CHECK(aura::compiler::stackmap::registered_frame_stack_count() + 2 == before_free,
+          "#6226: unregister on free drops both FrameStacks from registry");
+
+    aura_pair_roots_ctx_free(roots_a);
+    aura_pair_roots_ctx_free(roots_b);
+
+    // Source-cite: Fiber::resume binds the per-fiber FrameStack next to pair roots.
+    // Near-anchor windows stay under the source_window_budget floor (1500).
+    {
+        std::ifstream f("src/serve/fiber.cpp");
+        std::string src((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        CHECK(src.find("Issue #6226") != std::string::npos, "#6226: cited in fiber.cpp");
+        const auto resume_start = src.find("void Fiber::resume()");
+        CHECK(resume_start != std::string::npos, "#6226: Fiber::resume located");
+        const auto bind_cite = src.find("Issue #6226: bind this fiber's FrameStack", resume_start);
+        CHECK(bind_cite != std::string::npos, "#6226: resume FrameStack bind comment present");
+        constexpr std::size_t kNear = 700;
+        const auto bind_win = src.substr(bind_cite, kNear);
+        CHECK(bind_win.find("aura_fiber_frame_stack_bind(frame_stack_)") != std::string::npos,
+              "#6226: resume binds frame_stack_");
+        const auto pair_bind = src.rfind("aura_pair_roots_bind(pair_roots_ctx_)", bind_cite);
+        CHECK(pair_bind != std::string::npos && pair_bind > resume_start && pair_bind < bind_cite,
+              "#6226: pair roots bound before FrameStack (push/pop pairing)");
+        const auto restore_cite =
+            src.find("Issue #6226: restore the worker's previous FrameStack", resume_start);
+        CHECK(restore_cite != std::string::npos, "#6226: restore comment present");
+        const auto restore_win = src.substr(restore_cite, kNear);
+        CHECK(restore_win.find("aura_fiber_frame_stack_bind(prev_frame_stack)") !=
+                  std::string::npos,
+              "#6226: resume restores previous FrameStack after yield");
+        std::ifstream fh("src/serve/fiber.h");
+        std::string hdr((std::istreambuf_iterator<char>(fh)), std::istreambuf_iterator<char>());
+        CHECK(hdr.find("frame_stack_") != std::string::npos, "#6226: Fiber holds frame_stack_");
+        CHECK(hdr.find("aura_fiber_frame_stack_new") != std::string::npos,
+              "#6226: C ABI declared in fiber.h");
+    }
+
+    return true;
+}
+
 int main(int argc, char** argv) {
     std::println("═══ JIT concurrent compile stress tests (Issue #114) ═══");
     if (argc > 1 && std::string_view(argv[1]) == "--bench") {
@@ -1003,6 +1128,7 @@ int main(int argc, char** argv) {
     test_concurrent_compile_count();
     test_metric_independence();
     test_concurrent_stress_with_format();
+    test_fiber_frame_stack_mn_bind();
 #ifdef AURA_HAVE_LLVM
     test_real_parallel_compile();
     test_epoch_arbitration_drops_stale();

@@ -95,7 +95,9 @@ def main() -> int:
     # ── G1: resume path enters the invariant check before swapcontext ──
     # Issue #4716: the resume head grew (fiber execution-context
     # attach/detach), pushing the ::swapcontext site past 6000 chars.
-    resume = _function_window(fc, "void Fiber::resume()", 8000)
+    # Issue #6226: per-fiber FrameStack bind next to pair roots pushed it
+    # past 8000 as well.
+    resume = _function_window(fc, "void Fiber::resume()", 10000)
     must("check_and_enforce_resume_invariants" in resume, "G1: Fiber::resume calls the consolidated invariant check")
     sw = resume.find("::swapcontext")
     chk = resume.find("check_and_enforce_resume_invariants()")

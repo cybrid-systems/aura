@@ -384,6 +384,16 @@ __attribute__((weak, used)) std::uint64_t aura_tw_registry_cross_marks_total() n
 __attribute__((weak, used)) void aura_tw_roots_attach(void* /*state*/) noexcept {}
 __attribute__((weak, used)) void aura_tw_roots_free(void* /*state*/) noexcept {}
 
+// Issue #6226: per-fiber FrameStack hand-off (strong definitions in stackmap.cpp).
+// Without the stackmap TU, fibers keep the worker thread_local FrameStack.
+__attribute__((weak, used)) void* aura_fiber_frame_stack_new() {
+    return nullptr;
+}
+__attribute__((weak, used)) void aura_fiber_frame_stack_free(void*) {}
+__attribute__((weak, used)) void* aura_fiber_frame_stack_bind(void*) {
+    return nullptr;
+}
+
 // Issue #1880 / #2118: orch agent body try_acquire (strong defs in evaluator_fiber_mutation.cpp).
 __attribute__((weak, used)) int aura_orch_agent_body_try_acquire() {
     return 0; // no evaluator → allow body

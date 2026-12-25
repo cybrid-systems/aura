@@ -52,6 +52,15 @@ __attribute__((weak)) void* aura_pair_roots_ctx_new() {
 __attribute__((weak)) void aura_pair_roots_ctx_free(void*) {}
 __attribute__((weak)) void aura_pair_roots_bind(void*) {}
 
+// Issue #6226: same pattern for per-fiber FrameStack when stackmap is absent.
+__attribute__((weak)) void* aura_fiber_frame_stack_new() {
+    return nullptr;
+}
+__attribute__((weak)) void aura_fiber_frame_stack_free(void*) {}
+__attribute__((weak)) void* aura_fiber_frame_stack_bind(void*) {
+    return nullptr;
+}
+
 aura_fiber_rt_fiber_id_fn aura_fiber_rt_current_fiber_id_fn() noexcept {
     return g_fiber_rt_fiber_id_fn.load(std::memory_order_acquire);
 }

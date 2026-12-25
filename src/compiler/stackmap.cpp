@@ -474,8 +474,11 @@ void FrameStack::pop() noexcept {
             pushed_pair = overflow_pushed_pair_roots_.back() != 0U;
             overflow_pushed_pair_roots_.pop_back();
         }
-        if (pushed_pair && aura_pair_roots_pop != nullptr)
+        if (pushed_pair && aura_pair_roots_pop != nullptr) {
+            contract_assert(current_active_frame_stack() == nullptr ||
+                            current_active_frame_stack() == this);
             aura_pair_roots_pop();
+        }
         overflow_depth_.fetch_sub(1U, std::memory_order_release);
         return;
     }
@@ -488,6 +491,11 @@ void FrameStack::pop() noexcept {
         stackmap_depth_.fetch_sub(1, std::memory_order_relaxed);
         g_stackmap_frame_depth.fetch_sub(1, std::memory_order_release);
     } else if (frame.pushed_fallback_pair_roots && aura_pair_roots_pop != nullptr) {
+        // Issue #6226: fallback pair-root pop must belong to the currently
+        // bound execution context. When a fiber FrameStack is active, only
+        // that stack may drain the bound pair-root chain.
+        contract_assert(current_active_frame_stack() == nullptr ||
+                        current_active_frame_stack() == this);
         aura_pair_roots_pop();
     }
     frame_view[current - 1U] = Frame{};
@@ -594,6 +602,30 @@ extern "C" std::uint64_t aura_stackmap_roots_stackmap_depth() noexcept {
 }
 
 } // namespace aura::compiler::stackmap
+
+// Issue #6226: C ABI for serve Fiber::resume / free_claimed_resources.
+// Strong definitions override fiber_bridge / fiber_rt_defaults weak stubs.
+extern "C" void* aura_fiber_frame_stack_new() {
+    auto owned = std::make_unique<aura::compiler::stackmap::FrameStack>();
+    aura::compiler::stackmap::register_frame_stack(owned.get());
+    return owned.release();
+}
+
+extern "C" void aura_fiber_frame_stack_free(void* stack) {
+    const std::unique_ptr<aura::compiler::stackmap::FrameStack> owned(
+        static_cast<aura::compiler::stackmap::FrameStack*>(stack));
+    if (!owned)
+        return;
+    contract_assert(owned->depth() == 0);
+    // FrameStack::~FrameStack unregisters from the STW scan table on scope exit.
+}
+
+extern "C" void* aura_fiber_frame_stack_bind(void* stack) {
+    auto* previous = aura::compiler::stackmap::current_active_frame_stack();
+    aura::compiler::stackmap::set_current_frame_stack(
+        static_cast<aura::compiler::stackmap::FrameStack*>(stack));
+    return previous;
+}
 
 extern "C" void aura_stackmap_roots_push(const char* function_name, const void* frame_base,
                                          const std::int64_t* fallback_slots,
