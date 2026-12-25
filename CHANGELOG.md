@@ -2,13 +2,15 @@
 
 ## 0.3.15
 
-v0.3.15 是 JIT/GC 性能与并发安全收口版本，汇总 v0.3.14 以来 21 个提交：落地并行 ORC 编译、Tier-1 Copy-and-Patch、Tier-2 精确去优化/OSR 与 StackMap v3 GC 根遍历，加入 SIMD 向量化、Fiber 栈池缓存与 PGO/BOLT 布局流程，并修复 JIT/GC 并发与内存超限回归。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.15 延后至 0.3.16，`AURA_STD_AS_OF=0.3.16` 可验证到期行为。
+v0.3.15 是 JIT/GC 性能与并发安全收口版本，汇总 v0.3.14 以来 30 个改动提交：落地并行 ORC 编译、Tier-1 Copy-and-Patch、Tier-2 精确去优化/OSR 与 StackMap v3 GC 根遍历，加入 SIMD 向量化、Fiber 栈池缓存与 PGO/BOLT 布局流程，完成一轮内存安全与 M:N/GC 加固，并修复 JIT/GC 并发与内存超限回归。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.15 延后至 0.3.16，`AURA_STD_AS_OF=0.3.16` 可验证到期行为。
 
 - JIT 编译管线（#6167-#6171）：拆分全局编译锁并接入并行 ORC 编译；函数接口/体两级哈希缓存与 mmap 共享只读代码缓存；Copy-and-Patch Tier-1 基线 JIT 与同步发布路径；Profile 反馈驱动的守护去虚化内联与分支权重特化；Tier-2 精确去优化元数据与循环 OSR 直切 O3。
 - StackMap/GC 根遍历与逃逸分析（#6172-#6174）：接入 LLVM 23 StackMap v3 解析与栈图 GC 根遍历；多 fiber StackMap 帧遍历与迁移帧栈切换；逃逸分析结果注入 Tier-JIT 以启用 Pair/闭包环境栈分配。
 - 性能（#6175-#6178）：Fiber 栈池线程本地一级缓存复用短命帧；运行时分发 AVX2/NEON SIMD 清位图与向量内建；接入 PGO 训练语料与 LLVM 23 BOLT 布局优化流程；建立 v0.3.13→v0.3.15 全量基准矩阵与防回退门禁。
 - GC/JIT 修复（#6215 及回归修复）：修复 Tier-1 native 调用期间 GC stand-down 导致的 EnvFrame 泄漏及随后的 STW 暂停、并发 rebind 超时与 mailbox 源码门禁回归；修复 `--jit-session` 上下文崩溃、并发 rebind 死锁、JIT 字符串内存超限与 cross-mode JIT 字符串超限、`partial_recompile` 源码窗口误判；修复 x86 Tier-1 stencil 编码、JIT 字符串 GC 根深度与 PGO 布局门禁；StackMap 集成符号改为弱链接以修复 standalone JIT 目标。
-- 构建/CI：SIMD 实现移出模块头以修复 GCC 模块 target 属性错误，kernel span 视图声明 const 以满足模块 tidy；修复 x86_64 AVX2、tidy、模块门禁与 Nightly S3 基准回归。
+- 内存安全加固（#6229-#6236）：scheduler stale-park 回收与 Fiber 销毁收敛到 IO 线程 tick，避免候选/唤醒列表 Heap-UAF；StackMap v3 parser 修正对齐与 NumLiveOuts/record_count 越界校验；FrameStack 记录溢出深度并以无界分块注册表替代 64 槽数组，并行 ORC stackmap 发布与解析分离并在驱逐/失效时注销；Tier-1 W^X arena/icache 刷新与映射释放、FiberStack TLS RAII 归还线程栈、JIT lookup 错误消费、MmapCodeCache 异常处理与配额驱逐。
+- M:N/GC/运行时修复（#6226、#6180）：每 fiber 绑定 stackmap::FrameStack 并跨 yield/migrate 恢复，修复 JIT native frame 下同 worker 跨 fiber 弹栈/abort；GC pair-root fallback 缓存到 TLS cursor，避免无 fiber 热路径反复触发 `__tls_init`，sticky minor 跳过路径也计入 parked-fiber root-cache 命中；stale-park watchdog 恢复计数提前到 enqueue 并仅在被拒绝时回滚；#3290 AC1 源码顺序断言改为花括号匹配函数体。
+- 构建/CI：SIMD 实现移出模块头以修复 GCC 模块 target 属性错误，kernel span 视图声明 const 以满足模块 tidy；修复 x86_64 AVX2、tidy、模块门禁与 Nightly S3 基准回归；`SlabMemoryResource` 释放改为 O(1) slab 区间检查与 fallback map，消除 merge_rebind_growth 并行 CI 超时；新增 AVX2+FMA cosine 内核保持 dist 512 维 cosine 预算；interp_baseline 通过 `;; suite-env: AURA_JIT=0` 禁用 Tier JIT 稳定 define-count 计时守卫，共享 runner 与 affected 支持每文件环境覆盖。
 - 发布兼容：保留 0.3.9 的 std 转发/迁出表并延后至 v0.3.16，现有 `tests/suite`、templates 与 contrib package 迁移路径保持不变；`aura --migrate-std` 与 `AURA_STD_LEAVING=deny` 继续可用。
 
 ## 0.3.14
