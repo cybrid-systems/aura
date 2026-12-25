@@ -108,3 +108,24 @@ v0.3.16 全程 **零新增公开原语**：新增观测/查询一律经 `engine:
 - `evo-life:sweep!` 只回收过期低分 `fast` 绑定，不影响 `consolidating` / `stable`。
 - `evo-life:consolidate!` 巩固前后程序行为等价（gate 差分）；导出轨迹只含过门禁的 KEEP 记录且可被 JSON 解析、与 `src/compiler/evo_log.hh` 世界线 schema v2 兼容。
 - 端到端试点闭环（W3-2）指标：fast 绑定数量随时间变化、回收次数、巩固次数、拒绝原因分布、闭环前后正确性，记录于本文档第 6 节。
+
+## 6. 端到端试点结果（W3-2 / #6207）
+
+试点场景位于 `examples/evo-lifecycle/pilot.aura`，由 `tests/suite/evo_lifecycle_pilot.aura` 与 `tests/python/process/test_evo_lifecycle_pilot.py` 复现。场景基于 `weight -> score` 调用链及 `trend` / `meanrev` 策略 define，固定种子 `42` 与固定时钟输入 `0 / 2000 ms`，模拟 `aura-runner` 风格的策略热替换生命周期（不包含任何客户或专有数据）：
+
+1. **惊奇度门控有界写入**：低惊奇度 `propose!`（阈值 0.5）拒绝 `low-surprise`；对 `weight`（cone size=2）设置 `:budget 1` 被预算门禁拒绝 `rebind-budget-exceeded`，workspace 不变；高惊奇度 `propose!` 成功写入 `trend` 为 `fast` 绑定。
+2. **时间衰减回收**：`trend` 在后续时间窗不再命中，`sweep! 2000` 衰减分数为 0 且超过 TTL，回退 last-good 并记录 `sweep-expired` ROLLBACK，registry 中回收该 `fast` 绑定。
+3. **离线巩固**：`meanrev` 在两个时间窗（`hit-times` 10 / 1500，`window-ms` 1000）持续命中且 `rollbacks=0`，通过 `pilot-gate` 后提升为 `stable` 并由 `std/contract` 保护（直接 `mutate:rebind` 被 `contract-protected` 拒绝）。
+4. **轨迹导出**：`export-trajectories` 输出仅含过门禁 KEEP 的 schema v2 JSON 记录（`v=2`、`candidate`、`parent`/`parent-version`、`decision`、`evidence`、`ts_ms`、`decay-score`、`gate` 等），可被 `json-parse` / `edsl-patch` 消费。
+
+实测指标（`examples/evo-lifecycle/pilot.aura`，2026-12-25）：
+
+| 指标 | 结果 |
+|---|---|
+| fast 绑定数量随时间（t0 → t1 → t2） | 3 → 2 → 1 |
+| `sweep!` 回收次数 | 1 (`sweep-expired`) |
+| `consolidate!` 巩固次数 | 1 (`stable=1`) |
+| 拒绝原因分布 | `low-surprise=1`, `rebind-budget-exceeded=1`, `sweep-expired=1` |
+| 闭环前后正确性 | `[6, 6, 14, 9]` → `[6, 6, 14, 9]`（`baseline-match=true`） |
+| 导出轨迹 | 2 条，全部 `KEEP` / 过门禁 / schema v2 字段齐全 |
+| 关闭态基线 | `AURA_LIFECYCLE` 未开启与开启的试点报告逐字段一致；独立基线程序结果相同 |

@@ -1,0 +1,27 @@
+;
+; Time-decayed reclaim + surprise-gated bounded writes + offline
+; consolidation pilot (examples/evo-lifecycle/pilot.aura). Fixed clock
+; inputs and fixed seed make the metrics reproducible.
+(require "std/test" all:)
+(load "examples/evo-lifecycle/pilot.aura")
+
+(test-file "evo_lifecycle_pilot.aura")
+
+(test-case "lifecycle pilot closed loop: bounded write, sweep, consolidate, export"
+           (hash "issue" 6207 "tags" (list "evo-lifecycle" "pilot"))
+  (define rep (evo-lifecycle-pilot-report))
+  (check= 42 (hash-ref rep "seed"))
+  (check= #t (hash-ref rep "baseline-match"))
+  (check= (list 3 2 1) (hash-ref rep "fast-count-history"))
+  (check= 1 (hash-ref rep "stable"))
+  (check= 1 (hash-ref rep "sweep-count"))
+  (check= 1 (hash-ref rep "consolidation-count"))
+  (check= 1 (hash-ref (hash-ref rep "rejections") "low-surprise"))
+  (check= 1 (hash-ref (hash-ref rep "rejections") "rebind-budget-exceeded"))
+  (check= 1 (hash-ref (hash-ref rep "rejections") "sweep-expired"))
+  (check (>= (hash-ref rep "trajectory-count") 2))
+  (check= #t (hash-ref rep "trajectory-all-keep"))
+  (check= #t (hash-ref rep "trajectory-all-gated"))
+  (check= #t (hash-ref rep "trajectory-shape-ok")))
+
+(test-finish)

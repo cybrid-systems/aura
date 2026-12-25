@@ -69,6 +69,9 @@
     (list "evo-core"
       (list "Candidates/lineage values, ask/tell search handles, worldline-isolated trials, deterministic RNG, evo log v=2"
             "(require \"std/evo-core\" all:)(evo:ask (evo:search (hash \"algo\" \"mock\" \"seed\" 42 \"budget\" 8)) 2)"))
+    (list "evo-lifecycle"
+      (list "Three-tier binding lifecycle (fast/consolidating/stable), value-semantic registry, pluggable decay (half-life/ttl/window), surprise-gated bounded propose!, sweep! and offline consolidate!/trajectory export"
+            "(require \"std/evo-lifecycle\" all:)(evo-life:report (evo-life:registry))"))
     ; Issue #4940: the multi-objective layer of the v0.2 search stack
     (list "pareto"
       (list "Moved to the aura-evo-algos package (#5707; std/<name> forwards for one release). Pareto archive/commit gate, non-dominated sort, crowding, exact 2/3-objective HV, IGD, NSGA-II"

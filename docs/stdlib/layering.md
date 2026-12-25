@@ -5,8 +5,8 @@ follows Aura) and a third-party package (its own repository, its own semver).
 Epic #5691 stays open. This page classifies `lib/std`. It does not move
 modules, and it does not add a package manager.
 
-The table is the live `lib/std/*.aura` set: **94** modules
-(留 92, 下沉 2). #5710 removed the six 删除 and 移出 modules, #5707
+The table is the live `lib/std/*.aura` set: **98** modules
+(留 94, 下沉 4). #5710 removed the six 删除 and 移出 modules, #5707
 moved the 14 `aura-evo-algos` modules to `lib/contrib/aura-evo-algos/`, and
 #5708 moved the 5 `aura-kir` modules to `lib/contrib/aura-kir/`, and #5709
 moved `mcp` to `lib/contrib/aura-mcp/` and `git` to `lib/contrib/aura-git/`
@@ -114,6 +114,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `engine-metrics` | 34 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
 | `evo` | 454 | 留 | Evolution runtime: candidates, gates, proposals, or the search protocol. Not an algorithm family. | std | — |
 | `evo-core` | 1109 | 留 | Shared candidate and ask/tell base. The 14 algorithm modules require it; it requires none of them. | std | — |
+| `evo-lifecycle` | 817 | 留 | Evolution runtime: binding lifecycle policy over mutate:rebind and the hot-strategy/contract/gate loop. | std | — |
 | `evo-meta` | 1212 | 留 | Evolution runtime: candidates, gates, proposals, or the search protocol. Not an algorithm family. | std | — |
 | `exception` | 71 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `extract` | 172 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |

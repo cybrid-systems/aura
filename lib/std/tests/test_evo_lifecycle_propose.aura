@@ -1,0 +1,140 @@
+; std/evo-lifecycle propose!/sweep! integration test: surprise threshold,
+; bounded write, contract rejection, gate/feedback integration, evo trace,
+; sweep only expired low-score fast bindings and hot-strategy heal parity.
+
+(require "std/evo-lifecycle" all:)
+(require "std/contract" all:)
+(require "std/gate" all:)
+(require "std/evo" all:)
+(require "std/time" all:)
+(require "std/hot-strategy" all:)
+
+(define (elo-check cond msg)
+  (if cond #t (begin (display "FAIL: ") (display msg) (newline) #f)))
+
+(define (test-evo-lifecycle-propose)
+  (evo-life:reset!)
+  (set-code "(define (f x) (+ x 1))\n(define (g x) (f x))")
+  (eval-current)
+  (define code0 (query :code))
+  (let* ((reg0 (evo-life:track! (evo-life:registry) "f"
+                                (hash "ttl-ms" 10
+                                      "half-life-ms" 10
+                                      "last-good" "(lambda (x) (+ x 1))")))
+         (low-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                    "error-code" "" "message" "")))
+         (high-fb (hash "exec" (hash "result" "raised" "error-kind" "UserError"
+                                     "error-code" "x" "message" "boom")))
+         (d-low (evo-life:propose! reg0 "f" "(lambda (x) (* x 2))"
+                                   (hash "feedback" low-fb
+                                         "threshold" 0.5
+                                         "budget" 4
+                                         "now-ms" 0)))
+         (low-ok (and (equal? (hash-ref d-low "decision") "ROLLBACK")
+                      (equal? (hash-ref d-low "reason") "low-surprise")
+                      (equal? (query :code) code0)
+                      (= (f 5) 6)))
+         (reg1 (hash-ref d-low "registry"))
+         (d-ok (evo-life:propose! reg1 "f" "(lambda (x) (* x 2))"
+                                  (hash "feedback" high-fb
+                                        "threshold" 1.0
+                                        "budget" 4
+                                        "now-ms" 0)))
+         (ok-entry (hash-ref (hash-ref d-ok "registry") "f" (hash)))
+         (ok-ok (and (equal? (hash-ref d-ok "decision") "KEEP")
+                     (equal? (hash-ref d-ok "accepted") #t)
+                     (= (f 5) 10)
+                     (= (g 5) 10)
+                     (equal? (evo-life:tier ok-entry) "fast")
+                     (= (hash-ref ok-entry "version") 1)
+                     (= (hash-ref ok-entry "surprise") 1.0)))
+         (reg2 (hash-ref d-ok "registry"))
+         (code-mid (query :code))
+         (d-budget (evo-life:propose! reg2 "f" "(lambda (x) (- x 1))"
+                                      (hash "feedback" high-fb
+                                            "threshold" 1.0
+                                            "budget" 1
+                                            "now-ms" 0)))
+         (budget-ok (and (equal? (hash-ref d-budget "decision") "ROLLBACK")
+                         (equal? (hash-ref d-budget "reason") "rebind-budget-exceeded")
+                         (= (f 5) 10)
+                         (equal? (query :code) code-mid)))
+         (reg3 (hash-ref d-budget "registry"))
+         (cset (contract:protect (contract:set) "f"))
+         (_1 (contract:activate! cset))
+         (d-contract (evo-life:propose! reg3 "f" "(lambda (x) (+ x 100))"
+                                        (hash "feedback" high-fb
+                                              "threshold" 1.0
+                                              "budget" 4
+                                              "now-ms" 0)))
+         (_2 (contract:deactivate!))
+         (contract-ok (and (equal? (hash-ref d-contract "decision") "ROLLBACK")
+                           (equal? (hash-ref d-contract "reason") "contract")
+                           (= (f 5) 10)))
+         (reg4 (hash-ref d-contract "registry"))
+         (reg5 (evo-life:track! (evo-life:track! reg4 "h" (hash "tier" "consolidating"
+                                                               "ttl-ms" 10
+                                                               "half-life-ms" 10
+                                                               "hits" 1
+                                                               "last-hit-ms" 0
+                                                               "bound-ms" 0))
+                                 "s" (hash "tier" "stable"
+                                           "ttl-ms" 10
+                                           "half-life-ms" 10
+                                           "hits" 1
+                                           "last-hit-ms" 0
+                                           "bound-ms" 0)))
+         (h-before (hash-ref reg5 "h"))
+         (s-before (hash-ref reg5 "s"))
+         (_3 (evo-life:reset!))
+         (rswept (evo-life:sweep! reg5 1000))
+         (h-swept (hash-ref rswept "h"))
+         (s-swept (hash-ref rswept "s"))
+         (last-sweep (evo-life:last-decision))
+         (last-ev (hash-ref last-sweep "evidence" (hash)))
+         (sweep-ok (and (= (f 5) 6)
+                        (not (hash-ref rswept "f" #f))
+                        (equal? h-swept h-before)
+                        (equal? s-swept s-before)
+                        (equal? (hash-ref last-sweep "decision") "ROLLBACK")
+                        (equal? (hash-ref last-sweep "reason") "sweep-expired")
+                        (equal? (hash-ref last-sweep "name") "f")
+                        (= (hash-ref last-ev "rollbacks" 0) 4)
+                        (equal? (hash-ref last-ev "restored") #t)))
+         (worldline-ok
+           (let ((rows (evo:records)))
+             (and (>= (length (filter (lambda (r)
+                                        (and (equal? (hash-ref r "target" "") "f")
+                                             (equal? (hash-ref r "decision" "") "KEEP")))
+                                      rows))
+                      1)
+                  (>= (length (filter (lambda (r)
+                                        (equal? (hash-ref r "reason" "") "sweep-expired"))
+                                      rows))
+                      1))))
+         ;; hot-strategy heal parity: sweep falls back to hot-strategy's last-good.
+         (_4 (set-code "(define (hs-f x) (+ x 1))"))
+         (_5 (eval-current))
+         (_6 (hot-strategy:register! "hs-f" "(define (hs-f x) (+ x 1))"))
+         (_7 (hot-strategy:swap! "hs-f" "(define (hs-f x) (* x 10))" "swap"))
+         (hs-reg (evo-life:track! (evo-life:registry) "hs-f"
+                                  (hash "ttl-ms" 1
+                                        "half-life-ms" 10
+                                        "hits" 1
+                                        "last-hit-ms" 0
+                                        "bound-ms" 0)))
+         (_8 (evo-life:sweep! hs-reg 1000))
+         (hs-ok (and (= (hs-f 2) 3)
+                     (equal? (hash-ref (evo-life:last-decision) "name") "hs-f")
+                     (equal? (hash-ref (evo-life:last-decision) "reason") "sweep-expired")
+                     (equal? (hash-ref (hash-ref (evo-life:last-decision) "evidence" (hash))
+                                       "restored") #t))))
+    (and (elo-check low-ok "low surprise reject")
+         (elo-check ok-ok "propose accepted writes fast binding")
+         (elo-check budget-ok "budget rejection leaves workspace unchanged")
+         (elo-check contract-ok "contract rejection leaves workspace unchanged")
+         (elo-check sweep-ok "sweep reclaims only expired fast binding")
+         (elo-check worldline-ok "evo worldline records KEEP and sweep ROLLBACK")
+         (elo-check hs-ok "sweep cooperates with hot-strategy heal"))))
+
+(test-evo-lifecycle-propose)

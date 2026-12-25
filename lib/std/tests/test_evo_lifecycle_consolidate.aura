@@ -1,0 +1,154 @@
+; std/evo-lifecycle consolidate!/export-trajectories test:
+; multi-window sustained hits + no rollbacks + gate KEEP -> stable + protected;
+; behavior equivalence; export only gated KEEP records, schema v2 fields.
+
+(require "std/evo-lifecycle" all:)
+(require "std/contract" all:)
+(require "std/gate" all:)
+(require "std/evo" all:)
+(require "std/time" all:)
+
+(define (elo-check-consol cond msg)
+  (if cond #t (begin (display "FAIL: ") (display msg) (newline) #f)))
+
+(define (elo-export-has-candidate? rows cand)
+  (let loop ((rs rows))
+    (cond ((null? rs) #f)
+          ((and (hash? (car rs))
+                (equal? (hash-ref (car rs) "candidate" "") cand))
+           #t)
+          (else (loop (cdr rs))))))
+
+(define (test-evo-lifecycle-consolidate)
+  (evo-life:reset!)
+  (contract:deactivate!)
+  (gate:uninstall!)
+  (set-code (string-append "(define (f x) (+ x 1))\n"
+                           "(define (g x) (+ x 2))\n"
+                           "(define (gf x) (+ x 3))\n"
+                           "(define (bad x) (+ x 4))\n"
+                           "(define (uf x) (+ x 5))\n"
+                           "(define (u2 x) (+ x 6))"))
+  (eval-current)
+  (define code0 (query :code))
+  (let* ((ok-gate (gate:new (hash "name" "consolidate-gate" "compare" "any")))
+         (reject-gate (gate:new (hash "name" "reject-gate"
+                                      "accept" (lambda (fb) #f))))
+         (_1 (gate:install! ok-gate))
+         (r0 (evo-life:track! (evo-life:registry) "f"
+                              (hash "tier" "fast"
+                                    "window-ms" 100
+                                    "hit-times" (list 10 150)
+                                    "hits" 2
+                                    "last-hit-ms" 150
+                                    "bound-ms" 0
+                                    "half-life-ms" 100
+                                    "version" 1)))
+         (r1 (evo-life:track! r0 "g"
+                              (hash "tier" "fast"
+                                    "window-ms" 100
+                                    "hit-times" (list 10 20)
+                                    "hits" 2
+                                    "last-hit-ms" 20
+                                    "bound-ms" 0)))
+         (r2 (evo-life:track! r1 "bad"
+                              (hash "tier" "fast"
+                                    "window-ms" 100
+                                    "hit-times" (list 10 150)
+                                    "hits" 2
+                                    "rollbacks" 1
+                                    "last-hit-ms" 150
+                                    "bound-ms" 0)))
+         (r3 (evo-life:track! r2 "gf"
+                              (hash "tier" "fast"
+                                    "window-ms" 100
+                                    "hit-times" (list 10 150)
+                                    "hits" 2
+                                    "last-hit-ms" 150
+                                    "bound-ms" 0)))
+         ;; Gate rejects every candidate: nothing promoted.
+         (r-rej (evo-life:consolidate! r3 (hash "min-windows" 2
+                                                "window-ms" 100
+                                                "now-ms" 200
+                                                "gate" reject-gate)))
+         (rej-ok (and (equal? (evo-life:tier (hash-ref r-rej "f")) "fast")
+                      (equal? (evo-life:tier (hash-ref r-rej "gf")) "fast")))
+         ;; Gate passes: f and gf -> stable, g/bad stay fast, behavior equal.
+         (r-cons (evo-life:consolidate! r3 (hash "min-windows" 2
+                                                 "window-ms" 100
+                                                 "now-ms" 200
+                                                 "gate" ok-gate)))
+         (f-entry (hash-ref r-cons "f"))
+         (gf-entry (hash-ref r-cons "gf"))
+         (cons-ok (and (equal? (evo-life:tier f-entry) "stable")
+                       (equal? (evo-life:tier gf-entry) "stable")
+                       (equal? (evo-life:tier (hash-ref r-cons "g")) "fast")
+                       (equal? (evo-life:tier (hash-ref r-cons "bad")) "fast")
+                       (= (f 5) 6)
+                       (= (g 5) 7)
+                       (= (gf 5) 8)
+                       (equal? (query :code) code0)
+                       (member? "f" (contract:protected (contract:active)))
+                       (member? "gf" (contract:protected (contract:active)))))
+         ;; Protected consolidation blocks direct rebind and keeps behavior.
+         (blocked (try (mutate :rebind "f" "(lambda (x) (* x 9))") (catch (e) #f)))
+         (protect-ok (and (not (equal? blocked #t))
+                          (= (f 5) 6)))
+         ;; Gated propose on uf, then ungated propose on u2, plus a rollback.
+         (r4 (evo-life:track! (evo-life:track! r-cons "uf" (hash "last-good" "(lambda (x) (+ x 5))"))
+                              "u2" (hash "last-good" "(lambda (x) (+ x 6))")))
+         (high-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                     "error-code" "" "message" "")
+                        "metrics" (hash "delta" (hash "latency" 4.0))))
+         (d-uf (evo-life:propose! r4 "uf" "(lambda (x) (* x 2))"
+                                  (hash "feedback" high-fb
+                                        "threshold" 1.0
+                                        "budget" 4
+                                        "now-ms" 0)))
+         (_2 (gate:uninstall!))
+         (d-u2 (evo-life:propose! (hash-ref d-uf "registry") "u2" "(lambda (x) (* x 3))"
+                                  (hash "feedback" high-fb
+                                        "threshold" 1.0
+                                        "budget" 4
+                                        "now-ms" 0)))
+         (reg-export (hash-ref d-u2 "registry"))
+         (lo-fb (hash "exec" (hash "result" "ok")))
+         (_3 (evo-life:propose! reg-export "uf" "(lambda (x) (- x 1))"
+                                (hash "feedback" lo-fb
+                                      "threshold" 0.5
+                                      "budget" 4
+                                      "now-ms" 0)))
+         (json (evo-life:export-trajectories reg-export (hash)))
+         (rows (json-parse json))
+         (row-shape-ok (and (list? rows) (pair? rows)
+                            (let loop ((rs rows))
+                              (cond ((null? rs) #t)
+                                    ((hash? (car rs))
+                                     (let ((row (car rs)))
+                                       (and (equal? (hash-ref row "v" 0) 2)
+                                            (equal? (hash-ref row "decision" "") "KEEP")
+                                            (not (equal? (hash-ref row "gate" "none") "none"))
+                                            (hash? (hash-ref row "evidence" #f))
+                                            (number? (hash-ref row "ts_ms" #f))
+                                            (number? (hash-ref row "decay-score" #f))
+                                            (string? (hash-ref row "candidate" ""))
+                                            (loop (cdr rs)))))
+                                    (else #f)))))
+         (filter-ok (and row-shape-ok
+                         (elo-export-has-candidate? rows "uf")
+                         (not (elo-export-has-candidate? rows "u2"))))
+         (json-all (evo-life:export-trajectories reg-export
+                                                 (hash "include-ungated" #t)))
+         (rows-all (json-parse json-all))
+         (all-ok (and (list? rows-all)
+                      (elo-export-has-candidate? rows-all "u2")))
+         (d-shape-ok (and (equal? (hash-ref d-uf "decision") "KEEP")
+                          (equal? (hash-ref d-u2 "decision") "KEEP"))))
+    (and (elo-check-consol rej-ok "gate rejection keeps tier fast")
+         (elo-check-consol cons-ok "promote stable + contract protect + equivalence")
+         (elo-check-consol protect-ok "protected stable name refuses direct rebind")
+         (elo-check-consol d-shape-ok "propose decisions KEEP")
+         (elo-check-consol filter-ok "export filters gated KEEP v2 records")
+         (elo-check-consol all-ok "include-ungated exports ungated KEEP"))))
+
+(test-evo-lifecycle-consolidate)

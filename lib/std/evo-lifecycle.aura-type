@@ -1,0 +1,18 @@
+evo-life:schema: -> Any
+evo-life:help: -> Any
+evo-life:registry: -> Any
+evo-life:track!: Any Any Any -> Any
+evo-life:untrack: Any Any -> Any
+evo-life:observe!: Any -> Any
+evo-life:decay: Any Any Any -> Any
+evo-life:score: Any -> Any
+evo-life:tier: Any -> Any
+evo-life:report: Any -> Any
+evo-life:surprise: Any -> Any
+evo-life:propose!: Any Any Any Any -> Any
+evo-life:sweep!: Any Any ... -> Any
+evo-life:consolidate!: Any Any -> Any
+evo-life:export-trajectories: Any Any -> Any
+evo-life:decisions: -> Any
+evo-life:last-decision: -> Any
+evo-life:reset!: -> Any

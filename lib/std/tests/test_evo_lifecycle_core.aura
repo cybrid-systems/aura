@@ -1,0 +1,46 @@
+; std/evo-lifecycle core unit test: three tiers, value-semantic registry,
+; deterministic decay policies (half-life, TTL boundary, window), report and
+; observe! fallback over the evo worldline.
+
+(require "std/evo-lifecycle" all:)
+(require "std/evo" all:)
+
+(define (test-evo-lifecycle-core)
+  (let* ((r0 (evo-life:registry))
+         (r1 (evo-life:track! r0 "f" (hash "tier" "fast"
+                                            "ttl-ms" 100
+                                            "half-life-ms" 100)))
+         (r2 (evo-life:track! r1 "c" (hash "tier" "consolidating"
+                                           "score" 2.5)))
+         (r3 (evo-life:track! r2 "s" (hash "tier" "stable"
+                                           "score" 9.0)))
+         (r4 (evo-life:untrack r3 "c"))
+         (half-entry (hash "hits" 8 "last-hit-ms" 0 "half-life-ms" 100))
+         (ttl-entry (hash "hits" 4 "last-hit-ms" 0 "bound-ms" 0 "ttl-ms" 100))
+         (win-entry (hash "hits" 3 "window-ms" 100 "hit-times" (list 10 50 120)))
+         (obs-reg (evo-life:track! (evo-life:registry) "obs-probe" (hash)))
+         (rep (evo-life:report r3)))
+    (and (= (hash-length r0) 0)
+         (= (hash-length r1) 1)
+         (= (hash-length r4) 2)
+         (= (hash-length r1) 1)
+         (equal? (evo-life:tier (hash-ref r1 "f")) "fast")
+         (equal? (evo-life:tier (hash-ref r3 "c")) "consolidating")
+         (equal? (evo-life:tier (hash-ref r3 "s")) "stable")
+         (= (evo-life:score (hash-ref r2 "c")) 2.5)
+         (= (evo-life:decay "half-life" half-entry 100) 4.0)
+         (= (evo-life:decay "half-life" half-entry 200) 2.0)
+         (= (evo-life:decay "ttl" ttl-entry 100) 4.0)
+         (= (evo-life:decay "ttl" ttl-entry 101) 0.0)
+         (= (evo-life:decay "window" win-entry 150) 2.0)
+         (= (evo-life:decay "window" win-entry 400) 0.0)
+         (= (evo-life:decay (lambda (e now) 7.5) half-entry 0) 7.5)
+         (= (hash-ref rep "fast") 1)
+         (= (hash-ref rep "consolidating") 1)
+         (= (hash-ref rep "stable") 1)
+         (= (hash-ref rep "total") 3)
+         (let* ((_ (evo:record! "obs-probe" "KEEP" "test" (hash "ok" #t)))
+                (ro (evo-life:observe! obs-reg)))
+           (>= (hash-ref (hash-ref ro "obs-probe" (hash)) "hits" 0) 1)))))
+
+(test-evo-lifecycle-core)

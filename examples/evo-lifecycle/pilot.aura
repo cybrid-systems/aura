@@ -1,0 +1,160 @@
+; examples/evo-lifecycle/pilot.aura — reproducible end-to-end lifecycle pilot.
+;
+; Closed loop on a small strategy workspace (weight -> score, plus trend and
+; meanrev). Fixed clock inputs (0 / 2000) and no randomness: deterministic
+; metrics for docs/evo-lifecycle.md and tests/suite/evo_lifecycle_pilot.aura.
+;
+; Stage 1 (surprise + bounded write):
+;   - low-surprise propose! is rejected (workspace unchanged)
+;   - over-budget propose! on weight is rejected by the W1 cone budget gate
+;   - high-surprise propose! writes trend as a fast binding
+; Stage 2 (decay + reclaim):
+;   - trend is no longer hit; sweep! at now=2000 returns it to last-good
+;   - fast binding count drops after reclamation
+; Stage 3 (offline consolidation):
+;   - meanrev was active in two time windows with zero rollbacks -> stable,
+;     protected by std/contract
+; Stage 4 (trajectory export):
+;   - export-trajectories yields JSON array of gated KEEP schema-v2 records.
+;
+; Load this file and call (evo-lifecycle-pilot-report) for the report hash.
+
+(require "std/evo-lifecycle" all:)
+(require "std/contract" all:)
+(require "std/gate" all:)
+(require "std/evo" all:)
+(require "std/time" all:)
+
+(define (elo-pilot-reason-count decisions reason)
+  (length (filter (lambda (d)
+                    (and (hash? d)
+                         (equal? (hash-ref d "reason" "") reason)))
+                  decisions)))
+
+(define (elo-pilot-correctness)
+  (list (weight 3) (score 3) (trend 4) (meanrev 4)))
+
+(define (evo-lifecycle-pilot-report)
+  (evo-life:reset!)
+  (contract:deactivate!)
+  (gate:uninstall!)
+  (set-code (string-append "(define (weight x) (* x 2))\n"
+                           "(define (score x) (weight x))\n"
+                           "(define (trend x) (+ x 10))\n"
+                           "(define (meanrev x) (+ x 5))"))
+  (eval-current)
+  (let* ((before (elo-pilot-correctness))
+         (gate-obj (gate:new (hash "name" "pilot-gate" "compare" "any")))
+         (_1 (gate:install! gate-obj))
+         (reg0 (evo-life:registry))
+         (reg1 (evo-life:track! reg0 "weight"
+                                (hash "last-good" "(lambda (x) (* x 2))"
+                                      "ttl-ms" 100000
+                                      "half-life-ms" 1000
+                                      "hits" 5
+                                      "last-hit-ms" 0
+                                      "bound-ms" 0)))
+         (reg2 (evo-life:track! reg1 "trend"
+                                (hash "last-good" "(lambda (x) (+ x 10))"
+                                      "ttl-ms" 10
+                                      "half-life-ms" 10
+                                      "hits" 1
+                                      "last-hit-ms" 0
+                                      "bound-ms" 0)))
+         (reg3 (evo-life:track! reg2 "meanrev"
+                                (hash "last-good" "(lambda (x) (+ x 5))"
+                                      "window-ms" 1000
+                                      "hit-times" (list 10 1500)
+                                      "hits" 2
+                                      "last-hit-ms" 1500
+                                      "bound-ms" 0
+                                      "ttl-ms" 300000
+                                      "half-life-ms" 100000)))
+         (low-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                    "error-code" "" "message" "")))
+         (high-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                     "error-code" "" "message" "")
+                        "metrics" (hash "delta" (hash "latency" 4.0))))
+         (d-low (evo-life:propose! reg3 "trend" "(lambda (x) (* x 3))"
+                                   (hash "feedback" low-fb
+                                         "threshold" 0.5
+                                         "budget" 4
+                                         "now-ms" 0)))
+         (reg4 (hash-ref d-low "registry"))
+         (d-budget (evo-life:propose! reg4 "weight" "(lambda (x) (* x 9))"
+                                      (hash "feedback" high-fb
+                                            "threshold" 1.0
+                                            "budget" 1
+                                            "now-ms" 0)))
+         (reg5 (hash-ref d-budget "registry"))
+         (d-keep (evo-life:propose! reg5 "trend" "(lambda (x) (* x 3))"
+                                    (hash "feedback" high-fb
+                                          "threshold" 1.0
+                                          "budget" 4
+                                          "now-ms" 0)))
+         (reg6 (hash-ref d-keep "registry"))
+         (fast-t0 (hash-ref (evo-life:report reg6) "fast" 0))
+         (sweep-reg (evo-life:sweep! reg6 2000))
+         (fast-t1 (hash-ref (evo-life:report sweep-reg) "fast" 0))
+         (cons-reg (evo-life:consolidate! sweep-reg
+                                          (hash "min-windows" 2
+                                                "window-ms" 1000
+                                                "now-ms" 2000
+                                                "gate" gate-obj)))
+         (t0 (evo-life:report reg6))
+         (t1 (evo-life:report sweep-reg))
+         (t2 (evo-life:report cons-reg))
+         (fast-t2 (hash-ref t2 "fast" 0))
+         (stable-t2 (hash-ref t2 "stable" 0))
+         (after (elo-pilot-correctness))
+         (decisions (evo-life:decisions))
+         (sweeps (elo-pilot-reason-count decisions "sweep-expired"))
+         (consolidations (elo-pilot-reason-count decisions "consolidated"))
+         (rejs (hash "low-surprise" (elo-pilot-reason-count decisions "low-surprise")
+                     "rebind-budget-exceeded"
+                     (elo-pilot-reason-count decisions "rebind-budget-exceeded")
+                     "sweep-expired" sweeps))
+         (traj-json (evo-life:export-trajectories cons-reg (hash)))
+         (rows (json-parse traj-json))
+         (all-keep (and (list? rows)
+                        (pair? rows)
+                        (let loop ((rs rows))
+                          (cond ((null? rs) #t)
+                                ((and (hash? (car rs))
+                                      (equal? (hash-ref (car rs) "decision" "") "KEEP"))
+                                 (loop (cdr rs)))
+                                (else #f)))))
+         (all-gated (and (list? rows)
+                         (let loop ((rs rows))
+                           (cond ((null? rs) #t)
+                                 ((and (hash? (car rs))
+                                       (not (equal? (hash-ref (car rs) "gate" "none") "none")))
+                                  (loop (cdr rs)))
+                                 (else #f)))))
+         (row-shape (and (list? rows)
+                         (let loop ((rs rows))
+                           (cond ((null? rs) #t)
+                                 ((and (hash? (car rs))
+                                       (equal? (hash-ref (car rs) "v" 0) 2)
+                                       (string? (hash-ref (car rs) "candidate" ""))
+                                       (hash? (hash-ref (car rs) "evidence" #f))
+                                       (number? (hash-ref (car rs) "ts_ms" #f))
+                                       (number? (hash-ref (car rs) "decay-score" #f)))
+                                  (loop (cdr rs)))
+                                 (else #f))))))
+    (hash "seed" 42
+          "clock" (list 0 2000)
+          "fast-counts" (hash "t0" fast-t0 "t1" fast-t1 "t2" fast-t2)
+          "fast-count-history" (list fast-t0 fast-t1 fast-t2)
+          "stable" stable-t2
+          "sweep-count" sweeps
+          "consolidation-count" consolidations
+          "rejections" rejs
+          "correctness-before" before
+          "correctness-after" after
+          "baseline-match" (equal? before after)
+          "trajectory-count" (if (list? rows) (length rows) 0)
+          "trajectory-all-keep" all-keep
+          "trajectory-all-gated" all-gated
+          "trajectory-shape-ok" row-shape
+          "trajectory-json" traj-json)))
