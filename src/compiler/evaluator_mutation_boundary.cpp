@@ -4518,12 +4518,23 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     render_fast_exit_ = outermost && aura::core::arena_policy::in_render_hotpath();
     // Issue #2121: decide RegionExclusive vs GlobalExclusive.
     // Issue #2847: stamp admitted cone/ImpactScope mask for type commit bind.
+    // Issue #6227: HeapSlotShared — language-level heap-slot auto-guards
+    // (hash-set! / vector-set! / set-car!) never relocate the AST (#4346).
+    // Let-binding marks a fresh hash workspace-reachable (#5274), so the
+    // unpublished exemption misses (let ((st (hash))) (hash-set! …)) and
+    // every such write took GlobalExclusive unique_lock — closed-loop
+    // HTTP then spent ~3.5% CPU in pthread_rwlock_unlock futex_wake.
+    // shared_lock lets concurrent heap-slot admits proceed; AST
+    // GlobalExclusive still waits for shared holders to drain. mutate:/
+    // rebind lock semantics are unchanged.
     if (outermost && region_key.has_value() && ev_->workspace_region_concurrency_enabled()) {
         region_mode_ = true;
         region_shard_ = Evaluator::workspace_region_shard(*region_key);
         admitted_region_key_ = *region_key;
         admitted_cone_mask_ =
             effective_region_cone_mask(Evaluator::parallel_task_cone_mask(), *region_key);
+    } else if (outermost && t_heap_auto_guard_admit) {
+        heap_slot_mode_ = true;
     }
     if (outermost) {
         // Issue #1253: start hold-time clock for long-mutation policy.
@@ -4604,6 +4615,47 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
                 m->workspace_mtx_optimistic_hit_total.fetch_add(1, std::memory_order_relaxed);
             }
             // Lightweight checkpoint under concurrent region writers.
+            ev_->force_lightweight_checkpoint_for_next_boundary_ = true;
+        } else if (heap_slot_mode_) {
+            // Issue #6227: HeapSlotShared — shared_lock only (no region shard).
+            // Hash/vector/pair slot writes serialize on their own heaps;
+            // workspace_mtx_ only needs to exclude AST GlobalExclusive.
+            if (shared_lock_.try_lock()) {
+                if (m)
+                    m->workspace_mtx_acquire_total.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                if (m) {
+                    m->workspace_mtx_waiters_now.fetch_add(1, std::memory_order_relaxed);
+                    auto peak = m->workspace_mtx_waiters_peak.load(std::memory_order_relaxed);
+                    const auto now = m->workspace_mtx_waiters_now.load(std::memory_order_relaxed);
+                    while (now > peak && !m->workspace_mtx_waiters_peak.compare_exchange_weak(
+                                             peak, now, std::memory_order_relaxed)) {
+                    }
+                }
+                const auto wait_t0 = std::chrono::steady_clock::now();
+                shared_lock_.lock();
+                const auto wait_ns =
+                    static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                   std::chrono::steady_clock::now() - wait_t0)
+                                                   .count());
+                if (m) {
+                    m->workspace_mtx_waiters_now.fetch_sub(1, std::memory_order_relaxed);
+                    m->workspace_mtx_acquire_total.fetch_add(1, std::memory_order_relaxed);
+                    m->workspace_mtx_contended_total.fetch_add(1, std::memory_order_relaxed);
+                    m->workspace_mtx_wait_ns_total.fetch_add(wait_ns, std::memory_order_relaxed);
+                    auto prev_max = m->workspace_mtx_wait_ns_max.load(std::memory_order_relaxed);
+                    while (wait_ns > prev_max &&
+                           !m->workspace_mtx_wait_ns_max.compare_exchange_weak(
+                               prev_max, wait_ns, std::memory_order_relaxed)) {
+                    }
+                    m->workspace_closedloop_shared_mutex_contention_total.fetch_add(
+                        1, std::memory_order_relaxed);
+                    m->workspace_closedloop_shared_mutex_contention_ns_total.fetch_add(
+                        wait_ns, std::memory_order_relaxed);
+                }
+            }
+            if (m)
+                m->workspace_mtx_optimistic_hit_total.fetch_add(1, std::memory_order_relaxed);
             ev_->force_lightweight_checkpoint_for_next_boundary_ = true;
         } else {
             // GlobalExclusive: unique_lock(workspace_mtx_).
@@ -4800,6 +4852,11 @@ void Evaluator::MutationBoundaryGuard::force_release_hold_after_cancel_() noexce
             region_lock_.unlock();
             ev_->workspace_region_holders_[region_shard_].fetch_sub(1, std::memory_order_relaxed);
         }
+        if (shared_lock_.owns_lock()) {
+            shared_lock_.unlock();
+            released_physical = true;
+        }
+    } else if (heap_slot_mode_) {
         if (shared_lock_.owns_lock()) {
             shared_lock_.unlock();
             released_physical = true;
@@ -6730,7 +6787,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             workspace_released = true;
             // Clear bool* before unlock so Guard ctor cannot race the store.
             ev_->outermost_mutation_success_flag_.store(nullptr, std::memory_order_release);
-            // Issue #2121: unlock matching acquire mode.
+            // Issue #2121 / #6227: unlock matching acquire mode.
             if (region_mode_) {
                 if (region_lock_.owns_lock()) {
                     region_shard_occ_clear(region_shard_);
@@ -6738,6 +6795,9 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                     ev_->workspace_region_holders_[region_shard_].fetch_sub(
                         1, std::memory_order_relaxed);
                 }
+                if (shared_lock_.owns_lock())
+                    shared_lock_.unlock();
+            } else if (heap_slot_mode_) {
                 if (shared_lock_.owns_lock())
                     shared_lock_.unlock();
             } else if (lock_.owns_lock()) {
@@ -8189,6 +8249,7 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& 
     , fiber_id_(o.fiber_id_) // Issue #3552: before session_mid (declaration order)
     , session_mid_at_enter_(o.session_mid_at_enter_) // #2944
     , region_mode_(o.region_mode_)
+    , heap_slot_mode_(o.heap_slot_mode_)
     , region_shard_(o.region_shard_)
     , admitted_region_key_(o.admitted_region_key_)
     , admitted_cone_mask_(o.admitted_cone_mask_)
@@ -8222,6 +8283,7 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& 
     o.is_outermost_ = false;
     o.session_mid_at_enter_ = 0; // #2944 ownership transferred
     o.region_mode_ = false;
+    o.heap_slot_mode_ = false;
     o.region_shard_ = 0;
     o.admitted_region_key_ = 0;
     o.admitted_cone_mask_ = 0;
@@ -8263,6 +8325,7 @@ Evaluator::MutationBoundaryGuard::operator=(MutationBoundaryGuard&& o) noexcept 
         is_outermost_ = o.is_outermost_;
         session_mid_at_enter_ = o.session_mid_at_enter_; // #2944
         region_mode_ = o.region_mode_;
+        heap_slot_mode_ = o.heap_slot_mode_;
         region_shard_ = o.region_shard_;
         admitted_region_key_ = o.admitted_region_key_;
         admitted_cone_mask_ = o.admitted_cone_mask_;
@@ -8291,6 +8354,7 @@ Evaluator::MutationBoundaryGuard::operator=(MutationBoundaryGuard&& o) noexcept 
         o.suppress_bump_ = false;
         o.is_outermost_ = false;
         o.region_mode_ = false;
+        o.heap_slot_mode_ = false;
         o.region_shard_ = 0;
         o.admitted_region_key_ = 0;
         o.admitted_cone_mask_ = 0;
