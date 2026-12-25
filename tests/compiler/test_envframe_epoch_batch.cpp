@@ -840,17 +840,18 @@ static void ac2930_3_stamped_and_remount_unchanged() {
 static void ac2930_4_query_and_source() {
     std::println("\n--- #2930 AC4/AC5: query keys + construction inventory ---");
     CompilerService cs;
-    auto r =
-        cs.eval("(hash-ref (engine:metrics \"query:epoch-apply-hotpath-stats\") \"schema-2930\")");
+    auto r = cs.eval("(hash-ref (engine:metrics \"query:epoch-apply-hotpath-stats\") "
+                     "\"schema-closure-bridge-epoch-zero-wired-compat\")");
     if (r && is_int(*r) && as_int(*r) == 2930) {
-        CHECK(as_int(*r) == 2930, "AC5: live schema-2930");
+        CHECK(as_int(*r) == 2930, "AC5: live schema-closure-bridge-epoch-zero-wired-compat");
         auto o = cs.eval("(hash-ref (engine:metrics \"query:epoch-apply-hotpath-stats\") "
                          "\"closure-bridge-epoch-zero-observed-total\")");
         CHECK(o && is_int(*o) && as_int(*o) >= 0, "AC5: live observed total");
     } else {
         // Soft miss under light-link: source-cite registration.
         const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(q.find("schema-2930") != std::string::npos, "AC5: schema-2930 in obs_eval");
+        CHECK(q.find("schema-closure-bridge-epoch-zero-wired-compat") != std::string::npos,
+              "AC5: schema-closure-bridge-epoch-zero-wired-compat in obs_eval");
         CHECK(q.find("closure-bridge-epoch-zero-observed-total") != std::string::npos,
               "AC5: observed key");
         CHECK(q.find("closure-bridge-epoch-zero-treated-stale-total") != std::string::npos,

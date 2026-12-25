@@ -70,7 +70,7 @@ def main() -> int:
     must("any_pin_blocks_arena_reclaim", "AC3 export", ixx)
     must("note_ffi_opaque_create_exempt", "AC3 export", ixx)
     must("zero extra pin", "AC3 Soft", lp)
-    must("schema-3022", "AC3 query", obs)
+    must("schema-ffi-opaque-pin-or-remap", "AC3 query", obs)
     must("ffi-opaque-pin-or-remap-wired", "AC3 wired", obs)
 
     # ── AC4: tests + wiring ──

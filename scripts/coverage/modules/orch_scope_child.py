@@ -18,7 +18,7 @@ AC3: scripts/coverage/modules/orch_mvp_scope.py --strict still green
      (no AgentRegistry / global_agent_registry). The hierarchical
      scope is bound to per-Evaluator scope map, not a global map.
 AC4: Structured hash + query:orch-module-stats metric / schema keys.
-     scope-child-total, scope-child-wired, schema-2631, issue-2631
+     scope-child-total, scope-child-wired, schema-scope-child-wired-compat, signature-scope-child-wired-compat
      must be present in the query surface.
 AC5: README explicit: hierarchy bound to Evaluator/session; not a
      global registry. #2537 / #2588 references preserved.
@@ -102,13 +102,13 @@ def main() -> int:
         for key in (
             "scope-child-total",
             "scope-child-wired",
-            "schema-2631",
-            "issue-2631",
+            "schema-scope-child-wired-compat",
+            "signature-scope-child-wired-compat",
         ):
             if key not in agent:
                 failures.append(f"AC4: evaluator_primitives_agent.cpp does not expose {key} on query:orch-module-stats")
         # Compatibility: prior #2588 / #2083 / #2161 keys preserved.
-        for key in ("schema-2588", "schema-2083", "schema-2161", "orch-scope-wired"):
+        for key in ("schema-schema-compat-x", "schema-schema-compat-k", "schema-schema-compat-n", "orch-scope-wired"):
             if key not in agent:
                 failures.append(
                     f"AC4: evaluator_primitives_agent.cpp does not preserve "
@@ -227,11 +227,11 @@ def self_test() -> int:
             '    "query:orch-module-stats", [&ev](const auto&) -> EvalValue {\n'
             '        insert_kv("scope-child-total", make_int(0));\n'
             '        insert_kv("scope-child-wired", 1);\n'
-            '        insert_kv("schema-2631", 2631);\n'
-            '        insert_kv("issue-2631", 2631);\n'
-            '        insert_kv("schema-2588", 2588);\n'
-            '        insert_kv("schema-2083", 2083);\n'
-            '        insert_kv("schema-2161", 2161);\n'
+            '        insert_kv("schema-scope-child-wired-compat", 2631);\n'
+            '        insert_kv("signature-scope-child-wired-compat", 2631);\n'
+            '        insert_kv("schema-schema-compat-x", 2588);\n'
+            '        insert_kv("schema-schema-compat-k", 2083);\n'
+            '        insert_kv("schema-schema-compat-n", 2161);\n'
             '        insert_kv("orch-scope-wired", 1);\n'
             "    };\n",
             encoding="utf-8",

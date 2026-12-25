@@ -6,7 +6,7 @@
 //   AC2: expected_partial + empty CS under production hard → empty_cs, deny
 //   AC3: truncated under production hard → truncate, deny
 //   AC4: Soft observe paths report reason but may allow
-//   AC5: Additive schema-2553 + source-cite; pure function
+//   AC5: Additive schema-commit-readiness-wired-compat + source-cite; pure function
 
 #include "test_harness.hpp"
 
@@ -185,7 +185,8 @@ static void ac4_soft_observe() {
 
 // ── AC5: source-cite + schema + live policy ──
 static void ac5_source_schema_live() {
-    std::println("\n--- #2553 AC5: source-cite + schema-2553 + live policy ---");
+    std::println(
+        "\n--- #2553 AC5: source-cite + schema-commit-readiness-wired-compat + live policy ---");
     const auto th = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -198,7 +199,8 @@ static void ac5_source_schema_live() {
     CHECK(th.find("Issue #2553") != std::string::npos, "AC5: header cites #2553");
     CHECK(th.find("empty_cs") != std::string::npos, "AC5: empty_cs reason");
     CHECK(th.find("truncate") != std::string::npos, "AC5: truncate reason");
-    CHECK(q.find("schema-2553") != std::string::npos, "AC5: schema-2553");
+    CHECK(q.find("schema-commit-readiness-wired-compat") != std::string::npos,
+          "AC5: schema-commit-readiness-wired-compat");
     CHECK(q.find("commit-readiness-bp") != std::string::npos, "AC5: readiness-bp key");
     CHECK(q.find("commit-readiness-wired") != std::string::npos, "AC5: wired key");
     CHECK(!lint.empty(), "AC5: linter present");
@@ -229,7 +231,8 @@ static void ac5_source_schema_live() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2553") == 2553, "AC5: query schema-2553");
+    CHECK(href(cs, "schema-commit-readiness-wired-compat") == 2553,
+          "AC5: query schema-commit-readiness-wired-compat");
     CHECK(href(cs, "commit-readiness-wired") == 1, "AC5: query wired");
     CHECK(href(cs, "commit-readiness-bp") == 10000, "AC5: clean face bp 10000");
     CHECK(href(cs, "commit-readiness-would-allow") == 1, "AC5: clean face allows");

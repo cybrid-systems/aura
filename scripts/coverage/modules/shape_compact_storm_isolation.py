@@ -7,7 +7,7 @@ Contract:
   AC2 Pure-compact stress: Threshold force-reason stays none; compact counters advance
   AC3 Mutation invalidate still trips storm logic
   AC4 on_arena_compact preserves is_stable + history (no thrash)
-  AC5 Source-cite #1521/#2257/#2526/#2617 + schema-2617; no design docs
+  AC5 Source-cite #1521/#2257/#2526/#2617 + schema-adaptive-policy-wired-compat-a; no design docs
 
 Exit 0 = all rows satisfied.
 """
@@ -132,7 +132,7 @@ def main() -> int:
     must("#2617", "AC5", sph)
     must("#2617", "AC5", spc)
     must("#1521", "AC5", sph)
-    must("schema-2617", "AC5", q)
+    must("schema-adaptive-policy-wired-compat-a", "AC5", q)
     must("compact-storm-isolated-wired", "AC5", q)
     must("deopt-storm-compact-suppressed", "AC5", q)
     must("shape_compact_storm_isolation_wired", "AC5", sph)

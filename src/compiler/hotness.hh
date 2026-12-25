@@ -168,8 +168,9 @@ private:
     };
 
     struct LifecycleCounter {
-        std::atomic<std::uint64_t> activations{0};
-        std::atomic<std::uint64_t> hits_since_bind{0};
+        // High 32 bits: total activations; low 32 bits: hits since bind.
+        // One relaxed fetch_add keeps the enabled hot-path cost to one RMW.
+        std::atomic<std::uint64_t> packed_counts{0};
         std::atomic<std::uint64_t> last_hit_tick{0};
         std::atomic<std::uint64_t> last_hit_ms{0};
         std::atomic<std::uint64_t> bound_epoch{0};

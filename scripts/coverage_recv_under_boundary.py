@@ -58,7 +58,7 @@ def _rows(must, must_not) -> list[str]:
         'add_deny_class(kv, aura::orch::AgentDenyClass::Other, "recv-under-boundary", 0,', "AC1 deny-class other", prim
     )
     must('"recv-under-boundary"', "AC1 deny-detail", prim)
-    must('{"schema-2347", make_int(2347)}', "AC1 schema-2347", prim)
+    must('{"schema-schema-compat-t", make_int(2347)}', "AC1 schema-schema-compat-t", prim)
     must("Issue #3673", "AC1 cite", prim)
 
     # AC3: stale flag remains independent.
@@ -111,13 +111,13 @@ def _self_test() -> int:
         "*rejected_boundary = true;\n"
         "h.last_recv_boundary_reject = boundary_reject;\n"
         'add_deny_class(kv, aura::orch::AgentDenyClass::Other, "recv-under-boundary", 0,\n'
-        '{"schema-2347", make_int(2347)}\n'
+        '{"schema-schema-compat-t", make_int(2347)}\n'
     )
     must("bool* rejected_boundary = nullptr)", "self recv flag param", good)
     must("*rejected_boundary = true;", "self flag assign", good)
     must("h.last_recv_boundary_reject = boundary_reject;", "self handle flag", good)
     must("recv-under-boundary", "self deny detail", good)
-    must("schema-2347", "self schema", good)
+    must("schema-schema-compat-t", "self schema", good)
     if "empty=#t" in good:
         failures.append("self: stray anchor in sample")
     print("SELF-TEST OK: coverage_recv_under_boundary row helpers" if not failures else f"SELF-TEST FAIL: {failures}")

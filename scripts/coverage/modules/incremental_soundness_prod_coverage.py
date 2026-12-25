@@ -129,7 +129,7 @@ def check() -> list:
         fails,
     )
 
-    # AC4 — 4 new query keys + schema-2245 lineage on query:incremental-soundness-stats
+    # AC4 — 4 new query keys + schema-adaptive-thr-wired-compat-a lineage on query:incremental-soundness-stats
     _must(
         "incremental_soundness_prod_runs_total" in q and "incremental-soundness-prod-runs" in q,
         "AC4: prod-runs key (both forms) missing in evaluator_primitives_obs_eval.cpp",
@@ -147,7 +147,11 @@ def check() -> list:
     )
     _must("incremental-soundness-sample-bp" in q, "AC4: sample-bp key missing", fails)
     _must("incremental-soundness-mode-allows-prod" in q, "AC4: mode-allows-prod key missing", fails)
-    _must("schema-2245" in q and "issue-2245" in q, "AC4: schema-2245 / issue-2245 lineage missing", fails)
+    _must(
+        "schema-adaptive-thr-wired-compat-a" in q and "signature-adaptive-thr-wired-compat-a" in q,
+        "AC4: schema-adaptive-thr-wired-compat-a / signature-adaptive-thr-wired-compat-a lineage missing",
+        fails,
+    )
 
     # AC1/AC2/AC3/AC5 — test surface covers 4 new ACs (AC6-AC9 in #2113 test file)
     _must(

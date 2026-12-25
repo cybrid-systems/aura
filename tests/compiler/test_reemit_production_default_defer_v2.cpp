@@ -6,7 +6,7 @@
 //   AC2: Outside real boundary + Defer → body does not run; deferred
 //        flag + version recorded; outermost exit drains.
 //   AC3: SoftEnter still works when policy is forced SoftEnter.
-//   AC4: Schema-2114 counters remain; reemit_boundary_policy + schema-2208.
+//   AC4: Schema-2114 counters remain; reemit_boundary_policy + schema-schema-g.
 //   AC5: Inside-boundary fast path unchanged (reemit under Guard ok).
 
 #include "core/runtime_config.hh"
@@ -207,20 +207,20 @@ static void ac3_soft_enter_opt_in() {
     aura_hot_update_set_reemit_boundary_policy(1);
 }
 
-// AC4: schema-2114 retained + reemit_boundary_policy + schema-2208
+// AC4: schema-schema-d retained + reemit_boundary_policy + schema-schema-g
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query schema-2208 + policy + 2114 lineage ---");
+    std::println("\n--- AC4: query schema-schema-g + policy + 2114 lineage ---");
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2208") == 2208, "schema-2208");
-    CHECK(href(cs, "issue-2208") == 2208, "issue-2208");
+    CHECK(href(cs, "schema-schema-g") == 2208, "schema-schema-g");
+    CHECK(href(cs, "signature-case-e") == 2208, "signature-case-e");
     CHECK(href(cs, "reemit-boundary-policy") == 1, "policy Defer on query");
     CHECK(href(cs, "reemit-production-default-defer") == 1, "production-default-defer");
     CHECK(href(cs, "reemit-soft-enter-opt-in-only") == 1, "soft-enter-opt-in-only");
     CHECK(href(cs, "reemit-no-soft-enter-outside-boundary") == 1, "no soft outside");
-    CHECK(href(cs, "schema-2114") == 2114, "schema-2114 retained");
-    CHECK(href(cs, "schema-2205") == 2205, "schema-2205 lineage");
+    CHECK(href(cs, "schema-schema-d") == 2114, "schema-schema-d retained");
+    CHECK(href(cs, "schema-schema-f") == 2205, "schema-schema-f lineage");
     CHECK(href(cs, "reemit-outside-boundary-total") >= 0, "outside key");
     CHECK(href(cs, "reemit-deferred-for-boundary-total") >= 0, "deferred key");
     CHECK(href(cs, "reemit-soft-boundary-entered-total") >= 0, "soft-enter key");
@@ -266,7 +266,7 @@ static void ac5_inside_fast_path() {
 //      (#2715 regression guard - source-cite).
 // AC4: concurrent force-drain -> only one body runs; second bumps
 //      skipped_reentered (CAS re-entry guard).
-// AC5: query schema-2855 + counters + wired sentinel live.
+// AC5: query schema-reemit-deferred-force-drain-wired-compat + counters + wired sentinel live.
 // AC6: source-cite + no docs/design/*.
 
 // Test helper: set production_defaults_active directly via the atomic
@@ -402,17 +402,19 @@ static void ac2855_4_concurrent_reentry() {
     hot_update_registry().reset_reemit_force_drain_for_test();
 }
 
-// AC5: query schema-2855 + counters + wired sentinel live.
+// AC5: query schema-reemit-deferred-force-drain-wired-compat + counters + wired sentinel live.
 static void ac2855_5_query_schema() {
-    std::println("\n--- #2855 AC5: query schema-2855 ---");
+    std::println("\n--- #2855 AC5: query schema-reemit-deferred-force-drain-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm eval");
     // #2855 keys live on query:mutation-boundary-hold-stats (obs_eval), not
     // query:hot-update-registry-stats. Lineage sentinels stay on their
     // original dashboards.
     constexpr std::string_view kHold = "query:mutation-boundary-hold-stats";
-    CHECK(href_q(cs, kHold, "schema-2855") == 2855, "AC5: schema-2855 live");
-    CHECK(href_q(cs, kHold, "issue-2855") == 2855, "AC5: issue-2855 live");
+    CHECK(href_q(cs, kHold, "schema-reemit-deferred-force-drain-wired-compat") == 2855,
+          "AC5: schema-reemit-deferred-force-drain-wired-compat live");
+    CHECK(href_q(cs, kHold, "signature-reemit-deferred-force-drain-wired-compat") == 2855,
+          "AC5: signature-reemit-deferred-force-drain-wired-compat live");
     CHECK(href_q(cs, kHold, "reemit-deferred-force-drain-wired") == 1,
           "AC5: reemit-deferred-force-drain-wired sentinel live");
     CHECK(href_q(cs, kHold, "reemit_deferred_force_drain_wired") == 1,
@@ -433,11 +435,15 @@ static void ac2855_5_query_schema() {
           "AC5: deadline-ms key live");
     CHECK(href_q(cs, kHold, "reemit_deferred_force_drain_deadline_ms") >= 0,
           "AC5: deadline_ms camelCase live");
-    CHECK(href(cs, "schema-2748") == 2748, "AC5: schema-2748 preserved");
-    CHECK(href_q(cs, "query:soa-dirty-stats", "schema-2690") == 2690, "AC5: schema-2690 preserved");
-    CHECK(href_q(cs, "query:aot-stats", "schema-2604") == 2604, "AC5: schema-2604 preserved");
-    CHECK(href(cs, "schema-2205") == 2205, "AC5: schema-2205 preserved");
-    CHECK(href(cs, "schema-2208") == 2208, "AC5: schema-2208 preserved");
+    CHECK(href(cs, "schema-reemit-deferred-deadline-hit-total-compat") == 2748,
+          "AC5: schema-reemit-deferred-deadline-hit-total-compat preserved");
+    CHECK(href_q(cs, "query:soa-dirty-stats",
+                 "schema-pending-recovery-double-drain-prevented-total-compat") == 2690,
+          "AC5: schema-pending-recovery-double-drain-prevented-total-compat preserved");
+    CHECK(href_q(cs, "query:aot-stats", "schema-reemit-auto-drain-wired-compat") == 2604,
+          "AC5: schema-reemit-auto-drain-wired-compat preserved");
+    CHECK(href(cs, "schema-schema-f") == 2205, "AC5: schema-schema-f preserved");
+    CHECK(href(cs, "schema-schema-g") == 2208, "AC5: schema-schema-g preserved");
 }
 
 // AC6: source-cite + no docs/design/*.
@@ -482,8 +488,10 @@ static void ac2855_6_source_cite_and_no_design() {
           "AC6: hh has skipped-reentered accessor");
     CHECK(hh.find("reemit_deferred_force_drain_double_prevented_total()") != std::string::npos,
           "AC6: hh has double-prevented accessor");
-    CHECK(obs.find("schema-2855") != std::string::npos, "AC6: obs_eval schema-2855");
-    CHECK(obs.find("issue-2855") != std::string::npos, "AC6: obs_eval issue-2855");
+    CHECK(obs.find("schema-reemit-deferred-force-drain-wired-compat") != std::string::npos,
+          "AC6: obs_eval schema-reemit-deferred-force-drain-wired-compat");
+    CHECK(obs.find("signature-reemit-deferred-force-drain-wired-compat") != std::string::npos,
+          "AC6: obs_eval signature-reemit-deferred-force-drain-wired-compat");
     CHECK(obs.find("reemit-deferred-force-drain-total") != std::string::npos,
           "AC6: obs_eval exposes force-drain-total key");
     CHECK(obs.find("reemit-deferred-force-drain-deadline-ms") != std::string::npos,

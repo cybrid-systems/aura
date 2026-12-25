@@ -5,7 +5,7 @@
 // bridge_epoch_mismatch_fallback on all apply/materialize paths).
 //
 //   AC1: source wires materialize bridge-stale fallback + dangling_env_prevented
-//   AC2: query:epoch-apply-hotpath-stats schema-1916 AC metrics
+//   AC2: query:epoch-apply-hotpath-stats schema-fiber-steal-epoch-fence-wired-compat AC metrics
 //   AC3: apply after mark_define_dirty / defuse bump → mismatch fallback
 //   AC4: multi-round mutate:rebind + apply old closures — no crash
 //   AC5: concurrent fiber-like stress (threads) mutate + apply
@@ -107,18 +107,22 @@ int main() {
               "apply path dangling_env");
         CHECK(!obs.empty() && obs.find("dangling_env_prevented") != std::string::npos,
               "stats surface");
-        CHECK(obs.find("schema-1916") != std::string::npos, "schema-1916");
+        CHECK(obs.find("schema-fiber-steal-epoch-fence-wired-compat") != std::string::npos,
+              "schema-fiber-steal-epoch-fence-wired-compat");
     }
 
     // ── AC2: stats hash ──
     {
-        std::println("\n--- AC2: query:epoch-apply-hotpath-stats schema-1916 ---");
+        std::println("\n--- AC2: query:epoch-apply-hotpath-stats "
+                     "schema-fiber-steal-epoch-fence-wired-compat ---");
         CompilerService cs;
         auto r = cs.eval("(engine:metrics \"query:epoch-apply-hotpath-stats\")");
         CHECK(r.has_value() && is_hash(*r), "is hash");
         CHECK(href(cs, "schema") == 1660, "lineage schema 1660 retained");
-        CHECK(href(cs, "schema-1916") == 1916, "schema-1916");
-        CHECK(href(cs, "issue-1916") == 1916, "issue-1916");
+        CHECK(href(cs, "schema-fiber-steal-epoch-fence-wired-compat") == 1916,
+              "schema-fiber-steal-epoch-fence-wired-compat");
+        CHECK(href(cs, "signature-fiber-steal-epoch-fence-wired-compat") == 1916,
+              "signature-fiber-steal-epoch-fence-wired-compat");
         CHECK(href(cs, "dangling_env_prevented") >= 0, "dangling_env_prevented");
         CHECK(href(cs, "bridge_epoch_mismatch_fallback") >= 0, "bridge_epoch_mismatch_fallback");
         CHECK(href(cs, "live_closure_stale_prevented") >= 0, "live_closure_stale_prevented");
@@ -194,7 +198,7 @@ int main() {
                 (void)r;
             }
         }
-        CHECK(href(cs, "schema-1916") == 1916, "schema holds");
+        CHECK(href(cs, "schema-fiber-steal-epoch-fence-wired-compat") == 1916, "schema holds");
         // Some safety path should have fired over 20 rounds of mutate+apply.
         const auto dang = load_u64(m->dangling_env_prevented);
         const auto mm = load_u64(m->closure_epoch_mismatch_fallback);

@@ -11,7 +11,7 @@ Contract (one row per AC):
   AC6  Source-cite + tests; no docs/design/; no invent test_issue_2839.cpp (#2839)
   AC7  #2881: residual scope expanded — 6 new prim files in SCOPE_FILES
   AC8  #2881: residual exempt ops — 2 new ops (git-commit, deny_sys) documented
-  AC9  #2881: residual inventory constants wired — schema-2881 + 3 constexpr counts match
+  AC9  #2881: residual inventory constants wired — schema-residual-node-id-inventory-count-compat + 3 constexpr counts match
   AC10 #2881: cross-source-cite — #2881 referenced in evaluator_security.cpp +
        evaluator_primitives_security.cpp + evaluator_primitives_io.cpp
   AC11 #2881: tests added to existing src/-aligned suite; no docs/design/;
@@ -175,7 +175,7 @@ def main() -> int:
     must("evaluator_fiber_mutation.cpp", "AC5", "\n".join(SCOPE_FILES))
 
     # ── #2839 AC5 — linter + query surface ──
-    must("schema-2839", "AC5", posture)
+    must("schema-require-effect-for-node-id-wired-compat", "AC5", posture)
     must("tenant-scope-mismatch-hard-total", "AC5", posture)
     must("require-effect-for-node-id-wired", "AC5", posture)
     must("check_domain_serve", "AC5", wired_text)
@@ -254,9 +254,9 @@ def main() -> int:
                 f"AC9: kResidualNodeIdInventoryCount={m_inv.group(1)} "
                 f"!= exempt+scope = {len(EXEMPT_2ARG_OPS) + len(SCOPE_FILES)}"
             )
-    # schema-2881 must be exposed in posture prim.
-    must("schema-2881", "AC9", posture)
-    must("issue-2881", "AC9", posture)
+    # schema-residual-node-id-inventory-count-compat must be exposed in posture prim.
+    must("schema-residual-node-id-inventory-count-compat", "AC9", posture)
+    must("signature-residual-node-id-inventory-count-compat", "AC9", posture)
     must("residual-node-id-side-effect-coverage-wired", "AC9", posture)
     must("residual-node-id-exempt-ops-count", "AC9", posture)
     must("residual-node-id-scope-files-count", "AC9", posture)

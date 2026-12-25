@@ -8,7 +8,7 @@ Contract:
   AC2 Production: grant mid=N, effect mid=N+1 → deny (strict equality).
   AC3 Production: grant mid=N, effect mid=N → allow; single-use only on allow.
   AC4 Soft / Off: zero mid still skips join (legacy); no extra deny.
-  AC5 Additive query keys + schema-2707; #2055/#2154/#2586 surfaces preserved.
+  AC5 Additive query keys + schema-mid-join-fail-closed-armed-compat; #2055/#2154/#2586 surfaces preserved.
   AC6 Source-cite + coverage linter; extend capability/security tests;
       no docs/design/* per #1655.
 
@@ -100,8 +100,8 @@ def main() -> int:
     # AC5 — query surface.
     must("mid-join-zero-deny", "AC5", q)
     must("mid-join-fail-closed-armed", "AC5", q)
-    must("schema-2707", "AC5", q)
-    must("issue-2707", "AC5", q)
+    must("schema-mid-join-fail-closed-armed-compat", "AC5", q)
+    must("signature-mid-join-fail-closed-armed-compat", "AC5", q)
     must("provenance-mismatch", "AC5", q)  # existing preserved
     must("#2055", "AC5", cap)
     must("#2154", "AC5", cap)

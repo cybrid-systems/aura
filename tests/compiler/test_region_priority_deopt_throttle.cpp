@@ -5,7 +5,7 @@
 //   AC1: should_throttle_reemit(region) vs no-arg global decision
 //   AC2: critical_region_mask path reemits under soft storm
 //   AC3: hard storm disables critical bypass
-//   AC4: metrics reason breakdown + schema-2132 on query surface
+//   AC4: metrics reason breakdown + schema-schema-e on query surface
 //   AC5: source cites #2132; Agent-tunable mask/threshold APIs
 //   AC6: existing soft-storm global throttle still trips (no-arg)
 
@@ -157,14 +157,14 @@ int run_test_region_priority_deopt_throttle() {
         reg.set_hard_deopt_storm_threshold(0);
     }
 
-    // ── AC4: query schema-2132 ──
+    // ── AC4: query schema-schema-e ──
     {
         std::println("\n--- AC4: query metrics ---");
         auto& reg = hot_update_registry();
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-        CHECK(href(cs, "schema-2132") == 2132, "schema-2132");
-        CHECK(href(cs, "issue-2132") == 2132, "issue-2132");
+        CHECK(href(cs, "schema-schema-e") == 2132, "schema-schema-e");
+        CHECK(href(cs, "signature-case-c") == 2132, "signature-case-c");
         CHECK(href(cs, "region-priority-throttle-wired") == 1, "wired flag");
         aura_hot_update_set_critical_region_mask(0x20);
         // Value check via the direct C++ snapshot — the C ABI

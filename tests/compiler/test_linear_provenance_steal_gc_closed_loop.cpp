@@ -7,9 +7,9 @@
 //   AC2: Untracked always ok; Moved live → mismatch + force_deopt
 //   AC3: bridge/version stale → mismatch
 //   AC4: require_complete=true with zero provenance → mismatch
-//   AC5: query:post-steal-closed-loop-stats schema-2026 + consistency-bp
-//   AC6: probe_linear_ownership_on_fiber_steal / GC paths wired (source)
-//   AC7: IR enforce_linear_ownership_state shares helper; service smoke
+//   AC5: query:post-steal-closed-loop-stats schema-linear-provenance-consistency-wired-compat +
+//   consistency-bp AC6: probe_linear_ownership_on_fiber_steal / GC paths wired (source) AC7: IR
+//   enforce_linear_ownership_state shares helper; service smoke
 
 #include "compiler/observability_metrics.h"
 #include "core/provenance_tracker.hh"
@@ -78,7 +78,9 @@ static void ac1_source() {
               gc.find("linear_provenance_steal_checks_total") != std::string::npos,
           "steal path stamps checks");
     CHECK(!ir.empty() && ir.find("Issue #2026") != std::string::npos, "ir_executor cites #2026");
-    CHECK(!q.empty() && q.find("schema-2026") != std::string::npos, "query schema-2026");
+    CHECK(!q.empty() &&
+              q.find("schema-linear-provenance-consistency-wired-compat") != std::string::npos,
+          "query schema-linear-provenance-consistency-wired-compat");
     CHECK(q.find("linear-provenance-consistency-bp") != std::string::npos, "query consistency key");
 }
 
@@ -124,12 +126,15 @@ static void ac4_require_complete() {
 }
 
 static void ac5_query_keys() {
-    std::println("\n--- AC5: post-steal-closed-loop-stats schema-2026 ---");
+    std::println("\n--- AC5: post-steal-closed-loop-stats "
+                 "schema-linear-provenance-consistency-wired-compat ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:post-steal-closed-loop-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2026") == 2026, "schema-2026");
-    CHECK(href(cs, "issue-2026") == 2026, "issue-2026");
+    CHECK(href(cs, "schema-linear-provenance-consistency-wired-compat") == 2026,
+          "schema-linear-provenance-consistency-wired-compat");
+    CHECK(href(cs, "signature-linear-provenance-consistency-wired-compat") == 2026,
+          "signature-linear-provenance-consistency-wired-compat");
     CHECK(href(cs, "linear-provenance-wired") == 1, "wired");
     CHECK(href(cs, "linear-provenance-checks") >= 0, "checks");
     CHECK(href(cs, "linear-provenance-ok") >= 0, "ok");

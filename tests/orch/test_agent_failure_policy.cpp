@@ -37,7 +37,7 @@
 //                                       consecutive_stall_counts_)
 //   src/compiler/evaluator_primitives_agent.cpp:3420-3437
 //                                       query:orch-module-stats
-//                                       new keys + schema-2229
+//                                       new keys + schema-schema-compat-s
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -376,7 +376,8 @@ static void ac3208_4_hash_and_soak() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-3208") == 3208, "AC4: schema-3208");
+    CHECK(href(cs, "schema-aura-orch-k-join-fail-production-default") == 3208,
+          "AC4: schema-aura-orch-k-join-fail-production-default");
     CHECK(href(cs, "join-fail-production-default-wired") == 1, "AC4: wired sentinel");
     CHECK(href(cs, "agent-join-fail-action-cancel-total") >= 0, "AC4: query key");
 }
@@ -520,7 +521,7 @@ int run_test_agent_failure_policy() {
         CHECK(scope.handles()[0].name == name_a,
               "AC3: replacement handle carries the same name (spec preserved)");
 
-        // query primitive surfaces the new keys + schema-2229.
+        // query primitive surfaces the new keys + schema-schema-compat-s.
         CHECK(href(cs, "agent-restart-total") >=
                   static_cast<std::int64_t>(
                       g_orch_module_stats.agent_restart_total.load(std::memory_order_relaxed)),
@@ -529,8 +530,9 @@ int run_test_agent_failure_policy() {
                   static_cast<std::int64_t>(g_orch_module_stats.agent_consecutive_stall_total.load(
                       std::memory_order_relaxed)),
               "AC3: query exposes agent-consecutive-stall-total");
-        CHECK(href(cs, "schema-2229") == 2229, "AC3: schema-2229 == 2229");
-        CHECK(href(cs, "issue-2229") == 2229, "AC3: issue-2229 == 2229");
+        CHECK(href(cs, "schema-schema-compat-s") == 2229, "AC3: schema-schema-compat-s == 2229");
+        CHECK(href(cs, "signature-agent-consecutive-stall-total-compat") == 2229,
+              "AC3: signature-agent-consecutive-stall-total-compat == 2229");
         CHECK(href(cs, "agent-failure-policy-wired") == 1, "AC3: agent-failure-policy-wired == 1");
 
         // Cleanup: stop the replacement so the test doesn't leak stack.
@@ -793,14 +795,17 @@ int run_test_agent_failure_policy() {
         // AC5: query surface additive.
         {
             std::println("\n--- #2887 AC5: query:orch-module-stats ---");
-            CHECK(href(cs, "schema-2887") == 2887, "2887 AC5: schema-2887 == 2887");
-            CHECK(href(cs, "issue-2887") == 2887, "2887 AC5: issue-2887 == 2887");
+            CHECK(href(cs, "schema-schema-compat-ab") == 2887,
+                  "2887 AC5: schema-schema-compat-ab == 2887");
+            CHECK(href(cs, "signature-schema-compat-j") == 2887,
+                  "2887 AC5: signature-schema-compat-j == 2887");
             CHECK(href(cs, "agent-bp-degrade-wired") == 1, "2887 AC5: agent-bp-degrade-wired == 1");
             CHECK(href(cs, "agent-bp-degrade-total") >= 0, "2887 AC5: agent-bp-degrade-total");
             CHECK(href(cs, "agent-bp-cancel-total") >= 0, "2887 AC5: agent-bp-cancel-total");
             CHECK(href(cs, "agent-bp-throttle-total") >= 0, "2887 AC5: agent-bp-throttle-total");
             // #2229 preserved additive.
-            CHECK(href(cs, "schema-2229") == 2229, "2887 AC5: schema-2229 still present");
+            CHECK(href(cs, "schema-schema-compat-s") == 2229,
+                  "2887 AC5: schema-schema-compat-s still present");
         }
 
         // AC6: source-cite (no invent, no docs/design/).
@@ -878,12 +883,15 @@ int run_test_agent_failure_policy() {
             (void)aura::orch::erase_scope_bp_gauge("tenant-2948");
 
             // AC5: query keys
-            CHECK(href(cs, "schema-2948") == 2948, "2948 AC5: schema-2948");
-            CHECK(href(cs, "issue-2948") == 2948, "2948 AC5: issue-2948");
+            CHECK(href(cs, "schema-aura-orch-k-bp-threshold-ssot") == 2948,
+                  "2948 AC5: schema-aura-orch-k-bp-threshold-ssot");
+            CHECK(href(cs, "signature-aura-orch-k-bp-threshold-ssot") == 2948,
+                  "2948 AC5: signature-aura-orch-k-bp-threshold-ssot");
             CHECK(href(cs, "bp-threshold-ssot-wired") == 1, "2948 AC5: wired sentinel");
             CHECK(href(cs, "bp-threshold-resolve-total") >= 0,
                   "2948 AC5: bp-threshold-resolve-total");
-            CHECK(href(cs, "schema-2887") == 2887, "2948 AC5: schema-2887 preserved");
+            CHECK(href(cs, "schema-schema-compat-ab") == 2887,
+                  "2948 AC5: schema-schema-compat-ab preserved");
         }
     }
 
@@ -1029,7 +1037,8 @@ int run_test_agent_failure_policy() {
             }
         }
 
-        CHECK(href(cs, "schema-3052") == 3052, "3052: schema-3052");
+        CHECK(href(cs, "schema-agent-join-fail-total-compat") == 3052,
+              "3052: schema-agent-join-fail-total-compat");
         CHECK(href(cs, "join-fail-policy-wired") == 1, "3052: wired sentinel");
         CHECK(href(cs, "agent-join-fail-total") >= 0, "3052: query key");
     }
@@ -1258,7 +1267,8 @@ int run_test_agent_failure_policy() {
 
         {
             CompilerService cs_q;
-            CHECK(href(cs_q, "schema-3250") == 3250, "3250: schema-3250");
+            CHECK(href(cs_q, "schema-aura-orch-k-restart-n-spec-boundary") == 3250,
+                  "3250: schema-aura-orch-k-restart-n-spec-boundary");
             CHECK(href(cs_q, "restart-n-spec-boundary-wired") == 1, "3250: wired sentinel");
             CHECK(href(cs_q, "agent-restart-skipped-no-spec-total") >= 0, "3250: query key");
         }

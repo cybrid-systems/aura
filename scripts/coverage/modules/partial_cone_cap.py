@@ -7,7 +7,7 @@ Contract:
   AC2 hard fallback under production_defaults_active
   AC3 under soft zero extra overflow path
   AC4 #2516 order preserved (cap before invalidate)
-  AC5 schema-2560 + metrics + test + cmake + build.py
+  AC5 schema-partial-cone-cap-wired-compat + metrics + test + cmake + build.py
 
 Exit 0 = all rows satisfied.
 """
@@ -82,7 +82,7 @@ def main() -> int:
     must("partial_cone_hard_fallback_total", "AC5", mh)
     must("partial_cone_type_dep_degree_trunc_total", "AC5", mh)
     must("partial_cone_last_size", "AC5", mh)
-    must("schema-2560", "AC5", q)
+    must("schema-partial-cone-cap-wired-compat", "AC5", q)
     must("partial-cone-soft-overflow-total", "AC5", q)
     must("partial-cone-hard-fallback-total", "AC5", q)
     must("partial-cone-last-size", "AC5", q)

@@ -461,15 +461,17 @@ int run_test_fiber_native_keepalive() {
               "ac2783: issue constant");
     }
 
-    // ── Query schema-2159 + #2783 ──
+    // ── Query schema-aura-orch-k-fiber-native-keepalive + #2783 ──
     {
-        std::println("\n--- query schema-2159 + #2783 ---");
+        std::println("\n--- query schema-aura-orch-k-fiber-native-keepalive + #2783 ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2159") == 2159, "schema-2159");
+        CHECK(href(cs, "schema-aura-orch-k-fiber-native-keepalive") == 2159,
+              "schema-aura-orch-k-fiber-native-keepalive");
         CHECK(href(cs, "fiber-native-keepalive-wired") == 1, "wired");
         CHECK(href(cs, "keepalive-helpers-joined-total") >= 0, "joined total key");
-        CHECK(href(cs, "schema-2783") == 2783, "schema-2783");
+        CHECK(href(cs, "schema-aura-orch-k-keepalive-helper-reclaim") == 2783,
+              "schema-aura-orch-k-keepalive-helper-reclaim");
         CHECK(href(cs, "keepalive-helper-reclaim-wired") == 1, "2783 wired");
         CHECK(href(cs, "keepalive-helper-orphan-total") >= 0, "orphan total key");
         CHECK(href(cs, "keepalive-helper-reclaim-exit-total") >= 0, "reclaim-exit total key");

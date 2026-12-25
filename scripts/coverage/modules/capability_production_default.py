@@ -152,8 +152,8 @@ def main() -> int:
     must("capability-grant-min-valid-epoch", "AC6", q)
     must("capability-epoch-fence-hit-total", "AC6", q)
     must("capability-fiber-hard-deny-total", "AC6", q)
-    must("schema-2688", "AC6", q)
-    must("issue-2688", "AC6", q)
+    must("schema-capability-fiber-hard-deny-total-compat", "AC6", q)
+    must("signature-capability-fiber-hard-deny-total-compat", "AC6", q)
     must("capability-production-default-armed", "AC6", q)
     # Query surface must use the correct API (not a wrong internal path).
     # Allow clang-format to break after `g_capability_effect_metrics()` so

@@ -16,14 +16,14 @@
 //   AC2 Strict: hard-total bumps under AURA_MUTATE_MAILBOX_STRICT=1
 //   AC3 Threshold: N rejects in one Guard → success_flag=false
 //   AC4 Happy path (depth==0): hard-total unchanged on try/recv
-//   AC5 schema-2347 + Agent contract cite + window clear on exit
+//   AC5 schema-schema-compat-t + Agent contract cite + window clear on exit
 //
 // #2378 ACs (defer drain SLA):
 //   AC1 defer → deferred_depth ≥ 1 + hold total
 //   AC2 outermost exit + later Ok push → flush latency sample
 //   AC3 no-defer Ok path → depth stays 0 (zero extra maps)
-//   AC4 query schema-2378 depth/latency/starvation keys
-//   AC5 source-cite + chaos-safe (no hang)
+//   AC4 query schema-mutation-region-overlap-hard-reject-wired-v-read-compat
+//   depth/latency/starvation keys AC5 source-cite + chaos-safe (no hang)
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -251,7 +251,7 @@ static void ac4_fiber_holds_guard_recv() {
 }
 
 static void ac5_source_and_metrics() {
-    std::println("\n--- AC5: source cite + query schema-2188 ---");
+    std::println("\n--- AC5: source cite + query schema-schema-compat-q ---");
     auto hdr = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(hdr.find("Issue #2188") != std::string::npos || hdr.find("#2188") != std::string::npos,
           "mailbox cites #2188");
@@ -275,13 +275,15 @@ static void ac5_source_and_metrics() {
         auto guard = std::move(*guard_r);
         (void)mb.recv(true, 50);
     }
-    CHECK(href(cs, "schema-2188") == 2188, "schema-2188");
-    CHECK(href(cs, "issue-2188") == 2188, "issue-2188");
+    CHECK(href(cs, "schema-schema-compat-q") == 2188, "schema-schema-compat-q");
+    CHECK(href(cs, "signature-recv-rejected-in-mutation-boundary-total-compat") == 2188,
+          "signature-recv-rejected-in-mutation-boundary-total-compat");
     CHECK(href(cs, "recv-boundary-gate-wired") == 1, "gate wired");
     CHECK(href(cs, "recv-rejected-in-mutation-boundary") >= 1, "reject visible on query");
     // Lineage retained.
-    CHECK(href(cs, "schema-2010") == 2010, "schema-2010 retained");
-    CHECK(href(cs, "schema-1881") == 1881, "schema-1881 retained");
+    CHECK(href(cs, "schema-mailbox-linear-violations-compat") == 2010,
+          "schema-mailbox-linear-violations-compat retained");
+    CHECK(href(cs, "schema-health-score-compat") == 1881, "schema-health-score-compat retained");
 }
 
 // ── Issue #2312 AC1: target holds Guard → push returns Backpressure + counter +1 ──
@@ -341,8 +343,10 @@ static void ac2312_source_and_regression() {
           "AC3: linear-viol path still runs (regression check)");
     CHECK(epm.find("mailbox-deferred-mutation-hold-total") != std::string::npos,
           "AC2: query primitive exposes new counter");
-    CHECK(epm.find("schema-2312") != std::string::npos, "AC2: query schema-2312");
-    CHECK(epm.find("issue-2312") != std::string::npos, "AC2: query issue-2312");
+    CHECK(epm.find("schema-mutation-region-overlap-hard-reject-wired-compat") != std::string::npos,
+          "AC2: query schema-mutation-region-overlap-hard-reject-wired-compat");
+    CHECK(epm.find("signature-mailbox-mutation-hold-gate-wired-compat") != std::string::npos,
+          "AC2: query signature-mailbox-mutation-hold-gate-wired-compat");
     CHECK(epm.find("mailbox-mutation-hold-gate-wired") != std::string::npos,
           "AC2: query gate-wired sentinel");
 }
@@ -366,7 +370,8 @@ static void ac2312_source_cite_rows() {
           "AC5: fiber.h exposes snapshot API (#2184)");
     CHECK(fh.find("is_at_mutation_boundary_safe") != std::string::npos,
           "AC5: fiber.h exposes safety API (#2184)");
-    CHECK(epm.find("schema-2312") != std::string::npos, "AC5: messaging primitive cites 2312");
+    CHECK(epm.find("schema-mutation-region-overlap-hard-reject-wired-compat") != std::string::npos,
+          "AC5: messaging primitive cites 2312");
 }
 
 // ── Issue #2347 AC1: Soft path — hard total stays 0 ──
@@ -564,11 +569,14 @@ static void ac2378_happy_path_zero_extra() {
 
 // ── Issue #2378 AC4: query keys ──
 static void ac2378_query_schema() {
-    std::println("\n--- #2378 AC4: query schema-2378 ---");
+    std::println("\n--- #2378 AC4: query "
+                 "schema-mutation-region-overlap-hard-reject-wired-v-read-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2378") == 2378, "AC4: schema-2378");
-    CHECK(href(cs, "issue-2378") == 2378, "AC4: issue-2378");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat") == 2378,
+          "AC4: schema-mutation-region-overlap-hard-reject-wired-v-read-compat");
+    CHECK(href(cs, "signature-mailbox-defer-drain-sla-wired-compat") == 2378,
+          "AC4: signature-mailbox-defer-drain-sla-wired-compat");
     CHECK(href(cs, "mailbox-defer-drain-sla-wired") == 1, "AC4: drain SLA wired");
     CHECK(href(cs, "mailbox-deferred-depth") >= 0, "AC4: deferred-depth");
     CHECK(href(cs, "mailbox-deferred-depth-high-water") >= 0, "AC4: depth HWM");
@@ -577,8 +585,9 @@ static void ac2378_query_schema() {
     CHECK(href(cs, "mailbox-deferred-flush-latency-us-max") >= 0, "AC4: latency max");
     CHECK(href(cs, "mailbox-defer-starvation-total") >= 0, "AC4: starvation total");
     CHECK(href(cs, "mailbox-deferred-drain-opportunity-total") >= 0, "AC4: drain opportunity");
-    CHECK(href(cs, "schema-2312") == 2312, "AC4: 2312 retained");
-    CHECK(href(cs, "schema-2347") == 2347, "AC4: 2347 retained");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-compat") == 2312,
+          "AC4: 2312 retained");
+    CHECK(href(cs, "schema-schema-compat-t") == 2347, "AC4: 2347 retained");
 }
 
 // ── Issue #2378 AC5: source-cite ──
@@ -598,12 +607,14 @@ static void ac2378_source_cite() {
     CHECK(emb.find("note_mailbox_outermost_exit_drain") != std::string::npos ||
               emb.find("drain_deferred_under_budget") != std::string::npos,
           "AC5: Guard dtor drain note / budgeted drain");
-    CHECK(epm.find("schema-2378") != std::string::npos, "AC5: query schema");
+    CHECK(epm.find("schema-mutation-region-overlap-hard-reject-wired-v-read-compat") !=
+              std::string::npos,
+          "AC5: query schema");
     CHECK(epm.find("mailbox-deferred-depth") != std::string::npos, "AC5: query depth key");
 }
 
 static void ac2347_schema_and_contract() {
-    std::println("\n--- #2347 AC5: schema-2347 + Agent contract ---");
+    std::println("\n--- #2347 AC5: schema-schema-compat-t + Agent contract ---");
     const auto hdr = read_file("src/serve/multi_fiber_mailbox.h");
     const auto epm = read_file("src/compiler/evaluator_primitives_messaging.cpp");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -622,8 +633,10 @@ static void ac2347_schema_and_contract() {
           "AC5: mark-failed C ABI cited");
     CHECK(emb.find("clear_recv_boundary_reject_window") != std::string::npos,
           "AC5: outermost exit clears window");
-    CHECK(epm.find("schema-2347") != std::string::npos, "AC5: query schema-2347");
-    CHECK(epm.find("issue-2347") != std::string::npos, "AC5: query issue-2347");
+    CHECK(epm.find("schema-schema-compat-t") != std::string::npos,
+          "AC5: query schema-schema-compat-t");
+    CHECK(epm.find("signature-recv-boundary-hard-wired-compat") != std::string::npos,
+          "AC5: query signature-recv-boundary-hard-wired-compat");
     CHECK(epm.find("recv-rejected-in-mutation-boundary-hard-total") != std::string::npos,
           "AC5: hard-total query key");
     CHECK(epm.find("recv-boundary-force-rollback-total") != std::string::npos,
@@ -631,15 +644,17 @@ static void ac2347_schema_and_contract() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2347") == 2347, "schema-2347");
-    CHECK(href(cs, "issue-2347") == 2347, "issue-2347");
+    CHECK(href(cs, "schema-schema-compat-t") == 2347, "schema-schema-compat-t");
+    CHECK(href(cs, "signature-recv-boundary-hard-wired-compat") == 2347,
+          "signature-recv-boundary-hard-wired-compat");
     CHECK(href(cs, "mutate-mailbox-strict-wired") == 1, "strict-wired");
     CHECK(href(cs, "recv-boundary-hard-wired") == 1, "hard-wired");
     CHECK(href(cs, "recv-rejected-in-mutation-boundary-hard-total") >= 0, "hard-total queryable");
     CHECK(href(cs, "recv-boundary-force-rollback-total") >= 0, "force-rollback queryable");
     // Lineage retained.
-    CHECK(href(cs, "schema-2188") == 2188, "schema-2188 retained");
-    CHECK(href(cs, "schema-2312") == 2312, "schema-2312 retained");
+    CHECK(href(cs, "schema-schema-compat-q") == 2188, "schema-schema-compat-q retained");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-compat") == 2312,
+          "schema-mutation-region-overlap-hard-reject-wired-compat retained");
 }
 
 // ── Issue #2680: shared-Evaluator delivery gate (push / broadcast_fanout) ──
@@ -744,7 +759,7 @@ static void ac2680_source_cite_rows() {
 // AC3: chaos-lite — concurrent pusher while Guard held never delivers
 //      mid-mutation payload; under_boundary counters advance
 // AC4: source-cite sole helper on push/fanout + Phase-5 drain window
-// AC5: schema-2849 query keys
+// AC5: schema-mailbox-under-boundary-gate-wired-compat-a query keys
 // AC6: Soft still BP (never weakens gate); residual after budget = #2551
 
 static void ac2849_1_push_under_guard_always_bp() {
@@ -913,11 +928,14 @@ static void ac2849_4_source_cite() {
 }
 
 static void ac2849_5_schema_query() {
-    std::println("\n--- #2849 AC5: schema-2849 query keys ---");
+    std::println(
+        "\n--- #2849 AC5: schema-mailbox-under-boundary-gate-wired-compat-a query keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "2849 AC5 warm");
-    CHECK(href(cs, "schema-2849") == 2849, "2849 AC5: schema-2849");
-    CHECK(href(cs, "issue-2849") == 2849, "2849 AC5: issue-2849");
+    CHECK(href(cs, "schema-mailbox-under-boundary-gate-wired-compat-a") == 2849,
+          "2849 AC5: schema-mailbox-under-boundary-gate-wired-compat-a");
+    CHECK(href(cs, "signature-mailbox-under-boundary-gate-wired-compat-a") == 2849,
+          "2849 AC5: signature-mailbox-under-boundary-gate-wired-compat-a");
     CHECK(href(cs, "mailbox-under-boundary-gate-wired") == 1,
           "2849 AC5: under-boundary gate wired");
     CHECK(href(cs, "mailbox-under-boundary-deferred-total") >= 0,
@@ -927,7 +945,8 @@ static void ac2849_5_schema_query() {
     CHECK(href(cs, "mailbox-under-boundary-deferred-soft-observe-total") >= 0,
           "2849 AC5: under-boundary soft key");
     // #2680 lineage retained.
-    CHECK(href(cs, "schema-2680") == 2680, "2849 AC5: schema-2680 retained");
+    CHECK(href(cs, "schema-mailbox-under-boundary-gate-wired-compat") == 2680,
+          "2849 AC5: schema-mailbox-under-boundary-gate-wired-compat retained");
     CHECK(href(cs, "mailbox-shared-evaluator-deferred-total") >= 0,
           "2849 AC5: shared-evaluator deferred retained");
 }
@@ -1039,18 +1058,21 @@ static void ac2987_4_shared_invariants() {
 }
 
 static void ac2987_5_query_additive() {
-    std::println("\n--- #2987 AC5: schema-2987 + lineage ---");
+    std::println("\n--- #2987 AC5: schema-mailbox-delivery-safety-wired-compat + lineage ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "2987 AC5 warm");
-    CHECK(href(cs, "schema-2987") == 2987, "2987 AC5: schema-2987");
-    CHECK(href(cs, "issue-2987") == 2987, "2987 AC5: issue-2987");
+    CHECK(href(cs, "schema-mailbox-delivery-safety-wired-compat") == 2987,
+          "2987 AC5: schema-mailbox-delivery-safety-wired-compat");
+    CHECK(href(cs, "signature-mailbox-delivery-safety-wired-compat") == 2987,
+          "2987 AC5: signature-mailbox-delivery-safety-wired-compat");
     CHECK(href(cs, "mailbox-delivery-safety-wired") == 1, "2987 AC5: wired");
     CHECK(href(cs, "mailbox-delivery-reject-layout-stamp-total") >= 0, "2987 AC5: layout key");
     CHECK(href(cs, "mailbox-delivery-reject-ticket-stale-total") >= 0, "2987 AC5: ticket key");
     CHECK(href(cs, "mailbox-delivery-reject-residual-total") >= 0, "2987 AC5: residual key");
-    CHECK(href(cs, "schema-2849") == 2849, "2987 AC5: schema-2849 retained");
-    CHECK(href(cs, "schema-2903") == 2903, "2987 AC5: schema-2903 retained");
-    CHECK(href(cs, "schema-2551") == 2551, "2987 AC5: schema-2551 retained");
+    CHECK(href(cs, "schema-mailbox-under-boundary-gate-wired-compat-a") == 2849,
+          "2987 AC5: schema-mailbox-under-boundary-gate-wired-compat-a retained");
+    CHECK(href(cs, "schema-marker-compat-p") == 2903, "2987 AC5: schema-marker-compat-p retained");
+    CHECK(href(cs, "schema-marker-compat-m") == 2551, "2987 AC5: schema-marker-compat-m retained");
 }
 
 static void ac2987_6_source_and_linter() {
@@ -1151,16 +1173,21 @@ static void ac3036_3_shared_steal_bits() {
 }
 
 static void ac3036_4_schema() {
-    std::println("\n--- #3036 AC4: mailbox-residual-hard-reject + schema-2987 ---");
+    std::println("\n--- #3036 AC4: mailbox-residual-hard-reject + "
+                 "schema-mailbox-delivery-safety-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3036 AC4: warm");
-    CHECK(href(cs, "schema-3036") == 3036, "3036 AC4: schema-3036");
-    CHECK(href(cs, "issue-3036") == 3036, "3036 AC4: issue-3036");
+    CHECK(href(cs, "schema-mailbox-residual-hard-reject-wired-compat") == 3036,
+          "3036 AC4: schema-mailbox-residual-hard-reject-wired-compat");
+    CHECK(href(cs, "signature-mailbox-residual-hard-reject-wired-compat") == 3036,
+          "3036 AC4: signature-mailbox-residual-hard-reject-wired-compat");
     CHECK(href(cs, "mailbox-residual-hard-reject-wired") == 1, "3036 AC4: wired");
     CHECK(href(cs, "mailbox-residual-hard-reject-total") >= 0, "3036 AC4: hard-reject key");
-    CHECK(href(cs, "schema-2987") == 2987, "3036 AC4: schema-2987 preserved");
+    CHECK(href(cs, "schema-mailbox-delivery-safety-wired-compat") == 2987,
+          "3036 AC4: schema-mailbox-delivery-safety-wired-compat preserved");
     CHECK(href(cs, "mailbox-delivery-safety-wired") == 1, "3036 AC4: 2987 wired");
-    CHECK(href(cs, "schema-2958") == 2958, "3036 AC4: schema-2958 preserved");
+    CHECK(href(cs, "schema-mailbox-defer-slo-hold-cancel-wired-compat") == 2958,
+          "3036 AC4: schema-mailbox-defer-slo-hold-cancel-wired-compat preserved");
 }
 
 static void ac3036_5_source_linter_chaos() {
@@ -1710,8 +1737,10 @@ static void ac2700_1_push_under_guard_rejects() {
 
     CHECK(q.find("handoff-reject-total") != std::string::npos,
           "AC5: query primitive handoff-reject-total surfaced");
-    CHECK(q.find("schema-2700") != std::string::npos, "AC5: schema-2700 sentinel");
-    CHECK(q.find("issue-2700") != std::string::npos, "AC5: issue-2700 sentinel");
+    CHECK(q.find("schema-mailbox-handoff-ref-gate-wired-compat") != std::string::npos,
+          "AC5: schema-mailbox-handoff-ref-gate-wired-compat sentinel");
+    CHECK(q.find("signature-mailbox-handoff-ref-gate-wired-compat") != std::string::npos,
+          "AC5: signature-mailbox-handoff-ref-gate-wired-compat sentinel");
 
     CHECK(t.find("ac2700_1_push_under_guard_rejects") != std::string::npos,
           "AC5: AC1 test present");
@@ -1748,8 +1777,10 @@ static void ac2700_5_query_keys_and_source_cite() {
 
     CHECK(mb.find("Issue #2700") != std::string::npos, "AC5: mb cites #2700");
     CHECK(q.find("handoff-reject-total") != std::string::npos, "AC5: query handoff-reject-total");
-    CHECK(q.find("schema-2700") != std::string::npos, "AC5: schema-2700 sentinel");
-    CHECK(q.find("issue-2700") != std::string::npos, "AC5: issue-2700 sentinel");
+    CHECK(q.find("schema-mailbox-handoff-ref-gate-wired-compat") != std::string::npos,
+          "AC5: schema-mailbox-handoff-ref-gate-wired-compat sentinel");
+    CHECK(q.find("signature-mailbox-handoff-ref-gate-wired-compat") != std::string::npos,
+          "AC5: signature-mailbox-handoff-ref-gate-wired-compat sentinel");
     CHECK(t.find("ac2700_1_push_under_guard_rejects") != std::string::npos,
           "AC5: AC1 test present");
     CHECK(t.find("ac2700_2_broadcast_fanout_under_guard_rejects") != std::string::npos,
@@ -1774,7 +1805,7 @@ static void ac2700_6_no_docs_design() {
 // ── Issue #2903: deferred-under-boundary wait histogram ──
 // AC1 defer → exit + deliver → wait sample / hist / max updates
 // AC2 no-defer path → zero hist noise
-// AC3 schema-2903 query keys additive; #2849/#2511/#2378 preserved
+// AC3 schema-marker-compat-p query keys additive; #2849/#2511/#2378 preserved
 // AC4 chaos-lite long hold non-zero wait; short hold smaller wait
 // AC5 source-cite + no docs/design/*
 
@@ -1845,11 +1876,11 @@ static void ac2903_2_no_defer_zero_extra() {
 }
 
 static void ac2903_3_schema_query_additive() {
-    std::println("\n--- #2903 AC3: schema-2903 additive query keys ---");
+    std::println("\n--- #2903 AC3: schema-marker-compat-p additive query keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2903") == 2903, "AC3: schema-2903");
-    CHECK(href(cs, "issue-2903") == 2903, "AC3: issue-2903");
+    CHECK(href(cs, "schema-marker-compat-p") == 2903, "AC3: schema-marker-compat-p");
+    CHECK(href(cs, "signature-marker-compat-o") == 2903, "AC3: signature-marker-compat-o");
     CHECK(href(cs, "mailbox-under-boundary-wait-wired") == 1, "AC3: wait wired");
     CHECK(href(cs, "mailbox-under-boundary-wait-us-total") >= 0, "AC3: wait total");
     CHECK(href(cs, "mailbox-under-boundary-wait-samples") >= 0, "AC3: wait samples");
@@ -1863,9 +1894,12 @@ static void ac2903_3_schema_query_additive() {
     CHECK(href(cs, "mailbox-under-boundary-wait-hist-lt-100ms") >= 0, "AC3: hist lt-100ms");
     CHECK(href(cs, "mailbox-under-boundary-wait-hist-ge-100ms") >= 0, "AC3: hist ge-100ms");
     // Preserved lineage surfaces.
-    CHECK(href(cs, "schema-2849") == 2849, "AC3: schema-2849 preserved");
-    CHECK(href(cs, "schema-2511") == 2511, "AC3: schema-2511 preserved");
-    CHECK(href(cs, "schema-2378") == 2378, "AC3: schema-2378 preserved");
+    CHECK(href(cs, "schema-mailbox-under-boundary-gate-wired-compat-a") == 2849,
+          "AC3: schema-mailbox-under-boundary-gate-wired-compat-a preserved");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a") == 2511,
+          "AC3: schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a preserved");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat") == 2378,
+          "AC3: schema-mutation-region-overlap-hard-reject-wired-v-read-compat preserved");
     CHECK(href(cs, "mailbox-under-boundary-gate-wired") == 1, "AC3: #2849 gate wired preserved");
     CHECK(href(cs, "mailbox-defer-drain-sla-wired") == 1, "AC3: #2378 SLA wired preserved");
 }
@@ -1928,7 +1962,8 @@ static void ac2903_5_source_cite_no_docs_design() {
           "AC5: wait sample helper");
     CHECK(mb.find("mailbox_under_boundary_wait_hist") != std::string::npos, "AC5: hist array");
     CHECK(mb.find("kUnderBoundaryWaitHistBuckets") != std::string::npos, "AC5: hist buckets");
-    CHECK(msg.find("schema-2903") != std::string::npos, "AC5: messaging schema-2903");
+    CHECK(msg.find("schema-marker-compat-p") != std::string::npos,
+          "AC5: messaging schema-marker-compat-p");
     CHECK(msg.find("mailbox-under-boundary-wait-us-p50") != std::string::npos, "AC5: p50 key");
     CHECK(msg.find("mailbox-under-boundary-wait-us-p99") != std::string::npos, "AC5: p99 key");
     CHECK(health.find("mailbox_under_boundary_wait_us_max") != std::string::npos,
@@ -2105,17 +2140,19 @@ static void ac2958_4_query_additive() {
     std::println("\n--- #2958 AC4: additive query keys; lineage preserved ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2958") == 2958, "AC4: schema-2958");
-    CHECK(href(cs, "issue-2958") == 2958, "AC4: issue-2958");
+    CHECK(href(cs, "schema-mailbox-defer-slo-hold-cancel-wired-compat") == 2958,
+          "AC4: schema-mailbox-defer-slo-hold-cancel-wired-compat");
+    CHECK(href(cs, "signature-mailbox-defer-slo-hold-cancel-wired-compat") == 2958,
+          "AC4: signature-mailbox-defer-slo-hold-cancel-wired-compat");
     CHECK(href(cs, "mailbox-defer-slo-hold-cancel-wired") == 1, "AC4: cancel wired");
     CHECK(href(cs, "mailbox-defer-slo-hold-cancel-total") >= 0, "AC4: cancel total");
     CHECK(href(cs, "mailbox-defer-slo-soft-observe-total") >= 0, "AC4: soft observe");
     CHECK(href(cs, "mailbox-defer-slo-breach-observe-total") >= 0, "AC4: breach observe");
-    CHECK(href(cs, "schema-2903") == 2903, "AC4: schema-2903 preserved");
+    CHECK(href(cs, "schema-marker-compat-p") == 2903, "AC4: schema-marker-compat-p preserved");
     CHECK(href(cs, "mailbox-under-boundary-wait-us-p99") >= 0, "AC4: #2903 p99 preserved");
     // #2947 lineage (schedule gate schema on other query — source cite).
     const auto gate = read_file("src/orch/security_schedule_gate.h");
-    CHECK(gate.find("schema-2947") != std::string::npos ||
+    CHECK(gate.find("schema-aura-orch-k-security-schedule-mailbox-hold-slo") != std::string::npos ||
               gate.find("kSecurityScheduleMailboxHoldSloIssue = 2947") != std::string::npos,
           "AC4: #2947 gate lineage present");
     const auto hold = read_file("src/serve/fiber.h");
@@ -2138,7 +2175,8 @@ static void ac2958_5_source_and_linter() {
           "AC5: uses hold-budget cancel");
     CHECK(mb.find("g_mailbox_defer_slo_hold_cancel_armed") != std::string::npos,
           "AC5: one-shot arm");
-    CHECK(msg.find("schema-2958") != std::string::npos, "AC5: query schema-2958");
+    CHECK(msg.find("schema-mailbox-defer-slo-hold-cancel-wired-compat") != std::string::npos,
+          "AC5: query schema-mailbox-defer-slo-hold-cancel-wired-compat");
     CHECK(msg.find("mailbox-defer-slo-hold-cancel-total") != std::string::npos, "AC5: cancel key");
     CHECK(t.find("ac2958_1_production_wait_slo_cancels_holder") != std::string::npos, "AC5: AC1");
     CHECK(t.find("ac2958_2_soft_and_under_slo") != std::string::npos, "AC5: AC2");
@@ -2156,7 +2194,7 @@ static void ac2958_5_source_and_linter() {
 // AC1 production + signal + live holder → cancel (one-shot); gate still denies new
 // AC2 fill_ and #2958 share sample_mailbox_hold_slo_live / mailbox_hold_slo_live_signal
 // AC3 chaos soak fail-closed on hot p99 + no cancel (source-cite)
-// AC4 additive schema-3002; #2903/#2947/#2958 non-regressing
+// AC4 additive schema-mailbox-hold-slo-ssot-wired-compat; #2903/#2947/#2958 non-regressing
 // AC5 extend this suite + chaos_mutate; no invent
 // AC6 no docs/design
 
@@ -2274,15 +2312,18 @@ static void ac3002_2_shared_sample_quiet_path() {
 }
 
 static void ac3002_4_schema_and_lineage() {
-    std::println("\n--- #3002 AC4: schema-3002 + lineage ---");
+    std::println("\n--- #3002 AC4: schema-mailbox-hold-slo-ssot-wired-compat + lineage ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-3002") == 3002, "AC4: schema-3002");
-    CHECK(href(cs, "issue-3002") == 3002, "AC4: issue-3002");
+    CHECK(href(cs, "schema-mailbox-hold-slo-ssot-wired-compat") == 3002,
+          "AC4: schema-mailbox-hold-slo-ssot-wired-compat");
+    CHECK(href(cs, "signature-mailbox-hold-slo-ssot-wired-compat") == 3002,
+          "AC4: signature-mailbox-hold-slo-ssot-wired-compat");
     CHECK(href(cs, "mailbox-hold-slo-ssot-wired") == 1, "AC4: ssot wired");
-    CHECK(href(cs, "schema-2958") == 2958, "AC4: schema-2958 preserved");
+    CHECK(href(cs, "schema-mailbox-defer-slo-hold-cancel-wired-compat") == 2958,
+          "AC4: schema-mailbox-defer-slo-hold-cancel-wired-compat preserved");
     CHECK(href(cs, "mailbox-defer-slo-hold-cancel-total") >= 0, "AC4: #2958 cancel total");
-    CHECK(href(cs, "schema-2903") == 2903, "AC4: schema-2903 preserved");
+    CHECK(href(cs, "schema-marker-compat-p") == 2903, "AC4: schema-marker-compat-p preserved");
     CHECK(href(cs, "mailbox-under-boundary-wait-us-p99") >= 0, "AC4: #2903 p99 preserved");
     const auto gate = read_file("src/orch/security_schedule_gate.h");
     CHECK(gate.find("kSecurityScheduleMailboxHoldSloIssue = 2947") != std::string::npos,

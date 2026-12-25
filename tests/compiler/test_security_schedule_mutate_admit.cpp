@@ -57,8 +57,10 @@ static void ac2630_production_commit_not_ready_rejects() {
     CompilerService cs;
     CHECK(href(cs, "security-schedule-mutate-admit-wired") == 1,
           "AC1: security-schedule-mutate-admit-wired sentinel");
-    CHECK(href(cs, "schema-2630") == 2630, "AC1: schema-2630");
-    CHECK(href(cs, "issue-2630") == 2630, "AC1: issue-2630");
+    CHECK(href(cs, "schema-security-schedule-mutate-admit-wired-compat") == 2630,
+          "AC1: schema-security-schedule-mutate-admit-wired-compat");
+    CHECK(href(cs, "signature-security-schedule-mutate-admit-wired-compat") == 2630,
+          "AC1: signature-security-schedule-mutate-admit-wired-compat");
     // Source-cite: try_acquire has the security-schedule-gate check.
     const auto eval_cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto gate_h = read_file("src/orch/security_schedule_gate.h");
@@ -71,8 +73,8 @@ static void ac2630_production_commit_not_ready_rejects() {
           "AC1: force_reason_name(ssd.force_reason) in error string");
     // Compatibility: prior #2590 keys preserved.
     CHECK(href(cs, "security-schedule-gate-wired") == 1, "AC1: #2590 wired");
-    CHECK(href(cs, "schema-2590") == 2590, "AC1: #2590 schema");
-    CHECK(href(cs, "issue-2590") == 2590, "AC1: #2590 issue");
+    CHECK(href(cs, "schema-security-schedule-gate-wired-compat") == 2590, "AC1: #2590 schema");
+    CHECK(href(cs, "signature-security-schedule-gate-wired-compat") == 2590, "AC1: #2590 issue");
 }
 
 // AC2: production + deny_storm / mid_fallback_slo / posture_degraded
@@ -152,15 +154,18 @@ static void ac2630_zero_extra_work_all_clear() {
 // AC5: query:security-schedule-gate last decision reflects live
 //      admission outcome (counter already in #2590 surface).
 static void ac2630_source_and_schema() {
-    std::println("\n--- #2630 AC5: source-cite + schema-2630 ---");
+    std::println(
+        "\n--- #2630 AC5: source-cite + schema-security-schedule-mutate-admit-wired-compat ---");
     const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
     const auto eval_cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto build = read_file("build.py");
 
     CHECK(sec.find("security-schedule-mutate-admit-wired") != std::string::npos,
           "AC5: security-schedule-mutate-admit-wired sentinel");
-    CHECK(sec.find("schema-2630") != std::string::npos, "AC5: schema-2630 in query surface");
-    CHECK(sec.find("issue-2630") != std::string::npos, "AC5: issue-2630 in query surface");
+    CHECK(sec.find("schema-security-schedule-mutate-admit-wired-compat") != std::string::npos,
+          "AC5: schema-security-schedule-mutate-admit-wired-compat in query surface");
+    CHECK(sec.find("signature-security-schedule-mutate-admit-wired-compat") != std::string::npos,
+          "AC5: signature-security-schedule-mutate-admit-wired-compat in query surface");
     CHECK(eval_cpp.find("aura::orch::admit_security_schedule") != std::string::npos,
           "AC5: evaluate_security_schedule in evaluator_mutation_boundary.cpp");
     CHECK(build.find("cmd_security_schedule_mutate_admit_2630_coverage") != std::string::npos,
@@ -168,8 +173,10 @@ static void ac2630_source_and_schema() {
     // Compatibility: #2590 schema preserved.
     CHECK(sec.find("security-schedule-gate-wired") != std::string::npos,
           "AC5: #2590 wired sentinel preserved");
-    CHECK(sec.find("schema-2590") != std::string::npos, "AC5: #2590 schema");
-    CHECK(sec.find("issue-2590") != std::string::npos, "AC5: #2590 issue");
+    CHECK(sec.find("schema-security-schedule-gate-wired-compat") != std::string::npos,
+          "AC5: #2590 schema");
+    CHECK(sec.find("signature-security-schedule-gate-wired-compat") != std::string::npos,
+          "AC5: #2590 issue");
 }
 
 } // namespace

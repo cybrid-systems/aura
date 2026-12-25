@@ -5,7 +5,8 @@
 //   AC1: finalize_last_blocks / finalize_soa_module / #2820 cites
 //   AC2: 3-block function — last end_idx empty until finalize; then full
 //   AC3: multi-function module seals every last block; unsealed metric
-//   AC4: schema-2820 query; this suite + linter; no docs/design/2820-*
+//   AC4: schema-alloc-block-seal-last-wired-compat query; this suite + linter; no
+//   docs/design/2820-*
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -182,14 +183,17 @@ int run_test_alloc_block_seal_last() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2820 query keys ---");
+        std::println("\n--- AC4: schema-alloc-block-seal-last-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2820") == 2820, "AC4: schema-2820");
-        CHECK(href(cs, "issue-2820") == 2820, "AC4: issue-2820");
+        CHECK(href(cs, "schema-alloc-block-seal-last-wired-compat") == 2820,
+              "AC4: schema-alloc-block-seal-last-wired-compat");
+        CHECK(href(cs, "signature-alloc-block-seal-last-wired-compat") == 2820,
+              "AC4: signature-alloc-block-seal-last-wired-compat");
         CHECK(href(cs, "alloc-block-seal-last-wired") == 1, "AC4: wired");
         CHECK(href(cs, "lowering-alloc-block-unsealed-total") >= 0, "AC4: unsealed total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2820") != std::string::npos, "AC4: obs schema-2820");
+        CHECK(obs.find("schema-alloc-block-seal-last-wired-compat") != std::string::npos,
+              "AC4: obs schema-alloc-block-seal-last-wired-compat");
         CHECK(obs.find("lowering-alloc-block-unsealed-total") != std::string::npos,
               "AC4: obs unsealed key");
     }

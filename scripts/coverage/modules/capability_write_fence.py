@@ -20,7 +20,7 @@ Contract (one row per AC):
   AC4  effects_for / check_and_record_effect / provenance_ok semantics
        unchanged for legitimate same-tenant paths; metrics additive only.
        capability_grant_total bumps only on allow (deny returns first).
-  AC5  Additive posture keys (schema-2969): capability-grant-write-fence-
+  AC5  Additive posture keys (schema-cross-tenant-grant-deny-total-compat): capability-grant-write-fence-
        wired + capability-grant-foreign-tenant-deny-total; snapshot exposes
        capability_grant_foreign_tenant_deny (CapabilityEffectStatsSnapshot).
   AC6  Source-cite in capability_model.hh + evaluator_security.cpp +
@@ -108,8 +108,8 @@ def main() -> int:
     must("capability_grant_foreign_tenant_deny_total", "AC4", model)
 
     # ── AC5: additive posture keys + snapshot ───────────────────────
-    must("schema-2969", "AC5", posture)
-    must("issue-2969", "AC5", posture)
+    must("schema-cross-tenant-grant-deny-total-compat", "AC5", posture)
+    must("signature-cross-tenant-grant-deny-total-compat", "AC5", posture)
     must("capability-grant-write-fence-wired", "AC5", posture)
     must("capability-grant-foreign-tenant-deny-total", "AC5", posture)
     must("capability_grant_foreign_tenant_deny", "AC5", model)  # snapshot field
@@ -118,7 +118,7 @@ def main() -> int:
     must("#2969", "AC6", model)
     must("#2969", "AC6", sec)
     must("#2969", "AC6", test_iso)
-    must("schema-2969", "AC6", posture)
+    must("schema-cross-tenant-grant-deny-total-compat", "AC6", posture)
     must("check_domain_core", "AC6", wired_text)  # linter wired
     for rel in ("tests/core/test_issue_2969.cpp", "tests/compiler/test_issue_2969.cpp"):
         if _read(rel):

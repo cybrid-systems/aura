@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 source_markers_ column; add_instruction source_marker param; #2825
   AC2 emit() dual-emit passes last_aos.source_marker / sm
   AC3 metrics stamped + mismatch; to_aos_view copies marker
-  AC4 linter wired; schema-2825; no docs/design/2825-*; no test_issue_2825.cpp
+  AC4 linter wired; schema-soa-source-marker-wired-compat; no docs/design/2825-*; no test_issue_2825.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -76,7 +76,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_gc", "AC4", wired_text)
-    must("schema-2825", "AC4", obs)
+    must("schema-soa-source-marker-wired-compat", "AC4", obs)
     must("lowering-soa-source-marker-stamped-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

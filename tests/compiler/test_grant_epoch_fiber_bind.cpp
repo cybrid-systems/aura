@@ -7,7 +7,7 @@
 //   AC3: revoke stamps revoke_epoch for audit
 //   AC4: epoch fence (min_valid_epoch) hits → provenance_ok false + metric
 //   AC5: TenantScope restores prior principal on exit (no silent inherit)
-//   AC6: schema-2055 keys on query:capability-effect-stats
+//   AC6: schema-grant-epoch-fiber-bind keys on query:capability-effect-stats
 //   AC7: concurrent-style grant/revoke/mutate attribution stays consistent
 //   AC8: Off sandbox still grants; existing isolation tests shape preserved
 
@@ -218,17 +218,18 @@ int run_test_grant_epoch_fiber_bind() {
         }
     }
 
-    // ── AC6: schema-2055 stats ──
+    // ── AC6: schema-grant-epoch-fiber-bind stats ──
     {
-        std::println("\n--- AC6: schema-2055 ---");
+        std::println("\n--- AC6: schema-grant-epoch-fiber-bind ---");
         reset_all();
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (h x) x)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
         auto st = cs.eval(R"((engine:metrics "query:capability-effect-stats"))");
         CHECK(st && is_hash(*st), "capability-effect-stats hash");
-        CHECK(href(cs, "schema-2055") == 2055, "schema-2055");
-        CHECK(href(cs, "issue-2055") == 2055, "issue-2055");
+        CHECK(href(cs, "schema-grant-epoch-fiber-bind") == 2055, "schema-grant-epoch-fiber-bind");
+        CHECK(href(cs, "signature-grant-epoch-fiber-bind") == 2055,
+              "signature-grant-epoch-fiber-bind");
         CHECK(href(cs, "grant-epoch-fiber-wired") == 1, "wired");
         for (const char* k : {"grant-epoch-bound", "revoke-epoch-bound", "grant-fiber-bound",
                               "fiber-mismatch", "epoch-fence-hits"}) {

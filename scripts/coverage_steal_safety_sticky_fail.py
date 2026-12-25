@@ -23,15 +23,15 @@
 #
 #  3. Schema surface (src/compiler/evaluator_primitives_query_type_stats.cpp):
 #     - production-readiness-steal-residual-sticky-fail additive key
-#     - schema-3162 / issue-3162 additive keys
-#     - existing #3134 keys (schema-3134 / issue-3134 / production-
+#     - schema-residual-sticky-fail-compat-b / signature-residual-sticky-fail-compat-b additive keys
+#     - existing #3134 keys (schema-residual-sticky-fail-compat-a / signature-residual-sticky-fail-compat-a / production-
 #       readiness-steal-residual-zero) non-regressing
 #
 #  4. Test extension (tests/serve/test_steal_safety_production_residual_zero.cpp):
 #     - AC6 sticky-fail wired (atomic + accessor + schema + set site)
 #     - AC7 Soft pass-through (accessor returns 0 when production off)
 #     - AC8 Ok path zero extra atomics (sticky_fail.store AFTER Ok stamp)
-#     - AC9 #3134 non-regression + additive schema-3162
+#     - AC9 #3134 non-regression + additive schema-residual-sticky-fail-compat-b
 #
 #  5. Forbidden artifacts (per #1655 + #81967):
 #     - No docs/design/3162-* plan doc
@@ -113,7 +113,7 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
         r'production-readiness-steal-"\n\s*"residual-sticky-fail',
-        "schema-3073 sticky_fail key (split literal)",
+        "schema-residual-sticky-fail-compat sticky_fail key (split literal)",
     ),
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
@@ -122,24 +122,24 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
-        r'insert_kv\("schema-3162",\s*3162\)',
-        "schema-3162 key",
+        r'insert_kv\("schema-residual-sticky-fail-compat-b",\s*3162\)',
+        "schema-residual-sticky-fail-compat-b key",
     ),
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
-        r'insert_kv\("issue-3162",\s*3162\)',
-        "issue-3162 key",
+        r'insert_kv\("signature-residual-sticky-fail-compat-b",\s*3162\)',
+        "signature-residual-sticky-fail-compat-b key",
     ),
     # Layer 3: existing #3134 keys non-regressing
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
-        r'insert_kv\("schema-3134",\s*3134\)',
-        "schema-3134 key (non-regression)",
+        r'insert_kv\("schema-residual-sticky-fail-compat-a",\s*3134\)',
+        "schema-residual-sticky-fail-compat-a key (non-regression)",
     ),
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
-        r'insert_kv\("issue-3134",\s*3134\)',
-        "issue-3134 key (non-regression)",
+        r'insert_kv\("signature-residual-sticky-fail-compat-a",\s*3134\)',
+        "signature-residual-sticky-fail-compat-a key (non-regression)",
     ),
     (
         "src/compiler/evaluator_primitives_query_type_stats.cpp",
@@ -245,12 +245,12 @@ def _self_test() -> int:
         "residual-sticky-fail",
         static_cast<std::int64_t>(
             aura::serve::steal_safety_production_residual_sticky_fail_v_read()));
-    insert_kv("schema-3073", 3073);
-    insert_kv("issue-3073", 3073);
-    insert_kv("schema-3134", 3134);
-    insert_kv("issue-3134", 3134);
-    insert_kv("schema-3162", 3162);
-    insert_kv("issue-3162", 3162);
+    insert_kv("schema-residual-sticky-fail-compat", 3073);
+    insert_kv("signature-residual-sticky-fail-compat", 3073);
+    insert_kv("schema-residual-sticky-fail-compat-a", 3134);
+    insert_kv("signature-residual-sticky-fail-compat-a", 3134);
+    insert_kv("schema-residual-sticky-fail-compat-b", 3162);
+    insert_kv("signature-residual-sticky-fail-compat-b", 3162);
     insert_kv(
         "production-readiness-steal-"
         "residual-zero",
@@ -260,7 +260,7 @@ def _self_test() -> int:
     //   AC6 (Issue #3162): sticky-fail atomic wired + accessor +
     //   AC7 (Issue #3162): Soft / sandbox=off / single-worker: zero
     //   AC8 (Issue #3162): quiet Ok path: zero extra atomics — bit only set
-    //   AC9 (Issue #3162): existing #3134 accessor + schema-3073 keys
+    //   AC9 (Issue #3162): existing #3134 accessor + schema-residual-sticky-fail-compat keys
     must_inline(fn_win, "steal_safety_production_residual_sticky_fail.store(1");
     """
     fixtures = {

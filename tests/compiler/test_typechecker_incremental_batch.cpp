@@ -15,8 +15,8 @@
 //   AC7:  aggregate counters monotonic after bump matrix (#798 AC7)
 //   AC8:  query regression (#608 type-incremental, #509 constraint-delta) (#798 AC8)
 //   AC9:  source wires partial memo + leaf affected locality (#1923 AC1)
-//   AC10: query:type-incremental-fidelity-stats schema-1923 + targets (#1923 AC2)
-//   AC11: multi-round mutate:rebind stress — recheck-ratio-bp readable (#1923 AC3)
+//   AC10: query:type-incremental-fidelity-stats schema-memo-hit-rate-target-bp-compat + targets
+//   (#1923 AC2) AC11: multi-round mutate:rebind stress — recheck-ratio-bp readable (#1923 AC3)
 //   AC12: recheck-ratio-bp < 500 (5%) under nested define workload when sampled (#1923 AC4)
 //   AC13: predicate-memo-hit-rate-bp target surface + targeted invalidations (#1923 AC5)
 //   AC14: solve-delta locality metrics still present (#1923 AC6)
@@ -222,13 +222,18 @@ static void ac1923_1_source() {
 }
 
 static void ac1923_2_schema() {
-    std::println("\n--- AC10: query:type-incremental-fidelity-stats schema-1923 ---");
+    std::println("\n--- AC10: query:type-incremental-fidelity-stats "
+                 "schema-memo-hit-rate-target-bp-compat ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:type-incremental-fidelity-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema") == 1617, "lineage 1617");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1923") == 1923, "schema-1923");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "issue-1923") == 1923, "issue-1923");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-memo-hit-rate-target-bp-compat") == 1923,
+          "schema-memo-hit-rate-target-bp-compat");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "signature-memo-hit-rate-target-bp-compat") == 1923,
+          "signature-memo-hit-rate-target-bp-compat");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "minimal-recheck-wired") == 1,
           "minimal wired");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "predicate-memo-partial-epoch-wired") ==
@@ -287,7 +292,9 @@ static void ac1923_3_stress() {
         if (i % 20 == 0)
             (void)cs.eval("(query :pattern '(define _ _))");
     }
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1923") == 1923, "schema holds");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-memo-hit-rate-target-bp-compat") == 1923,
+          "schema holds");
     const auto ratio = href(cs, "query:type-incremental-fidelity-stats", "recheck-ratio-bp");
     const auto reinfer =
         href(cs, "query:type-incremental-fidelity-stats", "incremental-reinfer-nodes");
@@ -374,13 +381,15 @@ static void ac1923_8_no_crash() {
         (void)r;
     }
     CHECK(cs.eval("(+ 10 20)").has_value(), "still evals");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1923") == 1923, "schema ok");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-memo-hit-rate-target-bp-compat") == 1923,
+          "schema ok");
 }
 
 static void ac2993_metrics_tier() {
     std::println("\n--- #2993: typecheck metrics tier ---");
     CompilerService cs;
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-2993") == 2993,
+    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-marker-compat-q") == 2993,
           "ac2993_schema");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "typecheck-metrics-wired") == 1,
           "wired");

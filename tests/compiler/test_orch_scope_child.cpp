@@ -8,7 +8,7 @@
 //        / global_agent_registry — hierarchy bound to per-Evaluator
 //        scope map)
 //   AC4: query:orch-module-stats metric + schema keys (scope-child-total,
-//        scope-child-wired, schema-2631, issue-2631)
+//        scope-child-wired, schema-scope-child-wired-compat, signature-scope-child-wired-compat)
 //   AC5: README + source-cite (hierarchical AgentScope #2537 + flat
 //        scope #2588 surface preserved)
 //   AC6: test + coverage gate source-cite (orch:scope-child prim +
@@ -99,15 +99,19 @@ static void ac2631_query_surface_schema() {
     CompilerService cs;
     CHECK(href(cs, "scope-child-total") >= 0, "AC4: scope-child-total key");
     CHECK(href(cs, "scope-child-wired") == 1, "AC4: scope-child-wired sentinel");
-    CHECK(href(cs, "schema-2631") == 2631, "AC4: schema-2631");
-    CHECK(href(cs, "issue-2631") == 2631, "AC4: issue-2631");
+    CHECK(href(cs, "schema-scope-child-wired-compat") == 2631,
+          "AC4: schema-scope-child-wired-compat");
+    CHECK(href(cs, "signature-scope-child-wired-compat") == 2631,
+          "AC4: signature-scope-child-wired-compat");
     // Compatibility: prior #2588 / #2083 / #2161 preserved.
-    CHECK(href(cs, "schema-2588") == 2588, "AC4: schema-2588 retained");
+    CHECK(href(cs, "schema-schema-compat-x") == 2588, "AC4: schema-schema-compat-x retained");
     // 2083 / 2161 live on orch:scope-spawn hashes, not the module-stats
-    // dashboard (schema-2588 / 2631 are the query lineage).
+    // dashboard (schema-schema-compat-x / 2631 are the query lineage).
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
-    CHECK(agent.find("schema-2083") != std::string::npos, "AC4: schema-2083 retained");
-    CHECK(agent.find("schema-2161") != std::string::npos, "AC4: schema-2161 retained");
+    CHECK(agent.find("schema-schema-compat-k") != std::string::npos,
+          "AC4: schema-schema-compat-k retained");
+    CHECK(agent.find("schema-schema-compat-n") != std::string::npos,
+          "AC4: schema-schema-compat-n retained");
     CHECK(href(cs, "orch-scope-wired") == 1, "AC4: orch-scope-wired");
 }
 

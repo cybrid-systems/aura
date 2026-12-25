@@ -71,11 +71,11 @@ def main() -> int:
     must("2955 AC3", "AC3", test)
 
     # AC4
-    must("schema-2955", "AC4", q)
+    must("schema-production-abi-selfcheck-wired-compat", "AC4", q)
     must("production-abi-selfcheck-wired", "AC4", q)
     must("production-abi-selfcheck-ok-total", "AC4", q)
     must("production-abi-selfcheck-fail-total", "AC4", q)
-    must("schema-2377", "AC4", q)
+    must("schema-steal-complete-strong-required-wired-compat", "AC4", q)
 
     # AC5 / AC6
     must("runtime_production_abi.cpp", "AC5", cmake)

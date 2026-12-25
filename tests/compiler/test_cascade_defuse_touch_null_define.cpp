@@ -4,7 +4,7 @@
 //
 //   AC1: cascade cites #2817; ghost skip; cascade_ghost_name_touch_total
 //   AC2: ghost name in defuse_affected_syms_ → ghost metric; no crash
-//   AC3: real define still defuse_touched; schema-2817 query
+//   AC3: real define still defuse_touched; schema-cascade-ghost-name-wired-compat query
 //   AC4: this suite + linter; no docs/design/2817-*; no test_issue_2817.cpp
 
 #include "test_harness.hpp"
@@ -75,7 +75,8 @@ int run_test_cascade_defuse_touch_null_define() {
                   body.find("names_with_def") != std::string::npos,
               "AC1: touch gated on live Define");
         CHECK(met.find("cascade_ghost_name_touch_total") != std::string::npos, "AC1: metrics.h");
-        CHECK(obs.find("schema-2817") != std::string::npos, "AC1: query schema-2817");
+        CHECK(obs.find("schema-cascade-ghost-name-wired-compat") != std::string::npos,
+              "AC1: query schema-cascade-ghost-name-wired-compat");
     }
 
     // ── AC2: ghost name stages path2 → ghost metric ──
@@ -104,8 +105,9 @@ int run_test_cascade_defuse_touch_null_define() {
         CHECK(href(cs, "cascade_ghost_name_touch_total") == static_cast<std::int64_t>(g1) ||
                   href(cs, "cascade-ghost-name-touch-total") == static_cast<std::int64_t>(g1),
               "AC2: query ghost surface");
-        CHECK(href(cs, "schema-2817") == 2817 || href(cs, "cascade-ghost-name-wired") == 1,
-              "AC2: schema-2817 / wired");
+        CHECK(href(cs, "schema-cascade-ghost-name-wired-compat") == 2817 ||
+                  href(cs, "cascade-ghost-name-wired") == 1,
+              "AC2: schema-cascade-ghost-name-wired-compat / wired");
     }
 
     // ── AC3: real define still works (no false ghost) ──

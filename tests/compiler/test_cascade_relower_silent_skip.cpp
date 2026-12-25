@@ -136,7 +136,8 @@ int run_test_cascade_relower_silent_skip() {
               "AC1: map prepare before impact snapshot");
         CHECK(met.find("cascade_relower_skipped_total") != std::string::npos, "AC1: metrics.h");
         CHECK(met.find("cascade_relower_ran_total") != std::string::npos, "AC1: ran in metrics.h");
-        CHECK(obs.find("schema-2813") != std::string::npos, "AC1: query schema-2813");
+        CHECK(obs.find("schema-cascade-relower-wired-compat") != std::string::npos,
+              "AC1: query schema-cascade-relower-wired-compat");
     }
 
     // ── AC2: wired path advances ran metric ──
@@ -159,8 +160,9 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(href(cs, "cascade_relower_ran_total") == static_cast<std::int64_t>(r1) ||
                   href(cs, "cascade-relower-ran-total") == static_cast<std::int64_t>(r1),
               "AC2: query ran surface");
-        CHECK(href(cs, "schema-2813") == 2813 || href(cs, "cascade-relower-wired") == 1,
-              "AC2: schema-2813");
+        CHECK(href(cs, "schema-cascade-relower-wired-compat") == 2813 ||
+                  href(cs, "cascade-relower-wired") == 1,
+              "AC2: schema-cascade-relower-wired-compat");
     }
 
     // ── AC3: null fn → skipped metric ──

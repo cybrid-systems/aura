@@ -8,7 +8,7 @@ Contract (5 AC from issue body):
   AC2: Under HighMutation + continuous body mutate, deopt rate
        stays bounded (one bump per storm enter, not per deopt).
   AC3: Query surface: shape-version, deopt-storm-isolations-total,
-       current-stability-ratio, schema-2257 lineage.
+       current-stability-ratio, schema-shape-version-wired-compat lineage.
   AC4: Zero extra cost on cold / stable functions.
   AC5: Integration with existing StormLevel facade (#2094 lineage).
 
@@ -71,13 +71,17 @@ def check() -> list:
     )
     # AC2 — 1 new counter field
     _must("deopt_storm_isolations_total{0}" in met, "AC2: deopt_storm_isolations_total counter field missing", fails)
-    # AC3 — 3 query keys + schema-2257
+    # AC3 — 3 query keys + schema-shape-version-wired-compat
     _must(
         "shape-version" in q and "deopt-storm-isolations-total" in q and "current-stability-ratio" in q,
         "AC3: 3 query keys missing",
         fails,
     )
-    _must("schema-2257" in q and "issue-2257" in q, "AC3: schema-2257 / issue-2257 lineage missing", fails)
+    _must(
+        "schema-shape-version-wired-compat" in q and "signature-shape-version-wired-compat" in q,
+        "AC3: schema-shape-version-wired-compat / signature-shape-version-wired-compat lineage missing",
+        fails,
+    )
     # AC4 — stability_ratio file-scope + set/get helpers
     _must(
         "g_shape_stability_ratio_atomic" in ir

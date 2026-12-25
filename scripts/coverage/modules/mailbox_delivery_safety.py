@@ -8,7 +8,7 @@ Contract (one row per AC):
   AC2 Production RejectHard → BP + hard counter; Soft still BP + soft_observe.
   AC3 Happy path (no inject, no target, boundary idle) — thread_local only.
   AC4 Steal and mailbox share evaluate_residual_hard_and_bits / StealInvariant.
-  AC5 Additive schema-2987; #2849/#2903/#2551 keys non-regressing.
+  AC5 Additive schema-mailbox-delivery-safety-wired-compat; #2849/#2903/#2551 keys non-regressing.
   AC6 Inject residual/stale ticket → BP; clear → Ok. No docs/design / invent.
 
 Exit 0 = all rows satisfied.
@@ -82,15 +82,15 @@ def main() -> int:
     must("ac2987_4_shared_invariants", "AC4", t)
 
     # AC5 — query + lineage
-    must("schema-2987", "AC5", msg)
-    must("issue-2987", "AC5", msg)
+    must("schema-mailbox-delivery-safety-wired-compat", "AC5", msg)
+    must("signature-mailbox-delivery-safety-wired-compat", "AC5", msg)
     must("mailbox-delivery-reject-layout-stamp-total", "AC5", msg)
     must("mailbox-delivery-reject-ticket-stale-total", "AC5", msg)
     must("mailbox-delivery-reject-residual-total", "AC5", msg)
     must("mailbox-delivery-safety-wired", "AC5", msg)
-    must("schema-2849", "AC5 lineage", msg)
-    must("schema-2903", "AC5 lineage", msg)
-    must("schema-2551", "AC5 lineage", msg)
+    must("schema-mailbox-under-boundary-gate-wired-compat-a", "AC5 lineage", msg)
+    must("schema-marker-compat-p", "AC5 lineage", msg)
+    must("schema-marker-compat-m", "AC5 lineage", msg)
     must("ac2987_5_query_additive", "AC5", t)
 
     # AC6 — inject + linter + no invent

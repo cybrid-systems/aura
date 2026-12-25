@@ -5,9 +5,9 @@
 //   AC1: nested lambda free-var body-only → no mark_all_blocks_dirty;
 //        minimal_recompile_clean_funcs_saved advances
 //   AC2: quote/lambda / impact prefer path wired; fallback only when unmapped
-//   AC3: query:incremental-relower-stats schema-2126 + instr-level keys
-//   AC4: source cites #2126; SoA capture path does not wipe all blocks
-//   AC5: existing dirty_delta / cascade smoke still green via this harness
+//   AC3: query:incremental-relower-stats schema-instr-level-impact-prefer-wired-compat +
+//   instr-level keys AC4: source cites #2126; SoA capture path does not wipe all blocks AC5:
+//   existing dirty_delta / cascade smoke still green via this harness
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -80,7 +80,9 @@ int run_test_instr_impact_minimal_dirty() {
               "service helper");
         CHECK(svc.find("get_partial_relower_threshold()") != std::string::npos,
               "threshold consult");
-        CHECK(!q.empty() && q.find("schema-2126") != std::string::npos, "query schema-2126");
+        CHECK(!q.empty() &&
+                  q.find("schema-instr-level-impact-prefer-wired-compat") != std::string::npos,
+              "query schema-instr-level-impact-prefer-wired-compat");
         CHECK(met.find("instr_level_impact_prefer_total") != std::string::npos, "prefer metric");
     }
 
@@ -127,9 +129,10 @@ int run_test_instr_impact_minimal_dirty() {
         CHECK(true, "AC1 path exercised");
     }
 
-    // ── AC2/AC3: metrics surface schema-2126 ──
+    // ── AC2/AC3: metrics surface schema-instr-level-impact-prefer-wired-compat ──
     {
-        std::println("\n--- AC2/AC3: query:incremental-relower-stats schema-2126 ---");
+        std::println("\n--- AC2/AC3: query:incremental-relower-stats "
+                     "schema-instr-level-impact-prefer-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (f x) (+ x 1))\")").has_value(), "set-code f");
         CHECK(cs.eval("(eval-current)").has_value(), "eval f");
@@ -140,8 +143,10 @@ int run_test_instr_impact_minimal_dirty() {
 
         auto h = cs.eval(R"((engine:metrics "query:incremental-relower-stats"))");
         CHECK(h && is_hash(*h), "incremental-relower-stats hash");
-        CHECK(href(cs, "schema-2126") == 2126, "schema-2126");
-        CHECK(href(cs, "issue-2126") == 2126, "issue-2126");
+        CHECK(href(cs, "schema-instr-level-impact-prefer-wired-compat") == 2126,
+              "schema-instr-level-impact-prefer-wired-compat");
+        CHECK(href(cs, "signature-instr-level-impact-prefer-wired-compat") == 2126,
+              "signature-instr-level-impact-prefer-wired-compat");
         CHECK(href(cs, "instr-level-impact-prefer-wired") == 1, "prefer wired");
         // Keys present (values ≥ 0; prefer may be 0 if map empty on cold path).
         CHECK(href(cs, "instr-level-impact-prefer-total") >= 0, "prefer total key");

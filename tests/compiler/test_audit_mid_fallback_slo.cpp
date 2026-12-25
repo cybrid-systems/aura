@@ -20,8 +20,8 @@
 //        (observe-only); soft_breach_observe_total++ instead.
 //   AC5: AURA_MID_FALLBACK_SLO_BP env override changes slo_bp; query
 //        surface exposes rate-bp / slo-bp / breached / would-arm-degraded
-//        / force-reason / counters / wired sentinels / schema-2594 /
-//        issue-2594.
+//        / force-reason / counters / wired sentinels / schema-audit-mid-fallback-slo-wired-compat /
+//        signature-audit-mid-fallback-slo-wired-compat.
 //
 // Source-cite (issue #2594):
 //   - src/compiler/audit_mid_fallback_slo.h:
@@ -286,8 +286,10 @@ int run_test_audit_mid_fallback_slo() {
               "AC2: query returns breached=0/1 (live counter; depends on prior state)");
         CHECK(q_force == 0 || q_force == 1 || q_force == 2,
               "AC2: query force-reason code is 0/1/2");
-        CHECK(href(cs, "schema-2594") == 2594, "AC2: schema-2594 sentinel");
-        CHECK(href(cs, "issue-2594") == 2594, "AC2: issue-2594 sentinel");
+        CHECK(href(cs, "schema-audit-mid-fallback-slo-wired-compat") == 2594,
+              "AC2: schema-audit-mid-fallback-slo-wired-compat sentinel");
+        CHECK(href(cs, "signature-audit-mid-fallback-slo-wired-compat") == 2594,
+              "AC2: signature-audit-mid-fallback-slo-wired-compat sentinel");
         const auto checks_after =
             g_audit_mid_fallback_slo_counters.checks_total.load(std::memory_order_relaxed);
         // Note: the query primitive above also calls evaluate_audit_mid_fallback_slo
@@ -395,10 +397,10 @@ int run_test_audit_mid_fallback_slo() {
               "AC5: primitive reads contextual_total");
         CHECK(src_text.find("production_defaults_active") != std::string::npos,
               "AC5: primitive calls production_defaults_active()");
-        CHECK(src_text.find("schema-2594") != std::string::npos,
-              "AC5: primitive emits schema-2594 sentinel");
-        CHECK(src_text.find("issue-2594") != std::string::npos,
-              "AC5: primitive emits issue-2594 sentinel");
+        CHECK(src_text.find("schema-audit-mid-fallback-slo-wired-compat") != std::string::npos,
+              "AC5: primitive emits schema-audit-mid-fallback-slo-wired-compat sentinel");
+        CHECK(src_text.find("signature-audit-mid-fallback-slo-wired-compat") != std::string::npos,
+              "AC5: primitive emits signature-audit-mid-fallback-slo-wired-compat sentinel");
 
         const auto hdr_text = read_repo_file("src/compiler/audit_mid_fallback_slo.h");
         CHECK(hdr_text.find("decide_audit_mid_fallback_slo") != std::string::npos,
@@ -524,14 +526,17 @@ int run_test_audit_mid_fallback_slo() {
         CHECK(epoch_mid == 77, "2836 AC3: Mutation epoch preferred under production (no refuse)");
         CHECK(current_mutation_epoch() == 77, "2836 AC3: epoch is 77");
 
-        // AC4 / AC5: Agent-visible query keys + schema-2836.
-        CHECK(href(cs, "schema-2836") == 2836, "2836 AC5: schema-2836 sentinel");
-        CHECK(href(cs, "issue-2836") == 2836, "2836 AC5: issue-2836 sentinel");
+        // AC4 / AC5: Agent-visible query keys + schema-zero-tolerance-wired-compat.
+        CHECK(href(cs, "schema-zero-tolerance-wired-compat") == 2836,
+              "2836 AC5: schema-zero-tolerance-wired-compat sentinel");
+        CHECK(href(cs, "signature-zero-tolerance-wired-compat") == 2836,
+              "2836 AC5: signature-zero-tolerance-wired-compat sentinel");
         CHECK(href(cs, "zero-tolerance-wired") == 1, "2836 AC5: zero-tolerance-wired");
         CHECK(href(cs, "refused-total") >= 1, "2836 AC4: refused-total visible");
         CHECK(href(cs, "mid-fallback-refused") == 1, "2836 AC4: mid-fallback-refused flag");
         // Existing #2594 surface preserved.
-        CHECK(href(cs, "schema-2594") == 2594, "2836 AC5: schema-2594 preserved");
+        CHECK(href(cs, "schema-audit-mid-fallback-slo-wired-compat") == 2594,
+              "2836 AC5: schema-audit-mid-fallback-slo-wired-compat preserved");
 
         // AC6: source-cite + linter wire + no test_issue_2836.cpp.
         const auto tma = read_repo_file("src/compiler/typed_mutation_audit.h");
@@ -607,8 +612,10 @@ int run_test_audit_mid_fallback_slo() {
         force_all_upstream_mids_zero();
         reset_security_event_ring_for_test();
         (void)resolve_audit_mutation_id(0);
-        CHECK(href(cs, "schema-3054") == 3054, "3054 AC4: schema-3054");
-        CHECK(href(cs, "issue-3054") == 3054, "3054 AC4: issue-3054");
+        CHECK(href(cs, "schema-mid-fallback-refuse-se-wired-compat") == 3054,
+              "3054 AC4: schema-mid-fallback-refuse-se-wired-compat");
+        CHECK(href(cs, "signature-mid-fallback-refuse-se-wired-compat") == 3054,
+              "3054 AC4: signature-mid-fallback-refuse-se-wired-compat");
         CHECK(href(cs, "mid-fallback-refuse-se-wired") == 1, "3054 AC4: wired");
         CHECK(href(cs, "refuse-se-total") >= 1, "3054 AC4: refuse-se-total visible");
         CHECK(href(cs, "refused-total") >= 1, "3054 AC4: refused-total still truthful");
@@ -661,7 +668,8 @@ int run_test_audit_mid_fallback_slo() {
         CHECK(tma.find("g_tls_mid_fallback_refuse_se_emitted") != std::string::npos,
               "3054 AC3/AC6: TLS single-shot");
         const auto sec = read_repo_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(sec.find("schema-3054") != std::string::npos, "3054 AC6: query cites schema-3054");
+        CHECK(sec.find("schema-mid-fallback-refuse-se-wired-compat") != std::string::npos,
+              "3054 AC6: query cites schema-mid-fallback-refuse-se-wired-compat");
         CHECK(sec.find("mid-fallback-refused") != std::string::npos,
               "3054 AC6: reason filter surface");
         const auto build = read_repo_file("build.py");
@@ -798,13 +806,17 @@ int run_test_audit_mid_fallback_slo() {
         emit_security_event_durable(SecurityEventKind::EffectDeny, /*tenant=*/0, /*mid=*/0,
                                     /*epoch=*/0, /*effect_bits=*/0, "caller-boot-epoch",
                                     "caller-boot-epoch", /*denied=*/true, /*fiber=*/0);
-        CHECK(href(cs, "schema-3532") == 3532, "3532 AC5: schema-3532");
-        CHECK(href(cs, "issue-3532") == 3532, "3532 AC5: issue-3532");
+        CHECK(href(cs, "schema-audit-mid-ssot-miss-not-refuse-compat") == 3532,
+              "3532 AC5: schema-audit-mid-ssot-miss-not-refuse-compat");
+        CHECK(href(cs, "signature-audit-mid-ssot-miss-not-refuse-compat") == 3532,
+              "3532 AC5: signature-audit-mid-ssot-miss-not-refuse-compat");
         CHECK(href(cs, "audit-mid-ssot-miss-wired") == 1, "3532 AC5: wired");
         CHECK(href(cs, "audit-mid-ssot-miss-total") >= 1, "3532 AC5: miss-total visible");
         CHECK(href(cs, "audit-mid-ssot-miss-not-refuse") == 1, "3532 AC5: miss flag");
-        CHECK(href(cs, "schema-3054") == 3054, "3532 AC5: schema-3054 retained");
-        CHECK(href(cs, "schema-2836") == 2836, "3532 AC5: schema-2836 retained");
+        CHECK(href(cs, "schema-mid-fallback-refuse-se-wired-compat") == 3054,
+              "3532 AC5: schema-mid-fallback-refuse-se-wired-compat retained");
+        CHECK(href(cs, "schema-zero-tolerance-wired-compat") == 2836,
+              "3532 AC5: schema-zero-tolerance-wired-compat retained");
 
         // AC6: source-cite; no invent.
         const auto tma = read_repo_file("src/compiler/typed_mutation_audit.h");

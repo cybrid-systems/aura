@@ -5,7 +5,7 @@
 //   AC1: Score definition (header + pure compute)
 //   AC2: force_reason priority when health < budget
 //   AC3: Pure / additive (existing queries still resolve)
-//   AC4: Keys health-bp / force-reason / schema-2350
+//   AC4: Keys health-bp / force-reason / schema-type-system-health-wired-compat-c
 //   AC5: Tests + source-cite
 
 #include "test_harness.hpp"
@@ -116,8 +116,12 @@ static void ac3_ac4_query_surface() {
     auto h = cs.eval("(engine:metrics \"query:type-system-health\")");
     CHECK(h && is_hash(*h), "AC4: type-system-health is hash");
 
-    CHECK(href_int(cs, "query:type-system-health", "schema-2350") == 2350, "schema-2350");
-    CHECK(href_int(cs, "query:type-system-health", "issue-2350") == 2350, "issue-2350");
+    CHECK(href_int(cs, "query:type-system-health", "schema-type-system-health-wired-compat-c") ==
+              2350,
+          "schema-type-system-health-wired-compat-c");
+    CHECK(href_int(cs, "query:type-system-health", "signature-type-system-health-wired-compat") ==
+              2350,
+          "signature-type-system-health-wired-compat");
     CHECK(href_int(cs, "query:type-system-health", "type-system-health-wired") == 1, "wired");
     const auto health = href_int(cs, "query:type-system-health", "health-bp");
     CHECK(health >= 8000, "AC1 fresh process: health_bp ≥ budget (vacuous)");

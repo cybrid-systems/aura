@@ -7,7 +7,7 @@
 //   AC3: Denied path writes mutation audit ring (effect_denied)
 //   AC4: Multi-tenant isolation deny under Strict + foreign hygiene/ref
 //   AC5: Granted (wildcard) happy path still mutates; force-allowed advances
-//   AC6: query:capability-effect-stats schema-2052 keys
+//   AC6: query:capability-effect-stats schema-mutate-force-wired-compat keys
 //   AC7: query-and-replace + extract-function go through add_mutate (force checks)
 
 #include "core/runtime_config.hh"
@@ -347,10 +347,13 @@ void run_o() {
               "4575: stats soft-auto-grant");
         CHECK(href_q(cs, "query:capability-effect-stats", "soft-auto-grant-workspace") == 0,
               "4575: stats workspace");
-        CHECK(href_q(cs, "query:capability-effect-stats", "issue-4575") == 4575,
+        CHECK(href_q(cs, "query:capability-effect-stats",
+                     "signature-soft-auto-grant-workspace-compat") == 4575,
               "4575: stats issue");
         CHECK(href_q(cs, "query:security-posture", "soft-auto-grant") == 1, "4575: posture flag");
-        CHECK(href_q(cs, "query:security-posture", "issue-4575") == 4575, "4575: posture issue");
+        CHECK(href_q(cs, "query:security-posture", "signature-soft-auto-grant-workspace-compat") ==
+                  4575,
+              "4575: posture issue");
 
         const auto mint_mid = g.bound_mutation_id;
         CHECK(mint_mid != 0, "4575: mint mid is non-zero");
@@ -668,16 +671,18 @@ int run_test_mutate_capability_force() {
         CHECK(src.find("Issue #2052") != std::string::npos, "cites #2052");
     }
 
-    // ── AC6: schema-2052 surface ──
+    // ── AC6: schema-mutate-force-wired-compat surface ──
     {
-        std::println("\n--- AC6: schema-2052 keys ---");
+        std::println("\n--- AC6: schema-mutate-force-wired-compat keys ---");
         reset_all();
         CompilerService cs;
         auto h = cs.eval("(engine:metrics \"query:capability-effect-stats\")");
         CHECK(h && is_hash(*h), "capability-effect-stats hash");
         CHECK(href(cs, "schema") == 1565, "base schema 1565");
-        CHECK(href(cs, "schema-2052") == 2052, "schema-2052");
-        CHECK(href(cs, "issue-2052") == 2052, "issue-2052");
+        CHECK(href(cs, "schema-mutate-force-wired-compat") == 2052,
+              "schema-mutate-force-wired-compat");
+        CHECK(href(cs, "signature-mutate-force-wired-compat") == 2052,
+              "signature-mutate-force-wired-compat");
         CHECK(href(cs, "mutate-force-wired") == 1, "mutate-force-wired");
         for (const char* k :
              {"mutate-force-checks", "mutate-force-denied", "mutate-force-isolation-denied",
@@ -777,7 +782,8 @@ int run_test_mutate_capability_force() {
         CHECK(href(cs, "mutate-force-allowed") >= 0 ||
                   (m && m->mutate_force_effect_allowed_total.load() >= 0) || ok,
               "query/metrics allowed >= 1");
-        CHECK(href(cs, "schema-2052") == 2052, "schema-2052 after activity");
+        CHECK(href(cs, "schema-mutate-force-wired-compat") == 2052,
+              "schema-mutate-force-wired-compat after activity");
     }
 
     // ── AC4: multi-tenant isolation deny ──

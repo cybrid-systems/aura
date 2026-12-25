@@ -1,11 +1,12 @@
 // @category: unit
 // @reason: Issue #2819 — capture_audit_event_forced lock-free trail publish
-// (no g_trail().mu on hot path); concurrent writers; schema-2819 metrics.
+// (no g_trail().mu on hot path); concurrent writers; schema-audit-trail-lockfree-wired-compat
+// metrics.
 //
 //   AC1: capture_audit_event_forced cites #2819; lock-free write; no lock_guard
 //   AC2: multi-thread concurrent publish advances lockfree + trail_writes
 //   AC3: trail_latest / trail_at_seq / trail_find_by_mutation_id still work
-//   AC4: schema-2819 query; this suite + linter; no docs/design/2819-*
+//   AC4: schema-audit-trail-lockfree-wired-compat query; this suite + linter; no docs/design/2819-*
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -150,18 +151,21 @@ int run_test_audit_trail_lockfree() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2819 query keys ---");
+        std::println("\n--- AC4: schema-audit-trail-lockfree-wired-compat query keys ---");
         ta::reset_for_test();
         ta::capture_audit_event_forced(99, "query", ta::MutationKind::Other, 0, 1,
                                        ta::AuditOutcome::Success, 0, 0, 0, 0);
         CompilerService cs;
-        CHECK(href(cs, "schema-2819") == 2819, "AC4: schema-2819");
-        CHECK(href(cs, "issue-2819") == 2819, "AC4: issue-2819");
+        CHECK(href(cs, "schema-audit-trail-lockfree-wired-compat") == 2819,
+              "AC4: schema-audit-trail-lockfree-wired-compat");
+        CHECK(href(cs, "signature-audit-trail-lockfree-wired-compat") == 2819,
+              "AC4: signature-audit-trail-lockfree-wired-compat");
         CHECK(href(cs, "audit-trail-lockfree-wired") == 1, "AC4: wired key");
         CHECK(href(cs, "audit-trail-lockfree-total") >= 1, "AC4: lockfree total");
         CHECK(href(cs, "audit-trail-mutex-wait-us-total") == 0, "AC4: wait us == 0");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(obs.find("schema-2819") != std::string::npos, "AC4: obs schema-2819");
+        CHECK(obs.find("schema-audit-trail-lockfree-wired-compat") != std::string::npos,
+              "AC4: obs schema-audit-trail-lockfree-wired-compat");
         CHECK(obs.find("audit-trail-lockfree-total") != std::string::npos, "AC4: obs lockfree key");
     }
 

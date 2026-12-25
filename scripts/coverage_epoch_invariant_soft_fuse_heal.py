@@ -102,11 +102,11 @@ def main() -> int:
     # AC5 — additive query keys.
     must("epoch-invariant-soft-fuse-heal-total", "AC5", q)
     must("epoch-invariant-soft-fuse-heal-wired", "AC5", q)
-    must("schema-2712", "AC5", q)
-    must("issue-2712", "AC5", q)
+    must("schema-epoch-invariant-soft-fuse-heal-wired-compat", "AC5", q)
+    must("signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a", "AC5", q)
     # Regression on prior #2693 surface.
     must("epoch-invariant-soft-fuse-total", "AC5", q)
-    must("schema-2693", "AC5", q)
+    must("schema-epoch-invariant-soft-fuse-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("ac2712_1_production_soft_heal_fires", "AC6", t)

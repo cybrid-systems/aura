@@ -40,8 +40,8 @@
 //             is read-only snapshot (like TypeLinearCommitProof first
 //             ship).
 //   AC2711_5: Additive only — preserve existing envframe-lifetime-* /
-//             densify-ownership-* keys and schema-2164 / 2340 / 2361
-//             lineage.
+//             densify-ownership-* keys and schema-site-compact-sweep-constructs-compat / 2340 /
+//             2361 lineage.
 //   AC2711_6: source-cite + coverage linter + no docs/design/.
 
 #include "test_harness.hpp"
@@ -285,15 +285,20 @@ static void ac4_query_consistent() {
     note_last_densify_envframe_ok(true);
 
     // Schema + issue keys + sentinel for #2497.
-    CHECK(href(cs, "schema-2497") == 2497, "AC4: schema-2497");
-    CHECK(href(cs, "issue-2497") == 2497, "AC4: issue-2497");
+    CHECK(href(cs, "schema-densify-ownership-scan-fail-gate-wired-compat") == 2497,
+          "AC4: schema-densify-ownership-scan-fail-gate-wired-compat");
+    CHECK(href(cs, "signature-densify-ownership-scan-fail-gate-wired-compat") == 2497,
+          "AC4: signature-densify-ownership-scan-fail-gate-wired-compat");
     CHECK(href(cs, "densify-ownership-scan-fail-gate-wired") == 1, "AC4: gate wired sentinel");
     CHECK(href(cs, "densify_ownership_scan_fail_gate_wired") == 1, "AC4: gate wired snake");
 
     // Lineage retained (no regression).
-    CHECK(href(cs, "schema-2361") == 2361, "AC4: schema-2361 retained");
-    CHECK(href(cs, "schema-2376") == 2376, "AC4: schema-2376 retained");
-    CHECK(href(cs, "schema-2341") == 2341, "AC4: schema-2341 retained");
+    CHECK(href(cs, "schema-densify-envframe-axis-wired-compat") == 2361,
+          "AC4: schema-densify-envframe-axis-wired-compat retained");
+    CHECK(href(cs, "schema-densify-last-call-axes-wired-compat") == 2376,
+          "AC4: schema-densify-last-call-axes-wired-compat retained");
+    CHECK(href(cs, "schema-densify-consistency-wired-compat") == 2341,
+          "AC4: schema-densify-consistency-wired-compat retained");
 }
 
 // ── AC1 (Issue #2673): production/Full + inject address mismatch →
@@ -496,10 +501,10 @@ static void ac2673_external_root_independent() {
     // #2673 schema sentinel — query surface carries a distinct sentinel so
     // Agents can confirm the hard-path lock is wired (not silently falling
     // back to the #2664 external-root path).
-    CHECK(q.find("schema-2673") != std::string::npos,
-          "AC5 #2673: schema-2673 sentinel in query surface");
-    CHECK(q.find("issue-2673") != std::string::npos,
-          "AC5 #2673: issue-2673 sentinel in query surface");
+    CHECK(q.find("schema-linear-compact-root-mismatch-wired-compat") != std::string::npos,
+          "AC5 #2673: schema-linear-compact-root-mismatch-wired-compat sentinel in query surface");
+    CHECK(q.find("signature-linear-densify-hard-path-wired-compat") != std::string::npos,
+          "AC5 #2673: signature-linear-densify-hard-path-wired-compat sentinel in query surface");
     CHECK(q.find("linear-densify-hard-path-wired") != std::string::npos,
           "AC5 #2673: hard-path wired sentinel in query surface");
 }
@@ -594,8 +599,10 @@ static void ac5_source_cite() {
           "AC5: fail counter accessor preserved");
 
     // Query surface exposes new sentinel + schema.
-    CHECK(q.find("schema-2497") != std::string::npos, "AC5: query schema-2497");
-    CHECK(q.find("issue-2497") != std::string::npos, "AC5: query issue-2497");
+    CHECK(q.find("schema-densify-ownership-scan-fail-gate-wired-compat") != std::string::npos,
+          "AC5: query schema-densify-ownership-scan-fail-gate-wired-compat");
+    CHECK(q.find("signature-densify-ownership-scan-fail-gate-wired-compat") != std::string::npos,
+          "AC5: query signature-densify-ownership-scan-fail-gate-wired-compat");
     CHECK(q.find("densify-ownership-scan-fail-gate-wired") != std::string::npos,
           "AC5: query gate wired sentinel");
 
@@ -709,10 +716,13 @@ static void ac2711_5_query_keys_added() {
     CHECK(q.find("envframe-lifetime-proof-") != std::string::npos &&
               q.find("force-") != std::string::npos && q.find("reason-code") != std::string::npos,
           "AC5: query exposes envframe-lifetime-proof-force-reason-code (split literal)");
-    CHECK(q.find("schema-2711") != std::string::npos, "AC5: schema-2711 sentinel");
-    CHECK(q.find("issue-2711") != std::string::npos, "AC5: issue-2711 sentinel");
+    CHECK(q.find("schema-envframe-lifetime-proof-wired-compat") != std::string::npos,
+          "AC5: schema-envframe-lifetime-proof-wired-compat sentinel");
+    CHECK(q.find("signature-envframe-lifetime-proof-wired-compat") != std::string::npos,
+          "AC5: signature-envframe-lifetime-proof-wired-compat sentinel");
     // Prior #2164 / #2340 / #2361 surface preserved (regression).
-    CHECK(q.find("schema-2697") != std::string::npos, "AC5: schema-2697 preserved");
+    CHECK(q.find("schema-type-linear-commit-proof-audit-mid-compat") != std::string::npos,
+          "AC5: schema-type-linear-commit-proof-audit-mid-compat preserved");
     CHECK(qobs.find("densify-ownership-scan-fail-gate-wired") != std::string::npos,
           "AC5: #2497 surface preserved");
 }
@@ -805,7 +815,8 @@ static void ac2749_4_source_and_no_design() {
 //        (aggregation is read-only — no rollback semantics).
 //   AC3: Soft / empty / no densify → last-proof atomics stay healthy-empty
 //        (default would_allow_commit=true, reason=0, stamped_total=0).
-//   AC4: query:lifetime-consistency-proof additive keys + schema-2888;
+//   AC4: query:lifetime-consistency-proof additive keys +
+//   schema-steal-safety-residual-rearm-resample-wired-compat;
 //        existing #2711 / #2697 / pin stats surfaces preserved.
 //   AC5: source-cite + linter + no docs/design/ per #1655.
 static void ac2888_1_header_and_aggregation() {
@@ -836,8 +847,12 @@ static void ac2888_1_header_and_aggregation() {
           "AC1: healthy-empty default would_allow_commit=1");
     CHECK(href2888(cs, "lifetime-consistency-proof-force-reason-code") == 0,
           "AC1: healthy default force_reason_code=0");
-    CHECK(href2888(cs, "schema-2888") == 2888, "AC1: schema-2888");
-    CHECK(href2888(cs, "issue-2888") == 2888, "AC1: issue-2888");
+    CHECK(href2888(cs, "schema-steal-safety-residual-rearm-resample-wired-compat") == 2888,
+          "AC1: schema-steal-safety-residual-rearm-resample-wired-compat");
+    CHECK(href2888(cs,
+                   "signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof") ==
+              2888,
+          "AC1: signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof");
 }
 
 static void ac2888_2_scan_fail_forces_reject() {
@@ -900,15 +915,20 @@ static void ac2888_4_query_additive() {
           "AC4: last-proof poll key");
     CHECK(q.find("lifetime-consistency-proof-stamped-total") != std::string::npos,
           "AC4: stamped-total key");
-    CHECK(q.find("schema-2888") != std::string::npos, "AC4: schema-2888");
-    CHECK(q.find("issue-2888") != std::string::npos, "AC4: issue-2888");
+    CHECK(q.find("schema-steal-safety-residual-rearm-resample-wired-compat") != std::string::npos,
+          "AC4: schema-steal-safety-residual-rearm-resample-wired-compat");
+    CHECK(q.find("signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof") !=
+              std::string::npos,
+          "AC4: signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof");
     // Existing #2711 / #2697 / pin surfaces preserved (no regression).
     CHECK(q.find("envframe-lifetime-proof-hold-gen") != std::string::npos,
           "AC4: #2711 surface preserved");
     CHECK(q.find("type-linear-commit-proof-readiness-bp") != std::string::npos,
           "AC4: #2697 surface preserved");
-    CHECK(q.find("schema-2711") != std::string::npos, "AC4: schema-2711 preserved");
-    CHECK(q.find("schema-2697") != std::string::npos, "AC4: schema-2697 preserved");
+    CHECK(q.find("schema-envframe-lifetime-proof-wired-compat") != std::string::npos,
+          "AC4: schema-envframe-lifetime-proof-wired-compat preserved");
+    CHECK(q.find("schema-type-linear-commit-proof-audit-mid-compat") != std::string::npos,
+          "AC4: schema-type-linear-commit-proof-audit-mid-compat preserved");
 }
 
 static void ac2888_5_source_and_linter() {

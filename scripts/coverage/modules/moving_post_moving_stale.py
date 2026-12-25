@@ -71,7 +71,7 @@ def main() -> int:
     must("ac3055_5_envframe_hold_depth_unchanged", "AC5 test", test)
 
     must("ac3055_6_source_cite_no_invent", "AC6 test", test)
-    must("schema-3055", "AC6 health", health)
+    must("schema-aura-core-densify-consistency-k-moving-post-moving-stale", "AC6 health", health)
     must("3055", "AC6 gate", gate)
     must("check_domain_gc", "AC6 build", wired_text)
     if _read("docs/design/3055-post-moving-stale.md"):

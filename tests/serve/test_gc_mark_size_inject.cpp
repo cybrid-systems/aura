@@ -7,8 +7,8 @@
 //   AC2: root-only fallback undersizes vs injected high-water
 //   AC3: size_fn_ path used by collect() (register_size_fn + metrics)
 //   AC4: high-water dead slots above max root are covered (count_dead)
-//   AC5: query:gc-mark-size-stats schema-2084 + injection counters
-//   AC6: query:gc-compact-stats schema-2084 lineage keys
+//   AC5: query:gc-mark-size-stats schema-env-frames-remapped-compat + injection counters
+//   AC6: query:gc-compact-stats schema-env-frames-remapped-compat lineage keys
 //   AC7: evaluator string/pairs/closures_size getters for size provider
 //   AC8: serve_async + coordinator source wiring retained
 
@@ -116,7 +116,7 @@ static void ac4_high_water_dead_covered() {
 }
 
 static void ac5_query_mark_size() {
-    std::println("\n--- AC5: query:gc-mark-size-stats schema-2084 ---");
+    std::println("\n--- AC5: query:gc-mark-size-stats schema-env-frames-remapped-compat ---");
     // Ensure at least one injection so counters are readable.
     {
         GCCollector gc(nullptr);
@@ -128,8 +128,10 @@ static void ac5_query_mark_size() {
     auto h = cs.eval("(engine:metrics \"query:gc-mark-size-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:gc-mark-size-stats", "schema") == 2084, "schema 2084");
-    CHECK(href(cs, "query:gc-mark-size-stats", "schema-2084") == 2084, "schema-2084");
-    CHECK(href(cs, "query:gc-mark-size-stats", "issue-2084") == 2084, "issue-2084");
+    CHECK(href(cs, "query:gc-mark-size-stats", "schema-env-frames-remapped-compat") == 2084,
+          "schema-env-frames-remapped-compat");
+    CHECK(href(cs, "query:gc-mark-size-stats", "signature-schema-compat-c") == 2084,
+          "signature-schema-compat-c");
     CHECK(href(cs, "query:gc-mark-size-stats", "mark-size-injected-total") > 0, "injected > 0");
     CHECK(href(cs, "query:gc-mark-size-stats", "last-injected-string-size") == 42,
           "last string 42");
@@ -140,12 +142,13 @@ static void ac5_query_mark_size() {
 }
 
 static void ac6_compact_stats_lineage() {
-    std::println("\n--- AC6: query:gc-compact-stats schema-2084 lineage ---");
+    std::println("\n--- AC6: query:gc-compact-stats schema-env-frames-remapped-compat lineage ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:gc-compact-stats\")");
     CHECK(h && is_hash(*h), "compact hash");
     CHECK(href(cs, "query:gc-compact-stats", "schema") == 2001, "schema 2001");
-    CHECK(href(cs, "query:gc-compact-stats", "schema-2084") == 2084, "schema-2084");
+    CHECK(href(cs, "query:gc-compact-stats", "schema-env-frames-remapped-compat") == 2084,
+          "schema-env-frames-remapped-compat");
     CHECK(href(cs, "query:gc-compact-stats", "mark-size-injected-total") >= 0, "inject total");
     CHECK(href(cs, "query:gc-compact-stats", "mark-size-provider-wired") == 1, "wired");
 }

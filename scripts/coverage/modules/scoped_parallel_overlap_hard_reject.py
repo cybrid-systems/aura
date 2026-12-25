@@ -10,7 +10,7 @@ Contract:
   AC1 production + ScopedParallel + overlap → hard reject, no fallback
   AC2 production + ScopedParallel + disjoint → RegionExclusive proceeds
   AC3 Soft / AURA_SANDBOX=off → zero extra hard-reject stores; metric only
-  AC4 counter + posture keys (schema-3039 / wired)
+  AC4 counter + posture keys (schema-maybe-reject-health-wired-compat / wired)
   AC5 extend test_workspace_region_concurrency (#81967)
   AC6 this linter + 2990 linter updated
 
@@ -72,12 +72,12 @@ def main() -> int:
 
     must("g_mutation_region_overlap_hard_reject_total{0}", "AC4", bud)
     must("kMutationRegionOverlapHardRejectIssue = 3039", "AC4", bud)
-    must_key("schema-3039", "AC4 stats", q)
+    must_key("schema-maybe-reject-health-wired-compat", "AC4 stats", q)
     must_key("mutation-region-overlap-hard-reject-total", "AC4 stats", q)
     must_key("region-overlap-hard-reject-wired", "AC4 stats", q)
-    must("schema-3039", "AC4 health", qh)
+    must("schema-maybe-reject-health-wired-compat", "AC4 health", qh)
     must("ac3039_4_schema", "AC4", t)
-    must("schema-2990", "AC4 lineage", q)
+    must("schema-region-concurrency-policy-compat", "AC4 lineage", q)
 
     must("ac3039_5_linter_and_suite", "AC5", t)
     must("ac2990_3_overlap_fallback", "AC5 #2990 kept", t)

@@ -243,26 +243,46 @@ def main() -> int:
         if query == "query:evolution-audit-decision":
             evo_planned = planned
             evo_actual = actual
-            must('insert_kv("schema-3114"', "AC1 evolution schema-3114", block)
+            must('insert_kv("schema-evolution-audit-decision"', "AC1 evolution schema-evolution-audit-decision", block)
             must('insert_kv("suggested-next-code"', "AC1 suggested-next-code", block)
             must('insert_kv("last-audit-mid"', "AC1 last-audit-mid", block)
         if query == "query:security-posture":
-            must('insert_kv("schema-2534"', "AC1 posture schema-2534", block)
+            must('insert_kv("schema-epoch-fence-hits-compat"', "AC1 posture schema-epoch-fence-hits-compat", block)
             # Issue #4016: additive PDA on primary posture (capability/evolution parity)
             must('insert_kv("production-defaults-active"', "AC1/#4016 posture PDA", block)
         if query == "query:reload-recovery-state":
             must("insert_kv_checked", "AC1/#3846 state insert_kv_checked", block)
             must('insert_kv("residual-force-auto-heal-total"', "AC1/#3846/#3847 heal total", block)
             must('insert_kv("residual-force-auto-heal-wired"', "AC1/#3846/#3847 heal wired", block)
-            must('insert_kv("schema-3096"', "AC1/#3846/#3847 schema-3096", block)
-            must('insert_kv("issue-3096"', "AC1/#3846/#3847 issue-3096", block)
+            must('insert_kv("schema-schema-v"', "AC1/#3846/#3847 schema-schema-v", block)
+            must('insert_kv("signature-case-q"', "AC1/#3846/#3847 signature-case-q", block)
         if query == "query:arena-moving-densify-health":
-            must('insert_kv("schema-4140"', "AC1/#4140 densify schema-4140", block)
-            must('insert_kv("issue-4140"', "AC1/#4140 densify issue-4140", block)
+            must(
+                'insert_kv("schema-pin-or-guard-soft-gate-wired-compat"',
+                "AC1/#4140 densify schema-pin-or-guard-soft-gate-wired-compat",
+                block,
+            )
+            must(
+                'insert_kv("signature-pin-or-guard-soft-gate-wired-compat"',
+                "AC1/#4140 densify signature-pin-or-guard-soft-gate-wired-compat",
+                block,
+            )
         if query == "query:capability-effect-stats":
-            must('insert_kv("schema-2707"', "AC1/#4141 legacy schema-2707", block)
-            must('insert_kv("schema-4141"', "AC1/#4141 capability-effect schema-4141", block)
-            must('insert_kv("issue-4141"', "AC1/#4141 capability-effect issue-4141", block)
+            must(
+                'insert_kv("schema-mid-join-fail-closed-armed-compat"',
+                "AC1/#4141 legacy schema-mid-join-fail-closed-armed-compat",
+                block,
+            )
+            must(
+                'insert_kv("schema-process-se-tenant-unset-total-compat"',
+                "AC1/#4141 capability-effect schema-process-se-tenant-unset-total-compat",
+                block,
+            )
+            must(
+                'insert_kv("signature-process-se-tenant-unset-total-compat"',
+                "AC1/#4141 capability-effect signature-process-se-tenant-unset-total-compat",
+                block,
+            )
         if query == "query:orch-module-stats":
             must("insert_kv_checked", "AC1 orch insert_kv_checked", block)
             must("query_hash_finish", "AC1 orch query_hash_finish", block)

@@ -6,7 +6,7 @@
 //   #2533 AC1: mark_reclaimed requests force_safepoint + cancel
 //   #2533 AC2: residual_force_safepoint_total increments
 //   #2533 AC3: source-cite check_gc_safepoint poll (no yield recursion)
-//   #2533 AC4: query keys schema-2533 (source-cite)
+//   #2533 AC4: query keys schema-residual-cpu-budget-exceeded-total-compat (source-cite)
 //   #2533 AC5: still_running gauge still pairs
 //   #2533 AC6: linter
 //
@@ -14,8 +14,8 @@
 //   #2636 AC2: note_body_exit_if_reclaimed → body-age samples/max/sum bumped
 //   #2636 AC3: Soft default = env ON preserves #2533 production behavior
 //   #2636 AC4: env-opt-in force-safepoint path source-cited + metric bumps
-//   #2636 AC5: query keys schema-2636 (covered in test_orch_obs_facade)
-//   #2636 AC6: linter (scripts/coverage/manifests/serve.json)
+//   #2636 AC5: query keys schema-force-safepoint-on-orphan-enabled-compat (covered in
+//   test_orch_obs_facade) #2636 AC6: linter (scripts/coverage/manifests/serve.json)
 
 #include "test_harness.hpp"
 #include "serve/fiber.h"
@@ -89,7 +89,8 @@ int run_test_residual_force_safepoint() {
               fcpp.find("request_force_safepoint") != std::string::npos,
           "AC3: mark_reclaimed wires force");
     CHECK(agent.find("residual-force-safepoint-total") != std::string::npos, "AC4: query key");
-    CHECK(agent.find("schema-2533") != std::string::npos, "AC4: schema");
+    CHECK(agent.find("schema-residual-cpu-budget-exceeded-total-compat") != std::string::npos,
+          "AC4: schema");
     // #2636 source-cite checks (per AC4 source-cited requirement):
     CHECK(fcpp.find("body_reclaim_start_ns_") != std::string::npos,
           "AC4 #2636: fiber.cpp records body-age timestamp");
@@ -107,7 +108,8 @@ int run_test_residual_force_safepoint() {
           "AC5 #2636: query key for body-age max");
     CHECK(agent.find("force-safepoint-on-orphan-total") != std::string::npos,
           "AC5 #2636: query key for force-safepoint-on-orphan-total");
-    CHECK(agent.find("schema-2636") != std::string::npos, "AC5 #2636: schema");
+    CHECK(agent.find("schema-force-safepoint-on-orphan-enabled-compat") != std::string::npos,
+          "AC5 #2636: schema");
     std::println("\n=== #2533+#2636: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

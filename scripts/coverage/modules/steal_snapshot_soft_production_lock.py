@@ -7,7 +7,7 @@ Contract:
   AC2 Production + missing/weak force-deopt ABI → abort (never silent continue)
   AC3 AURA_SANDBOX=off / test override → Soft still usable
   AC4 Happy path: single relaxed load of production-locked flag
-  AC5 Query sentinel + schema-2372 + unit test + this linter in pre-push gate
+  AC5 Query sentinel + schema-steal-snapshot-soft-production-locked-compat + unit test + this linter in pre-push gate
 
 Exit 0 = all rows satisfied.
 """
@@ -74,8 +74,8 @@ def main() -> int:
     must("AC4:", "AC4", test)
 
     # AC5 query + linter + cmake + gate
-    must("schema-2372", "AC5", q)
-    must("issue-2372", "AC5", q)
+    must("schema-steal-snapshot-soft-production-locked-compat", "AC5", q)
+    must("signature-steal-snapshot-soft-production-locked-compat", "AC5", q)
     must("steal-snapshot-soft-forbidden-wired", "AC5", q)
     must("steal-snapshot-soft-production-locked", "AC5", q)
     must("test_steal_snapshot_soft_production_lock", "AC5", cmake)

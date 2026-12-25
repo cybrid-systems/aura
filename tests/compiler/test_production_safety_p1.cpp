@@ -48,8 +48,9 @@ int run_test_production_safety_p1() {
               "query:where dedup");
         CHECK(href(cs, "query:production-safety-1047-1071-stats", "eval-string-bounds-fixed") == 1,
               "eval bounds fixed");
-        CHECK(href(cs, "query:production-safety-1047-1071-stats", "issue-1071") == 1071,
-              "issue-1071 field");
+        CHECK(href(cs, "query:production-safety-1047-1071-stats",
+                   "signature-ir-marker-hash-active-compat-a") == 1071,
+              "signature-ir-marker-hash-active-compat-a field");
     }
 
     // #1054: bad-arg returns void, not int 0

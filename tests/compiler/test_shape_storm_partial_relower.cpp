@@ -7,7 +7,7 @@
 //   AC2: Global-only storm does NOT force partial preference (still force
 //        full via #2190); reemit throttle path unchanged.
 //   AC3: query:incremental-relower-stats / policy-stats surface
-//        partial_relower_under_shape_storm_total + schema-2212.
+//        partial_relower_under_shape_storm_total + schema-shape-storm-partial-prefer-wired-compat.
 //   AC4: Existing StormLevel wiring retained (#2190 / #2094 lineage).
 
 #include "test_harness.hpp"
@@ -155,14 +155,18 @@ static void ac2_global_only_no_partial_prefer() {
 }
 
 static void ac3_query_schema_b() {
-    std::println("\n--- AC3: query schema-2212 + residual keys ---");
+    std::println(
+        "\n--- AC3: query schema-shape-storm-partial-prefer-wired-compat + residual keys ---");
     reset_partial_relower_threshold_for_test();
     clear_storm();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "query:incremental-relower-stats", "schema-2212") == 2212,
-          "relower schema-2212");
-    CHECK(href(cs, "query:incremental-relower-stats", "issue-2212") == 2212, "relower issue-2212");
+    CHECK(href(cs, "query:incremental-relower-stats",
+               "schema-shape-storm-partial-prefer-wired-compat") == 2212,
+          "relower schema-shape-storm-partial-prefer-wired-compat");
+    CHECK(href(cs, "query:incremental-relower-stats",
+               "signature-shape-storm-partial-prefer-wired-compat") == 2212,
+          "relower signature-shape-storm-partial-prefer-wired-compat");
     CHECK(href(cs, "query:incremental-relower-stats", "shape-storm-partial-prefer-wired") == 1,
           "relower wired");
     CHECK(href(cs, "query:incremental-relower-stats", "partial-relower-under-shape-storm-total") >=
@@ -171,8 +175,9 @@ static void ac3_query_schema_b() {
     CHECK(href(cs, "query:incremental-relower-stats", "partial_relower_under_shape_storm_total") >=
               0,
           "relower snake key");
-    CHECK(href(cs, "query:incremental-relower-policy-stats", "schema-2212") == 2212,
-          "policy schema-2212");
+    CHECK(href(cs, "query:incremental-relower-policy-stats",
+               "schema-shape-storm-partial-prefer-wired-compat") == 2212,
+          "policy schema-shape-storm-partial-prefer-wired-compat");
     CHECK(href(cs, "query:incremental-relower-policy-stats", "shape-storm-partial-prefer-wired") ==
               1,
           "policy wired");
@@ -205,7 +210,8 @@ static void ac4_lineage_and_source() {
     CHECK(pure.find("kAdaptiveReasonShapeStormPartial") != std::string::npos, "reason bit");
     CHECK(svc.find("apply_shape_storm_partial_preference") != std::string::npos,
           "service consult wires #2212");
-    CHECK(obs.find("schema-2212") != std::string::npos, "query schema-2212");
+    CHECK(obs.find("schema-shape-storm-partial-prefer-wired-compat") != std::string::npos,
+          "query schema-shape-storm-partial-prefer-wired-compat");
     // Lineage: #2190 Global gate still present
     CHECK(pure.find("apply_partial_relower_storm_gate") != std::string::npos,
           "#2190 gate retained");

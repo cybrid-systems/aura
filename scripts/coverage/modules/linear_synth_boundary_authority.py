@@ -70,12 +70,12 @@ def main() -> int:
 
     # AC4
     must("linear_synth_boundary_force_rollback_total", "AC4", aud)
-    must("schema-2514", "AC4", q)
+    must("schema-linear-synth-authority-unified-compat", "AC4", q)
     must("linear-synth-boundary-force-rollback-total", "AC4", q)
     must("linear-synth-authority-unified", "AC4", q)
-    must("schema-2514", "AC4", mut)
+    must("schema-linear-synth-authority-unified-compat", "AC4", mut)
     must("Do NOT bump linear_invariant_fail", "AC4", etc)
-    must("schema-2357", "AC4", q)
+    must("schema-linear-synth-wired-compat", "AC4", q)
     must("ac4_counter_ownership", "AC4", test)
 
     # AC5

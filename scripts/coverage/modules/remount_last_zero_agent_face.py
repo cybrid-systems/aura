@@ -25,8 +25,8 @@ def main() -> int:
         errors.append("missing force_reason code 17")
     if "remount-last-zero-strip" not in rf:
         errors.append("query missing remount-last-zero-strip key")
-    if "schema-3789" not in rf:
-        errors.append("query missing schema-3789")
+    if "schema-force-reason-remount-last-zero-compat" not in rf:
+        errors.append("query missing schema-force-reason-remount-last-zero-compat")
     # Quiet outcome retained (do not Require Reject)
     if "kTypeLinearProofOutcomeQuiet" not in tma:
         errors.append("Quiet outcome path missing")

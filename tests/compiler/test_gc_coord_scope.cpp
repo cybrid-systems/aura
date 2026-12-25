@@ -5,7 +5,7 @@
 //   AC1: source cites #2131; GcCoordScope + PrePin/Cascade/PostAudit order
 //   AC2: soft mark_define_dirty + hard invalidate open SoftDirty/Invalidate paths
 //   AC3: reverse-order transition bumps phase_violations + reverse_order
-//   AC4: metrics schema-2131 on query:linear-postmutate-fidelity-stats
+//   AC4: metrics schema-gc-coord-wired-compat on query:linear-postmutate-fidelity-stats
 //   AC5: compact_env_frames advances Compact path counters
 //   AC6: no missing-post-audit on happy-path soft/hard invalidate
 
@@ -133,12 +133,13 @@ int run_test_gc_coord_scope() {
 
     // ── AC4: query metrics ──
     {
-        std::println("\n--- AC4: schema-2131 ---");
+        std::println("\n--- AC4: schema-gc-coord-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
         cs.public_mark_define_dirty("__none__"); // still runs Scope on soft path
-        CHECK(href(cs, "schema-2131") == 2131, "schema-2131");
-        CHECK(href(cs, "issue-2131") == 2131, "issue-2131");
+        CHECK(href(cs, "schema-gc-coord-wired-compat") == 2131, "schema-gc-coord-wired-compat");
+        CHECK(href(cs, "signature-gc-coord-wired-compat") == 2131,
+              "signature-gc-coord-wired-compat");
         CHECK(href(cs, "gc-coord-wired") == 1, "gc-coord-wired");
         CHECK(href(cs, "gc-coord-scopes-opened") >= 0, "scopes-opened key");
         CHECK(href(cs, "gc-coord-post-audit-total") >= 0, "post-audit key");

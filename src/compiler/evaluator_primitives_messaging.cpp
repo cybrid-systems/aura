@@ -1803,11 +1803,9 @@ namespace {
         insert_kv("mailbox-hold-exit-drain-budget-us",
                   static_cast<std::int64_t>(mailbox_hold_drain_budget_us()));
         insert_kv("mailbox-hold-exit-drain-wired", 1);
-        (insert_kv("schema-2511", ::aura::scale::kLiteralAD),
-         insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
+        (insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
                    ::aura::scale::kLiteralAD));
-        (insert_kv("issue-2511", ::aura::scale::kLiteralAD),
-         insert_kv("signature-marker-compat-j", ::aura::scale::kLiteralAD));
+        (insert_kv("signature-marker-compat-j", ::aura::scale::kLiteralAD));
         // Issue #2551: production hard starvation + Agent throttle flag.
         insert_kv(
             "mailbox-hold-starvation-hard-total",
@@ -1818,10 +1816,8 @@ namespace {
             static_cast<std::int64_t>(g_mf_mailbox_stats.agent_throttle_for_mailbox_starvation.load(
                 std::memory_order_relaxed)));
         insert_kv("mailbox-hold-starvation-hard-wired", 1);
-        (insert_kv("schema-2551", ::aura::scale::kLiteralBD),
-         insert_kv("schema-marker-compat-m", ::aura::scale::kLiteralBD));
-        (insert_kv("issue-2551", ::aura::scale::kLiteralBD),
-         insert_kv("signature-marker-compat-k", ::aura::scale::kLiteralBD));
+        (insert_kv("schema-marker-compat-m", ::aura::scale::kLiteralBD));
+        (insert_kv("signature-marker-compat-k", ::aura::scale::kLiteralBD));
     }
     // Issue #2680 / #2849 / #2903: shared-evaluator mid-mutation gate + wait histogram.
     template <typename InsertKv> void mf_mailbox_boundary_fields(InsertKv& insert_kv) {
@@ -1856,15 +1852,11 @@ namespace {
                       g_mf_mailbox_stats.mailbox_under_boundary_deferred_soft_observe_total.load(
                           std::memory_order_relaxed)));
         insert_kv("mailbox-under-boundary-gate-wired", 1);
-        (insert_kv("schema-2680", ::aura::scale::kLiteralCD),
-         insert_kv("schema-mailbox-under-boundary-gate-wired-compat", ::aura::scale::kLiteralCD));
-        (insert_kv("issue-2680", ::aura::scale::kLiteralCD),
-         insert_kv("signature-mailbox-under-boundary-gate-wired-compat",
+        (insert_kv("schema-mailbox-under-boundary-gate-wired-compat", ::aura::scale::kLiteralCD));
+        (insert_kv("signature-mailbox-under-boundary-gate-wired-compat",
                    ::aura::scale::kLiteralCD));
-        (insert_kv("schema-2849", ::aura::scale::kLiteralDD),
-         insert_kv("schema-mailbox-under-boundary-gate-wired-compat-a", ::aura::scale::kLiteralDD));
-        (insert_kv("issue-2849", ::aura::scale::kLiteralDD),
-         insert_kv("signature-mailbox-under-boundary-gate-wired-compat-a",
+        (insert_kv("schema-mailbox-under-boundary-gate-wired-compat-a", ::aura::scale::kLiteralDD));
+        (insert_kv("signature-mailbox-under-boundary-gate-wired-compat-a",
                    ::aura::scale::kLiteralDD));
         // Issue #2903: deferred-under-boundary wait histogram + p50/p99/max.
         // Agents poll wait latency without stitching multiple queries.
@@ -1914,10 +1906,8 @@ namespace {
             static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_under_boundary_wait_hist[4].load(
                 std::memory_order_relaxed)));
         insert_kv("mailbox-under-boundary-wait-wired", 1);
-        (insert_kv("schema-2903", ::aura::scale::kLiteralED),
-         insert_kv("schema-marker-compat-p", ::aura::scale::kLiteralED));
-        (insert_kv("issue-2903", ::aura::scale::kLiteralED),
-         insert_kv("signature-marker-compat-o", ::aura::scale::kLiteralED));
+        (insert_kv("schema-marker-compat-p", ::aura::scale::kLiteralED));
+        (insert_kv("signature-marker-compat-o", ::aura::scale::kLiteralED));
     }
     // Issue #2958 / #3002 / #2987 / #3036 / #2587 / #2347 / #2972: SLO, delivery and mutation
     // fields.
@@ -1944,19 +1934,15 @@ namespace {
             "mailbox-defer-slo-hold-cancel-wired",
             static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_defer_slo_hold_cancel_wired.load(
                 std::memory_order_relaxed)));
-        (insert_kv("schema-2958", ::aura::scale::kLiteralFD),
-         insert_kv("schema-mailbox-defer-slo-hold-cancel-wired-compat", ::aura::scale::kLiteralFD));
-        (insert_kv("issue-2958", ::aura::scale::kLiteralFD),
-         insert_kv("signature-mailbox-defer-slo-hold-cancel-wired-compat",
+        (insert_kv("schema-mailbox-defer-slo-hold-cancel-wired-compat", ::aura::scale::kLiteralFD));
+        (insert_kv("signature-mailbox-defer-slo-hold-cancel-wired-compat",
                    ::aura::scale::kLiteralFD));
         // Issue #3002: SSOT live p99 sample feeds #2947 deny + #2958 cancel.
         insert_kv("mailbox-hold-slo-ssot-wired",
                   static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_hold_slo_ssot_wired.load(
                       std::memory_order_relaxed)));
-        (insert_kv("schema-3002", ::aura::scale::kLiteralGD),
-         insert_kv("schema-mailbox-hold-slo-ssot-wired-compat", ::aura::scale::kLiteralGD));
-        (insert_kv("issue-3002", ::aura::scale::kLiteralGD),
-         insert_kv("signature-mailbox-hold-slo-ssot-wired-compat", ::aura::scale::kLiteralGD));
+        (insert_kv("schema-mailbox-hold-slo-ssot-wired-compat", ::aura::scale::kLiteralGD));
+        (insert_kv("signature-mailbox-hold-slo-ssot-wired-compat", ::aura::scale::kLiteralGD));
         // Issue #2987: mailbox delivery residual hard-AND (steal table).
         insert_kv("mailbox-delivery-reject-layout-stamp-total",
                   static_cast<std::int64_t>(
@@ -1981,10 +1967,8 @@ namespace {
         insert_kv("mailbox-delivery-safety-wired",
                   static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_delivery_safety_wired.load(
                       std::memory_order_relaxed)));
-        (insert_kv("schema-2987", ::aura::scale::kLiteralHD),
-         insert_kv("schema-mailbox-delivery-safety-wired-compat", ::aura::scale::kLiteralHD));
-        (insert_kv("issue-2987", ::aura::scale::kLiteralHD),
-         insert_kv("signature-mailbox-delivery-safety-wired-compat", ::aura::scale::kLiteralHD));
+        (insert_kv("schema-mailbox-delivery-safety-wired-compat", ::aura::scale::kLiteralHD));
+        (insert_kv("signature-mailbox-delivery-safety-wired-compat", ::aura::scale::kLiteralHD));
         // Issue #3036: production residual RejectHard (no Soft escape).
         insert_kv(
             "mailbox-residual-hard-reject-total",
@@ -1994,10 +1978,8 @@ namespace {
             "mailbox-residual-hard-reject-wired",
             static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_residual_hard_reject_wired.load(
                 std::memory_order_relaxed)));
-        (insert_kv("schema-3036", ::aura::scale::kLiteralID),
-         insert_kv("schema-mailbox-residual-hard-reject-wired-compat", ::aura::scale::kLiteralID));
-        (insert_kv("issue-3036", ::aura::scale::kLiteralID),
-         insert_kv("signature-mailbox-residual-hard-reject-wired-compat",
+        (insert_kv("schema-mailbox-residual-hard-reject-wired-compat", ::aura::scale::kLiteralID));
+        (insert_kv("signature-mailbox-residual-hard-reject-wired-compat",
                    ::aura::scale::kLiteralID));
         // Issue #2587: mutate admission gate counter (hard reject
         // vs metric-only soft path; AC1 / AC2). Zero cost when
@@ -2010,11 +1992,9 @@ namespace {
                       g_mf_mailbox_stats.mutate_rejected_mailbox_starvation_total.load(
                           std::memory_order_relaxed)));
         insert_kv("mutate-rejected-mailbox-starvation-wired", 1);
-        (insert_kv("schema-2587", ::aura::scale::kLiteralJD),
-         insert_kv("schema-mutate-rejected-mailbox-starvation-wired-compat",
+        (insert_kv("schema-mutate-rejected-mailbox-starvation-wired-compat",
                    ::aura::scale::kLiteralJD));
-        (insert_kv("issue-2587", ::aura::scale::kLiteralJD),
-         insert_kv("signature-mutate-rejected-mailbox-starvation-wired-compat",
+        (insert_kv("signature-mutate-rejected-mailbox-starvation-wired-compat",
                    ::aura::scale::kLiteralJD));
         // Issue #2347: Strict hard audit + optional Guard-window force-rollback.
         // Soft path leaves hard-total / force-rollback-total at 0; Policy A
@@ -2032,10 +2012,8 @@ namespace {
         insert_kv("recv_boundary_force_rollback_total", static_cast<std::int64_t>(force_rb));
         insert_kv("mutate-mailbox-strict-wired", 1);
         insert_kv("recv-boundary-hard-wired", 1);
-        (insert_kv("schema-2347", ::aura::scale::kLiteralBC),
-         insert_kv("schema-schema-compat-t", ::aura::scale::kLiteralBC));
-        (insert_kv("issue-2347", ::aura::scale::kLiteralBC),
-         insert_kv("signature-recv-boundary-hard-wired-compat", ::aura::scale::kLiteralBC));
+        (insert_kv("schema-schema-compat-t", ::aura::scale::kLiteralBC));
+        (insert_kv("signature-recv-boundary-hard-wired-compat", ::aura::scale::kLiteralBC));
         // Issue #2972: per-mailbox inflight credit (additive).
         insert_kv("mailbox-credit-bp-total",
                   static_cast<std::int64_t>(
@@ -2044,11 +2022,9 @@ namespace {
                   static_cast<std::int64_t>(
                       g_mf_mailbox_stats.mailbox_inflight_hwm.load(std::memory_order_relaxed)));
         insert_kv("mailbox-credit-wired", 1);
-        (insert_kv("schema-2972", kMailboxCreditInflightIssue),
-         insert_kv("schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
+        (insert_kv("schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
                    kMailboxCreditInflightIssue));
-        (insert_kv("issue-2972", kMailboxCreditInflightIssue),
-         insert_kv("signature-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
+        (insert_kv("signature-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
                    kMailboxCreditInflightIssue));
     }
 } // namespace
@@ -2106,18 +2082,14 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             insert_kv("linear-violations", static_cast<std::int64_t>(lviol));
             insert_kv("phase", static_cast<std::int64_t>(kMultiFiberMailboxPhase));
             insert_kv("schema", ::aura::scale::kLiteralKD);
-            (insert_kv("schema-1881", ::aura::scale::kLiteralOC),
-             insert_kv("schema-health-score-compat", ::aura::scale::kLiteralOC));
-            (insert_kv("schema-2010", ::aura::scale::kLiteralNC),
-             insert_kv("schema-mailbox-linear-violations-compat", ::aura::scale::kLiteralNC));
+            (insert_kv("schema-health-score-compat", ::aura::scale::kLiteralOC));
+            (insert_kv("schema-mailbox-linear-violations-compat", ::aura::scale::kLiteralNC));
             // Issue #2188: forbid blocking recv under live MutationBoundary.
             insert_kv("recv-rejected-in-mutation-boundary", static_cast<std::int64_t>(rej_bound));
             insert_kv("recv-rejected-in-mutation-boundary-total",
                       static_cast<std::int64_t>(rej_bound));
-            (insert_kv("schema-2188", ::aura::scale::kLiteralAC),
-             insert_kv("schema-schema-compat-q", ::aura::scale::kLiteralAC));
-            (insert_kv("issue-2188", ::aura::scale::kLiteralAC),
-             insert_kv("signature-recv-rejected-in-mutation-boundary-total-compat",
+            (insert_kv("schema-schema-compat-q", ::aura::scale::kLiteralAC));
+            (insert_kv("signature-recv-rejected-in-mutation-boundary-total-compat",
                        ::aura::scale::kLiteralAC));
             insert_kv("recv-boundary-gate-wired", 1);
             insert_kv("health-wired", 1);
@@ -2131,11 +2103,9 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             insert_kv("mailbox-deferred-mutation-hold-total", static_cast<std::int64_t>(def_mh));
             insert_kv("mailbox_deferred_mutation_hold_total", static_cast<std::int64_t>(def_mh));
             insert_kv("mailbox-mutation-hold-gate-wired", 1);
-            (insert_kv("schema-2312", ::aura::scale::kLiteralLD),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-compat",
+            (insert_kv("schema-mutation-region-overlap-hard-reject-wired-compat",
                        ::aura::scale::kLiteralLD));
-            (insert_kv("issue-2312", ::aura::scale::kLiteralLD),
-             insert_kv("signature-mailbox-mutation-hold-gate-wired-compat",
+            (insert_kv("signature-mailbox-mutation-hold-gate-wired-compat",
                        ::aura::scale::kLiteralLD));
             // Issue #2378: defer drain SLA — depth / HWM / flush latency /
             // starvation (last-call + cumulative). Happy path depth=0 free.
@@ -2178,11 +2148,9 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
                           g_mf_mailbox_stats.mailbox_deferred_drain_opportunity_total.load(
                               std::memory_order_relaxed)));
             insert_kv("mailbox-defer-drain-sla-wired", 1);
-            (insert_kv("schema-2378", ::aura::scale::kLiteralMD),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat",
+            (insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat",
                        ::aura::scale::kLiteralMD));
-            (insert_kv("issue-2378", ::aura::scale::kLiteralMD),
-             insert_kv("signature-mailbox-defer-drain-sla-wired-compat",
+            (insert_kv("signature-mailbox-defer-drain-sla-wired-compat",
                        ::aura::scale::kLiteralMD));
             mf_mailbox_hold_exit_fields(insert_kv);
             mf_mailbox_boundary_fields(insert_kv);
@@ -2258,10 +2226,8 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             insert_kv("circuit-opened-total", static_cast<std::int64_t>(circuit));
             insert_kv("phase", static_cast<std::int64_t>(kParallelOrchPhase));
             insert_kv("schema", ::aura::scale::kLiteralND);
-            (insert_kv("schema-1881", ::aura::scale::kLiteralOC),
-             insert_kv("schema-health-score-compat", ::aura::scale::kLiteralOC));
-            (insert_kv("schema-2007", ::aura::scale::kLiteralXA),
-             insert_kv("schema-schema-compat-d", ::aura::scale::kLiteralXA));
+            (insert_kv("schema-health-score-compat", ::aura::scale::kLiteralOC));
+            (insert_kv("schema-schema-compat-d", ::aura::scale::kLiteralXA));
             insert_kv("health-wired", 1);
             // Issue #2153: Timeout path secondary drain residual / wait.
             insert_kv(
@@ -2271,10 +2237,8 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             insert_kv("join-drain-us-total",
                       static_cast<std::int64_t>(g_parallel_orch_stats.join_drain_us_total.load(
                           std::memory_order_relaxed)));
-            (insert_kv("schema-2153", ::aura::scale::kLiteralOD),
-             insert_kv("schema-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
-            (insert_kv("issue-2153", ::aura::scale::kLiteralOD),
-             insert_kv("signature-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
+            (insert_kv("schema-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
+            (insert_kv("signature-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
             insert_kv("join-drain-wired", 1);
             std::size_t hidx = 0;
             {

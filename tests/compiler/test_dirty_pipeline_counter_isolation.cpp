@@ -5,7 +5,8 @@
 //   AC1: source TLS enter/leave; contamination metric; cites #2824
 //   AC2: multi-pass pipeline attributes only this pipeline's TLS skips
 //   AC3: concurrent external record_dirty_block_skip does not inflate aggregate
-//   AC4: schema-2824 query; this suite + linter; no docs/design/2824-*
+//   AC4: schema-dirty-pipeline-tls-attribution-wired-compat query; this suite + linter; no
+//   docs/design/2824-*
 
 #include "test_harness.hpp"
 #include "compiler/jit_typed_mutation_stats.h"
@@ -142,15 +143,19 @@ int run_test_dirty_pipeline_counter_isolation() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2824 query keys ---");
+        std::println(
+            "\n--- AC4: schema-dirty-pipeline-tls-attribution-wired-compat query keys ---");
         aura::compiler::CompilerService cs;
-        CHECK(href(cs, "schema-2824") == 2824, "AC4: schema-2824");
-        CHECK(href(cs, "issue-2824") == 2824, "AC4: issue-2824");
+        CHECK(href(cs, "schema-dirty-pipeline-tls-attribution-wired-compat") == 2824,
+              "AC4: schema-dirty-pipeline-tls-attribution-wired-compat");
+        CHECK(href(cs, "signature-dirty-pipeline-tls-attribution-wired-compat") == 2824,
+              "AC4: signature-dirty-pipeline-tls-attribution-wired-compat");
         CHECK(href(cs, "dirty-pipeline-tls-attribution-wired") == 1, "AC4: wired");
         CHECK(href(cs, "pipeline-dirty-counter-concurrent-contamination-total") >= 0,
               "AC4: contamination key");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(obs.find("schema-2824") != std::string::npos, "AC4: obs schema-2824");
+        CHECK(obs.find("schema-dirty-pipeline-tls-attribution-wired-compat") != std::string::npos,
+              "AC4: obs schema-dirty-pipeline-tls-attribution-wired-compat");
         CHECK(obs.find("pipeline-dirty-counter-concurrent-contamination-total") !=
                   std::string::npos,
               "AC4: obs contamination key");

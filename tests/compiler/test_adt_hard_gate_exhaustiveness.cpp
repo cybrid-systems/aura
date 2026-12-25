@@ -8,7 +8,7 @@
 //   AC3: Soft/Sampled small dirty without hard-gate does not force rollback
 //        solely for ADT (metrics-only path)
 //   AC4: adt_ok defaults true; all_ok includes adt_ok
-//   AC5: Unit test + schema-2264 + source-cite
+//   AC5: Unit test + schema-adt-exhaustiveness-hard-gate-wired-compat + source-cite
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -157,15 +157,19 @@ static void ac4_defaults() {
 }
 
 static void ac5_schema_source() {
-    std::println("\n--- AC5: schema-2264 + source-cite ---");
+    std::println("\n--- AC5: schema-adt-exhaustiveness-hard-gate-wired-compat + source-cite ---");
     CompilerService cs;
-    CHECK(trail(cs, "schema-2264") == 2264, "trail schema-2264");
-    CHECK(trail(cs, "issue-2264") == 2264, "trail issue-2264");
+    CHECK(trail(cs, "schema-adt-exhaustiveness-hard-gate-wired-compat") == 2264,
+          "trail schema-adt-exhaustiveness-hard-gate-wired-compat");
+    CHECK(trail(cs, "signature-adt-exhaustiveness-hard-gate-wired-compat") == 2264,
+          "trail signature-adt-exhaustiveness-hard-gate-wired-compat");
     CHECK(trail(cs, "adt-exhaustiveness-hard-gate-wired") == 1, "trail wired");
     CHECK(trail(cs, "adt-exhaustiveness-audit-total") >= 0, "trail audit-total key");
     CHECK(trail(cs, "adt-exhaustiveness-fail-total") >= 0, "trail fail-total key");
-    CHECK(audit_stats(cs, "schema-2264") == 2264, "stats schema-2264");
-    CHECK(audit_stats(cs, "issue-2264") == 2264, "stats issue");
+    CHECK(audit_stats(cs, "schema-adt-exhaustiveness-hard-gate-wired-compat") == 2264,
+          "stats schema-adt-exhaustiveness-hard-gate-wired-compat");
+    CHECK(audit_stats(cs, "signature-adt-exhaustiveness-hard-gate-wired-compat") == 2264,
+          "stats issue");
 
     const auto ta = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(ta.find("adt_exhaustiveness_audit_total") != std::string::npos, "audit total counter");
@@ -195,10 +199,13 @@ static void ac6_partial_non_exhaustive_counter() {
 }
 
 static void ac7_schema() {
-    std::println("\n--- AC7: schema-2288 + issue-2288 keys ---");
+    std::println("\n--- AC7: schema-adt-partial-non-exhaustive-total-compat + "
+                 "signature-adt-partial-non-exhaustive-total-compat keys ---");
     CompilerService cs;
-    CHECK(audit_stats(cs, "schema-2288") == 2288, "AC7: schema-2288 key");
-    CHECK(audit_stats(cs, "issue-2288") == 2288, "AC7: issue-2288 key");
+    CHECK(audit_stats(cs, "schema-adt-partial-non-exhaustive-total-compat") == 2288,
+          "AC7: schema-adt-partial-non-exhaustive-total-compat key");
+    CHECK(audit_stats(cs, "signature-adt-partial-non-exhaustive-total-compat") == 2288,
+          "AC7: signature-adt-partial-non-exhaustive-total-compat key");
 }
 
 static void ac8_source_wiring() {
@@ -217,7 +224,8 @@ static void ac8_source_wiring() {
           "AC8: .inc has the counter");
     auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("Issue #2288") != std::string::npos, "AC8: query cites #2288");
-    CHECK(q.find("schema-2288") != std::string::npos, "AC8: schema-2288 in query surface");
+    CHECK(q.find("schema-adt-partial-non-exhaustive-total-compat") != std::string::npos,
+          "AC8: schema-adt-partial-non-exhaustive-total-compat in query surface");
     CHECK(q.find("adt-partial-non-exhaustive-total") != std::string::npos,
           "AC8: counter key in query surface");
 }

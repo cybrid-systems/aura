@@ -5,7 +5,7 @@
 //   AC1: Soft / no Moving densify → root_remap_ok + closure_remount_ok true
 //   AC2: inject last RootRemap fail → root_remap force_reason + overall fail
 //   AC3: dual-epoch revalidate + last-call closure remount publish
-//   AC4: query schema-2365 + last-axis keys
+//   AC4: query schema-densify-dual-epoch-closed-loop-wired-compat + last-axis keys
 //   AC5: densify-success order documented + Phase 5 source-cite
 
 #include "test_harness.hpp"
@@ -128,12 +128,14 @@ static void ac3_dual_epoch_closure() {
 
 // ── AC4 query ──
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2365 ---");
+    std::println("\n--- AC4: query schema-densify-dual-epoch-closed-loop-wired-compat ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2365") == 2365, "AC4: schema-2365");
-    CHECK(href(cs, "issue-2365") == 2365, "AC4: issue-2365");
+    CHECK(href(cs, "schema-densify-dual-epoch-closed-loop-wired-compat") == 2365,
+          "AC4: schema-densify-dual-epoch-closed-loop-wired-compat");
+    CHECK(href(cs, "signature-densify-dual-epoch-closed-loop-wired-compat") == 2365,
+          "AC4: signature-densify-dual-epoch-closed-loop-wired-compat");
     CHECK(href(cs, "densify-root-remap-axis-wired") == 1, "AC4: root-remap axis wired");
     CHECK(href(cs, "densify-closure-remount-axis-wired") == 1, "AC4: closure axis wired");
     CHECK(href(cs, "densify-dual-epoch-closed-loop-wired") == 1, "AC4: dual-epoch wired");
@@ -147,7 +149,8 @@ static void ac4_query() {
     CHECK(href(cs, "densify-force-reason-code") == 4,
           "AC4: force-reason-code 4 == root_remap when only root fails");
     note_last_densify_root_remap_ok(true);
-    CHECK(href(cs, "schema-2341") == 2341, "AC4: schema-2341 retained");
+    CHECK(href(cs, "schema-densify-consistency-wired-compat") == 2341,
+          "AC4: schema-densify-consistency-wired-compat retained");
 }
 
 // ── AC5 source-cite ──
@@ -178,7 +181,8 @@ static void ac5_source_cite() {
           "AC5: last closure accessor");
     CHECK(rrp.find("inject_last_root_remap_any_fail_for_test") != std::string::npos,
           "AC5: root inject");
-    CHECK(q.find("schema-2365") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-densify-dual-epoch-closed-loop-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("last_densify_root_remap_ok") != std::string::npos, "AC5: query reads last root");
 }
 

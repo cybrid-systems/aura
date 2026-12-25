@@ -18,7 +18,7 @@ Contract (one row per AC):
      query sentinels: epoch-invariant-event-walks-total +
      epoch-invariant-event-skipped-off-total +
      epoch-invariant-event-skipped-wrong-mode-total +
-     epoch-invariant-event-wired + schema-2668 + issue-2668. #2640
+     epoch-invariant-event-wired + schema-epoch-invariant-event-wired-compat + signature-epoch-invariant-event-wired-compat. #2640
      / #2541 / #2366 surfaces preserved (additive — no regression).
   AC6 tests/compiler/test_epoch_invariant_walk.cpp extended with
      #2668 AC1-AC6 source-cite block (per #81967 — no new issue-suffix
@@ -86,11 +86,11 @@ def main() -> int:
     must("epoch-invariant-event-skipped-off-total", "AC5", obs)
     must("epoch-invariant-event-skipped-wrong-mode-total", "AC5", obs)
     must("epoch-invariant-event-wired", "AC5", obs)
-    must("schema-2668", "AC5", obs)
-    must("issue-2668", "AC5", obs)
+    must("schema-epoch-invariant-event-wired-compat", "AC5", obs)
+    must("signature-epoch-invariant-event-wired-compat", "AC5", obs)
     # Prior surfaces preserved
     must("epoch-invariant-periodic-walks-total", "AC5", obs)
-    must("schema-2640", "AC5", obs)
+    must("schema-epoch-invariant-periodic-wired-compat", "AC5", obs)
     must("epoch-invariant-wired", "AC5", obs)
 
     # AC6 — test file extension

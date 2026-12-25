@@ -389,7 +389,8 @@ static void ac2781_source_and_query() {
           "ac2781: issue constant");
     CHECK(spawn.find("agent_scope_hierarchy_cancel_total") != std::string::npos,
           "ac2781: OrchModuleStats counter");
-    CHECK(prim.find("schema-2781") != std::string::npos, "ac2781: schema-2781 query key");
+    CHECK(prim.find("schema-aura-orch-k-agent-scope-hierarchy-cancel") != std::string::npos,
+          "ac2781: schema-aura-orch-k-agent-scope-hierarchy-cancel query key");
     CHECK(prim.find("agent-scope-hierarchy-cancel-total") != std::string::npos,
           "ac2781: hierarchy-cancel-total query key");
     CHECK(prim.find("agent-scope-hierarchy-cancel-wired") != std::string::npos,
@@ -613,7 +614,8 @@ static void ac3643_tree_join() {
     CHECK(prim_src.find("join_all(policy, fail_pol, tree_join)") != std::string::npos,
           "3643 AC6: primitive passes tree");
     CHECK(prim_src.find("Issue #3643") != std::string::npos, "3643 AC6: primitive cites");
-    CHECK(prim_src.find("schema-3643") != std::string::npos, "3643 AC6: hash stamp");
+    CHECK(prim_src.find("schema-aura-orch-k-join-all-tree-join") != std::string::npos,
+          "3643 AC6: hash stamp");
     CHECK(build_src.find("check_domain_misc") != std::string::npos,
           "3643 AC6: build.py wires linter");
     CHECK(read_file("tests/orch/test_issue_3643.cpp").empty(), "3643 AC6: no test_issue file");

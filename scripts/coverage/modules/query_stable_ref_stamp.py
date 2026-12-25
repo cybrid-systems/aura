@@ -6,7 +6,7 @@ Contract:
   AC1 Hot-path audit: FlatAST children/parent/for_each use make_ref_layout;
       query workspace stamps via stamp_query_stable_ref_export / make_stamped.
   AC2 Counters query_stable_ref_stamped_total / unstamped_prevented_total;
-      schema-2960 on stable-ref-stats-hash + children-stable-stats.
+      schema-query-stable-ref-unstamped-prevented-total-compat on stable-ref-stats-hash + children-stable-stats.
   AC3 Multi-tenant isolation fail-closed (tests).
   AC4 Soft / single-tenant green; no docs/design/* (#1655).
   AC5 Extend existing suite (#81967); this linter; build gate.
@@ -95,9 +95,9 @@ def main() -> int:
     must("record_query_stable_ref_unstamped_prevented", "AC2", sec)
     must("query-stable-ref-stamped-total", "AC2", q)
     must("query-stable-ref-unstamped-prevented-total", "AC2", q)
-    must("schema-2960", "AC2", q)
-    must("issue-2960", "AC2", q)
-    must("schema-2960", "AC2 children-stats", qmid)
+    must("schema-query-stable-ref-unstamped-prevented-total-compat", "AC2", q)
+    must("signature-query-stable-ref-unstamped-prevented-total-compat", "AC2", q)
+    must("schema-query-stable-ref-unstamped-prevented-total-compat", "AC2 children-stats", qmid)
     must("query-stable-ref-stamped-total", "AC2 children-stats", qmid)
 
     # AC3–AC5

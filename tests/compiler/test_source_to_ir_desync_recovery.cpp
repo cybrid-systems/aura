@@ -7,7 +7,7 @@
 //        should_partial_relower still returns true when dirty < threshold.
 //   AC2: Counters source_to_ir_desync_recovered_total +
 //        source_to_ir_desync_funcs_patched on query:soa-dirty-stats /
-//        query:incremental-relower-stats with schema-2206.
+//        query:incremental-relower-stats with schema-source-to-ir-desync-recovery-wired-compat-a.
 //   AC3: Soundness path still green (source cites #2113 + no forced
 //        MapInconsistent on green inject→recover); metrics recover++.
 //   AC4: Unit injects map desync and asserts recovery + partial retention.
@@ -120,20 +120,25 @@ void ac1_recover_keeps_partial() {
     CHECK(should_partial_relower(dirty_n, /*threshold=*/8), "partial under thr=8");
 }
 
-// AC2: query surfaces + schema-2206
+// AC2: query surfaces + schema-source-to-ir-desync-recovery-wired-compat-a
 void ac2_query_schema() {
-    std::println("\n--- AC2: query schema-2206 + counters ---");
+    std::println(
+        "\n--- AC2: query schema-source-to-ir-desync-recovery-wired-compat-a + counters ---");
     auto met = read_file("src/compiler/observability_metrics.h");
     CHECK(!met.empty() && met.find("source_to_ir_desync_recovered_total") != std::string::npos,
           "recovered metric field");
     CHECK(met.find("source_to_ir_desync_funcs_patched") != std::string::npos,
           "funcs_patched field");
     auto qsoa = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(!qsoa.empty() && qsoa.find("schema-2206") != std::string::npos, "soa schema-2206");
+    CHECK(!qsoa.empty() &&
+              qsoa.find("schema-source-to-ir-desync-recovery-wired-compat-a") != std::string::npos,
+          "soa schema-source-to-ir-desync-recovery-wired-compat-a");
     CHECK(qsoa.find("source_to_ir_desync_recovered_total") != std::string::npos,
           "soa recovered key");
     auto qinc = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(!qinc.empty() && qinc.find("schema-2206") != std::string::npos, "inc schema-2206");
+    CHECK(!qinc.empty() &&
+              qinc.find("schema-source-to-ir-desync-recovery-wired-compat-a") != std::string::npos,
+          "inc schema-source-to-ir-desync-recovery-wired-compat-a");
     CHECK(qinc.find("source-to-ir-desync-recovered-total") != std::string::npos,
           "inc recovered dash key");
 
@@ -156,14 +161,17 @@ void ac2_query_schema() {
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto hsoa = cs.eval("(engine:metrics \"query:soa-dirty-stats\")");
     CHECK(hsoa && is_hash(*hsoa), "soa-dirty hash");
-    CHECK(href_soa(cs, "schema-2206") == 2206, "soa schema-2206 value");
-    CHECK(href_soa(cs, "issue-2206") == 2206, "soa issue-2206");
+    CHECK(href_soa(cs, "schema-source-to-ir-desync-recovery-wired-compat-a") == 2206,
+          "soa schema-source-to-ir-desync-recovery-wired-compat-a value");
+    CHECK(href_soa(cs, "signature-source-to-ir-desync-recovery-wired-compat-a") == 2206,
+          "soa signature-source-to-ir-desync-recovery-wired-compat-a");
     CHECK(href_soa(cs, "source-to-ir-desync-recovery-wired") == 1, "soa wired");
     CHECK(href_soa(cs, "source_to_ir_desync_recovered_total") >= 0, "soa recovered key live");
     CHECK(href_soa(cs, "source_to_ir_desync_funcs_patched") >= 0, "soa patched key live");
     auto hinc = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(hinc && is_hash(*hinc), "incremental hash");
-    CHECK(href_inc(cs, "schema-2206") == 2206, "inc schema-2206 value");
+    CHECK(href_inc(cs, "schema-source-to-ir-desync-recovery-wired-compat-a") == 2206,
+          "inc schema-source-to-ir-desync-recovery-wired-compat-a value");
     CHECK(href_inc(cs, "source_to_ir_desync_recovered_total") >= 0, "inc recovered live");
 }
 

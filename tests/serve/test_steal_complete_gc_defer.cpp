@@ -7,7 +7,7 @@
 //   AC2: Panic arm on eval E1 + yield CP evaluator_id → on_steal_complete
 //        clears orphan; process defer drops when no other arms
 //   AC3: steal_complete_total + gc_defer_orphan_cleared_on_steal_total on
-//        query:gc-defer-reason-stats (schema-2203 lineage retained)
+//        query:gc-defer-reason-stats (schema-gc-defer-production-locked-compat lineage retained)
 //   AC4: Stress: many fibers + forced steals; no sticky Panic bit after
 //        all checkpoints released
 //   AC5: Light binaries still link (weak stub in fiber_bridge.cpp)
@@ -141,7 +141,8 @@ static void ac1_ac5_ac6_source() {
           "AC1: process metric declared");
     CHECK(hooks.find("g_gc_defer_orphan_cleared_on_steal_total") != std::string::npos,
           "AC1: orphan-on-steal metric declared");
-    CHECK(obs.find("schema-2203") != std::string::npos, "AC3: schema-2203 on query surface");
+    CHECK(obs.find("schema-gc-defer-production-locked-compat") != std::string::npos,
+          "AC3: schema-gc-defer-production-locked-compat on query surface");
 }
 
 // ── AC2: functional clear via steal-complete entry ─────────
@@ -196,11 +197,14 @@ static void ac2_clear_via_steal_complete() {
 
 // ── AC3: query surface ─────────────────────────────────────
 static void ac3_query_metrics() {
-    std::println("\n--- AC3: query:gc-defer-reason-stats schema-2203 ---");
+    std::println(
+        "\n--- AC3: query:gc-defer-reason-stats schema-gc-defer-production-locked-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm eval");
-    CHECK(href(cs, "schema-2203") == 2203, "schema-2203");
-    CHECK(href(cs, "issue-2203") == 2203, "issue-2203");
+    CHECK(href(cs, "schema-gc-defer-production-locked-compat") == 2203,
+          "schema-gc-defer-production-locked-compat");
+    CHECK(href(cs, "signature-gc-defer-reason-stats-steal-complete-kv-compat") == 2203,
+          "signature-gc-defer-reason-stats-steal-complete-kv-compat");
     CHECK(href(cs, "steal-complete-wired") == 1, "steal-complete-wired");
     CHECK(href(cs, "steal-complete-total") >= 0, "steal-complete-total key");
     CHECK(href(cs, "gc-defer-orphan-cleared-on-steal-total") >= 0,
@@ -208,7 +212,7 @@ static void ac3_query_metrics() {
     // Underscore aliases
     CHECK(href(cs, "steal_complete_total") >= 0, "underscore steal_complete_total");
     // Lineage retained
-    CHECK(href(cs, "schema-2088") == 2088, "schema-2088 lineage retained");
+    CHECK(href(cs, "schema-schema-compat-l") == 2088, "schema-schema-compat-l lineage retained");
     CHECK(href(cs, "unified-defer-wired") == 1, "unified-defer-wired retained");
 
     // After AC2, process counters should be visible via query.
@@ -391,16 +395,17 @@ static void ac2314_query_keys() {
     CHECK(r2.has_value() && is_int(*r2) && as_int(*r2) == 1,
           "AC4: gc-defer-reason-stats wired sentinel");
     auto r3 = cs.eval("(hash-ref (engine:metrics \"query:gc-defer-reason-stats\") "
-                      "\"schema-2314\")");
+                      "\"schema-residual-defer-steal-interlock-wired-compat\")");
     CHECK(r3.has_value() && is_int(*r3) && as_int(*r3) == 2314,
-          "AC4: gc-defer-reason-stats schema-2314");
+          "AC4: gc-defer-reason-stats schema-residual-defer-steal-interlock-wired-compat");
     auto r4 = cs.eval("(hash-ref (engine:metrics \"query:mutation-boundary-hold-stats\") "
                       "\"residual-defer-cleared-on-steal-total\")");
     CHECK(r4.has_value() && is_int(*r4), "AC4: mutation-boundary-hold-stats residual key");
     auto r5 = cs.eval("(hash-ref (engine:metrics \"query:mutation-boundary-hold-stats\") "
-                      "\"issue-2314\")");
-    CHECK(r5.has_value() && is_int(*r5) && as_int(*r5) == 2314,
-          "AC4: mutation-boundary-hold-stats issue-2314");
+                      "\"signature-residual-defer-steal-interlock-wired-compat\")");
+    CHECK(
+        r5.has_value() && is_int(*r5) && as_int(*r5) == 2314,
+        "AC4: mutation-boundary-hold-stats signature-residual-defer-steal-interlock-wired-compat");
 }
 
 // ── Issue #2314 AC5: source-cite rows ──
@@ -416,8 +421,10 @@ static void ac2314_source_cite_rows() {
           "AC5: evaluator_fiber_mutation.cpp cites 2314");
     CHECK(emb.find("Issue #2314") != std::string::npos,
           "AC5: evaluator_mutation_boundary.cpp cites 2314");
-    CHECK(epoj.find("schema-2314") != std::string::npos, "AC5: obs_jit.cpp cites 2314");
-    CHECK(epoe.find("schema-2314") != std::string::npos, "AC5: obs_eval.cpp cites 2314");
+    CHECK(epoj.find("schema-residual-defer-steal-interlock-wired-compat") != std::string::npos,
+          "AC5: obs_jit.cpp cites 2314");
+    CHECK(epoe.find("schema-residual-defer-steal-interlock-wired-compat") != std::string::npos,
+          "AC5: obs_eval.cpp cites 2314");
 }
 
 // ── Issue #3483: call_steal_complete latch ∧ strong-only ──

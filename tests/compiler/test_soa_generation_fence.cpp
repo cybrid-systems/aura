@@ -5,7 +5,7 @@
 //   AC1: SoA functions expose generation; bump on mark_dirty
 //   AC2: should_relower true when generation advanced (dirty=false, hash match)
 //   AC3: generation bump accompanies consistency/partial dirty paths
-//   AC4: query surface schema-2111 for new counters
+//   AC4: query surface schema-soa-generation-fence-wired-compat for new counters
 //   AC5: happy-path typed eval + generation-only stale detection
 
 #include "test_harness.hpp"
@@ -134,15 +134,17 @@ static void ac3_bump_with_consistency_path() {
 }
 
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query schema-2111 ---");
+    std::println("\n--- AC4: query schema-soa-generation-fence-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2111") == 2111, "schema-2111");
-    CHECK(href(cs, "issue-2111") == 2111, "issue-2111");
+    CHECK(href(cs, "schema-soa-generation-fence-wired-compat") == 2111,
+          "schema-soa-generation-fence-wired-compat");
+    CHECK(href(cs, "signature-soa-generation-fence-wired-compat") == 2111,
+          "signature-soa-generation-fence-wired-compat");
     CHECK(href(cs, "soa-generation-fence-wired") == 1, "wired");
     CHECK(href(cs, "soa-generation-bump-total") >= 0, "bump key");
     CHECK(href(cs, "soa-generation-stale-prevented-total") >= 0, "stale key");
-    CHECK(href(cs, "schema-2033") == 2033, "2033 lineage");
+    CHECK(href(cs, "schema-cache-stamp-restamp-wired-compat") == 2033, "2033 lineage");
 }
 
 static void ac5_happy_path_and_source() {

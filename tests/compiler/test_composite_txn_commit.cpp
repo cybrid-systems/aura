@@ -6,7 +6,7 @@
 //   AC1: Nested/atomic_batch success path runs ordered revalidate before clean
 //   AC2: Forced fail → Full partial recovery or reject; composite_full_rollback
 //   AC3: txn-dirty flag visible to Agents during open composite txn
-//   AC4: #2027/#2029 lineage counters + schema-2105
+//   AC4: #2027/#2029 lineage counters + schema-txn-dirty-compat
 //   AC5: tests under tests/compiler/
 //   AC6: source wiring (composite_txn_commit sequence)
 
@@ -134,7 +134,7 @@ static void ac3_txn_dirty_query() {
     reset_for_test();
     CompilerService cs;
     seed(cs);
-    CHECK(trail_href(cs, "schema-2105") == 2105, "schema-2105");
+    CHECK(trail_href(cs, "schema-txn-dirty-compat") == 2105, "schema-txn-dirty-compat");
     CHECK(trail_href(cs, "composite-txn-commit-wired") == 1, "commit wired");
     CHECK(trail_href(cs, "txn-dirty") == 0, "clean when idle");
     bool ok = true;
@@ -152,11 +152,13 @@ static void ac3_txn_dirty_query() {
 }
 
 static void ac4_lineage() {
-    std::println("\n--- AC4: #2027/#2029 lineage + schema-2105 ---");
+    std::println("\n--- AC4: #2027/#2029 lineage + schema-txn-dirty-compat ---");
     CompilerService cs;
-    CHECK(trail_href(cs, "schema-2027") == 2027, "schema-2027");
-    CHECK(trail_href(cs, "schema-2029") == 2029, "schema-2029");
-    CHECK(trail_href(cs, "schema-2105") == 2105, "schema-2105");
+    CHECK(trail_href(cs, "schema-composite-nested-audit-wired-compat") == 2027,
+          "schema-composite-nested-audit-wired-compat");
+    CHECK(trail_href(cs, "schema-provenance-restamp-recover-wired-compat") == 2029,
+          "schema-provenance-restamp-recover-wired-compat");
+    CHECK(trail_href(cs, "schema-txn-dirty-compat") == 2105, "schema-txn-dirty-compat");
     CHECK(trail_href(cs, "composite-commit-revalidate-total") >= 0, "revalidate key");
     CHECK(trail_href(cs, "composite-commit-reject-total") >= 0, "reject key");
     CHECK(trail_href(cs, "composite-commit-ok-total") >= 0, "ok key");
@@ -183,7 +185,8 @@ static void ac6_source() {
     CHECK(!bound.empty() && bound.find("Issue #2105") != std::string::npos, "boundary #2105");
     CHECK(bound.find("composite_txn_commit") != std::string::npos, "boundary calls commit");
     CHECK(bound.find("note_txn_dirty") != std::string::npos, "txn_dirty note");
-    CHECK(!q.empty() && q.find("schema-2105") != std::string::npos, "query schema-2105");
+    CHECK(!q.empty() && q.find("schema-txn-dirty-compat") != std::string::npos,
+          "query schema-txn-dirty-compat");
     CHECK(q.find("txn-dirty") != std::string::npos, "txn-dirty key");
 }
 
@@ -274,8 +277,10 @@ static void ac2898_3_soft_observe_only() {
 static void ac2898_4_additive_query() {
     std::println("\n--- #2898 AC4: additive query keys + prior surfaces ---");
     CompilerService cs;
-    CHECK(fidelity_href(cs, "schema-2898") == 2898, "2898 AC4: schema-2898");
-    CHECK(fidelity_href(cs, "issue-2898") == 2898, "2898 AC4: issue-2898");
+    CHECK(fidelity_href(cs, "schema-required-type-compat") == 2898,
+          "2898 AC4: schema-required-type-compat");
+    CHECK(fidelity_href(cs, "signature-required-type-compat") == 2898,
+          "2898 AC4: signature-required-type-compat");
     CHECK(fidelity_href(cs, "composite-required-type-wired") == 1, "2898 AC4: wired");
     CHECK(fidelity_href(cs, "composite-required-type-fail-total") >= 0,
           "2898 AC4: fail-total queryable");
@@ -286,7 +291,8 @@ static void ac2898_4_additive_query() {
     CHECK(fidelity_href(cs, "commit-readiness-force-reason-required-type") == 14,
           "2898 AC4: force reason code 14");
     // Prior lineage preserved on same surface.
-    CHECK(fidelity_href(cs, "schema-2610") == 2610, "2898 AC4: schema-2610 preserved");
+    CHECK(fidelity_href(cs, "schema-partial-compat") == 2610,
+          "2898 AC4: schema-partial-compat preserved");
     CHECK(fidelity_href(cs, "composite-auto-partial-from-cone-wired") == 1,
           "2898 AC4: #2610 wired preserved");
     CHECK(aura::compiler::typed_audit::commit_readiness_reason_code("required_type") == 14,
@@ -318,7 +324,8 @@ static void ac2898_5_source_cite() {
           "2898 AC5: body bumps fail");
     CHECK(tc.find("stage_composite_required_unbound_var_for_test") != std::string::npos,
           "2898 AC5: stage helper");
-    CHECK(q.find("schema-2898") != std::string::npos, "2898 AC5: query schema-2898");
+    CHECK(q.find("schema-required-type-compat") != std::string::npos,
+          "2898 AC5: query schema-required-type-compat");
     CHECK(q.find("composite-required-type-fail-total") != std::string::npos,
           "2898 AC5: query fail key");
     CHECK(om.find("composite_required_type_fail_total") != std::string::npos,
@@ -451,14 +458,18 @@ static void ac2983_4_cap_sixteen() {
 static void ac2983_5_additive_query() {
     std::println("\n--- #2983 AC5: additive query keys; #2898/#2610/#2851 preserved ---");
     CompilerService cs;
-    CHECK(fidelity_href(cs, "schema-2983") == 2983, "2983 AC5: schema-2983");
-    CHECK(fidelity_href(cs, "issue-2983") == 2983, "2983 AC5: issue-2983");
+    CHECK(fidelity_href(cs, "schema-composite-required-type-auto-fill-cap-compat") == 2983,
+          "2983 AC5: schema-composite-required-type-auto-fill-cap-compat");
+    CHECK(fidelity_href(cs, "signature-composite-required-type-auto-fill-cap-compat") == 2983,
+          "2983 AC5: signature-composite-required-type-auto-fill-cap-compat");
     CHECK(fidelity_href(cs, "composite-required-type-auto-fill-wired") == 1, "2983 AC5: wired");
     CHECK(fidelity_href(cs, "composite-required-type-auto-fill-cap") == 16, "2983 AC5: cap 16");
     CHECK(fidelity_href(cs, "composite-required-type-auto-fill-total") >= 0,
           "2983 AC5: auto-fill-total");
-    CHECK(fidelity_href(cs, "schema-2898") == 2898, "2983 AC5: schema-2898 preserved");
-    CHECK(fidelity_href(cs, "schema-2610") == 2610, "2983 AC5: schema-2610 preserved");
+    CHECK(fidelity_href(cs, "schema-required-type-compat") == 2898,
+          "2983 AC5: schema-required-type-compat preserved");
+    CHECK(fidelity_href(cs, "schema-partial-compat") == 2610,
+          "2983 AC5: schema-partial-compat preserved");
     CHECK(fidelity_href(cs, "commit-readiness-force-reason-required-type") == 14,
           "2983 AC5: force reason 14");
     CHECK(fidelity_href(cs, "commit-readiness-force-reason-auto-partial") == 6,

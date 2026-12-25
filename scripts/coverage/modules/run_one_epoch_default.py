@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 run_one cites #2822; unset_runs; current_mutation_epoch; base floor
   AC2 always set_pipeline_epoch (no silent skip-only)
   AC3 test suite present
-  AC4 linter wired; schema-2822; no docs/design/2822-*; no test_issue_2822.cpp
+  AC4 linter wired; schema-pipeline-epoch-base-floor-compat; no docs/design/2822-*; no test_issue_2822.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -75,7 +75,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2822", "AC4", obs)
+    must("schema-pipeline-epoch-base-floor-compat", "AC4", obs)
     must("pipeline-epoch-unset-runs-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

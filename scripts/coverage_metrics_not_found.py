@@ -3,7 +3,7 @@
 # scripts/coverage_metrics_not_found.py -- Issue #3645 source-cite gate.
 #
 # AC1: engine:metrics by-name lookup miss returns a typed not-found hash
-#      (ok=#f, status=not-found, name echoed, schema-3531) — no longer
+#      (ok=#f, status=not-found, name echoed, schema-metrics-catalog-runtime) — no longer
 #      make_void(). Built via the #3018 fail-soft builder, so the failure
 #      shape can never void on capacity either.
 # AC2: success shapes unchanged — :all / :prefix keep {"schema", 2}; no
@@ -57,7 +57,7 @@ def _rows(obs: str, test: str, stats_aura: str, build: str) -> list[str]:
     # AC1 — typed not-found hash on by-name miss.
     must("Issue #3645", "AC1 cite", obs)
     must('"not-found"', "AC1 status token", obs)
-    must('{"schema-3531", make_int(3531)}', "AC1 schema stamp", obs)
+    must('{"schema-metrics-catalog-runtime", make_int(3531)}', "AC1 schema stamp", obs)
     must('{"ok", make_bool(false)}', "AC1 ok=#f", obs)
     must('{"name", make_string(nm_idx)}', "AC1 name echo", obs)
     must("return build_hash(miss_kv);", "AC1 routed through #3018 builder", obs)
@@ -107,7 +107,7 @@ def main() -> int:
     stats_aura = _read(STATS_AURA)
     build = wired_text
     if args.self_test:
-        broken = obs.replace("schema-3531", "schema-redacted")
+        broken = obs.replace("schema-metrics-catalog-runtime", "schema-redacted")
         self_fails = _rows(broken, test, stats_aura, build)
         if not self_fails:
             print("self-test FAILED: mutation undetected")

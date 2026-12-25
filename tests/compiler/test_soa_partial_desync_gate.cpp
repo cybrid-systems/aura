@@ -4,7 +4,7 @@
 //
 //   AC1: gate_partial_soa_dirty_sync_ + relower_define_blocks entry
 //   AC2: after successful partial, desync == 0
-//   AC3: query:soa-dirty-stats schema-2181 + three desync counters
+//   AC3: query:soa-dirty-stats schema-soa-dirty-desync-gate-wired-compat + three desync counters
 //   AC4: injected desync → force_full; no under-invalidate
 //   AC5: already-synced happy path still partial-capable
 
@@ -84,7 +84,8 @@ int run_test_soa_partial_desync_gate() {
         CHECK(met.find("soa_dirty_desync_detected_total") != std::string::npos, "detected metric");
         CHECK(met.find("soa_dirty_desync_force_full_total") != std::string::npos, "force_full");
         CHECK(met.find("soa_dirty_desync_synced_bits_total") != std::string::npos, "synced_bits");
-        CHECK(q.find("schema-2181") != std::string::npos, "query schema-2181");
+        CHECK(q.find("schema-soa-dirty-desync-gate-wired-compat") != std::string::npos,
+              "query schema-soa-dirty-desync-gate-wired-compat");
     }
 
     // ── Unit: desync model + sync repairs ──
@@ -190,16 +191,20 @@ int run_test_soa_partial_desync_gate() {
 
     // ── AC3: query schema ──
     {
-        std::println("\n--- AC3: query:soa-dirty-stats schema-2181 ---");
+        std::println(
+            "\n--- AC3: query:soa-dirty-stats schema-soa-dirty-desync-gate-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2181") == 2181, "schema-2181");
-        CHECK(href(cs, "issue-2181") == 2181, "issue-2181");
+        CHECK(href(cs, "schema-soa-dirty-desync-gate-wired-compat") == 2181,
+              "schema-soa-dirty-desync-gate-wired-compat");
+        CHECK(href(cs, "signature-soa-dirty-desync-gate-wired-compat") == 2181,
+              "signature-soa-dirty-desync-gate-wired-compat");
         CHECK(href(cs, "soa-dirty-desync-gate-wired") == 1, "gate wired");
         CHECK(href(cs, "soa_dirty_desync_detected_total") >= 0, "detected key");
         CHECK(href(cs, "soa_dirty_desync_force_full_total") >= 0, "force_full key");
         CHECK(href(cs, "soa_dirty_desync_synced_bits_total") >= 0, "synced_bits key");
-        CHECK(href(cs, "schema-2034") == 2034, "2034 lineage retained");
+        CHECK(href(cs, "schema-soa-cascade-instr-dirty-sync-wired-compat") == 2034,
+              "2034 lineage retained");
     }
 
     // ── Integration: mutate after inject still safe ──

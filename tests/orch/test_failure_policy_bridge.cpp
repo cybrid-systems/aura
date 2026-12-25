@@ -14,7 +14,7 @@
 //   AC1: compose maps onto ParallelPolicy + AgentFailurePolicy without
 //        changing defaults when unused
 //   AC2: residual preference observed via note_workflow_residual_reclaim
-//   AC3: additive orch-module-stats keys + schema-2756
+//   AC3: additive orch-module-stats keys + schema-aura-orch-k-workflow-failure-policy
 //   AC4: FailFast→Cancel, RetryN→RestartN, CircuitBreaker→Cancel+limit,
 //        residual observation
 //   AC5: README + source-cite; no docs/design/
@@ -312,7 +312,8 @@ int run_test_failure_policy_bridge() {
               "AC2: reclaim path symbols preserved");
     }
 
-    // ── Issue #2756 AC3: additive metrics + schema-2756 on query surface.
+    // ── Issue #2756 AC3: additive metrics + schema-aura-orch-k-workflow-failure-policy on query
+    // surface.
     {
         std::println("\n--- #2756 AC3: additive orch-module-stats keys ---");
         auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -323,10 +324,13 @@ int run_test_failure_policy_bridge() {
         CHECK(q.find("workflow-residual-reclaim-under-policy-total") != std::string::npos,
               "AC3: residual-reclaim-under-policy key");
         CHECK(q.find("workflow-failure-policy-wired") != std::string::npos, "AC3: wired sentinel");
-        CHECK(q.find("schema-2756") != std::string::npos, "AC3: schema-2756");
-        CHECK(q.find("issue-2756") != std::string::npos, "AC3: issue-2756");
+        CHECK(q.find("schema-aura-orch-k-workflow-failure-policy") != std::string::npos,
+              "AC3: schema-aura-orch-k-workflow-failure-policy");
+        CHECK(q.find("signature-aura-orch-k-workflow-failure-policy") != std::string::npos,
+              "AC3: signature-aura-orch-k-workflow-failure-policy");
         // Prior surfaces preserved.
-        CHECK(q.find("schema-2229") != std::string::npos, "AC3: schema-2229 preserved");
+        CHECK(q.find("schema-schema-compat-s") != std::string::npos,
+              "AC3: schema-schema-compat-s preserved");
         CHECK(q.find("agent-failure-policy-wired") != std::string::npos,
               "AC3: agent-failure-policy-wired preserved");
         CHECK(g_orch_module_stats.workflow_failure_policy_wired.load() == 1,
@@ -750,11 +754,15 @@ static void ac2843_2_residual_advisory_only() {
 }
 
 static void ac2843_3_schema_and_soft() {
-    std::println("\n--- #2843 AC3: schema-2756 lineage + schema-2843; Soft never denies ---");
+    std::println("\n--- #2843 AC3: schema-aura-orch-k-workflow-failure-policy lineage + "
+                 "schema-aura-orch-k-workflow-compose-aura; Soft never denies ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
-    CHECK(q.find("schema-2756") != std::string::npos, "AC3: schema-2756 lineage on hash/query");
-    CHECK(q.find("schema-2843") != std::string::npos, "AC3: schema-2843");
-    CHECK(q.find("issue-2843") != std::string::npos, "AC3: issue-2843");
+    CHECK(q.find("schema-aura-orch-k-workflow-failure-policy") != std::string::npos,
+          "AC3: schema-aura-orch-k-workflow-failure-policy lineage on hash/query");
+    CHECK(q.find("schema-aura-orch-k-workflow-compose-aura") != std::string::npos,
+          "AC3: schema-aura-orch-k-workflow-compose-aura");
+    CHECK(q.find("signature-aura-orch-k-workflow-compose-aura") != std::string::npos,
+          "AC3: signature-aura-orch-k-workflow-compose-aura");
     CHECK(q.find("workflow-compose-aura-total") != std::string::npos,
           "AC3: workflow-compose-aura-total query key");
     // Soft: prim always returns ok hash (no hard deny path in compose).
@@ -953,7 +961,8 @@ static void ac2974_4_defaults_unchanged() {
 }
 
 static void ac2974_5_additive_metrics() {
-    std::println("\n--- #2974 AC5: workflow-run-total / stage-fail-total / schema-2974 ---");
+    std::println("\n--- #2974 AC5: workflow-run-total / stage-fail-total / "
+                 "schema-aura-orch-k-workflow-run ---");
     using aura::orch::AgentScope;
     using aura::orch::run_workflow;
     using aura::orch::WorkflowStage;
@@ -982,7 +991,8 @@ static void ac2974_5_additive_metrics() {
     CHECK(q.find("workflow-run-total") != std::string::npos, "AC5: workflow-run-total query key");
     CHECK(q.find("workflow-stage-fail-total") != std::string::npos,
           "AC5: workflow-stage-fail-total query key");
-    CHECK(q.find("schema-2974") != std::string::npos, "AC5: schema-2974");
+    CHECK(q.find("schema-aura-orch-k-workflow-run") != std::string::npos,
+          "AC5: schema-aura-orch-k-workflow-run");
     CHECK(q.find("orch:run-workflow") != std::string::npos, "AC5: Aura prim registered");
 }
 
@@ -1120,7 +1130,8 @@ static void ac3206_4_source_linter_no_registry() {
           "3206 AC4: action helper");
     CHECK(scope.find("cancel_all") != std::string::npos, "3206 AC4: cancel_all");
     CHECK(q.find("residual-action") != std::string::npos, "3206 AC4: residual-action hash");
-    CHECK(q.find("schema-3206") != std::string::npos, "3206 AC4: schema-3206");
+    CHECK(q.find("schema-aura-orch-k-workflow-residual-action") != std::string::npos,
+          "3206 AC4: schema-aura-orch-k-workflow-residual-action");
     CHECK(q.find("workflow-residual-cancel-total") != std::string::npos, "3206 AC4: query key");
     CHECK(build.find("check_workflow_residual_action_3206") != std::string::npos,
           "ac3206_5_source_linter: build.py");
@@ -1793,11 +1804,11 @@ static void ac4000_1_missing_keys_serialized() {
           (let ((h (orch:supervise-batch tasks pol :watch-scope #t)))
             (if (and (string=? (hash-ref h "isolation-level") "serialized")
                      (hash-ref h "eval-serialized")
-                     (= (hash-ref h "schema-4000") 4000))
+                     (= (hash-ref h "schema-aura-orch-k-supervise-batch-region-keys") 4000))
                 1 0)))
     )");
-    CHECK(r && is_int(*r) && as_int(*r) == 1,
-          "4000 AC1: no keys → Serialized + eval-serialized=#t + schema-4000");
+    CHECK(r && is_int(*r) && as_int(*r) == 1, "4000 AC1: no keys → Serialized + eval-serialized=#t "
+                                              "+ schema-aura-orch-k-supervise-batch-region-keys");
     ac3206_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
@@ -1832,7 +1843,7 @@ static void ac4000_2_overlap_keys_serialized() {
           (let ((h (orch:supervise-batch tasks pol :watch-scope #t :region-keys keys)))
             (if (and (string=? (hash-ref h "isolation-level") "serialized")
                      (hash-ref h "eval-serialized")
-                     (= (hash-ref h "schema-4000") 4000))
+                     (= (hash-ref h "schema-aura-orch-k-supervise-batch-region-keys") 4000))
                 1 0)))
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1,
@@ -1904,7 +1915,8 @@ static void ac4000_5_source_cite() {
           "4000 AC5: TLS uses spawn/intend SSOT");
     CHECK(agent.find("[:region-keys vec]") != std::string::npos,
           "4000 AC5: usage documents :region-keys");
-    CHECK(agent.find("schema-4000") != std::string::npos, "4000 AC5: schema-4000 on hash");
+    CHECK(agent.find("schema-aura-orch-k-supervise-batch-region-keys") != std::string::npos,
+          "4000 AC5: schema-aura-orch-k-supervise-batch-region-keys on hash");
     CHECK(agent.find("query:4000") == std::string::npos, "4000 AC5: no query:4000");
     CHECK(agent.find("query:supervise-batch-region") == std::string::npos,
           "4000 AC5: no new query key");
@@ -2041,13 +2053,14 @@ static void ac4050_1_watch_path_joins_child() {
         (let ((pol (orch:compose-workflow 'collect-all))
               (tasks (list (lambda () 1))))
           (let ((h (orch:supervise-batch tasks pol :watch-scope #t)))
-            (if (and (= (hash-ref h "schema-4050") 4050)
+            (if (and (= (hash-ref h "schema-aura-orch-k-supervise-batch-scope-join") 4050)
                      (= (hash-ref h "scope-stalled") 0)
                      (hash-ref h "ok"))
                 1 0)))
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1,
-          "4050 AC1: watch path returns schema-4050, clean (no stall, ok)");
+          "4050 AC1: watch path returns schema-aura-orch-k-supervise-batch-scope-join, clean (no "
+          "stall, ok)");
     auto* child = ac4050_last_child(s.root);
     bool row_present = false;
     std::uint64_t reserved = 0;
@@ -2208,7 +2221,7 @@ static void ac4050_4_soft_no_extra_wait() {
         (let ((pol (orch:compose-workflow 'collect-all))
               (tasks (list (lambda () 1))))
           (let ((h (orch:supervise-batch tasks pol :watch-scope #t)))
-            (= (hash-ref h "schema-4050") 4050)))
+            (= (hash-ref h "schema-aura-orch-k-supervise-batch-scope-join") 4050)))
     )");
     CHECK(r && is_bool(*r) && as_bool(*r),
           "4050 AC4: Soft watch path still returns the supervise hash");
@@ -2255,7 +2268,7 @@ static void ac4050_5_keys_and_no_invent() {
                (* 10 (hash-ref h "restart-denied"))
                (hash-ref h "restart-skipped-no-spec")
                (* 1000 (hash-ref h "restart-deferred-body-live"))
-               (hash-ref h "schema-4050"))))
+               (hash-ref h "schema-aura-orch-k-supervise-batch-scope-join"))))
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 4050,
           "4050 AC5: five supervision keys present on the hash (clean run)");

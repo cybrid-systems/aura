@@ -82,10 +82,10 @@ def main() -> int:
     must("ac3085_4_soft_zero_extra", "AC4 test", persist)
     must("3085 AC4: no gen bump", "AC4 gen", persist)
 
-    must_key("schema-3085", "AC5 schema", q)
+    must_key("schema-linear-fast-path-rehydrate-gen-elision", "AC5 schema", q)
     must_key("linear-fast-path-rehydrate-gen-elision-wired", "AC5 wired", q)
-    must("schema-3032", "AC5 lineage 3032", q)
-    must("schema-3063", "AC5 lineage 3063", q)
+    must("schema-rehydrate-miss-invalidate", "AC5 lineage 3032", q)
+    must("schema-steal-densify-success-invalidate", "AC5 lineage 3063", q)
     must("ac3085_5_schema_and_linter", "AC5 test", persist)
     must("ac3085_hermetic_lowering_block", "AC5 escape", esc)
     must("check_domain_misc", "AC5 wiring", wired_text)

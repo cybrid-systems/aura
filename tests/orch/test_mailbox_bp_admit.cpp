@@ -13,7 +13,7 @@
 //        per #2155 parity).
 //   AC2: Metrics — spawn_bp_admit_reject_total bumps on reject;
 //        mailbox_bp_recent_total reflects the underlying BP events;
-//        query:orch-module-stats surfaces both keys + schema-2228.
+//        query:orch-module-stats surfaces both keys + schema-aura-orch-k-mailbox-bp-admit.
 //   AC3: Happy path — under threshold (or no BP), spawn succeeds
 //        with normal AgentHandle. BP on send still returns
 //        Backpressure to the caller (admission is additive).
@@ -47,7 +47,7 @@
 //                                       query:orch-module-stats
 //                                       new keys (mailbox-bp-recent-total
 //                                       + spawn-bp-admit-reject-total
-//                                       + schema-2228)
+//                                       + schema-aura-orch-k-mailbox-bp-admit)
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -445,8 +445,10 @@ int run_test_mailbox_bp_admit() {
                   static_cast<std::int64_t>(
                       g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed)),
               "AC2: query primitive surfaces mailbox-bp-recent-total");
-        CHECK(href(cs, "schema-2228") == 2228, "AC2: schema-2228 == 2228");
-        CHECK(href(cs, "issue-2228") == 2228, "AC2: issue-2228 == 2228");
+        CHECK(href(cs, "schema-aura-orch-k-mailbox-bp-admit") == 2228,
+              "AC2: schema-aura-orch-k-mailbox-bp-admit == 2228");
+        CHECK(href(cs, "signature-aura-orch-k-mailbox-bp-admit") == 2228,
+              "AC2: signature-aura-orch-k-mailbox-bp-admit == 2228");
     }
 
     // ── AC3: happy path — under threshold, spawn succeeds ──────
@@ -590,7 +592,7 @@ int run_test_mailbox_bp_admit() {
     //      new BP → spawn succeeds.
     // AC2: send_backpressure_total remains monotonic cumulative.
     // AC3: threshold=0 → no admit reject from BP (legacy).
-    // AC4: additive query keys + schema-2398; #2228 keys intact.
+    // AC4: additive query keys + schema-aura-orch-k-mailbox-bp-recent-window; #2228 keys intact.
     // AC5: storm then recovery + source-cite.
     {
         std::println("\n--- #2398 AC1: fill mailbox → reject → quiet → admit ---");
@@ -728,10 +730,13 @@ int run_test_mailbox_bp_admit() {
         std::println("\n--- #2398 AC4: query keys additive; #2228 preserved ---");
         CHECK(href(cs, "mailbox-bp-recent-total") >= 0, "#2398 AC4: #2228 recent key intact");
         CHECK(href(cs, "spawn-bp-admit-reject-total") >= 0, "#2398 AC4: #2228 reject key intact");
-        CHECK(href(cs, "schema-2228") == 2228, "#2398 AC4: schema-2228 preserved");
+        CHECK(href(cs, "schema-aura-orch-k-mailbox-bp-admit") == 2228,
+              "#2398 AC4: schema-aura-orch-k-mailbox-bp-admit preserved");
         CHECK(href(cs, "mailbox-bp-window-ms") >= 0, "#2398 AC4: mailbox-bp-window-ms present");
-        CHECK(href(cs, "schema-2398") == 2398, "#2398 AC4: schema-2398 == 2398");
-        CHECK(href(cs, "issue-2398") == 2398, "#2398 AC4: issue-2398 == 2398");
+        CHECK(href(cs, "schema-aura-orch-k-mailbox-bp-recent-window") == 2398,
+              "#2398 AC4: schema-aura-orch-k-mailbox-bp-recent-window == 2398");
+        CHECK(href(cs, "signature-aura-orch-k-mailbox-bp-recent-window") == 2398,
+              "#2398 AC4: signature-aura-orch-k-mailbox-bp-recent-window == 2398");
         CHECK(href(cs, "mailbox-bp-decay-wired") == 1, "#2398 AC4: decay-wired sentinel");
     }
 
@@ -1047,8 +1052,10 @@ int run_test_mailbox_bp_admit() {
 
     {
         std::println("\n--- #2780 ac2780_source_and_query ---");
-        CHECK(href(cs, "schema-2780") == 2780, "ac2780_source_and_query: schema-2780");
-        CHECK(href(cs, "issue-2780") == 2780, "ac2780_source_and_query: issue-2780");
+        CHECK(href(cs, "schema-aura-orch-k-mailbox-bp-scope-decay-race") == 2780,
+              "ac2780_source_and_query: schema-aura-orch-k-mailbox-bp-scope-decay-race");
+        CHECK(href(cs, "signature-aura-orch-k-mailbox-bp-scope-decay-race") == 2780,
+              "ac2780_source_and_query: signature-aura-orch-k-mailbox-bp-scope-decay-race");
         CHECK(href(cs, "scope-bp-decay-race-wired") == 1,
               "ac2780_source_and_query: scope-bp-decay-race-wired");
         // Source-cite: note increments under lock; decay zeros under lock.
@@ -1194,8 +1201,10 @@ int run_test_mailbox_bp_admit() {
 
         std::println("\n--- #2925 AC5: metrics + query + Soft ---");
         {
-            CHECK(href(cs, "schema-2925") == 2925, "2925 AC5: schema-2925");
-            CHECK(href(cs, "issue-2925") == 2925, "2925 AC5: issue-2925");
+            CHECK(href(cs, "schema-agent-producer-throttle-clear-total-compat") == 2925,
+                  "2925 AC5: schema-agent-producer-throttle-clear-total-compat");
+            CHECK(href(cs, "signature-agent-producer-throttle-clear-total-compat") == 2925,
+                  "2925 AC5: signature-agent-producer-throttle-clear-total-compat");
             CHECK(href(cs, "producer-bp-budget-wired") == 1, "2925 AC5: wired sentinel");
             CHECK(href(cs, "agent-producer-throttle-enter-total") >= 0,
                   "2925 AC5: enter query key");
@@ -1358,8 +1367,11 @@ int run_test_mailbox_bp_admit() {
         std::println("\n--- #2972 AC5: additive metrics + Soft + no invent ---");
         {
             CHECK(kMailboxCreditInflightIssue == 2972, "2972 AC5: issue stamp");
-            CHECK(href(cs, "schema-2972") == 2972, "2972 AC5: schema-2972 on orch-module-stats");
-            CHECK(href(cs, "issue-2972") == 2972, "2972 AC5: issue-2972");
+            CHECK(href(cs, "schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight") == 2972,
+                  "2972 AC5: schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight on "
+                  "orch-module-stats");
+            CHECK(href(cs, "signature-aura-serve-mf-mailbox-k-mailbox-credit-inflight") == 2972,
+                  "2972 AC5: signature-aura-serve-mf-mailbox-k-mailbox-credit-inflight");
             CHECK(href(cs, "mailbox-credit-wired") == 1, "2972 AC5: mailbox-credit-wired");
             CHECK(href(cs, "mailbox-credit-bp-total") >= 0, "2972 AC5: mailbox-credit-bp-total");
             CHECK(href(cs, "mailbox-inflight-hwm") >= 0, "2972 AC5: mailbox-inflight-hwm");

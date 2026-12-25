@@ -152,15 +152,19 @@ def main() -> int:
         sec = SEC.read_text(encoding="utf-8", errors="replace")
         for key in (
             "security-schedule-mutate-admit-wired",
-            "schema-2630",
-            "issue-2630",
+            "schema-security-schedule-mutate-admit-wired-compat",
+            "signature-security-schedule-mutate-admit-wired-compat",
         ):
             if key not in sec:
                 failures.append(
                     f"AC5: evaluator_primitives_security.cpp does not expose {key} on query:security-schedule-gate"
                 )
         # Compatibility: prior #2590 keys preserved.
-        for key in ("security-schedule-gate-wired", "schema-2590", "issue-2590"):
+        for key in (
+            "security-schedule-gate-wired",
+            "schema-security-schedule-gate-wired-compat",
+            "signature-security-schedule-gate-wired-compat",
+        ):
             if key not in sec:
                 failures.append(
                     f"AC5: evaluator_primitives_security.cpp does not preserve "
@@ -315,11 +319,11 @@ def self_test() -> int:
         good_sec = tmp / "sec.cpp"
         good_sec.write_text(
             '{"security-schedule-mutate-admit-wired", make_int(1)},\n'
-            '{"schema-2630", make_int(2630)},\n'
-            '{"issue-2630", make_int(2630)},\n'
+            '{"schema-security-schedule-mutate-admit-wired-compat", make_int(2630)},\n'
+            '{"signature-security-schedule-mutate-admit-wired-compat", make_int(2630)},\n'
             '{"security-schedule-gate-wired", make_int(1)},\n'
-            '{"schema-2590", make_int(2590)},\n'
-            '{"issue-2590", make_int(2590)},\n',
+            '{"schema-security-schedule-gate-wired-compat", make_int(2590)},\n'
+            '{"signature-security-schedule-gate-wired-compat", make_int(2590)},\n',
             encoding="utf-8",
         )
 

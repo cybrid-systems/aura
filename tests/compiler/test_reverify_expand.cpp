@@ -7,7 +7,7 @@
 //   AC2: No priority roots → expand never taken (zero cost)
 //   AC3: Expand never loops; expand_total increments by at most 1 per solve
 //   AC4: Production TIMEOUT escalate path unchanged (source-cite)
-//   AC5: Query schema-2356 additive; source-cite expand site
+//   AC5: Query schema-delta-reverify-expand-wired-compat additive; source-cite expand site
 
 #include "test_harness.hpp"
 
@@ -176,15 +176,18 @@ static void ac4_timeout_escalate_source() {
 
 // ── AC5: query + source-cite ──
 static void ac5_query_and_source() {
-    std::println("\n--- AC5: query schema-2356 + source-cite ---");
+    std::println("\n--- AC5: query schema-delta-reverify-expand-wired-compat + source-cite ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(svc, "schema-2356") == 2356, "AC5: schema-2356");
-    CHECK(href(svc, "issue-2356") == 2356, "AC5: issue-2356");
+    CHECK(href(svc, "schema-delta-reverify-expand-wired-compat") == 2356,
+          "AC5: schema-delta-reverify-expand-wired-compat");
+    CHECK(href(svc, "signature-delta-reverify-closure-wired-compat") == 2356,
+          "AC5: signature-delta-reverify-closure-wired-compat");
     CHECK(href(svc, "delta-reverify-expand-wired") == 1, "AC5: wired");
     CHECK(href(svc, "delta-reverify-expand-total") >= 0, "AC5: expand-total");
     // Lineage
-    CHECK(href(svc, "schema-2146") == 2146, "AC5: schema-2146 retained");
+    CHECK(href(svc, "schema-reverify-max-limit-compat") == 2146,
+          "AC5: schema-reverify-max-limit-compat retained");
 
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     const auto met = read_file("src/compiler/observability_metrics.h");
@@ -194,7 +197,8 @@ static void ac5_query_and_source() {
     CHECK(tci.find("expand_limit") != std::string::npos, "AC5: expand_limit formula");
     CHECK(met.find("delta_reverify_expand_total") != std::string::npos, "AC5: metrics field");
     CHECK(q.find("delta-reverify-expand-total") != std::string::npos, "AC5: query key");
-    CHECK(q.find("schema-2356") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-delta-reverify-expand-wired-compat") != std::string::npos,
+          "AC5: query schema");
 }
 
 } // namespace

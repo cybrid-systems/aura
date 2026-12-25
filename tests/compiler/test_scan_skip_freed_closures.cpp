@@ -307,7 +307,8 @@ static void ac8_phase2_env_id_remap() {
           std::format("AC8: gc_env_frames_remapped_total {} > baseline {}",
                       load_u64(m->gc_env_frames_remapped_total), env_frames_before));
 
-    // query:envframe-lifetime-stats exposes phase=3 + schema-2087 lineage + schema-2164.
+    // query:envframe-lifetime-stats exposes phase=3 + schema-env-frames-remapped-compat-a lineage +
+    // schema-site-compact-sweep-constructs-compat.
     auto h = cs.eval(R"((engine:metrics "query:envframe-lifetime-stats"))");
     CHECK(h && aura::compiler::types::is_hash(*h),
           "AC8: query:envframe-lifetime-stats returns hash");
@@ -317,28 +318,28 @@ static void ac8_phase2_env_id_remap() {
         CHECK(phase && aura::compiler::types::is_int(*phase) &&
                   aura::compiler::types::as_int(*phase) == 3,
               "AC8/H4: query phase == 3");
-        auto s2087 =
-            cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-2087"))");
+        auto s2087 = cs.eval(
+            R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-env-frames-remapped-compat-a"))");
         CHECK(s2087 && aura::compiler::types::is_int(*s2087) &&
                   aura::compiler::types::as_int(*s2087) == 2087,
-              "AC8: schema-2087 == 2087 (lineage retained)");
-        auto s2164 =
-            cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-2164"))");
+              "AC8: schema-env-frames-remapped-compat-a == 2087 (lineage retained)");
+        auto s2164 = cs.eval(
+            R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-site-compact-sweep-constructs-compat"))");
         CHECK(s2164 && aura::compiler::types::is_int(*s2164) &&
                   aura::compiler::types::as_int(*s2164) == 2164,
-              "AC8/H4: schema-2164 == 2164");
+              "AC8/H4: schema-site-compact-sweep-constructs-compat == 2164");
     }
 
     // query:gc-compact-stats exposes closures-compacted + env-frames-remapped
-    // + schema-2087 lineage.
+    // + schema-env-frames-remapped-compat-a lineage.
     auto g = cs.eval(R"((engine:metrics "query:gc-compact-stats"))");
     CHECK(g && aura::compiler::types::is_hash(*g), "AC8: query:gc-compact-stats returns hash");
     if (g && aura::compiler::types::is_hash(*g)) {
-        auto s2087g =
-            cs.eval(R"((hash-ref (engine:metrics "query:gc-compact-stats") "schema-2087"))");
+        auto s2087g = cs.eval(
+            R"((hash-ref (engine:metrics "query:gc-compact-stats") "schema-env-frames-remapped-compat-a"))");
         CHECK(s2087g && aura::compiler::types::is_int(*s2087g) &&
                   aura::compiler::types::as_int(*s2087g) == 2087,
-              "AC8: gc-compact-stats schema-2087 == 2087");
+              "AC8: gc-compact-stats schema-env-frames-remapped-compat-a == 2087");
     }
 }
 // Issue #2164: hold-pin — Guard blocks compact_env_frames while live.
@@ -484,16 +485,16 @@ static void ac_h4_phase_and_schema() {
     CHECK(phase && aura::compiler::types::is_int(*phase) &&
               aura::compiler::types::as_int(*phase) == 3,
           "AC_H4: query phase == 3");
-    auto s2164 =
-        cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-2164"))");
+    auto s2164 = cs.eval(
+        R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-site-compact-sweep-constructs-compat"))");
     CHECK(s2164 && aura::compiler::types::is_int(*s2164) &&
               aura::compiler::types::as_int(*s2164) == 2164,
-          "AC_H4: schema-2164 present");
-    auto s2087 =
-        cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-2087"))");
+          "AC_H4: schema-site-compact-sweep-constructs-compat present");
+    auto s2087 = cs.eval(
+        R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-env-frames-remapped-compat-a"))");
     CHECK(s2087 && aura::compiler::types::is_int(*s2087) &&
               aura::compiler::types::as_int(*s2087) == 2087,
-          "AC_H4: schema-2087 retained");
+          "AC_H4: schema-env-frames-remapped-compat-a retained");
     auto wired =
         cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "hold-pin-wired"))");
     CHECK(wired && aura::compiler::types::is_int(*wired) &&
@@ -661,7 +662,8 @@ static void ac3535_5_source_cite_no_invent() {
     CHECK(obs.find("query:envframe-cross-evaluator") == std::string::npos, "3741: no new query:*");
     CHECK(panic.find("expected_evaluator_id") != std::string::npos,
           "3535 AC5: PanicCheckpoint #1393 mirror");
-    CHECK(obs.find("schema-3535") != std::string::npos, "3535 AC5: schema-3535");
+    CHECK(obs.find("schema-env-frame-cross-evaluator-skip") != std::string::npos,
+          "3535 AC5: schema-env-frame-cross-evaluator-skip");
     CHECK(obs.find("cross-evaluator-skip-total") != std::string::npos, "3535 AC5: additive key");
     CHECK(obs.find("query:envframe-cross-evaluator") == std::string::npos,
           "3535 AC5: no new query:*");
@@ -673,12 +675,12 @@ static void ac3535_5_source_cite_no_invent() {
     CHECK(read_src("scripts/coverage/checks/check_envframe_cross_evaluator_3535.py").empty(),
           "3535 AC5: no substring-only py linter");
     CompilerService cs;
-    auto schema =
-        cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-3535"))");
+    auto schema = cs.eval(
+        R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-env-frame-cross-evaluator-skip"))");
     CHECK(schema && aura::compiler::types::is_int(*schema) &&
               (aura::compiler::types::as_int(*schema) == 3535 ||
                aura::compiler::types::as_int(*schema) == -1),
-          "3535 AC5: schema-3535 queryable or hash-ref skip");
+          "3535 AC5: schema-env-frame-cross-evaluator-skip queryable or hash-ref skip");
 }
 
 static void ac3741_compact_sweep_scans_expected_and_refuse_apply() {

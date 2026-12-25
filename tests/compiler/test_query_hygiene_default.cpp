@@ -6,10 +6,10 @@
 //   AC1: Default query:pattern / query:filter skip MacroIntroduced; include
 //        flag restores previous behaviour
 //   AC2: Composite index rebuild stamps marker dimension (user-only index)
-//   AC3: hygiene_skip_total / hygiene_include_total + schema-2525
+//   AC3: hygiene_skip_total / hygiene_include_total + schema-schema-compat-w
 //   AC4: Concurrent mutate + query under shared_lock does not crash
 //   AC5: Prefer-existing #2123 suite + this residual unconstrained-default case
-//   AC6: Agent contract documented; no schema break on schema-2123
+//   AC6: Agent contract documented; no schema break on schema-schema-compat-m
 
 #include "test_harness.hpp"
 
@@ -125,16 +125,17 @@ static void ac2_index_marker_dimension() {
 
 // ── AC3 ──
 static void ac3_stats_surface() {
-    std::println("\n--- AC3: hygiene_skip / include + schema-2525 ---");
+    std::println("\n--- AC3: hygiene_skip / include + schema-schema-compat-w ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC3: macro workspace");
     (void)cs.eval("(query :pattern \"*\")");
     (void)cs.eval("(query :pattern \"*\" :include-macro-introduced #t)");
     (void)cs.eval("(query :pattern \"...\")"); // unconstrained walk
 
-    CHECK(href(cs, "schema-2525") == 2525, "AC3: schema-2525");
-    CHECK(href(cs, "issue-2525") == 2525, "AC3: issue-2525");
-    CHECK(href(cs, "schema-2123") == 2123, "AC3: schema-2123 retained (no break)");
+    CHECK(href(cs, "schema-schema-compat-w") == 2525, "AC3: schema-schema-compat-w");
+    CHECK(href(cs, "signature-schema-compat-h") == 2525, "AC3: signature-schema-compat-h");
+    CHECK(href(cs, "schema-schema-compat-m") == 2123,
+          "AC3: schema-schema-compat-m retained (no break)");
     CHECK(href(cs, "schema") == 2123, "AC3: primary schema still 2123");
     CHECK(href(cs, "hygiene_skip_total") >= 0, "AC3: hygiene_skip_total");
     CHECK(href(cs, "hygiene-skip-total") >= 0, "AC3: hygiene-skip-total kebab");
@@ -223,8 +224,10 @@ static void ac5_ac6_lineage_and_contract() {
           "AC6: Agent contract documented");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
-    CHECK(q.find("schema-2525") != std::string::npos, "AC6: schema-2525 on stats");
-    CHECK(q.find("schema-2123") != std::string::npos, "AC6: schema-2123 retained");
+    CHECK(q.find("schema-schema-compat-w") != std::string::npos,
+          "AC6: schema-schema-compat-w on stats");
+    CHECK(q.find("schema-schema-compat-m") != std::string::npos,
+          "AC6: schema-schema-compat-m retained");
 }
 
 } // namespace

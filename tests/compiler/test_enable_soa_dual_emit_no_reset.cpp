@@ -5,7 +5,8 @@
 //   AC1: source cites #2821; skip-reset; force_reset param
 //   AC2: second enable preserves SoA functions; metric advances
 //   AC3: force_reset=true wipes; first enable still resets from cold
-//   AC4: schema-2821 query; this suite + linter; no docs/design/2821-*
+//   AC4: schema-enable-soa-dual-emit-skip-reset-wired-compat query; this suite + linter; no
+//   docs/design/2821-*
 
 #include "test_harness.hpp"
 
@@ -138,14 +139,18 @@ int run_test_enable_soa_dual_emit_no_reset() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2821 query keys ---");
+        std::println(
+            "\n--- AC4: schema-enable-soa-dual-emit-skip-reset-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2821") == 2821, "AC4: schema-2821");
-        CHECK(href(cs, "issue-2821") == 2821, "AC4: issue-2821");
+        CHECK(href(cs, "schema-enable-soa-dual-emit-skip-reset-wired-compat") == 2821,
+              "AC4: schema-enable-soa-dual-emit-skip-reset-wired-compat");
+        CHECK(href(cs, "signature-enable-soa-dual-emit-skip-reset-wired-compat") == 2821,
+              "AC4: signature-enable-soa-dual-emit-skip-reset-wired-compat");
         CHECK(href(cs, "enable-soa-dual-emit-skip-reset-wired") == 1, "AC4: wired");
         CHECK(href(cs, "enable-soa-dual-emit-skip-reset-total") >= 0, "AC4: skip total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2821") != std::string::npos, "AC4: obs schema-2821");
+        CHECK(obs.find("schema-enable-soa-dual-emit-skip-reset-wired-compat") != std::string::npos,
+              "AC4: obs schema-enable-soa-dual-emit-skip-reset-wired-compat");
         CHECK(obs.find("enable-soa-dual-emit-skip-reset-total") != std::string::npos,
               "AC4: obs skip key");
     }

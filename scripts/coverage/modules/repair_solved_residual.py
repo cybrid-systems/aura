@@ -6,7 +6,7 @@ Production try_instance_repair_before_full reindexes unmapped
 INSTANCE/SUBTYPE (densify/steal remount) and refuses finally-SOLVED
 while unprocessed dirty remains. drain_pending_full_solve_before_commit
 treats dirty_count_ residual (empty pending/locality) as a #3031 face.
-Soft/Off: no extra scan. Additive schema-3253; reuse #3031 residual.
+Soft/Off: no extra scan. Additive schema-pending-full-solve-residual-wired-compat; reuse #3031 residual.
 
 Contract (one row per AC):
   AC1  production repair SOLVED + injected dirty → drain rejects
@@ -78,9 +78,9 @@ def main() -> int:
     must("linear_move_drop_elision_ok", "AC5 linear", aud)
     must("ac3253_5_ir_jit_commit_readiness", "AC5 test", t)
 
-    must_key("schema-3253", "AC6 schema", q)
+    must_key("schema-pending-full-solve-residual-wired-compat", "AC6 schema", q)
     must_key("repair-solved-residual-wired", "AC6 wired", q)
-    must_key("schema-3031", "AC6 3031", q)
+    must_key("schema-pending-full-solve-residual", "AC6 3031", q)
     must("check_domain_gc", "AC6 build", wired_text)
     must("ac3253_6_source_and_linter", "AC6 test", t)
     if (ROOT / "tests" / "compiler" / "test_issue_3253.cpp").is_file():

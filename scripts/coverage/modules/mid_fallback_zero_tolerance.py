@@ -8,7 +8,7 @@ Contract (one row per AC):
   AC2 Soft / Sampled + mid=0 → still generates join stamp + gen counter
   AC3 non-zero caller / epoch / RQ mid preference unchanged
   AC4 Agent-visible mid-fallback-refused / refused-total metric
-  AC5 Additive query keys + schema-2836; #2493/#2635 surfaces preserved
+  AC5 Additive query keys + schema-zero-tolerance-wired-compat; #2493/#2635 surfaces preserved
   AC6 Source-cite + coverage linter; extend audit mid test; no docs/design/
 
 Exit 0 = all rows satisfied.
@@ -70,10 +70,10 @@ def main() -> int:
     must("audit_mid_fallback_refused_total", "AC4", sec)
 
     # AC5 — schema + preserved surfaces
-    must("schema-2836", "AC5", sec)
-    must("issue-2836", "AC5", sec)
+    must("schema-zero-tolerance-wired-compat", "AC5", sec)
+    must("signature-zero-tolerance-wired-compat", "AC5", sec)
     must("zero-tolerance-wired", "AC5", sec)
-    must("schema-2594", "AC5", sec)
+    must("schema-audit-mid-fallback-slo-wired-compat", "AC5", sec)
     must("check_domain_misc", "AC5", wired_text)
     must("mid_fallback_hard_deny", "AC5", linter_guarded)
 

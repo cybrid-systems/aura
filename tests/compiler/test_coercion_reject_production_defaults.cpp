@@ -324,17 +324,21 @@ int run_test_coercion_reject_production_defaults() {
 
     // ── AC5: query + source ──
     {
-        std::println("\n--- AC5: query schema-2185 + source wiring ---");
+        std::println("\n--- AC5: query schema-coercion-provenance-reject-production-wired-compat + "
+                     "source wiring ---");
         reset_process();
         apply_production_security_defaults();
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2185") == 2185, "schema-2185");
-        CHECK(href(cs, "issue-2185") == 2185, "issue-2185");
+        CHECK(href(cs, "schema-coercion-provenance-reject-production-wired-compat") == 2185,
+              "schema-coercion-provenance-reject-production-wired-compat");
+        CHECK(href(cs, "signature-coercion-provenance-reject-production-wired-compat") == 2185,
+              "signature-coercion-provenance-reject-production-wired-compat");
         CHECK(href(cs, "coercion-provenance-reject-production-wired") == 1, "wired");
         CHECK(href(cs, "reject-apply-on-provenance-miss") == 1, "query reject on");
         CHECK(href(cs, "force-audit-on-provenance-miss") == 1, "query force-audit");
-        CHECK(href(cs, "schema-2102") == 2102, "2102 lineage retained");
+        CHECK(href(cs, "schema-provenance-miss-force-audit-wired-compat") == 2102,
+              "2102 lineage retained");
         CHECK(href(cs, "coercion-provenance-miss-reject-total") >= 0, "reject total key");
 
         const auto sd = read_file("src/compiler/security_defaults.hh");

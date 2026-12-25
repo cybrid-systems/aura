@@ -5,7 +5,7 @@
   AC1: remount_capture_cells_via_densify_ + densify remap publish
   AC2: env_gen PRIMARY before cell remap
   AC3: empty densify context early return
-  AC4: metrics + query keys + schema-2297
+  AC4: metrics + query keys + schema-closure-capture-cell-remap-fail-total-compat
   AC5: RootRemapPass publish + tests
 
 Exit 0 = all ACs satisfied.
@@ -58,7 +58,7 @@ def main() -> int:
     must("closure_capture_cell_remap_fail_total{0}", "AC4", met)
     must("aura_bump_closure_capture_cell_remap_ok_total", "AC4", bc)
     must("closure-capture-cell-remap-ok-total", "AC4", q)
-    must("schema-2297", "AC4", q)
+    must("schema-closure-capture-cell-remap-fail-total-compat", "AC4", q)
     must("capture-cell-remap-wired", "AC4", q)
 
     must("aura_set_densify_object_remap", "AC5", rp)

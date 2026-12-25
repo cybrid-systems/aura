@@ -5,7 +5,7 @@
 //   AC1: mark_used_slots has Branch/Jump cases; cites #2834; metric
 //   AC2: Branch(cond, 1, 2) does not protect pure dead slots 1 and 2
 //   AC3: Jump(0) does not protect pure dead slot 0 when unused
-//   AC4: schema-2834 query; this suite + linter; no docs/design/2834-*
+//   AC4: schema-dce-branch-block-id-wired-compat query; this suite + linter; no docs/design/2834-*
 
 #include "test_harness.hpp"
 
@@ -140,14 +140,17 @@ int run_test_dce_branch_block_id_overprotect() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2834 query keys ---");
+        std::println("\n--- AC4: schema-dce-branch-block-id-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2834") == 2834, "AC4: schema-2834");
-        CHECK(href(cs, "issue-2834") == 2834, "AC4: issue-2834");
+        CHECK(href(cs, "schema-dce-branch-block-id-wired-compat") == 2834,
+              "AC4: schema-dce-branch-block-id-wired-compat");
+        CHECK(href(cs, "signature-dce-branch-block-id-wired-compat") == 2834,
+              "AC4: signature-dce-branch-block-id-wired-compat");
         CHECK(href(cs, "dce-branch-block-id-wired") == 1, "AC4: wired");
         CHECK(href(cs, "dce-branch-block-id-overprotect-total") >= 0, "AC4: total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2834") != std::string::npos, "AC4: obs schema-2834");
+        CHECK(obs.find("schema-dce-branch-block-id-wired-compat") != std::string::npos,
+              "AC4: obs schema-dce-branch-block-id-wired-compat");
         auto lint = read_file("scripts/coverage/modules/dce_branch_block_id_overprotect.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2834") != std::string::npos, "AC4: linter cites 2834");

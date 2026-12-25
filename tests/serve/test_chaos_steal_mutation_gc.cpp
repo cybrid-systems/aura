@@ -12,8 +12,9 @@
 //        fail-closed asserts; #ifdef AURA_CHAOS_INVARIANTS (canary env)
 //   AC3 (#2315): Pass criteria — zero invariant failures; no deadlock
 //        (timeout watchdog + fibers_finished == k_fibers)
-//   AC4 (#2315/#2931): Observability — end-of-run snapshot schema-2310…2314
-//        + schema-2846 residual-after-exit lineage
+//   AC4 (#2315/#2931): Observability — end-of-run snapshot
+//   schema-steal-snapshot-mismatch-force-deopt-total-compat…2314
+//        + schema-close-residual-defer-after-exit-wired-compat residual-after-exit lineage
 //   AC5 (#2315): CI opt-in via AURA_CHAOS_STEAL_GC=1; EXCLUDE_FROM_ALL
 //
 // Issue #2931: promote to nightly hard gate (residual-after-exit + resume-fence
@@ -408,46 +409,61 @@ static void run_chaos_matrix() {
     // AC4: end-of-run snapshot — query primitives with schema sentinels
     std::println("\n=== #2315/#2931 chaos end-of-run snapshot ===");
     std::println("  fibers_finished: {}", st.fibers_done.load());
-    std::println("  [schema-2310] steal-snapshot-mismatch-force-deopt-total: {}",
+    std::println("  [schema-steal-snapshot-mismatch-force-deopt-total-compat] "
+                 "steal-snapshot-mismatch-force-deopt-total: {}",
                  hash_int(cs, "query:orchestration-steal-outermost-stats",
                           "steal-snapshot-mismatch-force-deopt-total"));
-    std::println("  [schema-2311] render-fast-exit-total: {}",
-                 hash_int(cs, "query:mutation-boundary-hold-stats", "render-fast-exit-total"));
-    std::println("  [schema-2312] mailbox-deferred-mutation-hold-total: {}",
+    std::println(
+        "  [schema-render-fast-exit-suppressed-match-total-compat] render-fast-exit-total: {}",
+        hash_int(cs, "query:mutation-boundary-hold-stats", "render-fast-exit-total"));
+    std::println("  [schema-mutation-region-overlap-hard-reject-wired-compat] "
+                 "mailbox-deferred-mutation-hold-total: {}",
                  hash_int(cs, "query:mf-mailbox-stats", "mailbox-deferred-mutation-hold-total"));
     std::println(
-        "  [schema-2313] mutation-hold-over-budget-total: {}",
+        "  [schema-mutation-hold-over-budget-wired-compat] mutation-hold-over-budget-total: {}",
         hash_int(cs, "query:mutation-boundary-hold-stats", "mutation-hold-over-budget-total"));
     std::println(
-        "  [schema-2314] residual-defer-cleared-on-steal-total: {}",
+        "  [schema-residual-defer-steal-interlock-wired-compat] "
+        "residual-defer-cleared-on-steal-total: {}",
         hash_int(cs, "query:gc-defer-reason-stats", "residual-defer-cleared-on-steal-total"));
-    // #2931 AC4: schema-2846 residual-after-exit lineage (process counter +
-    // engine:metrics key on query:mutation-boundary-hold-stats).
+    // #2931 AC4: schema-close-residual-defer-after-exit-wired-compat residual-after-exit lineage
+    // (process counter + engine:metrics key on query:mutation-boundary-hold-stats).
     std::println(
-        "  [schema-2846] residual-defer-after-exit-total: {} (process={})",
+        "  [schema-close-residual-defer-after-exit-wired-compat] residual-defer-after-exit-total: "
+        "{} (process={})",
         hash_int(cs, "query:mutation-boundary-hold-stats", "residual-defer-after-exit-total"),
         after_exit1);
     std::println(
-        "  [schema-2846] residual-defer-after-exit-wired: {}",
+        "  [schema-close-residual-defer-after-exit-wired-compat] residual-defer-after-exit-wired: "
+        "{}",
         hash_int(cs, "query:mutation-boundary-hold-stats", "residual-defer-after-exit-wired"));
     std::println(
         "  steal-outermost-mutation-boundary-total: {}",
         hash_int(cs, "query:orchestration-steal-outermost-stats", "outermost-steal-total"));
     std::println("  resume_fence_fail_total: {}  ticket_mismatch: {}", resume_fence1, ticket1);
-    // Issue #3001: schema-2957 / schema-2745 / schema-2901 residual-arm snapshot.
-    std::println("  [schema-2957] steal-safety-residual-lifetime-proof-reject-total: {}",
+    // Issue #3001: schema-steal-safety-residual-rearm-resample-wired-compat-a /
+    // schema-steal-safety-residual-envframe-lag-total-compat /
+    // schema-steal-decision-per-fiber-wired-compat residual-arm snapshot.
+    std::println("  [schema-steal-safety-residual-rearm-resample-wired-compat-a] "
+                 "steal-safety-residual-lifetime-proof-reject-total: {}",
                  hash_int(cs, "query:gc-defer-reason-stats",
                           "steal-safety-residual-lifetime-proof-reject-total"));
     std::println(
-        "  [schema-2745] steal-safety-residual-envframe-lag-total: {}",
+        "  [schema-steal-safety-residual-envframe-lag-total-compat] "
+        "steal-safety-residual-envframe-lag-total: {}",
         hash_int(cs, "query:gc-defer-reason-stats", "steal-safety-residual-envframe-lag-total"));
     std::println(
-        "  [schema-2901] steal-safety-residual-rearm-race-total: {}",
+        "  [schema-steal-decision-per-fiber-wired-compat] steal-safety-residual-rearm-race-total: "
+        "{}",
         hash_int(cs, "query:gc-defer-reason-stats", "steal-safety-residual-rearm-race-total"));
 
     // AC5 source-cite (this test cites all P0/P1 issues this integrates)
-    CHECK(true, "AC5: chaos end-of-run snapshot wired (schema-2310..2314 + schema-2846)");
-    CHECK(true, "AC5/#3001: schema-2957 / schema-2745 / schema-2901 snapshot");
+    CHECK(true, "AC5: chaos end-of-run snapshot wired "
+                "(schema-steal-snapshot-mismatch-force-deopt-total-compat..2314 + "
+                "schema-close-residual-defer-after-exit-wired-compat)");
+    CHECK(true, "AC5/#3001: schema-steal-safety-residual-rearm-resample-wired-compat-a / "
+                "schema-steal-safety-residual-envframe-lag-total-compat / "
+                "schema-steal-decision-per-fiber-wired-compat snapshot");
 }
 
 // ── #2931 AC5 structural source-cite (linter-friendly symbols) ──

@@ -22,7 +22,8 @@
 //        evaluate_security_schedule (verified by pre/post snapshot).
 //   AC5: query:security-schedule-gate exposes would-allow-new-mutate,
 //        force-reason-code, checks/deny/allow totals, per-reason deny
-//        totals, security-schedule-gate-wired, schema-2590, issue-2590.
+//        totals, security-schedule-gate-wired, schema-security-schedule-gate-wired-compat,
+//        signature-security-schedule-gate-wired-compat.
 //
 // Source-cite (issue #2590):
 //   - src/orch/security_schedule_gate.h: decide_security_schedule
@@ -450,8 +451,10 @@ int run_test_security_schedule_gate() {
               "AC5: query force-reason-code = ok after last allow call");
         CHECK(href(cs, "security-schedule-gate-wired") == 1,
               "AC5: security-schedule-gate-wired sentinel = 1");
-        CHECK(href(cs, "schema-2590") == 2590, "AC5: schema-2590 present");
-        CHECK(href(cs, "issue-2590") == 2590, "AC5: issue-2590 present");
+        CHECK(href(cs, "schema-security-schedule-gate-wired-compat") == 2590,
+              "AC5: schema-security-schedule-gate-wired-compat present");
+        CHECK(href(cs, "signature-security-schedule-gate-wired-compat") == 2590,
+              "AC5: signature-security-schedule-gate-wired-compat present");
     }
 
     // ─── Issue #2660: production admit wiring (live signals) ───
@@ -635,8 +638,8 @@ int run_test_security_schedule_gate() {
     // AC2: Soft → allow for this reason alone
     // AC3: zero samples / zero throttle → allow (quiet)
     // AC4: commit_not_ready still wins over mailbox signal
-    // AC5: schema-2947 + deny-mailbox-hold-slo-total query keys
-    // AC6: source-cite + linter; no docs/design per #1655
+    // AC5: schema-aura-orch-k-security-schedule-mailbox-hold-slo + deny-mailbox-hold-slo-total
+    // query keys AC6: source-cite + linter; no docs/design per #1655
     {
         std::println("\n--- #2947 AC1–AC6: mailbox hold SLO security schedule ---");
         CHECK(aura::orch::kSecurityScheduleMailboxHoldSloIssue == 2947, "2947: issue stamp");
@@ -751,11 +754,14 @@ int run_test_security_schedule_gate() {
             CHECK(href(cs, "force-reason-code") ==
                       static_cast<std::int64_t>(SecurityScheduleForceReason::mailbox_hold_slo),
                   "2947 AC5: query force-reason-code = mailbox_hold_slo");
-            CHECK(href(cs, "schema-2947") == 2947, "2947 AC5: schema-2947");
-            CHECK(href(cs, "issue-2947") == 2947, "2947 AC5: issue-2947");
+            CHECK(href(cs, "schema-aura-orch-k-security-schedule-mailbox-hold-slo") == 2947,
+                  "2947 AC5: schema-aura-orch-k-security-schedule-mailbox-hold-slo");
+            CHECK(href(cs, "signature-aura-orch-k-security-schedule-mailbox-hold-slo") == 2947,
+                  "2947 AC5: signature-aura-orch-k-security-schedule-mailbox-hold-slo");
             CHECK(href(cs, "security-schedule-mailbox-hold-slo-wired") == 1,
                   "2947 AC5: wired sentinel");
-            CHECK(href(cs, "schema-2590") == 2590, "2947 AC5: schema-2590 preserved");
+            CHECK(href(cs, "schema-security-schedule-gate-wired-compat") == 2590,
+                  "2947 AC5: schema-security-schedule-gate-wired-compat preserved");
 
             const auto gate_h = read_file("src/orch/security_schedule_gate.h");
             CHECK(gate_h.find("mailbox_hold_slo") != std::string::npos,
@@ -770,7 +776,9 @@ int run_test_security_schedule_gate() {
             const auto prim = read_file("src/compiler/evaluator_primitives_security.cpp");
             CHECK(prim.find("deny-mailbox-hold-slo-total") != std::string::npos,
                   "2947 AC6: query key in prims");
-            CHECK(prim.find("schema-2947") != std::string::npos, "2947 AC6: schema-2947 in prims");
+            CHECK(prim.find("schema-aura-orch-k-security-schedule-mailbox-hold-slo") !=
+                      std::string::npos,
+                  "2947 AC6: schema-aura-orch-k-security-schedule-mailbox-hold-slo in prims");
             const auto build = read_file("build.py");
             CHECK(build.find("check_domain_serve") != std::string::npos,
                   "2947 AC6: build.py wires linter");
@@ -796,9 +804,9 @@ int run_test_security_schedule_gate() {
     // AC1: input additive + pure decide deny with wal-append-fail-breach
     // AC2: production + would_arm → admit reject; Soft never rejects
     // AC3: live helper + boundary uses make_security_schedule_input_live
-    // AC4: query wal-append-fail-breach / would-deny-admit / schema-3211
-    // AC5: consecutive==0 && combined==0 → live helper false (two loads)
-    // AC6: recover consecutive=0 → admit again; linter; no invent
+    // AC4: query wal-append-fail-breach / would-deny-admit /
+    // schema-aura-orch-k-security-schedule-wal-append-fail AC5: consecutive==0 && combined==0 →
+    // live helper false (two loads) AC6: recover consecutive=0 → admit again; linter; no invent
     {
         std::println("\n--- #3211 AC1–AC6: WAL append-fail schedule deny ---");
         CHECK(aura::orch::kSecurityScheduleWalAppendFailIssue == 3211, "3211: issue stamp");
@@ -895,11 +903,14 @@ int run_test_security_schedule_gate() {
             CHECK(href(cs, "wal-append-fail-breach") == 1,
                   "3211 AC4: query wal-append-fail-breach");
             CHECK(href(cs, "would-deny-admit") == 1, "3211 AC4: query would-deny-admit");
-            CHECK(href(cs, "schema-3211") == 3211, "3211 AC4: schema-3211");
-            CHECK(href(cs, "issue-3211") == 3211, "3211 AC4: issue-3211");
+            CHECK(href(cs, "schema-aura-orch-k-security-schedule-wal-append-fail") == 3211,
+                  "3211 AC4: schema-aura-orch-k-security-schedule-wal-append-fail");
+            CHECK(href(cs, "signature-aura-orch-k-security-schedule-wal-append-fail") == 3211,
+                  "3211 AC4: signature-aura-orch-k-security-schedule-wal-append-fail");
             CHECK(href(cs, "security-schedule-wal-append-fail-wired") == 1,
                   "3211 AC4: wired sentinel");
-            CHECK(href(cs, "schema-2590") == 2590, "3211 AC4: schema-2590 preserved");
+            CHECK(href(cs, "schema-security-schedule-gate-wired-compat") == 2590,
+                  "3211 AC4: schema-security-schedule-gate-wired-compat preserved");
         }
 
         // AC6.3: clear consecutive → admit again
@@ -998,7 +1009,9 @@ int run_test_security_schedule_gate() {
             CHECK(gate_h.find("wal_enable_failed_would_arm_live") != std::string::npos,
                   "4005: live helper");
             const auto prim = read_file("src/compiler/evaluator_primitives_security.cpp");
-            CHECK(prim.find("schema-4005") != std::string::npos, "4005: schema-4005");
+            CHECK(prim.find("schema-aura-orch-k-security-schedule-wal-enable-fail") !=
+                      std::string::npos,
+                  "4005: schema-aura-orch-k-security-schedule-wal-enable-fail");
             CHECK(prim.find("deny-wal-enable-failed-total") != std::string::npos,
                   "4005: query counter");
             CHECK(read_file("docs/design/4005-wal-enable-fail.md").empty(), "4005: no docs/design");
@@ -1011,8 +1024,10 @@ int run_test_security_schedule_gate() {
     // AC2: production + would_arm → force_reason, would_allow stays true;
     //      Soft never arms / never denies
     // AC3: make_security_schedule_input_live fills the signal
-    // AC4: query metrics-hash-overflow-breach / schema-3244; schema-2590 kept
-    // AC5: overflow totals 0 → live helper false without extra bus
+    // AC4: query metrics-hash-overflow-breach /
+    // schema-aura-orch-k-security-schedule-metrics-hash-overflow;
+    // schema-security-schedule-gate-wired-compat kept AC5: overflow totals 0 → live helper false
+    // without extra bus
     {
         using aura::orch::kSecurityScheduleMetricsHashOverflowIssue;
         using aura::orch::metrics_hash_overflow_would_arm_live;
@@ -1047,11 +1062,14 @@ int run_test_security_schedule_gate() {
             CHECK(href(cs, "metrics-hash-overflow-breach") == 1,
                   "3244 AC4: query metrics-hash-overflow-breach");
             CHECK(href(cs, "would-deny-admit") == 0, "3244 AC4: query would-deny-admit=0");
-            CHECK(href(cs, "schema-3244") == 3244, "3244 AC4: schema-3244");
-            CHECK(href(cs, "issue-3244") == 3244, "3244 AC4: issue-3244");
+            CHECK(href(cs, "schema-aura-orch-k-security-schedule-metrics-hash-overflow") == 3244,
+                  "3244 AC4: schema-aura-orch-k-security-schedule-metrics-hash-overflow");
+            CHECK(href(cs, "signature-aura-orch-k-security-schedule-metrics-hash-overflow") == 3244,
+                  "3244 AC4: signature-aura-orch-k-security-schedule-metrics-hash-overflow");
             CHECK(href(cs, "security-schedule-metrics-hash-overflow-wired") == 1,
                   "3244 AC4: wired sentinel");
-            CHECK(href(cs, "schema-2590") == 2590, "3244 AC4: schema-2590 preserved");
+            CHECK(href(cs, "schema-security-schedule-gate-wired-compat") == 2590,
+                  "3244 AC4: schema-security-schedule-gate-wired-compat preserved");
         }
 
         {
@@ -1115,8 +1133,11 @@ int run_test_security_schedule_gate() {
             const auto prim = read_file("src/compiler/evaluator_primitives_security.cpp");
             CHECK(prim.find("metrics-hash-overflow-breach") != std::string::npos,
                   "3244 AC4: posture/query key");
-            CHECK(prim.find("schema-3244") != std::string::npos, "3244 AC4: schema-3244");
-            CHECK(prim.find("schema-2590") != std::string::npos, "3244 AC4: schema-2590 preserved");
+            CHECK(prim.find("schema-aura-orch-k-security-schedule-metrics-hash-overflow") !=
+                      std::string::npos,
+                  "3244 AC4: schema-aura-orch-k-security-schedule-metrics-hash-overflow");
+            CHECK(prim.find("schema-security-schedule-gate-wired-compat") != std::string::npos,
+                  "3244 AC4: schema-security-schedule-gate-wired-compat preserved");
             const auto build = read_file("build.py");
             CHECK(build.find("check_domain_observability") != std::string::npos,
                   "3244 AC5: build.py wires linter");

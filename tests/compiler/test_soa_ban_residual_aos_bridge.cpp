@@ -6,7 +6,8 @@
 //   AC2: residual_aos_bridge_total stays 0 on production-like smoke
 //   AC3: DirtyAware / columnar stages do not call to_aos_view
 //   AC4: test opt-in (set_allow_aos_bridge_for_test / env) restores bridge
-//   AC5: observability marks residual bridge as test-only (schema-2520)
+//   AC5: observability marks residual bridge as test-only
+//   (schema-aos-bridge-production-banned-compat)
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -160,8 +161,10 @@ static void ac5_observability() {
     CompilerService cs;
     CHECK(cs.eval("(set-code \"1\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
-    CHECK(href(cs, "schema-2520") == 2520, "AC5: schema-2520");
-    CHECK(href(cs, "issue-2520") == 2520, "AC5: issue-2520");
+    CHECK(href(cs, "schema-aos-bridge-production-banned-compat") == 2520,
+          "AC5: schema-aos-bridge-production-banned-compat");
+    CHECK(href(cs, "signature-aos-bridge-production-banned-compat") == 2520,
+          "AC5: signature-aos-bridge-production-banned-compat");
     CHECK(href(cs, "residual-aos-bridge-test-only") == 1, "AC5: test-only flag");
     CHECK(href(cs, "residual-aos-bridge-total") >= 0, "AC5: residual total key");
     CHECK(href(cs, "aos-bridge-production-banned") == 1, "AC5: banned sentinel");
@@ -171,7 +174,8 @@ static void ac5_observability() {
               met.find("test-only") != std::string::npos || met.find("#2520") != std::string::npos,
           "AC5: metrics document test-only residual");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2520") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-aos-bridge-production-banned-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("residual-aos-bridge-test-only") != std::string::npos, "AC5: query key");
 }
 

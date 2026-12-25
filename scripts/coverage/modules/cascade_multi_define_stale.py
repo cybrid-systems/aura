@@ -56,7 +56,7 @@ def main() -> int:
     # AC2
     must("ALL Define", "AC2", win)
     must("cascade_multi_define_stale_total", "AC2", met)
-    must("schema-2815", "AC2", obs)
+    must("schema-cascade-multi-define-wired-compat", "AC2", obs)
     must("cascade_multi_define_stale_total", "AC2", obs)
 
     # AC3

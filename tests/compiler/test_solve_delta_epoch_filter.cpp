@@ -121,10 +121,11 @@ int main() {
     }
 
     {
-        std::println("\n--- AC2993-4: schema-2993 + setter ---");
+        std::println("\n--- AC2993-4: schema-marker-compat-q + setter ---");
         auto set_r = cs.eval("(type:set-typecheck-metrics-tier \"minimal\")");
         CHECK(set_r.has_value(), "ac2993_4_setter");
-        CHECK(hash_int(cs, "query:type-incremental-fidelity-stats", "schema-2993") == 2993,
+        CHECK(hash_int(cs, "query:type-incremental-fidelity-stats", "schema-marker-compat-q") ==
+                  2993,
               "ac2993_4_schema");
         CHECK(hash_int(cs, "query:type-incremental-fidelity-stats", "typecheck-metrics-wired") == 1,
               "wired");

@@ -5,7 +5,7 @@
 On AURA_RESTAMP_BUDGET_NODES exceed under production:
   1. lazy-align still runs (is_valid consistent)
   2. active QueryEpoch (if any) is marked stale
-  3. restamp-budget-query-epoch-stale-total + schema-3041 on
+  3. restamp-budget-query-epoch-stale-total + schema-soft-observe-not-hard-guarantee-compat on
      query:query-epoch-stats / stable-ref-stats
 Soft / unlimited: metric-only / zero extra QueryEpoch stores.
 
@@ -76,13 +76,13 @@ def main() -> int:
     must("Soft stays metric-only", "AC3 impl", impl)
     must("if (production)", "AC3 no Soft force", fm)
 
-    must("schema-3041", "AC4 query-epoch-stats", qws)
+    must("schema-soft-observe-not-hard-guarantee-compat", "AC4 query-epoch-stats", qws)
     must("restamp-budget-query-epoch-stale-total", "AC4 query-epoch-stats", qws)
     must("query-epoch-forced-stale", "AC4 query-epoch-stats", qws)
-    must("schema-3041", "AC4 stable-ref-stats", q)
-    must("schema-3041", "AC4 generation-stats", gen)
-    must("schema-3041", "AC4 hold-stats", obs)
-    must("schema-2934", "AC4 lineage 2934", gen)
+    must("schema-soft-observe-not-hard-guarantee-compat", "AC4 stable-ref-stats", q)
+    must("schema-soft-observe-not-hard-guarantee-compat", "AC4 generation-stats", gen)
+    must("schema-soft-observe-not-hard-guarantee-compat", "AC4 hold-stats", obs)
+    must("schema-aura-ast-k-restamp-budget", "AC4 lineage 2934", gen)
     must("ac3041_4_schema_and_linter", "AC4 sla", sla)
     must("#3041", "AC4 isolation", iso)
 

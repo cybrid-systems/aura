@@ -135,7 +135,8 @@ static void ac4_empty_dirty_zero_cost() {
 
 // ── AC5: counters + query lock order ──
 static void ac5_counters_and_query() {
-    std::println("\n--- AC5: counters + query schema-2516 ---");
+    std::println(
+        "\n--- AC5: counters + query schema-type-dirty-txn-phase3-mirror-total-compat ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     const auto fields = read_file("src/compiler/compiler_metrics_fields.inc");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
@@ -145,7 +146,8 @@ static void ac5_counters_and_query() {
     CHECK(met.find("type_dirty_txn_phase2_reinfer_total") != std::string::npos, "AC5: phase2");
     CHECK(met.find("type_dirty_txn_phase3_mirror_total") != std::string::npos, "AC5: phase3");
     CHECK(fields.find("type_dirty_txn_order_wired") != std::string::npos, "AC5: fields.inc");
-    CHECK(q.find("schema-2516") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-type-dirty-txn-phase3-mirror-total-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("type-dirty-txn-order-wired") != std::string::npos, "AC5: query wired key");
     CHECK(q.find("type-dirty-txn-phase1-invalidate-total") != std::string::npos,
           "AC5: query phase1");
@@ -153,12 +155,15 @@ static void ac5_counters_and_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2516") == 2516, "AC5: schema-2516");
-    CHECK(href(cs, "issue-2516") == 2516, "AC5: issue-2516");
+    CHECK(href(cs, "schema-type-dirty-txn-phase3-mirror-total-compat") == 2516,
+          "AC5: schema-type-dirty-txn-phase3-mirror-total-compat");
+    CHECK(href(cs, "signature-type-dirty-txn-phase3-mirror-total-compat") == 2516,
+          "AC5: signature-type-dirty-txn-phase3-mirror-total-compat");
     // Wired may be 0 until first non-empty partial; key must exist.
     CHECK(href(cs, "type-dirty-txn-order-wired") >= 0, "AC5: order-wired key");
     // Stable related schemas retained.
-    CHECK(href(cs, "schema-2355") == 2355, "AC5: schema-2355 stable");
+    CHECK(href(cs, "schema-type-dep-epoch-wired-compat") == 2355,
+          "AC5: schema-type-dep-epoch-wired-compat stable");
 }
 
 } // namespace

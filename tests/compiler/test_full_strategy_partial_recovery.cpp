@@ -6,9 +6,9 @@
 //   AC2: Full fail path always attempts partial recover (not only composite)
 //   AC3: category counters: type / linear / provenance
 //   AC4: success + fail totals; re-audit required before continue (soundness)
-//   AC5: query:typed-mutation-audit-trail schema-2029 + AC metric names
-//   AC6: provenance restamp path (restamp_all + restamp_pinned + reflect)
-//   AC7: service smoke under Full; phase >= 6
+//   AC5: query:typed-mutation-audit-trail schema-provenance-restamp-recover-wired-compat + AC
+//   metric names AC6: provenance restamp path (restamp_all + restamp_pinned + reflect) AC7: service
+//   smoke under Full; phase >= 6
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -74,7 +74,9 @@ static void ac1_source() {
           "boundary partial recover path");
     CHECK(bound.find("partial_recovery_provenance_total") != std::string::npos,
           "provenance recover branch");
-    CHECK(!q.empty() && q.find("schema-2029") != std::string::npos, "query schema-2029");
+    CHECK(!q.empty() &&
+              q.find("schema-provenance-restamp-recover-wired-compat") != std::string::npos,
+          "query schema-provenance-restamp-recover-wired-compat");
     CHECK(kTypedMutationAuditPassPhase >= 6, "phase >= 6");
 }
 
@@ -152,7 +154,7 @@ static void ac4_success_fail_soundness() {
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: trail schema-2029 ---");
+    std::println("\n--- AC5: trail schema-provenance-restamp-recover-wired-compat ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
     CompilerService cs;
@@ -160,8 +162,10 @@ static void ac5_query_schema() {
     (void)cs.evaluator().run_typed_mutation_invariant_audit(5, "q", 0, 0, 1, false, nullptr);
     auto h = cs.eval("(engine:metrics \"query:typed-mutation-audit-trail\")");
     CHECK(h && is_hash(*h), "trail hash");
-    CHECK(trail_href(cs, "schema-2029") == 2029, "schema-2029");
-    CHECK(trail_href(cs, "issue-2029") == 2029, "issue-2029");
+    CHECK(trail_href(cs, "schema-provenance-restamp-recover-wired-compat") == 2029,
+          "schema-provenance-restamp-recover-wired-compat");
+    CHECK(trail_href(cs, "signature-provenance-restamp-recover-wired-compat") == 2029,
+          "signature-provenance-restamp-recover-wired-compat");
     CHECK(trail_href(cs, "partial-recovery-wired") == 1, "partial-recovery-wired");
     CHECK(trail_href(cs, "full-partial-recover-wired") == 1, "full-partial-recover-wired");
     CHECK(trail_href(cs, "provenance-restamp-recover-wired") == 1, "provenance restamp wired");
@@ -201,7 +205,8 @@ static void ac7_service_smoke() {
     seed(cs);
     CHECK(cs.eval("(mutate :rebind \"x\" \"99\")").has_value(), "mutate");
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval ok");
-    CHECK(trail_href(cs, "schema-2029") == 2029, "schema after mutate");
+    CHECK(trail_href(cs, "schema-provenance-restamp-recover-wired-compat") == 2029,
+          "schema after mutate");
     CHECK(trail_href(cs, "partial-recovery-wired") == 1, "wired after mutate");
     CHECK(load_u64(g_typed_mutation_audit_counters.invariant_audits) >= 0, "audits observed");
 }

@@ -81,8 +81,12 @@ def main() -> int:
     must("ac3232_3_source_cite_dual_restore_rehydrate", "AC3 test", t)
 
     must("ac3193_1_prod_hold_blocks_rehydrate", "AC4 3193 preserved", t)
-    must("schema-3193", "AC4 3193 schema", qs)
-    must("schema-3232", "AC4 schema-3232", qs)
+    must("schema-aura-compiler-typed-audit-k-nested-abort-authority-face", "AC4 3193 schema", qs)
+    must(
+        "schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",
+        "AC4 schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",
+        qs,
+    )
     must("check_domain_core", "AC4 wiring", wired_text)
     must("check_domain_core", "AC4 3193 linter", wired_text)
 

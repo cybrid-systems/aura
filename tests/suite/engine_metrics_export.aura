@@ -1,4 +1,4 @@
-; #5065: default (engine:metrics) keeps schema 2 and drops issue-3531.
+; #5065: default (engine:metrics) keeps schema 2 and drops signature-metrics-catalog-runtime.
 ; The 100-call timing band lives in tests/bench/engine_metrics_snapshot_cost.aura.
 (require "std/test" all:)
 (test-file "engine_metrics_export.aura")
@@ -8,8 +8,8 @@
   (check= 2 (hash-ref snap "schema"))
   (check (> (hash-ref snap "stats-count") 0))
   (check (hash? (hash-ref snap "compile")))
-  (check (not (hash-has-key? snap "issue-3531")))
-  (check (not (hash-has-key? snap "schema-3531")))
-  (check (hash-has-key? (stats:get "stats:drift-check") "schema-3531")))
+  (check (not (hash-has-key? snap "signature-metrics-catalog-runtime")))
+  (check (not (hash-has-key? snap "schema-metrics-catalog-runtime")))
+  (check (hash-has-key? (stats:get "stats:drift-check") "schema-metrics-catalog-runtime")))
 
 (test-finish)

@@ -7,7 +7,7 @@ Contract:
   AC2 Soft zero cost
   AC3 fence rehydrate; miss latches #2704 face
   AC4 rehydrate → non-zero goals for #2842 stamp
-  AC5 schema-2896 + prior surfaces; extend test_occurrence_goal_persist_rehydrate
+  AC5 schema-success-wired-compat + prior surfaces; extend test_occurrence_goal_persist_rehydrate
 """
 
 from __future__ import annotations
@@ -54,10 +54,10 @@ def main() -> int:
     must("aura_outermost_success_persist_occurrence", "AC1", mb)
     must("2896", "AC1", mb)
     must("note_occurrence_empty_after_fence", "AC3", tma)
-    must("schema-2896", "AC5", q)
+    must("schema-success-wired-compat", "AC5", q)
     must_key("occurrence-persist-production-default-wired", "AC5", q)
-    must("schema-2608", "AC5", q)
-    must("schema-2641", "AC5", q)
+    must("schema-occurrence-persist-wired-compat", "AC5", q)
+    must("schema-occurrence-persist-prod-default-wired-compat", "AC5", q)
     must("ac2896_1_production_persist_without_env", "AC5", t)
     must("ac2896_2_soft_zero_cost", "AC5", t)
     must("ac2896_3_fence_rehydrate_or_face", "AC5", t)

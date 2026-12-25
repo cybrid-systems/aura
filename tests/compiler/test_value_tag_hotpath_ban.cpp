@@ -6,7 +6,7 @@
 //   AC2: is_* / as_* route through pure hot helpers; AURA_HOT_CONTRACT
 //   AC3: query:value-dispatch-stats still works via cold classify
 //   AC4: Tight is_int/is_fixnum_hot loop has no classify atomics
-//   AC5: Source-cite #2259 / #2616 + schema-2616
+//   AC5: Source-cite #2259 / #2616 + schema-value-tag-stability-run-total-compat
 
 #include "compiler/value_tags.h"
 #include "test_harness.hpp"
@@ -144,7 +144,8 @@ static void ac3_cold_agent_stats() {
     auto h = cs.eval("(engine:metrics \"query:value-dispatch-stats\")");
     CHECK(h.has_value(), "AC3: value-dispatch-stats present");
     CHECK(href(cs, "classify-calls") >= 0, "AC3: classify-calls key");
-    CHECK(href(cs, "schema-2616") == 2616, "AC3: schema-2616");
+    CHECK(href(cs, "schema-value-tag-stability-run-total-compat") == 2616,
+          "AC3: schema-value-tag-stability-run-total-compat");
     CHECK(href(cs, "value-tag-hotpath-ban-2616-wired") == 1, "AC3: ban wired");
 }
 
@@ -193,8 +194,10 @@ static void ac5_source_cite() {
     CHECK(value_tag_hotpath_ban_wired.load() == 1, "AC5: ban wired live");
     CHECK(value_tag_hotpath_wired.load() == 1, "AC5: 2259 lineage wired");
     CompilerService cs;
-    CHECK(href(cs, "schema-2259") == 2259, "AC5: schema-2259 retained");
-    CHECK(href(cs, "schema-2616") == 2616, "AC5: schema-2616");
+    CHECK(href(cs, "schema-hotpath-contracts-wired-compat") == 2259,
+          "AC5: schema-hotpath-contracts-wired-compat retained");
+    CHECK(href(cs, "schema-value-tag-stability-run-total-compat") == 2616,
+          "AC5: schema-value-tag-stability-run-total-compat");
 }
 
 // Issue #3391 (I1): note_value_tag_hot_path() must compile out under
@@ -274,8 +277,8 @@ void ac3391_no_invent() {
     CHECK(!obs.empty(), "3391 AC4: obs_eval.cpp readable");
     CHECK(obs.find("query:value-dispatch-stats") != std::string::npos,
           "3391 AC4: query:value-dispatch-stats still exposed");
-    CHECK(obs.find("schema-2259") != std::string::npos ||
-              obs.find("schema-2616") != std::string::npos,
+    CHECK(obs.find("schema-hotpath-contracts-wired-compat") != std::string::npos ||
+              obs.find("schema-value-tag-stability-run-total-compat") != std::string::npos,
           "3391 AC4: 2259/2616 schema key still in stats hash");
     std::ifstream f_tags("src/compiler/value_tags.h");
     std::string tags((std::istreambuf_iterator<char>(f_tags)), std::istreambuf_iterator<char>());

@@ -6,7 +6,7 @@
 //   AC2: storm enter → shape_version advances + specialized code isolated
 //   AC3: continuous invalidate stress → isolations bounded (not per deopt)
 //   AC4: soft / no-storm path: no force-reason writes when quiet
-//   AC5: query:shape-storm-health + schema-2433 + source-cite
+//   AC5: query:shape-storm-health + schema-shape-storm-force-reason-compat + source-cite
 
 #include "test_harness.hpp"
 #include "compiler/shape_profiler.h"
@@ -173,7 +173,8 @@ int run_test_shape_high_mutation_storm() {
         auto hh = read_file("src/compiler/shape_profiler.h");
         CHECK(::aura::test::aura_cxx_string_has(q, "query:shape-storm-health"),
               "AC5: query:shape-storm-health registered");
-        CHECK(::aura::test::aura_cxx_string_has(q, "schema-2433"), "AC5: schema-2433");
+        CHECK(::aura::test::aura_cxx_string_has(q, "schema-shape-storm-force-reason-compat"),
+              "AC5: schema-shape-storm-force-reason-compat");
         CHECK(::aura::test::aura_cxx_string_has(q, "shape-version-at-storm"),
               "AC5: shape-version-at-storm key");
         CHECK(hh.find("g_shape_version_at_storm_atomic") != std::string::npos,
@@ -184,15 +185,17 @@ int run_test_shape_high_mutation_storm() {
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
-        const auto schema = href(cs, "query:shape-storm-health", "schema-2433");
-        CHECK(schema == 2433, "AC5: schema-2433 runtime");
+        const auto schema =
+            href(cs, "query:shape-storm-health", "schema-shape-storm-force-reason-compat");
+        CHECK(schema == 2433, "AC5: schema-shape-storm-force-reason-compat runtime");
         const auto health = href(cs, "query:shape-storm-health", "health-bp");
         CHECK(health >= 0 && health <= 10000, "AC5: health-bp in range");
         const auto hm = href(cs, "query:shape-storm-health", "high-mutation-default");
         CHECK(hm == 0 || hm == 1, "AC5: high-mutation-default 0|1");
         // Also folded into shape-profiler-stats
-        const auto s2433 = href(cs, "query:shape-profiler-stats", "schema-2433");
-        CHECK(s2433 == 2433, "AC5: shape-profiler-stats schema-2433");
+        const auto s2433 =
+            href(cs, "query:shape-profiler-stats", "schema-shape-storm-force-reason-compat");
+        CHECK(s2433 == 2433, "AC5: shape-profiler-stats schema-shape-storm-force-reason-compat");
     }
 
     std::println("\n=== #2433 results: {} passed, {} failed ===", g_passed, g_failed);

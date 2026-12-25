@@ -5,8 +5,9 @@
 //   AC1: Holding MutationBoundary (depth>0) fiber is never steal-safe
 //   AC2: YieldReason::MutationBoundary + depth==0 is steal-safe; depth>0 not
 //   AC3: Alias is_at_safe_mutation_boundary ≡ is_at_mutation_boundary_safe
-//   AC4: steal_skipped_mutation_boundary_total queryable (schema-2115)
-//   AC5: dual-fiber mutate + steal stress; existing suites source-wired
+//   AC4: steal_skipped_mutation_boundary_total queryable
+//   (schema-depth-safe-boundary-steal-wired-compat) AC5: dual-fiber mutate + steal stress; existing
+//   suites source-wired
 
 #include "test_harness.hpp"
 
@@ -155,11 +156,14 @@ static void ac3_alias_and_source() {
 }
 
 static void ac4_query_and_metric_bump() {
-    std::println("\n--- AC4: steal_skipped_mutation_boundary_total + schema-2115 ---");
+    std::println("\n--- AC4: steal_skipped_mutation_boundary_total + "
+                 "schema-depth-safe-boundary-steal-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2115") == 2115, "schema-2115");
-    CHECK(href(cs, "issue-2115") == 2115, "issue-2115");
+    CHECK(href(cs, "schema-depth-safe-boundary-steal-wired-compat") == 2115,
+          "schema-depth-safe-boundary-steal-wired-compat");
+    CHECK(href(cs, "signature-depth-safe-boundary-steal-wired-compat") == 2115,
+          "signature-depth-safe-boundary-steal-wired-compat");
     CHECK(href(cs, "depth-safe-boundary-steal-wired") == 1, "wired");
     CHECK(href(cs, "is-at-safe-mutation-boundary-aliased") == 1, "aliased flag");
     CHECK(href(cs, "steal-skipped-mutation-boundary-total") >= 0, "skip counter present");
@@ -243,7 +247,8 @@ static void ac5_guard_held_and_dual_fiber() {
     auto mh = read_file("src/serve/metrics.h");
     auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(mh.find("steal_skipped_mutation_boundary_total") != std::string::npos, "metrics field");
-    CHECK(q.find("schema-2115") != std::string::npos, "query schema");
+    CHECK(q.find("schema-depth-safe-boundary-steal-wired-compat") != std::string::npos,
+          "query schema");
 }
 
 } // namespace

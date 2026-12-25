@@ -650,8 +650,10 @@ static void run_h() {
     {
         std::println("\n--- ac3068_4_schema_and_linter ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-3068") == 3068, "3068 AC4: schema-3068");
-        CHECK(href(cs, "issue-3068") == 3068, "3068 AC4: issue-3068");
+        CHECK(href(cs, "schema-map-ensure-before-partial-wired-compat") == 3068,
+              "3068 AC4: schema-map-ensure-before-partial-wired-compat");
+        CHECK(href(cs, "signature-map-ensure-before-partial-wired-compat") == 3068,
+              "3068 AC4: signature-map-ensure-before-partial-wired-compat");
         CHECK(href(cs, "map-ensure-before-partial-wired") == 1, "3068 AC4: wired");
         CHECK(href(cs, "partial_forced_full_by_impact_total") >= 0, "3068 AC4: impact counter");
         CHECK(href(cs, "source_to_ir_map_rebuild_total") >= 0, "3068 AC4: rebuild counter");

@@ -28,7 +28,7 @@ Contract:
       - g_isolation_capture_stamp_evaluator_miss_total_atomic —
         diagnostic for FlatAST factories called under an active
         Evaluator (should have used Evaluator::stamp_stable_ref)
-      - schema-2687 / issue-2687 sentinels
+      - schema-isolation-capture-stamp-evaluator-miss-total-compat / signature-isolation-capture-stamp-evaluator-miss-total-compat sentinels
   AC6 Source-cite + coverage linter; extend test_tenant_isolation_enforcement
       / #2659 suite per #81967 (no docs/design/* per #1655).
 
@@ -138,8 +138,8 @@ def main() -> int:
     must("isolation-capture-stamp-local-total", "AC5", q)
     must("isolation-capture-stamp-global-fallback-total", "AC5", q)
     must("isolation-capture-stamp-evaluator-miss-total", "AC5", q)
-    must("schema-2687", "AC5", q)
-    must("issue-2687", "AC5", q)
+    must("schema-isolation-capture-stamp-evaluator-miss-total-compat", "AC5", q)
+    must("signature-isolation-capture-stamp-evaluator-miss-total-compat", "AC5", q)
     # Global-fallback counter must be bumped from
     # maybe_stamp_stable_ref_isolation_tenant (FlatAST fallback path).
     # Brace-count extract (nested if for #2705 hard-close defeats non-greedy).

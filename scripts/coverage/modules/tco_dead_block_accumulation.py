@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 sweep_dead_blocks called from TCOPass::run; Issue #2831
   AC2 tco_dead_block_total metric
   AC3 test suite present (inter-block reclaim + repeated runs)
-  AC4 linter wired; schema-2831; no docs/design/2831-*; no test_issue_2831.cpp
+  AC4 linter wired; schema-tco-dead-block-sweep-wired-compat; no docs/design/2831-*; no test_issue_2831.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -69,7 +69,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2831", "AC4", obs)
+    must("schema-tco-dead-block-sweep-wired-compat", "AC4", obs)
     must("tco-dead-block-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

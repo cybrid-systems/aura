@@ -659,7 +659,8 @@ static void ac2837_6_source_cite_and_surface() {
           "2837 AC6: sticky densify-off flag");
     CHECK(arena.find("external_roots_remapped_count") != std::string::npos,
           "2837 AC6: LiveCompactResult remapped count");
-    CHECK(obs.find("schema-2837") != std::string::npos, "2837 AC6: schema-2837 on health query");
+    CHECK(obs.find("schema-external-root-remap-wired-compat") != std::string::npos,
+          "2837 AC6: schema-external-root-remap-wired-compat on health query");
     CHECK(obs.find("sticky-densify-off") != std::string::npos, "2837 AC6: sticky-densify-off key");
     CHECK(obs.find("external-root-slot-remap-total") != std::string::npos,
           "2837 AC6: external-root-slot-remap-total key");
@@ -690,8 +691,9 @@ static void ac2837_6_source_cite_and_surface() {
 //        before compact_all_moving_pinned (source-cite).
 //   AC2: additive counter g_moving_known_roots_auto_registered_total + reset.
 //   AC3: truly foreign pointers stay unregistered → fail-closed preserved.
-//   AC4: query:arena-moving-densify-health additive keys + schema-2889.
-//   AC5: linter wired in build.py + no docs/design/ per #1655.
+//   AC4: query:arena-moving-densify-health additive keys +
+//   schema-known-roots-auto-register-wired-compat. AC5: linter wired in build.py + no docs/design/
+//   per #1655.
 static void ac2889_1_auto_register_walk_source() {
     std::println("\n--- #2889 AC1: densify entry auto-register walk ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -761,17 +763,23 @@ static void ac2889_4_query_keys() {
     CHECK(obs.find("still-untracked-incomplete-total") != std::string::npos,
           "AC4: still-untracked-incomplete-total key");
     CHECK(obs.find("known-roots-auto-register-wired") != std::string::npos, "AC4: wired sentinel");
-    CHECK(obs.find("schema-2889") != std::string::npos, "AC4: schema-2889");
-    CHECK(obs.find("issue-2889") != std::string::npos, "AC4: issue-2889");
+    CHECK(obs.find("schema-known-roots-auto-register-wired-compat") != std::string::npos,
+          "AC4: schema-known-roots-auto-register-wired-compat");
+    CHECK(obs.find("signature-aura-core-densify-consistency-k-moving-known-roots-auto-register") !=
+              std::string::npos,
+          "AC4: signature-aura-core-densify-consistency-k-moving-known-roots-auto-register");
     // Existing #2837 / #2619 / #2495 surfaces preserved (no regression).
-    CHECK(obs.find("schema-2837") != std::string::npos, "AC4: schema-2837 preserved");
-    CHECK(obs.find("schema-2619") != std::string::npos, "AC4: schema-2619 preserved");
-    CHECK(obs.find("schema-2495") != std::string::npos, "AC4: schema-2495 preserved");
+    CHECK(obs.find("schema-external-root-remap-wired-compat") != std::string::npos,
+          "AC4: schema-external-root-remap-wired-compat preserved");
+    CHECK(obs.find("schema-moving-densify-health-wired-compat-b") != std::string::npos,
+          "AC4: schema-moving-densify-health-wired-compat-b preserved");
+    CHECK(obs.find("schema-moving-densify-health-wired-compat") != std::string::npos,
+          "AC4: schema-moving-densify-health-wired-compat preserved");
 }
 
 // ── Issue #2905: sticky densify-off auto-clear + Agent visibility ──
 // AC1 clean Moving densify clears sticky
-// AC2 query exposes sticky flag + total (schema-2905 aliases)
+// AC2 query exposes sticky flag + total (schema-external-root-remap-wired-compat-a aliases)
 // AC3 production hard arms; Soft never arms
 // AC4 re-register + clean Moving restores enabled without manual clear
 // AC5 Phase-5 source-cite + no docs/design
@@ -832,15 +840,19 @@ static void ac2905_2_query_sticky_surface() {
           "AC2: moving-sticky-densify-off alias");
     CHECK(obs.find("moving-sticky-densify-off-total") != std::string::npos,
           "AC2: moving-sticky-densify-off-total alias");
-    CHECK(obs.find("schema-2905") != std::string::npos, "AC2: schema-2905 on densify health");
+    CHECK(obs.find("schema-external-root-remap-wired-compat-a") != std::string::npos,
+          "AC2: schema-external-root-remap-wired-compat-a on densify health");
     CHECK(obs.find("moving-sticky-auto-clear-wired") != std::string::npos,
           "AC2: auto-clear wired sentinel");
     CHECK(eval.find("moving-sticky-densify-off") != std::string::npos,
           "AC2: arena-live-compact also exposes sticky");
-    CHECK(eval.find("schema-2905") != std::string::npos, "AC2: schema-2905 on arena-live-compact");
+    CHECK(eval.find("schema-external-root-remap-wired-compat-a") != std::string::npos,
+          "AC2: schema-external-root-remap-wired-compat-a on arena-live-compact");
     // Lineage preserved.
-    CHECK(obs.find("schema-2837") != std::string::npos, "AC2: schema-2837 preserved");
-    CHECK(obs.find("schema-2619") != std::string::npos, "AC2: schema-2619 preserved");
+    CHECK(obs.find("schema-external-root-remap-wired-compat") != std::string::npos,
+          "AC2: schema-external-root-remap-wired-compat preserved");
+    CHECK(obs.find("schema-moving-densify-health-wired-compat-b") != std::string::npos,
+          "AC2: schema-moving-densify-health-wired-compat-b preserved");
 }
 
 static void ac2905_3_hard_arms_soft_never() {
@@ -941,7 +953,8 @@ static void ac2905_5_source_cite_phase5_no_design() {
           "AC5: Phase-5 cites #2905");
     CHECK(mb.find("moving_unified_success") != std::string::npos,
           "AC5: Phase-5 uses unified success for clear");
-    CHECK(obs.find("schema-2905") != std::string::npos, "AC5: schema-2905 on query");
+    CHECK(obs.find("schema-external-root-remap-wired-compat-a") != std::string::npos,
+          "AC5: schema-external-root-remap-wired-compat-a on query");
     CHECK(build.find("check_moving_sticky_densify_off_2905") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2905") != std::string::npos, "AC5: linter present");
@@ -984,7 +997,7 @@ static void ac2889_5_linter_and_no_design() {
 //   AC2: production hard still arms sticky; Soft never arms.
 //   AC3: recover_moving_sticky_densify_off + arena:recover-moving-sticky-densify
 //        re-register + clear sticky + optional densify retry.
-//   AC4: additive recovery counters + schema-2935 on densify-health.
+//   AC4: additive recovery counters + schema-sticky-recovery-wired-compat on densify-health.
 //   AC5: Soft / Moving-off zero densify work preserved (walk inside
 //        moving_compact_enabled block; recovery densify gated).
 //   AC6: tests + coverage linter + no docs/design/.
@@ -1085,7 +1098,8 @@ static void ac2935_3_agent_recovery_path() {
           "AC3: densify-retry-after-recovery counter bump");
     CHECK(mem.find("arena:recover-moving-sticky-densify") != std::string::npos,
           "AC3: Agent primitive wired");
-    CHECK(mem.find("schema-2935") != std::string::npos, "AC3: primitive returns schema-2935");
+    CHECK(mem.find("schema-sticky-recovery-wired-compat") != std::string::npos,
+          "AC3: primitive returns schema-sticky-recovery-wired-compat");
     // Counter unit path: force-arm sticky, clear via recovery counter helper surface.
     aura::core::densify_consistency::reset_moving_sticky_densify_recovery_for_test();
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1102,7 +1116,8 @@ static void ac2935_3_agent_recovery_path() {
 }
 
 static void ac2935_4_additive_metrics_and_schema() {
-    std::println("\n--- #2935 AC4: additive recovery counters + schema-2935 ---");
+    std::println(
+        "\n--- #2935 AC4: additive recovery counters + schema-sticky-recovery-wired-compat ---");
     const auto h = read_file("src/core/densify_consistency_report.h");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(h.find("g_moving_sticky_cleared_via_recovery_total") != std::string::npos,
@@ -1125,12 +1140,18 @@ static void ac2935_4_additive_metrics_and_schema() {
     CHECK(obs.find("densify-retry-after-recovery-total") != std::string::npos,
           "AC4: densify-health densify-retry-after-recovery-total");
     CHECK(obs.find("sticky-recovery-wired") != std::string::npos, "AC4: sticky-recovery-wired");
-    CHECK(obs.find("schema-2935") != std::string::npos, "AC4: schema-2935");
-    CHECK(obs.find("issue-2935") != std::string::npos, "AC4: issue-2935");
+    CHECK(obs.find("schema-sticky-recovery-wired-compat") != std::string::npos,
+          "AC4: schema-sticky-recovery-wired-compat");
+    CHECK(obs.find("signature-aura-core-densify-consistency-k-moving-sticky-densify-recovery") !=
+              std::string::npos,
+          "AC4: signature-aura-core-densify-consistency-k-moving-sticky-densify-recovery");
     // Lineage preserved.
-    CHECK(obs.find("schema-2889") != std::string::npos, "AC4: schema-2889 preserved");
-    CHECK(obs.find("schema-2905") != std::string::npos, "AC4: schema-2905 preserved");
-    CHECK(obs.find("schema-2837") != std::string::npos, "AC4: schema-2837 preserved");
+    CHECK(obs.find("schema-known-roots-auto-register-wired-compat") != std::string::npos,
+          "AC4: schema-known-roots-auto-register-wired-compat preserved");
+    CHECK(obs.find("schema-external-root-remap-wired-compat-a") != std::string::npos,
+          "AC4: schema-external-root-remap-wired-compat-a preserved");
+    CHECK(obs.find("schema-external-root-remap-wired-compat") != std::string::npos,
+          "AC4: schema-external-root-remap-wired-compat preserved");
 }
 
 static void ac2935_5_soft_zero_work_and_moving_off() {
@@ -1329,8 +1350,13 @@ static void ac2971_4_observability_schema() {
     const auto health = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto pinq = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
     const auto lp = read_file("src/core/lifetime_pin.hh");
-    CHECK(obs.find("schema-2971") != std::string::npos, "AC4: live-compact-stats schema-2971");
-    CHECK(obs.find("issue-2971") != std::string::npos, "AC4: live-compact-stats issue-2971");
+    CHECK(obs.find("schema-aura-core-lifetime-k-general-object-pin-create-densify") !=
+              std::string::npos,
+          "AC4: live-compact-stats schema-aura-core-lifetime-k-general-object-pin-create-densify");
+    CHECK(
+        obs.find("signature-aura-core-lifetime-k-general-object-pin-create-densify") !=
+            std::string::npos,
+        "AC4: live-compact-stats signature-aura-core-lifetime-k-general-object-pin-create-densify");
     CHECK(obs.find("general-object-pin-pre-move-unpinned-block-total") != std::string::npos,
           "AC4: pre-move block key on live-compact-stats");
     CHECK(obs.find("general-object-pin-auto-wire-total") != std::string::npos,
@@ -1339,14 +1365,18 @@ static void ac2971_4_observability_schema() {
           "AC4: required-enforced key preserved");
     CHECK(obs.find("general-object-pin-required-breach-densify-fail-total") != std::string::npos,
           "AC4: breach-densify-fail key preserved");
-    CHECK(health.find("schema-2971") != std::string::npos, "AC4: densify-health schema-2971");
+    CHECK(health.find("schema-aura-core-lifetime-k-general-object-pin-create-densify") !=
+              std::string::npos,
+          "AC4: densify-health schema-aura-core-lifetime-k-general-object-pin-create-densify");
     CHECK(health.find("general-object-pin-auto-wire-total") != std::string::npos,
           "AC4: densify-health auto-wire");
     CHECK(health.find("general-object-pin-required-enforced-total") != std::string::npos,
           "AC4: densify-health required-enforced");
     CHECK(health.find("general-object-pin-required-breach-densify-fail-total") != std::string::npos,
           "AC4: densify-health breach-densify-fail");
-    CHECK(pinq.find("schema-2971") != std::string::npos, "AC4: lifetime-pin-stats schema-2971");
+    CHECK(pinq.find("schema-aura-core-lifetime-k-general-object-pin-create-densify") !=
+              std::string::npos,
+          "AC4: lifetime-pin-stats schema-aura-core-lifetime-k-general-object-pin-create-densify");
     CHECK(pinq.find("general-object-pin-auto-wire-total") != std::string::npos,
           "AC4: lifetime-pin-stats auto-wire");
     CHECK(lp.find("g_general_object_pin_pre_move_unpinned_block_total") != std::string::npos,
@@ -1414,9 +1444,10 @@ static void ac2971_6_linter_and_no_design() {
 //   AC1: production hard + value-only omitted slot → no movement, sticky.
 //   AC2: Soft / hard_pref<=0 still moves and observes post-move incomplete.
 //   AC3: slot-covered declared roots pass the pre-check.
-//   AC4: additive pre-check counters + schema-2973 on densify-health.
-//   AC5: recovery primitive still the recovery surface (source-cite).
-//   AC6: linter + no docs/design/ / no invent file.
+//   AC4: additive pre-check counters +
+//   schema-aura-core-densify-consistency-k-moving-pre-densify-completeness on densify-health. AC5:
+//   recovery primitive still the recovery surface (source-cite). AC6: linter + no docs/design/ / no
+//   invent file.
 
 static void ac2973_1_hard_blocks_before_move() {
     std::println("\n--- #2973 AC1: production hard blocks BEFORE remap ---");
@@ -1514,10 +1545,16 @@ static void ac2973_4_observability_schema() {
     CHECK(obs.find("pre-densify-untracked-total") != std::string::npos,
           "AC4: densify-health untracked");
     CHECK(obs.find("pre-densify-completeness-wired") != std::string::npos, "AC4: wired sentinel");
-    CHECK(obs.find("schema-2973") != std::string::npos, "AC4: schema-2973");
-    CHECK(obs.find("issue-2973") != std::string::npos, "AC4: issue-2973");
-    CHECK(obs.find("schema-2935") != std::string::npos, "AC4: schema-2935 preserved");
-    CHECK(obs.find("schema-2495") != std::string::npos, "AC4: schema-2495 preserved");
+    CHECK(obs.find("schema-aura-core-densify-consistency-k-moving-pre-densify-completeness") !=
+              std::string::npos,
+          "AC4: schema-aura-core-densify-consistency-k-moving-pre-densify-completeness");
+    CHECK(obs.find("signature-aura-core-densify-consistency-k-moving-pre-densify-completeness") !=
+              std::string::npos,
+          "AC4: signature-aura-core-densify-consistency-k-moving-pre-densify-completeness");
+    CHECK(obs.find("schema-sticky-recovery-wired-compat") != std::string::npos,
+          "AC4: schema-sticky-recovery-wired-compat preserved");
+    CHECK(obs.find("schema-moving-densify-health-wired-compat") != std::string::npos,
+          "AC4: schema-moving-densify-health-wired-compat preserved");
 }
 
 static void ac2973_5_recovery_and_soft_zero() {
@@ -2392,7 +2429,9 @@ static void ac3055_6_source_cite_no_invent() {
     const auto build = read_file("build.py");
     CHECK(dc.find("kMovingPostMovingStaleIssue = 3055") != std::string::npos, "AC6: stamp");
     CHECK(arena.find("Issue #3055") != std::string::npos, "AC6: arena cites #3055");
-    CHECK(health.find("schema-3055") != std::string::npos, "AC6: densify-health schema");
+    CHECK(health.find("schema-aura-core-densify-consistency-k-moving-post-moving-stale") !=
+              std::string::npos,
+          "AC6: densify-health schema");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(read_file("docs/design/3055-post-moving-stale.md").empty(),
           "AC6: no docs/design/3055-* per #1655");
@@ -2494,7 +2533,8 @@ static void ac3057_5_source_cite_no_invent() {
     std::println("\n--- #3057 AC5: source-cite + no invent ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto build = read_file("build.py");
-    CHECK(obs.find("schema-3057") != std::string::npos, "AC5: schema-3057");
+    CHECK(obs.find("schema-ffi-opaque-pin-or-remap-residual") != std::string::npos,
+          "AC5: schema-ffi-opaque-pin-or-remap-residual");
     CHECK(obs.find("ffi-opaque-slot-cover-wired") != std::string::npos, "AC5: wired");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/3057-ffi-opaque-slot.md").empty(),
@@ -3918,7 +3958,8 @@ static void ac3533_5_source_cite_no_invent() {
           "3533 AC5: eval_flat still cites densify cover");
     CHECK(dc.find("g_opaque_heap_pin_required_fail_total") != std::string::npos,
           "3533 AC5: counter END");
-    CHECK(obs.find("schema-3533") != std::string::npos, "3533 AC5: schema-3533");
+    CHECK(obs.find("schema-opaque-heap-pin-required") != std::string::npos,
+          "3533 AC5: schema-opaque-heap-pin-required");
     CHECK(obs.find("opaque-heap-pin-required-fail-total") != std::string::npos,
           "3533 AC5: additive query key");
     CHECK(arena.find("class FfiOpaquePinRegistry") == std::string::npos,

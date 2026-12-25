@@ -303,7 +303,8 @@ int run_test_grant_epoch_retain_window() {
         ev.set_effect_sandbox_mode(1);
         g_capability_registry().set_grant_epoch_retain_window(10);
         bump_mutation_epoch(20);
-        CHECK(href(cs, "schema-2154") == 2154, "schema-2154");
+        CHECK(href(cs, "schema-grant-epoch-retain-window") == 2154,
+              "schema-grant-epoch-retain-window");
         CHECK(href(cs, "grant-epoch-retain-window") == 10, "query retain window");
         CHECK(href(cs, "grant-min-valid-epoch") ==
                   static_cast<std::int64_t>(g_capability_registry().grant_min_valid_epoch()),

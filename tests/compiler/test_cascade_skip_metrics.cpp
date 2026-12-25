@@ -5,7 +5,7 @@
 //   AC1: summary-dirty cascade skip → cascade_skip_subtree_total via metrics
 //   AC2: happy-path typed eval; exchange semantics (no double-count)
 //   AC3: DeadCoercion layered keys + cascade-skip on optimization-passes-stats
-//   AC4: query:dirty-cascade-stats schema-2106; #2063 lineage
+//   AC4: query:dirty-cascade-stats schema-cascade-skip-subtree-total-compat-a; #2063 lineage
 //   AC5: DirtyAware empty cone early-out counter present
 //   AC6: source wiring (flush / sink / DeadCoercion early-out)
 //
@@ -136,8 +136,12 @@ static void ac2_happy_path_and_no_double_count() {
 static void ac3_optimization_passes_layered() {
     std::println("\n--- AC3: optimization-passes-stats layered + cascade-skip ---");
     CompilerService cs;
-    CHECK(href(cs, "query:optimization-passes-stats", "schema-2025") == 2025, "schema-2025");
-    CHECK(href(cs, "query:optimization-passes-stats", "schema-2106") == 2106, "schema-2106");
+    CHECK(href(cs, "query:optimization-passes-stats", "schema-cascade-skip-subtree-total-compat") ==
+              2025,
+          "schema-cascade-skip-subtree-total-compat");
+    CHECK(href(cs, "query:optimization-passes-stats",
+               "schema-cascade-skip-subtree-total-compat-a") == 2106,
+          "schema-cascade-skip-subtree-total-compat-a");
     CHECK(href(cs, "query:optimization-passes-stats", "dead-coercion-wired") == 1,
           "dead-coercion-wired");
     CHECK(href(cs, "query:optimization-passes-stats", "dead-coercion-layered-total") >= 0,
@@ -151,8 +155,11 @@ static void ac3_optimization_passes_layered() {
 static void ac4_dirty_cascade_stats_schema() {
     std::println("\n--- AC4: query:dirty-cascade-stats schema ---");
     CompilerService cs;
-    CHECK(href(cs, "query:dirty-cascade-stats", "schema-2106") == 2106, "schema-2106");
-    CHECK(href(cs, "query:dirty-cascade-stats", "schema-2063") == 2063, "schema-2063 lineage");
+    CHECK(href(cs, "query:dirty-cascade-stats", "schema-cascade-skip-subtree-total-compat-a") ==
+              2106,
+          "schema-cascade-skip-subtree-total-compat-a");
+    CHECK(href(cs, "query:dirty-cascade-stats", "schema-marker-compat-k") == 2063,
+          "schema-marker-compat-k lineage");
     CHECK(href(cs, "query:dirty-cascade-stats", "cascade-bfs-hits") >= 0, "bfs-hits");
     CHECK(href(cs, "query:dirty-cascade-stats", "cascade-nodes-marked-total") >= 0, "nodes-marked");
 }
@@ -202,7 +209,8 @@ static void ac6_source_wiring() {
 
     auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(obs.find("query:dirty-cascade-stats") != std::string::npos, "dirty-cascade-stats query");
-    CHECK(obs.find("schema-2106") != std::string::npos, "schema-2106 on query surface");
+    CHECK(obs.find("schema-cascade-skip-subtree-total-compat-a") != std::string::npos,
+          "schema-cascade-skip-subtree-total-compat-a on query surface");
     CHECK(obs.find("cascade-skip-subtree-total") != std::string::npos, "skip key");
 }
 

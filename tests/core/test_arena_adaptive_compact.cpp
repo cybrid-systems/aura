@@ -7,8 +7,8 @@
 //   AC2: evaluate_auto_compact_policy soft-gates under deopt storm when
 //        frag is not critical; still triggers on high frag
 //   AC3: publish_shape_deopt_metrics feeds rate/storm into policy
-//   AC4: query:arena-auto-policy-stats schema-2059 + decision keys
-//   AC5: production-sweep schema-2059 adaptive keys
+//   AC4: query:arena-auto-policy-stats schema-adaptive-policy-wired-compat + decision keys
+//   AC5: production-sweep schema-adaptive-policy-wired-compat adaptive keys
 //   AC6: post-compact resync wired (service compact hook always re-syncs)
 //   AC7: multi-round mutate stress — adaptive headroom ≤ fixed 25% baseline
 //        under mutation pressure; deopt metrics remain accurate
@@ -141,15 +141,21 @@ static void ac3_publish_metrics() {
 }
 
 static void ac4_policy_stats_schema() {
-    std::println("\n--- AC4: query:arena-auto-policy-stats schema-2059 ---");
+    std::println(
+        "\n--- AC4: query:arena-auto-policy-stats schema-adaptive-policy-wired-compat ---");
     CompilerService cs;
     signal_mutation_pressure();
     auto h = cs.eval("(engine:metrics \"query:arena-auto-policy-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:arena-auto-policy-stats", "schema") == 1621, "lineage schema 1621");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-1919") == 1919, "schema-1919");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-2059") == 2059, "schema-2059");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "issue-2059") == 2059, "issue-2059");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-jit-deopt-throttle-wired-compat") ==
+              1919,
+          "schema-jit-deopt-throttle-wired-compat");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-adaptive-policy-wired-compat") == 2059,
+          "schema-adaptive-policy-wired-compat");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "signature-adaptive-policy-wired-compat") ==
+              2059,
+          "signature-adaptive-policy-wired-compat");
     CHECK(href(cs, "query:arena-auto-policy-stats", "adaptive-policy-wired") == 1, "wired");
     CHECK(href(cs, "query:arena-auto-policy-stats", "adaptive-headroom-bp") >= 1250, "hr ≥ min");
     CHECK(href(cs, "query:arena-auto-policy-stats", "adaptive-headroom-bp") <= 5000, "hr ≤ max");
@@ -168,12 +174,17 @@ static void ac4_policy_stats_schema() {
 }
 
 static void ac5_production_sweep() {
-    std::println("\n--- AC5: production-sweep schema-2059 adaptive keys ---");
+    std::println(
+        "\n--- AC5: production-sweep schema-adaptive-policy-wired-compat adaptive keys ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:production-sweep-1241-1245-stats\")");
     CHECK(r && is_hash(*r), "sweep hash");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema-2059") == 2059, "schema-2059");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "issue-2059") == 2059, "issue-2059");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "schema-adaptive-policy-wired-compat") == 2059,
+          "schema-adaptive-policy-wired-compat");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "signature-adaptive-policy-wired-compat") == 2059,
+          "signature-adaptive-policy-wired-compat");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "arena-adaptive-compact-wired") == 1,
           "adaptive wired");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "arena-adaptive-headroom-bp") >= 0,
@@ -226,8 +237,8 @@ static void ac7_mutate_stress() {
     const auto mut0 = href(cs, "query:arena-auto-policy-stats", "mutation-pressure-signals");
     const auto resync0 = href(cs, "query:arena-auto-policy-stats", "post-compact-resync-total");
     const auto shape0 = href(cs, "query:arena-auto-policy-stats", "shape-inval-on-compact");
-    const auto deopt_trig0 =
-        href(cs, "query:arena-auto-policy-stats", "schema-2059"); // presence smoke
+    const auto deopt_trig0 = href(cs, "query:arena-auto-policy-stats",
+                                  "schema-adaptive-policy-wired-compat"); // presence smoke
 
     for (int i = 0; i < 40; ++i) {
         (void)cs.eval(
@@ -239,7 +250,8 @@ static void ac7_mutate_stress() {
 
     CHECK(href(cs, "query:arena-auto-policy-stats", "mutation-pressure-signals") > mut0,
           "mutation signals advanced");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-2059") == 2059, "schema holds");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-adaptive-policy-wired-compat") == 2059,
+          "schema holds");
     CHECK(deopt_trig0 == 2059, "schema was 2059 pre-stress");
 
     // Adaptive headroom under mutation pressure should not exceed fixed baseline
@@ -274,7 +286,9 @@ static void ac9_lineage() {
     std::println("\n--- AC9: #1621 / #1919 lineage retained ---");
     CompilerService cs;
     CHECK(href(cs, "query:arena-auto-policy-stats", "schema") == 1621, "schema 1621");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-1919") == 1919, "schema-1919");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-jit-deopt-throttle-wired-compat") ==
+              1919,
+          "schema-jit-deopt-throttle-wired-compat");
     CHECK(href(cs, "query:arena-auto-policy-stats", "intelligent-policy-wired") == 1, "1919 wired");
     CHECK(href(cs, "query:arena-auto-policy-stats", "smart-policy-wired") == 1, "smart wired");
     CHECK(href(cs, "query:arena-auto-policy-stats", "closed-loop-wired") == 1, "closed-loop");

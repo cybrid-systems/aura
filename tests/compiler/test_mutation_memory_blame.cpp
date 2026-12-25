@@ -8,7 +8,7 @@
 //        composite_transaction_id in the returned tree
 //   AC3: After failed Guard rollback, status=RolledBack and
 //        live-effects=0 (does not claim live effects)
-//   AC4: Schema + metrics registered (schema-2196, mutation_memory_*)
+//   AC4: Schema + metrics registered (schema-fingerprint-compat, mutation_memory_*)
 //   AC5: Multi-step composite mutate → one query → Agent identifies
 //        root mutation and affected StableNodeRefs / nodes
 
@@ -86,8 +86,8 @@ static void ac1_single_query_surface() {
 #endif
     CHECK(mr.success, "typed_mutate rebind x");
 
-    CHECK(href(cs, "schema-2196") == 2196, "schema-2196");
-    CHECK(href(cs, "issue-2196") == 2196, "issue-2196");
+    CHECK(href(cs, "schema-fingerprint-compat") == 2196, "schema-fingerprint-compat");
+    CHECK(href(cs, "signature-fingerprint-compat") == 2196, "signature-fingerprint-compat");
     CHECK(href(cs, "mutation-memory-wired") == 1, "wired");
     CHECK(href(cs, "found") == 1, "found latest mutation");
     CHECK(href(cs, "mutation-id") > 0, "mutation-id set");
@@ -97,7 +97,8 @@ static void ac1_single_query_surface() {
     CHECK(href(cs, "join-size") >= 1, "join-size >= 1");
 
     // Alias query:blame-of
-    CHECK(href_q(cs, "query:blame-of", "schema-2196") == 2196, "blame-of alias schema");
+    CHECK(href_q(cs, "query:blame-of", "schema-fingerprint-compat") == 2196,
+          "blame-of alias schema");
     CHECK(href_q(cs, "query:blame-of", "found") == 1, "blame-of found");
 
     // By mutation-id
@@ -244,7 +245,7 @@ static void ac4_schema_metrics() {
     CHECK(setup_ws(cs), "setup");
     (void)cs.typed_mutate("(mutate :rebind \"x\" \"7\")");
 
-    CHECK(href(cs, "schema-2196") == 2196, "schema-2196");
+    CHECK(href(cs, "schema-fingerprint-compat") == 2196, "schema-fingerprint-compat");
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
     CHECK(m != nullptr, "metrics ptr");
     CHECK(m->mutation_memory_query_total.load() >= 1, "mutation_memory_query_total");
@@ -266,7 +267,7 @@ static void ac4_schema_metrics() {
     auto q = aura::test::aura_query_prims_source();
     CHECK(q.find("query:mutation-memory") != std::string::npos, "register mutation-memory");
     CHECK(q.find("query:blame-of") != std::string::npos, "register blame-of alias");
-    CHECK(q.find("schema-2196") != std::string::npos, "schema key in source");
+    CHECK(q.find("schema-fingerprint-compat") != std::string::npos, "schema key in source");
     CHECK(q.find("register_stats_impl") != std::string::npos, "stats catalog path");
 
     auto obs = read_file("src/compiler/observability_metrics.h");

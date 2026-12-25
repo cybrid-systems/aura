@@ -111,9 +111,11 @@ int run_test_query_epoch_contract() {
         auto last = last_query_epoch();
         CHECK(last.mutation_epoch == current_mutation_epoch() || last.mutation_epoch >= 0,
               "last mut epoch set");
-        CHECK(href(cs, "query:query-epoch-stats", "schema-2192") == 2192, "schema-2192");
+        CHECK(href(cs, "query:query-epoch-stats", "schema-query-result-wired-compat") == 2192,
+              "schema-query-result-wired-compat");
         CHECK(href(cs, "query:query-epoch-stats", "query-epoch-wired") == 1, "wired");
-        CHECK(href(cs, "query:last-epoch", "schema-2192") == 2192, "last-epoch alias");
+        CHECK(href(cs, "query:last-epoch", "schema-query-result-wired-compat") == 2192,
+              "last-epoch alias");
         CHECK(href(cs, "query:query-epoch-stats", "capture-total") >= 3, "capture-total");
         CHECK(href(cs, "query:query-epoch-stats", "last-mutation-epoch") >= 0, "last mut key");
         CHECK(href(cs, "query:query-epoch-stats", "last-generation") >= 0, "last gen key");
@@ -261,10 +263,11 @@ int run_test_query_epoch_contract() {
             // Default (no keyword) remains a list/pair — not a hash.
             auto bare = cs.eval("(query :find \"f\")");
             CHECK(bare.has_value(), "bare find ok");
-            // Opt-in QueryResult is a hash with schema-2933.
+            // Opt-in QueryResult is a hash with schema-query-result-tag-compat.
             auto qr = cs.eval("(query :find \"f\" :as-query-result)");
             CHECK(qr.has_value(), "find as-query-result ok");
-            CHECK(href(cs, "query:query-epoch-stats", "schema-2933") == 2933, "schema-2933");
+            CHECK(href(cs, "query:query-epoch-stats", "schema-query-result-tag-compat") == 2933,
+                  "schema-query-result-tag-compat");
             CHECK(href(cs, "query:query-epoch-stats", "query-result-wired") == 1,
                   "query-result-wired");
             CHECK(g_query_result_created_total().load() >= 1, "created total");
@@ -332,7 +335,8 @@ int run_test_query_epoch_contract() {
             CHECK(qw.find(":as-query-result") != std::string::npos, "keyword");
             CHECK(qw.find("query:result-fresh?") != std::string::npos, "fresh? prim");
             CHECK(qw.find("query:result-matches") != std::string::npos, "matches prim");
-            CHECK(qw.find("schema-2933") != std::string::npos, "schema in workspace");
+            CHECK(qw.find("schema-query-result-tag-compat") != std::string::npos,
+                  "schema in workspace");
             CHECK(qm.find("Issue #2933") != std::string::npos, "matcher cites #2933");
             CHECK(build.find("check_query_result_binding_2933") != std::string::npos,
                   "build.py wires linter");
@@ -425,14 +429,18 @@ int run_test_query_epoch_contract() {
                   "AC1: apply_production sets strict");
             CHECK(audit.find("set_query_epoch_strict(false)") != std::string::npos,
                   "AC1: apply_dev clears strict");
-            CHECK(qw.find("schema-3075") != std::string::npos, "AC4: schema-3075");
+            CHECK(qw.find("schema-query-epoch-production-strict-wired-compat") != std::string::npos,
+                  "AC4: schema-query-epoch-production-strict-wired-compat");
             CHECK(qw.find("query-epoch-production-strict-wired") != std::string::npos ||
                       (qw.find("query-epoch-production-strict-") != std::string::npos &&
                        qw.find("wired") != std::string::npos),
                   "AC4: wired key");
-            CHECK(qw.find("schema-2192") != std::string::npos, "AC4: 2192 preserved");
-            CHECK(qw.find("schema-2933") != std::string::npos, "AC4: 2933 preserved");
-            CHECK(qw.find("schema-3041") != std::string::npos, "AC4: 3041 preserved");
+            CHECK(qw.find("schema-query-result-wired-compat") != std::string::npos,
+                  "AC4: 2192 preserved");
+            CHECK(qw.find("schema-query-result-tag-compat") != std::string::npos,
+                  "AC4: 2933 preserved");
+            CHECK(qw.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+                  "AC4: 3041 preserved");
             CHECK(build.find("check_domain_observability") != std::string::npos,
                   "AC5: build.py wires linter");
             CHECK(!lint.empty() && lint.find("Issue #3075") != std::string::npos, "AC5: linter");

@@ -9,7 +9,7 @@
 //   AC4: concurrent clones produce unique rest gensyms
 //   AC5: g_macro_rest_param_hygiene_total reflects successes
 //   AC6: MacroSelfEvo allow_rest_hygiene=false opts out
-//   AC7: query:macro-hygiene-stats / reflect:hygiene-stats schema-2169
+//   AC7: query:macro-hygiene-stats / reflect:hygiene-stats schema-rest-param-gensym-serial-compat
 //   AC8: list-wrap rest expand still works (hygienic macro . rest)
 
 #include "test_harness.hpp"
@@ -236,20 +236,22 @@ int run_test_rest_param_hygiene() {
               "AC6: default policy renames rest");
     }
 
-    // ── AC7: stats surfaces schema-2169 ──
+    // ── AC7: stats surfaces schema-rest-param-gensym-serial-compat ──
     {
-        std::println("\n--- AC7: schema-2169 on hygiene stats ---");
+        std::println("\n--- AC7: schema-rest-param-gensym-serial-compat on hygiene stats ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "query:macro-hygiene-stats", "schema-2169") == 2169,
-              "macro-hygiene-stats schema-2169");
+        CHECK(href(cs, "query:macro-hygiene-stats", "schema-rest-param-gensym-serial-compat") ==
+                  2169,
+              "macro-hygiene-stats schema-rest-param-gensym-serial-compat");
         CHECK(href(cs, "query:macro-hygiene-stats", "rest-param-hygiene-complete-wired") == 1,
               "wired");
         CHECK(href(cs, "query:macro-hygiene-stats", "macro-rest-param-hygiene-total") >= 0,
               "rest total");
         CHECK(href(cs, "query:macro-hygiene-stats", "rest-param-gensym-serial") >= 0, "serial");
-        CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")", "schema-2169") == 2169,
-              "reflect:hygiene-stats schema-2169");
+        CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")",
+                        "schema-rest-param-gensym-serial-compat") == 2169,
+              "reflect:hygiene-stats schema-rest-param-gensym-serial-compat");
         CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")",
                         "rest-param-hygiene-complete-wired") == 1,
               "reflect wired");
@@ -316,7 +318,9 @@ int run_test_rest_param_hygiene() {
         CHECK(cs.eval("(+ 1 1)").has_value(), "3215: warm");
         CHECK(href(cs, "query:macro-hygiene-stats", "hygiene-limit-reason-rest-unmarked") == 5,
               "3215: stats map rest-unmarked=5");
-        CHECK(href(cs, "query:macro-hygiene-stats", "schema-3215") == 3215, "3215: schema-3215");
+        CHECK(href(cs, "query:macro-hygiene-stats", "schema-hygiene-limit-reason-wired-compat-a") ==
+                  3215,
+              "3215: schema-hygiene-limit-reason-wired-compat-a");
         const auto mx = read_file("src/compiler/macro_expansion.cpp");
         CHECK(mx.find("hygiene-rest-unmarked") != std::string::npos, "3215: string in switch");
         CHECK(read_file("docs/design/3215-hygiene-reason.md").empty(),

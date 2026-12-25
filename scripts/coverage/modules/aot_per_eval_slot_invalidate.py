@@ -5,7 +5,7 @@
   AC1: owner_eval filter — dual-eval only clears matching owned slots
   AC2: eval_ptr == nullptr process-default (all gen-behind) retained
   AC3: fn_ptr release before generation release (ordering invariant)
-  AC4: counters + last_eval + per_eval_calls + schema-2299 query
+  AC4: counters + last_eval + per_eval_calls + schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat query
   AC5: RegisterOwnerGuard + tests extension + #2271 still present
 
 Exit 0 = all ACs satisfied.
@@ -59,8 +59,8 @@ def main() -> int:
     must("aot-reload-fall-back-slot-invalidate-last-eval", "AC4", q)
     must("aot-reload-fall-back-slot-invalidate-per-eval-calls-total", "AC4", q)
     must("aot-reload-fall-back-slot-invalidate-per-eval-wired", "AC4", q)
-    must("schema-2299", "AC4", q)
-    must("issue-2299", "AC4", q)
+    must("schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat", "AC4", q)
+    must("signature-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat", "AC4", q)
     must("aura_aot_last_slot_invalidate_eval", "AC4", h)
 
     # AC5: RegisterOwnerGuard + tests + #2271 retained

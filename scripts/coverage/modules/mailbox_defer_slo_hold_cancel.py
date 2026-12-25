@@ -63,9 +63,9 @@ def main() -> int:
     must("consume_hold_budget_cancel", "AC3 #2726", fiber_h)
 
     # AC4
-    must("schema-2958", "AC4", msg)
+    must("schema-mailbox-defer-slo-hold-cancel-wired-compat", "AC4", msg)
     must("mailbox-defer-slo-hold-cancel-total", "AC4", msg)
-    must("schema-2903", "AC4 lineage", msg)
+    must("schema-marker-compat-p", "AC4 lineage", msg)
     must("kSecurityScheduleMailboxHoldSloIssue = 2947", "AC4 #2947", gate)
     must("ac2958_4_query_additive", "AC4", test)
 

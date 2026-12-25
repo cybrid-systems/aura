@@ -5,7 +5,7 @@
 //   AC2: AURA_ORCH_BP_ADMIT_THRESHOLD=0 disables gate
 //   AC3: BP >= threshold + attach_mailbox → soft-reject mailbox-bp
 //   AC4: quiet-period decay can re-admit (#2398 regression)
-//   AC5: query keys schema-2535 + threshold-default
+//   AC5: query keys schema-aura-orch-k-mailbox-bp-admit-default-on + threshold-default
 //   AC6: source-cite + linter
 
 #include "core/runtime_config.hh"
@@ -141,12 +141,14 @@ int run_test_mailbox_bp_admit_default() {
         std::println("\n--- AC5: query keys ---");
         ::aura::config::test_unsetenv("AURA_ORCH_BP_ADMIT_THRESHOLD");
         CompilerService cs;
-        CHECK(href(cs, "schema-2535") == 2535, "AC5: schema-2535");
-        CHECK(href(cs, "issue-2535") == 2535, "AC5: issue-2535");
+        CHECK(href(cs, "schema-aura-orch-k-mailbox-bp-admit-default-on") == 2535,
+              "AC5: schema-aura-orch-k-mailbox-bp-admit-default-on");
+        CHECK(href(cs, "signature-aura-orch-k-mailbox-bp-admit-default-on") == 2535,
+              "AC5: signature-aura-orch-k-mailbox-bp-admit-default-on");
         CHECK(href(cs, "mailbox-bp-admit-threshold-default") == 32, "AC5: default key 32");
         CHECK(href(cs, "mailbox-bp-admit-default-on-wired") == 1, "AC5: wired");
         CHECK(href(cs, "mailbox-bp-admit-threshold") == 32, "AC5: live threshold default");
-        CHECK(href(cs, "schema-2228") == 2228, "AC5: #2228 preserved");
+        CHECK(href(cs, "schema-aura-orch-k-mailbox-bp-admit") == 2228, "AC5: #2228 preserved");
     }
     {
         std::println("\n--- AC6: source-cite ---");
@@ -158,7 +160,8 @@ int run_test_mailbox_bp_admit_default() {
         CHECK(readme.find("2535") != std::string::npos ||
                   readme.find("AURA_ORCH_BP_ADMIT_THRESHOLD=0") != std::string::npos,
               "README opt-out");
-        CHECK(agent.find("schema-2535") != std::string::npos, "query schema");
+        CHECK(agent.find("schema-aura-orch-k-mailbox-bp-admit-default-on") != std::string::npos,
+              "query schema");
     }
     std::println("\n=== #2535: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

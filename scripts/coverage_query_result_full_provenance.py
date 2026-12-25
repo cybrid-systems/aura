@@ -81,7 +81,7 @@ IMPL_REQUIRED: tuple[tuple[str, str], ...] = (
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"stamp_query_stable_ref_export"),
     # Issue #3137: schema-2 stamp wired into make_query_result_hash
     # chokepoint under production_defaults_active gate. The stamp call
-    # + the 5 schema-2 hash keys + the schema-3137 lineage marker must
+    # + the 5 schema-2 hash keys + the schema-query-result-tag-compat-a lineage marker must
     # all appear inside make_query_result_hash so every :as-query-result
     # / :query-result #t finish path inherits the stamp.
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"qr\.push_match_full\(node_id, gen, 0, 0, 0, 0, 0, 0\)"),
@@ -98,7 +98,7 @@ IMPL_REQUIRED: tuple[tuple[str, str], ...] = (
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"insert_kv\(\"tenant-id\""),
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"insert_kv\(\"fiber-id\""),
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"insert_kv\(\"mutation-id-at-capture\""),
-    ("src/compiler/evaluator_primitives_query_workspace.cpp", r"insert_kv\(\"schema-3137\""),
+    ("src/compiler/evaluator_primitives_query_workspace.cpp", r"insert_kv\(\"schema-query-result-tag-compat-a\""),
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"insert_kv\(\"query-result-wired-full\""),
     ("src/compiler/evaluator_primitives_query_workspace.cpp", r"qr\.matches\[0\]\.has_full_provenance\(\)"),
 )
@@ -232,7 +232,7 @@ def _self_test() -> int:
                           make_int(static_cast<std::int64_t>(m.fiber_id)));
                 insert_kv("mutation-id-at-capture",
                           make_int(static_cast<std::int64_t>(m.mutation_id_at_capture)));
-                insert_kv("schema-3137", make_int(3137));
+                insert_kv("schema-query-result-tag-compat-a", make_int(3137));
                 insert_kv("query-result-wired-full", make_int(1));
             }
         }

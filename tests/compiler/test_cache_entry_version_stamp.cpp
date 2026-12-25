@@ -6,7 +6,7 @@
 //   AC3: should_relower true on mutation_count drift; false when stamp matches
 //   AC4: defuse_version drift forces re-lower when both non-zero
 //   AC5: legacy overload still works (no bridge check)
-//   AC6: query:incremental-relower-stats schema-2033 + wire flags
+//   AC6: query:incremental-relower-stats schema-cache-stamp-restamp-wired-compat + wire flags
 //   AC7: service store/lookup path — define/eval; stamp counters non-decreasing
 
 #include "test_harness.hpp"
@@ -70,7 +70,8 @@ static void ac1_source() {
           "stamp metric");
     CHECK(met.find("should_relower_bridge_epoch_mismatch_total") != std::string::npos,
           "bridge mismatch metric");
-    CHECK(!q.empty() && q.find("schema-2033") != std::string::npos, "query schema-2033");
+    CHECK(!q.empty() && q.find("schema-cache-stamp-restamp-wired-compat") != std::string::npos,
+          "query schema-cache-stamp-restamp-wired-compat");
 }
 
 static void ac2_bridge_mismatch() {
@@ -130,14 +131,16 @@ static void ac5_legacy_overload() {
 }
 
 static void ac6_query() {
-    std::println("\n--- AC6: query schema-2033 ---");
+    std::println("\n--- AC6: query schema-cache-stamp-restamp-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2033") == 2033, "schema-2033");
-    CHECK(href(cs, "issue-2033") == 2033, "issue-2033");
+    CHECK(href(cs, "schema-cache-stamp-restamp-wired-compat") == 2033,
+          "schema-cache-stamp-restamp-wired-compat");
+    CHECK(href(cs, "signature-cache-stamp-restamp-wired-compat") == 2033,
+          "signature-cache-stamp-restamp-wired-compat");
     CHECK(href(cs, "cache-entry-version-stamp-wired") == 1, "stamp wired");
     CHECK(href(cs, "should-relower-bridge-epoch-wired") == 1, "bridge wired");
     CHECK(href(cs, "cache_entry_version_stamp_total") >= 0, "stamp total key");
@@ -157,7 +160,7 @@ static void ac7_service_stamp() {
     if (m) {
         CHECK(m->cache_entry_version_stamp_total.load() >= s0, "stamps non-decreasing");
     }
-    CHECK(href(cs, "schema-2033") == 2033, "schema after");
+    CHECK(href(cs, "schema-cache-stamp-restamp-wired-compat") == 2033, "schema after");
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval ok");
 }
 

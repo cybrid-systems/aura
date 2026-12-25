@@ -4,7 +4,7 @@
 //   AC1: Query returns budget/slo + recent hold distribution (no side effects)
 //   AC2: After several outermost holds, p50/p99 non-zero; pure re-query stable
 //   AC3: Empty / soft session: zeros; recommend-split false
-//   AC4: Additive schema-2405; existing hold-stats keys intact
+//   AC4: Additive schema-hold-estimate-wired-compat; existing hold-stats keys intact
 //   AC5: Tests + source-cite
 
 #include "test_harness.hpp"
@@ -78,8 +78,10 @@ int run_test_mutation_hold_estimate() {
         CHECK(href_est(cs, "hold-sample-count") == 0, "AC3: sample-count=0 soft");
         CHECK(href_est(cs, "recommend-split") == 0, "AC3: recommend-split false");
         CHECK(href_est(cs, "hold-estimate-wired") == 1, "AC3: wired");
-        CHECK(href_est(cs, "schema-2405") == 2405, "AC3: schema-2405");
-        CHECK(href_est(cs, "issue-2405") == 2405, "AC3: issue-2405");
+        CHECK(href_est(cs, "schema-hold-estimate-wired-compat") == 2405,
+              "AC3: schema-hold-estimate-wired-compat");
+        CHECK(href_est(cs, "signature-hold-estimate-wired-compat") == 2405,
+              "AC3: signature-hold-estimate-wired-compat");
         CHECK(href_est(cs, "budget-us") == static_cast<std::int64_t>(mutation_hold_budget_us()),
               "AC3: budget-us live config");
         CHECK(href_est(cs, "slo-us") == static_cast<std::int64_t>(mutation_hold_slo_us()),
@@ -137,7 +139,8 @@ int run_test_mutation_hold_estimate() {
 
     // ── AC4: hold-stats still intact + discovery keys ──────────────
     {
-        std::println("\n--- #2405 AC4: hold-stats keys intact + schema-2405 ---");
+        std::println(
+            "\n--- #2405 AC4: hold-stats keys intact + schema-hold-estimate-wired-compat ---");
         CompilerService cs;
         CompilerMetrics metrics;
         cs.evaluator().set_compiler_metrics(&metrics);
@@ -148,12 +151,16 @@ int run_test_mutation_hold_estimate() {
         }
         (void)ok;
         CHECK(href_hold(cs, "schema") == 2040, "AC4: base hold-stats schema=2040");
-        CHECK(href_hold(cs, "schema-2349") == 2349, "AC4: schema-2349 intact");
-        CHECK(href_hold(cs, "schema-2313") == 2313, "AC4: schema-2313 intact");
+        CHECK(href_hold(cs, "schema-mutation-hold-slo-wired-compat") == 2349,
+              "AC4: schema-mutation-hold-slo-wired-compat intact");
+        CHECK(href_hold(cs, "schema-mutation-hold-over-budget-wired-compat") == 2313,
+              "AC4: schema-mutation-hold-over-budget-wired-compat intact");
         CHECK(href_hold(cs, "mutation-hold-budget-us") > 0, "AC4: budget key intact");
-        CHECK(href_hold(cs, "schema-2405") == 2405, "AC4: hold-stats schema-2405 discovery");
+        CHECK(href_hold(cs, "schema-hold-estimate-wired-compat") == 2405,
+              "AC4: hold-stats schema-hold-estimate-wired-compat discovery");
         CHECK(href_hold(cs, "hold-estimate-wired") == 1, "AC4: hold-estimate-wired on hold-stats");
-        CHECK(href_est(cs, "schema-2405") == 2405, "AC4: estimate schema-2405");
+        CHECK(href_est(cs, "schema-hold-estimate-wired-compat") == 2405,
+              "AC4: estimate schema-hold-estimate-wired-compat");
         cs.evaluator().set_compiler_metrics(nullptr);
     }
 

@@ -5,7 +5,7 @@
 //   AC1: Production / dual-require + incomplete dual → drop, counter++, no node
 //   AC2: Soft + incomplete + !reject → #2317 insert; dual_require drop stays 0
 //   AC3: Both fields complete → zero drop; identity elision still fires
-//   AC4: Additive schema-2562 + source-cite
+//   AC4: Additive schema-coercion-dual-require-wired-compat + source-cite
 //   AC5: completeness_bp / miss counters remain authority metrics
 
 #include "core/runtime_config.hh"
@@ -232,7 +232,7 @@ static void ac3_complete_and_elision() {
 
 // ── AC4: schema + source ──
 static void ac4_schema_source() {
-    std::println("\n--- #2562 AC4: schema-2562 + source-cite ---");
+    std::println("\n--- #2562 AC4: schema-coercion-dual-require-wired-compat + source-cite ---");
     const auto pol = read_file("src/compiler/coercion_provenance_policy.hh");
     CHECK(pol.find("#2562") != std::string::npos, "AC4: policy cites #2562");
     CHECK(pol.find("g_coercion_dual_require_drop_total") != std::string::npos, "AC4: drop counter");
@@ -247,17 +247,20 @@ static void ac4_schema_source() {
 
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-2562") != std::string::npos, "AC4: schema-2562");
+    CHECK(q.find("schema-coercion-dual-require-wired-compat") != std::string::npos,
+          "AC4: schema-coercion-dual-require-wired-compat");
     CHECK(q.find("coercion-dual-require-drop-total") != std::string::npos, "AC4: drop key");
     CHECK(q.find("coercion-dual-require-enabled") != std::string::npos, "AC4: enabled key");
 
     reset_b();
     CompilerService cs;
-    CHECK(href(cs, "schema-2562") == 2562, "AC4: live fidelity schema-2562");
+    CHECK(href(cs, "schema-coercion-dual-require-wired-compat") == 2562,
+          "AC4: live fidelity schema-coercion-dual-require-wired-compat");
     CHECK(href(cs, "coercion-dual-require-drop-total") >= 0, "AC4: drop queryable");
     CHECK(href(cs, "coercion-dual-require-enabled") == 0, "AC4: Soft enabled=0");
     CHECK(href(cs, "coercion-dual-require-wired") == 1, "AC4: wired");
-    CHECK(href_layered(cs, "schema-2562") == 2562, "AC4: layered schema-2562");
+    CHECK(href_layered(cs, "schema-coercion-dual-require-wired-compat") == 2562,
+          "AC4: layered schema-coercion-dual-require-wired-compat");
     CHECK(g_coercion_dual_require_wired.load() == 1, "AC4: wired atomic");
 }
 

@@ -6,7 +6,7 @@
 //   AC2: Clean path → zero extra hard-fail / soft-observe
 //   AC3: Soft → observe only (no cancel)
 //   AC4: Pure evaluate priority residual > linear > type; chaos lineage
-//   AC5: Source-cite + linter + schema-2609
+//   AC5: Source-cite + linter + schema-steal-densify-linear-type-hard-and-wired-compat
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -266,7 +266,8 @@ static void ac3_soft_observe() {
 
 // ── AC5: source + schema ──
 static void ac5_source_and_schema() {
-    std::println("\n--- #2609 AC5: source-cite + schema-2609 ---");
+    std::println("\n--- #2609 AC5: source-cite + "
+                 "schema-steal-densify-linear-type-hard-and-wired-compat ---");
     auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     auto et = read_file("src/compiler/evaluator_typecheck.cpp");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -286,7 +287,8 @@ static void ac5_source_and_schema() {
     CHECK(mb.find("#2609") != std::string::npos, "AC5: densify path cites #2609");
     CHECK(obs.find("steal_densify_linear_type_hard_fail_total") != std::string::npos,
           "AC5: metrics field");
-    CHECK(q.find("schema-2609") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-steal-densify-linear-type-hard-and-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("steal-densify-linear-type-hard-and-wired") != std::string::npos,
           "AC5: wired sentinel");
     CHECK(cmake.find("test_steal_densify_linear_type_hard_and") != std::string::npos, "AC5: cmake");
@@ -294,7 +296,8 @@ static void ac5_source_and_schema() {
           "AC5: build.py script (manifest SSOT)");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2609") == 2609, "AC5: live schema-2609");
+    CHECK(href(cs, "schema-steal-densify-linear-type-hard-and-wired-compat") == 2609,
+          "AC5: live schema-steal-densify-linear-type-hard-and-wired-compat");
     CHECK(href(cs, "steal-densify-linear-type-hard-and-wired") == 1, "AC5: live wired");
     CHECK(href(cs, "steal-densify-linear-type-hard-fail-total") >= 0, "AC5: hard-fail key");
 }
@@ -374,10 +377,13 @@ static void ac2695_4_query_keys_added() {
           "AC5: query exposes per-reason steal counter");
     CHECK(q.find("ownership-rebind-explicit-agent-total") != std::string::npos,
           "AC5: query exposes per-reason explicit-agent counter");
-    CHECK(q.find("schema-2695") != std::string::npos, "AC5: schema-2695 sentinel");
-    CHECK(q.find("issue-2695") != std::string::npos, "AC5: issue-2695 sentinel");
+    CHECK(q.find("schema-ownership-rebind-explicit-agent-total-compat") != std::string::npos,
+          "AC5: schema-ownership-rebind-explicit-agent-total-compat sentinel");
+    CHECK(q.find("signature-ownership-rebind-explicit-agent-total-compat") != std::string::npos,
+          "AC5: signature-ownership-rebind-explicit-agent-total-compat sentinel");
     // Prior #2609 surface preserved (regression).
-    CHECK(q.find("schema-2609") != std::string::npos, "AC5: schema-2609 preserved");
+    CHECK(q.find("schema-steal-densify-linear-type-hard-and-wired-compat") != std::string::npos,
+          "AC5: schema-steal-densify-linear-type-hard-and-wired-compat preserved");
     CHECK(q.find("steal-densify-linear-type-hard-and-wired") != std::string::npos,
           "AC5: #2609 wired preserved");
 }
@@ -695,10 +701,15 @@ static void ac2723_5_additive_observability() {
     CHECK(hdr.find("g_ownership_rebind_nonempty_span_total.store(0") != std::string::npos,
           "AC5: #2723 nonempty-span reset in clear_ownership_rebind_for_test");
     // Other recent P0 surfaces preserved.
-    CHECK(q.find("schema-2720") != std::string::npos || q.find("issue-2720") != std::string::npos,
-          "AC5: schema-2720/issue-2720 query surface preserved");
-    CHECK(q.find("schema-2721") != std::string::npos || q.find("issue-2721") != std::string::npos,
-          "AC5: schema-2721/issue-2721 query surface preserved");
+    CHECK(q.find("schema-holder-degrade-wired-compat") != std::string::npos ||
+              q.find("signature-holder-degrade-wired-compat") != std::string::npos,
+          "AC5: schema-holder-degrade-wired-compat/signature-holder-degrade-wired-compat query "
+          "surface preserved");
+    CHECK(q.find("schema-steal-enqueue-vs-ok-delta-compat-a") != std::string::npos ||
+              q.find("signature-steal-enqueue-vs-ok-delta-compat-a") != std::string::npos,
+          "AC5: "
+          "schema-steal-enqueue-vs-ok-delta-compat-a/signature-steal-enqueue-vs-ok-delta-compat-a "
+          "query surface preserved");
 }
 
 // ── Issue #2723 AC6: source-cite + extend this file per #81967 (tests
@@ -845,9 +856,12 @@ static void ac2742_5_additive_observability() {
           "AC5: #2708 validate walk preserved");
     CHECK(q.find("ownership-rebind-dirty-fallback-total") != std::string::npos,
           "AC5: query key dirty-fallback");
-    CHECK(q.find("schema-2742") != std::string::npos, "AC5: schema-2742");
-    CHECK(q.find("issue-2742") != std::string::npos, "AC5: issue-2742");
-    CHECK(q.find("schema-2695") != std::string::npos, "AC5: schema-2695 preserved");
+    CHECK(q.find("schema-ownership-rebind-nonempty-span-total-compat") != std::string::npos,
+          "AC5: schema-ownership-rebind-nonempty-span-total-compat");
+    CHECK(q.find("signature-ownership-rebind-nonempty-span-total-compat") != std::string::npos,
+          "AC5: signature-ownership-rebind-nonempty-span-total-compat");
+    CHECK(q.find("schema-ownership-rebind-explicit-agent-total-compat") != std::string::npos,
+          "AC5: schema-ownership-rebind-explicit-agent-total-compat preserved");
 }
 
 // ── Issue #2742 AC6: source-cite + no docs/design/.
@@ -885,7 +899,8 @@ static void ac2742_6_source_and_linter() {
 //      lock regression); no force_linear_rollback under Soft.
 // AC4: quiet (no linear roots) → zero-cost short-circuit preserved
 //      (#2723 AC3); outcome sentinel stays Quiet.
-// AC5: query surface additive (schema-2854 / issue-2854 /
+// AC5: query surface additive (schema-ownership-rebind-same-tx-wired-compat /
+// signature-ownership-rebind-same-tx-wired-compat /
 //      type-linear-proof-stamped-after-rebind-total / -reject /
 //      ownership-rebind-last-ok / -root-count / -had-mismatch / -reason).
 // AC6: source-cite ordering in emb + fiber_mutation + ownership_rebind
@@ -1083,15 +1098,19 @@ static void ac2854_4_quiet_path_zero_cost_short_circuit() {
     ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-// AC5: query surface additive (schema-2854 / issue-2854 / counters).
+// AC5: query surface additive (schema-ownership-rebind-same-tx-wired-compat /
+// signature-ownership-rebind-same-tx-wired-compat / counters).
 static void ac2854_5_query_schema() {
     std::println("\n--- #2854 AC5: query surface additive ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
-    // schema-2854 + issue-2854 + counters + ownership-rebind last-report
+    // schema-ownership-rebind-same-tx-wired-compat +
+    // signature-ownership-rebind-same-tx-wired-compat + counters + ownership-rebind last-report
     // keys (camelCase + kebab) live in query:mutation-boundary-hold-stats.
-    CHECK(href_mbhs(cs, "schema-2854") == 2854, "AC5: schema-2854 live");
-    CHECK(href_mbhs(cs, "issue-2854") == 2854, "AC5: issue-2854 live");
+    CHECK(href_mbhs(cs, "schema-ownership-rebind-same-tx-wired-compat") == 2854,
+          "AC5: schema-ownership-rebind-same-tx-wired-compat live");
+    CHECK(href_mbhs(cs, "signature-ownership-rebind-same-tx-wired-compat") == 2854,
+          "AC5: signature-ownership-rebind-same-tx-wired-compat live");
     CHECK(href_mbhs(cs, "ownership-rebind-same-tx-wired") == 1,
           "AC5: ownership_rebind_same_tx_wired sentinel live");
     CHECK(href_mbhs(cs, "ownership_rebind_same_tx_wired") == 1,
@@ -1117,15 +1136,16 @@ static void ac2854_5_query_schema() {
           "AC5: last_type_linear_proof_outcome key live (0/1/2 sentinel)");
     CHECK(href_mbhs(cs, "last_type_linear_proof_outcome") >= 0,
           "AC5: last_type_linear_proof_outcome camelCase live");
-    // Prior surfaces preserved (additive). schema-2853 lives in the mbhs
-    // surface; schema-2758 / schema-2717 are registered in
-    // query_type_stats.cpp (query:last-type-linear-commit-proof), so the
-    // mbhs helper cannot see them — verify via read_query_srcs source-cite.
-    CHECK(href_mbhs(cs, "schema-2853") == 2853, "AC5: schema-2853 preserved (regression)");
-    CHECK(read_query_srcs().find("schema-2758") != std::string::npos,
-          "AC5: schema-2758 preserved (regression)");
-    CHECK(read_query_srcs().find("schema-2717") != std::string::npos,
-          "AC5: schema-2717 preserved (regression)");
+    // Prior surfaces preserved (additive). schema-production-residual-policy-lock-wired-compat
+    // lives in the mbhs surface; schema-filled-wired-compat / schema-stamped-wired-compat are
+    // registered in query_type_stats.cpp (query:last-type-linear-commit-proof), so the mbhs helper
+    // cannot see them — verify via read_query_srcs source-cite.
+    CHECK(href_mbhs(cs, "schema-production-residual-policy-lock-wired-compat") == 2853,
+          "AC5: schema-production-residual-policy-lock-wired-compat preserved (regression)");
+    CHECK(read_query_srcs().find("schema-filled-wired-compat") != std::string::npos,
+          "AC5: schema-filled-wired-compat preserved (regression)");
+    CHECK(read_query_srcs().find("schema-stamped-wired-compat") != std::string::npos,
+          "AC5: schema-stamped-wired-compat preserved (regression)");
 }
 
 // AC6: source-cite ordering in emb + fiber_mutation + ownership_rebind +
@@ -1197,9 +1217,12 @@ static void ac2854_6_source_cite_and_no_design() {
     CHECK(tma.find("build_type_linear_commit_proof_from_live_with_outcome") != std::string::npos,
           "AC6: typed_mutation_audit.h defines with-outcome overload");
 
-    // obs_eval adds schema-2854 / issue-2854 + outcome + counters.
-    CHECK(obs.find("schema-2854") != std::string::npos, "AC6: obs_eval schema-2854");
-    CHECK(obs.find("issue-2854") != std::string::npos, "AC6: obs_eval issue-2854");
+    // obs_eval adds schema-ownership-rebind-same-tx-wired-compat /
+    // signature-ownership-rebind-same-tx-wired-compat + outcome + counters.
+    CHECK(obs.find("schema-ownership-rebind-same-tx-wired-compat") != std::string::npos,
+          "AC6: obs_eval schema-ownership-rebind-same-tx-wired-compat");
+    CHECK(obs.find("signature-ownership-rebind-same-tx-wired-compat") != std::string::npos,
+          "AC6: obs_eval signature-ownership-rebind-same-tx-wired-compat");
     CHECK(obs.find("type-linear-proof-stamped-after-rebind-total") != std::string::npos,
           "AC6: obs_eval exposes type-linear-proof-stamped-after-rebind-total");
     CHECK(obs.find("type-linear-proof-reject-after-rebind-fail-total") != std::string::npos,

@@ -114,7 +114,7 @@ def main() -> int:
     must("check_domain_orch", "AC5 #3013 wired", wired_text)
     must("check_domain_serve", "AC5 #3212 wired", wired_text)
     must("ac3336_5_source_and_linter", "AC5 test", test)
-    must("schema-3336", "AC5 schema", prim)
+    must("schema-aura-orch-k-agent-send-safe-preference", "AC5 schema", prim)
     must("agent-send-raw-held-ref-total", "AC5 stats key", prim)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

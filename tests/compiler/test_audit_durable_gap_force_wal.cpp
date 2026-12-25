@@ -14,8 +14,9 @@
 //   AC2: apply_production_audit_defaults in commercial sandbox (Restricted
 //        or Strict) \u2014 mutation_audit_wal.enable() succeeds, paired with
 //        SE WAL; audit-durable-gap stays 0 (wal enabled \u2192 not a gap)
-//   AC3: query:security-posture exposes additive audit-durable-gap + schema-3375
-//   AC4: apply_production_security_defaults force_wal path unchanged
+//   AC3: query:security-posture exposes additive audit-durable-gap +
+//   schema-audit-durable-gap-compat AC4: apply_production_security_defaults force_wal path
+//   unchanged
 //        (multi-tenant / Strict / Restricted counters still fire)
 //   AC5: no docs/design/3375-*; no test_issue_3375.cpp per #1655 / #81967
 
@@ -148,8 +149,10 @@ int run_test_audit_durable_gap_force_wal() {
         const auto obs = read_file("src/compiler/evaluator_primitives_security.cpp");
         CHECK(contains(obs, "audit-durable-gap"),
               "AC3: additive key 'audit-durable-gap' present in security obs");
-        CHECK(contains(obs, "schema-3375"), "AC3: schema-3375 sentinel present");
-        CHECK(contains(obs, "issue-3375"), "AC3: issue-3375 sentinel present");
+        CHECK(contains(obs, "schema-audit-durable-gap-compat"),
+              "AC3: schema-audit-durable-gap-compat sentinel present");
+        CHECK(contains(obs, "signature-audit-durable-gap-compat"),
+              "AC3: signature-audit-durable-gap-compat sentinel present");
         // The condition must be: prod && !sandbox_off && strategy==Full && !wal_enabled
         CHECK(contains(obs, "AuditStrategy::Full"),
               "AC3: AuditStrategy::Full check in audit-durable-gap condition");
@@ -397,7 +400,8 @@ int run_test_audit_durable_gap_force_wal() {
         CHECK(!contains(sec, "(void)se_ok"), "4005: (void)se_ok gone from security-defaults");
         CHECK(contains(gate, "wal_enable_failed"), "4005: schedule input field");
         CHECK(contains(gate, "wal-enable-failed"), "4005: schedule force_reason string");
-        CHECK(contains(prim, "schema-4005"), "4005: additive schema-4005");
+        CHECK(contains(prim, "schema-aura-orch-k-security-schedule-wal-enable-fail"),
+              "4005: additive schema-aura-orch-k-security-schedule-wal-enable-fail");
         CHECK(contains(prim, "force-wal-enable-fail-total"), "4005: additive counter key");
         CHECK(contains(prim, "insert_kv(\"wal-enable-failed\""), "4005: posture key");
         CHECK(contains(sew, "overflow-refuse"), "4005: overflow refuse marker");

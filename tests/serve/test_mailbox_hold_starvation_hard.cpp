@@ -6,7 +6,7 @@
 //   AC2: Soft / no residual → zero extra cost; flag stays clear
 //   AC3: Subsequent successful drain to zero clears throttle flag
 //   AC4: Chaos soak surfaces hard signal; Agents can read the flag
-//   AC5: Source-cite next to #2511 / #2378; additive schema-2551
+//   AC5: Source-cite next to #2511 / #2378; additive schema-marker-compat-m
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -228,7 +228,7 @@ static void ac4_chaos_and_query() {
     // Agents read via query
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2551") == 2551, "AC4: schema-2551");
+    CHECK(href(cs, "schema-marker-compat-m") == 2551, "AC4: schema-marker-compat-m");
     CHECK(href(cs, "mailbox-hold-starvation-hard-wired") == 1, "AC4: wired");
     CHECK(href(cs, "mailbox-hold-starvation-hard-total") >= 0, "AC4: hard total query");
     CHECK(href(cs, "agent-throttle-for-mailbox-starvation") >= 0, "AC4: throttle flag query");
@@ -254,7 +254,7 @@ static void ac5_source_and_gate() {
     CHECK(mb.find("agent_throttle_for_mailbox_starvation") != std::string::npos, "AC5: throttle");
     CHECK(emb.find("#2551") != std::string::npos, "AC5: Guard dtor cites #2551");
     CHECK(emb.find("drain_deferred_under_budget") != std::string::npos, "AC5: dtor drain");
-    CHECK(epm.find("schema-2551") != std::string::npos, "AC5: schema-2551");
+    CHECK(epm.find("schema-marker-compat-m") != std::string::npos, "AC5: schema-marker-compat-m");
     CHECK(epm.find("agent-throttle-for-mailbox-starvation") != std::string::npos,
           "AC5: query throttle");
     // Lineage next to #2511 / #2378
@@ -306,9 +306,11 @@ static void ac2701_4_query_keys_added() {
     CHECK(source_has_key(q, "mutation-hold-budget-soft-observe-total"),
           "AC4: soft-observe-total surfaced");
     CHECK(source_has_key(q, "mutation-hold-budget-wired"), "AC4: wired sentinel surfaced");
-    CHECK(source_has_key(q, "schema-2701"), "AC4: schema-2701");
-    CHECK(source_has_key(q, "issue-2701"), "AC4: issue-2701");
-    CHECK(source_has_key(q, "schema-2551"), "AC4: schema-2551 preserved");
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC4: schema-mutation-hold-budget-wired-compat");
+    CHECK(source_has_key(q, "signature-mutation-hold-budget-wired-compat"),
+          "AC4: signature-mutation-hold-budget-wired-compat");
+    CHECK(source_has_key(q, "schema-marker-compat-m"), "AC4: schema-marker-compat-m preserved");
 }
 
 // ── Issue #2701 AC5: source-cite + linter ──
@@ -324,7 +326,8 @@ static void ac2701_5_source_and_linter() {
     CHECK(mhb.find("kMutationHoldBudgetRejectIssue = 2701") != std::string::npos,
           "AC5: mhb stamps issue = 2701");
     CHECK(emb.find("Issue #2701") != std::string::npos, "AC5: emb cites #2701");
-    CHECK(source_has_key(q, "issue-2701"), "AC5: q issue-2701");
+    CHECK(source_has_key(q, "signature-mutation-hold-budget-wired-compat"),
+          "AC5: q signature-mutation-hold-budget-wired-compat");
     CHECK(t.find("ac2701_1_budget_reject_production") != std::string::npos,
           "AC5: AC1 test present");
     CHECK(t.find("ac2701_2_query_keys_added") != std::string::npos, "AC5: AC3 test present");
@@ -462,18 +465,23 @@ static void ac2720_4_query_keys() {
           "AC4: holder-degrade-cross-fiber-total key");
     CHECK(source_has_key(q, "mutation-hold-budget-holder-degrade-wired"),
           "AC4: holder-degrade-wired sentinel");
-    CHECK(source_has_key(q, "schema-2720"), "AC4: schema-2720 sentinel");
-    CHECK(source_has_key(q, "issue-2720"), "AC4: issue-2720 sentinel");
+    CHECK(source_has_key(q, "schema-holder-degrade-wired-compat"),
+          "AC4: schema-holder-degrade-wired-compat sentinel");
+    CHECK(source_has_key(q, "signature-holder-degrade-wired-compat"),
+          "AC4: signature-holder-degrade-wired-compat sentinel");
     // #2701 keys preserved (strict superset).
     CHECK(source_has_key(q, "mutation-hold-budget-reject-total"),
           "AC4: #2701 reject-total preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-soft-observe-total"),
           "AC4: #2701 soft-observe-total preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-wired"), "AC4: #2701 wired preserved");
-    CHECK(source_has_key(q, "schema-2701"), "AC4: #2701 schema-2701 preserved");
-    CHECK(source_has_key(q, "issue-2701"), "AC4: #2701 issue-2701 preserved");
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC4: #2701 schema-mutation-hold-budget-wired-compat preserved");
+    CHECK(source_has_key(q, "signature-mutation-hold-budget-wired-compat"),
+          "AC4: #2701 signature-mutation-hold-budget-wired-compat preserved");
     // #2587 / #2551 preserved (mailbox-hold-starvation baseline).
-    CHECK(source_has_key(q, "schema-2587") || source_has_key(q, "schema-2551"),
+    CHECK(source_has_key(q, "schema-mutate-rejected-mailbox-starvation-wired-compat") ||
+              source_has_key(q, "schema-marker-compat-m"),
           "AC4: #2587/#2551 baseline preserved");
 }
 
@@ -601,7 +609,7 @@ static void ac2724_4_densify_correctness_under_concurrent_holds() {
 
 // ── Issue #2724 AC5: additive observability — #2701/#2720/#2587/#2630
 // surfaces preserved + new mutation-region-concurrent-admit-total /
-// mutation-region-overlap-reject-total / schema-2724 / issue-2724
+// mutation-region-overlap-reject-total / schema-wired-compat / signature-wired-compat
 // counters + sentinels. Counters live in mutation_hold_budget.h
 // (shared with query surface); emb remains the writer.
 static void ac2724_5_additive_observability() {
@@ -626,12 +634,15 @@ static void ac2724_5_additive_observability() {
           "AC5: query key mutation-region-overlap-reject-total");
     CHECK(source_has_key(q, "mutation-region-concurrent-wired"),
           "AC5: query key mutation-region-concurrent-wired");
-    CHECK(source_has_key(q, "schema-2724"), "AC5: schema-2724 sentinel");
-    CHECK(source_has_key(q, "issue-2724"), "AC5: issue-2724 sentinel");
+    CHECK(source_has_key(q, "schema-wired-compat"), "AC5: schema-wired-compat sentinel");
+    CHECK(source_has_key(q, "signature-wired-compat"), "AC5: signature-wired-compat sentinel");
     // All #2701/#2720/#2587/#2630 surfaces preserved.
-    CHECK(source_has_key(q, "schema-2701"), "AC5: #2701 schema-2701 preserved");
-    CHECK(source_has_key(q, "schema-2720"), "AC5: #2720 schema-2720 preserved");
-    CHECK(source_has_key(q, "schema-2551") || source_has_key(q, "schema-2587"),
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC5: #2701 schema-mutation-hold-budget-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-holder-degrade-wired-compat"),
+          "AC5: #2720 schema-holder-degrade-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-marker-compat-m") ||
+              source_has_key(q, "schema-mutate-rejected-mailbox-starvation-wired-compat"),
           "AC5: #2551/#2587 schema preserved");
 }
 
@@ -775,17 +786,20 @@ static void ac2726_4_query_keys() {
     CHECK(
         source_has_key(q, "mutation-hold-budget-holder-degrade-cross-fiber-cancel-consumed-total"),
         "AC4: cross-fiber-cancel-consumed-total key");
-    CHECK(source_has_key(q, "schema-2726"), "AC4: schema-2726 sentinel");
-    CHECK(source_has_key(q, "issue-2726"), "AC4: issue-2726 sentinel");
+    CHECK(source_has_key(q, "schema-total-compat"), "AC4: schema-total-compat sentinel");
+    CHECK(source_has_key(q, "signature-total-compat"), "AC4: signature-total-compat sentinel");
     // #2701 / #2720 / #2724 / #2551 surfaces preserved (strict superset).
     CHECK(source_has_key(q, "mutation-hold-budget-reject-total"),
           "AC4: #2701 reject-total preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-soft-observe-total"),
           "AC4: #2701 soft-observe-total preserved");
-    CHECK(source_has_key(q, "schema-2701"), "AC4: #2701 schema-2701 preserved");
-    CHECK(source_has_key(q, "schema-2720"), "AC4: #2720 schema-2720 preserved");
-    CHECK(source_has_key(q, "schema-2724"), "AC4: #2724 schema-2724 preserved");
-    CHECK(source_has_key(q, "schema-2551") || source_has_key(q, "schema-2587"),
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC4: #2701 schema-mutation-hold-budget-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-holder-degrade-wired-compat"),
+          "AC4: #2720 schema-holder-degrade-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-wired-compat"), "AC4: #2724 schema-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-marker-compat-m") ||
+              source_has_key(q, "schema-mutate-rejected-mailbox-starvation-wired-compat"),
           "AC4: #2551/#2587 baseline preserved");
 }
 
@@ -1023,9 +1037,9 @@ static void ac2932_5_source_and_linter() {
           "AC5: forced-fail-closed-total query key");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-fail-closed-wired"),
           "AC5: forced-fail-closed-wired query key");
-    CHECK(source_has_key(q, "schema-2932"), "AC5: schema-2932");
-    CHECK(source_has_key(q, "issue-2932"), "AC5: issue-2932");
-    CHECK(source_has_key(q, "schema-2726"), "AC5: #2726 preserved");
+    CHECK(source_has_key(q, "schema-closed-wired-compat"), "AC5: schema-closed-wired-compat");
+    CHECK(source_has_key(q, "signature-closed-wired-compat"), "AC5: signature-closed-wired-compat");
+    CHECK(source_has_key(q, "schema-total-compat"), "AC5: #2726 preserved");
     CHECK(t.find("ac2932_1_force_safepoint_fail_closed") != std::string::npos,
           "AC5: AC1 test present");
     CHECK(t.find("ac2932_2_soft_metric_only") != std::string::npos, "AC5: AC2 test present");
@@ -1236,9 +1250,11 @@ static void ac2999_5_source_and_linter() {
     CHECK(emb.find("Issue #2999") != std::string::npos, "AC5: emb cites #2999");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-fail-closed-dtor-consume-total"),
           "AC5: dtor-consume-total query key");
-    CHECK(source_has_key(q, "schema-2999"), "AC5: schema-2999");
-    CHECK(source_has_key(q, "issue-2999"), "AC5: issue-2999");
-    CHECK(source_has_key(q, "schema-2932"), "AC5: #2932 schema preserved");
+    CHECK(source_has_key(q, "schema-closed-dtor-consume-total-compat"),
+          "AC5: schema-closed-dtor-consume-total-compat");
+    CHECK(source_has_key(q, "signature-closed-dtor-consume-total-compat"),
+          "AC5: signature-closed-dtor-consume-total-compat");
+    CHECK(source_has_key(q, "schema-closed-wired-compat"), "AC5: #2932 schema preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-fail-closed-total"),
           "AC5: #2932 total preserved");
     CHECK(t.find("ac2999_1_dtor_consume_fail_closed") != std::string::npos, "AC5: AC1 test");
@@ -1396,18 +1412,20 @@ static void ac3035_3_happy_path_zero_force() {
     Evaluator::set_query_evaluator(nullptr);
 }
 
-// ── Issue #3035 AC4: additive query keys (schema-3035 / forced-unlock-total).
+// ── Issue #3035 AC4: additive query keys (schema-unlock-wired-compat / forced-unlock-total).
 static void ac3035_4_query_keys() {
     std::println("\n--- #3035 AC4: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-unlock-total"),
           "AC4: forced-unlock-total key");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-unlock-wired"), "AC4: wired key");
-    CHECK(source_has_key(q, "schema-3035"), "AC4: schema-3035");
-    CHECK(source_has_key(q, "issue-3035"), "AC4: issue-3035");
-    CHECK(source_has_key(q, "schema-2999"), "AC4: schema-2999 preserved");
-    CHECK(source_has_key(q, "schema-2932"), "AC4: schema-2932 preserved");
-    CHECK(source_has_key(q, "schema-2726"), "AC4: schema-2726 preserved");
+    CHECK(source_has_key(q, "schema-unlock-wired-compat"), "AC4: schema-unlock-wired-compat");
+    CHECK(source_has_key(q, "signature-unlock-wired-compat"), "AC4: signature-unlock-wired-compat");
+    CHECK(source_has_key(q, "schema-closed-dtor-consume-total-compat"),
+          "AC4: schema-closed-dtor-consume-total-compat preserved");
+    CHECK(source_has_key(q, "schema-closed-wired-compat"),
+          "AC4: schema-closed-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-total-compat"), "AC4: schema-total-compat preserved");
 }
 
 // ── Issue #3035 AC5: source-cite + coverage linter.
@@ -1676,11 +1694,14 @@ static void ac3071_4_query_keys() {
     CHECK(source_has_key(q, "hold-budget-inbody-window-exceeded-total"),
           "AC4: AC example alias key");
     CHECK(source_has_key(q, "mutation-hold-budget-inbody-window-wired"), "AC4: wired key");
-    CHECK(source_has_key(q, "schema-3071"), "AC4: schema-3071");
-    CHECK(source_has_key(q, "issue-3071"), "AC4: issue-3071");
-    CHECK(source_has_key(q, "schema-3035"), "AC4: schema-3035 preserved");
-    CHECK(source_has_key(q, "schema-2999"), "AC4: schema-2999 preserved");
-    CHECK(source_has_key(q, "schema-2932"), "AC4: schema-2932 preserved");
+    CHECK(source_has_key(q, "schema-window-wired-compat"), "AC4: schema-window-wired-compat");
+    CHECK(source_has_key(q, "signature-window-wired-compat"), "AC4: signature-window-wired-compat");
+    CHECK(source_has_key(q, "schema-unlock-wired-compat"),
+          "AC4: schema-unlock-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-closed-dtor-consume-total-compat"),
+          "AC4: schema-closed-dtor-consume-total-compat preserved");
+    CHECK(source_has_key(q, "schema-closed-wired-compat"),
+          "AC4: schema-closed-wired-compat preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-unlock-total"),
           "AC4: #3035 unlock total preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-fail-closed-total"),
@@ -1970,7 +1991,7 @@ static void ac2754_4_densify_under_concurrent_holds() {
 
 // ── Issue #2754 AC5: additive observability — all #2701/#2720/#2724/
 // #2551/#2587 counters preserved + new cone-admit / cone-wired +
-// schema-2754 / issue-2754.
+// schema-wired-compat-a / signature-wired-compat-a.
 static void ac2754_5_additive_observability() {
     std::println("\n--- #2754 AC5: additive observability ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -1985,17 +2006,19 @@ static void ac2754_5_additive_observability() {
           "AC5: query key mutation-region-concurrent-cone-admit-total");
     CHECK(source_has_key(q, "mutation-region-cone-disjoint-wired"),
           "AC5: query key mutation-region-cone-disjoint-wired");
-    CHECK(source_has_key(q, "schema-2754"), "AC5: schema-2754 sentinel");
-    CHECK(source_has_key(q, "issue-2754"), "AC5: issue-2754 sentinel");
+    CHECK(source_has_key(q, "schema-wired-compat-a"), "AC5: schema-wired-compat-a sentinel");
+    CHECK(source_has_key(q, "signature-wired-compat-a"), "AC5: signature-wired-compat-a sentinel");
     // Prior surfaces preserved (strict superset).
     CHECK(source_has_key(q, "mutation-region-concurrent-admit-total"),
           "AC5: #2724 concurrent-admit-total preserved");
     CHECK(source_has_key(q, "mutation-region-overlap-reject-total"),
           "AC5: #2724 overlap-reject-total preserved");
-    CHECK(source_has_key(q, "schema-2724"), "AC5: schema-2724 preserved");
-    CHECK(source_has_key(q, "schema-2701"), "AC5: schema-2701 preserved");
-    CHECK(source_has_key(q, "schema-2720"), "AC5: schema-2720 preserved");
-    CHECK(source_has_key(q, "schema-2726"), "AC5: schema-2726 preserved");
+    CHECK(source_has_key(q, "schema-wired-compat"), "AC5: schema-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC5: schema-mutation-hold-budget-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-holder-degrade-wired-compat"),
+          "AC5: schema-holder-degrade-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-total-compat"), "AC5: schema-total-compat preserved");
 }
 
 // ── Issue #2754 AC6: source-cite + extend this file per #81967 + no
@@ -2116,15 +2139,15 @@ static void ac2757_5_additive_observability() {
           "AC5: query key mutation-region-mask-disjoint-admit-total");
     CHECK(source_has_key(q, "mutation-region-mask-disjoint-wired"),
           "AC5: query key mutation-region-mask-disjoint-wired");
-    CHECK(source_has_key(q, "schema-2757"), "AC5: schema-2757");
-    CHECK(source_has_key(q, "issue-2757"), "AC5: issue-2757");
+    CHECK(source_has_key(q, "schema-wired-compat-b"), "AC5: schema-wired-compat-b");
+    CHECK(source_has_key(q, "signature-wired-compat-b"), "AC5: signature-wired-compat-b");
     // Prior surfaces preserved.
     CHECK(source_has_key(q, "mutation-region-concurrent-admit-total"),
           "AC5: #2724 concurrent-admit preserved");
     CHECK(source_has_key(q, "mutation-region-concurrent-cone-admit-total"),
           "AC5: #2754 cone-admit preserved");
-    CHECK(source_has_key(q, "schema-2724"), "AC5: schema-2724 preserved");
-    CHECK(source_has_key(q, "schema-2754"), "AC5: schema-2754 preserved");
+    CHECK(source_has_key(q, "schema-wired-compat"), "AC5: schema-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-a"), "AC5: schema-wired-compat-a preserved");
 }
 
 // ── Issue #2757 AC6: source-cite + linter + no docs/design/* + #81967.
@@ -2235,8 +2258,8 @@ static void ac2760_5_additive_observability() {
           "AC5: query key mutation-region-impact-mask-admit-total");
     CHECK(source_has_key(q, "mutation-region-impact-mask-wired"),
           "AC5: query key mutation-region-impact-mask-wired");
-    CHECK(source_has_key(q, "schema-2760"), "AC5: schema-2760");
-    CHECK(source_has_key(q, "issue-2760"), "AC5: issue-2760");
+    CHECK(source_has_key(q, "schema-wired-compat-c"), "AC5: schema-wired-compat-c");
+    CHECK(source_has_key(q, "signature-wired-compat-c"), "AC5: signature-wired-compat-c");
     // Prior surfaces preserved.
     CHECK(source_has_key(q, "mutation-region-concurrent-admit-total"),
           "AC5: #2724 concurrent-admit preserved");
@@ -2244,10 +2267,11 @@ static void ac2760_5_additive_observability() {
           "AC5: #2754 cone-admit preserved");
     CHECK(source_has_key(q, "mutation-region-mask-disjoint-admit-total"),
           "AC5: #2757 mask-disjoint preserved");
-    CHECK(source_has_key(q, "schema-2724"), "AC5: schema-2724 preserved");
-    CHECK(source_has_key(q, "schema-2754"), "AC5: schema-2754 preserved");
-    CHECK(source_has_key(q, "schema-2757"), "AC5: schema-2757 preserved");
-    CHECK(source_has_key(q, "schema-2701"), "AC5: schema-2701 preserved");
+    CHECK(source_has_key(q, "schema-wired-compat"), "AC5: schema-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-a"), "AC5: schema-wired-compat-a preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-b"), "AC5: schema-wired-compat-b preserved");
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC5: schema-mutation-hold-budget-wired-compat preserved");
 }
 
 // ── Issue #2760 AC6: source-cite + linter + no docs/design ──
@@ -2359,8 +2383,8 @@ static void ac2761_5_additive_observability() {
           "AC5: query key mutation-region-mask-overlap-reject-total");
     CHECK(source_has_key(q, "mutation-region-mask-overlap-wired"),
           "AC5: query key mutation-region-mask-overlap-wired");
-    CHECK(source_has_key(q, "schema-2761"), "AC5: schema-2761");
-    CHECK(source_has_key(q, "issue-2761"), "AC5: issue-2761");
+    CHECK(source_has_key(q, "schema-wired-compat-d"), "AC5: schema-wired-compat-d");
+    CHECK(source_has_key(q, "signature-wired-compat-d"), "AC5: signature-wired-compat-d");
     // Prior surfaces preserved.
     CHECK(source_has_key(q, "mutation-region-concurrent-admit-total"),
           "AC5: #2724 concurrent-admit preserved");
@@ -2372,11 +2396,12 @@ static void ac2761_5_additive_observability() {
           "AC5: #2757 mask-disjoint preserved");
     CHECK(source_has_key(q, "mutation-region-impact-mask-admit-total"),
           "AC5: #2760 impact-mask-admit preserved");
-    CHECK(source_has_key(q, "schema-2724"), "AC5: schema-2724 preserved");
-    CHECK(source_has_key(q, "schema-2754"), "AC5: schema-2754 preserved");
-    CHECK(source_has_key(q, "schema-2757"), "AC5: schema-2757 preserved");
-    CHECK(source_has_key(q, "schema-2760"), "AC5: schema-2760 preserved");
-    CHECK(source_has_key(q, "schema-2701"), "AC5: schema-2701 preserved");
+    CHECK(source_has_key(q, "schema-wired-compat"), "AC5: schema-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-a"), "AC5: schema-wired-compat-a preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-b"), "AC5: schema-wired-compat-b preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-c"), "AC5: schema-wired-compat-c preserved");
+    CHECK(source_has_key(q, "schema-mutation-hold-budget-wired-compat"),
+          "AC5: schema-mutation-hold-budget-wired-compat preserved");
 }
 
 // ── Issue #2761 AC6: source-cite + linter + no docs/design ──
@@ -2413,7 +2438,7 @@ static void ac2761_6_source_and_linter() {
 // ── Issue #2847: region type/occurrence commit bind ────────────────────
 // Residual of #2724/#2760/#2761: concurrent region admit isolates AST
 // mutation but shared type CS can still cross-talk. Pure gate + Soft/
-// production faces + query schema-2847.
+// production faces + query schema-region-type-cross-talk-wired-compat.
 
 static void ac2847_1_pure_commit_ok() {
     std::println("\n--- #2847 AC1: pure region_type_commit_ok ---");
@@ -2486,15 +2511,17 @@ static void ac2847_5_additive_and_preserved() {
     CHECK(source_has_key(q, "region-type-cross-talk-observe-total"), "AC5: query observe total");
     CHECK(source_has_key(q, "region-type-cross-talk-reject-total"), "AC5: query reject total");
     CHECK(source_has_key(q, "region-type-cross-talk-wired"), "AC5: wired sentinel");
-    CHECK(source_has_key(q, "schema-2847"), "AC5: schema-2847");
-    CHECK(source_has_key(q, "issue-2847"), "AC5: issue-2847");
+    CHECK(source_has_key(q, "schema-region-type-cross-talk-wired-compat"),
+          "AC5: schema-region-type-cross-talk-wired-compat");
+    CHECK(source_has_key(q, "signature-region-type-cross-talk-wired-compat"),
+          "AC5: signature-region-type-cross-talk-wired-compat");
     // Prior region admit surfaces preserved.
     CHECK(source_has_key(q, "mutation-region-concurrent-admit-total"),
           "AC5: #2724 concurrent-admit preserved");
     CHECK(source_has_key(q, "mutation-region-mask-overlap-reject-total"),
           "AC5: #2761 mask-overlap preserved");
-    CHECK(source_has_key(q, "schema-2761"), "AC5: schema-2761 preserved");
-    CHECK(source_has_key(q, "schema-2760"), "AC5: schema-2760 preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-d"), "AC5: schema-wired-compat-d preserved");
+    CHECK(source_has_key(q, "schema-wired-compat-c"), "AC5: schema-wired-compat-c preserved");
     CHECK(emb.find("g_mutation_region_concurrent_admit_total") != std::string::npos,
           "AC5: emb #2724 admit counter preserved");
     CHECK(emb.find("admitted_cone_mask_") != std::string::npos,

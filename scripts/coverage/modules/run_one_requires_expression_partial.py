@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 run_one cites #2827; kHasSetPipelineEpoch; partial_skipped metric
   AC2 set gated alone (not AND with pipeline_epoch_hint in one requires)
   AC3 test suite present (SetOnly / HintOnly / Dual)
-  AC4 linter wired; schema-2827; no docs/design/2827-*; no test_issue_2827.cpp
+  AC4 linter wired; schema-pipeline-epoch-sync-partial-wired-compat; no docs/design/2827-*; no test_issue_2827.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -82,7 +82,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2827", "AC4", obs)
+    must("schema-pipeline-epoch-sync-partial-wired-compat", "AC4", obs)
     must("pipeline-epoch-sync-partial-skipped-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

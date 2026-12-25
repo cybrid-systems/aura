@@ -282,16 +282,16 @@ static void ac2986_3_metrics_and_fail_closed() {
           "2986 AC3: metric field");
 
     CompilerService cs;
-    CHECK(href(cs, "query:mutation-boundary-coverage-stats", "schema-2986") == 2986,
-          "2986 AC3: schema-2986");
-    CHECK(href(cs, "query:mutation-boundary-coverage-stats", "issue-2986") == 2986,
-          "2986 AC3: issue-2986");
+    CHECK(href(cs, "query:mutation-boundary-coverage-stats", "schema-active-compat") == 2986,
+          "2986 AC3: schema-active-compat");
+    CHECK(href(cs, "query:mutation-boundary-coverage-stats", "signature-active-compat") == 2986,
+          "2986 AC3: signature-active-compat");
     CHECK(href(cs, "query:mutation-boundary-coverage-stats", "naked-mutate-fail-closed-wired") == 1,
           "2986 AC3: fail-closed wired");
     CHECK(href(cs, "query:mutation-boundary-coverage-stats", "naked-mutate-attempt") >= 0,
           "2986 AC3: naked-mutate-attempt preserved");
-    CHECK(href(cs, "query:mutation-systemic-guard-stats", "schema-2986") == 2986,
-          "2986 AC3: systemic schema-2986");
+    CHECK(href(cs, "query:mutation-systemic-guard-stats", "schema-active-compat") == 2986,
+          "2986 AC3: systemic schema-active-compat");
 
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
     CHECK(m != nullptr, "2986 AC3: metrics");

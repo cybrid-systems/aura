@@ -5,7 +5,7 @@
 Contract (one row per AC):
   AC1 cascade cites #2813; cascade_relower_skipped/ran metrics + warn
   AC2 set_relower docs + CompilerService wire cites #2813
-  AC3 test + query schema-2813
+  AC3 test + query schema-cascade-relower-wired-compat
   AC4 this linter wired; no docs/design/2813-*; no test_issue_2813.cpp
 
 Exit 0 = all rows satisfied.
@@ -72,7 +72,7 @@ def main() -> int:
     must("cascade_relower_ran_total", "AC2", met)
 
     # AC3
-    must("schema-2813", "AC3", obs)
+    must("schema-cascade-relower-wired-compat", "AC3", obs)
     must("cascade_relower_skipped_total", "AC3", obs)
     must("ac2813", "AC3", test)
     must("2813", "AC3", test)

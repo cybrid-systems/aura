@@ -167,15 +167,18 @@ int run_test_workload_adaptive_relower() {
         (void)decide_workload_adaptive_partial_relower(3, 100, 0, 1000, false);
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-        CHECK(href(cs, "query:incremental-relower-policy-stats", "schema-2127") == 2127,
-              "policy schema-2127");
+        CHECK(href(cs, "query:incremental-relower-policy-stats",
+                   "schema-workload-adaptive-relower-wired-compat") == 2127,
+              "policy schema-workload-adaptive-relower-wired-compat");
         CHECK(href(cs, "query:incremental-relower-policy-stats",
                    "workload-adaptive-relower-wired") == 1,
               "policy wired");
         CHECK(href(cs, "query:incremental-relower-policy-stats",
                    "effective-partial-relower-threshold") >= 4,
               "policy effective thr");
-        CHECK(href(cs, "query:incremental-relower-stats", "schema-2127") == 2127, "relower schema");
+        CHECK(href(cs, "query:incremental-relower-stats",
+                   "schema-workload-adaptive-relower-wired-compat") == 2127,
+              "relower schema");
         CHECK(href(cs, "query:incremental-relower-stats", "workload-adaptive-relower-wired") == 1,
               "relower wired");
         CHECK(href(cs, "query:incremental-relower-stats", "adaptive-partial-decision-total") >= 0,

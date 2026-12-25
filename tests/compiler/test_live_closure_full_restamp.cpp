@@ -7,7 +7,7 @@
 //   AC3: remount fail still MustDeopt + batch_deopt (#2503 shared path)
 //   AC4: empty live set / empty reemit → zero extra work
 //   AC5: multi-reemit soak — name_fallback does not grow (fallback off)
-//   AC6: source-cite + schema-2542
+//   AC6: source-cite + schema-live-closure-full-restamp-wired-compat
 
 #include "test_harness.hpp"
 
@@ -262,7 +262,7 @@ static void ac5_soak_no_fallback_growth() {
 
 // ── AC6: source + schema ────────────────────────────────────────
 static void ac6_source_query() {
-    std::println("\n--- AC6: source-cite + schema-2542 ---");
+    std::println("\n--- AC6: source-cite + schema-live-closure-full-restamp-wired-compat ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto prim = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(rt.find("#2542") != std::string::npos, "AC6: runtime cites #2542");
@@ -272,15 +272,20 @@ static void ac6_source_query() {
     CHECK(rt.find("anonymous") != std::string::npos || rt.find("no silent") != std::string::npos ||
               rt.find("MustDeopt") != std::string::npos,
           "AC6: anonymous MustDeopt path documented");
-    CHECK(prim.find("schema-2542") != std::string::npos, "AC6: schema-2542 in query");
+    CHECK(prim.find("schema-live-closure-full-restamp-wired-compat") != std::string::npos,
+          "AC6: schema-live-closure-full-restamp-wired-compat in query");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2542") == 2542, "AC6: schema-2542 query");
-    CHECK(href(cs, "issue-2542") == 2542, "AC6: issue-2542");
+    CHECK(href(cs, "schema-live-closure-full-restamp-wired-compat") == 2542,
+          "AC6: schema-live-closure-full-restamp-wired-compat query");
+    CHECK(href(cs, "signature-live-closure-full-restamp-wired-compat") == 2542,
+          "AC6: signature-live-closure-full-restamp-wired-compat");
     CHECK(href(cs, "live-closure-full-restamp-wired") == 1, "AC6: full-restamp-wired");
-    CHECK(href(cs, "schema-2503") == 2503, "AC6: schema-2503 retained");
-    CHECK(href(cs, "schema-2369") == 2369, "AC6: schema-2369 retained");
+    CHECK(href(cs, "schema-remount-or-force-deopt-wired-compat") == 2503,
+          "AC6: schema-remount-or-force-deopt-wired-compat retained");
+    CHECK(href(cs, "schema-stable-func-id-sole-primary-wired-compat") == 2369,
+          "AC6: schema-stable-func-id-sole-primary-wired-compat retained");
 }
 
 // ── Issue #2602: synchronous remount walk for named live closures ──
@@ -403,9 +408,10 @@ static void ac2602_soft_zero_cost() {
     aura_set_aot_metrics(nullptr);
 }
 
-// AC5: source-cite + schema-2602 cross-links on query:aot-stats.
+// AC5: source-cite + schema-live-closure-sync-remount-wired-compat cross-links on query:aot-stats.
 static void ac2602_source_and_schema() {
-    std::println("\n--- #2602 AC5: source-cite + schema-2602 ---");
+    std::println(
+        "\n--- #2602 AC5: source-cite + schema-live-closure-sync-remount-wired-compat ---");
     const auto runtime = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto header = read_file("src/compiler/runtime_shared.h");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -424,22 +430,30 @@ static void ac2602_source_and_schema() {
           "AC5: ok counter in metrics");
     CHECK(metrics.find("live_closure_sync_remount_fail_total") != std::string::npos,
           "AC5: fail counter in metrics");
-    CHECK(prim.find("schema-2602") != std::string::npos, "AC5: schema-2602 in query surface");
-    CHECK(prim.find("issue-2602") != std::string::npos, "AC5: issue-2602 in query surface");
+    CHECK(prim.find("schema-live-closure-sync-remount-wired-compat") != std::string::npos,
+          "AC5: schema-live-closure-sync-remount-wired-compat in query surface");
+    CHECK(prim.find("signature-live-closure-sync-remount-wired-compat") != std::string::npos,
+          "AC5: signature-live-closure-sync-remount-wired-compat in query surface");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     // #2602 keys live on query:aot-incremental-reemit-stats (the sync
-    // remount surface, same kv block as schema-2542) — NOT query:aot-stats
-    // (which only carries the #452 hot-update counters).
-    CHECK(href(cs, "schema-2602") == 2602,
-          "AC5: schema-2602 on query:aot-incremental-reemit-stats");
-    CHECK(href(cs, "issue-2602") == 2602, "AC5: issue-2602 on query:aot-incremental-reemit-stats");
+    // remount surface, same kv block as schema-live-closure-full-restamp-wired-compat) — NOT
+    // query:aot-stats (which only carries the #452 hot-update counters).
+    CHECK(
+        href(cs, "schema-live-closure-sync-remount-wired-compat") == 2602,
+        "AC5: schema-live-closure-sync-remount-wired-compat on query:aot-incremental-reemit-stats");
+    CHECK(href(cs, "signature-live-closure-sync-remount-wired-compat") == 2602,
+          "AC5: signature-live-closure-sync-remount-wired-compat on "
+          "query:aot-incremental-reemit-stats");
     CHECK(href(cs, "live-closure-sync-remount-wired") == 1, "AC5: sync-remount-wired sentinel");
     // Compatibility: prior schemas preserved.
-    CHECK(href(cs, "schema-2542") == 2542, "AC5: schema-2542 retained");
-    CHECK(href(cs, "schema-2503") == 2503, "AC5: schema-2503 retained");
-    CHECK(href(cs, "schema-2550") == 2550, "AC5: schema-2550 retained");
+    CHECK(href(cs, "schema-live-closure-full-restamp-wired-compat") == 2542,
+          "AC5: schema-live-closure-full-restamp-wired-compat retained");
+    CHECK(href(cs, "schema-remount-or-force-deopt-wired-compat") == 2503,
+          "AC5: schema-remount-or-force-deopt-wired-compat retained");
+    CHECK(href(cs, "schema-named-closure-stable-id-at-create-wired-compat") == 2550,
+          "AC5: schema-named-closure-stable-id-at-create-wired-compat retained");
 }
 
 // Issue #4075: sync remount must pass the live linear fingerprint.

@@ -7,7 +7,7 @@
 //   AC3: Strict hard-fail bumps strict-hard-fail total; Full audit
 //        correlation via force-rollback counter when metrics wired
 //   AC4: #2026 Soft default preserved; Untracked/Moved semantics unchanged
-//   AC5: query:post-steal-closed-loop-stats surfaces mode + schema-2103
+//   AC5: query:post-steal-closed-loop-stats surfaces mode + schema-linear-enforce-mode-wired-compat
 //   AC6: source wiring
 
 #include "test_harness.hpp"
@@ -134,17 +134,20 @@ static void ac4_lineage_soft_opt_in() {
 }
 
 static void ac5_query_mode() {
-    std::println("\n--- AC5: query surfaces mode + schema-2103 ---");
+    std::println("\n--- AC5: query surfaces mode + schema-linear-enforce-mode-wired-compat ---");
     reset_all();
     CompilerService cs;
-    CHECK(href(cs, "schema-2103") == 2103, "schema-2103");
-    CHECK(href(cs, "issue-2103") == 2103, "issue-2103");
+    CHECK(href(cs, "schema-linear-enforce-mode-wired-compat") == 2103,
+          "schema-linear-enforce-mode-wired-compat");
+    CHECK(href(cs, "signature-linear-enforce-mode-wired-compat") == 2103,
+          "signature-linear-enforce-mode-wired-compat");
     CHECK(href(cs, "linear-enforce-mode-wired") == 1, "wired");
     CHECK(href(cs, "linear-enforce-mode") == 0, "Soft mode == 0");
     CHECK(href(cs, "linear-enforce-strict") == 0, "not strict");
     CHECK(href(cs, "linear-strict-hard-fail-total") >= 0, "hard-fail key");
     CHECK(href(cs, "linear-soft-incomplete-continue-total") >= 0, "soft continue key");
-    CHECK(href(cs, "schema-2026") == 2026, "2026 lineage retained");
+    CHECK(href(cs, "schema-linear-provenance-consistency-wired-compat") == 2026,
+          "2026 lineage retained");
 
     set_linear_enforce_mode(LinearEnforceMode::Strict);
     CHECK(href(cs, "linear-enforce-mode") == 1, "Strict mode == 1");
@@ -163,7 +166,8 @@ static void ac6_source_wiring() {
     CHECK(pt.find("g_linear_strict_hard_fail_total") != std::string::npos, "hard-fail total");
     CHECK(!ir.empty() && ir.find("Issue #2103") != std::string::npos, "ir_executor #2103");
     CHECK(ir.find("linear_enforce_require_complete") != std::string::npos, "IR uses mode");
-    CHECK(!q.empty() && q.find("schema-2103") != std::string::npos, "query schema-2103");
+    CHECK(!q.empty() && q.find("schema-linear-enforce-mode-wired-compat") != std::string::npos,
+          "query schema-linear-enforce-mode-wired-compat");
     CHECK(q.find("linear-enforce-mode") != std::string::npos, "mode key");
 }
 

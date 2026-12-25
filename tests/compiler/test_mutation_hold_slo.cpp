@@ -5,7 +5,7 @@
 //   AC1: Production + hold > SLO → success_flag=false; violation counter
 //   AC2: Soft / sandbox → metric only; mutate may still succeed
 //   AC3: Hold ≤ SLO → zero force-fail (existing hold metrics only)
-//   AC4: AURA_MUTATION_HOLD_SLO_US=0 disables; query schema-2349 keys
+//   AC4: AURA_MUTATION_HOLD_SLO_US=0 disables; query schema-mutation-hold-slo-wired-compat keys
 //   AC5: Tests + decision table + source-cite
 
 #include "core/runtime_config.hh"
@@ -140,7 +140,7 @@ static void ac3_under_slo_no_force() {
 
 // ── AC4: disable + query keys ──
 static void ac4_disable_and_query() {
-    std::println("\n--- AC4: SLO=0 disables; query schema-2349 ---");
+    std::println("\n--- AC4: SLO=0 disables; query schema-mutation-hold-slo-wired-compat ---");
     ::aura::config::test_setenv("AURA_MUTATION_HOLD_SLO_US", "0", 1);
     CHECK(mutation_hold_slo_us() == 0, "AC4: SLO 0 disables circuit");
 
@@ -163,14 +163,18 @@ static void ac4_disable_and_query() {
 
     // Query surface (warm eval for metrics registration).
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2349") == 2349, "schema-2349");
-    CHECK(href(cs, "issue-2349") == 2349, "issue-2349");
+    CHECK(href(cs, "schema-mutation-hold-slo-wired-compat") == 2349,
+          "schema-mutation-hold-slo-wired-compat");
+    CHECK(href(cs, "signature-mutation-hold-slo-wired-compat") == 2349,
+          "signature-mutation-hold-slo-wired-compat");
     CHECK(href(cs, "mutation-hold-slo-wired") == 1, "slo-wired");
     CHECK(href(cs, "mutation-hold-slo-us") == 0, "slo-us=0 queryable");
     CHECK(href(cs, "mutation-hold-slo-violation-total") >= 0, "violation-total queryable");
     // Lineage retained.
-    CHECK(href(cs, "schema-2313") == 2313, "schema-2313 retained");
-    CHECK(href(cs, "schema-2199") == 2199, "schema-2199 retained");
+    CHECK(href(cs, "schema-mutation-hold-over-budget-wired-compat") == 2313,
+          "schema-mutation-hold-over-budget-wired-compat retained");
+    CHECK(href(cs, "schema-hard-timeout-force-fail-wired-compat") == 2199,
+          "schema-hard-timeout-force-fail-wired-compat retained");
 
     cs.evaluator().set_compiler_metrics(nullptr);
     ::aura::config::test_unsetenv("AURA_MUTATION_HOLD_SLO_US");
@@ -194,7 +198,8 @@ static void ac5_source_cite() {
     CHECK(bud.find("AURA_MUTATION_HOLD_SLO_US") != std::string::npos, "AC5: SLO env");
     CHECK(bud.find("mutation_hold_slo_soft_mode") != std::string::npos, "AC5: soft helper");
     CHECK(met.find("mutation_hold_slo_violation_total") != std::string::npos, "AC5: metrics");
-    CHECK(q.find("schema-2349") != std::string::npos, "AC5: query schema-2349");
+    CHECK(q.find("schema-mutation-hold-slo-wired-compat") != std::string::npos,
+          "AC5: query schema-mutation-hold-slo-wired-compat");
     CHECK(q.find("mutation-hold-slo-violation-total") != std::string::npos, "AC5: query key");
     // Does not invent a second timer — reuses outermost dtor hold sample.
     CHECK(emb.find("no second timer") != std::string::npos ||

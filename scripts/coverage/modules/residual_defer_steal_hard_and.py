@@ -6,7 +6,7 @@ Contract:
   AC1 Hard residual non-zero after clear → Cancel+Done + hard-fail counter
   AC2 Clean residual → zero extra hard/soft counters
   AC3 Soft leftover → soft-leftover metric only, no cancel
-  AC4 Source-cite next to #2314; schema-2546; worker comment
+  AC4 Source-cite next to #2314; schema-residual-defer-steal-hard-and-wired-compat; worker comment
   AC5 Health/soak lineage residual counters; gate wiring
 
 Exit 0 = all rows satisfied.
@@ -73,11 +73,11 @@ def main() -> int:
     must("residual_defer_steal_hard_fail_total()", "AC4", hooks)
     must("#2546", "AC4", worker)
     must("residual_defer_steal_hard_fail_total{0}", "AC4", obs)
-    must("schema-2546", "AC4", qjit)
+    must("schema-residual-defer-steal-hard-and-wired-compat", "AC4", qjit)
     must("residual-defer-steal-hard-fail-total", "AC4", qjit)
     must("residual-defer-steal-hard-and-wired", "AC4", qjit)
-    must("schema-2546", "AC4", qev)
-    must("schema-2314", "AC4", qjit)
+    must("schema-residual-defer-steal-hard-and-wired-compat", "AC4", qev)
+    must("schema-residual-defer-steal-interlock-wired-compat", "AC4", qjit)
     must("ac4_source_and_schema", "AC4", test)
 
     # AC5

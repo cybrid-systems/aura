@@ -102,7 +102,7 @@ static void warm_index(Evaluator& ev) {
 // Issue #1899 — atomic-batch STRONG atomicity (Option A) + data-driven
 // lockless dispatch table (extensibility) closing the 5-of-14 if/else debt.
 // AC1: source has kAtomicBatchLocklessOps table + #1899 + strong docs
-// AC2: query:atomic-batch-stats-hash schema-1899 + dispatch-table-size 13
+// AC2: query:atomic-batch-stats-hash schema-lockless-ops-covered-compat + dispatch-table-size 13
 // AC3: multi-op batch of table-covered ops commits under strong mode
 // AC4: unsupported op aborts batch (batch-unsupported-op)
 // AC5: atomicity-mode remains strong (1); weak stays 0
@@ -142,14 +142,17 @@ static void ac1899_1_data_driven_table() {
 }
 
 static void ac1899_2_stats_surface() {
-    std::println("\n--- #1899 AC2: schema-1899 dispatch inventory ---");
+    std::println("\n--- #1899 AC2: schema-lockless-ops-covered-compat dispatch inventory ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
     CHECK(r.has_value() && is_hash(*r), "stats-hash is hash");
     CHECK(href(cs, "schema") == 622, "base schema 622");
-    CHECK(href(cs, "schema-1878") == 1878, "schema-1878");
-    CHECK(href(cs, "schema-1893") == 1893, "schema-1893");
-    CHECK(href(cs, "schema-1899") == 1899, "schema-1899");
+    CHECK(href(cs, "schema-tenant-isolation-denials-compat") == 1878,
+          "schema-tenant-isolation-denials-compat");
+    CHECK(href(cs, "schema-flatast-copy-metadata-wired-compat") == 1893,
+          "schema-flatast-copy-metadata-wired-compat");
+    CHECK(href(cs, "schema-lockless-ops-covered-compat") == 1899,
+          "schema-lockless-ops-covered-compat");
     CHECK(href(cs, "issue") == 1899, "issue 1899");
     CHECK(href(cs, "atomicity-mode") == 1, "strong atomicity-mode");
     CHECK(href(cs, "strong-atomicity-default") == 1, "strong default flag");
@@ -195,7 +198,7 @@ static void ac1899_4_unsupported_aborts() {
         const bool failed = is_error(*r) || is_pair(*r) || (is_bool(*r) && !as_bool(*r));
         CHECK(failed, "unsupported → merr pair / error / #f");
     }
-    CHECK(href(cs, "schema-1899") == 1899, "schema holds after abort");
+    CHECK(href(cs, "schema-lockless-ops-covered-compat") == 1899, "schema holds after abort");
 }
 
 static void ac1899_5_strong_mode_stable() {
@@ -223,7 +226,7 @@ static void ac1899_6_stress() {
     CHECK(ev.atomic_batch_strong_atomicity_commits_total() >= strong0, "strong non-decreasing");
     CHECK(ev.atomic_batch_weak_atomicity_used_total() == 0, "weak still 0 after stress");
     CHECK(href(cs, "dispatch-table-size") == 13, "table size holds");
-    CHECK(href(cs, "schema-1899") == 1899, "schema holds after stress");
+    CHECK(href(cs, "schema-lockless-ops-covered-compat") == 1899, "schema holds after stress");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -233,7 +236,7 @@ static void ac1899_6_stress() {
 // AC1: FlatAST copy/move carry marker + provenance + dirty metadata
 // AC2: begin_atomic_batch captures metadata; rollback restores
 // AC3: failed mutate:atomic-batch preserves MacroIntroduced + provenance
-// AC4: query:atomic-batch-stats-hash schema-1893 + restored counters
+// AC4: query:atomic-batch-stats-hash schema-flatast-copy-metadata-wired-compat + restored counters
 // AC5: stress 64× fail-batch rollback; metadata-restored grows; no leak
 // AC6: wire flags + successful commit does not restore (discard snap)
 // ═══════════════════════════════════════════════════════════════════════════
@@ -290,12 +293,13 @@ static void ac1893_3_rollback_preserves_macro() {
 }
 
 static void ac1893_4_schema() {
-    std::println("\n--- #1893 AC4: schema-1893 keys ---");
+    std::println("\n--- #1893 AC4: schema-flatast-copy-metadata-wired-compat keys ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
     CHECK(h && is_hash(*h), "stats hash");
     CHECK(href(cs, "schema") == 622, "base schema 622");
-    CHECK(href(cs, "schema-1893") == 1893, "schema-1893");
+    CHECK(href(cs, "schema-flatast-copy-metadata-wired-compat") == 1893,
+          "schema-flatast-copy-metadata-wired-compat");
     CHECK(href(cs, "issue") == 1893 || href(cs, "issue") == 1899, "issue 1893|1899");
     CHECK(href(cs, "atomic_batch_metadata_restored_total") >= 0, "AC metric name");
     CHECK(href(cs, "metadata-captured-total") >= 0, "captured");
@@ -339,7 +343,7 @@ static void ac1893_6_commit_discards() {
 // Issue #1913 — mutate:atomic-batch ↔ query:pattern / tag_arity_index
 // end-to-end incremental sync (dirty-fraction policy) + metrics.
 // AC1: source wires tag_arity_index_sync_after_atomic_batch + :sync-query-index?
-// AC2: query:atomic-batch-stats-hash schema-1913 AC metrics
+// AC2: query:atomic-batch-stats-hash schema-dirty-fraction-policy-wired-compat AC metrics
 // AC3: successful atomic-batch commit bumps index sync counters
 // AC4: post-batch query:pattern works; latency sample armed
 // AC5: dirty-fraction path prefers incremental (rebuild_skipped / sync_hits)
@@ -382,18 +386,21 @@ static void ac1913_1_source_surface() {
 }
 
 static void ac1913_2_schema() {
-    std::println("\n--- #1913 AC2: query:atomic-batch-stats-hash schema-1913 ---");
+    std::println("\n--- #1913 AC2: query:atomic-batch-stats-hash "
+                 "schema-dirty-fraction-policy-wired-compat ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
     CHECK(r.has_value() && is_hash(*r), "is hash");
-    CHECK(href(cs, "schema-1913") == 1913, "schema-1913");
+    CHECK(href(cs, "schema-dirty-fraction-policy-wired-compat") == 1913,
+          "schema-dirty-fraction-policy-wired-compat");
     CHECK(href(cs, "index-sync-wired") == 1, "wired");
     CHECK(href(cs, "dirty-fraction-policy-wired") == 1, "dirty-fraction wired");
     CHECK(href(cs, "atomic_batch_index_sync_hits") >= 0, "sync hits key");
     CHECK(href(cs, "atomic_batch_index_rebuild_skipped") >= 0, "rebuild skipped key");
     CHECK(href(cs, "pattern_query_after_batch_latency") >= 0, "pattern latency key");
     CHECK(href(cs, "sync-query-index-default") == 1, "default sync on");
-    CHECK(href(cs, "schema-1899") == 1899, "schema-1899 retained");
+    CHECK(href(cs, "schema-lockless-ops-covered-compat") == 1899,
+          "schema-lockless-ops-covered-compat retained");
     CHECK(href(cs, "dispatch-table-size") == 13, "dispatch table");
 }
 
@@ -520,7 +527,7 @@ static void ac1913_7_multi_round_stress() {
     CHECK(ev.get_atomic_batch_index_sync_calls() >= static_cast<std::uint64_t>(kRounds),
           "sync calls ≥ rounds");
     CHECK(ev.tag_arity_index_is_warm(), "warm after stress");
-    CHECK(href(cs, "schema-1913") == 1913, "schema holds");
+    CHECK(href(cs, "schema-dirty-fraction-policy-wired-compat") == 1913, "schema holds");
     CHECK(href(cs, "index-sync-wired") == 1, "wired after stress");
 }
 

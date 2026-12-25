@@ -6,7 +6,7 @@ Contract:
   AC1 Soft mismatch → mismatch counter; continue
   AC2 Hard mismatch → hard-fail + mark Done/cancel
   AC3 Happy path → no hard-fail / mismatch bump
-  AC4 Query keys schema-2346 additive; decision table in fiber.h
+  AC4 Query keys schema-steal-snapshot-hard-wired-compat additive; decision table in fiber.h
   AC5 Unit test + this linter in pre-push gate
 
 Exit 0 = all rows satisfied.
@@ -61,12 +61,12 @@ def main() -> int:
     must("AC3: happy path", "AC3", test)
 
     # AC4 query
-    must("schema-2346", "AC4", q)
+    must("schema-steal-snapshot-hard-wired-compat", "AC4", q)
     must("steal-snapshot-mismatch-total", "AC4", q)
     must("steal-snapshot-hard-fail-total", "AC4", q)
     must("steal-snapshot-hard-wired", "AC4", q)
-    must("schema-2184", "AC4", q)
-    must("schema-2310", "AC4", q)
+    must("schema-mutation-safety-snapshot-wired-compat", "AC4", q)
+    must("schema-steal-snapshot-mismatch-force-deopt-total-compat", "AC4", q)
     must("decision table", "AC4", fh.lower())
 
     # AC5

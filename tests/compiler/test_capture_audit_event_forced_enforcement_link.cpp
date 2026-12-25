@@ -5,8 +5,9 @@
 //
 //   AC1: capture_audit_event_forced cites #2814; gap on unlinked Success
 //   AC2: note_ran / note_skipped prevent gap; record_invariant_audit links
-//   AC3: Guard wires skip on Sampled quiet + RenderFastExit; query schema-2814
-//   AC4: this suite + linter; no docs/design/2814-*; no test_issue_2814.cpp
+//   AC3: Guard wires skip on Sampled quiet + RenderFastExit; query
+//   schema-audit-enforcement-gap-total-compat AC4: this suite + linter; no docs/design/2814-*; no
+//   test_issue_2814.cpp
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -76,7 +77,8 @@ int run_test_capture_audit_event_forced_enforcement_link() {
         CHECK(bound.find("note_invariant_enforcement_skipped") != std::string::npos,
               "AC1: Guard notes intentional skip");
         CHECK(bound.find("Issue #2814") != std::string::npos, "AC1: boundary cites #2814");
-        CHECK(obs.find("schema-2814") != std::string::npos, "AC1: query schema-2814");
+        CHECK(obs.find("schema-audit-enforcement-gap-total-compat") != std::string::npos,
+              "AC1: query schema-audit-enforcement-gap-total-compat");
         CHECK(obs.find("audit-enforcement-gap-total") != std::string::npos, "AC1: query gap key");
     }
 
@@ -151,8 +153,9 @@ int run_test_capture_audit_event_forced_enforcement_link() {
         // Soft: Full may or may not audit depending on boundary path; gap
         // should not explode from healthy Guard wiring.
         CHECK(gap1 >= gap0, "AC3: gap non-decreasing");
-        CHECK(href(cs, "schema-2814") == 2814 || href(cs, "audit-enforcement-link-wired") == 1,
-              "AC3: query schema-2814 / wired");
+        CHECK(href(cs, "schema-audit-enforcement-gap-total-compat") == 2814 ||
+                  href(cs, "audit-enforcement-link-wired") == 1,
+              "AC3: query schema-audit-enforcement-gap-total-compat / wired");
         CHECK(href(cs, "audit-enforcement-gap-total") >= 0, "AC3: gap query key");
         CHECK(href(cs, "audit-enforcement-ran-total") >= 0, "AC3: ran query key");
     }

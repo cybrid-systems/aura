@@ -11,7 +11,7 @@ Contract (5 AC from #2294, building on #2267 surface):
   AC3: Empty remap early-return (zero rewrite work).
   AC4: Fail-closed unmapped densify candidates + optional
        AURA_ROOT_REMAP_CONTRACT=hard.
-  AC5: Observability (query keys + schema-2267 lineage + rewrite-ok metrics)
+  AC5: Observability (query keys + schema-moving-pin-contract-wired-compat lineage + rewrite-ok metrics)
        + tests/compiler/test_root_remap_pass.cpp + Evaluator install.
 """
 
@@ -146,8 +146,10 @@ def check() -> list:
         fails,
     )
     _must(
-        '"schema-2267"' in q and '"issue-2267"' in q and '"root-remap-pass-wired"' in q,
-        "AC5: query primitive must surface schema-2267 / issue-2267 / root-remap-pass-wired",
+        '"schema-moving-pin-contract-wired-compat"' in q
+        and '"signature-moving-pin-contract-wired-compat"' in q
+        and '"root-remap-pass-wired"' in q,
+        "AC5: query primitive must surface schema-moving-pin-contract-wired-compat / signature-moving-pin-contract-wired-compat / root-remap-pass-wired",
         fails,
     )
 
@@ -202,8 +204,9 @@ def check() -> list:
         fails,
     )
     _must(
-        '"schema-2339"' in q and '"issue-2339"' in q,
-        "AC6: evaluator_primitives_obs_eval.cpp must surface schema-2339 / issue-2339 sentinels",
+        '"schema-root-remap-auto-register-wired-compat-a"' in q
+        and '"signature-root-remap-auto-register-wired-compat-a"' in q,
+        "AC6: evaluator_primitives_obs_eval.cpp must surface schema-root-remap-auto-register-wired-compat-a / signature-root-remap-auto-register-wired-compat-a sentinels",
         fails,
     )
     _must(

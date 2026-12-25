@@ -34,7 +34,7 @@ ACs:
        early-returns under the AURA_ADAPTIVE_THR freeze; the decide
        clamp is behind the same freeze.
   AC5  face truth + query stability: adaptive-thr-wired stays make_int(1)
-       with a #4156 wiring comment; adaptive-thr-current / schema-2248
+       with a #4156 wiring comment; adaptive-thr-current / schema-adaptive-thr-wired-compat-b
        keys intact; observability_metrics.h comments state the inverted
        polarity (decays on bad reasons, raises on clean recovery).
   AC6  consult inheritance documented: service.ixx
@@ -131,12 +131,12 @@ def main() -> int:
     must("AURA_ADAPTIVE_THR" in irc, "AC4: env override AURA_ADAPTIVE_THR intact")
 
     # ── AC5: face truth + query stability ──
-    wired = _between(obs, '"adaptive-thr-current"', '"schema-2248"')
+    wired = _between(obs, '"adaptive-thr-current"', '"schema-adaptive-thr-wired-compat-b"')
     must('"adaptive-thr-wired", make_int(1)' in wired, "AC5: adaptive-thr-wired stays 1")
     must("Issue #4156: genuinely wired" in wired, "AC5: wired key cites the #4156 wiring")
     must(
-        '"adaptive-thr-current"' in obs and '"schema-2248"' in obs,
-        "AC5: adaptive-thr-current + schema-2248 query keys intact",
+        '"adaptive-thr-current"' in obs and '"schema-adaptive-thr-wired-compat-b"' in obs,
+        "AC5: adaptive-thr-current + schema-adaptive-thr-wired-compat-b query keys intact",
     )
     must(
         "#4156 inverted" in met and "bad-reason window lowered thr" in met,

@@ -50,7 +50,7 @@ def main() -> int:
 
     must("spec.region_key = region_key", "AC2 stamp into AgentSpec", agent)
     must("region-key-missing", "AC1 join/workflow bool", agent)
-    must("schema-3803", "AC1 schema", agent)
+    must("schema-aura-orch-k-agent-scope-region-key-isolation", "AC1 schema", agent)
     must("observe_isolation()", "AC1 join observe call", agent)
 
     must("Issue #3803", "AC1 README", readme)

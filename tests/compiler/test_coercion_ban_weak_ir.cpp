@@ -236,10 +236,13 @@ static void ac4_env_reject_override() {
 }
 
 static void ac5_schema_source_cite() {
-    std::println("\n--- AC5: schema-2261 + source-cite ---");
+    std::println(
+        "\n--- AC5: schema-coercion-provenance-ban-weak-ir-wired-compat + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2261") == 2261, "schema-2261");
-    CHECK(href(cs, "issue-2261") == 2261, "issue-2261");
+    CHECK(href(cs, "schema-coercion-provenance-ban-weak-ir-wired-compat") == 2261,
+          "schema-coercion-provenance-ban-weak-ir-wired-compat");
+    CHECK(href(cs, "signature-coercion-provenance-ban-weak-ir-wired-compat") == 2261,
+          "signature-coercion-provenance-ban-weak-ir-wired-compat");
     CHECK(href(cs, "coercion-provenance-ban-weak-ir-wired") == 1, "ban weak wired");
     CHECK(href(cs, "coercion-provenance-sampled-reject-total") >= 0, "sampled reject key");
     CHECK(g_coercion_provenance_ban_weak_ir_wired.load() == 1, "wired atomic");
@@ -262,8 +265,8 @@ static void ac5_schema_source_cite() {
 // AC1: counter + canary env + default skip-insert present
 // AC2: Production reject-on-miss unchanged (still skip)
 // AC3: Full / Strict honesty (no regression to #2147 / #2261 rules)
-// AC4: Observability — counter + query keys + schema-2317 / issue-2317
-// AC5: source-cite rows
+// AC4: Observability — counter + query keys + schema-coercion-sampled-insert-policy-wired-compat /
+// signature-coercion-sampled-insert-policy-wired-compat AC5: source-cite rows
 
 static void ac2317_sampled_insert_policy() {
     std::println("\n--- #2317 AC1: Sampled insert canary policy (#2620 default skip) ---");
@@ -325,10 +328,13 @@ static void ac2317_query_keys() {
           "AC4: coercion-sampled-insert-incomplete-total key present");
     CHECK(href(cs, "coercion-sampled-insert-policy-wired") == 1,
           "AC4: coercion-sampled-insert-policy-wired sentinel = 1");
-    CHECK(href(cs, "schema-2317") == 2317, "AC4: schema-2317");
-    CHECK(href(cs, "issue-2317") == 2317, "AC4: issue-2317");
+    CHECK(href(cs, "schema-coercion-sampled-insert-policy-wired-compat") == 2317,
+          "AC4: schema-coercion-sampled-insert-policy-wired-compat");
+    CHECK(href(cs, "signature-coercion-sampled-insert-policy-wired-compat") == 2317,
+          "AC4: signature-coercion-sampled-insert-policy-wired-compat");
     // #2317 lineage preserved
-    CHECK(href(cs, "schema-2261") == 2261, "AC4: schema-2261 retained");
+    CHECK(href(cs, "schema-coercion-provenance-ban-weak-ir-wired-compat") == 2261,
+          "AC4: schema-coercion-provenance-ban-weak-ir-wired-compat retained");
     CHECK(href(cs, "coercion-provenance-sampled-reject-total") >= 0,
           "AC4: existing sampled-reject key retained");
 }
@@ -347,8 +353,10 @@ static void ac2317_source_cite_rows() {
           "AC5: query primitive exposes underscored alias");
     CHECK(ep.find("coercion-sampled-insert-policy-wired") != std::string::npos,
           "AC5: query primitive exposes policy-wired sentinel");
-    CHECK(ep.find("schema-2317") != std::string::npos, "AC5: query primitive schema-2317");
-    CHECK(ep.find("issue-2317") != std::string::npos, "AC5: query primitive issue-2317");
+    CHECK(ep.find("schema-coercion-sampled-insert-policy-wired-compat") != std::string::npos,
+          "AC5: query primitive schema-coercion-sampled-insert-policy-wired-compat");
+    CHECK(ep.find("signature-coercion-sampled-insert-policy-wired-compat") != std::string::npos,
+          "AC5: query primitive signature-coercion-sampled-insert-policy-wired-compat");
 }
 
 } // namespace

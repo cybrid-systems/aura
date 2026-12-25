@@ -400,7 +400,8 @@ int run_test_security_event_wal_replay() {
         std::println("\n--- #3056 AC1: WAL off / Soft does not arm ---");
         reset_all();
         CHECK(href_posture(cs, "wal-append-fail-slo-wired") == 1, "3056 AC1: wired");
-        CHECK(href_posture(cs, "schema-3056") == kWalAppendFailSloIssue, "3056 AC1: schema");
+        CHECK(href_posture(cs, "schema-wal-append-fail-slo") == kWalAppendFailSloIssue,
+              "3056 AC1: schema");
         CHECK(href_posture(cs, "wal-append-fail-breach") == 0, "3056 AC1: no breach WAL-off");
         g_wal_append_fail_slo_counters.inject_fail_remaining.store(1, std::memory_order_relaxed);
         const auto off_ret = aura::core::security_event_wal::persist_security_event(
@@ -470,14 +471,15 @@ int run_test_security_event_wal_replay() {
         std::println("\n--- #3056 AC4: additive schema, no rename ---");
         reset_all();
         CHECK(href_posture(cs, "wal-append-fail-total") >= 0 ||
-                  href_posture(cs, "schema-2534") == 2534,
+                  href_posture(cs, "schema-epoch-fence-hits-compat") == 2534,
               "3056 AC4: existing posture surface still live");
         const auto wal_src = read_repo_file("src/compiler/evaluator_primitives_security.cpp");
         CHECK(wal_src.find("insert_kv(\"append-fail\"") != std::string::npos,
               "3056 AC4: audit-wal-stats append-fail kept");
         CHECK(wal_src.find("wal-append-fail-breach") != std::string::npos,
               "3056 AC4: additive breach key");
-        CHECK(wal_src.find("schema-3056") != std::string::npos, "3056 AC4: schema-3056");
+        CHECK(wal_src.find("schema-wal-append-fail-slo") != std::string::npos,
+              "3056 AC4: schema-wal-append-fail-slo");
 
         std::println("\n--- #3056 AC5: both WALs feed one decide ---");
         reset_all();
@@ -644,7 +646,9 @@ int run_test_security_event_wal_replay() {
                   static_cast<std::int64_t>(::aura::core::wal_slo::kWalDefaultMaxSegments),
               "4520/3338 AC1: posture surfaces default retention");
         CHECK(href_posture(cs, "wal-segment-prune-total") == 0, "3338 AC1: prune 0 WAL-off");
-        CHECK(href_posture(cs, "schema-3338") == kWalMidLookupWindowIssue, "3338 AC1: schema-3338");
+        CHECK(href_posture(cs, "schema-aura-core-wal-slo-k-wal-mid-lookup-window") ==
+                  kWalMidLookupWindowIssue,
+              "3338 AC1: schema-aura-core-wal-slo-k-wal-mid-lookup-window");
         CHECK(href_wal_stats(cs, "wal-mid-lookup-segments") ==
                   static_cast<std::int64_t>(kWalMidLookupSegmentsSoft),
               "3338 AC1: audit-wal-stats Soft window");
@@ -990,8 +994,12 @@ int run_test_security_event_wal_replay() {
         CHECK(href_posture(cs, "wal-overflow-wrap-total") == 0, "3806 AC2: posture wrap=0 Soft");
         CHECK(href_posture(cs, "wal-overflow-full") == 0, "3806 AC2: posture full=0 Soft");
         CHECK(href_posture(cs, "wal-overflow-ring-depth") == 0, "3806 AC2: posture depth=0 Soft");
-        CHECK(href_posture(cs, "schema-3806") == kWalOverflowWrapIssue, "3806 AC2: schema-3806");
-        CHECK(href_posture(cs, "issue-3806") == kWalOverflowWrapIssue, "3806 AC2: issue-3806");
+        CHECK(href_posture(cs, "schema-aura-core-security-event-wal-k-wal-overflow-wrap") ==
+                  kWalOverflowWrapIssue,
+              "3806 AC2: schema-aura-core-security-event-wal-k-wal-overflow-wrap");
+        CHECK(href_posture(cs, "signature-aura-core-security-event-wal-k-wal-overflow-wrap") ==
+                  kWalOverflowWrapIssue,
+              "3806 AC2: signature-aura-core-security-event-wal-k-wal-overflow-wrap");
 
         auto href_audit_stats = [&](std::string_view key) -> std::int64_t {
             auto r = cs.eval(std::format(
@@ -1115,10 +1123,13 @@ int run_test_security_event_wal_replay() {
               "3838 AC4: refuse_total=0 Soft/Off");
         CHECK(href_posture(cs, "wal-overflow-wrap-refuse-total") == 0,
               "3838 AC4: posture refuse=0 Soft");
-        CHECK(href_posture(cs, "schema-3838") == kWalOverflowWrapRefuseIssue,
-              "3838 AC2: schema-3838 Soft");
-        CHECK(href_posture(cs, "issue-3838") == kWalOverflowWrapRefuseIssue,
-              "3838 AC2: issue-3838 Soft");
+        CHECK(href_posture(cs, "schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse") ==
+                  kWalOverflowWrapRefuseIssue,
+              "3838 AC2: schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse Soft");
+        CHECK(
+            href_posture(cs, "signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse") ==
+                kWalOverflowWrapRefuseIssue,
+            "3838 AC2: signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse Soft");
 
         // Soft overwrite still allowed when fail-closed inactive (AC4).
         for (std::uint32_t i = 0; i < kWalOverflowRingCapacity; ++i) {
@@ -1399,8 +1410,9 @@ int run_test_security_event_wal_replay() {
     // window truncated" apart from "no such record". enable() records the
     // cap-hit-with-older-records fact; the stats surfaces expose it as
     // wal-replay-window-truncated (posture) / se-replay-window-truncated
-    // (audit-wal-stats) + schema-4660/issue-4660 companions. No existing
-    // key renamed; replay policy / ring size / retention unchanged.
+    // (audit-wal-stats) +
+    // schema-se-replay-window-truncated-compat/signature-se-replay-window-truncated-compat
+    // companions. No existing key renamed; replay policy / ring size / retention unchanged.
     {
         namespace se_wal_ns = aura::core::security_event_wal;
         std::println("\n--- #4660 AC1: >1024 records across segments → truncated=1 ---");
@@ -1430,11 +1442,13 @@ int run_test_security_event_wal_replay() {
               "4660 AC1: snapshot replay_truncated=1 (segments unread)");
         CHECK(href_posture(cs, "wal-replay-window-truncated") == 1,
               "4660 AC1: wal-replay-window-truncated=1 via query:security-posture");
-        CHECK(href_posture(cs, "schema-4660") == 4660 && href_posture(cs, "issue-4660") == 4660,
+        CHECK(href_posture(cs, "schema-se-replay-window-truncated-compat") == 4660 &&
+                  href_posture(cs, "signature-se-replay-window-truncated-compat") == 4660,
               "4660 AC1: schema/issue companions on posture");
         CHECK(href_wal_stats(cs, "se-replay-window-truncated") == 1,
               "4660 AC1: se-replay-window-truncated=1 via query:audit-wal-stats");
-        CHECK(href_wal_stats(cs, "schema-4660") == 4660 && href_wal_stats(cs, "issue-4660") == 4660,
+        CHECK(href_wal_stats(cs, "schema-se-replay-window-truncated-compat") == 4660 &&
+                  href_wal_stats(cs, "signature-se-replay-window-truncated-compat") == 4660,
               "4660 AC1: schema/issue companions on audit-wal-stats");
         // The oldest written mid is outside the replayed window (ring-miss),
         // and with the WAL enabled the decision fold suggests the durable

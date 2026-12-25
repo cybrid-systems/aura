@@ -10,9 +10,11 @@
 //   AC2: Production pack note_pass_soa_enforcement → concept_rejection delta 0
 //   AC3: Pure Wrap stages still advance pure_wrap_total
 //   AC4: static_assert pack holds; dirty short-circuit intact
-//   AC5: schema-2434 + source-cite + inventory
+//   AC5: schema-pass-pipeline-concept-rejection-total-compat + source-cite + inventory
 //   #3042 AC1–AC5: no std::function dirty members/setters; inlineable preds;
-//                  dod + short-circuit + schema-3042 + concept_rejection==0
+//                  dod + short-circuit +
+//                  schema-pass-pipeline-production-pack-inventory-wired-compat +
+//                  concept_rejection==0
 //   #3234 AC1–AC4: grep-clean pass_impls; InlinePass still runs; same Tarjan
 //                  body; source-cite / no invent
 //   #3870 AC1–AC4: production purity declared, not inferred — DirtyAware alone
@@ -243,7 +245,8 @@ int run_test_hot_pass_hard_dod() {
         CHECK(true, "AC4: static_assert pack holds");
     }
 
-    // ── AC5: schema-2434 + source-cite ─────────────────────────────
+    // ── AC5: schema-pass-pipeline-concept-rejection-total-compat + source-cite
+    // ─────────────────────────────
     {
         std::println("\n--- #2434 AC5: schema + source-cite ---");
         // #2524: hard-dod metric + issue cite live in pass_pipeline_core.
@@ -254,15 +257,17 @@ int run_test_hot_pass_hard_dod() {
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(pm.find("Issue #2434") != std::string::npos, "AC5: #2434 in pass_manager");
         CHECK(cc.find("Issue #2434") != std::string::npos, "AC5: #2434 in concept_constraints");
-        CHECK(q.find("schema-2434") != std::string::npos, "AC5: schema-2434 query key");
+        CHECK(q.find("schema-pass-pipeline-concept-rejection-total-compat") != std::string::npos,
+              "AC5: schema-pass-pipeline-concept-rejection-total-compat query key");
         CHECK(pm.find("pass_pipeline_hard_dod_wired") != std::string::npos,
               "AC5: hard_dod_wired metric");
 
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
-        CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-2434") == 2434,
-              "AC5: schema-2434 runtime");
+        CHECK(href(cs, "query:soa-view-enforcement-stats",
+                   "schema-pass-pipeline-concept-rejection-total-compat") == 2434,
+              "AC5: schema-pass-pipeline-concept-rejection-total-compat runtime");
         CHECK(href(cs, "query:soa-view-enforcement-stats", "pass-pipeline-hard-dod-wired") == 1,
               "AC5: hard-dod wired");
         CHECK(href(cs, "query:soa-view-enforcement-stats",
@@ -301,14 +306,17 @@ int run_test_hot_pass_hard_dod() {
                                       ShapeWrap, DeadCoercionEliminationPass>();
         CHECK(true, "3042 AC3: check_pipeline_dod_compliance still green");
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(q.find("schema-3042") != std::string::npos, "3042 AC5: schema-3042 query key");
+        CHECK(q.find("schema-pass-pipeline-production-pack-inventory-wired-compat") !=
+                  std::string::npos,
+              "3042 AC5: schema-pass-pipeline-production-pack-inventory-wired-compat query key");
         const auto rej0 =
             aura::compiler::pass_pipeline_concept_rejection_total.load(std::memory_order_relaxed);
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "3042 set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "3042 eval");
-        CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-3042") == 3042,
-              "3042 AC5: schema-3042 runtime");
+        CHECK(href(cs, "query:soa-view-enforcement-stats",
+                   "schema-pass-pipeline-production-pack-inventory-wired-compat") == 3042,
+              "3042 AC5: schema-pass-pipeline-production-pack-inventory-wired-compat runtime");
         CHECK(href(cs, "query:soa-view-enforcement-stats",
                    "pure-wrap-no-std-function-dirty-wired") == 1,
               "3042 AC5: no-std-function dirty wired");
@@ -409,10 +417,12 @@ int run_test_hot_pass_hard_dod() {
               "3315 AC1: no capturing lambda");
         CompilerService cs3315;
         CHECK(cs3315.eval("(+ 1 2)").has_value(), "3315 eval ok");
-        CHECK(href(cs3315, "query:soa-view-enforcement-stats", "schema-3315") == 3315,
-              "3315 AC1: schema-3315");
-        CHECK(href(cs3315, "query:soa-view-enforcement-stats", "issue-3315") == 3315,
-              "3315 AC1: issue-3315");
+        CHECK(href(cs3315, "query:soa-view-enforcement-stats",
+                   "schema-pure-wrap-no-std-function-dirty-wired-compat") == 3315,
+              "3315 AC1: schema-pure-wrap-no-std-function-dirty-wired-compat");
+        CHECK(href(cs3315, "query:soa-view-enforcement-stats",
+                   "signature-pure-wrap-no-std-function-dirty-wired-compat") == 3315,
+              "3315 AC1: signature-pure-wrap-no-std-function-dirty-wired-compat");
         CHECK(href(cs3315, "query:soa-view-enforcement-stats",
                    "production-dirty-soa-entry-no-pred-wired") == 1,
               "3315 AC1: wired");

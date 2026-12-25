@@ -5,8 +5,8 @@
 //   AC1: positive — stable_func_id present → remap, name-fallback counter 0
 //   AC2: negative / miss — no sid match → MustDeopt + batch_deopt, no rewrite
 //   AC3: legacy flag on — name-fallback rewrite still available for migration
-//   AC4: production defaults force fallback off + query schema-2369
-//   AC5: source-cite contract + gate
+//   AC4: production defaults force fallback off + query
+//   schema-stable-func-id-sole-primary-wired-compat AC5: source-cite contract + gate
 
 #include "test_harness.hpp"
 
@@ -176,14 +176,17 @@ static void ac3_legacy_flag() {
     aura_set_aot_metrics(nullptr);
 }
 
-// ── AC4: query schema-2369 ──
+// ── AC4: query schema-stable-func-id-sole-primary-wired-compat ──
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2369 + sole-primary wired ---");
+    std::println("\n--- AC4: query schema-stable-func-id-sole-primary-wired-compat + sole-primary "
+                 "wired ---");
     aura_set_remap_name_fallback_enabled(0);
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2369") == 2369, "AC4: schema-2369");
-    CHECK(href(cs, "issue-2369") == 2369, "AC4: issue-2369");
+    CHECK(href(cs, "schema-stable-func-id-sole-primary-wired-compat") == 2369,
+          "AC4: schema-stable-func-id-sole-primary-wired-compat");
+    CHECK(href(cs, "signature-stable-func-id-sole-primary-wired-compat") == 2369,
+          "AC4: signature-stable-func-id-sole-primary-wired-compat");
     CHECK(href(cs, "stable-func-id-sole-primary-wired") == 1, "AC4: sole-primary wired");
     CHECK(href(cs, "remap-name-fallback-default-off") == 1, "AC4: default-off sentinel");
     CHECK(href(cs, "remap-name-fallback-enabled") == 0, "AC4: fallback disabled");
@@ -214,14 +217,16 @@ static void ac5_source_and_gate() {
     CHECK(sec.find("Issue #2369") != std::string::npos, "AC5: production defaults cite #2369");
     CHECK(sec.find("aura_set_remap_name_fallback_enabled(0)") != std::string::npos,
           "AC5: production forces fallback off");
-    CHECK(::aura::test::aura_cxx_string_has(q, "schema-2369"), "AC5: query schema");
+    CHECK(::aura::test::aura_cxx_string_has(q, "schema-stable-func-id-sole-primary-wired-compat"),
+          "AC5: query schema");
     CHECK(::aura::test::aura_cxx_string_has(q, "stable-func-id-sole-primary-wired"),
           "AC5: wired key");
     CHECK(cmake.find("test_live_closure_stable_id_only") != std::string::npos, "AC5: cmake");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build script");
     CHECK(build.find("cmd_live_closure_stable_id_only_coverage") != std::string::npos,
           "AC5: coverage cmd");
-    CHECK(script.find("schema-2369") != std::string::npos, "AC5: coverage script");
+    CHECK(script.find("schema-stable-func-id-sole-primary-wired-compat") != std::string::npos,
+          "AC5: coverage script");
 }
 
 } // namespace

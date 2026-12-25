@@ -7,7 +7,7 @@
 //   AC2: GuardShape — check_flat_if_narrowing applies refined types when
 //        bidirectional on (counter bidirectional_guardshape_check_total)
 //   AC3: bidirectional_mode=false → no match-check bumps (synthesize-only)
-//   AC4: Observability — match-check / match-refined / schema-2348 keys
+//   AC4: Observability — match-check / match-refined / schema-match-check-wired-compat keys
 //   AC5: Source-cite check_flat_match + selective renarrow integration
 //   #3044: exhaustive NodeTag coverage — Production TypeError / Soft Warning
 //   #3330: Production default must not return/cache Dynamic after uncovered tag
@@ -158,11 +158,12 @@ static void ac3_opt_out() {
 }
 
 static void ac4_observability() {
-    std::println("\n--- AC4: schema-2348 + match keys ---");
+    std::println("\n--- AC4: schema-match-check-wired-compat + match keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2348") == 2348, "schema-2348");
-    CHECK(href(cs, "issue-2348") == 2348, "issue-2348");
+    CHECK(href(cs, "schema-match-check-wired-compat") == 2348, "schema-match-check-wired-compat");
+    CHECK(href(cs, "signature-match-check-wired-compat") == 2348,
+          "signature-match-check-wired-compat");
     CHECK(href(cs, "match-check-wired") == 1, "match-check-wired");
     CHECK(href(cs, "match-check") >= 0, "match-check");
     CHECK(href(cs, "match-refined") >= 0, "match-refined");
@@ -204,7 +205,8 @@ static void ac5_source_cite() {
           "AC5: metrics refined");
     CHECK(met.find("bidirectional_guardshape_check_total") != std::string::npos,
           "AC5: metrics guardshape");
-    CHECK(prim.find("schema-2348") != std::string::npos, "AC5: primitive schema-2348");
+    CHECK(prim.find("schema-match-check-wired-compat") != std::string::npos,
+          "AC5: primitive schema-match-check-wired-compat");
     CHECK(prim.find("match-check") != std::string::npos, "AC5: primitive match-check key");
     CHECK(impl.find("bidirectional_mode_") != std::string::npos, "AC5: opt-out flag still used");
 }
@@ -312,12 +314,15 @@ static void ac3044_exhaustive_tag_coverage() {
     CHECK(read_file("tests/compiler/test_issue_3330.cpp").empty(), "3330 AC4: no invent");
     CHECK(ev.find("uncovered bidirectional tag") != std::string::npos,
           "3044 AC5: mutate fail-closed");
-    CHECK(prim.find("schema-3044") != std::string::npos, "3044 AC4: schema-3044");
+    CHECK(prim.find("schema-match-check-wired-compat-a") != std::string::npos,
+          "3044 AC4: schema-match-check-wired-compat-a");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3044 warm");
-    CHECK(href(cs, "schema-3044") == 3044, "3044 AC4: schema-3044 runtime");
-    CHECK(href(cs, "issue-3044") == 3044, "3044 AC4: issue-3044");
+    CHECK(href(cs, "schema-match-check-wired-compat-a") == 3044,
+          "3044 AC4: schema-match-check-wired-compat-a runtime");
+    CHECK(href(cs, "signature-match-check-wired-compat-a") == 3044,
+          "3044 AC4: signature-match-check-wired-compat-a");
     CHECK(href(cs, "uncovered-tag-wired") == 1, "3044 AC4: wired");
     CHECK(href(cs, "uncovered-tag-total") >= 0, "3044 AC4: total readable");
 }

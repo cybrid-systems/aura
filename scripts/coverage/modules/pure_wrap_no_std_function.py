@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC2  Dirty predicates are BlockDirtyPred / InstructionDirtyPred (inlineable)
   AC3  check_pipeline_dod_compliance + pure_wrap static_assert still present
   AC4  dirty short-circuit semantics unchanged; test-only fn-pointer setter
-  AC5  schema-3042 + concept_rejection under production stress
+  AC5  schema-pass-pipeline-production-pack-inventory-wired-compat + concept_rejection under production stress
   AC6  this linter gated by run_checks.py; no test_issue_3042.cpp; no docs/design/
 
 Exit 0 = all rows satisfied.
@@ -96,13 +96,13 @@ def main() -> int:
     must("set_block_dirty_fn([](std::uint32_t bi) { return bi == 0; })", "AC4 linear", linear)
 
     # ── AC5: schema + rejection ──
-    must("schema-3042", "AC5 query", q)
-    must("issue-3042", "AC5 query", q)
+    must("schema-pass-pipeline-production-pack-inventory-wired-compat", "AC5 query", q)
+    must("signature-pass-pipeline-production-pack-inventory-wired-compat", "AC5 query", q)
     must("pure-wrap-no-std-function-dirty-wired", "AC5 query", q)
-    must("schema-3042", "AC5 sweep", sweep)
+    must("schema-pass-pipeline-production-pack-inventory-wired-compat", "AC5 sweep", sweep)
     must("Issue #3042", "AC5 concepts", cc)
     must("3042 AC5", "AC5 test", test)
-    must("schema-3042", "AC5 wrap test", wrap)
+    must("schema-pass-pipeline-production-pack-inventory-wired-compat", "AC5 wrap test", wrap)
     must("pure_wrap_no_std_function_dirty_wired", "AC5 metric", core)
 
     # ── AC6: wired + no invent / no design ──

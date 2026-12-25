@@ -7,7 +7,8 @@
 //   AC2: Fail-closed — revalidate fail bumps fail_total; type_ok in report
 //        gates overall_ok / Phase 5 success metrics.
 //   AC3: Soft / no densify / no linear → zero new revalidate atomics.
-//   AC4: Observability — counters + densify-type-ok + schema-2353 on
+//   AC4: Observability — counters + densify-type-ok + schema-post-densify-linear-type-wired-compat
+//   on
 //        query:lifetime-contract-snapshot.
 //   AC5: Source-cite Phase 5 driver + steal-complete + enforce + report.
 
@@ -135,7 +136,8 @@ static void ac2_fail_closed_report() {
     // (Uses cs metrics only when compiler_metrics_ set on that evaluator —
     //  lifetime query may use process-wide or this CS; at least fail counter
     //  field exists and is readable via metrics struct.)
-    CHECK(href(cs, "schema-2353") == 2353 || href(cs, "schema-2353") == -1 ||
+    CHECK(href(cs, "schema-post-densify-linear-type-wired-compat") == 2353 ||
+              href(cs, "schema-post-densify-linear-type-wired-compat") == -1 ||
               href(cs, "post-densify-linear-type-wired") >= 0,
           "AC2: schema/keys reachable (or cold -1 if metrics not bound to query)");
     ev.set_compiler_metrics(nullptr);
@@ -146,15 +148,18 @@ static void ac4_query_schema() {
     std::println("\n--- AC4: query:lifetime-contract-snapshot #2353 keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2353") == 2353, "AC4: schema-2353 == 2353");
-    CHECK(href(cs, "issue-2353") == 2353, "AC4: issue-2353 == 2353");
+    CHECK(href(cs, "schema-post-densify-linear-type-wired-compat") == 2353,
+          "AC4: schema-post-densify-linear-type-wired-compat == 2353");
+    CHECK(href(cs, "signature-post-densify-linear-type-wired-compat") == 2353,
+          "AC4: signature-post-densify-linear-type-wired-compat == 2353");
     CHECK(href(cs, "post-densify-linear-type-wired") == 1, "AC4: wired sentinel");
     CHECK(href(cs, "densify-type-ok") >= 0, "AC4: densify-type-ok");
     CHECK(href(cs, "densify_type_ok") >= 0, "AC4: densify_type_ok snake");
     CHECK(href(cs, "post-densify-linear-type-revalidate-total") >= 0, "AC4: revalidate-total");
     CHECK(href(cs, "post-densify-linear-type-fail-total") >= 0, "AC4: fail-total");
     // Lineage: #2341 still present.
-    CHECK(href(cs, "schema-2341") == 2341, "AC4: schema-2341 retained");
+    CHECK(href(cs, "schema-densify-consistency-wired-compat") == 2341,
+          "AC4: schema-densify-consistency-wired-compat retained");
     CHECK(href(cs, "densify-consistency-wired") == 1, "AC4: densify-consistency-wired");
 }
 
@@ -182,7 +187,8 @@ static void ac5_source_cite() {
     CHECK(fm.find("run_post_densify_linear_type_revalidate") != std::string::npos,
           "AC5: steal-complete wires revalidate");
     CHECK(dcr.find("type_ok") != std::string::npos, "AC5: report has type_ok");
-    CHECK(q.find("schema-2353") != std::string::npos, "AC5: query schema-2353");
+    CHECK(q.find("schema-post-densify-linear-type-wired-compat") != std::string::npos,
+          "AC5: query schema-post-densify-linear-type-wired-compat");
     CHECK(q.find("post-densify-linear-type-revalidate-total") != std::string::npos,
           "AC5: query counter key");
     CHECK(q.find("densify-type-ok") != std::string::npos, "AC5: query densify-type-ok");

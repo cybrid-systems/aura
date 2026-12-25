@@ -6,7 +6,7 @@
   AC2: steal path reconcile_gc_defer_bits_after_clear after orphan clear
   AC3: residual == 0 zero-cost path retained
   AC4: Hard/Soft policy branches retained
-  AC5: query correlation keys + schema-2296 + tests
+  AC5: query correlation keys + schema-force-clear-all-gc-defer-wired-compat + tests
 
 Exit 0 = all ACs satisfied.
 """
@@ -57,8 +57,8 @@ def main() -> int:
     must("residual-defer-bit-reconcile-total", "AC5", q)
     must("gc-defer-orphan-cleared-on-steal-total", "AC5", q)
     must("gc-defer-table-overflow-total", "AC5", q)
-    must("schema-2296", "AC5", q)
-    must("issue-2296", "AC5", q)
+    must("schema-force-clear-all-gc-defer-wired-compat", "AC5", q)
+    must("signature-force-clear-all-gc-defer-wired-compat", "AC5", q)
     must("Decision table", "AC5", mb)
     must("void ac2296_multi_eval_residual_clear", "AC5", test)
     must("ac2296_multi_eval_residual_clear(cs)", "AC5", test)

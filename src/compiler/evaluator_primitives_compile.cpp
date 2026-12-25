@@ -419,10 +419,8 @@ void CompilePrims::register_compile_p2(PrimRegistrar add, Evaluator& ev) {
             insert_kv("elision-rate-bp", static_cast<std::int64_t>(rate_bp));
             insert_kv("elision-rate-target-bp", 9000); // 90% AC target
             insert_kv("narrow-mutation-wired", 1);
-            (insert_kv("schema-1925", 1925),
-             insert_kv("schema-narrow-mutation-wired-compat", 1925));
-            (insert_kv("issue-1925", 1925),
-             insert_kv("signature-narrow-mutation-wired-compat", 1925));
+            (insert_kv("schema-narrow-mutation-wired-compat", 1925));
+            (insert_kv("signature-narrow-mutation-wired-compat", 1925));
             insert_kv("schema", 799); // lineage 799 + #1925
             std::size_t hidx = 0;
             {
@@ -2870,13 +2868,12 @@ void RegSplitParts::register_compile_safety_stats_primitives(PrimRegistrar add, 
             insert_kv("schema", 1897);
             insert_kv("issue", 1897);
             // Issue #1931 / #1953 unified hot-update reliability surface.
-            (insert_kv("schema-1931", 1931), insert_kv("schema-marker-compat-e", 1931));
-            (insert_kv("issue-1931", 1931), insert_kv("signature-marker-compat-c", 1931));
-            (insert_kv("schema-1953", 1953),
-             insert_kv("schema-marker-compat-g", 1953)); // refine #1931 re-audit
-            (insert_kv("issue-1953", 1953), insert_kv("signature-marker-compat-d", 1953));
-            (insert_kv("schema-1950", 1950), insert_kv("schema-marker-compat-f", 1950));
-            (insert_kv("schema-1747", 1747), insert_kv("schema-marker-compat", 1747));
+            (insert_kv("schema-marker-compat-e", 1931));
+            (insert_kv("signature-marker-compat-c", 1931));
+            (insert_kv("schema-marker-compat-g", 1953)); // refine #1931 re-audit
+            (insert_kv("signature-marker-compat-d", 1953));
+            (insert_kv("schema-marker-compat-f", 1950));
+            (insert_kv("schema-marker-compat", 1747));
             insert_kv("dtor-common-path-atomics-cap", 6); // #1747 / #1931 / #1953 ≤6
             insert_kv("dtor-batch-metrics-wired", 1);
             insert_kv("compile-mutate-guard-coverage-100pct", 1); // linter --strict
@@ -2887,8 +2884,8 @@ void RegSplitParts::register_compile_safety_stats_primitives(PrimRegistrar add, 
             insert_kv("run-under-mutation-guard-helper", 1);
             insert_kv("active", 1);
             // Issue #2986: mutate:* Guard coverage + production naked fail-closed.
-            (insert_kv("schema-2986", 2986), insert_kv("schema-active-compat", 2986));
-            (insert_kv("issue-2986", 2986), insert_kv("signature-active-compat", 2986));
+            (insert_kv("schema-active-compat", 2986));
+            (insert_kv("signature-active-compat", 2986));
             insert_kv("naked-mutate-fail-closed-wired", 1);
             insert_kv("mutate-guard-coverage-linter-wired", 1);
             if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics())) {
@@ -6042,14 +6039,14 @@ void CompilePrims::register_compile_p63(PrimRegistrar add, Evaluator& ev) {
                 {"bidirectional-match-refined-total",
                  make_int(static_cast<std::int64_t>(match_refined))},
                 {"match-check-wired", make_int(1)},
-                {"schema-2348", make_int(2348)},
+
                 {"schema-match-check-wired-compat", make_int(2348)},
-                {"issue-2348", make_int(2348)},
+
                 {"signature-match-check-wired-compat", make_int(2348)},
                 // Issue #3044: uncovered bidirectional tag (silent Dynamic gate)
-                {"schema-3044", make_int(3044)},
+
                 {"schema-match-check-wired-compat-a", make_int(3044)},
-                {"issue-3044", make_int(3044)},
+
                 {"signature-match-check-wired-compat-a", make_int(3044)},
                 {"uncovered-tag-total",
                  make_int(static_cast<std::int64_t>(
@@ -6068,9 +6065,9 @@ void CompilePrims::register_compile_p63(PrimRegistrar add, Evaluator& ev) {
                 {"ground-incompatible-error-total",
                  make_int(static_cast<std::int64_t>(ground_err))},
                 {"gradual-permissiveness-wired", make_int(1)},
-                {"schema-2992", make_int(2992)},
+
                 {"schema-coercion-stamp-at-add-wired-compat-b", make_int(2992)},
-                {"issue-2992", make_int(2992)},
+
                 {"signature-coercion-stamp-at-add-wired-compat-b", make_int(2992)},
             };
             return build_kv_hash(ev, kv);

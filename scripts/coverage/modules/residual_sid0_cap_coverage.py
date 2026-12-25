@@ -12,7 +12,7 @@ AC1: Cap reached → no further invent; MustDeopt + cap-hit counter
 AC2: Below cap → existing one-shot backfill still works (#2605)
 AC3: Soft / Off + cap=0 → unlimited (env "0"/"off"/"unlimited")
 AC4: Named create path (sid≠0) never hits residual cap
-AC5: Query keys + schema-2638 + wired sentinel; #2605 axes preserved
+AC5: Query keys + schema-live-closure-residual-cap-wired-compat + wired sentinel; #2605 axes preserved
 AC6: src-aligned soak (no residual growth under normal) + inject-over-cap
      test + coverage gate (this linter + coverage runner step)
 
@@ -195,16 +195,16 @@ def main() -> int:
         "live-closure-residual-cap-hit-total",
         "live-closure-residual-sid0-cap",
         "live-closure-residual-cap-wired",
-        "schema-2638",
-        "issue-2638",
+        "schema-live-closure-residual-cap-wired-compat",
+        "signature-live-closure-residual-cap-wired-compat",
     ):
         if key not in obs_text:
             failures.append(f"AC5: evaluator_primitives_obs_eval.cpp does not expose {key}")
     # #2605 / #2637 / #2602 axes preserved
     for preserved in (
-        "schema-2605",
-        "schema-2637",
-        "schema-2602",
+        "schema-residual-sid0-policy-wired-compat",
+        "schema-live-closure-sync-remount-anon-wired-compat",
+        "schema-live-closure-sync-remount-wired-compat",
         "stable-id-residual-backfill-total",
     ):
         if preserved not in obs_text:

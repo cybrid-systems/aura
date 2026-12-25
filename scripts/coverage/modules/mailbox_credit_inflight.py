@@ -63,9 +63,9 @@ def main() -> int:
 
     must("mailbox-credit-bp-total", "AC5 orch-module-stats", agent)
     must("mailbox-inflight-hwm", "AC5 orch-module-stats", agent)
-    must("schema-2972", "AC5 orch-module-stats", agent)
+    must("schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight", "AC5 orch-module-stats", agent)
     must("mailbox-credit-wired", "AC5 orch-module-stats", agent)
-    must("schema-2972", "AC5 mf-mailbox-stats", msg)
+    must("schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight", "AC5 mf-mailbox-stats", msg)
     must("mailbox-credit-bp-total", "AC5 mf-mailbox-stats", msg)
 
     must("note_backpressure", "AC3 still notes recent via existing helper", mb)

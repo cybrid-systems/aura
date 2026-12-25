@@ -116,9 +116,9 @@ static void ac_counters_visible_via_stats() {
     // query:macro-hygiene-stats should now expose 7 new keys
     // (unstamp-macro-introduced-total, rollback-macro-introduced-total,
     // rollback-strict-audited-total, rollback-strict-mode-flag,
-    // rollback-wired=1, schema-2237=2237, issue-2237=2237). The
-    // underlying C-linkage readers are the source of truth that the
-    // query primitive reads via aura_unstamp_macro_introduced_total_v_read
+    // rollback-wired=1, schema-rollback-wired-compat=2237, signature-rollback-wired-compat=2237).
+    // The underlying C-linkage readers are the source of truth that the query primitive reads via
+    // aura_unstamp_macro_introduced_total_v_read
     // + aura_rollback_macro_introduced_total_v_read +
     // aura_rollback_strict_audited_total_v_read +
     // aura_macro_expand_sandbox_strict_v_read. Verified end-to-end

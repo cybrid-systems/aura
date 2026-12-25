@@ -48,7 +48,8 @@ extern "C" void aura_hot_update_reset_deopt_storm_state_for_test(void);
 // so q.find matches wherever the insert_kv actually lives.
 static std::string read_query_srcs() {
     // #2914 split / #3736 reorg moved the query:aot-incremental-reemit-stats
-    // payload (schema-2606 / issue-2606 / reemit-cross-eval-filter-wired) into
+    // payload (schema-reemit-cross-eval-filter-wired-compat /
+    // signature-reemit-cross-eval-filter-wired-compat / reemit-cross-eval-filter-wired) into
     // evaluator_primitives_obs_eval.cpp — keep every query-definition source
     // in the lineage grep.
     return read_file("src/compiler/evaluator_primitives_query.cpp") +
@@ -166,8 +167,10 @@ static void ac5_source_cite() {
           "AC5: reemit owner TLS API declared");
     CHECK(obs.find("reemit_cross_eval_candidate_skipped_total") != std::string::npos,
           "AC5: skip metric field");
-    CHECK(q.find("schema-2606") != std::string::npos && q.find("issue-2606") != std::string::npos,
-          "AC5: schema-2606 / issue-2606 query lineage");
+    CHECK(q.find("schema-reemit-cross-eval-filter-wired-compat") != std::string::npos &&
+              q.find("signature-reemit-cross-eval-filter-wired-compat") != std::string::npos,
+          "AC5: schema-reemit-cross-eval-filter-wired-compat / "
+          "signature-reemit-cross-eval-filter-wired-compat query lineage");
     CHECK(q.find("reemit-cross-eval-filter-wired") != std::string::npos,
           "AC5: filter-wired sentinel");
     CHECK(dirty.find("ReemitEvalOwnerGuard") != std::string::npos ||
@@ -330,8 +333,10 @@ static void ac3_nullptr_path_no_filter() {
 static void ac4_query_and_single_eval_zero() {
     std::println("\n--- #2606 AC4: query surface + single-eval skip=0 ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2606") == 2606, "AC4: schema-2606=2606");
-    CHECK(href(cs, "issue-2606") == 2606, "AC4: issue-2606=2606");
+    CHECK(href(cs, "schema-reemit-cross-eval-filter-wired-compat") == 2606,
+          "AC4: schema-reemit-cross-eval-filter-wired-compat=2606");
+    CHECK(href(cs, "signature-reemit-cross-eval-filter-wired-compat") == 2606,
+          "AC4: signature-reemit-cross-eval-filter-wired-compat=2606");
     CHECK(href(cs, "reemit-cross-eval-filter-wired") == 1, "AC4: filter-wired=1");
     CHECK(href(cs, "reemit_cross_eval_candidate_skipped_total") >= 0,
           "AC4: skip counter key present");

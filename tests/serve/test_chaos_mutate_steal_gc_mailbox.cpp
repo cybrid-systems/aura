@@ -1365,7 +1365,8 @@ static void ac2748_4_query_keys() {
           "AC4: max-observed key");
     CHECK(m.find("reemit-deferred-deadline-hit-total") != std::string::npos,
           "AC4: deadline-hit key");
-    CHECK(m.find("schema-2748") != std::string::npos, "AC4: schema-2748");
+    CHECK(m.find("schema-reemit-deferred-deadline-hit-total-compat") != std::string::npos,
+          "AC4: schema-reemit-deferred-deadline-hit-total-compat");
     CHECK(m.find("reemit-deferred-seen-on-steal-total") != std::string::npos,
           "AC4: #2273/#2715 surfaces preserved");
 }
@@ -2058,7 +2059,8 @@ static void ac3035_residual_force_unlock_cite() {
     CHECK(emb.find("forced_unlock_total") != std::string::npos, "#3035: forced-unlock counter");
     CHECK(mhb.find("kMutationHoldBudgetForcedUnlockIssue = 3035") != std::string::npos,
           "#3035: issue stamp");
-    CHECK(q.find("schema-3035") != std::string::npos, "#3035: schema-3035 wired");
+    CHECK(q.find("schema-unlock-wired-compat") != std::string::npos,
+          "#3035: schema-unlock-wired-compat wired");
     CHECK(read_file("tests/serve/test_issue_3035.cpp").empty(), "#3035: no invent test file");
 }
 
@@ -2093,7 +2095,8 @@ static void ac3071_residual_inbody_window_cite() {
           "#3071: scheduler idle poll");
     CHECK(mhb.find("kMutationHoldBudgetInbodyWindowIssue = 3071") != std::string::npos,
           "#3071: issue stamp");
-    CHECK(q.find("schema-3071") != std::string::npos, "#3071: schema-3071 wired");
+    CHECK(q.find("schema-window-wired-compat") != std::string::npos,
+          "#3071: schema-window-wired-compat wired");
     CHECK(chaos.find("max hold-after-cancel exceeds inbody bound") != std::string::npos,
           "#3071: soak fail-closed cite");
     CHECK(read_file("tests/serve/test_issue_3071.cpp").empty(), "#3071: no invent test file");
@@ -2141,13 +2144,17 @@ static void ac3073_3_reuse_counters_additive() {
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     CHECK(mhb.find("kChaosProductionReadinessIssue = 3073") != std::string::npos,
           "AC3: issue stamp");
-    CHECK(q.find("schema-3073") != std::string::npos, "AC3: schema-3073");
-    CHECK(q.find("issue-3073") != std::string::npos, "AC3: issue-3073");
+    CHECK(q.find("schema-residual-sticky-fail-compat") != std::string::npos,
+          "AC3: schema-residual-sticky-fail-compat");
+    CHECK(q.find("signature-residual-sticky-fail-compat") != std::string::npos,
+          "AC3: signature-residual-sticky-fail-compat");
     CHECK(q.find("production-readiness-soak-") != std::string::npos &&
               q.find("gate-wired") != std::string::npos,
           "AC3: wired key");
-    CHECK(q.find("schema-3071") != std::string::npos, "AC3: schema-3071 preserved");
-    CHECK(q.find("schema-3035") != std::string::npos, "AC3: schema-3035 preserved");
+    CHECK(q.find("schema-window-wired-compat") != std::string::npos,
+          "AC3: schema-window-wired-compat preserved");
+    CHECK(q.find("schema-unlock-wired-compat") != std::string::npos,
+          "AC3: schema-unlock-wired-compat preserved");
 }
 
 static void ac3073_4_source_linter_gate() {

@@ -1042,9 +1042,10 @@ int run_test_stable_ref_tenant_capture() {
         CHECK(manual.tenant_id == 77, "AC6: stamp_ref_tenant fills principal");
     }
 
-    // ── AC7 + metrics surface (schema-2125 fold-in) ──
+    // ── AC7 + metrics surface (schema-stable-ref-tenant-capture-wired-compat fold-in) ──
     {
-        std::println("\n--- AC7: schema-2125 metrics surface ---");
+        std::println(
+            "\n--- AC7: schema-stable-ref-tenant-capture-wired-compat metrics surface ---");
         reset_all();
         CompilerService cs;
         auto& ev = cs.evaluator();
@@ -1056,8 +1057,10 @@ int run_test_stable_ref_tenant_capture() {
         g_workspace_isolation().set_current_tenant(9, "metrics");
         (void)ws->make_ref(id);
 
-        CHECK(href_prov(cs, "schema-2125") == 2125, "schema-2125 present");
-        CHECK(href_prov(cs, "issue-2125") == 2125, "issue-2125");
+        CHECK(href_prov(cs, "schema-stable-ref-tenant-capture-wired-compat") == 2125,
+              "schema-stable-ref-tenant-capture-wired-compat present");
+        CHECK(href_prov(cs, "signature-stable-ref-tenant-capture-wired-compat") == 2125,
+              "signature-stable-ref-tenant-capture-wired-compat");
         CHECK(href_prov(cs, "ref-tenant-stamp-capture-total") >= 1, "capture total >= 1");
         CHECK(href_prov(cs, "ref-tenant-stamp-total") >= 1, "stamp total >= 1");
         CHECK(href_prov(cs, "isolation-capture-tenant") == 9, "isolation-capture-tenant = 9");

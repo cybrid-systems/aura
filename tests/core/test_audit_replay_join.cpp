@@ -176,7 +176,8 @@ static void ac4_query_audit_replay_join() {
           "AC4: se-count key emitted (joined with SE ring)");
     CHECK(src.find("wal-enabled") != std::string::npos,
           "AC4: wal-enabled key emitted (joined with WAL)");
-    CHECK(src.find("schema-3143") != std::string::npos, "AC4: schema-3143 key emitted");
+    CHECK(src.find("schema-wal-last-seq-compat") != std::string::npos,
+          "AC4: schema-wal-last-seq-compat key emitted");
     // Lambda must name `args` so the optional mid join compiles under -Werror.
     CHECK(src.find("const auto& args") != std::string::npos,
           "AC4: query:capability-effect-stats lambda names args (replay-mid join)");
@@ -1269,9 +1270,13 @@ static void ac3970_source_cite() {
     CHECK(sec.find("insert_kv(\"wal-segments-scanned\", wal_segments_scanned)") !=
               std::string::npos,
           "3970: evolution hash insert_kv wal-segments-scanned");
-    CHECK(sec.find("insert_kv(\"schema-3970\"") != std::string::npos, "3970: schema-3970 sentinel");
-    CHECK(sec.find("insert_kv(\"issue-3970\"") != std::string::npos, "3970: issue-3970 sentinel");
-    CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
+    CHECK(sec.find("insert_kv(\"schema-aura-core-wal-slo-k-wal-full-scan-mid\"") !=
+              std::string::npos,
+          "3970: schema-aura-core-wal-slo-k-wal-full-scan-mid sentinel");
+    CHECK(sec.find("insert_kv(\"signature-aura-core-wal-slo-k-wal-full-scan-mid\"") !=
+              std::string::npos,
+          "3970: signature-aura-core-wal-slo-k-wal-full-scan-mid sentinel");
+    CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
           "3970: planned keys stay 72");
     CHECK(read_file("tests/issues/test_issue_3970.cpp").empty(), "3970: no test_issue_3970.cpp");
     CHECK(read_file("docs/design/3970-wal-full-scan.md").empty(), "3970: no docs/design/3970-*");

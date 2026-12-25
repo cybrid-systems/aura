@@ -130,7 +130,7 @@ def _rows(sec: str, test: str, build: str, allow: str) -> list[str]:
     if s5:
         must(MASK, "AC5", s5)
         must(USING, "AC5", s5)
-    # Query surface (schema-2882 mask value) mirrors the grant-side SSOT.
+    # Query surface (schema-marker-compat-o mask value) mirrors the grant-side SSOT.
     must(SITE1_MASK, "AC5", _read(POSTURE))
     for fn in AC_FUNCS:
         must(fn, "AC5", test)

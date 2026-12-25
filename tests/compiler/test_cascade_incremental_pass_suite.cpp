@@ -2,11 +2,10 @@
 // (consume block_dirty + IR dirty bridges).
 //
 // AC1: source cites #2044; cascade path uses run_incremental_dirty_pass_suite_
-// AC2: query:incremental-relower-stats schema-2044 + suite wire flags
-// AC3: invalidate cascade with dependents runs pass suite (counter++)
-// AC4: partial path still preferred when dirty is small
-// AC5: sustained invalidate no crash; pass-contracts / stats monotonic
-// AC6: existing pass contracts / shape-linear still green (source presence)
+// AC2: query:incremental-relower-stats schema-cascade-incremental-pass-suite-wired-compat + suite
+// wire flags AC3: invalidate cascade with dependents runs pass suite (counter++) AC4: partial path
+// still preferred when dirty is small AC5: sustained invalidate no crash; pass-contracts / stats
+// monotonic AC6: existing pass contracts / shape-linear still green (source presence)
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -68,15 +67,17 @@ void ac1_source() {
 }
 
 void ac2_query() {
-    std::println("\n--- AC2: query schema-2044 ---");
+    std::println("\n--- AC2: query schema-cascade-incremental-pass-suite-wired-compat ---");
     reset_partial_relower_threshold_for_test();
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2044") == 2044, "schema-2044");
-    CHECK(href(cs, "issue-2044") == 2044, "issue-2044");
+    CHECK(href(cs, "schema-cascade-incremental-pass-suite-wired-compat") == 2044,
+          "schema-cascade-incremental-pass-suite-wired-compat");
+    CHECK(href(cs, "signature-cascade-incremental-pass-suite-wired-compat") == 2044,
+          "signature-cascade-incremental-pass-suite-wired-compat");
     CHECK(href(cs, "cascade-incremental-pass-suite-wired") == 1, "suite wired");
     CHECK(href(cs, "cascade_incremental_pass_pipeline_total") >= 0, "pipeline total key");
 }

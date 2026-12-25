@@ -23,7 +23,7 @@ Contract (one row per AC):
        are additive only. Existing wal-overflow-ring-depth / wal-fail-closed-active
        unchanged in meaning (#3109 lineage).
   AC5  Existing #3109 posture keys (wal-fail-closed-active,
-       wal-overflow-ring-depth, schema-3109, issue-3109) unchanged in
+       wal-overflow-ring-depth, schema-wal-overflow-ring-wrap-refuse-total-compat, signature-marker-compat-r) unchanged in
        meaning. query:capability-effect-stats / query:security-posture
        additive only.
   AC6  Test: force append fail (inject) → push → assert overflow
@@ -134,7 +134,7 @@ def main() -> int:
     # The #3109 linter file still passes (its contract is unchanged).
     must("wal_append_fail_closed_active", "AC5 #3109 linter preserved", check3109)
     must("wal-overflow-ring-depth", "AC5 #3109 depth key in linter", check3109)
-    must("schema-3109", "AC5 #3109 schema preserved in linter", check3109)
+    must("schema-wal-overflow-ring-wrap-refuse-total-compat", "AC5 #3109 schema preserved in linter", check3109)
     # run_checks.py gates the #3109 linter (lineage intact).
     must("check_domain_core", "AC5 run_checks.py gates #3109 linter", wired_text)
 

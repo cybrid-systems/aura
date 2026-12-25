@@ -7,7 +7,7 @@
 //   AC3: Missing meta on old IR → missing_total only; no crash
 //   AC4: Side table process-local (not SoA/module cache ABI)
 //   AC5: DCE with meta present still correct (#2556 lineage)
-//   AC6: schema-2624 additive; Phase B/C out of scope; source-cite
+//   AC6: schema-deopt-meta-wired-compat additive; Phase B/C out of scope; source-cite
 
 #include "core/runtime_config.hh"
 #include "compiler/castop_typed_meta.h"
@@ -225,11 +225,13 @@ static void ac5_dce_with_meta() {
 
 // ── AC6: schema + source-cite ──
 static void ac6_schema_source() {
-    std::println("\n--- #2624 AC6: schema-2624 additive + Phase A only ---");
+    std::println("\n--- #2624 AC6: schema-deopt-meta-wired-compat additive + Phase A only ---");
     reset_h();
     CompilerService cs;
-    CHECK(href(cs, "schema-2624") == 2624, "AC6: schema-2624");
-    CHECK(href(cs, "issue-2624") == 2624, "AC6: issue-2624");
+    CHECK(href(cs, "schema-deopt-meta-wired-compat") == 2624,
+          "AC6: schema-deopt-meta-wired-compat");
+    CHECK(href(cs, "signature-deopt-meta-wired-compat") == 2624,
+          "AC6: signature-deopt-meta-wired-compat");
     CHECK(href(cs, "castop-typed-meta-stamped-total") >= 0, "AC6: stamped queryable");
     CHECK(href(cs, "castop-typed-meta-missing-total") >= 0, "AC6: missing queryable");
     CHECK(href(cs, "castop-typed-meta-wired") == 1, "AC6: wired");
@@ -237,15 +239,18 @@ static void ac6_schema_source() {
     CHECK(castop_typed_meta_phase_a.load(std::memory_order_relaxed) == 1, "AC6: phase_a atomic");
     CHECK(castop_typed_meta_wired.load(std::memory_order_relaxed) == 1, "AC6: wired atomic");
     // Lineage retained.
-    CHECK(href(cs, "schema-2611") == 2611, "AC6: schema-2611 retained");
-    CHECK(href(cs, "schema-2556") == 2556, "AC6: schema-2556 retained");
+    CHECK(href(cs, "schema-coercion-dual-require-wired-compat-a") == 2611,
+          "AC6: schema-coercion-dual-require-wired-compat-a retained");
+    CHECK(href(cs, "schema-pipeline-runs-total-compat") == 2556,
+          "AC6: schema-pipeline-runs-total-compat retained");
 
     const auto meta = read_file("src/compiler/castop_typed_meta.h");
     const auto query = read_file("src/compiler/evaluator_primitives_query.cpp") +
                        read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(meta.find("Phase B") != std::string::npos, "AC6: Phase B out of scope documented");
     CHECK(meta.find("Phase C") != std::string::npos, "AC6: Phase C out of scope documented");
-    CHECK(query.find("schema-2624") != std::string::npos, "AC6: query schema-2624");
+    CHECK(query.find("schema-deopt-meta-wired-compat") != std::string::npos,
+          "AC6: query schema-deopt-meta-wired-compat");
     CHECK(query.find("castop-typed-meta-stamped-total") != std::string::npos,
           "AC6: query stamped key");
 }

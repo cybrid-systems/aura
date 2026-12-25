@@ -55,8 +55,9 @@ static void ac_a() {
         CHECK(href(cs, "query:production-sweep-1123-1140-stats",
                    "term-metric-double-count-fixed") == 1,
               "term metrics");
-        CHECK(href(cs, "query:production-sweep-1123-1140-stats", "issue-1140") == 1140,
-              "issue-1140");
+        CHECK(href(cs, "query:production-sweep-1123-1140-stats",
+                   "signature-env-parent-fallback-fixed-compat-a") == 1140,
+              "signature-env-parent-fallback-fixed-compat-a");
     }
 
     // #1137 — empty list is void; fixnum 0 is not equal to nil
@@ -116,8 +117,9 @@ static void ac_b() {
               "orch wired");
         CHECK(href(cs, "query:production-sweep-1144-1148-stats", "dead-bump-audit-script") == 1,
               "audit script");
-        CHECK(href(cs, "query:production-sweep-1144-1148-stats", "issue-1148") == 1148,
-              "issue-1148");
+        CHECK(href(cs, "query:production-sweep-1144-1148-stats",
+                   "signature-dead-bump-audit-script-compat") == 1148,
+              "signature-dead-bump-audit-script-compat");
     }
 
     // #1147: orch:metrics path bumps counters (void outside serve-async is fine)
@@ -159,8 +161,9 @@ static void ac_c() {
               "http-get");
         CHECK(href(cs, "query:production-sweep-1158-1176-stats", "git-stage-no-shell") == 1,
               "git-stage");
-        CHECK(href(cs, "query:production-sweep-1158-1176-stats", "issue-1176") == 1176,
-              "issue-1176");
+        CHECK(href(cs, "query:production-sweep-1158-1176-stats",
+                   "signature-renderer-module-scaffold-compat") == 1176,
+              "signature-renderer-module-scaffold-compat");
         CHECK(href(cs, "query:production-sweep-1158-1176-stats", "file-path-deny-list") == 1,
               "deny list");
         CHECK(href(cs, "query:production-sweep-1158-1176-stats", "renderer-module-scaffold") == 1,
@@ -244,8 +247,9 @@ static void ac_d() {
         CHECK(href(cs, "query:production-sweep-1177-1201-stats", "optimization-passes-registry") ==
                   1,
               "opt passes");
-        CHECK(href(cs, "query:production-sweep-1177-1201-stats", "issue-1201") == 1201,
-              "issue-1201");
+        CHECK(href(cs, "query:production-sweep-1177-1201-stats",
+                   "signature-optimization-passes-registry-compat") == 1201,
+              "signature-optimization-passes-registry-compat");
     }
 
     // #1178/#1181/#1184: zero-copy dashboard upgraded from stub
@@ -295,8 +299,9 @@ static void ac_e() {
         CHECK(href(cs, "query:production-sweep-1229-1240-stats", "value-tag-consteval-contracts") ==
                   1,
               "value tags");
-        CHECK(href(cs, "query:production-sweep-1229-1240-stats", "issue-1240") == 1240,
-              "issue-1240");
+        CHECK(href(cs, "query:production-sweep-1229-1240-stats",
+                   "signature-value-tag-consteval-contracts-compat") == 1240,
+              "signature-value-tag-consteval-contracts-compat");
     }
 
     // #1231: stdlib dashboard surfaces EDA/FFI keys
@@ -352,8 +357,9 @@ static void ac_f() {
         CHECK(href(cs, "query:production-sweep-1241-1245-stats",
                    "macro-clone-concurrent-hygiene") == 1,
               "macro concurrent");
-        CHECK(href(cs, "query:production-sweep-1241-1245-stats", "issue-1245") == 1245,
-              "issue-1245");
+        CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+                   "signature-macro-clone-concurrent-hygiene-compat") == 1245,
+              "signature-macro-clone-concurrent-hygiene-compat");
     }
 
     // #1242: SmallObjectPool rebind + try_allocate after rebind stays in-bounds
@@ -400,8 +406,9 @@ static void ac_g() {
         CHECK(href(cs, "query:production-sweep-1246-1250-stats", "stable-ref-full-path-enforced") ==
                   1,
               "stable-ref full path (#1250)");
-        CHECK(href(cs, "query:production-sweep-1246-1250-stats", "issue-1250") == 1250,
-              "issue-1250");
+        CHECK(href(cs, "query:production-sweep-1246-1250-stats",
+                   "signature-stable-ref-full-path-enforced-compat") == 1250,
+              "signature-stable-ref-full-path-enforced-compat");
     }
 
     // #1249: agent strategy primitives must not crash on normal string args
@@ -443,8 +450,9 @@ static void ac_h() {
         CHECK(href(cs, "query:production-sweep-1256-1260-stats",
                    "panic-checkpoint-steal-hardened") == 1,
               "panic steal hardened (#1260)");
-        CHECK(href(cs, "query:production-sweep-1256-1260-stats", "issue-1260") == 1260,
-              "issue-1260");
+        CHECK(href(cs, "query:production-sweep-1256-1260-stats",
+                   "signature-panic-checkpoint-steal-hardened-compat") == 1260,
+              "signature-panic-checkpoint-steal-hardened-compat");
     }
 
     // #1259: guarded mutate should bump mutate-guard-enforced
@@ -496,8 +504,9 @@ static void ac_i() {
               "aot region filter (#1262)");
         CHECK(href(cs, "query:production-sweep-1261-1265-stats", "hot-update-epoch-fences") == 1,
               "hot-update epoch fences (#1264)");
-        CHECK(href(cs, "query:production-sweep-1261-1265-stats", "issue-1265") == 1265,
-              "issue-1265");
+        CHECK(href(cs, "query:production-sweep-1261-1265-stats",
+                   "signature-query-and-replace-parse-abort-compat") == 1265,
+              "signature-query-and-replace-parse-abort-compat");
     }
 
     // #1263: reset forces dirty + epoch counter
@@ -558,8 +567,9 @@ static void ac_j() {
         CHECK(href(cs, "query:production-sweep-1266-1270-stats", "steal-starvation-mitigation") ==
                   1,
               "steal starvation (#1270)");
-        CHECK(href(cs, "query:production-sweep-1266-1270-stats", "issue-1270") == 1270,
-              "issue-1270");
+        CHECK(href(cs, "query:production-sweep-1266-1270-stats",
+                   "signature-steal-starvation-mitigation-compat") == 1270,
+              "signature-steal-starvation-mitigation-compat");
     }
 
     // #1266: set_lambda_params API preserves params on existing Lambda
@@ -622,8 +632,9 @@ static void ac_k() {
               "ir hygiene (#1273)");
         CHECK(href(cs, "query:production-sweep-1271-1275-stats", "hygiene-edsl-awareness") == 1,
               "hygiene edsl (#1275)");
-        CHECK(href(cs, "query:production-sweep-1271-1275-stats", "issue-1275") == 1275,
-              "issue-1275");
+        CHECK(href(cs, "query:production-sweep-1271-1275-stats",
+                   "signature-hygiene-edsl-awareness-compat") == 1275,
+              "signature-hygiene-edsl-awareness-compat");
     }
 
     // #1271: reemit skeleton is callable
@@ -673,8 +684,9 @@ static void ac_l() {
               "stable-ref auto-refresh (#1279)");
         CHECK(href(cs, "query:production-sweep-1276-1280-stats", "pattern-hygiene-end-to-end") == 1,
               "pattern hygiene (#1280)");
-        CHECK(href(cs, "query:production-sweep-1276-1280-stats", "issue-1280") == 1280,
-              "issue-1280");
+        CHECK(href(cs, "query:production-sweep-1276-1280-stats",
+                   "signature-pattern-hygiene-default-exclude-compat") == 1280,
+              "signature-pattern-hygiene-default-exclude-compat");
     }
 
     // #1276: reflect-schema-stats primitive
@@ -732,8 +744,9 @@ static void ac_m() {
         CHECK(href(cs, "query:production-sweep-1281-1285-stats", "jit-exception-opcodes-covered") ==
                   1,
               "jit exception covered (#1285)");
-        CHECK(href(cs, "query:production-sweep-1281-1285-stats", "issue-1285") == 1285,
-              "issue-1285");
+        CHECK(href(cs, "query:production-sweep-1281-1285-stats",
+                   "signature-jit-exception-opcode-lowered-compat") == 1285,
+              "signature-jit-exception-opcode-lowered-compat");
     }
 
     // #1282: query:generation-stats
@@ -811,8 +824,9 @@ static void ac_n() {
         CHECK(href(cs, "query:production-sweep-1286-1290-stats", "ownership-lambda-params-fixed") ==
                   1,
               "lambda params ownership (#1290)");
-        CHECK(href(cs, "query:production-sweep-1286-1290-stats", "issue-1290") == 1290,
-              "issue-1290");
+        CHECK(href(cs, "query:production-sweep-1286-1290-stats",
+                   "signature-ownership-lambda-params-fixed-compat") == 1290,
+              "signature-ownership-lambda-params-fixed-compat");
     }
 
     // #1286: mutate path may bump per-block dirty via invalidate cascade
@@ -882,8 +896,9 @@ static void ac_o() {
         CHECK(href(cs, "query:production-sweep-1291-1295-stats",
                    "capability-exception-control-active") == 1,
               "exception control (#1295)");
-        CHECK(href(cs, "query:production-sweep-1291-1295-stats", "issue-1295") == 1295,
-              "issue-1295");
+        CHECK(href(cs, "query:production-sweep-1291-1295-stats",
+                   "signature-capability-exception-control-denials-compat") == 1295,
+              "signature-capability-exception-control-denials-compat");
     }
 
     // #1291: fiber:spawn + join completes via thread fallback (stdin mode)
@@ -978,8 +993,9 @@ static void ac_p() {
         CHECK(href(cs, "query:production-sweep-1296-1300-stats", "ghost-orphan-free-on-rollback") ==
                   1,
               "ghost free (#1299/#1300)");
-        CHECK(href(cs, "query:production-sweep-1296-1300-stats", "issue-1300") == 1300,
-              "issue-1300");
+        CHECK(href(cs, "query:production-sweep-1296-1300-stats",
+                   "signature-ghost-orphan-free-on-rollback-compat") == 1300,
+              "signature-ghost-orphan-free-on-rollback-compat");
     }
 
     // #1296: concurrent register + lookup does not crash
@@ -1092,8 +1108,9 @@ static void ac_q() {
         CHECK(href(cs, "query:production-sweep-1301-1305-stats", "jit-closure-cache-write-lock") ==
                   1,
               "cache write lock (#1305)");
-        CHECK(href(cs, "query:production-sweep-1301-1305-stats", "issue-1305") == 1305,
-              "issue-1305");
+        CHECK(href(cs, "query:production-sweep-1301-1305-stats",
+                   "signature-jit-closure-cache-write-lock-compat") == 1305,
+              "signature-jit-closure-cache-write-lock-compat");
     }
 
     // #1301: failed mutate boundary shrinks mutation_log_ (compact)
@@ -1164,8 +1181,9 @@ static void ac_r() {
         CHECK(href(cs, "query:production-sweep-1306-1310-stats", "jit-arena-env-free-on-reset") ==
                   1,
               "env free on reset (#1310)");
-        CHECK(href(cs, "query:production-sweep-1306-1310-stats", "issue-1310") == 1310,
-              "issue-1310");
+        CHECK(href(cs, "query:production-sweep-1306-1310-stats",
+                   "signature-jit-arena-env-free-on-reset-compat") == 1310,
+              "signature-jit-arena-env-free-on-reset-compat");
     }
 
     // #1306/#1307: concurrent string/float alloc + ref does not crash
@@ -1222,8 +1240,9 @@ static void ac_s() {
               "cow pins mutex (#1311)");
         CHECK(href(cs, "query:production-sweep-1311-1315-stats", "jit-runtime-setters-locked") == 1,
               "jit setters (#1312)");
-        CHECK(href(cs, "query:production-sweep-1311-1315-stats", "issue-1315") == 1315,
-              "issue-1315");
+        CHECK(href(cs, "query:production-sweep-1311-1315-stats",
+                   "signature-render-frame-reset-total-compat") == 1315,
+              "signature-render-frame-reset-total-compat");
     }
 
     // #1313/#1314/#1315: terminal-* + arena-render-frame-reset retired with #2626.
@@ -1252,7 +1271,8 @@ static void ac_t() {
         CHECK(href(cs, Q, "ir-soa-migration-phase2") == 1, "ir soa phase2 (#1318)");
         CHECK(href(cs, Q, "gap-buffer-structural-mutate-active") == 1, "gap buffer active (#1319)");
         CHECK(href(cs, Q, "arena-live-defrag-policy") == 1, "defrag policy (#1320)");
-        CHECK(href(cs, Q, "issue-1320") == 1320, "issue-1320");
+        CHECK(href(cs, Q, "signature-arena-defrag-now-calls-compat") == 1320,
+              "signature-arena-defrag-now-calls-compat");
         CHECK(href(cs, Q, "render-deopt-throttle-window-ms") == 500, "deopt window 500ms");
     }
 
@@ -1326,7 +1346,8 @@ static void ac_u() {
         // #1324
         CHECK(href(cs, Q, "jit-invalidate-lock-before-erase") == 1,
               "invalidate lock-before-erase (#1324)");
-        CHECK(href(cs, Q, "issue-1324") == 1324, "issue-1324");
+        CHECK(href(cs, Q, "signature-jit-invalidate-lock-before-erase-compat") == 1324,
+              "signature-jit-invalidate-lock-before-erase-compat");
     }
 
     // #1321: cxx26 contracts query still reports expanded consteval total
@@ -1400,7 +1421,8 @@ static void ac_v() {
         // #1330
         CHECK(href(cs, Q, "cap-retrofit-scaffold") == 1, "cap retrofit (#1330)");
         CHECK(href(cs, Q, "cap-capability-constant-count") == 8, "new cap constants");
-        CHECK(href(cs, Q, "issue-1330") == 1330, "issue-1330");
+        CHECK(href(cs, Q, "signature-cap-denial-total-compat") == 1330,
+              "signature-cap-denial-total-compat");
     }
 
     // #1326: stats:dirty-count alias

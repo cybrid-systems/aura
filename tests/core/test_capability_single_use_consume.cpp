@@ -25,7 +25,8 @@
 //   src/compiler/evaluator.ixx — grant_effect_capability declaration
 //     with `bool single_use = false` default parameter.
 //   src/compiler/evaluator_primitives_security.cpp — query:capability-effect-stats
-//     surfaces capability-single-use-consumed-total / schema-2586 / issue-2586.
+//     surfaces capability-single-use-consumed-total / schema-grant-epoch-window-wired-compat /
+//     signature-publish-capability-effect-grant-lifecycle-compat.
 
 #include "test_harness.hpp"
 #include "compiler/source_contract.hpp"
@@ -3433,7 +3434,8 @@ int run_test_capability_single_use_consume() {
         std::println("  - src/compiler/evaluator.ixx: grant_effect_capability declaration.");
         std::println("  - src/compiler/evaluator_primitives_security.cpp: "
                      "query:capability-effect-stats capability-single-use-consumed-total "
-                     "/ schema-2586 / issue-2586.");
+                     "/ schema-grant-epoch-window-wired-compat / "
+                     "signature-publish-capability-effect-grant-lifecycle-compat.");
         std::println("  - tests/core/test_capability_single_use_consume.cpp (this file).");
         std::println("  - no docs/design/ (per #1655 #1485 ship philosophy).");
         CHECK(true, "AC6: source-cite listed above (no docs/design)");
@@ -3594,7 +3596,7 @@ int run_test_capability_single_use_consume() {
         // #2882 counters (compile-time member access check) and that the
         // counter snapshot reflects the grants. The posture prim
         // (query:capability-effect-stats) hash surface is verified separately
-        // in AC6 source-cite check (the prim inserts schema-2882 /
+        // in AC6 source-cite check (the prim inserts schema-marker-compat-o /
         // high-risk-default-single-use-mask / forced + durable totals).
         const auto snap = snapshot_capability_effect_stats();
         CHECK(snap.capability_high_risk_forced_single_use == 1,
@@ -3627,8 +3629,8 @@ int run_test_capability_single_use_consume() {
         CHECK(sec.find("Issue #2882") != std::string::npos,
               "AC6: evaluator_security.cpp cites Issue #2882");
         CHECK(ixx.find("#2882") != std::string::npos, "AC6: evaluator.ixx cites #2882");
-        CHECK(posture.find("schema-2882") != std::string::npos,
-              "AC6: evaluator_primitives_security.cpp cites schema-2882");
+        CHECK(posture.find("schema-marker-compat-o") != std::string::npos,
+              "AC6: evaluator_primitives_security.cpp cites schema-marker-compat-o");
 
         // build.py wires the new linter.
         CHECK(build.find("check_domain_misc") != std::string::npos,
@@ -3786,7 +3788,9 @@ int run_test_capability_single_use_consume() {
         CHECK(bound.find("Issue #2944") != std::string::npos ||
                   bound.find("#2944") != std::string::npos,
               "AC6: boundary cites #2944");
-        CHECK(posture.find("schema-2944") != std::string::npos, "AC5: schema-2944");
+        CHECK(posture.find("schema-capability-single-use-consumed-wired-compat") !=
+                  std::string::npos,
+              "AC5: schema-capability-single-use-consumed-wired-compat");
         CHECK(posture.find("mutation-session-grant-wired") != std::string::npos,
               "AC5: mutation-session-grant-wired");
         CHECK(posture.find("capability-session-revoke-total") != std::string::npos,
@@ -3931,8 +3935,8 @@ int run_test_capability_single_use_consume() {
                   "AC4: snapshot durable-high-risk-grant reflects 1 allow");
 
             const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
-            CHECK(posture.find("schema-2967") != std::string::npos,
-                  "AC4: posture prim cites schema-2967");
+            CHECK(posture.find("schema-capability-compat") != std::string::npos,
+                  "AC4: posture prim cites schema-capability-compat");
             CHECK(posture.find("capability-durable-grant-deny-total") != std::string::npos,
                   "AC4: posture prim exposes capability-durable-grant-deny-total");
             CHECK(posture.find("durable-grant-tenant-admin-wired") != std::string::npos,
@@ -4083,7 +4087,8 @@ int run_test_capability_single_use_consume() {
                   "AC6: steal-complete cites hook site");
             CHECK(fiber_h.find("session_mid_") != std::string::npos,
                   "AC6: Fiber session_mid_ field");
-            CHECK(posture.find("schema-3048") != std::string::npos, "AC5: schema-3048");
+            CHECK(posture.find("schema-capability-live-session-grants-compat") != std::string::npos,
+                  "AC5: schema-capability-live-session-grants-compat");
             CHECK(posture.find("session-grant-steal-abort-wired") != std::string::npos,
                   "AC5: session-grant-steal-abort-wired");
             CHECK(build.find("check_session_grant_steal_3048") != std::string::npos,

@@ -95,8 +95,8 @@ def main() -> int:
     must("ac3026_4_soft_zero_extra", "AC4 test fn", test)
 
     # AC5 wiring / no invent
-    must("schema-3026", "AC5 schema query", mut)
-    must("issue-3026", "AC5 issue query", mut)
+    must("schema-schema-u", "AC5 schema query", mut)
+    must("signature-case-p", "AC5 issue query", mut)
     must("residual-force-stale-observe-total", "AC5 stale query", mut)
     must("residual-force-observe-wired", "AC5 wired query", mut)
     must("schema_u", "AC5 snap field", hh)

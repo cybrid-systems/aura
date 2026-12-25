@@ -220,16 +220,19 @@ int run_test_steal_snapshot_hard_invariant() {
 
     // AC4 query
     {
-        std::println("\n--- AC4: query schema-2346 ---");
+        std::println("\n--- AC4: query schema-steal-snapshot-hard-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2346") == 2346, "schema-2346");
-        CHECK(href(cs, "issue-2346") == 2346, "issue-2346");
+        CHECK(href(cs, "schema-steal-snapshot-hard-wired-compat") == 2346,
+              "schema-steal-snapshot-hard-wired-compat");
+        CHECK(href(cs, "signature-steal-snapshot-hard-wired-compat") == 2346,
+              "signature-steal-snapshot-hard-wired-compat");
         CHECK(href(cs, "steal-snapshot-hard-wired") == 1, "wired");
         CHECK(href(cs, "steal-snapshot-mismatch-total") >= 0, "mismatch key");
         CHECK(href(cs, "steal-snapshot-hard-fail-total") >= 0, "hard-fail key");
-        CHECK(href(cs, "schema-2184") == 2184, "2184 retained");
-        CHECK(href(cs, "schema-2310") == 2310, "2310 retained");
+        CHECK(href(cs, "schema-mutation-safety-snapshot-wired-compat") == 2184, "2184 retained");
+        CHECK(href(cs, "schema-steal-snapshot-mismatch-force-deopt-total-compat") == 2310,
+              "2310 retained");
     }
 
     // AC5 source-cite
@@ -244,7 +247,8 @@ int run_test_steal_snapshot_hard_invariant() {
         CHECK(fc.find("check_and_enforce_resume_snapshot_invariant") != std::string::npos,
               "resume uses helper");
         CHECK(fc.find("Issue #2346") != std::string::npos, "fiber.cpp #2346");
-        CHECK(q.find("schema-2346") != std::string::npos, "query schema");
+        CHECK(q.find("schema-steal-snapshot-hard-wired-compat") != std::string::npos,
+              "query schema");
         CHECK(q.find("steal-snapshot-hard-fail-total") != std::string::npos, "query key");
     }
 

@@ -6,7 +6,7 @@
   AC2: validate fail-closed (missing pin / gen mismatch counters)
   AC3: Render / PinOwner path retained (PresentGuard / PinOwner)
   AC4: Soft path zero remap when no densify
-  AC5: Object-class inventory + query keys + schema-2298 + tests
+  AC5: Object-class inventory + query keys + schema-general-object-pin-wired-compat + tests
 
   Issue #2337: GeneralObjectPin adoption in mutate/agent create paths.
   AC6: wire-up counter on LifetimePinStats (per-call-site that adopts
@@ -76,8 +76,8 @@ def main() -> int:
     must("general-object-pin-validate-fail-total", "AC5", q)
     must("general-object-pin-remap-ok-total", "AC5", q)
     must("general-object-pin-wired", "AC5", q)
-    must("schema-2298", "AC5", q)
-    must("issue-2298", "AC5", q)
+    must("schema-general-object-pin-wired-compat", "AC5", q)
+    must("signature-general-object-pin-wired-compat", "AC5", q)
     must("test_general_object_pin", "AC5", cmake)
     must("void ac1_pin_or_remap_after_moving", "AC5", test)
     must("void ac2_missing_pin_fail_closed", "AC5", test)
@@ -95,8 +95,8 @@ def main() -> int:
     must("general-object-pin-mutate-wire-total", "AC7", q)
     must("general_object_pin_mutate_wire_total", "AC7", q)
     must("general-object-pin-mutate-wired", "AC7", q)
-    must("schema-2337", "AC7", q)
-    must("issue-2337", "AC7", q)
+    must("schema-general-object-pin-mutate-wired-compat", "AC7", q)
+    must("signature-general-object-pin-mutate-wired-compat", "AC7", q)
     must("Issue #2337", "AC7", q)
     must("import aura.core.lifetime_pin", "AC8", m)
     # Issue #2363: mutate site uses wire_general_object_create_pair (two pins).

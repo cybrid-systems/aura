@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC2  Stamped foreign tenant uses require_effect_on_ref (not re-stamp).
   AC3  Soft / Off: sandbox_mode==0 && effect_sandbox_mode==0 short-circuit
        (zero extra stores).
-  AC4  nodeid_only_entry_prevented_total + schema-3040 posture keys.
+  AC4  nodeid_only_entry_prevented_total + schema-allow-cross-tenant-deny-total-compat posture keys.
   AC5  Extends test_tenant_isolation_enforcement.cpp; this linter.
   AC6  run_checks.py gates this check; no test_issue_3040.cpp; no docs/design/.
 
@@ -158,13 +158,13 @@ def main() -> int:
     # ── AC4: counter + schema ──
     must("nodeid_only_entry_prevented_total", "AC4 metrics", iso)
     must("nodeid_only_entry_prevented", "AC4 snapshot", iso)
-    must("schema-3040", "AC4 posture", posture)
-    must("issue-3040", "AC4 posture", posture)
+    must("schema-allow-cross-tenant-deny-total-compat", "AC4 posture", posture)
+    must("signature-allow-cross-tenant-deny-total-compat", "AC4 posture", posture)
     must("nodeid-only-entry-prevented-wired", "AC4 posture", posture)
     must("nodeid-only-entry-prevented-total", "AC4 posture", posture)
     must("kNodeIdOnlyEntryPreventedWired", "AC4 ixx", ixx)
     must("kNodeIdOnlyEntryIssue = 3040", "AC4 ixx", ixx)
-    must("schema-3040", "AC4 isolation-stats", posture)  # #3881 SSOT
+    must("schema-allow-cross-tenant-deny-total-compat", "AC4 isolation-stats", posture)  # #3881 SSOT
     must("nodeid_only_entry_prevented_total.fetch_add", "AC4 bump", sec)
 
     # ── AC5: existing isolation suite ──

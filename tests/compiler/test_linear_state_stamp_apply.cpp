@@ -4,7 +4,7 @@
 //
 //   AC1: mangle_aot_name stamps _lN when linear_state != 0 (host tracks)
 //   AC2: stamp_closure_bridge_epoch sets Closure.linear_state; apply dual-check
-//   AC3: metrics schema-2129 on query:linear-ownership-enforcement-stats
+//   AC3: metrics schema-linear-state-stamp-wired-compat on query:linear-ownership-enforcement-stats
 //   AC4: linear=0 / Off path no regression (happy-path eval)
 //   AC5: source cites #2129 on stamp + apply + MakeClosure paths
 
@@ -104,11 +104,13 @@ int run_test_linear_state_stamp_apply() {
 
     // ── AC3: metrics surface ──
     {
-        std::println("\n--- AC3: schema-2129 metrics ---");
+        std::println("\n--- AC3: schema-linear-state-stamp-wired-compat metrics ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-        CHECK(href(cs, "schema-2129") == 2129, "schema-2129");
-        CHECK(href(cs, "issue-2129") == 2129, "issue-2129");
+        CHECK(href(cs, "schema-linear-state-stamp-wired-compat") == 2129,
+              "schema-linear-state-stamp-wired-compat");
+        CHECK(href(cs, "signature-linear-state-stamp-wired-compat") == 2129,
+              "signature-linear-state-stamp-wired-compat");
         CHECK(href(cs, "linear-state-stamp-wired") == 1, "wired");
         CHECK(href(cs, "linear-runtime-violation-total") >= 0, "violation key");
         CHECK(href(cs, "linear-closure-state-stamp-total") >= 0, "stamp total key");

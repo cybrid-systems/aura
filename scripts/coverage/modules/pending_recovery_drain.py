@@ -16,7 +16,7 @@ Contract:
   AC4 boundary exit alone with deferred pending still drains
       (regression of #2604). Both entry points (storm-clear +
       boundary-exit) route through drain_pending_recovery(why).
-  AC5 additive query keys + schema sentinel (schema-2690);
+  AC5 additive query keys + schema sentinel (schema-pending-recovery-double-drain-prevented-total-compat);
       #2604/#2601/#2502/#2669 surfaces preserved.
   AC6 source-cite + coverage linter; extend
       test_exhausted_min_dirty_reemit per #81967 (no docs/design per
@@ -33,7 +33,7 @@ This linter (AC5/AC6) verifies:
   - Wire: maybe_storm_clear_health_pass calls drain_pending_recovery(StormClear)
   - Wire: outermost MutationBoundary success exit calls
     drain_pending_recovery(BoundaryExit)
-  - Query surface: 4 keys + schema-2690 + issue-2690 + drain-wired sentinel
+  - Query surface: 4 keys + schema-pending-recovery-double-drain-prevented-total-compat + signature-pending-recovery-double-drain-prevented-total-compat + drain-wired sentinel
   - No docs/design/* regression
 
 Exit 0 = OK, 1 = violation found.
@@ -130,8 +130,8 @@ def main() -> int:
     must("pending-recovery-success-total", "AC5", q)
     must("pending-recovery-skipped-reentered-total", "AC5", q)
     must("pending-recovery-double-drain-prevented-total", "AC5", q)
-    must("schema-2690", "AC5", q)
-    must("issue-2690", "AC5", q)
+    must("schema-pending-recovery-double-drain-prevented-total-compat", "AC5", q)
+    must("signature-pending-recovery-double-drain-prevented-total-compat", "AC5", q)
     must("pending-recovery-drain-wired", "AC5", q)
 
     # AC5 — #2604/#2601/#2502/#2669 lineage preserved.

@@ -9,7 +9,8 @@
 //   AC3: Fiber steal path calls sync_live_env_frame_refs_ownership
 //        (source-cite + empty-set no transfer/drop)
 //   AC4: Densify scan runs real protocol (scan total + transfer/drop)
-//   AC5: Query schema-2362 / live-env-frame-refs-* + hold-pin retained
+//   AC5: Query schema-envframe-ownership-protocol-densify-wired-compat-a / live-env-frame-refs-* +
+//   hold-pin retained
 
 #include "test_harness.hpp"
 
@@ -232,12 +233,16 @@ static void ac4_densify_scan() {
 
 // ── AC5: query + hold-pin + source surface ──
 static void ac5_query_and_surface() {
-    std::println("\n--- AC5: query schema-2362 + surface cite ---");
+    std::println("\n--- AC5: query schema-envframe-ownership-protocol-densify-wired-compat-a + "
+                 "surface cite ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2362") == 2362, "AC5: schema-2362");
-    CHECK(href(cs, "issue-2362") == 2362, "AC5: issue-2362");
-    CHECK(href(cs, "schema-2360") == 2360, "AC5: schema-2360 lineage");
+    CHECK(href(cs, "schema-envframe-ownership-protocol-densify-wired-compat-a") == 2362,
+          "AC5: schema-envframe-ownership-protocol-densify-wired-compat-a");
+    CHECK(href(cs, "signature-envframe-ownership-protocol-densify-wired-compat-a") == 2362,
+          "AC5: signature-envframe-ownership-protocol-densify-wired-compat-a");
+    CHECK(href(cs, "schema-envframe-ownership-protocol-densify-wired-compat") == 2360,
+          "AC5: schema-envframe-ownership-protocol-densify-wired-compat lineage");
     CHECK(href(cs, "live-env-frame-refs-wired") == 1, "AC5: live set wired");
     CHECK(href(cs, "envframe-ownership-protocol-steal-wired") == 1, "AC5: steal protocol wired");
     CHECK(href(cs, "envframe-ownership-protocol-densify-wired") == 1,

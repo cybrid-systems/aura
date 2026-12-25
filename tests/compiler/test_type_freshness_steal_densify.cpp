@@ -7,7 +7,7 @@
 //   AC3: Densify escape-clear path wires same fence helper
 //   AC4: Same epoch → zero prune cost (counters stable)
 //   AC5: Chaos-style multi-fence soak — no residual stale goals
-//   AC6: Source-cite + linter; schema-2552
+//   AC6: Source-cite + linter; schema-occurrence-goal-steal-densify-fence-wired-compat
 
 #include "test_harness.hpp"
 
@@ -167,7 +167,8 @@ static void ac5_multi_round_soak() {
 
 // ── AC6: source-cite + schema ──
 static void ac6_source_and_schema() {
-    std::println("\n--- #2552 AC6: source-cite + schema-2552 ---");
+    std::println("\n--- #2552 AC6: source-cite + "
+                 "schema-occurrence-goal-steal-densify-fence-wired-compat ---");
     const auto tc = read_file("src/compiler/type_checker.ixx");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -186,7 +187,8 @@ static void ac6_source_and_schema() {
           "AC6: steal wires helper");
     CHECK(emb.find("note_type_freshness_after_steal_or_densify") != std::string::npos,
           "AC6: densify wires helper");
-    CHECK(q.find("schema-2552") != std::string::npos, "AC6: schema-2552");
+    CHECK(q.find("schema-occurrence-goal-steal-densify-fence-wired-compat") != std::string::npos,
+          "AC6: schema-occurrence-goal-steal-densify-fence-wired-compat");
     CHECK(q.find("occurrence-goal-steal-prune-total") != std::string::npos, "AC6: goal counter");
     CHECK(q.find("type-dep-steal-prune-total") != std::string::npos, "AC6: type_dep counter");
     CHECK(!lint.empty(), "AC6: linter present");
@@ -198,13 +200,15 @@ static void ac6_source_and_schema() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-2552") == 2552,
-          "AC6: fidelity query schema-2552");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-occurrence-goal-steal-densify-fence-wired-compat") == 2552,
+          "AC6: fidelity query schema-occurrence-goal-steal-densify-fence-wired-compat");
     CHECK(href(cs, "query:type-incremental-fidelity-stats",
                "occurrence-goal-steal-densify-fence-wired") == 1,
           "AC6: goal fence wired");
-    CHECK(href(cs, "query:type-dep-partial-merge-stats", "schema-2552") == 2552,
-          "AC6: type-dep query schema-2552");
+    CHECK(href(cs, "query:type-dep-partial-merge-stats",
+               "schema-occurrence-goal-steal-densify-fence-wired-compat") == 2552,
+          "AC6: type-dep query schema-occurrence-goal-steal-densify-fence-wired-compat");
     CHECK(href(cs, "query:type-dep-partial-merge-stats", "type-dep-steal-densify-fence-wired") == 1,
           "AC6: type_dep fence wired");
 }

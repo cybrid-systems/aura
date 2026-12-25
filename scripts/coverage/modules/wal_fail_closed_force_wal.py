@@ -108,8 +108,16 @@ def main() -> int:
 
     # ── AC6 query + lineage + no-invent ─────────────────────────────────
     must('insert_kv("wal-fail-closed-defaulted-by-force-wal"', "AC6 additive key", sec)
-    must('insert_kv("schema-3302"', "AC6 schema-3302", sec)
-    must('insert_kv("issue-3302"', "AC6 issue-3302", sec)
+    must(
+        'insert_kv("schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal"',
+        "AC6 schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal",
+        sec,
+    )
+    must(
+        'insert_kv("signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal"',
+        "AC6 signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal",
+        sec,
+    )
     must('insert_kv("wal-fail-closed-active"', "AC6 3109 key preserved", sec)
     must("check_domain_core", "AC6 gate wiring", wired_text)
     must("check_domain_core", "AC6 3109 linter still wired", wired_text)

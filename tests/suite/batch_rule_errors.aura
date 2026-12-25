@@ -51,14 +51,14 @@
 
 ; ── #4832 ─────────────────────────────────────────────────
 (orch:spawn-agent "ok-4832" (lambda () 42))
-(define j-4832 (orch:agent-join "ok-4832" :timeout-ms 3000))
-(check (hash-has-key? j-4832 "schema") "#4832 default report keeps schema")
-(check (not (hash-has-key? j-4832 "schema-2011"))
+(define join-default (orch:agent-join "ok-4832" :timeout-ms 3000))
+(check (hash-has-key? join-default "schema") "#4832 default report keeps schema")
+(check (not (hash-has-key? join-default "schema-schema-compat-f"))
        "#4832 default report drops schema-NNNN markers")
-(check (not (hash-has-key? j-4832 "issue-2743"))
+(check (not (hash-has-key? join-default "signature-schema-compat-i"))
        "#4832 default report drops issue-NNNN markers")
-(define jd-4832 (orch:agent-join "ok-4832" :timeout-ms 3000 :debug #t))
-(check (hash-has-key? jd-4832 "schema-2011") "#4832 :debug keeps markers")
+(define join-debug (orch:agent-join "ok-4832" :timeout-ms 3000 :debug #t))
+(check (hash-has-key? join-debug "schema-schema-compat-f") "#4832 :debug keeps markers")
 
 (if (= *fails* 0)
     (display "OK-4832-4836\n")

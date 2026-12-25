@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC2  Soft / budget=0 → no enqueue
   AC3  steal-complete never drains
   AC4  pure-anon filters only; named/captured unchanged
-  AC5  schema-2950 additive; #2893/#2850 preserved
+  AC5  schema-pure-anon-bg-remount-wired-compat additive; #2893/#2850 preserved
   AC6  tests + build.py; no invent/design
 
 Exit 0 = all rows satisfied.
@@ -84,15 +84,15 @@ def main() -> int:
     must("2950 AC4", "AC4", test)
 
     # AC5
-    must("schema-2950", "AC5", obs)
+    must("schema-pure-anon-bg-remount-wired-compat", "AC5", obs)
     must("pure-anon-bg-enqueue-total", "AC5", obs)
     must("pure-anon-bg-drain-ok-total", "AC5", obs)
     must("pure-anon-bg-drain-fail-total", "AC5", obs)
     must("pure-anon-bg-overflow-total", "AC5", obs)
     must("pure-anon-bg-remount-wired", "AC5", obs)
     must("pure_anon_bg_enqueue_total", "AC5", met)
-    must("schema-2893", "AC5", obs)
-    must("schema-2850", "AC5", obs)
+    must("schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat", "AC5", obs)
+    must("schema-live-closure-sync-remount-pure-anon-wired-compat", "AC5", obs)
     must("aura_bump_pure_anon_bg_totals", "AC5", br)
 
     # AC6

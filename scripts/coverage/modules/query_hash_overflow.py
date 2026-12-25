@@ -98,9 +98,9 @@ def main() -> int:
         )
 
     # ── AC3: documented keys ──
-    must("#3020 AC3: security-posture schema-2534", "AC3", test)
-    must("#3020 AC3: type-linear-commit-health schema-2613", "AC3", test)
-    must("#3020 AC3: reload-recovery-playbook schema-2953", "AC3", test)
+    must("#3020 AC3: security-posture schema-epoch-fence-hits-compat", "AC3", test)
+    must("#3020 AC3: type-linear-commit-health schema-type-linear-commit-health", "AC3", test)
+    must("#3020 AC3: reload-recovery-playbook schema-schema-s", "AC3", test)
     must("engine:metrics-query-hash-overflow-3020", "AC3 suite", suite)
 
     # ── AC4: Soft / no second bus / wiring ──

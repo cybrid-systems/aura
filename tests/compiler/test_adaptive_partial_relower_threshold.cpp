@@ -116,8 +116,9 @@ static void ac3_query_surface() {
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
     // Dedicated policy query
-    CHECK(href(cs, "query:incremental-relower-policy-stats", "schema-2112") == 2112,
-          "policy schema-2112");
+    CHECK(href(cs, "query:incremental-relower-policy-stats",
+               "schema-adaptive-partial-relower-wired-compat") == 2112,
+          "policy schema-adaptive-partial-relower-wired-compat");
     CHECK(href(cs, "query:incremental-relower-policy-stats", "adaptive-partial-relower-wired") == 1,
           "policy wired");
     CHECK(href(cs, "query:incremental-relower-policy-stats", "partial-relower-threshold") >= 4,
@@ -128,7 +129,9 @@ static void ac3_query_surface() {
     CHECK(href(cs, "query:incremental-relower-policy-stats", "partial-vs-full-win-ratio-bp") >= 0,
           "policy win ratio");
     // Also on incremental-relower-stats
-    CHECK(href(cs, "query:incremental-relower-stats", "schema-2112") == 2112, "stats schema-2112");
+    CHECK(href(cs, "query:incremental-relower-stats",
+               "schema-adaptive-partial-relower-wired-compat") == 2112,
+          "stats schema-adaptive-partial-relower-wired-compat");
     CHECK(href(cs, "query:incremental-relower-stats", "adaptive-partial-relower-wired") == 1,
           "stats wired");
 }
@@ -239,7 +242,8 @@ static void ac5_regression_pure() {
     CHECK(svc.find("note_partial_relower_cost_ns") != std::string::npos, "service partial sample");
     CHECK(svc.find("note_full_relower_cost_ns") != std::string::npos, "service full sample");
     CHECK(q.find("query:incremental-relower-policy-stats") != std::string::npos, "policy query");
-    CHECK(q.find("schema-2112") != std::string::npos, "schema-2112");
+    CHECK(q.find("schema-adaptive-partial-relower-wired-compat") != std::string::npos,
+          "schema-adaptive-partial-relower-wired-compat");
 }
 
 // AC (Issue #2248, polarity superseded by #4156): Agent-driven adaptive
@@ -272,7 +276,7 @@ void ac2248_agent_driven_adaptive_thr() {
     CHECK(met.find("adaptive_thr_frozen{0}") != std::string::npos, "frozen field");
     CHECK(met.find("note_relower_fallback_for_adaptive") != std::string::npos,
           "note_relower_fallback feeds adaptive policy");
-    // Query surface (4 new keys + schema-2248)
+    // Query surface (4 new keys + schema-adaptive-thr-wired-compat-b)
     CHECK(q.find("adaptive-thr-current") != std::string::npos, "adaptive-thr-current key");
     CHECK(q.find("adaptive-thr-raises-total") != std::string::npos,
           "adaptive-thr-raises-total key");
@@ -282,8 +286,10 @@ void ac2248_agent_driven_adaptive_thr() {
           "adaptive-thr-bad-window-count key");
     CHECK(q.find("adaptive-thr-frozen") != std::string::npos, "adaptive-thr-frozen key");
     CHECK(q.find("adaptive-thr-wired") != std::string::npos, "wired sentinel");
-    CHECK(q.find("schema-2248") != std::string::npos, "schema-2248 lineage");
-    CHECK(q.find("issue-2248") != std::string::npos, "issue-2248 lineage");
+    CHECK(q.find("schema-adaptive-thr-wired-compat-b") != std::string::npos,
+          "schema-adaptive-thr-wired-compat-b lineage");
+    CHECK(q.find("signature-adaptive-thr-wired-compat-b") != std::string::npos,
+          "signature-adaptive-thr-wired-compat-b lineage");
     // Runtime smoke (AC1, #4156 inverted polarity): reset, inject 20
     // MapInconsistent, thr must LOWER (peel prefers full sooner).
     aura::compiler::reset_adaptive_thr_for_test();

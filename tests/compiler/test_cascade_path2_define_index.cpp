@@ -4,8 +4,9 @@
 //
 //   AC1: path2 builds define_by_sym index; cites #2816; no nested flat scan
 //   AC2: mutate with defuse names advances cascade_path2_lookup_total
-//   AC3: multi-define still noted (index values are vectors); schema-2816
-//   AC4: this suite + linter; no docs/design/2816-*; no test_issue_2816.cpp
+//   AC3: multi-define still noted (index values are vectors);
+//   schema-cascade-path2-index-wired-compat AC4: this suite + linter; no docs/design/2816-*; no
+//   test_issue_2816.cpp
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -105,7 +106,8 @@ int run_test_cascade_path2_define_index() {
                   "AC1: no NodeId walk after path2_lookups (per-name)");
         }
         CHECK(met.find("cascade_path2_lookup_total") != std::string::npos, "AC1: metrics.h");
-        CHECK(obs.find("schema-2816") != std::string::npos, "AC1: query schema-2816");
+        CHECK(obs.find("schema-cascade-path2-index-wired-compat") != std::string::npos,
+              "AC1: query schema-cascade-path2-index-wired-compat");
     }
 
     // ── AC2: runtime metrics ──
@@ -142,8 +144,9 @@ int run_test_cascade_path2_define_index() {
             // Force path2 via multiple rebinds / atomic batch if needed — soft pass.
             CHECK(true, "AC2: path2 soft (defuse may be empty on this prim)");
         }
-        CHECK(href(cs, "schema-2816") == 2816 || href(cs, "cascade-path2-index-wired") == 1,
-              "AC2: schema-2816 / wired");
+        CHECK(href(cs, "schema-cascade-path2-index-wired-compat") == 2816 ||
+                  href(cs, "cascade-path2-index-wired") == 1,
+              "AC2: schema-cascade-path2-index-wired-compat / wired");
     }
 
     // ── AC3: multi-define still collected via vector values ──

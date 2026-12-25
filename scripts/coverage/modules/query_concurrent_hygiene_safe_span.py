@@ -80,7 +80,7 @@ def main() -> int:
     must_key("query:safe-span-pin-count", "AC4", qws + q)
     must("get_query_hygiene_skip_count", "AC4", eix)
     must("get_query_safe_span_pin_count", "AC4", eix)
-    must_key("schema-2989", "AC4", q)
+    must_key("schema-query-epoch-retry-total-compat", "AC4", q)
     must_key("hygiene-skip-count", "AC4 stats", q)
     must_key("safe-span-pin-count", "AC4 stats", q)
 

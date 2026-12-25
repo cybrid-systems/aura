@@ -5,7 +5,7 @@
 //   AC1: Under Forbidden (production-strict), needs_tree_walker → HardError
 //        (never silent legacy walker). ForceSoa → ContinueIr + metric.
 //   AC2: Default / unit Allow remains permissive (TakeWalker).
-//   AC3: query:soa-dirty-stats schema-2213 + counters.
+//   AC3: query:soa-dirty-stats schema-tree-walker-fallback-gate-wired-compat + counters.
 //   AC4: needs=false happy path is zero-cost (no fallback counters).
 //
 // Issue #3627 — pack-binary binding (AURA_PRODUCTION_PACK):
@@ -190,7 +190,7 @@ static bool light_link_env() {
 }
 
 static void ac3_query_schema() {
-    std::println("\n--- AC3: query schema-2213 ---");
+    std::println("\n--- AC3: query schema-tree-walker-fallback-gate-wired-compat ---");
     if (light_link_env()) {
         std::println("  (light link: engine:metrics eval not wired → eval asserts best-effort, "
                      "source-cite kept)");
@@ -199,8 +199,10 @@ static void ac3_query_schema() {
     reset_tree_walker_fallback_policy_for_test();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm happy path");
-    CHECK(href(cs, "schema-2213") == 2213, "schema-2213");
-    CHECK(href(cs, "issue-2213") == 2213, "issue-2213");
+    CHECK(href(cs, "schema-tree-walker-fallback-gate-wired-compat") == 2213,
+          "schema-tree-walker-fallback-gate-wired-compat");
+    CHECK(href(cs, "signature-tree-walker-fallback-gate-wired-compat") == 2213,
+          "signature-tree-walker-fallback-gate-wired-compat");
     CHECK(href(cs, "tree-walker-fallback-gate-wired") == 1, "wired");
     CHECK(href(cs, "tree-walker-fallback-total") >= 0, "kebab total");
     CHECK(href(cs, "tree_walker_fallback_total") >= 0, "snake total");
@@ -212,7 +214,8 @@ static void ac3_query_schema() {
           "strict flag 0/1");
 
     auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(obs.find("schema-2213") != std::string::npos, "query cites schema-2213");
+    CHECK(obs.find("schema-tree-walker-fallback-gate-wired-compat") != std::string::npos,
+          "query cites schema-tree-walker-fallback-gate-wired-compat");
     auto fields = read_file("src/compiler/compiler_metrics_fields.inc");
     CHECK(fields.find("tree_walker_fallback_total") != std::string::npos, "fields declared");
     auto oh = read_file("src/compiler/observability_metrics.h");

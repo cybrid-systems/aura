@@ -8,7 +8,7 @@ Contract (one row per AC):
        candidate is not slot- or pin-covered
   AC2  Soft / hard_pref<=0 stays post-move observe-only (no pre-check bump)
   AC3  slot-covered declared roots pass the pre-check
-  AC4  additive pre-densify-reject / pre-densify-untracked + schema-2973
+  AC4  additive pre-densify-reject / pre-densify-untracked + schema-aura-core-densify-consistency-k-moving-pre-densify-completeness
        on densify-health; post-move incomplete-remap counters preserved
   AC5  recover_moving_sticky_densify_off + #2935 inventory remain SSOT
   AC6  tests in existing Moving suite + coverage linter + no docs/design/
@@ -74,9 +74,9 @@ def main() -> int:
     must("kMovingPreDensifyCompletenessIssue = 2973", "AC4", report)
     must("pre-densify-reject-total", "AC4 densify-health", obs)
     must("pre-densify-untracked-total", "AC4 densify-health", obs)
-    must("schema-2973", "AC4 densify-health", obs)
-    must("schema-2495", "AC4 lineage 2495", obs)
-    must("schema-2935", "AC4 lineage 2935", obs)
+    must("schema-aura-core-densify-consistency-k-moving-pre-densify-completeness", "AC4 densify-health", obs)
+    must("schema-moving-densify-health-wired-compat", "AC4 lineage 2495", obs)
+    must("schema-sticky-recovery-wired-compat", "AC4 lineage 2935", obs)
     must("g_moving_untracked_external_roots_total", "AC4 post-move preserved", arena)
 
     must("recover_moving_sticky_densify_off", "AC5 recovery", mb)

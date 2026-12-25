@@ -5,7 +5,7 @@
   AC1: pure idle ok formula + query keys
   AC2: MutationHold + linear live counts path
   AC3: pin-miss / linear-miss / residual force_reason
-  AC4: additive schema-2300; existing gc-defer query retained
+  AC4: additive schema-lifetime-contract-wired-compat; existing gc-defer query retained
   AC5: source-cite make_lifetime_contract_snapshot + tests
 
 Exit 0 = all ACs satisfied.
@@ -56,8 +56,8 @@ def main() -> int:
     must("AC3: force_reason=pin-miss", "AC3", test)
     must("AC3: residual hard fail → ok=0", "AC3", test)
 
-    must("schema-2300", "AC4", q)
-    must("issue-2300", "AC4", q)
+    must("schema-lifetime-contract-wired-compat", "AC4", q)
+    must("signature-aura-core-lifetime-contract-k-lifetime-contract", "AC4", q)
     must("lifetime-contract-wired", "AC4", q)
     must("query:gc-defer-reason-stats", "AC4", q)
     must("test_lifetime_contract_snapshot", "AC4", cmake)
@@ -94,8 +94,8 @@ def main() -> int:
     must("densify-force-reason-code", "AC_2341", q)
     must("densify-consistency-fail-total", "AC_2341", q)
     must("densify-consistency-wired", "AC_2341", q)
-    must("schema-2341", "AC_2341", q)
-    must("issue-2341", "AC_2341", q)
+    must("schema-densify-consistency-wired-compat", "AC_2341", q)
+    must("signature-densify-consistency-wired-compat", "AC_2341", q)
     # test_lifetime_contract_snapshot.cpp: ac2341_* test functions.
     must("void ac2341_1_report_default_ok", "AC_2341", test)
     must("void ac2341_2_force_reason_priority", "AC_2341", test)

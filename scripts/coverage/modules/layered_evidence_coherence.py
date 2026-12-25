@@ -14,7 +14,7 @@ Contract:
      (covered by #2645)
   AC4 Soft empty cone / no evidence → zero meta / zero forced work
      (covered by #2644/#2645)
-  AC5 (NEW) diverge sample counter + query keys (schema-2674 / issue-2674 /
+  AC5 (NEW) diverge sample counter + query keys (schema-castop-typed-meta-phase-a-compat / signature-marker-compat-m /
      ast-elided-with-evidence / layered-evidence-diverge-total /
      layered-evidence-coherence-wired); Soft observe / Full optional escalate
   AC6 (NEW) check_layered_evidence_coherence() called at MutationBoundaryGuard
@@ -87,8 +87,8 @@ def main() -> int:
     must("MutationBoundary outermost exit", "AC4", cixx)
 
     # AC5: query surface has #2674 keys
-    must('"schema-2674"', "AC5", q)
-    must('"issue-2674"', "AC5", q)
+    must('"schema-castop-typed-meta-phase-a-compat"', "AC5", q)
+    must('"signature-marker-compat-m"', "AC5", q)
     must('"ast-elided-with-evidence"', "AC5", q)
     must('"layered-evidence-diverge-total"', "AC5", q)
     must('"layered-evidence-coherence-wired"', "AC5", q)

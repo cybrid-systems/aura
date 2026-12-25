@@ -78,8 +78,10 @@ static void ac1_vacuous_healthy() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     auto h = cs.eval("(engine:metrics \"query:security-health\")");
     CHECK(h && is_hash(*h), "AC1: query:security-health is hash");
-    CHECK(href_int(cs, "query:security-health", "schema-2389") == 2389, "schema-2389");
-    CHECK(href_int(cs, "query:security-health", "issue-2389") == 2389, "issue-2389");
+    CHECK(href_int(cs, "query:security-health", "schema-security-health") == 2389,
+          "schema-security-health");
+    CHECK(href_int(cs, "query:security-health", "signature-security-health") == 2389,
+          "signature-security-health");
     CHECK(href_int(cs, "query:security-health", "security-health-wired") == 1, "wired");
     const auto health = href_int(cs, "query:security-health", "health-bp");
     std::println("  fresh health-bp={}", health);

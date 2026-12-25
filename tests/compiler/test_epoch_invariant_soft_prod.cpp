@@ -8,7 +8,7 @@
 //   AC3: inject stale live closure → MustDeopt; closure_must_deopt advances
 //   AC4: mode 0 / no-bump → zero walk cost
 //   AC5: AURA_EPOCH_INVARIANT=0 forces off under production; hard unchanged
-//   AC6: source-cite + schema-2541
+//   AC6: source-cite + schema-epoch-invariant-sid-stale-wired-compat
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -159,7 +159,7 @@ static void ac5_env_off_and_hard() {
 
 // ── AC6: source-cite + schema ───────────────────────────────────
 static void ac6_source_query() {
-    std::println("\n--- AC6: source-cite + schema-2541 ---");
+    std::println("\n--- AC6: source-cite + schema-epoch-invariant-sid-stale-wired-compat ---");
     const auto svc = aura_test::service_module_source();
     const auto sec = read_file("src/compiler/security_defaults.hh");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -176,10 +176,13 @@ static void ac6_source_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2541") == 2541, "AC6: schema-2541");
-    CHECK(href(cs, "issue-2541") == 2541, "AC6: issue-2541");
+    CHECK(href(cs, "schema-epoch-invariant-sid-stale-wired-compat") == 2541,
+          "AC6: schema-epoch-invariant-sid-stale-wired-compat");
+    CHECK(href(cs, "signature-epoch-invariant-sid-stale-wired-compat") == 2541,
+          "AC6: signature-epoch-invariant-sid-stale-wired-compat");
     CHECK(href(cs, "epoch-invariant-soft-prod-wired") == 1, "AC6: soft-prod-wired");
-    CHECK(href(cs, "schema-2501") == 2501, "AC6: schema-2501 retained");
+    CHECK(href(cs, "schema-epoch-invariant-wired-compat") == 2501,
+          "AC6: schema-epoch-invariant-wired-compat retained");
 }
 
 } // namespace

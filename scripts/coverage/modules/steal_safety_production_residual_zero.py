@@ -11,9 +11,9 @@ Contract:
   AC1 steal_safety.h + evaluator_primitives_query_type_stats.cpp —
      steal_safety_production_residual_zero_v_read() returns 1 iff
      production_defaults_active() is 0 (Soft) OR both named residual
-     counters (#2901/#3038 + #2957) are 0. Wired into schema-3073
+     counters (#2901/#3038 + #2957) are 0. Wired into schema-residual-sticky-fail-compat
      production-readiness-soak-gate-wired + new additive
-     production-readiness-steal-residual-zero + schema-3134 / issue-3134.
+     production-readiness-steal-residual-zero + schema-residual-sticky-fail-compat-a / signature-residual-sticky-fail-compat-a.
   AC2 Soft / sandbox=off / single-worker: zero behavioural change —
      probe returns 0 → check returns 1 (pass-through). steal_safety_
      transaction's quiet Ok path unchanged.
@@ -22,8 +22,8 @@ Contract:
   AC4 Additive only — reuses g_steal_safety_residual_rearm_race_total +
      g_steal_safety_residual_lifetime_proof_reject_total +
      g_steal_safety_last_reject_invariant_bits. ONE additive readiness
-     key (production-readiness-steal-residual-zero) + schema-3134 /
-     issue-3134 (per AC4 acceptable).
+     key (production-readiness-steal-residual-zero) + schema-residual-sticky-fail-compat-a /
+     signature-residual-sticky-fail-compat-a (per AC4 acceptable).
   AC5 Regression test in tests/serve/ (src/-aligned per #81967). No
      tests/issues/test_issue_3134.cpp. No docs/design/3134-* (#1655).
 
@@ -88,8 +88,8 @@ def main() -> int:
     # the source-visible prefix that IS continuous in the source.
     must('"production-readiness-steal-"', "AC1 additive readiness key inserted (split-string prefix)", qts)
     must('"residual-zero"', "AC1 additive readiness key inserted (split-string suffix)", qts)
-    must("schema-3134", "AC1 schema-3134 key", qts)
-    must("issue-3134", "AC1 issue-3134 key", qts)
+    must("schema-residual-sticky-fail-compat-a", "AC1 schema-residual-sticky-fail-compat-a key", qts)
+    must("signature-residual-sticky-fail-compat-a", "AC1 signature-residual-sticky-fail-compat-a key", qts)
     must("Issue #3134", "AC1 query primitive cites #3134", qts)
 
     # ── AC2: Soft pass-through; hot path unchanged ──

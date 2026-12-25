@@ -5,7 +5,7 @@
 //   AC1: add_instruction + emit pass source_marker; columns + view API
 //   AC2: dual-emit path stamps MacroIntroduced; column matches AoS
 //   AC3: to_aos_view preserves source_marker; stamp metric advances
-//   AC4: schema-2825 query; this suite + linter; no docs/design/2825-*
+//   AC4: schema-soa-source-marker-wired-compat query; this suite + linter; no docs/design/2825-*
 
 #include "test_harness.hpp"
 
@@ -141,15 +141,18 @@ int run_test_emit_soa_source_marker_propagation() {
 
     // ── AC4: query ──
     {
-        std::println("\n--- AC4: schema-2825 query keys ---");
+        std::println("\n--- AC4: schema-soa-source-marker-wired-compat query keys ---");
         aura::compiler::CompilerService cs;
-        CHECK(href(cs, "schema-2825") == 2825, "AC4: schema-2825");
-        CHECK(href(cs, "issue-2825") == 2825, "AC4: issue-2825");
+        CHECK(href(cs, "schema-soa-source-marker-wired-compat") == 2825,
+              "AC4: schema-soa-source-marker-wired-compat");
+        CHECK(href(cs, "signature-soa-source-marker-wired-compat") == 2825,
+              "AC4: signature-soa-source-marker-wired-compat");
         CHECK(href(cs, "soa-source-marker-wired") == 1, "AC4: wired");
         CHECK(href(cs, "lowering-soa-source-marker-stamped-total") >= 0, "AC4: stamp total");
         CHECK(href(cs, "lowering-soa-source-marker-mismatch-total") >= 0, "AC4: mismatch total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2825") != std::string::npos, "AC4: obs schema-2825");
+        CHECK(obs.find("schema-soa-source-marker-wired-compat") != std::string::npos,
+              "AC4: obs schema-soa-source-marker-wired-compat");
         CHECK(obs.find("lowering-soa-source-marker-stamped-total") != std::string::npos,
               "AC4: obs stamp key");
     }

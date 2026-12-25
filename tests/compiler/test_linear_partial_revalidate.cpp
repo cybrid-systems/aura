@@ -7,7 +7,8 @@
 //   AC2: Phase-1 double-move synthesize path still first-class (#2357)
 //   AC3: Soft Warning vs production/strict TypeError policy present
 //   AC4: Escape gate / #2108 retained
-//   AC5: Zero cost empty dirty linear set; schema-2460 + source-cite
+//   AC5: Zero cost empty dirty linear set; schema-linear-partial-revalidate-wired-compat +
+//   source-cite
 
 #include "test_harness.hpp"
 
@@ -130,7 +131,8 @@ static void ac4_escape_retained() {
 
 // ── AC5: zero cost empty + schema ──
 static void ac5_zero_cost_and_schema() {
-    std::println("\n--- #2460 AC5: empty dirty + schema-2460 ---");
+    std::println(
+        "\n--- #2460 AC5: empty dirty + schema-linear-partial-revalidate-wired-compat ---");
     // Empty dirty linear set: discover returns empty, validate not required.
     FlatAST flat;
     StringPool pool;
@@ -146,14 +148,17 @@ static void ac5_zero_cost_and_schema() {
     metrics.linear_partial_revalidate_fail_total.store(2, std::memory_order_relaxed);
     metrics.linear_partial_revalidate_hard_fail_total.store(1, std::memory_order_relaxed);
 
-    CHECK(href(cs, "schema-2460") == 2460, "AC5: schema-2460");
-    CHECK(href(cs, "issue-2460") == 2460, "AC5: issue-2460");
+    CHECK(href(cs, "schema-linear-partial-revalidate-wired-compat") == 2460,
+          "AC5: schema-linear-partial-revalidate-wired-compat");
+    CHECK(href(cs, "signature-linear-partial-revalidate-wired-compat") == 2460,
+          "AC5: signature-linear-partial-revalidate-wired-compat");
     CHECK(href(cs, "linear-partial-revalidate-total") == 4, "AC5: revalidate total");
     CHECK(href(cs, "linear-partial-revalidate-fail-total") == 2, "AC5: fail total");
     CHECK(href(cs, "linear-partial-revalidate-hard-fail-total") == 1, "AC5: hard fail total");
     CHECK(href(cs, "linear-partial-revalidate-wired") == 1, "AC5: wired");
     // Lineage
-    CHECK(href(cs, "schema-2357") == 2357, "AC5: schema-2357 retained");
+    CHECK(href(cs, "schema-linear-synth-wired-compat") == 2357,
+          "AC5: schema-linear-synth-wired-compat retained");
     CHECK(href(cs, "linear-synth-wired") == 1, "AC5: #2357 wired retained");
 
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");

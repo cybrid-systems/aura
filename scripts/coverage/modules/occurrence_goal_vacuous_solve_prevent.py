@@ -5,7 +5,7 @@
 Contract:
   AC1 forced reverify path in solve_delta_impl when dirty_count_==0 + live goals
   AC2 metrics occurrence_goal_forced_reverify / vacuous_solve_prevented
-  AC3 query schema-2647 keys
+  AC3 query schema-prevented-total-compat keys
   AC4 unit test present
   AC5 drift miss export (type_repair_occurrence_replay_miss)
   AC6 coverage runner wired
@@ -77,13 +77,13 @@ def main() -> int:
         "AC2: fields.inc vacuous_prevented",
     )
 
-    must(_source_has_key(q, "schema-2647"), "AC3: query schema-2647")
+    must(_source_has_key(q, "schema-prevented-total-compat"), "AC3: query schema-prevented-total-compat")
     must(_source_has_key(q, "occurrence-goal-forced-reverify-total"), "AC3: query forced-reverify key")
     must(
         _source_has_key(q, "occurrence-goal-vacuous-solve-prevented-total"),
         "AC3: query vacuous-prevented key",
     )
-    must(_source_has_key(q, "issue-2647"), "AC3: issue-2647 query key")
+    must(_source_has_key(q, "signature-prevented-total-compat"), "AC3: signature-prevented-total-compat query key")
 
     must("AC1" in test and "AC4" in test and "AC6" in test, "AC4: unit test ACs present")
     must(

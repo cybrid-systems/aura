@@ -10,7 +10,7 @@
 //        workspace_mtx_ via this path (Guard + forced yield → reject)
 //   AC4: #2188 mailbox gate remains independent (own counter)
 //   AC5: Source-cite next to #354 block; metrics on orchestration /
-//        mutation hold stats (schema-2200)
+//        mutation hold stats (schema-yield-while-mutation-held-wired-compat)
 //   AC6: tests under tests/serve/
 
 #include "test_harness.hpp"
@@ -235,7 +235,7 @@ static void ac4_mailbox_gate_independent() {
 
 // ── AC5: source + schema ────────────────────────────────────
 static void ac5_source_and_schema() {
-    std::println("\n--- AC5: source-cite + schema-2200 ---");
+    std::println("\n--- AC5: source-cite + schema-yield-while-mutation-held-wired-compat ---");
     auto fiber = read_file("src/serve/fiber.cpp");
     CHECK(fiber.find("Issue #2200") != std::string::npos, "fiber.cpp cites #2200");
     CHECK(fiber.find("yield_blocked_by_mutation_boundary") != std::string::npos, "gate helper");
@@ -247,13 +247,16 @@ static void ac5_source_and_schema() {
     CHECK(fiber.find("swapcontext") != std::string::npos, "swapcontext still used on ok path");
 
     CompilerService cs;
-    CHECK(href(cs, "query:orchestration-steal-stats", "schema-2200") == 2200, "orch schema-2200");
+    CHECK(href(cs, "query:orchestration-steal-stats",
+               "schema-yield-while-mutation-held-wired-compat") == 2200,
+          "orch schema-yield-while-mutation-held-wired-compat");
     CHECK(href(cs, "query:orchestration-steal-stats", "yield-while-mutation-held-wired") == 1,
           "wired");
     CHECK(href(cs, "query:orchestration-steal-stats", "yield-while-mutation-held-total") >= 0,
           "total key");
-    CHECK(href(cs, "query:mutation-boundary-hold-stats", "schema-2200") == 2200,
-          "hold schema-2200");
+    CHECK(href(cs, "query:mutation-boundary-hold-stats",
+               "schema-yield-while-mutation-held-wired-compat") == 2200,
+          "hold schema-yield-while-mutation-held-wired-compat");
     CHECK(href(cs, "query:mutation-boundary-hold-stats", "yield-while-mutation-held-total") >= 0,
           "hold stats total");
 }

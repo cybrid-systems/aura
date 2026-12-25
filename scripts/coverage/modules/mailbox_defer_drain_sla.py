@@ -6,7 +6,7 @@ Contract:
   AC1 defer → deferred_depth + hold total
   AC2 outermost exit + Ok drain → flush latency sample
   AC3 no-defer Ok path free (depth load only)
-  AC4 query schema-2378 keys
+  AC4 query schema-mutation-region-overlap-hard-reject-wired-v-read-compat keys
   AC5 Guard dtor + tests + gate
 
 Exit 0 = all rows satisfied.
@@ -63,8 +63,8 @@ def main() -> int:
     must("ac2378_happy_path_zero_extra", "AC3", test)
 
     # AC4 query
-    must("schema-2378", "AC4", epm)
-    must("issue-2378", "AC4", epm)
+    must("schema-mutation-region-overlap-hard-reject-wired-v-read-compat", "AC4", epm)
+    must("signature-mailbox-defer-drain-sla-wired-compat", "AC4", epm)
     must("mailbox-deferred-depth", "AC4", epm)
     must("mailbox-deferred-flush-samples", "AC4", epm)
     must("mailbox-defer-starvation-total", "AC4", epm)

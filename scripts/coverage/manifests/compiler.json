@@ -80,8 +80,8 @@
             "type-repair-unresolved-edge-count",
             "type-repair-suggested-root-count",
             "type-repair-graph-wired",
-            "schema-2343",
-            "issue-2343",
+            "schema-snprintf-compat",
+            "signature-snprintf-compat",
             "type-timeout-repair-wired",
             "query:type-timeout-repair-stats"
           ]
@@ -186,9 +186,9 @@
           "contains": [
             "escape-miss-conservative-block-total",
             "escape-gate-key-contract-wired",
-            "schema-2344",
-            "issue-2344",
-            "schema-2286",
+            "schema-escape-gate-key-contract-wired-compat",
+            "signature-escape-gate-key-contract-wired-compat",
+            "schema-marker-compat-l",
             "linear-escape-gate-cross-eval-miss-total"
           ]
         },
@@ -284,11 +284,11 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2345",
+            "schema-composite-empty-cs-hard-wired-compat",
             "composite-commit-empty-cs-hard-miss-total",
             "composite-commit-empty-cs-observe-total",
             "composite-empty-cs-hard-wired",
-            "schema-2262",
+            "schema-partial-cs-single-source-wired-compat",
             "composite-commit-solve-empty-cs-total"
           ]
         },
@@ -296,7 +296,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2345"
+            "schema-composite-empty-cs-hard-wired-compat"
           ]
         },
         {
@@ -406,8 +406,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_compile.cpp",
           "contains": [
-            "schema-2348",
-            "issue-2348",
+            "schema-match-check-wired-compat",
+            "signature-match-check-wired-compat",
             "match-check",
             "match-refined",
             "guardshape-check",
@@ -518,8 +518,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2349",
-            "issue-2349",
+            "schema-mutation-hold-slo-wired-compat",
+            "signature-mutation-hold-slo-wired-compat",
             "mutation-hold-slo-violation-total",
             "mutation-hold-slo-us",
             "mutation-hold-slo-wired"
@@ -625,7 +625,7 @@
             "health-bp",
             "health-budget-bp",
             "force-reason",
-            "schema-2350",
+            "schema-type-system-health-wired-compat-c",
             "type-system-health-wired",
             "component-provenance-completeness-bp"
           ]
@@ -728,7 +728,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2351",
+            "schema-layout-stamp-steal-wired-compat",
             "layout-stamp-steal-mismatch-total",
             "layout-stamp-steal-missing-total",
             "layout-stamp-steal-wired"
@@ -752,7 +752,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2351"
+            "schema-layout-stamp-steal-wired-compat"
           ]
         },
         {
@@ -896,8 +896,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2353",
-            "issue-2353",
+            "schema-post-densify-linear-type-wired-compat",
+            "signature-post-densify-linear-type-wired-compat",
             "densify-type-ok",
             "post-densify-linear-type-revalidate-total",
             "post-densify-linear-type-wired"
@@ -1135,12 +1135,12 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2355",
-            "issue-2355",
+            "schema-type-dep-epoch-wired-compat",
+            "signature-type-dep-epoch-wired-compat",
             "type-dep-stale-drop-total",
             "type-dep-size",
             "type-dep-epoch-wired",
-            "schema-2320"
+            "schema-type-dep-graph-cap-evict-total-compat"
           ]
         },
         {
@@ -1254,7 +1254,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2356",
+            "schema-delta-reverify-expand-wired-compat",
             "delta-reverify-expand-total",
             "delta-reverify-expand-wired"
           ]
@@ -1374,7 +1374,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-2357",
+            "schema-linear-synth-wired-compat",
             "linear-synth-violation-total"
           ]
         },
@@ -1476,10 +1476,10 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2358",
+            "schema-castop-density-hard-action-wired-compat",
             "castop-density-hard-action-total",
             "castop-density-hard-enabled",
-            "schema-2319",
+            "schema-castop-density-hard-wired-compat",
             "castop-annotation-hint"
           ]
         },
@@ -1550,9 +1550,9 @@
           "ac": "AC3",
           "path": "tests/compiler/test_memo_goal_epoch_health.cpp",
           "contains": [
-            "schema-2278",
+            "schema-occurrence-goal-stale-drop-total-compat",
             "occurrence-goal-sole-authority-wired",
-            "schema-2308",
+            "schema-solver-snapshot-truncated-compat",
             "ac3_lineage_no_schema_break"
           ]
         },
@@ -1560,8 +1560,8 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2278",
-            "schema-2308",
+            "schema-occurrence-goal-stale-drop-total-compat",
+            "schema-solver-snapshot-truncated-compat",
             "occurrence-goal-sole-authority-wired"
           ]
         },
@@ -1570,8 +1570,8 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "memo-goal-epoch-health-wired",
-            "schema-2359",
-            "issue-2359"
+            "schema-memo-goal-epoch-health-wired-compat",
+            "signature-memo-goal-epoch-health-wired-compat"
           ]
         },
         {
@@ -1658,8 +1658,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2361",
-            "issue-2361",
+            "schema-densify-envframe-axis-wired-compat",
+            "signature-densify-envframe-axis-wired-compat",
             "densify-envframe-axis-wired",
             "densify-ownership-scan-fail-total",
             "last_densify_envframe_ok"
@@ -1763,8 +1763,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2365",
-            "issue-2365",
+            "schema-densify-dual-epoch-closed-loop-wired-compat",
+            "signature-densify-dual-epoch-closed-loop-wired-compat",
             "densify-root-remap-axis-wired",
             "densify-closure-remount-axis-wired",
             "densify-dual-epoch-closed-loop-wired",
@@ -1886,8 +1886,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2366",
-            "issue-2366",
+            "schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
+            "signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
             "epoch-invariant-wired"
           ]
         },
@@ -1974,8 +1974,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2367",
-            "issue-2367",
+            "schema-orch-hot-update-health-throttle-wired-compat-b",
+            "signature-reload-recovery-wired-compat",
             "query:hot-update-registry-stats"
           ]
         },
@@ -2088,7 +2088,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2370",
+            "schema-specjit-per-eval-storm-skip-foreign-total-compat",
             "storm-isolation-per-eval-wired",
             "specjit-per-eval-storm-clear-total"
           ]
@@ -2206,7 +2206,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2371",
+            "schema-cross-cow-soft-migrate-wired-compat",
             "cross-cow-soft-migrate-wired",
             "cross-cow-soft-migrate-total",
             "cross-cow-hard-reject-total"
@@ -2285,8 +2285,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2376",
-            "issue-2376",
+            "schema-densify-last-call-axes-wired-compat",
+            "signature-densify-last-call-axes-wired-compat",
             "densify-last-call-seq",
             "densify-last-call-axes-wired",
             "densify-envframe-fail-code",
@@ -2375,7 +2375,7 @@
             "health-bp",
             "force-reason",
             "force-reason-code",
-            "schema-2379",
+            "schema-mutation-concurrency-health-wired-compat",
             "mutation-concurrency-health-wired",
             "component-steal-force-deopt-total"
           ]
@@ -2484,7 +2484,7 @@
             "health-bp",
             "health-budget-bp",
             "force-reason",
-            "schema-2389",
+            "schema-security-health",
             "security-health-wired",
             "component-effect-deny-rate-bp"
           ]
@@ -2600,10 +2600,10 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2400",
+            "schema-schema-compat-u",
             "isolation-level-wired",
-            "schema-2081",
-            "schema-2163"
+            "schema-schema-compat-j",
+            "schema-schema-compat-o"
           ]
         },
         {
@@ -2704,8 +2704,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2403",
-            "issue-2403",
+            "schema-query-index-composite-wired-compat",
+            "signature-query-index-composite-wired-compat",
             "query-index-composite-wired",
             "query-index-hit-rate",
             "query-index-miss-total",
@@ -2802,9 +2802,9 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2405",
-            "issue-2405",
-            "schema-2349"
+            "schema-hold-estimate-wired-compat",
+            "signature-hold-estimate-wired-compat",
+            "schema-mutation-hold-slo-wired-compat"
           ]
         },
         {
@@ -2935,8 +2935,8 @@
           "contains": [
             "query:shape-storm-health",
             "shape-version-at-storm",
-            "schema-2433",
-            "issue-2433"
+            "schema-shape-storm-force-reason-compat",
+            "signature-shape-storm-force-reason-compat"
           ]
         },
         {
@@ -3004,7 +3004,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2434"
+            "schema-pass-pipeline-concept-rejection-total-compat"
           ]
         },
         {
@@ -3098,13 +3098,13 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2458",
+            "schema-truncate-commit-hard-enabled-compat",
             "truncate-commit-observe-total",
             "truncate-commit-reject-total",
             "truncate-commit-full-solve-recover-total",
             "truncate-commit-hard-wired",
-            "schema-2308",
-            "schema-2277"
+            "schema-solver-snapshot-truncated-compat",
+            "schema-delta-timeout-hard-gate-wired-compat"
           ]
         },
         {
@@ -3206,9 +3206,9 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-2460",
+            "schema-linear-partial-revalidate-wired-compat",
             "linear-partial-revalidate-total",
-            "schema-2357"
+            "schema-linear-synth-wired-compat"
           ]
         },
         {
@@ -3229,7 +3229,7 @@
           "ac": "AC5",
           "path": "tests/compiler/test_linear_partial_revalidate.cpp",
           "contains": [
-            "AC5: empty dirty + schema-2460"
+            "AC5: empty dirty + schema-linear-partial-revalidate-wired-compat"
           ]
         }
       ]
@@ -3309,10 +3309,10 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2461",
+            "schema-occurrence-cache-key-wired-compat",
             "occurrence-cache-key-hit-total",
             "occurrence-cache-key-miss-total",
-            "schema-2359"
+            "schema-memo-goal-epoch-health-wired-compat"
           ]
         },
         {
@@ -3340,7 +3340,7 @@
           "ac": "AC5",
           "path": "tests/compiler/test_occurrence_cache_key.cpp",
           "contains": [
-            "AC5: schema-2461"
+            "AC5: schema-occurrence-cache-key-wired-compat"
           ]
         }
       ]
@@ -3415,11 +3415,11 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2462",
+            "schema-type-system-health-next-action-wired-compat",
             "next-action",
             "repair-nodes-count",
             "type-system-health-next-action-wired",
-            "schema-2350"
+            "schema-type-system-health-wired-compat-c"
           ]
         },
         {
@@ -3485,7 +3485,7 @@
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
             "regex-timeouts",
-            "schema-2479"
+            "schema-schema-compat-v"
           ]
         },
         {
@@ -3879,7 +3879,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2504",
+            "schema-multi-eval-host-pereval-heuristic-wired-compat",
             "specjit-pereval-e2e-isolation-wired",
             "multi-eval-host-pereval-heuristic-wired"
           ]
@@ -4009,7 +4009,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2505",
+            "schema-cross-cow-single-workspace-mvp-wired-compat",
             "cross-cow-call-time-only-wired"
           ]
         },
@@ -4121,19 +4121,19 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2509",
+            "schema-composite-cs-signature-matrix-wired-compat",
             "composite-commit-unexpected-cs-work-total",
             "composite-commit-expected-has-work-total",
             "composite-commit-sdo-entered-total",
             "composite-cs-signature-matrix-wired",
-            "schema-2345"
+            "schema-composite-empty-cs-hard-wired-compat"
           ]
         },
         {
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2509"
+            "schema-composite-cs-signature-matrix-wired-compat"
           ]
         },
         {
@@ -4239,8 +4239,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2517",
-            "schema-2405",
+            "schema-mutation-hold-live-wired-compat",
+            "schema-hold-estimate-wired-compat",
             "hold-estimate-coexist",
             "query:mutation-hold-estimate"
           ]
@@ -4355,7 +4355,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2522",
+            "schema-soa-dirty-finish-wired-compat-a",
             "soa-batch-dirty-wired"
           ]
         },
@@ -4386,7 +4386,7 @@
           "ac": "retain",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2139"
+            "schema-soa-dirty-finish-wired-compat"
           ]
         },
         {
@@ -4472,7 +4472,7 @@
             "workspace-mtx-optimistic-hit-total",
             "workspace-mtx-region-collision-total",
             "workspace-mtx-waiters-peak",
-            "schema-2523"
+            "schema-workspace-mtx-contention-wired-compat"
           ]
         },
         {
@@ -4523,7 +4523,7 @@
           "ac": "retain",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2121"
+            "schema-region-concurrency-wired-compat"
           ]
         },
         {
@@ -4592,7 +4592,7 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2525",
+            "schema-schema-compat-w",
             "hygiene_skip_total",
             "hygiene_include_total"
           ]
@@ -4629,7 +4629,7 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2123"
+            "schema-schema-compat-m"
           ]
         },
         {
@@ -4719,7 +4719,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:shape-storm-health",
-            "schema-2526",
+            "schema-high-mutation-default-compat",
             "adaptive-threshold-live",
             "adaptive-suppress-total",
             "shape-storm-fence-hard"
@@ -4758,7 +4758,7 @@
           "ac": "retain",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2433"
+            "schema-shape-storm-force-reason-compat"
           ]
         },
         {
@@ -4811,7 +4811,7 @@
           "contains": [
             "query:security-posture",
             "query:security-correlated-trail",
-            "schema-2534"
+            "schema-epoch-fence-hits-compat"
           ]
         },
         {
@@ -4861,7 +4861,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-2536",
+            "schema-fiber-mismatch-rate-bp-compat",
             "fiber-mismatch-total",
             "fiber-hard-deny-total"
           ]
@@ -4969,7 +4969,7 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2552",
+            "schema-occurrence-goal-steal-densify-fence-wired-compat",
             "occurrence-goal-steal-prune-total",
             "type-dep-steal-prune-total"
           ]
@@ -5061,7 +5061,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2553",
+            "schema-commit-readiness-wired-compat",
             "commit-readiness-bp",
             "commit-readiness-would-allow",
             "commit-readiness-force-reason",
@@ -5153,7 +5153,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2556",
+            "schema-pipeline-runs-total-compat",
             "dirty-cone-cast-sites-scanned",
             "full-scan-runs",
             "dirty-cone-partial-runs"
@@ -5238,7 +5238,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:lock-order-audit-stats",
-            "schema-2557",
+            "schema-fingerprint-compat-a",
             "production-soft-active"
           ]
         },
@@ -5340,7 +5340,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:coercion-provenance-health",
-            "schema-2558",
+            "schema-coercion-prov-slo-force-full-pending-compat",
             "force-full-pending"
           ]
         },
@@ -5430,7 +5430,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2561",
+            "schema-blame-soft-recover-wired-compat",
             "blame-soft-recover-total",
             "query:type-incremental-fidelity-stats"
           ]
@@ -5534,7 +5534,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2562",
+            "schema-coercion-dual-require-wired-compat",
             "coercion-dual-require-drop-total",
             "coercion-dual-require-enabled",
             "query:type-incremental-fidelity-stats",
@@ -5661,7 +5661,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-2563",
+            "schema-linear-cross-closure-wired-compat",
             "linear-cross-closure-escape-total"
           ]
         },
@@ -5787,7 +5787,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2564",
+            "schema-adt-goal-table-wired-compat",
             "adt-goal-table-size",
             "adt-goal-invalidate-total",
             "adt-reverify-root-total"
@@ -6757,8 +6757,8 @@
             "AURA_SANDBOX",
             "evaluate_audit_mid_fallback_slo",
             "audit-mid-fallback-slo-wired",
-            "schema-2594",
-            "issue-2594",
+            "schema-audit-mid-fallback-slo-wired-compat",
+            "signature-audit-mid-fallback-slo-wired-compat",
             "rate-bp",
             "slo-bp",
             "breached",
@@ -6789,8 +6789,8 @@
             "audit_mid_fallback_gen_total",
             "mid-fallback-slo-breach",
             "soft-breach-observe",
-            "schema-2594",
-            "issue-2594",
+            "schema-audit-mid-fallback-slo-wired-compat",
+            "signature-audit-mid-fallback-slo-wired-compat",
             "compute_mid_fallback_rate_bp"
           ]
         },
@@ -7116,8 +7116,8 @@
             "src/compiler/evaluator_primitives_query.cpp"
           ],
           "contains": [
-            "schema-2605",
-            "issue-2605",
+            "schema-residual-sid0-policy-wired-compat",
+            "signature-residual-sid0-policy-wired-compat",
             "stable-id-residual-backfill-total",
             "stable-id-assign-total",
             "stable-id-preserve-total",
@@ -7223,8 +7223,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2607",
-            "issue-2607",
+            "schema-instance-goal-wired-compat",
+            "signature-instance-goal-wired-compat",
             "instance-goal-wired",
             "instance-unify-total",
             "instance-depth-cap-total",
@@ -7350,7 +7350,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2608",
+            "schema-occurrence-persist-wired-compat",
             "occurrence-persist-wired",
             "occurrence-rehydrate-total"
           ]
@@ -7417,8 +7417,8 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2641",
-            "issue-2641",
+            "schema-occurrence-persist-prod-default-wired-compat",
+            "signature-occurrence-persist-prod-default-wired-compat",
             "occurrence-persist-prod-default-wired",
             "occurrence-persist-rehydrate-miss-total"
           ]
@@ -7567,7 +7567,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2609",
+            "schema-steal-densify-linear-type-hard-and-wired-compat",
             "steal-densify-linear-type-hard-and-wired"
           ]
         },
@@ -7682,7 +7682,7 @@
             "src/compiler/evaluator_primitives_mutate.cpp"
           ],
           "contains": [
-            "schema-2610"
+            "schema-partial-compat"
           ]
         },
         {
@@ -7814,7 +7814,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-2612",
+            "schema-linear-cross-closure-depth-wired-compat",
             "linear-cross-closure-depth-cap",
             "linear-cross-closure-depth2-entries-total"
           ]
@@ -7860,7 +7860,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:type-linear-commit-health",
-            "schema-2613"
+            "schema-type-linear-commit-health"
           ]
         },
         {
@@ -8055,9 +8055,9 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2619",
-            "schema-2596",
-            "schema-2495"
+            "schema-moving-densify-health-wired-compat-b",
+            "schema-moving-densify-health-wired-compat-a",
+            "schema-moving-densify-health-wired-compat"
           ]
         },
         {
@@ -8164,10 +8164,10 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2620",
+            "schema-coercion-unify-incomplete-skip-wired-compat",
             "coercion-soft-incomplete-skip-total",
-            "schema-2317",
-            "schema-2562"
+            "schema-coercion-sampled-insert-policy-wired-compat",
+            "schema-coercion-dual-require-wired-compat"
           ]
         },
         {
@@ -8301,11 +8301,11 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2621",
+            "schema-partial-cone-commit-gate-wired-compat",
             "last-partial-cone-truncated",
             "partial-cone-commit-observe-total",
             "partial-cone-commit-reject-total",
-            "schema-2560"
+            "schema-partial-cone-cap-wired-compat"
           ]
         },
         {
@@ -8455,7 +8455,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2622",
+            "schema-occurrence-dirty-key-authority-wired-compat",
             "occurrence-memo-goal-diverge-total",
             "occurrence-sync-after-dirty-total"
           ]
@@ -8631,8 +8631,8 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-2623",
-            "issue-2623",
+            "schema-linear-cross-closure-prod-depth-default-compat",
+            "signature-linear-cross-closure-prod-depth-default-compat",
             "linear-cross-closure-trunc-force-total",
             "linear-cross-closure-depth-max",
             "linear-cross-closure-prod-depth-default"
@@ -8816,7 +8816,7 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2624",
+            "schema-deopt-meta-wired-compat",
             "castop-typed-meta-stamped-total",
             "castop-typed-meta-missing-total",
             "castop-typed-meta-phase-a"
@@ -8911,8 +8911,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2640",
-            "issue-2640",
+            "schema-epoch-invariant-periodic-wired-compat",
+            "signature-epoch-invariant-periodic-wired-compat",
             "epoch-invariant-periodic-wired",
             "component-epoch-invariant-periodic-walks-total",
             "component-epoch-invariant-periodic-last-walk-at-ms",
@@ -8921,8 +8921,8 @@
             "component-epoch-invariant-periodic-skipped-wrong-mode-total",
             "component-epoch-invariant-periodic-skipped-rate-limited-total",
             "component-epoch-invariant-periodic-skipped-disabled-total",
-            "schema-2366",
-            "schema-2506"
+            "schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
+            "schema-aot-hot-update-health-wired-compat"
           ]
         },
         {
@@ -9016,12 +9016,12 @@
           "contains": [
             "linear-densify-scan-mismatch-total",
             "linear-densify-scan-mismatch-observe-total",
-            "schema-2642",
-            "issue-2642",
+            "schema-linear-densify-wired-compat",
+            "signature-linear-densify-wired-compat",
             "linear-densify-wired",
             "linear-densify-hard-path-wired",
-            "schema-2673",
-            "issue-2673"
+            "schema-linear-compact-root-mismatch-wired-compat",
+            "signature-linear-densify-hard-path-wired-compat"
           ]
         },
         {
@@ -9101,8 +9101,8 @@
             "instance-depth-cap-repair-hint-%zu-poly",
             "instance-depth-cap-repair-hint-%zu-var-rep",
             "instance-depth-cap-repair-hint-%zu-site-node",
-            "schema-2643",
-            "issue-2643"
+            "schema-snprintf-compat-a",
+            "signature-snprintf-compat-a"
           ]
         },
         {
@@ -9322,7 +9322,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2648",
+            "schema-coercion-evidence-loss-wired-compat",
             "coercion-evidence-loss-bp",
             "coercion-evidence-loss-force-armed",
             "coercion-evidence-loss-force-consumed"
@@ -9383,7 +9383,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "issue-2648",
+            "signature-coercion-evidence-loss-wired-compat",
             "type-linear-commit-health"
           ]
         },
@@ -9688,14 +9688,14 @@
           "contains": [
             "mutation-region-concurrent-cone-admit-total",
             "mutation-region-cone-disjoint-wired",
-            "\"schema-2754\"",
-            "\"issue-2754\"",
+            "\"schema-wired-compat-a\"",
+            "\"signature-wired-compat-a\"",
             "mutation-region-concurrent-admit-total",
             "mutation-region-overlap-reject-total",
-            "\"schema-2724\"",
-            "\"schema-2701\"",
-            "\"schema-2720\"",
-            "\"schema-2726\""
+            "\"schema-wired-compat\"",
+            "\"schema-mutation-hold-budget-wired-compat\"",
+            "\"schema-holder-degrade-wired-compat\"",
+            "\"schema-total-compat\""
           ]
         },
         {
@@ -9779,12 +9779,12 @@
           "contains": [
             "last_proof_live_goal_count_v_read",
             "last_proof_linear_root_count_v_read",
-            "schema-2697",
-            "schema-2717",
+            "schema-type-linear-commit-proof-audit-mid-compat",
+            "schema-stamped-wired-compat",
             "type-linear-commit-proof-stamped-total",
             "type-linear-commit-proof-counts-filled-total",
-            "schema-2758",
-            "issue-2758"
+            "schema-filled-wired-compat",
+            "signature-filled-wired-compat"
           ]
         },
         {
@@ -9869,14 +9869,14 @@
           "contains": [
             "mutation-region-impact-mask-admit-total",
             "mutation-region-impact-mask-wired",
-            "\"schema-2760\"",
-            "\"issue-2760\"",
+            "\"schema-wired-compat-c\"",
+            "\"signature-wired-compat-c\"",
             "mutation-region-concurrent-admit-total",
             "mutation-region-concurrent-cone-admit-total",
             "mutation-region-mask-disjoint-admit-total",
-            "\"schema-2724\"",
-            "\"schema-2754\"",
-            "\"schema-2757\""
+            "\"schema-wired-compat\"",
+            "\"schema-wired-compat-a\"",
+            "\"schema-wired-compat-b\""
           ]
         },
         {
@@ -9958,13 +9958,13 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2764",
-            "issue-2764",
+            "schema-deopt-restore-macro-introduced-wired-compat",
+            "signature-deopt-restore-macro-introduced-wired-compat",
             "marker-ancestor-propagation-total",
             "multi-eval-macro-marker-preserved-total",
             "propagate-marker-from-ast-wired",
             "inline-macro-hygiene-hard-filter-wired",
-            "schema-2100",
+            "schema-ir-macro-attr-source-marker-wired-compat",
             "2022"
           ]
         },
@@ -10050,8 +10050,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2765",
-            "issue-2765",
+            "schema-guard-reflect-validate-wired-compat",
+            "signature-guard-reflect-validate-wired-compat",
             "guard-reflect-validate-total",
             "guard-reflect-validate-fail-total",
             "guard-reflect-validate-strict-rollback-total",
@@ -10167,11 +10167,11 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2697",
-            "schema-2717",
-            "schema-2758",
-            "schema-2842",
-            "issue-2842",
+            "schema-type-linear-commit-proof-audit-mid-compat",
+            "schema-stamped-wired-compat",
+            "schema-filled-wired-compat",
+            "schema-truth-wired-compat",
+            "signature-truth-wired-compat",
             "type-linear-commit-proof-goal-fingerprint",
             "type-linear-commit-proof-goal-truth-stamped-total",
             "type-linear-commit-proof-goal-fingerprint-nonzero-total"
@@ -10252,7 +10252,7 @@
           "contains": [
             "region-type-cross-talk-observe-total",
             "region-type-cross-talk-reject-total",
-            "schema-2847",
+            "schema-region-type-cross-talk-wired-compat",
             "mutation-region-concurrent-admit-total",
             "mutation-region-mask-overlap-reject-total"
           ]
@@ -10299,7 +10299,7 @@
             "handoff-required",
             "export-stale",
             "auto-handoff",
-            "schema-2848",
+            "schema-aura-orch-k-agent-send-auto-handoff",
             "is_string(a[1])",
             "is_int(a[1])",
             "is_bool(a[1])",
@@ -10398,19 +10398,19 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2850",
-            "issue-2850",
+            "schema-live-closure-sync-remount-pure-anon-wired-compat",
+            "signature-live-closure-sync-remount-pure-anon-wired-compat",
             "live-closure-sync-remount-pure-anon-ok-total",
             "live-closure-sync-remount-pure-anon-skip-budget-total",
             "live-closure-sync-remount-pure-anon-wired",
-            "schema-2691"
+            "schema-live-closure-sync-remount-anon-captured-fail-total-compat"
           ]
         },
         {
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2850"
+            "schema-live-closure-sync-remount-pure-anon-wired-compat"
           ]
         },
         {
@@ -10650,7 +10650,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:type-linear-evolution-snapshot",
-            "schema-2897",
+            "schema-type-linear-evolution-snapshot",
             "last-proof-outcome",
             "live-goal-count",
             "goal-fingerprint",
@@ -10659,11 +10659,11 @@
             "occurrence-empty-after-fence",
             "cone-outside-goal-drop",
             "type-linear-evolution-snapshot-wired",
-            "schema-2613",
-            "schema-2697",
-            "schema-2842",
-            "schema-2854",
-            "schema-2860",
+            "schema-type-linear-commit-health",
+            "schema-type-linear-commit-proof-audit-mid-compat",
+            "schema-truth-wired-compat",
+            "schema-ownership-rebind-same-tx-wired-compat",
+            "schema-marker-compat-n",
             "query:type-linear-commit-health",
             "query:evolution-epoch-snapshot"
           ]
@@ -10734,10 +10734,10 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2898",
+            "schema-required-type-compat",
             "composite-required-type-fail-total",
             "composite-required-type-wired",
-            "schema-2610"
+            "schema-partial-compat"
           ]
         },
         {
@@ -10804,10 +10804,10 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2899",
+            "schema-linear-ir-fastpath-wired-compat",
             "linear-ir-fastpath-skip-total",
             "linear-ir-fastpath-wired",
-            "schema-2263"
+            "schema-linear-move-elided-total-compat"
           ]
         },
         {
@@ -10866,9 +10866,9 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2900",
+            "schema-solver-budget-wired-compat",
             "solver-budget-wired",
-            "schema-2277"
+            "schema-delta-timeout-hard-gate-wired-compat"
           ]
         },
         {
@@ -10952,7 +10952,7 @@
           "contains": [
             "production-pack-zero-aos-bridge-wired",
             "pass-pipeline-concept-rejection-total",
-            "schema-2907",
+            "schema-aura-compiler-k-soa-bridge-sunset",
             "production-soa-dirty-hot-pack-wired",
             "soa-to-aos-bridge-sunset-wired"
           ]
@@ -11030,11 +11030,11 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2909",
+            "schema-cone-truncate-force-closure",
             "cone-truncate-force-closure-total",
-            "schema-2703",
-            "schema-2750",
-            "schema-2621"
+            "schema-goal-drop-wired-compat",
+            "schema-total-compat-a",
+            "schema-partial-cone-commit-gate-wired-compat"
           ]
         },
         {
@@ -11096,10 +11096,10 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2911",
+            "schema-refined-consistency-gate",
             "refined-consistency-wired",
             "refined-consistency-reject-total",
-            "schema-2553"
+            "schema-commit-readiness-wired-compat"
           ]
         },
         {
@@ -11161,13 +11161,13 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "\"schema-2912\"",
-            "\"issue-2912\"",
+            "\"schema-layered-evidence-diverge-force-full-consume-wired-compat\"",
+            "\"signature-layered-evidence-diverge-force-full-consume-wired-compat\"",
             "\"layered-evidence-diverge-force-consumed-total\"",
             "\"layered-evidence-diverge-hard-reject-consumed-total\"",
             "\"layered-evidence-diverge-force-full-consume-wired\"",
-            "\"schema-2719\"",
-            "\"schema-2674\"",
+            "\"schema-layered-evidence-diverge-hard-wired-compat\"",
+            "\"schema-castop-typed-meta-phase-a-compat\"",
             "\"layered-evidence-diverge-force-full-pending\"",
             "\"layered-evidence-diverge-total\""
           ]
@@ -11225,15 +11225,15 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2913",
-            "issue-2913",
+            "schema-solve-delta-locality-slo-wired-compat",
+            "signature-solve-delta-locality-slo-wired-compat",
             "solve-delta-locality-escalate-total",
             "solve-delta-locality-slo-observe-total",
             "solve-delta-locality-reject-total",
             "solve-delta-locality-slo-wired",
             "solve-delta-locality-hits",
-            "schema-2277",
-            "schema-2900"
+            "schema-delta-timeout-hard-gate-wired-compat",
+            "schema-solver-budget-wired-compat"
           ]
         },
         {
@@ -11505,19 +11505,19 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2928",
+            "schema-residual-remount-wired-compat",
             "residual-remount-ok-total",
             "residual-remount-budget-skip-total",
             "residual-remount-cursor",
             "residual-remount-wired",
-            "schema-2850"
+            "schema-live-closure-sync-remount-pure-anon-wired-compat"
           ]
         },
         {
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2928"
+            "schema-residual-remount-wired-compat"
           ]
         },
         {
@@ -11622,9 +11622,9 @@
           "contains": [
             "delta-reverify-closure-nodes-total",
             "delta-reverify-closure-cap-hit-total",
-            "schema-2939",
-            "schema-2146",
-            "schema-2356"
+            "schema-delta-reverify-closure-wired-compat",
+            "schema-reverify-max-limit-compat",
+            "schema-delta-reverify-expand-wired-compat"
           ]
         },
         {
@@ -11691,11 +11691,11 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2949",
-            "issue-2949",
+            "schema-schema-p",
+            "signature-case-l",
             "force-jit-repromote-only-covered-default-wired",
-            "schema-2895",
-            "schema-2502"
+            "schema-schema-n",
+            "schema-schema-j"
           ]
         },
         {
@@ -11754,14 +11754,14 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2951",
-            "issue-2951",
+            "schema-cross-eval-hard-owner-scoped-wired-compat",
+            "signature-cross-eval-hard-owner-scoped-wired-compat",
             "cross-eval-hard-owner-scoped-total",
             "cross-eval-hard-global-bump-total",
             "cross-eval-hard-owner-scoped-armed",
-            "schema-2841",
-            "schema-2744",
-            "schema-2713"
+            "schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat",
+            "schema-cross-eval-epoch-action-throttled-total-compat",
+            "schema-cross-eval-epoch-bump-wired-compat"
           ]
         },
         {
@@ -11838,15 +11838,15 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2952",
-            "issue-2952",
+            "schema-schema-r",
+            "signature-case-m",
             "coverage-verify-scheduled-total",
             "coverage-verify-success-total",
             "coverage-verify-residual-uncovered-total",
             "coverage-verify-storm-skip-total",
             "coverage-verify-min-dirty-wired",
-            "schema-2601",
-            "schema-2895"
+            "schema-schema-k",
+            "schema-schema-n"
           ]
         },
         {
@@ -11896,12 +11896,12 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2962",
+            "schema-cone-outside-goal-drop-recover-reject",
             "cone-outside-goal-drop-recover-ok-total",
             "cone-outside-goal-drop-reject-total",
-            "schema-2909",
-            "schema-2703",
-            "schema-2750"
+            "schema-cone-truncate-force-closure",
+            "schema-goal-drop-wired-compat",
+            "schema-total-compat-a"
           ]
         },
         {
@@ -11973,12 +11973,12 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2963",
+            "schema-delta-instance-repair-wired-compat",
             "delta-instance-repair-total",
             "delta-instance-repair-resolved-total",
             "delta-timeout-full-after-repair-total",
-            "schema-2900",
-            "schema-2277"
+            "schema-solver-budget-wired-compat",
+            "schema-delta-timeout-hard-gate-wired-compat"
           ]
         },
         {
@@ -12054,10 +12054,10 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2964",
+            "schema-linear-fast-path-unified-wired-compat",
             "linear-fast-path-force-revalidate-total",
-            "schema-2899",
-            "schema-2263"
+            "schema-linear-ir-fastpath-wired-compat",
+            "schema-linear-move-elided-total-compat"
           ]
         },
         {
@@ -12116,7 +12116,7 @@
           "contains": [
             "last-ast-snapshot-fail-reason",
             "ast-snapshot-fail-total",
-            "schema-2966"
+            "schema-ast-snapshot-entries-compat"
           ]
         },
         {
@@ -12210,26 +12210,26 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2977",
+            "schema-residual-remount-prefer-wired-compat",
             "residual-remount-prefer-force-jit-total",
             "residual-remount-prefer-hit-total",
             "residual-remount-prefer-wired",
-            "schema-2928"
+            "schema-residual-remount-wired-compat"
           ]
         },
         {
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2977"
+            "schema-residual-remount-prefer-wired-compat"
           ]
         },
         {
           "ac": "AC8",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2895",
-            "schema-2949"
+            "schema-schema-n",
+            "schema-schema-p"
           ]
         },
         {
@@ -12326,28 +12326,28 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2978",
+            "schema-reemit-success-sync-covered-remount-wired-compat",
             "reemit-success-sync-covered-remount-ok-total",
             "reemit-success-sync-covered-remount-fail-total",
             "reemit-success-sync-covered-remount-cap-hit-total",
             "reemit-success-sync-covered-remount-wired",
-            "schema-2928",
-            "schema-2977"
+            "schema-residual-remount-wired-compat",
+            "schema-residual-remount-prefer-wired-compat"
           ]
         },
         {
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2978"
+            "schema-reemit-success-sync-covered-remount-wired-compat"
           ]
         },
         {
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2895",
-            "schema-2949"
+            "schema-schema-n",
+            "schema-schema-p"
           ]
         },
         {
@@ -12444,19 +12444,19 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query_type_stats.cpp",
           "contains": [
-            "\"schema-2979\"",
-            "\"issue-2979\"",
+            "\"schema-layered-evidence-diverge-phase5-consume-wired-compat\"",
+            "\"signature-layered-evidence-diverge-phase5-consume-wired-compat\"",
             "\"layered-evidence-diverge-force-full-sample-total\"",
             "\"layered-evidence-diverge-phase5-consume-wired\"",
-            "\"schema-2912\"",
-            "\"schema-2674\""
+            "\"schema-layered-evidence-diverge-force-full-consume-wired-compat\"",
+            "\"schema-castop-typed-meta-phase-a-compat\""
           ]
         },
         {
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query_reflect.cpp",
           "contains": [
-            "\"schema-2979\""
+            "\"schema-layered-evidence-diverge-phase5-consume-wired-compat\""
           ]
         },
         {
@@ -12525,19 +12525,19 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2980",
-            "issue-2980",
+            "schema-epoch-residual-merged-heal-wired-compat",
+            "signature-epoch-residual-merged-heal-wired-compat",
             "epoch-residual-merged-heal-total",
             "epoch-residual-merged-heal-wired",
-            "schema-2668",
-            "schema-2928"
+            "schema-epoch-invariant-event-wired-compat",
+            "schema-residual-remount-wired-compat"
           ]
         },
         {
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2980"
+            "schema-epoch-residual-merged-heal-wired-compat"
           ]
         },
         {
@@ -12628,18 +12628,18 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query_type_stats.cpp",
           "contains": [
-            "schema-2981",
-            "schema-2704",
-            "schema-2910"
+            "schema-type-linear-proof-empty-after-fence-wired-compat",
+            "schema-after-fence-wired-compat",
+            "schema-always-on-success-compat"
           ]
         },
         {
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_query_reflect.cpp",
           "contains": [
-            "schema-2981",
-            "schema-2613",
-            "schema-2842"
+            "schema-type-linear-proof-empty-after-fence-wired-compat",
+            "schema-type-linear-commit-health",
+            "schema-truth-wired-compat"
           ]
         },
         {
@@ -12728,15 +12728,15 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "schema-2982",
-            "schema-2927"
+            "schema-schema-t",
+            "schema-schema-o"
           ]
         },
         {
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2249"
+            "schema-aot-reload-region-staging-policy-wired-compat-a"
           ]
         },
         {
@@ -12798,9 +12798,9 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2983",
-            "schema-2898",
-            "schema-2610",
+            "schema-composite-required-type-auto-fill-cap-compat",
+            "schema-required-type-compat",
+            "schema-partial-compat",
             "composite-required-type-auto-fill-total",
             "commit-readiness-force-reason-required-type"
           ]
@@ -12858,9 +12858,9 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2985",
+            "schema-mutation-concurrency-health-admit-wired-compat",
             "mutation-concurrency-health-reject-total",
-            "schema-2379"
+            "schema-mutation-concurrency-health-wired-compat"
           ]
         },
         {
@@ -12914,7 +12914,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:mutate-invalidate-stats",
-            "schema-2988",
+            "schema-mutate-invalidate-precise-wired-compat",
             "dirty-nodes",
             "defuse-bumps",
             "jit-invalidate-count",
@@ -12925,8 +12925,8 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2988",
-            "schema-2038"
+            "schema-mutate-invalidate-precise-wired-compat",
+            "schema-post-mutate-push-cascade-wired-compat"
           ]
         },
         {
@@ -13031,7 +13031,7 @@
           ],
           "contains": [
             "query:workspace-concurrency-stats",
-            "schema-2990",
+            "schema-region-concurrency-policy-compat",
             "health-admit-wired",
             "agent-scope-policy-wired"
           ]
@@ -13114,7 +13114,7 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2991",
+            "schema-coercion-stamp-at-add-wired-compat-a",
             "coercion-blame-chain-complete-total",
             "coercion-blame-missing-total"
           ]
@@ -13175,14 +13175,14 @@
           "path": "src/compiler/evaluator_primitives_compile.cpp",
           "contains": [
             "type:set-gradual-permissiveness",
-            "schema-2992"
+            "schema-coercion-stamp-at-add-wired-compat-b"
           ]
         },
         {
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2992"
+            "schema-coercion-stamp-at-add-wired-compat-b"
           ]
         },
         {
@@ -13283,7 +13283,7 @@
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2993",
+            "schema-marker-compat-q",
             "typecheck-metrics-tier"
           ]
         },
@@ -13361,7 +13361,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2994",
+            "schema-delta-locality-budget-wired-compat",
             "delta-locality-budget-allow-total"
           ]
         },
@@ -13440,9 +13440,9 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "mutation-hold-budget-forced-fail-closed-dtor-consume-total",
-            "schema-2999",
-            "issue-2999",
-            "schema-2932",
+            "schema-closed-dtor-consume-total-compat",
+            "signature-closed-dtor-consume-total-compat",
+            "schema-closed-wired-compat",
             "mutation-hold-budget-forced-fail-closed-total"
           ]
         },
@@ -13544,26 +13544,26 @@
           "ac": "AC8",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3000",
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-lag",
             "query-stable-ref-restamp-lag-prevented-total",
             "query-stable-ref-stamped-total",
             "query-stable-ref-unstamped-prevented-total",
-            "schema-2960"
+            "schema-query-stable-ref-unstamped-prevented-total-compat"
           ]
         },
         {
           "ac": "AC9",
           "path": "src/compiler/evaluator_primitives_stdlib_review.cpp",
           "contains": [
-            "schema-3000",
-            "schema-2934"
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-lag",
+            "schema-aura-ast-k-restamp-budget"
           ]
         },
         {
           "ac": "AC10",
           "path": "src/compiler/evaluator_primitives_query_obs_mid.cpp",
           "contains": [
-            "schema-3000"
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-lag"
           ]
         },
         {
@@ -13669,11 +13669,11 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3005",
+            "schema-adt-exhaust-dirty-cone-wired-compat",
             "adt-exhaust-cone-seed-total",
             "adt-exhaust-production-reject-total",
             "adt-exhaust-dynamic-slide-prevented-total",
-            "schema-2564"
+            "schema-adt-goal-table-wired-compat"
           ]
         },
         {
@@ -13773,12 +13773,12 @@
           "ac": "AC8",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-3006",
+            "schema-linear-fast-path-dirty-revalidate-wired-compat",
             "linear-fast-path-dirty-revalidate-total",
             "linear-fast-path-late-reeval-total",
             "linear-fast-path-elide-blocked-production-total",
-            "schema-2964",
-            "schema-2899"
+            "schema-linear-fast-path-unified-wired-compat",
+            "schema-linear-ir-fastpath-wired-compat"
           ]
         },
         {
@@ -13824,10 +13824,10 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3007",
+            "schema-hot-residual-wired-compat",
             "hot-residual-sweep-total",
             "hot-residual-reject-total",
-            "schema-2556"
+            "schema-pipeline-runs-total-compat"
           ]
         },
         {
@@ -13921,7 +13921,7 @@
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3031",
+            "schema-pending-full-solve-residual",
             "pending-full-solve-residual-last",
             "pending-full-solve-residual-observe-total",
             "pending-full-solve-residual-escalate-total",
@@ -14007,7 +14007,7 @@
           "ac": "AC7",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3032",
+            "schema-rehydrate-miss-invalidate",
             "rehydrate-miss-invalidate-total",
             "rehydrate-miss-invalidate-observe-total",
             "rehydrate-miss-force-deopt-total",
@@ -14068,11 +14068,11 @@
           "contains": [
             "mutation-hold-budget-forced-unlock-total",
             "mutation-hold-budget-forced-unlock-wired",
-            "schema-3035",
-            "issue-3035",
-            "schema-2999",
-            "schema-2932",
-            "schema-2726"
+            "schema-unlock-wired-compat",
+            "signature-unlock-wired-compat",
+            "schema-closed-dtor-consume-total-compat",
+            "schema-closed-wired-compat",
+            "schema-total-compat"
           ]
         },
         {
@@ -14156,7 +14156,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3045",
+            "schema-adt-exhaust-undermark-cone-wired-compat",
             "adt-exhaust-undermark-force-total"
           ]
         },
@@ -14288,7 +14288,7 @@
           "ac": "AC8",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3046",
+            "schema-coercion-blame-hf-mutate-wired-compat",
             "coercion-blame-session-force-total",
             "hot-residual-nonidentity-total"
           ]
@@ -14344,7 +14344,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3064",
+            "schema-inline-body-macro-hygiene-wired-compat",
             "inline-body-macro-hygiene-wired"
           ]
         },
@@ -14415,10 +14415,10 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3065",
+            "schema-hot-residual-soft-must-deopt-wired-compat",
             "dead-coercion-elim-cone-force-total",
             "dead-coercion-elim-cone-wired",
-            "schema-2556"
+            "schema-pipeline-runs-total-compat"
           ]
         },
         {
@@ -14496,7 +14496,7 @@
             "src/compiler/evaluator_primitives_obs_jit.cpp"
           ],
           "contains": [
-            "schema-3066",
+            "schema-last-stamped-audit-mid-compat",
             "last-composite-batch-join-mid",
             "composite-audit-se-join-wired"
           ]
@@ -14562,7 +14562,7 @@
             "src/compiler/evaluator_primitives_obs_eval.cpp"
           ],
           "contains": [
-            "schema-3067",
+            "schema-hybrid-deferred-cascade-wired-compat",
             "hybrid-deferred-cascade-total"
           ]
         },
@@ -14789,12 +14789,12 @@
             "hold-budget-inbody-window-exceeded-total",
             "mutation-hold-budget-inbody-window-exceeded-total",
             "mutation-hold-budget-inbody-window-wired",
-            "schema-3071",
-            "issue-3071",
-            "schema-3035",
-            "schema-2999",
-            "schema-2932",
-            "schema-2726"
+            "schema-window-wired-compat",
+            "signature-window-wired-compat",
+            "schema-unlock-wired-compat",
+            "schema-closed-dtor-consume-total-compat",
+            "schema-closed-wired-compat",
+            "schema-total-compat"
           ]
         },
         {
@@ -14950,9 +14950,9 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3083",
+            "schema-adt-exhaust-complete-seed-wired-compat",
             "adt-exhaust-complete-seed-wired",
-            "schema-3045"
+            "schema-adt-exhaust-undermark-cone-wired-compat"
           ]
         },
         {
@@ -15042,9 +15042,9 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3084",
+            "schema-hot-residual-nonidentity-wired-compat",
             "hot-residual-soft-must-deopt-wired",
-            "schema-3046"
+            "schema-coercion-blame-hf-mutate-wired-compat"
           ]
         },
         {
@@ -15173,7 +15173,7 @@
             "typed-trail-wrap-risk",
             "typed-trail-wrap-total",
             "typed-trail-window",
-            "schema-3113"
+            "schema-typed-trail-wrap-miss"
           ]
         },
         {
@@ -15242,7 +15242,7 @@
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
             "query:evolution-audit-decision",
-            "schema-3114",
+            "schema-evolution-audit-decision",
             "observe-only"
           ]
         },
@@ -15376,7 +15376,7 @@
           "path": "src/compiler/evaluator_primitives_query_reflect.cpp",
           "contains": [
             "coercion-abort-dual-clear-total",
-            "schema-3116"
+            "schema-aura-compiler-k-coercion-abort-dual-clear"
           ]
         },
         {
@@ -15696,7 +15696,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3065"
+            "schema-hot-residual-soft-must-deopt-wired-compat"
           ]
         },
         {
@@ -16221,7 +16221,7 @@
     {
       "issue": 3137,
       "title": "[P0][mutation][query][agent-memory] feat(query/result): wire schema-2 stamp_query_result_full_provenance into all :as-query-result finish paths (refine #3103) — closes residual that blocks production Agent multi-round memory on cached QueryResult (silent-rebind under concurrent fiber / COW / wrap)",
-      "ok": "OK: schema-2 stamp-at-capture wired into make_query_result_hash chokepoint (evaluator_primitives_query_workspace.cpp ~200) — single source-of-truth covers all 7 :as-query-result / :query-result #t finish sites (query:find / query:children-stable / query:parent-stable / query:stable-ref / query:ensure-ref / query:pattern / query:tag); under aura::compiler::typed_audit::production_defaults_active() builds transient aura::core::QueryResult, push_match_full per NodeId, stamp_query_result_full_provenance fills wrap_epoch / cow_epoch_at_capture / tenant_id / fiber_id / mutation_id_at_capture, exposes schema-2 fields as hash keys (wrap-epoch / cow-epoch-at-capture / tenant-id / fiber-id / mutation-id-at-capture / schema-3137 / query-result-wired-full); Soft / Quiet / sandbox=off / no matches / hash OOM → zero-cost (early-return before transient build); tests/compiler/test_query_result_full_provenance.cpp extended with AC7 (schema-2 stamped → validator returns Fresh) + AC8 (drift detection → InvalidMutation); coverage_query_result_full_provenance.py extended with 10 new IMPL_REQUIRED + WIRING_REQUIRED patterns + self-test fixture; #3103 schema-2 foundation preserved; counter surface unchanged (g_query_result_full_provenance_total etc. already exist)",
+      "ok": "OK: schema-2 stamp-at-capture wired into make_query_result_hash chokepoint (evaluator_primitives_query_workspace.cpp ~200) — single source-of-truth covers all 7 :as-query-result / :query-result #t finish sites (query:find / query:children-stable / query:parent-stable / query:stable-ref / query:ensure-ref / query:pattern / query:tag); under aura::compiler::typed_audit::production_defaults_active() builds transient aura::core::QueryResult, push_match_full per NodeId, stamp_query_result_full_provenance fills wrap_epoch / cow_epoch_at_capture / tenant_id / fiber_id / mutation_id_at_capture, exposes schema-2 fields as hash keys (wrap-epoch / cow-epoch-at-capture / tenant-id / fiber-id / mutation-id-at-capture / schema-query-result-tag-compat-a / query-result-wired-full); Soft / Quiet / sandbox=off / no matches / hash OOM → zero-cost (early-return before transient build); tests/compiler/test_query_result_full_provenance.cpp extended with AC7 (schema-2 stamped → validator returns Fresh) + AC8 (drift detection → InvalidMutation); coverage_query_result_full_provenance.py extended with 10 new IMPL_REQUIRED + WIRING_REQUIRED patterns + self-test fixture; #3103 schema-2 foundation preserved; counter surface unchanged (g_query_result_full_provenance_total etc. already exist)",
       "source_script": "scripts/coverage_query_result_full_provenance.py",
       "checks": [
         {
@@ -16237,7 +16237,7 @@
             "insert_kv(\"tenant-id\"",
             "insert_kv(\"fiber-id\"",
             "insert_kv(\"mutation-id-at-capture\"",
-            "insert_kv(\"schema-3137\"",
+            "insert_kv(\"schema-query-result-tag-compat-a\"",
             "insert_kv(\"query-result-wired-full\""
           ]
         },
@@ -16458,7 +16458,7 @@
             "typed-mid-current",
             "se-count",
             "wal-enabled",
-            "schema-3143"
+            "schema-wal-last-seq-compat"
           ]
         },
         {
@@ -17203,7 +17203,7 @@
           "path": "src/compiler/evaluator_primitives_mutation.cpp",
           "contains": [
             "insert_kv(\"hygiene-violations\"",
-            "insert_kv(\"schema-3301\""
+            "insert_kv(\"schema-hygiene-violations-compat\""
           ]
         },
         {
@@ -17856,8 +17856,8 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "audit-durable-gap",
-            "schema-3375",
-            "issue-3375",
+            "schema-audit-durable-gap-compat",
+            "signature-audit-durable-gap-compat",
             "AuditStrategy::Full",
             "g_mutation_audit_wal().is_enabled()"
           ]
@@ -18770,7 +18770,7 @@
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
             "production-sampled-ratio-deny-total",
-            "schema-3530",
+            "schema-production-sampled-ratio-deny-wired-compat",
             "sampled-ratio-skip-se-wired"
           ]
         },
@@ -18823,7 +18823,7 @@
           "ac": "AC4-query",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-3531",
+            "schema-metrics-catalog-runtime",
             "catalog-runtime-wired"
           ]
         },
@@ -18878,7 +18878,7 @@
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
             "audit-mid-ssot-miss-total",
-            "schema-3532",
+            "schema-audit-mid-ssot-miss-not-refuse-compat",
             "audit-mid-ssot-miss-not-refuse"
           ]
         },
@@ -18933,7 +18933,7 @@
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
             "old-so-staged-total",
-            "schema-3539"
+            "schema-aot-reload-old-so-staged"
           ]
         },
         {
@@ -18985,7 +18985,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "epoch-invariant-sid-stale-total",
-            "schema-3540"
+            "schema-epoch-invariant-sid-stale-wired-compat-a"
           ]
         },
         {
@@ -19038,7 +19038,7 @@
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
             "force-mask-peer-residual-total",
-            "schema-3541"
+            "schema-schema-w"
           ]
         },
         {
@@ -19090,7 +19090,7 @@
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
             "macro-mutate-capability-deny-total",
-            "schema-3542"
+            "schema-capability-macro-self-evo-grant-deny-total-compat"
           ]
         },
         {
@@ -19141,7 +19141,7 @@
           "ac": "AC5-query",
           "path": "src/compiler/evaluator_primitives_query_obs_mid.cpp",
           "contains": [
-            "schema-3543",
+            "schema-hygiene-limit-reason-wired-compat-b",
             "hygiene-violation-se-emit-total"
           ]
         },
@@ -19196,7 +19196,7 @@
           "ac": "AC5-query",
           "path": "src/compiler/evaluator_primitives_query_obs_mid.cpp",
           "contains": [
-            "schema-3544",
+            "schema-hygiene-violation-se-emit-total-compat",
             "clone-macro-body-concurrent-refused-total"
           ]
         },
@@ -19300,7 +19300,7 @@
           "ac": "AC3-query",
           "path": "src/compiler/evaluator_primitives_query_reflect.cpp",
           "contains": [
-            "schema-3546",
+            "schema-aura-compiler-typed-audit-k-composite-txn-sticky-mid",
             "composite-txn-sticky-mid-wired"
           ]
         },
@@ -20978,7 +20978,7 @@
             "region_unlocked_applies",
             "IsolationLevel::RegionConcurrent",
             "region_unlocked_engaged",
-            "schema-3840"
+            "schema-parallel-intend-region-concurrent-wired-compat"
           ]
         },
         {
@@ -21125,8 +21125,8 @@
           "contains": [
             "residual-force-auto-heal-total",
             "residual-force-auto-heal-wired",
-            "schema-3096",
-            "issue-3096"
+            "schema-schema-v",
+            "signature-case-q"
           ]
         },
         {
@@ -21134,7 +21134,7 @@
           "path": "tests/compiler/test_engine_metrics_facade.cpp",
           "contains": [
             "query:reload-recovery-state",
-            "schema-3096",
+            "schema-schema-v",
             "residual-force-auto-heal-wired",
             "kReloadRecoveryStatePlannedKeys = 140"
           ]
@@ -21511,7 +21511,7 @@
           "path": "tests/compiler/test_engine_metrics_facade.cpp",
           "contains": [
             "3881 AC1: exactly one posture register_stats_impl",
-            "3881 AC2: full posture is schema-2534",
+            "3881 AC2: full posture is schema-epoch-fence-hits-compat",
             "3881 AC2: full isolation is schema 1566"
           ]
         },
@@ -21595,7 +21595,7 @@
           "ac": "AC2",
           "path": "src/compiler/evaluator_primitives_query_lifecycle.cpp",
           "contains": [
-            "schema-2904",
+            "schema-dirty-columnar-wired-compat",
             "dirty-column-writes-total",
             "dirty-columnar-wired"
           ]
@@ -21605,7 +21605,7 @@
           "path": "tests/core/test_dirty_column_lock.cpp",
           "contains": [
             "3883 AC1: overflow counted/sentinel'd (no silent drop)",
-            "3883 AC2: schema-2904 unchanged",
+            "3883 AC2: schema-dirty-columnar-wired-compat unchanged",
             "ac3883_overflow_sentinel"
           ]
         },
@@ -21934,7 +21934,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "cold-miss-total",
-            "schema-3892"
+            "schema-cold-miss-total-compat"
           ]
         },
         {

@@ -65,7 +65,7 @@ def main() -> int:
     must("check_domain_compiler", "AC4 wiring", wired_text)
 
     must("coercion-abort-dual-clear-total", "AC5 snapshot key", snap)
-    must("schema-3116", "AC5 schema", snap)
+    must("schema-aura-compiler-k-coercion-abort-dual-clear", "AC5 schema", snap)
 
     if (ROOT / "tests" / "compiler" / "test_issue_3116.cpp").is_file():
         fails.append("AC6: tests/compiler/test_issue_3116.cpp present (forbidden #81967)")

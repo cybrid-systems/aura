@@ -5,7 +5,7 @@
 //   AC1: source auto-wires from current_mutation_epoch; floor; unset metric
 //   AC2: without set_pipeline_mutation_epoch, pass.pipeline_epoch_hint() != 0
 //   AC3: pipeline_epoch_sync_total + unset_runs advance per run_one
-//   AC4: schema-2822 query; this suite + linter; no docs/design/2822-*
+//   AC4: schema-pipeline-epoch-base-floor-compat query; this suite + linter; no docs/design/2822-*
 
 #include "test_harness.hpp"
 
@@ -135,15 +135,18 @@ int run_test_run_one_epoch_default() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2822 query keys ---");
+        std::println("\n--- AC4: schema-pipeline-epoch-base-floor-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2822") == 2822, "AC4: schema-2822");
-        CHECK(href(cs, "issue-2822") == 2822, "AC4: issue-2822");
+        CHECK(href(cs, "schema-pipeline-epoch-base-floor-compat") == 2822,
+              "AC4: schema-pipeline-epoch-base-floor-compat");
+        CHECK(href(cs, "signature-pipeline-epoch-base-floor-compat") == 2822,
+              "AC4: signature-pipeline-epoch-base-floor-compat");
         CHECK(href(cs, "pipeline-epoch-auto-wire-wired") == 1, "AC4: wired");
         CHECK(href(cs, "pipeline-epoch-unset-runs-total") >= 0, "AC4: unset total");
         CHECK(href(cs, "pipeline-epoch-base-floor") == 1, "AC4: base floor key");
         auto obs = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
-        CHECK(obs.find("schema-2822") != std::string::npos, "AC4: obs schema-2822");
+        CHECK(obs.find("schema-pipeline-epoch-base-floor-compat") != std::string::npos,
+              "AC4: obs schema-pipeline-epoch-base-floor-compat");
         CHECK(obs.find("pipeline-epoch-unset-runs-total") != std::string::npos,
               "AC4: obs unset key");
     }

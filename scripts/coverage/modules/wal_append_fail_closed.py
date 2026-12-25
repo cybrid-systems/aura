@@ -14,7 +14,7 @@ Contract (one row per AC):
   AC4  AURA_WAL_APPEND_FAIL_CLOSED=1 + production + Strict + overflow full:
        require_effect denies with reason wal-append-fail-closed
   AC5  Additive query keys only (wal-fail-closed-active,
-       wal-overflow-ring-depth, schema-3109, issue-3109); no new
+       wal-overflow-ring-depth, schema-wal-overflow-ring-wrap-refuse-total-compat, signature-marker-compat-r); no new
        capability model; no docs/design/*, no test_issue_3109.cpp
 
 Exit 0 = all rows satisfied.
@@ -136,14 +136,18 @@ def main() -> int:
     # ── AC5: additive query keys + no-invent + build.py + lineage ────────
     must('insert_kv("wal-fail-closed-active"', "AC5 wal-fail-closed-active key", sec)
     must('insert_kv("wal-overflow-ring-depth"', "AC5 wal-overflow-ring-depth key", sec)
-    must('insert_kv("schema-3109"', "AC5 schema-3109 key", sec)
-    must('insert_kv("issue-3109"', "AC5 issue-3109 key", sec)
+    must(
+        'insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat"',
+        "AC5 schema-wal-overflow-ring-wrap-refuse-total-compat key",
+        sec,
+    )
+    must('insert_kv("signature-marker-compat-r"', "AC5 signature-marker-compat-r key", sec)
     # These must be ADDITIVE — old keys unchanged
     for old_key in (
         "wal-append-fail-breach",
         "wal-append-fail-slo-wired",
-        "schema-3056",
-        "issue-3056",
+        "schema-wal-append-fail-slo",
+        "signature-wal-append-fail-slo",
     ):
         must(old_key, f"AC5 old key preserved: {old_key}", sec)
     # Linter gated by run_checks.py

@@ -13,7 +13,7 @@
 //   AC2: scan_dirty_columns / dirty_nodes_in_range are column-only scans
 //   AC3: rollback restore_metadata_columns restores dirty_
 //   AC4: mark_dirty_upward_masked respects ImpactScope cone mask
-//   AC5: atomics + query:dirty-columnar schema-2904
+//   AC5: atomics + query:dirty-columnar schema-dirty-columnar-wired-compat
 //   AC6: sparse re-dirty early-exits (cascades_avoided grows)
 //   AC7: no docs/design/2904-*
 
@@ -164,7 +164,8 @@ static void ac2904_5_query_and_atomics() {
     // Structural: schema keys in query source.
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_lifecycle.cpp");
-    CHECK(q.find("schema-2904") != std::string::npos, "AC5: schema-2904 in query");
+    CHECK(q.find("schema-dirty-columnar-wired-compat") != std::string::npos,
+          "AC5: schema-dirty-columnar-wired-compat in query");
     CHECK(q.find("dirty-column-writes-total") != std::string::npos, "AC5: column-writes key");
     CHECK(q.find("dirty-upward-cascades-avoided-total") != std::string::npos,
           "AC5: cascades-avoided key");
@@ -177,9 +178,9 @@ static void ac2904_5_query_and_atomics() {
         (void)cs.eval("(eval-current)");
         // Trigger dirty via rebind if available.
         (void)cs.eval("(mutate :rebind \"x\" \"2\")");
-        const auto schema = href(cs, "schema-2904");
+        const auto schema = href(cs, "schema-dirty-columnar-wired-compat");
         if (schema >= 0)
-            CHECK(schema == 2904, "AC5: live schema-2904");
+            CHECK(schema == 2904, "AC5: live schema-dirty-columnar-wired-compat");
         const auto wired = href(cs, "dirty-columnar-wired");
         if (wired >= 0)
             CHECK(wired == 1, "AC5: dirty-columnar-wired");
@@ -252,7 +253,8 @@ static void ac3883_overflow_sentinel() {
     CHECK(q.find("query_hash_finish") != std::string::npos, "3883 AC1: query_hash_finish");
     CHECK(q.find("query_hash_capacity_for") != std::string::npos,
           "3883 AC1: query_hash_capacity_for");
-    CHECK(q.find("schema-2904") != std::string::npos, "3883 AC2: schema-2904 unchanged");
+    CHECK(q.find("schema-dirty-columnar-wired-compat") != std::string::npos,
+          "3883 AC2: schema-dirty-columnar-wired-compat unchanged");
     CHECK(q.find("dirty-column-writes-total") != std::string::npos,
           "3883 AC2: column-writes key unchanged");
     CHECK(q.find("dirty-columnar-wired") != std::string::npos, "3883 AC2: wired key unchanged");
@@ -263,9 +265,9 @@ static void ac3883_overflow_sentinel() {
     aura_query_hash_set_force_cap(0);
     auto r = cs.eval("(engine:metrics \"query:dirty-columnar\")");
     CHECK(r.has_value() && is_hash(*r), "3883 AC1: dirty-columnar returns hash");
-    const auto schema = href(cs, "schema-2904");
+    const auto schema = href(cs, "schema-dirty-columnar-wired-compat");
     if (schema >= 0)
-        CHECK(schema == 2904, "3883 AC2: live schema-2904");
+        CHECK(schema == 2904, "3883 AC2: live schema-dirty-columnar-wired-compat");
     CHECK(href(cs, "hash-overflow") != 1, "3883 AC1: no overflow under default cap");
     CHECK(href(cs, "overflow") != 1, "3883 AC1: overflow!=1 under default cap");
 

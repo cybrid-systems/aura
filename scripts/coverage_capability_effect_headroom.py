@@ -15,14 +15,14 @@
 # AC1 — the capability-effect-stats handler sizes its table from
 #       kCapabilityEffectStatsPlannedKeys = 272 via
 #       query_hash_capacity_for (no magic 186), live insert_kv (179 incl.
-#       the schema-4141 / issue-4141 stamps) + 8 <= 208 holds, and the
+#       the schema-process-se-tenant-unset-total-compat / signature-process-se-tenant-unset-total-compat stamps) + 8 <= 208 holds, and the
 #       handler keeps the bounded-probe overflowed=true contract feeding
 #       query_hash_finish.
 # AC2 — append-only keys: the legacy decision keys stay (no rename) —
 #       schema / active / phase / enforced / denied / provenance-mismatch /
-#       mid-join-zero-deny / mid-join-fail-closed-armed / schema-2707 /
-#       issue-2707 / schema-3971 / issue-3971 — and the #4141 stamps sit
-#       at handler end (after issue-3971, before the finish).
+#       mid-join-zero-deny / mid-join-fail-closed-armed / schema-mid-join-fail-closed-armed-compat /
+#       signature-mid-join-fail-closed-armed-compat / schema-process-se-tenant-join / signature-process-se-tenant-join — and the #4141 stamps sit
+#       at handler end (after signature-process-se-tenant-join, before the finish).
 # AC3 — capability-effect-stats is pinned in the #3339 CI: the checker
 #       lists query:capability-effect-stats with
 #       kCapabilityEffectStatsPlannedKeys and enforces planned < actual +
@@ -137,18 +137,22 @@ def main() -> int:
                 "provenance-mismatch",
                 "mid-join-zero-deny",
                 "mid-join-fail-closed-armed",
-                "schema-2707",
-                "issue-2707",
-                "schema-3971",
-                "issue-3971",
+                "schema-mid-join-fail-closed-armed-compat",
+                "signature-mid-join-fail-closed-armed-compat",
+                "schema-process-se-tenant-join",
+                "signature-process-se-tenant-join",
             ):
                 must(f'insert_kv("{k}"', f"AC2 legacy key {k}", block)
-            tail = block.rfind('insert_kv("schema-4141"')
+            tail = block.rfind('insert_kv("schema-process-se-tenant-unset-total-compat"')
             if tail < 0:
-                fails.append("AC2: schema-4141 stamp missing")
+                fails.append("AC2: schema-process-se-tenant-unset-total-compat stamp missing")
             elif "return query_hash_finish" not in block[tail:] and "return insert_kv.finish()" not in block[tail:]:
                 fails.append("AC2: #4141 stamps not at handler end")
-            must('insert_kv("issue-4141"', "AC2 issue-4141 stamp", block)
+            must(
+                'insert_kv("signature-process-se-tenant-unset-total-compat"',
+                "AC2 signature-process-se-tenant-unset-total-compat stamp",
+                block,
+            )
 
     # AC3: capability-effect-stats pinned in the #3339 CI.
     must("query:capability-effect-stats", "AC3 checker pins capability-effect", checker)

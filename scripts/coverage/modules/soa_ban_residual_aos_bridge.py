@@ -7,7 +7,7 @@ Contract:
   AC2 residual_aos_bridge target 0; dual-emit gated
   AC3 DirtyAware/columnar prefer SoA (no hot-path materialize)
   AC4 test opt-in set_allow_aos_bridge_for_test / AURA_ALLOW_AOS_BRIDGE
-  AC5 residual metric test-only; schema-2520; gate wiring
+  AC5 residual metric test-only; schema-aos-bridge-production-banned-compat; gate wiring
   Grep: production TUs do not call to_aos_view outside ir_soa + pass_impls
 
 Exit 0 = all rows satisfied.
@@ -75,7 +75,7 @@ def main() -> int:
 
     # AC5
     must("kResidualAosBridgeTestOnly", "AC5", soa)
-    must("schema-2520", "AC5", q)
+    must("schema-aos-bridge-production-banned-compat", "AC5", q)
     must("residual-aos-bridge-test-only", "AC5", q)
     if "TEST-ONLY" not in met and "#2520" not in met:
         fails.append("AC5: metrics missing TEST-ONLY / #2520 residual note")

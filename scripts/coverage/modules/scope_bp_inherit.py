@@ -5,7 +5,7 @@
 Contract (one row per AC):
   AC1  Documented: empty bp_scope_id under production AgentScope
        auto-inherits a session-local as:<seq> key. README +
-       kBpScopeProcessBucket ("-") sentinel. Additive schema-3015.
+       kBpScopeProcessBucket ("-") sentinel. Additive schema-body-acquire-rejected-wired-compat.
   AC2  Soft / sandbox=off / explicit id / "-" stay process-bucket
        (no inherit; no extra atomic on Soft empty path).
   AC3  Two AgentScopes under production: storm in A does not bump
@@ -56,7 +56,7 @@ def main() -> int:
     must("as:", "AC1", scope)
     must("spawn_bp_scope_inherited_total", "AC1", spawn)
     must("spawn_bp_process_bucket_used_total", "AC1", spawn)
-    must("schema-3015", "AC1", agent)
+    must("schema-body-acquire-rejected-wired-compat", "AC1", agent)
     must("Issue #3015", "AC1", readme)
     must("as:<seq>", "AC1", readme)
 

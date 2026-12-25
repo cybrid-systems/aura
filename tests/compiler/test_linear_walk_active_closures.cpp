@@ -4,7 +4,7 @@
 // invalidate/compact/truncate/JIT/fiber/GC boundaries (refine #1895).
 //
 //   AC1: source cites #1928; walk_active_closures + scan force Drop
-//   AC2: schema-1928 on query:linear-boundary-consistency-stats
+//   AC2: schema-marker-compat-b on query:linear-boundary-consistency-stats
 //   AC3: walk visits registered closures under lock
 //   AC4: scan force-Drop Moved + NULL_ENV_ID
 //   AC5: 5+ boundary wire flags (invalidate/compact/trunc/jit/fiber/gc)
@@ -105,13 +105,13 @@ static void ac1_source() {
 }
 
 static void ac2_schema() {
-    std::println("\n--- AC2: schema-1928 ---");
+    std::println("\n--- AC2: schema-marker-compat-b ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:linear-boundary-consistency-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 1895, "lineage 1895");
-    CHECK(href(cs, "schema-1928") == 1928, "schema-1928");
-    CHECK(href(cs, "issue-1928") == 1928, "issue-1928");
+    CHECK(href(cs, "schema-marker-compat-b") == 1928, "schema-marker-compat-b");
+    CHECK(href(cs, "signature-marker-compat") == 1928, "signature-marker-compat");
     CHECK(href(cs, "linear_live_closure_scans_total") >= 0, "scans");
     CHECK(href(cs, "linear_ownership_violation_prevented") >= 0, "prevented");
     CHECK(href(cs, "linear_gc_root_audit_checks_total") >= 0, "gc audit");
@@ -211,7 +211,7 @@ static void ac7_stress() {
             (void)ev.probe_linear_ownership_on_fiber_steal();
     }
     CHECK(load_u64(m->linear_live_closure_scans_total) > scans0, "scans grew");
-    CHECK(href(cs, "schema-1928") == 1928, "schema holds");
+    CHECK(href(cs, "schema-marker-compat-b") == 1928, "schema holds");
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval after stress");
 }
 

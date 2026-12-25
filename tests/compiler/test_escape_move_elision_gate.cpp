@@ -4,7 +4,7 @@
 //   AC1: escape-after-move binding → MoveOp emitted; blocked counter bumps
 //   AC2: clean owned path under active summary still elides
 //   AC3: no escape summary → legacy always emit MoveOp (no elide)
-//   AC4: schema-2263 + source-cite
+//   AC4: schema-linear-move-elided-total-compat + source-cite
 //
 // Issue #2286 — scope the gate per (Evaluator*, workspace_cow_gen) so
 // multi-eval / multi-workspace hosts (#2274 PerRegion storm isolation,
@@ -14,7 +14,7 @@
 //   AC7: Same eval + matching cow_gen: escape bindings still block (#2263 parity)
 //   AC8: Cow-gen advance clears/ignores stale summary (no UAF / wrong elide)
 //   AC9: Happy path (no escape) bumps cross-eval-miss counter; safe default
-//   AC10: schema-2286 + source-cite (gate header, hooks, impl, service_dirty, lookup)
+//   AC10: schema-marker-compat-l + source-cite (gate header, hooks, impl, service_dirty, lookup)
 //
 // Issue #2344 — publish key ↔ lower key contract (Option A):
 // wrong-key / missing-key must never elide a binding that any live summary blocks.
@@ -23,7 +23,7 @@
 //   AC13: Wrong key miss + live blocked name → still block (conservative)
 //   AC14: Two evals, disjoint names → no cross-block (isolation retained)
 //   AC15: Matching key + empty blocked → elide; no conservative scan cost path
-//   AC16: schema-2344 + source-cite
+//   AC16: schema-escape-gate-key-contract-wired-compat + source-cite
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -203,10 +203,12 @@ static void ac3_null_summary_legacy() {
 }
 
 static void ac4_schema_source() {
-    std::println("\n--- AC4: schema-2263 + source-cite ---");
+    std::println("\n--- AC4: schema-linear-move-elided-total-compat + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2263") == 2263, "schema-2263");
-    CHECK(href(cs, "issue-2263") == 2263, "issue-2263");
+    CHECK(href(cs, "schema-linear-move-elided-total-compat") == 2263,
+          "schema-linear-move-elided-total-compat");
+    CHECK(href(cs, "signature-linear-move-elided-total-compat") == 2263,
+          "signature-linear-move-elided-total-compat");
     CHECK(href(cs, "linear-escape-move-gate-wired") == 1, "wired");
     CHECK(href(cs, "linear-move-elision-blocked-escape-total") >= 0, "blocked key");
     CHECK(href(cs, "linear-lowering-escape-summary-hit-total") >= 0, "hit key");
@@ -299,10 +301,10 @@ static void ac9_zero_cost_happy_path() {
 }
 
 static void ac10_schema_source() {
-    std::println("\n--- AC10: schema-2286 + source-cite ---");
+    std::println("\n--- AC10: schema-marker-compat-l + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2286") == 2286, "schema-2286 key");
-    CHECK(href(cs, "issue-2286") == 2286, "issue-2286 key");
+    CHECK(href(cs, "schema-marker-compat-l") == 2286, "schema-marker-compat-l key");
+    CHECK(href(cs, "signature-marker-compat-h") == 2286, "signature-marker-compat-h key");
     CHECK(href(cs, "linear-escape-gate-cross-eval-miss-total") >= 0, "cross-eval-miss counter key");
 
     const auto gate_h = read_file("src/compiler/ownership_escape_lowering_gate.h");
@@ -323,7 +325,7 @@ static void ac10_schema_source() {
     CHECK(sd.find("set_current_escape_key") != std::string::npos,
           "set thread-local before lower_to_ir");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2286") != std::string::npos, "query schema-2286");
+    CHECK(q.find("schema-marker-compat-l") != std::string::npos, "query schema-marker-compat-l");
     const auto lin = read_file("src/compiler/lowering_linear_types_impl.cpp");
     CHECK(lin.find("escape_blocks_move_elision_for_current") != std::string::npos,
           "lookup uses thread-local current key");
@@ -345,8 +347,9 @@ static void ac10_schema_source() {
 //         force-rollback sites in evaluator_typecheck.cpp +
 //         evaluator_mutation_boundary.cpp (source-cite)
 //   AC4 — query surface: linear-escape-gate-clear-on-rollback-total
-//         + schema-2309 / issue-2309 / escape-gate-rollback-clear-wired
-//         sentinels reachable via the JIT observability query
+//         + schema-linear-escape-gate-clear-on-rollback-total-compat /
+//         signature-linear-escape-gate-clear-on-rollback-total-compat /
+//         escape-gate-rollback-clear-wired sentinels reachable via the JIT observability query
 static void ac11_rollback_clear_gate() {
     std::println("\n--- AC11 (#2309): rollback-clear fix sites ---");
 
@@ -379,16 +382,19 @@ static void ac11_rollback_clear_gate() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("linear-escape-gate-clear-on-rollback-total") != std::string::npos,
           "AC11.7: query key linear-escape-gate-clear-on-rollback-total");
-    CHECK(q.find("schema-2309") != std::string::npos, "AC11.8: schema-2309 sentinel");
-    CHECK(q.find("issue-2309") != std::string::npos, "AC11.9: issue-2309 sentinel");
+    CHECK(q.find("schema-linear-escape-gate-clear-on-rollback-total-compat") != std::string::npos,
+          "AC11.8: schema-linear-escape-gate-clear-on-rollback-total-compat sentinel");
+    CHECK(q.find("signature-linear-escape-gate-clear-on-rollback-total-compat") !=
+              std::string::npos,
+          "AC11.9: signature-linear-escape-gate-clear-on-rollback-total-compat sentinel");
     CHECK(q.find("escape-gate-rollback-clear-wired") != std::string::npos,
           "AC11.10: escape-gate-rollback-clear-wired sentinel");
 
     // No schema break — existing #2263 / #2286 keys still present.
-    CHECK(q.find("schema-2263") != std::string::npos,
-          "AC11.11: schema-2263 still present (no #2263 schema break)");
-    CHECK(q.find("schema-2286") != std::string::npos,
-          "AC11.12: schema-2286 still present (no #2286 schema break)");
+    CHECK(q.find("schema-linear-move-elided-total-compat") != std::string::npos,
+          "AC11.11: schema-linear-move-elided-total-compat still present (no #2263 schema break)");
+    CHECK(q.find("schema-marker-compat-l") != std::string::npos,
+          "AC11.12: schema-marker-compat-l still present (no #2286 schema break)");
 }
 
 // ── Issue #2344: publish key ↔ lower key contract (Option A) ──
@@ -495,15 +501,18 @@ static void ac15_happy_path_empty_blocked_elides() {
 }
 
 static void ac16_schema_source() {
-    std::println("\n--- AC16 (#2344): schema-2344 + source-cite ---");
+    std::println(
+        "\n--- AC16 (#2344): schema-escape-gate-key-contract-wired-compat + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2344") == 2344, "schema-2344");
-    CHECK(href(cs, "issue-2344") == 2344, "issue-2344");
+    CHECK(href(cs, "schema-escape-gate-key-contract-wired-compat") == 2344,
+          "schema-escape-gate-key-contract-wired-compat");
+    CHECK(href(cs, "signature-escape-gate-key-contract-wired-compat") == 2344,
+          "signature-escape-gate-key-contract-wired-compat");
     CHECK(href(cs, "escape-gate-key-contract-wired") == 1, "escape-gate-key-contract-wired");
     CHECK(href(cs, "escape-miss-conservative-block-total") >= 0,
           "escape-miss-conservative-block-total key");
     CHECK(href(cs, "linear-escape-gate-cross-eval-miss-total") >= 0,
-          "schema-2286 miss key retained");
+          "schema-marker-compat-l miss key retained");
     CHECK(g_linear_escape_gate_key_contract_wired.load() == 1, "wired atomic");
 
     const auto gate_h = read_file("src/compiler/ownership_escape_lowering_gate.h");
@@ -523,12 +532,14 @@ static void ac16_schema_source() {
     CHECK(lin.find("escape_blocks_move_elision_for_current") != std::string::npos,
           "Move lower consults current key");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2344") != std::string::npos, "query schema-2344");
+    CHECK(q.find("schema-escape-gate-key-contract-wired-compat") != std::string::npos,
+          "query schema-escape-gate-key-contract-wired-compat");
     CHECK(q.find("escape-miss-conservative-block-total") != std::string::npos,
           "query conservative key");
     // No schema break.
-    CHECK(q.find("schema-2263") != std::string::npos, "schema-2263 retained");
-    CHECK(q.find("schema-2286") != std::string::npos, "schema-2286 retained");
+    CHECK(q.find("schema-linear-move-elided-total-compat") != std::string::npos,
+          "schema-linear-move-elided-total-compat retained");
+    CHECK(q.find("schema-marker-compat-l") != std::string::npos, "schema-marker-compat-l retained");
 }
 
 // ── Issue #2899: proven Move/Drop IR fast-path after TypeLinear proof ──
@@ -616,14 +627,17 @@ static void ac2899_3_no_proof_or_mid_boundary() {
 static void ac2899_4_additive_query() {
     std::println("\n--- #2899 AC4: additive query keys + prior surfaces ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2899") == 2899, "2899 AC4: schema-2899");
-    CHECK(href(cs, "issue-2899") == 2899, "2899 AC4: issue-2899");
+    CHECK(href(cs, "schema-linear-ir-fastpath-wired-compat") == 2899,
+          "2899 AC4: schema-linear-ir-fastpath-wired-compat");
+    CHECK(href(cs, "signature-linear-ir-fastpath-wired-compat") == 2899,
+          "2899 AC4: signature-linear-ir-fastpath-wired-compat");
     CHECK(href(cs, "linear-ir-fastpath-wired") == 1, "2899 AC4: wired");
     CHECK(href(cs, "linear-ir-fastpath-skip-total") >= 0, "2899 AC4: skip-total queryable");
     CHECK(href(cs, "linear-ir-fastpath-skip-blocked-total") >= 0,
           "2899 AC4: skip-blocked queryable");
     // Prior surfaces preserved.
-    CHECK(href(cs, "schema-2263") == 2263, "2899 AC4: schema-2263 preserved");
+    CHECK(href(cs, "schema-linear-move-elided-total-compat") == 2263,
+          "2899 AC4: schema-linear-move-elided-total-compat preserved");
     CHECK(href(cs, "linear-escape-move-gate-wired") == 1, "2899 AC4: #2263 wired");
     CHECK(aura::compiler::typed_audit::kLinearIrFastpathIssue == 2899, "2899 AC4: issue constant");
 }
@@ -642,10 +656,13 @@ static void ac2899_5_source_cite() {
     CHECK(ir.find("2899") != std::string::npos, "2899 AC5: ir_executor cites #2899");
     CHECK(ir.find("linear_ir_fastpath_try_skip") != std::string::npos,
           "2899 AC5: IR calls try_skip");
-    CHECK(q.find("schema-2899") != std::string::npos, "2899 AC5: query schema-2899");
+    CHECK(q.find("schema-linear-ir-fastpath-wired-compat") != std::string::npos,
+          "2899 AC5: query schema-linear-ir-fastpath-wired-compat");
     CHECK(q.find("linear-ir-fastpath-skip-total") != std::string::npos, "2899 AC5: query key");
-    CHECK(q.find("schema-2263") != std::string::npos, "2899 AC5: #2263 preserved");
-    CHECK(q.find("schema-2854") != std::string::npos || aud.find("2854") != std::string::npos,
+    CHECK(q.find("schema-linear-move-elided-total-compat") != std::string::npos,
+          "2899 AC5: #2263 preserved");
+    CHECK(q.find("schema-ownership-rebind-same-tx-wired-compat") != std::string::npos ||
+              aud.find("2854") != std::string::npos,
           "2899 AC5: #2854 lineage retained");
     CHECK(t.find("ac2899_1_proof_fresh_skips") != std::string::npos, "2899 AC5: AC1 test");
     CHECK(t.find("ac2899_2_escape_or_reject_blocks") != std::string::npos, "2899 AC5: AC2 test");
@@ -796,15 +813,19 @@ static void ac2964_4_soft_and_quiet() {
 static void ac2964_5_additive_schema() {
     std::println("\n--- #2964 AC5: additive schema + #2899 preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2964") == 2964, "2964 AC5: schema-2964");
-    CHECK(href(cs, "issue-2964") == 2964, "2964 AC5: issue-2964");
+    CHECK(href(cs, "schema-linear-fast-path-unified-wired-compat") == 2964,
+          "2964 AC5: schema-linear-fast-path-unified-wired-compat");
+    CHECK(href(cs, "signature-linear-fast-path-unified-wired-compat") == 2964,
+          "2964 AC5: signature-linear-fast-path-unified-wired-compat");
     CHECK(href(cs, "linear-fast-path-unified-wired") == 1, "2964 AC5: wired");
     CHECK(href(cs, "linear-fast-path-force-revalidate-total") >= 0, "2964 AC5: force key");
     CHECK(href(cs, "linear-fast-path-force-revalidate-observe-total") >= 0,
           "2964 AC5: observe key");
-    CHECK(href(cs, "schema-2899") == 2899, "2964 AC5: schema-2899 preserved");
+    CHECK(href(cs, "schema-linear-ir-fastpath-wired-compat") == 2899,
+          "2964 AC5: schema-linear-ir-fastpath-wired-compat preserved");
     CHECK(href(cs, "linear-ir-fastpath-skip-total") >= 0, "2964 AC5: #2899 skip preserved");
-    CHECK(href(cs, "schema-2263") == 2263, "2964 AC5: schema-2263 preserved");
+    CHECK(href(cs, "schema-linear-move-elided-total-compat") == 2263,
+          "2964 AC5: schema-linear-move-elided-total-compat preserved");
     CHECK(aura::compiler::typed_audit::kLinearFastPathUnifiedIssue == 2964,
           "2964 AC5: issue constant");
 }
@@ -830,7 +851,8 @@ static void ac2964_6_source_cite() {
     CHECK(mb.find("record_revalidate_hit") != std::string::npos, "2964 AC6: revalidate hit");
     CHECK(esc.find("2964") != std::string::npos, "2964 AC6: escape gate cites #2964");
     CHECK(low.find("2964") != std::string::npos, "2964 AC6: lowering cites #2964");
-    CHECK(q.find("schema-2964") != std::string::npos, "2964 AC6: query schema");
+    CHECK(q.find("schema-linear-fast-path-unified-wired-compat") != std::string::npos,
+          "2964 AC6: query schema");
     CHECK(t.find("ac2964_1_unified_predicate") != std::string::npos, "2964 AC6: AC1 test");
     CHECK(t.find("ac2964_3_independent_arms") != std::string::npos, "2964 AC6: densify/depth arms");
     CHECK(!lint.empty() && lint.find("2964") != std::string::npos, "2964 AC6: linter");
@@ -948,17 +970,22 @@ static void ac3006_4_soft_observe() {
 }
 
 static void ac3006_5_schema_lineage() {
-    std::println("\n--- #3006 AC5: schema-3006 + #2964/#2899 lineage ---");
+    std::println("\n--- #3006 AC5: schema-linear-fast-path-dirty-revalidate-wired-compat + "
+                 "#2964/#2899 lineage ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-3006") == 3006, "3006 AC5: schema-3006");
-    CHECK(href(cs, "issue-3006") == 3006, "3006 AC5: issue-3006");
+    CHECK(href(cs, "schema-linear-fast-path-dirty-revalidate-wired-compat") == 3006,
+          "3006 AC5: schema-linear-fast-path-dirty-revalidate-wired-compat");
+    CHECK(href(cs, "signature-linear-fast-path-dirty-revalidate-wired-compat") == 3006,
+          "3006 AC5: signature-linear-fast-path-dirty-revalidate-wired-compat");
     CHECK(href(cs, "linear-fast-path-dirty-revalidate-wired") == 1, "3006 AC5: wired");
     CHECK(href(cs, "linear-fast-path-dirty-revalidate-total") >= 0, "3006 AC5: dirty total");
     CHECK(href(cs, "linear-fast-path-late-reeval-total") >= 0, "3006 AC5: late total");
     CHECK(href(cs, "linear-fast-path-elide-blocked-production-total") >= 0,
           "3006 AC5: elide-blocked");
-    CHECK(href(cs, "schema-2964") == 2964, "3006 AC5: schema-2964 preserved");
-    CHECK(href(cs, "schema-2899") == 2899, "3006 AC5: schema-2899 preserved");
+    CHECK(href(cs, "schema-linear-fast-path-unified-wired-compat") == 2964,
+          "3006 AC5: schema-linear-fast-path-unified-wired-compat preserved");
+    CHECK(href(cs, "schema-linear-ir-fastpath-wired-compat") == 2899,
+          "3006 AC5: schema-linear-ir-fastpath-wired-compat preserved");
     CHECK(aura::compiler::typed_audit::kLinearFastPathDirtyRevalidateIssue == 3006,
           "3006 AC5: issue constant");
 }
@@ -1092,14 +1119,21 @@ static void ac3030_4_quiet_zero_cost() {
 }
 
 static void ac3030_5_schema_and_wire() {
-    std::println("\n--- #3030 AC5: schema-3030 + abort sites wired ---");
+    std::println(
+        "\n--- #3030 AC5: schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort + "
+        "abort sites wired ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-3030") == 3030, "3030 AC5: schema-3030");
-    CHECK(href(cs, "issue-3030") == 3030, "3030 AC5: issue-3030");
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort") == 3030,
+          "3030 AC5: schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort");
+    CHECK(href(cs, "signature-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort") ==
+              3030,
+          "3030 AC5: signature-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort");
     CHECK(href(cs, "type-linear-proof-cleared-on-abort-wired") == 1, "3030 AC5: wired");
     CHECK(href(cs, "type-linear-proof-cleared-on-abort-total") >= 0, "3030 AC5: total");
-    CHECK(href(cs, "schema-3006") == 3006, "3030 AC5: schema-3006 preserved");
-    CHECK(href(cs, "schema-2964") == 2964, "3030 AC5: schema-2964 preserved");
+    CHECK(href(cs, "schema-linear-fast-path-dirty-revalidate-wired-compat") == 3006,
+          "3030 AC5: schema-linear-fast-path-dirty-revalidate-wired-compat preserved");
+    CHECK(href(cs, "schema-linear-fast-path-unified-wired-compat") == 2964,
+          "3030 AC5: schema-linear-fast-path-unified-wired-compat preserved");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("clear_type_linear_commit_proof_on_abort") != std::string::npos,
           "3030 AC5: boundary calls clear");
@@ -1154,7 +1188,8 @@ static void ac3032_hermetic_invalidate() {
     CHECK(!linear_ir_fastpath_try_skip(), "3032: cannot skip after miss");
     {
         CompilerService cs;
-        CHECK(href(cs, "schema-3032") == 3032, "3032: schema-3032 on escape-postmutate");
+        CHECK(href(cs, "schema-rehydrate-miss-invalidate") == 3032,
+              "3032: schema-rehydrate-miss-invalidate on escape-postmutate");
         CHECK(href(cs, "rehydrate-miss-invalidate-wired") == 1, "3032: wired");
     }
     g_typed_mutation_audit_counters.production_defaults_active.store(save,
@@ -1187,7 +1222,8 @@ static void ac3063_hermetic_success_invalidate() {
     CHECK(!linear_ir_fastpath_try_skip(), "3063: cannot skip after restamp gen");
     {
         CompilerService cs;
-        CHECK(href(cs, "schema-3063") == 3063, "3063: schema-3063 on escape-postmutate");
+        CHECK(href(cs, "schema-steal-densify-success-invalidate") == 3063,
+              "3063: schema-steal-densify-success-invalidate on escape-postmutate");
         CHECK(href(cs, "steal-densify-success-invalidate-wired") == 1, "3063: wired");
     }
     g_typed_mutation_audit_counters.production_defaults_active.store(save,
@@ -1222,7 +1258,8 @@ static void ac3085_hermetic_lowering_block() {
     CHECK(aura_linear_fast_path_depth_or_densify_block() != 0, "3085: lowering blocked");
     {
         CompilerService cs;
-        CHECK(href(cs, "schema-3085") == 3085, "3085: schema-3085 on escape-postmutate");
+        CHECK(href(cs, "schema-linear-fast-path-rehydrate-gen-elision") == 3085,
+              "3085: schema-linear-fast-path-rehydrate-gen-elision on escape-postmutate");
         CHECK(href(cs, "linear-fast-path-rehydrate-gen-elision-wired") == 1, "3085: wired");
     }
     g_typed_mutation_audit_counters.production_defaults_active.store(save,
@@ -1264,7 +1301,8 @@ static void ac3171_hermetic_clear_and_invalidate() {
     CHECK(!linear_ir_fastpath_try_skip(), "3171: cannot skip after restamp");
     {
         CompilerService cs;
-        CHECK(href(cs, "schema-3171") == 3171, "3171: schema-3171 on escape-postmutate");
+        CHECK(href(cs, "schema-linear-fast-path-steal-densify-clear-complete") == 3171,
+              "3171: schema-linear-fast-path-steal-densify-clear-complete on escape-postmutate");
         CHECK(href(cs, "linear-fast-path-steal-densify-clear-complete-wired") == 1, "3171: wired");
     }
     g_typed_mutation_audit_counters.production_defaults_active.store(save,

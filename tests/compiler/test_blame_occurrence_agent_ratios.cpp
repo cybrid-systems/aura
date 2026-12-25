@@ -8,7 +8,7 @@
 //   AC3: occurrence_narrowing_post_mutate_hit_rate in 0..10000
 //   AC4: linear + provenance consistency ratios present
 //   AC5: multi-delta mutate — ratios remain well-formed; health-score folds them
-//   AC6: schema-2030 wire flags on both agent-facing queries
+//   AC6: schema-blame-occurrence-ratios-wired-compat wire flags on both agent-facing queries
 //   AC7: no new public stats prim (SlimSurface); register_stats_impl only
 
 #include "test_harness.hpp"
@@ -83,7 +83,8 @@ static void ac1_source() {
     CHECK(q.find("occurrence_narrowing_post_mutate_hit_rate") != std::string::npos,
           "occurrence hit rate key");
     CHECK(q.find("linear-occurrence-consistency-bp") != std::string::npos, "linear occ ratio");
-    CHECK(q.find("schema-2030") != std::string::npos, "schema-2030");
+    CHECK(q.find("schema-blame-occurrence-ratios-wired-compat") != std::string::npos,
+          "schema-blame-occurrence-ratios-wired-compat");
     // Both agent surfaces
     CHECK(q.find("query:self-evo-stats") != std::string::npos, "self-evo-stats");
     CHECK(q.find("query:type-incremental-fidelity-stats") != std::string::npos, "fidelity-stats");
@@ -162,18 +163,21 @@ static void ac5_multi_delta() {
 }
 
 static void ac6_schema_wire() {
-    std::println("\n--- AC6: schema-2030 + wire flags ---");
+    std::println("\n--- AC6: schema-blame-occurrence-ratios-wired-compat + wire flags ---");
     CompilerService cs;
     seed(cs);
     auto h1 = cs.eval("(engine:metrics \"query:self-evo-stats\")");
     CHECK(h1 && is_hash(*h1), "self-evo hash");
-    CHECK(evo(cs, "schema-2030") == 2030, "self-evo schema-2030");
-    CHECK(evo(cs, "issue-2030") == 2030, "self-evo issue-2030");
+    CHECK(evo(cs, "schema-blame-occurrence-ratios-wired-compat") == 2030,
+          "self-evo schema-blame-occurrence-ratios-wired-compat");
+    CHECK(evo(cs, "signature-blame-occurrence-ratios-wired-compat") == 2030,
+          "self-evo signature-blame-occurrence-ratios-wired-compat");
     CHECK(evo(cs, "blame-occurrence-ratios-wired") == 1, "self-evo wired");
     CHECK(evo(cs, "schema") == 1909 || evo(cs, "schema") == 2030, "primary lineage 1909");
     auto h2 = cs.eval("(engine:metrics \"query:type-incremental-fidelity-stats\")");
     CHECK(h2 && is_hash(*h2), "fidelity hash");
-    CHECK(fid(cs, "schema-2030") == 2030, "fidelity schema-2030");
+    CHECK(fid(cs, "schema-blame-occurrence-ratios-wired-compat") == 2030,
+          "fidelity schema-blame-occurrence-ratios-wired-compat");
     CHECK(fid(cs, "blame-occurrence-ratios-wired") == 1, "fidelity wired");
 }
 

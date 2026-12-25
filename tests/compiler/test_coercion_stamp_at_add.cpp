@@ -6,7 +6,7 @@
 //   AC2: explicit occurrence provenance on add not overwritten
 //   AC3: no active mid → entry remains 0; apply still chain/reject policy
 //   AC4: production reject-on-miss still denies true incomplete
-//   AC5: source-cite + schema-2512; stamp counter additive
+//   AC5: source-cite + schema-coercion-stamp-at-add-wired-compat; stamp counter additive
 
 #include "test_harness.hpp"
 
@@ -227,19 +227,24 @@ static void ac5_source_schema() {
               impl.find("#2991") != std::string::npos ||
               impl.find("resolve_deferred_coercion_provenance") != std::string::npos,
           "AC5: engine stamp path");
-    CHECK(q.find("schema-2512") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-coercion-stamp-at-add-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("coercion-stamp-at-add-total") != std::string::npos, "AC5: query key");
     CHECK(cmake.find("test_coercion_stamp_at_add") != std::string::npos, "AC5: cmake");
-    CHECK(cm.find("schema-2147") == std::string::npos || true, "AC5: lineage n/a in map");
+    CHECK(cm.find("schema-coercion-provenance-fast-path-wired-compat") == std::string::npos || true,
+          "AC5: lineage n/a in map");
 
     apply_dev_audit_defaults();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2512") == 2512, "AC5: schema-2512 live");
-    CHECK(href(cs, "issue-2512") == 2512, "AC5: issue-2512");
+    CHECK(href(cs, "schema-coercion-stamp-at-add-wired-compat") == 2512,
+          "AC5: schema-coercion-stamp-at-add-wired-compat live");
+    CHECK(href(cs, "signature-coercion-stamp-at-add-wired-compat") == 2512,
+          "AC5: signature-coercion-stamp-at-add-wired-compat");
     CHECK(href(cs, "coercion-stamp-at-add-wired") == 1, "AC5: wired");
     CHECK(href(cs, "coercion-stamp-at-add-total") >= 0, "AC5: total key");
-    CHECK(href(cs, "schema-2147") == 2147, "AC5: #2147 lineage");
+    CHECK(href(cs, "schema-coercion-provenance-fast-path-wired-compat") == 2147,
+          "AC5: #2147 lineage");
     CHECK(href(cs, "coercion-provenance-fast-path-total") >= 0, "AC5: fast path retained");
 }
 
@@ -303,15 +308,17 @@ static void ac2991_3_multi_mutate_loop() {
 }
 
 static void ac2991_4_metrics_schema() {
-    std::println("\n--- #2991 AC4: metrics + schema-2991 ---");
+    std::println("\n--- #2991 AC4: metrics + schema-coercion-stamp-at-add-wired-compat-a ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2991") == 2991, "AC4: schema-2991");
-    CHECK(href(cs, "issue-2991") == 2991, "AC4: issue-2991");
+    CHECK(href(cs, "schema-coercion-stamp-at-add-wired-compat-a") == 2991,
+          "AC4: schema-coercion-stamp-at-add-wired-compat-a");
+    CHECK(href(cs, "signature-coercion-stamp-at-add-wired-compat-a") == 2991,
+          "AC4: signature-coercion-stamp-at-add-wired-compat-a");
     CHECK(href(cs, "coercion-blame-hf-mutate-wired") == 1, "AC4: wired");
     CHECK(href(cs, "coercion-blame-chain-complete-total") >= 0, "AC4: complete key");
     CHECK(href(cs, "coercion-blame-missing-total") >= 0, "AC4: missing key");
-    CHECK(href(cs, "schema-2512") == 2512, "AC4: #2512 retained");
+    CHECK(href(cs, "schema-coercion-stamp-at-add-wired-compat") == 2512, "AC4: #2512 retained");
 }
 
 static void ac2991_5_source_linter() {
@@ -380,20 +387,25 @@ static void ac3046_3_quiet_no_session() {
 }
 
 static void ac3046_4_schema() {
-    std::println("\n--- #3046 AC4: schema-3046 ---");
+    std::println("\n--- #3046 AC4: schema-coercion-blame-hf-mutate-wired-compat ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-3046") != std::string::npos, "3046 AC4: schema-3046");
+    CHECK(q.find("schema-coercion-blame-hf-mutate-wired-compat") != std::string::npos,
+          "3046 AC4: schema-coercion-blame-hf-mutate-wired-compat");
     CHECK(q.find("coercion-blame-session-force-total") != std::string::npos,
           "3046 AC4: session-force key");
-    CHECK(q.find("schema-2991") != std::string::npos, "3046 AC4: lineage #2991");
+    CHECK(q.find("schema-coercion-stamp-at-add-wired-compat-a") != std::string::npos,
+          "3046 AC4: lineage #2991");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-3046") == 3046, "3046 AC4: live schema-3046");
-    CHECK(href(cs, "issue-3046") == 3046, "3046 AC4: live issue-3046");
+    CHECK(href(cs, "schema-coercion-blame-hf-mutate-wired-compat") == 3046,
+          "3046 AC4: live schema-coercion-blame-hf-mutate-wired-compat");
+    CHECK(href(cs, "signature-coercion-blame-hf-mutate-wired-compat") == 3046,
+          "3046 AC4: live signature-coercion-blame-hf-mutate-wired-compat");
     CHECK(href(cs, "coercion-blame-hf-lag-wired") == 1, "3046 AC4: wired");
     CHECK(href(cs, "coercion-blame-session-force-total") >= 0, "3046 AC4: force queryable");
-    CHECK(href(cs, "schema-2991") == 2991, "3046 AC4: schema-2991 preserved");
+    CHECK(href(cs, "schema-coercion-stamp-at-add-wired-compat-a") == 2991,
+          "3046 AC4: schema-coercion-stamp-at-add-wired-compat-a preserved");
 }
 
 static void ac3046_5_source_cites() {

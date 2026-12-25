@@ -5,7 +5,7 @@
 //   AC1: soft-boundary agent body → depth>0, is_at_mutation_boundary_safe false
 //   AC2: mutation_boundary=false pure path → no soft enter (skip_pure++)
 //   AC3: nested enter/release balanced (no depth leak)
-//   AC4: query:orch-module-stats schema-2118 + entered metric
+//   AC4: query:orch-module-stats schema-orch-agent-soft-boundary-wired-compat + entered metric
 //   AC5: source wiring + soft vs full Guard on fiber
 
 #include "test_harness.hpp"
@@ -184,11 +184,14 @@ static void ac3_nested_no_leak() {
 }
 
 static void ac4_query() {
-    std::println("\n--- AC4: query:orch-module-stats schema-2118 ---");
+    std::println(
+        "\n--- AC4: query:orch-module-stats schema-orch-agent-soft-boundary-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2118") == 2118, "schema-2118");
-    CHECK(href(cs, "issue-2118") == 2118, "issue-2118");
+    CHECK(href(cs, "schema-orch-agent-soft-boundary-wired-compat") == 2118,
+          "schema-orch-agent-soft-boundary-wired-compat");
+    CHECK(href(cs, "signature-orch-agent-soft-boundary-wired-compat") == 2118,
+          "signature-orch-agent-soft-boundary-wired-compat");
     CHECK(href(cs, "orch-agent-soft-boundary-wired") == 1, "wired");
     CHECK(href(cs, "orch_agent_boundary_entered_total") >= 0, "entered key");
     CHECK(href(cs, "orch_agent_steal_skipped_boundary_total") >= 0, "steal skip key");

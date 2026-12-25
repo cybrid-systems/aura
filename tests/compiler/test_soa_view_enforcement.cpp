@@ -9,9 +9,9 @@
 //   AC3: check_pipeline_dod_compliance + run_pipeline enforcement
 //   AC4: EDSL hot-path counters (matcher/children/mutate/apply) advance
 //   AC5: edsl_column_access_ratio_bp ≥ 90% after exercise (or hits-only)
-//   AC6: query:soa-view-enforcement-stats schema-1918 + phase 3
-//   AC7: query:production-sweep-1241-1245-stats schema-1918 + concept enforced
-//   AC8: multi-round mutate + pattern + apply stress; schema holds
+//   AC6: query:soa-view-enforcement-stats schema-hot-pass-dod-compliant-wired-compat + phase 3
+//   AC7: query:production-sweep-1241-1245-stats schema-hot-pass-dod-compliant-wired-compat +
+//   concept enforced AC8: multi-round mutate + pattern + apply stress; schema holds
 
 #include "test_harness.hpp"
 
@@ -161,15 +161,20 @@ static void ac5_ratio_gate() {
 }
 
 static void ac6_enforcement_stats() {
-    std::println("\n--- AC6: query:soa-view-enforcement-stats schema-1918 ---");
+    std::println("\n--- AC6: query:soa-view-enforcement-stats "
+                 "schema-hot-pass-dod-compliant-wired-compat ---");
     CompilerService cs;
     record_edsl_matcher_soa_path();
     record_edsl_apply_soa_path();
     auto h = cs.eval("(engine:metrics \"query:soa-view-enforcement-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "schema") == 1619, "lineage schema 1619");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-1918") == 1918, "schema-1918");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "issue-1918") == 1918, "issue-1918");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat") == 1918,
+          "schema-hot-pass-dod-compliant-wired-compat");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "signature-hot-pass-dod-compliant-wired-compat") == 1918,
+          "signature-hot-pass-dod-compliant-wired-compat");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "enforcement-phase") >= 3, "phase ≥ 3");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "soa-view-concept-enforced") == 1 ||
               href(cs, "query:soa-view-enforcement-stats", "concept-enforced") == 1,
@@ -188,15 +193,20 @@ static void ac6_enforcement_stats() {
 }
 
 static void ac7_production_sweep() {
-    std::println("\n--- AC7: query:production-sweep-1241-1245-stats schema-1918 ---");
+    std::println("\n--- AC7: query:production-sweep-1241-1245-stats "
+                 "schema-hot-pass-dod-compliant-wired-compat ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:production-sweep-1241-1245-stats\")");
     CHECK(r && is_hash(*r), "sweep hash");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema") == 1241, "schema 1241");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "soa-view-concept-enforced") == 1,
           "soa-view-concept-enforced");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema-1918") == 1918, "schema-1918");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "issue-1918") == 1918, "issue-1918");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "schema-hot-pass-dod-compliant-wired-compat") == 1918,
+          "schema-hot-pass-dod-compliant-wired-compat");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "signature-hot-pass-dod-compliant-wired-compat") == 1918,
+          "signature-hot-pass-dod-compliant-wired-compat");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "enforcement-phase") >= 3,
           "phase ≥ 3");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "hot-pass-dod-compliant-wired") == 1,
@@ -240,7 +250,9 @@ static void ac8_stress() {
     CHECK(load_u64(g_edsl_apply_soa_hits) > apply0, "apply path advanced under stress");
     CHECK(load_u64(g_edsl_mutate_soa_hits) > mut0, "mutate path advanced under stress");
     CHECK(load_u64(g_edsl_matcher_soa_hits) >= match0, "matcher non-decreasing");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-1918") == 1918, "schema holds");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat") == 1918,
+          "schema holds");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "soa-view-concept-enforced") == 1,
           "concept still 1");
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");

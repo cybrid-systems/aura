@@ -5,7 +5,7 @@
 //   AC1: generation advance after stamp → resume mismatch + fence hit
 //   AC2: steady-state no-mutate: matching stamp → zero fence hits
 //   AC3: mark_block_dirty advances process-global fence
-//   AC4: additive metric / schema-2432 query keys
+//   AC4: additive metric / schema-ir-generation-fence-wired-compat query keys
 //   AC5: should_relower still honors soa_generation (#2111 intact)
 //   #3314 AC1–AC4: append-only offsetof/sizeof stamps on IR SoA dirty/
 //                  column tail + DensifyConsistencyReport + LayoutStamp
@@ -178,8 +178,10 @@ int run_test_ir_soa_layout_stamp() {
         CompilerService cs;
         CHECK(cs.eval("(set-code \"1\")").has_value(), "set-code q");
         CHECK(cs.eval("(eval-current)").has_value(), "eval q");
-        CHECK(href(cs, "schema-2432") == 2432, "AC4: schema-2432");
-        CHECK(href(cs, "issue-2432") == 2432, "AC4: issue-2432");
+        CHECK(href(cs, "schema-ir-generation-fence-wired-compat") == 2432,
+              "AC4: schema-ir-generation-fence-wired-compat");
+        CHECK(href(cs, "signature-ir-generation-fence-wired-compat") == 2432,
+              "AC4: signature-ir-generation-fence-wired-compat");
         CHECK(href(cs, "ir-generation-fence-wired") == 1, "AC4: wired");
         CHECK(href(cs, "ir-generation-fence-hit-total") >= 0, "AC4: hit total");
         CHECK(href(cs, "layout-stamp-ir-soa-generation") >= 0, "AC4: stamp field exposed");

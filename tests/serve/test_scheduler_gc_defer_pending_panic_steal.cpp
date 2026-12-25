@@ -13,7 +13,7 @@
 //   AC7: per-evaluator discriminator (#2002) — distinct ids don't collide
 //   AC8: steal-style clear of orphan defer + overflow counter (#2086)
 //   AC9: unified GcDeferReason bitmask (#2088) + per-reason arm totals
-//   AC12: query:gc-defer-reason-stats schema-2088 surface
+//   AC12: query:gc-defer-reason-stats schema-schema-compat-l surface
 //   AC_O1: #2173 ProcessWide overflow bumps counter + process depth
 //   AC_O2: #2173 HardFail → arm rejected, process depth unchanged
 //   AC_O3: #2173 steal clear still zeros depth under HardFail
@@ -27,7 +27,8 @@
 //   fill the table.
 //   AC_2338_1: set_gc_defer_production_locked + gc_defer_production_locked
 //              setters/getters exist and round-trip (compile + link + run).
-//   AC_2338_2: schema-2338 + issue-2338 + gc-defer-overflow-production-locked
+//   AC_2338_2: schema-gc-defer-overflow-production-locked-compat +
+//   signature-gc-defer-overflow-production-locked-compat + gc-defer-overflow-production-locked
 //              sentinels reachable via query:gc-defer-reason-stats.
 //   AC_2338_3: source-cite wire-up in security_defaults.hh
 //              (set_gc_defer_production_locked(!dev_off) call present).
@@ -659,8 +660,8 @@ static void ac_o4_capacity_clamp_and_env() {
     // Source-cite: query:gc-defer-reason-stats exposes new keys.
     std::ifstream ep("src/compiler/evaluator_primitives_obs_jit.cpp");
     std::string ep_contents((std::istreambuf_iterator<char>(ep)), std::istreambuf_iterator<char>());
-    CHECK(ep_contents.find("schema-2173") != std::string::npos,
-          "AC_O4: query prim exposes schema-2173 key");
+    CHECK(ep_contents.find("schema-defer-because-mutation-hold-compat") != std::string::npos,
+          "AC_O4: query prim exposes schema-defer-because-mutation-hold-compat key");
     CHECK(ep_contents.find("max-armed-effective") != std::string::npos,
           "AC_O4: query prim exposes max-armed-effective key");
     CHECK(ep_contents.find("overflow-policy") != std::string::npos,
@@ -955,19 +956,20 @@ static void ac2338_1_production_lock_roundtrip() {
     aura::gc_hooks::set_gc_defer_production_locked(saved);
 }
 
-// Issue #2338 AC_2338_2: schema-2338 + issue-2338 +
-// gc-defer-overflow-production-locked sentinels reachable via
-// query:gc-defer-reason-stats. Verifies the query surface exposes the
+// Issue #2338 AC_2338_2: schema-gc-defer-overflow-production-locked-compat +
+// signature-gc-defer-overflow-production-locked-compat + gc-defer-overflow-production-locked
+// sentinels reachable via query:gc-defer-reason-stats. Verifies the query surface exposes the
 // production lock state + lineage sentinels so Agents can confirm the
 // gate is engaged end-to-end.
 static void ac2338_2_query_schema() {
     std::println("\n--- AC_2338_2: schema/issue/production-locked sentinels ---");
     CompilerService cs;
     (void)cs.eval("(let ((y 7)) y)");
-    const auto schema = href(cs, "schema-2338");
-    CHECK(schema == 2338, "AC_2338_2.1: schema-2338 == 2338");
-    const auto issue = href(cs, "issue-2338");
-    CHECK(issue == 2338, "AC_2338_2.2: issue-2338 == 2338");
+    const auto schema = href(cs, "schema-gc-defer-overflow-production-locked-compat");
+    CHECK(schema == 2338, "AC_2338_2.1: schema-gc-defer-overflow-production-locked-compat == 2338");
+    const auto issue = href(cs, "signature-gc-defer-overflow-production-locked-compat");
+    CHECK(issue == 2338,
+          "AC_2338_2.2: signature-gc-defer-overflow-production-locked-compat == 2338");
     const auto prod_locked = href(cs, "gc-defer-overflow-production-locked");
     CHECK(prod_locked == 0 || prod_locked == 1,
           "AC_2338_2.3: gc-defer-overflow-production-locked reachable (0 or 1)");
@@ -1092,11 +1094,14 @@ static void ac2710_5_query_keys_added() {
           "AC5: obs_jit exposes camelCase ok_total");
     CHECK(ob.find("panic-contract-hard-wired") != std::string::npos,
           "AC5: obs_jit exposes panic-contract-hard-wired sentinel");
-    CHECK(ob.find("schema-2710") != std::string::npos, "AC5: schema-2710 sentinel");
-    CHECK(ob.find("issue-2710") != std::string::npos, "AC5: issue-2710 sentinel");
+    CHECK(ob.find("schema-panic-contract-hard-wired-compat") != std::string::npos,
+          "AC5: schema-panic-contract-hard-wired-compat sentinel");
+    CHECK(ob.find("signature-panic-contract-hard-wired-compat") != std::string::npos,
+          "AC5: signature-panic-contract-hard-wired-compat sentinel");
     CHECK(ob.find("panic-checkpoint-cleared-on-steal-total") != std::string::npos,
           "AC5: #2667 surface preserved");
-    CHECK(ob.find("schema-2667") != std::string::npos, "AC5: schema-2667 preserved");
+    CHECK(ob.find("schema-panic-checkpoint-cleared-on-steal-wired-compat") != std::string::npos,
+          "AC5: schema-panic-checkpoint-cleared-on-steal-wired-compat preserved");
 }
 
 // Issue #2710 AC6: source-cite + linter + no docs/design/.

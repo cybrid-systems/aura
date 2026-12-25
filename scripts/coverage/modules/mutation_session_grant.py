@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC2  outermost MutationBoundary exit calls revoke_session_grants_for_mid
   AC3  live_session_grants early-out (zero cost when empty)
   AC4  interop with single_use / high-risk force / durable path
-  AC5  schema-2944 + session counters on posture
+  AC5  schema-capability-single-use-consumed-wired-compat + session counters on posture
   AC6  source-cite + tests; no invent/design
 
 Exit 0 = all rows satisfied.
@@ -72,7 +72,7 @@ def main() -> int:
         fails.append("AC4: grant_effect_session must interop with high-risk force")
 
     # AC5
-    must("schema-2944", "AC5", posture)
+    must("schema-capability-single-use-consumed-wired-compat", "AC5", posture)
     must("mutation-session-grant-wired", "AC5", posture)
     must("capability-session-grant-total", "AC5", posture)
     must("capability-session-revoke-total", "AC5", posture)

@@ -10,7 +10,7 @@ Contract:
   AC1 persist → stamp → ensure → grant_type_export_authority
   AC2 Soft: no durable persist
   AC3 Full fail / !success discards provisional + clears authority
-  AC4 schema-3004; preserve #2938/#2910/#2964
+  AC4 schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic; preserve #2938/#2910/#2964
   AC5 extend test_occurrence_goal_persist_rehydrate; linter; no docs/design
 
 Exit 0 = all rows satisfied.
@@ -84,9 +84,9 @@ def main() -> int:
     must("outermost && !success", "AC3", mb)
     must("ac3004_3_discard_provisional_on_fail", "AC3", test)
 
-    must_key("schema-3004", "AC4", q)
+    must_key("schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic", "AC4", q)
     must_key("occurrence-persist-audit-atomic-wired", "AC4", q)
-    must("schema-2938", "AC4 lineage", q)
+    must("schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot", "AC4 lineage", q)
     must("linear_fast_path_ok", "AC4 #2964", tma)
     must("ac3004_4_schema_and_lineage", "AC4", test)
 

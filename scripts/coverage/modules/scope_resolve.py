@@ -6,7 +6,7 @@ AC:
   1. AgentScope::find + orch:scope-resolve
   2. Miss → not-found; no global registry
   3. include-descendants hierarchy
-  4. Metrics scope_resolve_total / miss + schema-2926
+  4. Metrics scope_resolve_total / miss + schema-schema-compat-ad
   5. MVP linter green (no AgentRegistry class)
   6. Extend test_orch_scope; no invent; no docs/design/
 """
@@ -47,7 +47,7 @@ def main() -> int:
     must("not-found" in agent, "AC2: not-found status")
     must("scope_resolve_total" in spawn_h, "AC4: resolve_total metric")
     must("scope_resolve_miss_total" in spawn_h, "AC4: miss metric")
-    must("schema-2926" in agent, "AC4: schema-2926")
+    must("schema-schema-compat-ad" in agent, "AC4: schema-schema-compat-ad")
     must("scope-resolve-total" in agent, "AC4: query key")
 
     must("class AgentRegistry" not in scope_h, "AC5: no AgentRegistry in agent_scope")

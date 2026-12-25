@@ -363,7 +363,8 @@ static void ac2966_1_no_workspace_observable() {
     CHECK(href_ws_snap(cs, "last-ast-snapshot-fail-reason") == 2,
           "2966 AC1: last reason code = no-workspace (2)");
     CHECK(href_ws_snap(cs, "ast-snapshot-fail-total") >= 1, "2966 AC1: fail total bumps");
-    CHECK(href_ws_snap(cs, "schema-2966") == 2966, "2966 AC1: schema-2966");
+    CHECK(href_ws_snap(cs, "schema-ast-snapshot-entries-compat") == 2966,
+          "2966 AC1: schema-ast-snapshot-entries-compat");
     CHECK(href_ws_snap(cs, "ast-snapshot-fail-wired") == 1, "2966 AC1: wired");
 }
 
@@ -412,7 +413,8 @@ static void ac2966_4_source_cite() {
     CHECK(ast.find("set-code") != std::string::npos, "2966 AC4: contract cites set-code");
     CHECK(ixx.find("last_ast_snapshot_fail_reason") != std::string::npos,
           "2966 AC4: evaluator field");
-    CHECK(q.find("schema-2966") != std::string::npos, "2966 AC4: query schema");
+    CHECK(q.find("schema-ast-snapshot-entries-compat") != std::string::npos,
+          "2966 AC4: query schema");
     CHECK(q.find("last-ast-snapshot-fail-reason") != std::string::npos, "2966 AC4: query key");
     CHECK(t.find("ac2966_1_no_workspace_observable") != std::string::npos, "2966 AC4: AC1 test");
     CHECK(!lint.empty() && lint.find("2966") != std::string::npos, "2966 AC4: linter");

@@ -88,8 +88,8 @@ def main() -> int:
     must("AC10 (Issue #3195)", "AC5 residual-zero suite", t_zero)
     must("AC13: live residual_zero latch", "AC5 residual-zero live", t_zero)
     must("3195 AC1", "AC5 strong-entry live", t_abi)
-    must("schema-3195", "AC5 schema", qts)
-    must("issue-3195", "AC5 issue stamp", qts)
+    must("schema-marker-compat-s", "AC5 schema", qts)
+    must("signature-marker-compat-t", "AC5 issue stamp", qts)
     must("check_domain_misc", "AC6 wiring", wired_text)
 
     if (ROOT / "tests" / "issues" / "test_issue_3195.cpp").is_file():

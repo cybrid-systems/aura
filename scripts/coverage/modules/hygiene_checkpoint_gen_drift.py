@@ -58,7 +58,7 @@ def main() -> int:
         fails.append("AC1: restamp must run on gen-drift refuse path")
 
     must("Issue #3252", "AC1 ixx", ixx)
-    must("schema-3252", "AC5 additive schema", q)
+    must("schema-marker-compat-t", "AC5 additive schema", q)
     must("hygiene-checkpoint-gen-drift-wired", "AC5 wired", q)
     must("ac3252_prod_gen_drift_restamp_homology", "AC4 prod test", test)
     must("ac3252_soft_gen_drift_zero_extra", "AC5 Soft test", test)

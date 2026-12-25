@@ -12,8 +12,8 @@
 //   AC5:  query:closure-view-lifetime-stats schema 1888 (#1888 AC5)
 //   AC6:  erase_active_closure tombstones before erase (#1888 AC6)
 //   AC7:  source cites #1926; revalidate_closure_snapshot + dual-epoch stamp (#1926 AC1)
-//   AC8:  query:closure-view-lifetime-stats schema-1926 + AC metric keys (#1926 AC2)
-//   AC9:  make_closure_view stamps source_lifetime_version + bridge_bridge_epoch (#1926 AC3)
+//   AC8:  query:closure-view-lifetime-stats schema-dual-epoch-wired-compat + AC metric keys (#1926
+//   AC2) AC9:  make_closure_view stamps source_lifetime_version + bridge_bridge_epoch (#1926 AC3)
 //   AC10: move/tombstone → strong check fails; dangling/invalid counters bump (#1926 AC4)
 //   AC11: revalidate_closure_snapshot rejects after erase_active_closure (#1926 AC5)
 //   AC12: find_active_closure returns nullopt for tombstoned entries (#1926 AC6)
@@ -198,13 +198,15 @@ static void ac1926_1_source() {
 }
 
 static void ac1926_2_schema() {
-    std::println("\n--- AC8: schema-1926 on closure-view-lifetime-stats (#1926 AC2) ---");
+    std::println(
+        "\n--- AC8: schema-dual-epoch-wired-compat on closure-view-lifetime-stats (#1926 AC2) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:closure-view-lifetime-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 1888, "lineage 1888");
-    CHECK(href(cs, "schema-1926") == 1926, "schema-1926");
-    CHECK(href(cs, "issue-1926") == 1926, "issue-1926");
+    CHECK(href(cs, "schema-dual-epoch-wired-compat") == 1926, "schema-dual-epoch-wired-compat");
+    CHECK(href(cs, "signature-dual-epoch-wired-compat") == 1926,
+          "signature-dual-epoch-wired-compat");
     CHECK(href(cs, "snapshot-revalidate-wired") == 1, "revalidate wired");
     CHECK(href(cs, "dual-epoch-wired") == 1, "dual-epoch wired");
     CHECK(href(cs, "dangling-prevented") >= 0, "dangling key");

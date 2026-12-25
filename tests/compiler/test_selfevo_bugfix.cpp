@@ -40,7 +40,8 @@ int run_test_selfevo_bugfix() {
         auto r = cs.eval("(engine:metrics \"query:self-evo-pipeline-stats\")");
         CHECK(r && is_hash(*r), "query:self-evo-pipeline-stats is hash");
         CHECK(href(cs, "query:self-evo-pipeline-stats", "schema") == 941, "schema 941");
-        CHECK(href(cs, "query:self-evo-pipeline-stats", "issue-954") == 954, "issue-954 field");
+        CHECK(href(cs, "query:self-evo-pipeline-stats", "signature-marker-compat-ao") == 954,
+              "signature-marker-compat-ao field");
         CHECK(href(cs, "query:self-evo-pipeline-stats", "active") == 1, "pipeline active");
     }
 

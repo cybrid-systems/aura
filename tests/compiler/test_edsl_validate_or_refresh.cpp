@@ -7,9 +7,9 @@
 //   AC2: multi-round stress: capture ref → N structural mutates → consume
 //        without explicit refresh → auto-refresh or loud fail; never
 //        dangling / wrong-gen view
-//   AC3: query:stable-ref-provenance-stats schema-2186 + auto-refresh counters
-//   AC4: wrap_epoch hard-fail remains non-refreshable (#2056 lineage)
-//   AC5: unit + integration under tests/compiler/
+//   AC3: query:stable-ref-provenance-stats schema-edsl-validate-or-refresh-compat + auto-refresh
+//   counters AC4: wrap_epoch hard-fail remains non-refreshable (#2056 lineage) AC5: unit +
+//   integration under tests/compiler/
 
 #include "test_harness.hpp"
 
@@ -74,22 +74,26 @@ int run_test_edsl_validate_or_refresh() {
     std::println("=== Issue #2186: EDSL validate_or_refresh zero-tolerance ===");
     CHECK(kEdslValidateOrRefreshIssue == 2186, "issue stamp constant");
 
-    // ── AC3 / AC5: schema-2186 on provenance-stats surface ──
+    // ── AC3 / AC5: schema-edsl-validate-or-refresh-compat on provenance-stats surface ──
     {
-        std::println("\n--- AC3: schema-2186 + ensure counters surface ---");
+        std::println(
+            "\n--- AC3: schema-edsl-validate-or-refresh-compat + ensure counters surface ---");
         reset_provenance_enforcement_for_test();
         CompilerService cs;
         CHECK(setup_workspace(cs), "workspace setup");
         auto h = cs.eval("(engine:metrics \"query:stable-ref-provenance-stats\")");
         CHECK(h && is_hash(*h), "stable-ref-provenance-stats returns hash");
-        CHECK(href_prov(cs, "schema-2186") == 2186, "schema-2186");
-        CHECK(href_prov(cs, "issue-2186") == 2186, "issue-2186");
+        CHECK(href_prov(cs, "schema-edsl-validate-or-refresh-compat") == 2186,
+              "schema-edsl-validate-or-refresh-compat");
+        CHECK(href_prov(cs, "signature-edsl-validate-or-refresh-compat") == 2186,
+              "signature-edsl-validate-or-refresh-compat");
         CHECK(href_prov(cs, "edsl-validate-or-refresh-enforced") == 1,
               "edsl-validate-or-refresh-enforced");
         CHECK(href_prov(cs, "edsl-query-consume-via-ensure") == 1, "edsl-query-consume-via-ensure");
         // Lineage keys still present.
         CHECK(href_prov(cs, "schema") == 1630, "base schema 1630 retained");
-        CHECK(href_prov(cs, "schema-2056") == 2056, "schema-2056 retained");
+        CHECK(href_prov(cs, "schema-provenance-mismatch-compat") == 2056,
+              "schema-provenance-mismatch-compat retained");
         CHECK(href_prov(cs, "ensure-valid-calls") >= 0, "ensure-valid-calls present");
         CHECK(href_prov(cs, "stable-ref-auto-refresh-total") >= 0,
               "stable-ref-auto-refresh-total present");
@@ -244,8 +248,9 @@ int run_test_edsl_validate_or_refresh() {
         CHECK(refresh1 > refresh0 || flat_refresh1 > flat_refresh0,
               "auto-refresh counters grew under multi-round load (AC3)");
 
-        // Stats surface still reports schema-2186 after workload.
-        CHECK(href_prov(cs, "schema-2186") == 2186, "schema-2186 after stress");
+        // Stats surface still reports schema-edsl-validate-or-refresh-compat after workload.
+        CHECK(href_prov(cs, "schema-edsl-validate-or-refresh-compat") == 2186,
+              "schema-edsl-validate-or-refresh-compat after stress");
         CHECK(href_prov(cs, "ensure-valid-calls") > 0, "ensure-valid-calls > 0 after stress");
     }
 

@@ -117,9 +117,9 @@ int run_test_cascade_bfs_invalidate_after_guard() {
         CHECK(qtot == static_cast<std::int64_t>(d1) || qdash == static_cast<std::int64_t>(d1) ||
                   qtot < 0 || qdash < 0,
               "AC2: query surface");
-        CHECK(href(cs, "schema-2812") == 2812 || href(cs, "cascade-bfs-invalidate-wired") == 1 ||
-                  qtot < 0,
-              "AC2: schema-2812 / wired");
+        CHECK(href(cs, "schema-cascade-bfs-invalidate-wired-compat") == 2812 ||
+                  href(cs, "cascade-bfs-invalidate-wired") == 1 || qtot < 0,
+              "AC2: schema-cascade-bfs-invalidate-wired-compat / wired");
     }
 
     // ── AC3: g captures f — rebind f, g's result updates ──

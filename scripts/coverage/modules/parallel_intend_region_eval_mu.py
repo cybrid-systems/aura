@@ -67,8 +67,8 @@ def main() -> int:
     must("rkey != 0", "AC1 zero-key stays locked", agent)
     # eval-serialized folds region unlock.
     must("region_unlocked_engaged", "AC1 eval-serialized fold", agent)
-    must("schema-3840", "AC1 schema", agent)
-    must("issue-3840", "AC1 issue stamp", agent)
+    must("schema-parallel-intend-region-concurrent-wired-compat", "AC1 schema", agent)
+    must("signature-parallel-intend-region-concurrent-wired-compat", "AC1 issue stamp", agent)
 
     # AC2 — Soft / zero-key stay serialized (tests + code comments).
     must("Soft / Serialized / BestEffortPure / zero-key", "AC2 keep mutex comment", agent)

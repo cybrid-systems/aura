@@ -259,9 +259,12 @@ int run_test_type_dirty_cone_dep_graph() {
         CHECK(mir1 >= mir0 || qmir >= 0, "mirror metric live after mutate");
         CHECK(href(cs, "query:dirty-cascade-stats", "type-dirty-cone-mirror-wired") == 1,
               "dirty-cascade wired");
-        CHECK(href(cs, "query:dirty-cascade-stats", "schema-2191") == 2191, "schema-2191");
-        CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-2191") == 2191,
-              "fidelity schema-2191");
+        CHECK(href(cs, "query:dirty-cascade-stats", "schema-type-dirty-cone-mirror-wired-compat") ==
+                  2191,
+              "schema-type-dirty-cone-mirror-wired-compat");
+        CHECK(href(cs, "query:type-incremental-fidelity-stats",
+                   "schema-type-dirty-cone-mirror-wired-compat") == 2191,
+              "fidelity schema-type-dirty-cone-mirror-wired-compat");
         CHECK(href(cs, "query:type-incremental-fidelity-stats", "type-dirty-cone-mirror-wired") ==
                   1,
               "fidelity wired");
@@ -329,7 +332,8 @@ int run_test_type_dirty_cone_dep_graph() {
         CHECK(pure.find("type_dirty_cone_mirrored_total") != std::string::npos, "metric atom");
         CHECK(pure.find("type_ir_cone_union_size") != std::string::npos, "union size metric");
         CHECK(tc.find("pull_cascade_ast_dirty_into") != std::string::npos, "pull in partial");
-        CHECK(obs.find("schema-2191") != std::string::npos, "obs schema-2191");
+        CHECK(obs.find("schema-type-dirty-cone-mirror-wired-compat") != std::string::npos,
+              "obs schema-type-dirty-cone-mirror-wired-compat");
     }
 
     reset_type_cone_metrics();

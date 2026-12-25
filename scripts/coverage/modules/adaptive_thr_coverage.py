@@ -86,14 +86,18 @@ def check() -> list:
     _must("adaptive_thr_bad_window_count{0}" in met, "AC4: adaptive_thr_bad_window_count counter missing", fails)
     _must("adaptive_thr_frozen{0}" in met, "AC4: adaptive_thr_frozen counter missing", fails)
 
-    # AC4 — 4 new query keys + schema-2248 lineage on query:incremental-relower-stats
+    # AC4 — 4 new query keys + schema-adaptive-thr-wired-compat-b lineage on query:incremental-relower-stats
     _must("adaptive-thr-current" in q, "AC4: adaptive-thr-current key missing", fails)
     _must("adaptive-thr-raises-total" in q, "AC4: adaptive-thr-raises-total key missing", fails)
     _must("adaptive-thr-decays-total" in q, "AC4: adaptive-thr-decays-total key missing", fails)
     _must("adaptive-thr-bad-window-count" in q, "AC4: adaptive-thr-bad-window-count key missing", fails)
     _must("adaptive-thr-frozen" in q, "AC4: adaptive-thr-frozen key missing", fails)
     _must("adaptive-thr-wired" in q, "AC4: adaptive-thr-wired sentinel missing", fails)
-    _must("schema-2248" in q and "issue-2248" in q, "AC4: schema-2248 / issue-2248 lineage missing", fails)
+    _must(
+        "schema-adaptive-thr-wired-compat-b" in q and "signature-adaptive-thr-wired-compat-b" in q,
+        "AC4: schema-adaptive-thr-wired-compat-b / signature-adaptive-thr-wired-compat-b lineage missing",
+        fails,
+    )
 
     # AC5 — test surface covers #2248 (ac2248 in test_adaptive_partial_relower_threshold.cpp)
     _must(

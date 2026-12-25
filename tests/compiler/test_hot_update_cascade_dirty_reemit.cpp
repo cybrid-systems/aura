@@ -8,9 +8,10 @@
 //   AC3: mark_define_dirty bumps dirty_notify_total (+ listeners)
 //   AC4: when reemit provider wired → cascade_reemit_trigger_total +
 //        reemit_candidates / success advance; region mask set
-//   AC5: query:hot-update-registry-stats schema-2035 keys
+//   AC5: query:hot-update-registry-stats schema-schema-c keys
 //   AC6: stable func-id preserve consistent across reemit rounds
-//   AC7 (#2090): query:hot-update-registry-stats schema-2090 keys +
+//   AC7 (#2090): query:hot-update-registry-stats schema-boundary-batch-deopt-unmatched-total-compat
+//   keys +
 //        3 new boundary counters (boundary-reemit-success-total /
 //        boundary-reemit-throttled-total / boundary-batch-deopt-
 //        unmatched-total) present
@@ -141,7 +142,7 @@ static void ac1_source() {
     CHECK(dirty.find("#2035") != std::string::npos, "service_dirty #2035");
     CHECK(!svc.empty() && svc.find("compute_region_mask_from_dirty") != std::string::npos,
           "compute_region_mask");
-    CHECK(!q.empty() && q.find("schema-2035") != std::string::npos, "query schema-2035");
+    CHECK(!q.empty() && q.find("schema-schema-c") != std::string::npos, "query schema-schema-c");
 }
 
 static void ac2_region_mask_logic() {
@@ -234,7 +235,7 @@ static void ac4_reemit_when_wired() {
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: query:hot-update-registry-stats schema-2035 ---");
+    std::println("\n--- AC5: query:hot-update-registry-stats schema-schema-c ---");
     // Ensure no leftover reemit provider from prior ACs (dangling userdata → UAF).
     aura_set_reemit_candidate_fn(nullptr, nullptr);
     aura_set_aot_emit_fn(nullptr, nullptr);
@@ -244,14 +245,14 @@ static void ac5_query_schema() {
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:hot-update-registry-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2035") == 2035, "schema-2035");
-    CHECK(href(cs, "issue-2035") == 2035, "issue-2035");
+    CHECK(href(cs, "schema-schema-c") == 2035, "schema-schema-c");
+    CHECK(href(cs, "signature-case-a") == 2035, "signature-case-a");
     CHECK(href(cs, "cascade-dirty-reemit-wired") == 1, "wired");
     CHECK(href(cs, "region-mask-from-dirty-total") >= 0, "from-dirty total");
     CHECK(href(cs, "cascade-reemit-trigger-total") >= 0, "trigger total");
     CHECK(href(cs, "last-region-mask-from-dirty") >= 0, "last mask");
     // Lineage retained.
-    CHECK(href(cs, "schema-1956") == 1956, "schema-1956 retained");
+    CHECK(href(cs, "schema-marker-compat-i") == 1956, "schema-marker-compat-i retained");
     CHECK(href(cs, "hot_update_registry_dirty_notify_total") >= 0, "dirty notify key");
 }
 
@@ -291,17 +292,20 @@ static void ac6_stable_id_across_reemit() {
     aura_clear_stable_func_id_map();
 }
 
-// Issue #2090: query:hot-update-registry-stats schema-2090 keys + the 3
-// new boundary counters (boundary-reemit-success-total /
+// Issue #2090: query:hot-update-registry-stats schema-boundary-batch-deopt-unmatched-total-compat
+// keys + the 3 new boundary counters (boundary-reemit-success-total /
 // boundary-reemit-throttled-total / boundary-batch-deopt-unmatched-total).
 // The 3 counters are bumped by the outermost MutationBoundaryGuard dtor
 // when dirty_or_env_restamp_this_boundary_ is set, so the initial values
 // are 0 on a fresh CompilerService (no boundary exits yet).
 static void ac7_query_schema() {
-    std::println("\n--- AC7 (#2090): query:hot-update-registry-stats schema-2090 ---");
+    std::println("\n--- AC7 (#2090): query:hot-update-registry-stats "
+                 "schema-boundary-batch-deopt-unmatched-total-compat ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2090") == 2090, "schema-2090=2090");
-    CHECK(href(cs, "issue-2090") == 2090, "issue-2090=2090");
+    CHECK(href(cs, "schema-boundary-batch-deopt-unmatched-total-compat") == 2090,
+          "schema-boundary-batch-deopt-unmatched-total-compat=2090");
+    CHECK(href(cs, "signature-boundary-batch-deopt-unmatched-total-compat") == 2090,
+          "signature-boundary-batch-deopt-unmatched-total-compat=2090");
     CHECK(href(cs, "boundary-reemit-success-total") >= 0,
           "boundary-reemit-success-total present (initial 0)");
     CHECK(href(cs, "boundary-reemit-throttled-total") >= 0,
@@ -309,8 +313,8 @@ static void ac7_query_schema() {
     CHECK(href(cs, "boundary-batch-deopt-unmatched-total") >= 0,
           "boundary-batch-deopt-unmatched-total present (initial 0)");
     // Lineage retained: 1956 + 2035 keys still present.
-    CHECK(href(cs, "schema-1956") == 1956, "schema-1956 retained");
-    CHECK(href(cs, "schema-2035") == 2035, "schema-2035 retained");
+    CHECK(href(cs, "schema-marker-compat-i") == 1956, "schema-marker-compat-i retained");
+    CHECK(href(cs, "schema-schema-c") == 2035, "schema-schema-c retained");
     CHECK(href(cs, "cascade-dirty-reemit-wired") == 1, "cascade wired retained");
 }
 
@@ -435,7 +439,8 @@ static void reset_runtime_after_cs() {
 // AC3: zero cost on common path — single relaxed load
 //      (has_deferred_reemit() check before bumper).
 // AC4: query keys reemit-deferred-seen-on-steal-total + ...-last-fiber-id
-//      + schema-2273 + issue-2273 lineage.
+//      + schema-reemit-deferred-seen-on-steal-last-fiber-id-compat +
+//      signature-reemit-deferred-seen-on-steal-last-fiber-id-compat lineage.
 // AC5: runtime smoke — call C ABI + verify counter + last_fiber_id.
 static void ac2273_deferred_reemit_seen_on_steal(CompilerService& cs) {
     std::println("\n--- AC #2273: deferred reemit steal-path observability ---");
@@ -461,13 +466,17 @@ static void ac2273_deferred_reemit_seen_on_steal(CompilerService& cs) {
           "AC2: steal-path bumper added BEFORE drain");
     // AC3: zero-cost via has_deferred_reemit() single load.
     CHECK(efm.find("has_deferred_reemit() != 0") != std::string::npos, "AC3: single-load guard");
-    // AC4: query keys + schema-2273 lineage.
+    // AC4: query keys + schema-reemit-deferred-seen-on-steal-last-fiber-id-compat lineage.
     CHECK(mutate.find("reemit-deferred-seen-on-steal-total") != std::string::npos,
           "AC4: reemit-deferred-seen-on-steal-total query key");
     CHECK(mutate.find("reemit-deferred-seen-on-steal-last-fiber-id") != std::string::npos,
           "AC4: reemit-deferred-seen-on-steal-last-fiber-id query key");
-    CHECK(mutate.find("schema-2273") != std::string::npos, "AC4: schema-2273 lineage");
-    CHECK(mutate.find("issue-2273") != std::string::npos, "AC4: issue-2273 lineage");
+    CHECK(mutate.find("schema-reemit-deferred-seen-on-steal-last-fiber-id-compat") !=
+              std::string::npos,
+          "AC4: schema-reemit-deferred-seen-on-steal-last-fiber-id-compat lineage");
+    CHECK(mutate.find("signature-reemit-deferred-seen-on-steal-last-fiber-id-compat") !=
+              std::string::npos,
+          "AC4: signature-reemit-deferred-seen-on-steal-last-fiber-id-compat lineage");
     // AC5: runtime smoke — call C ABI, verify counter + last_fiber_id.
     {
         // Snapshot the current counter + last_fiber_id, then bump via
@@ -488,7 +497,9 @@ static void ac2273_deferred_reemit_seen_on_steal(CompilerService& cs) {
         // We use the engine:metrics catalog (query:* registered there).
         // See AC4 source-cite for keys.
         (void)cs;
-        CHECK(true, "AC5: C ABI callable + schema-2273 wired (full runtime smoke via query)");
+        CHECK(true,
+              "AC5: C ABI callable + schema-reemit-deferred-seen-on-steal-last-fiber-id-compat "
+              "wired (full runtime smoke via query)");
     }
 }
 
@@ -676,8 +687,9 @@ static void ac3744_stats_distinguish_emit_vs_force() {
     CHECK(href(cs, "storm-clear-dirty-ring-budget") ==
               static_cast<std::int64_t>(kStormClearDirtyRingBudget),
           "3744 AC3: storm-clear budget on existing hash");
-    CHECK(href(cs, "schema-3744") == 3744, "3744 AC3: schema-3744 additive");
-    CHECK(href(cs, "schema-2035") == 2035, "3744 AC3: schema-2035 preserved");
+    CHECK(href(cs, "schema-storm-clear-dirty-ring-budget-compat") == 3744,
+          "3744 AC3: schema-storm-clear-dirty-ring-budget-compat additive");
+    CHECK(href(cs, "schema-schema-c") == 2035, "3744 AC3: schema-schema-c preserved");
 }
 
 static void ac3744_soft_no_extra() {
@@ -713,7 +725,8 @@ static void ac3744_soft_no_extra() {
     CHECK(read_file("docs/design/3744-emit-vs-force-mask.md").empty(),
           "3744 AC4: no docs/design/3744-*");
     const auto q = read_file("src/compiler/evaluator_primitives_mutate.cpp");
-    CHECK(q.find("schema-3744") != std::string::npos, "3744 AC4: additive schema on existing hash");
+    CHECK(q.find("schema-storm-clear-dirty-ring-budget-compat") != std::string::npos,
+          "3744 AC4: additive schema on existing hash");
 }
 
 // ── Issue #3745: heal-path n>0 stamps one last_force_jit_reason bit ──

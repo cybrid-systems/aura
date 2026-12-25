@@ -107,11 +107,15 @@ def check() -> list:
     )
     _must("dual_dep_graph_parity_fail_total{0}" in met, "AC4: dual_dep_graph_parity_fail_total counter missing", fails)
 
-    # AC4 — 2 new query keys + schema-2247 lineage on query:dirty-cascade-stats
+    # AC4 — 2 new query keys + schema-dual-dep-graph-parity-wired-compat lineage on query:dirty-cascade-stats
     _must("dual-dep-graph-parity-check-total" in q, "AC4: dual-dep-graph-parity-check-total key missing", fails)
     _must("dual-dep-graph-parity-fail-total" in q, "AC4: dual-dep-graph-parity-fail-total key missing", fails)
     _must("dual-dep-graph-parity-strict" in q, "AC4: dual-dep-graph-parity-strict key missing", fails)
-    _must("schema-2247" in q and "issue-2247" in q, "AC4: schema-2247 / issue-2247 lineage missing", fails)
+    _must(
+        "schema-dual-dep-graph-parity-wired-compat" in q and "signature-dual-dep-graph-parity-wired-compat" in q,
+        "AC4: schema-dual-dep-graph-parity-wired-compat / signature-dual-dep-graph-parity-wired-compat lineage missing",
+        fails,
+    )
 
     # AC5 — test surface covers #2247 (ac2247 in test_dep_graph_hybrid_cascade.cpp)
     _must(

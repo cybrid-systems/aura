@@ -7,7 +7,7 @@
 //   AC1: note goals + invalidate by ADT → reverify roots; Soft recheck path
 //   AC2: no ADT/match mutation → zero invalidate / reverify-root counters
 //   AC3: table size capped (AURA_ADT_GOAL_TABLE_CAP / default 256)
-//   AC4: additive schema-2564 + source-cite
+//   AC4: additive schema-adt-goal-table-wired-compat + source-cite
 //   AC5: #2223/#2264 hard-gate + match_sites_present remain authoritative
 
 #include "test_harness.hpp"
@@ -143,7 +143,7 @@ static void ac3_cap() {
 
 // ── AC4: schema ──
 static void ac4_schema() {
-    std::println("\n--- #2564 AC4: schema-2564 + source-cite ---");
+    std::println("\n--- #2564 AC4: schema-adt-goal-table-wired-compat + source-cite ---");
     const auto tixx = read_file("src/compiler/type_checker.ixx");
     CHECK(tixx.find("AdtMatchGoal") != std::string::npos, "AC4: AdtMatchGoal struct");
     CHECK(tixx.find("note_adt_match_goal") != std::string::npos, "AC4: note API");
@@ -156,13 +156,15 @@ static void ac4_schema() {
 
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-2564") != std::string::npos, "AC4: schema-2564");
+    CHECK(q.find("schema-adt-goal-table-wired-compat") != std::string::npos,
+          "AC4: schema-adt-goal-table-wired-compat");
     CHECK(q.find("adt-goal-table-size") != std::string::npos, "AC4: table-size key");
     CHECK(q.find("adt-goal-invalidate-total") != std::string::npos, "AC4: invalidate key");
     CHECK(q.find("adt-reverify-root-total") != std::string::npos, "AC4: reverify key");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2564") == 2564, "AC4: live schema-2564");
+    CHECK(href(cs, "schema-adt-goal-table-wired-compat") == 2564,
+          "AC4: live schema-adt-goal-table-wired-compat");
     CHECK(href(cs, "adt-goal-table-wired") == 1, "AC4: wired");
     CHECK(href(cs, "adt-goal-invalidate-total") >= 0, "AC4: invalidate queryable");
     CHECK(href(cs, "adt-reverify-root-total") >= 0, "AC4: reverify queryable");
@@ -196,7 +198,7 @@ static void ac5_hard_gate_retained() {
 // AC2: Production unproven / via_dynamic → reject path (no Dynamic slide)
 // AC3: Soft observe only
 // AC4: Quiet empty → zero seed / zero roots
-// AC5: schema-3005 + #2564/#2288/#2219/#2939 lineage
+// AC5: schema-adt-exhaust-dirty-cone-wired-compat + #2564/#2288/#2219/#2939 lineage
 // AC6: linter + no test_issue_3005 / no docs/design
 
 static void ac3005_1_cone_seed() {
@@ -272,16 +274,18 @@ static void ac3005_4_quiet_empty() {
 }
 
 static void ac3005_5_schema_lineage() {
-    std::println("\n--- #3005 AC5: schema-3005 + lineage ---");
+    std::println("\n--- #3005 AC5: schema-adt-exhaust-dirty-cone-wired-compat + lineage ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-3005") != std::string::npos, "3005 AC5: schema-3005");
+    CHECK(q.find("schema-adt-exhaust-dirty-cone-wired-compat") != std::string::npos,
+          "3005 AC5: schema-adt-exhaust-dirty-cone-wired-compat");
     CHECK(q.find("adt-exhaust-cone-seed-total") != std::string::npos, "3005 AC5: cone-seed key");
     CHECK(q.find("adt-exhaust-production-reject-total") != std::string::npos,
           "3005 AC5: reject key");
     CHECK(q.find("adt-exhaust-dynamic-slide-prevented-total") != std::string::npos,
           "3005 AC5: slide key");
-    CHECK(q.find("schema-2564") != std::string::npos, "3005 AC5: lineage #2564");
+    CHECK(q.find("schema-adt-goal-table-wired-compat") != std::string::npos,
+          "3005 AC5: lineage #2564");
     CHECK(read_file("src/compiler/type_checker.ixx").find("kAdtExhaustDirtyConeIssue = 3005") !=
               std::string::npos,
           "3005 AC5: issue stamp");
@@ -293,18 +297,21 @@ static void ac3005_5_schema_lineage() {
               read_file("src/compiler/type_checker.ixx").find("#2939") != std::string::npos,
           "3005 AC5: lineage #2939");
     CompilerService cs;
-    CHECK(href(cs, "schema-3005") == 3005, "3005 AC5: live schema-3005");
-    CHECK(href(cs, "issue-3005") == 3005, "3005 AC5: live issue-3005");
+    CHECK(href(cs, "schema-adt-exhaust-dirty-cone-wired-compat") == 3005,
+          "3005 AC5: live schema-adt-exhaust-dirty-cone-wired-compat");
+    CHECK(href(cs, "signature-adt-exhaust-dirty-cone-wired-compat") == 3005,
+          "3005 AC5: live signature-adt-exhaust-dirty-cone-wired-compat");
     CHECK(href(cs, "adt-exhaust-dirty-cone-wired") == 1, "3005 AC5: wired");
     CHECK(href(cs, "adt-exhaust-cone-seed-total") >= 0, "3005 AC5: cone-seed queryable");
-    CHECK(href(cs, "schema-2564") == 2564, "3005 AC5: schema-2564 preserved");
+    CHECK(href(cs, "schema-adt-goal-table-wired-compat") == 2564,
+          "3005 AC5: schema-adt-goal-table-wired-compat preserved");
 }
 
 // ── Issue #3045: under-mark cone-force ──
 // AC1: Production + variant add / arm delete → site forced into cone
 // AC2: Soft under-mark → counter only
 // AC3: Quiet (no ADT touch) zero extra
-// AC4: schema-3045
+// AC4: schema-adt-exhaust-undermark-cone-wired-compat
 // AC5: source cites dirty_propagation + evaluator_typecheck + mutate_type_gate
 
 static void ac3045_1_undermark_force_cone() {
@@ -367,13 +374,15 @@ static void ac3045_3_quiet() {
 }
 
 static void ac3045_4_schema() {
-    std::println("\n--- #3045 AC4: schema-3045 ---");
+    std::println("\n--- #3045 AC4: schema-adt-exhaust-undermark-cone-wired-compat ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-3045") != std::string::npos, "3045 AC4: schema-3045");
+    CHECK(q.find("schema-adt-exhaust-undermark-cone-wired-compat") != std::string::npos,
+          "3045 AC4: schema-adt-exhaust-undermark-cone-wired-compat");
     CHECK(q.find("adt-exhaust-undermark-force-total") != std::string::npos,
           "3045 AC4: undermark key");
-    CHECK(q.find("schema-3005") != std::string::npos, "3045 AC4: lineage #3005");
+    CHECK(q.find("schema-adt-exhaust-dirty-cone-wired-compat") != std::string::npos,
+          "3045 AC4: lineage #3005");
     CHECK(read_file("src/compiler/type_checker.ixx").find("kAdtExhaustUndermarkConeIssue = 3045") !=
               std::string::npos,
           "3045 AC4: issue stamp");
@@ -381,11 +390,14 @@ static void ac3045_4_schema() {
                   .find("adt_exhaust_undermark_force_total") != std::string::npos,
           "3045 AC4: metrics field");
     CompilerService cs;
-    CHECK(href(cs, "schema-3045") == 3045, "3045 AC4: live schema-3045");
-    CHECK(href(cs, "issue-3045") == 3045, "3045 AC4: live issue-3045");
+    CHECK(href(cs, "schema-adt-exhaust-undermark-cone-wired-compat") == 3045,
+          "3045 AC4: live schema-adt-exhaust-undermark-cone-wired-compat");
+    CHECK(href(cs, "signature-adt-exhaust-undermark-cone-wired-compat") == 3045,
+          "3045 AC4: live signature-adt-exhaust-undermark-cone-wired-compat");
     CHECK(href(cs, "adt-exhaust-undermark-cone-wired") == 1, "3045 AC4: wired");
     CHECK(href(cs, "adt-exhaust-undermark-force-total") >= 0, "3045 AC4: force queryable");
-    CHECK(href(cs, "schema-3005") == 3005, "3045 AC4: schema-3005 preserved");
+    CHECK(href(cs, "schema-adt-exhaust-dirty-cone-wired-compat") == 3005,
+          "3045 AC4: schema-adt-exhaust-dirty-cone-wired-compat preserved");
 }
 
 static void ac3045_5_source_cites() {
@@ -418,7 +430,8 @@ static void ac3045_5_source_cites() {
 // AC2: Production residual under-mark still TypeError + !authoritative
 // AC3: Soft under-mark observe only
 // AC4: empty types / no ADT → zero extra
-// AC5: schema-3083 + #3045/#3005 lineage; extend this suite; linter
+// AC5: schema-adt-exhaust-complete-seed-wired-compat + #3045/#3005 lineage; extend this suite;
+// linter
 
 static void ac3083_1_complete_seed_incomplete_list() {
     std::println("\n--- #3083 AC1: incomplete seed completes sibling matches ---");
@@ -500,11 +513,14 @@ static void ac3083_5_schema_and_linter() {
     std::println("\n--- #3083 AC5: schema + linter + no invent ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-3083") != std::string::npos, "3083 AC5: schema-3083");
+    CHECK(q.find("schema-adt-exhaust-complete-seed-wired-compat") != std::string::npos,
+          "3083 AC5: schema-adt-exhaust-complete-seed-wired-compat");
     CHECK(q.find("adt-exhaust-complete-seed-total") != std::string::npos,
           "3083 AC5: complete-seed key");
-    CHECK(q.find("schema-3045") != std::string::npos, "3083 AC5: lineage #3045");
-    CHECK(q.find("schema-3005") != std::string::npos, "3083 AC5: lineage #3005");
+    CHECK(q.find("schema-adt-exhaust-undermark-cone-wired-compat") != std::string::npos,
+          "3083 AC5: lineage #3045");
+    CHECK(q.find("schema-adt-exhaust-dirty-cone-wired-compat") != std::string::npos,
+          "3083 AC5: lineage #3005");
     CHECK(read_file("src/compiler/type_checker.ixx").find("kAdtExhaustCompleteSeedIssue = 3083") !=
               std::string::npos,
           "3083 AC5: issue stamp");
@@ -513,12 +529,16 @@ static void ac3083_5_schema_and_linter() {
             std::string::npos,
         "3083 AC5: metrics field");
     CompilerService cs;
-    CHECK(href(cs, "schema-3083") == 3083, "3083 AC5: live schema-3083");
-    CHECK(href(cs, "issue-3083") == 3083, "3083 AC5: live issue-3083");
+    CHECK(href(cs, "schema-adt-exhaust-complete-seed-wired-compat") == 3083,
+          "3083 AC5: live schema-adt-exhaust-complete-seed-wired-compat");
+    CHECK(href(cs, "signature-adt-exhaust-complete-seed-wired-compat") == 3083,
+          "3083 AC5: live signature-adt-exhaust-complete-seed-wired-compat");
     CHECK(href(cs, "adt-exhaust-complete-seed-wired") == 1, "3083 AC5: wired");
     CHECK(href(cs, "adt-exhaust-complete-seed-total") >= 0, "3083 AC5: complete-seed queryable");
-    CHECK(href(cs, "schema-3045") == 3045, "3083 AC5: schema-3045 preserved");
-    CHECK(href(cs, "schema-3005") == 3005, "3083 AC5: schema-3005 preserved");
+    CHECK(href(cs, "schema-adt-exhaust-undermark-cone-wired-compat") == 3045,
+          "3083 AC5: schema-adt-exhaust-undermark-cone-wired-compat preserved");
+    CHECK(href(cs, "schema-adt-exhaust-dirty-cone-wired-compat") == 3005,
+          "3083 AC5: schema-adt-exhaust-dirty-cone-wired-compat preserved");
     const auto t = read_file("tests/compiler/test_adt_match_goal_table.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");

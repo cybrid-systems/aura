@@ -8,7 +8,7 @@
 //        kOccurrenceDirty / stale cleared before Agent returns
 //   AC3: #2068 helpers + #2104 lineage still green (source + metrics)
 //   AC4: happy-path mutate without if-predicates early-skips reanalyze
-//   AC5: schema-2144 on query:type-incremental-fidelity-stats
+//   AC5: schema-guard-exit-occurrence-refresh-wired-compat on query:type-incremental-fidelity-stats
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -219,9 +219,11 @@ static void ac4_happy_path_early_skip() {
 }
 
 static void ac5_schema() {
-    std::println("\n--- AC5: schema-2144 + fidelity keys ---");
+    std::println(
+        "\n--- AC5: schema-guard-exit-occurrence-refresh-wired-compat + fidelity keys ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2144") == 2144, "schema-2144");
+    CHECK(href(cs, "schema-guard-exit-occurrence-refresh-wired-compat") == 2144,
+          "schema-guard-exit-occurrence-refresh-wired-compat");
     CHECK(href(cs, "guard-exit-occurrence-refresh-wired") == 1, "wired");
     CHECK(href(cs, "guard-exit-occurrence-refresh-total") >= 0, "refresh key");
     CHECK(href(cs, "guard-exit-occurrence-early-skip-total") >= 0, "skip key");
@@ -229,8 +231,10 @@ static void ac5_schema() {
     CHECK(href(cs, "guard-exit-selective-invalidate-total") >= 0, "selective key");
     CHECK(href(cs, "narrowing-dirty-recovery") >= 0 || href(cs, "narrowing_dirty_recovery") >= 0,
           "narrowing_dirty_recovery");
-    CHECK(href(cs, "schema-2104") == 2104, "2104 lineage");
-    CHECK(href(cs, "schema-2068") == 2068, "2068 lineage");
+    CHECK(href(cs, "schema-predicate-memo-boundary-selective-wired-compat-a") == 2104,
+          "2104 lineage");
+    CHECK(href(cs, "schema-predicate-memo-boundary-selective-wired-compat") == 2068,
+          "2068 lineage");
 }
 
 } // namespace

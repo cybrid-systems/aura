@@ -20,7 +20,8 @@
 //   AC_2341_3: densify_consistency_fail_total counter is queryable
 //              + process-level atomic.
 //   AC_2341_4: query:lifetime-contract-snapshot exposes #2341 keys
-//              (schema-2341 + issue-2341 + densify-consistency-ok +
+//              (schema-densify-consistency-wired-compat +
+//              signature-densify-consistency-wired-compat + densify-consistency-ok +
 //              densify-force-reason-code + per-axis kebab+snake).
 //   AC_2341_5: source-cite DensifyConsistencyReport + last_root_remap
 //              _any_fail + Phase 5 driver + query surface.
@@ -96,8 +97,11 @@ void ac5_source_cite() {
           "AC5: force_reason codes documented");
     CHECK(kLifetimeContractIssue == 2300, "AC5: kLifetimeContractIssue == 2300");
     CHECK(q.find("query:lifetime-contract-snapshot") != std::string::npos, "AC5: query registered");
-    CHECK(q.find("schema-2300") != std::string::npos && q.find("issue-2300") != std::string::npos,
-          "AC5: schema-2300 / issue-2300");
+    CHECK(q.find("schema-lifetime-contract-wired-compat") != std::string::npos &&
+              q.find("signature-aura-core-lifetime-contract-k-lifetime-contract") !=
+                  std::string::npos,
+          "AC5: schema-lifetime-contract-wired-compat / "
+          "signature-aura-core-lifetime-contract-k-lifetime-contract");
     CHECK(q.find("lifetime-contract-wired") != std::string::npos, "AC5: wired sentinel");
     // AC4: existing subsystem queries retained (additive).
     CHECK(q.find("query:gc-defer-reason-stats") != std::string::npos,
@@ -126,7 +130,9 @@ void ac1_idle_ok() {
     const auto ok = href(cs, "query:lifetime-contract-snapshot", "lifetime-contract-ok");
     // If process is polluted, ok may be 0; still require query present.
     CHECK(ok == 0 || ok == 1, "AC1: query returns ok 0|1");
-    CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-2300") == 2300, "AC1: schema-2300");
+    CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-lifetime-contract-wired-compat") ==
+              2300,
+          "AC1: schema-lifetime-contract-wired-compat");
     CHECK(href(cs, "query:lifetime-contract-snapshot", "lifetime-contract-wired") == 1,
           "AC1: wired=1");
 }
@@ -215,9 +221,11 @@ void ac4_query_additive() {
           "AC4: moving-pin-contract-fail-total");
     CHECK(href(cs, "query:lifetime-contract-snapshot", "force-reason-code") >= 0,
           "AC4: force-reason-code");
-    CHECK(href(cs, "query:lifetime-contract-snapshot", "issue-2300") == 2300, "AC4: issue-2300");
+    CHECK(href(cs, "query:lifetime-contract-snapshot",
+               "signature-aura-core-lifetime-contract-k-lifetime-contract") == 2300,
+          "AC4: signature-aura-core-lifetime-contract-k-lifetime-contract");
     // Sibling queries still present (AC4 existing keys unchanged).
-    CHECK(href(cs, "query:gc-defer-reason-stats", "schema-2088") == 2088 ||
+    CHECK(href(cs, "query:gc-defer-reason-stats", "schema-schema-compat-l") == 2088 ||
               href(cs, "query:gc-defer-reason-stats", "arm-panic-total") >= 0 ||
               href(cs, "query:gc-defer-reason-stats", "gc-defer-any-total") >= 0,
           "AC4: gc-defer-reason-stats still answers");
@@ -339,10 +347,12 @@ void ac2341_3_counter_queryable() {
 // schema + issue sentinels.
 void ac2341_4_query_schema(CompilerService& cs) {
     std::println("\n--- AC_2341_4: query:lifetime-contract-snapshot #2341 surface ---");
-    CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-2341") == 2341,
-          "AC_2341_4.1: schema-2341 == 2341");
-    CHECK(href(cs, "query:lifetime-contract-snapshot", "issue-2341") == 2341,
-          "AC_2341_4.2: issue-2341 == 2341");
+    CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-densify-consistency-wired-compat") ==
+              2341,
+          "AC_2341_4.1: schema-densify-consistency-wired-compat == 2341");
+    CHECK(href(cs, "query:lifetime-contract-snapshot",
+               "signature-densify-consistency-wired-compat") == 2341,
+          "AC_2341_4.2: signature-densify-consistency-wired-compat == 2341");
     CHECK(href(cs, "query:lifetime-contract-snapshot", "densify-consistency-wired") == 1,
           "AC_2341_4.3: densify-consistency-wired == 1 (proves #2341 wired)");
     // Per-axis kebab + snake (booleans, default 1 at idle).
@@ -406,7 +416,8 @@ void ac2341_5_source_cite() {
           "evaluator_mutation_boundary.cpp");
     check(std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/evaluator_primitives_obs_jit.cpp",
           {"Issue #2341", "densify-consistency-ok", "densify-force-reason-code",
-           "densify-consistency-fail-total", "schema-2341", "issue-2341"},
+           "densify-consistency-fail-total", "schema-densify-consistency-wired-compat",
+           "signature-densify-consistency-wired-compat"},
           "evaluator_primitives_obs_jit.cpp");
 }
 

@@ -22,7 +22,7 @@ Gate rows:
   G3  se_mid_miss computed from a same-mid SE hit:
       `se_mid_miss = (se_filter_by_mid && !se_mid_hit) ? 1 : 0`.
   G4  additive se-mid-miss key inserted (`insert_kv("se-mid-miss", ...)`).
-  G5  additive schema/issue sentinels schema-3284 + issue-3284 present;
+  G5  additive schema/issue sentinels schema-marker-compat-u + signature-marker-compat-w present;
       existing schema/issue sentinels unchanged (no renames).
   G6  durable WAL path still gated on want_durable + production
       (AC3: Soft / no :durable zero disk I/O).
@@ -78,8 +78,8 @@ def main() -> int:
     )
     must('insert_kv("se-mid-miss", se_mid_miss)' in src, "G4: additive se-mid-miss key")
     must(
-        'insert_kv("schema-3284", 3284)' in src and 'insert_kv("issue-3284", 3284)' in src,
-        "G5: schema-3284 + issue-3284 sentinels additive",
+        'insert_kv("schema-marker-compat-u", 3284)' in src and 'insert_kv("signature-marker-compat-w", 3284)' in src,
+        "G5: schema-marker-compat-u + signature-marker-compat-w sentinels additive",
     )
     # Issue #3298: durable read-back gate aligned to the Full hard face —
     # production_defaults_active() || get_strategy() == AuditStrategy::Full.

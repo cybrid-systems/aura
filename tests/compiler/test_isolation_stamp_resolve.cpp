@@ -7,9 +7,10 @@
 //   AC3: same-tenant resolve_stamped allow + no extra deny metrics
 //   AC4: Strict / multi-tenant defaults: tenant 0 deny under Strict
 //   AC5: cross-grant bits allow path (A grants B → resolve allows)
-//   AC6: schema-2224 / issue-2224 keys in query:tenant-isolation-stats
-//   AC7: query:tenant-isolation-stats primitive available
-//   AC8: resolve_stamped last_mutate_error_ reasons distinct
+//   AC6: schema-nodeid-only-entry-prevented-wired-compat /
+//   signature-nodeid-only-entry-prevented-wired-compat keys in query:tenant-isolation-stats AC7:
+//   query:tenant-isolation-stats primitive available AC8: resolve_stamped last_mutate_error_
+//   reasons distinct
 //        (isolation-deny vs stale-ref vs no-workspace)
 
 #include "test_harness.hpp"
@@ -246,16 +247,19 @@ int run_test_isolation_stamp_resolve() {
         CHECK(view.has_value(), "AC5: cross-grant allows resolve");
     }
 
-    // ── AC6: schema-2224 / issue-2224 keys present ──
+    // ── AC6: schema-nodeid-only-entry-prevented-wired-compat /
+    // signature-nodeid-only-entry-prevented-wired-compat keys present ──
     {
-        std::println("\n--- AC6: schema-2224 keys ---");
+        std::println("\n--- AC6: schema-nodeid-only-entry-prevented-wired-compat keys ---");
         reset_all();
         CompilerService cs;
         auto* m = static_cast<aura::compiler::CompilerMetrics*>(cs.evaluator().compiler_metrics());
         auto st = cs.eval(R"((engine:metrics "query:tenant-isolation-stats"))");
         CHECK(st && is_hash(*st), "AC6: stats hash present");
-        CHECK(href_iso(cs, "schema-2224") == 2224, "AC6: schema-2224 = 2224");
-        CHECK(href_iso(cs, "issue-2224") == 2224, "AC6: issue-2224 = 2224");
+        CHECK(href_iso(cs, "schema-nodeid-only-entry-prevented-wired-compat") == 2224,
+              "AC6: schema-nodeid-only-entry-prevented-wired-compat = 2224");
+        CHECK(href_iso(cs, "signature-nodeid-only-entry-prevented-wired-compat") == 2224,
+              "AC6: signature-nodeid-only-entry-prevented-wired-compat = 2224");
         CHECK(href_iso(cs, "active") == 1, "AC6: active wired");
         CHECK(href_iso(cs, "export-ref-mandate") == 1, "AC6: export-ref-mandate wired");
         CHECK(href_iso(cs, "resolve-stamped-gate") == 1, "AC6: resolve-stamped-gate wired");

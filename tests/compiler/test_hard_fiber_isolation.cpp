@@ -287,8 +287,9 @@ int run_test_hard_fiber_isolation() {
         ev.set_effect_sandbox_mode(1);
 
         // Soft: flag 0, counts 0.
-        CHECK(href(cs, "schema-2151") == kHardFiberIsolationIssue, "schema-2151");
-        CHECK(href(cs, "issue-2151") == 2151, "issue-2151");
+        CHECK(href(cs, "schema-hard-fiber-isolation") == kHardFiberIsolationIssue,
+              "schema-hard-fiber-isolation");
+        CHECK(href(cs, "signature-hard-fiber-isolation") == 2151, "signature-hard-fiber-isolation");
         CHECK(href(cs, "hard-fiber-isolation") == 0, "flag off by default");
         CHECK(href(cs, "hard-fiber-isolation-wired") == 1, "wired marker");
         CHECK(href(cs, "fiber-hard-deny") == 0, "hard-deny zero initially");

@@ -16,8 +16,8 @@ Contract (5 AC from issue body):
   AC3 — Zero-cost happy path: not called from allocation hot path; only
           compact / Phase 5 driver (preserve #2256 AC3).
   AC4 — Observability: moving_compact_pin_contract_fail_total counter
-          (process + optional CompilerMetrics) + query key + schema-2266 /
-          issue-2266 / moving-pin-contract-wired lineage on
+          (process + optional CompilerMetrics) + query key + schema-general-object-pin-inventory-wired-compat /
+          signature-general-object-pin-inventory-wired-compat / moving-pin-contract-wired lineage on
           query:arena-live-compact-stats.
   AC5 — Tests: positive (pin → Moving → remap → contract held) + negative
           (pin not remapped → verify returns false + counter bumps).
@@ -116,7 +116,7 @@ def check() -> list:
         fails,
     )
 
-    # AC4 — Observability: moving_compact_pin_contract_fail_total + query key + schema-2266 lineage
+    # AC4 — Observability: moving_compact_pin_contract_fail_total + query key + schema-general-object-pin-inventory-wired-compat lineage
     _must(
         "moving_compact_pin_contract_fail_total" in met,
         "AC4: CompilerMetrics.moving_compact_pin_contract_fail_total atomic missing",
@@ -145,8 +145,10 @@ def check() -> list:
         fails,
     )
     _must(
-        '"schema-2266"' in q and '"issue-2266"' in q and '"moving-pin-contract-wired"' in q,
-        "AC4: query primitive must surface schema-2266 / issue-2266 / moving-pin-contract-wired lineage",
+        '"schema-general-object-pin-inventory-wired-compat"' in q
+        and '"signature-general-object-pin-inventory-wired-compat"' in q
+        and '"moving-pin-contract-wired"' in q,
+        "AC4: query primitive must surface schema-general-object-pin-inventory-wired-compat / signature-general-object-pin-inventory-wired-compat / moving-pin-contract-wired lineage",
         fails,
     )
 

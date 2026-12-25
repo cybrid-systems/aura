@@ -83,7 +83,7 @@ def main() -> int:
     must("#2910", "AC5 order comment", ixx)
     must("ac2995_5_fence_same_ensure", "AC5", persist)
 
-    must_key("schema-2995", "AC6", q)
+    must_key("schema-aura-compiler-typed-audit-k-occurrence-commit-health", "AC6", q)
     must_key("occurrence-commit-health-faces", "AC6", q)
     must_key("occurrence-commit-health-goals-live", "AC6", q)
     must_key("occurrence-commit-health-persist-size", "AC6", q)

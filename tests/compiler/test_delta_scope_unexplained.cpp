@@ -101,9 +101,11 @@ static int run_test_delta_scope_unexplained() {
 
     // -- AC3: query surface --
     {
-        std::println("\n--- AC3: schema-5878 query keys ---");
-        CHECK(href(cs, "schema-5878") == 5878, "AC3: schema-5878");
-        CHECK(href(cs, "issue-5878") == 5878, "AC3: issue-5878");
+        std::println("\n--- AC3: schema-delta-scope-unexplained-wired-compat query keys ---");
+        CHECK(href(cs, "schema-delta-scope-unexplained-wired-compat") == 5878,
+              "AC3: schema-delta-scope-unexplained-wired-compat");
+        CHECK(href(cs, "signature-delta-scope-unexplained-wired-compat") == 5878,
+              "AC3: signature-delta-scope-unexplained-wired-compat");
         CHECK(href(cs, "delta-scope-unexplained-wired") == 1, "AC3: wired");
         CHECK(href(cs, "unexplained-out-of-scope-typeerror-total") >= 0, "AC3: counter present");
     }

@@ -6,14 +6,15 @@
 //   AC2: Intentional residual (extra MutationHold arm) bumps
 //        mutation_boundary_residual_defer_total and is cleared by best-effort.
 //   AC3: Existing #2120 / #2088 / #2086 contracts retained (source + schema).
-//   AC4: query:mutation-boundary-hold-stats schema-2211 + residual keys.
+//   AC4: query:mutation-boundary-hold-stats schema-panic-defer-after-densify-wired-compat +
+//   residual keys.
 //
 // Issue #2269 — production-default residual defer policy (clear vs hard).
 //   AC1: AURA_RESIDUAL_DEFER_POLICY=hard|clear|unset + legacy
 //        AURA_HARD_RESIDUAL_DEFER=1 → soft|clear|hard policy selection.
 //   AC2: Production default is clear (B) — not soft-only.
 //   AC3: Zero-cost success path (single relaxed load of reasons).
-//   AC4: 2 new counters + 5 new query keys + schema-2269 lineage.
+//   AC4: 2 new counters + 5 new query keys + schema-residual-defer-policy-wired-compat lineage.
 //   AC5: Runtime smoke — soft/clear branches + source-cite for hard.
 //
 // Issue #2296 — harden Phase-5 residual Clear + multi-eval orphan steal.
@@ -171,21 +172,26 @@ static void ac3_lineage_retained() {
 }
 
 static void ac4_query_schema_b() {
-    std::println("\n--- AC4: query schema-2211 residual keys ---");
+    std::println(
+        "\n--- AC4: query schema-panic-defer-after-densify-wired-compat residual keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2211") == 2211, "schema-2211");
-    CHECK(href(cs, "issue-2211") == 2211, "issue-2211");
+    CHECK(href(cs, "schema-panic-defer-after-densify-wired-compat") == 2211,
+          "schema-panic-defer-after-densify-wired-compat");
+    CHECK(href(cs, "signature-panic-defer-after-densify-wired-compat") == 2211,
+          "signature-panic-defer-after-densify-wired-compat");
     CHECK(href(cs, "residual-defer-assert-wired") == 1, "wired sentinel");
     CHECK(href(cs, "mutation-boundary-residual-defer-total") >= 0, "kebab residual key");
     CHECK(href(cs, "residual-defer-total") >= 0, "short residual alias");
     CHECK(href(cs, "mutation_boundary_residual_defer_total") >= 0, "snake residual alias");
     // Lineage fold into hold-stats (no new public primitive name).
-    CHECK(href(cs, "schema-2120") == 2120, "schema-2120 retained");
+    CHECK(href(cs, "schema-outermost-exit-order-wired-compat") == 2120,
+          "schema-outermost-exit-order-wired-compat retained");
     CHECK(href(cs, "outermost-exit-order-wired") == 1, "2120 wired retained");
 
     auto qsrc = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(qsrc.find("schema-2211") != std::string::npos, "query cites schema-2211");
+    CHECK(qsrc.find("schema-panic-defer-after-densify-wired-compat") != std::string::npos,
+          "query cites schema-panic-defer-after-densify-wired-compat");
     CHECK(qsrc.find("mutation-boundary-residual-defer-total") != std::string::npos,
           "query residual key");
     auto fields = read_file("src/compiler/compiler_metrics_fields.inc");
@@ -209,7 +215,7 @@ static void ac4_query_schema_b() {
 //      legacy AURA_HARD_RESIDUAL_DEFER).
 // AC2: production default is clear (B), not soft-only.
 // AC3: zero-cost success path (single relaxed load; residual != 0 skip).
-// AC4: 2 new counters + 5 new query keys + schema-2269 lineage.
+// AC4: 2 new counters + 5 new query keys + schema-residual-defer-policy-wired-compat lineage.
 // AC5: runtime smoke — soft/clear branches + source-cite for hard.
 void ac2269_residual_defer_policy(CompilerService& cs) {
     std::println("\n--- AC #2269: residual defer policy (soft | clear | hard) ---");
@@ -237,7 +243,7 @@ void ac2269_residual_defer_policy(CompilerService& cs) {
           "AC3: single snapshot load");
     CHECK(mb.find("if (residual != 0)") != std::string::npos,
           "AC3: residual != 0 guards entire block (zero-cost on success)");
-    // AC4: counter fields + query keys + schema-2269 lineage.
+    // AC4: counter fields + query keys + schema-residual-defer-policy-wired-compat lineage.
     CHECK(obs.find("mutation_boundary_residual_defer_forced_clear_total{0}") != std::string::npos,
           "AC4: forced-clear counter field");
     CHECK(obs.find("mutation_boundary_residual_defer_hard_fail_total{0}") != std::string::npos,
@@ -250,8 +256,10 @@ void ac2269_residual_defer_policy(CompilerService& cs) {
           "AC4: residual-defer-policy query key (0=soft/1=clear/2=hard)");
     CHECK(q.find("residual-defer-policy-wired") != std::string::npos,
           "AC4: residual-defer-policy-wired sentinel");
-    CHECK(q.find("schema-2269") != std::string::npos, "AC4: schema-2269 lineage");
-    CHECK(q.find("issue-2269") != std::string::npos, "AC4: issue-2269 lineage");
+    CHECK(q.find("schema-residual-defer-policy-wired-compat") != std::string::npos,
+          "AC4: schema-residual-defer-policy-wired-compat lineage");
+    CHECK(q.find("signature-residual-defer-policy-wired-compat") != std::string::npos,
+          "AC4: signature-residual-defer-policy-wired-compat lineage");
     // AC5: runtime smoke — soft (sandbox) + clear (production default).
     {
         // Soft branch: AURA_SANDBOX=off + inject residual → expect
@@ -347,8 +355,10 @@ void ac2296_multi_eval_residual_clear(CompilerService& cs) {
           "AC5: orphan-cleared-on-steal on hold-stats surface");
     CHECK(q.find("gc-defer-table-overflow-total") != std::string::npos,
           "AC5: table-overflow correlation key");
-    CHECK(q.find("schema-2296") != std::string::npos && q.find("issue-2296") != std::string::npos,
-          "AC5: schema-2296 / issue-2296 lineage");
+    CHECK(q.find("schema-force-clear-all-gc-defer-wired-compat") != std::string::npos &&
+              q.find("signature-force-clear-all-gc-defer-wired-compat") != std::string::npos,
+          "AC5: schema-force-clear-all-gc-defer-wired-compat / "
+          "signature-force-clear-all-gc-defer-wired-compat lineage");
     CHECK(q.find("residual-defer-multi-eval-wired") != std::string::npos,
           "AC5: residual-defer-multi-eval-wired sentinel");
 
@@ -649,8 +659,10 @@ static void ac2846_5_source_linter_query() {
     CHECK(obs.find("residual_defer_after_exit_total{0}") != std::string::npos,
           "AC5: CompilerMetrics field");
     CHECK(q.find("residual-defer-after-exit-total") != std::string::npos, "AC5: query key");
-    CHECK(q.find("schema-2846") != std::string::npos, "AC5: schema-2846");
-    CHECK(q.find("issue-2846") != std::string::npos, "AC5: issue-2846");
+    CHECK(q.find("schema-close-residual-defer-after-exit-wired-compat") != std::string::npos,
+          "AC5: schema-close-residual-defer-after-exit-wired-compat");
+    CHECK(q.find("signature-close-residual-defer-after-exit-wired-compat") != std::string::npos,
+          "AC5: signature-close-residual-defer-after-exit-wired-compat");
     CHECK(q.find("residual-defer-after-exit-wired") != std::string::npos, "AC5: wired sentinel");
     CHECK(t.find("ac2846_1_success_clear_drains_residual") != std::string::npos, "AC5: AC1 test");
     CHECK(t.find("ac2846_2_soft_observes_after_exit") != std::string::npos, "AC5: AC2 test");
@@ -787,8 +799,10 @@ static void ac2975_5_additive_metrics() {
           "AC5: CompilerMetrics pin-fail");
     CHECK(q.find("residual-after-exit-hard-fail-total") != std::string::npos, "AC5: query key");
     CHECK(q.find("pin-contract-fail-on-exit-total") != std::string::npos, "AC5: pin query key");
-    CHECK(q.find("schema-2975") != std::string::npos, "AC5: schema-2975");
-    CHECK(q.find("schema-2846") != std::string::npos, "AC5: Soft residual schema-2846 preserved");
+    CHECK(q.find("schema-aura-gc-hooks-k-outermost-exit-residual-pin-gate") != std::string::npos,
+          "AC5: schema-aura-gc-hooks-k-outermost-exit-residual-pin-gate");
+    CHECK(q.find("schema-close-residual-defer-after-exit-wired-compat") != std::string::npos,
+          "AC5: Soft residual schema-close-residual-defer-after-exit-wired-compat preserved");
     CHECK(q.find("residual-defer-after-exit-total") != std::string::npos,
           "AC5: Soft residual-after-exit-total preserved");
 }

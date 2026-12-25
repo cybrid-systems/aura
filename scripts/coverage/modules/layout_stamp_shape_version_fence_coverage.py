@@ -106,14 +106,18 @@ def check() -> list:
         fails,
     )
 
-    # AC4 - counter field + query surface + schema-2255
+    # AC4 - counter field + query surface + schema-shape-version-fence-wired-compat
     _must(
         "shape_version_fence_reject_total{0}" in met,
         "AC4: shape_version_fence_reject_total counter field missing",
         fails,
     )
     _must("shape-version-fence-reject-total" in q, "AC4: shape-version-fence-reject-total query key missing", fails)
-    _must("schema-2255" in q and "issue-2255" in q, "AC4: schema-2255 / issue-2255 lineage missing", fails)
+    _must(
+        "schema-shape-version-fence-wired-compat" in q and "signature-shape-version-fence-wired-compat" in q,
+        "AC4: schema-shape-version-fence-wired-compat / signature-shape-version-fence-wired-compat lineage missing",
+        fails,
+    )
 
     # AC5 - test surface covers #2255
     _must(

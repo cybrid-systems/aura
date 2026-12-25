@@ -8,7 +8,7 @@
 //   AC2: concurrent restore_children + reader get() no crash / coherent size
 //   AC3: source cites Issue #2455 + StructuralMutationGuard / locked path
 //   #2959 AC1: abort_restore_dual_topology dual-consistent after mutate
-//   #2959 AC2: dual restore counters + schema-2959
+//   #2959 AC2: dual restore counters + schema-topology-dual-restore-wired-compat
 //   #2959 AC3: densify×steal soak lite (concurrent restore + readers)
 //   #2959 AC4–AC5: source-cite + linter; no invent / no design
 
@@ -253,7 +253,8 @@ int run_test_restore_children_structural_lock() {
         CHECK(emb.find("abort_restore_dual_topology") != std::string::npos,
               "2959 AC1: Guard abort uses dual restore");
         CHECK(emb.find("Issue #2959") != std::string::npos, "2959 AC5: emb cites #2959");
-        CHECK(q.find("schema-2959") != std::string::npos, "2959 AC2: schema-2959");
+        CHECK(q.find("schema-topology-dual-restore-wired-compat") != std::string::npos,
+              "2959 AC2: schema-topology-dual-restore-wired-compat");
         CHECK(q.find("topology-dual-restore-total") != std::string::npos,
               "2959 AC2: dual total key");
         CHECK(q.find("topology-dual-restore-inconsistency-total") != std::string::npos,

@@ -26,7 +26,7 @@ Contract rows (AC1–AC6 from the test file):
   AC4: Additive only — preserve #2703 / #2704 / #2621 / #2458 / #2608
        query keys and schemas.
   AC5: Additive query keys only — occurrence-hard-face-full-solve-
-       recover-total + schema-2716 + issue-2716 sentinels.
+       recover-total + schema-recover-wired-compat + signature-recover-wired-compat sentinels.
   AC6: source-cite + linter + no docs/design/.
 
 Exit 0 = all contract rows satisfied.
@@ -125,13 +125,13 @@ def main() -> int:
     # AC5 — Additive query keys (kebab + schema/issue sentinels).
     must_key("occurrence-hard-face-full-solve-recover-total", "AC5", q)
     must_key("occurrence-hard-face-full-solve-recover-wired", "AC5", q)
-    must_key("schema-2716", "AC5", q)
-    must_key("issue-2716", "AC5", q)
+    must_key("schema-recover-wired-compat", "AC5", q)
+    must_key("signature-recover-wired-compat", "AC5", q)
     # Regression on prior surfaces.
     must_key("cone-outside-goal-drop-total", "AC5", q)
     must_key("occurrence-empty-after-fence-total", "AC5", q)
-    must_key("schema-2703", "AC5", q)
-    must_key("schema-2704", "AC5", q)
+    must_key("schema-goal-drop-wired-compat", "AC5", q)
+    must_key("schema-after-fence-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("ac2716_1_production_hard_reject_on_face_hit", "AC6", t)

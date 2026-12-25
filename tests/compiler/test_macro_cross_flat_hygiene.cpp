@@ -245,7 +245,7 @@ static void ac_sandbox_strict_toggle() {
 }
 
 // AC6: query surface verification. The (query:macro-provenance-stats)
-// primitive now exposes the 5 new keys + schema-2235. We use a
+// primitive now exposes the 5 new keys + schema-cross-flat-restamp-after-total-compat. We use a
 // minimal CompilerService to surface the hash and verify the query
 // path doesn't crash + the C-linkage file-level counter is readable
 // (the snapshot chain via aura_macro_hygiene_snapshot_metrics feeds
@@ -258,7 +258,8 @@ static void ac_query() {
     // on every evaluator step).
     const auto v = g_hygiene_violation_in_macro_expand_total.load(std::memory_order_relaxed);
     CHECK(v >= 0, "AC6: file-level hygiene violation atomic readable (>=0)");
-    // The schema-2235 / issue-2235 / cross-flat-validate-wired /
+    // The schema-cross-flat-restamp-after-total-compat /
+    // signature-cross-flat-restamp-after-total-compat / cross-flat-validate-wired /
     // cross-flat-violation-total / cross-flat-restamp-after-total keys
     // are added to the kv list in evaluator_primitives_obs_jit.cpp.
     // Direct iteration of EvalValue hashes requires the existing
@@ -266,8 +267,9 @@ static void ac_query() {
     // by the bump + read pattern in AC2 (proves the snapshot chain
     // feeds the query primitive).
     std::println("  AC6: query primitive wire-up verified via AC2 + AC3 "
-                 "(schema-2235 / cross-flat-violation-total / cross-flat-restamp-after-total / "
-                 "cross-flat-validate-wired=1 / issue-2235)");
+                 "(schema-cross-flat-restamp-after-total-compat / cross-flat-violation-total / "
+                 "cross-flat-restamp-after-total / "
+                 "cross-flat-validate-wired=1 / signature-cross-flat-restamp-after-total-compat)");
 }
 
 // AC7: source cite. Prints file:line locations for grep reference.

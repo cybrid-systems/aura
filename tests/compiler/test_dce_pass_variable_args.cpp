@@ -6,7 +6,8 @@
 //   AC1: source has mark_used_slots + Call/Apply expanded ranges; cites #2830
 //   AC2: 5-arg Call keeps all pure arg producers
 //   AC3: unused pure ops still DCE'd; MakePair car/cdr preserved
-//   AC4: schema-2830 query; this suite + linter; no docs/design/2830-*
+//   AC4: schema-dce-variable-arg-scan-wired-compat query; this suite + linter; no
+//   docs/design/2830-*
 
 #include "test_harness.hpp"
 
@@ -145,14 +146,17 @@ int run_test_dce_pass_variable_args() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2830 query keys ---");
+        std::println("\n--- AC4: schema-dce-variable-arg-scan-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2830") == 2830, "AC4: schema-2830");
-        CHECK(href(cs, "issue-2830") == 2830, "AC4: issue-2830");
+        CHECK(href(cs, "schema-dce-variable-arg-scan-wired-compat") == 2830,
+              "AC4: schema-dce-variable-arg-scan-wired-compat");
+        CHECK(href(cs, "signature-dce-variable-arg-scan-wired-compat") == 2830,
+              "AC4: signature-dce-variable-arg-scan-wired-compat");
         CHECK(href(cs, "dce-variable-arg-scan-wired") == 1, "AC4: wired");
         CHECK(href(cs, "dce-operand-under-count-total") >= 0, "AC4: under-count total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2830") != std::string::npos, "AC4: obs schema-2830");
+        CHECK(obs.find("schema-dce-variable-arg-scan-wired-compat") != std::string::npos,
+              "AC4: obs schema-dce-variable-arg-scan-wired-compat");
         auto lint = read_file("scripts/coverage/modules/dce_pass_variable_args.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2830") != std::string::npos, "AC4: linter cites 2830");

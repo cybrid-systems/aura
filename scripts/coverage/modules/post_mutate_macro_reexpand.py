@@ -13,7 +13,7 @@ Contract (one row per AC):
   AC2 Closed loop expand → mutate → re-expand → eval holds MacroIntroduced.
   AC3 Quiet non-macro path (macros_.empty early return).
   AC4 Concurrent fiber / steal contracts preserved (reuse existing restamp).
-  AC5 Additive post_mutate_macro_reexpand_* metrics + schema-2762;
+  AC5 Additive post_mutate_macro_reexpand_* metrics + schema-post-mutate-macro-reexpand-wired-compat;
      #2037/#2038 surfaces preserved; no docs/design/*.
   AC6 Extend test_hygiene_mutate_closed_loop.cpp; this linter wired.
 
@@ -82,10 +82,10 @@ def main() -> int:
     must("post_mutate_macro_reexpand_total", "AC5", met)
     must("post_mutate_macro_reexpand_cascade_total", "AC5", met)
     must_key("post-mutate-macro-reexpand-total", "AC5", q + qe)
-    must_key("schema-2762", "AC5", q + qe)
-    must_key("issue-2762", "AC5", q + qe)
-    must_key("schema-2037", "AC5", q)
-    must_key("schema-2038", "AC5", qe)
+    must_key("schema-post-mutate-macro-reexpand-wired-compat", "AC5", q + qe)
+    must_key("signature-post-mutate-macro-reexpand-wired-compat", "AC5", q + qe)
+    must_key("schema-mutate-hotpath-hygiene-wired-compat", "AC5", q)
+    must_key("schema-post-mutate-push-cascade-wired-compat", "AC5", qe)
 
     # AC6 — tests + linter + no docs/design.
     must("ac2762_1_cascade_wires_reexpand", "AC6", t)

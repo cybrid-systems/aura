@@ -68,7 +68,7 @@ def main() -> int:
     must("ac3057_5_source_cite_no_invent", "AC5 test", test)
     must("ac3057_ffi_opaque_slot_cover", "AC5 pin suite", pin)
     must("ac3057_coverage_gate_cite", "AC5 gate", gate)
-    must("schema-3057", "AC5 schema", obs)
+    must("schema-ffi-opaque-pin-or-remap-residual", "AC5 schema", obs)
     must("check_domain_misc", "AC5 build", wired_text)
     if _read("docs/design/3057-ffi-opaque-slot.md"):
         fails.append("AC5: docs/design/3057-* present")

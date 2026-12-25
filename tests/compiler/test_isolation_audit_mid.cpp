@@ -339,12 +339,13 @@ int run_test_isolation_audit_mid() {
 
     // ── Query surface ──
     {
-        std::println("\n--- query:security-audit-stats schema-2156 ---");
+        std::println("\n--- query:security-audit-stats schema-isolation-audit-mid ---");
         reset_all();
         CompilerService cs;
-        CHECK(href_stats(cs, "schema-2156") == 2156, "schema-2156");
+        CHECK(href_stats(cs, "schema-isolation-audit-mid") == 2156, "schema-isolation-audit-mid");
         CHECK(href_stats(cs, "isolation-audit-mid-wired") == 1, "wired");
-        CHECK(href_stats(cs, "schema-2054") == 2054, "schema-2054 preserved");
+        CHECK(href_stats(cs, "schema-security-audit-unify") == 2054,
+              "schema-security-audit-unify preserved");
     }
 
     // ── Source docs ──

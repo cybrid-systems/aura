@@ -66,7 +66,7 @@ static void ac1_stable_successive_queries() {
     const auto s1 = href(svc, "predicate-memo-stale-vs-epoch");
     const auto d1 = href(svc, "memo-goal-epoch-delta");
     const auto w1 = href(svc, "memo-goal-epoch-health-wired");
-    const auto sch1 = href(svc, "schema-2359");
+    const auto sch1 = href(svc, "schema-memo-goal-epoch-health-wired-compat");
 
     const auto e2 = href(svc, "cache-epoch");
     const auto g2 = href(svc, "occurrence-goals-live");
@@ -74,7 +74,7 @@ static void ac1_stable_successive_queries() {
     const auto s2 = href(svc, "predicate-memo-stale-vs-epoch");
     const auto d2 = href(svc, "memo-goal-epoch-delta");
     const auto w2 = href(svc, "memo-goal-epoch-health-wired");
-    const auto sch2 = href(svc, "schema-2359");
+    const auto sch2 = href(svc, "schema-memo-goal-epoch-health-wired-compat");
 
     CHECK(e1 == e2, "AC1: cache-epoch stable");
     CHECK(g1 == g2, "AC1: occurrence-goals-live stable");
@@ -82,7 +82,7 @@ static void ac1_stable_successive_queries() {
     CHECK(s1 == s2, "AC1: predicate-memo-stale-vs-epoch stable");
     CHECK(d1 == d2, "AC1: memo-goal-epoch-delta stable");
     CHECK(w1 == w2 && w1 == 1, "AC1: wired stable == 1");
-    CHECK(sch1 == sch2 && sch1 == 2359, "AC1: schema-2359 stable");
+    CHECK(sch1 == sch2 && sch1 == 2359, "AC1: schema-memo-goal-epoch-health-wired-compat stable");
     // Vacuous healthy on empty / no commit CS.
     CHECK(g1 == 0, "AC1: empty goals live == 0");
     CHECK(m1 == 0 || m1 >= 0, "AC1: memo-live non-negative");
@@ -175,11 +175,14 @@ static void ac3_lineage_no_schema_break() {
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "warm");
     CHECK(href(svc, "schema") == 1617, "AC3: schema 1617 lineage");
-    CHECK(href(svc, "schema-2278") == 2278, "AC3: schema-2278");
+    CHECK(href(svc, "schema-occurrence-goal-stale-drop-total-compat") == 2278,
+          "AC3: schema-occurrence-goal-stale-drop-total-compat");
     CHECK(href(svc, "occurrence-goal-sole-authority-wired") == 1, "AC3: #2307 sole-authority");
-    CHECK(href(svc, "schema-2308") == 2308, "AC3: schema-2308");
+    CHECK(href(svc, "schema-solver-snapshot-truncated-compat") == 2308,
+          "AC3: schema-solver-snapshot-truncated-compat");
     CHECK(href(svc, "solver-snapshot-wired") == 1, "AC3: solver-snapshot-wired");
-    CHECK(href(svc, "schema-2104") == 2104, "AC3: schema-2104 memo selective");
+    CHECK(href(svc, "schema-predicate-memo-boundary-selective-wired-compat-a") == 2104,
+          "AC3: schema-predicate-memo-boundary-selective-wired-compat-a memo selective");
     // Two queries still pure (no solve side effects from health keys).
     const auto d0 = href(svc, "memo-goal-epoch-delta");
     const auto d1 = href(svc, "memo-goal-epoch-delta");
@@ -192,8 +195,10 @@ static void ac4_wired_sentinel() {
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "warm");
     CHECK(href(svc, "memo-goal-epoch-health-wired") == 1, "AC4: wired == 1");
-    CHECK(href(svc, "schema-2359") == 2359, "AC4: schema-2359");
-    CHECK(href(svc, "issue-2359") == 2359, "AC4: issue-2359");
+    CHECK(href(svc, "schema-memo-goal-epoch-health-wired-compat") == 2359,
+          "AC4: schema-memo-goal-epoch-health-wired-compat");
+    CHECK(href(svc, "signature-memo-goal-epoch-health-wired-compat") == 2359,
+          "AC4: signature-memo-goal-epoch-health-wired-compat");
     CHECK(href(svc, "cache-epoch") >= 0, "AC4: cache-epoch key present");
     CHECK(href(svc, "occurrence-goals-live") >= 0, "AC4: goals-live present");
     CHECK(href(svc, "predicate-memo-live") >= 0, "AC4: memo-live present");
@@ -208,7 +213,8 @@ static void ac5_source_cite() {
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     const auto tci = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
-    CHECK(q.find("schema-2359") != std::string::npos, "AC5: query schema-2359");
+    CHECK(q.find("schema-memo-goal-epoch-health-wired-compat") != std::string::npos,
+          "AC5: query schema-memo-goal-epoch-health-wired-compat");
     CHECK(q.find("memo-goal-epoch-health-wired") != std::string::npos, "AC5: query wired");
     CHECK(q.find("cache-epoch") != std::string::npos, "AC5: query cache-epoch");
     CHECK(q.find("occurrence-goals-live") != std::string::npos, "AC5: query goals-live");

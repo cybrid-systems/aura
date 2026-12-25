@@ -5,7 +5,7 @@
 //   AC1: high-frequency MB yield → yield_mutation_boundary_total + hold_ns
 //   AC2: steal skip bumps steal_skipped_mutation_boundary_total + pressure
 //   AC3: adaptive OFF by default; priority unchanged when off
-//   AC4: query:orchestration-steal-stats schema-2119
+//   AC4: query:orchestration-steal-stats schema-boundary-yield-hold-wired-compat
 //   AC5: adaptive ON demotes MB/outermost under high pressure
 
 #include "test_harness.hpp"
@@ -156,11 +156,13 @@ static void ac3_adaptive_default_off() {
 }
 
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2119 ---");
+    std::println("\n--- AC4: query schema-boundary-yield-hold-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2119") == 2119, "schema-2119");
-    CHECK(href(cs, "issue-2119") == 2119, "issue-2119");
+    CHECK(href(cs, "schema-boundary-yield-hold-wired-compat") == 2119,
+          "schema-boundary-yield-hold-wired-compat");
+    CHECK(href(cs, "signature-boundary-yield-hold-wired-compat") == 2119,
+          "signature-boundary-yield-hold-wired-compat");
     CHECK(href(cs, "boundary-yield-hold-wired") == 1, "hold wired");
     CHECK(href(cs, "adaptive-boundary-policy-default-off") == 1, "adaptive default off");
     CHECK(href(cs, "yield-mutation-boundary-total") >= 0, "yield total key");

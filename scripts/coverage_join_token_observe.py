@@ -197,8 +197,8 @@ def main() -> int:
         fails.append("AC4: no new query key (query:4139 must not exist)")
     if "handoff-join-via-token-source-pending-total" not in prim:
         fails.append("AC4: Aura stats hash must expose handoff-join-via-token-source-pending-total")
-    if "schema-4139" not in prim:
-        fails.append("AC4: Aura stats hash must wire schema-4139")
+    if "schema-aura-orch-k-join-token-source-pending" not in prim:
+        fails.append("AC4: Aura stats hash must wire schema-aura-orch-k-join-token-source-pending")
     if "recv-proxy-denied-wired" not in prim or "handoff-join-via-token-total" not in prim:
         fails.append("AC4: prior Aura stats hash rows must stay (no key rename)")
     if "check_domain_serve" not in wired_text:

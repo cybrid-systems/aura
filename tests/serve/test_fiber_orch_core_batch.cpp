@@ -798,14 +798,14 @@ namespace {
         {
             CompilerService cs;
             auto s2010 =
-                cs.eval(R"((hash-ref (engine:metrics "query:mf-mailbox-stats") "schema-2010"))");
-            CHECK(s2010 && is_int(*s2010) && as_int(*s2010) == 2010, "mf schema-2010");
+                cs.eval(R"((hash-ref (engine:metrics "query:mf-mailbox-stats") "schema-mailbox-linear-violations-compat"))");
+            CHECK(s2010 && is_int(*s2010) && as_int(*s2010) == 2010, "mf schema-mailbox-linear-violations-compat");
             auto fbp = cs.eval(
                 R"((hash-ref (engine:metrics "query:mf-mailbox-stats") "fanout-backpressure-rejects"))");
             CHECK(fbp && is_int(*fbp) && as_int(*fbp) >= 0, "fanout-backpressure-rejects key");
             auto orch2010 =
-                cs.eval(R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-2010"))");
-            CHECK(orch2010 && is_int(*orch2010) && as_int(*orch2010) == 2010, "orch schema-2010");
+                cs.eval(R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-mailbox-linear-violations-compat"))");
+            CHECK(orch2010 && is_int(*orch2010) && as_int(*orch2010) == 2010, "orch schema-mailbox-linear-violations-compat");
             auto mfb = cs.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "mailbox-fanout-backpressure-rejects"))");
             CHECK(mfb && is_int(*mfb) && as_int(*mfb) >= 0, "orch fanout BP key");
@@ -981,7 +981,7 @@ namespace {
     }
 
     // Issue #2081: document parallel-intend eval-serialization contract;
-    // surface `eval-serialized=#t` + `schema-2081` in the batch hash so
+    // surface `eval-serialized=#t` + `schema-schema-compat-j` in the batch hash so
     // Agents can introspect the contract without parsing source.
     static void ac5b_parallel_intend() {
         std::println("\n--- AC5b: #2081 parallel-intend eval-serialization contract ---");
@@ -1001,7 +1001,7 @@ namespace {
                   "README explicitly states serialized apply_closure");
         }
 
-        // AC5: batch hash carries eval-serialized=#t + schema-2081.
+        // AC5: batch hash carries eval-serialized=#t + schema-schema-compat-j.
         {
             CompilerService cs;
             auto r = cs.eval(R"(
@@ -1016,10 +1016,10 @@ namespace {
             CHECK(ev_serialized && is_int(*ev_serialized) && as_int(*ev_serialized) == 1,
                   "batch hash \"eval-serialized\" == #t");
             auto schema_b = cs.eval(R"(
-(hash-ref (parallel-intend (vector (lambda () 1)) :timeout-ms 5000) "schema-2081")
+(hash-ref (parallel-intend (vector (lambda () 1)) :timeout-ms 5000) "schema-schema-compat-j")
 )");
             CHECK(schema_b && is_int(*schema_b) && as_int(*schema_b) == 2081,
-                  "batch hash \"schema-2081\" == 2081");
+                  "batch hash \"schema-schema-compat-j\" == 2081");
         }
 
         // AC2: existing parallel-intend contract (status / ok-count / results)
@@ -1068,7 +1068,7 @@ namespace {
     (let ((recv (orch:agent-recv "mail-agent" :wait #f :timeout-ms 0)))
       (vector (hash-ref s "ok")
               (hash-ref s "status")
-              (hash-ref s "schema-2011")
+              (hash-ref s "schema-schema-compat-f")
               (hash-ref recv "ok")
               (hash-ref recv "payload")
               (hash-ref (orch:agent-join "mail-agent" :timeout-ms 5000) "status")))))
@@ -1296,9 +1296,9 @@ namespace {
             CompilerService cs;
             auto h = cs.eval(R"((engine:metrics "query:orch-module-stats"))");
             CHECK(h && is_hash(*h), "orch-module-stats hash");
-            auto s2008 =
-                cs.eval(R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-2008"))");
-            CHECK(s2008 && is_int(*s2008) && as_int(*s2008) == 2008, "schema-2008");
+            auto s2008 = cs.eval(
+                R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-schema-compat-e"))");
+            CHECK(s2008 && is_int(*s2008) && as_int(*s2008) == 2008, "schema-schema-compat-e");
             auto emitted = cs.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "keepalive-emitted-total"))");
             CHECK(emitted && is_int(*emitted) && as_int(*emitted) >= 1,
@@ -1464,7 +1464,7 @@ namespace {
         }
 
         // AC5: Aura primitive orch:agent-touch wired + stats schema compat.
-        // schema-2008 lineage is preserved in query:orch-module-stats.
+        // schema-schema-compat-e lineage is preserved in query:orch-module-stats.
         {
             CompilerService cs;
             auto touch_bad = cs.eval(R"((orch:agent-touch "nonexistent"))");
@@ -1499,14 +1499,17 @@ namespace {
             CHECK(r && is_hash(*r), "orch:agent-touch returns hash");
             CHECK(href_int(cs, R"((if (hash-ref (orch:agent-touch "pc-touch2") "ok") 1 0))") == 1,
                   "orch:agent-touch ok=#t");
-            CHECK(href_int(cs, R"((hash-ref (orch:agent-touch "pc-touch3") "schema-2080"))") ==
-                      2080,
-                  "schema-2080 in touch result");
+            CHECK(
+                href_int(cs,
+                         R"((hash-ref (orch:agent-touch "pc-touch3") "schema-schema-compat-i"))") ==
+                    2080,
+                "schema-schema-compat-i in touch result");
             CHECK(
                 href_int(
-                    cs, R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-2008"))") ==
+                    cs,
+                    R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-schema-compat-e"))") ==
                     2008,
-                "schema-2008 lineage preserved");
+                "schema-schema-compat-e lineage preserved");
             CHECK(h.liveness->last_keepalive_us.load() > before,
                   "orch:agent-touch advanced shared clock");
 
@@ -1545,8 +1548,8 @@ namespace aura_fiber_run_orch_observability {
 // parallel-orch-stats; no new frozen query names).
 //
 //   AC1: source cites #1881; full mailbox/parallel snapshot helpers
-//   AC2: query:orch-module-stats schema-1881 + agent/mailbox/parallel fields
-//   AC3: query:mf-mailbox-stats + query:parallel-orch-stats schema-1881
+//   AC2: query:orch-module-stats schema-health-score-compat + agent/mailbox/parallel fields
+//   AC3: query:mf-mailbox-stats + query:parallel-orch-stats schema-health-score-compat
 //   AC4: spawn/join/send/recv/parallel stress → counters monotonic
 //   AC5: health-score in 0..100 under mixed success/pressure
 //   AC6: agent_send backpressure + closed paths bump (no dead bump)
@@ -1625,13 +1628,13 @@ int run_orch_observability() {
               "parallel ext snapshot");
         CHECK(po.find("batch_ok_total") != std::string::npos, "batch_ok_total");
         CHECK(po.find("join_wait_us_total") != std::string::npos, "parallel join wait");
-        CHECK(!agent.empty() && agent.find("schema-1881") != std::string::npos,
-              "orch-module-stats schema-1881");
+        CHECK(!agent.empty() && agent.find("schema-health-score-compat") != std::string::npos,
+              "orch-module-stats schema-health-score-compat");
         CHECK(agent.find("health-score") != std::string::npos, "health-score");
         CHECK(agent.find("mailbox-backpressure-rejects") != std::string::npos,
               "mailbox submodule keys");
-        CHECK(!msg.empty() && msg.find("schema-1881") != std::string::npos,
-              "mf/parallel stats schema-1881");
+        CHECK(!msg.empty() && msg.find("schema-health-score-compat") != std::string::npos,
+              "mf/parallel stats schema-health-score-compat");
     }
 
     // ── AC2: orch-module-stats health fields ──
@@ -1641,7 +1644,8 @@ int run_orch_observability() {
         auto h = cs.eval(R"((engine:metrics "query:orch-module-stats"))");
         CHECK(h && is_hash(*h), "orch-module-stats hash");
         CHECK(href(cs, "query:orch-module-stats", "schema") == 1588, "schema 1588");
-        CHECK(href(cs, "query:orch-module-stats", "schema-1881") == 1881, "schema-1881");
+        CHECK(href(cs, "query:orch-module-stats", "schema-health-score-compat") == 1881,
+              "schema-health-score-compat");
         CHECK(href(cs, "query:orch-module-stats", "agent-stats-wired") == 1, "agent-stats-wired");
         CHECK(href(cs, "query:orch-module-stats", "mailbox-stats-wired") == 1,
               "mailbox-stats-wired");
@@ -1661,13 +1665,15 @@ int run_orch_observability() {
         CompilerService cs;
         auto m = cs.eval(R"((engine:metrics "query:mf-mailbox-stats"))");
         CHECK(m && is_hash(*m), "mf-mailbox-stats hash");
-        CHECK(href(cs, "query:mf-mailbox-stats", "schema-1881") == 1881, "mb schema-1881");
+        CHECK(href(cs, "query:mf-mailbox-stats", "schema-health-score-compat") == 1881,
+              "mb schema-health-score-compat");
         CHECK(href(cs, "query:mf-mailbox-stats", "priority-high") >= 0, "priority-high");
         CHECK(href(cs, "query:mf-mailbox-stats", "linear-checks") >= 0, "linear-checks");
         CHECK(href(cs, "query:mf-mailbox-stats", "recv-waits") >= 0, "recv-waits");
         auto p = cs.eval(R"((engine:metrics "query:parallel-orch-stats"))");
         CHECK(p && is_hash(*p), "parallel-orch-stats hash");
-        CHECK(href(cs, "query:parallel-orch-stats", "schema-1881") == 1881, "par schema-1881");
+        CHECK(href(cs, "query:parallel-orch-stats", "schema-health-score-compat") == 1881,
+              "par schema-health-score-compat");
         CHECK(href(cs, "query:parallel-orch-stats", "batch-ok") >= 0, "batch-ok");
         CHECK(href(cs, "query:parallel-orch-stats", "avg-join-us") >= 0, "avg-join-us");
         CHECK(href(cs, "query:parallel-orch-stats", "quota-rejects") >= 0, "quota-rejects");
@@ -1796,7 +1802,7 @@ namespace aura_fiber_run_orch_stable_ref {
 // StableNodeRef provenance validation + auto pin/refresh + linear probe.
 //
 //   AC1: source cites #1879; orch spawn body exit + join provenance
-//   AC2: query:orch-module-stats schema-1879 provenance fields
+//   AC2: query:orch-module-stats schema-linear-violation-prevented-total-compat provenance fields
 //   AC3: spawn+join advances orch stable-ref / linear counters
 //   AC4: complete_post_resume_steal_refresh bumps CompilerMetrics orch_*
 //   AC5: 200-iter concurrent spawn/join stress — counters monotonic
@@ -1874,8 +1880,9 @@ int run_orch_stable_ref() {
               "resume bumps orch steal metric");
         CHECK(mut.find("orch_stable_ref_auto_refresh_total") != std::string::npos,
               "join/resume bumps orch stable-ref");
-        CHECK(!agent.empty() && agent.find("schema-1879") != std::string::npos,
-              "orch-module-stats schema-1879");
+        CHECK(!agent.empty() &&
+                  agent.find("schema-linear-violation-prevented-total-compat") != std::string::npos,
+              "orch-module-stats schema-linear-violation-prevented-total-compat");
         CHECK(!hdr.empty() && hdr.find("orch_stable_ref_auto_refresh_total") != std::string::npos,
               "CompilerMetrics orch fields");
     }
@@ -1887,7 +1894,8 @@ int run_orch_stable_ref() {
         auto h = cs.eval(R"((engine:metrics "query:orch-module-stats"))");
         CHECK(h && is_hash(*h), "stats hash");
         CHECK(href(cs, "schema") == 1588, "schema 1588 preserved");
-        CHECK(href(cs, "schema-1879") == 1879, "schema-1879");
+        CHECK(href(cs, "schema-linear-violation-prevented-total-compat") == 1879,
+              "schema-linear-violation-prevented-total-compat");
         CHECK(href(cs, "provenance-mandate-wired") == 1, "provenance-mandate-wired");
         CHECK(href(cs, "stable-ref-auto-refresh-total") >= 0, "stable-ref field");
         CHECK(href(cs, "fiber-steal-provenance-enforced-total") >= 0, "steal field");

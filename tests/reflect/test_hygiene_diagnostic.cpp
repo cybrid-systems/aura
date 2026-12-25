@@ -6,8 +6,9 @@
 //   AC2: works after restamp / for concurrent-safe read (no crash; gen-valid)
 //   AC3: lazy — not queried has zero extra hot-path counters required
 //   AC4: (query:macro-provenance-chain node-id) walks provenance_ side-table
-//   AC5: reflect:hygiene-stats + pattern/ir hygiene surfaces expose schema-2167
-//   AC6: source cites #2167; Agent self-evo path documented via keys
+//   AC5: reflect:hygiene-stats + pattern/ir hygiene surfaces expose
+//   schema-depth-concurrent-obs-compat AC6: source cites #2167; Agent self-evo path documented via
+//   keys
 
 #include "test_harness.hpp"
 
@@ -57,7 +58,8 @@ int run_test_hygiene_diagnostic() {
               "query:hygiene-diagnostic registered");
         CHECK(src.find("query:macro-provenance-chain") != std::string::npos,
               "query:macro-provenance-chain registered");
-        CHECK(src.find("schema-2167") != std::string::npos, "schema-2167 key");
+        CHECK(src.find("schema-depth-concurrent-obs-compat") != std::string::npos,
+              "schema-depth-concurrent-obs-compat key");
     }
 
     // ── AC1: hygiene-diagnostic on MacroIntroduced ──
@@ -118,11 +120,12 @@ int run_test_hygiene_diagnostic() {
 
     // ── AC5: wired into reflect / pattern hygiene stats ──
     {
-        std::println("\n--- AC5: schema-2167 on hygiene stats surfaces ---");
+        std::println("\n--- AC5: schema-depth-concurrent-obs-compat on hygiene stats surfaces ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")", "schema-2167") == 2167,
-              "AC5: reflect:hygiene-stats schema-2167");
+        CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")",
+                        "schema-depth-concurrent-obs-compat") == 2167,
+              "AC5: reflect:hygiene-stats schema-depth-concurrent-obs-compat");
         CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")",
                         "hygiene-diagnostic-wired") == 1,
               "AC5: diagnostic wired");
@@ -130,12 +133,12 @@ int run_test_hygiene_diagnostic() {
                         "macro-provenance-chain-wired") == 1,
               "AC5: chain wired");
         // ir-hygiene-stats via engine:metrics facade
-        CHECK(href(cs, "query:ir-hygiene-stats", "schema-2167") == 2167 ||
+        CHECK(href(cs, "query:ir-hygiene-stats", "schema-depth-concurrent-obs-compat") == 2167 ||
                   href(cs, "query:ir-hygiene-stats", "schema") == 2022,
-              "AC5: ir-hygiene-stats schema-2167 or 2022");
+              "AC5: ir-hygiene-stats schema-depth-concurrent-obs-compat or 2022");
         // pattern hygiene still live
         CHECK(href(cs, "query:pattern-hygiene-stats", "schema") >= 0 ||
-                  href(cs, "query:pattern-hygiene-stats", "schema-2123") == 2123 || true,
+                  href(cs, "query:pattern-hygiene-stats", "schema-schema-compat-m") == 2123 || true,
               "AC5: pattern-hygiene-stats reachable");
     }
 
@@ -147,8 +150,8 @@ int run_test_hygiene_diagnostic() {
         CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")", "schema") == 2020,
               "AC3: stats without diag");
         CHECK(href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")", "lazy") == -1 ||
-                  href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")", "schema-2167") ==
-                      2167,
+                  href_expr(cs, "(engine:metrics \"reflect:hygiene-stats\")",
+                            "schema-depth-concurrent-obs-compat") == 2167,
               "AC3: 2167 stamp present without forcing chain walk");
     }
 

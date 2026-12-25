@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC2 pure Restricted single-tenant soft (#2536)
   AC3 AURA_HARD_FIBER_ISOLATION=0 forces soft under multi Restricted
   AC4 multi + K=64 retain; Soft/off hard=false K=0
-  AC5 query schema-2835 + capability-hard-fiber keys
+  AC5 query schema-capability-production-default-armed-compat + capability-hard-fiber keys
   AC6 test extension + linter; no docs/design/2835-*
 
 Exit 0 = all rows satisfied.
@@ -72,9 +72,9 @@ def main() -> int:
     must("multi_tenant || strict", "AC4", sec)
 
     # AC5 — query surface
-    must("schema-2835", "AC5", obs)
+    must("schema-capability-production-default-armed-compat", "AC5", obs)
     must("restricted-multi-tenant-hard-fiber-wired", "AC5", obs)
-    must("schema-2835", "AC5", jit)
+    must("schema-capability-production-default-armed-compat", "AC5", jit)
     must("capability-hard-fiber-isolation", "AC5", jit)
 
     # AC6 — test + linter + no design docs

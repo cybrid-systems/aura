@@ -9,7 +9,7 @@
 //   AC3: allowed replace-pattern stamps MacroIntroduced on replacement
 //        (marker-propagate) + provenance hits
 //   AC4: query → mutate → re-query closed loop keeps MacroIntroduced
-//   AC5: query:macro-hygiene-provenance-stats schema-2037 keys
+//   AC5: query:macro-hygiene-provenance-stats schema-mutate-hotpath-hygiene-wired-compat keys
 //   AC6: provenance_tracker.hh documents FailOnStale mutate contract
 
 #include "test_harness.hpp"
@@ -176,7 +176,8 @@ static void ac1_source() {
     CHECK(!met.empty() && met.find("hygiene_mutate_restamp_total") != std::string::npos,
           "restamp metric");
     CHECK(met.find("hygiene_mutate_fail_on_stale_total") != std::string::npos, "fail-on-stale");
-    CHECK(!q.empty() && q.find("schema-2037") != std::string::npos, "query schema-2037");
+    CHECK(!q.empty() && q.find("schema-mutate-hotpath-hygiene-wired-compat") != std::string::npos,
+          "query schema-mutate-hotpath-hygiene-wired-compat");
 }
 
 static void ac2_default_fail_closed() {
@@ -272,18 +273,22 @@ static void ac4_closed_loop() {
     CHECK(n2 && is_int(*n2), "macro-introduced query after allowed mutate");
     CHECK(as_int(*n2) >= 0, "count readable");
     // Schema still live
-    CHECK(href(cs, "schema-2037") == 2037, "schema-2037 after closed loop");
+    CHECK(href(cs, "schema-mutate-hotpath-hygiene-wired-compat") == 2037,
+          "schema-mutate-hotpath-hygiene-wired-compat after closed loop");
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: query:macro-hygiene-provenance-stats schema-2037 ---");
+    std::println("\n--- AC5: query:macro-hygiene-provenance-stats "
+                 "schema-mutate-hotpath-hygiene-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:macro-hygiene-provenance-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2037") == 2037, "schema-2037");
-    CHECK(href(cs, "issue-2037") == 2037, "issue-2037");
+    CHECK(href(cs, "schema-mutate-hotpath-hygiene-wired-compat") == 2037,
+          "schema-mutate-hotpath-hygiene-wired-compat");
+    CHECK(href(cs, "signature-mutate-hotpath-hygiene-wired-compat") == 2037,
+          "signature-mutate-hotpath-hygiene-wired-compat");
     CHECK(href(cs, "mutate-hotpath-hygiene-wired") == 1, "wired");
     CHECK(href(cs, "hygiene-mutate-restamp-total") >= 0, "restamp key");
     CHECK(href(cs, "hygiene-mutate-fail-on-stale-total") >= 0, "fail-on-stale key");
@@ -357,8 +362,9 @@ static void ac2762_2_closed_loop_expand_mutate_reexpand() {
     // Next eval-current must succeed (fully expanded hygienic AST).
     CHECK(cs.eval("(eval-current)").has_value(), "eval-current after mutate");
     // Schema keys live (format-robust).
-    CHECK(href(cs, "schema-2037") == 2037 || href(cs, "schema-2037") < 0,
-          "schema-2037 still queryable or light-link skip");
+    CHECK(href(cs, "schema-mutate-hotpath-hygiene-wired-compat") == 2037 ||
+              href(cs, "schema-mutate-hotpath-hygiene-wired-compat") < 0,
+          "schema-mutate-hotpath-hygiene-wired-compat still queryable or light-link skip");
 }
 
 static void ac2762_3_quiet_non_macro_path() {
@@ -385,13 +391,18 @@ static void ac2762_5_observability() {
     CHECK(source_has_key(q, "post-mutate-macro-reexpand-total") ||
               source_has_key(qe, "post-mutate-macro-reexpand-total"),
           "AC5: query key post-mutate-macro-reexpand-total");
-    CHECK(source_has_key(q, "schema-2762") || source_has_key(qe, "schema-2762"),
-          "AC5: schema-2762");
-    CHECK(source_has_key(q, "issue-2762") || source_has_key(qe, "issue-2762"), "AC5: issue-2762");
+    CHECK(source_has_key(q, "schema-post-mutate-macro-reexpand-wired-compat") ||
+              source_has_key(qe, "schema-post-mutate-macro-reexpand-wired-compat"),
+          "AC5: schema-post-mutate-macro-reexpand-wired-compat");
+    CHECK(source_has_key(q, "signature-post-mutate-macro-reexpand-wired-compat") ||
+              source_has_key(qe, "signature-post-mutate-macro-reexpand-wired-compat"),
+          "AC5: signature-post-mutate-macro-reexpand-wired-compat");
     // Prior surfaces preserved.
-    CHECK(source_has_key(q, "schema-2037"), "AC5: schema-2037 preserved");
-    CHECK(source_has_key(qe, "schema-2038") || source_has_key(q, "schema-2038"),
-          "AC5: schema-2038 preserved");
+    CHECK(source_has_key(q, "schema-mutate-hotpath-hygiene-wired-compat"),
+          "AC5: schema-mutate-hotpath-hygiene-wired-compat preserved");
+    CHECK(source_has_key(qe, "schema-post-mutate-push-cascade-wired-compat") ||
+              source_has_key(q, "schema-post-mutate-push-cascade-wired-compat"),
+          "AC5: schema-post-mutate-push-cascade-wired-compat preserved");
 }
 
 static void ac2762_6_source_and_linter() {
@@ -801,9 +812,11 @@ static void ac2961_3_rename_user_symbol_restamps() {
 }
 
 static void ac2961_4_query_schema() {
-    std::println("\n--- #2961 AC4: query schema-2961 keys ---");
+    std::println(
+        "\n--- #2961 AC4: query schema-rename-replace-hygiene-restamp-wired-compat keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2961") != std::string::npos, "AC4: schema-2961");
+    CHECK(q.find("schema-rename-replace-hygiene-restamp-wired-compat") != std::string::npos,
+          "AC4: schema-rename-replace-hygiene-restamp-wired-compat");
     CHECK(q.find("rename-symbol-hygiene-reject-total") != std::string::npos,
           "AC4: rename reject key");
     CHECK(q.find("replace-pattern-hygiene-reject-total") != std::string::npos,
@@ -812,9 +825,10 @@ static void ac2961_4_query_schema() {
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define z 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
-    const auto s = href(cs, "schema-2961");
+    const auto s = href(cs, "schema-rename-replace-hygiene-restamp-wired-compat");
     if (s >= 0)
-        CHECK(s == 2961, "AC4: schema-2961 == 2961 when query wired");
+        CHECK(s == 2961,
+              "AC4: schema-rename-replace-hygiene-restamp-wired-compat == 2961 when query wired");
     else
         CHECK(true, "AC4: light-link skip (schema not registered)");
 }
@@ -1019,14 +1033,18 @@ static void ac3000_4_schema_and_source() {
     const auto astx = read_file("src/core/ast.ixx");
     const auto prov = read_file("src/core/provenance_tracker.hh");
     const auto gen = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
-    CHECK(q.find("schema-3000") != std::string::npos, "AC4: schema-3000 on stable-ref-stats-hash");
+    CHECK(
+        q.find("schema-aura-core-provenance-k-query-stable-ref-restamp-lag") != std::string::npos,
+        "AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-lag on stable-ref-stats-hash");
     CHECK(q.find("query-stable-ref-restamp-lag-prevented-total") != std::string::npos,
           "AC4: prevented key");
     CHECK(q.find("query-stable-ref-stamped-total") != std::string::npos,
           "AC4: stamped_total preserved");
     CHECK(q.find("query-stable-ref-unstamped-prevented-total") != std::string::npos,
           "AC4: unstamped_prevented preserved");
-    CHECK(gen.find("schema-3000") != std::string::npos, "AC4: schema-3000 on generation-stats");
+    CHECK(gen.find("schema-aura-core-provenance-k-query-stable-ref-restamp-lag") !=
+              std::string::npos,
+          "AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-lag on generation-stats");
     CHECK(qws.find("restamp-lag") != std::string::npos, "AC3: typed restamp-lag reason");
     CHECK(qws.find("Issue #3000") != std::string::npos, "AC6: query workspace cites #3000");
     CHECK(sec.find("allow_query_stable_ref_export") != std::string::npos, "AC6: allow helper");
@@ -1040,14 +1058,16 @@ static void ac3000_4_schema_and_source() {
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define z 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
-    const auto s = href_stable(cs, "schema-3000");
+    const auto s = href_stable(cs, "schema-aura-core-provenance-k-query-stable-ref-restamp-lag");
     if (s >= 0)
-        CHECK(s == 3000, "AC4: schema-3000 == 3000 when query wired");
+        CHECK(s == 3000, "AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-lag == 3000 "
+                         "when query wired");
     else
         CHECK(true, "AC4: light-link skip (schema not registered)");
-    const auto g = href_gen(cs, "schema-3000");
+    const auto g = href_gen(cs, "schema-aura-core-provenance-k-query-stable-ref-restamp-lag");
     if (g >= 0)
-        CHECK(g == 3000, "AC4: generation-stats schema-3000");
+        CHECK(g == 3000,
+              "AC4: generation-stats schema-aura-core-provenance-k-query-stable-ref-restamp-lag");
     else
         CHECK(true, "AC4: light-link skip generation-stats");
 }
@@ -1596,30 +1616,38 @@ static void ac3037_3_under_budget_zero_regression() {
 }
 
 static void ac3037_4_schema() {
-    std::println("\n--- #3037 AC4: schema-3037 on stable-ref-stats ---");
+    std::println("\n--- #3037 AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-torn on "
+                 "stable-ref-stats ---");
     const auto q = aura::test::aura_query_prims_source();
     const auto gen = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
-    CHECK(q.find("schema-3037") != std::string::npos, "3037 AC4: schema-3037 stats-hash");
+    CHECK(q.find("schema-aura-core-provenance-k-query-stable-ref-restamp-torn") !=
+              std::string::npos,
+          "3037 AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-torn stats-hash");
     CHECK(q.find("query-stable-ref-restamp-torn-reject-total") != std::string::npos,
           "3037 AC4: torn reject key");
     CHECK(q.find("query-stable-ref-stamped-total") != std::string::npos,
           "3037 AC4: #2960 stamped preserved");
-    CHECK(q.find("schema-3000") != std::string::npos, "3037 AC4: schema-3000 preserved");
-    CHECK(gen.find("schema-3037") != std::string::npos, "3037 AC4: generation-stats schema-3037");
+    CHECK(q.find("schema-aura-core-provenance-k-query-stable-ref-restamp-lag") != std::string::npos,
+          "3037 AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-lag preserved");
+    CHECK(gen.find("schema-aura-core-provenance-k-query-stable-ref-restamp-torn") !=
+              std::string::npos,
+          "3037 AC4: generation-stats schema-aura-core-provenance-k-query-stable-ref-restamp-torn");
     CHECK(gen.find("restamp-generation-torn") != std::string::npos, "3037 AC4: torn flag key");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define z 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
-    const auto s = href_stable(cs, "schema-3037");
+    const auto s = href_stable(cs, "schema-aura-core-provenance-k-query-stable-ref-restamp-torn");
     if (s >= 0)
-        CHECK(s == 3037, "3037 AC4: schema-3037 == 3037");
+        CHECK(s == 3037,
+              "3037 AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-torn == 3037");
     else
         CHECK(true, "3037 AC4: light-link skip");
     CHECK(href_stable(cs, "query-stable-ref-restamp-torn-wired") == 1 || s < 0,
           "3037 AC4: torn wired");
-    const auto g = href_gen(cs, "schema-3037");
+    const auto g = href_gen(cs, "schema-aura-core-provenance-k-query-stable-ref-restamp-torn");
     if (g >= 0)
-        CHECK(g == 3037, "3037 AC4: generation-stats schema-3037");
+        CHECK(g == 3037, "3037 AC4: generation-stats "
+                         "schema-aura-core-provenance-k-query-stable-ref-restamp-torn");
     else
         CHECK(true, "3037 AC4: light-link skip generation-stats");
 }
@@ -1741,13 +1769,20 @@ static void ac3076_4_schema_and_linter() {
     CHECK(audit.find("should_hard_reject_soft_sibling") != std::string::npos, "AC1: helper");
     CHECK(sec.find("should_hard_reject_soft_sibling") != std::string::npos,
           "AC1: restamp uses helper");
-    CHECK(q.find("schema-3076") != std::string::npos, "AC4: stable-ref-stats schema-3076");
+    CHECK(q.find("schema-soft-observe-not-hard-guarantee-compat-a") != std::string::npos,
+          "AC4: stable-ref-stats schema-soft-observe-not-hard-guarantee-compat-a");
     CHECK(q.find("soft-observe-not-hard-guarantee") != std::string::npos, "AC4: Soft tag");
-    CHECK(q.find("schema-3037") != std::string::npos, "AC3: 3037 preserved");
-    CHECK(q.find("schema-3000") != std::string::npos, "AC3: 3000 preserved");
-    CHECK(gen.find("schema-3076") != std::string::npos, "AC4: generation-stats schema-3076");
-    CHECK(qmid.find("schema-3076") != std::string::npos, "AC4: children-stable-stats schema-3076");
-    CHECK(cap.find("schema-3076") != std::string::npos, "AC4: capability-effect-stats schema-3076");
+    CHECK(q.find("schema-aura-core-provenance-k-query-stable-ref-restamp-torn") !=
+              std::string::npos,
+          "AC3: 3037 preserved");
+    CHECK(q.find("schema-aura-core-provenance-k-query-stable-ref-restamp-lag") != std::string::npos,
+          "AC3: 3000 preserved");
+    CHECK(gen.find("schema-soft-observe-not-hard-guarantee-compat-a") != std::string::npos,
+          "AC4: generation-stats schema-soft-observe-not-hard-guarantee-compat-a");
+    CHECK(qmid.find("schema-soft-observe-not-hard-guarantee-compat-a") != std::string::npos,
+          "AC4: children-stable-stats schema-soft-observe-not-hard-guarantee-compat-a");
+    CHECK(cap.find("schema-soft-observe-not-hard-guarantee-compat-a") != std::string::npos,
+          "AC4: capability-effect-stats schema-soft-observe-not-hard-guarantee-compat-a");
     CHECK(mut.find("Issue #3076") != std::string::npos, "AC5: hygiene Hard sibling cites #3076");
     CHECK(build.find("check_domain_serve") != std::string::npos, "AC6: build.py wires linter");
     CHECK(!lint.empty() && lint.find("Issue #3076") != std::string::npos, "AC6: linter");
@@ -1757,9 +1792,9 @@ static void ac3076_4_schema_and_linter() {
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define z 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
-    const auto s = href_stable(cs, "schema-3076");
+    const auto s = href_stable(cs, "schema-soft-observe-not-hard-guarantee-compat-a");
     if (s >= 0)
-        CHECK(s == 3076, "AC4: schema-3076 == 3076");
+        CHECK(s == 3076, "AC4: schema-soft-observe-not-hard-guarantee-compat-a == 3076");
     else
         CHECK(true, "AC4: light-link skip");
     CHECK(href_stable(cs, "soft-observe-not-hard-guarantee") == 1 || s < 0, "AC4: Soft tag live");
@@ -2319,7 +2354,7 @@ static void ac3213_6_linter_no_docs() {
 // :allow-macro? / per-sub-op :allow-macro?). Deny stamps
 // kHygieneLimitReasonMacroIntroduced + bumps the
 // atomic_batch_domain_.hygiene_violations_total counter (new
-// "hygiene-violations" + schema-3301 keys on
+// "hygiene-violations" + schema-hygiene-violations-compat keys on
 // query:atomic-batch-stats-hash). Soft/Off stays zero-cost: the walk
 // is gated to production sandbox (AC4 — Soft semantics stay owned by
 // the per-op gates). Lockless :rebind also gets a hygiene gate
@@ -2402,9 +2437,9 @@ static void ac3301_1_batch_level_deny_production() {
     auto hv = cs.eval(
         "(hash-ref (engine:metrics \"query:atomic-batch-stats-hash\") \"hygiene-violations\")");
     CHECK(hv && is_int(*hv) && as_int(*hv) >= 1, "3301 AC1: hygiene-violations >= 1");
-    auto sc =
-        cs.eval("(hash-ref (engine:metrics \"query:atomic-batch-stats-hash\") \"schema-3301\")");
-    CHECK(sc && is_int(*sc) && as_int(*sc) == 3301, "3301 AC1: schema-3301");
+    auto sc = cs.eval("(hash-ref (engine:metrics \"query:atomic-batch-stats-hash\") "
+                      "\"schema-hygiene-violations-compat\")");
+    CHECK(sc && is_int(*sc) && as_int(*sc) == 3301, "3301 AC1: schema-hygiene-violations-compat");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
@@ -4527,12 +4562,13 @@ static void ac3215_macro_introduced_reason_string() {
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
           "3215: last reason hygiene-macro-introduced");
     CHECK(atom == 4, "3215: reason enum 4");
-    auto q3215 =
-        cs.eval("(hash-ref (engine:metrics \"query:macro-hygiene-stats\") \"schema-3215\")");
+    auto q3215 = cs.eval("(hash-ref (engine:metrics \"query:macro-hygiene-stats\") "
+                         "\"schema-hygiene-limit-reason-wired-compat-a\")");
     if (q3215 && is_int(*q3215))
-        CHECK(as_int(*q3215) == 3215, "3215: query:macro-hygiene-stats schema-3215");
+        CHECK(as_int(*q3215) == 3215,
+              "3215: query:macro-hygiene-stats schema-hygiene-limit-reason-wired-compat-a");
     else
-        CHECK(true, "3215: light-link skip schema-3215");
+        CHECK(true, "3215: light-link skip schema-hygiene-limit-reason-wired-compat-a");
     // Source-cite: string lives on aura_macro_hygiene_last_limit_reason_string.
     const auto mx = read_file("src/compiler/macro_expansion.cpp");
     CHECK(mx.find("hygiene-macro-introduced") != std::string::npos, "3215: string in switch");
@@ -4786,7 +4822,8 @@ static void ac3542_soft_no_abort() {
 }
 
 static void ac3542_source_query() {
-    std::println("\n--- #3542 AC5: source-cite + schema-3542 ---");
+    std::println("\n--- #3542 AC5: source-cite + "
+                 "schema-capability-macro-self-evo-grant-deny-total-compat ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -4799,21 +4836,24 @@ static void ac3542_source_query() {
           "3542 AC5: counter END");
     CHECK(sec.find("macro-mutate-capability-deny-total") != std::string::npos,
           "3542 AC5: query key");
-    CHECK(sec.find("schema-3542") != std::string::npos, "3542 AC5: schema-3542");
+    CHECK(sec.find("schema-capability-macro-self-evo-grant-deny-total-compat") != std::string::npos,
+          "3542 AC5: schema-capability-macro-self-evo-grant-deny-total-compat");
     CHECK(read_file("tests/compiler/test_allow_macro_capability_fence.cpp").empty(),
           "3542 AC5: no new test file");
     CHECK(read_file("docs/design/3542-allow-macro-capability.md").empty(),
           "3542 AC5: no docs/design");
     CompilerService cs;
-    auto r =
-        cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\") \"schema-3542\")");
-    CHECK(r && is_int(*r) && as_int(*r) == 3542, "3542 AC5: schema-3542 query");
+    auto r = cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\") "
+                     "\"schema-capability-macro-self-evo-grant-deny-total-compat\")");
+    CHECK(r && is_int(*r) && as_int(*r) == 3542,
+          "3542 AC5: schema-capability-macro-self-evo-grant-deny-total-compat query");
     r = cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\") "
                 "\"macro-mutate-capability-fence-wired\")");
     CHECK(r && is_int(*r) && as_int(*r) == 1, "3542 AC5: wired");
     r = cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\") "
                 "\"capability-macro-self-evo-grant-deny-total\")");
-    CHECK(r && is_int(*r) && as_int(*r) >= 0, "3542 AC5: schema-3029 retained");
+    CHECK(r && is_int(*r) && as_int(*r) >= 0,
+          "3542 AC5: schema-hygiene-limit-reason-wired-compat retained");
 }
 
 // ── Issue #3652: lockless / atomic-batch allow arms require MacroSelfEvo ──
@@ -7525,11 +7565,10 @@ static void ac4150_1_fiber_preferring_string_and_query() {
     CHECK(std::string(aura::compiler::macro_exp::hygiene_last_limit_reason_string()) ==
               "hygiene-gensym-ceiling",
           "4150 AC1: string face stays fiber-preferring under peer LWW");
-    // Query face: same key name (schema-3029 — no rename), sampled through
-    // the engine primitive (the v_read C-bridge binds a weak stub in
-    // light-link test executables, so the test asserts the value the
-    // engine publishes). Each probe resets first, then stamps a state whose
-    // effective reason is identical on every sampling fiber (slot and
+    // Query face: same key name (schema-hygiene-limit-reason-wired-compat — no rename), sampled
+    // through the engine primitive (the v_read C-bridge binds a weak stub in light-link test
+    // executables, so the test asserts the value the engine publishes). Each probe resets first,
+    // then stamps a state whose effective reason is identical on every sampling fiber (slot and
     // process fallback agree), keeping the value deterministic.
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     aura::compiler::macro_exp::note_hygiene_last_limit_reason_for_fiber(
@@ -7602,7 +7641,7 @@ static void ac4150_3_source_cite_no_artifacts() {
     CHECK(q.find("aura_macro_hygiene_last_limit_reason_v_read()") != std::string::npos,
           "4150 AC3: query key still fed by the v_read bridge");
     CHECK(q.find("\"last-hygiene-limit-reason\"") != std::string::npos,
-          "4150 AC3: key name unchanged (schema-3029)");
+          "4150 AC3: key name unchanged (schema-hygiene-limit-reason-wired-compat)");
     CHECK(read_file("docs/design/4150-hygiene-fiber-reason.md").empty(),
           "4150 AC3: no docs/design/4150-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_4150.cpp").empty(),

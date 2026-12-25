@@ -6,7 +6,7 @@ Contract:
   AC1 abort_restore_dual_topology sites call clear_type_linear_commit_proof_on_abort
   AC2 linear_fast_path_ok false after clear until a fresh stamp
   AC3 production counter + Soft observe; quiet no-face is zero extra
-  AC4 schema-3030 on type-linear health + escape-postmutate; no second proof model
+  AC4 schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort on type-linear health + escape-postmutate; no second proof model
   AC5 tests + linter + build.py; no invent / docs/design
 
 Exit 0 = all rows satisfied.
@@ -61,9 +61,9 @@ def main() -> int:
     must("ac3030_4_quiet_zero_cost", "AC3", t)
 
     # AC4
-    must("schema-3030", "AC4 health", qh)
+    must("schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort", "AC4 health", qh)
     must("type-linear-proof-cleared-on-abort-total", "AC4 health", qh)
-    must("schema-3030", "AC4 escape-stats", qj)
+    must("schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort", "AC4 escape-stats", qj)
     must("TypeLinearCommitProof", "AC4 reuse", aud)
     if "struct TypeLinearCommitProofAbort" in aud:
         fails.append("AC4: second proof model (forbidden)")

@@ -18,7 +18,7 @@ Contract rows (AC1–AC6 from the test file):
   AC3: Named path (#2602) unchanged; no double remount on same cid.
   AC4: Soft / sandbox=off / explicit AURA_SYNC_REMOUNT_ANON=0 under
        non-production → zero-cost short-circuit preserved.
-  AC5: Additive only — preserve schema-2691 / #2602 / #2666 / #2550.
+  AC5: Additive only — preserve schema-live-closure-sync-remount-anon-captured-fail-total-compat / #2602 / #2666 / #2550.
   AC6: source-cite + linter + no docs/design/.
 
 Exit 0 = all contract rows satisfied.

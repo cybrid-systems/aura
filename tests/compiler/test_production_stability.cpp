@@ -60,8 +60,9 @@ int run_test_production_stability() {
               "ir cache lru flag");
         CHECK(href(cs, "query:production-stability-1014-1046-stats", "ir-cache-max") == 2048,
               "ir cache max 2048");
-        CHECK(href(cs, "query:production-stability-1014-1046-stats", "issue-1046") == 1046,
-              "issue-1046 field");
+        CHECK(href(cs, "query:production-stability-1014-1046-stats",
+                   "signature-serve-health-slo-active-compat-a") == 1046,
+              "signature-serve-health-slo-active-compat-a field");
     }
 
     // #1015 serve health

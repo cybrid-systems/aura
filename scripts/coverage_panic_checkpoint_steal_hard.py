@@ -114,11 +114,11 @@ def main() -> int:
     must("panic-checkpoint-cleared-on-steal-ok-total", "AC5", ob)
     must("panic_checkpoint_cleared_on_steal_ok_total", "AC5", ob)
     must("panic-contract-hard-wired", "AC5", ob)
-    must("schema-2710", "AC5", ob)
-    must("issue-2710", "AC5", ob)
+    must("schema-panic-contract-hard-wired-compat", "AC5", ob)
+    must("signature-panic-contract-hard-wired-compat", "AC5", ob)
     # Regression on prior surfaces.
     must("panic-checkpoint-cleared-on-steal-total", "AC5", ob)
-    must("schema-2667", "AC5", ob)
+    must("schema-panic-checkpoint-cleared-on-steal-wired-compat", "AC5", ob)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("#2710", "AC6", ss)

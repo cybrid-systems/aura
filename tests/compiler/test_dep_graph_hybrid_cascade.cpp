@@ -13,8 +13,9 @@
 //   #2187 AC1: block edge present after define+call / record_block_dependency
 //   #2187 AC2: NodeId BFS preferred when mirror populated; FIFO/sorted retained
 //   #2187 AC3: nested free-ref authority preserved
-//   #2187 AC4: dep_graph_block_mirror_edges_total + cascade_block_hits (schema-2187)
-//   #2187 AC5: mutate callee → call-site block dirty; lock order unchanged
+//   #2187 AC4: dep_graph_block_mirror_edges_total + cascade_block_hits
+//   (schema-dep-graph-block-mirror-wired-compat) #2187 AC5: mutate callee → call-site block dirty;
+//   lock order unchanged
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -132,8 +133,10 @@ static void ac4_metrics_query() {
     CompilerService cs;
     cs.public_record_dependency("X", "Y");
     cs.public_mark_define_dirty("Y");
-    CHECK(href(cs, "schema-2110") == 2110, "schema-2110");
-    CHECK(href(cs, "issue-2110") == 2110, "issue-2110");
+    CHECK(href(cs, "schema-dep-graph-hybrid-cascade-wired-compat") == 2110,
+          "schema-dep-graph-hybrid-cascade-wired-compat");
+    CHECK(href(cs, "signature-dep-graph-hybrid-cascade-wired-compat") == 2110,
+          "signature-dep-graph-hybrid-cascade-wired-compat");
     CHECK(href(cs, "dep-graph-hybrid-cascade-wired") == 1, "wired");
     CHECK(href(cs, "dep-graph-node-mirror-edges-total") >= 1, "mirror edges visible");
     CHECK(href(cs, "dep-graph-hybrid-cascade-hits") >= 1, "hybrid hits visible");
@@ -165,7 +168,8 @@ static void ac_source_wiring() {
           "service cites #2110");
     CHECK(svc.find("hybrid_node_cascade_") != std::string::npos, "hybrid helper decl");
     auto q = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
-    CHECK(q.find("schema-2110") != std::string::npos, "query schema-2110");
+    CHECK(q.find("schema-dep-graph-hybrid-cascade-wired-compat") != std::string::npos,
+          "query schema-dep-graph-hybrid-cascade-wired-compat");
 }
 
 // ── Issue #2187 extensions ──────────────────────────────────────────
@@ -232,17 +236,20 @@ static void ac2187_mutate_callee_call_site_block() {
 }
 
 static void ac2187_metrics_schema() {
-    std::println("\n--- #2187 AC4: schema-2187 + block metrics ---");
+    std::println("\n--- #2187 AC4: schema-dep-graph-block-mirror-wired-compat + block metrics ---");
     CompilerService cs;
     cs.public_record_block_dependency("X", "Y", 0, 0);
     cs.public_mark_define_dirty("Y");
-    CHECK(href(cs, "schema-2187") == 2187, "schema-2187");
-    CHECK(href(cs, "issue-2187") == 2187, "issue-2187");
+    CHECK(href(cs, "schema-dep-graph-block-mirror-wired-compat") == 2187,
+          "schema-dep-graph-block-mirror-wired-compat");
+    CHECK(href(cs, "signature-dep-graph-block-mirror-wired-compat") == 2187,
+          "signature-dep-graph-block-mirror-wired-compat");
     CHECK(href(cs, "dep-graph-block-mirror-wired") == 1, "block mirror wired");
     CHECK(href(cs, "dep-graph-block-mirror-edges-total") >= 1, "block edges visible");
     CHECK(href(cs, "dep-graph-node-cascade-block-hits") >= 0, "block hits present");
     // Lineage 2110 retained.
-    CHECK(href(cs, "schema-2110") == 2110, "schema-2110 retained");
+    CHECK(href(cs, "schema-dep-graph-hybrid-cascade-wired-compat") == 2110,
+          "schema-dep-graph-hybrid-cascade-wired-compat retained");
 }
 
 static void ac2187_lock_order_and_source() {
@@ -261,7 +268,8 @@ static void ac2187_lock_order_and_source() {
               dirty.find("OrderedUniqueLock") != std::string::npos,
           "ordered locks");
     auto q = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
-    CHECK(q.find("schema-2187") != std::string::npos, "query schema-2187");
+    CHECK(q.find("schema-dep-graph-block-mirror-wired-compat") != std::string::npos,
+          "query schema-dep-graph-block-mirror-wired-compat");
     CHECK(q.find("dep-graph-block-mirror-edges-total") != std::string::npos,
           "query block edges key");
 }
@@ -270,7 +278,7 @@ static void ac2187_lock_order_and_source() {
 
 // AC (Issue #2247): dual dep_graph write-parity gate + hybrid cascade
 // consistency (string ↔ NodeId). Source-cite the parity primitives +
-// strict toggle + 2 new metrics + 2 query keys + schema-2247.
+// strict toggle + 2 new metrics + 2 query keys + schema-dual-dep-graph-parity-wired-compat.
 void ac2247_dual_dep_graph_parity_gate() {
     std::println("\n--- AC #2247: dual dep_graph parity gate ---");
     auto pure = read_file("src/compiler/dirty_propagation.ixx");
@@ -307,7 +315,8 @@ void ac2247_dual_dep_graph_parity_gate() {
     CHECK(q.find("dual-dep-graph-parity-check-total") != std::string::npos,
           "query key: check-total");
     CHECK(q.find("dual-dep-graph-parity-fail-total") != std::string::npos, "query key: fail-total");
-    CHECK(q.find("schema-2247") != std::string::npos, "schema-2247 lineage");
+    CHECK(q.find("schema-dual-dep-graph-parity-wired-compat") != std::string::npos,
+          "schema-dual-dep-graph-parity-wired-compat lineage");
     // Runtime: default Off (unit-test safe per AC2)
     aura::compiler::dirty::set_dual_dep_graph_strict(0);
     CHECK(!aura::compiler::dirty::dual_dep_graph_strict_enabled(), "default Off (AC2)");
@@ -427,7 +436,8 @@ static void ac3067_4_soak_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3067.cpp").empty(),
           "3067 AC4: no test_issue_3067.cpp");
     CompilerService qcs;
-    CHECK(href(qcs, "schema-3067") == 3067, "3067 AC4: live schema-3067");
+    CHECK(href(qcs, "schema-hybrid-deferred-cascade-wired-compat") == 3067,
+          "3067 AC4: live schema-hybrid-deferred-cascade-wired-compat");
     CHECK(href(qcs, "hybrid-deferred-cascade-wired") == 1, "3067 AC4: wired");
     CHECK(href(qcs, "hybrid-deferred-cascade-total") >= 0, "3067 AC4: total queryable");
 }
@@ -885,8 +895,10 @@ static void ac3255_4_metrics_soak_and_linter() {
     CHECK(read_file("tests/issues/test_issue_3255.cpp").empty(),
           "ac3255 AC6: no tests/issues/test_issue_3255.cpp");
     CompilerService qcs;
-    CHECK(href(qcs, "schema-3255") == 3255, "ac3255 AC4: live schema-3255");
-    CHECK(href(qcs, "issue-3255") == 3255, "ac3255 AC4: live issue-3255");
+    CHECK(href(qcs, "schema-hybrid-deferred-cascade-wired-compat-a") == 3255,
+          "ac3255 AC4: live schema-hybrid-deferred-cascade-wired-compat-a");
+    CHECK(href(qcs, "signature-hybrid-deferred-cascade-wired-compat-a") == 3255,
+          "ac3255 AC4: live signature-hybrid-deferred-cascade-wired-compat-a");
 
     aura::compiler::dirty::set_dual_dep_graph_strict(save_strict ? 1 : 0);
     aura::compiler::typed_audit::set_strategy(save_strat);

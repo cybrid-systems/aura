@@ -417,7 +417,8 @@ void run_evidence_chain() {
 //   AC3: check_layered_evidence_coherence() function exported
 //   AC4: check_layered_evidence_coherence() called at MutationBoundaryGuard
 //        Phase 5 exit (source-cite in evaluator_mutation_boundary.cpp)
-//   AC5: query surface has #2674 keys (schema-2674, issue-2674,
+//   AC5: query surface has #2674 keys (schema-castop-typed-meta-phase-a-compat,
+//   signature-marker-compat-m,
 //        ast-elided-with-evidence, layered-evidence-diverge-total,
 //        layered-evidence-coherence-wired)
 //   AC6: linter check_domain_misc.py + build.py wires it
@@ -501,10 +502,10 @@ static void ac2674_boundary_call_site() {
 static void ac2674_query_surface_keys() {
     std::println("\n--- AC5 #2674: query surface has #2674 keys ---");
     auto q = ::aura::test::aura_query_prims_source();
-    CHECK(q.find("\"schema-2674\"") != std::string::npos,
-          "AC5 #2674: schema-2674 sentinel in query surface");
-    CHECK(q.find("\"issue-2674\"") != std::string::npos,
-          "AC5 #2674: issue-2674 sentinel in query surface");
+    CHECK(q.find("\"schema-castop-typed-meta-phase-a-compat\"") != std::string::npos,
+          "AC5 #2674: schema-castop-typed-meta-phase-a-compat sentinel in query surface");
+    CHECK(q.find("\"signature-marker-compat-m\"") != std::string::npos,
+          "AC5 #2674: signature-marker-compat-m sentinel in query surface");
     CHECK(q.find("\"ast-elided-with-evidence\"") != std::string::npos,
           "AC5 #2674: ast-elided-with-evidence counter key");
     CHECK(q.find("\"layered-evidence-diverge-total\"") != std::string::npos,
@@ -527,8 +528,8 @@ static void ac2674_linter_and_build_py() {
           "AC6 #2674: linter covers diverge counter");
     CHECK(lint.find("check_layered_evidence_coherence") != std::string::npos,
           "AC6 #2674: linter covers check function");
-    CHECK(lint.find("schema-2674") != std::string::npos,
-          "AC6 #2674: linter covers schema-2674 sentinel");
+    CHECK(lint.find("schema-castop-typed-meta-phase-a-compat") != std::string::npos,
+          "AC6 #2674: linter covers schema-castop-typed-meta-phase-a-compat sentinel");
     auto build = read_file("build.py");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC6 #2674: build.py wires linter");
 }
@@ -563,7 +564,9 @@ void run_layered_coherence() {
 //        arm opt-in via AURA_LAYERED_COERCION_DIVERGE_HARD=1
 //   AC2: Soft/Sampled → observe only (#2674 behavior preserved)
 //   AC3: Quiet path → zero cost (existing AC3 preserved)
-//   AC4: Additive query keys + schema-2719/issue-2719 sentinels; #2674
+//   AC4: Additive query keys +
+//   schema-layered-evidence-diverge-hard-wired-compat/signature-layered-evidence-diverge-hard-wired-compat
+//   sentinels; #2674
 //        keys preserved
 //   AC5: Source-cite + extend this file per #81967 (tests in src/-
 //        aligned suite, no new file)
@@ -644,8 +647,10 @@ static void ac2719_3_quiet_zero_cost() {
           "AC3 #2719: escalation block guarded by diverge_delta > 0");
 }
 
-// AC4: Additive query keys + schema-2719/issue-2719 sentinels. All #2674
-// keys preserved (schema-2674/issue-2674/ast-elided-with-evidence/
+// AC4: Additive query keys +
+// schema-layered-evidence-diverge-hard-wired-compat/signature-layered-evidence-diverge-hard-wired-compat
+// sentinels. All #2674 keys preserved
+// (schema-castop-typed-meta-phase-a-compat/signature-marker-compat-m/ast-elided-with-evidence/
 // layered-evidence-diverge-total/layered-evidence-coherence-wired).
 static void ac2719_4_additive_query_keys() {
     std::println("\n--- AC4 #2719: additive query keys + sentinels ---");
@@ -661,13 +666,15 @@ static void ac2719_4_additive_query_keys() {
           "AC4 #2719: hard-reject-pending key present");
     CHECK(q.find("\"layered-evidence-diverge-hard-wired\"") != std::string::npos,
           "AC4 #2719: hard-wired sentinel present");
-    CHECK(q.find("\"schema-2719\"") != std::string::npos, "AC4 #2719: schema-2719 sentinel");
-    CHECK(q.find("\"issue-2719\"") != std::string::npos, "AC4 #2719: issue-2719 sentinel");
+    CHECK(q.find("\"schema-layered-evidence-diverge-hard-wired-compat\"") != std::string::npos,
+          "AC4 #2719: schema-layered-evidence-diverge-hard-wired-compat sentinel");
+    CHECK(q.find("\"signature-layered-evidence-diverge-hard-wired-compat\"") != std::string::npos,
+          "AC4 #2719: signature-layered-evidence-diverge-hard-wired-compat sentinel");
     // #2674 keys preserved (strict superset).
-    CHECK(q.find("\"schema-2674\"") != std::string::npos,
-          "AC4 #2719: schema-2674 preserved (additive)");
-    CHECK(q.find("\"issue-2674\"") != std::string::npos,
-          "AC4 #2719: issue-2674 preserved (additive)");
+    CHECK(q.find("\"schema-castop-typed-meta-phase-a-compat\"") != std::string::npos,
+          "AC4 #2719: schema-castop-typed-meta-phase-a-compat preserved (additive)");
+    CHECK(q.find("\"signature-marker-compat-m\"") != std::string::npos,
+          "AC4 #2719: signature-marker-compat-m preserved (additive)");
     CHECK(q.find("\"ast-elided-with-evidence\"") != std::string::npos,
           "AC4 #2719: ast-elided-with-evidence preserved");
     CHECK(q.find("\"layered-evidence-diverge-total\"") != std::string::npos,
@@ -735,9 +742,9 @@ void run_layered_coerce_hard_gate() {
 //   AC2: After escalate/recover path — dual-complete + provenance fill wired
 //        (Full audit via provenance_miss OR; recovery in soft_recover / Full)
 //   AC3: Quiet path → consume no-ops, no extra work
-//   AC4: Additive schema-2912 + consume counters; #2719/#2674 keys preserved
-//   AC5: Source-cite + extend this file per #81967
-//   AC6: Soft vs production table in comments; linter green
+//   AC4: Additive schema-layered-evidence-diverge-force-full-consume-wired-compat + consume
+//   counters; #2719/#2674 keys preserved AC5: Source-cite + extend this file per #81967 AC6: Soft
+//   vs production table in comments; linter green
 // ---------------------------------------------------------------------------
 namespace detail_o {
 
@@ -826,8 +833,12 @@ static void ac2912_3_quiet_zero_cost() {
 static void ac2912_4_additive_schema() {
     std::println("\n--- AC4 #2912: additive schema + counters; preserve prior keys ---");
     auto q = ::aura::test::aura_query_prims_source();
-    CHECK(q.find("\"schema-2912\"") != std::string::npos, "AC4: schema-2912 sentinel");
-    CHECK(q.find("\"issue-2912\"") != std::string::npos, "AC4: issue-2912 sentinel");
+    CHECK(q.find("\"schema-layered-evidence-diverge-force-full-consume-wired-compat\"") !=
+              std::string::npos,
+          "AC4: schema-layered-evidence-diverge-force-full-consume-wired-compat sentinel");
+    CHECK(q.find("\"signature-layered-evidence-diverge-force-full-consume-wired-compat\"") !=
+              std::string::npos,
+          "AC4: signature-layered-evidence-diverge-force-full-consume-wired-compat sentinel");
     CHECK(q.find("\"layered-evidence-diverge-force-consumed-total\"") != std::string::npos,
           "AC4: force-consumed-total key");
     CHECK(q.find("\"layered-evidence-diverge-hard-reject-consumed-total\"") != std::string::npos,
@@ -835,8 +846,10 @@ static void ac2912_4_additive_schema() {
     CHECK(q.find("\"layered-evidence-diverge-force-full-consume-wired\"") != std::string::npos,
           "AC4: consume-wired sentinel");
     // Preserve #2719 / #2674.
-    CHECK(q.find("\"schema-2719\"") != std::string::npos, "AC4: schema-2719 preserved");
-    CHECK(q.find("\"schema-2674\"") != std::string::npos, "AC4: schema-2674 preserved");
+    CHECK(q.find("\"schema-layered-evidence-diverge-hard-wired-compat\"") != std::string::npos,
+          "AC4: schema-layered-evidence-diverge-hard-wired-compat preserved");
+    CHECK(q.find("\"schema-castop-typed-meta-phase-a-compat\"") != std::string::npos,
+          "AC4: schema-castop-typed-meta-phase-a-compat preserved");
     CHECK(q.find("\"layered-evidence-diverge-force-full-pending\"") != std::string::npos,
           "AC4: force-full-pending preserved");
     CHECK(q.find("\"layered-evidence-diverge-total\"") != std::string::npos,
@@ -902,8 +915,8 @@ void run_layered_diverge_force_full_consume() {
 //   AC2: Soft/Sampled: no force-Full from this channel
 //   AC3: Quiet pending clear: consume no-op
 //   AC4: HARD env consume stamps force_reason; default not reject
-//   AC5: Additive schema-2979; #2674/#2912 preserved
-//   AC6: source-cite + this suite; no docs/design/
+//   AC5: Additive schema-layered-evidence-diverge-phase5-consume-wired-compat; #2674/#2912
+//   preserved AC6: source-cite + this suite; no docs/design/
 // ---------------------------------------------------------------------------
 namespace detail_p {
 
@@ -997,17 +1010,25 @@ static void ac2979_4_hard_force_reason() {
 static void ac2979_5_additive_schema() {
     std::println("\n--- AC5 #2979: additive schema; #2674/#2912 preserved ---");
     auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("\"schema-2979\"") != std::string::npos, "AC5: schema-2979 on layered stats");
-    CHECK(q.find("\"issue-2979\"") != std::string::npos, "AC5: issue-2979");
+    CHECK(q.find("\"schema-layered-evidence-diverge-phase5-consume-wired-compat\"") !=
+              std::string::npos,
+          "AC5: schema-layered-evidence-diverge-phase5-consume-wired-compat on layered stats");
+    CHECK(q.find("\"signature-layered-evidence-diverge-phase5-consume-wired-compat\"") !=
+              std::string::npos,
+          "AC5: signature-layered-evidence-diverge-phase5-consume-wired-compat");
     CHECK(q.find("\"layered-evidence-diverge-force-full-sample-total\"") != std::string::npos,
           "AC5: sample-total key");
     CHECK(q.find("\"layered-evidence-diverge-phase5-consume-wired\"") != std::string::npos,
           "AC5: phase5-consume-wired");
-    CHECK(q.find("\"schema-2912\"") != std::string::npos, "AC5: schema-2912 preserved");
-    CHECK(q.find("\"schema-2674\"") != std::string::npos, "AC5: schema-2674 preserved");
+    CHECK(q.find("\"schema-layered-evidence-diverge-force-full-consume-wired-compat\"") !=
+              std::string::npos,
+          "AC5: schema-layered-evidence-diverge-force-full-consume-wired-compat preserved");
+    CHECK(q.find("\"schema-castop-typed-meta-phase-a-compat\"") != std::string::npos,
+          "AC5: schema-castop-typed-meta-phase-a-compat preserved");
     auto tl = read_file("src/compiler/evaluator_primitives_query_reflect.cpp");
-    CHECK(tl.find("\"schema-2979\"") != std::string::npos,
-          "AC5: schema-2979 on type-linear health");
+    CHECK(tl.find("\"schema-layered-evidence-diverge-phase5-consume-wired-compat\"") !=
+              std::string::npos,
+          "AC5: schema-layered-evidence-diverge-phase5-consume-wired-compat on type-linear health");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("g_layered_evidence_diverge_force_full_sample_total") != std::string::npos,
           "AC5: sample counter declared");

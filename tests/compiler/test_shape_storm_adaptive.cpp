@@ -179,9 +179,12 @@ static void ac4_query() {
     std::println("\n--- AC4: query:shape-storm-health adaptive keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC4: eval");
-    CHECK(href(cs, "schema-2526") == 2526, "AC4: schema-2526");
-    CHECK(href(cs, "issue-2526") == 2526, "AC4: issue-2526");
-    CHECK(href(cs, "schema-2433") == 2433, "AC4: schema-2433 retained");
+    CHECK(href(cs, "schema-high-mutation-default-compat") == 2526,
+          "AC4: schema-high-mutation-default-compat");
+    CHECK(href(cs, "signature-high-mutation-default-compat") == 2526,
+          "AC4: signature-high-mutation-default-compat");
+    CHECK(href(cs, "schema-shape-storm-force-reason-compat") == 2433,
+          "AC4: schema-shape-storm-force-reason-compat retained");
     CHECK(href(cs, "adaptive-policy-wired") == 1, "AC4: adaptive wired");
     CHECK(href(cs, "adaptive-threshold-live") >= 0, "AC4: adaptive-threshold-live");
     CHECK(href(cs, "adaptive-suppress-total") >= 0, "AC4: suppress total");

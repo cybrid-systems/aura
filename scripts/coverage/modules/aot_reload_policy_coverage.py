@@ -9,7 +9,7 @@ Contract (6 AC from issue body):
   AC3: Dlopen / Other still zero auto attempts (regression vs #2232 AC).
   AC4: Metrics additive: aot_reload_region_staging_retry_total +
        aot_reload_region_staging_exhausted_total + query surface +
-       schema-2249 lineage.
+       schema-aot-reload-region-staging-policy-wired-compat-a lineage.
   AC5: Env AURA_AOT_RELOAD_AUTO_RETRY=0 still disables all auto
        recovery including the new Region/Staging path.
   AC6: success on 2nd Region attempt -> success counter, no exhausted.
@@ -80,7 +80,7 @@ def check() -> list:
         fails,
     )
 
-    # AC4 — 2 metric fields + 2 query keys + schema-2249
+    # AC4 — 2 metric fields + 2 query keys + schema-aot-reload-region-staging-policy-wired-compat-a
     _must(
         "aot_reload_region_staging_retry_total{0}" in met,
         "AC4: aot_reload_region_staging_retry_total field missing",
@@ -102,7 +102,12 @@ def check() -> list:
         "AC4: aot-reload-region-staging-policy-wired sentinel missing",
         fails,
     )
-    _must("schema-2249" in q and "issue-2249" in q, "AC4: schema-2249 / issue-2249 lineage missing", fails)
+    _must(
+        "schema-aot-reload-region-staging-policy-wired-compat-a" in q
+        and "signature-aot-reload-region-staging-policy-wired-compat-a" in q,
+        "AC4: schema-aot-reload-region-staging-policy-wired-compat-a / signature-aot-reload-region-staging-policy-wired-compat-a lineage missing",
+        fails,
+    )
 
     # AC4 — counter bump sites in aura_jit_bridge.cpp
     _must(

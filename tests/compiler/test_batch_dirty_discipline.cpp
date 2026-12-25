@@ -12,22 +12,22 @@
 //   #2773 AC1: multi-block mark_blocks_dirty → fence +1 and logical epoch +1
 //   #2773 AC2: quiet path — note_logical only on dirty marks (source-cite)
 //   #2773 AC3: Shape compact isolation #2617 still cited (no IR→shape force)
-//   #2773 AC4: schema-2773 + unified-dirty-fence-advance-total
-//   #2773 AC5: single residual mark counted separately from batch
+//   #2773 AC4: schema-soa-batch-dirty-discipline-hardened-compat +
+//   unified-dirty-fence-advance-total #2773 AC5: single residual mark counted separately from batch
 //
 //   #2774 AC1: production multi-block uses batch only (static + residual==0)
 //   #2774 AC2: single mark_block_dirty still allowed (streak 1, no residual)
 //   #2774 AC3: empty span quiet (no residual bump)
-//   #2774 AC4: residual multi-via-single counters + schema-2774
+//   #2774 AC4: residual multi-via-single counters + schema-unified-dirty-fence-wired-compat
 //   #2774 AC5: N× mark_block_dirty trips residual; batch clears streak
 //
 //   #2936 AC1: production multi-block cascade sites use batch APIs; residual
 //              multi-via-single == 0 under production smoke workload
 //   #2936 AC2: single mark_block_dirty remains valid (streak 1)
 //   #2936 AC3: empty span batch quiet (no fence)
-//   #2936 AC4: schema-2936 + production-smoke-wired; #2615/#2773/#2774 preserved
-//   #2936 AC5: intentional residual still works when AURA_IR_DIRTY_BATCH_ONLY unset
-//   #2936 AC6: coverage linter + no docs/design/
+//   #2936 AC4: schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke +
+//   production-smoke-wired; #2615/#2773/#2774 preserved #2936 AC5: intentional residual still works
+//   when AURA_IR_DIRTY_BATCH_ONLY unset #2936 AC6: coverage linter + no docs/design/
 //
 //   #3355 AC1: production dual-emit uses mark_blocks_dirty of 1
 //   #3355 AC2: Soft residual metric-only (hard-abort untouched)
@@ -233,7 +233,8 @@ static void ac4_no_residual_loops() {
               svc.find("Issue #2615") != std::string::npos,
           "AC4: precise path cites batch bit-only / #2615");
     CompilerService cs;
-    CHECK(href(cs, "schema-2615") == 2615, "AC4: schema-2615 on query:soa-dirty-stats");
+    CHECK(href(cs, "schema-soa-batch-dirty-wired-compat") == 2615,
+          "AC4: schema-soa-batch-dirty-wired-compat on query:soa-dirty-stats");
     CHECK(href(cs, "soa-batch-dirty-discipline-wired") == 1, "AC4: discipline wired");
 }
 
@@ -271,8 +272,10 @@ static void ac2681_blocks_per_cascade_bp() {
     CompilerService cs0;
     CHECK(href(cs0, "soa-batch-blocks-per-cascade-bp") == 0,
           "AC5-2681: bp == 0 when cascades == 0 (no div-by-zero)");
-    CHECK(href(cs0, "schema-2681") == 2681, "AC5-2681: schema-2681 sentinel");
-    CHECK(href(cs0, "issue-2681") == 2681, "AC5-2681: issue-2681 sentinel");
+    CHECK(href(cs0, "schema-soa-batch-blocks-per-cascade-bp-compat") == 2681,
+          "AC5-2681: schema-soa-batch-blocks-per-cascade-bp-compat sentinel");
+    CHECK(href(cs0, "signature-soa-batch-blocks-per-cascade-bp-compat") == 2681,
+          "AC5-2681: signature-soa-batch-blocks-per-cascade-bp-compat sentinel");
     CHECK(href(cs0, "soa-batch-dirty-discipline-hardened") == 1,
           "AC5-2681: hardened sentinel wired");
 
@@ -438,18 +441,23 @@ static void ac2773_3_shape_isolation() {
 }
 
 static void ac2773_4_obs_schema() {
-    std::println("\n--- #2773 AC4: schema-2773 observability ---");
+    std::println(
+        "\n--- #2773 AC4: schema-soa-batch-dirty-discipline-hardened-compat observability ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2773") != std::string::npos, "AC4: schema-2773");
-    CHECK(q.find("issue-2773") != std::string::npos, "AC4: issue-2773");
+    CHECK(q.find("schema-soa-batch-dirty-discipline-hardened-compat") != std::string::npos,
+          "AC4: schema-soa-batch-dirty-discipline-hardened-compat");
+    CHECK(q.find("signature-soa-batch-dirty-discipline-hardened-compat") != std::string::npos,
+          "AC4: signature-soa-batch-dirty-discipline-hardened-compat");
     CHECK(q.find("unified-dirty-fence-advance-total") != std::string::npos,
           "AC4: unified-dirty-fence-advance-total key");
     CHECK(q.find("unified-dirty-ir-batch-total") != std::string::npos, "AC4: ir-batch key");
     CHECK(q.find("unified-dirty-ir-single-total") != std::string::npos, "AC4: ir-single key");
     CHECK(q.find("unified-dirty-fence-wired") != std::string::npos, "AC4: wired sentinel");
     // Existing surfaces preserved.
-    CHECK(q.find("schema-2522") != std::string::npos, "AC4: schema-2522 preserved");
-    CHECK(q.find("schema-2615") != std::string::npos, "AC4: schema-2615 preserved");
+    CHECK(q.find("schema-soa-dirty-finish-wired-compat-a") != std::string::npos,
+          "AC4: schema-soa-dirty-finish-wired-compat-a preserved");
+    CHECK(q.find("schema-soa-batch-dirty-wired-compat") != std::string::npos,
+          "AC4: schema-soa-batch-dirty-wired-compat preserved");
     // Process-wide counters advanced by AC1/AC2 (no engine:metrics dependency —
     // query path may abort under partial typecheck rebuilds).
     CHECK(g_unified_dirty_fence_advance_total.load(std::memory_order_relaxed) >= 2,
@@ -554,14 +562,17 @@ static void ac2774_4_residual_trips_and_schema() {
           "AC4: after batch, single mark does not residual");
 
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2774") != std::string::npos, "AC4: schema-2774");
+    CHECK(q.find("schema-unified-dirty-fence-wired-compat") != std::string::npos,
+          "AC4: schema-unified-dirty-fence-wired-compat");
     CHECK(q.find("soa-residual-multi-via-single-cascades-total") != std::string::npos,
           "AC4: residual cascades key");
     CHECK(q.find("soa-residual-multi-via-single-ban-wired") != std::string::npos,
           "AC4: wired sentinel");
     // #2522 / #2615 preserved
-    CHECK(q.find("schema-2522") != std::string::npos, "AC4: schema-2522 preserved");
-    CHECK(q.find("schema-2615") != std::string::npos, "AC4: schema-2615 preserved");
+    CHECK(q.find("schema-soa-dirty-finish-wired-compat-a") != std::string::npos,
+          "AC4: schema-soa-dirty-finish-wired-compat-a preserved");
+    CHECK(q.find("schema-soa-batch-dirty-wired-compat") != std::string::npos,
+          "AC4: schema-soa-batch-dirty-wired-compat preserved");
 }
 
 static void ac2774_5_source_cite() {
@@ -615,18 +626,26 @@ static void ac2936_1_production_smoke_residual_zero() {
         g_ir_soa_residual_multi_via_single_cascades_total.load(std::memory_order_relaxed);
     const auto m1 = g_ir_soa_residual_multi_via_single_marks_total.load(std::memory_order_relaxed);
     if (r1 != r0 || m1 != m0) {
-        std::println(stderr,
-                     "FATAL: residual multi-via-single cascades={} marks={} after production "
-                     "batch smoke (baseline cascades={} marks={}); schema-2936/#2774 — "
-                     "use mark_blocks_dirty for multi-block cascades",
-                     r1, m1, r0, m0);
+        std::println(
+            stderr,
+            "FATAL: residual multi-via-single cascades={} marks={} after production "
+            "batch smoke (baseline cascades={} marks={}); "
+            "schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke/#2774 — "
+            "use mark_blocks_dirty for multi-block cascades",
+            r1, m1, r0, m0);
     }
-    CHECK(r1 == r0, std::format("AC1 FATAL: residual multi-via-single cascades==0 growth "
-                                "(got delta {}; schema-2936/#2774)",
-                                r1 - r0));
-    CHECK(m1 == m0, std::format("AC1 FATAL: residual multi-via-single marks==0 growth "
-                                "(got delta {}; schema-2936/#2774)",
-                                m1 - m0));
+    CHECK(r1 == r0,
+          std::format(
+              "AC1 FATAL: residual multi-via-single cascades==0 growth "
+              "(got delta {}; "
+              "schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke/#2774)",
+              r1 - r0));
+    CHECK(m1 == m0,
+          std::format(
+              "AC1 FATAL: residual multi-via-single marks==0 growth "
+              "(got delta {}; "
+              "schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke/#2774)",
+              m1 - m0));
     // CompilerService mutate → invalidate path under SoA-only (smoke).
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (if (> x 0) (+ x 1) (- x 1)))\")").has_value(),
@@ -640,12 +659,14 @@ static void ac2936_1_production_smoke_residual_zero() {
     if (r2 != r0) {
         std::println(stderr,
                      "FATAL: residual multi-via-single cascades={} after CompilerService "
-                     "mutate→invalidate smoke (baseline {}); schema-2936",
+                     "mutate→invalidate smoke (baseline {}); "
+                     "schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke",
                      r2, r0);
     }
     CHECK(r2 == r0,
           std::format("AC1 FATAL: residual multi-via-single cascades flat after service smoke "
-                      "(got {}; baseline {}; schema-2936)",
+                      "(got {}; baseline {}; "
+                      "schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke)",
                       r2, r0));
 }
 
@@ -678,8 +699,12 @@ static void ac2936_4_obs_schema() {
     std::println("\n--- #2936 AC4: additive observability + lineage ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
-    CHECK(q.find("schema-2936") != std::string::npos, "AC4: schema-2936");
-    CHECK(q.find("issue-2936") != std::string::npos, "AC4: issue-2936");
+    CHECK(q.find("schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke") !=
+              std::string::npos,
+          "AC4: schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke");
+    CHECK(q.find("signature-aura-compiler-k-schema-residual-multi-via-single-production-smoke") !=
+              std::string::npos,
+          "AC4: signature-aura-compiler-k-schema-residual-multi-via-single-production-smoke");
     CHECK(q.find("soa-residual-multi-via-single-production-smoke-wired") != std::string::npos,
           "AC4: production-smoke-wired sentinel");
     CHECK(soa.find("kSchemaResidualMultiViaSingleProductionSmoke") != std::string::npos,
@@ -687,9 +712,12 @@ static void ac2936_4_obs_schema() {
     CHECK(soa.find("ir_dirty_batch_only_production_smoke_wired") != std::string::npos,
           "AC4: smoke wired accessor");
     // Existing counters preserved.
-    CHECK(q.find("schema-2774") != std::string::npos, "AC4: schema-2774 preserved");
-    CHECK(q.find("schema-2615") != std::string::npos, "AC4: schema-2615 preserved");
-    CHECK(q.find("schema-2773") != std::string::npos, "AC4: schema-2773 preserved");
+    CHECK(q.find("schema-unified-dirty-fence-wired-compat") != std::string::npos,
+          "AC4: schema-unified-dirty-fence-wired-compat preserved");
+    CHECK(q.find("schema-soa-batch-dirty-wired-compat") != std::string::npos,
+          "AC4: schema-soa-batch-dirty-wired-compat preserved");
+    CHECK(q.find("schema-soa-batch-dirty-discipline-hardened-compat") != std::string::npos,
+          "AC4: schema-soa-batch-dirty-discipline-hardened-compat preserved");
     CHECK(q.find("soa-residual-multi-via-single-cascades-total") != std::string::npos,
           "AC4: residual cascades key preserved");
 }
@@ -1090,7 +1118,8 @@ static void ac4168_1_soft_pretends() {
     CHECK(!ir_dirty_hp_amortization_ready(), "4168 AC1: Soft → HP claim refused");
     // Query/dashboard face (query:soa-dirty-stats) under Soft.
     CompilerService cs;
-    CHECK(href(cs, "schema-4168") == 4168, "4168 AC1: schema-4168 on dashboard");
+    CHECK(href(cs, "schema-ir-dirty-batch-only-production-smoke-wired-compat") == 4168,
+          "4168 AC1: schema-ir-dirty-batch-only-production-smoke-wired-compat on dashboard");
     CHECK(href(cs, "ir-dirty-pretend-amortized") == 1, "4168 AC1: dashboard pretend=1");
     CHECK(href(cs, "ir-dirty-hp-amortization-ready") == 0, "4168 AC1: dashboard HP refuse");
     CHECK(href(cs, "ir-dirty-honesty-wired") == 1, "4168 AC1: honesty wired sentinel");
@@ -1171,7 +1200,8 @@ static void ac4168_4_source_and_linter() {
           "4168 AC4: reuses single C probe (no second model)");
     CHECK(obs.find("ir-dirty-pretend-amortized") != std::string::npos &&
               obs.find("ir-dirty-hp-amortization-ready") != std::string::npos &&
-              obs.find("schema-4168") != std::string::npos,
+              obs.find("schema-ir-dirty-batch-only-production-smoke-wired-compat") !=
+                  std::string::npos,
           "4168 AC4: dashboard keys on query:soa-dirty-stats");
     CHECK(!lint.empty() && lint.find("Issue #4168") != std::string::npos,
           "4168 AC4: top-level ship linter present");

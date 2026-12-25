@@ -4,9 +4,9 @@
 //
 //   AC1: ShapeAwareFold with dirty mask only processes dirty blocks
 //   AC2: LinearOwnership dirty_aware=true in kDefaultPassTable; skips clean funcs
-//   AC3: metrics shape-fold / linear-own skip+process counters + schema-2130
-//   AC4: full-mask (all dirty) matches full-run fold behavior
-//   AC5: source cites #2130
+//   AC3: metrics shape-fold / linear-own skip+process counters +
+//   schema-shape-aware-fold-dirty-aware-compat AC4: full-mask (all dirty) matches full-run fold
+//   behavior AC5: source cites #2130
 
 #include "test_harness.hpp"
 
@@ -182,7 +182,7 @@ int run_test_dirty_aware_shape_linear_passes() {
 
     // ── AC3: query metrics ──
     {
-        std::println("\n--- AC3: schema-2130 ---");
+        std::println("\n--- AC3: schema-shape-aware-fold-dirty-aware-compat ---");
         // Exercise dirty-aware once so counters non-zero.
         OptShapeFold wrap;
         wrap.set_block_dirty_fn([](std::uint32_t bi) { return bi == 0; });
@@ -192,8 +192,10 @@ int run_test_dirty_aware_shape_linear_passes() {
 
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-        CHECK(href(cs, "schema-2130") == 2130, "schema-2130");
-        CHECK(href(cs, "issue-2130") == 2130, "issue-2130");
+        CHECK(href(cs, "schema-shape-aware-fold-dirty-aware-compat") == 2130,
+              "schema-shape-aware-fold-dirty-aware-compat");
+        CHECK(href(cs, "signature-shape-aware-fold-dirty-aware-compat") == 2130,
+              "signature-shape-aware-fold-dirty-aware-compat");
         CHECK(href(cs, "shape-aware-fold-dirty-aware") == 1, "shape dirty-aware flag");
         CHECK(href(cs, "linear-ownership-dirty-aware") == 1, "linear dirty-aware flag");
         CHECK(href(cs, "shape-fold-dirty-blocks-processed") >= 0, "shape processed key");

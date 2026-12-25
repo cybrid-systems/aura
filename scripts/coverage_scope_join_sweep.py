@@ -13,7 +13,7 @@
 # Fix: AgentScope::join_all invokes sweep_reclaimed_pending() once at
 # end-of-join (production only; Soft/Off zero-cost), stores the outcome on
 # the scope (last_sweep_reclaimed_pending), and the join-all prim publishes
-# it as swept-cleaned / swept-still-pending / schema-4115.
+# it as swept-cleaned / swept-still-pending / schema-aura-orch-k-join-all-sweep-reclaimed-pending.
 #
 # AC1 - join_all end-of-join sweep: stamp constant, sweep invocation, and
 #       outcome accessor exist in agent_scope.h; the sweep keeps the
@@ -22,7 +22,7 @@
 #       zero-cost gate; the Soft zero-wait runtime AC stays pinned in the
 #       join-drain test.
 # AC3 - prim surface: orch:scope-join-all publishes swept-cleaned /
-#       swept-still-pending / schema-4115; the #3467 settled-drop gate is
+#       swept-still-pending / schema-aura-orch-k-join-all-sweep-reclaimed-pending; the #3467 settled-drop gate is
 #       intact (sweep outcome captured before the drop).
 # AC4 - no drift: #3841 quota-recycle face, must_wait faces, the
 #       wait_reclaimed_timeout_total counter, and the explicit #3924
@@ -119,7 +119,7 @@ def main() -> int:
         fails.append("AC2: Soft zero-wait runtime AC missing from the join-drain test")
 
     # -- AC3: prim publishes the sweep outcome --
-    for key in ("swept-cleaned", "swept-still-pending", "schema-4115"):
+    for key in ("swept-cleaned", "swept-still-pending", "schema-aura-orch-k-join-all-sweep-reclaimed-pending"):
         if f'"{key}"' not in prim_raw:
             fails.append(f"AC3: join-all hash missing {key}")
     if "last_sweep_reclaimed_pending()" not in prim:
@@ -144,8 +144,10 @@ def main() -> int:
         fails.append(f"AC5: expected 6 ac4115 runtime ACs, found {len(defs)}")
     if set(defs) != set(calls):
         fails.append("AC5: ac4115 ACs must all be called from the batch runner")
-    if '"schema-4115"' not in scope_test:
-        fails.append("AC5: prim-surface AC (schema-4115) missing from test_orch_scope.cpp")
+    if '"schema-aura-orch-k-join-all-sweep-reclaimed-pending"' not in scope_test:
+        fails.append(
+            "AC5: prim-surface AC (schema-aura-orch-k-join-all-sweep-reclaimed-pending) missing from test_orch_scope.cpp"
+        )
     if (ROOT / "tests/orch/test_issue_4115.cpp").exists():
         fails.append("AC5: tests/orch/test_issue_4115.cpp must not exist (per #81934)")
     if list((ROOT / "docs" / "design").glob("4115-*")):

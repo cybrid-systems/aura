@@ -7,13 +7,13 @@ Contract (one row per AC):
        AgentHandle.body_acquire_rejected (shared_ptr<atomic<bool>>)
        before exit. JoinStatus stays Ok (fiber completed).
   AC2  Aura orch:agent-join hash keys (body-acquire-rejected,
-       schema-3014, issue-3014, body-acquire-rejected-wired) only when
+       schema-body-acquire-rejected-compat, signature-body-acquire-rejected-compat, body-acquire-rejected-wired) only when
        hp->body_acquire_rejected() — zero extra keys on success / Soft ok.
   AC3  Success / Soft acquire path unchanged: no extra atomic store on
        the hot acq==0 path (store(true) lives in the reject else only).
   AC4  No process-global AgentRegistry; Reclaimed deferred-cleanup
        contract unchanged (complete_agent_join_cleanup / #2661).
-  AC5  Additive schema-3014 on query:orch-module-stats. Existing spawn
+  AC5  Additive schema-body-acquire-rejected-compat on query:orch-module-stats. Existing spawn
        quota-reject + try_acquire reject coverage stays green.
   AC6  Extend test_fiber_orch_parallel_quota_batch (#81967); no
        test_issue_3014.cpp; no docs/design/ (#1655).
@@ -56,7 +56,7 @@ def main() -> int:
 
     # ── AC2: join hash keys only on reject ─────────────────────────
     must("body-acquire-rejected", "AC2", agent)
-    must("schema-3014", "AC2", agent)
+    must("schema-body-acquire-rejected-compat", "AC2", agent)
     must("body-acquire-rejected-wired", "AC2", agent)
     gate = agent.find("if (hp->body_acquire_rejected())")
     if gate < 0:
@@ -65,8 +65,8 @@ def main() -> int:
         window = agent[gate : gate + 500]
         if '"body-acquire-rejected"' not in window:
             fails.append("AC2: body-acquire-rejected key must sit inside reject gate")
-        if "schema-3014" not in window:
-            fails.append("AC2: schema-3014 must sit inside reject gate")
+        if "schema-body-acquire-rejected-compat" not in window:
+            fails.append("AC2: schema-body-acquire-rejected-compat must sit inside reject gate")
 
     # ── AC3: success path does not store ───────────────────────────
     acq = spawn.find("if (acq == 0)")
@@ -85,10 +85,10 @@ def main() -> int:
     must("join_reclaimed_deferred_cleanup_total", "AC4", spawn)
 
     # ── AC5: additive stats ────────────────────────────────────────
-    must("schema-3014", "AC5", agent)
-    must("issue-3014", "AC5", agent)
+    must("schema-body-acquire-rejected-compat", "AC5", agent)
+    must("signature-body-acquire-rejected-compat", "AC5", agent)
     must("agent-body-try-acquire-rejects", "AC5", agent)
-    must("schema-1880", "AC5", agent)
+    must("schema-marker-compat-a", "AC5", agent)
 
     # ── AC6: tests + no invent + no docs/design/ ───────────────────
     must("#3014 AC1", "AC6", test)

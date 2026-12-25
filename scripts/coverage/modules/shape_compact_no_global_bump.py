@@ -7,7 +7,7 @@ Contract:
   AC2 Mutation storm enter under PerEval → per-eval isolation, not global bump
   AC3 shape_compact_storm_isolation_wired + #2617 compact↛storm ring retained
   AC4 LayoutStamp force-reason Threshold hard; compact soft; query keys
-  AC5 schema-2908 + linter; no docs/design/*; extend existing suite
+  AC5 schema-aura-compiler-shape-k-shape-compact-no-global-bump + linter; no docs/design/*; extend existing suite
 
 Exit 0 = all rows satisfied.
 """
@@ -107,8 +107,8 @@ def main() -> int:
     must("compact-global-version-skipped-total", "AC4", q)
 
     # AC5
-    must("schema-2908", "AC5", q)
-    must("schema-2908", "AC5", obs)
+    must("schema-aura-compiler-shape-k-shape-compact-no-global-bump", "AC5", q)
+    must("schema-aura-compiler-shape-k-shape-compact-no-global-bump", "AC5", obs)
     must("compact-no-global-bump-wired", "AC5", q)
     must("check_domain_gc", "AC5", wired_text)
     must("check_domain_gc.py", "AC5", wired_text)

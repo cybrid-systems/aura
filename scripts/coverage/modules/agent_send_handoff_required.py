@@ -14,7 +14,7 @@ Contract (one row per AC):
        mailboxes still Closed.
   AC4  New C++ sites directed to agent_send_safe (deprecation / prefer
        comment). No second orch model / no AgentRegistry.
-  AC5  Additive schema-3013 on query:orch-module-stats; existing
+  AC5  Additive schema-agent-send-safe-handoff-required-total-compat on query:orch-module-stats; existing
        agent_send_safe / mailbox BP tests stay green.
   AC6  Extend test_orch_obs_facade (#81967); no test_issue_3013.cpp;
        no docs/design/ (#1655).
@@ -82,10 +82,10 @@ def main() -> int:
         fails.append("AC4: #3013 must not introduce AgentRegistry")
 
     # ── AC5: additive schema, reuse counters ──────────────────────
-    must("schema-3013", "AC5", agent)
+    must("schema-agent-send-safe-handoff-required-total-compat", "AC5", agent)
     must("agent-send-handoff-required-wired", "AC5", agent)
     must("agent_send_safe_handoff_required_total", "AC5", spawn)
-    must("schema-2884", "AC5", agent)
+    must("schema-agent-send-auto-handoff-wired-compat", "AC5", agent)
 
     # ── AC6: tests + no invent + no docs/design/ ──────────────────
     must("#3013 AC1", "AC6", test)

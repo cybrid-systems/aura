@@ -6,7 +6,7 @@
   AC2: refresh_after_fiber_migration wires transfer_to / drop on resume hint
   AC3: Happy path leaves ownership atomics at 0 (tested in unit test)
   AC4: hold_gen_mismatch surface retained
-  AC5: query keys + schema-2295 lineage + tests extension
+  AC5: query keys + schema-envframe-ownership-drop-wired-compat lineage + tests extension
 
 Exit 0 = all ACs satisfied.
 """
@@ -62,8 +62,8 @@ def main() -> int:
     must("envframe_ownership_drop_total{0}", "AC5", metrics)
     must("envframe-ownership-transfer-total", "AC5", prim_q)
     must("envframe-ownership-drop-total", "AC5", prim_q)
-    must("schema-2295", "AC5", prim_q)
-    must("issue-2295", "AC5", prim_q)
+    must("schema-envframe-ownership-drop-wired-compat", "AC5", prim_q)
+    must("signature-envframe-ownership-drop-wired-compat", "AC5", prim_q)
     must("void ac2295_ownership_transfer", "AC5", test)
     must("ac2295_ownership_transfer(cs)", "AC5", test)
     must("AC #2295: EnvFrame ownership transfer protocol", "AC5", test)
@@ -84,8 +84,8 @@ def main() -> int:
     must("envframe-densify-ownership-scan-total", "AC6", prim_q)
     must("envframe_densify_ownership_scan_total", "AC6", prim_q)
     must("envframe-densify-ownership-scan-wired", "AC6", prim_q)
-    must('"schema-2340"', "AC6", prim_q)
-    must('"issue-2340"', "AC6", prim_q)
+    must('"schema-envframe-densify-ownership-scan-wired-compat"', "AC6", prim_q)
+    must('"signature-envframe-densify-ownership-scan-wired-compat"', "AC6", prim_q)
     must("void ac2340_1_densify_scan_counter_queryable", "AC6", test)
     must("void ac2340_2_soft_no_densify_no_scan", "AC6", test)
     must("void ac2340_3_compact_sweep_site_metric", "AC6", test)

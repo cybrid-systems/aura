@@ -8,12 +8,12 @@
 //   AC2: Stale JIT closure bridge_epoch → MustDeopt after walk
 //   AC3: Mode 0 → zero walk cost
 //   AC4: Soft never aborts (path runs cleanly with inject)
-//   AC5: Source-cite + schema-2501 + gate
+//   AC5: Source-cite + schema-epoch-invariant-wired-compat + gate
 //   #3540 AC1: sid stale only (bridge epoch OK) → MustDeopt
 //   #3540 AC2: matching sid + current epoch → not marked
 //   #3540 AC3: sid==0 anonymous + current epoch → skip (like be==0)
 //   #3540 AC4: Soft walk with sid inject returns (no abort)
-//   #3540 AC5: schema-3540 + no new test file / design doc
+//   #3540 AC5: schema-epoch-invariant-sid-stale-wired-compat-a + no new test file / design doc
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -133,7 +133,7 @@ static void ac4_soft_no_abort() {
 
 // ── AC5: source + query ──
 static void ac5_source_query() {
-    std::println("\n--- #2501 AC5: source-cite + schema-2501 ---");
+    std::println("\n--- #2501 AC5: source-cite + schema-epoch-invariant-wired-compat ---");
     const auto svc = aura_test::service_module_source();
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto sec = read_file("src/compiler/security_defaults.hh");
@@ -153,12 +153,16 @@ static void ac5_source_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2501") == 2501, "AC5: schema-2501");
-    CHECK(href(cs, "issue-2501") == 2501, "AC5: issue-2501");
+    CHECK(href(cs, "schema-epoch-invariant-wired-compat") == 2501,
+          "AC5: schema-epoch-invariant-wired-compat");
+    CHECK(href(cs, "signature-epoch-invariant-wired-compat") == 2501,
+          "AC5: signature-epoch-invariant-wired-compat");
     CHECK(href(cs, "epoch-invariant-slot-stale") >= 0, "AC5: slot-stale key");
     CHECK(href(cs, "epoch-invariant-closure-must-deopt") >= 0, "AC5: closure-must-deopt key");
-    CHECK(href(cs, "schema-3540") == 3540, "3540 AC5: schema-3540");
-    CHECK(href(cs, "issue-3540") == 3540, "3540 AC5: issue-3540");
+    CHECK(href(cs, "schema-epoch-invariant-sid-stale-wired-compat-a") == 3540,
+          "3540 AC5: schema-epoch-invariant-sid-stale-wired-compat-a");
+    CHECK(href(cs, "signature-epoch-invariant-sid-stale-wired-compat-a") == 3540,
+          "3540 AC5: signature-epoch-invariant-sid-stale-wired-compat-a");
     CHECK(href(cs, "epoch-invariant-sid-stale-total") >= 0, "3540 AC5: sid-stale-total key");
     CHECK(href(cs, "epoch-invariant-sid-stale-wired") == 1, "3540 AC5: sid-stale-wired");
 

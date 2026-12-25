@@ -110,12 +110,12 @@ def main() -> int:
     # the existing query keys for #2697 / #2717 / #2719 are still
     # present in evaluator_primitives_query.cpp (no regression).
     q = read_query_prims()
-    must("schema-2697", "AC3", q)
-    must("schema-2717", "AC3", q)
-    must("schema-2719", "AC3", q)
+    must("schema-type-linear-commit-proof-audit-mid-compat", "AC3", q)
+    must("schema-stamped-wired-compat", "AC3", q)
+    must("schema-layered-evidence-diverge-hard-wired-compat", "AC3", q)
     must("typed-mutation-audit-", "AC3", q)
-    must("issue-2717", "AC3", q)
-    must("issue-2719", "AC3", q)
+    must("signature-stamped-wired-compat", "AC3", q)
+    must("signature-layered-evidence-diverge-hard-wired-compat", "AC3", q)
 
     # AC4 — source-cite the reordered symbols; coverage linter clean
     # (this script); no docs/design/2728-* on disk per #1655.

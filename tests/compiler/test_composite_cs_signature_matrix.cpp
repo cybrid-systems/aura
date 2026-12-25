@@ -7,7 +7,8 @@
 //   AC2: expected_partial + has_work → SDO entered; no vacuous SOLVED skip
 //   AC3: !expected + !has_work → structural commit allowed (no type solve req)
 //   AC4: !expected + has_work → unexpected_cs_work observe; SDO still runs
-//   AC5: source-cite + schema-2509; all 4 matrix cells covered
+//   AC5: source-cite + schema-composite-cs-signature-matrix-wired-compat; all 4 matrix cells
+//   covered
 
 #include "test_harness.hpp"
 
@@ -231,26 +232,31 @@ static void ac5_source_and_schema() {
           "AC5: audit counter");
     CHECK(aud.find("composite_cs_signature_matrix_wired") != std::string::npos, "AC5: wired");
     CHECK(ixx.find("commit_cs_has_work") != std::string::npos, "AC5: commit_cs_has_work");
-    CHECK(q.find("schema-2509") != std::string::npos, "AC5: query schema-2509");
+    CHECK(q.find("schema-composite-cs-signature-matrix-wired-compat") != std::string::npos,
+          "AC5: query schema-composite-cs-signature-matrix-wired-compat");
     CHECK(q.find("composite-commit-unexpected-cs-work-total") != std::string::npos,
           "AC5: query unexpected key");
-    CHECK(mut.find("schema-2509") != std::string::npos, "AC5: mutate schema-2509");
+    CHECK(mut.find("schema-composite-cs-signature-matrix-wired-compat") != std::string::npos,
+          "AC5: mutate schema-composite-cs-signature-matrix-wired-compat");
     CHECK(cmake.find("test_composite_cs_signature_matrix") != std::string::npos, "AC5: cmake");
     // #2345 lineage retained.
     CHECK(etc.find("composite_empty_cs_hard_reject_enabled") != std::string::npos ||
               etc.find("composite_commit_empty_cs_hard_miss_total") != std::string::npos,
           "AC5: #2345 empty hard-miss retained");
-    CHECK(q.find("schema-2345") != std::string::npos, "AC5: schema-2345 retained");
+    CHECK(q.find("schema-composite-empty-cs-hard-wired-compat") != std::string::npos,
+          "AC5: schema-composite-empty-cs-hard-wired-compat retained");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
-    CHECK(href(cs, "schema-2509") == 2509, "AC5: schema-2509 live");
-    CHECK(href(cs, "issue-2509") == 2509, "AC5: issue-2509");
+    CHECK(href(cs, "schema-composite-cs-signature-matrix-wired-compat") == 2509,
+          "AC5: schema-composite-cs-signature-matrix-wired-compat live");
+    CHECK(href(cs, "signature-composite-cs-signature-matrix-wired-compat") == 2509,
+          "AC5: signature-composite-cs-signature-matrix-wired-compat");
     CHECK(href(cs, "composite-cs-signature-matrix-wired") == 1, "AC5: wired live");
     CHECK(href(cs, "composite-commit-unexpected-cs-work-total") >= 0, "AC5: unexpected key");
     CHECK(href(cs, "composite-commit-expected-has-work-total") >= 0, "AC5: expected-has-work key");
     CHECK(href(cs, "composite-commit-sdo-entered-total") >= 0, "AC5: sdo-entered key");
-    CHECK(href(cs, "schema-2345") == 2345, "AC5: #2345 lineage");
+    CHECK(href(cs, "schema-composite-empty-cs-hard-wired-compat") == 2345, "AC5: #2345 lineage");
 }
 
 } // namespace

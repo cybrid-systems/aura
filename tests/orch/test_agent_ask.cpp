@@ -369,14 +369,16 @@ int run_test_agent_ask() {
         CHECK(st && is_int(*st) && as_int(*st) == 1, "AC5: status=unknown-corr via Aura");
         auto s2401 = cs.eval(R"(
             (let ((h (orch:agent-reply 1 "x")))
-              (hash-ref h "schema-2401"))
+              (hash-ref h "schema-aura-orch-k-agent-reply"))
         )");
-        CHECK(s2401 && is_int(*s2401) && as_int(*s2401) == 2401, "AC5: schema-2401");
+        CHECK(s2401 && is_int(*s2401) && as_int(*s2401) == 2401,
+              "AC5: schema-aura-orch-k-agent-reply");
 
         CHECK(href(cs, "agent-reply-total") >= 0, "AC5: query agent-reply-total");
         CHECK(href(cs, "agent-reply-fail-total") >= 0, "AC5: query agent-reply-fail-total");
         CHECK(href(cs, "agent-ask-total") >= 0, "AC5: query agent-ask-total");
-        CHECK(href(cs, "schema-2401") == 2401, "AC5: schema-2401 on orch-module-stats");
+        CHECK(href(cs, "schema-aura-orch-k-agent-reply") == 2401,
+              "AC5: schema-aura-orch-k-agent-reply on orch-module-stats");
         CHECK(href(cs, "agent-reply-wired") == 1, "AC5: agent-reply-wired");
 
         auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -391,7 +393,7 @@ int run_test_agent_ask() {
               "AC5: README says worker must call agent_reply");
         std::println("  agent_ask registers pending corr → reply_mb");
         std::println("  agent_reply builds reply::<corr>::body + push");
-        std::println("  orch:agent-reply corr payload → schema-2401");
+        std::println("  orch:agent-reply corr payload → schema-aura-orch-k-agent-reply");
         CHECK(true, "AC5: source-cite complete");
     }
 

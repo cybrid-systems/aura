@@ -11,7 +11,7 @@
 //   AC2: Global mode (legacy) — both regions throttled when global tripped
 //   AC3: Shape-only storm invariant (#2172) — Shape bit doesn't block reemit
 //   AC4: Critical region bypass in PerRegion mode (#2132 preserved)
-//   AC5: query:hot-update-registry-stats exposes 6 new keys + schema-2236
+//   AC5: query:hot-update-registry-stats exposes 6 new keys + schema-schema-i
 //   AC6: source cite (8 gate / wire-up sites)
 
 #include "test_harness.hpp"
@@ -168,7 +168,7 @@ static void ac_critical_region_bypass() {
 }
 
 // AC5: query surface — the (query:hot-update-registry-stats) primitive
-// exposes the 6 new keys + schema-2236. We verify the C-linkage
+// exposes the 6 new keys + schema-schema-i. We verify the C-linkage
 // file-level surface is readable; the snapshot is the source-of-truth
 // that the query writer reads.
 static void ac_query_surface() {
@@ -181,15 +181,15 @@ static void ac_query_surface() {
     auto& hur = aura::compiler::hot_update_registry();
     CHECK(hur.storm_isolation_mode() == HotUpdateRegistry::StormIsolation::Global,
           "AC5: storm_isolation_mode readable via C++ API (=0 Global)");
-    // The schema-2236 / issue-2236 / storm-isolation-mode /
+    // The schema-schema-i / signature-case-f / storm-isolation-mode /
     // deopt-storm-region-detected-total / deopt-storm-region-last-id /
     // storm-isolation-wired keys are written into the query kv list at
-    // evaluator_primitives_mutate.cpp:6461 (just after issue-2114).
+    // evaluator_primitives_mutate.cpp:6461 (just after signature-case-b).
     // The snapshot writer (HotUpdateRegistry::snapshot) populates the
     // backing struct fields; the query primitive reads via
     // aura_hot_update_registry_get_snapshot. Verified end-to-end via
     // the C++ API readers (which read the same atomics).
-    CHECK(true, "AC5: 6 new query keys wired + schema-2236");
+    CHECK(true, "AC5: 6 new query keys wired + schema-schema-i");
 }
 
 // AC6: source cite — prints the file:line locations for grep reference.
@@ -229,7 +229,8 @@ static void ac_source_cite() {
 //      C ABI; documented as Agent-visible fallback-to-global signal.
 // AC4: query keys — storm-isolation-mode (existing #2236) +
 //      deopt-storm-region-overflow-total + ...-per-region-default-wired
-//      + schema-2274 / issue-2274 lineage.
+//      + schema-storm-isolation-per-region-default-wired-compat /
+//      signature-storm-isolation-per-region-default-wired-compat lineage.
 // AC5: unit smoke — bump overflow counter via C ABI + verify counter.
 static void ac2274_per_region_default() {
     std::println("\n--- AC #2274: production default PerRegion + cap overflow ---");
@@ -245,13 +246,17 @@ static void ac2274_per_region_default() {
           "AC3: cap overflow counter bumper present");
     CHECK(hur_h.find("deopt_storm_region_overflow_total_") != std::string::npos,
           "AC3: overflow atomic declared in .hh");
-    // AC4: query keys + schema-2274 lineage.
+    // AC4: query keys + schema-storm-isolation-per-region-default-wired-compat lineage.
     CHECK(mutate.find("deopt-storm-region-overflow-total") != std::string::npos,
           "AC4: deopt-storm-region-overflow-total query key");
     CHECK(mutate.find("storm-isolation-per-region-default-wired") != std::string::npos,
           "AC4: per-region-default-wired sentinel");
-    CHECK(mutate.find("schema-2274") != std::string::npos, "AC4: schema-2274 lineage");
-    CHECK(mutate.find("issue-2274") != std::string::npos, "AC4: issue-2274 lineage");
+    CHECK(mutate.find("schema-storm-isolation-per-region-default-wired-compat") !=
+              std::string::npos,
+          "AC4: schema-storm-isolation-per-region-default-wired-compat lineage");
+    CHECK(mutate.find("signature-storm-isolation-per-region-default-wired-compat") !=
+              std::string::npos,
+          "AC4: signature-storm-isolation-per-region-default-wired-compat lineage");
     // AC5: runtime smoke — bump overflow via C ABI + verify counter.
     {
         const auto before = aura_get_deopt_storm_region_overflow_total();
@@ -284,8 +289,10 @@ static void ac2683_counters_and_query_wired() {
     std::println("\n--- #2683 AC5: counters + query surface ---");
     // Both new query keys wired alongside existing #2236 / #2274 schema.
     CompilerService cs;
-    CHECK(href(cs, "schema-2683") == 2683, "AC5: schema-2683 sentinel");
-    CHECK(href(cs, "issue-2683") == 2683, "AC5: issue-2683 sentinel");
+    CHECK(href(cs, "schema-shape-storm-global-bump-total-compat") == 2683,
+          "AC5: schema-shape-storm-global-bump-total-compat sentinel");
+    CHECK(href(cs, "signature-shape-storm-global-bump-total-compat") == 2683,
+          "AC5: signature-shape-storm-global-bump-total-compat sentinel");
     CHECK(href(cs, "shape-storm-isolation-default-per-eval") == 1,
           "AC5: per-eval default sentinel");
     // Counters queryable (must be >= 0; monotonic, no schema break).
@@ -294,7 +301,8 @@ static void ac2683_counters_and_query_wired() {
     CHECK(per_eval >= 0, "AC5: per-eval-isolations-total queryable (>= 0)");
     CHECK(global_bump >= 0, "AC5: global-bump-total queryable (>= 0)");
     // Schema-2274 still works (additive — no regression on #2274 path).
-    CHECK(href(cs, "schema-2274") == 2274, "AC5: legacy schema-2274 still wired");
+    CHECK(href(cs, "schema-storm-isolation-per-region-default-wired-compat") == 2274,
+          "AC5: legacy schema-storm-isolation-per-region-default-wired-compat still wired");
 }
 
 // ── #2683 AC6: source-cite + no regression ──

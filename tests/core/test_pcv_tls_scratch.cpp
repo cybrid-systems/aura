@@ -5,8 +5,8 @@
 //   AC1: Soft / default: behavior identical (TLS off → same cow_alloc path)
 //   AC2: Opt-in TLS: exclusive mutate reduces cow_alloc_total under stress
 //   AC3: SafePCVSpan still keeps storage alive across with_* on other handles
-//   AC4: Metrics + schema-2406 / tls-scratch-wired on query:pcv-hotpath-stats
-//   AC5: Multi-thread stress + source-cite
+//   AC4: Metrics + schema-pcv-tls-scratch-wired-compat / tls-scratch-wired on
+//   query:pcv-hotpath-stats AC5: Multi-thread stress + source-cite
 
 #include "test_harness.hpp"
 
@@ -154,16 +154,19 @@ int run_test_pcv_tls_scratch() {
         cleanup();
     }
 
-    // ── AC4: query surface schema-2406 ──────────────────────────────
+    // ── AC4: query surface schema-pcv-tls-scratch-wired-compat ──────────────────────────────
     {
-        std::println("\n--- #2406 AC4: query:pcv-hotpath-stats schema-2406 ---");
+        std::println(
+            "\n--- #2406 AC4: query:pcv-hotpath-stats schema-pcv-tls-scratch-wired-compat ---");
         set_pcv_tls_scratch_for_test(true);
         reset_pcv_hotpath_metrics_for_test();
         CompilerService cs;
         auto h = cs.eval("(engine:metrics \"query:pcv-hotpath-stats\")");
         CHECK(h && is_hash(*h), "AC4: pcv-hotpath-stats hash");
-        CHECK(href(cs, "schema-2406") == 2406, "AC4: schema-2406");
-        CHECK(href(cs, "issue-2406") == 2406, "AC4: issue-2406");
+        CHECK(href(cs, "schema-pcv-tls-scratch-wired-compat") == 2406,
+              "AC4: schema-pcv-tls-scratch-wired-compat");
+        CHECK(href(cs, "signature-pcv-tls-scratch-wired-compat") == 2406,
+              "AC4: signature-pcv-tls-scratch-wired-compat");
         CHECK(href(cs, "tls-scratch-wired") == 1, "AC4: tls-scratch-wired");
         CHECK(href(cs, "tls-scratch-enabled") == 1, "AC4: tls-scratch-enabled when forced on");
         CHECK(href(cs, "unique-inplace-total") >= 0, "AC4: unique-inplace key");
@@ -176,8 +179,8 @@ int run_test_pcv_tls_scratch() {
                 p.cow_push_back(static_cast<NodeId>(i));
         }
         CHECK(href(cs, "tls-scratch-hit-total") >= 0, "AC4: hit total after work");
-        CHECK(href(cs, "schema-2058") == 2058, "AC4: lineage 2058");
-        CHECK(href(cs, "schema-2140") == 2140, "AC4: lineage 2140");
+        CHECK(href(cs, "schema-pcv-hotpath-wired-compat") == 2058, "AC4: lineage 2058");
+        CHECK(href(cs, "schema-pcv-exclusive-set-wired-compat") == 2140, "AC4: lineage 2140");
         cleanup();
     }
 

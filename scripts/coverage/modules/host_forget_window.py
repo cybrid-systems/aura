@@ -59,7 +59,7 @@ def main() -> int:
     must("host_forget_reclaimed_risk_total", "AC1 risk counter reuse", spawn)
     must("cleanup-pending", "AC4 join hash key", prim)
     must("cleanup-pending-count", "AC4 scope-join-all key", prim)
-    must("schema-3272", "AC4 schema stamp", prim)
+    must("schema-aura-orch-k-host-forget-window-close", "AC4 schema stamp", prim)
     must("cleanup-pending-wired", "AC4 wired marker", prim)
     must("3272 AC1", "AC1 test", test)
     must("3272 AC2", "AC2 test", test)

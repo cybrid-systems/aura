@@ -270,7 +270,7 @@ static void ac_s4_single_helper_used_by_boundary_and_query(CompilerService& cs) 
 //      on mismatch + force dual-check.
 // AC3: zero-cost when stamps match.
 // AC4: query:stable-ref-stats has layout-stamp-resume-mismatch-total
-//      + schema-2250 lineage.
+//      + schema-layout-stamp-resume-wired-compat lineage.
 // AC5: dual-worker steal + concurrent reemit — mismatch counter
 //      bumps, never old-generation native hit.
 void ac2250_fiber_resume_fence() {
@@ -324,13 +324,15 @@ void ac2250_fiber_resume_fence() {
     // comparison; no syscall, no lock).
     CHECK(fiber_mut.find("if (fiber->has_resume_layout_stamp())") != std::string::npos,
           "AC3: zero-cost skip when has_resume_layout_stamp() false");
-    // AC4: metric field + query key + schema-2250 lineage
+    // AC4: metric field + query key + schema-layout-stamp-resume-wired-compat lineage
     CHECK(met.find("layout_stamp_resume_mismatch_total{0}") != std::string::npos,
           "AC4: counter field");
     CHECK(q.find("layout-stamp-resume-mismatch-total") != std::string::npos, "AC4: query key");
     CHECK(q.find("layout-stamp-resume-wired") != std::string::npos, "AC4: wired sentinel");
-    CHECK(q.find("schema-2250") != std::string::npos, "AC4: schema-2250 lineage");
-    CHECK(q.find("issue-2250") != std::string::npos, "AC4: issue-2250 lineage");
+    CHECK(q.find("schema-layout-stamp-resume-wired-compat") != std::string::npos,
+          "AC4: schema-layout-stamp-resume-wired-compat lineage");
+    CHECK(q.find("signature-layout-stamp-resume-wired-compat") != std::string::npos,
+          "AC4: signature-layout-stamp-resume-wired-compat lineage");
     // AC4: accessor in evaluator.ixx + impl
     auto eval_ixx = read_file("src/compiler/evaluator.ixx");
     CHECK(eval_ixx.find("get_layout_stamp_resume_mismatch_total") != std::string::npos,

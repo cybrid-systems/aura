@@ -61,7 +61,7 @@ def main() -> int:
     must("#3052 AC1", "AC5", t_pol)
     must("#3052 AC2", "AC5", t_pol)
     must("#3052 AC3", "AC5", t_pol)
-    must("schema-3052", "AC5", agent)
+    must("schema-agent-join-fail-total-compat", "AC5", agent)
     must("3052", "AC5", readme)
     must("check_domain_core", "AC5", wired_text)
     if _read("tests/orch/test_issue_3052.cpp") or _read("tests/compiler/test_issue_3052.cpp"):

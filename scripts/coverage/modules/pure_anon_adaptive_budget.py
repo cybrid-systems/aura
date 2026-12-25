@@ -16,8 +16,8 @@ under production and exposes a pressure signal:
       no adaptive walk cost
   AC3 named (#2602) + captured (#2691/#2714) filters unchanged;
       opposite-sid invariants hold
-  AC4 query surface additive (schema-2893 / issue-2893 / wired);
-      schema-2850 keys preserved
+  AC4 query surface additive (schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat / signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat / wired);
+      schema-live-closure-sync-remount-pure-anon-wired-compat keys preserved
   AC5 source-cite + linter; extend existing pure-anon / anonymous
       residual suite per #81967; no docs/design per #1655
 
@@ -76,14 +76,14 @@ def main() -> int:
     must("aura_closure_has_env_or_linear_captures", "AC3", rt)
     must("no double", "AC3", rt)
 
-    # AC4 — query surface additive; schema-2850 preserved.
+    # AC4 — query surface additive; schema-live-closure-sync-remount-pure-anon-wired-compat preserved.
     must("live-closure-sync-remount-pure-anon-budget-current", "AC4", obs)
     must("live-closure-sync-remount-pure-anon-pressure-bp", "AC4", obs)
     must("live-closure-sync-remount-pure-anon-adaptive-wired", "AC4", obs)
-    must("schema-2893", "AC4", obs)
-    must("issue-2893", "AC4", obs)
-    must("schema-2850", "AC4", obs)
-    must("issue-2850", "AC4", obs)
+    must("schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat", "AC4", obs)
+    must("signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat", "AC4", obs)
+    must("schema-live-closure-sync-remount-pure-anon-wired-compat", "AC4", obs)
+    must("signature-live-closure-sync-remount-pure-anon-wired-compat", "AC4", obs)
     # C ABI declarations + weak stubs for light-link binaries.
     must("aura_sync_remount_pure_anon_budget_base", "AC4", sh)
     must("aura_pure_anon_note_walk_outcome", "AC4", sh)

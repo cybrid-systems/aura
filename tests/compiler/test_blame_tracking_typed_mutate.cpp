@@ -4,7 +4,7 @@
 // typed_mutate, coercion deferral, narrowing, and ConstraintSystem paths.
 //
 //   AC1: source wires #1924 + active_mutation_id getters + partial clear
-//   AC2: query:type-incremental-fidelity-stats schema-1924 + AC metrics
+//   AC2: query:type-incremental-fidelity-stats schema-blame-propagation-wired-compat + AC metrics
 //   AC3: ConstraintSystem rich conflict → blame_chain_complete_total
 //   AC4: multi-round mutate:rebind stress — no crash; metrics readable
 //   AC5: TypedMutationAudit blame_chain_complete / miss counters present
@@ -82,13 +82,18 @@ static void ac1_source() {
 }
 
 static void ac2_schema() {
-    std::println("\n--- AC2: schema-1924 on type-incremental-fidelity-stats ---");
+    std::println(
+        "\n--- AC2: schema-blame-propagation-wired-compat on type-incremental-fidelity-stats ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:type-incremental-fidelity-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema") == 1617, "lineage 1617");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1924") == 1924, "schema-1924");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "issue-1924") == 1924, "issue-1924");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-blame-propagation-wired-compat") == 1924,
+          "schema-blame-propagation-wired-compat");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "signature-blame-propagation-wired-compat") == 1924,
+          "signature-blame-propagation-wired-compat");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "blame-propagation-wired") == 1,
           "wired");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "blame-chain-complete-total") >= 0,
@@ -147,7 +152,9 @@ static void ac4_mutate_stress() {
             i));
         (void)cs.eval("(eval-current)");
     }
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1924") == 1924, "schema holds");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-blame-propagation-wired-compat") == 1924,
+          "schema holds");
     const auto complete =
         href(cs, "query:type-incremental-fidelity-stats", "blame-chain-complete-total");
     const auto miss =
@@ -209,10 +216,14 @@ static void ac7_lineage() {
 }
 
 static void ac8_wiring_flags() {
-    std::println("\n--- AC8: wiring flags + schema-1923 coexistence ---");
+    std::println("\n--- AC8: wiring flags + schema-memo-hit-rate-target-bp-compat coexistence ---");
     CompilerService cs;
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1923") == 1923, "1923");
-    CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-1924") == 1924, "1924");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-memo-hit-rate-target-bp-compat") == 1923,
+          "1923");
+    CHECK(href(cs, "query:type-incremental-fidelity-stats",
+               "schema-blame-propagation-wired-compat") == 1924,
+          "1924");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "minimal-recheck-wired") == 1,
           "1923 wired");
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "blame-propagation-wired") == 1,

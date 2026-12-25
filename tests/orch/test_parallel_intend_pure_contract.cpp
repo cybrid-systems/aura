@@ -266,9 +266,10 @@ int run_test_parallel_intend_pure_contract() {
               "AC5: README keeps eval-serialized key");
         CHECK(md.find("TaskSpec") != std::string::npos,
               "AC5: README recommends C++ TaskSpec for CPU-only pure work");
-        // Schema lineage stable (schema-2163).
-        CHECK(href(cs, "schema-pure-parallel") == 2163 || href(cs, "schema-2163") == 2163,
-              "AC5: schema-2163 / schema-pure-parallel stable in query primitive");
+        // Schema lineage stable (schema-schema-compat-o).
+        CHECK(href(cs, "schema-pure-parallel") == 2163 ||
+                  href(cs, "schema-schema-compat-o") == 2163,
+              "AC5: schema-schema-compat-o / schema-pure-parallel stable in query primitive");
     }
 
     // ── Issue #2400: isolation-level enum on every batch hash ─────
@@ -287,8 +288,8 @@ int run_test_parallel_intend_pure_contract() {
               (list (if (hash-ref h "eval-serialized") 1 0)
                     (hash-ref h "isolation-level")
                     (hash-ref h "isolation-level-wired")
-                    (hash-ref h "schema-2400")
-                    (hash-ref h "schema-2081")))
+                    (hash-ref h "schema-schema-compat-u")
+                    (hash-ref h "schema-schema-compat-j")))
         )");
         CHECK(r.has_value(), "#2400 AC1: default batch returns value");
         // isolation-level string + sentinels via separate probes (stable across list form).
@@ -324,18 +325,19 @@ int run_test_parallel_intend_pure_contract() {
                                     :max-concurrency 1
                                     :collect-errors #t
                                     :timeout-ms 2000)))
-              (hash-ref h "schema-2400"))
+              (hash-ref h "schema-schema-compat-u"))
         )");
-        CHECK(s2400 && is_int(*s2400) && as_int(*s2400) == 2400, "#2400 AC1: schema-2400 == 2400");
+        CHECK(s2400 && is_int(*s2400) && as_int(*s2400) == 2400,
+              "#2400 AC1: schema-schema-compat-u == 2400");
         auto s2081 = cs.eval(R"(
             (let ((h (parallel-intend (vector (lambda () 1))
                                     :max-concurrency 1
                                     :collect-errors #t
                                     :timeout-ms 2000)))
-              (hash-ref h "schema-2081"))
+              (hash-ref h "schema-schema-compat-j"))
         )");
         CHECK(s2081 && is_int(*s2081) && as_int(*s2081) == 2081,
-              "#2400 AC1: schema-2081 preserved");
+              "#2400 AC1: schema-schema-compat-j preserved");
     }
 
     {
@@ -419,19 +421,19 @@ int run_test_parallel_intend_pure_contract() {
 
     {
         std::println("\n--- #2400 AC5: source-cite + schema lineage ---");
-        std::println("  parallel-intend batch hash: isolation-level + schema-2400");
+        std::println("  parallel-intend batch hash: isolation-level + schema-schema-compat-u");
         std::println("  serialized | best-effort-pure | none (C++ TaskSpec)");
-        std::println("  preserves eval-serialized, schema-2081 / 2163 / 2230 lineage");
+        std::println("  preserves eval-serialized, schema-schema-compat-j / 2163 / 2230 lineage");
         auto s2163 = cs.eval(R"(
             (let ((h (parallel-intend (vector (lambda () 1))
                                     :pure #t
                                     :max-concurrency 1
                                     :collect-errors #t
                                     :timeout-ms 2000)))
-              (hash-ref h "schema-2163"))
+              (hash-ref h "schema-schema-compat-o"))
         )");
         CHECK(s2163 && is_int(*s2163) && as_int(*s2163) == 2163,
-              "#2400 AC5: schema-2163 preserved on pure batch");
+              "#2400 AC5: schema-schema-compat-o preserved on pure batch");
         CHECK(true, "#2400 AC5: tests lock isolation-level + eval-serialized");
     }
 
@@ -733,10 +735,10 @@ int run_test_parallel_intend_pure_contract() {
     // AC1: production_defaults + flag false → effective on; Soft/dev_off → off
     // AC2: env opt-out is documented (source-cite; env is process-lifetime
     //      cached so we don't mutate getenv in-process).
-    // AC3: additive counter + query keys schema-2838
-    // AC4: README production-default wording (no transactional isolation)
-    // AC5: extend this test + linter; no invent test_issue_2838.cpp
-    // AC6: pure #f path zero cost (resolve only under pure_mode)
+    // AC3: additive counter + query keys
+    // schema-parallel-intend-force-lock-prod-default-wired-compat-a AC4: README production-default
+    // wording (no transactional isolation) AC5: extend this test + linter; no invent
+    // test_issue_2838.cpp AC6: pure #f path zero cost (resolve only under pure_mode)
     {
         std::println("\n--- #2838 AC1: resolve pure decision matrix ---");
         using aura::orch::resolve_parallel_intend_force_lock_on_violation;
@@ -809,10 +811,14 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(ag.find("if (pure_mode)") != std::string::npos &&
                   ag.find("resolve_parallel_intend_force_lock_on_violation") != std::string::npos,
               "2838 AC6: resolve only under pure_mode (zero cost on :pure #f)");
-        CHECK(ag.find("schema-2838") != std::string::npos, "2838 AC3: schema-2838 on query");
+        CHECK(ag.find("schema-parallel-intend-force-lock-prod-default-wired-compat-a") !=
+                  std::string::npos,
+              "2838 AC3: schema-parallel-intend-force-lock-prod-default-wired-compat-a on query");
         CHECK(ag.find("parallel-intend-force-lock-default-applied-total") != std::string::npos,
               "2838 AC3: query key default-applied-total");
-        CHECK(ag.find("schema-2662") != std::string::npos, "2838 AC3: #2662 schema preserved");
+        CHECK(ag.find("schema-parallel-intend-force-lock-prod-default-wired-compat") !=
+                  std::string::npos,
+              "2838 AC3: #2662 schema preserved");
         CHECK(rd.find("Issue #2838") != std::string::npos || rd.find("#2838") != std::string::npos,
               "2838 AC4: README cites #2838");
         CHECK(rd.find("AURA_PARALLEL_INTEND_FORCE_LOCK=0") != std::string::npos,
@@ -861,7 +867,8 @@ int run_test_parallel_intend_pure_contract() {
         const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
         CHECK(agent.find("region-concurrent-eligible") != std::string::npos,
               "AC3: batch hash region-concurrent-eligible");
-        CHECK(agent.find("schema-2746") != std::string::npos, "AC3: schema-2746");
+        CHECK(agent.find("schema-schema-compat-aa") != std::string::npos,
+              "AC3: schema-schema-compat-aa");
         // Pure contract still present.
         CHECK(agent.find("pure-contract-violated") != std::string::npos,
               "AC3: pure-contract-violated preserved");
@@ -912,8 +919,8 @@ int run_test_parallel_intend_pure_contract() {
               (list (hash-ref h "isolation-level")
                     (if (hash-ref h "region-concurrent-eligible") 1 0)
                     (if (hash-ref h "parallel-intend-region-concurrent-wired") 1 0)
-                    (hash-ref h "schema-2886")
-                    (hash-ref h "issue-2886")))
+                    (hash-ref h "schema-best-effort-pure-compat")
+                    (hash-ref h "signature-best-effort-pure-compat")))
         )");
             CHECK(r.has_value(), "2886 AC1: disjoint region_keys batch returns value");
             // Probe the isolation-level directly (stable across list form).
@@ -954,9 +961,10 @@ int run_test_parallel_intend_pure_contract() {
                                     :region-keys (vector 1 2)
                                     :collect-errors #t
                                     :timeout-ms 2000)))
-              (hash-ref h "schema-2886"))
+              (hash-ref h "schema-best-effort-pure-compat"))
         )");
-            CHECK(schema.has_value() && as_int(*schema) == 2886, "2886 AC1: schema-2886 = 2886");
+            CHECK(schema.has_value() && as_int(*schema) == 2886,
+                  "2886 AC1: schema-best-effort-pure-compat = 2886");
         }
 
         // AC3: default :pure #f → isolation-level=serialized (regression — #2081 preserved)
@@ -1050,13 +1058,13 @@ int run_test_parallel_intend_pure_contract() {
                   "2886 AC5: existing #2746 region-keys-supplied preserved");
             CHECK(agent_prim.find("region-concurrent-batches") != std::string::npos,
                   "2885 AC5: existing #2746 region-concurrent-batches preserved");
-            CHECK(agent_prim.find("schema-2746") != std::string::npos,
+            CHECK(agent_prim.find("schema-schema-compat-aa") != std::string::npos,
                   "2885 AC5: existing #2746 schema preserved");
             CHECK(agent_prim.find("isolation-level-wired") != std::string::npos,
                   "2885 AC5: existing #2400 isolation-level-wired preserved");
             CHECK(agent_prim.find("pure-contract-violations") != std::string::npos,
                   "2885 AC5: existing pure-contract-violations preserved");
-            CHECK(agent_prim.find("schema-2163") != std::string::npos,
+            CHECK(agent_prim.find("schema-schema-compat-o") != std::string::npos,
                   "2885 AC5: existing #2163 schema preserved");
             // query:orch-module-stats surface still exposes the per-issue counters.
             CHECK(agent_prim.find("parallel-intend-force-lock-default-applied-total") !=
@@ -1077,10 +1085,10 @@ int run_test_parallel_intend_pure_contract() {
                       fiber_h.find("Issue #2886") != std::string::npos,
                   "2886 AC6: #2886 source-cite present in production TUs (parallel_orch / agent / "
                   "fiber)");
-            CHECK(agent_prim.find("schema-2886") != std::string::npos,
-                  "2886 AC6: agent_primitives_agent.cpp cites schema-2886");
-            CHECK(agent_prim.find("issue-2886") != std::string::npos,
-                  "2886 AC6: agent_primitives_agent.cpp cites issue-2886");
+            CHECK(agent_prim.find("schema-best-effort-pure-compat") != std::string::npos,
+                  "2886 AC6: agent_primitives_agent.cpp cites schema-best-effort-pure-compat");
+            CHECK(agent_prim.find("signature-best-effort-pure-compat") != std::string::npos,
+                  "2886 AC6: agent_primitives_agent.cpp cites signature-best-effort-pure-compat");
             CHECK(agent_prim.find("parallel-intend-region-concurrent-wired") != std::string::npos,
                   "2886 AC6: agent_primitives_agent.cpp cites "
                   "parallel-intend-region-concurrent-wired sentinel");
@@ -1480,8 +1488,11 @@ int run_test_parallel_intend_pure_contract() {
               "3243 AC2: counter bumped");
         CHECK(href_iso(pcs, kZeroKeys, "status") == "invalid",
               "ac3353_1_prod_mutate_deny: production missing-keys structured deny");
-        CHECK(href(pcs, "schema-3243") == 3243 || href(pcs, "issue-3243") == 3243,
-              "3243 AC2: orch-module-stats schema-3243");
+        CHECK(href(pcs, "schema-aura-serve-parallel-orch-k-parallel-region-key-missing") == 3243 ||
+                  href(pcs, "signature-aura-serve-parallel-orch-k-parallel-region-key-missing") ==
+                      3243,
+              "3243 AC2: orch-module-stats "
+              "schema-aura-serve-parallel-orch-k-parallel-region-key-missing");
         CHECK(href_int(pcs, kOverlap, "region-key-missing-serialized") == 1,
               "3243 AC2: overlap keys also missing-or-overlap");
         CHECK(href_iso(pcs, kOverlap, "isolation-level") == "serialized",
@@ -1905,7 +1916,9 @@ int run_test_parallel_intend_pure_contract() {
               "3803 AC4: issue stamp");
         CHECK(agent.find("region-key-missing") != std::string::npos,
               "3803 AC4: join/workflow region-key-missing");
-        CHECK(agent.find("schema-3803") != std::string::npos, "3803 AC4: schema-3803");
+        CHECK(agent.find("schema-aura-orch-k-agent-scope-region-key-isolation") !=
+                  std::string::npos,
+              "3803 AC4: schema-aura-orch-k-agent-scope-region-key-isolation");
         CHECK(agent.find("spec.region_key = region_key") != std::string::npos,
               "3803 AC4: scope-spawn stamps AgentSpec");
         CHECK(readme.find("Issue #3803") != std::string::npos, "3803 AC4: README cites #3803");
@@ -1957,7 +1970,7 @@ int run_test_parallel_intend_pure_contract() {
                                     :timeout-ms 2000)))
               (list (if (hash-ref h "eval-serialized") 1 0)
                     (if (string=? (hash-ref h "isolation-level") "region-concurrent") 1 0)
-                    (hash-ref h "schema-3840")
+                    (hash-ref h "schema-parallel-intend-region-concurrent-wired-compat")
                     (hash-ref h "ok-count")))
         )");
         CHECK(ser.has_value(), "3840 AC1: batch returns");
@@ -2000,9 +2013,10 @@ int run_test_parallel_intend_pure_contract() {
                                     :region-keys (vector 1 2)
                                     :collect-errors #t
                                     :timeout-ms 2000)))
-              (hash-ref h "schema-3840"))
+              (hash-ref h "schema-parallel-intend-region-concurrent-wired-compat"))
         )");
-        CHECK(schema.has_value() && as_int(*schema) == 3840, "3840 AC1: schema-3840");
+        CHECK(schema.has_value() && as_int(*schema) == 3840,
+              "3840 AC1: schema-parallel-intend-region-concurrent-wired-compat");
 
         std::println("\n--- #3840 AC2: Soft + region-keys stays eval-serialized=#t ---");
         reset_for_test();
@@ -2088,7 +2102,9 @@ int run_test_parallel_intend_pure_contract() {
               "3840 AC4: skip gate present");
         CHECK(agent.find("apply_spawn_closure_maybe_locked") != std::string::npos,
               "3840 AC4: still shares spawn #3728 discipline cite");
-        CHECK(agent.find("schema-3840") != std::string::npos, "3840 AC4: schema-3840");
+        CHECK(agent.find("schema-parallel-intend-region-concurrent-wired-compat") !=
+                  std::string::npos,
+              "3840 AC4: schema-parallel-intend-region-concurrent-wired-compat");
         CHECK(agent.find("query:3840") == std::string::npos, "3840 AC4: no new query key");
         CHECK(build.find("check_domain_misc") != std::string::npos,
               "3840 AC4: build.py wires linter");

@@ -6,7 +6,7 @@
 //   AC2: reject-on-miss → incomplete not inserted; re-infer with mutation id OK
 //   AC3: happy-path complete stamps → high completeness_bp; no force-audit noise
 //   AC4: #2024 lineage (sentinel path when soft policy) still works
-//   AC5: Agent-visible miss→force-audit counter + schema-2102
+//   AC5: Agent-visible miss→force-audit counter + schema-provenance-miss-force-audit-wired-compat
 //   AC6: source wiring
 
 #include "test_harness.hpp"
@@ -225,14 +225,17 @@ static void ac5_query_keys() {
     std::println("\n--- AC5: Agent-visible force-audit keys ---");
     reset_all();
     CompilerService cs;
-    CHECK(href(cs, "schema-2102") == 2102, "schema-2102");
-    CHECK(href(cs, "issue-2102") == 2102, "issue-2102");
+    CHECK(href(cs, "schema-provenance-miss-force-audit-wired-compat") == 2102,
+          "schema-provenance-miss-force-audit-wired-compat");
+    CHECK(href(cs, "signature-provenance-miss-force-audit-wired-compat") == 2102,
+          "signature-provenance-miss-force-audit-wired-compat");
     CHECK(href(cs, "provenance-miss-force-audit-wired") == 1, "wired flag");
     CHECK(href(cs, "force-audit-on-provenance-miss") == 1, "policy default on");
     CHECK(href(cs, "reject-apply-on-provenance-miss") == 0, "reject default off");
     CHECK(href(cs, "coercion-provenance-miss-force-audit-total") >= 0, "force-audit key");
     CHECK(href(cs, "coercion-provenance-miss-reject-total") >= 0, "reject key");
-    CHECK(href(cs, "schema-2024") == 2024, "2024 lineage retained");
+    CHECK(href(cs, "schema-occurrence-provenance-chain-wired-compat") == 2024,
+          "2024 lineage retained");
     CHECK(href(cs, "completeness-ratio-bp") >= 0, "completeness-ratio-bp");
 }
 
@@ -249,7 +252,9 @@ static void ac6_source_wiring() {
     CHECK(cm.find("reject_apply_on_provenance_miss") != std::string::npos, "reject policy");
     CHECK(!mb.empty() && mb.find("Issue #2102") != std::string::npos, "boundary #2102");
     CHECK(mb.find("consume_provenance_miss_for_boundary") != std::string::npos, "consume on exit");
-    CHECK(!q.empty() && q.find("schema-2102") != std::string::npos, "query schema-2102");
+    CHECK(!q.empty() &&
+              q.find("schema-provenance-miss-force-audit-wired-compat") != std::string::npos,
+          "query schema-provenance-miss-force-audit-wired-compat");
     CHECK(q.find("coercion-provenance-miss-force-audit-total") != std::string::npos,
           "query force-audit key");
 }

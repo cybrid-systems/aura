@@ -345,27 +345,31 @@ int run_test_spawn_quota_no_leak() {
         // dim may be string; just ensure reject hash has schema keys via metrics.
         (void)dim;
 
-        CHECK(href_orch(cs, "schema-2155") == 2155, "schema-2155 orch");
+        CHECK(href_orch(cs, "schema-aura-orch-k-spawn-quota-no-leak") == 2155,
+              "schema-aura-orch-k-spawn-quota-no-leak orch");
         CHECK(href_orch(cs, "spawn-quota-no-leak-wired") == 1, "wired");
         CHECK(href_orch(cs, "spawn-quota-reject-no-leak") >= 0, "no-leak gauge key");
-        CHECK(href_rq(cs, "schema-2155") == 2155, "schema-2155 resource-quota");
+        CHECK(href_rq(cs, "schema-aura-orch-k-spawn-quota-no-leak") == 2155,
+              "schema-aura-orch-k-spawn-quota-no-leak resource-quota");
         CHECK(href_rq(cs, "agent-arena-usage-bytes") >= 0, "arena usage key");
         CHECK(href_rq(cs, "agent_arena_usage_bytes") >= 0, "arena usage underscore key");
 
         // Source: Aura put only when ok
         const auto ag = read_file("src/compiler/evaluator_primitives_agent.cpp");
         CHECK(ag.find("if (ok)") != std::string::npos, "put gated on ok");
-        CHECK(ag.find("schema-2155") != std::string::npos, "Aura cites 2155");
+        CHECK(ag.find("schema-aura-orch-k-spawn-quota-no-leak") != std::string::npos,
+              "Aura cites 2155");
         CHECK(ag.find("agent_names_->put") != std::string::npos, "put site exists");
 
         // Issue #3251: production spawn-fail hash exposes deny-class=quota.
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        const auto dc =
-            cs.eval(R"((hash-ref (orch:spawn-agent "q3251" (lambda () 0)) "schema-3251"))");
-        CHECK(dc && is_int(*dc) && as_int(*dc) == 3251, "3251: production spawn hash schema-3251");
+        const auto dc = cs.eval(
+            R"((hash-ref (orch:spawn-agent "q3251" (lambda () 0)) "schema-aura-orch-k-agent-deny-class"))");
+        CHECK(dc && is_int(*dc) && as_int(*dc) == 3251,
+              "3251: production spawn hash schema-aura-orch-k-agent-deny-class");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
-        const auto dc_soft =
-            cs.eval(R"((hash-ref (orch:spawn-agent "q3251s" (lambda () 0)) "schema-3251"))");
+        const auto dc_soft = cs.eval(
+            R"((hash-ref (orch:spawn-agent "q3251s" (lambda () 0)) "schema-aura-orch-k-agent-deny-class"))");
         CHECK(!dc_soft || !is_int(*dc_soft), "3251: Soft spawn hash no deny-class intern");
 
         reset_quota();

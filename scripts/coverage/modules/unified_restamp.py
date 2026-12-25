@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1  unified_restamp_after_boundary is the shared entry for Boundary
        success, abort restore, steal complete, and densify.
   AC2  Order is node gen → StableNodeRef → LifetimePin (documented).
-  AC3  Budget exceed marks torn visible (additive schema-3019); restamp-lag
+  AC3  Budget exceed marks torn visible (additive schema-aura-ast-k-unified-restamp); restamp-lag
        / budget keys are not renamed.
   AC4  Soft steal/densify with no wrap and no last-budget-exceeded skip
        extra node/pin walks.
@@ -80,10 +80,10 @@ def main() -> int:
 
     must("kUnifiedRestampIssue = 3019", "AC3", restamp)
     must("g_unified_restamp_torn_visible_total", "AC3", restamp)
-    must("schema-3019", "AC3", review)
+    must("schema-aura-ast-k-unified-restamp", "AC3", review)
     must("unified-restamp-torn-visible-total", "AC3", review)
-    must("schema-3000", "AC3 lag preserved", review)
-    must("schema-2934", "AC3 budget preserved", review)
+    must("schema-aura-core-provenance-k-query-stable-ref-restamp-lag", "AC3 lag preserved", review)
+    must("schema-aura-ast-k-restamp-budget", "AC3 budget preserved", review)
     must("kUnifiedRestampIssue", "AC3 ast export", ast)
 
     must("skipped_extra = true", "AC4", fm)

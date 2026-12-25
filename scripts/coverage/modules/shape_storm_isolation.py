@@ -15,7 +15,7 @@ Contract:
   AC4 Env override: AURA_SHAPE_STORM_ISOLATION=global restores legacy
       process-global bump for experiments; default production = per-eval.
   AC5 Additive observability: shape-storm-per-eval-isolations-total +
-      shape-storm-global-bump-total + schema-2683 / issue-2683 /
+      shape-storm-global-bump-total + schema-shape-storm-global-bump-total-compat / signature-shape-storm-global-bump-total-compat /
       shape-storm-isolation-default-per-eval sentinels.
   AC6 Source-cite + coverage manifest (no docs/design/* per #1655). Extend
       test_shape_* / shape_soa_storm batch per #81967; keep dedicated
@@ -113,8 +113,8 @@ def main() -> int:
     must("kShapeStormPerEvalDefaultIssue", "AC5", hh)
     must("shape-storm-per-eval-isolations-total", "AC5", q)
     must("shape-storm-global-bump-total", "AC5", q)
-    must("schema-2683", "AC5", q)
-    must("issue-2683", "AC5", q)
+    must("schema-shape-storm-global-bump-total-compat", "AC5", q)
+    must("signature-shape-storm-global-bump-total-compat", "AC5", q)
     must("shape-storm-isolation-default-per-eval", "AC5", q)
 
     # AC6 — no docs/design/* per #1655.

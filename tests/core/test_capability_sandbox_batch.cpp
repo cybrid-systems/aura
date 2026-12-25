@@ -593,7 +593,8 @@ int main() {
         CHECK(!obs.empty() && obs.find("#1878") != std::string::npos, "stats cites #1878");
         CHECK(obs.find("weak-atomicity-used") != std::string::npos, "weak metric in stats");
         CHECK(obs.find("atomicity-mode") != std::string::npos, "atomicity-mode in stats");
-        CHECK(!q.empty() && q.find("schema-1878") != std::string::npos, "stats-hash schema-1878");
+        CHECK(!q.empty() && q.find("schema-tenant-isolation-denials-compat") != std::string::npos,
+              "stats-hash schema-tenant-isolation-denials-compat");
         CHECK(!hdr.empty() && hdr.find("atomic_batch_weak_atomicity_used") != std::string::npos,
               "weak metric field");
         CHECK(hdr.find("atomic_batch_tenant_isolation_denials") != std::string::npos,
@@ -609,12 +610,14 @@ int main() {
         CHECK(h && is_hash(*h), "atomic-batch:stats hash");
         CHECK(stats_href(cs, "atomicity-mode") == 1, "atomicity-mode strong=1");
         CHECK(stats_href(cs, "weak-atomicity-used") == 0, "weak-atomicity-used starts 0");
-        CHECK(stats_href(cs, "schema-1878") == 1878, "schema-1878");
+        CHECK(stats_href(cs, "schema-tenant-isolation-denials-compat") == 1878,
+              "schema-tenant-isolation-denials-compat");
         CHECK(stats_href(cs, "tenant-isolation-denials") >= 0, "tenant-isolation-denials field");
         auto qh = cs.eval(R"((engine:metrics "query:atomic-batch-stats-hash"))");
         CHECK(qh && is_hash(*qh), "query:atomic-batch-stats-hash hash");
         CHECK(qhref(cs, "atomicity-mode") == 1, "hash atomicity-mode");
-        CHECK(qhref(cs, "schema-1878") == 1878, "hash schema-1878");
+        CHECK(qhref(cs, "schema-tenant-isolation-denials-compat") == 1878,
+              "hash schema-tenant-isolation-denials-compat");
         CHECK(qhref(cs, "weak-atomicity-used") == 0, "hash weak=0");
     }
 

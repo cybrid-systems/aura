@@ -10,7 +10,8 @@
 //   AC3: Hard/Global storm → Region/Staging path storm-skips min-dirty
 //        (no aggressive queue under #2249 storm-skip).
 //   AC4: Soft / no fail path → zero extra min-dirty work.
-//   AC5: Additive metrics + schema-2544; #2502 / #2367 surfaces compatible.
+//   AC5: Additive metrics + schema-aot-exhausted-min-dirty-retry-wired-compat; #2502 / #2367
+//   surfaces compatible.
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -415,8 +416,11 @@ static void ac5_schema_and_source() {
     clear_idle(reg);
 
     // query:aot-stats surface
-    CHECK(href(cs, "query:aot-stats", "schema-2544") == 2544, "AC5: schema-2544 on aot-stats");
-    CHECK(href(cs, "query:aot-stats", "issue-2544") == 2544, "AC5: issue-2544 on aot-stats");
+    CHECK(href(cs, "query:aot-stats", "schema-aot-exhausted-min-dirty-retry-wired-compat") == 2544,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat on aot-stats");
+    CHECK(href(cs, "query:aot-stats", "signature-aot-exhausted-min-dirty-retry-wired-compat") ==
+              2544,
+          "AC5: signature-aot-exhausted-min-dirty-retry-wired-compat on aot-stats");
     CHECK(href(cs, "query:aot-stats", "aot-reload-exhausted-min-dirty-reemit-wired") == 1,
           "AC5: wired sentinel");
     CHECK(href(cs, "query:aot-stats", "aot-reload-exhausted-min-dirty-reemit-attempt-total") >= 0,
@@ -430,18 +434,25 @@ static void ac5_schema_and_source() {
           "AC5: storm-skip key");
 
     // Compatible lineage
-    CHECK(href(cs, "query:aot-stats", "schema-2232") == 2232, "AC5: schema-2232 retained");
-    CHECK(href(cs, "query:aot-stats", "schema-2271") == 2271, "AC5: schema-2271 retained");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2502") == 2502,
-          "AC5: schema-2502 on recovery");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2544") == 2544,
-          "AC5: schema-2544 on recovery");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2367") == 2367,
-          "AC5: schema-2367 retained");
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2544") == 2544,
-          "AC5: schema-2544 on hot-update surface");
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2502") == 2502,
-          "AC5: schema-2502 still on hot-update");
+    CHECK(href(cs, "query:aot-stats", "schema-aot-reload-region-staging-policy-wired-compat") ==
+              2232,
+          "AC5: schema-aot-reload-region-staging-policy-wired-compat retained");
+    CHECK(href(cs, "query:aot-stats", "schema-aot-reload-fall-back-slot-invalidate-wired-compat") ==
+              2271,
+          "AC5: schema-aot-reload-fall-back-slot-invalidate-wired-compat retained");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-j") == 2502,
+          "AC5: schema-schema-j on recovery");
+    CHECK(href(cs, "query:reload-recovery-state",
+               "schema-aot-exhausted-min-dirty-retry-wired-compat") == 2544,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat on recovery");
+    CHECK(href(cs, "query:reload-recovery-state",
+               "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+          "AC5: schema-orch-hot-update-health-throttle-wired-compat-b retained");
+    CHECK(href(cs, "query:hot-update-registry-stats",
+               "schema-aot-exhausted-min-dirty-retry-wired-compat") == 2544,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat on hot-update surface");
+    CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-j") == 2502,
+          "AC5: schema-schema-j still on hot-update");
 
     // Source-cite
     const auto obs = read_file("src/compiler/observability_metrics.h");
@@ -467,8 +478,10 @@ static void ac5_schema_and_source() {
               bridge.find("aot_reload_exhausted_min_dirty_reemit_attempt_total") !=
                   std::string::npos,
           "AC5: bridge drives reemit + attempt metric");
-    CHECK(q.find("schema-2544") != std::string::npos, "AC5: schema-2544 in aot-stats query");
-    CHECK(mut.find("schema-2544") != std::string::npos, "AC5: schema-2544 in mutate queries");
+    CHECK(q.find("schema-aot-exhausted-min-dirty-retry-wired-compat") != std::string::npos,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat in aot-stats query");
+    CHECK(mut.find("schema-aot-exhausted-min-dirty-retry-wired-compat") != std::string::npos,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat in mutate queries");
     CHECK(cmake.find("test_exhausted_min_dirty_reemit") != std::string::npos, "AC5: cmake target");
 }
 
@@ -694,8 +707,11 @@ static void ac2601_schema_and_source() {
     clear_idle(reg);
 
     // Schema-2601 + retry keys on query:aot-stats
-    CHECK(href(cs, "query:aot-stats", "schema-2601") == 2601, "AC5: schema-2601 on aot-stats");
-    CHECK(href(cs, "query:aot-stats", "issue-2601") == 2601, "AC5: issue-2601 on aot-stats");
+    CHECK(href(cs, "query:aot-stats", "schema-schema-k") == 2601,
+          "AC5: schema-schema-k on aot-stats");
+    CHECK(href(cs, "query:aot-stats", "signature-aot-exhausted-min-dirty-retry-wired-compat-a") ==
+              2601,
+          "AC5: signature-aot-exhausted-min-dirty-retry-wired-compat-a on aot-stats");
     CHECK(href(cs, "query:aot-stats", "aot-exhausted-min-dirty-retry-total") >= 0,
           "AC5: retry-total key");
     CHECK(href(cs, "query:aot-stats", "aot-exhausted-min-dirty-retry-success-total") >= 0,
@@ -708,13 +724,15 @@ static void ac2601_schema_and_source() {
           "AC5: wired sentinel");
 
     // Compatibility with prior surfaces
-    CHECK(href(cs, "query:aot-stats", "schema-2544") == 2544, "AC5: schema-2544 retained");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2502") == 2502,
-          "AC5: schema-2502 retained");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2601") == 2601,
-          "AC5: schema-2601 on recovery surface");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2544") == 2544,
-          "AC5: schema-2544 on recovery retained");
+    CHECK(href(cs, "query:aot-stats", "schema-aot-exhausted-min-dirty-retry-wired-compat") == 2544,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat retained");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-j") == 2502,
+          "AC5: schema-schema-j retained");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-k") == 2601,
+          "AC5: schema-schema-k on recovery surface");
+    CHECK(href(cs, "query:reload-recovery-state",
+               "schema-aot-exhausted-min-dirty-retry-wired-compat") == 2544,
+          "AC5: schema-aot-exhausted-min-dirty-retry-wired-compat on recovery retained");
 
     // Source-cite
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1100,9 +1118,12 @@ int run_test_exhausted_min_dirty_reemit() {
         CHECK(href(cs, "query:soa-dirty-stats", "pending-recovery-double-drain-prevented-total") >=
                   0,
               "AC5: pending-recovery-double-drain-prevented-total queryable (>= 0)");
-        CHECK(href(cs, "query:soa-dirty-stats", "schema-2690") == 2690,
-              "AC5: schema-2690 sentinel");
-        CHECK(href(cs, "query:soa-dirty-stats", "issue-2690") == 2690, "AC5: issue-2690 sentinel");
+        CHECK(href(cs, "query:soa-dirty-stats",
+                   "schema-pending-recovery-double-drain-prevented-total-compat") == 2690,
+              "AC5: schema-pending-recovery-double-drain-prevented-total-compat sentinel");
+        CHECK(href(cs, "query:soa-dirty-stats",
+                   "signature-pending-recovery-double-drain-prevented-total-compat") == 2690,
+              "AC5: signature-pending-recovery-double-drain-prevented-total-compat sentinel");
         CHECK(href(cs, "query:soa-dirty-stats", "pending-recovery-drain-wired") == 1,
               "AC5: drain-wired sentinel");
     }
@@ -1152,7 +1173,7 @@ int run_test_exhausted_min_dirty_reemit() {
     // AC2: Soft / mask idle → no schedule
     // AC3: storm mid-pass → storm-skip counter; force state retained
     // AC4: #2601 cap/backoff + #2895 coverage stamp preserved
-    // AC5: schema-2952 additive; #2544/#2601/#2895 preserved
+    // AC5: schema-schema-r additive; #2544/#2601/#2895 preserved
     // AC6: source-cite + linter; no docs/design
     {
         std::println("\n--- #2952 AC1–AC6: coverage-verify min-dirty closed loop ---");
@@ -1294,22 +1315,23 @@ int run_test_exhausted_min_dirty_reemit() {
         {
             CompilerService cs;
             reg.on_reload_success();
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2952") == 2952,
-                  "2952 AC5: schema-2952 on recovery");
-            CHECK(href(cs, "query:reload-recovery-state", "issue-2952") == 2952,
-                  "2952 AC5: issue-2952 on recovery");
+            CHECK(href(cs, "query:reload-recovery-state", "schema-schema-r") == 2952,
+                  "2952 AC5: schema-schema-r on recovery");
+            CHECK(href(cs, "query:reload-recovery-state", "signature-case-m") == 2952,
+                  "2952 AC5: signature-case-m on recovery");
             CHECK(href(cs, "query:reload-recovery-state", "coverage-verify-min-dirty-wired") == 1,
                   "2952 AC5: wired sentinel");
             CHECK(href(cs, "query:reload-recovery-state", "coverage-verify-scheduled-total") >= 0,
                   "2952 AC5: scheduled-total queryable");
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2601") == 2601,
-                  "2952 AC5: schema-2601 preserved");
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2895") == 2895,
-                  "2952 AC5: schema-2895 preserved");
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2544") == 2544,
-                  "2952 AC5: schema-2544 preserved");
-            CHECK(href(cs, "query:hot-update-registry-stats", "schema-2952") == 2952,
-                  "2952 AC5: schema-2952 on hot-update surface");
+            CHECK(href(cs, "query:reload-recovery-state", "schema-schema-k") == 2601,
+                  "2952 AC5: schema-schema-k preserved");
+            CHECK(href(cs, "query:reload-recovery-state", "schema-schema-n") == 2895,
+                  "2952 AC5: schema-schema-n preserved");
+            CHECK(href(cs, "query:reload-recovery-state",
+                       "schema-aot-exhausted-min-dirty-retry-wired-compat") == 2544,
+                  "2952 AC5: schema-aot-exhausted-min-dirty-retry-wired-compat preserved");
+            CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-r") == 2952,
+                  "2952 AC5: schema-schema-r on hot-update surface");
 
             const auto hh = read_file("src/compiler/hot_update_registry.hh");
             const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -1321,7 +1343,8 @@ int run_test_exhausted_min_dirty_reemit() {
             CHECK(cpp.find("Issue #2952") != std::string::npos, "2952 AC6: cpp cites #2952");
             CHECK(cpp.find("AURA_COVERAGE_VERIFY_MIN_DIRTY") != std::string::npos,
                   "2952 AC6: env opt-out");
-            CHECK(mut.find("schema-2952") != std::string::npos, "2952 AC6: schema-2952 query");
+            CHECK(mut.find("schema-schema-r") != std::string::npos,
+                  "2952 AC6: schema-schema-r query");
             CHECK(build.find("check_coverage_verify_min_dirty_2952") != std::string::npos,
                   "2952 AC6: build.py wires linter");
             CHECK(!lint.empty(), "2952 AC6: linter present");

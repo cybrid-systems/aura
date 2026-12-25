@@ -5,7 +5,8 @@
 //   AC1: source splits policy hook vs fiber yield action; cites #2823
 //   AC2: policy true + action registered → action called; both metrics
 //   AC3: service trampoline is policy-only; action does Fiber::yield
-//   AC4: schema-2823 query; this suite + linter; no docs/design/2823-*
+//   AC4: schema-pipeline-fiber-yield-action-wired-compat query; this suite + linter; no
+//   docs/design/2823-*
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -186,17 +187,20 @@ int run_test_run_one_yield_hook_actual() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2823 query keys ---");
+        std::println("\n--- AC4: schema-pipeline-fiber-yield-action-wired-compat query keys ---");
         // Leave a non-null action so "wired" may reflect process state after CS ctor.
         CompilerService cs;
-        CHECK(href(cs, "schema-2823") == 2823, "AC4: schema-2823");
-        CHECK(href(cs, "issue-2823") == 2823, "AC4: issue-2823");
+        CHECK(href(cs, "schema-pipeline-fiber-yield-action-wired-compat") == 2823,
+              "AC4: schema-pipeline-fiber-yield-action-wired-compat");
+        CHECK(href(cs, "signature-pipeline-fiber-yield-action-wired-compat") == 2823,
+              "AC4: signature-pipeline-fiber-yield-action-wired-compat");
         CHECK(href(cs, "pipeline-fiber-yield-calls-total") >= 0, "AC4: fiber yield calls");
         CHECK(href(cs, "pipeline-yield-count") >= 0, "AC4: yield count");
         // CompilerService ctor registers action → wired==1
         CHECK(href(cs, "pipeline-fiber-yield-action-wired") == 1, "AC4: action wired by service");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(obs.find("schema-2823") != std::string::npos, "AC4: obs schema-2823");
+        CHECK(obs.find("schema-pipeline-fiber-yield-action-wired-compat") != std::string::npos,
+              "AC4: obs schema-pipeline-fiber-yield-action-wired-compat");
         CHECK(obs.find("pipeline-fiber-yield-calls-total") != std::string::npos,
               "AC4: obs fiber yield key");
     }

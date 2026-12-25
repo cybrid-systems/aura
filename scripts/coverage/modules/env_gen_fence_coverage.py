@@ -66,11 +66,15 @@ def check() -> list:
     _must("return std::nullopt" in env, "AC3: std::nullopt fallback missing", fails)
     _must("walk_env_frames" in env and "fr.env_gen_stamp_" in env, "AC3: walk_env_frames fence missing", fails)
 
-    # AC4 — metric + query + schema-2251
+    # AC4 — metric + query + schema-env-gen-fence-wired-compat
     _must("env_gen_fence_reject_total{0}" in met, "AC4: env_gen_fence_reject_total counter field missing", fails)
     _must("env-gen-fence-reject-total" in q, "AC4: env-gen-fence-reject-total query key missing", fails)
     _must("env-gen-fence-wired" in q, "AC4: env-gen-fence-wired sentinel missing", fails)
-    _must("schema-2251" in q and "issue-2251" in q, "AC4: schema-2251 / issue-2251 lineage missing", fails)
+    _must(
+        "schema-env-gen-fence-wired-compat" in q and "signature-env-gen-fence-wired-compat" in q,
+        "AC4: schema-env-gen-fence-wired-compat / signature-env-gen-fence-wired-compat lineage missing",
+        fails,
+    )
 
     # AC5 — test surface covers #2251 (ac2251 in test_envframe_truncate_epoch.cpp)
     _must("ac2251_env_gen_fence" in test, "AC5: ac2251_env_gen_fence test function missing", fails)

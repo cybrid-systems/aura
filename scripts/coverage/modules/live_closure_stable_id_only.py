@@ -5,7 +5,7 @@
   AC1: positive stable_id remap; name-fallback counter only under flag
   AC2: miss → MustDeopt + batch_deopt; no name rewrite
   AC3: legacy flag opt-in; production forces off
-  AC4: query schema-2369 + sole-primary wired
+  AC4: query schema-stable-func-id-sole-primary-wired-compat + sole-primary wired
   AC5: tests + gate
 
 Exit 0 = all ACs satisfied.
@@ -68,12 +68,12 @@ def main() -> int:
     must("ac3_legacy_flag", "AC3", test)
 
     # AC4 query (production surface = obs_eval; query.cpp also carries lineage)
-    must("schema-2369", "AC4", q_prod)
-    must("issue-2369", "AC4", q_prod)
+    must("schema-stable-func-id-sole-primary-wired-compat", "AC4", q_prod)
+    must("signature-stable-func-id-sole-primary-wired-compat", "AC4", q_prod)
     must("stable-func-id-sole-primary-wired", "AC4", q_prod)
     must("remap-name-fallback-default-off", "AC4", q_prod)
     must("live-closure-remap-name-fallback-total", "AC4", q_prod)
-    must("schema-2369", "AC4", q)
+    must("schema-stable-func-id-sole-primary-wired-compat", "AC4", q)
     must("ac4_query", "AC4", test)
 
     # AC5 gate

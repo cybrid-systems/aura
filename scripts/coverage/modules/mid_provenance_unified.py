@@ -97,7 +97,7 @@ def main() -> int:
     must("typed-mid-current", "AC4 typed-mid-current key", ep)
     must("se-count", "AC4 se-count key (joined with SE ring)", ep)
     must("wal-enabled", "AC4 wal-enabled key (joined with WAL)", ep)
-    must("schema-3143", "AC4 schema-3143 key", ep)
+    must("schema-wal-last-seq-compat", "AC4 schema-wal-last-seq-compat key", ep)
     must("Issue #3143", "AC4 cite in evaluator_primitives_security.cpp", ep)
 
     # ── AC(#3599): no phantom mid=1 inventions on the query / deny face ──

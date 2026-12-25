@@ -80,8 +80,8 @@ def main() -> int:
         "wal-overflow-ring-depth",
         "wal-overflow-wrap-total",
         "wal-overflow-full",
-        "schema-3806",
-        "issue-3806",
+        "schema-aura-core-security-event-wal-k-wal-overflow-wrap",
+        "signature-aura-core-security-event-wal-k-wal-overflow-wrap",
     ):
         must(f'"{key}"', f"AC2 key {key}", prim)
     # Surfaces cited in AC2.

@@ -85,10 +85,10 @@ def main() -> int:
     must("check_domain_orch", "AC5", wired_text)
     must("2976", "AC5", readme)
     must("MutexGuarded", "AC5", readme)
-    must_key("schema-2976", "AC5", q)
+    must_key("schema-aura-orch-k-agent-scope-concurrency", "AC5", q)
     must_key("agent-scope-concurrency-wired", "AC5", q)
     must_key("agent-scope-mutex-guarded-enter-total", "AC5", q)
-    must_key("schema-2399", "AC5 preserved", q)
+    must_key("schema-aura-orch-k-agent-scope-concurrent-misuse", "AC5 preserved", q)
     if (ROOT / "tests" / "orch" / "test_issue_2976.cpp").is_file():
         fails.append("AC5: test_issue_2976.cpp present (forbidden per #81967)")
     docs = ROOT / "docs" / "design"

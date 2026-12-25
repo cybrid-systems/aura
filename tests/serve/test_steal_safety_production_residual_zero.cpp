@@ -8,8 +8,9 @@
 //        _type_stats.cpp — steal_safety_production_residual_zero_v_read()
 //        returns 1 iff production_defaults_active() is 0 (Soft) OR both
 //        named residual counters (#2901/#3038 + #2957) are 0. Wired into
-//        schema-3073 production-readiness-soak-gate-wired + new additive
-//        production-readiness-steal-residual-zero + schema-3134 / issue-3134.
+//        schema-residual-sticky-fail-compat production-readiness-soak-gate-wired + new additive
+//        production-readiness-steal-residual-zero + schema-residual-sticky-fail-compat-a /
+//        signature-residual-sticky-fail-compat-a.
 //   AC2: Soft / sandbox=off / single-worker: zero behavioural change —
 //        probe returns 0 → check returns 1 (pass-through). Hot path
 //        steal_safety_transaction's quiet Ok unchanged.
@@ -20,20 +21,22 @@
 //        + g_steal_safety_residual_lifetime_proof_reject_total
 //        + g_steal_safety_last_reject_invariant_bits. Adds ONE additive
 //        readiness key (production-readiness-steal-residual-zero) +
-//        schema-3134 / issue-3134 (per AC4 acceptable).
+//        schema-residual-sticky-fail-compat-a / signature-residual-sticky-fail-compat-a (per AC4
+//        acceptable).
 //   AC5: No tests/issues/test_issue_3134.cpp (#81967); no docs/design/3134-*
 //        (#1655). Extend existing test_steal_complete_restamp_txn lineage.
 //   AC6 (Issue #3162): sticky-fail atomic wired + accessor +
-//        schema-3073 production-readiness-steal-residual-sticky-fail +
-//        schema-3162 / issue-3162. Set on residual-fail path under
-//        production; cleared when residual returns to 0 (per-query poll).
+//        schema-residual-sticky-fail-compat production-readiness-steal-residual-sticky-fail +
+//        schema-residual-sticky-fail-compat-b / signature-residual-sticky-fail-compat-b. Set on
+//        residual-fail path under production; cleared when residual returns to 0 (per-query poll).
 //   AC7 (Issue #3162): Soft / sandbox=off / single-worker: zero
 //        behavioural change — sticky-fail bit stays 0, accessor returns 0.
 //   AC8 (Issue #3162): quiet Ok path: zero extra atomics — bit only set
 //        on residual-fail branch, cleared by per-query accessor (not on
 //        per-steal hot path).
-//   AC9 (Issue #3162): existing #3134 accessor + schema-3073 keys
-//        non-regressing; additive sticky-fail key + schema-3162 / issue-3162.
+//   AC9 (Issue #3162): existing #3134 accessor + schema-residual-sticky-fail-compat keys
+//        non-regressing; additive sticky-fail key + schema-residual-sticky-fail-compat-b /
+//        signature-residual-sticky-fail-compat-b.
 //   AC10 (Issue #3195): multi-worker latch skips Soft pass-through;
 //        residual_zero SSOT fail-closes on BoundaryUnsafe / LifetimeProof /
 //        LayoutStamp / GcDefer / EnvFrame; sticky set on residual.
@@ -132,15 +135,15 @@ int run_test_steal_safety_production_residual_zero() {
         must_inline(check_win, "aura_production_defaults_active_probe");
         must_inline(check_win, "kStealSafetyProductionResidualZeroIssue = 3134");
 
-        // query_type_stats.cpp: schema-3073 surface ANDs the new check +
-        // additive schema-3134 / issue-3134 / production-readiness-steal-
-        // residual-zero keys.
+        // query_type_stats.cpp: schema-residual-sticky-fail-compat surface ANDs the new check +
+        // additive schema-residual-sticky-fail-compat-a / signature-residual-sticky-fail-compat-a /
+        // production-readiness-steal- residual-zero keys.
         must_inline(qts, "steal_safety_production_residual_zero_v_read");
         // Key is split across adjacent string literals in the TU.
         must_inline(qts, "production-readiness-steal-");
         must_inline(qts, "residual-zero");
-        must_inline(qts, "schema-3134");
-        must_inline(qts, "issue-3134");
+        must_inline(qts, "schema-residual-sticky-fail-compat-a");
+        must_inline(qts, "signature-residual-sticky-fail-compat-a");
         must_inline(qts, "Issue #3134");
     }
 
@@ -207,11 +210,12 @@ int run_test_steal_safety_production_residual_zero() {
         must_inline(sh, "g_steal_safety_residual_rearm_race_total");
         must_inline(sh, "g_steal_safety_residual_lifetime_proof_reject_total");
         must_inline(sh, "g_steal_safety_last_reject_invariant_bits");
-        // ONE additive readiness key + schema-3134 / issue-3134.
+        // ONE additive readiness key + schema-residual-sticky-fail-compat-a /
+        // signature-residual-sticky-fail-compat-a.
         must_inline(qts, "production-readiness-steal-");
         must_inline(qts, "residual-zero");
-        must_inline(qts, "schema-3134");
-        must_inline(qts, "issue-3134");
+        must_inline(qts, "schema-residual-sticky-fail-compat-a");
+        must_inline(qts, "signature-residual-sticky-fail-compat-a");
         // No new std::atomic<uint64_t> for residual tracking.
         auto sh_idx = sh.find("kStealSafetyProductionResidualZeroIssue");
         auto sh_end = sh_idx + 500;
@@ -271,8 +275,8 @@ int run_test_steal_safety_production_residual_zero() {
         // Schema surface additive keys.
         must_inline(qts, "production-readiness-steal-");
         must_inline(qts, "residual-sticky-fail");
-        must_inline(qts, "schema-3162");
-        must_inline(qts, "issue-3162");
+        must_inline(qts, "schema-residual-sticky-fail-compat-b");
+        must_inline(qts, "signature-residual-sticky-fail-compat-b");
         must_inline(qts, "steal_safety_production_residual_sticky_fail_v_read");
     }
 
@@ -309,7 +313,8 @@ int run_test_steal_safety_production_residual_zero() {
         }
     }
 
-    // ── AC9 (Issue #3162): #3134 accessor + schema-3073 keys non-regressing ─
+    // ── AC9 (Issue #3162): #3134 accessor + schema-residual-sticky-fail-compat keys non-regressing
+    // ─
     {
         std::println("\n--- AC9: #3134 non-regression + additive (#3162) ---");
         auto sh = read_file("src/serve/steal_safety.h");
@@ -318,12 +323,12 @@ int run_test_steal_safety_production_residual_zero() {
         must_inline(sh, "steal_safety_production_residual_zero_v_read");
         must_inline(qts, "production-readiness-steal-");
         must_inline(qts, "residual-zero");
-        must_inline(qts, "schema-3134");
-        must_inline(qts, "issue-3134");
-        // Additive sticky-fail key + schema-3162.
+        must_inline(qts, "schema-residual-sticky-fail-compat-a");
+        must_inline(qts, "signature-residual-sticky-fail-compat-a");
+        // Additive sticky-fail key + schema-residual-sticky-fail-compat-b.
         must_inline(qts, "residual-sticky-fail");
-        must_inline(qts, "schema-3162");
-        must_inline(qts, "issue-3162");
+        must_inline(qts, "schema-residual-sticky-fail-compat-b");
+        must_inline(qts, "signature-residual-sticky-fail-compat-b");
     }
 
     // ── AC10 (Issue #3195): multi-worker latch + named residual SSOT ─
@@ -347,8 +352,8 @@ int run_test_steal_safety_production_residual_zero() {
         must_inline(fn_win, "Issue #3195");
         must_inline(fn_win, "aura_runtime_multi_worker_production_latched() != 0");
         must_inline(fn_win, "steal_safety_production_residual_sticky_fail.store(1");
-        must_inline(qts, "schema-3195");
-        must_inline(qts, "issue-3195");
+        must_inline(qts, "schema-marker-compat-s");
+        must_inline(qts, "signature-marker-compat-t");
         must_inline(qts, "Issue #3195");
     }
 
@@ -467,8 +472,8 @@ int run_test_steal_safety_production_residual_zero() {
                   read_file("src/serve/steal_safety.h").find("g_3288_") == std::string::npos,
               "AC14: no new g_3288_* counter");
         // Additive schema stamps.
-        must_inline(qts, "schema-3288");
-        must_inline(qts, "issue-3288");
+        must_inline(qts, "schema-marker-compat-v");
+        must_inline(qts, "signature-marker-compat-x");
         // No new test file / no docs (per #81967 / #1655).
         CHECK(!std::filesystem::exists(std::filesystem::current_path() / "tests" / "issues" /
                                        "test_issue_3288.cpp"),
@@ -673,9 +678,10 @@ int run_test_steal_safety_production_residual_zero() {
         CHECK(read_file("tests/serve/test_issue_3950.cpp").empty(), "3950: no test_issue_3950.cpp");
         CHECK(read_file("docs/design/3950-ready-residual-zero.md").empty(), "3950: no docs/design");
         const auto qts = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-        CHECK(qts.find("schema-3073") != std::string::npos, "3950 AC3: keep schema-3073");
+        CHECK(qts.find("schema-residual-sticky-fail-compat") != std::string::npos,
+              "3950 AC3: keep schema-residual-sticky-fail-compat");
         CHECK(qts.find("steal_safety_production_residual_zero_v_read") != std::string::npos,
-              "3950 AC3: schema-3073 still consults residual-zero");
+              "3950 AC3: schema-residual-sticky-fail-compat still consults residual-zero");
         const auto bp = read_build_source();
         const auto pgate = bp.find("def cmd_chaos_pr_hard_fail_gate");
         const auto pnext =

@@ -5,7 +5,7 @@
 //   AC1: (and (number? x) (integer? x)) refines to Int, not Dynamic
 //   AC2: (or (string? x) (number? x)) remains Dynamic — no false precision
 //   AC3: Existing gradual / strict coercion paths unchanged (smoke)
-//   AC4: Unit tests for meet/join tag matrix + schema-2148
+//   AC4: Unit tests for meet/join tag matrix + schema-meet-precision-lattice-wired-compat
 
 #include "test_harness.hpp"
 
@@ -154,7 +154,7 @@ static void ac3_gradual_smoke() {
 
 // ── Schema + wiring ──────────────────────────────────────────
 static void ac_schema_a() {
-    std::println("\n--- schema-2148 + meet-precision keys ---");
+    std::println("\n--- schema-meet-precision-lattice-wired-compat + meet-precision keys ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define h (lambda (x) "
                   "(if (and (number? x) (integer? x)) x 0)))\")")
@@ -168,7 +168,8 @@ static void ac_schema_a() {
     TypeRegistry local;
     (void)local.meet(local.int_type(), local.dynamic_type());
 
-    CHECK(href(cs, "schema-2148") == 2148, "schema-2148");
+    CHECK(href(cs, "schema-meet-precision-lattice-wired-compat") == 2148,
+          "schema-meet-precision-lattice-wired-compat");
     CHECK(href(cs, "meet-precision-lattice-wired") == 1, "lattice wired");
     // Keys present (values may be 0 if only identity meets ran).
     CHECK(href(cs, "meet-precision-hit-total") >= 0, "meet-precision-hit-total key");

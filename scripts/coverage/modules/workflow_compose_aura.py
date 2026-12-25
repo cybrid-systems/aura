@@ -5,7 +5,7 @@
   AC1 orch:compose-workflow maps FailFast/CollectAll/RetryN/CircuitBreaker
      onto agent stall policy fields (parity with C++ to_agent_policy)
   AC2 residual preference advisory only (#2661 reclaim unchanged)
-  AC3 schema-2756 lineage + schema-2843; Soft never denies
+  AC3 schema-aura-orch-k-workflow-failure-policy lineage + schema-aura-orch-k-workflow-compose-aura; Soft never denies
   AC4 compose projects parallel-intend + scope-watch kwargs; :workflow apply
   AC5 extend test_failure_policy_bridge; coverage linter; no docs/design/
   AC6 MVP scope linter green (no AgentRegistry / conduct_parallel)
@@ -64,9 +64,9 @@ def main() -> int:
     must("advisory", "AC2", q)
 
     # AC3 — schema lineage
-    must_key("schema-2756", "AC3", q)
-    must_key("schema-2843", "AC3", q)
-    must_key("issue-2843", "AC3", q)
+    must_key("schema-aura-orch-k-workflow-failure-policy", "AC3", q)
+    must_key("schema-aura-orch-k-workflow-compose-aura", "AC3", q)
+    must_key("signature-aura-orch-k-workflow-compose-aura", "AC3", q)
     must_key("workflow-compose-aura-total", "AC3", q)
 
     # AC4 — kwargs projection + :workflow apply

@@ -4,7 +4,7 @@
 //
 //   AC1: RelowerFallbackReason enum defined
 //   AC2: full-fallback paths record reason + per-reason counters
-//   AC3: query:incremental-relower-stats schema-2193 keys
+//   AC3: query:incremental-relower-stats schema-relower-fallback-reason-wired-compat keys
 //   AC4: partial success clears last-reason to Ok
 //   AC5: threshold → Threshold; desync → DesyncForceFull;
 //        parse → ParseFail; partial → Ok
@@ -82,13 +82,15 @@ int run_test_relower_fallback_reason() {
 
     // ── AC3: query schema keys ──
     {
-        std::println("\n--- AC3: query schema-2193 ---");
+        std::println("\n--- AC3: query schema-relower-fallback-reason-wired-compat ---");
         reset_partial_relower_threshold_for_test();
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
-        CHECK(href(cs, "schema-2193") == 2193, "schema-2193");
-        CHECK(href(cs, "issue-2193") == 2193, "issue-2193");
+        CHECK(href(cs, "schema-relower-fallback-reason-wired-compat") == 2193,
+              "schema-relower-fallback-reason-wired-compat");
+        CHECK(href(cs, "signature-relower-fallback-reason-wired-compat") == 2193,
+              "signature-relower-fallback-reason-wired-compat");
         CHECK(href(cs, "relower-fallback-reason-wired") == 1, "wired");
         CHECK(href(cs, "relower-last-fallback-reason") >= 0, "last-reason key");
         CHECK(href(cs, "relower-fallback-threshold-count") >= 0, "threshold count key");
@@ -204,7 +206,8 @@ int run_test_relower_fallback_reason() {
         CHECK(dirty.find("Issue #2193") != std::string::npos ||
                   dirty.find("note_fb") != std::string::npos,
               "dirty #2193");
-        CHECK(obs.find("schema-2193") != std::string::npos, "obs schema-2193");
+        CHECK(obs.find("schema-relower-fallback-reason-wired-compat") != std::string::npos,
+              "obs schema-relower-fallback-reason-wired-compat");
         CHECK(met.find("relower_fallback_threshold_total") != std::string::npos, "metrics fields");
         CHECK(static_cast<std::uint8_t>(RelowerFallbackReason::Ok) == 0, "Ok=0");
         CHECK(static_cast<std::uint8_t>(RelowerFallbackReason::Threshold) == 3, "Threshold=3");

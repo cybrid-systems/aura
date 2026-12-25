@@ -14,13 +14,13 @@
 # AC1 — the densify-health handler sizes its table from
 #       kArenaMovingDensifyHealthPlannedKeys = 128 via
 #       query_hash_capacity_for (no magic 84), live insert_kv (81 incl.
-#       the schema-4140 / issue-4140 stamps) + 8 <= 96 holds, and the
+#       the schema-pin-or-guard-soft-gate-wired-compat / signature-pin-or-guard-soft-gate-wired-compat stamps) + 8 <= 96 holds, and the
 #       handler keeps the bounded-probe overflowed=true contract feeding
 #       query_hash_finish.
 # AC2 — append-only keys: the legacy decision keys stay (no rename) —
 #       production-hard-active, moving-window-green, would-allow-mutate,
-#       schema-2619 / issue-2596 / schema-3200 / issue-3200 — and the
-#       #4140 stamps sit at handler end (after issue-3200, before the
+#       schema-moving-densify-health-wired-compat-b / signature-moving-densify-health-wired-compat / schema-mdh-k-moving-pin-guard-soft-gate / signature-mdh-k-moving-pin-guard-soft-gate — and the
+#       #4140 stamps sit at handler end (after signature-mdh-k-moving-pin-guard-soft-gate, before the
 #       finish).
 # AC3 — densify is pinned in the #3339 CI: the checker lists
 #       query:arena-moving-densify-health with
@@ -106,18 +106,22 @@ def main() -> int:
                 "production-hard-active",
                 "moving-window-green",
                 "would-allow-mutate",
-                "schema-2619",
-                "issue-2596",
-                "schema-3200",
-                "issue-3200",
+                "schema-moving-densify-health-wired-compat-b",
+                "signature-moving-densify-health-wired-compat",
+                "schema-mdh-k-moving-pin-guard-soft-gate",
+                "signature-mdh-k-moving-pin-guard-soft-gate",
             ):
                 must(f'insert_kv("{k}"', f"AC2 legacy key {k}", block)
-            tail = block.rfind('insert_kv("schema-4140"')
+            tail = block.rfind('insert_kv("schema-pin-or-guard-soft-gate-wired-compat"')
             if tail < 0:
-                fails.append("AC2: schema-4140 stamp missing")
+                fails.append("AC2: schema-pin-or-guard-soft-gate-wired-compat stamp missing")
             elif "return query_hash_finish" not in block[tail:]:
                 fails.append("AC2: #4140 stamps not at handler end")
-            must('insert_kv("issue-4140"', "AC2 issue-4140 stamp", block)
+            must(
+                'insert_kv("signature-pin-or-guard-soft-gate-wired-compat"',
+                "AC2 signature-pin-or-guard-soft-gate-wired-compat stamp",
+                block,
+            )
 
     # AC3: densify pinned in the #3339 CI.
     must("query:arena-moving-densify-health", "AC3 checker pins densify", checker)

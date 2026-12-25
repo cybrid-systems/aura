@@ -179,7 +179,8 @@ static void ac4_partial_recovery_requires_reaudit() {
 }
 
 static void ac5_source_and_query() {
-    std::println("\n--- AC5: source wiring + query schema-2108 ---");
+    std::println(
+        "\n--- AC5: source wiring + query schema-linear-escape-commit-hard-block-wired-compat ---");
     auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
     auto aud = read_file("src/compiler/typed_mutation_audit.h");
     auto q = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -189,24 +190,27 @@ static void ac5_source_and_query() {
     CHECK(tc.find("analyze_linear_escape_for_dirty") != std::string::npos,
           "AST escape analysis wired");
     CHECK(aud.find("linear_escape_commit_blocked_total") != std::string::npos, "blocked counter");
-    CHECK(q.find("schema-2108") != std::string::npos, "query schema-2108");
+    CHECK(q.find("schema-linear-escape-commit-hard-block-wired-compat") != std::string::npos,
+          "query schema-linear-escape-commit-hard-block-wired-compat");
     CHECK(q.find("linear-escape-commit-blocked-total") != std::string::npos, "query key");
     CHECK(bound.find("composite || linear_hint") != std::string::npos ||
               bound.find("linear_hint ||") != std::string::npos ||
               bound.find("|| linear_hint") != std::string::npos,
           "boundary force path");
-    CHECK(q.find("schema-2027") != std::string::npos, "#2027 lineage retained");
+    CHECK(q.find("schema-composite-nested-audit-wired-compat") != std::string::npos,
+          "#2027 lineage retained");
 
     reset_for_test();
     CompilerService cs;
     seed(cs);
     cs.evaluator().inject_cross_batch_linear_escape_for_test();
     (void)cs.evaluator().composite_txn_commit(114, "query-test", 0, 0, 1, true, true, nullptr);
-    CHECK(trail_href(cs, "schema-2108") == 2108, "schema-2108");
+    CHECK(trail_href(cs, "schema-linear-escape-commit-hard-block-wired-compat") == 2108,
+          "schema-linear-escape-commit-hard-block-wired-compat");
     CHECK(trail_href(cs, "linear-escape-commit-hard-block-wired") == 1, "wired");
     CHECK(trail_href(cs, "linear-escape-commit-blocked-total") >= 1, "blocked visible");
     CHECK(trail_href(cs, "composite-cross-batch-linear-escape") >= 0, "#2027 escape key");
-    CHECK(trail_href(cs, "schema-2027") == 2027, "2027 schema");
+    CHECK(trail_href(cs, "schema-composite-nested-audit-wired-compat") == 2027, "2027 schema");
 }
 
 } // namespace

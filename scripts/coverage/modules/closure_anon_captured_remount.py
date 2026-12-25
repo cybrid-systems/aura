@@ -27,7 +27,7 @@ This linter (AC5/AC6) verifies:
     aura_hot_update_drain_pending_recovery (or equivalent
     aura_sync_remount_anon_captured_live_closures) after the existing
     named sync
-  - Query surface: 2 keys + schema-2691 + issue-2691 + drain-wired
+  - Query surface: 2 keys + schema-live-closure-sync-remount-anon-captured-fail-total-compat + signature-live-closure-sync-remount-anon-captured-fail-total-compat + drain-wired
     sentinel
   - No docs/design/* regression
 
@@ -88,11 +88,11 @@ def main() -> int:
             "anon sync"
         )
 
-    # AC5 — query surface: 2 keys + schema-2691 + issue-2691 + drain-wired.
+    # AC5 — query surface: 2 keys + schema-live-closure-sync-remount-anon-captured-fail-total-compat + signature-live-closure-sync-remount-anon-captured-fail-total-compat + drain-wired.
     must("live-closure-sync-remount-anon-captured-ok-total", "AC5-q-ok", q)
     must("live-closure-sync-remount-anon-captured-fail-total", "AC5-q-fail", q)
-    must("schema-2691", "AC5-q-schema", q)
-    must("issue-2691", "AC5-q-issue", q)
+    must("schema-live-closure-sync-remount-anon-captured-fail-total-compat", "AC5-q-schema", q)
+    must("signature-live-closure-sync-remount-anon-captured-fail-total-compat", "AC5-q-issue", q)
     must("closure-pending-recovery-drain-wired", "AC5-q-wired", q)
 
     # AC5 — #2602/#2503/#2550/#2666 lineage preserved.

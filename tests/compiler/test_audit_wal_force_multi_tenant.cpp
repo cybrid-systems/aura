@@ -6,7 +6,7 @@
 //   AC2: AURA_SANDBOX=off → WAL remains off (no spill in unit tests)
 //   AC3: After disable/re-enable same dir, SecurityEvent ring has prior allow/deny
 //   AC4: Explicit AURA_MUTATION_AUDIT_WAL wins over default dir
-//   AC5: kFlushEvery batching unchanged (still 32); schema-2150 Agent keys
+//   AC5: kFlushEvery batching unchanged (still 32); schema-audit-wal-force-multi-tenant Agent keys
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -230,7 +230,7 @@ static void ac4_explicit_path_wins() {
 
 // ── AC5: flush batching + schema surface ─────────────────────
 static void ac5_flush_and_schema() {
-    std::println("\n--- AC5: kFlushEvery + schema-2150 ---");
+    std::println("\n--- AC5: kFlushEvery + schema-audit-wal-force-multi-tenant ---");
     CHECK(MutationAuditWal::kFlushEvery == 32, "AC5: kFlushEvery unchanged (32)");
     reset_process();
     set_env("AURA_MULTI_TENANT", "1");
@@ -238,13 +238,13 @@ static void ac5_flush_and_schema() {
     CompilerService cs;
     // apply_env_sandbox re-applies defaults; also attach evaluator WAL.
     cs.evaluator().apply_env_sandbox();
-    CHECK(href_wal(cs, "schema-2150") == kAuditWalForceMultiTenantIssue,
-          "schema-2150 on wal-stats");
+    CHECK(href_wal(cs, "schema-audit-wal-force-multi-tenant") == kAuditWalForceMultiTenantIssue,
+          "schema-audit-wal-force-multi-tenant on wal-stats");
     CHECK(href_wal(cs, "audit-wal-forced") == 1, "audit-wal-forced");
     CHECK(href_wal(cs, "enabled") == 1, "wal-stats enabled");
     CHECK(href_wal(cs, "flush-every") == 32, "flush-every key");
-    CHECK(href_cap(cs, "schema-2150") == kAuditWalForceMultiTenantIssue,
-          "schema-2150 on capability-effect-stats");
+    CHECK(href_cap(cs, "schema-audit-wal-force-multi-tenant") == kAuditWalForceMultiTenantIssue,
+          "schema-audit-wal-force-multi-tenant on capability-effect-stats");
     CHECK(href_cap(cs, "audit-wal-enabled") == 1, "cap audit-wal-enabled");
     CHECK(href_cap(cs, "audit-wal-force-wired") == 1, "audit-wal-force-wired");
     // Strict alone also forces (AURA_SANDBOX=strict, no multi-tenant).

@@ -10,7 +10,7 @@ Contract (one row per AC):
        Clean densify after slot/pin cover may clear sticky (#2905).
   AC3  Soft / Off / hard_pref<=0 stays a single atomic load (zero extra
        walk, no value-only-not-cover bump).
-  AC4  Additive schema-3017 on densify-health (value-only-not-cover-total
+  AC4  Additive schema-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017 on densify-health (value-only-not-cover-total
        + incomplete-remap-residual-wired). Lineage 2495/2837/2973 kept.
   AC5  mutate × densify soak + untracked inject canary in
        test_moving_densify_fail_closed (#81967). No test_issue_3017.cpp;
@@ -165,10 +165,10 @@ def main() -> int:
     must("reset_moving_incomplete_remap_residual_for_test", "AC4", report)
     must("value-only-not-cover-total", "AC4 densify-health", obs)
     must("incomplete-remap-residual-wired", "AC4 densify-health", obs)
-    must("schema-3017", "AC4 densify-health", obs)
-    must("issue-3017", "AC4 densify-health", obs)
-    must("schema-2973", "AC4 lineage 2973", obs)
-    must("schema-2495", "AC4 lineage 2495", obs)
+    must("schema-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017", "AC4 densify-health", obs)
+    must("signature-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017", "AC4 densify-health", obs)
+    must("schema-aura-core-densify-consistency-k-moving-pre-densify-completeness", "AC4 lineage 2973", obs)
+    must("schema-moving-densify-health-wired-compat", "AC4 lineage 2495", obs)
 
     # ── AC5: tests + linter + no invent / no design / no new pin registry ──
     must("ac3017_1_audit_value_only_not_cover", "AC5", test)

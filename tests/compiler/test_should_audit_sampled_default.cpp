@@ -5,7 +5,7 @@
 //   AC1: cold-start default Full (strategy + should_audit always hits)
 //   AC2: apply_dev Sampled/4 under-samples ~75% of 100 ids
 //   AC3: Sampled+ratio>1 without apply_dev bumps audit_strategy_default_warnings_total
-//   AC4: schema-2818 query keys; this suite + linter; no docs/design/2818-*
+//   AC4: schema-audits-considered-compat query keys; this suite + linter; no docs/design/2818-*
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -165,11 +165,13 @@ int run_test_should_audit_sampled_default() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2818 query keys ---");
+        std::println("\n--- AC4: schema-audits-considered-compat query keys ---");
         ta::apply_production_audit_defaults();
         CompilerService cs;
-        CHECK(href(cs, "schema-2818") == 2818, "AC4: schema-2818");
-        CHECK(href(cs, "issue-2818") == 2818, "AC4: issue-2818");
+        CHECK(href(cs, "schema-audits-considered-compat") == 2818,
+              "AC4: schema-audits-considered-compat");
+        CHECK(href(cs, "signature-audits-considered-compat") == 2818,
+              "AC4: signature-audits-considered-compat");
         CHECK(href(cs, "audit-strategy-default-warnings-total") >= 0, "AC4: warn total key");
         CHECK(href(cs, "dev-audit-opt-in") == 0, "AC4: production clears dev opt-in");
         CHECK(href(cs, "strategy") == 2, "AC4: Full strategy=2");
@@ -177,7 +179,8 @@ int run_test_should_audit_sampled_default() {
         CHECK(href(cs, "audits-considered") >= 0, "AC4: audits-considered key");
 
         auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(obs.find("schema-2818") != std::string::npos, "AC4: obs cites schema-2818");
+        CHECK(obs.find("schema-audits-considered-compat") != std::string::npos,
+              "AC4: obs cites schema-audits-considered-compat");
         CHECK(obs.find("audit-strategy-default-warnings-total") != std::string::npos,
               "AC4: obs warn key");
     }
@@ -285,15 +288,19 @@ int run_test_should_audit_sampled_default() {
 
     // ── #3530 AC4: additive query keys; no invent ──
     {
-        std::println("\n--- #3530 AC4: schema-3530 additive; no new query:* ---");
+        std::println("\n--- #3530 AC4: schema-production-sampled-ratio-deny-wired-compat additive; "
+                     "no new query:* ---");
         ta::apply_production_audit_defaults();
         CompilerService cs;
-        CHECK(href(cs, "schema-3530") == 3530, "3530 AC4: schema-3530");
-        CHECK(href(cs, "issue-3530") == 3530, "3530 AC4: issue-3530");
+        CHECK(href(cs, "schema-production-sampled-ratio-deny-wired-compat") == 3530,
+              "3530 AC4: schema-production-sampled-ratio-deny-wired-compat");
+        CHECK(href(cs, "signature-production-sampled-ratio-deny-wired-compat") == 3530,
+              "3530 AC4: signature-production-sampled-ratio-deny-wired-compat");
         CHECK(href(cs, "production-sampled-ratio-deny-total") >= 0, "3530 AC4: deny total key");
         CHECK(href(cs, "production-sampled-ratio-deny-wired") == 1, "3530 AC4: wired");
         CHECK(href(cs, "sampled-ratio-skip-se-wired") == 1, "3530 AC4: skip SE wired");
-        CHECK(href(cs, "schema-2818") == 2818, "3530 AC4: existing schema-2818 retained");
+        CHECK(href(cs, "schema-audits-considered-compat") == 2818,
+              "3530 AC4: existing schema-audits-considered-compat retained");
 
         const auto h = read_file("src/compiler/typed_mutation_audit.h");
         CHECK(h.find("kSampledProductionGateIssue = 3530") != std::string::npos,
@@ -306,7 +313,8 @@ int run_test_should_audit_sampled_default() {
         const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
         CHECK(obs.find("\"query:sampled-ratio-skip\"") == std::string::npos,
               "3530 AC4: no new query:* name");
-        CHECK(obs.find("schema-3530") != std::string::npos, "3530 AC4: obs cites schema-3530");
+        CHECK(obs.find("schema-production-sampled-ratio-deny-wired-compat") != std::string::npos,
+              "3530 AC4: obs cites schema-production-sampled-ratio-deny-wired-compat");
         CHECK(read_file("tests/compiler/test_issue_3530.cpp").empty(),
               "3530 AC4: no test_issue_3530.cpp");
         CHECK(read_file("tests/compiler/test_should_audit_sampled_skipped_se.cpp").empty(),

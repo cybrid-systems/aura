@@ -218,12 +218,15 @@ static void ac5_schema_source() {
     std::println("\n--- #2547 AC5: additive schema + source-cite ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2547") == 2547, "AC5: schema-2547");
-    CHECK(href(cs, "issue-2547") == 2547, "AC5: issue-2547");
+    CHECK(href(cs, "schema-cross-cow-gen-mismatch-hard-wired-compat") == 2547,
+          "AC5: schema-cross-cow-gen-mismatch-hard-wired-compat");
+    CHECK(href(cs, "signature-cross-cow-gen-mismatch-hard-wired-compat") == 2547,
+          "AC5: signature-cross-cow-gen-mismatch-hard-wired-compat");
     CHECK(href(cs, "cross-cow-closure-cow-gen-stamp-wired") == 1, "AC5: stamp wired");
     CHECK(href(cs, "cross-cow-gen-mismatch-hard-wired") == 1, "AC5: hard wired");
     CHECK(href(cs, "cross-cow-hard-reject-cow-gen-mismatch-total") >= 0, "AC5: counter key");
-    CHECK(href(cs, "schema-2505") == 2505, "AC5: schema-2505 retained");
+    CHECK(href(cs, "schema-cross-cow-single-workspace-mvp-wired-compat") == 2505,
+          "AC5: schema-cross-cow-single-workspace-mvp-wired-compat retained");
     CHECK(href(cs, "cross-cow-hard-reject-far-behind-total") >= 0, "AC5: #2505 keys retained");
     CHECK(href(cs, "cross-cow-no-write-path-wired") == 1, "AC5: no write path sentinel");
 
@@ -245,7 +248,8 @@ static void ac5_schema_source() {
           "AC5: reason enum documents 7");
     CHECK(obs.find("cross_cow_hard_reject_cow_gen_mismatch_total") != std::string::npos,
           "AC5: metrics field");
-    CHECK(q.find("schema-2547") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-cross-cow-gen-mismatch-hard-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(cmake.find("test_closure_cow_gen_stamp") != std::string::npos, "AC5: cmake");
 }
 

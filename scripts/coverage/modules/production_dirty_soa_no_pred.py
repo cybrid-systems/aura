@@ -70,7 +70,7 @@ def main() -> int:
     if "std::function" in core and re.search(r"set_block_dirty_pred\s*\(\s*std::function", core + impls + opt):
         fails.append("AC1: std::function passed to set_block_dirty_pred")
     must("3315 AC1", "AC1 test", test)
-    must("schema-3315", "AC1 query", q)
+    must("schema-pure-wrap-no-std-function-dirty-wired-compat", "AC1 query", q)
     must("run_production_soa_dirty_hot_pack", "AC1 soa test", soa_test)
 
     # ── AC2 ──

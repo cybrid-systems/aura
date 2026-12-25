@@ -109,13 +109,16 @@ static void ac2_mark_from_roots_api() {
 }
 
 static void ac3_query_and_docs() {
-    std::println("\n--- AC3: query schema-2117 + STW relaxed docs ---");
+    std::println(
+        "\n--- AC3: query schema-mark-bitvector-relaxed-order-compat + STW relaxed docs ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:gc-mark-size-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2117") == 2117, "schema-2117");
-    CHECK(href(cs, "issue-2117") == 2117, "issue-2117");
+    CHECK(href(cs, "schema-mark-bitvector-relaxed-order-compat") == 2117,
+          "schema-mark-bitvector-relaxed-order-compat");
+    CHECK(href(cs, "signature-mark-bitvector-relaxed-order-compat") == 2117,
+          "signature-mark-bitvector-relaxed-order-compat");
     CHECK(href(cs, "mark-bitvector-atomic-wired") == 1, "wired");
     CHECK(href(cs, "mark-bitvector-atomic-storage") == 1, "atomic storage");
     CHECK(href(cs, "mark-bitvector-relaxed-order") == 1, "relaxed order");

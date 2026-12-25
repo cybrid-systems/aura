@@ -6,7 +6,7 @@
 //   AC2: shape key present; unrelated mutate docs (source)
 //   AC3: var-name selective invalidate path retained
 //   AC4: epoch advance miss path retained
-//   AC5: schema-2461 + #2359 keys coherent; source-cite
+//   AC5: schema-occurrence-cache-key-wired-compat + #2359 keys coherent; source-cite
 
 #include "test_harness.hpp"
 
@@ -114,26 +114,30 @@ static void ac4_epoch_miss() {
 
 // ── AC5: schema + #2359 ──
 static void ac5_schema() {
-    std::println("\n--- #2461 AC5: schema-2461 + #2359 coherent ---");
+    std::println("\n--- #2461 AC5: schema-occurrence-cache-key-wired-compat + #2359 coherent ---");
     CompilerService cs;
     CompilerMetrics metrics;
     cs.evaluator().set_compiler_metrics(&metrics);
     metrics.occurrence_cache_key_hit_total.store(7, std::memory_order_relaxed);
     metrics.occurrence_cache_key_miss_total.store(3, std::memory_order_relaxed);
 
-    CHECK(href(cs, "schema-2461") == 2461, "AC5: schema-2461");
-    CHECK(href(cs, "issue-2461") == 2461, "AC5: issue-2461");
+    CHECK(href(cs, "schema-occurrence-cache-key-wired-compat") == 2461,
+          "AC5: schema-occurrence-cache-key-wired-compat");
+    CHECK(href(cs, "signature-occurrence-cache-key-wired-compat") == 2461,
+          "AC5: signature-occurrence-cache-key-wired-compat");
     CHECK(href(cs, "occurrence-cache-key-hit-total") == 7, "AC5: hit key");
     CHECK(href(cs, "occurrence-cache-key-miss-total") == 3, "AC5: miss key");
     CHECK(href(cs, "occurrence-cache-key-wired") == 1, "AC5: wired");
-    CHECK(href(cs, "schema-2359") == 2359, "AC5: #2359 retained");
+    CHECK(href(cs, "schema-memo-goal-epoch-health-wired-compat") == 2359, "AC5: #2359 retained");
     CHECK(href(cs, "memo-goal-epoch-health-wired") == 1, "AC5: #2359 health wired");
-    CHECK(href(cs, "schema-2278") == 2278 || href(cs, "occurrence-goal-sole-authority-wired") == 1,
+    CHECK(href(cs, "schema-occurrence-goal-stale-drop-total-compat") == 2278 ||
+              href(cs, "occurrence-goal-sole-authority-wired") == 1,
           "AC5: #2278 lineage");
 
     const auto q = ::aura::test::aura_query_prims_source();
     const auto met = read_file("src/compiler/observability_metrics.h");
-    CHECK(q.find("schema-2461") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-occurrence-cache-key-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(met.find("occurrence_cache_key_hit_total") != std::string::npos, "AC5: metrics field");
     CHECK(read_file("src/compiler/type_checker_impl.cpp").find("hash_node_shape") !=
               std::string::npos,

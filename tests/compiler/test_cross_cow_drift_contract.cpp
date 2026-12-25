@@ -218,7 +218,8 @@ static void ac4_soft_disabled() {
 
 // ── AC5: header contract + query + gate ──
 static void ac5_docs_query_gate() {
-    std::println("\n--- #2505 AC5: header contract + query schema-2505 + gate ---");
+    std::println("\n--- #2505 AC5: header contract + query "
+                 "schema-cross-cow-single-workspace-mvp-wired-compat + gate ---");
     clear_env();
     const auto hh = read_file("src/compiler/aura_jit_bridge.h");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -248,7 +249,8 @@ static void ac5_docs_query_gate() {
           "AC5: far-behind metric field");
     CHECK(obs.find("cross_cow_hard_reject_linear_total") != std::string::npos,
           "AC5: linear metric field");
-    CHECK(q.find("schema-2505") != std::string::npos, "AC5: schema-2505 query");
+    CHECK(q.find("schema-cross-cow-single-workspace-mvp-wired-compat") != std::string::npos,
+          "AC5: schema-cross-cow-single-workspace-mvp-wired-compat query");
     CHECK(q.find("cross-cow-hard-reject-far-behind-total") != std::string::npos,
           "AC5: far-behind query key");
     CHECK(q.find("cross-cow-soft-migrate-max-drift") != std::string::npos, "AC5: max-drift query");
@@ -258,16 +260,20 @@ static void ac5_docs_query_gate() {
           "AC5: build gate (manifest SSOT)");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: coverage cmd (manifest SSOT)");
-    CHECK(script.find("schema-2505") != std::string::npos, "AC5: coverage script");
+    CHECK(script.find("schema-cross-cow-single-workspace-mvp-wired-compat") != std::string::npos,
+          "AC5: coverage script");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
-    CHECK(href(cs, "schema-2505") == 2505, "AC5: schema-2505 live");
-    CHECK(href(cs, "issue-2505") == 2505, "AC5: issue-2505");
+    CHECK(href(cs, "schema-cross-cow-single-workspace-mvp-wired-compat") == 2505,
+          "AC5: schema-cross-cow-single-workspace-mvp-wired-compat live");
+    CHECK(href(cs, "signature-cross-cow-single-workspace-mvp-wired-compat") == 2505,
+          "AC5: signature-cross-cow-single-workspace-mvp-wired-compat");
     CHECK(href(cs, "cross-cow-call-time-only-wired") == 1, "AC5: call-time-only-wired");
     CHECK(href(cs, "cross-cow-single-workspace-mvp-wired") == 1, "AC5: single-workspace mvp");
     CHECK(href(cs, "cross-cow-soft-migrate-default-max-drift") == 4096, "AC5: default K=4096");
-    CHECK(href(cs, "schema-2371") == 2371, "AC5: #2371 lineage retained");
+    CHECK(href(cs, "schema-cross-cow-soft-migrate-wired-compat") == 2371,
+          "AC5: #2371 lineage retained");
     CHECK(href(cs, "cross-cow-hard-reject-far-behind-total") >= 0, "AC5: far-behind key present");
     CHECK(href(cs, "cross-cow-last-hard-reject-reason") >= 0, "AC5: last reason key present");
 }

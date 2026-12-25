@@ -6,7 +6,8 @@
 //   AC2: HARD=1 + dens>budget → hard_action_total ≥ 1 + force-JIT mask
 //   AC3: Mutate still succeeds under HARD=1 (policy is codegen, not type)
 //   AC4: dens ≤ budget → zero hard action
-//   AC5: schema-2358 additive; #2287/#2319 keys preserved; source-cite
+//   AC5: schema-castop-density-hard-action-wired-compat additive; #2287/#2319 keys preserved;
+//   source-cite
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -152,7 +153,7 @@ static void ac4_under_budget_zero_extra() {
 
 // ── AC5: query + source-cite ──
 static void ac5_query_and_source() {
-    std::println("\n--- AC5: schema-2358 + source-cite ---");
+    std::println("\n--- AC5: schema-castop-density-hard-action-wired-compat + source-cite ---");
     CompilerService cs;
     CompilerMetrics metrics;
     cs.evaluator().set_compiler_metrics(&metrics);
@@ -161,13 +162,16 @@ static void ac5_query_and_source() {
     metrics.castop_density_budget_bp.store(1500, std::memory_order_relaxed);
     metrics.last_castop_density_bp.store(800, std::memory_order_relaxed);
 
-    CHECK(href(cs, "schema-2358") == 2358, "AC5: schema-2358");
-    CHECK(href(cs, "issue-2358") == 2358, "AC5: issue-2358");
+    CHECK(href(cs, "schema-castop-density-hard-action-wired-compat") == 2358,
+          "AC5: schema-castop-density-hard-action-wired-compat");
+    CHECK(href(cs, "signature-castop-density-hard-action-wired-compat") == 2358,
+          "AC5: signature-castop-density-hard-action-wired-compat");
     CHECK(href(cs, "castop-density-hard-action-wired") == 1, "AC5: wired");
     CHECK(href(cs, "castop-density-hard-action-total") == 3, "AC5: action-total");
     CHECK(href(cs, "castop-density-hard-enabled") == 1, "AC5: hard-enabled");
     // Lineage
-    CHECK(href(cs, "schema-2319") == 2319, "AC5: schema-2319 retained");
+    CHECK(href(cs, "schema-castop-density-hard-wired-compat") == 2319,
+          "AC5: schema-castop-density-hard-wired-compat retained");
     CHECK(href(cs, "castop-annotation-hint") == 0, "AC5: soft hint still works");
     CHECK(href(cs, "castop-density-over-budget-total") >= 0, "AC5: #2287 over-budget key");
 
@@ -182,7 +186,8 @@ static void ac5_query_and_source() {
               sd.find("Issue #2358") != std::string::npos,
           "AC5: cites #2358");
     CHECK(sd.find("apply_hard_policy") != std::string::npos, "AC5: service_dirty wires policy");
-    CHECK(q.find("schema-2358") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-castop-density-hard-action-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(met.find("castop_density_hard_action_total") != std::string::npos, "AC5: metrics field");
     CHECK(!hard_env_enabled(0), "AC5: hard_env_enabled(0) false");
     CHECK(hard_env_enabled(1), "AC5: hard_env_enabled(1) true");
@@ -277,20 +282,25 @@ static void ac3084_5_schema_and_linter() {
     std::println("\n--- #3084 AC5: schema + linter + no invent ---");
     const auto q = ::aura::test::aura_query_prims_source() +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-3084") != std::string::npos, "3084 AC5: schema-3084");
+    CHECK(q.find("schema-hot-residual-nonidentity-wired-compat") != std::string::npos,
+          "3084 AC5: schema-hot-residual-nonidentity-wired-compat");
     CHECK(q.find("hot-residual-soft-must-deopt-total") != std::string::npos,
           "3084 AC5: MustDeopt key");
-    CHECK(q.find("schema-3046") != std::string::npos, "3084 AC5: lineage #3046");
+    CHECK(q.find("schema-coercion-blame-hf-mutate-wired-compat") != std::string::npos,
+          "3084 AC5: lineage #3046");
     CHECK(read_file("src/compiler/castop_density_policy.hh")
                   .find("kCastOpHotResidualSoftMustDeoptIssue = 3084") != std::string::npos,
           "3084 AC5: issue stamp");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3084 AC5: warm");
-    CHECK(href_layered(cs, "schema-3084") == 3084, "3084 AC5: live schema-3084");
-    CHECK(href_layered(cs, "issue-3084") == 3084, "3084 AC5: live issue-3084");
+    CHECK(href_layered(cs, "schema-hot-residual-nonidentity-wired-compat") == 3084,
+          "3084 AC5: live schema-hot-residual-nonidentity-wired-compat");
+    CHECK(href_layered(cs, "signature-hot-residual-nonidentity-wired-compat") == 3084,
+          "3084 AC5: live signature-hot-residual-nonidentity-wired-compat");
     CHECK(href_layered(cs, "hot-residual-soft-must-deopt-wired") == 1, "3084 AC5: wired");
     CHECK(href_layered(cs, "hot-residual-soft-must-deopt-total") >= 0, "3084 AC5: total");
-    CHECK(href_layered(cs, "schema-3046") == 3046, "3084 AC5: schema-3046 preserved");
+    CHECK(href_layered(cs, "schema-coercion-blame-hf-mutate-wired-compat") == 3046,
+          "3084 AC5: schema-coercion-blame-hf-mutate-wired-compat preserved");
     const auto t = read_file("tests/compiler/test_castop_density_hard.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");

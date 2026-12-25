@@ -4,7 +4,7 @@
 // pipeline + stable name→func_id map (refine #1952 #1480 #1943) + live remap (#2013).
 //
 //   AC1: source cites #1930; stable map + emit path + return-success
-//   AC2: query:aot-incremental-reemit-stats schema-1930 + AC metric keys
+//   AC2: query:aot-incremental-reemit-stats schema-marker-compat-d + AC metric keys
 //   AC3: aura_get_or_preserve_stable_func_id assigns then preserves
 //   AC4: reemit with emit callback — return = success count; metrics
 //   AC5: reemit without emit (skeleton) — return = would-reemit (#1480)
@@ -187,18 +187,23 @@ static void ac1_source() {
     CHECK(bridge.find("success_count") != std::string::npos, "success return path");
     CHECK(!hdr.empty() && hdr.find("aura_get_or_preserve_stable_func_id") != std::string::npos,
           "header API");
-    CHECK(!q.empty() && q.find("schema-1930") != std::string::npos, "query schema-1930");
+    CHECK(!q.empty() && q.find("schema-marker-compat-d") != std::string::npos,
+          "query schema-marker-compat-d");
 }
 
 static void ac2_schema() {
-    std::println("\n--- AC2: schema-1930 on aot-incremental-reemit-stats ---");
+    std::println("\n--- AC2: schema-marker-compat-d on aot-incremental-reemit-stats ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:aot-incremental-reemit-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema") == 1930, "schema 1930");
-    CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema-1930") == 1930, "schema-1930");
-    CHECK(href(cs, "query:aot-incremental-reemit-stats", "issue-1930") == 1930, "issue-1930");
-    CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema-1952") == 1952, "1952 lineage");
+    CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema-marker-compat-d") == 1930,
+          "schema-marker-compat-d");
+    CHECK(href(cs, "query:aot-incremental-reemit-stats", "signature-marker-compat-b") == 1930,
+          "signature-marker-compat-b");
+    CHECK(href(cs, "query:aot-incremental-reemit-stats",
+               "schema-aot-reemit-keep-fail-debug-dir-compat") == 1952,
+          "1952 lineage");
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "stable-func-id-map-wired") == 1,
           "map wired");
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "emit-callback-path-wired") == 1,
@@ -393,8 +398,10 @@ static void ac8_lineage() {
     CHECK(ev.get_aot_incremental_reemit_count() == 0, "count 0");
     CHECK(ev.get_live_closure_remap_total() == 0, "remap 0");
     CompilerService cs;
-    CHECK(href(cs, "query:aot-stats", "schema-1952") == 1952, "1952");
-    CHECK(href(cs, "query:aot-stats", "schema-2013") == 2013, "2013");
+    CHECK(href(cs, "query:aot-stats", "schema-aot-reemit-keep-fail-debug-dir-compat") == 1952,
+          "1952");
+    CHECK(href(cs, "query:aot-stats", "schema-aot-reemit-keep-fail-debug-dir-compat-a") == 2013,
+          "2013");
     CHECK(href(cs, "query:aot-stats", "active") == 1, "active");
     CHECK(href(cs, "query:aot-stats", "live_closure_remap_total") >= 0, "remap key");
     CHECK(href(cs, "query:aot-stats", "live-closure-remap-wired") == 1, "remap wired");
@@ -1262,8 +1269,9 @@ static void ac3736_dirty_region_on_winning_hash() {
           "3736 AC1: dirty-region-reemit-total ≥ 1");
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "dirty-region-reemit-success-total") >= 0,
           "3736 AC1: dirty-region-reemit-success-total");
-    CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema-3736") == 3736,
-          "3736 AC1: schema-3736");
+    CHECK(href(cs, "query:aot-incremental-reemit-stats",
+               "schema-dirty-region-reemit-wired-compat") == 3736,
+          "3736 AC1: schema-dirty-region-reemit-wired-compat");
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "hash-overflow") != 1,
           "3736 AC1: hash-overflow not stamped (planned raise)");
     CHECK(href(cs, "stats:drift-check", "missing-impl-count") == 0,
@@ -1311,10 +1319,9 @@ static void ac3736_dirty_region_on_winning_hash() {
 // split). The restamp logic is already in aura_jit_runtime.cpp
 // aura_remap_live_closures_after_reemit; this AC verifies the
 // counters bump correctly + the new query surface exposes the
-// hit / miss pair + schema-2233 lineage. The hit restamp + miss
-// set-MustDeopt + batch_deopt_for behavior is verified by the
-// existing AC9 + AC9d; AC1-AC5 here lock the **metric surface**
-// that Agents can branch on (so the per-reason decision is
+// hit / miss pair + schema-live-closure-must-deopt-kept-total-compat lineage. The hit restamp +
+// miss set-MustDeopt + batch_deopt_for behavior is verified by the existing AC9 + AC9d; AC1-AC5
+// here lock the **metric surface** that Agents can branch on (so the per-reason decision is
 // observable, not just the still-flagged-after-remap residual
 // that #2128 tracks).
 static void ac_restamp_hit() {
@@ -1424,22 +1431,26 @@ static void ac_restamp_miss() {
 }
 
 static void ac_restamp_query() {
-    std::println("\n--- AC3: #2233 query surface — new keys + schema-2233 ---");
+    std::println("\n--- AC3: #2233 query surface — new keys + "
+                 "schema-live-closure-must-deopt-kept-total-compat ---");
     aura::compiler::CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
     CompilerService cs;
     aura_set_aot_metrics(static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics()));
     auto st = cs.eval("(engine:metrics \"query:aot-incremental-reemit-stats\")");
     CHECK(st && is_hash(*st), "AC3: query returns hash");
-    for (const char* k : {"live-closure-epoch-restamp-total", "live-closure-must-deopt-kept-total",
-                          "schema-2233", "issue-2233", "post-reemit-stamp-wired"}) {
+    for (const char* k :
+         {"live-closure-epoch-restamp-total", "live-closure-must-deopt-kept-total",
+          "schema-live-closure-must-deopt-kept-total-compat",
+          "signature-live-closure-must-deopt-kept-total-compat", "post-reemit-stamp-wired"}) {
         CHECK(href(cs, "query:aot-incremental-reemit-stats", k) >= 0,
               std::format("AC3: exposes '{}'", k));
     }
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "post-reemit-stamp-wired") == 1,
           "AC3: post-reemit-stamp-wired == 1");
-    CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema-2233") == 2233,
-          "AC3: schema-2233 == 2233");
+    CHECK(href(cs, "query:aot-incremental-reemit-stats",
+               "schema-live-closure-must-deopt-kept-total-compat") == 2233,
+          "AC3: schema-live-closure-must-deopt-kept-total-compat == 2233");
     aura_set_aot_metrics(nullptr);
 }
 
@@ -1462,7 +1473,8 @@ static void ac_restamp_source_cite() {
     std::println("    miss path: name_candidate_no_remap → set-MustDeopt + batch_deopt_for() + "
                  "bump live_closure_must_deopt_kept_total(1)");
     std::println("  src/compiler/evaluator_primitives_query.cpp:11546-11605");
-    std::println("    query:aot-incremental-reemit-stats new keys + schema-2233");
+    std::println("    query:aot-incremental-reemit-stats new keys + "
+                 "schema-live-closure-must-deopt-kept-total-compat");
     std::println("  tests/compiler/test_aot_incremental_reemit.cpp ac_restamp_hit / miss / query / "
                  "source_cite");
     CHECK(true, "AC5: source-cite (8 restamp / clear / miss / query sites)");
@@ -1472,7 +1484,7 @@ static void ac_restamp_source_cite() {
 // remount. The hit path verifies the consistency gate returns
 // true (bump ok counter); the miss path verifies false (bump fail
 // counter + set MustDeopt + batch_deopt_for). The query surface
-// exposes the new keys + schema-2234. The source-cite maps the
+// exposes the new keys + schema-closure-capture-remount-fail-total-compat. The source-cite maps the
 // 7 remount / capture / wire-up sites for grep reference.
 static void ac_capture_remount_hit() {
     std::println("\n--- AC1: #2234 hit path — captures rebound, consistency gate ok ---");
@@ -1568,22 +1580,26 @@ static void ac_capture_remount_miss() {
 }
 
 static void ac_capture_remount_query() {
-    std::println("\n--- AC3: #2234 query surface — new keys + schema-2234 ---");
+    std::println("\n--- AC3: #2234 query surface — new keys + "
+                 "schema-closure-capture-remount-fail-total-compat ---");
     aura::compiler::CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
     CompilerService cs;
     aura_set_aot_metrics(static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics()));
     auto st = cs.eval("(engine:metrics \"query:aot-incremental-reemit-stats\")");
     CHECK(st && is_hash(*st), "AC3: query returns hash");
-    for (const char* k : {"closure-capture-remount-ok-total", "closure-capture-remount-fail-total",
-                          "schema-2234", "issue-2234", "capture-remount-wired"}) {
+    for (const char* k :
+         {"closure-capture-remount-ok-total", "closure-capture-remount-fail-total",
+          "schema-closure-capture-remount-fail-total-compat",
+          "signature-closure-capture-remount-fail-total-compat", "capture-remount-wired"}) {
         CHECK(href(cs, "query:aot-incremental-reemit-stats", k) >= 0,
               std::format("AC3: exposes '{}'", k));
     }
     CHECK(href(cs, "query:aot-incremental-reemit-stats", "capture-remount-wired") == 1,
           "AC3: capture-remount-wired == 1");
-    CHECK(href(cs, "query:aot-incremental-reemit-stats", "schema-2234") == 2234,
-          "AC3: schema-2234 == 2234");
+    CHECK(href(cs, "query:aot-incremental-reemit-stats",
+               "schema-closure-capture-remount-fail-total-compat") == 2234,
+          "AC3: schema-closure-capture-remount-fail-total-compat == 2234");
     aura_set_aot_metrics(nullptr);
 }
 
@@ -1602,7 +1618,8 @@ static void ac_capture_remount_source_cite() {
     std::println("    remap hit path: capture remount gate + ok/fail bump + fail -> set-MustDeopt "
                  "+ batch_deopt_for");
     std::println("  src/compiler/evaluator_primitives_query.cpp:11546-11605");
-    std::println("    query:aot-incremental-reemit-stats new keys + schema-2234");
+    std::println("    query:aot-incremental-reemit-stats new keys + "
+                 "schema-closure-capture-remount-fail-total-compat");
     std::println("  tests/compiler/test_aot_incremental_reemit.cpp ac_capture_remount_hit / miss / "
                  "query / source_cite");
     CHECK(true, "AC5: source-cite (7 remount / capture / wire-up sites)");
@@ -1621,7 +1638,8 @@ static void ac_capture_remount_source_cite() {
 //      an env capture (so newly-stamped closures don't skip remount).
 // AC4: closure_capture_env_gen_mismatch_total counter + 4 new query
 //      keys (closure-capture-env-gen-mismatch-total, ...-wired,
-//      schema-2272, issue-2272) on query:aot-incremental-reemit-stats.
+//      schema-closure-capture-env-gen-wired-compat, signature-closure-capture-env-gen-wired-compat)
+//      on query:aot-incremental-reemit-stats.
 // AC5: Runtime smoke — stamp env_gen via set/get C ABI + verify
 //      mismatch bumps counter on remount path; source-cite gate.
 static void ac2272_env_gen_remount(CompilerService& cs) {
@@ -1655,7 +1673,7 @@ static void ac2272_env_gen_remount(CompilerService& cs) {
     // AC3: has-env-or-linear includes env_gen.
     CHECK(jit_rt.find("has_env_gen = cid < g_closure_env_gen.size()") != std::string::npos,
           "AC3: env_gen counted as env capture");
-    // AC4: counter + query keys + schema-2272.
+    // AC4: counter + query keys + schema-closure-capture-env-gen-wired-compat.
     CHECK(obs.find("closure_capture_env_gen_mismatch_total{0}") != std::string::npos,
           "AC4: closure_capture_env_gen_mismatch_total counter field");
     CHECK(ev_ixx.find("get_closure_capture_env_gen_mismatch_total") != std::string::npos,
@@ -1664,8 +1682,10 @@ static void ac2272_env_gen_remount(CompilerService& cs) {
           "AC4: env-gen-mismatch query key");
     CHECK(q.find("closure-capture-env-gen-wired") != std::string::npos,
           "AC4: env-gen-wired sentinel");
-    CHECK(q.find("schema-2272") != std::string::npos, "AC4: schema-2272 lineage");
-    CHECK(q.find("issue-2272") != std::string::npos, "AC4: issue-2272 lineage");
+    CHECK(q.find("schema-closure-capture-env-gen-wired-compat") != std::string::npos,
+          "AC4: schema-closure-capture-env-gen-wired-compat lineage");
+    CHECK(q.find("signature-closure-capture-env-gen-wired-compat") != std::string::npos,
+          "AC4: signature-closure-capture-env-gen-wired-compat lineage");
     // AC5: runtime smoke — stamp env_gen + verify mismatch on remount.
     {
         auto& ev = cs.evaluator();
@@ -1705,7 +1725,7 @@ static void ac2272_env_gen_remount(CompilerService& cs) {
 // AC1: densify remap rewrites capture cell OR fail-closed MustDeopt path.
 // AC2: env_gen mismatch still PRIMARY (cell remap not reached).
 // AC3: empty remap / no cells → zero extra work.
-// AC4: metrics + query keys + schema-2297.
+// AC4: metrics + query keys + schema-closure-capture-cell-remap-fail-total-compat.
 // AC5: source-cite; #2272 / #2234 paths remain green.
 static void ac2297_structural_cell_remap(CompilerService& cs) {
     std::println("\n--- AC #2297: structural capture-cell remount after densify ---");
@@ -1734,8 +1754,10 @@ static void ac2297_structural_cell_remap(CompilerService& cs) {
     CHECK(q.find("closure-capture-cell-remap-ok-total") != std::string::npos, "AC4: query ok key");
     CHECK(q.find("closure-capture-cell-remap-fail-total") != std::string::npos,
           "AC4: query fail key");
-    CHECK(q.find("schema-2297") != std::string::npos && q.find("issue-2297") != std::string::npos,
-          "AC4: schema-2297 / issue-2297 lineage");
+    CHECK(q.find("schema-closure-capture-cell-remap-fail-total-compat") != std::string::npos &&
+              q.find("signature-closure-capture-cell-remap-fail-total-compat") != std::string::npos,
+          "AC4: schema-closure-capture-cell-remap-fail-total-compat / "
+          "signature-closure-capture-cell-remap-fail-total-compat lineage");
     CHECK(q.find("capture-cell-remap-wired") != std::string::npos,
           "AC4: capture-cell-remap-wired sentinel");
     CHECK(rpass.find("aura_set_densify_object_remap") != std::string::npos,

@@ -6,14 +6,15 @@
 //   AC1: source cites #2045; rebuild_or_patch + pure helpers + consistency
 //   AC2: pure — rebuild map; assert consistent; inject stale → inconsistent
 //   AC3: pure — patch_for_function drops old func locs + re-stamps
-//   AC4: query:soa-dirty-stats schema-2045 + rebuild/check keys
-//   AC5: service — define/eval + invalidate cascade bumps rebuild/checks;
+//   AC4: query:soa-dirty-stats schema-source-to-ir-map-consistency-wired-compat + rebuild/check
+//   keys AC5: service — define/eval + invalidate cascade bumps rebuild/checks;
 //        inconsistency_total stays 0 (no under-invalidation on green path)
 //   AC6: multi-round mutate with quote/lambda; map checks stay green
 //   AC7: ensure_source_to_ir_or_rebuild consistent path — zero extra cost (AC3)
 //   AC8: ensure helper Strict desync fires hard_fail + rebuild (AC1, AC2 off-path)
 //        + wire-up at invalidate_bridge_with_impact + 2 metrics fields
-//   AC9: query:incremental-relower-stats surface has 2 new keys + schema-2244
+//   AC9: query:incremental-relower-stats surface has 2 new keys +
+//   schema-source-to-ir-hard-fail-total-compat
 //        (AC4) + default Off (AC2)
 //   All AC7-AC9 land Issue #2244 — Strict-mode hard-fail + rebuild contract.
 
@@ -117,7 +118,9 @@ void ac1_source() {
     CHECK(!met.empty() && met.find("source_to_ir_map_rebuild_total") != std::string::npos,
           "rebuild metric");
     CHECK(met.find("source_to_ir_map_inconsistency_total") != std::string::npos, "incons metric");
-    CHECK(!q.empty() && q.find("schema-2045") != std::string::npos, "query schema-2045");
+    CHECK(!q.empty() &&
+              q.find("schema-source-to-ir-map-consistency-wired-compat") != std::string::npos,
+          "query schema-source-to-ir-map-consistency-wired-compat");
 }
 
 void ac2_pure_rebuild_assert() {
@@ -166,7 +169,7 @@ void ac3_pure_patch() {
 }
 
 void ac4_query_schema() {
-    std::println("\n--- AC4: query schema-2045 ---");
+    std::println("\n--- AC4: query schema-source-to-ir-map-consistency-wired-compat ---");
     // Light-link detection (#2687 AC5 pattern): engine:metrics eval queries
     // are not wired under light link → eval asserts best-effort.
     int preserved = -1;
@@ -182,14 +185,17 @@ void ac4_query_schema() {
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:soa-dirty-stats\")");
     CHECK(h && is_hash(*h), "soa-dirty hash");
-    CHECK(href_soa(cs, "schema-2045") == 2045, "schema-2045");
-    CHECK(href_soa(cs, "issue-2045") == 2045, "issue-2045");
+    CHECK(href_soa(cs, "schema-source-to-ir-map-consistency-wired-compat") == 2045,
+          "schema-source-to-ir-map-consistency-wired-compat");
+    CHECK(href_soa(cs, "signature-source-to-ir-map-consistency-wired-compat") == 2045,
+          "signature-source-to-ir-map-consistency-wired-compat");
     CHECK(href_soa(cs, "source-to-ir-map-consistency-wired") == 1, "wired");
     CHECK(href_soa(cs, "source_to_ir_map_rebuild_total") >= 0, "rebuild key");
     CHECK(href_soa(cs, "source_to_ir_map_consistent_checks_total") >= 0, "checks key");
     auto hi = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(hi && is_hash(*hi), "incremental hash");
-    CHECK(href_inc(cs, "schema-2045") == 2045, "inc schema-2045");
+    CHECK(href_inc(cs, "schema-source-to-ir-map-consistency-wired-compat") == 2045,
+          "inc schema-source-to-ir-map-consistency-wired-compat");
 }
 
 void ac5_service_cascade_rebuild() {
@@ -319,16 +325,20 @@ void ac8_ensure_helper_strict_hard_fail() {
     CHECK(met.find("source_to_ir_hard_fail_total{0}") != std::string::npos, "counter 2 field");
 }
 
-// AC9: query:incremental-relower-stats has 2 new keys + schema-2244 (AC4) + AC2 default Off
+// AC9: query:incremental-relower-stats has 2 new keys + schema-source-to-ir-hard-fail-total-compat
+// (AC4) + AC2 default Off
 void ac9_query_surface() {
-    std::println("\n--- AC9: query surface + schema-2244 + default Off (AC4/AC2) ---");
+    std::println("\n--- AC9: query surface + schema-source-to-ir-hard-fail-total-compat + default "
+                 "Off (AC4/AC2) ---");
     auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("source-to-ir-inconsistency-total") != std::string::npos, "key 1 dash");
     CHECK(q.find("source_to_ir_inconsistency_total") != std::string::npos, "key 1 underscore");
     CHECK(q.find("source-to-ir-hard-fail-total") != std::string::npos, "key 2 dash");
     CHECK(q.find("source_to_ir_hard_fail_total") != std::string::npos, "key 2 underscore");
-    CHECK(q.find("schema-2244") != std::string::npos, "schema-2244 lineage");
-    CHECK(q.find("issue-2244") != std::string::npos, "issue-2244 lineage");
+    CHECK(q.find("schema-source-to-ir-hard-fail-total-compat") != std::string::npos,
+          "schema-source-to-ir-hard-fail-total-compat lineage");
+    CHECK(q.find("signature-source-to-ir-hard-fail-total-compat") != std::string::npos,
+          "signature-source-to-ir-hard-fail-total-compat lineage");
     // AC2: default Off — unit-test safe
     auto dirty = read_file("src/compiler/service_dirty.cpp");
     CHECK(dirty.find("std::atomic<std::uint8_t> g_source_to_ir_strict{0}") != std::string::npos,

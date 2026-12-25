@@ -5,7 +5,7 @@
 //   AC2: legacy ask:/reply: text prefix still works (#2231/#2401)
 //   AC3: concurrent asks interleave-safe (distinct corr, no cross-talk)
 //   AC4: unknown-corr / closed / backpressure structured fail (no hang)
-//   AC5: metrics + schema-2538; Aura orch:agent-ask / orch:agent-reply
+//   AC5: metrics + schema-aura-orch-k-agent-ask-typed-corr; Aura orch:agent-ask / orch:agent-reply
 //   AC6: source-cite; no docs/design
 
 #include "test_harness.hpp"
@@ -387,23 +387,28 @@ int run_test_agent_ask_typed_corr() {
 
     // ── AC5: metrics + Aura prims ───────────────────────────────
     {
-        std::println("\n--- AC5: metrics + schema-2538 + Aura prims ---");
-        CHECK(href(cs, "schema-2538") == 2538, "AC5: schema-2538");
-        CHECK(href(cs, "issue-2538") == 2538, "AC5: issue-2538");
+        std::println(
+            "\n--- AC5: metrics + schema-aura-orch-k-agent-ask-typed-corr + Aura prims ---");
+        CHECK(href(cs, "schema-aura-orch-k-agent-ask-typed-corr") == 2538,
+              "AC5: schema-aura-orch-k-agent-ask-typed-corr");
+        CHECK(href(cs, "signature-aura-orch-k-agent-ask-typed-corr") == 2538,
+              "AC5: signature-aura-orch-k-agent-ask-typed-corr");
         CHECK(href(cs, "agent-ask-typed-corr-wired") == 1, "AC5: wired sentinel");
         CHECK(href(cs, "agent-ask-typed-match-total") >= 0, "AC5: typed-match query");
         CHECK(href(cs, "agent-reply-typed-total") >= 0, "AC5: reply-typed query");
-        CHECK(href(cs, "schema-2231") == 2231, "AC5: schema-2231 retained");
-        CHECK(href(cs, "schema-2401") == 2401, "AC5: schema-2401 retained");
+        CHECK(href(cs, "schema-aura-orch-k-agent-ask") == 2231,
+              "AC5: schema-aura-orch-k-agent-ask retained");
+        CHECK(href(cs, "schema-aura-orch-k-agent-reply") == 2401,
+              "AC5: schema-aura-orch-k-agent-reply retained");
 
         auto rep = cs.eval(R"((orch:agent-reply 42 "hi"))");
         CHECK(rep.has_value() && is_hash(*rep), "AC5: orch:agent-reply hash");
         auto s2538 = cs.eval(R"(
             (let ((h (orch:agent-reply 1 "x")))
-              (hash-ref h "schema-2538"))
+              (hash-ref h "schema-aura-orch-k-agent-ask-typed-corr"))
         )");
         CHECK(s2538 && is_int(*s2538) && as_int(*s2538) == 2538,
-              "AC5: orch:agent-reply schema-2538");
+              "AC5: orch:agent-reply schema-aura-orch-k-agent-ask-typed-corr");
     }
 
     // ── AC6: source-cite ────────────────────────────────────────
@@ -421,7 +426,8 @@ int run_test_agent_ask_typed_corr() {
         CHECK(mb_src.find("MailKind") != std::string::npos, "AC6: MailKind in mailbox");
         CHECK(mb_src.find("correlation_id") != std::string::npos, "AC6: correlation_id field");
         CHECK(mb_src.find("2538") != std::string::npos, "AC6: #2538 cited in mailbox");
-        CHECK(prim.find("schema-2538") != std::string::npos, "AC6: schema-2538 in metrics");
+        CHECK(prim.find("schema-aura-orch-k-agent-ask-typed-corr") != std::string::npos,
+              "AC6: schema-aura-orch-k-agent-ask-typed-corr in metrics");
         CHECK(md.find("2538") != std::string::npos || md.find("typed") != std::string::npos,
               "AC6: README documents typed corr");
         CHECK(spawn_src.find("class AgentRegistry") == std::string::npos, "AC6: no AgentRegistry");

@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC2  AURA_HARD_FIBER_ISOLATION=0|1 env override preserved
   AC3  Soft / Off / pure Restricted single-tenant → soft default
   AC4  hard deny path bumps capability_fiber_hard_deny_total (lineage)
-  AC5  Additive schema-2943 + production-hard-fiber-default-wired
+  AC5  Additive schema-capability-production-default-armed-compat-a + production-hard-fiber-default-wired
   AC6  Source-cite + tests; no invent/design
 
 Exit 0 = all rows satisfied.
@@ -89,15 +89,15 @@ def main() -> int:
     must("fiber_hard_deny", "AC4", cap)
 
     # ── AC5: additive schema ──
-    must("schema-2943", "AC5", posture)
-    must("issue-2943", "AC5", posture)
+    must("schema-capability-production-default-armed-compat-a", "AC5", posture)
+    must("signature-capability-production-default-armed-compat-a", "AC5", posture)
     must("production-hard-fiber-default-wired", "AC5", posture)
-    must("schema-2943", "AC5", jit)
+    must("schema-capability-production-default-armed-compat-a", "AC5", jit)
     must("production-hard-fiber-default-wired", "AC5", jit)
     # Lineage preserved
-    must("schema-2835", "AC5", posture)
-    must("schema-2688", "AC5", jit)
-    must("schema-2151", "AC5", posture)
+    must("schema-capability-production-default-armed-compat", "AC5", posture)
+    must("schema-capability-fiber-hard-deny-total-compat", "AC5", jit)
+    must("schema-hard-fiber-isolation", "AC5", posture)
     must("kProductionHardFiberDefaultIssue", "AC5", cap)
 
     # ── AC6: tests + linter + no invent/design ──

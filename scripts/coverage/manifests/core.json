@@ -74,8 +74,8 @@
           "ac": "AC8",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2363",
-            "issue-2363",
+            "schema-general-object-pin-adopt-complete-wired-compat",
+            "signature-general-object-pin-adopt-complete-wired-compat",
             "general-object-pin-adopt-complete-wired",
             "general-object-pin-adopt-site-count",
             "kGeneralObjectPinAdoptSiteCount"
@@ -168,8 +168,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2364",
-            "issue-2364",
+            "schema-panic-defer-after-densify-wired-compat-a",
+            "signature-panic-defer-after-densify-wired-compat-a",
             "panic-defer-after-densify-wired"
           ]
         },
@@ -529,14 +529,14 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_stdlib_review.cpp",
           "contains": [
-            "schema-2402",
-            "issue-2402",
+            "schema-aura-ast-k-restamp-incremental-default",
+            "signature-aura-ast-k-restamp-incremental-default",
             "restamp-incremental-wired",
             "restamp-policy",
             "restamp-incremental-default",
             "restamp-nodes-last",
             "restamp-us-last",
-            "schema-2122"
+            "schema-restamp-lazy-align-total-compat"
           ]
         },
         {
@@ -619,7 +619,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "query:pcv-hotpath-stats",
-            "schema-2406",
+            "schema-pcv-tls-scratch-wired-compat",
             "tls-scratch-wired",
             "tls-scratch-hit-total"
           ]
@@ -1092,7 +1092,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "ir-generation-fence-hit-total",
-            "schema-2432"
+            "schema-ir-generation-fence-wired-compat"
           ]
         },
         {
@@ -1210,7 +1210,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2436",
+            "schema-post-compact-lifecycle-wired-compat",
             "post-compact-lifecycle-wired"
           ]
         },
@@ -2571,7 +2571,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "layout-stamp-equality-8-field",
-            "schema-2519"
+            "schema-layout-stamp-equality-schema-compat"
           ]
         },
         {
@@ -2659,7 +2659,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2521",
+            "schema-pcv-tls-production-default-on-compat",
             "tls-scratch-production-default-on",
             "tls-scratch-hit-total",
             "tls-scratch-miss-total",
@@ -2691,7 +2691,7 @@
           "ac": "retain",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2406"
+            "schema-pcv-tls-scratch-wired-compat"
           ]
         }
       ]
@@ -3236,8 +3236,8 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "\"linear-enforce-effective\"",
-            "\"schema-2675\"",
-            "\"issue-2675\"",
+            "\"schema-linear-enforce-effective-pure-api-wired-compat\"",
+            "\"signature-linear-enforce-effective-pure-api-wired-compat\"",
             "\"linear-enforce-effective-pure-api-wired\""
           ]
         },
@@ -3308,8 +3308,8 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "residual-defer-after-exit-total",
-            "schema-2846",
-            "issue-2846",
+            "schema-close-residual-defer-after-exit-wired-compat",
+            "signature-close-residual-defer-after-exit-wired-compat",
             "residual-defer-after-exit-wired"
           ]
         },
@@ -3385,7 +3385,7 @@
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
             "query:dirty-columnar",
-            "schema-2904",
+            "schema-dirty-columnar-wired-compat",
             "dirty-column-writes-total",
             "dirty-upward-cascades-avoided-total",
             "dirty-scan-nodes-total"
@@ -3460,7 +3460,7 @@
             "sticky-densify-off-total",
             "moving-sticky-densify-off",
             "moving-sticky-densify-off-total",
-            "schema-2905",
+            "schema-external-root-remap-wired-compat-a",
             "moving-sticky-auto-clear-wired"
           ]
         },
@@ -3469,7 +3469,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "moving-sticky-densify-off",
-            "schema-2905"
+            "schema-external-root-remap-wired-compat-a"
           ]
         },
         {
@@ -3546,7 +3546,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2906",
+            "schema-flatast-locked-exclusive-wired-compat",
             "flatast-locked-move-out-exclusive-total",
             "flatast-locked-exclusive-ratio-bp"
           ]
@@ -3604,8 +3604,8 @@
             "query-result-created-total",
             "query-result-fresh-hits-total",
             "query-result-stale-total",
-            "schema-2933",
-            "schema-2192",
+            "schema-query-result-tag-compat",
+            "schema-query-result-wired-compat",
             "Default (no keyword) remains the bare list"
           ]
         },
@@ -3680,14 +3680,14 @@
             "restamp-budget-exceeded-total",
             "restamp-nodes-skipped-total",
             "restamp-last-budget-exceeded",
-            "schema-2934"
+            "schema-aura-ast-k-restamp-budget"
           ]
         },
         {
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2934",
+            "schema-aura-ast-k-restamp-budget",
             "restamp-budget-exceeded-total"
           ]
         },
@@ -3792,8 +3792,8 @@
           "contains": [
             "residual-after-exit-hard-fail-total",
             "pin-contract-fail-on-exit-total",
-            "schema-2975",
-            "schema-2846",
+            "schema-aura-gc-hooks-k-outermost-exit-residual-pin-gate",
+            "schema-close-residual-defer-after-exit-wired-compat",
             "residual-defer-after-exit-total"
           ]
         },
@@ -3899,10 +3899,10 @@
           "ac": "AC9",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3037",
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-torn",
             "query-stable-ref-restamp-torn-reject-total",
             "query-stable-ref-stamped-total",
-            "schema-3000",
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-lag",
             "query:stable-ref-stats"
           ]
         },
@@ -3910,14 +3910,14 @@
           "ac": "AC10",
           "path": "src/compiler/evaluator_primitives_stdlib_review.cpp",
           "contains": [
-            "schema-3037"
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-torn"
           ]
         },
         {
           "ac": "AC11",
           "path": "src/compiler/evaluator_primitives_query_obs_mid.cpp",
           "contains": [
-            "schema-3037"
+            "schema-aura-core-provenance-k-query-stable-ref-restamp-torn"
           ]
         },
         {
@@ -4011,7 +4011,7 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "schema-3048",
+            "schema-capability-live-session-grants-compat",
             "session-grant-steal-abort-wired",
             "capability-session-revoke-steal-total"
           ]
@@ -4102,7 +4102,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-3049",
+            "schema-spawn-quota-no-leak-wired-compat",
             "quota-reject-by-tenant-total",
             "quota-per-tenant-wired"
           ]
@@ -4202,7 +4202,7 @@
           "contains": [
             "production-auto-arm-total",
             "sticky-last-clear-reason",
-            "schema-3123"
+            "schema-mdh-k-production-auto-arm-moving"
           ]
         },
         {
@@ -4982,8 +4982,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-3233",
-            "schema-2906"
+            "schema-stale-span-force-exclusive-compat",
+            "schema-flatast-locked-exclusive-wired-compat"
           ]
         },
         {
@@ -5206,7 +5206,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "opaque-heap-pin-required-fail-total",
-            "schema-3533"
+            "schema-opaque-heap-pin-required"
           ]
         },
         {
@@ -5260,7 +5260,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "general-object-pin-inventory-count",
-            "schema-3534"
+            "schema-general-object-pin-inventory"
           ]
         },
         {
@@ -5304,7 +5304,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "cross-evaluator-skip-total",
-            "schema-3535"
+            "schema-env-frame-cross-evaluator-skip"
           ]
         },
         {
@@ -5562,8 +5562,8 @@
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
             "wal-overflow-wrap-refuse-total",
-            "schema-3838",
-            "issue-3838",
+            "schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+            "signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
             "overflow_wrap_evicted"
           ]
         },
@@ -5774,7 +5774,7 @@
           "contains": [
             "last-se-wins-verdict",
             "wal-miss-deny",
-            "issue-3877"
+            "signature-wal-miss-deny-compat"
           ]
         },
         {
@@ -5915,8 +5915,8 @@
           "contains": [
             "insert_kv(\"wal-replay-window-truncated\",",
             "insert_kv(\"se-replay-window-truncated\",",
-            "insert_kv(\"schema-4660\", 4660)",
-            "insert_kv(\"issue-4660\", 4660)"
+            "insert_kv(\"schema-se-replay-window-truncated-compat\", 4660)",
+            "insert_kv(\"signature-se-replay-window-truncated-compat\", 4660)"
           ]
         },
         {

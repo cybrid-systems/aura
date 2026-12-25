@@ -984,7 +984,8 @@ static void ac3334_5_source_and_linter() {
     CHECK(spawn.find("abandon_reclaimed") != std::string::npos, "3334 AC5: helper");
     CHECK(spawn.find("Never frees body-stack") != std::string::npos, "3334 AC5: #2661 body-stack");
     CHECK(prim.find("reclaimed-abandon-total") != std::string::npos, "3334 AC5: stats key");
-    CHECK(prim.find("schema-3334") != std::string::npos, "3334 AC5: schema on existing query");
+    CHECK(prim.find("schema-aura-orch-k-reclaimed-abandon") != std::string::npos,
+          "3334 AC5: schema on existing query");
     CHECK(test_self.find("ac3334_1_abandon_releases_without_body_stack") != std::string::npos,
           "3334 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3334") != std::string::npos, "3334 AC5: linter");
@@ -1284,7 +1285,8 @@ static void ac3564_5_source_cite_and_no_invent() {
           "3564 AC5: name-table find/put call helper");
     CHECK(scopeh.find("maybe_force_release_reclaimed_quota") != std::string::npos,
           "3564 AC5: scope find calls helper");
-    CHECK(prim.find("schema-3564") != std::string::npos, "3564 AC5: schema on existing query");
+    CHECK(prim.find("schema-aura-orch-k-reclaimed-name-table-quota-recycle") != std::string::npos,
+          "3564 AC5: schema on existing query");
     CHECK(prim.find("query:reclaimed-name-table") == std::string::npos, "3564 AC5: no new query:*");
     CHECK(read_file("tests/orch/test_issue_3564.cpp").empty() &&
               read_file("tests/issues/test_issue_3564.cpp").empty(),
@@ -3745,7 +3747,8 @@ static void ac4115_6_source_cite_linter_no_invent() {
           "4115 AC6: sweep keeps the ensure SSOT (no second model)");
     CHECK(prim_src.find("\"swept-cleaned\"") != std::string::npos &&
               prim_src.find("\"swept-still-pending\"") != std::string::npos &&
-              prim_src.find("\"schema-4115\"") != std::string::npos,
+              prim_src.find("\"schema-aura-orch-k-join-all-sweep-reclaimed-pending\"") !=
+                  std::string::npos,
           "4115 AC6: join-all hash publishes the sweep outcome");
     CHECK(build_src.find("check_domain_misc") != std::string::npos,
           "4115 AC6: build.py wires the linter");
@@ -5252,7 +5255,8 @@ static void ac4139_4_source_cite_linter_no_invent() {
     CHECK(aura::orch::kJoinTokenSourcePendingIssue == 4139, "4139 AC4: stamp value");
     CHECK(prim.find("handoff-join-via-token-source-pending-total") != std::string::npos,
           "4139 AC4: Aura stats hash exposes the counter");
-    CHECK(prim.find("schema-4139") != std::string::npos, "4139 AC4: schema-4139 wired");
+    CHECK(prim.find("schema-aura-orch-k-join-token-source-pending") != std::string::npos,
+          "4139 AC4: schema-aura-orch-k-join-token-source-pending wired");
     CHECK(build_src.find("check_domain_serve") != std::string::npos,
           "4139 AC4: linter registered in build.py");
     CHECK(allow.find("check_domain_serve.py") != std::string::npos,
@@ -6537,7 +6541,7 @@ int run_test_join_drain_reclaim() {
     // AC3: Query keys additive; schema-2227 residual/reclaim keys live.
     // AC4: Soft path zero cost (source-cite: only mark_reclaimed /
     //      body-exit / dtor touch new atomics).
-    // AC5: source-cite + schema-2397 / wired sentinel.
+    // AC5: source-cite + schema-aura-orch-k-join-drain-reclaim-still-running / wired sentinel.
     {
         std::println("\n--- #2397 AC1: still-running on reclaim, retired on body exit ---");
         reset_between_acs();
@@ -6633,8 +6637,10 @@ int run_test_join_drain_reclaim() {
               "#2397 AC3: still-running key present");
         CHECK(href(cs, "join-drain-residual-body-retired-total") >= 0,
               "#2397 AC3: body-retired key present");
-        CHECK(href(cs, "schema-2397") == 2397, "#2397 AC3: schema-2397 == 2397");
-        CHECK(href(cs, "issue-2397") == 2397, "#2397 AC3: issue-2397 == 2397");
+        CHECK(href(cs, "schema-aura-orch-k-join-drain-reclaim-still-running") == 2397,
+              "#2397 AC3: schema-aura-orch-k-join-drain-reclaim-still-running == 2397");
+        CHECK(href(cs, "signature-aura-orch-k-join-drain-reclaim-still-running") == 2397,
+              "#2397 AC3: signature-aura-orch-k-join-drain-reclaim-still-running == 2397");
         CHECK(href(cs, "join-drain-reclaim-still-running-wired") == 1, "#2397 AC3: wired sentinel");
     }
 
@@ -6646,7 +6652,8 @@ int run_test_join_drain_reclaim() {
         std::println("  src/serve/scheduler.cpp        mark_reclaimed site (reap_orphans_now)");
         std::println(
             "  src/orch/agent_spawn.h         OrchModuleStats still_running / body_retired");
-        std::println("  evaluator_primitives_agent.cpp query keys + schema-2397");
+        std::println("  evaluator_primitives_agent.cpp query keys + "
+                     "schema-aura-orch-k-join-drain-reclaim-still-running");
         std::println("  soft path: Ok join does not call mark_reclaimed → zero new atomics");
         CHECK(true, "#2397 AC4: soft path zero cost (Ok join does not touch new atomics)");
         CHECK(true, "#2397 AC5: source-cite + tests + coverage gate");
@@ -6759,7 +6766,8 @@ int run_test_join_drain_reclaim() {
         CHECK(agent.find("case aura::serve::JoinStatus::Reclaimed:") != std::string::npos,
               "AC1: agent-join switch has Reclaimed arm");
         CHECK(agent.find("\"reclaimed\"") != std::string::npos, "AC1: status string reclaimed");
-        CHECK(agent.find("schema-2743") != std::string::npos, "AC1: schema-2743 on agent-join");
+        CHECK(agent.find("schema-schema-compat-z") != std::string::npos,
+              "AC1: schema-schema-compat-z on agent-join");
         CHECK(agent.find("agent_join_reclaimed_total") != std::string::npos,
               "AC1: Aura-side reclaimed counter bump");
     }
@@ -6853,10 +6861,10 @@ int run_test_join_drain_reclaim() {
         const auto posture_prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
         const auto agent_spawn_src = read_file("src/orch/agent_spawn.h");
         const auto fiber_h_src = read_file("src/serve/fiber.h");
-        CHECK(posture_prim_src.find("schema-2885") != std::string::npos,
-              "2885 AC6: evaluator_primitives_agent.cpp cites schema-2885");
-        CHECK(posture_prim_src.find("issue-2885") != std::string::npos,
-              "2885 AC6: evaluator_primitives_agent.cpp cites issue-2885");
+        CHECK(posture_prim_src.find("schema-mailbox-held-compat") != std::string::npos,
+              "2885 AC6: evaluator_primitives_agent.cpp cites schema-mailbox-held-compat");
+        CHECK(posture_prim_src.find("signature-mailbox-held-compat") != std::string::npos,
+              "2885 AC6: evaluator_primitives_agent.cpp cites signature-mailbox-held-compat");
         CHECK(posture_prim_src.find("still-running") != std::string::npos,
               "2885 AC6: posture prim surface still-running key");
         CHECK(posture_prim_src.find("reclaim-age-ms") != std::string::npos,
@@ -6942,10 +6950,10 @@ int run_test_join_drain_reclaim() {
         std::println("\n--- #2885 AC5: Soft regression green (#2743 unchanged) ---");
         const auto posture_prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
         // #2743 status="reclaimed" string preserved.
-        CHECK(posture_prim_src.find("schema-2743") != std::string::npos,
-              "2885 AC5: schema-2743 still present (reclaimed string unchanged)");
-        CHECK(posture_prim_src.find("issue-2743") != std::string::npos,
-              "2885 AC5: issue-2743 still present (lineage preserved)");
+        CHECK(posture_prim_src.find("schema-schema-compat-z") != std::string::npos,
+              "2885 AC5: schema-schema-compat-z still present (reclaimed string unchanged)");
+        CHECK(posture_prim_src.find("signature-schema-compat-i") != std::string::npos,
+              "2885 AC5: signature-schema-compat-i still present (lineage preserved)");
         // The new keys are guarded by Reclaimed check (verified in AC2).
     }
 
@@ -7030,7 +7038,8 @@ int run_test_join_drain_reclaim() {
         // #2885 keys preserved.
         CHECK(agent.find("still-running") != std::string::npos,
               "2945 AC5: still-running preserved");
-        CHECK(agent.find("schema-2885") != std::string::npos, "2945 AC5: schema-2885 preserved");
+        CHECK(agent.find("schema-mailbox-held-compat") != std::string::npos,
+              "2945 AC5: schema-mailbox-held-compat preserved");
     }
     {
         std::println("\n--- #2945 AC3: #2661 Reclaimed cleanup unchanged ---");
@@ -7084,8 +7093,10 @@ int run_test_join_drain_reclaim() {
         std::println("\n--- #2945 AC5+AC6: schema + linter + no invent ---");
         const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
         const auto build = read_file("build.py");
-        CHECK(agent.find("schema-2945") != std::string::npos, "2945 AC5: schema-2945");
-        CHECK(agent.find("issue-2945") != std::string::npos, "2945 AC5: issue-2945");
+        CHECK(agent.find("schema-agent-join-still-running-wired-compat") != std::string::npos,
+              "2945 AC5: schema-agent-join-still-running-wired-compat");
+        CHECK(agent.find("signature-agent-join-still-running-wired-compat") != std::string::npos,
+              "2945 AC5: signature-agent-join-still-running-wired-compat");
         CHECK(agent.find("agent-join-held-flags-wired") != std::string::npos,
               "2945 AC5: agent-join-held-flags-wired");
         CHECK(agent.find("Issue #2945") != std::string::npos ||
@@ -7250,7 +7261,8 @@ int run_test_join_drain_reclaim() {
                   "2924 AC5: Aura orch:agent-wait-reclaimed");
             CHECK(agent_src.find("wait-reclaimed-total") != std::string::npos,
                   "2924 AC5: query key wait-reclaimed-total");
-            CHECK(agent_src.find("schema-2924") != std::string::npos, "2924 AC5: schema-2924");
+            CHECK(agent_src.find("schema-schema-compat-ac") != std::string::npos,
+                  "2924 AC5: schema-schema-compat-ac");
         }
 
         std::println("\n--- #2924 AC6: extend this suite + no invent + no docs/design/ ---");
@@ -7384,7 +7396,8 @@ int run_test_join_drain_reclaim() {
                   "2970 AC4: wait-reclaimed key after Reclaimed guard");
             CHECK(agent.find("kv.emplace_back(\"wait-timeout\"") != std::string::npos,
                   "2970 AC4: wait-timeout key present");
-            CHECK(agent.find("schema-2970") != std::string::npos, "2970 AC4: schema-2970");
+            CHECK(agent.find("schema-wait-reclaimed-timeout-compat") != std::string::npos,
+                  "2970 AC4: schema-wait-reclaimed-timeout-compat");
             CHECK(agent.find("join-wait-reclaimed-wired") != std::string::npos,
                   "2970 AC4: join-wait-reclaimed-wired");
             // join_agent folds wait_us into jr.wait_us (wait-us parity #2885).
@@ -7533,7 +7546,8 @@ int run_test_join_drain_reclaim() {
             const auto spawn = read_file("src/orch/agent_spawn.h");
             CHECK(agent.find("must-wait-reclaimed") != std::string::npos,
                   "3012 AC4: Aura hash key must-wait-reclaimed");
-            CHECK(agent.find("schema-3012") != std::string::npos, "3012 AC4: schema-3012");
+            CHECK(agent.find("schema-must-wait-reclaimed-compat") != std::string::npos,
+                  "3012 AC4: schema-must-wait-reclaimed-compat");
             CHECK(agent.find("must-wait-reclaimed-wired") != std::string::npos,
                   "3012 AC4: must-wait-reclaimed-wired");
             CHECK(spawn.find("must_wait_reclaimed") != std::string::npos,
@@ -7665,7 +7679,8 @@ int run_test_join_drain_reclaim() {
                   "3050 AC6: join_agents cites #3050");
             CHECK(spawn.find("a.fiber->is_reclaimed()") != std::string::npos,
                   "3050 AC1: per-handle is_reclaimed");
-            CHECK(agent.find("schema-3050") != std::string::npos, "3050 AC4: schema-3050");
+            CHECK(agent.find("schema-cleanup-pending-count-wired-compat") != std::string::npos,
+                  "3050 AC4: schema-cleanup-pending-count-wired-compat");
             CHECK(agent.find("reclaimed-count") != std::string::npos,
                   "3050 AC4: scope-join-all reclaimed-count");
             CHECK(agent.find("scope-join-per-handle-wired") != std::string::npos,
@@ -7850,7 +7865,8 @@ int run_test_join_drain_reclaim() {
                   "3051: reuses documented 50ms default");
             CHECK(agent.find("maybe_auto_wait_reclaimed_production") != std::string::npos,
                   "3051 AC1: orch:agent-join / scope-join-all call helper");
-            CHECK(agent.find("schema-3051") != std::string::npos, "3051 AC3: schema-3051");
+            CHECK(agent.find("schema-must-wait-reclaimed-wired-compat") != std::string::npos,
+                  "3051 AC3: schema-must-wait-reclaimed-wired-compat");
             CHECK(agent.find("join-auto-wait-reclaimed-wired") != std::string::npos,
                   "3051 AC3: wired sentinel");
             CHECK(scope.find("#3051") != std::string::npos,
@@ -8491,7 +8507,8 @@ int run_test_join_drain_reclaim() {
             // send/ask/reply on proxy stay ungated (liaison).
             CHECK(prim.find("recv-proxy-denied-total") != std::string::npos,
                   "4026 AC3: query:orch-module-stats exposes counter");
-            CHECK(prim.find("schema-4026") != std::string::npos, "4026 AC3: schema-4026 wired");
+            CHECK(prim.find("schema-aura-orch-k-recv-proxy-denied") != std::string::npos,
+                  "4026 AC3: schema-aura-orch-k-recv-proxy-denied wired");
             CHECK(prim.find("recv-proxy-denied") != std::string::npos,
                   "4026 AC3: Aura orch:agent-recv typed surface");
             CHECK(test_self.find("4026 AC1") != std::string::npos, "4026 AC3: test cites AC1");
@@ -9289,10 +9306,12 @@ int run_test_join_drain_reclaim() {
             // Issue #4832: schema-* sentinels live in the :debug view of a
             // join report; the default report keeps stable business fields.
             auto schema = cs.eval(
-                R"((let ((r (orch:agent-join "no-such-ac3216" :debug #t))) (hash-ref r "schema-3216")))");
+                R"((let ((r (orch:agent-join "no-such-ac3216" :debug #t))) (hash-ref r "schema-aura-orch-k-identity-plane-handoff-boundary")))");
             CHECK(schema && is_int(*schema) && as_int(*schema) == 3216,
-                  "ac3216_1: join miss schema-3216");
-            CHECK(href(cs, "schema-3216") == 3216, "ac3216_1: query:orch-module-stats schema-3216");
+                  "ac3216_1: join miss schema-aura-orch-k-identity-plane-handoff-boundary");
+            CHECK(href(cs, "schema-aura-orch-k-identity-plane-handoff-boundary") == 3216,
+                  "ac3216_1: query:orch-module-stats "
+                  "schema-aura-orch-k-identity-plane-handoff-boundary");
             CHECK(href(cs, "identity-plane-wired") == 1,
                   "ac3216_1: query:orch-module-stats identity-plane-wired");
         }
@@ -9333,10 +9352,10 @@ int run_test_join_drain_reclaim() {
             auto tok_schema = cs.eval(R"(
               (let ((tok (orch:agent-export-via-token "ac3216-src")))
                 (let ((r (orch:join-via-token tok :timeout-ms 50)))
-                  (hash-ref r "schema-3216")))
+                  (hash-ref r "schema-aura-orch-k-identity-plane-handoff-boundary")))
             )");
             CHECK(tok_schema && is_int(*tok_schema) && as_int(*tok_schema) == 3216,
-                  "ac3216_2: join-via-token schema-3216");
+                  "ac3216_2: join-via-token schema-aura-orch-k-identity-plane-handoff-boundary");
         }
 
         std::println("\n--- #3216 AC2: C++ join_via_handoff still-running ---");
@@ -9386,8 +9405,9 @@ int run_test_join_drain_reclaim() {
                 R"((hash-has-key? (orch:join-via-token "no-tok-soft") "handoff-token-present"))");
             CHECK(jvt_soft && is_bool(*jvt_soft) && !as_bool(*jvt_soft),
                   "ac3216_4: Soft join-via-token has no handoff-token-present key");
-            CHECK(href(cs, "schema-3216") == 3216,
-                  "ac3216_4: module-stats schema-3216 still present (facade)");
+            CHECK(href(cs, "schema-aura-orch-k-identity-plane-handoff-boundary") == 3216,
+                  "ac3216_4: module-stats schema-aura-orch-k-identity-plane-handoff-boundary still "
+                  "present (facade)");
         }
 
         std::println("\n--- #3216 AC1/AC4: source-cite + no invent + no docs/design ---");
@@ -10342,7 +10362,8 @@ int run_test_join_drain_reclaim() {
                   "3272 AC4: agent-join hash cleanup-pending key");
             CHECK(prim.find("cleanup-pending-count") != std::string::npos,
                   "3272 AC4: scope-join-all cleanup-pending-count key");
-            CHECK(prim.find("schema-3272") != std::string::npos, "3272 AC4: schema-3272");
+            CHECK(prim.find("schema-aura-orch-k-host-forget-window-close") != std::string::npos,
+                  "3272 AC4: schema-aura-orch-k-host-forget-window-close");
             CHECK(prim.find("cleanup-pending-wired") != std::string::npos,
                   "3272 AC4: cleanup-pending-wired");
             CHECK(prim.find("query:cleanup-pending") == std::string::npos,
@@ -10519,7 +10540,7 @@ int run_test_join_drain_reclaim() {
                            (if (string=? (hash-ref r "ownership") "source") 1 0)
                            (if (hash-ref r "reservation-held-by-source") 1 0)
                            (if (hash-has-key? r "identity-plane") 1 0)
-                           (hash-ref r "schema-3273"))))");
+                           (hash-ref r "schema-aura-orch-k-handoff-observation-only"))))");
             CHECK(obsv.has_value(), "3273 AC3: join-via-token invalid hash returns");
             auto spawn_ok = cs.eval(R"((let ((r (orch:spawn-agent "ac3273-src" (lambda () #t))))
                                          (if (hash-ref r "ok") 1 0)))");
@@ -10537,7 +10558,7 @@ int run_test_join_drain_reclaim() {
                       (if (string=? (hash-ref r "ownership") "source") 1 0)
                       (if (hash-ref r "reservation-held-by-source") 1 0)
                       (if (hash-has-key? r "identity-plane") 1 0)
-                      (hash-ref r "schema-3273"))))");
+                      (hash-ref r "schema-aura-orch-k-handoff-observation-only"))))");
             CHECK(obsv2.has_value(), "3273 AC3: valid join-via-token hash returns");
             apply_dev_audit_defaults();
             if (!prev_sb_s.empty())
@@ -10568,7 +10589,8 @@ int run_test_join_drain_reclaim() {
             CHECK(prim.find("reservation-held-by-source") != std::string::npos,
                   "3273 AC5: Aura reservation-held-by-source key");
             CHECK(prim.find("ownership") != std::string::npos, "3273 AC5: Aura ownership key");
-            CHECK(prim.find("schema-3273") != std::string::npos, "3273 AC5: schema-3273");
+            CHECK(prim.find("schema-aura-orch-k-handoff-observation-only") != std::string::npos,
+                  "3273 AC5: schema-aura-orch-k-handoff-observation-only");
             CHECK(prim.find("query:handoff-observation") == std::string::npos &&
                       prim.find("query:ownership") == std::string::npos,
                   "3273 AC5: no new query:* (reuse orch-module-stats)");
@@ -10742,7 +10764,7 @@ int run_test_join_drain_reclaim() {
                   (if (and (hash-ref r "observation-only")
                            (string=? (hash-ref r "ownership") "source")
                            (hash-ref r "reservation-held-by-source")
-                           (hash-has-key? r "schema-3273"))
+                           (hash-has-key? r "schema-aura-orch-k-handoff-observation-only"))
                       1 0))
             )"));
             CHECK(obs && is_int(*obs) && as_int(*obs) == 1,

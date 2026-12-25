@@ -27,7 +27,8 @@
 //   - src/compiler/evaluator_primitives_agent.cpp: 4 new prims
 //     (orch:scope-spawn / orch:scope-watch / orch:scope-join-all /
 //     orch:scope-cancel-all) wired + query:orch-module-stats surfaces
-//     scope-*-total / schema-2588 / issue-2588 / orch-scope-wired.
+//     scope-*-total / schema-schema-compat-x / signature-scope-dropped-total-compat /
+//     orch-scope-wired.
 //   - src/orch/README.md: orch:scope-* section (explicit "not a global
 //     registry; bound to Evaluator/session").
 //   - tests/orch/test_orch_scope.cpp (this file).
@@ -147,8 +148,8 @@ int run_test_orch_scope() {
               "AC5: README documents orch:scope-join-all");
         CHECK(readme_src.find("orch:scope-cancel-all") != std::string::npos,
               "AC5: README documents orch:scope-cancel-all");
-        CHECK(readme_src.find("schema-2588") != std::string::npos,
-              "AC3: README surfaces schema-2588 metric key");
+        CHECK(readme_src.find("schema-schema-compat-x") != std::string::npos,
+              "AC3: README surfaces schema-schema-compat-x metric key");
         // The orch-scope-wired / scope-*-total keys are wired in
         // evaluator_primitives_agent.cpp (see source-cite header).
         CHECK(prim_src.find("orch-scope-wired") != std::string::npos,
@@ -175,19 +176,20 @@ int run_test_orch_scope() {
         CHECK(spawn_c && is_bool(*spawn_c) && as_bool(*spawn_c),
               "AC1: orch:scope-spawn 'c' returns ok=#t");
 
-        // Hash structure: ok / id / name / schema=2588 / schema-2083 / schema-2161 / status.
+        // Hash structure: ok / id / name / schema=2588 / schema-schema-compat-k /
+        // schema-schema-compat-n / status.
         const auto spawn_hash = cs.eval(R"((let ((r (orch:scope-spawn "scope-agent-d"))) r))");
         CHECK(spawn_hash, "AC1: scope-spawn returns hash");
-        // AC3: schema=2588 + schema-2083 lineage — extract via direct
+        // AC3: schema=2588 + schema-schema-compat-k lineage — extract via direct
         // (hash-ref …) eval (don't double-wrap via hash_int helper).
         const auto schema_ev =
             cs.eval(R"((let ((r (orch:scope-spawn "scope-schema-check"))) (hash-ref r "schema")))");
         CHECK(schema_ev && is_int(*schema_ev) && as_int(*schema_ev) == 2588,
               "AC3: scope-spawn hash carries schema=2588");
         const auto schema2083_ev = cs.eval(
-            R"((let ((r (orch:scope-spawn "scope-schema2083-check"))) (hash-ref r "schema-2083")))");
+            R"((let ((r (orch:scope-spawn "scope-schema2083-check"))) (hash-ref r "schema-schema-compat-k")))");
         CHECK(schema2083_ev && is_int(*schema2083_ev) && as_int(*schema2083_ev) == 2083,
-              "AC3: scope-spawn hash carries schema-2083 (#2083 AgentScope lineage)");
+              "AC3: scope-spawn hash carries schema-schema-compat-k (#2083 AgentScope lineage)");
 
         // scope-spawn-total bumped per call.
         const auto spawn_total = href(cs, "scope-spawn-total");
@@ -207,15 +209,17 @@ int run_test_orch_scope() {
             "AC3: scope-watch hash carries policy key (int or string)");
         CHECK(href(cs, "scope-watch-total") >= 2,
               "AC3: scope-watch-total bumps per orch:scope-watch call");
-        CHECK(href(cs, "schema-2588") == 2588, "AC3: query:orch-module-stats surfaces schema-2588");
+        CHECK(href(cs, "schema-schema-compat-x") == 2588,
+              "AC3: query:orch-module-stats surfaces schema-schema-compat-x");
         CHECK(href(cs, "orch-scope-wired") == 1, "AC3: orch-scope-wired sentinel == 1");
         CHECK(hash_int(cs, R"((orch:scope-watch :stall-ms 50 :policy 'report-only))",
-                       "schema-3250") == 3250,
-              "3250: orch:scope-watch hash schema-3250");
+                       "schema-aura-orch-k-restart-n-spec-boundary") == 3250,
+              "3250: orch:scope-watch hash schema-aura-orch-k-restart-n-spec-boundary");
         CHECK(hash_int(cs, R"((orch:scope-watch :stall-ms 50 :policy 'report-only))",
                        "restart-skipped-no-spec") >= 0,
               "3250: orch:scope-watch restart-skipped-no-spec");
-        CHECK(href(cs, "schema-3250") == 3250, "3250: query schema-3250");
+        CHECK(href(cs, "schema-aura-orch-k-restart-n-spec-boundary") == 3250,
+              "3250: query schema-aura-orch-k-restart-n-spec-boundary");
         CHECK(href(cs, "restart-n-spec-boundary-wired") == 1, "3250: wired sentinel");
 
         // Cancel-all (best-effort cancel; doesn't wait).
@@ -238,8 +242,8 @@ int run_test_orch_scope() {
         CHECK(href(cs, "scope-join-all-total") >= 2, "AC3: scope-join-all-total bumps per call");
         cs.eval(R"((orch:scope-spawn "rearm-3467-b"))");
         CHECK(hash_int(cs, R"((orch:scope-join-all :timeout-ms 500 :drain-ms 500))",
-                       "schema-3250") == 3250,
-              "3250: orch:scope-join-all hash schema-3250");
+                       "schema-aura-orch-k-restart-n-spec-boundary") == 3250,
+              "3250: orch:scope-join-all hash schema-aura-orch-k-restart-n-spec-boundary");
         cs.eval(R"((orch:scope-spawn "rearm-3467-c"))");
         CHECK(hash_int(cs, R"((orch:scope-join-all :timeout-ms 500 :drain-ms 500))",
                        "restart-attempted") >= 0,
@@ -458,8 +462,8 @@ int run_test_orch_scope() {
               "AC4: prim file does not define AgentRegistry");
         CHECK(readme_src.find("orch:agent-directory") != std::string::npos,
               "AC6: README documents orch:agent-directory");
-        CHECK(readme_src.find("schema-2751") != std::string::npos,
-              "AC6: README surfaces schema-2751");
+        CHECK(readme_src.find("schema-aura-orch-k-agent-directory") != std::string::npos,
+              "AC6: README surfaces schema-aura-orch-k-agent-directory");
         CHECK(readme_src.find("no process-global registry") != std::string::npos,
               "AC4/AC6: README keeps no process-global registry wording");
 
@@ -538,7 +542,8 @@ int run_test_orch_scope() {
         CHECK(href(cs, "agent-directory-total") >= 1,
               "AC3: agent-directory-total bumps on prim call");
         CHECK(href(cs, "agent-directory-wired") == 1, "AC3: agent-directory-wired sentinel == 1");
-        CHECK(href(cs, "schema-2751") == 2751, "AC3: schema-2751 == 2751");
+        CHECK(href(cs, "schema-aura-orch-k-agent-directory") == 2751,
+              "AC3: schema-aura-orch-k-agent-directory == 2751");
 
         // Concurrent-safe read while another spawn happens on same thread
         // (serial model #2399) — no crash / no global leak.
@@ -698,7 +703,8 @@ int run_test_orch_scope() {
                   "2926 AC5: query wires scope-resolve-wired");
             CHECK(agent.find("scope-resolve-total") != std::string::npos,
                   "2926 AC5: query wires scope-resolve-total");
-            CHECK(agent.find("schema-2926") != std::string::npos, "2926 AC5: schema-2926 in query");
+            CHECK(agent.find("schema-schema-compat-ad") != std::string::npos,
+                  "2926 AC5: schema-schema-compat-ad in query");
         }
 
         std::println("\n--- #2926 AC6: source-cite + no invent + no docs/design/ ---");
@@ -762,8 +768,10 @@ int run_test_orch_scope() {
               "#3125 facade: cross-scope-directory-entries-total wired");
         CHECK(prim_src.find("cross-scope-directory-sources-total") != std::string::npos,
               "#3125 facade: cross-scope-directory-sources-total wired");
-        CHECK(prim_src.find("schema-3125") != std::string::npos, "#3125 facade: schema-3125 wired");
-        CHECK(prim_src.find("issue-3125") != std::string::npos, "#3125 facade: issue-3125 wired");
+        CHECK(prim_src.find("schema-aura-orch-k-cross-scope-directory") != std::string::npos,
+              "#3125 facade: schema-aura-orch-k-cross-scope-directory wired");
+        CHECK(prim_src.find("signature-aura-orch-k-cross-scope-directory") != std::string::npos,
+              "#3125 facade: signature-aura-orch-k-cross-scope-directory wired");
         CHECK(prim_src.find("cross-scope-directory-wired") != std::string::npos,
               "#3125 facade: cross-scope-directory-wired sentinel wired");
         CHECK(readme_src.find("orch:cross-scope-directory") != std::string::npos,
@@ -776,10 +784,11 @@ int run_test_orch_scope() {
         CompilerService cs;
         const auto stats_total = href(cs, "cross-scope-directory-total");
         const auto stats_wired = href(cs, "cross-scope-directory-wired");
-        const auto stats_schema = href(cs, "schema-3125");
+        const auto stats_schema = href(cs, "schema-aura-orch-k-cross-scope-directory");
         CHECK(stats_total >= 0, "#3125 facade: cross-scope-directory-total int");
         CHECK(stats_wired == 1, "#3125 facade: cross-scope-directory-wired = 1");
-        CHECK(stats_schema == 3125, "#3125 facade: schema-3125 = 3125");
+        CHECK(stats_schema == 3125,
+              "#3125 facade: schema-aura-orch-k-cross-scope-directory = 3125");
     }
 
     // Issue #4096: dedup keeps a later alive row over an earlier
@@ -903,7 +912,8 @@ int run_test_orch_scope() {
         const std::string prev_sb_s = prev_sb ? prev_sb : "";
         reset_all();
         CompilerService cs;
-        CHECK(href(cs, "schema-3216") == 3216, "#3216 facade: schema-3216");
+        CHECK(href(cs, "schema-aura-orch-k-identity-plane-handoff-boundary") == 3216,
+              "#3216 facade: schema-aura-orch-k-identity-plane-handoff-boundary");
         CHECK(href(cs, "identity-plane-wired") == 1, "#3216 facade: identity-plane-wired");
 
         ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
@@ -923,10 +933,10 @@ int run_test_orch_scope() {
                  (if (string=? (hash-ref r "identity-plane") "directory") 1 0)))");
         CHECK(dir_plane && is_int(*dir_plane) && as_int(*dir_plane) == 1,
               "ac3216_dir: identity-plane=directory");
-        auto dir_schema =
-            cs.eval(R"((let ((r (orch:agent-directory))) (hash-ref r "schema-3216")))");
+        auto dir_schema = cs.eval(
+            R"((let ((r (orch:agent-directory))) (hash-ref r "schema-aura-orch-k-identity-plane-handoff-boundary")))");
         CHECK(dir_schema && is_int(*dir_schema) && as_int(*dir_schema) == 3216,
-              "ac3216_dir: schema-3216");
+              "ac3216_dir: schema-aura-orch-k-identity-plane-handoff-boundary");
 
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
         apply_dev_audit_defaults();
@@ -1190,9 +1200,10 @@ int run_test_orch_scope() {
         ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
         apply_production_audit_defaults();
         cs.eval(R"((orch:scope-spawn "ac4115-a"))");
-        CHECK(hash_int(cs, R"((orch:scope-join-all :timeout-ms 20 :drain-ms 20))", "schema-4115") ==
-                  4115,
-              "ac4115_scope: join-all hash carries schema-4115");
+        CHECK(hash_int(cs, R"((orch:scope-join-all :timeout-ms 20 :drain-ms 20))",
+                       "schema-aura-orch-k-join-all-sweep-reclaimed-pending") == 4115,
+              "ac4115_scope: join-all hash carries "
+              "schema-aura-orch-k-join-all-sweep-reclaimed-pending");
         cs.eval(R"((orch:scope-spawn "ac4115-b"))");
         CHECK(hash_int(cs, R"((orch:scope-join-all :timeout-ms 20 :drain-ms 20))",
                        "swept-cleaned") >= 0,

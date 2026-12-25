@@ -13,7 +13,7 @@ Contract (one row per AC):
       (query-epoch-stale). Unified restamp already calls the force helper.
   AC3 Soft / unlimited: no extra atomics on query_epoch_strict (does not
       OR production_defaults_active).
-  AC4 Additive schema-3075 / query-epoch-production-strict-wired;
+  AC4 Additive schema-query-epoch-production-strict-wired-compat / query-epoch-production-strict-wired;
       2192 / 2933 / 3041 preserved.
   AC5 Extend test_query_epoch_contract + test_restamp_sla_observability;
       this linter; no invent test_issue_3075.cpp; no docs/design/.
@@ -74,11 +74,11 @@ def main() -> int:
     if len(qes) > 1 and "production_defaults_active()" in qes[1][:400]:
         fails.append("AC3: query_epoch_strict ORs production_defaults_active")
 
-    must("schema-3075", "AC4 query-epoch-stats", qws)
+    must("schema-query-epoch-production-strict-wired-compat", "AC4 query-epoch-stats", qws)
     must("query-epoch-production-strict-wired", "AC4 wired", qws)
-    must("schema-2192", "AC4 lineage 2192", qws)
-    must("schema-2933", "AC4 lineage 2933", qws)
-    must("schema-3041", "AC4 lineage 3041", qws)
+    must("schema-query-result-wired-compat", "AC4 lineage 2192", qws)
+    must("schema-query-result-tag-compat", "AC4 lineage 2933", qws)
+    must("schema-soft-observe-not-hard-guarantee-compat", "AC4 lineage 3041", qws)
     must("ac3075_4_schema_and_linter", "AC4 sla", sla)
 
     # Issue #3590: QueryEpoch strict joins the production bootstrap gate

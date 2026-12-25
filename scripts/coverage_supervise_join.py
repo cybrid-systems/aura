@@ -143,7 +143,7 @@ def main() -> int:
         ('{"restart-denied"', "AC4 restart-denied"),
         ('{"restart-skipped-no-spec"', "AC4 restart-skipped-no-spec"),
         ('{"restart-deferred-body-live"', "AC4 restart-deferred-body-live"),
-        ('{"schema-4050"', "AC4 schema-4050"),
+        ('{"schema-aura-orch-k-supervise-batch-scope-join"', "AC4 schema-aura-orch-k-supervise-batch-scope-join"),
     ):
         must(key, label, prim)
     must("const bool supervise_ok =", "AC4 ok computed from the outcome", prim)

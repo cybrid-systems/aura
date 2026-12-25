@@ -246,7 +246,8 @@ static void ac2839_3_hard_mismatch_source_cite() {
           "2839 AC3: Fiber hard counter accessor");
     CHECK(om.find("tenant_scope_mismatch_hard_total") != std::string::npos,
           "2839 AC3: CompilerMetrics hard total");
-    CHECK(sec.find("schema-2839") != std::string::npos, "2839 AC3: schema-2839 on posture");
+    CHECK(sec.find("schema-require-effect-for-node-id-wired-compat") != std::string::npos,
+          "2839 AC3: schema-require-effect-for-node-id-wired-compat on posture");
     CHECK(sec.find("tenant-scope-mismatch-hard-total") != std::string::npos,
           "2839 AC3: query key hard-total");
 }
@@ -290,7 +291,8 @@ static void ac2881_residual_coverage_cross_cite() {
     // #2881 source-cite present in all three lineage TUs.
     CHECK(sec.find("Issue #2881") != std::string::npos,
           "2881: evaluator_security.cpp cites Issue #2881");
-    CHECK(posture.find("schema-2881") != std::string::npos, "2881: schema-2881 in posture prim");
+    CHECK(posture.find("schema-residual-node-id-inventory-count-compat") != std::string::npos,
+          "2881: schema-residual-node-id-inventory-count-compat in posture prim");
     CHECK(posture.find("residual-node-id-side-effect-coverage-wired") != std::string::npos,
           "2881: residual coverage wired key in posture prim");
     CHECK(compile.find("#2881") != std::string::npos,
@@ -484,8 +486,9 @@ static void ac2883_6_source_and_no_invent() {
     CHECK(ixx.find("#2883") != std::string::npos ||
               fiber_h.find("Issue #2883") != std::string::npos,
           "2883 AC6: evaluator.ixx or fiber.h cites #2883");
-    CHECK(posture.find("schema-2883") != std::string::npos,
-          "2883 AC6: evaluator_primitives_security.cpp cites schema-2883");
+    CHECK(posture.find("schema-isolation-deny-fiber-wired-compat") != std::string::npos,
+          "2883 AC6: evaluator_primitives_security.cpp cites "
+          "schema-isolation-deny-fiber-wired-compat");
     CHECK(cap_model.find("capability_fiber_principal_mismatch_hard_deny_total") !=
               std::string::npos,
           "2883 AC6: capability_model.hh defines "
@@ -529,7 +532,8 @@ static void ac2942_node_id_mandate_cross_cite() {
           "2942: add_mutate uses require_effect_for_node_id");
     CHECK(mutate.find("require_effect_on_ref") != std::string::npos,
           "2942: add_mutate uses require_effect_on_ref for stamped tenant");
-    CHECK(posture.find("schema-2942") != std::string::npos, "2942: schema-2942 in posture");
+    CHECK(posture.find("schema-node-id-mandate-exempt-ops-count-compat") != std::string::npos,
+          "2942: schema-node-id-mandate-exempt-ops-count-compat in posture");
     CHECK(posture.find("node-id-side-effect-mandate-wired") != std::string::npos,
           "2942: mandate wired key");
     CHECK(ixx.find("kNodeIdMandateWired") != std::string::npos, "2942: kNodeIdMandateWired");
@@ -538,8 +542,10 @@ static void ac2942_node_id_mandate_cross_cite() {
     CHECK(build.find("check_domain_misc") != std::string::npos, "2942: build.py wires linter");
     CHECK(lint.find("Issue #2942") != std::string::npos, "2942: linter present");
     // Lineage preserved.
-    CHECK(posture.find("schema-2881") != std::string::npos, "2942: schema-2881 preserved");
-    CHECK(posture.find("schema-2839") != std::string::npos, "2942: schema-2839 preserved");
+    CHECK(posture.find("schema-residual-node-id-inventory-count-compat") != std::string::npos,
+          "2942: schema-residual-node-id-inventory-count-compat preserved");
+    CHECK(posture.find("schema-require-effect-for-node-id-wired-compat") != std::string::npos,
+          "2942: schema-require-effect-for-node-id-wired-compat preserved");
     std::ifstream invent("tests/compiler/test_issue_2942.cpp");
     if (!invent.good())
         invent.open("../tests/compiler/test_issue_2942.cpp");

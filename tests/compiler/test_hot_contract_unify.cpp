@@ -5,7 +5,7 @@
 //   AC2: value / ir_soa / arena primary paths use AURA_HOT_* (grep)
 //   AC3: release path: AURA_HOT_CHECK is no-op under NDEBUG (static)
 //   AC4: record_hotpath_invariant_hit / AURA_HOT_RECORD moves under microbench
-//   AC5: valid programs unchanged; schema-2142 on query surface
+//   AC5: valid programs unchanged; schema-hot-contract-unify-wired-compat on query surface
 
 #include "test_harness.hpp"
 
@@ -147,14 +147,17 @@ int run_test_hot_contract_unify() {
 
     // ── AC5: valid programs + schema ──
     {
-        std::println("\n--- AC5: schema-2142 + valid program ---");
+        std::println("\n--- AC5: schema-hot-contract-unify-wired-compat + valid program ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 2)").has_value(), "eval ok");
         auto r = cs.eval("(+ 40 2)");
         CHECK(r && is_int(*r) && as_int(*r) == 42, "42");
-        CHECK(href(cs, "schema-2142") == 2142, "schema-2142");
-        CHECK(href(cs, "issue-2142") == 2142, "issue-2142");
-        CHECK(href(cs, "schema-3043") == 3043, "schema-3043");
+        CHECK(href(cs, "schema-hot-contract-unify-wired-compat") == 2142,
+              "schema-hot-contract-unify-wired-compat");
+        CHECK(href(cs, "signature-hot-contract-unify-wired-compat") == 2142,
+              "signature-hot-contract-unify-wired-compat");
+        CHECK(href(cs, "schema-hot-contract-soft-observe-compat") == 3043,
+              "schema-hot-contract-soft-observe-compat");
         CHECK(href(cs, "hot-contract-false-total") >= 0, "3043 false-total");
         CHECK(href(cs, "aura-hot-contract-wired") == 1, "wired");
         CHECK(href(cs, "hotpath-contracts-2142-active") == 1, "active");

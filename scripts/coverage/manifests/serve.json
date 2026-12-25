@@ -107,8 +107,8 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
-            "schema-2347",
-            "issue-2347",
+            "schema-schema-compat-t",
+            "signature-recv-boundary-hard-wired-compat",
             "recv-rejected-in-mutation-boundary-hard-total",
             "recv-boundary-force-rollback-total",
             "mutate-mailbox-strict-wired",
@@ -275,8 +275,8 @@
           "contains": [
             "join-drain-residual-still-running-total",
             "join-drain-residual-body-retired-total",
-            "schema-2397",
-            "issue-2397",
+            "schema-aura-orch-k-join-drain-reclaim-still-running",
+            "signature-aura-orch-k-join-drain-reclaim-still-running",
             "join-drain-reclaim-still-running-wired",
             "join-drain-residual-reclaim-total"
           ]
@@ -529,7 +529,7 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
-            "schema-2511",
+            "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
             "mailbox-hold-exit-drain-wired"
           ]
         },
@@ -537,7 +537,7 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2511"
+            "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a"
           ]
         },
         {
@@ -580,7 +580,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
-            "schema-2378"
+            "schema-mutation-region-overlap-hard-reject-wired-v-read-compat"
           ]
         }
       ]
@@ -674,10 +674,10 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
-            "schema-2518",
+            "schema-steal-safety-ticket-wired-compat",
             "steal-safety-ticket-mismatch-total",
             "steal-safety-ticket-wired",
-            "schema-2346"
+            "schema-steal-snapshot-hard-wired-compat"
           ]
         },
         {
@@ -741,7 +741,7 @@
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
             "residual-force-safepoint-total",
-            "schema-2533"
+            "schema-residual-cpu-budget-exceeded-total-compat"
           ]
         },
         {
@@ -805,7 +805,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
-            "schema-2551",
+            "schema-marker-compat-m",
             "agent-throttle-for-mailbox-starvation",
             "mailbox-hold-starvation-hard-total"
           ]
@@ -814,7 +814,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-2551"
+            "schema-marker-compat-m"
           ]
         },
         {
@@ -984,8 +984,8 @@
             "join-drain-residual-body-age-samples",
             "force-safepoint-on-orphan-total",
             "force-safepoint-on-orphan-enabled",
-            "schema-2636",
-            "issue-2636",
+            "schema-force-safepoint-on-orphan-enabled-compat",
+            "signature-force-safepoint-on-orphan-enabled-compat",
             "residual-body-age-wired",
             "force-safepoint-on-orphan-wired"
           ]
@@ -1133,7 +1133,7 @@
           "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
           "contains": [
             "resume-fence-fail-total",
-            "schema-2779",
+            "schema-aura-serve-k-resume-fence-fail-aggregate",
             "resume-fence-fail-wired",
             "steal-snapshot-hard-fail-total",
             "steal-safety-ticket-mismatch-total",
@@ -1145,7 +1145,7 @@
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
             "resume-fence-fail-total",
-            "schema-2779"
+            "schema-aura-serve-k-resume-fence-fail-aggregate"
           ]
         },
         {
@@ -1224,7 +1224,7 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2782",
+            "schema-aura-orch-k-agent-scope-scheduler-lifetime",
             "agent-scope-scheduler-lifetime-wired"
           ]
         },
@@ -1282,16 +1282,16 @@
           "ac": "AC2",
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
-            "schema-2903",
+            "schema-marker-compat-p",
             "mailbox-under-boundary-wait-us-p50",
             "mailbox-under-boundary-wait-us-p99",
             "mailbox-under-boundary-wait-us-max",
             "mailbox-under-boundary-wait-wired",
             "mailbox-under-boundary-wait-hist-lt-100us",
             "mailbox-under-boundary-wait-hist-ge-100ms",
-            "schema-2849",
-            "schema-2511",
-            "schema-2378"
+            "schema-mailbox-under-boundary-gate-wired-compat-a",
+            "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
+            "schema-mutation-region-overlap-hard-reject-wired-v-read-compat"
           ]
         },
         {
@@ -1393,10 +1393,10 @@
           "contains": [
             "mutation-hold-budget-forced-fail-closed-total",
             "mutation-hold-budget-forced-fail-closed-wired",
-            "schema-2932",
-            "issue-2932",
-            "schema-2726",
-            "schema-2701"
+            "schema-closed-wired-compat",
+            "signature-closed-wired-compat",
+            "schema-total-compat",
+            "schema-mutation-hold-budget-wired-compat"
           ]
         },
         {
@@ -1485,11 +1485,11 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2957",
+            "schema-steal-safety-residual-rearm-resample-wired-compat-a",
             "steal-safety-residual-lifetime-proof-reject-total",
             "steal-invariant-lifetime-proof-fail-total",
-            "schema-2888",
-            "schema-2929"
+            "schema-steal-safety-residual-rearm-resample-wired-compat",
+            "schema-steal-invariant-table-wired-compat"
           ]
         },
         {
@@ -1552,11 +1552,11 @@
             "#2931: residual_defer_after_exit explained by matching clears",
             "#2931: steal_safety_ticket_mismatch delta == 0",
             "#2931: resume_fence hard/ticket surplus == 0",
-            "schema-2846",
+            "schema-close-residual-defer-after-exit-wired-compat",
             "ac3001_4_2931_keys_remain_fail_closed",
-            "schema-2957",
-            "schema-2745",
-            "schema-2901",
+            "schema-steal-safety-residual-rearm-resample-wired-compat-a",
+            "schema-steal-safety-residual-envframe-lag-total-compat",
+            "schema-steal-decision-per-fiber-wired-compat",
             "ac3001_1_lifetime_envframe_fail_closed",
             "ac3001_2_inject_negative_proof_reject_hard",
             "ac3001_5_source_and_linter"
@@ -1584,9 +1584,9 @@
           "ac": "AC6",
           "path": "src/compiler/evaluator_primitives_obs_jit.cpp",
           "contains": [
-            "schema-2957",
-            "schema-2901",
-            "schema-2745"
+            "schema-steal-safety-residual-rearm-resample-wired-compat-a",
+            "schema-steal-decision-per-fiber-wired-compat",
+            "schema-steal-safety-residual-envframe-lag-total-compat"
           ]
         },
         {
@@ -1655,8 +1655,8 @@
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
             "mailbox-residual-hard-reject-total",
-            "schema-3036",
-            "schema-2987"
+            "schema-mailbox-residual-hard-reject-wired-compat",
+            "schema-mailbox-delivery-safety-wired-compat"
           ]
         },
         {
@@ -1802,7 +1802,7 @@
     {
       "issue": 3134,
       "title": "P0 — residual re-arm race / LifetimeProof reject must fail-closed under production multi-worker (chaos soak gate)",
-      "ok": "OK: production-readiness residual-zero check — steal_safety_production_residual_zero_v_read() returns 1 iff production_defaults_active() is 0 (Soft) OR both named residual counters (#2901/#3038 + #2957) are 0; wired into schema-3073 + additive schema-3134 / issue-3134; hot path steal_safety_transaction unchanged (zero extra atomics; AC3)",
+      "ok": "OK: production-readiness residual-zero check — steal_safety_production_residual_zero_v_read() returns 1 iff production_defaults_active() is 0 (Soft) OR both named residual counters (#2901/#3038 + #2957) are 0; wired into schema-residual-sticky-fail-compat + additive schema-residual-sticky-fail-compat-a / signature-residual-sticky-fail-compat-a; hot path steal_safety_transaction unchanged (zero extra atomics; AC3)",
       "source_script": "scripts/coverage/modules/steal_safety_production_residual_zero.py",
       "checks": [
         {
@@ -1823,8 +1823,8 @@
           "contains": [
             "steal_safety_production_residual_zero_v_read",
             "production-readiness-steal-residual-zero",
-            "schema-3134",
-            "issue-3134"
+            "schema-residual-sticky-fail-compat-a",
+            "signature-residual-sticky-fail-compat-a"
           ]
         },
         {
@@ -2021,7 +2021,7 @@
           "ac": "AC2-aura",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-3565",
+            "schema-aura-orch-k-recv-held-ref-after-steal",
             "kRecvHeldRefAfterStealIssue",
             "handoff-required"
           ]

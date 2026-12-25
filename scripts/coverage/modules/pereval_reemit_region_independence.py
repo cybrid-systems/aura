@@ -6,7 +6,7 @@ Contract:
   AC1 reemit candidate loop filters by eval owner; skip metric bumped
   AC2 invalidate_for_eval owner filter retained (#2299 parity)
   AC3 nullptr / single-eval soft path (no filter when owner unset)
-  AC4 schema-2606 + reemit_cross_eval_candidate_skipped_total query axes
+  AC4 schema-reemit-cross-eval-filter-wired-compat + reemit_cross_eval_candidate_skipped_total query axes
   AC5 test + cmake + coverage runner + process-global epoch docs
 
 Exit 0 = all rows satisfied.
@@ -71,11 +71,11 @@ def main() -> int:
     must("nullptr", "AC3", bh)
 
     # AC4 query (production surface is obs_eval; query.cpp also carries keys)
-    must("schema-2606", "AC4", q_surface)
-    must("issue-2606", "AC4", q_surface)
+    must("schema-reemit-cross-eval-filter-wired-compat", "AC4", q_surface)
+    must("signature-reemit-cross-eval-filter-wired-compat", "AC4", q_surface)
     must("reemit_cross_eval_candidate_skipped_total", "AC4", q_surface)
     must("reemit-cross-eval-filter-wired", "AC4", q_surface)
-    must("schema-2606", "AC4-prod", qe)
+    must("schema-reemit-cross-eval-filter-wired-compat", "AC4-prod", qe)
     must("reemit_cross_eval_candidate_skipped_total", "AC4-prod", qe)
 
     # Host stamps

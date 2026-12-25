@@ -57,7 +57,7 @@ def main() -> int:
     must("wait-reclaimed-total" in agent, "AC4: query key")
     must("wait-reclaimed-timeout-total" in agent, "AC4: query timeout key")
     must("wait-reclaimed-cleanup-total" in agent, "AC4: query cleanup key")
-    must("schema-2924" in agent, "AC4: schema-2924")
+    must("schema-schema-compat-ac" in agent, "AC4: schema-schema-compat-ac")
 
     must("orch:agent-wait-reclaimed" in agent, "AC5: Aura surface")
     must("cleanup-completed" in agent, "AC5: cleanup-completed hash key")

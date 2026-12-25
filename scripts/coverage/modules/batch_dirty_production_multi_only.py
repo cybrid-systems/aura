@@ -10,10 +10,10 @@ on residual; Soft/unit residual exercise leaves env unset.
 
 Contract (one row per AC):
   AC1 production multi-block cascade sites use batch APIs; residual smoke
-      expects residual multi-via-single == 0 (schema-2936)
+      expects residual multi-via-single == 0 (schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke)
   AC2 single mark_block_dirty remains valid (streak 1 never residual cascade)
   AC3 empty span batch quiet (no fence) per #2522 AC3
-  AC4 additive observability (production-smoke-wired + schema-2936);
+  AC4 additive observability (production-smoke-wired + schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke);
       #2615/#2773/#2774 counters preserved
   AC5 Soft/unit intentional residual still works when batch-only hard off
   AC6 coverage linter + src/-aligned suite (#81967); no docs/design/
@@ -124,13 +124,13 @@ def main() -> int:
     must("ac2936_3_empty_span_quiet", "AC3", test)
 
     # ── AC4: observability + lineage ──
-    must("schema-2936", "AC4", obs)
-    must("issue-2936", "AC4", obs)
+    must("schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke", "AC4", obs)
+    must("signature-aura-compiler-k-schema-residual-multi-via-single-production-smoke", "AC4", obs)
     must("soa-residual-multi-via-single-production-smoke-wired", "AC4", obs)
     must("ir-dirty-batch-only-production-smoke-wired", "AC4", obs)
-    must("schema-2774", "AC4", obs)
-    must("schema-2615", "AC4", obs)
-    must("schema-2773", "AC4", obs)
+    must("schema-unified-dirty-fence-wired-compat", "AC4", obs)
+    must("schema-soa-batch-dirty-wired-compat", "AC4", obs)
+    must("schema-soa-batch-dirty-discipline-hardened-compat", "AC4", obs)
     must("soa-residual-multi-via-single-cascades-total", "AC4", obs)
     must("soa-residual-multi-via-single-marks-total", "AC4", obs)
     must("ac2936_4_obs_schema", "AC4", test)
@@ -187,7 +187,7 @@ def main() -> int:
         return 1
     print(
         "OK: Issue #2936 production multi-block dirty batch-only — "
-        "residual multi-via-single smoke + Soft residual preserved + schema-2936"
+        "residual multi-via-single smoke + Soft residual preserved + schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke"
     )
     return 0
 

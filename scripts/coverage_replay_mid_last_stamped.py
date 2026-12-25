@@ -24,7 +24,7 @@ ACs:
        #3738): the filt_mid path assigns the raw argument with no
        zero-replacement; no new query:* key, no new insert_kv row, no
        hash-capacity change (the fix adds none — #3339/#3971 headroom
-       untouched); schema-3143 surface unchanged.
+       untouched); schema-wal-last-seq-compat surface unchanged.
   AC4  tests/core/test_audit_replay_join.cpp extends the existing
        audit-replay family with the diverged-stamp repro (proof stamp
        999999 ≠ last_stamped 4120001; empty/non-int arg → last_stamped;
@@ -109,7 +109,7 @@ def main() -> int:
         and 'insert_kv("issue-4120"' not in prim
         and 'insert_kv("schema-4120"' not in prim
         and "query:replay-mid" not in prim.replace('insert_kv("replay-mid"', "")
-        and 'insert_kv("schema-3143"' in prim
+        and 'insert_kv("schema-wal-last-seq-compat"' in prim
         and "query:capability-effect-stats" in prim
     )
     report(

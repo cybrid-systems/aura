@@ -29,7 +29,7 @@ Contract (one row per AC):
      guards fall through to the nested depth_slot-- branch below without
      touching the flag — AC3 contract source-cited in evaluator_mutation_
      boundary.cpp.
-  AC4 Additive observability — schema-2726 / issue-2726 sentinels +
+  AC4 Additive observability — schema-total-compat / signature-total-compat sentinels +
      mutation-hold-budget-holder-degrade-cross-fiber-cancel-fired-total /
      ...-consumed-total keys. All #2701/#2720/#2724/#2587/#2630 surfaces
      preserved (strict superset, no replacement).
@@ -136,14 +136,14 @@ def main() -> int:
     must("Issue #2726", "AC4", q)
     must_key("mutation-hold-budget-holder-degrade-cross-fiber-cancel-fired-total", "AC4", q)
     must_key("mutation-hold-budget-holder-degrade-cross-fiber-cancel-consumed-total", "AC4", q)
-    must_key("schema-2726", "AC4", q)
-    must_key("issue-2726", "AC4", q)
+    must_key("schema-total-compat", "AC4", q)
+    must_key("signature-total-compat", "AC4", q)
     # #2701 / #2720 / #2724 / #2551 surfaces preserved (strict superset).
     must_key("mutation-hold-budget-reject-total", "AC4", q)
     must_key("mutation-hold-budget-soft-observe-total", "AC4", q)
-    must_key("schema-2701", "AC4", q)
-    must_key("schema-2720", "AC4", q)
-    must_key("schema-2724", "AC4", q)
+    must_key("schema-mutation-hold-budget-wired-compat", "AC4", q)
+    must_key("schema-holder-degrade-wired-compat", "AC4", q)
+    must_key("schema-wired-compat", "AC4", q)
 
     # AC5 — source-cite + test extension per #81967 (no new test file) +
     # run_checks.py gates linter.

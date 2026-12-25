@@ -19,7 +19,7 @@
 //        no MustDeopt on anonymous closures)
 //   AC5: env resolver AURA_REQUIRE_STABLE_ID_FOR_AOT works (1/on/true/
 //        yes → on; else off)
-//   AC6: query:closure-stats exposes 5 new keys + schema-2238
+//   AC6: query:closure-stats exposes 5 new keys + schema-require-stable-id-wired-compat
 //        (verified via the underlying C-linkage readers the kv list
 //        reads from)
 
@@ -166,7 +166,7 @@ static void ac_env_resolver() {
     ::aura::config::test_unsetenv("AURA_REQUIRE_STABLE_ID_FOR_AOT");
 }
 
-// AC6: query:closure-stats exposes 5 new keys + schema-2238. Verified
+// AC6: query:closure-stats exposes 5 new keys + schema-require-stable-id-wired-compat. Verified
 // via the C-linkage readers the kv list reads from. The closure-stats
 // dispatch itself returns a hash successfully (no regression on the
 // 9 existing keys).

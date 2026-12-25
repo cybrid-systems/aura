@@ -82,10 +82,12 @@ static int run_test_linear_cone_full_walk() {
 
     // -- AC3: query surface --
     {
-        std::println("\n--- AC3: schema-5880 query keys ---");
+        std::println("\n--- AC3: schema-linear-cone-full-walk-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-5880") == 5880, "AC3: schema-5880");
-        CHECK(href(cs, "issue-5880") == 5880, "AC3: issue-5880");
+        CHECK(href(cs, "schema-linear-cone-full-walk-wired-compat") == 5880,
+              "AC3: schema-linear-cone-full-walk-wired-compat");
+        CHECK(href(cs, "signature-linear-cone-full-walk-wired-compat") == 5880,
+              "AC3: signature-linear-cone-full-walk-wired-compat");
         CHECK(href(cs, "linear-cone-full-walk-wired") == 1, "AC3: wired");
     }
 

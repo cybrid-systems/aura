@@ -7,7 +7,7 @@
 //   AC3: block+instr dedupe; unmapped_ast_nodes / instr_level_hits
 //   AC4: legacy block-only map overload still works (no instrs)
 //   AC5: IRCacheEntry mark_instruction_dirty + is_instruction_dirty
-//   AC6: query:soa-dirty-stats schema-2031 + instr_level_impact_* keys
+//   AC6: query:soa-dirty-stats schema-instr-level-impact-wired-compat + instr_level_impact_* keys
 //   AC7: service smoke — define/eval; metrics non-decreasing under mutate
 
 #include "test_harness.hpp"
@@ -80,7 +80,8 @@ static void ac1_source() {
           "metrics hits");
     CHECK(met.find("instr_level_impact_misses_total") != std::string::npos, "metrics misses");
     CHECK(met.find("instr_level_dirty_marks_total") != std::string::npos, "metrics marks");
-    CHECK(!q.empty() && q.find("schema-2031") != std::string::npos, "query schema-2031");
+    CHECK(!q.empty() && q.find("schema-instr-level-impact-wired-compat") != std::string::npos,
+          "query schema-instr-level-impact-wired-compat");
 }
 
 static void ac2_precise_instrs() {
@@ -172,14 +173,16 @@ static void ac5_cache_entry_mark() {
 }
 
 static void ac6_query_schema() {
-    std::println("\n--- AC6: query:soa-dirty-stats schema-2031 ---");
+    std::println("\n--- AC6: query:soa-dirty-stats schema-instr-level-impact-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define g 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:soa-dirty-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2031") == 2031, "schema-2031");
-    CHECK(href(cs, "issue-2031") == 2031, "issue-2031");
+    CHECK(href(cs, "schema-instr-level-impact-wired-compat") == 2031,
+          "schema-instr-level-impact-wired-compat");
+    CHECK(href(cs, "signature-instr-level-impact-wired-compat") == 2031,
+          "signature-instr-level-impact-wired-compat");
     CHECK(href(cs, "instr-level-impact-wired") == 1, "wired");
     CHECK(href(cs, "instr_level_impact_hits_total") >= 0, "hits key");
     CHECK(href(cs, "instr_level_impact_misses_total") >= 0, "misses key");
@@ -200,7 +203,7 @@ static void ac7_service_smoke() {
     // mutate body — may trigger impact scope via dirty path
     (void)cs.eval("(mutate :rebind \"f\" \"(lambda (n) (+ n 2))\")");
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval ok");
-    CHECK(href(cs, "schema-2031") == 2031, "schema after mutate");
+    CHECK(href(cs, "schema-instr-level-impact-wired-compat") == 2031, "schema after mutate");
     if (m) {
         CHECK(m->instr_level_impact_hits_total.load() >= h0, "hits non-decreasing");
         CHECK(m->instr_level_dirty_marks_total.load() >= d0, "marks non-decreasing");

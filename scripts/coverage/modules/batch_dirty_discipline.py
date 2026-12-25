@@ -7,7 +7,7 @@ Contract (#2615 baseline):
   AC2 mark_block_dirty retained for single-block (single marks counter)
   AC3 mark_blocks_dirty_bits_only + finish_dirty_sync path
   AC4 residual multi mark_block_dirty loops banned in hot production files
-  AC5 schema-2615 fence metrics + test/cmake/build gate
+  AC5 schema-soa-batch-dirty-wired-compat fence metrics + test/cmake/build gate
 
 Contract (#2681 harden):
   AC1 (re-asserted) batch APIs are the only production multi-block path
@@ -15,7 +15,7 @@ Contract (#2681 harden):
   AC3 ALL production TUs under src/compiler/ scanned (not just 4 HOT_FILES)
   AC4 mark_all_blocks_dirty still bulk fill + single bump (no regression)
   AC5 soa-batch-blocks-per-cascade-bp derived query key present (basis points)
-  AC6 self-coverage: schema-2681 / issue-2681 / hardened sentinel present
+  AC6 self-coverage: schema-soa-batch-blocks-per-cascade-bp-compat / signature-soa-batch-blocks-per-cascade-bp-compat / hardened sentinel present
 
 Exit 0 = all rows satisfied.
 """
@@ -133,7 +133,7 @@ def main() -> int:
     must("ac4_no_residual_loops", "AC4", test)
 
     # AC5 (#2615: schema + cmake + build gate)
-    must("schema-2615", "AC5", q)
+    must("schema-soa-batch-dirty-wired-compat", "AC5", q)
     must("soa-batch-dirty-cascades-total", "AC5", q)
     must("soa-dirty-fence-total", "AC5", q)
     must("test_batch_dirty_discipline", "AC5", cmake)
@@ -193,8 +193,8 @@ def main() -> int:
 
     # AC5 (#2681 harden): derived bp key + schema/issue/hardened sentinels.
     must("soa-batch-blocks-per-cascade-bp", "AC5-2681", q)
-    must("schema-2681", "AC5-2681", q)
-    must("issue-2681", "AC5-2681", q)
+    must("schema-soa-batch-blocks-per-cascade-bp-compat", "AC5-2681", q)
+    must("signature-soa-batch-blocks-per-cascade-bp-compat", "AC5-2681", q)
     must("soa-batch-dirty-discipline-hardened", "AC5-2681", q)
     must("ac2681_blocks_per_cascade_bp", "AC5-2681", test)
 

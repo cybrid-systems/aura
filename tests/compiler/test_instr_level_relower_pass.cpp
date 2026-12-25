@@ -5,7 +5,7 @@
 //   AC1: has_instr_precision / instr_level_eligible under threshold
 //   AC2: ShapeAwareFold peels clean instrs inside dirty blocks
 //   AC3: DeadCoercion peels clean instrs; metrics skip counters advance
-//   AC4: query:incremental-relower-stats schema-2133 keys
+//   AC4: query:incremental-relower-stats schema-instr-level-relower-wired-compat keys
 //   AC5: source cites #2133; unmapped_ratio_bp
 //   AC6: all-dirty mask ≡ full fold (equivalence)
 
@@ -196,14 +196,16 @@ int run_test_instr_level_relower_pass() {
         }
     }
 
-    // ── AC4: query schema-2133 ──
+    // ── AC4: query schema-instr-level-relower-wired-compat ──
     {
-        std::println("\n--- AC4: schema-2133 ---");
+        std::println("\n--- AC4: schema-instr-level-relower-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
         // Exercise metrics keys exist (may be zero until relower path).
-        CHECK(href(cs, "schema-2133") == 2133, "schema-2133");
-        CHECK(href(cs, "issue-2133") == 2133, "issue-2133");
+        CHECK(href(cs, "schema-instr-level-relower-wired-compat") == 2133,
+              "schema-instr-level-relower-wired-compat");
+        CHECK(href(cs, "signature-instr-level-relower-wired-compat") == 2133,
+              "signature-instr-level-relower-wired-compat");
         CHECK(href(cs, "instr-level-relower-wired") == 1, "wired");
         CHECK(href(cs, "instr-level-relower-total") >= 0, "relower total key");
         CHECK(href(cs, "instr-level-pass-skipped-clean") >= 0, "skip key");

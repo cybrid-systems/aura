@@ -7,7 +7,8 @@
 //   AC3: CONFLICT still CONFLICT; unresolved may include failing constraint
 //   AC4: #2028 surface green lineage; this file + cross-delta sibling
 //   AC5: Agent selects affected nodes without free-form diagnostics
-//   AC6: query:type-incremental-fidelity-stats schema-2107 keys
+//   AC6: query:type-incremental-fidelity-stats schema-solve-delta-unresolved-export-wired-compat
+//   keys
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -166,7 +167,8 @@ static void ac4_source_and_lineage() {
     CHECK(h.find("solve_delta_occurrence") != std::string::npos, "#2028 API retained");
     auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
              read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-2107") != std::string::npos, "query schema-2107");
+    CHECK(q.find("schema-solve-delta-unresolved-export-wired-compat") != std::string::npos,
+          "query schema-solve-delta-unresolved-export-wired-compat");
     CHECK(q.find("solve-delta-unresolved-last-count") != std::string::npos, "query last-count");
 }
 
@@ -213,7 +215,7 @@ static void ac5_affected_nodes_for_agents() {
 }
 
 static void ac6_query_schema() {
-    std::println("\n--- AC6: query schema-2107 ---");
+    std::println("\n--- AC6: query schema-solve-delta-unresolved-export-wired-compat ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "eval");
     // Drive occurrence export so counters may be non-zero
@@ -233,13 +235,16 @@ static void ac6_query_schema() {
     TypeId occ[] = {a};
     (void)solve_delta_occurrence(cs, std::span<const TypeId>(occ, 1), nullptr, m);
 
-    CHECK(href(svc, "schema-2107") == 2107, "schema-2107");
-    CHECK(href(svc, "issue-2107") == 2107, "issue-2107");
+    CHECK(href(svc, "schema-solve-delta-unresolved-export-wired-compat") == 2107,
+          "schema-solve-delta-unresolved-export-wired-compat");
+    CHECK(href(svc, "signature-solve-delta-unresolved-export-wired-compat") == 2107,
+          "signature-solve-delta-unresolved-export-wired-compat");
     CHECK(href(svc, "solve-delta-unresolved-export-wired") == 1, "wired");
     CHECK(href(svc, "solve-delta-unresolved-last-count") >= 0, "last-count key");
     CHECK(href(svc, "solve-delta-timeout-unresolved-total") >= 0, "timeout total key");
     CHECK(href(svc, "solve-delta-unresolved-affected-0") >= 0, "affected-0 key");
-    CHECK(href(svc, "schema-2028") == 2028, "2028 lineage retained");
+    CHECK(href(svc, "schema-adt-guardshape-renarrow-wired-compat") == 2028,
+          "2028 lineage retained");
     CHECK(href(svc, "solver-surface-wired") == 1, "solver surface");
 }
 
@@ -251,7 +256,8 @@ static void ac6_query_schema() {
 //     the full_solve_total counter on every escalation attempt.
 // AC3: sandbox/dev path is a pure no-op pass-through (soft TIMEOUT + #2107
 //     unresolved export preserved).
-// AC4: query:type-incremental-fidelity-stats carries the schema-2277
+// AC4: query:type-incremental-fidelity-stats carries the
+// schema-delta-timeout-hard-gate-wired-compat
 //     keys + sentinel (additive, no schema break).
 // AC5: src-aligned under tests/compiler/ (this file).
 static void ac7_escalate_and_schema() {
@@ -358,7 +364,7 @@ static void ac7_escalate_and_schema() {
               "AC1: per-CompilerMetrics delta_timeout_reject_total bumped");
     }
 
-    // ── AC4: query schema has schema-2277 + new keys ────────────
+    // ── AC4: query schema has schema-delta-timeout-hard-gate-wired-compat + new keys ────────────
     {
         CompilerService svc;
         CHECK(svc.eval("(+ 1 1)").has_value(), "AC4: eval smoke");
@@ -372,8 +378,10 @@ static void ac7_escalate_and_schema() {
                                                                          std::memory_order_relaxed);
         (void)cs.escalate_if_production(SolveResult::TIMEOUT);
 
-        CHECK(href(svc, "schema-2277") == 2277, "AC4: schema-2277 sentinel");
-        CHECK(href(svc, "issue-2277") == 2277, "AC4: issue-2277 sentinel");
+        CHECK(href(svc, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+              "AC4: schema-delta-timeout-hard-gate-wired-compat sentinel");
+        CHECK(href(svc, "signature-delta-timeout-hard-gate-wired-compat") == 2277,
+              "AC4: signature-delta-timeout-hard-gate-wired-compat sentinel");
         CHECK(href(svc, "delta-timeout-full-solve-total") >= 1,
               "AC4: delta-timeout-full-solve-total key populated");
         CHECK(href(svc, "delta-timeout-reject-total") >= 0,
@@ -398,7 +406,8 @@ static void ac7_escalate_and_schema() {
 //        populates blame + snapshot surfaces it.
 //   AC3: Production escalation flips production_escalated to true after
 //        escalate_if_production (the #2277 path).
-//   AC4: Query surface — 6 keys + 3 sentinels (schema-2308 / issue-2308 /
+//   AC4: Query surface — 6 keys + 3 sentinels (schema-solver-snapshot-truncated-compat /
+//   signature-solver-snapshot-truncated-compat /
 //        solver-snapshot-wired) reachable via
 //        query:type-incremental-fidelity-stats.
 //   AC5: No schema break — existing #2107 / #2277 keys still reachable.
@@ -467,8 +476,10 @@ static void ac8_solver_snapshot() {
         CHECK(svc.eval("(+ 1 1)").has_value(), "AC8.14: eval smoke");
 
         // #2308 sentinels.
-        CHECK(href(svc, "schema-2308") == 2308, "AC8.15: schema-2308 sentinel == 2308");
-        CHECK(href(svc, "issue-2308") == 2308, "AC8.16: issue-2308 sentinel == 2308");
+        CHECK(href(svc, "schema-solver-snapshot-truncated-compat") == 2308,
+              "AC8.15: schema-solver-snapshot-truncated-compat sentinel == 2308");
+        CHECK(href(svc, "signature-solver-snapshot-truncated-compat") == 2308,
+              "AC8.16: signature-solver-snapshot-truncated-compat sentinel == 2308");
         CHECK(href(svc, "solver-snapshot-wired") == 1,
               "AC8.17: solver-snapshot-wired sentinel == 1 (proves #2308 refactor landed)");
 
@@ -485,14 +496,17 @@ static void ac8_solver_snapshot() {
               "AC8.22: solver-snapshot-truncated reachable (0/1)");
 
         // AC5: no schema break — existing #2107 / #2277 keys still present.
-        CHECK(href(svc, "schema-2277") == 2277,
-              "AC8.23: schema-2277 still reachable (no #2107 schema break)");
-        CHECK(href(svc, "issue-2277") == 2277,
-              "AC8.24: issue-2277 still reachable (no #2277 schema break)");
+        CHECK(href(svc, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+              "AC8.23: schema-delta-timeout-hard-gate-wired-compat still reachable (no #2107 "
+              "schema break)");
+        CHECK(href(svc, "signature-delta-timeout-hard-gate-wired-compat") == 2277,
+              "AC8.24: signature-delta-timeout-hard-gate-wired-compat still reachable (no #2277 "
+              "schema break)");
         CHECK(href(svc, "delta-timeout-full-solve-total") >= 0,
               "AC8.25: delta-timeout-full-solve-total still reachable (no #2277 schema break)");
-        CHECK(href(svc, "schema-2278") == 2278,
-              "AC8.26: schema-2278 still reachable (no #2278 schema break — OccurrenceGoal table)");
+        CHECK(href(svc, "schema-occurrence-goal-stale-drop-total-compat") == 2278,
+              "AC8.26: schema-occurrence-goal-stale-drop-total-compat still reachable (no #2278 "
+              "schema break — OccurrenceGoal table)");
         CHECK(href(svc, "occurrence-goal-sole-authority-wired") == 1,
               "AC8.27: #2307 sole-authority sentinel still reachable (no #2307 schema break)");
     }
@@ -506,8 +520,9 @@ static void ac8_solver_snapshot() {
 //   AC2: Force full solve at threshold (env AURA_DELTA_TRUNCATE_STREAK_FULL,
 //        default 2). Reset streak on force. Mirror #2277 reject path.
 //   AC3: Zero cost happy path (no truncate → no extra solve).
-//   AC4: Observability — counter + sentinel + schema-2318 / issue-2318.
-//   AC5: Tests — source-cite the streak field + threshold accessor +
+//   AC4: Observability — counter + sentinel + schema-delta-truncate-anti-starve-wired-compat /
+//   signature-delta-truncate-anti-starve-wired-compat. AC5: Tests — source-cite the streak field +
+//   threshold accessor +
 //        solve_delta modification + query keys + Issue #2318 cite.
 
 static void ac2318_streak_counter() {
@@ -584,11 +599,16 @@ static void ac2318_query_keys() {
     CHECK(href(cs, "delta-truncate-anti-starve-wired") >= 0,
           "AC4: delta-truncate-anti-starve-wired reachable (0 or 1)");
     // #2318 lineage preserved
-    CHECK(href(cs, "schema-2318") == 2318, "AC4: schema-2318");
-    CHECK(href(cs, "issue-2318") == 2318, "AC4: issue-2318");
+    CHECK(href(cs, "schema-delta-truncate-anti-starve-wired-compat") == 2318,
+          "AC4: schema-delta-truncate-anti-starve-wired-compat");
+    CHECK(href(cs, "signature-delta-truncate-anti-starve-wired-compat") == 2318,
+          "AC4: signature-delta-truncate-anti-starve-wired-compat");
     // Existing #2107 / #2277 / #2308 lineage preserved
-    CHECK(href(cs, "schema-2107") == 2107, "AC4: schema-2107 retained (no #2107 schema break)");
-    CHECK(href(cs, "schema-2277") == 2277, "AC4: schema-2277 retained (no #2277 schema break)");
+    CHECK(
+        href(cs, "schema-solve-delta-unresolved-export-wired-compat") == 2107,
+        "AC4: schema-solve-delta-unresolved-export-wired-compat retained (no #2107 schema break)");
+    CHECK(href(cs, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+          "AC4: schema-delta-timeout-hard-gate-wired-compat retained (no #2277 schema break)");
 }
 
 static void ac2318_source_cite_rows() {
@@ -603,8 +623,10 @@ static void ac2318_source_cite_rows() {
     CHECK(tci.find("Issue #2318") != std::string::npos, "AC5: type_checker_impl.cpp cites 2318");
     CHECK(obm.find("// #2318") != std::string::npos || obm.find("Issue #2318") != std::string::npos,
           "AC5: observability_metrics.h cites 2318");
-    CHECK(ep.find("schema-2318") != std::string::npos, "AC5: query primitive schema-2318");
-    CHECK(ep.find("issue-2318") != std::string::npos, "AC5: query primitive issue-2318");
+    CHECK(ep.find("schema-delta-truncate-anti-starve-wired-compat") != std::string::npos,
+          "AC5: query primitive schema-delta-truncate-anti-starve-wired-compat");
+    CHECK(ep.find("signature-delta-truncate-anti-starve-wired-compat") != std::string::npos,
+          "AC5: query primitive signature-delta-truncate-anti-starve-wired-compat");
     // Streak field + threshold accessor
     CHECK(tc.find("truncate_streak_") != std::string::npos,
           "AC5: streak field in type_checker.ixx");
@@ -742,14 +764,17 @@ static void ac2900_4_additive_query() {
     std::println("\n--- #2900 AC4: additive query + #2277 preserved ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2900 AC4: warm");
-    CHECK(href(svc, "schema-2900") == 2900, "2900 AC4: schema-2900");
-    CHECK(href(svc, "issue-2900") == 2900, "2900 AC4: issue-2900");
+    CHECK(href(svc, "schema-solver-budget-wired-compat") == 2900,
+          "2900 AC4: schema-solver-budget-wired-compat");
+    CHECK(href(svc, "signature-solver-budget-wired-compat") == 2900,
+          "2900 AC4: signature-solver-budget-wired-compat");
     CHECK(href(svc, "solver-budget-wired") == 1, "2900 AC4: wired");
     CHECK(href(svc, "solver-budget-timeout-export-total") >= 0, "2900 AC4: timeout-export key");
     CHECK(href(svc, "solver-budget-full-escalate-total") >= 0, "2900 AC4: full-escalate key");
     CHECK(href(svc, "solver-budget-instance-repair-prefer-total") >= 0,
           "2900 AC4: instance-repair key");
-    CHECK(href(svc, "schema-2277") == 2277, "2900 AC4: schema-2277 preserved");
+    CHECK(href(svc, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+          "2900 AC4: schema-delta-timeout-hard-gate-wired-compat preserved");
     CHECK(href(svc, "delta-timeout-hard-gate-wired") == 1, "2900 AC4: #2277 wired");
     CHECK(aura::compiler::kSolverBudgetIssue == 2900, "2900 AC4: issue constant");
 }
@@ -774,8 +799,10 @@ static void ac2900_5_source_cite() {
     CHECK(impl.find("escalate_if_production") != std::string::npos, "2900 AC5: #2277 preserved");
     CHECK(aud.find("solver_budget_timeout_export_total") != std::string::npos,
           "2900 AC5: audit counters");
-    CHECK(q.find("schema-2900") != std::string::npos, "2900 AC5: query schema-2900");
-    CHECK(q.find("schema-2277") != std::string::npos, "2900 AC5: schema-2277 retained");
+    CHECK(q.find("schema-solver-budget-wired-compat") != std::string::npos,
+          "2900 AC5: query schema-solver-budget-wired-compat");
+    CHECK(q.find("schema-delta-timeout-hard-gate-wired-compat") != std::string::npos,
+          "2900 AC5: schema-delta-timeout-hard-gate-wired-compat retained");
     CHECK(t.find("ac2900_1_soft_allow_timeout_export") != std::string::npos, "2900 AC5: AC1 test");
     CHECK(t.find("ac2900_2_production_still_escalates") != std::string::npos, "2900 AC5: AC2 test");
     CHECK(t.find("ac2900_3_default_budget_unchanged") != std::string::npos, "2900 AC5: AC3 test");
@@ -938,15 +965,19 @@ static void ac2963_4_additive_schema() {
     std::println("\n--- #2963 AC3: additive schema + #2900/#2277 preserved ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2963 AC3: warm");
-    CHECK(href(svc, "schema-2963") == 2963, "2963 AC3: schema-2963");
-    CHECK(href(svc, "issue-2963") == 2963, "2963 AC3: issue-2963");
+    CHECK(href(svc, "schema-delta-instance-repair-wired-compat") == 2963,
+          "2963 AC3: schema-delta-instance-repair-wired-compat");
+    CHECK(href(svc, "signature-delta-instance-repair-wired-compat") == 2963,
+          "2963 AC3: signature-delta-instance-repair-wired-compat");
     CHECK(href(svc, "delta-instance-repair-total") >= 0, "2963 AC3: repair-total key");
     CHECK(href(svc, "delta-instance-repair-resolved-total") >= 0, "2963 AC3: repair-resolved key");
     CHECK(href(svc, "delta-timeout-full-after-repair-total") >= 0,
           "2963 AC3: full-after-repair key");
     CHECK(href(svc, "delta-instance-repair-wired") == 1, "2963 AC3: wired");
-    CHECK(href(svc, "schema-2900") == 2900, "2963 AC3: schema-2900 preserved");
-    CHECK(href(svc, "schema-2277") == 2277, "2963 AC3: schema-2277 preserved");
+    CHECK(href(svc, "schema-solver-budget-wired-compat") == 2900,
+          "2963 AC3: schema-solver-budget-wired-compat preserved");
+    CHECK(href(svc, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+          "2963 AC3: schema-delta-timeout-hard-gate-wired-compat preserved");
     CHECK(aura::compiler::kSolverBudgetInstanceRepairIssue == 2963, "2963 AC3: issue constant");
 }
 
@@ -972,7 +1003,8 @@ static void ac2963_5_source_cite() {
     CHECK(impl.find("delta_timeout_full_after_repair_total") != std::string::npos,
           "2963 AC5: full-after-repair counter");
     CHECK(aud.find("delta_instance_repair_total") != std::string::npos, "2963 AC5: audit counters");
-    CHECK(q.find("schema-2963") != std::string::npos, "2963 AC5: query schema-2963");
+    CHECK(q.find("schema-delta-instance-repair-wired-compat") != std::string::npos,
+          "2963 AC5: query schema-delta-instance-repair-wired-compat");
     CHECK(q.find("delta-instance-repair-total") != std::string::npos, "2963 AC5: query keys");
     CHECK(t.find("ac2963_1_production_repair_resolves") != std::string::npos, "2963 AC5: AC1 test");
     CHECK(!lint.empty() && lint.find("2963") != std::string::npos, "2963 AC5: linter");
@@ -1045,7 +1077,8 @@ static void ac2963_6_large_cs_small_dirty_repair_hit() {
 
 // ── Issue #2913: solve_delta locality SLO + escalate_if_production residual ──
 // Soft + residual → observe + allow. production / Full + residual → escalate
-// full (or reject). Quiet local SOLVED → zero cost. Additive schema-2913.
+// full (or reject). Quiet local SOLVED → zero cost. Additive
+// schema-solve-delta-locality-slo-wired-compat.
 //
 // Soft vs production (#2913 AC6):
 //   Soft + residual              → observe + allow
@@ -1165,8 +1198,10 @@ static void ac2913_4_additive_schema() {
     std::println("\n--- #2913 AC4: additive schema + preserve prior keys ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2913 AC4: warm");
-    CHECK(href(svc, "schema-2913") == 2913, "2913 AC4: schema-2913");
-    CHECK(href(svc, "issue-2913") == 2913, "2913 AC4: issue-2913");
+    CHECK(href(svc, "schema-solve-delta-locality-slo-wired-compat") == 2913,
+          "2913 AC4: schema-solve-delta-locality-slo-wired-compat");
+    CHECK(href(svc, "signature-solve-delta-locality-slo-wired-compat") == 2913,
+          "2913 AC4: signature-solve-delta-locality-slo-wired-compat");
     CHECK(href(svc, "solve-delta-locality-slo-wired") == 1, "2913 AC4: wired");
     CHECK(href(svc, "solve-delta-locality-escalate-total") >= 0, "2913 AC4: escalate key");
     CHECK(href(svc, "solve-delta-locality-slo-observe-total") >= 0, "2913 AC4: observe key");
@@ -1174,8 +1209,10 @@ static void ac2913_4_additive_schema() {
     // Preserve #1871 / #2277 / #2900.
     CHECK(href(svc, "solve-delta-locality-hits") >= 0, "2913 AC4: locality-hits preserved");
     CHECK(href(svc, "solve-delta-locality-misses") >= 0, "2913 AC4: locality-misses preserved");
-    CHECK(href(svc, "schema-2277") == 2277, "2913 AC4: schema-2277 preserved");
-    CHECK(href(svc, "schema-2900") == 2900, "2913 AC4: schema-2900 preserved");
+    CHECK(href(svc, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+          "2913 AC4: schema-delta-timeout-hard-gate-wired-compat preserved");
+    CHECK(href(svc, "schema-solver-budget-wired-compat") == 2900,
+          "2913 AC4: schema-solver-budget-wired-compat preserved");
 }
 
 static void ac2913_5_source_cite() {
@@ -1199,7 +1236,8 @@ static void ac2913_5_source_cite() {
           "2913 AC5: Soft vs production table in comments");
     CHECK(aud.find("solve_delta_locality_escalate_total") != std::string::npos,
           "2913 AC5: audit counters");
-    CHECK(q.find("schema-2913") != std::string::npos, "2913 AC5: query schema");
+    CHECK(q.find("schema-solve-delta-locality-slo-wired-compat") != std::string::npos,
+          "2913 AC5: query schema");
     CHECK(q.find("solve-delta-locality-escalate-total") != std::string::npos,
           "2913 AC5: escalate query key");
     CHECK(t.find("ac2913_1_production_escalate") != std::string::npos, "2913 AC5: AC1 test");
@@ -1424,7 +1462,7 @@ static void ac2994_5_quiet_zero_cost() {
 }
 
 static void ac2994_6_is_default_and_schema() {
-    std::println("\n--- #2994 AC6: is_default + schema-2994 ---");
+    std::println("\n--- #2994 AC6: is_default + schema-delta-locality-budget-wired-compat ---");
     CHECK(kSolverBudgetDefault.is_default(), "2994 AC6: kSolverBudgetDefault");
     CHECK(aura::compiler::kSolverBudgetLocalityIssue == 2994, "2994 AC6: issue constant");
     SolverBudget b{};
@@ -1433,13 +1471,16 @@ static void ac2994_6_is_default_and_schema() {
     CHECK(!b.is_default(), "2994 AC6: residual N>0 not default");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2994 AC6: warm");
-    CHECK(href(svc, "schema-2994") == 2994, "2994 AC6: schema-2994");
-    CHECK(href(svc, "issue-2994") == 2994, "2994 AC6: issue-2994");
+    CHECK(href(svc, "schema-delta-locality-budget-wired-compat") == 2994,
+          "2994 AC6: schema-delta-locality-budget-wired-compat");
+    CHECK(href(svc, "signature-delta-locality-budget-wired-compat") == 2994,
+          "2994 AC6: signature-delta-locality-budget-wired-compat");
     CHECK(href(svc, "delta-locality-budget-wired") == 1, "2994 AC6: wired");
     CHECK(href(svc, "delta-locality-budget-allow-total") >= 0, "2994 AC6: allow key");
     CHECK(href(svc, "delta-locality-budget-escalate-total") >= 0, "2994 AC6: escalate key");
     CHECK(href(svc, "delta-locality-budget-pending-handoff-total") >= 0, "2994 AC6: handoff key");
-    CHECK(href(svc, "schema-2913") == 2913, "2994 AC6: schema-2913 preserved");
+    CHECK(href(svc, "schema-solve-delta-locality-slo-wired-compat") == 2913,
+          "2994 AC6: schema-solve-delta-locality-slo-wired-compat preserved");
 }
 
 static void ac2994_7_source_cite() {
@@ -1471,7 +1512,7 @@ static void ac2994_7_source_cite() {
 // AC1 production + TIMEOUT → escalate; not SOLVED → reject (no write/stash)
 // AC2 Soft TIMEOUT observe; fail-closed counters quiet
 // AC3 last_type_export_authoritative / stash-not-live
-// AC4 schema-3003 + #2277 lineage
+// AC4 schema-delta-timeout-fail-closed-wired-compat + #2277 lineage
 // AC5 source-cite + linter; no invent / no design
 
 static void ac3003_1_production_solve_delta_fail_closed() {
@@ -1566,16 +1607,21 @@ static void ac3003_3_no_stash_no_authority() {
 }
 
 static void ac3003_4_schema_and_lineage() {
-    std::println("\n--- #3003 AC4: schema-3003 + #2277 lineage ---");
+    std::println(
+        "\n--- #3003 AC4: schema-delta-timeout-fail-closed-wired-compat + #2277 lineage ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3003 AC4: warm");
-    CHECK(href(svc, "schema-3003") == 3003, "3003 AC4: schema-3003");
-    CHECK(href(svc, "issue-3003") == 3003, "3003 AC4: issue-3003");
+    CHECK(href(svc, "schema-delta-timeout-fail-closed-wired-compat") == 3003,
+          "3003 AC4: schema-delta-timeout-fail-closed-wired-compat");
+    CHECK(href(svc, "signature-delta-timeout-fail-closed-wired-compat") == 3003,
+          "3003 AC4: signature-delta-timeout-fail-closed-wired-compat");
     CHECK(href(svc, "delta-timeout-fail-closed-wired") == 1, "3003 AC4: wired");
     CHECK(href(svc, "delta-timeout-fail-closed-total") >= 0, "3003 AC4: fail-closed total");
-    CHECK(href(svc, "schema-2277") == 2277, "3003 AC4: schema-2277 preserved");
+    CHECK(href(svc, "schema-delta-timeout-hard-gate-wired-compat") == 2277,
+          "3003 AC4: schema-delta-timeout-hard-gate-wired-compat preserved");
     CHECK(href(svc, "delta-timeout-reject-total") >= 0, "3003 AC4: #2277 reject key");
-    CHECK(href(svc, "schema-2913") == 2913, "3003 AC4: schema-2913 preserved");
+    CHECK(href(svc, "schema-solve-delta-locality-slo-wired-compat") == 2913,
+          "3003 AC4: schema-solve-delta-locality-slo-wired-compat preserved");
 }
 
 static void ac3003_5_source_and_linter() {
@@ -1945,17 +1991,21 @@ static void ac3190_5_existing_surfaces_preserved() {
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3190 AC5: warm");
     // #3031 surface (the sibling drain).
-    CHECK(href(svc, "schema-3031") == 3031, "3190 AC5: schema-3031 preserved");
+    CHECK(href(svc, "schema-pending-full-solve-residual") == 3031,
+          "3190 AC5: schema-pending-full-solve-residual preserved");
     CHECK(href(svc, "pending-full-solve-residual-wired") == 1, "3190 AC5: wired preserved");
     CHECK(href(svc, "pending-full-solve-residual-reject-total") >= 0,
           "3190 AC5: reject counter preserved");
     // #2913 surface (locality SLO).
-    CHECK(href(svc, "schema-2913") == 2913, "3190 AC5: schema-2913 preserved");
+    CHECK(href(svc, "schema-solve-delta-locality-slo-wired-compat") == 2913,
+          "3190 AC5: schema-solve-delta-locality-slo-wired-compat preserved");
     // #2994 surface (locality residual budget).
-    CHECK(href(svc, "schema-2994") == 2994, "3190 AC5: schema-2994 preserved");
+    CHECK(href(svc, "schema-delta-locality-budget-wired-compat") == 2994,
+          "3190 AC5: schema-delta-locality-budget-wired-compat preserved");
     // #3169 surface (clear partial) — no new public query key (#3169 AC);
     // reuse #3003 fail-closed schema + source-cite the clear helper.
-    CHECK(href(svc, "schema-3003") == 3003, "3190 AC5: schema-3003 fail-closed preserved");
+    CHECK(href(svc, "schema-delta-timeout-fail-closed-wired-compat") == 3003,
+          "3190 AC5: schema-delta-timeout-fail-closed-wired-compat fail-closed preserved");
     const auto impl3169 = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl3169.find("clear_partial_goals_and_unresolved") != std::string::npos,
           "3190 AC5: #3169 clear_partial helper preserved");
@@ -2577,7 +2627,7 @@ static void ac3360_4_source_and_linter() {
 // AC2 Soft observe allow
 // AC3 quiet (no residual) zero extra counters
 // AC4 commit_readiness hermetic force_reason 16
-// AC5 schema-3031 keys
+// AC5 schema-pending-full-solve-residual keys
 // AC6 source-cite + linter; no invent / no design
 
 static void ac3031_1_production_drain_escalate_reject() {
@@ -2757,18 +2807,22 @@ static void ac3031_4_commit_readiness_hermetic() {
 }
 
 static void ac3031_5_schema() {
-    std::println("\n--- #3031 AC5: schema-3031 + residual keys ---");
+    std::println("\n--- #3031 AC5: schema-pending-full-solve-residual + residual keys ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3031 AC5: warm");
-    CHECK(href(svc, "schema-3031") == 3031, "3031 AC5: schema-3031");
-    CHECK(href(svc, "issue-3031") == 3031, "3031 AC5: issue-3031");
+    CHECK(href(svc, "schema-pending-full-solve-residual") == 3031,
+          "3031 AC5: schema-pending-full-solve-residual");
+    CHECK(href(svc, "signature-pending-full-solve-residual") == 3031,
+          "3031 AC5: signature-pending-full-solve-residual");
     CHECK(href(svc, "pending-full-solve-residual-wired") == 1, "3031 AC5: wired");
     CHECK(href(svc, "pending-full-solve-residual-last") >= 0, "3031 AC5: last");
     CHECK(href(svc, "pending-full-solve-residual-observe-total") >= 0, "3031 AC5: observe");
     CHECK(href(svc, "pending-full-solve-residual-escalate-total") >= 0, "3031 AC5: escalate");
     CHECK(href(svc, "pending-full-solve-residual-reject-total") >= 0, "3031 AC5: reject");
-    CHECK(href(svc, "schema-2994") == 2994, "3031 AC5: schema-2994 preserved");
-    CHECK(href(svc, "schema-2913") == 2913, "3031 AC5: schema-2913 preserved");
+    CHECK(href(svc, "schema-delta-locality-budget-wired-compat") == 2994,
+          "3031 AC5: schema-delta-locality-budget-wired-compat preserved");
+    CHECK(href(svc, "schema-solve-delta-locality-slo-wired-compat") == 2913,
+          "3031 AC5: schema-solve-delta-locality-slo-wired-compat preserved");
 }
 
 static void ac3031_6_source_and_linter() {
@@ -3663,9 +3717,11 @@ static void ac3253_2_stamp_gate_dirty_residual() {
     CHECK(cr.force_reason_code == 16, "3253 AC2: force_reason 16");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3253 AC2: warm");
-    CHECK(href(svc, "schema-3253") == 3253, "3253 AC2: schema-3253");
+    CHECK(href(svc, "schema-pending-full-solve-residual-wired-compat") == 3253,
+          "3253 AC2: schema-pending-full-solve-residual-wired-compat");
     CHECK(href(svc, "repair-solved-residual-wired") == 1, "3253 AC2: wired");
-    CHECK(href(svc, "schema-3031") == 3031, "3253 AC2: schema-3031 preserved");
+    CHECK(href(svc, "schema-pending-full-solve-residual") == 3031,
+          "3253 AC2: schema-pending-full-solve-residual preserved");
     reset_pending_full_solve_residual_for_test();
 }
 
@@ -3777,9 +3833,11 @@ static void ac3253_6_source_and_linter() {
           "3253 AC6: remount reindex");
     CHECK(impl.find("dirty_count_ == 0") != std::string::npos, "3253 AC6: drain dirty residual");
     CHECK(ixx.find("Issue #3253") != std::string::npos, "3253 AC6: ixx cite");
-    CHECK(q.find("schema-3253") != std::string::npos, "3253 AC6: additive schema");
+    CHECK(q.find("schema-pending-full-solve-residual-wired-compat") != std::string::npos,
+          "3253 AC6: additive schema");
     CHECK(q.find("repair-solved-residual-wired") != std::string::npos, "3253 AC6: wired");
-    CHECK(q.find("schema-3031") != std::string::npos, "3253 AC6: #3031 preserved");
+    CHECK(q.find("schema-pending-full-solve-residual") != std::string::npos,
+          "3253 AC6: #3031 preserved");
     CHECK(t.find("ac3253_1_production_repair_solved_injected_dirty_rejects") != std::string::npos,
           "3253 AC6: AC1 test");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3253 AC6: build.py");

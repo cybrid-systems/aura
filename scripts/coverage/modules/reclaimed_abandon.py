@@ -69,7 +69,7 @@ def main() -> int:
         fails.append("AC1/AC4: abandon must consult fiber->is_done() (#2661)")
 
     must("reclaimed-abandon-total", "AC5 stats key", prim)
-    must("schema-3334", "AC5 schema on existing query", prim)
+    must("schema-aura-orch-k-reclaimed-abandon", "AC5 schema on existing query", prim)
     must("check_domain_gc", "AC5 wiring", wired_text)
     must("ac3334_5_source_and_linter", "AC5 test", test)
     # Ordering was a property of the deleted sequential chain (#5246):

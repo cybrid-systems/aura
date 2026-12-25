@@ -5,7 +5,7 @@
 //   AC1: Pure is_* (is_fixnum_hot / is_int) match classify; single low2 path
 //   AC2: as_int / pure arithmetic roundtrip (parity microbench proxy)
 //   AC3: AURA_HOT_CONTRACT on as_* (debug fail-closed; release elided)
-//   AC4: value_tag_hot_path_total + schema-2259 metrics
+//   AC4: value_tag_hot_path_total + schema-hotpath-contracts-wired-compat metrics
 //   AC5: Semantic parity — existing is_int/as_int behavior under eval
 //   AC6 (#4524): fixnum-first single-branch hot tests match the cold
 //   classifier (is_fixnum_hot bit0 form; is_float_hot low8 kind form)
@@ -137,7 +137,7 @@ static void ac3_contracts_present() {
 }
 
 static void ac4_metrics() {
-    std::println("\n--- AC4: value_tag_hot_path_total + schema-2259 ---");
+    std::println("\n--- AC4: value_tag_hot_path_total + schema-hotpath-contracts-wired-compat ---");
     const auto hot0 = value_tag_hot_path_total.load(std::memory_order_relaxed);
     note_value_tag_hot_path();
     (void)as_int(make_int(1));
@@ -165,8 +165,10 @@ static void ac4_metrics() {
     CHECK(inline_shape_of(make_int(5).val) == SHAPE_INT, "shape Fixnum");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2259") == 2259, "schema-2259");
-    CHECK(href(cs, "issue-2259") == 2259, "issue-2259");
+    CHECK(href(cs, "schema-hotpath-contracts-wired-compat") == 2259,
+          "schema-hotpath-contracts-wired-compat");
+    CHECK(href(cs, "signature-hotpath-contracts-wired-compat") == 2259,
+          "signature-hotpath-contracts-wired-compat");
     CHECK(href(cs, "value-tag-hotpath-zero-overhead-wired") == 1, "zero-overhead key");
     CHECK(href(cs, "value-tag-hotpath-2259-wired") == 1, "2259 wired key");
     CHECK(href(cs, "value-tag-hot-path-total") >= 0, "hot-path-total key");

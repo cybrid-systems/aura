@@ -7,8 +7,8 @@
 //        exit without new misses does not re-arm evidence consume
 //   AC3: healthy (no skips) → evidence force consumed unchanged
 //   AC4: Soft recover success clears without Full sample requirement
-//   AC5: Query keys additive (schema-2648); single bp; source-cite + linter
-//   AC6: dual-require / reject-on-miss production paths unchanged
+//   AC5: Query keys additive (schema-coercion-evidence-loss-wired-compat); single bp; source-cite +
+//   linter AC6: dual-require / reject-on-miss production paths unchanged
 
 #include "core/runtime_config.hh"
 #include "compiler/coercion_provenance_policy.hh"
@@ -254,8 +254,10 @@ static void ac5_query_schema() {
     std::println("\n--- #2648 AC5: query keys + source-cite ---");
     reset_i();
     CompilerService cs;
-    CHECK(href_health(cs, "schema-2648") == 2648, "AC5: health schema-2648");
-    CHECK(href_health(cs, "issue-2648") == 2648, "AC5: health issue-2648");
+    CHECK(href_health(cs, "schema-coercion-evidence-loss-wired-compat") == 2648,
+          "AC5: health schema-coercion-evidence-loss-wired-compat");
+    CHECK(href_health(cs, "signature-coercion-evidence-loss-wired-compat") == 2648,
+          "AC5: health signature-coercion-evidence-loss-wired-compat");
     CHECK(href_health(cs, "coercion-evidence-loss-bp") == 0, "AC5: vacuous loss bp");
     CHECK(href_health(cs, "coercion-evidence-loss-threshold-bp") ==
               static_cast<std::int64_t>(kCoercionEvidenceLossBpDefault),
@@ -264,10 +266,12 @@ static void ac5_query_schema() {
     CHECK(href_health(cs, "coercion-evidence-loss-force-consumed") >= 0, "AC5: force-consumed key");
     CHECK(href_health(cs, "coercion-evidence-loss-wired") == 1, "AC5: wired");
 
-    CHECK(href_fidelity(cs, "schema-2648") == 2648, "AC5: fidelity schema-2648");
+    CHECK(href_fidelity(cs, "schema-coercion-evidence-loss-wired-compat") == 2648,
+          "AC5: fidelity schema-coercion-evidence-loss-wired-compat");
     CHECK(href_fidelity(cs, "coercion-evidence-loss-bp") == 0, "AC5: fidelity loss-bp");
 
-    CHECK(href_tlch(cs, "schema-2648") == 2648, "AC5: type-linear-commit-health schema-2648");
+    CHECK(href_tlch(cs, "schema-coercion-evidence-loss-wired-compat") == 2648,
+          "AC5: type-linear-commit-health schema-coercion-evidence-loss-wired-compat");
     CHECK(href_tlch(cs, "coercion-evidence-loss-bp") == 0, "AC5: tlch loss-bp");
     CHECK(g_coercion_evidence_loss_wired.load() == 1, "AC5: wired live");
 

@@ -61,7 +61,7 @@ def main() -> int:
     must("observation-only", "AC3 Aura key", prim)
     must("reservation-held-by-source", "AC3 Aura key", prim)
     must("ownership", "AC3 Aura key", prim)
-    must("schema-3273", "AC3 schema stamp", prim)
+    must("schema-aura-orch-k-handoff-observation-only", "AC3 schema stamp", prim)
     must("handoff-observation-only-wired", "AC3 wired marker", prim)
     must("3273 AC1", "AC1 test", test)
     must("3273 AC2", "AC2 test", test)

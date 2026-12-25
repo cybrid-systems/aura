@@ -110,8 +110,8 @@ def main() -> int:
     must("dual_dep_graph_parity_fail_total", "AC4 fail_total", helper_win)
     must("partial_forced_full_by_impact_total", "AC4 distinguisher", helper_win)
     must("Issue #3255", "AC4 obs cite", obs)
-    must("schema-3255", "AC4 schema obs", q_obs)
-    must("schema-3255", "AC4 schema sweep", q_std)
+    must("schema-hybrid-deferred-cascade-wired-compat-a", "AC4 schema obs", q_obs)
+    must("schema-hybrid-deferred-cascade-wired-compat-a", "AC4 schema sweep", q_std)
     if "dual_dep_graph_parity_forced_full_total" in obs:
         fails.append("AC4: new dual_dep_graph_parity_forced_full_total (reuse existing distinguisher)")
     must("ac3255_4_metrics_soak_and_linter", "AC4/AC5 test", t)

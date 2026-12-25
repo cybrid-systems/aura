@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC2  Soft → would_allow stays true for mailbox reason alone
   AC3  zero samples quiet path (no hist walk in live fill)
   AC4  priority: commit_not_ready before mailbox_hold_slo
-  AC5  schema-2947 + deny-mailbox-hold-slo-total; #2590 preserved
+  AC5  schema-aura-orch-k-security-schedule-mailbox-hold-slo + deny-mailbox-hold-slo-total; #2590 preserved
   AC6  tests + build.py; no invent/design; #2587 independent
 
 Exit 0 = all rows satisfied.
@@ -89,11 +89,11 @@ def main() -> int:
             fails.append("AC4: mailbox_hold_slo must rank after posture_degraded in gate header")
 
     # AC5
-    must("schema-2947", "AC5", prim)
-    must("issue-2947", "AC5", prim)
+    must("schema-aura-orch-k-security-schedule-mailbox-hold-slo", "AC5", prim)
+    must("signature-aura-orch-k-security-schedule-mailbox-hold-slo", "AC5", prim)
     must("deny-mailbox-hold-slo-total", "AC5", prim)
     must("security-schedule-mailbox-hold-slo-wired", "AC5", prim)
-    must("schema-2590", "AC5", prim)
+    must("schema-security-schedule-gate-wired-compat", "AC5", prim)
     must("mailbox-hold-slo", "AC5", gate)
 
     # AC6

@@ -235,14 +235,17 @@ int run_test_post_compact_lifecycle() {
 #endif
     }
 
-    // ── Observability schema-2436 ──────────────────────────────────
+    // ── Observability schema-post-compact-lifecycle-wired-compat
+    // ──────────────────────────────────
     {
-        std::println("\n--- #2436 schema-2436 observability ---");
+        std::println("\n--- #2436 schema-post-compact-lifecycle-wired-compat observability ---");
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define z 3)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
-        CHECK(href(cs, "schema-2436") == 2436, "schema-2436");
-        CHECK(href(cs, "issue-2436") == 2436, "issue-2436");
+        CHECK(href(cs, "schema-post-compact-lifecycle-wired-compat") == 2436,
+              "schema-post-compact-lifecycle-wired-compat");
+        CHECK(href(cs, "signature-post-compact-lifecycle-wired-compat") == 2436,
+              "signature-post-compact-lifecycle-wired-compat");
         CHECK(href(cs, "post-compact-lifecycle-wired") == 1, "lifecycle wired");
         CHECK(href(cs, "post-compact-lifecycle-runs-total") >= 0, "runs total");
         CHECK(href(cs, "post-compact-lifecycle-soft-skip-total") >= 0, "soft skip");

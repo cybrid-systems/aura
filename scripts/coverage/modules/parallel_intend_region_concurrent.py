@@ -130,14 +130,14 @@ def main() -> int:
     # region-concurrent-eligible keys still present (additive per #2886).
     must("region-keys-supplied", "AC5", agent_prim)
     must("region-concurrent-batches", "AC5", agent_prim)
-    must("schema-2746", "AC5", agent_prim)
+    must("schema-schema-compat-aa", "AC5", agent_prim)
     # #2400 isolation-level + wired sentinel.
     must("isolation-level", "AC5", agent_prim)
     must("isolation-level-wired", "AC5", agent_prim)
-    must("schema-2400", "AC5", agent_prim)
+    must("schema-schema-compat-u", "AC5", agent_prim)
     # #2163 pure path preserved.
     must("pure-contract-violations", "AC5", agent_prim)
-    must("schema-2163", "AC5", agent_prim)
+    must("schema-schema-compat-o", "AC5", agent_prim)
     # #2838 force-lock surface preserved.
     must("parallel-intend-force-lock-default-applied-total", "AC5", agent_prim)
     # Soft / Off: zero behavior change beyond additive keys. The
@@ -145,8 +145,8 @@ def main() -> int:
     # — neither is changed by Soft / Off so behavior is identical.
 
     # ── AC6: source-cite + tests; no docs/design/; no invent ──
-    must("schema-2886", "AC6", agent_prim)
-    must("issue-2886", "AC6", agent_prim)
+    must("schema-best-effort-pure-compat", "AC6", agent_prim)
+    must("signature-best-effort-pure-compat", "AC6", agent_prim)
     must("parallel-intend-region-concurrent-wired", "AC6", agent_prim)
     must("2886", "AC6", test_pure)
     if "check_domain_misc" not in wired_text:

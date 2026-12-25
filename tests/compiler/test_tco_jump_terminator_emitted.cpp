@@ -5,7 +5,7 @@
 //   AC1: source has one Jump assign in transform; cites #2833; no "need Branch"
 //   AC2: runtime tail-call block ends with Jump, not Branch
 //   AC3: Jump target is callee entry; Call+Return removed
-//   AC4: schema-2833 query; this suite + linter; no docs/design/2833-*
+//   AC4: schema-tco-jump-terminator-compat query; this suite + linter; no docs/design/2833-*
 
 #include "test_harness.hpp"
 
@@ -144,14 +144,17 @@ int run_test_tco_jump_terminator_emitted() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2833 query keys ---");
+        std::println("\n--- AC4: schema-tco-jump-terminator-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2833") == 2833, "AC4: schema-2833");
-        CHECK(href(cs, "issue-2833") == 2833, "AC4: issue-2833");
+        CHECK(href(cs, "schema-tco-jump-terminator-compat") == 2833,
+              "AC4: schema-tco-jump-terminator-compat");
+        CHECK(href(cs, "signature-tco-jump-terminator-compat") == 2833,
+              "AC4: signature-tco-jump-terminator-compat");
         CHECK(href(cs, "tco-jump-terminator-wired") == 1, "AC4: wired");
         CHECK(href(cs, "tco-jump-terminator-issue") == 2833, "AC4: issue key");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2833") != std::string::npos, "AC4: obs schema-2833");
+        CHECK(obs.find("schema-tco-jump-terminator-compat") != std::string::npos,
+              "AC4: obs schema-tco-jump-terminator-compat");
         auto lint = read_file("scripts/coverage/modules/tco_jump_terminator.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2833") != std::string::npos, "AC4: linter cites 2833");

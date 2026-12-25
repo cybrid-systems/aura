@@ -607,7 +607,8 @@ int run_test_concurrent_clone_hygiene_depth() {
         reset_capability_effects_for_test();
     }
     {
-        std::println("\n--- #3544 AC5: source-cite + schema-3544 + no invent ---");
+        std::println("\n--- #3544 AC5: source-cite + schema-hygiene-violation-se-emit-total-compat "
+                     "+ no invent ---");
         const auto me = read_file("src/compiler/macro_expansion.cpp");
         const auto ixx = read_file("src/compiler/macro_expansion.ixx");
         const auto q = read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
@@ -618,7 +619,8 @@ int run_test_concurrent_clone_hygiene_depth() {
         CHECK(ixx.find("kConcurrentTopLevelCloneIssue = 3544") != std::string::npos,
               "3544 AC5: stamp");
         CHECK(ixx.find("clone_in_flight") != std::string::npos, "3544 AC5: per-fiber slot END");
-        CHECK(q.find("schema-3544") != std::string::npos, "3544 AC5: schema-3544");
+        CHECK(q.find("schema-hygiene-violation-se-emit-total-compat") != std::string::npos,
+              "3544 AC5: schema-hygiene-violation-se-emit-total-compat");
         CHECK(q.find("clone-macro-body-concurrent-refused-total") != std::string::npos,
               "3544 AC5: query key");
         CHECK(q.find("schema-2806") != std::string::npos ||

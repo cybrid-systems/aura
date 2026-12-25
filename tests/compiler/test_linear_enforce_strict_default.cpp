@@ -9,7 +9,7 @@
 //   AC3: Soft-mode still works when forced Soft; Soft incomplete continues.
 //   AC4: Metrics linear_provenance_hard_fail_total + linear_enforce_mode
 //        on query:post-steal-closed-loop-stats / linear-ownership-enforcement
-//        with schema-2207.
+//        with schema-linear-enforce-strict-default-compat-a.
 //   AC5: Composite commit hard-block path unchanged (#2108).
 
 #include "core/runtime_config.hh"
@@ -168,22 +168,27 @@ static void ac3_soft_forced() {
           "AC3: no hard-fail under Soft");
 }
 
-// AC4: query surface schema-2207 + hard_fail keys
+// AC4: query surface schema-linear-enforce-strict-default-compat-a + hard_fail keys
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query schema-2207 + hard_fail keys ---");
+    std::println(
+        "\n--- AC4: query schema-linear-enforce-strict-default-compat-a + hard_fail keys ---");
     restore_linear_enforce_production_default_for_test();
     CompilerService cs;
-    CHECK(href_ps(cs, "schema-2207") == 2207, "post-steal schema-2207");
-    CHECK(href_ps(cs, "issue-2207") == 2207, "post-steal issue-2207");
+    CHECK(href_ps(cs, "schema-linear-enforce-strict-default-compat-a") == 2207,
+          "post-steal schema-linear-enforce-strict-default-compat-a");
+    CHECK(href_ps(cs, "signature-linear-enforce-strict-default-compat-a") == 2207,
+          "post-steal signature-linear-enforce-strict-default-compat-a");
     CHECK(href_ps(cs, "linear-enforce-mode") == 1, "post-steal mode Strict");
     CHECK(href_ps(cs, "linear_enforce_mode") == 1, "underscore mode key");
     CHECK(href_ps(cs, "linear-provenance-hard-fail-total") >= 0, "hard-fail dash key");
     CHECK(href_ps(cs, "linear_provenance_hard_fail_total") >= 0, "hard-fail underscore key");
     CHECK(href_ps(cs, "linear-enforce-strict-default") == 1, "strict-default flag");
-    CHECK(href_ps(cs, "schema-2103") == 2103, "2103 lineage retained");
-    CHECK(href_ps(cs, "schema-2182") == 2182, "2182 lineage retained");
+    CHECK(href_ps(cs, "schema-linear-enforce-mode-wired-compat") == 2103, "2103 lineage retained");
+    CHECK(href_ps(cs, "schema-linear-enforce-strict-default-compat") == 2182,
+          "2182 lineage retained");
 
-    CHECK(href_enf(cs, "schema-2207") == 2207, "enforcement schema-2207");
+    CHECK(href_enf(cs, "schema-linear-enforce-strict-default-compat-a") == 2207,
+          "enforcement schema-linear-enforce-strict-default-compat-a");
     CHECK(href_enf(cs, "linear-provenance-hard-fail-total") >= 0, "enforcement hard-fail");
     CHECK(href_enf(cs, "linear_enforce_mode") == 1, "enforcement mode Strict");
 

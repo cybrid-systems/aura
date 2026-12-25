@@ -13,7 +13,7 @@ Contract (one row per AC):
   AC2 query_matcher skip_macro_introduced hard filter (#2763 cite)
   AC3 Soft/opt-in include-macro path preserved
   AC4 Quiet already-synced early return (zero rebuild)
-  AC5 Additive query-pattern-delta-rebuild-total + hygiene-filtered + schema-2763;
+  AC5 Additive query-pattern-delta-rebuild-total + hygiene-filtered + schema-query-pattern-delta-rebuild-wired-compat;
      schema 1503/2123 preserved; no docs/design/*
   AC6 Extend test_query_pattern_default_hygiene.cpp; this linter wired.
 
@@ -90,8 +90,8 @@ def main() -> int:
     must_key("query-pattern-delta-rebuild-total", "AC5", q)
     must_key("query-pattern-full-rebuild-total", "AC5", q)
     must_key("query-pattern-hygiene-filtered-total", "AC5", q)
-    must_key("schema-2763", "AC5", q)
-    must_key("issue-2763", "AC5", q)
+    must_key("schema-query-pattern-delta-rebuild-wired-compat", "AC5", q)
+    must_key("signature-query-pattern-delta-rebuild-wired-compat", "AC5", q)
     must("1503", "AC5", q)  # schema lineage
     must("2123", "AC5", q)  # hygiene lineage
     must("pattern_hygiene_filtered_total", "AC5", met)

@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 is_consuming takes IRInstruction; operands[2] for RefCountOp; #2829
   AC2 refcount_inc_false_positive metric + note path
   AC3 test suite present (inc clean / dec UaM)
-  AC4 linter wired; schema-2829; no docs/design/2829-*; no test_issue_2829.cpp
+  AC4 linter wired; schema-linear-ownership-refcount-inc-wired-compat; no docs/design/2829-*; no test_issue_2829.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -76,7 +76,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_compiler", "AC4", wired_text)
-    must("schema-2829", "AC4", obs)
+    must("schema-linear-ownership-refcount-inc-wired-compat", "AC4", obs)
     must("linear-ownership-refcount-inc-false-positive-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

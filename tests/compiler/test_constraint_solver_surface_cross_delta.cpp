@@ -8,8 +8,8 @@
 //   AC3: retained blame anchors restore continuity across clear
 //   AC4: let_poly_instantiate_with_provenance stamps mark_let_poly_dirty
 //   AC5: selective_adt_guardshape_renarrow counts IfExpr under dirty roots
-//   AC6: query:type-incremental-fidelity-stats schema-2028 + wire keys
-//   AC7: multi-delta stress — counters monotonic; service smoke
+//   AC6: query:type-incremental-fidelity-stats schema-adt-guardshape-renarrow-wired-compat + wire
+//   keys AC7: multi-delta stress — counters monotonic; service smoke
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -69,7 +69,7 @@ static void ac1_source() {
     auto h = read_file("src/compiler/type_checker.ixx");
     auto impl = read_file("src/compiler/type_checker_impl.cpp");
     auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
-    if (q.find("schema-2028") == std::string::npos)
+    if (q.find("schema-adt-guardshape-renarrow-wired-compat") == std::string::npos)
         q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     auto m = read_file("src/compiler/observability_metrics.h");
     CHECK(!h.empty() && h.find("Issue #2028") != std::string::npos, "type_checker.ixx #2028");
@@ -81,7 +81,8 @@ static void ac1_source() {
     CHECK(!impl.empty() && impl.find("solve_delta_occurrence") != std::string::npos,
           "impl solve_delta_occurrence");
     CHECK(impl.find("selective_adt_guardshape_renarrow") != std::string::npos, "impl renarrow");
-    CHECK(!q.empty() && q.find("schema-2028") != std::string::npos, "query schema-2028");
+    CHECK(!q.empty() && q.find("schema-adt-guardshape-renarrow-wired-compat") != std::string::npos,
+          "query schema-adt-guardshape-renarrow-wired-compat");
     CHECK(!m.empty() && m.find("solve_delta_occurrence_total") != std::string::npos,
           "metrics counters");
 }
@@ -190,7 +191,7 @@ static void ac5_selective_renarrow() {
 }
 
 static void ac6_query_schema() {
-    std::println("\n--- AC6: query schema-2028 ---");
+    std::println("\n--- AC6: query schema-adt-guardshape-renarrow-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
@@ -209,8 +210,10 @@ static void ac6_query_schema() {
 
     auto h = cs.eval("(engine:metrics \"query:type-incremental-fidelity-stats\")");
     CHECK(h && is_hash(*h), "fidelity hash");
-    CHECK(href(cs, "schema-2028") == 2028, "schema-2028");
-    CHECK(href(cs, "issue-2028") == 2028, "issue-2028");
+    CHECK(href(cs, "schema-adt-guardshape-renarrow-wired-compat") == 2028,
+          "schema-adt-guardshape-renarrow-wired-compat");
+    CHECK(href(cs, "signature-adt-guardshape-renarrow-wired-compat") == 2028,
+          "signature-adt-guardshape-renarrow-wired-compat");
     CHECK(href(cs, "solver-surface-wired") == 1, "solver-surface-wired");
     CHECK(href(cs, "solve-delta-occurrence-wired") == 1, "occurrence wired");
     CHECK(href(cs, "let-poly-instantiate-provenance-wired") == 1, "let-poly wired");
@@ -249,7 +252,7 @@ static void ac7_multi_delta_stress() {
           "continuity across multi-delta");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 2)").has_value(), "service eval ok");
-    CHECK(href(svc, "schema-2028") == 2028, "schema after eval");
+    CHECK(href(svc, "schema-adt-guardshape-renarrow-wired-compat") == 2028, "schema after eval");
 }
 
 } // namespace

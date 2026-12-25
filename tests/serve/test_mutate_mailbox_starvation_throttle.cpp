@@ -29,8 +29,10 @@
 //     production_defaults_active; soft fall-through (metric only).
 //   - src/compiler/evaluator_primitives_messaging.cpp: query:mf-mailbox-
 //     stats surfaces mutate-rejected-mailbox-starvation-total /
-//     mutate-rejected-mailbox-starvation-wired / schema-2587 / issue-2587
-//     (parallel #2551 / #2511 / #2347 issue surface).
+//     mutate-rejected-mailbox-starvation-wired /
+//     schema-mutate-rejected-mailbox-starvation-wired-compat /
+//     signature-mutate-rejected-mailbox-starvation-wired-compat (parallel #2551 / #2511 / #2347
+//     issue surface).
 //   - tests/serve/test_mutate_mailbox_starvation_throttle.cpp (this).
 //
 // No docs/design/ per #1655 / #1485.
@@ -213,8 +215,10 @@ int run_test_mutate_mailbox_starvation_throttle() {
         std::println("    fiber soft path + TransactionGuard host callback transitively).");
         std::println("  - src/compiler/evaluator_primitives_messaging.cpp: query:mf-");
         std::println("    mailbox-stats surfaces mutate-rejected-mailbox-starvation-total");
-        std::println("    / mutate-rejected-mailbox-starvation-wired / schema-2587 /");
-        std::println("    issue-2587 (parallel #2551 / #2511 / #2347 issue surface).");
+        std::println("    / mutate-rejected-mailbox-starvation-wired / "
+                     "schema-mutate-rejected-mailbox-starvation-wired-compat /");
+        std::println("    signature-mutate-rejected-mailbox-starvation-wired-compat (parallel "
+                     "#2551 / #2511 / #2347 issue surface).");
         std::println("  - tests/serve/test_mutate_mailbox_starvation_throttle.cpp.");
         std::println("  - no docs/design/ per #1655 / #1485.");
         CHECK(true, "AC4: source-cite listed above (no docs/design/)");

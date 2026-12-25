@@ -481,8 +481,10 @@ int run_test_grant_epoch_retain_restricted() {
               "AC6: epoch-fence-hit-total query key");
         CHECK(q.find("capability-fiber-hard-deny-total") != std::string::npos,
               "AC6: fiber-hard-deny-total query key");
-        CHECK(q.find("schema-2688") != std::string::npos, "AC6: schema-2688 sentinel");
-        CHECK(q.find("issue-2688") != std::string::npos, "AC6: issue-2688 sentinel");
+        CHECK(q.find("schema-capability-fiber-hard-deny-total-compat") != std::string::npos,
+              "AC6: schema-capability-fiber-hard-deny-total-compat sentinel");
+        CHECK(q.find("signature-capability-fiber-hard-deny-total-compat") != std::string::npos,
+              "AC6: signature-capability-fiber-hard-deny-total-compat sentinel");
         CHECK(q.find("capability-production-default-armed") != std::string::npos,
               "AC6: production-default-armed sentinel");
         // No design doc regression (per #1655).

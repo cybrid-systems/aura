@@ -60,8 +60,9 @@ int main() {
               "ref-get meta include");
         CHECK(href(cs, "query:production-safety-1047-1071-stats", "fmt-arity-fixed") == 1,
               "fmt arity fixed");
-        CHECK(href(cs, "query:production-safety-1047-1071-stats", "issue-1071") == 1071,
-              "issue-1071 field");
+        CHECK(href(cs, "query:production-safety-1047-1071-stats",
+                   "signature-ir-marker-hash-active-compat-a") == 1071,
+              "signature-ir-marker-hash-active-compat-a field");
     }
 
     // #1050 string-key kv hash
@@ -107,8 +108,9 @@ int main() {
               "sv feedback corrected");
         CHECK(href(cs, "query:production-safety-1097-1122-stats", "jit-fallback-status-clean") == 1,
               "jit fallback clean");
-        CHECK(href(cs, "query:production-safety-1097-1122-stats", "issue-1122") == 1122,
-              "issue-1122 field");
+        CHECK(href(cs, "query:production-safety-1097-1122-stats",
+                   "signature-open-cache-ir-bounds-compat-a") == 1122,
+              "signature-open-cache-ir-bounds-compat-a field");
     }
 
     // #1104 shape arity guard

@@ -250,8 +250,10 @@ static void ac2934_3_agent_metrics() {
           "AC3: nodes-skipped key");
     CHECK(stdlib.find("restamp-last-budget-exceeded") != std::string::npos,
           "AC3: last-budget-exceeded flag");
-    CHECK(stdlib.find("schema-2934") != std::string::npos, "AC3: schema-2934");
-    CHECK(obs.find("schema-2934") != std::string::npos, "AC3: hold-stats surface has schema-2934");
+    CHECK(stdlib.find("schema-aura-ast-k-restamp-budget") != std::string::npos,
+          "AC3: schema-aura-ast-k-restamp-budget");
+    CHECK(obs.find("schema-aura-ast-k-restamp-budget") != std::string::npos,
+          "AC3: hold-stats surface has schema-aura-ast-k-restamp-budget");
     CHECK(obs.find("restamp-budget-exceeded-total") != std::string::npos,
           "AC3: hold-stats exceeded key");
 }
@@ -278,7 +280,7 @@ static void ac2934_5_source_and_linter() {
 // ── Issue #3019: unified restamp after boundary / abort / steal / densify ──
 //   AC1: single unified_restamp_after_boundary called from all four sites.
 //   AC2: order is node gen → stable-ref → LifetimePin (source-cite).
-//   AC3: budget exceed marks torn visible; query keys additive schema-3019.
+//   AC3: budget exceed marks torn visible; query keys additive schema-aura-ast-k-unified-restamp.
 //   AC4: Soft steal/densify skip extra node/pin walks (skipped_extra).
 //   AC5: abort restore canary + steal×compact + query soak + no invent/design.
 
@@ -347,13 +349,18 @@ static void ac3019_3_budget_torn_visible() {
           "AC3: direct restamp does not invent torn via unified (entry is the gate)");
     const auto review = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(review.find("schema-3019") != std::string::npos, "AC3: schema-3019 on review surface");
+    CHECK(review.find("schema-aura-ast-k-unified-restamp") != std::string::npos,
+          "AC3: schema-aura-ast-k-unified-restamp on review surface");
     CHECK(review.find("unified-restamp-torn-visible-total") != std::string::npos,
           "AC3: torn-visible key");
     CHECK(review.find("unified-restamp-wired") != std::string::npos, "AC3: wired sentinel");
-    CHECK(obs.find("schema-3019") != std::string::npos, "AC3: schema-3019 on hold-stats");
-    CHECK(review.find("schema-3000") != std::string::npos, "AC3: restamp-lag keys preserved");
-    CHECK(review.find("schema-2934") != std::string::npos, "AC3: budget keys preserved");
+    CHECK(obs.find("schema-aura-ast-k-unified-restamp") != std::string::npos,
+          "AC3: schema-aura-ast-k-unified-restamp on hold-stats");
+    CHECK(review.find("schema-aura-core-provenance-k-query-stable-ref-restamp-lag") !=
+              std::string::npos,
+          "AC3: restamp-lag keys preserved");
+    CHECK(review.find("schema-aura-ast-k-restamp-budget") != std::string::npos,
+          "AC3: budget keys preserved");
     clear_restamp_budget_nodes_override_for_test();
 }
 
@@ -488,12 +495,16 @@ static void ac3041_4_schema_and_linter() {
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto iso = read_file("tests/core/test_tenant_isolation_enforcement.cpp");
     const auto build = read_file("build.py");
-    CHECK(qws.find("schema-3041") != std::string::npos, "AC4: query-epoch-stats schema-3041");
+    CHECK(qws.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+          "AC4: query-epoch-stats schema-soft-observe-not-hard-guarantee-compat");
     CHECK(qws.find("restamp-budget-query-epoch-stale-total") != std::string::npos,
           "AC4: query-epoch-stats counter key");
-    CHECK(qfile.find("schema-3041") != std::string::npos, "AC4: stable-ref-stats schema-3041");
-    CHECK(gen.find("schema-3041") != std::string::npos, "AC4: generation-stats schema-3041");
-    CHECK(obs.find("schema-3041") != std::string::npos, "AC4: hold-stats schema-3041");
+    CHECK(qfile.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+          "AC4: stable-ref-stats schema-soft-observe-not-hard-guarantee-compat");
+    CHECK(gen.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+          "AC4: generation-stats schema-soft-observe-not-hard-guarantee-compat");
+    CHECK(obs.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+          "AC4: hold-stats schema-soft-observe-not-hard-guarantee-compat");
     CHECK(fm.find("force_query_epoch_stale_from_restamp_budget") != std::string::npos,
           "AC4: unified restamp forces QueryEpoch");
     CHECK(fm.find("production") != std::string::npos, "AC4: production gate on force");
@@ -541,7 +552,8 @@ static void ac3058_2_over_budget_query_stable_visible() {
     CHECK(asr.find("Issue #3058") != std::string::npos, "AC2: as-stable-ref cites #3058");
     CHECK(qws.find("query:ensure-ref: restamp budget exceeded") != std::string::npos,
           "AC2: query:ensure-ref restamp-lag");
-    CHECK(qws.find("schema-3058") != std::string::npos, "AC2: ensure-ref hash torn schema");
+    CHECK(qws.find("schema-aura-ast-k-unified-restamp-query-visible") != std::string::npos,
+          "AC2: ensure-ref hash torn schema");
     CHECK(qws.find("restamp-generation-torn") != std::string::npos, "AC2: ensure-ref reports torn");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -576,14 +588,22 @@ static void ac3058_4_additive_schema() {
     const auto review = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
     const auto qmid = read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
-    CHECK(review.find("schema-3058") != std::string::npos, "AC4: generation-stats schema-3058");
+    CHECK(review.find("schema-aura-ast-k-unified-restamp-query-visible") != std::string::npos,
+          "AC4: generation-stats schema-aura-ast-k-unified-restamp-query-visible");
     CHECK(review.find("query-stable-ref-over-budget-visible-wired") != std::string::npos,
           "AC4: wired");
-    CHECK(q.find("schema-3058") != std::string::npos, "AC4: stable-ref-stats-hash schema-3058");
-    CHECK(qmid.find("schema-3058") != std::string::npos, "AC4: children-stable-stats schema-3058");
-    CHECK(review.find("schema-3000") != std::string::npos, "AC4: restamp-lag keys preserved");
-    CHECK(review.find("schema-3037") != std::string::npos, "AC4: torn keys preserved");
-    CHECK(review.find("schema-3019") != std::string::npos, "AC4: unified keys preserved");
+    CHECK(q.find("schema-aura-ast-k-unified-restamp-query-visible") != std::string::npos,
+          "AC4: stable-ref-stats-hash schema-aura-ast-k-unified-restamp-query-visible");
+    CHECK(qmid.find("schema-aura-ast-k-unified-restamp-query-visible") != std::string::npos,
+          "AC4: children-stable-stats schema-aura-ast-k-unified-restamp-query-visible");
+    CHECK(review.find("schema-aura-core-provenance-k-query-stable-ref-restamp-lag") !=
+              std::string::npos,
+          "AC4: restamp-lag keys preserved");
+    CHECK(review.find("schema-aura-core-provenance-k-query-stable-ref-restamp-torn") !=
+              std::string::npos,
+          "AC4: torn keys preserved");
+    CHECK(review.find("schema-aura-ast-k-unified-restamp") != std::string::npos,
+          "AC4: unified keys preserved");
 }
 
 static void ac3058_5_canary_linter() {
@@ -658,10 +678,12 @@ static void ac3075_4_schema_and_linter() {
     const auto audit = read_file("src/compiler/typed_mutation_audit.h");
     const auto hh = read_file("src/core/workspace_epoch.hh");
     const auto build = read_file("build.py");
-    CHECK(qws.find("schema-3075") != std::string::npos, "AC4: query-epoch-stats schema-3075");
-    CHECK(qws.find("schema-3041") != std::string::npos, "AC4: 3041 preserved");
-    CHECK(qws.find("schema-2933") != std::string::npos, "AC4: 2933 preserved");
-    CHECK(qws.find("schema-2192") != std::string::npos, "AC4: 2192 preserved");
+    CHECK(qws.find("schema-query-epoch-production-strict-wired-compat") != std::string::npos,
+          "AC4: query-epoch-stats schema-query-epoch-production-strict-wired-compat");
+    CHECK(qws.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+          "AC4: 3041 preserved");
+    CHECK(qws.find("schema-query-result-tag-compat") != std::string::npos, "AC4: 2933 preserved");
+    CHECK(qws.find("schema-query-result-wired-compat") != std::string::npos, "AC4: 2192 preserved");
     CHECK(audit.find("Issue #3075") != std::string::npos, "AC4: apply_production cites #3075");
     CHECK(hh.find("kQueryEpochProductionStrictIssue = 3075") != std::string::npos, "AC4: stamp");
     CHECK(hh.find("do NOT OR production_defaults_active") != std::string::npos,

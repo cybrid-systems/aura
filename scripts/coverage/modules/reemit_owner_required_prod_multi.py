@@ -67,10 +67,10 @@ def main() -> int:
     must("3025 AC3", "AC3 test", named)
 
     # AC4
-    must("schema-3025", "AC4 schema", evq)
+    must("schema-reemit-owner-missing-reject-wired-compat", "AC4 schema", evq)
     must("reemit-owner-missing-reject-total", "AC4 query", evq)
     must("reemit-owner-missing-reject-wired", "AC4 wired", evq)
-    must("schema-2951", "AC4 preserve 2951", evq)
+    must("schema-cross-eval-hard-owner-scoped-wired-compat", "AC4 preserve 2951", evq)
     must("reemit_owner_missing_reject_total_v_read", "AC4 v_read", hdr)
     must("reemit_owner_missing_reject_total_v_read", "AC4 stub", stub)
     must("3025 AC4", "AC4 test", named)

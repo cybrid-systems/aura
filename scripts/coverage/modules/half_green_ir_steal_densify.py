@@ -82,7 +82,7 @@ def main() -> int:
     must("ac3063_health_schema", "AC4 health", health)
     must("check_domain_gc", "AC4 build", wired_text)
     must("check_domain_gc.py", "AC4 cmd", wired_text)
-    must_key("schema-3063", "AC4 query", q)
+    must_key("schema-steal-densify-success-invalidate", "AC4 query", q)
     must_key("steal-densify-success-invalidate-total", "AC4 query total", q)
     must_key("steal-densify-success-invalidate-wired", "AC4 query wired", q)
     if (ROOT / "tests" / "compiler" / "test_issue_3063.cpp").is_file():

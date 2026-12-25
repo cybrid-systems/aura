@@ -105,7 +105,7 @@ def main() -> int:
     must("outermost && !success", "AC5 outer abort", mb)
     must("ac3082_5_nested_fail_inflight_outer_abort_discards", "AC5 test", test)
     must("ac3082_6_schema_and_linter", "AC5 schema test", test)
-    must_key("schema-3082", "AC5 schema", q)
+    must_key("schema-aura-compiler-typed-audit-k-nested-occurrence-provisional", "AC5 schema", q)
     must_key("nested-occurrence-provisional-wired", "AC5 wired", q)
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("linear_fast_path_ok", "AC5 #2964 lineage", tma)

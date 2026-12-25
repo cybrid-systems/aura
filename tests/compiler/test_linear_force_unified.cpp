@@ -222,17 +222,23 @@ static void ac6_source_and_schema() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2545") == 2545, "AC6: schema-2545");
-    CHECK(href(cs, "issue-2545") == 2545, "AC6: issue-2545");
+    CHECK(href(cs, "schema-linear-force-rollback-wired-compat") == 2545,
+          "AC6: schema-linear-force-rollback-wired-compat");
+    CHECK(href(cs, "signature-linear-force-rollback-wired-compat") == 2545,
+          "AC6: signature-linear-force-rollback-wired-compat");
     CHECK(href(cs, "linear-force-unified") == 1, "AC6: linear-force-unified");
     CHECK(href(cs, "linear-force-rollback-wired") == 1, "AC6: wired sentinel");
     // Compatible lineage
-    CHECK(href(cs, "schema-2514") == 2514, "AC6: schema-2514 retained");
-    CHECK(href(cs, "schema-2357") == 2357, "AC6: schema-2357 retained");
+    CHECK(href(cs, "schema-linear-synth-authority-unified-compat") == 2514,
+          "AC6: schema-linear-synth-authority-unified-compat retained");
+    CHECK(href(cs, "schema-linear-synth-wired-compat") == 2357,
+          "AC6: schema-linear-synth-wired-compat retained");
     CHECK(href(cs, "linear-synth-authority-unified") == 1, "AC6: #2514 authority retained");
 
-    CHECK(q.find("schema-2545") != std::string::npos, "AC6: query security surface");
-    CHECK(mut.find("schema-2545") != std::string::npos, "AC6: mutate surface");
+    CHECK(q.find("schema-linear-force-rollback-wired-compat") != std::string::npos,
+          "AC6: query security surface");
+    CHECK(mut.find("schema-linear-force-rollback-wired-compat") != std::string::npos,
+          "AC6: mutate surface");
     CHECK(cmake.find("test_linear_force_unified") != std::string::npos, "AC6: cmake target");
     CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("linear_force_unified") != std::string::npos,

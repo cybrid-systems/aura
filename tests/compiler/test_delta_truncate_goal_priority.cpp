@@ -156,7 +156,8 @@ static void ac5_query_and_source() {
           "AC5: query reverify key");
     CHECK(q.find("delta-truncate-goal-priority-recovered-total") != std::string::npos,
           "AC5: query recovered key");
-    CHECK(q.find("schema-2508") != std::string::npos, "AC5: schema-2508");
+    CHECK(q.find("schema-delta-truncate-goal-priority-wired-compat") != std::string::npos,
+          "AC5: schema-delta-truncate-goal-priority-wired-compat");
     CHECK(cmake.find("test_delta_truncate_goal_priority") != std::string::npos,
           "AC5: cmake target");
     // #2277 TIMEOUT escalate path must remain.
@@ -167,12 +168,15 @@ static void ac5_query_and_source() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
-    CHECK(href(cs, "schema-2508") == 2508, "AC5: schema-2508 live");
-    CHECK(href(cs, "issue-2508") == 2508, "AC5: issue-2508");
+    CHECK(href(cs, "schema-delta-truncate-goal-priority-wired-compat") == 2508,
+          "AC5: schema-delta-truncate-goal-priority-wired-compat live");
+    CHECK(href(cs, "signature-delta-truncate-goal-priority-wired-compat") == 2508,
+          "AC5: signature-delta-truncate-goal-priority-wired-compat");
     CHECK(href(cs, "delta-truncate-goal-priority-wired") == 1, "AC5: wired");
     CHECK(href(cs, "delta-truncate-goal-priority-reverify-total") >= 0, "AC5: reverify total");
     CHECK(href(cs, "delta-truncate-goal-priority-recovered-total") >= 0, "AC5: recovered total");
-    CHECK(href(cs, "schema-2318") == 2318, "AC5: #2318 lineage retained");
+    CHECK(href(cs, "schema-delta-truncate-anti-starve-wired-compat") == 2318,
+          "AC5: #2318 lineage retained");
     CHECK(href(cs, "delta-truncate-force-full-solve-total") >= 0, "AC5: force-full still exposed");
 }
 

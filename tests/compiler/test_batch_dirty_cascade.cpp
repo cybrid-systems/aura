@@ -215,9 +215,10 @@ static void ac5_finish_dirty_sync() {
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:soa-dirty-stats\")");
     CHECK(h && is_hash(*h), "AC5: soa-dirty-stats hash");
-    CHECK(href(cs, "schema-2522") == 2522, "AC5: schema-2522");
+    CHECK(href(cs, "schema-soa-dirty-finish-wired-compat-a") == 2522,
+          "AC5: schema-soa-dirty-finish-wired-compat-a");
     CHECK(href(cs, "soa-batch-dirty-wired") == 1, "AC5: batch-dirty-wired");
-    CHECK(href(cs, "schema-2139") == 2139, "AC5: retain 2139 lineage");
+    CHECK(href(cs, "schema-soa-dirty-finish-wired-compat") == 2139, "AC5: retain 2139 lineage");
 
     // Production routing cites
     const auto svc = aura_test::service_module_source();

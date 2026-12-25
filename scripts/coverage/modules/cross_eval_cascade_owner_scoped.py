@@ -11,7 +11,7 @@ dirty set (peer force-stale). Hard invalidate keeps force-bump.
   AC3 single-eval / map size ≤1 unchanged
   AC4 Soft env opt-in preserved; production default arms throttle;
       soft cascade stamps owner TLS
-  AC5 additive query schema-2841; preserve 2713/2744/2606
+  AC5 additive query schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat; preserve 2713/2744/2606
   AC6 test extension + linter; no docs/design/; no invent file
 
 Exit 0 = all rows satisfied.
@@ -71,12 +71,12 @@ def main() -> int:
     must("production_defaults_active()", "AC4", cpp)
 
     # AC5 — additive query
-    must("schema-2841", "AC5", q)
-    must("issue-2841", "AC5", q)
+    must("schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat", "AC5", q)
+    must("signature-cross-eval-epoch-cascade-owner-scoped-default-wired-compat", "AC5", q)
     must("cross-eval-epoch-cascade-owner-scoped-default-wired", "AC5", q)
-    must("schema-2744", "AC5", q)
-    must("schema-2713", "AC5", q)
-    must("schema-2606", "AC5", q)
+    must("schema-cross-eval-epoch-action-throttled-total-compat", "AC5", q)
+    must("schema-cross-eval-epoch-bump-wired-compat", "AC5", q)
+    must("schema-reemit-cross-eval-filter-wired-compat", "AC5", q)
 
     # AC6 — tests + linter + no invent/design
     must("ac2841_1_dual_eval_cascade_owner_scoped", "AC6", t)

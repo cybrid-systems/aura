@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC2  policy 0 → process default; watch uses resolve_bp_threshold
   AC3  spec 0 → always_reject (spec-admit-off); documented asymmetry
   AC4  load_mailbox_bp_recent shared by spawn + watch
-  AC5  additive schema-2948 + resolve counter; Soft unchanged
+  AC5  additive schema-aura-orch-k-bp-threshold-ssot + resolve counter; Soft unchanged
   AC6  tests + build.py; no invent/design
 
 Exit 0 = all rows satisfied.
@@ -74,11 +74,11 @@ def main() -> int:
 
     # AC5
     must("bp_threshold_resolve_total", "AC5", spawn)
-    must("schema-2948", "AC5", prim)
+    must("schema-aura-orch-k-bp-threshold-ssot", "AC5", prim)
     must("bp-threshold-resolve-total", "AC5", prim)
     must("bp-threshold-ssot-wired", "AC5", prim)
     must("kBpThresholdSsotIssue", "AC5", spawn)
-    must("schema-2887", "AC5", prim)
+    must("schema-schema-compat-ab", "AC5", prim)
 
     # AC6
     must("check_domain_misc", "AC6", wired_text)

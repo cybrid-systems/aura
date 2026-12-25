@@ -61,7 +61,7 @@
     (begin (display "FAIL-2916 string-quota-error\n") (set! ok #f)))
 (resource:quota-set "strings" 0)
 
-; Issue #2997: lock SLO + recommend + schema-2997 on the same stats surface.
+; Issue #2997: lock SLO + recommend + schema-prim-heap-quota-hot-path on the same stats surface.
 (define long (list 1 2 3 4 5 6 7 8 9))
 (define s3 (engine:metrics "query:prim-heap-quota-stats"))
 (if (and (integer? (hash-ref s3 "lock-hold-ns")) (>= (hash-ref s3 "lock-hold-ns") 0))
@@ -80,9 +80,9 @@
 (if (integer? (hash-ref s3 "recommend"))
     #t
     (begin (display "FAIL-2997 recommend\n") (set! ok #f)))
-(if (= (hash-ref s3 "schema-2997") 2997)
+(if (= (hash-ref s3 "schema-prim-heap-quota-hot-path") 2997)
     #t
-    (begin (display "FAIL-2997 schema-2997\n") (set! ok #f)))
+    (begin (display "FAIL-2997 schema-prim-heap-quota-hot-path\n") (set! ok #f)))
 
 ; Soft-hit: limit just above a bulk list so 70% fires without reject.
 (define s4 (engine:metrics "query:prim-heap-quota-stats"))

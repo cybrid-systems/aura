@@ -9,7 +9,7 @@
 //        and the caller fan-in still sees the new body through eval/JIT.
 //   AC2: an arity change is still rejected before the mirror (no skip bump).
 //   AC3: a return-type change moves caller types and is NOT narrowed away.
-//   AC4: query surface exposes the schema-5876 counters.
+//   AC4: query surface exposes the schema-type-stable-mirror-wired-compat counters.
 
 #include "test_harness.hpp"
 #include "compiler/mutate_type_gate.hh"
@@ -181,9 +181,11 @@ static int run_test_rebind_fanin_sig_stable() {
 
     // -- AC4: query surface --
     {
-        std::println("\n--- AC4: schema-5876 query keys ---");
-        CHECK(href(cs, "schema-5876") == 5876, "AC4: schema-5876");
-        CHECK(href(cs, "issue-5876") == 5876, "AC4: issue-5876");
+        std::println("\n--- AC4: schema-type-stable-mirror-wired-compat query keys ---");
+        CHECK(href(cs, "schema-type-stable-mirror-wired-compat") == 5876,
+              "AC4: schema-type-stable-mirror-wired-compat");
+        CHECK(href(cs, "signature-type-stable-mirror-wired-compat") == 5876,
+              "AC4: signature-type-stable-mirror-wired-compat");
         CHECK(href(cs, "type-stable-mirror-wired") == 1, "AC4: wired");
         CHECK(href(cs, "type-cone-mirror-changed-total") >= 0, "AC4: changed counter");
         CHECK(href(cs, "type-cone-mirror-skipped-unchanged-total") >= 0, "AC4: skipped counter");

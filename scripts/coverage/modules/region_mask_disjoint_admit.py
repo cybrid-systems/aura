@@ -13,7 +13,7 @@ Contract (one row per AC):
      isolation preserved.
   AC3 Soft / sandbox=off → metric-only.
   AC4 Quiet path (either mask==0) → #2724 equality only (zero extra work).
-  AC5 Additive mutation-region-mask-disjoint-admit-total + schema-2757;
+  AC5 Additive mutation-region-mask-disjoint-admit-total + schema-wired-compat-b;
      all #2724/#2754 keys preserved; no docs/design/*.
   AC6 Extend test_mailbox_hold_starvation_hard.cpp; linter wired.
 
@@ -85,12 +85,12 @@ def main() -> int:
     must("Issue #2757", "AC5", q)
     must_key("mutation-region-mask-disjoint-admit-total", "AC5", q)
     must_key("mutation-region-mask-disjoint-wired", "AC5", q)
-    must('"schema-2757"', "AC5", q)
-    must('"issue-2757"', "AC5", q)
+    must('"schema-wired-compat-b"', "AC5", q)
+    must('"signature-wired-compat-b"', "AC5", q)
     must_key("mutation-region-concurrent-admit-total", "AC5 #2724", q)
     must_key("mutation-region-concurrent-cone-admit-total", "AC5 #2754", q)
-    must('"schema-2724"', "AC5", q)
-    must('"schema-2754"', "AC5", q)
+    must('"schema-wired-compat"', "AC5", q)
+    must('"schema-wired-compat-a"', "AC5", q)
 
     # AC6 — tests + linter + no docs/design.
     must("ac2757_1_zero_key_mask_disjoint_admit", "AC6", t)

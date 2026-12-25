@@ -19,7 +19,7 @@ Contract (one row per AC):
        change to existing query keys; new query:capability-effect-stats
        keys: capability-durable-session-bound-total /
        production-durable-session-bound-wired /
-       durable-sticky-escape-wired / schema-3177 / issue-3177.
+       durable-sticky-escape-wired / schema-capability-durable-grant-deny-total-compat / signature-capability-durable-grant-deny-total-compat.
   AC5  Source-cite evaluator_security.cpp + capability_model.hh +
        evaluator.ixx + evaluator_primitives_security.cpp +
        test_capability_single_use_consume.cpp (extended, not new
@@ -144,8 +144,8 @@ def main() -> int:
     if "capability_durable_session_bound_total.load(" not in cap_model:
         fails.append("AC4: snapshot_capability_effect_stats must load the new counter")
     # evaluator_primitives_security.cpp must expose new query keys.
-    must("schema-3177", "AC4", posture)
-    must("issue-3177", "AC4", posture)
+    must("schema-capability-durable-grant-deny-total-compat", "AC4", posture)
+    must("signature-capability-durable-grant-deny-total-compat", "AC4", posture)
     must("capability-durable-session-bound-total", "AC4", posture)
     must("production-durable-session-bound-wired", "AC4", posture)
     must("durable-sticky-escape-wired", "AC4", posture)

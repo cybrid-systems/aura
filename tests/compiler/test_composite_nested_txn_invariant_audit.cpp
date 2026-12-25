@@ -5,10 +5,10 @@
 //   AC1: source cites #2027; composite counters + partial recover helpers
 //   AC2: composite_mode audit stamps composite_invariant_* counters
 //   AC3: nested_boundary || atomic_batch forces audit under Sampled
-//   AC4: query:typed-mutation-audit-trail schema-2027 + composite keys
-//   AC5: partial recover attempt path wired (source + counter surface)
-//   AC6: fine_rollback path remains consistent with composite full rollback
-//   AC7: service smoke — nested mutate under Full leaves trail wired
+//   AC4: query:typed-mutation-audit-trail schema-composite-nested-audit-wired-compat + composite
+//   keys AC5: partial recover attempt path wired (source + counter surface) AC6: fine_rollback path
+//   remains consistent with composite full rollback AC7: service smoke — nested mutate under Full
+//   leaves trail wired
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -82,7 +82,8 @@ static void ac1_source() {
     CHECK(!tc.empty() && tc.find("composite_mode") != std::string::npos,
           "typecheck composite_mode");
     CHECK(tc.find("cross_batch_linear_escape") != std::string::npos, "cross-batch escape scan");
-    CHECK(!q.empty() && q.find("schema-2027") != std::string::npos, "query schema-2027");
+    CHECK(!q.empty() && q.find("schema-composite-nested-audit-wired-compat") != std::string::npos,
+          "query schema-composite-nested-audit-wired-compat");
     CHECK(kTypedMutationAuditPassPhase >= 5, "phase >= 5");
 }
 
@@ -141,7 +142,8 @@ static void ac3_composite_forces_audit() {
 }
 
 static void ac4_query_schema_a() {
-    std::println("\n--- AC4: trail schema-2027 + composite keys ---");
+    std::println(
+        "\n--- AC4: trail schema-composite-nested-audit-wired-compat + composite keys ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
     CompilerService cs;
@@ -150,8 +152,10 @@ static void ac4_query_schema_a() {
                                                             nullptr);
     auto h = cs.eval("(engine:metrics \"query:typed-mutation-audit-trail\")");
     CHECK(h && is_hash(*h), "trail hash");
-    CHECK(trail_href(cs, "schema-2027") == 2027, "schema-2027");
-    CHECK(trail_href(cs, "issue-2027") == 2027, "issue-2027");
+    CHECK(trail_href(cs, "schema-composite-nested-audit-wired-compat") == 2027,
+          "schema-composite-nested-audit-wired-compat");
+    CHECK(trail_href(cs, "signature-composite-nested-audit-wired-compat") == 2027,
+          "signature-composite-nested-audit-wired-compat");
     CHECK(trail_href(cs, "composite-partial-recover-wired") == 1, "partial recover wired");
     CHECK(trail_href(cs, "composite-nested-audit-wired") == 1, "nested audit wired");
     CHECK(trail_href(cs, "composite-invariant-audits") >= 0, "composite-invariant-audits");
@@ -220,7 +224,8 @@ static void ac7_service_smoke() {
     CHECK(cs.eval("(mutate :rebind \"x\" \"100\")").has_value(), "mutate 1");
     CHECK(cs.eval("(mutate :rebind \"y\" \"200\")").has_value(), "mutate 2");
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval ok");
-    CHECK(trail_href(cs, "schema-2027") == 2027, "schema-2027 after mutates");
+    CHECK(trail_href(cs, "schema-composite-nested-audit-wired-compat") == 2027,
+          "schema-composite-nested-audit-wired-compat after mutates");
     CHECK(trail_href(cs, "composite-partial-recover-wired") == 1, "wired after mutates");
     CHECK(load_u64(g_typed_mutation_audit_counters.invariant_audits) >= 0, "audits observed");
 }
@@ -232,7 +237,8 @@ static void ac4121_trail_headroom_and_overflow() {
     reset_for_test();
     CompilerService cs;
     CHECK(trail_href(cs, "hash-overflow") != 1, "4121: planned cap does not overflow");
-    CHECK(trail_href(cs, "schema-2108") == 2108, "4121: late forensic key still present");
+    CHECK(trail_href(cs, "schema-linear-escape-commit-hard-block-wired-compat") == 2108,
+          "4121: late forensic key still present");
     aura_query_hash_set_force_cap(4);
     CHECK(trail_href(cs, "hash-overflow") == 1, "4121: force_cap hash-overflow");
     aura_query_hash_set_force_cap(0);

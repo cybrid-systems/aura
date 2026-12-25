@@ -12,7 +12,7 @@ Contract (one row per AC):
   AC2  true closed mailbox still Closed. linear-viol still Closed.
   AC3  Soft / no held_ref: zero extra (optional has_value short-circuit).
   AC4  existing #2663 / #3013 / #3111 gates remain (reject, not enqueue).
-  AC5  schema-3212 additive; schema-3013 preserved.
+  AC5  schema-agent-send-handoff-required-wired-compat additive; schema-agent-send-safe-handoff-required-total-compat preserved.
   AC6  tests extend test_orch_obs_facade; linter wired; no invent.
 
 Exit 0 = all rows satisfied.
@@ -85,9 +85,9 @@ def main() -> int:
     must("handoff_reject_total", "AC4 reject counter", mb)
 
     # AC5
-    must("schema-3212", "AC5 schema", agent)
+    must("schema-agent-send-handoff-required-wired-compat", "AC5 schema", agent)
     must("mailbox-handoff-required-wired", "AC5 wired", agent)
-    must("schema-3013", "AC5 3013 preserved", agent)
+    must("schema-agent-send-safe-handoff-required-total-compat", "AC5 3013 preserved", agent)
     must("3212 AC5", "AC5 test", test)
 
     # AC6

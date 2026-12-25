@@ -589,9 +589,10 @@ void ac8_skip_refuse_tenant_join() {
                          "\"process-se-tenant-unset-total\")");
     CHECK(unset && is_int(*unset) && as_int(*unset) >= 0,
           "3971: process-se-tenant-unset-total on capability-effect-stats");
-    auto sch =
-        cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\") \"schema-3971\")");
-    CHECK(sch && is_int(*sch) && as_int(*sch) == 3971, "3971: schema-3971 sentinel");
+    auto sch = cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\") "
+                       "\"schema-process-se-tenant-join\")");
+    CHECK(sch && is_int(*sch) && as_int(*sch) == 3971,
+          "3971: schema-process-se-tenant-join sentinel");
 
     const auto tmh = [&]() {
         for (const auto& p : {std::string("src/compiler/typed_mutation_audit.h"),

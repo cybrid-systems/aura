@@ -119,10 +119,12 @@ int main() {
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
                        "metrics-hash-overflow-wired") == 1,
               "3244 AC1: posture wired sentinel");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-3244") == 3244,
-              "3244 AC5: schema-3244 additive");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2534") == 2534,
-              "3244 AC5: schema-2534 preserved");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-aura-orch-k-security-schedule-metrics-hash-overflow") == 3244,
+              "3244 AC5: schema-aura-orch-k-security-schedule-metrics-hash-overflow additive");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-epoch-fence-hits-compat") == 2534,
+              "3244 AC5: schema-epoch-fence-hits-compat preserved");
 
         aura_query_hash_set_force_cap(4);
         CHECK(is_hash_expr(cs, "(engine:metrics \"query:security-posture\")"),
@@ -146,15 +148,16 @@ int main() {
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
                        "metrics-hash-overflow-total") > 0,
               "3244 AC1: overflow total surfaced");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "issue-3244") == 3244,
-              "3244 AC5: issue-3244");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "signature-aura-orch-k-security-schedule-metrics-hash-overflow") == 3244,
+              "3244 AC5: signature-aura-orch-k-security-schedule-metrics-hash-overflow");
         aura_engine_metrics_reset_hash_overflow_for_test();
         aura_query_hash_set_force_cap(0);
         aura_query_hash_reset_overflow_for_test();
         reset_for_test();
-        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "schema-3246") ==
-                  3246,
-              "3246 AC4: schema-3246 additive on facade");
+        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
+                       "schema-evolution-audit-suggested-next") == 3246,
+              "3246 AC4: schema-evolution-audit-suggested-next additive on facade");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
                        "suggested-next-code") == 1,
               "ac3246_3_soft: Soft suggested-next-code=soft-observe");
@@ -201,34 +204,37 @@ int main() {
             CHECK(ho != 1, std::format("ac3339_2_no_overflow: {} hash-overflow absent", q));
             CHECK(hash_int(cs, expr, "overflow") != 1, std::format("3339 AC2: {} overflow!=1", q));
         }
-        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "schema-3114") ==
-                  3114,
-              "3339 AC2: evolution schema-3114 present");
+        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
+                       "schema-evolution-audit-decision") == 3114,
+              "3339 AC2: evolution schema-evolution-audit-decision present");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
                        "suggested-next-code") >= 0,
               "3339 AC2: suggested-next-code present");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
                        "last-audit-mid") >= 0,
               "3339 AC2: last-audit-mid present");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2534") == 2534,
-              "3339 AC2 / #3499: security-posture schema-2534");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2225") == 2225,
-              "3499 AC1: full primitives posture also has schema-2225");
-        CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-commit-health\")", "schema-2613") ==
-                  2613,
-              "3339 AC2: type-linear-commit-health schema-2613");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-epoch-fence-hits-compat") == 2534,
+              "3339 AC2 / #3499: security-posture schema-epoch-fence-hits-compat");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-security-health-wired-compat-a") == 2225,
+              "3499 AC1: full primitives posture also has schema-security-health-wired-compat-a");
+        CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-commit-health\")",
+                       "schema-type-linear-commit-health") == 2613,
+              "3339 AC2: type-linear-commit-health schema-type-linear-commit-health");
         CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-evolution-snapshot\")",
-                       "schema-2897") == 2897,
-              "3339 AC2: type-linear-evolution-snapshot schema-2897");
-        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-playbook\")", "schema-2953") ==
-                  2953,
-              "3339 AC2: reload-recovery-playbook schema-2953");
-        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-state\")", "schema-2367") ==
-                  2367,
-              "3339 AC2 / #3846: reload-recovery-state schema-2367");
-        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-state\")", "schema-3096") ==
+                       "schema-type-linear-evolution-snapshot") == 2897,
+              "3339 AC2: type-linear-evolution-snapshot schema-type-linear-evolution-snapshot");
+        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-playbook\")",
+                       "schema-schema-s") == 2953,
+              "3339 AC2: reload-recovery-playbook schema-schema-s");
+        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-state\")",
+                       "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+              "3339 AC2 / #3846: reload-recovery-state "
+              "schema-orch-hot-update-health-throttle-wired-compat-b");
+        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-state\")", "schema-schema-v") ==
                   3096,
-              "3846/#3847 AC: reload-recovery-state schema-3096");
+              "3846/#3847 AC: reload-recovery-state schema-schema-v");
         const auto heal_wired = hash_int(cs, "(engine:metrics \"query:reload-recovery-state\")",
                                          "residual-force-auto-heal-wired");
         CHECK(heal_wired == 0 || heal_wired == 1,
@@ -252,7 +258,7 @@ int main() {
         CHECK(evix.find("kAgentDecisionFacadeHeadroom = 8") != std::string::npos,
               "3339 AC1: headroom constant 8");
         const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
+        CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
               "ac3339_3_plus20: planned 80 so +20 dummy keys without raise fails CI");
         CHECK(sec.find("kSecurityPosturePlannedKeys = 176") != std::string::npos,
               "3339 AC1 / #3499: posture planned 128 (2225 merge headroom)");
@@ -292,10 +298,12 @@ int main() {
         CHECK(hash_int(cs, dexpr, "overflow") != 1, "ac4140_2_no_overflow: densify overflow!=1");
         CHECK(hash_int(cs, dexpr, "would-allow-mutate") != -1,
               "4140 AC1: would-allow-mutate decision key present");
-        CHECK(hash_int(cs, dexpr, "schema-4140") == 4140, "4140 AC1: schema-4140 additive stamp");
-        CHECK(hash_int(cs, dexpr, "issue-4140") == 4140, "4140 AC1: issue-4140 additive stamp");
-        CHECK(hash_int(cs, dexpr, "schema-2619") == 2619,
-              "4140 AC1: schema-2619 preserved (no rename)");
+        CHECK(hash_int(cs, dexpr, "schema-pin-or-guard-soft-gate-wired-compat") == 4140,
+              "4140 AC1: schema-pin-or-guard-soft-gate-wired-compat additive stamp");
+        CHECK(hash_int(cs, dexpr, "signature-pin-or-guard-soft-gate-wired-compat") == 4140,
+              "4140 AC1: signature-pin-or-guard-soft-gate-wired-compat additive stamp");
+        CHECK(hash_int(cs, dexpr, "schema-moving-densify-health-wired-compat-b") == 2619,
+              "4140 AC1: schema-moving-densify-health-wired-compat-b preserved (no rename)");
         CHECK(hash_int(cs, dexpr, "moving-window-green") != -1,
               "4140 AC1: moving-window-green preserved (no rename)");
 
@@ -358,8 +366,10 @@ int main() {
               "4141 AC1: schema stamp preserved (no rename)");
         CHECK(hash_int(cs, cexpr, "mid-join-zero-deny") != -1,
               "4141 AC1: mid-join-zero-deny preserved (no rename)");
-        CHECK(hash_int(cs, cexpr, "schema-4141") == 4141, "4141 AC1: schema-4141 additive stamp");
-        CHECK(hash_int(cs, cexpr, "issue-4141") == 4141, "4141 AC1: issue-4141 additive stamp");
+        CHECK(hash_int(cs, cexpr, "schema-process-se-tenant-unset-total-compat") == 4141,
+              "4141 AC1: schema-process-se-tenant-unset-total-compat additive stamp");
+        CHECK(hash_int(cs, cexpr, "signature-process-se-tenant-unset-total-compat") == 4141,
+              "4141 AC1: signature-process-se-tenant-unset-total-compat additive stamp");
 
         const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
         CHECK(sec.find("kCapabilityEffectStatsPlannedKeys = 272") != std::string::npos,
@@ -403,10 +413,12 @@ int main() {
     {
         aura_query_hash_set_force_cap(0);
         aura_query_hash_reset_overflow_for_test();
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2534") == 2534,
-              "3499 AC1: schema-2534");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2225") == 2225,
-              "3499 AC1: schema-2225 on full primitives");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-epoch-fence-hits-compat") == 2534,
+              "3499 AC1: schema-epoch-fence-hits-compat");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-security-health-wired-compat-a") == 2225,
+              "3499 AC1: schema-security-health-wired-compat-a on full primitives");
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "ring-wrap-total") >= 0,
               "3499 AC2: ring-wrap-total");
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "wal-persisted-total") >=
@@ -417,8 +429,9 @@ int main() {
         CHECK(gap == 0 || gap == 1, "3499 AC2: audit-durable-gap is 0 or 1");
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "overflow") != 1,
               "3499 AC4: overflow!=1 under default cap");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-3499") == 3499,
-              "3499 AC1: schema-3499");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-audit-durable-gap-compat-a") == 3499,
+              "3499 AC1: schema-audit-durable-gap-compat-a");
         const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         // Issue #3881: obs_eval duplicate removed; security SSOT last-wins
         // is no longer a race. slim never ran register_eval_all.
@@ -444,17 +457,22 @@ int main() {
         // #5065: issue/schema stamps stay on drift-check and the not-found
         // hash. The default snapshot no longer carries them.
         {
-            auto issue_key = cs.eval("(hash-has-key? (engine:metrics) \"issue-3531\")");
-            auto schema_key = cs.eval("(hash-has-key? (engine:metrics) \"schema-3531\")");
+            auto issue_key =
+                cs.eval("(hash-has-key? (engine:metrics) \"signature-metrics-catalog-runtime\")");
+            auto schema_key =
+                cs.eval("(hash-has-key? (engine:metrics) \"schema-metrics-catalog-runtime\")");
             CHECK(issue_key && is_bool(*issue_key) && !as_bool(*issue_key),
-                  "5065: issue-3531 is not on the default engine:metrics snapshot");
+                  "5065: signature-metrics-catalog-runtime is not on the default engine:metrics "
+                  "snapshot");
             CHECK(schema_key && is_bool(*schema_key) && !as_bool(*schema_key),
-                  "5065: schema-3531 is not on the default engine:metrics snapshot");
+                  "5065: schema-metrics-catalog-runtime is not on the default engine:metrics "
+                  "snapshot");
         }
         CHECK(hash_int(cs, "(engine:metrics)", "catalog-runtime-wired") == 1,
               "3531 AC1: catalog-runtime-wired");
-        CHECK(hash_int(cs, "(stats:get \"stats:drift-check\")", "schema-3531") == 3531,
-              "3531 AC1: schema-3531 on drift-check (schema 1672 retained)");
+        CHECK(hash_int(cs, "(stats:get \"stats:drift-check\")", "schema-metrics-catalog-runtime") ==
+                  3531,
+              "3531 AC1: schema-metrics-catalog-runtime on drift-check (schema 1672 retained)");
         CHECK(hash_int(cs, "(stats:get \"stats:drift-check\")", "schema") == 1672,
               "3531 AC1: schema 1672 unchanged");
 
@@ -669,7 +687,7 @@ int main() {
 
     // ── Issue #3645: by-name lookup miss → typed not-found hash ──
     // AC1: typo'd / unregistered name is a stable failure hash (ok=#f,
-    //      status=not-found, name echoed, schema-3531), not void.
+    //      status=not-found, name echoed, schema-metrics-catalog-runtime), not void.
     // AC2: real forensic names keep their existing shapes (non-void, no ok key).
     // AC3: :prefix "query:" still lists #3603 forensic names; stats:drift-check
     //      resolves (no regression).
@@ -689,8 +707,9 @@ int main() {
             cs.eval("(string=? (hash-ref (engine:metrics \"query:no-such-3645\") \"name\") "
                     "\"query:no-such-3645\")");
         CHECK(miss_nm && is_bool(*miss_nm) && as_bool(*miss_nm), "3645 AC1: name echoed");
-        CHECK(hash_int(cs, "(engine:metrics \"query:no-such-3645\")", "schema-3531") == 3531,
-              "3645 AC1: schema-3531 stamp");
+        CHECK(hash_int(cs, "(engine:metrics \"query:no-such-3645\")",
+                       "schema-metrics-catalog-runtime") == 3531,
+              "3645 AC1: schema-metrics-catalog-runtime stamp");
         // AC2: success path untouched. Resolving forensic names keep their
         // existing shapes (non-void, no ok key). The issue's AC2 names
         // query:security-audit; its trail impl registers via the #2054
@@ -716,7 +735,8 @@ int main() {
         // AC5: source-cite + dual-track alignment + no invent.
         const auto src = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
         CHECK(src.find("\"not-found\"") != std::string::npos, "3645 AC5: status token");
-        CHECK(src.find("schema-3531") != std::string::npos, "3645 AC5: failure-hash stamp");
+        CHECK(src.find("schema-metrics-catalog-runtime") != std::string::npos,
+              "3645 AC5: failure-hash stamp");
         CHECK(src.find("Issue #3645") != std::string::npos, "3645 AC5: cite");
         CHECK(src.find("\"ok\", make_bool(false)") != std::string::npos,
               "3645 AC5: ok=#f only on the failure shape");
@@ -741,25 +761,26 @@ int main() {
     {
         aura_query_hash_reset_overflow_for_test();
         const auto soak0 = aura_query_hash_overflow_total();
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2534") == 2534,
-              "#3020 AC3: security-posture schema-2534");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-epoch-fence-hits-compat") == 2534,
+              "#3020 AC3: security-posture schema-epoch-fence-hits-compat");
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
                        "security-posture-wired") == 1,
               "#3020 AC3: security-posture-wired");
         CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "overflow") == -1,
               "#3020 AC3: security-posture no overflow under default cap");
-        CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-commit-health\")", "schema-2613") ==
-                  2613,
-              "#3020 AC3: type-linear-commit-health schema-2613");
+        CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-commit-health\")",
+                       "schema-type-linear-commit-health") == 2613,
+              "#3020 AC3: type-linear-commit-health schema-type-linear-commit-health");
         CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-commit-health\")",
                        "type-linear-commit-health-wired") == 1,
               "#3020 AC3: type-linear wired");
         CHECK(hash_int(cs, "(engine:metrics \"query:type-linear-commit-health\")", "overflow") ==
                   -1,
               "#3020 AC3: type-linear no overflow under default cap");
-        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-playbook\")", "schema-2953") ==
-                  2953,
-              "#3020 AC3: reload-recovery-playbook schema-2953");
+        CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-playbook\")",
+                       "schema-schema-s") == 2953,
+              "#3020 AC3: reload-recovery-playbook schema-schema-s");
         CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-playbook\")",
                        "playbook-wired") == 1,
               "#3020 AC3: playbook-wired");
@@ -768,9 +789,9 @@ int main() {
               "#3020 AC3: playbook-reject-cross-ws sentinel");
         CHECK(hash_int(cs, "(engine:metrics \"query:reload-recovery-playbook\")", "overflow") == -1,
               "#3020 AC3: playbook no overflow under default cap");
-        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "schema-3114") ==
-                  3114,
-              "#3114 AC1: evolution-audit-decision schema-3114");
+        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
+                       "schema-evolution-audit-decision") == 3114,
+              "#3114 AC1: evolution-audit-decision schema-evolution-audit-decision");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
                        "evolution-audit-decision-wired") == 1,
               "#3114 AC1: wired");
@@ -779,15 +800,15 @@ int main() {
               "#3114 AC5: observe-only");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "overflow") == -1,
               "#3114 AC4: no overflow under default cap");
-        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "schema-3205") ==
-                  3205,
-              "#3205 AC3: schema-3205 additive");
+        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
+                       "schema-evolution-audit-decision-durable") == 3205,
+              "#3205 AC3: schema-evolution-audit-decision-durable additive");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "durable-hit") ==
                   0,
               "#3205 AC2: default durable-hit=0");
-        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")", "schema-3242") ==
-                  3242,
-              "#3242 AC3: schema-3242 additive");
+        CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
+                       "schema-typed-summary-wal") == 3242,
+              "#3242 AC3: schema-typed-summary-wal additive");
         CHECK(hash_int(cs, "(engine:metrics \"query:evolution-audit-decision\")",
                        "typed-summary-from-wal") == 0,
               "#3242 AC2: default typed-summary-from-wal=0");
@@ -866,8 +887,8 @@ int main() {
         auto h = cs.eval("(engine:metrics \"query:security-posture\")");
         if (h && !is_void(*h)) {
             CHECK(is_hash(*h), "3282 AC3: security-posture still a hash after migration");
-            CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-3244") ==
-                      3244,
+            CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                           "schema-aura-orch-k-security-schedule-metrics-hash-overflow") == 3244,
                   "3282 AC4: existing key unchanged after migration");
         } else {
             CHECK(true, "3282 AC3: security-posture absent (s0) — skip");
@@ -890,7 +911,7 @@ int main() {
     // The previous unconditional `< 3 → 3` bump overwrote a confirmed
     // SE-ring hit just because WAL was on, breaking the Agent decision
     // tree under production force_wal. Pure conditional fallback — no
-    // I/O added, Soft zero-cost preserved, schema-3152/3114 sentinels
+    // I/O added, Soft zero-cost preserved, schema-marker-compat-r/3114 sentinels
     // unchanged.
     std::println("\n--- #3371: evolution-audit-decision forensic-source priority ---");
     {
@@ -915,10 +936,10 @@ int main() {
         CHECK(eps.find("forensic-source-trail") != std::string::npos &&
                   eps.find("forensic-source-se") != std::string::npos &&
                   eps.find("forensic-source-wal") != std::string::npos,
-              "3371 AC4: schema-3152 forensic-source-trail|se|wal sentinels unchanged");
-        CHECK(eps.find("schema-3152") != std::string::npos &&
-                  eps.find("schema-3114") != std::string::npos,
-              "3371 AC4: schema-3152 + schema-3114 unchanged");
+              "3371 AC4: schema-marker-compat-r forensic-source-trail|se|wal sentinels unchanged");
+        CHECK(eps.find("schema-marker-compat-r") != std::string::npos &&
+                  eps.find("schema-evolution-audit-decision") != std::string::npos,
+              "3371 AC4: schema-marker-compat-r + schema-evolution-audit-decision unchanged");
         CHECK(eps.find("query:evolution-audit-decision") != std::string::npos,
               "3371 AC4: query:evolution-audit-decision unchanged (no new query:* keys)");
         // AC5: build.py wires the linter.
@@ -1047,8 +1068,9 @@ int main() {
     // ── Issue #3881: one register_stats_impl per posture / isolation key ──
     {
         std::println("\n--- #3881: security-posture / tenant-isolation-stats SSOT ---");
-        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")", "schema-2534") == 2534,
-              "3881 AC2: full posture is schema-2534");
+        CHECK(hash_int(cs, "(engine:metrics \"query:security-posture\")",
+                       "schema-epoch-fence-hits-compat") == 2534,
+              "3881 AC2: full posture is schema-epoch-fence-hits-compat");
         CHECK(hash_int(cs, "(engine:metrics \"query:tenant-isolation-stats\")", "schema") == 1566,
               "3881 AC2: full isolation is schema 1566");
         const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");

@@ -68,9 +68,9 @@ static void ac1_default_serialized() {
     auto ser = cs.eval("(if (hash-ref (parallel-intend (vector (lambda () 1)) :timeout-ms 5000)"
                        "              \"eval-serialized\") 1 0)");
     CHECK(ser && is_int(*ser) && as_int(*ser) == 1, "eval-serialized=#t by default");
-    CHECK(href(cs, "(parallel-intend (vector (lambda () 1)) :timeout-ms 5000)", "schema-2081") ==
-              2081,
-          "schema-2081 retained");
+    CHECK(href(cs, "(parallel-intend (vector (lambda () 1)) :timeout-ms 5000)",
+               "schema-schema-compat-j") == 2081,
+          "schema-schema-compat-j retained");
     auto pure_flag = cs.eval(
         "(if (hash-ref (parallel-intend (vector (lambda () 1)) :timeout-ms 5000) \"pure\") 1 0)");
     CHECK(pure_flag && is_int(*pure_flag) && as_int(*pure_flag) == 0, "pure=#f by default");
@@ -91,7 +91,7 @@ static void ac2_pure_path_throughput() {
 
     auto ser = cs.eval(std::format("(if (hash-ref {} \"eval-serialized\") 1 0)", pure_expr));
     CHECK(ser && is_int(*ser) && as_int(*ser) == 0, "eval-serialized=#f under pure");
-    CHECK(href(cs, pure_expr, "schema-2163") == 2163, "schema-2163");
+    CHECK(href(cs, pure_expr, "schema-schema-compat-o") == 2163, "schema-schema-compat-o");
     CHECK(href(cs, pure_expr, "schema-pure-parallel") == 2163, "schema-pure-parallel");
     CHECK(href(cs, pure_expr, "pure-unlocked-tasks") > 0, "pure-unlocked-tasks > 0");
 
@@ -189,8 +189,8 @@ static void ac4_failure_policy_under_pure() {
                "retries-performed") >= 0,
           "retries-performed present under pure");
     CHECK(href(cs, "(parallel-intend (vector (lambda () 1)) :pure #t :timeout-ms 5000)",
-               "schema-2007") == 2007,
-          "schema-2007 under pure");
+               "schema-schema-compat-d") == 2007,
+          "schema-schema-compat-d under pure");
 }
 
 static void ac5_readme_docs() {
@@ -208,12 +208,13 @@ static void ac5_readme_docs() {
 }
 
 static void ac_stats_query() {
-    std::println("\n--- query:orch-module-stats schema-2163 ---");
+    std::println("\n--- query:orch-module-stats schema-schema-compat-o ---");
     CompilerService cs;
     CHECK(cs.eval("(parallel-intend (vector (lambda () 1)) :pure #t :timeout-ms 5000)").has_value(),
           "warm pure");
-    CHECK(href(cs, "(engine:metrics \"query:orch-module-stats\")", "schema-2163") == 2163,
-          "stats schema-2163");
+    CHECK(href(cs, "(engine:metrics \"query:orch-module-stats\")", "schema-schema-compat-o") ==
+              2163,
+          "stats schema-schema-compat-o");
     CHECK(href(cs, "(engine:metrics \"query:orch-module-stats\")", "pure-parallel-tasks-total") >=
               0,
           "pure-parallel-tasks-total key");

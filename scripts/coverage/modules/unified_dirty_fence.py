@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC1 mark_blocks_dirty → one bump_generation + note_logical (batch bit)
   AC2 quiet path: note_logical only on dirty marks (no free-running atomics)
   AC3 Shape #2617 compact≠storm isolation preserved; IR note does not bump shape
-  AC4 schema-2773 + unified-dirty-fence-advance-total; #2522/#2615 preserved
+  AC4 schema-soa-batch-dirty-discipline-hardened-compat + unified-dirty-fence-advance-total; #2522/#2615 preserved
   AC5 ac2773_* in test_batch_dirty_discipline + this linter; no docs/design/*
 
 Exit 0 = all rows satisfied.
@@ -108,11 +108,11 @@ def main() -> int:
             fails.append("AC3: note_logical must not bump shape")
 
     # AC4 — observability
-    must("schema-2773", "AC4", obs)
+    must("schema-soa-batch-dirty-discipline-hardened-compat", "AC4", obs)
     must("unified-dirty-fence-advance-total", "AC4", obs)
     must("unified-dirty-fence-wired", "AC4", obs)
-    must("schema-2522", "AC4", obs)
-    must("schema-2615", "AC4", obs)
+    must("schema-soa-dirty-finish-wired-compat-a", "AC4", obs)
+    must("schema-soa-batch-dirty-wired-compat", "AC4", obs)
 
     # AC5 — tests + wire
     must("ac2773_1_batch_one_fence_one_logical", "AC5", test)
@@ -134,7 +134,7 @@ def main() -> int:
         print(f"\n{len(fails)} contract row(s) failed", file=sys.stderr)
         return 1
     print(
-        "OK: Issue #2773 unified dirty fence protocol — logical epoch + batch one-fence + schema-2773 + #2617 isolation"
+        "OK: Issue #2773 unified dirty fence protocol — logical epoch + batch one-fence + schema-soa-batch-dirty-discipline-hardened-compat + #2617 isolation"
     )
     return 0
 

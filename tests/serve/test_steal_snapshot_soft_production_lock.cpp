@@ -119,20 +119,24 @@ int run_test_steal_snapshot_soft_production_lock() {
         aura::serve::set_steal_snapshot_soft_production_locked(saved_lock);
     }
 
-    // AC5: query schema-2372 + source-cite
+    // AC5: query schema-steal-snapshot-soft-production-locked-compat + source-cite
     {
-        std::println("\n--- AC5: query schema-2372 + source-cite ---");
+        std::println("\n--- AC5: query schema-steal-snapshot-soft-production-locked-compat + "
+                     "source-cite ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2372") == 2372, "schema-2372");
-        CHECK(href(cs, "issue-2372") == 2372, "issue-2372");
+        CHECK(href(cs, "schema-steal-snapshot-soft-production-locked-compat") == 2372,
+              "schema-steal-snapshot-soft-production-locked-compat");
+        CHECK(href(cs, "signature-steal-snapshot-soft-production-locked-compat") == 2372,
+              "signature-steal-snapshot-soft-production-locked-compat");
         CHECK(href(cs, "steal-snapshot-soft-forbidden-wired") == 1, "soft-forbidden-wired");
         const auto locked = href(cs, "steal-snapshot-soft-production-locked");
         CHECK(locked == 0 || locked == 1, "soft-production-locked 0|1");
         // Retain prior schema keys.
-        CHECK(href(cs, "schema-2346") == 2346, "2346 retained");
-        CHECK(href(cs, "schema-2310") == 2310, "2310 retained");
-        CHECK(href(cs, "schema-2184") == 2184, "2184 retained");
+        CHECK(href(cs, "schema-steal-snapshot-hard-wired-compat") == 2346, "2346 retained");
+        CHECK(href(cs, "schema-steal-snapshot-mismatch-force-deopt-total-compat") == 2310,
+              "2310 retained");
+        CHECK(href(cs, "schema-mutation-safety-snapshot-wired-compat") == 2184, "2184 retained");
 
         const auto fh = read_file("src/serve/fiber.h");
         const auto fc = read_file("src/serve/fiber.cpp");
@@ -142,7 +146,8 @@ int run_test_steal_snapshot_soft_production_lock() {
         CHECK(fc.find("Issue #2372") != std::string::npos, "fiber.cpp #2372");
         CHECK(sd.find("set_steal_snapshot_soft_production_locked(!dev_off)") != std::string::npos,
               "security_defaults wires lock");
-        CHECK(q.find("schema-2372") != std::string::npos, "query schema");
+        CHECK(q.find("schema-steal-snapshot-soft-production-locked-compat") != std::string::npos,
+              "query schema");
         CHECK(q.find("steal-snapshot-soft-forbidden-wired") != std::string::npos,
               "query wired key");
     }

@@ -6,7 +6,8 @@
 //   AC1: source inspects operands[2]; cites #2829; inc metric
 //   AC2: RefCountOp-inc + CellGet → use_after_move == 0
 //   AC3: RefCountOp-dec + CellGet → use_after_move >= 1
-//   AC4: schema-2829 query; this suite + linter; no docs/design/2829-*
+//   AC4: schema-linear-ownership-refcount-inc-wired-compat query; this suite + linter; no
+//   docs/design/2829-*
 
 #include "test_harness.hpp"
 
@@ -135,15 +136,18 @@ int run_test_linear_ownership_refcount_inc() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2829 query keys ---");
+        std::println("\n--- AC4: schema-linear-ownership-refcount-inc-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2829") == 2829, "AC4: schema-2829");
-        CHECK(href(cs, "issue-2829") == 2829, "AC4: issue-2829");
+        CHECK(href(cs, "schema-linear-ownership-refcount-inc-wired-compat") == 2829,
+              "AC4: schema-linear-ownership-refcount-inc-wired-compat");
+        CHECK(href(cs, "signature-linear-ownership-refcount-inc-wired-compat") == 2829,
+              "AC4: signature-linear-ownership-refcount-inc-wired-compat");
         CHECK(href(cs, "linear-ownership-refcount-inc-wired") == 1, "AC4: wired");
         CHECK(href(cs, "linear-ownership-refcount-inc-false-positive-total") >= 0,
               "AC4: false-positive total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2829") != std::string::npos, "AC4: obs schema-2829");
+        CHECK(obs.find("schema-linear-ownership-refcount-inc-wired-compat") != std::string::npos,
+              "AC4: obs schema-linear-ownership-refcount-inc-wired-compat");
         auto lint = read_file("scripts/coverage/modules/linear_ownership_refcount_inc.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2829") != std::string::npos, "AC4: linter cites 2829");

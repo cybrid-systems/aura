@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 enable cites #2821; force_reset; skip-reset metric
   AC2 test preserves multi-function SoA on second enable
   AC3 force_reset wipes; cold first enable OK
-  AC4 linter wired; schema-2821; no docs/design/2821-*; no test_issue_2821.cpp
+  AC4 linter wired; schema-enable-soa-dual-emit-skip-reset-wired-compat; no docs/design/2821-*; no test_issue_2821.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -68,7 +68,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_compiler", "AC4", wired_text)
-    must("schema-2821", "AC4", obs)
+    must("schema-enable-soa-dual-emit-skip-reset-wired-compat", "AC4", obs)
     must("enable-soa-dual-emit-skip-reset-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

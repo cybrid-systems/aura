@@ -359,15 +359,19 @@ void HotnessTable::lifecycle_note_rebind(std::uint64_t source_id, std::uint32_t 
         (void)other_key;
         if (!other.counter)
             continue;
-        if (!name.empty() && other.name != name)
+        if (name.empty()) {
+            if (!(other_key == key))
+                continue;
+        } else if (other.name != name) {
             continue;
-        other.counter->hits_since_bind.store(0, std::memory_order_relaxed);
+        }
+        other.counter->packed_counts.fetch_and(0xffffffff00000000ull, std::memory_order_relaxed);
         const std::uint64_t prev_epoch = other.counter->bound_epoch.load(std::memory_order_relaxed);
         other.counter->bound_epoch.store(std::max(prev_epoch, epoch), std::memory_order_relaxed);
         other.counter->bound_ms.store(now_ms, std::memory_order_relaxed);
     }
     if (name.empty()) {
-        counter->hits_since_bind.store(0, std::memory_order_relaxed);
+        counter->packed_counts.fetch_and(0xffffffff00000000ull, std::memory_order_relaxed);
         counter->bound_epoch.store(epoch, std::memory_order_relaxed);
         counter->bound_ms.store(now_ms, std::memory_order_relaxed);
     }
@@ -392,8 +396,10 @@ std::vector<BindingObservation> HotnessTable::lifecycle_snapshot(std::string_vie
             row.name = name;
             row.source_id = key.source_id();
             row.define_sym = key.define_sym();
-            row.activations = entry.counter->activations.load(std::memory_order_relaxed);
-            row.hits_since_bind = entry.counter->hits_since_bind.load(std::memory_order_relaxed);
+            const std::uint64_t packed =
+                entry.counter->packed_counts.load(std::memory_order_relaxed);
+            row.activations = packed >> 32u;
+            row.hits_since_bind = packed & 0xffffffffull;
             row.last_hit_tick = entry.counter->last_hit_tick.load(std::memory_order_relaxed);
             row.last_hit_ms = entry.counter->last_hit_ms.load(std::memory_order_relaxed);
             row.bound_epoch = entry.counter->bound_epoch.load(std::memory_order_relaxed);
@@ -437,6 +443,8 @@ void HotnessTable::record_lifecycle_hit_(const UnitKey& key, std::uint32_t delta
         std::shared_ptr<LifecycleCounter> counter;
         std::uint64_t gen = 0;
         std::uint32_t hits = 0;
+        std::uint64_t last_tick = 0;
+        bool has_tick = false;
         bool valid = false;
     };
     struct LifecycleTlsCache {
@@ -465,14 +473,22 @@ void HotnessTable::record_lifecycle_hit_(const UnitKey& key, std::uint32_t delta
         slot.counter = std::move(counter);
         slot.gen = gen;
         slot.hits = 0;
+        slot.last_tick = 0;
+        slot.has_tick = false;
         slot.valid = true;
     }
     if ((++slot.hits & 1023u) == 0)
         lifecycle_touch_(BindingKey{std::pair{key.source_id, key.define_sym}});
     auto& counter = *slot.counter;
-    counter.activations.fetch_add(delta, std::memory_order_relaxed);
-    counter.hits_since_bind.fetch_add(delta, std::memory_order_relaxed);
-    counter.last_hit_tick.store(tick_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    const std::uint64_t increment =
+        (static_cast<std::uint64_t>(delta) << 32u) | static_cast<std::uint64_t>(delta);
+    counter.packed_counts.fetch_add(increment, std::memory_order_relaxed);
+    const std::uint64_t current_tick = tick_.load(std::memory_order_relaxed);
+    if (!slot.has_tick || slot.last_tick != current_tick) {
+        counter.last_hit_tick.store(current_tick, std::memory_order_relaxed);
+        slot.last_tick = current_tick;
+        slot.has_tick = true;
+    }
     counter.last_hit_ms.store(steady_now_ms(), std::memory_order_relaxed);
 }
 

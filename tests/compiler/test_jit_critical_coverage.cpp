@@ -7,7 +7,7 @@
 //   AC2: critical_opcode_coverage_pct ≥ 80 with clean unhandled
 //   AC3: GuardShape/Linear/PrimCall/MakeClosure/Apply/Call stamps wired
 //   AC4: force_jit_consistency_check clean → consistency_violations == 0
-//   AC5: query:jit-consistency-stats schema-1917 + critical keys
+//   AC5: query:jit-consistency-stats schema-critical-hit-rate-gate-pct-compat + critical keys
 //   AC6: critical-hit-rate-gate-pct ≥ 80 (CI gate surface)
 //   AC7: hot-swap / mutate stress; schema holds; violations readable
 //   AC8: #1658 lineage fields retained (schema 1658)
@@ -121,15 +121,20 @@ static void ac4_consistency_zero() {
 }
 
 static void ac5_schema_a() {
-    std::println("\n--- AC5: query:jit-consistency-stats schema-1917 ---");
+    std::println(
+        "\n--- AC5: query:jit-consistency-stats schema-critical-hit-rate-gate-pct-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) (+ x 1)) (g 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:jit-consistency-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:jit-consistency-stats", "schema") == 1658, "lineage schema 1658");
-    CHECK(href(cs, "query:jit-consistency-stats", "schema-1917") == 1917, "schema-1917");
-    CHECK(href(cs, "query:jit-consistency-stats", "issue-1917") == 1917, "issue-1917");
+    CHECK(href(cs, "query:jit-consistency-stats", "schema-critical-hit-rate-gate-pct-compat") ==
+              1917,
+          "schema-critical-hit-rate-gate-pct-compat");
+    CHECK(href(cs, "query:jit-consistency-stats", "signature-critical-hit-rate-gate-pct-compat") ==
+              1917,
+          "signature-critical-hit-rate-gate-pct-compat");
     CHECK(href(cs, "query:jit-consistency-stats", "critical-opcode-count") == 13, "13 critical");
     CHECK(href(cs, "query:jit-consistency-stats", "make-closure-lowered-wired") == 1,
           "MakeClosure wire");
@@ -179,7 +184,9 @@ static void ac7_mutate_stress() {
         (void)cs.eval("(eval-current)");
         (void)cs.eval("(query :pattern '(define _ _))");
     }
-    CHECK(href(cs, "query:jit-consistency-stats", "schema-1917") == 1917, "schema holds");
+    CHECK(href(cs, "query:jit-consistency-stats", "schema-critical-hit-rate-gate-pct-compat") ==
+              1917,
+          "schema holds");
     CHECK(href(cs, "query:jit-consistency-stats", "critical-opcode-coverage-pct") >= 80,
           "coverage holds under stress");
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");

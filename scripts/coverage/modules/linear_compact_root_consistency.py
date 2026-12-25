@@ -7,7 +7,7 @@ Contract:
   AC2 Soft observe only
   AC3 last==0 / no compact → no extra collect
   AC4 same linear-root family as #2673 densify scan
-  AC5 additive schema-2984 on health / linear stats; preserve #2908/#2899/#2673
+  AC5 additive schema-linear-compact-root-mismatch-wired-compat-a on health / linear stats; preserve #2908/#2899/#2673
   AC6 source-cite evaluator_gc + arena hook + proof stamp; extend suite; no docs/design
 """
 
@@ -58,10 +58,10 @@ def main() -> int:
     must("scan_linear_roots_after_densify", "AC4", _read("src/compiler/evaluator_typecheck.cpp"))
     must("ac2984_4_family", "AC4", t)
 
-    must("schema-2984", "AC5", q)
-    must("schema-2673", "AC5", q)
-    must("schema-2899", "AC5", q)
-    must("schema-2908", "AC5", q)
+    must("schema-linear-compact-root-mismatch-wired-compat-a", "AC5", q)
+    must("schema-linear-compact-root-mismatch-wired-compat", "AC5", q)
+    must("schema-linear-ir-fastpath-wired-compat", "AC5", q)
+    must("schema-aura-compiler-shape-k-shape-compact-no-global-bump", "AC5", q)
     must("linear-compact-root-mismatch-observe-total", "AC5", q)
     must("ac2984_5_schema", "AC5", t)
 

@@ -28,8 +28,8 @@ AC4: Soft / idle force-JIT path → zero extra work.
 AC5: Additive schema; #2544 / #2502 / #2367 / #2601 surfaces remain
      compatible. New keys
      (aot-exhausted-min-dirty-retry-total / _success / _storm-skip /
-     _cap-hit / _wired) exposed on query:aot-stats. schema-2601 +
-     issue-2601 cross-linked on query:reload-recovery-state and the
+     _cap-hit / _wired) exposed on query:aot-stats. schema-schema-k +
+     signature-aot-exhausted-min-dirty-retry-wired-compat-a cross-linked on query:reload-recovery-state and the
      hot-update-registry-stats surface. The 4 new counters mirror
      into CompilerMetrics alongside the #2544 fields.
 
@@ -328,26 +328,26 @@ def main() -> int:
             "aot-exhausted-min-dirty-retry-storm-skip-total",
             "aot-exhausted-min-dirty-retry-cap-hit-total",
             "aot-exhausted-min-dirty-retry-wired",
-            "schema-2601",
-            "issue-2601",
+            "schema-schema-k",
+            "signature-aot-exhausted-min-dirty-retry-wired-compat-a",
         ):
             if key not in obs_eval:
                 failures.append(f"AC5: evaluator_primitives_obs_eval.cpp does not expose {key} on query:aot-stats")
 
-    # AC5 (cont.): evaluator_primitives_mutate.cpp cross-links schema-2601.
+    # AC5 (cont.): evaluator_primitives_mutate.cpp cross-links schema-schema-k.
     if not MUTATE.exists():
         failures.append("AC5: src/compiler/evaluator_primitives_mutate.cpp not found")
     else:
         mutate = MUTATE.read_text(encoding="utf-8", errors="replace")
-        if "schema-2601" not in mutate:
+        if "schema-schema-k" not in mutate:
             failures.append(
                 "AC5: evaluator_primitives_mutate.cpp does not cross-link "
-                "schema-2601 on query:reload-recovery-state (or related surface)"
+                "schema-schema-k on query:reload-recovery-state (or related surface)"
             )
-        if "issue-2601" not in mutate:
+        if "signature-aot-exhausted-min-dirty-retry-wired-compat-a" not in mutate:
             failures.append(
                 "AC5: evaluator_primitives_mutate.cpp does not cross-link "
-                "issue-2601 on query:reload-recovery-state (or related surface)"
+                "signature-aot-exhausted-min-dirty-retry-wired-compat-a on query:reload-recovery-state (or related surface)"
             )
 
     # AC5 (cont.): test file has #2601 ACs.
@@ -410,7 +410,7 @@ def main() -> int:
 
     print(
         "OK: all #2601 ACs satisfied (exhausted min-dirty retry closed loop — "
-        "4 counters + retry hook + policy knob + schema-2601 + tests)"
+        "4 counters + retry hook + policy knob + schema-schema-k + tests)"
     )
     return 0
 
@@ -536,14 +536,14 @@ def self_test() -> int:
             '{"aot-exhausted-min-dirty-retry-storm-skip-total", make_int(0)},\n'
             '{"aot-exhausted-min-dirty-retry-cap-hit-total", make_int(0)},\n'
             '{"aot-exhausted-min-dirty-retry-wired", make_int(1)},\n'
-            '{"schema-2601", make_int(2601)},\n'
-            '{"issue-2601", make_int(2601)},\n',
+            '{"schema-schema-k", make_int(2601)},\n'
+            '{"signature-aot-exhausted-min-dirty-retry-wired-compat-a", make_int(2601)},\n',
             encoding="utf-8",
         )
 
         good_mutate = tmp / "mutate.cpp"
         good_mutate.write_text(
-            '// mutate fixture\ninsert_kv("schema-2601", 2601);\ninsert_kv("issue-2601", 2601);\n',
+            '// mutate fixture\ninsert_kv("schema-schema-k", 2601);\ninsert_kv("signature-aot-exhausted-min-dirty-retry-wired-compat-a", 2601);\n',
             encoding="utf-8",
         )
 

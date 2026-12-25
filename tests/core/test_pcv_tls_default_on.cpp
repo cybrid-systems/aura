@@ -6,7 +6,7 @@
 //   AC2: Exclusive multi-round stress → tls hits > 0, lower cow_alloc vs off
 //   AC3: Fiber-steal policy still non-owner delete (source-cite + multi-thread)
 //   AC4: Alloc-count tests use override off carefully
-//   AC5: Observability hit/miss/recycle + schema-2521
+//   AC5: Observability hit/miss/recycle + schema-pcv-tls-production-default-on-compat
 
 #include "test_harness.hpp"
 
@@ -167,20 +167,22 @@ static void ac4_alloc_count_override() {
 
 // ── AC5: query surface ──
 static void ac5_query() {
-    std::println("\n--- AC5: hit/miss/recycle + schema-2521 ---");
+    std::println("\n--- AC5: hit/miss/recycle + schema-pcv-tls-production-default-on-compat ---");
     set_pcv_tls_scratch_for_test(true);
     reset_pcv_hotpath_metrics_for_test();
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:pcv-hotpath-stats\")");
     CHECK(h && is_hash(*h), "AC5: hash");
-    CHECK(href(cs, "schema-2521") == 2521, "AC5: schema-2521");
-    CHECK(href(cs, "issue-2521") == 2521, "AC5: issue-2521");
+    CHECK(href(cs, "schema-pcv-tls-production-default-on-compat") == 2521,
+          "AC5: schema-pcv-tls-production-default-on-compat");
+    CHECK(href(cs, "signature-pcv-tls-production-default-on-compat") == 2521,
+          "AC5: signature-pcv-tls-production-default-on-compat");
     CHECK(href(cs, "tls-scratch-production-default-on") == 1, "AC5: default-on sentinel");
     CHECK(href(cs, "tls-scratch-wired") == 1, "AC5: wired");
     CHECK(href(cs, "tls-scratch-hit-total") >= 0, "AC5: hit key");
     CHECK(href(cs, "tls-scratch-miss-total") >= 0, "AC5: miss key");
     CHECK(href(cs, "tls-scratch-recycle-total") >= 0, "AC5: recycle key");
-    CHECK(href(cs, "schema-2406") == 2406, "AC5: 2406 lineage");
+    CHECK(href(cs, "schema-pcv-tls-scratch-wired-compat") == 2406, "AC5: 2406 lineage");
     {
         auto p = make_n(4);
         for (int i = 0; i < 12; ++i)

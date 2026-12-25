@@ -8,7 +8,7 @@
 //        still triggers for nodes_changed >= 8 / linear
 //   AC4: Off strategy / AURA_SANDBOX=off unchanged (hard_gate false)
 //   AC5: Composite path uses same gate; cross_batch_linear_escape forces fail
-//   AC6: schema-2145 on query:typed-mutation-audit-trail
+//   AC6: schema-hard-gate-wired-compat on query:typed-mutation-audit-trail
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -203,7 +203,7 @@ static void ac5_composite_escape() {
 }
 
 static void ac6_schema_source() {
-    std::println("\n--- AC6: schema-2145 + source wiring ---");
+    std::println("\n--- AC6: schema-hard-gate-wired-compat + source wiring ---");
     auto aud = read_file("src/compiler/typed_mutation_audit.h");
     auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -214,7 +214,7 @@ static void ac6_schema_source() {
           "boundary hard gate");
     CHECK(tc.find("finish_mutate_hard_gate") != std::string::npos, "finish hard gate");
     CHECK(mut.find("finish_mutate_hard_gate") != std::string::npos, "mutate primitives call");
-    CHECK(mut.find("schema-2145") != std::string::npos, "schema in query");
+    CHECK(mut.find("schema-hard-gate-wired-compat") != std::string::npos, "schema in query");
     CHECK(kTypedMutationAuditPassPhase >= 7, "phase >= 7");
 
     reset_for_test();
@@ -222,7 +222,7 @@ static void ac6_schema_source() {
     CompilerService cs;
     seed(cs);
     set_strategy(AuditStrategy::Full);
-    CHECK(trail_href(cs, "schema-2145") == 2145, "schema-2145");
+    CHECK(trail_href(cs, "schema-hard-gate-wired-compat") == 2145, "schema-hard-gate-wired-compat");
     CHECK(trail_href(cs, "hard-gate-wired") == 1, "wired");
     CHECK(trail_href(cs, "hard-gate-audits-total") >= 0, "audits key");
     CHECK(trail_href(cs, "hard-gate-force-rollback-total") >= 0, "force key");
@@ -253,7 +253,9 @@ static void ac3217_deny_restore_then_stamp() {
           "ac3217_2: linear/densify abort clears proof before stamp");
     CHECK(jit.find("never Success-then-rollback") != std::string::npos,
           "ac3217_2: AOT fail stamps Error after swap refused");
-    CHECK(mut.find("schema-3217") != std::string::npos, "ac3217_3: schema-3217 on trail query");
+    CHECK(mut.find("schema-aura-compiler-typed-audit-k-deny-restore-then-stamp") !=
+              std::string::npos,
+          "ac3217_3: schema-aura-compiler-typed-audit-k-deny-restore-then-stamp on trail query");
     CHECK(mut.find("deny-restore-then-stamp-wired") != std::string::npos,
           "ac3217_3: wired sentinel");
     CHECK(aud.find("query:deny-restore") == std::string::npos,
@@ -314,9 +316,11 @@ static void ac3217_deny_restore_then_stamp() {
     CompilerService cs2;
     seed(cs2);
     set_strategy(AuditStrategy::Full);
-    CHECK(trail_href(cs2, "schema-3217") == 3217, "ac3217_3: query schema-3217");
+    CHECK(trail_href(cs2, "schema-aura-compiler-typed-audit-k-deny-restore-then-stamp") == 3217,
+          "ac3217_3: query schema-aura-compiler-typed-audit-k-deny-restore-then-stamp");
     CHECK(trail_href(cs2, "deny-restore-then-stamp-wired") == 1, "ac3217_3: wired == 1");
-    CHECK(trail_href(cs2, "schema-2145") == 2145, "ac3217_3: schema-2145 preserved");
+    CHECK(trail_href(cs2, "schema-hard-gate-wired-compat") == 2145,
+          "ac3217_3: schema-hard-gate-wired-compat preserved");
 }
 
 int run_test_hard_gate_full_strict() {

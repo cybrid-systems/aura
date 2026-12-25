@@ -11,7 +11,7 @@ Contract (one row per AC):
   AC3  #2837/#2935 slot-covered intermediates skip the pre-move block
   AC4  additive schema keys on densify-health / lifetime-pin-stats /
        live-compact-stats: auto-wire, required-enforced, breach-densify-fail,
-       pre-move-unpinned-block + schema-2971
+       pre-move-unpinned-block + schema-aura-core-lifetime-k-general-object-pin-create-densify
   AC5  Soft / unset: create is a single required_active load (no inventory)
   AC6  tests in existing Moving suite + coverage linter + no docs/design/
 
@@ -91,19 +91,19 @@ def main() -> int:
     must("ac2971_3_slot_covered_allows_densify", "AC3 test", test)
 
     # ── AC4: additive observability ──
-    must("schema-2971", "AC4 live-compact-stats", obs)
+    must("schema-aura-core-lifetime-k-general-object-pin-create-densify", "AC4 live-compact-stats", obs)
     must("general-object-pin-pre-move-unpinned-block-total", "AC4 live-compact-stats", obs)
     must("general-object-pin-auto-wire-total", "AC4 auto-wire preserved", obs)
     must("general-object-pin-required-enforced-total", "AC4 enforced preserved", obs)
     must("general-object-pin-required-breach-densify-fail-total", "AC4 breach-fail preserved", obs)
-    must("schema-2971", "AC4 densify-health", health)
+    must("schema-aura-core-lifetime-k-general-object-pin-create-densify", "AC4 densify-health", health)
     must("general-object-pin-auto-wire-total", "AC4 densify-health auto-wire", health)
     must("general-object-pin-required-enforced-total", "AC4 densify-health enforced", health)
     must("general-object-pin-required-breach-densify-fail-total", "AC4 densify-health breach-fail", health)
-    must("schema-2971", "AC4 lifetime-pin-stats", pinq)
+    must("schema-aura-core-lifetime-k-general-object-pin-create-densify", "AC4 lifetime-pin-stats", pinq)
     must("general-object-pin-auto-wire-total", "AC4 lifetime-pin-stats auto-wire", pinq)
-    must("schema-2709", "AC4 lineage 2709", obs)
-    must("schema-2840", "AC4 lineage 2840", obs)
+    must("schema-general-object-pin-adopt-site-count-compat", "AC4 lineage 2709", obs)
+    must("schema-general-object-pin-required-prod-default-wired-compat", "AC4 lineage 2840", obs)
 
     # ── AC5: Soft zero cost ──
     must("general_object_pin_required_active()", "AC5 create gate", arena)

@@ -199,13 +199,23 @@ static void ac5_schema_and_source() {
     std::println("\n--- #2506 AC5: schema/wired + source-cite ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
-    CHECK(href_int(cs, "query:aot-hot-update-health", "schema-2506") == 2506, "AC5: schema-2506");
-    CHECK(href_int(cs, "query:aot-hot-update-health", "issue-2506") == 2506, "AC5: issue-2506");
+    CHECK(href_int(cs, "query:aot-hot-update-health",
+                   "schema-aot-hot-update-health-wired-compat") == 2506,
+          "AC5: schema-aot-hot-update-health-wired-compat");
+    CHECK(href_int(cs, "query:aot-hot-update-health",
+                   "signature-aot-hot-update-health-wired-compat") == 2506,
+          "AC5: signature-aot-hot-update-health-wired-compat");
     CHECK(href_int(cs, "query:aot-hot-update-health", "aot-hot-update-health-wired") == 1,
           "AC5: wired");
-    CHECK(href_int(cs, "query:aot-hot-update-health", "schema-2367") == 2367, "AC5: lineage 2367");
-    CHECK(href_int(cs, "query:aot-hot-update-health", "schema-2094") == 2094, "AC5: lineage 2094");
-    CHECK(href_int(cs, "query:hot-update-health", "schema-2506") == 2506, "AC5: alias schema");
+    CHECK(href_int(cs, "query:aot-hot-update-health",
+                   "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+          "AC5: lineage 2367");
+    CHECK(href_int(cs, "query:aot-hot-update-health",
+                   "schema-orch-hot-update-health-throttle-wired-compat") == 2094,
+          "AC5: lineage 2094");
+    CHECK(href_int(cs, "query:hot-update-health", "schema-aot-hot-update-health-wired-compat") ==
+              2506,
+          "AC5: alias schema");
 
     const auto hh = read_file("src/compiler/aot_hot_update_health.hh");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp");

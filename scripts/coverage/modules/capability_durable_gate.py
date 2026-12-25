@@ -16,7 +16,7 @@ Contract (one row per AC):
        short-circuits: zero added cost, no privilege lookup, no deny.
   AC4  Allow counter (capability_durable_high_risk_grant_total) bumps ONLY
        on allow; #2882 forced-single-use surface unchanged.
-  AC5  Additive query keys only (schema-2967): capability-durable-grant-
+  AC5  Additive query keys only (schema-capability-compat): capability-durable-grant-
        deny-total + durable-grant-tenant-admin-wired + durable-grant-reason-
        wired; snapshot exposes capability_durable_grant_deny.
   AC6  Source-cite in evaluator_security.cpp + evaluator.ixx +
@@ -102,8 +102,8 @@ def main() -> int:
     must("capability_high_risk_forced_single_use_total", "AC4", sec)
 
     # ── AC5: additive query keys + snapshot ───────────────────────
-    must("schema-2967", "AC5", posture)
-    must("issue-2967", "AC5", posture)
+    must("schema-capability-compat", "AC5", posture)
+    must("signature-capability-compat", "AC5", posture)
     must("capability-durable-grant-deny-total", "AC5", posture)
     must("durable-grant-tenant-admin-wired", "AC5", posture)
     must("durable-grant-reason-wired", "AC5", posture)

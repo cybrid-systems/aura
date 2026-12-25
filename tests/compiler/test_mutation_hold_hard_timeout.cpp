@@ -8,7 +8,7 @@
 //   AC3: Nested (non-outermost) guards never force-fail independently
 //   AC4: Scheduler hook still fires on too_long
 //   AC5: Force-fail does not unlock early (ordering retained in source)
-//   AC6: query:mutation-boundary-hold-stats schema-2199 keys
+//   AC6: query:mutation-boundary-hold-stats schema-hard-timeout-force-fail-wired-compat keys
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -213,7 +213,7 @@ static void ac5_ordering() {
 
 // ── AC6: query schema ───────────────────────────────────────
 static void ac6_query_schema() {
-    std::println("\n--- AC6: query schema-2199 ---");
+    std::println("\n--- AC6: query schema-hard-timeout-force-fail-wired-compat ---");
     CompilerService cs;
     CompilerMetrics metrics;
     cs.evaluator().set_compiler_metrics(&metrics);
@@ -225,8 +225,10 @@ static void ac6_query_schema() {
         Evaluator::MutationBoundaryGuard g(cs.evaluator(), &ok);
         spin_us(3'000);
     }
-    CHECK(href(cs, "schema-2199") == 2199, "schema-2199");
-    CHECK(href(cs, "issue-2199") == 2199, "issue-2199");
+    CHECK(href(cs, "schema-hard-timeout-force-fail-wired-compat") == 2199,
+          "schema-hard-timeout-force-fail-wired-compat");
+    CHECK(href(cs, "signature-hard-timeout-force-fail-wired-compat") == 2199,
+          "signature-hard-timeout-force-fail-wired-compat");
     CHECK(href(cs, "hard-timeout-force-fail-wired") == 1, "wired");
     CHECK(href(cs, "long-mutation-forced-abort-total") >= 1, "abort total queryable");
     CHECK(href(cs, "long-mutation-strict-mode") == 1, "strict mode key");

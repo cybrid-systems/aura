@@ -141,7 +141,7 @@ def main() -> int:
     # AC5
     must("Issue #2616", "AC5", tags)
     must("#2259", "AC5", tags)
-    must("schema-2616", "AC5", obs)
+    must("schema-value-tag-stability-run-total-compat", "AC5", obs)
     must("value-tag-hotpath-ban-2616-wired", "AC5", obs)
     must("test_value_tag_hotpath_ban", "AC5", cmake)
     must("check_domain_misc", "AC5", wired_text)

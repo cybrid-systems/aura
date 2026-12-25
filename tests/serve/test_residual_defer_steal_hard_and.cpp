@@ -5,8 +5,8 @@
 //   AC1: Hard + residual non-zero after clear → fiber Cancel+Done; hard-fail +1
 //   AC2: Clean residual (already zero) → zero extra hard-fail / soft-leftover
 //   AC3: Soft mode + residual leftover → soft-leftover +1; no cancel
-//   AC4: Source-cite next to #2314 / #2377; schema-2546 additive keys
-//   AC5: Chaos soak lineage (#2513) counters present; clean soak hard-fail==0
+//   AC4: Source-cite next to #2314 / #2377; schema-residual-defer-steal-hard-and-wired-compat
+//   additive keys AC5: Chaos soak lineage (#2513) counters present; clean soak hard-fail==0
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -53,9 +53,9 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-// #2853 AC5: schema-2853 / production-residual-policy-lock-* /
-// hold-slo-effective / residual-defer-soft-for-test / hold-slo-soft-for-test
-// are registered on query:mutation-boundary-hold-stats (obs_eval.cpp), not
+// #2853 AC5: schema-production-residual-policy-lock-wired-compat /
+// production-residual-policy-lock-* / hold-slo-effective / residual-defer-soft-for-test /
+// hold-slo-soft-for-test are registered on query:mutation-boundary-hold-stats (obs_eval.cpp), not
 // gc-defer-reason-stats. Separate helper for that surface.
 static std::int64_t href_mbhs(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
@@ -216,7 +216,8 @@ static void ac3_soft_leftover_no_cancel() {
 
 // ── AC4: source-cite + schema ──
 static void ac4_source_and_schema() {
-    std::println("\n--- #2546 AC4: source-cite + schema-2546 ---");
+    std::println(
+        "\n--- #2546 AC4: source-cite + schema-residual-defer-steal-hard-and-wired-compat ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto hooks = read_file("src/core/gc_hooks.h");
     const auto worker = read_file("src/serve/worker.cpp");
@@ -243,21 +244,26 @@ static void ac4_source_and_schema() {
     CHECK(worker.find("#2546") != std::string::npos, "AC4: worker contract comment");
     CHECK(obs.find("residual_defer_steal_hard_fail_total{0}") != std::string::npos,
           "AC4: CompilerMetrics field");
-    CHECK(q.find("schema-2546") != std::string::npos, "AC4: schema-2546 on query");
+    CHECK(q.find("schema-residual-defer-steal-hard-and-wired-compat") != std::string::npos,
+          "AC4: schema-residual-defer-steal-hard-and-wired-compat on query");
     CHECK(q.find("residual-defer-steal-hard-fail-total") != std::string::npos,
           "AC4: hard-fail query key");
     CHECK(q.find("residual-defer-steal-hard-and-wired") != std::string::npos,
           "AC4: wired sentinel");
-    CHECK(q.find("schema-2314") != std::string::npos, "AC4: schema-2314 lineage retained");
+    CHECK(q.find("schema-residual-defer-steal-interlock-wired-compat") != std::string::npos,
+          "AC4: schema-residual-defer-steal-interlock-wired-compat lineage retained");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2546") == 2546, "AC4: schema-2546 live");
-    CHECK(href(cs, "issue-2546") == 2546, "AC4: issue-2546 live");
+    CHECK(href(cs, "schema-residual-defer-steal-hard-and-wired-compat") == 2546,
+          "AC4: schema-residual-defer-steal-hard-and-wired-compat live");
+    CHECK(href(cs, "signature-residual-defer-steal-hard-and-wired-compat") == 2546,
+          "AC4: signature-residual-defer-steal-hard-and-wired-compat live");
     CHECK(href(cs, "residual-defer-steal-hard-and-wired") == 1, "AC4: wired live");
     CHECK(href(cs, "residual-defer-steal-hard-fail-total") >= 0, "AC4: hard-fail key live");
     CHECK(href(cs, "residual-defer-steal-soft-leftover-total") >= 0, "AC4: soft key live");
-    CHECK(href(cs, "schema-2314") == 2314, "AC4: schema-2314 retained live");
+    CHECK(href(cs, "schema-residual-defer-steal-interlock-wired-compat") == 2314,
+          "AC4: schema-residual-defer-steal-interlock-wired-compat retained live");
 
     CHECK(cmake.find("test_residual_defer_steal_hard_and") != std::string::npos,
           "AC4: cmake target");
@@ -318,9 +324,10 @@ static void ac5_soak_lineage() {
 //      panic_checkpoint_cleared_on_steal_total bumped + clear()
 //      called on the residual eval. Soft / dev_off: no action.
 // AC4: additive query sentinel panic-checkpoint-cleared-on-steal-total +
-//      panic-checkpoint-cleared-on-steal-wired + schema-2667 + issue-2667
-//      surfaced via obs_jit.cpp (extends #2546 / #2314 / #2203 surfaces —
-//      additive, no break).
+//      panic-checkpoint-cleared-on-steal-wired +
+//      schema-panic-checkpoint-cleared-on-steal-wired-compat +
+//      signature-panic-checkpoint-cleared-on-steal-wired-compat surfaced via obs_jit.cpp (extends
+//      #2546 / #2314 / #2203 surfaces — additive, no break).
 // AC5: source-cite production lock in aura_evaluator_on_steal_complete +
 //      gc_hooks.h counter + getter + build.py linter wiring.
 static void ac2667_1_production_panic_checkpoint_clear() {
@@ -350,15 +357,20 @@ static void ac2667_2_query_sentinel_source_cite() {
           "2667 AC4: obs_jit.cpp exposes camelCase key");
     CHECK(obs.find("panic-checkpoint-cleared-on-steal-wired") != std::string::npos,
           "2667 AC4: obs_jit.cpp exposes panic-checkpoint-cleared-on-steal-wired sentinel");
-    CHECK(obs.find("schema-2667") != std::string::npos,
-          "2667 AC4: obs_jit.cpp schema-2667 sentinel");
-    CHECK(obs.find("issue-2667") != std::string::npos, "2667 AC4: obs_jit.cpp issue-2667 sentinel");
+    CHECK(obs.find("schema-panic-checkpoint-cleared-on-steal-wired-compat") != std::string::npos,
+          "2667 AC4: obs_jit.cpp schema-panic-checkpoint-cleared-on-steal-wired-compat sentinel");
+    CHECK(
+        obs.find("signature-panic-checkpoint-cleared-on-steal-wired-compat") != std::string::npos,
+        "2667 AC4: obs_jit.cpp signature-panic-checkpoint-cleared-on-steal-wired-compat sentinel");
     // Prior surfaces preserved (#2546, #2314, #2203 — additive schema).
-    CHECK(obs.find("schema-2546") != std::string::npos,
-          "2667 AC4: #2546 schema-2546 preserved (regression check)");
-    CHECK(obs.find("schema-2314") != std::string::npos,
-          "2667 AC4: #2314 schema-2314 preserved (regression check)");
-    CHECK(obs.find("issue-2203") != std::string::npos ||
+    CHECK(obs.find("schema-residual-defer-steal-hard-and-wired-compat") != std::string::npos,
+          "2667 AC4: #2546 schema-residual-defer-steal-hard-and-wired-compat preserved (regression "
+          "check)");
+    CHECK(obs.find("schema-residual-defer-steal-interlock-wired-compat") != std::string::npos,
+          "2667 AC4: #2314 schema-residual-defer-steal-interlock-wired-compat preserved "
+          "(regression check)");
+    CHECK(obs.find("signature-gc-defer-reason-stats-steal-complete-kv-compat") !=
+                  std::string::npos ||
               obs.find("residual-defer-cleared-on-steal-total") != std::string::npos,
           "2667 AC4: #2203 surface preserved (regression check)");
 }
@@ -373,7 +385,8 @@ static void ac2667_3_coverage_linter_wired() {
 // ── Issue #2853: production residual policy lock (Clear/Hard default; Soft
 //   only via sandbox=off or explicit test override). Extends #2546/#2667 test
 //   file per #81967. Covers Phase-5 MutationBoundaryGuard dtor policy +
-//   hold-SLO force-fail + gauge + query surface (schema-2853 additive).
+//   hold-SLO force-fail + gauge + query surface
+//   (schema-production-residual-policy-lock-wired-compat additive).
 //
 // AC1: production_defaults_active + sandbox unset → production_residual_policy_locked()
 //      is true. AURA_SANDBOX=off → lock inactive.
@@ -386,10 +399,12 @@ static void ac2667_3_coverage_linter_wired() {
 // AC5: Phase-5 dtor + production lock + residual non-zero → gauge bumps
 //      (forced_clear path applies; #2269 default B). Hold SLO + production
 //      lock + SLO breach → force-fail (mirrors #2349 production default).
-// AC6: query surface (query:mutation-boundary-hold-stats) exposes schema-2853
-//      + issue-2853 + production-residual-policy-lock-active gauge + lock-
-//      active-now sentinel + hold-slo-effective-soft-mode + residual-defer-
-//      soft-for-test + hold-slo-soft-for-test + wired sentinel.
+// AC6: query surface (query:mutation-boundary-hold-stats) exposes
+// schema-production-residual-policy-lock-wired-compat
+//      + signature-production-residual-policy-lock-wired-compat +
+//      production-residual-policy-lock-active gauge + lock- active-now sentinel +
+//      hold-slo-effective-soft-mode + residual-defer- soft-for-test + hold-slo-soft-for-test +
+//      wired sentinel.
 // AC7: source-cite (fiber.h helpers + .cpp definitions + mutation_hold_budget
 //      + evaluator_mutation_boundary Phase-5 + observability_metrics field +
 //      evaluator_primitives_obs_eval query keys).
@@ -500,7 +515,8 @@ static void ac2853_4_sandbox_off_always_soft() {
 }
 
 static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
-    std::println("\n--- #2853 AC5/AC6: Phase-5 gauge + query surface (schema-2853 additive) ---");
+    std::println("\n--- #2853 AC5/AC6: Phase-5 gauge + query surface "
+                 "(schema-production-residual-policy-lock-wired-compat additive) ---");
     CompilerService cs;
     CompilerMetrics metrics;
     cs.evaluator().set_compiler_metrics(&metrics);
@@ -509,8 +525,10 @@ static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
 
     // Warm eval for metrics registration.
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm eval");
-    CHECK(href_mbhs(cs, "schema-2853") == 2853, "AC5: schema-2853 live");
-    CHECK(href_mbhs(cs, "issue-2853") == 2853, "AC5: issue-2853 live");
+    CHECK(href_mbhs(cs, "schema-production-residual-policy-lock-wired-compat") == 2853,
+          "AC5: schema-production-residual-policy-lock-wired-compat live");
+    CHECK(href_mbhs(cs, "signature-production-residual-policy-lock-wired-compat") == 2853,
+          "AC5: signature-production-residual-policy-lock-wired-compat live");
     CHECK(href_mbhs(cs, "production-residual-policy-lock-wired") == 1, "AC5: wired sentinel live");
     CHECK(href_mbhs(cs, "production_residual_policy_lock_wired") == 1, "AC5: wired camelCase live");
     CHECK(href_mbhs(cs, "production-residual-policy-lock-active") == 1,
@@ -524,8 +542,8 @@ static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
     CHECK(href_mbhs(cs, "residual-defer-soft-for-test") == 0, "AC5: residual test override = off");
     CHECK(href_mbhs(cs, "hold-slo-soft-for-test") == 0, "AC5: hold-SLO test override = off");
 
-    // Source-cite: schema-2853 keys present in obs_eval.cpp + Phase-5 policy
-    // decision + gauge atomic wired in fiber.h.
+    // Source-cite: schema-production-residual-policy-lock-wired-compat keys present in obs_eval.cpp
+    // + Phase-5 policy decision + gauge atomic wired in fiber.h.
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto fh = read_file("src/serve/fiber.h");
@@ -544,7 +562,8 @@ static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
               emb.find("Soft env is IGNORED") != std::string::npos,
           "AC7: dtor documents Soft env IGNORED under production lock");
 
-    CHECK(obs.find("schema-2853") != std::string::npos, "AC7: obs_eval schema-2853 key");
+    CHECK(obs.find("schema-production-residual-policy-lock-wired-compat") != std::string::npos,
+          "AC7: obs_eval schema-production-residual-policy-lock-wired-compat key");
     CHECK(obs.find("production-residual-policy-lock-active-total") != std::string::npos,
           "AC7: obs_eval gauge key");
     CHECK(obs.find("hold-slo-effective-soft-mode") != std::string::npos,
@@ -575,12 +594,12 @@ static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
     CHECK(om.find("// #2853") != std::string::npos, "AC7: observability_metrics cites #2853");
 
     // Schema lineage preserved.
-    CHECK(obs.find("schema-2349") != std::string::npos,
-          "AC7: schema-2349 retained (regression check)");
-    CHECK(obs.find("schema-2269") != std::string::npos,
-          "AC7: schema-2269 retained (regression check)");
-    CHECK(obs.find("schema-2211") != std::string::npos,
-          "AC7: schema-2211 retained (regression check)");
+    CHECK(obs.find("schema-mutation-hold-slo-wired-compat") != std::string::npos,
+          "AC7: schema-mutation-hold-slo-wired-compat retained (regression check)");
+    CHECK(obs.find("schema-residual-defer-policy-wired-compat") != std::string::npos,
+          "AC7: schema-residual-defer-policy-wired-compat retained (regression check)");
+    CHECK(obs.find("schema-panic-defer-after-densify-wired-compat") != std::string::npos,
+          "AC7: schema-panic-defer-after-densify-wired-compat retained (regression check)");
 
     cs.evaluator().set_compiler_metrics(nullptr);
 }
@@ -630,7 +649,8 @@ static void ac2853_6_phase5_dtor_force_fail_hold_slo() {
 //        only; guarded by production_force + non-null checkpoint).
 //   AC3: same-eval continuity → transfer counter, no double-clear (#1727 /
 //        #2667 paths preserved).
-//   AC4: additive counters + query keys + schema-2890; #2846/#2667/#2710
+//   AC4: additive counters + query keys + schema-residual-defer-steal-checkpoint-wired-compat;
+//   #2846/#2667/#2710
 //        surfaces preserved.
 //   AC5: source-cite + linter + no docs/design/ per #1655.
 static void ac2890_1_prev_host_clear() {
@@ -694,15 +714,21 @@ static void ac2890_4_query_and_surface() {
           "2890 AC4: transfer-total query key");
     CHECK(obs.find("residual-defer-steal-checkpoint-wired") != std::string::npos,
           "2890 AC4: wired sentinel");
-    CHECK(obs.find("schema-2890") != std::string::npos, "2890 AC4: schema-2890");
-    CHECK(obs.find("issue-2890") != std::string::npos, "2890 AC4: issue-2890");
+    CHECK(obs.find("schema-residual-defer-steal-checkpoint-wired-compat") != std::string::npos,
+          "2890 AC4: schema-residual-defer-steal-checkpoint-wired-compat");
+    CHECK(obs.find("signature-aura-gc-hooks-k-residual-defer-steal-checkpoint") !=
+              std::string::npos,
+          "2890 AC4: signature-aura-gc-hooks-k-residual-defer-steal-checkpoint");
     // Prior surfaces preserved (#2846 / #2667 / #2710 — additive schema).
     // #2846 residual-defer-after-exit keys live on obs_eval.cpp surface.
     CHECK(obs_eval.find("residual-defer-after-exit-total") != std::string::npos ||
-              obs_eval.find("schema-2846") != std::string::npos,
+              obs_eval.find("schema-close-residual-defer-after-exit-wired-compat") !=
+                  std::string::npos,
           "2890 AC4: #2846 surface preserved");
-    CHECK(obs.find("schema-2667") != std::string::npos, "2890 AC4: schema-2667 preserved");
-    CHECK(obs.find("schema-2710") != std::string::npos, "2890 AC4: schema-2710 preserved");
+    CHECK(obs.find("schema-panic-checkpoint-cleared-on-steal-wired-compat") != std::string::npos,
+          "2890 AC4: schema-panic-checkpoint-cleared-on-steal-wired-compat preserved");
+    CHECK(obs.find("schema-panic-contract-hard-wired-compat") != std::string::npos,
+          "2890 AC4: schema-panic-contract-hard-wired-compat preserved");
 }
 
 static void ac2890_5_linter_and_no_design() {

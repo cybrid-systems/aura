@@ -6,7 +6,7 @@
 //        auto_partial counter advances; not vacuous-green
 //   AC2: Explicit expected_partial + has_work → matrix unchanged (SDO)
 //   AC3: Soft → observe only (auto_partial_observe); commit may succeed
-//   AC4: commit_readiness auto_partial reason code 6; schema-2610
+//   AC4: commit_readiness auto_partial reason code 6; schema-partial-compat
 //   AC5: Source-cite + linter; no docs/design
 
 #include "test_harness.hpp"
@@ -190,7 +190,7 @@ static void ac3_soft_observe() {
 
 // ── AC4: commit_readiness + schema ──
 static void ac4_readiness_and_schema() {
-    std::println("\n--- #2610 AC4: commit_readiness auto_partial + schema-2610 ---");
+    std::println("\n--- #2610 AC4: commit_readiness auto_partial + schema-partial-compat ---");
     // Pure readiness: auto + empty CS + hard → force_reason auto_partial / empty
     CommitReadinessInput in{};
     in.auto_partial_from_cone = true;
@@ -216,8 +216,8 @@ static void ac4_readiness_and_schema() {
     CHECK(r.force_reason_code == 5, "AC4: explicit expected → empty_cs=5");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2610") == 2610, "AC4: schema-2610");
-    CHECK(href(cs, "issue-2610") == 2610, "AC4: issue-2610");
+    CHECK(href(cs, "schema-partial-compat") == 2610, "AC4: schema-partial-compat");
+    CHECK(href(cs, "signature-partial-compat") == 2610, "AC4: signature-partial-compat");
     CHECK(href(cs, "composite-auto-partial-from-cone-wired") == 1, "AC4: wired");
     CHECK(href(cs, "composite-commit-auto-partial-from-cone-total") >= 0, "AC4: total key");
     CHECK(href(cs, "commit-readiness-force-reason-auto-partial") == 6, "AC4: reason sentinel 6");
@@ -244,7 +244,7 @@ static void ac5_source_cite() {
           "AC5: auto counter bump");
     CHECK(aud.find("auto_partial_from_cone") != std::string::npos, "AC5: readiness input field");
     CHECK(aud.find("auto_partial") != std::string::npos, "AC5: force_reason auto_partial");
-    CHECK(q.find("schema-2610") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-partial-compat") != std::string::npos, "AC5: query schema");
     CHECK(cmake.find("test_composite_auto_partial_from_cone") != std::string::npos, "AC5: cmake");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py script (manifest SSOT)");

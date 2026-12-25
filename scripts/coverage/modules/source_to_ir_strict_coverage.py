@@ -7,7 +7,7 @@ Contract (5 AC from issue body):
   AC2: Off / unit-test default remains soft
   AC3: Happy path (consistent map) zero extra cost beyond count_*
   AC4: Query surface (additive): source-to-ir-inconsistency-total +
-       source-to-ir-hard-fail-total + schema-2244 lineage
+       source-to-ir-hard-fail-total + schema-source-to-ir-hard-fail-total-compat lineage
   AC5: This script (contract rows for rebuild call sites + Strict gate
        + metric fields)
 
@@ -101,7 +101,7 @@ def check() -> list:
         fails,
     )
 
-    # AC4 — 2 new query keys + schema-2244 lineage on query:incremental-relower-stats
+    # AC4 — 2 new query keys + schema-source-to-ir-hard-fail-total-compat lineage on query:incremental-relower-stats
     _must(
         "source-to-ir-inconsistency-total" in q,
         "AC4: source-to-ir-inconsistency-total key missing in evaluator_primitives_obs_eval.cpp",
@@ -118,7 +118,11 @@ def check() -> list:
         fails,
     )
     _must("source_to_ir_hard_fail_total" in q, "AC4: source_to_ir_hard_fail_total (underscore form) key missing", fails)
-    _must("schema-2244" in q and "issue-2244" in q, "AC4: schema-2244 / issue-2244 lineage missing", fails)
+    _must(
+        "schema-source-to-ir-hard-fail-total-compat" in q and "signature-source-to-ir-hard-fail-total-compat" in q,
+        "AC4: schema-source-to-ir-hard-fail-total-compat / signature-source-to-ir-hard-fail-total-compat lineage missing",
+        fails,
+    )
 
     # AC5 — test surface covers 3 new ACs (AC7/8/9 in #2045 test file)
     _must(

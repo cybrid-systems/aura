@@ -14,7 +14,7 @@
 //   AC2: enum sentinels forensic-source-trail=1 / -se=2 / -wal=3
 //   AC3: Soft / zero-cost — no WAL I/O; mid==0 -> forensic-source=0
 //   AC4: capacity / schema — planned_keys bumped 33->37; overflow=0;
-//        schema-3152/issue-3152 sentinels added
+//        schema-marker-compat-r/signature-marker-compat-s sentinels added
 //   AC5: parallel with #3149 — both in evolution-audit-decision
 //        handler, single PR. last-se-reason string still present.
 //
@@ -134,20 +134,20 @@ static void ac3_soft_zero_cost() {
 }
 
 // AC4: capacity / schema — planned_keys bumped 33 -> 37; overflow=0;
-// schema-3152/issue-3152 sentinels added.
+// schema-marker-compat-r/signature-marker-compat-s sentinels added.
 static void ac4_capacity_schema() {
     std::println("\n--- AC4: capacity / schema ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
-    CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
+    CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
           "planned_keys 72 (#3339 Agent facade headroom)");
-    CHECK(src.find("insert_kv(\"schema-3152\", kLiteralBKA)") != std::string::npos,
-          "schema-3152 sentinel present");
-    CHECK(src.find("insert_kv(\"issue-3152\", kLiteralBKA)") != std::string::npos,
-          "issue-3152 sentinel present");
-    CHECK(src.find("insert_kv(\"schema-3284\", kLiteralCKA)") != std::string::npos,
-          "schema-3284 sentinel present");
-    CHECK(src.find("insert_kv(\"issue-3284\", kLiteralCKA)") != std::string::npos,
-          "issue-3284 sentinel present");
+    CHECK(src.find("insert_kv(\"schema-marker-compat-r\", kLiteralBKA)") != std::string::npos,
+          "schema-marker-compat-r sentinel present");
+    CHECK(src.find("insert_kv(\"signature-marker-compat-s\", kLiteralBKA)") != std::string::npos,
+          "signature-marker-compat-s sentinel present");
+    CHECK(src.find("insert_kv(\"schema-marker-compat-u\", kLiteralCKA)") != std::string::npos,
+          "schema-marker-compat-u sentinel present");
+    CHECK(src.find("insert_kv(\"signature-marker-compat-w\", kLiteralCKA)") != std::string::npos,
+          "signature-marker-compat-w sentinel present");
     CHECK(src.find("overflowed = false") != std::string::npos, "overflow tracking preserved");
     CHECK(has_overflow_finish(src), "query_hash_finish still called with overflow flag");
 }
@@ -159,13 +159,15 @@ static void ac5_parallel_with() {
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("insert_kv_str(\"last-se-reason\", last_se_reason_str)") != std::string::npos,
           "last-se-reason string (#3149) still present");
-    CHECK(src.find("insert_kv(\"schema-3149\", kLiteralAKA)") != std::string::npos,
-          "schema-3149 sentinel still present");
-    CHECK(src.find("insert_kv(\"issue-3149\", kLiteralAKA)") != std::string::npos,
-          "issue-3149 sentinel still present");
+    CHECK(src.find("insert_kv(\"schema-typed-outcome-error-compat\", kLiteralAKA)") !=
+              std::string::npos,
+          "schema-typed-outcome-error-compat sentinel still present");
+    CHECK(src.find("insert_kv(\"signature-typed-outcome-error-compat\", kLiteralAKA)") !=
+              std::string::npos,
+          "signature-typed-outcome-error-compat sentinel still present");
     // Both #3149 and #3152 sentinels sit in the same handler, single PR.
-    const auto s3149 = src.find("insert_kv(\"issue-3149\", kLiteralAKA)");
-    const auto s3152 = src.find("insert_kv(\"issue-3152\", kLiteralBKA)");
+    const auto s3149 = src.find("insert_kv(\"signature-typed-outcome-error-compat\", kLiteralAKA)");
+    const auto s3152 = src.find("insert_kv(\"signature-marker-compat-s\", kLiteralBKA)");
     CHECK(s3149 != std::string::npos && s3152 != std::string::npos,
           "both #3149 and #3152 sentinels present in same handler");
     if (s3149 != std::string::npos && s3152 != std::string::npos) {
@@ -181,8 +183,11 @@ static void ac6_durable() {
     CHECK(src.find("find_recent_by_mutation_id") != std::string::npos, "SE WAL mid point-query");
     CHECK(src.find("insert_kv(\"durable-hit\", durable_hit)") != std::string::npos,
           "durable-hit key");
-    CHECK(src.find("insert_kv(\"schema-3205\",") != std::string::npos, "schema-3205");
-    CHECK(src.find("insert_kv(\"issue-3205\",") != std::string::npos, "issue-3205");
+    CHECK(src.find("insert_kv(\"schema-evolution-audit-decision-durable\",") != std::string::npos,
+          "schema-evolution-audit-decision-durable");
+    CHECK(src.find("insert_kv(\"signature-evolution-audit-decision-durable\",") !=
+              std::string::npos,
+          "signature-evolution-audit-decision-durable");
     CHECK(src.find("want_durable") != std::string::npos, ":durable keyword parse");
     CHECK(src.find("production_defaults_active()") != std::string::npos, "production gate on scan");
 }
@@ -196,8 +201,9 @@ static void ac7_typed_summary() {
     CHECK(src.find("insert_kv(\"typed-summary-from-wal\", typed_summary_from_wal)") !=
               std::string::npos,
           "typed-summary-from-wal key");
-    CHECK(src.find("insert_kv(\"schema-3242\",") != std::string::npos, "schema-3242");
-    CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
+    CHECK(src.find("insert_kv(\"schema-typed-summary-wal\",") != std::string::npos,
+          "schema-typed-summary-wal");
+    CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
           "planned keys 72 (#3339 headroom)");
 }
 
@@ -445,7 +451,7 @@ static void ac14_wiring_non_goals() {
     CHECK(allow.find("check_domain_core.py") != std::string::npos,
           "root allowlist lists the #4240 linter");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
-    CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
+    CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
           "planned_keys is 80 after last-se-op (#4303)");
     // No insert_kv row cites 4240 (suggested-next stays the observable).
     std::size_t p = 0;

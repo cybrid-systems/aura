@@ -9,7 +9,7 @@
 //   AC3: Outermost Guard with deferred pending → reemit under lock.
 //   AC4: Stress-style: outside reemit only defers (no soft); inside ok.
 //   AC5: Explicit SoftEnter opt-in still works (#2114 path).
-//   AC6: query:hot-update-registry-stats schema-2205 + policy + deferred.
+//   AC6: query:hot-update-registry-stats schema-schema-f + policy + deferred.
 //   AC7: RequireRealBoundary rejects without defer; source cites.
 
 #include "compiler/aura_jit_bridge.h"
@@ -246,18 +246,18 @@ static void ac5_soft_enter_opt_in() {
 }
 
 static void ac6_query_schema() {
-    std::println("\n--- AC6: query schema-2205 ---");
+    std::println("\n--- AC6: query schema-schema-f ---");
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2205") == 2205, "schema-2205");
-    CHECK(href(cs, "issue-2205") == 2205, "issue-2205");
+    CHECK(href(cs, "schema-schema-f") == 2205, "schema-schema-f");
+    CHECK(href(cs, "signature-case-d") == 2205, "signature-case-d");
     CHECK(href(cs, "reemit-production-default-defer") == 1, "production-default-defer");
     CHECK(href(cs, "reemit-soft-enter-opt-in-only") == 1, "soft-enter-opt-in-only");
     CHECK(href(cs, "reemit-boundary-policy") == 1, "policy Defer on query");
     CHECK(href(cs, "reemit-handshake-policy-require-real") == 2, "require-real sentinel");
     // Lineage
-    CHECK(href(cs, "schema-2114") == 2114, "schema-2114 retained");
+    CHECK(href(cs, "schema-schema-d") == 2114, "schema-schema-d retained");
     CHECK(href(cs, "reemit-handshake-wired") == 1, "handshake wired");
 }
 

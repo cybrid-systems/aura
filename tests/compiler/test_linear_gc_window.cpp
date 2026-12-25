@@ -4,7 +4,7 @@
 // AC1: source cites #2043; finalize_linear_gc_invalidation_window_ + lock order
 // AC2: linear_ownership_epoch bumps on soft mark_define_dirty
 // AC3: hard invalidate_function finalizes window under mutate
-// AC4: query:linear-postmutate-fidelity-stats schema-2043 + window fields
+// AC4: query:linear-postmutate-fidelity-stats schema-schema-compat-g + window fields
 // AC5: linear_post_mutate_enforcements / deopt_on_invalidate advance
 // AC6: sustained soft+hard invalidate no crash; epoch monotonic
 // AC7: C dual-write aura_get_linear_ownership_epoch tracks bumps
@@ -108,7 +108,7 @@ void ac3_hard_invalidate() {
 }
 
 void ac4_query() {
-    std::println("\n--- AC4: query fidelity-stats schema-2043 ---");
+    std::println("\n--- AC4: query fidelity-stats schema-schema-compat-g ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define g 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
@@ -116,8 +116,8 @@ void ac4_query() {
     auto h = cs.eval("(engine:metrics \"query:linear-postmutate-fidelity-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 800, "schema 800 lineage");
-    CHECK(href(cs, "schema-2043") == 2043, "schema-2043");
-    CHECK(href(cs, "issue-2043") == 2043, "issue-2043");
+    CHECK(href(cs, "schema-schema-compat-g") == 2043, "schema-schema-compat-g");
+    CHECK(href(cs, "signature-schema-compat-b") == 2043, "signature-schema-compat-b");
     CHECK(href(cs, "linear-gc-window-wired") == 1, "window wired");
     CHECK(href(cs, "linear-gc-window-finalize-total") >= 1, "finalize total in query");
     CHECK(href(cs, "linear-ownership-epoch-bumps") >= 1, "epoch bumps in query");

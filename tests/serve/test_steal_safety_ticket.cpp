@@ -184,12 +184,16 @@ static void ac4_cost_and_query() {
               fh.find("One acquire") != std::string::npos,
           "AC4: cost documented");
     CompilerService cs;
-    CHECK(href(cs, "schema-2518") == 2518, "AC4: schema-2518");
-    CHECK(href(cs, "issue-2518") == 2518, "AC4: issue-2518");
+    CHECK(href(cs, "schema-steal-safety-ticket-wired-compat") == 2518,
+          "AC4: schema-steal-safety-ticket-wired-compat");
+    CHECK(href(cs, "signature-steal-safety-ticket-wired-compat") == 2518,
+          "AC4: signature-steal-safety-ticket-wired-compat");
     CHECK(href(cs, "steal-safety-ticket-wired") == 1, "AC4: wired");
     CHECK(href(cs, "steal-safety-ticket-mismatch-total") >= 0, "AC4: mismatch total");
-    CHECK(href(cs, "schema-2346") == 2346, "AC4: schema-2346 retained");
-    CHECK(href(cs, "schema-2510") == 2510, "AC4: schema-2510 coexist");
+    CHECK(href(cs, "schema-steal-snapshot-hard-wired-compat") == 2346,
+          "AC4: schema-steal-snapshot-hard-wired-compat retained");
+    CHECK(href(cs, "schema-steal-complete-restamp-wired-compat") == 2510,
+          "AC4: schema-steal-complete-restamp-wired-compat coexist");
 }
 
 // ── AC5: source wiring ──
@@ -207,7 +211,8 @@ static void ac5_source_wiring() {
     CHECK(ss.find("set_resume_safety_ticket(snap.ticket)") != std::string::npos ||
               wc.find("steal_safety_transaction(stolen)") != std::string::npos,
           "AC5: ticket stamped on Ok path (steal_safety_transaction)");
-    CHECK(q.find("schema-2518") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-steal-safety-ticket-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("steal-safety-ticket-mismatch-total") != std::string::npos, "AC5: query key");
 }
 
@@ -294,8 +299,10 @@ static void ac2702_5_query_keys_and_source_cite() {
           "AC5: resume-soft-observe-total key");
     CHECK(q.find("\"resume-hard-fail-wired\"") != std::string::npos,
           "AC5: resume-hard-fail-wired sentinel");
-    CHECK(q.find("\"schema-2702\"") != std::string::npos, "AC5: schema-2702");
-    CHECK(q.find("\"issue-2702\"") != std::string::npos, "AC5: issue-2702");
+    CHECK(q.find("\"schema-resume-hard-fail-wired-compat\"") != std::string::npos,
+          "AC5: schema-resume-hard-fail-wired-compat");
+    CHECK(q.find("\"signature-resume-hard-fail-wired-compat\"") != std::string::npos,
+          "AC5: signature-resume-hard-fail-wired-compat");
     CHECK(fh.find("kResumeHardFailIssue = 2702") != std::string::npos,
           "AC5: fiber.h stamps issue = 2702");
 }
@@ -350,8 +357,10 @@ static void ac2779_2_each_fence_bumps_aggregate() {
 static void ac2779_3_query_keys() {
     std::println("\n--- #2779 ac2779_3: query surface keys ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2779") == 2779, "ac2779_3: schema-2779 on steal-outermost");
-    CHECK(href(cs, "issue-2779") == 2779, "ac2779_3: issue-2779");
+    CHECK(href(cs, "schema-aura-serve-k-resume-fence-fail-aggregate") == 2779,
+          "ac2779_3: schema-aura-serve-k-resume-fence-fail-aggregate on steal-outermost");
+    CHECK(href(cs, "signature-aura-serve-k-resume-fence-fail-aggregate") == 2779,
+          "ac2779_3: signature-aura-serve-k-resume-fence-fail-aggregate");
     CHECK(href(cs, "resume-fence-fail-wired") == 1, "ac2779_3: resume-fence-fail-wired");
     const auto q_agg = href(cs, "resume-fence-fail-total");
     CHECK(q_agg >= 0, "ac2779_3: resume-fence-fail-total present");
@@ -370,10 +379,10 @@ static void ac2779_3_query_keys() {
     CHECK(orch && is_int(*orch), "ac2779_3: orch-module-stats resume-fence-fail-total");
     if (orch && is_int(*orch))
         CHECK(as_int(*orch) == live, "ac2779_3: orch facade matches Fiber sum");
-    auto orch_schema =
-        cs.eval("(hash-ref (engine:metrics \"query:orch-module-stats\") \"schema-2779\")");
+    auto orch_schema = cs.eval("(hash-ref (engine:metrics \"query:orch-module-stats\") "
+                               "\"schema-aura-serve-k-resume-fence-fail-aggregate\")");
     CHECK(orch_schema && is_int(*orch_schema) && as_int(*orch_schema) == 2779,
-          "ac2779_3: orch-module-stats schema-2779");
+          "ac2779_3: orch-module-stats schema-aura-serve-k-resume-fence-fail-aggregate");
 }
 
 static void ac2779_4_source_and_no_design() {

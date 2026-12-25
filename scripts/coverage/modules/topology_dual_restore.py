@@ -4,7 +4,7 @@
 
 Contract:
   AC1 Guard abort paths use abort_restore_dual_topology under structural exclusive
-  AC2 topology_dual_restore_total + inconsistency canary; schema-2959
+  AC2 topology_dual_restore_total + inconsistency canary; schema-topology-dual-restore-wired-compat
   AC3 densify×steal soak lite dual-consistent (tests)
   AC4 Soft / unit green; no docs/design/*
   AC5 tests extend restore_children suite; no invent test file
@@ -54,7 +54,7 @@ def main() -> int:
     must("topology_dual_restore_total_", "AC2", ast)
     must("topology_dual_restore_inconsistency_total_", "AC2", ast)
     must("topology_dual_restore_total", "AC2 metrics", metrics)
-    must("schema-2959", "AC2", q)
+    must("schema-topology-dual-restore-wired-compat", "AC2", q)
     must("topology-dual-restore-total", "AC2", q)
     must("topology-dual-restore-inconsistency-total", "AC2", q)
     if "make_int(1502)" not in q and "schema-1502" not in q:

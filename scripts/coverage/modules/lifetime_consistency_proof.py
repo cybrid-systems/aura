@@ -13,7 +13,7 @@ Contract (one row per AC):
   AC3  quiet path (no densify / no steal) → zero extra atomics; stamp
        sites only on outermost densify success + steal-complete;
        last-proof atomics stay healthy-empty
-  AC4  query:lifetime-consistency-proof additive keys + schema-2888;
+  AC4  query:lifetime-consistency-proof additive keys + schema-steal-safety-residual-rearm-resample-wired-compat;
        existing #2711 / #2697 / pin stats surfaces preserved
   AC5  source-cite + tests in the existing src/-aligned densify suite
        (tests/compiler/test_densify_ownership_scan_fail_gate.cpp, #81967);
@@ -102,12 +102,12 @@ def main() -> int:
     must("lifetime-consistency-proof-layout-arena-gen", "AC4", query)
     must("lifetime-consistency-proof-residual-defer-after-exit-total", "AC4", query)
     must("lifetime-consistency-proof-stamped-total", "AC4", query)
-    must("schema-2888", "AC4", query)
-    must("issue-2888", "AC4", query)
+    must("schema-steal-safety-residual-rearm-resample-wired-compat", "AC4", query)
+    must("signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof", "AC4", query)
     # Regression: #2711 / #2697 surfaces intact.
     must("envframe-lifetime-proof-hold-gen", "AC4", query)
-    must("schema-2711", "AC4", query)
-    must("schema-2697", "AC4", query)
+    must("schema-envframe-lifetime-proof-wired-compat", "AC4", query)
+    must("schema-type-linear-commit-proof-audit-mid-compat", "AC4", query)
 
     # ── AC5: source-cite + tests in src/-aligned suite + coverage runner ──
     for rel in FILES:

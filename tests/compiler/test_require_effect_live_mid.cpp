@@ -349,8 +349,10 @@ static void ac2707_5_6_query_and_source() {
           "AC5: mid_join_zero_deny counter");
     CHECK(cap.find("fail_closed_mid") != std::string::npos,
           "AC6: fail_closed_mid in provenance_ok");
-    CHECK(q.find("schema-2707") != std::string::npos, "AC5: schema-2707");
-    CHECK(q.find("issue-2707") != std::string::npos, "AC5: issue-2707");
+    CHECK(q.find("schema-mid-join-fail-closed-armed-compat") != std::string::npos,
+          "AC5: schema-mid-join-fail-closed-armed-compat");
+    CHECK(q.find("signature-mid-join-fail-closed-armed-compat") != std::string::npos,
+          "AC5: signature-mid-join-fail-closed-armed-compat");
     CHECK(q.find("mid-join-zero-deny") != std::string::npos, "AC5: mid-join-zero-deny query");
     CHECK(q.find("mid-join-fail-closed-armed") != std::string::npos,
           "AC5: mid-join-fail-closed-armed query");

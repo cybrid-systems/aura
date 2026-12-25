@@ -9,7 +9,7 @@ Contract:
   AC4 Soft Warning does not force
   AC5 clean path zero extra force counters
   AC6 all boundary/hard-gate/composite sites call force_linear_rollback;
-      schema-2545 + linter + test + gate wiring
+      schema-linear-force-rollback-wired-compat + linter + test + gate wiring
 
 Exit 0 = all rows satisfied.
 """
@@ -85,10 +85,10 @@ def main() -> int:
     must("Issue #2545", "AC6", eixx)
     must("Issue #2545", "AC6", etc)
     must("linear_force_unified_a", "AC6", aud)
-    must("schema-2545", "AC6", q)
+    must("schema-linear-force-rollback-wired-compat", "AC6", q)
     must("linear-force-unified", "AC6", q)
-    must("schema-2545", "AC6", mut)
-    must("schema-2514", "AC6", q)  # lineage retained
+    must("schema-linear-force-rollback-wired-compat", "AC6", mut)
+    must("schema-linear-synth-authority-unified-compat", "AC6", q)  # lineage retained
     must("test_linear_force_unified", "AC6", cmake)
     must("check_domain_compiler", "AC6", wired_text)
     must("check_domain_compiler.py", "AC6", wired_text)

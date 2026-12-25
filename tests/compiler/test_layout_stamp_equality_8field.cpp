@@ -163,7 +163,8 @@ static void ac5_query_schema() {
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     CHECK(href(cs, "layout-stamp-equality-8-field") == 1, "AC5: equality-8-field == 1");
     CHECK(href(cs, "layout-stamp-equality-schema") == 2519, "AC5: equality-schema == 2519");
-    CHECK(href(cs, "schema-2519") == 2519, "AC5: schema-2519 live");
+    CHECK(href(cs, "schema-layout-stamp-equality-schema-compat") == 2519,
+          "AC5: schema-layout-stamp-equality-schema-compat live");
     CHECK(href(cs, "layout-stamp-schema") == static_cast<std::int64_t>(kLayoutStampSchema),
           "AC5: layout-stamp-schema intact");
 

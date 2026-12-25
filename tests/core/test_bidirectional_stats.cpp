@@ -41,7 +41,7 @@
 //        landed in the :compile group of the facade via prefix
 //        rule).
 //   AC5 (#2992): compile:bidirectional-stats exposes
-//        gradual-permissiveness + schema-2992 (default balanced).
+//        gradual-permissiveness + schema-coercion-stamp-at-add-wired-compat-b (default balanced).
 //   AC6 (#2992): eval of (: x String 1) bumps
 //        ground-incompatible-warning-total.
 //   AC7 (#2992): (type:set-gradual-permissiveness "permissive")
@@ -214,14 +214,16 @@ int aura_test_run_b() {
         CHECK(hash_str_eq(cs, "(stats:get \"compile:bidirectional-stats\")",
                           "gradual-permissiveness", "balanced"),
               "AC5a: default gradual-permissiveness is balanced");
-        CHECK(hash_int(cs, "(stats:get \"compile:bidirectional-stats\")", "schema-2992") == 2992,
-              "ac2992_5_schema: schema-2992 present");
+        CHECK(hash_int(cs, "(stats:get \"compile:bidirectional-stats\")",
+                       "schema-coercion-stamp-at-add-wired-compat-b") == 2992,
+              "ac2992_5_schema: schema-coercion-stamp-at-add-wired-compat-b present");
         CHECK(hash_int(cs, "(stats:get \"compile:bidirectional-stats\")",
                        "gradual-permissiveness-wired") == 1,
               "AC5c: gradual-permissiveness-wired");
         CHECK(hash_int(cs, "(stats:get \"query:type-incremental-fidelity-stats\")",
-                       "schema-2992") == 2992,
-              "AC5d: query:type-incremental-fidelity-stats schema-2992");
+                       "schema-coercion-stamp-at-add-wired-compat-b") == 2992,
+              "AC5d: query:type-incremental-fidelity-stats "
+              "schema-coercion-stamp-at-add-wired-compat-b");
     }
 
     // ── AC6 (#2992): Int vs String bumps warning counter ──

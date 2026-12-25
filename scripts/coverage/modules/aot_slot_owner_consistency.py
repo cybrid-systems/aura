@@ -22,8 +22,8 @@ This linter (AC5/AC6) verifies:
     comparison + counter bump + production-hard path clears slot)
   - aura_aot_get_register_owner_eval + aura_aot_get_reemit_owner_eval
     used to compute current owner
-  - query surface: counter + cross-eval-sid-owner-mismatch-wired + schema-2692
-    + issue-2692 sentinels
+  - query surface: counter + cross-eval-sid-owner-mismatch-wired + schema-cross-eval-sid-owner-mismatch-wired-compat
+    + signature-cross-eval-sid-owner-mismatch-wired-compat sentinels
   - no docs/design/* regression
   - #2606 / #2550 / #2670 lineage preserved
 
@@ -79,11 +79,11 @@ def main() -> int:
     # AC4 — #2606 lineage preserved.
     must("reemit_cross_eval_candidate_skipped_total", "AC4-2606", obs)
 
-    # AC5 — query surface + schema-2692 sentinels.
+    # AC5 — query surface + schema-cross-eval-sid-owner-mismatch-wired-compat sentinels.
     must("cross-eval-sid-owner-mismatch-total", "AC5-q-counter", q)
     must("cross-eval-sid-owner-mismatch-wired", "AC5-q-wired", q)
-    must("schema-2692", "AC5-q-schema", q)
-    must("issue-2692", "AC5-q-issue", q)
+    must("schema-cross-eval-sid-owner-mismatch-wired-compat", "AC5-q-schema", q)
+    must("signature-cross-eval-sid-owner-mismatch-wired-compat", "AC5-q-issue", q)
 
     # AC5 — #2550 / #2670 lineage preserved in C++ code (stamp / nest by
     # eval owner); query surface only carries the #2692 schema.

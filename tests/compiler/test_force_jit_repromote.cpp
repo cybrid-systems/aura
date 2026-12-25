@@ -9,7 +9,7 @@
 //   #2502 AC1: force-JIT Defuse → N successful reemits, no storm → bit cleared
 //   #2502 AC2: storm active or new fail reason in window → no re-promote
 //   #2502 AC3: on_reload_success still clears all (existing contract)
-//   #2502 AC4: additive metrics + query keys (schema-2502)
+//   #2502 AC4: additive metrics + query keys (schema-schema-j)
 //   #2502 AC5: source-cite + unit test isolation (reset helpers)
 //   #2895 AC1: partial clear — covered bit N only; other force bits retained
 //   #2895 AC2: default policy preserves #2502 require-pending-idle / wholesale
@@ -203,8 +203,11 @@ static void ac4_query_keys() {
     reg.on_reemit_pipeline_call(1, 1);
     reg.on_reemit_pipeline_call(1, 1); // window=2 → re-promote
 
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2502") == 2502, "AC4: schema-2502");
-    CHECK(href(cs, "query:reload-recovery-state", "issue-2502") == 2502, "AC4: issue-2502");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-j") == 2502,
+          "AC4: schema-schema-j");
+    CHECK(href(cs, "query:reload-recovery-state", "signature-reload-recovery-wired-compat-a") ==
+              2502,
+          "AC4: signature-reload-recovery-wired-compat-a");
     CHECK(href(cs, "query:reload-recovery-state", "force-jit-repromote-total") >= 1,
           "AC4: force-jit-repromote-total");
     CHECK(href(cs, "query:reload-recovery-state", "last-force-jit-repromote-reason") ==
@@ -219,8 +222,8 @@ static void ac4_query_keys() {
     CHECK(href(cs, "query:reload-recovery-state", "last-force-jit-repromote-at-epoch-notify") >= 0,
           "AC4: last-force-jit-repromote-at-epoch-notify");
     // Cross-link on hot-update surface.
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2502") == 2502,
-          "AC4: schema-2502 on hot-update surface");
+    CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-j") == 2502,
+          "AC4: schema-schema-j on hot-update surface");
     CHECK(href(cs, "query:hot-update-registry-stats", "force-jit-repromote-total") >= 1,
           "AC4: repromote total on hot-update surface");
 
@@ -251,7 +254,7 @@ static void ac5_source_and_gate() {
           "AC5: reemit path wires re-promote");
     CHECK(mut.find("force-jit-repromote-total") != std::string::npos,
           "AC5: query key force-jit-repromote-total");
-    CHECK(mut.find("schema-2502") != std::string::npos, "AC5: schema-2502 in mutate");
+    CHECK(mut.find("schema-schema-j") != std::string::npos, "AC5: schema-schema-j in mutate");
     CHECK(cmake.find("test_force_jit_repromote") != std::string::npos, "AC5: cmake target");
 }
 
@@ -346,8 +349,10 @@ static void ac2895_query_surface() {
     reg.on_reemit_pipeline_call(1, 1);
     reg.on_reemit_pipeline_call(1, 1);
 
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2895") == 2895, "2895 AC3: schema-2895");
-    CHECK(href(cs, "query:reload-recovery-state", "issue-2895") == 2895, "2895 AC3: issue-2895");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-n") == 2895,
+          "2895 AC3: schema-schema-n");
+    CHECK(href(cs, "query:reload-recovery-state", "signature-case-j") == 2895,
+          "2895 AC3: signature-case-j");
     CHECK(href(cs, "query:reload-recovery-state", "last-reemit-success-region-mask") ==
               static_cast<std::int64_t>(defuse_bit),
           "2895 AC3: last-reemit-success-region-mask");
@@ -356,10 +361,10 @@ static void ac2895_query_surface() {
     CHECK(href(cs, "query:reload-recovery-state", "force-jit-repromote-only-covered-bits") == 1,
           "2895 AC3: only-covered-bits knob");
     // Prior lineage preserved.
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2502") == 2502,
-          "2895 AC3: schema-2502 preserved");
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2895") == 2895,
-          "2895 AC3: schema-2895 on hot-update surface");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-j") == 2502,
+          "2895 AC3: schema-schema-j preserved");
+    CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-n") == 2895,
+          "2895 AC3: schema-schema-n on hot-update surface");
 
     aura_reload_recovery_snapshot snap{};
     aura_hot_update_reload_recovery_get_snapshot(&snap);
@@ -422,7 +427,7 @@ static void ac2895_source_cite() {
           "2895 AC5: query key last-reemit-success-region-mask");
     CHECK(mut.find("force-jit-repromote-partial-total") != std::string::npos,
           "2895 AC5: query key partial-total");
-    CHECK(mut.find("schema-2895") != std::string::npos, "2895 AC5: schema-2895 in mutate");
+    CHECK(mut.find("schema-schema-n") != std::string::npos, "2895 AC5: schema-schema-n in mutate");
     // Soft / no force-JIT: zero cost path still present.
     CHECK(cpp.find("force_jit_regions_mask_") != std::string::npos &&
               cpp.find("mask == 0") != std::string::npos,
@@ -434,7 +439,7 @@ static void ac2895_source_cite() {
 // AC2: Soft → wholesale unless setter/env
 // AC3: quiet path (mask==0) zero extra
 // AC4: #2502 window/storm/on_reload_success + #2895 stamp preserved
-// AC5: schema-2949 additive; schema-2895/2502 preserved
+// AC5: schema-schema-p additive; schema-schema-n/2502 preserved
 // AC6: source-cite; no docs/design
 static void ac2949_production_only_covered_default() {
     std::println("\n--- #2949 AC1–AC6: production default only_covered ---");
@@ -550,17 +555,17 @@ static void ac2949_production_only_covered_default() {
         } else {
             CompilerService cs;
             clear_idle(reg);
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2949") == 2949,
-                  "2949 AC5: schema-2949");
-            CHECK(href(cs, "query:reload-recovery-state", "issue-2949") == 2949,
-                  "2949 AC5: issue-2949");
+            CHECK(href(cs, "query:reload-recovery-state", "schema-schema-p") == 2949,
+                  "2949 AC5: schema-schema-p");
+            CHECK(href(cs, "query:reload-recovery-state", "signature-case-l") == 2949,
+                  "2949 AC5: signature-case-l");
             CHECK(href(cs, "query:reload-recovery-state",
                        "force-jit-repromote-only-covered-default-wired") == 1,
                   "2949 AC5: only-covered-default-wired");
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2895") == 2895,
-                  "2949 AC5: schema-2895 preserved");
-            CHECK(href(cs, "query:reload-recovery-state", "schema-2502") == 2502,
-                  "2949 AC5: schema-2502 preserved");
+            CHECK(href(cs, "query:reload-recovery-state", "schema-schema-n") == 2895,
+                  "2949 AC5: schema-schema-n preserved");
+            CHECK(href(cs, "query:reload-recovery-state", "schema-schema-j") == 2502,
+                  "2949 AC5: schema-schema-j preserved");
         }
 
         const auto hh = read_file("src/compiler/hot_update_registry.hh");
@@ -573,7 +578,7 @@ static void ac2949_production_only_covered_default() {
               "2949 AC6: resolve helper");
         CHECK(cpp.find("AURA_FORCE_JIT_REPROMOTE_ONLY_COVERED") != std::string::npos,
               "2949 AC6: env opt-out");
-        CHECK(mut.find("schema-2949") != std::string::npos, "2949 AC6: schema-2949 query");
+        CHECK(mut.find("schema-schema-p") != std::string::npos, "2949 AC6: schema-schema-p query");
         CHECK(build.find("check_force_jit_repromote_only_covered_default_2949") !=
                   std::string::npos,
               "2949 AC6: build.py wires linter");
@@ -866,7 +871,7 @@ static void ac3541_soft_no_abort() {
 
 // ── #3541 AC5: source-cite + query + no new files ──
 static void ac3541_source_query() {
-    std::println("\n--- #3541 AC5: source-cite + schema-3541 ---");
+    std::println("\n--- #3541 AC5: source-cite + schema-schema-w ---");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -875,7 +880,7 @@ static void ac3541_source_query() {
     CHECK(hh.find("EvalForceSlot") != std::string::npos, "3541 AC5: overlay slots");
     CHECK(cpp.find("try_partial_clear_eval_force") != std::string::npos, "3541 AC5: scoped clear");
     CHECK(mut.find("force-mask-peer-residual-total") != std::string::npos, "3541 AC5: query key");
-    CHECK(mut.find("schema-3541") != std::string::npos, "3541 AC5: schema-3541");
+    CHECK(mut.find("schema-schema-w") != std::string::npos, "3541 AC5: schema-schema-w");
     CHECK(read_file("tests/compiler/test_force_mask_per_eval_scope.cpp").empty(),
           "3541 AC5: no new test file");
     CHECK(read_file("docs/design/3541-force-mask-scope.md").empty(), "3541 AC5: no docs/design");
@@ -884,14 +889,16 @@ static void ac3541_source_query() {
         return;
     }
     CompilerService cs;
-    CHECK(href(cs, "query:reload-recovery-state", "schema-3541") == 3541, "3541 AC5: schema-3541");
-    CHECK(href(cs, "query:reload-recovery-state", "issue-3541") == 3541, "3541 AC5: issue-3541");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-w") == 3541,
+          "3541 AC5: schema-schema-w");
+    CHECK(href(cs, "query:reload-recovery-state", "signature-case-r") == 3541,
+          "3541 AC5: signature-case-r");
     CHECK(href(cs, "query:reload-recovery-state", "force-mask-peer-scope-wired") == 1,
           "3541 AC5: wired");
     CHECK(href(cs, "query:reload-recovery-state", "force-mask-peer-residual-total") >= 0,
           "3541 AC5: residual total");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2895") == 2895,
-          "3541 AC5: schema-2895 retained");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-n") == 2895,
+          "3541 AC5: schema-schema-n retained");
 }
 
 // ── #3682: idle-override cascade invents no last_success coverage ──

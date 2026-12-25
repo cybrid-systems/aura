@@ -6,7 +6,7 @@
 //        try_steal_from (source-cite)
 //   AC2: concurrent nested Guard + steal stress — no steal when held/depth>0
 //   AC3: CAS storage + snapshot mirrors (seqlock) — no torn held/depth
-//   AC4: query:orchestration-steal-outermost-stats schema-2184
+//   AC4: query:orchestration-steal-outermost-stats schema-mutation-safety-snapshot-wired-compat
 //   AC5: unit asserts on snapshot fields (depth, held, yield reason)
 
 #include "core/runtime_config.hh"
@@ -211,11 +211,13 @@ int run_test_mutation_safety_snapshot_steal() {
 
     // ── AC4: query schema ──
     {
-        std::println("\n--- AC4: query schema-2184 ---");
+        std::println("\n--- AC4: query schema-mutation-safety-snapshot-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2184") == 2184, "schema-2184");
-        CHECK(href(cs, "issue-2184") == 2184, "issue-2184");
+        CHECK(href(cs, "schema-mutation-safety-snapshot-wired-compat") == 2184,
+              "schema-mutation-safety-snapshot-wired-compat");
+        CHECK(href(cs, "signature-mutation-safety-snapshot-wired-compat") == 2184,
+              "signature-mutation-safety-snapshot-wired-compat");
         CHECK(href(cs, "mutation-safety-snapshot-wired") == 1, "wired");
         CHECK(href(cs, "mutation-steal-snapshot-mismatch-total") >= 0, "mismatch key");
         CHECK(href(cs, "outermost-steal-total") >= 0, "outermost retained");
@@ -268,7 +270,9 @@ int run_test_mutation_safety_snapshot_steal() {
               "AC1: observability_metrics.h counter");
         CHECK(exx.find("bump_steal_snapshot_mismatch_force_deopt_total") != std::string::npos,
               "AC1: evaluator.ixx declaration");
-        CHECK(epo.find("schema-2310") != std::string::npos, "AC1: query schema-2310");
+        CHECK(epo.find("schema-steal-snapshot-mismatch-force-deopt-total-compat") !=
+                  std::string::npos,
+              "AC1: query schema-steal-snapshot-mismatch-force-deopt-total-compat");
         CHECK(epo.find("steal-snapshot-mismatch-force-deopt-total") != std::string::npos,
               "AC1: query force-deopt key");
         CHECK(fb.find("aura_force_deopt_on_steal_snapshot_mismatch") != std::string::npos,
@@ -344,16 +348,20 @@ int run_test_mutation_safety_snapshot_steal() {
         CHECK(counter1 == counter0, "AC3: force-deopt counter unchanged on happy path");
     }
 
-    // ── Issue #2310 AC4: query schema-2310 ──
+    // ── Issue #2310 AC4: query schema-steal-snapshot-mismatch-force-deopt-total-compat ──
     {
-        std::println("\n--- #2310 AC4: query schema-2310 ---");
+        std::println(
+            "\n--- #2310 AC4: query schema-steal-snapshot-mismatch-force-deopt-total-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2310") == 2310, "AC4: schema-2310");
-        CHECK(href(cs, "issue-2310") == 2310, "AC4: issue-2310");
+        CHECK(href(cs, "schema-steal-snapshot-mismatch-force-deopt-total-compat") == 2310,
+              "AC4: schema-steal-snapshot-mismatch-force-deopt-total-compat");
+        CHECK(href(cs, "signature-steal-snapshot-mismatch-force-deopt-total-compat") == 2310,
+              "AC4: signature-steal-snapshot-mismatch-force-deopt-total-compat");
         CHECK(href(cs, "steal-snapshot-mismatch-force-deopt-total") >= 0, "AC4: force-deopt key");
-        // Regression: schema-2184 still wired.
-        CHECK(href(cs, "schema-2184") == 2184, "AC4: schema-2184 retained");
+        // Regression: schema-mutation-safety-snapshot-wired-compat still wired.
+        CHECK(href(cs, "schema-mutation-safety-snapshot-wired-compat") == 2184,
+              "AC4: schema-mutation-safety-snapshot-wired-compat retained");
         CHECK(href(cs, "mutation-steal-snapshot-mismatch-total") >= 0,
               "AC4: observed-only key retained");
     }
@@ -476,13 +484,17 @@ int run_test_mutation_safety_snapshot_steal() {
         std::println("\n--- #2346 AC4: query keys + decision table ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2346") == 2346, "schema-2346");
-        CHECK(href(cs, "issue-2346") == 2346, "issue-2346");
+        CHECK(href(cs, "schema-steal-snapshot-hard-wired-compat") == 2346,
+              "schema-steal-snapshot-hard-wired-compat");
+        CHECK(href(cs, "signature-steal-snapshot-hard-wired-compat") == 2346,
+              "signature-steal-snapshot-hard-wired-compat");
         CHECK(href(cs, "steal-snapshot-hard-wired") == 1, "hard-wired");
         CHECK(href(cs, "steal-snapshot-mismatch-total") >= 0, "mismatch alias key");
         CHECK(href(cs, "steal-snapshot-hard-fail-total") >= 0, "hard-fail key");
-        CHECK(href(cs, "schema-2184") == 2184, "schema-2184 retained");
-        CHECK(href(cs, "schema-2310") == 2310, "schema-2310 retained");
+        CHECK(href(cs, "schema-mutation-safety-snapshot-wired-compat") == 2184,
+              "schema-mutation-safety-snapshot-wired-compat retained");
+        CHECK(href(cs, "schema-steal-snapshot-mismatch-force-deopt-total-compat") == 2310,
+              "schema-steal-snapshot-mismatch-force-deopt-total-compat retained");
         const auto fh = read_file("src/serve/fiber.h");
         CHECK(fh.find("Issue #2346") != std::string::npos, "decision table cite");
         CHECK(fh.find("AURA_STEAL_SNAPSHOT_HARD") != std::string::npos, "HARD env");
@@ -501,7 +513,8 @@ int run_test_mutation_safety_snapshot_steal() {
               "hard-fail bump");
         CHECK(fh.find("check_and_enforce_resume_snapshot_invariant") != std::string::npos,
               "API in fiber.h");
-        CHECK(q.find("schema-2346") != std::string::npos, "query schema-2346");
+        CHECK(q.find("schema-steal-snapshot-hard-wired-compat") != std::string::npos,
+              "query schema-steal-snapshot-hard-wired-compat");
         CHECK(q.find("steal-snapshot-hard-fail-total") != std::string::npos, "query hard-fail key");
     }
 
@@ -599,12 +612,15 @@ int run_test_mutation_safety_snapshot_steal() {
         std::println("\n--- #2956 AC3/AC5: query schema + source-cite ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2956") == 2956, "2956 AC3: schema-2956");
-        CHECK(href(cs, "issue-2956") == 2956, "2956 AC3: issue-2956");
+        CHECK(href(cs, "schema-mutation-mirror-canary-wired-compat") == 2956,
+              "2956 AC3: schema-mutation-mirror-canary-wired-compat");
+        CHECK(href(cs, "signature-mutation-mirror-canary-wired-compat") == 2956,
+              "2956 AC3: signature-mutation-mirror-canary-wired-compat");
         CHECK(href(cs, "mutation-mirror-canary-wired") == 1, "2956 AC3: canary wired");
         CHECK(href(cs, "mutation-mirror-inconsistency-hard-total") >= 0, "2956 AC3: hard key");
         CHECK(href(cs, "mutation-mirror-inconsistency-soft-total") >= 0, "2956 AC3: soft key");
-        CHECK(href(cs, "schema-2184") == 2184, "2956 AC4: steal snapshot schema retained");
+        CHECK(href(cs, "schema-mutation-safety-snapshot-wired-compat") == 2184,
+              "2956 AC4: steal snapshot schema retained");
         const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
         const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
         const auto fh = read_file("src/serve/fiber.h");
@@ -617,7 +633,8 @@ int run_test_mutation_safety_snapshot_steal() {
               "2956 AC5: #2956 cite in fiber_mutation");
         CHECK(fh.find("aura_mutation_boundary_assert_mirrors_consistent") != std::string::npos,
               "2956 AC5: fiber.h declares canary");
-        CHECK(q.find("schema-2956") != std::string::npos, "2956 AC5: query schema-2956");
+        CHECK(q.find("schema-mutation-mirror-canary-wired-compat") != std::string::npos,
+              "2956 AC5: query schema-mutation-mirror-canary-wired-compat");
         // AC4: steal path still has independent snapshot check.
         const auto wc = read_file("src/serve/worker.cpp");
         CHECK(wc.find("mutation_safety_snapshot_inconsistent") != std::string::npos,

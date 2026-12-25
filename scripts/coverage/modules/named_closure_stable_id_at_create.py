@@ -6,7 +6,7 @@ Contract:
   AC1 set_name uses get_or_preserve for non-empty names; anonymous stays 0
   AC2 no residual lookup-only stamp line on named set_name
   AC3 getter + residual force helpers declared; backfill remains safety net
-  AC4 schema-2550 + wired key on query surface
+  AC4 schema-named-closure-stable-id-at-create-wired-compat + wired key on query surface
   AC5 test + cmake + coverage runner
 
 Exit 0 = all rows satisfied.
@@ -63,8 +63,8 @@ def main() -> int:
     must("residual named sid==0", "AC3", rt)
 
     # AC4 query
-    must("schema-2550", "AC4", q)
-    must("issue-2550", "AC4", q)
+    must("schema-named-closure-stable-id-at-create-wired-compat", "AC4", q)
+    must("signature-named-closure-stable-id-at-create-wired-compat", "AC4", q)
     must("named-closure-stable-id-at-create-wired", "AC4", q)
 
     # AC5 wiring

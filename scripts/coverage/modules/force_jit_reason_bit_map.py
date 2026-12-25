@@ -92,7 +92,7 @@ def main() -> int:
     # AC4 — query keys
     must("force-jit-reason-bit-map-wired", "AC4", mut)
     must("last-mapped-bit", "AC4", mut)
-    must("schema-2927", "AC4", mut)
+    must("schema-schema-o", "AC4", mut)
     must("last_force_jit_mapped_bit", "AC4", snap)
     must("force_jit_reason_bit_map_wired", "AC4", snap)
     must("schema_o", "AC4 snapshot", snap)

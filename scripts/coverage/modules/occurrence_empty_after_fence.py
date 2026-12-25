@@ -26,7 +26,7 @@ Contract (one row per AC):
   AC5 evaluator_primitives_query.cpp exposes a distinct
      "occurrence-empty-after-fence-total" /
      "occurrence-empty-after-fence-soft-total" /
-     "occurrence-empty-after-fence-wired" + "schema-2704" / "issue-2704".
+     "occurrence-empty-after-fence-wired" + "schema-after-fence-wired-compat" / "signature-after-fence-wired-compat".
      Prior #2608 / #2641 / #2552 / #2622 / #2672 surfaces preserved.
   AC6 Unit + source-cite coverage; extend existing
      tests/compiler/test_partial_cone_commit_gate.cpp (no new
@@ -102,12 +102,12 @@ def main() -> int:
     must_key("occurrence-empty-after-fence-total", "AC5", q)
     must_key("occurrence-empty-after-fence-soft-total", "AC5", q)
     must_key("occurrence-empty-after-fence-wired", "AC5", q)
-    must_key("schema-2704", "AC5", q)
-    must_key("issue-2704", "AC5", q)
+    must_key("schema-after-fence-wired-compat", "AC5", q)
+    must_key("signature-after-fence-wired-compat", "AC5", q)
     # Prior #2608 / #2641 / #2552 / #2622 / #2672 surfaces preserved.
-    must_key("schema-2703", "AC5", q)
-    must_key("schema-2694", "AC5", q)
-    must_key("schema-2672", "AC5", q)
+    must_key("schema-goal-drop-wired-compat", "AC5", q)
+    must_key("schema-soft-truncated-silent-dep-wired-compat", "AC5", q)
+    must_key("schema-partial-cone-commit-gate-wired-compat-a", "AC5", q)
 
     # AC6 — test extension per #81967
     must("ac2704_1_production_hard_face", "AC6", t)

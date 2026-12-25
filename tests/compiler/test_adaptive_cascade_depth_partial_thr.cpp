@@ -6,7 +6,7 @@
 //   AC2: Low-depth / low-dirty-rate still allows cost-based thr lower.
 //   AC3: Explicit set_partial_relower_threshold freezes adaptive.
 //   AC4: query:incremental-relower-policy-stats surfaces cascade_depth_avg
-//        and dirty_rate + schema-2209.
+//        and dirty_rate + schema-cascade-depth-dirty-rate-adaptive-wired-compat.
 //   AC5: Cold-start (default 8) unchanged until min samples.
 
 #include "test_harness.hpp"
@@ -130,24 +130,29 @@ static void ac3_forced_freeze() {
     CHECK(!partial_relower_threshold_is_forced(), "unforced after reset");
 }
 
-// AC4: query surface schema-2209
+// AC4: query surface schema-cascade-depth-dirty-rate-adaptive-wired-compat
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query schema-2209 + depth/dirty_rate keys ---");
+    std::println("\n--- AC4: query schema-cascade-depth-dirty-rate-adaptive-wired-compat + "
+                 "depth/dirty_rate keys ---");
     reset_partial_relower_threshold_for_test();
     inject_adaptive_relower_cost_samples_for_test(100, 10000, kAdaptiveRelowerMinSamples);
     inject_adaptive_cascade_signals_for_test(/*depth_sum*/ 60, /*n*/ 10, /*dirty_rate_bp*/ 3000);
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2209") == 2209, "schema-2209");
-    CHECK(href(cs, "issue-2209") == 2209, "issue-2209");
+    CHECK(href(cs, "schema-cascade-depth-dirty-rate-adaptive-wired-compat") == 2209,
+          "schema-cascade-depth-dirty-rate-adaptive-wired-compat");
+    CHECK(href(cs, "signature-cascade-depth-dirty-rate-adaptive-wired-compat") == 2209,
+          "signature-cascade-depth-dirty-rate-adaptive-wired-compat");
     CHECK(href(cs, "cascade-depth-dirty-rate-adaptive-wired") == 1, "wired");
     CHECK(href(cs, "cascade-depth-avg-x1000") >= 0, "cascade-depth-avg-x1000");
     CHECK(href(cs, "dirty-rate-bp") == 3000 || href(cs, "dirty_rate_bp") == 3000, "dirty-rate-bp");
     CHECK(href(cs, "adaptive-cascade-signal-raise-total") >= 1, "raise total");
     CHECK(href(cs, "partial-relower-threshold") >= 4, "thr still queryable");
-    CHECK(href(cs, "schema-2112") == 2112, "2112 lineage retained");
+    CHECK(href(cs, "schema-adaptive-partial-relower-wired-compat") == 2112,
+          "2112 lineage retained");
     auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2209") != std::string::npos, "query cites schema-2209");
+    CHECK(q.find("schema-cascade-depth-dirty-rate-adaptive-wired-compat") != std::string::npos,
+          "query cites schema-cascade-depth-dirty-rate-adaptive-wired-compat");
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     CHECK(pure.find("#2209") != std::string::npos, "pure cites #2209");
     auto dirty = read_file("src/compiler/service_dirty.cpp");

@@ -9,7 +9,7 @@ Contract (one row per AC):
   AC1  controlled snapshots match decision table
   AC2  idle → action Idle
   AC3  decide is observe-only (no reemit/drain/reload)
-  AC4  schema-2953 additive; recovery keys preserved
+  AC4  schema-schema-s additive; recovery keys preserved
   AC5  Soft idle path green
   AC6  tests + build.py; no invent/design
 
@@ -76,12 +76,12 @@ def main() -> int:
     must("2953 AC3", "AC3", test)
 
     # AC4
-    must("schema-2953", "AC4", mut)
-    must("issue-2953", "AC4", mut)
+    must("schema-schema-s", "AC4", mut)
+    must("signature-case-n", "AC4", mut)
     must("playbook-action", "AC4", mut)
     must("playbook-wired", "AC4", mut)
     must("query:reload-recovery-playbook", "AC4", mut)
-    must("schema-2367", "AC4", mut)
+    must("schema-orch-hot-update-health-throttle-wired-compat-b", "AC4", mut)
     must("schema_s", "AC4", hh)
 
     # AC5 / AC6

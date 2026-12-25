@@ -11,7 +11,7 @@ Contract (one row per AC):
      unset stays zero-cost.
   AC2 src/compiler/evaluator_primitives_obs_eval.cpp exposes additive
      query keys: general-object-pin-required-enforced-total +
-     general-object-pin-required-wired + schema-2665 + issue-2665.
+     general-object-pin-required-wired + schema-general-object-pin-required-wired-compat + signature-general-object-pin-required-wired-compat.
   AC3 lifetime_pin.hh comment documents Soft / dev_off / unset
      zero-cost retention (gated on pref <= 0).
   AC4 tests/core/test_general_object_pin_coverage_gate.cpp extended
@@ -64,8 +64,8 @@ def main() -> int:
     must("general-object-pin-required-enforced-total", "AC2", obs)
     must("general_object_pin_required_enforced_total", "AC2", obs)
     must("general-object-pin-required-wired", "AC2", obs)
-    must("schema-2665", "AC2", obs)
-    must("issue-2665", "AC2", obs)
+    must("schema-general-object-pin-required-wired-compat", "AC2", obs)
+    must("signature-general-object-pin-required-wired-compat", "AC2", obs)
 
     # AC3 — Soft zero-cost retention
     must("Soft / dev_off / unset (pref <= 0)", "AC3", lp)

@@ -6,7 +6,8 @@
 //   AC2: Soft on + inject live generation-behind AOT slot → violation metric
 //   AC3: Soft on + clean bump → walk runs, violations 0
 //   AC4: Hard mode wired (abort path source-cite; not executed in suite)
-//   AC5: source-cite walk body + tests/gate + schema-2366
+//   AC5: source-cite walk body + tests/gate +
+//   schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -39,7 +40,7 @@ using aura::test::g_passed;
 
 static std::int64_t href(CompilerService& cs, const char* key) {
     // Production surface for #2366 is query:aot-stats (p91; hosts
-    // schema-2271/#2299 + epoch-invariant keys).
+    // schema-aot-reload-fall-back-slot-invalidate-wired-compat/#2299 + epoch-invariant keys).
     auto r = cs.eval(std::format("(hash-ref (engine:metrics \"query:aot-stats\") \"{}\")", key));
     if (!r || !is_int(*r))
         return -1;
@@ -120,7 +121,8 @@ static void ac4_hard_mode() {
 
 // ── AC5 source-cite + query ──
 static void ac5_source_and_query() {
-    std::println("\n--- AC5: source-cite + query schema-2366 ---");
+    std::println("\n--- AC5: source-cite + query "
+                 "schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat ---");
     const auto svc = aura_test::service_module_source();
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -138,12 +140,17 @@ static void ac5_source_and_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2366") == 2366, "AC5: schema-2366");
-    CHECK(href(cs, "issue-2366") == 2366, "AC5: issue-2366");
+    CHECK(href(cs, "schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat") == 2366,
+          "AC5: schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat");
+    CHECK(href(cs, "signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat") == 2366,
+          "AC5: signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat");
     CHECK(href(cs, "epoch-invariant-wired") == 1, "AC5: epoch-invariant-wired");
     CHECK(href(cs, "epoch-invariant-mode") >= 0, "AC5: mode queryable");
-    CHECK(href(cs, "schema-2304") == 2304, "AC5: schema-2304 retained");
-    CHECK(q.find("schema-2366") != std::string::npos, "AC5: query source-cite schema-2366");
+    CHECK(href(cs, "schema-emit-joint-version-fields-compat") == 2304,
+          "AC5: schema-emit-joint-version-fields-compat retained");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat") !=
+              std::string::npos,
+          "AC5: query source-cite schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat");
 }
 
 // ── Issue #2668: event-driven epoch-invariant walk on table epoch bump ──────
@@ -166,7 +173,8 @@ static void ac5_source_and_query() {
 //     bodies: aura_aot_invalidate_all_stale_slots_for_eval(nullptr) +
 //     aura_epoch_invariant_must_deopt_stale_live_closures).
 // AC5: additive query sentinels (epoch-invariant-event-walks-total +
-//     epoch-invariant-event-wired + schema-2668 + issue-2668).
+//     epoch-invariant-event-wired + schema-epoch-invariant-event-wired-compat +
+//     signature-epoch-invariant-event-wired-compat).
 // AC6: build.py wires check_domain_tests into the gate after
 //     check_domain_tests.
 static void ac2668_1_event_driven_walk_wired() {
@@ -196,14 +204,15 @@ static void ac2668_2_query_keys_added() {
           "2668 AC5: obs_eval.cpp exposes epoch-invariant-event-skipped-wrong-mode-total");
     CHECK(q.find("epoch-invariant-event-wired") != std::string::npos,
           "2668 AC5: obs_eval.cpp exposes epoch-invariant-event-wired sentinel");
-    CHECK(q.find("schema-2668") != std::string::npos,
-          "2668 AC5: obs_eval.cpp schema-2668 sentinel");
-    CHECK(q.find("issue-2668") != std::string::npos, "2668 AC5: obs_eval.cpp issue-2668 sentinel");
+    CHECK(q.find("schema-epoch-invariant-event-wired-compat") != std::string::npos,
+          "2668 AC5: obs_eval.cpp schema-epoch-invariant-event-wired-compat sentinel");
+    CHECK(q.find("signature-epoch-invariant-event-wired-compat") != std::string::npos,
+          "2668 AC5: obs_eval.cpp signature-epoch-invariant-event-wired-compat sentinel");
     // Prior surfaces preserved (#2640, #2541, #2366).
     CHECK(q.find("epoch-invariant-periodic-walks-total") != std::string::npos,
           "2668 AC5: #2640 periodic-walks-total preserved (regression)");
-    CHECK(q.find("schema-2640") != std::string::npos,
-          "2668 AC5: #2640 schema-2640 preserved (regression)");
+    CHECK(q.find("schema-epoch-invariant-periodic-wired-compat") != std::string::npos,
+          "2668 AC5: #2640 schema-epoch-invariant-periodic-wired-compat preserved (regression)");
     CHECK(q.find("epoch-invariant-wired") != std::string::npos,
           "2668 AC5: epoch-invariant-wired base sentinel preserved (regression)");
 }
@@ -233,9 +242,12 @@ static void ac2980_2_query_and_linter() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-residual-merged-heal-total") != std::string::npos,
           "2980 AC5: obs_eval merged-heal-total");
-    CHECK(q.find("schema-2980") != std::string::npos, "2980 AC5: schema-2980");
-    CHECK(q.find("schema-2668") != std::string::npos, "2980 AC5: schema-2668 preserved");
-    CHECK(q.find("schema-2640") != std::string::npos, "2980 AC5: schema-2640 preserved");
+    CHECK(q.find("schema-epoch-residual-merged-heal-wired-compat") != std::string::npos,
+          "2980 AC5: schema-epoch-residual-merged-heal-wired-compat");
+    CHECK(q.find("schema-epoch-invariant-event-wired-compat") != std::string::npos,
+          "2980 AC5: schema-epoch-invariant-event-wired-compat preserved");
+    CHECK(q.find("schema-epoch-invariant-periodic-wired-compat") != std::string::npos,
+          "2980 AC5: schema-epoch-invariant-periodic-wired-compat preserved");
     const auto t = read_file("tests/compiler/test_epoch_invariant_walk.cpp");
     CHECK(t.find("ac2980_1_event_walk_merges_residual") != std::string::npos,
           "2980 AC6: epoch-invariant suite extended");
@@ -380,19 +392,23 @@ static void ac2640_counters_and_query() {
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     CHECK(href(cs, "epoch-invariant-periodic-wired") == 1, "AC5: wired flag present");
-    CHECK(href(cs, "schema-2640") == 2640, "AC5: schema-2640");
-    CHECK(href(cs, "issue-2640") == 2640, "AC5: issue-2640");
+    CHECK(href(cs, "schema-epoch-invariant-periodic-wired-compat") == 2640,
+          "AC5: schema-epoch-invariant-periodic-wired-compat");
+    CHECK(href(cs, "signature-epoch-invariant-periodic-wired-compat") == 2640,
+          "AC5: signature-epoch-invariant-periodic-wired-compat");
     CHECK(href(cs, "epoch-invariant-periodic-walks-total") >= 0 ||
               href(cs, "component-epoch-invariant-periodic-walks-total") >= 0,
           "AC5: periodic-walks-total queryable");
     CHECK(href(cs, "epoch-invariant-periodic-period-ms") >= 0 ||
               href(cs, "component-epoch-invariant-periodic-period-ms") >= 0,
           "AC5: period-ms queryable");
-    CHECK(href(cs, "schema-2366") == 2366 || href(cs, "schema-2640") == 2640,
-          "AC5: prior schema-2366 retained");
-    CHECK(href(cs, "schema-2506") == 2506 || href(cs, "schema-2640") == 2640 ||
-              href(cs, "schema-2668") == 2668,
-          "AC5: prior schema-2506 retained");
+    CHECK(href(cs, "schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat") == 2366 ||
+              href(cs, "schema-epoch-invariant-periodic-wired-compat") == 2640,
+          "AC5: prior schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat retained");
+    CHECK(href(cs, "schema-aot-hot-update-health-wired-compat") == 2506 ||
+              href(cs, "schema-epoch-invariant-periodic-wired-compat") == 2640 ||
+              href(cs, "schema-epoch-invariant-event-wired-compat") == 2668,
+          "AC5: prior schema-aot-hot-update-health-wired-compat retained");
 }
 
 // ── Issue #2640 AC6: src-aligned test + coverage gate ──
@@ -421,7 +437,8 @@ static void ac2640_source_and_linter() {
     CHECK(dtor.find("aura_periodic_epoch_invariant_walk_if_due") != std::string::npos,
           "AC6: dtor wire-up");
     CHECK(dtor.find("Issue #2640") != std::string::npos, "AC6: dtor cites #2640");
-    CHECK(q.find("schema-2640") != std::string::npos, "AC6: query schema-2640");
+    CHECK(q.find("schema-epoch-invariant-periodic-wired-compat") != std::string::npos,
+          "AC6: query schema-epoch-invariant-periodic-wired-compat");
     CHECK(q.find("epoch-invariant-periodic-wired") != std::string::npos, "AC6: query wired flag");
     CHECK(t.find("ac2640_periodic_walk_clears_stale") != std::string::npos,
           "AC6: AC1 test present");
@@ -589,26 +606,35 @@ static void ac2693_5_query_keys_added() {
           "AC5: obs_eval.cpp exposes epoch-invariant-soft-fuse-k-default");
     CHECK(q.find("epoch-invariant-soft-fuse-wired") != std::string::npos,
           "AC5: obs_eval.cpp exposes epoch-invariant-soft-fuse-wired sentinel");
-    CHECK(q.find("schema-2693") != std::string::npos, "AC5: obs_eval.cpp schema-2693 sentinel");
-    CHECK(q.find("issue-2693") != std::string::npos, "AC5: obs_eval.cpp issue-2693 sentinel");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-wired-compat") != std::string::npos,
+          "AC5: obs_eval.cpp schema-epoch-invariant-soft-fuse-wired-compat sentinel");
+    CHECK(q.find("signature-epoch-invariant-soft-fuse-wired-compat") != std::string::npos,
+          "AC5: obs_eval.cpp signature-epoch-invariant-soft-fuse-wired-compat sentinel");
     // Prior surfaces preserved (regression #2640 / #2668 / #2366 / #2541 / #2304).
     CHECK(q.find("epoch-invariant-event-walks-total") != std::string::npos,
           "AC5: #2668 event-walks-total preserved");
-    CHECK(q.find("schema-2668") != std::string::npos, "AC5: schema-2668 preserved");
+    CHECK(q.find("schema-epoch-invariant-event-wired-compat") != std::string::npos,
+          "AC5: schema-epoch-invariant-event-wired-compat preserved");
     CHECK(q.find("epoch-invariant-periodic-walks-total") != std::string::npos,
           "AC5: #2640 periodic-walks-total preserved");
-    CHECK(q.find("schema-2640") != std::string::npos, "AC5: schema-2640 preserved");
+    CHECK(q.find("schema-epoch-invariant-periodic-wired-compat") != std::string::npos,
+          "AC5: schema-epoch-invariant-periodic-wired-compat preserved");
     CHECK(q.find("epoch-invariant-wired") != std::string::npos,
           "AC5: epoch-invariant-wired base sentinel preserved");
-    CHECK(q.find("schema-2366") != std::string::npos, "AC5: schema-2366 preserved");
-    CHECK(q.find("schema-2304") != std::string::npos, "AC5: schema-2304 preserved");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat") !=
+              std::string::npos,
+          "AC5: schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat preserved");
+    CHECK(q.find("schema-emit-joint-version-fields-compat") != std::string::npos,
+          "AC5: schema-emit-joint-version-fields-compat preserved");
     // Live query round-trip (the wired flag must be queryable).
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     CHECK(href(cs, "epoch-invariant-soft-fuse-wired") == 1,
           "AC5: epoch-invariant-soft-fuse-wired queryable");
-    CHECK(href(cs, "schema-2693") == 2693, "AC5: schema-2693 queryable");
-    CHECK(href(cs, "issue-2693") == 2693, "AC5: issue-2693 queryable");
+    CHECK(href(cs, "schema-epoch-invariant-soft-fuse-wired-compat") == 2693,
+          "AC5: schema-epoch-invariant-soft-fuse-wired-compat queryable");
+    CHECK(href(cs, "signature-epoch-invariant-soft-fuse-wired-compat") == 2693,
+          "AC5: signature-epoch-invariant-soft-fuse-wired-compat queryable");
     CHECK(href(cs, "epoch-invariant-consecutive-dirty-total") >= 0,
           "AC5: consecutive-dirty-total queryable");
     CHECK(href(cs, "epoch-invariant-soft-fuse-k-default") >= 0,
@@ -636,7 +662,8 @@ static void ac2693_6_source_and_linter() {
     CHECK(brh.find("Issue #2693") != std::string::npos, "AC6: header cites #2693");
     CHECK(brs.find("Issue #2693") != std::string::npos, "AC6: stub cites #2693");
     CHECK(brs.find("g_soft_fuse_k_stub") != std::string::npos, "AC6: stub has K fallback");
-    CHECK(q.find("schema-2693") != std::string::npos, "AC6: query schema-2693");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-wired-compat") != std::string::npos,
+          "AC6: query schema-epoch-invariant-soft-fuse-wired-compat");
     CHECK(q.find("epoch-invariant-soft-fuse-wired") != std::string::npos, "AC6: query wired flag");
     CHECK(lint.find("2693") != std::string::npos, "AC6: linter covers #2693");
     CHECK(lint.find("--self-test") != std::string::npos, "AC6: linter has --self-test mode");
@@ -769,12 +796,16 @@ static void ac2712_5_query_keys_added() {
           "AC5: query exposes epoch-invariant-soft-fuse-heal-total");
     CHECK(q.find("epoch-invariant-soft-fuse-heal-wired") != std::string::npos,
           "AC5: query exposes epoch-invariant-soft-fuse-heal-wired sentinel");
-    CHECK(q.find("schema-2712") != std::string::npos, "AC5: schema-2712 sentinel");
-    CHECK(q.find("issue-2712") != std::string::npos, "AC5: issue-2712 sentinel");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-heal-wired-compat") != std::string::npos,
+          "AC5: schema-epoch-invariant-soft-fuse-heal-wired-compat sentinel");
+    CHECK(q.find("signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a") !=
+              std::string::npos,
+          "AC5: signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a sentinel");
     // Prior #2693 / #2668 / #2640 / #2541 surface preserved (regression).
     CHECK(q.find("epoch-invariant-soft-fuse-total") != std::string::npos,
           "AC5: #2693 surface preserved");
-    CHECK(q.find("schema-2693") != std::string::npos, "AC5: schema-2693 preserved");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-wired-compat") != std::string::npos,
+          "AC5: schema-epoch-invariant-soft-fuse-wired-compat preserved");
 }
 
 // Issue #2712 AC6: source-cite + linter + no docs/design/.
@@ -829,10 +860,13 @@ static void ac2747_3_query_keys() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-invariant-soft-fuse-heal-no-owner-total") != std::string::npos,
           "AC3: no-owner query key");
-    CHECK(q.find("schema-2747") != std::string::npos, "AC3: schema-2747");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a") !=
+              std::string::npos,
+          "AC3: schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a");
     CHECK(q.find("epoch-invariant-soft-fuse-heal-total") != std::string::npos,
           "AC3: #2712 heal-total preserved");
-    CHECK(q.find("schema-2712") != std::string::npos, "AC3: schema-2712 preserved");
+    CHECK(q.find("schema-epoch-invariant-soft-fuse-heal-wired-compat") != std::string::npos,
+          "AC3: schema-epoch-invariant-soft-fuse-heal-wired-compat preserved");
 }
 
 static void ac2747_4_source_and_no_design() {

@@ -6,9 +6,9 @@
 //   AC2: Restricted + env=1 → deny + fiber_hard_deny++
 //   AC3: multi-tenant under Restricted hard (#2835); fiber B denied
 //   AC4: AURA_SANDBOX=off forces soft even with env=1
-//   AC5: policy comments + posture keys schema-2536 / schema-2835
-//   AC6: source-cite + linter
-//   AC2835: pure Restricted soft; multi+Restricted hard; HFI=0 soft
+//   AC5: policy comments + posture keys schema-fiber-mismatch-rate-bp-compat /
+//   schema-capability-production-default-armed-compat AC6: source-cite + linter AC2835: pure
+//   Restricted soft; multi+Restricted hard; HFI=0 soft
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -158,8 +158,10 @@ int run_test_hard_fiber_restricted() {
         set_env("AURA_SANDBOX", "restricted");
         apply_production_security_defaults();
         CompilerService cs;
-        CHECK(posture(cs, "schema-2536") == 2536, "schema-2536");
-        CHECK(posture(cs, "schema-2835") == 2835, "schema-2835");
+        CHECK(posture(cs, "schema-fiber-mismatch-rate-bp-compat") == 2536,
+              "schema-fiber-mismatch-rate-bp-compat");
+        CHECK(posture(cs, "schema-capability-production-default-armed-compat") == 2835,
+              "schema-capability-production-default-armed-compat");
         CHECK(posture(cs, "hard-fiber-restricted-policy-wired") == 1, "wired");
         CHECK(posture(cs, "restricted-multi-tenant-hard-fiber-wired") == 1, "2835 wired");
         CHECK(posture(cs, "hard-fiber-isolation") == 0, "Restricted soft on posture");
@@ -200,8 +202,10 @@ int run_test_hard_fiber_restricted() {
                   def.find("principal boundary") != std::string::npos,
               "principal boundary contract");
         CHECK(cap.find("2536") != std::string::npos, "capability cite");
-        CHECK(sec.find("schema-2536") != std::string::npos, "posture schema");
-        CHECK(sec.find("schema-2835") != std::string::npos, "posture schema-2835");
+        CHECK(sec.find("schema-fiber-mismatch-rate-bp-compat") != std::string::npos,
+              "posture schema");
+        CHECK(sec.find("schema-capability-production-default-armed-compat") != std::string::npos,
+              "posture schema-capability-production-default-armed-compat");
     }
     // ── #2943: production multi-tenant OR Strict → hard_fiber_isolation ──
     {
@@ -260,10 +264,12 @@ int run_test_hard_fiber_restricted() {
         set_env("AURA_SANDBOX", "strict");
         apply_production_security_defaults();
         CompilerService cs;
-        CHECK(posture(cs, "schema-2943") == 2943, "ac2943 AC5: schema-2943");
+        CHECK(posture(cs, "schema-capability-production-default-armed-compat-a") == 2943,
+              "ac2943 AC5: schema-capability-production-default-armed-compat-a");
         CHECK(posture(cs, "production-hard-fiber-default-wired") == 1,
               "ac2943 AC5: production-hard-fiber-default-wired");
-        CHECK(posture(cs, "schema-2835") == 2835, "ac2943 AC5: schema-2835 preserved");
+        CHECK(posture(cs, "schema-capability-production-default-armed-compat") == 2835,
+              "ac2943 AC5: schema-capability-production-default-armed-compat preserved");
         CHECK(posture(cs, "hard-fiber-isolation") == 1, "ac2943 AC5: Strict hard on posture");
         const auto def = read_file("src/compiler/security_defaults.hh");
         const auto cap = read_file("src/core/capability_model.hh");

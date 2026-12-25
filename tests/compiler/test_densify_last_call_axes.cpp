@@ -6,7 +6,7 @@
 //   AC2: inject closure remount fail → closure_remount_ok false + gate
 //   AC3: Soft / no Moving → axes true; zero extra walks
 //   AC4: query densify-envframe-ok / densify-closure-remount-ok last-call
-//        + densify-last-call-seq + schema-2376
+//        + densify-last-call-seq + schema-densify-last-call-axes-wired-compat
 //   AC5: cumulative counters remain; source-cite + hard contract wired
 
 #include "test_harness.hpp"
@@ -133,11 +133,14 @@ static void ac3_soft_vacuous() {
 
 // ── AC4: query ──
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2376 last-call surface ---");
+    std::println(
+        "\n--- AC4: query schema-densify-last-call-axes-wired-compat last-call surface ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2376") == 2376, "AC4: schema-2376");
-    CHECK(href(cs, "issue-2376") == 2376, "AC4: issue-2376");
+    CHECK(href(cs, "schema-densify-last-call-axes-wired-compat") == 2376,
+          "AC4: schema-densify-last-call-axes-wired-compat");
+    CHECK(href(cs, "signature-densify-last-call-axes-wired-compat") == 2376,
+          "AC4: signature-densify-last-call-axes-wired-compat");
     CHECK(href(cs, "densify-last-call-axes-wired") == 1, "AC4: last-call axes wired");
     CHECK(href(cs, "densify-last-call-seq") >= 0, "AC4: last-call-seq");
     CHECK(href(cs, "densify-envframe-ok") >= 0, "AC4: densify-envframe-ok");
@@ -164,9 +167,12 @@ static void ac4_query() {
     note_last_densify_closure_remount_ok(true);
 
     // Lineage retained
-    CHECK(href(cs, "schema-2341") == 2341, "AC4: schema-2341 retained");
-    CHECK(href(cs, "schema-2361") == 2361, "AC4: schema-2361 retained");
-    CHECK(href(cs, "schema-2365") == 2365, "AC4: schema-2365 retained");
+    CHECK(href(cs, "schema-densify-consistency-wired-compat") == 2341,
+          "AC4: schema-densify-consistency-wired-compat retained");
+    CHECK(href(cs, "schema-densify-envframe-axis-wired-compat") == 2361,
+          "AC4: schema-densify-envframe-axis-wired-compat retained");
+    CHECK(href(cs, "schema-densify-dual-epoch-closed-loop-wired-compat") == 2365,
+          "AC4: schema-densify-dual-epoch-closed-loop-wired-compat retained");
 }
 
 // ── AC5: source-cite + hard contract ──
@@ -189,7 +195,8 @@ static void ac5_source_cite() {
     CHECK(dcr.find("g_last_densify_call_seq") != std::string::npos, "AC5: call-seq atomic");
     CHECK(dcr.find("kDensifyEnvframeFailOwnershipScan") != std::string::npos,
           "AC5: envframe fail codes");
-    CHECK(q.find("schema-2376") != std::string::npos, "AC5: query schema-2376");
+    CHECK(q.find("schema-densify-last-call-axes-wired-compat") != std::string::npos,
+          "AC5: query schema-densify-last-call-axes-wired-compat");
     CHECK(q.find("densify-last-call-axes-wired") != std::string::npos, "AC5: query wired");
     CHECK(q.find("last_densify_envframe_ok") != std::string::npos, "AC5: query last envframe");
     CHECK(q.find("last_densify_closure_remount_ok") != std::string::npos,

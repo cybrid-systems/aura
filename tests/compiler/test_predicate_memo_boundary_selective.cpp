@@ -7,14 +7,16 @@
 //   AC3: empty dirty set → zero selective invalidations
 //   AC4: #2068 helpers + existing occurrence/memo lineage still green (source)
 //   AC5: tests under tests/compiler/ (this file)
-//   AC6: source wiring (infer_flat_partial + boundary comment + schema-2104)
+//   AC6: source wiring (infer_flat_partial + boundary comment +
+//   schema-predicate-memo-boundary-selective-wired-compat-a)
 //
 // Issue #2285 Phase 2 — selective invalidate from FULL affected set
 // (broader than target_node subtree; covers type_dep additions from #2283).
 //
 //   AC7: Phase 2 wire-up fires after mutate:rebind → boundary selective bumped
-//   AC8: schema-2285 + issue-2285 keys in query surface
-//   AC9: source wiring #2285 (affected_names + guard_affected_names)
+//   AC8: schema-predicate-memo-boundary-selective-wired-compat-b +
+//   signature-predicate-memo-boundary-selective-wired-compat-a keys in query surface AC9: source
+//   wiring #2285 (affected_names + guard_affected_names)
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -139,7 +141,7 @@ static void ac2_post_mutate_query() {
     const auto wired0 = metrics.predicate_memo_boundary_selective_wired.load();
     auto reb = cs.eval("(mutate :rebind \"f\" "
                        "\"(lambda (x) (if (number? x) (+ x 2) 0))\" "
-                       "\"issue-2104\")");
+                       "\"signature-predicate-memo-boundary-selective-wired-compat\")");
     CHECK(reb.has_value(), "mutate:rebind");
     (void)cs.eval("(typecheck-current)");
     (void)cs.eval("(eval-current)");
@@ -149,10 +151,12 @@ static void ac2_post_mutate_query() {
     // Selective total is non-decreasing (may stay 0 if memo empty pre-call).
     CHECK(metrics.predicate_memo_selective_invalidate_total.load() >= sel0,
           "selective total non-decreasing");
-    CHECK(href(cs, "schema-2104") == 2104, "schema-2104");
+    CHECK(href(cs, "schema-predicate-memo-boundary-selective-wired-compat-a") == 2104,
+          "schema-predicate-memo-boundary-selective-wired-compat-a");
     CHECK(href(cs, "predicate-memo-boundary-selective-wired") == 1, "wired key");
     CHECK(href(cs, "predicate-memo-selective-invalidate-total") >= 0, "selective key");
-    CHECK(href(cs, "schema-1923") == 1923 || href(cs, "minimal-recheck-wired") == 1,
+    CHECK(href(cs, "schema-memo-hit-rate-target-bp-compat") == 1923 ||
+              href(cs, "minimal-recheck-wired") == 1,
           "1923 lineage");
 }
 
@@ -202,7 +206,9 @@ static void ac6_source_wiring() {
               (mb.find("#2104") != std::string::npos || mb.find("Phase 2") != std::string::npos),
           "boundary #2104 / Phase 2");
     CHECK(mb.find("infer_flat_partial") != std::string::npos, "boundary documents partial wire");
-    CHECK(!q.empty() && q.find("schema-2104") != std::string::npos, "query schema-2104");
+    CHECK(!q.empty() && q.find("schema-predicate-memo-boundary-selective-wired-compat-a") !=
+                            std::string::npos,
+          "query schema-predicate-memo-boundary-selective-wired-compat-a");
     CHECK(q.find("predicate-memo-boundary-selective-total") != std::string::npos,
           "boundary selective key");
     CHECK(!met.empty() && met.find("predicate_memo_boundary_selective_total") != std::string::npos,
@@ -228,7 +234,7 @@ static void ac7_phase2_full_affected() {
     const auto boundary0 = metrics.predicate_memo_boundary_selective_total.load();
     auto reb = cs.eval("(mutate :rebind \"f\" "
                        "\"(lambda (x) (if (number? x) (+ x 2) 0))\" "
-                       "\"issue-2285\")");
+                       "\"signature-predicate-memo-boundary-selective-wired-compat-a\")");
     CHECK(reb.has_value(), "mutate:rebind f");
     (void)cs.eval("(typecheck-current)");
     (void)cs.eval("(eval-current)");
@@ -241,12 +247,15 @@ static void ac7_phase2_full_affected() {
 }
 
 static void ac8_schema() {
-    std::println("\n--- AC8: schema-2285 + issue-2285 in query surface ---");
+    std::println("\n--- AC8: schema-predicate-memo-boundary-selective-wired-compat-b + "
+                 "signature-predicate-memo-boundary-selective-wired-compat-a in query surface ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"1\")").has_value(), "set-code");
     (void)cs.eval("(typecheck-current)");
-    CHECK(href(cs, "schema-2285") == 2285, "schema-2285 key");
-    CHECK(href(cs, "issue-2285") == 2285, "issue-2285 key");
+    CHECK(href(cs, "schema-predicate-memo-boundary-selective-wired-compat-b") == 2285,
+          "schema-predicate-memo-boundary-selective-wired-compat-b key");
+    CHECK(href(cs, "signature-predicate-memo-boundary-selective-wired-compat-a") == 2285,
+          "signature-predicate-memo-boundary-selective-wired-compat-a key");
 }
 
 static void ac9_phase2_source_wiring() {
@@ -261,7 +270,9 @@ static void ac9_phase2_source_wiring() {
           "evaluator_typecheck cites #2285");
     CHECK(etc.find("guard_affected_names") != std::string::npos,
           "guard_affected_names collection in Guard exit refresh");
-    CHECK(!q.empty() && q.find("schema-2285") != std::string::npos, "query surface schema-2285");
+    CHECK(!q.empty() && q.find("schema-predicate-memo-boundary-selective-wired-compat-b") !=
+                            std::string::npos,
+          "query surface schema-predicate-memo-boundary-selective-wired-compat-b");
 }
 
 } // namespace

@@ -6,7 +6,8 @@
 //   AC2: production/HARD + N consecutive unannotated over-budget → gate reject
 //   AC3: under budget → streak resets, zero gate fire
 //   AC4: first over-budget under production → force-JIT, no reject yet
-//   AC5: schema-2459 + lineage #2287/#2319/#2358 + source-cite
+//   AC5: schema-castop-density-production-default-wired-compat + lineage #2287/#2319/#2358 +
+//   source-cite
 
 #include "test_harness.hpp"
 
@@ -184,14 +185,18 @@ static void ac5_schema_source() {
     metrics.castop_density_budget_bp.store(1500, std::memory_order_relaxed);
     metrics.last_castop_density_bp.store(800, std::memory_order_relaxed);
 
-    CHECK(href(cs, "schema-2459") == 2459, "AC5: schema-2459");
-    CHECK(href(cs, "issue-2459") == 2459, "AC5: issue-2459");
+    CHECK(href(cs, "schema-castop-density-production-default-wired-compat") == 2459,
+          "AC5: schema-castop-density-production-default-wired-compat");
+    CHECK(href(cs, "signature-castop-density-production-default-wired-compat") == 2459,
+          "AC5: signature-castop-density-production-default-wired-compat");
     CHECK(href(cs, "castop-density-streak") == 2, "AC5: streak key");
     CHECK(href(cs, "castop-density-gate-reject-total") == 3, "AC5: gate-reject key");
     CHECK(href(cs, "castop-density-production-default-wired") == 1, "AC5: production wired");
     // Lineage
-    CHECK(href(cs, "schema-2358") == 2358, "AC5: schema-2358 retained");
-    CHECK(href(cs, "schema-2319") == 2319, "AC5: schema-2319 retained");
+    CHECK(href(cs, "schema-castop-density-hard-action-wired-compat") == 2358,
+          "AC5: schema-castop-density-hard-action-wired-compat retained");
+    CHECK(href(cs, "schema-castop-density-hard-wired-compat") == 2319,
+          "AC5: schema-castop-density-hard-wired-compat retained");
     CHECK(href(cs, "castop-annotation-hint") == 0, "AC5: soft hint key present");
 
     auto pol = read_file("src/compiler/castop_density_policy.hh");
@@ -204,7 +209,8 @@ static void ac5_schema_source() {
     CHECK(sd.find("Issue #2319 / #2358 / #2459") != std::string::npos ||
               sd.find("#2459") != std::string::npos,
           "AC5: service_dirty cites #2459");
-    CHECK(q.find("schema-2459") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-castop-density-production-default-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("castop-density-streak") != std::string::npos, "AC5: query streak");
 
     // Backward-compat: apply_hard_policy still works (#2358)

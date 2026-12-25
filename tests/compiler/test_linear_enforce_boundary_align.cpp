@@ -7,7 +7,8 @@
 //   AC2: Strict (process or boundary hold) → incomplete validate hard-fails.
 //   AC3: Soft outside boundary → metric-only incomplete continue (#2103).
 //   AC4: #2108 composite escape hard-block source wiring retained.
-//   AC5: schema-2222 + forced_boundary_total + tests under tests/compiler/
+//   AC5: schema-linear-enforce-boundary-align-wired-compat + forced_boundary_total + tests under
+//   tests/compiler/
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -224,19 +225,23 @@ int run_test_linear_enforce_boundary_align() {
 
     // ── AC5: query + source ──
     {
-        std::println("\n--- AC5: query schema-2222 + source ---");
+        std::println(
+            "\n--- AC5: query schema-linear-enforce-boundary-align-wired-compat + source ---");
         reset_process();
         apply_production_security_defaults();
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href_ps(cs, "schema-2222") == 2222, "post-steal schema-2222");
-        CHECK(href_ps(cs, "issue-2222") == 2222, "post-steal issue");
+        CHECK(href_ps(cs, "schema-linear-enforce-boundary-align-wired-compat") == 2222,
+              "post-steal schema-linear-enforce-boundary-align-wired-compat");
+        CHECK(href_ps(cs, "signature-linear-enforce-boundary-align-wired-compat") == 2222,
+              "post-steal issue");
         CHECK(href_ps(cs, "linear-enforce-boundary-align-wired") == 1, "wired");
         CHECK(href_ps(cs, "force-strict-on-mutation-boundary") == 1, "force on");
         CHECK(href_ps(cs, "linear-enforce-mode-forced-boundary-total") >= 0, "forced key");
-        CHECK(href_ps(cs, "schema-2207") == 2207, "2207 lineage");
-        CHECK(href_ps(cs, "schema-2182") == 2182, "2182 lineage");
-        CHECK(href_lin(cs, "schema-2222") == 2222, "enforcement schema-2222");
+        CHECK(href_ps(cs, "schema-linear-enforce-strict-default-compat-a") == 2207, "2207 lineage");
+        CHECK(href_ps(cs, "schema-linear-enforce-strict-default-compat") == 2182, "2182 lineage");
+        CHECK(href_lin(cs, "schema-linear-enforce-boundary-align-wired-compat") == 2222,
+              "enforcement schema-linear-enforce-boundary-align-wired-compat");
         CHECK(href_lin(cs, "linear-enforce-boundary-align-wired") == 1, "enforcement wired");
 
         const auto pt = read_file("src/core/provenance_tracker.hh");

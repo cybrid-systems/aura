@@ -12,7 +12,7 @@ Contract (one row per AC):
        record_audit allow returns before TLS / override load.
   AC4  query:security-audit still filters by fiber (filt_fiber);
        query:security-stats + query:security-audit-stats expose
-       schema-3011 / isolation-deny-fiber-wired.
+       schema-effect-sandbox-mode-compat / isolation-deny-fiber-wired.
   AC5  Extend test_tenant_isolation_enforcement (#81967); no
        test_issue_3011.cpp; no docs/design/ (#1655).
 
@@ -76,8 +76,8 @@ def main() -> int:
 
     # ── AC4: query filter + additive keys ─────────────────────────
     must("filt_fiber", "AC4", posture)
-    must("schema-3011", "AC4", posture)
-    must("issue-3011", "AC4", posture)
+    must("schema-effect-sandbox-mode-compat", "AC4", posture)
+    must("signature-effect-sandbox-mode-compat", "AC4", posture)
     must("isolation-deny-fiber-wired", "AC4", posture)
     must("query:security-stats", "AC4", posture)
     must("query:security-audit", "AC4", posture)

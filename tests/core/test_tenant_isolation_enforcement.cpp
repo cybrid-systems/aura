@@ -2598,10 +2598,15 @@ int main() {
               "AC5: kEvaluatorCaptureTenantIssue == 2687");
         // Best-effort engine:metrics when full JIT obs is linked.
         CompilerService cs;
-        const auto schema_q = href(cs, "schema-2687");
+        const auto schema_q =
+            href(cs, "schema-isolation-capture-stamp-evaluator-miss-total-compat");
         if (schema_q >= 0) {
-            CHECK(schema_q == 2687, "AC5: schema-2687 sentinel (when query wired)");
-            CHECK(href(cs, "issue-2687") == 2687, "AC5: issue-2687 sentinel (when query wired)");
+            CHECK(schema_q == 2687,
+                  "AC5: schema-isolation-capture-stamp-evaluator-miss-total-compat sentinel (when "
+                  "query wired)");
+            CHECK(href(cs, "signature-isolation-capture-stamp-evaluator-miss-total-compat") == 2687,
+                  "AC5: signature-isolation-capture-stamp-evaluator-miss-total-compat sentinel "
+                  "(when query wired)");
         } else {
             CHECK(true, "AC5: query:soa-dirty-stats not in light link — atomics + source-cite OK");
         }
@@ -2733,10 +2738,13 @@ int main() {
                   std::memory_order_relaxed) >= 0,
               "AC5: evaluator-miss-total still live");
         CompilerService cs;
-        const auto schema_q = href(cs, "schema-2705");
+        const auto schema_q = href(cs, "schema-isolation-capture-hard-close-armed-compat");
         if (schema_q >= 0) {
-            CHECK(schema_q == 2705, "AC5: schema-2705 sentinel (when query wired)");
-            CHECK(href(cs, "issue-2705") == 2705, "AC5: issue-2705 sentinel (when query wired)");
+            CHECK(schema_q == 2705, "AC5: schema-isolation-capture-hard-close-armed-compat "
+                                    "sentinel (when query wired)");
+            CHECK(href(cs, "signature-isolation-capture-hard-close-armed-compat") == 2705,
+                  "AC5: signature-isolation-capture-hard-close-armed-compat sentinel (when query "
+                  "wired)");
             const auto armed = href(cs, "isolation-capture-hard-close-armed");
             CHECK(armed == 0 || armed == 1, "AC5: hard-close-armed query is 0/1");
         } else {
@@ -2888,13 +2896,20 @@ int main() {
         CHECK(ast.find("make_ref_layout") != std::string::npos, "AC1: make_ref_layout in FlatAST");
         CHECK(ast.find("make_safe_ref_layout") != std::string::npos,
               "AC3: make_safe_ref_layout in FlatAST");
-        CHECK(q_src.find("schema-2759") != std::string::npos, "AC5: schema-2759 query key");
-        CHECK(q_src.find("issue-2759") != std::string::npos, "AC5: issue-2759 query key");
+        CHECK(q_src.find("schema-isolation-capture-global-write-suppressed-total-compat") !=
+                  std::string::npos,
+              "AC5: schema-isolation-capture-global-write-suppressed-total-compat query key");
+        CHECK(q_src.find("signature-isolation-capture-global-write-suppressed-total-compat") !=
+                  std::string::npos,
+              "AC5: signature-isolation-capture-global-write-suppressed-total-compat query key");
         CHECK(q_src.find("isolation-capture-global-write-suppressed-total") != std::string::npos,
               "AC5: global-write-suppressed query key");
         // #2705 / #2687 keys preserved.
-        CHECK(q_src.find("schema-2705") != std::string::npos, "AC5: schema-2705 preserved");
-        CHECK(q_src.find("schema-2687") != std::string::npos, "AC5: schema-2687 preserved");
+        CHECK(q_src.find("schema-isolation-capture-hard-close-armed-compat") != std::string::npos,
+              "AC5: schema-isolation-capture-hard-close-armed-compat preserved");
+        CHECK(q_src.find("schema-isolation-capture-stamp-evaluator-miss-total-compat") !=
+                  std::string::npos,
+              "AC5: schema-isolation-capture-stamp-evaluator-miss-total-compat preserved");
         for (const auto& p : {"docs/design/evaluator_stamp_sole_authority_2759.md",
                               "docs/evaluator_stamp_sole_authority_2759.md", "design/2759.md"}) {
             std::ifstream f(p);
@@ -2973,7 +2988,9 @@ int main() {
         const auto qhash = read_file("src/compiler/evaluator_primitives_query.cpp");
         CHECK(qhash.find("query-stable-ref-stamped-total") != std::string::npos,
               "AC2: stable-ref-stats-hash exposes stamped total");
-        CHECK(qhash.find("schema-2960") != std::string::npos, "AC2: schema-2960 on stats hash");
+        CHECK(qhash.find("schema-query-stable-ref-unstamped-prevented-total-compat") !=
+                  std::string::npos,
+              "AC2: schema-query-stable-ref-unstamped-prevented-total-compat on stats hash");
         for (const auto& p : {"docs/design/query_stable_ref_stamp_2960.md",
                               "docs/query_stable_ref_stamp_2960.md", "design/2960.md"}) {
             std::ifstream f(p);
@@ -3217,9 +3234,10 @@ int main() {
         ev.grant_cross_tenant_access(7, 42, kEffectMutate); // deny (no admin)
         const auto snap = snapshot_tenant_isolation_stats();
         CHECK(snap.cross_tenant_grant_deny >= 1, "AC5: snapshot exposes cross_tenant_grant_deny");
-        // Posture prim cites schema-2968 + additive keys.
+        // Posture prim cites schema-fect-tenant-fences-compat + additive keys.
         const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(posture.find("schema-2968") != std::string::npos, "AC5: posture cites schema-2968");
+        CHECK(posture.find("schema-fect-tenant-fences-compat") != std::string::npos,
+              "AC5: posture cites schema-fect-tenant-fences-compat");
         CHECK(posture.find("cross-tenant-grant-tenant-admin-wired") != std::string::npos,
               "AC5: posture exposes cross-tenant-grant-tenant-admin-wired");
         CHECK(posture.find("cross-tenant-grant-deny-total") != std::string::npos,
@@ -3236,8 +3254,8 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(iso.find("#2968") != std::string::npos, "AC6: workspace_isolation.hh cites #2968");
         CHECK(sec.find("#2968") != std::string::npos, "AC6: evaluator_security.cpp cites #2968");
-        CHECK(posture.find("schema-2968") != std::string::npos,
-              "AC6: evaluator_primitives_security.cpp cites schema-2968");
+        CHECK(posture.find("schema-fect-tenant-fences-compat") != std::string::npos,
+              "AC6: evaluator_primitives_security.cpp cites schema-fect-tenant-fences-compat");
         CHECK(test_self.find("#2968") != std::string::npos, "AC6: test file cites #2968");
         CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC6: build.py wires #2968 linter");
@@ -3590,8 +3608,10 @@ int main() {
         CHECK(cap.capability_grant_foreign_tenant_deny >= 1,
               "AC5: snapshot exposes capability_grant_foreign_tenant_deny");
         const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(posture.find("schema-2969") != std::string::npos, "AC5: posture cites schema-2969");
-        CHECK(posture.find("issue-2969") != std::string::npos, "AC5: posture cites issue-2969");
+        CHECK(posture.find("schema-cross-tenant-grant-deny-total-compat") != std::string::npos,
+              "AC5: posture cites schema-cross-tenant-grant-deny-total-compat");
+        CHECK(posture.find("signature-cross-tenant-grant-deny-total-compat") != std::string::npos,
+              "AC5: posture cites signature-cross-tenant-grant-deny-total-compat");
         CHECK(posture.find("capability-grant-write-fence-wired") != std::string::npos,
               "AC5: posture exposes capability-grant-write-fence-wired");
         CHECK(posture.find("capability-grant-foreign-tenant-deny-total") != std::string::npos,
@@ -3608,8 +3628,9 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(model.find("#2969") != std::string::npos, "AC6: capability_model.hh cites #2969");
         CHECK(sec.find("#2969") != std::string::npos, "AC6: evaluator_security.cpp cites #2969");
-        CHECK(posture.find("schema-2969") != std::string::npos,
-              "AC6: evaluator_primitives_security.cpp cites schema-2969");
+        CHECK(posture.find("schema-cross-tenant-grant-deny-total-compat") != std::string::npos,
+              "AC6: evaluator_primitives_security.cpp cites "
+              "schema-cross-tenant-grant-deny-total-compat");
         CHECK(test_self.find("#2969") != std::string::npos, "AC6: test file cites #2969");
         CHECK(build.find("check_domain_core") != std::string::npos,
               "AC6: build.py wires #2969 linter");
@@ -3743,7 +3764,9 @@ int main() {
         const auto snap = snapshot_tenant_isolation_stats();
         CHECK(snap.allow_cross_tenant_deny >= 1, "AC5: snapshot exposes allow_cross_tenant_deny");
         const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(posture.find("schema-3010") != std::string::npos, "AC5: posture cites schema-3010");
+        CHECK(posture.find("schema-capability-grant-foreign-tenant-deny-total-compat") !=
+                  std::string::npos,
+              "AC5: posture cites schema-capability-grant-foreign-tenant-deny-total-compat");
         CHECK(posture.find("allow-cross-tenant-admin-wired") != std::string::npos,
               "AC5: posture exposes allow-cross-tenant-admin-wired");
         CHECK(posture.find("allow-cross-tenant-deny-total") != std::string::npos,
@@ -3761,8 +3784,10 @@ int main() {
         const auto build = read_file("build.py");
         CHECK(iso.find("#3010") != std::string::npos, "AC6: workspace_isolation.hh cites #3010");
         CHECK(sec.find("#3010") != std::string::npos, "AC6: evaluator_security.cpp cites #3010");
-        CHECK(posture.find("schema-3010") != std::string::npos,
-              "AC6: evaluator_primitives_security.cpp cites schema-3010");
+        CHECK(posture.find("schema-capability-grant-foreign-tenant-deny-total-compat") !=
+                  std::string::npos,
+              "AC6: evaluator_primitives_security.cpp cites "
+              "schema-capability-grant-foreign-tenant-deny-total-compat");
         CHECK(test_self.find("#3010") != std::string::npos, "AC6: test file cites #3010");
         CHECK(build.find("check_domain_orch") != std::string::npos,
               "AC6: build.py wires #3010 linter");
@@ -4050,10 +4075,10 @@ int main() {
             R"((hash-ref (engine:metrics "query:security-stats") "isolation-deny-fiber-wired"))");
         CHECK(wired && is_int(*wired) && as_int(*wired) == 1,
               "AC4: query:security-stats exposes isolation-deny-fiber-wired");
-        auto schema =
-            cs.eval(R"((hash-ref (engine:metrics "query:security-stats") "schema-3011"))");
+        auto schema = cs.eval(
+            R"((hash-ref (engine:metrics "query:security-stats") "schema-effect-sandbox-mode-compat"))");
         CHECK(schema && is_int(*schema) && as_int(*schema) == 3011,
-              "AC4: query:security-stats cites schema-3011");
+              "AC4: query:security-stats cites schema-effect-sandbox-mode-compat");
     }
 
     {
@@ -4065,7 +4090,8 @@ int main() {
         CHECK(iso.find("#3011") != std::string::npos, "AC6: workspace_isolation.hh cites #3011");
         CHECK(iso.find("effect_fiber_id_or") != std::string::npos,
               "AC5: record_audit uses effect_fiber_id_or");
-        CHECK(posture.find("schema-3011") != std::string::npos, "AC5: posture cites schema-3011");
+        CHECK(posture.find("schema-effect-sandbox-mode-compat") != std::string::npos,
+              "AC5: posture cites schema-effect-sandbox-mode-compat");
         CHECK(posture.find("filt_fiber") != std::string::npos,
               "AC5: query:security-audit still filters by fiber");
         CHECK(test_self.find("#3011") != std::string::npos, "AC6: test file cites #3011");
@@ -4172,7 +4198,8 @@ int main() {
     }
 
     {
-        std::println("\n--- #3040 AC4: schema-3040 + snapshot counter ---");
+        std::println(
+            "\n--- #3040 AC4: schema-allow-cross-tenant-deny-total-compat + snapshot counter ---");
         reset_all();
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
         CompilerService cs;
@@ -4184,7 +4211,8 @@ int main() {
         const auto snap = snapshot_tenant_isolation_stats();
         CHECK(snap.nodeid_only_entry_prevented >= 1, "ac3040_4_snapshot_counter");
         const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(posture.find("schema-3040") != std::string::npos, "ac3040_4_schema");
+        CHECK(posture.find("schema-allow-cross-tenant-deny-total-compat") != std::string::npos,
+              "ac3040_4_schema");
         CHECK(posture.find("nodeid-only-entry-prevented-wired") != std::string::npos,
               "ac3040_4_wired");
         CHECK(posture.find("nodeid-only-entry-prevented-total") != std::string::npos,
@@ -4204,7 +4232,8 @@ int main() {
         CHECK(compile_src.find("Issue #3040") != std::string::npos, "ac3040_5_compile_cite");
         CHECK(sec.find("Issue #3040") != std::string::npos, "ac3040_5_security_cite");
         CHECK(iso.find("#3040") != std::string::npos, "ac3040_5_iso_cite");
-        CHECK(posture.find("schema-3040") != std::string::npos, "ac3040_5_posture");
+        CHECK(posture.find("schema-allow-cross-tenant-deny-total-compat") != std::string::npos,
+              "ac3040_5_posture");
         CHECK(test_self.find("#3040") != std::string::npos, "ac3040_5_test_cite");
         CHECK(build.find("check_domain_misc") != std::string::npos, "ac3040_5_linter_and_suite");
         std::ifstream invent("tests/core/test_issue_3040.cpp");
@@ -4374,7 +4403,8 @@ int main() {
         clear_restamp_budget_nodes_override_for_test();
         reset_query_epoch_metrics_for_test();
         const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
-        CHECK(qws.find("schema-3041") != std::string::npos, "ac3041_4_schema");
+        CHECK(qws.find("schema-soft-observe-not-hard-guarantee-compat") != std::string::npos,
+              "ac3041_4_schema");
         CHECK(qws.find("restamp-budget-query-epoch-stale-total") != std::string::npos,
               "ac3041_4_key");
     }
@@ -4740,7 +4770,8 @@ int main() {
               "3049 AC6: scheduler spawn keys tenant");
         CHECK(orch.find("check_orchestration_fibers") != std::string::npos,
               "3049 AC6: orch admission cite");
-        CHECK(obs.find("schema-3049") != std::string::npos, "3049 AC4: schema-3049");
+        CHECK(obs.find("schema-spawn-quota-no-leak-wired-compat") != std::string::npos,
+              "3049 AC4: schema-spawn-quota-no-leak-wired-compat");
         CHECK(obs.find("quota-reject-by-tenant-total") != std::string::npos,
               "3049 AC4: reject-by-tenant key");
         CHECK(build.find("check_quota_per_tenant_3049") != std::string::npos,

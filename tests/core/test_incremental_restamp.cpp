@@ -12,8 +12,8 @@
 //   AC3: pre-wrap StableNodeRef on untouched node invalidated (wrap_epoch)
 //   AC4: pinned path still restamps (via full/lazy; Guard restamp_pinned separate)
 //   AC5: density threshold forces full fallback + counter
-//   AC6: metrics on query:generation-stats (schema-2122 keys when workspace live)
-//   AC7: this file (reuse #2061 test per #81967)
+//   AC6: metrics on query:generation-stats (schema-restamp-lazy-align-total-compat keys when
+//   workspace live) AC7: this file (reuse #2061 test per #81967)
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -213,17 +213,21 @@ int run_test_incremental_restamp() {
 
     // ── #2122 AC6: query surface ──
     {
-        std::println("\n--- #2122 AC6: query:generation-stats schema-2122 ---");
+        std::println(
+            "\n--- #2122 AC6: query:generation-stats schema-restamp-lazy-align-total-compat ---");
         CompilerService cs;
         // Need a workspace for live FlatAST counters — load minimal source.
         auto set = cs.eval("(set-code \"(define x 1)\")");
         (void)set;
-        CHECK(href_gen(cs, "schema-2122") == 2122 || href_gen(cs, "schema") == 1282,
+        CHECK(href_gen(cs, "schema-restamp-lazy-align-total-compat") == 2122 ||
+                  href_gen(cs, "schema") == 1282,
               "generation-stats reachable");
-        // schema-2122 only when workspace present
+        // schema-restamp-lazy-align-total-compat only when workspace present
         if (cs.evaluator().workspace_flat()) {
-            CHECK(href_gen(cs, "schema-2122") == 2122, "schema-2122");
-            CHECK(href_gen(cs, "issue-2122") == 2122, "issue-2122");
+            CHECK(href_gen(cs, "schema-restamp-lazy-align-total-compat") == 2122,
+                  "schema-restamp-lazy-align-total-compat");
+            CHECK(href_gen(cs, "signature-restamp-lazy-align-total-compat") == 2122,
+                  "signature-restamp-lazy-align-total-compat");
             CHECK(href_gen(cs, "restamp-nodes-total") >= 0, "restamp-nodes-total");
             CHECK(href_gen(cs, "restamp-incremental-nodes-total") >= 0, "incremental key");
             CHECK(href_gen(cs, "restamp-full-fallback-total") >= 0, "fallback key");
@@ -234,7 +238,7 @@ int run_test_incremental_restamp() {
     // AC1: Auto/Incremental: dirty wrap restamps only touched cone
     // AC2: Soft / no-wrap explicit restamp still works; last-call counters update
     // AC3: is_valid / fresh ref correct after incremental restamp
-    // AC4: query keys additive schema-2402
+    // AC4: query keys additive schema-aura-ast-k-restamp-incremental-default
     // AC5: 10k+ mutates chaos — restamp_us_total bounded on incremental path
     {
         std::println("\n--- #2402 AC1: production default prefers dirty-cone restamp ---");
@@ -312,12 +316,15 @@ int run_test_incremental_restamp() {
     }
 
     {
-        std::println("\n--- #2402 AC4: query keys additive schema-2402 ---");
+        std::println("\n--- #2402 AC4: query keys additive "
+                     "schema-aura-ast-k-restamp-incremental-default ---");
         CompilerService cs;
         (void)cs.eval("(set-code \"(define y 2)\")");
         if (cs.evaluator().workspace_flat()) {
-            CHECK(href_gen(cs, "schema-2402") == 2402, "#2402 AC4: schema-2402");
-            CHECK(href_gen(cs, "issue-2402") == 2402, "#2402 AC4: issue-2402");
+            CHECK(href_gen(cs, "schema-aura-ast-k-restamp-incremental-default") == 2402,
+                  "#2402 AC4: schema-aura-ast-k-restamp-incremental-default");
+            CHECK(href_gen(cs, "signature-aura-ast-k-restamp-incremental-default") == 2402,
+                  "#2402 AC4: signature-aura-ast-k-restamp-incremental-default");
             CHECK(href_gen(cs, "restamp-incremental-wired") == 1,
                   "#2402 AC4: restamp-incremental-wired");
             CHECK(href_gen(cs, "restamp-incremental-default") == 1 ||
@@ -328,7 +335,8 @@ int run_test_incremental_restamp() {
             CHECK(href_gen(cs, "restamp-nodes-last") >= 0, "#2402 AC4: restamp-nodes-last");
             CHECK(href_gen(cs, "restamp-us-last") >= 0, "#2402 AC4: restamp-us-last");
             // #2122 keys preserved
-            CHECK(href_gen(cs, "schema-2122") == 2122, "#2402 AC4: schema-2122 preserved");
+            CHECK(href_gen(cs, "schema-restamp-lazy-align-total-compat") == 2122,
+                  "#2402 AC4: schema-restamp-lazy-align-total-compat preserved");
             CHECK(href_gen(cs, "generation-wrap-total") >= 0,
                   "#2402 AC4: generation-wrap-total present");
         } else {

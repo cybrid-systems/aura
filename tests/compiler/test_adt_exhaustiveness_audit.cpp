@@ -6,7 +6,8 @@
 //   AC2: Full audit on non-exhaustive dirty match → adt_ok=false + fail counter
 //   AC3: Full partial recovery attempts ADT renarrow; re-audit must adt_ok
 //   AC4: match_sites_present forces Sampled hard-gate / contextual audit
-//   AC5: Source + query schema-2223; sibling exhaustiveness unit green
+//   AC5: Source + query schema-adt-exhaustiveness-audit-wired-compat; sibling exhaustiveness unit
+//   green
 
 #include "test_harness.hpp"
 
@@ -185,17 +186,20 @@ int run_test_adt_exhaustiveness_audit() {
 
     // ── AC5: query schema ──
     {
-        std::println("\n--- AC5: query schema-2223 ---");
+        std::println("\n--- AC5: query schema-adt-exhaustiveness-audit-wired-compat ---");
         reset_for_test();
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(trail(cs, "schema-2223") == 2223, "trail schema-2223");
+        CHECK(trail(cs, "schema-adt-exhaustiveness-audit-wired-compat") == 2223,
+              "trail schema-adt-exhaustiveness-audit-wired-compat");
         CHECK(trail(cs, "adt-exhaustiveness-audit-wired") == 1, "trail wired");
         CHECK(trail(cs, "adt-invariant-ok") >= 0, "trail adt-ok key");
         CHECK(trail(cs, "adt-invariant-fail") >= 0, "trail adt-fail key");
-        CHECK(audit_stats(cs, "schema-2223") == 2223, "stats schema-2223");
+        CHECK(audit_stats(cs, "schema-adt-exhaustiveness-audit-wired-compat") == 2223,
+              "stats schema-adt-exhaustiveness-audit-wired-compat");
         CHECK(audit_stats(cs, "adt-exhaustiveness-audit-wired") == 1, "stats wired");
-        CHECK(audit_stats(cs, "issue-2223") == 2223, "stats issue");
+        CHECK(audit_stats(cs, "signature-adt-exhaustiveness-audit-wired-compat") == 2223,
+              "stats issue");
     }
 
     // ── Exhaustive happy path: adt_ok remains true when no non-exh ──

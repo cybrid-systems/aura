@@ -127,17 +127,21 @@ static void ac3_no_stamp_zero_cost() {
 
 // ── AC4: schema + source-cite ──
 static void ac4_schema_and_source() {
-    std::println("\n--- AC4: schema-2351 + source-cite ---");
+    std::println("\n--- AC4: schema-layout-stamp-steal-wired-compat + source-cite ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2351") == 2351, "schema-2351");
-    CHECK(href(cs, "issue-2351") == 2351, "issue-2351");
+    CHECK(href(cs, "schema-layout-stamp-steal-wired-compat") == 2351,
+          "schema-layout-stamp-steal-wired-compat");
+    CHECK(href(cs, "signature-layout-stamp-steal-wired-compat") == 2351,
+          "signature-layout-stamp-steal-wired-compat");
     CHECK(href(cs, "layout-stamp-steal-wired") == 1, "steal-wired");
     CHECK(href(cs, "layout-stamp-steal-mismatch-total") >= 0, "mismatch queryable");
     CHECK(href(cs, "layout-stamp-steal-missing-total") >= 0, "missing queryable");
     // Lineage
-    CHECK(href(cs, "schema-2250") == 2250, "schema-2250 retained");
-    CHECK(href(cs, "schema-2255") == 2255, "schema-2255 retained");
+    CHECK(href(cs, "schema-layout-stamp-resume-wired-compat") == 2250,
+          "schema-layout-stamp-resume-wired-compat retained");
+    CHECK(href(cs, "schema-shape-version-fence-wired-compat") == 2255,
+          "schema-shape-version-fence-wired-compat retained");
 
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto met = read_file("src/compiler/observability_metrics.h");
@@ -148,7 +152,8 @@ static void ac4_schema_and_source() {
     CHECK(fm.find("has_resume_layout_stamp") != std::string::npos, "stamp gate");
     CHECK(fm.find("aura_evaluator_on_steal_complete") != std::string::npos, "steal-complete");
     CHECK(met.find("layout_stamp_steal_mismatch_total") != std::string::npos, "metrics field");
-    CHECK(q.find("schema-2351") != std::string::npos, "query schema-2351");
+    CHECK(q.find("schema-layout-stamp-steal-wired-compat") != std::string::npos,
+          "query schema-layout-stamp-steal-wired-compat");
     // Does not clear stamp at steal (resume retains fence).
     CHECK(fm.find("Does NOT clear the stamp") != std::string::npos ||
               fm.find("stamp retained") != std::string::npos ||

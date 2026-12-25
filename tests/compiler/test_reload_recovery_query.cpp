@@ -5,8 +5,8 @@
 //   AC1: soft empty path — idle recovery → recovery-active=0, zeros free
 //   AC2: force-JIT exhaustion → query returns mask + reason + active
 //   AC3: soft success clear → mask/active reset
-//   AC4: keys on hot-update-registry-stats + schema-2367 lineage
-//   AC5: source-cite + gate wiring
+//   AC4: keys on hot-update-registry-stats + schema-orch-hot-update-health-throttle-wired-compat-b
+//   lineage AC5: source-cite + gate wiring
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -81,10 +81,14 @@ static void ac1_soft_empty() {
     CHECK(idle.recovery_active == 0, "AC1: C snap recovery-active 0");
 
     // Query surface lineage (schema always present).
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2367") == 2367, "AC1: schema-2367");
-    CHECK(href(cs, "query:reload-recovery-state", "issue-2367") == 2367, "AC1: issue-2367");
+    CHECK(href(cs, "query:reload-recovery-state",
+               "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+          "AC1: schema-orch-hot-update-health-throttle-wired-compat-b");
+    CHECK(href(cs, "query:reload-recovery-state", "signature-reload-recovery-wired-compat") == 2367,
+          "AC1: signature-reload-recovery-wired-compat");
     CHECK(href(cs, "query:reload-recovery-state", "reload-recovery-wired") == 1, "AC1: wired");
-    CHECK(href(cs, "query:aot-reload-recovery-stats", "schema-2367") == 2367,
+    CHECK(href(cs, "query:aot-reload-recovery-stats",
+               "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
           "AC1: alias query:aot-reload-recovery-stats");
 }
 
@@ -175,17 +179,21 @@ static void ac3_success_clears() {
           "AC3: query mask stays 0 after clear");
 }
 
-// ── AC4: existing hot-update surface carries schema-2367 ──
+// ── AC4: existing hot-update surface carries schema-orch-hot-update-health-throttle-wired-compat-b
+// ──
 static void ac4_hot_update_surface() {
-    std::println("\n--- AC4: query:hot-update-registry-stats schema-2367 keys ---");
+    std::println("\n--- AC4: query:hot-update-registry-stats "
+                 "schema-orch-hot-update-health-throttle-wired-compat-b keys ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
     clear_recovery_idle(reg);
     reg.on_force_jit_for_reason(AotReloadFail::Region);
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2367") == 2367,
-          "AC4: schema-2367 on hot-update surface");
-    CHECK(href(cs, "query:hot-update-registry-stats", "issue-2367") == 2367,
-          "AC4: issue-2367 on hot-update surface");
+    CHECK(href(cs, "query:hot-update-registry-stats",
+               "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+          "AC4: schema-orch-hot-update-health-throttle-wired-compat-b on hot-update surface");
+    CHECK(href(cs, "query:hot-update-registry-stats", "signature-reload-recovery-wired-compat") ==
+              2367,
+          "AC4: signature-reload-recovery-wired-compat on hot-update surface");
     CHECK(href(cs, "query:hot-update-registry-stats", "reload-recovery-wired") == 1,
           "AC4: reload-recovery-wired");
     const auto mask = href(cs, "query:hot-update-registry-stats", "force-jit-regions-mask");
@@ -209,7 +217,8 @@ static void ac5_source_and_gate() {
     const auto script = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(mut.find("query:reload-recovery-state") != std::string::npos,
           "AC5: query registered in mutate");
-    CHECK(mut.find("schema-2367") != std::string::npos, "AC5: schema-2367 in mutate");
+    CHECK(mut.find("schema-orch-hot-update-health-throttle-wired-compat-b") != std::string::npos,
+          "AC5: schema-orch-hot-update-health-throttle-wired-compat-b in mutate");
     CHECK(reg.find("aura_hot_update_reload_recovery_get_snapshot") != std::string::npos,
           "AC5: C snapshot in registry cpp");
     CHECK(hh.find("aura_reload_recovery_snapshot") != std::string::npos,
@@ -221,7 +230,8 @@ static void ac5_source_and_gate() {
           "AC5: build.py gate script (manifest SSOT)");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py coverage cmd (manifest SSOT)");
-    // Manifest-backed wrapper may only cite issue number (not schema-2367 key).
+    // Manifest-backed wrapper may only cite issue number (not
+    // schema-orch-hot-update-health-throttle-wired-compat-b key).
     CHECK(script.find("2367") != std::string::npos, "AC5: coverage script present");
 }
 
@@ -827,10 +837,13 @@ static void ac2927_4_query_keys() {
     clear_recovery_idle(reg);
     CHECK(href(cs, "query:reload-recovery-state", "force-jit-reason-bit-map-wired") == 1,
           "AC4: force-jit-reason-bit-map-wired");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2927") == 2927, "AC4: schema-2927");
-    CHECK(href(cs, "query:reload-recovery-state", "issue-2927") == 2927, "AC4: issue-2927");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2367") == 2367,
-          "AC4: schema-2367 preserved");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-o") == 2927,
+          "AC4: schema-schema-o");
+    CHECK(href(cs, "query:reload-recovery-state", "signature-case-k") == 2927,
+          "AC4: signature-case-k");
+    CHECK(href(cs, "query:reload-recovery-state",
+               "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+          "AC4: schema-orch-hot-update-health-throttle-wired-compat-b preserved");
     CHECK(href(cs, "query:reload-recovery-state", "force-jit-bit-env") == 1,
           "AC4: bit-env sentinel");
     CHECK(href(cs, "query:reload-recovery-state", "force-jit-bit-linear") == 2,
@@ -844,8 +857,8 @@ static void ac2927_4_query_keys() {
     // hot-update surface cross-link
     CHECK(href(cs, "query:hot-update-registry-stats", "force-jit-reason-bit-map-wired") == 1,
           "AC4: wired key on hot-update-registry-stats");
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2927") == 2927,
-          "AC4: schema-2927 on hot-update surface");
+    CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-o") == 2927,
+          "AC4: schema-schema-o on hot-update surface");
     clear_recovery_idle(reg);
 }
 
@@ -885,7 +898,7 @@ static void ac2927_5_source_and_linter() {
 // AC1: controlled snapshots match decision table
 // AC2: idle → Idle
 // AC3: observe-only (no reemit/drain in decide path)
-// AC4: schema-2953 additive; recovery keys preserved
+// AC4: schema-schema-s additive; recovery keys preserved
 // AC5: Soft regression green (idle path)
 // AC6: source-cite + linter; no docs/design
 static void ac2953_playbook_decision_table() {
@@ -1013,10 +1026,10 @@ static void ac2953_playbook_query_and_source() {
         CHECK(pb.action == ReloadRecoveryPlaybookAction::Idle, "2953 AC2: live get Idle");
         CHECK(href(cs, "query:reload-recovery-playbook", "playbook-wired") == 1,
               "2953 AC4: playbook-wired");
-        CHECK(href(cs, "query:reload-recovery-playbook", "schema-2953") == 2953,
-              "2953 AC4: schema-2953");
-        CHECK(href(cs, "query:reload-recovery-playbook", "issue-2953") == 2953,
-              "2953 AC4: issue-2953");
+        CHECK(href(cs, "query:reload-recovery-playbook", "schema-schema-s") == 2953,
+              "2953 AC4: schema-schema-s");
+        CHECK(href(cs, "query:reload-recovery-playbook", "signature-case-n") == 2953,
+              "2953 AC4: signature-case-n");
         CHECK(href(cs, "query:reload-recovery-playbook", "playbook-wait-storm") == 1,
               "2953 AC4: wait-storm sentinel");
         CHECK(href(cs, "query:reload-recovery-playbook", "playbook-reject-cross-ws") == 6,
@@ -1033,13 +1046,14 @@ static void ac2953_playbook_query_and_source() {
         CHECK(href(cs, "query:reload-recovery-playbook", "playbook-action") ==
                   static_cast<std::int64_t>(ReloadRecoveryPlaybookAction::Reemit),
               "2953 AC1: live force residual → Reemit");
-        CHECK(href(cs, "query:reload-recovery-state", "schema-2953") == 2953,
-              "2953 AC4: schema-2953 on recovery-state");
+        CHECK(href(cs, "query:reload-recovery-state", "schema-schema-s") == 2953,
+              "2953 AC4: schema-schema-s on recovery-state");
         CHECK(href(cs, "query:reload-recovery-state", "playbook-action") ==
                   static_cast<std::int64_t>(ReloadRecoveryPlaybookAction::Reemit),
               "2953 AC4: playbook-action on recovery-state");
-        CHECK(href(cs, "query:reload-recovery-state", "schema-2367") == 2367,
-              "2953 AC4: schema-2367 preserved");
+        CHECK(href(cs, "query:reload-recovery-state",
+                   "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+              "2953 AC4: schema-orch-hot-update-health-throttle-wired-compat-b preserved");
         clear_recovery_idle(reg);
     }
 
@@ -1080,7 +1094,7 @@ static void ac2953_playbook_query_and_source() {
               "2953 AC6: decide defined");
         CHECK(mut.find("query:reload-recovery-playbook") != std::string::npos,
               "2953 AC6: dedicated query");
-        CHECK(mut.find("schema-2953") != std::string::npos, "2953 AC6: schema-2953 query");
+        CHECK(mut.find("schema-schema-s") != std::string::npos, "2953 AC6: schema-schema-s query");
         CHECK(build.find("check_domain_misc") != std::string::npos,
               "2953 AC6: build.py wires linter");
         CHECK(!lint.empty(), "2953 AC6: linter present");
@@ -1111,13 +1125,14 @@ static void ac2982_1_staging_eligible_retry() {
     aura_hot_update_reload_recovery_get_snapshot(&snap);
     CHECK(snap.last_ops_fail_kind == 1, "AC1: snap kind Staging");
     CHECK(snap.staging_retry_eligible == 1, "AC1: snap eligible");
-    CHECK(snap.schema_t == 2982, "AC1: schema-2982");
+    CHECK(snap.schema_t == 2982, "AC1: schema-schema-t");
     // Once per window — second Staging fail does not schedule again.
     // Eligible stays 1 while the window is armed (retry still outstanding).
     reg.on_reload_rollback(AotReloadFail::Staging);
     CHECK(reg.staging_retry_scheduled_total() == sched0 + 1, "AC1: second fail no extra schedule");
     CHECK(reg.staging_retry_eligible() == 1, "AC1: eligible sticky in window");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2982") == 2982, "AC1: query schema-2982");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-t") == 2982,
+          "AC1: query schema-schema-t");
     CHECK(href(cs, "query:reload-recovery-state", "last-ops-fail-kind") == 1,
           "AC1: query kind Staging");
     CHECK(href(cs, "query:reload-recovery-state", "staging-retry-eligible") == 1,
@@ -1196,19 +1211,25 @@ static void ac2982_5_query_keys() {
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
     clear_recovery_idle(reg);
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2982") == 2982, "AC5: schema-2982");
-    CHECK(href(cs, "query:reload-recovery-state", "issue-2982") == 2982, "AC5: issue-2982");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-t") == 2982,
+          "AC5: schema-schema-t");
+    CHECK(href(cs, "query:reload-recovery-state", "signature-case-o") == 2982,
+          "AC5: signature-case-o");
     CHECK(href(cs, "query:reload-recovery-state", "ops-fail-wired") == 1, "AC5: ops-fail-wired");
     CHECK(href(cs, "query:reload-recovery-state", "ops-fail-kind-staging") == 1,
           "AC5: kind sentinel");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2927") == 2927, "AC5: schema-2927");
-    CHECK(href(cs, "query:reload-recovery-state", "schema-2367") == 2367, "AC5: schema-2367");
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2982") == 2982,
-          "AC5: schema-2982 on hot-update");
-    CHECK(href(cs, "query:hot-update-registry-stats", "schema-2927") == 2927,
-          "AC5: schema-2927 on hot-update");
+    CHECK(href(cs, "query:reload-recovery-state", "schema-schema-o") == 2927,
+          "AC5: schema-schema-o");
+    CHECK(href(cs, "query:reload-recovery-state",
+               "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+          "AC5: schema-orch-hot-update-health-throttle-wired-compat-b");
+    CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-t") == 2982,
+          "AC5: schema-schema-t on hot-update");
+    CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-o") == 2927,
+          "AC5: schema-schema-o on hot-update");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2249") != std::string::npos, "AC5: schema-2249 preserved");
+    CHECK(q.find("schema-aot-reload-region-staging-policy-wired-compat-a") != std::string::npos,
+          "AC5: schema-aot-reload-region-staging-policy-wired-compat-a preserved");
     const auto br = read_file("src/compiler/aura_jit_bridge.h");
     CHECK(br.find("AotReloadFail::Staging") != std::string::npos, "AC5: #2249 Staging policy");
 }
@@ -1257,7 +1278,7 @@ static void ac3026_1_residual_visible_until_covered() {
     aura_hot_update_reload_recovery_get_snapshot(&snap);
     CHECK(snap.residual_force_mask == static_cast<std::int64_t>(env_bit),
           "3026 AC1: snap residual after fail");
-    CHECK(snap.schema_u == 3026, "3026 AC1: snap schema-3026");
+    CHECK(snap.schema_u == 3026, "3026 AC1: snap schema-schema-u");
     CHECK(snap.residual_force_observe_wired == 1, "3026 AC1: observe wired");
     CHECK(href(cs, "query:reload-recovery-state", "residual-force-mask") ==
               static_cast<std::int64_t>(env_bit),
@@ -1374,8 +1395,8 @@ static void ac3026_3_no_auto_reemit_playbook_unchanged() {
         CHECK(r.action == Act::WaitStorm, "3026 AC3: storm still beats residual Reemit");
         CHECK(r.residual_force_mask == 0b10, "3026 AC3: residual echo");
         CHECK(r.playbook_hint_min_dirty_reemit == 1, "3026 AC3: hint 1 with residual");
-        CHECK(r.schema_s == 2953, "3026 AC3: schema-2953 preserved");
-        CHECK(r.schema_u == 3026, "3026 AC3: schema-3026 additive");
+        CHECK(r.schema_s == 2953, "3026 AC3: schema-schema-s preserved");
+        CHECK(r.schema_u == 3026, "3026 AC3: schema-schema-u additive");
     }
     // Covered force only → FallBackJit; hint 0.
     {
@@ -1473,7 +1494,7 @@ static void ac3026_5_source_and_linter() {
     CHECK(cpp.find("kStaleExits") != std::string::npos, "3026 AC5: 32-exit rate limit");
     CHECK(mut.find("residual-force-mask") != std::string::npos, "3026 AC5: query residual");
     CHECK(mut.find("playbook-hint-min-dirty-reemit") != std::string::npos, "3026 AC5: query hint");
-    CHECK(mut.find("schema-3026") != std::string::npos, "3026 AC5: schema-3026");
+    CHECK(mut.find("schema-schema-u") != std::string::npos, "3026 AC5: schema-schema-u");
     CHECK(bnd.find("aura_hot_update_observe_residual_force_stale") != std::string::npos,
           "3026 AC5: BoundaryExit observe hook");
     // Issue #3607: the stub TU no longer defines the registry read/observe
@@ -1487,16 +1508,17 @@ static void ac3026_5_source_and_linter() {
     CHECK(build.find("check_domain_orch") != std::string::npos, "3026 AC5: build.py wires linter");
     {
         CompilerService cs;
-        CHECK(href(cs, "query:reload-recovery-state", "schema-3026") == 3026,
-              "3026 AC5: schema-3026 on recovery-state");
-        CHECK(href(cs, "query:reload-recovery-state", "schema-2953") == 2953,
-              "3026 AC5: schema-2953 preserved");
-        CHECK(href(cs, "query:reload-recovery-state", "schema-2367") == 2367,
-              "3026 AC5: schema-2367 preserved");
-        CHECK(href(cs, "query:hot-update-registry-stats", "schema-3026") == 3026,
-              "3026 AC5: schema-3026 on hot-update");
-        CHECK(href(cs, "query:reload-recovery-playbook", "issue-3026") == 3026,
-              "3026 AC5: issue-3026 on playbook");
+        CHECK(href(cs, "query:reload-recovery-state", "schema-schema-u") == 3026,
+              "3026 AC5: schema-schema-u on recovery-state");
+        CHECK(href(cs, "query:reload-recovery-state", "schema-schema-s") == 2953,
+              "3026 AC5: schema-schema-s preserved");
+        CHECK(href(cs, "query:reload-recovery-state",
+                   "schema-orch-hot-update-health-throttle-wired-compat-b") == 2367,
+              "3026 AC5: schema-orch-hot-update-health-throttle-wired-compat-b preserved");
+        CHECK(href(cs, "query:hot-update-registry-stats", "schema-schema-u") == 3026,
+              "3026 AC5: schema-schema-u on hot-update");
+        CHECK(href(cs, "query:reload-recovery-playbook", "signature-case-p") == 3026,
+              "3026 AC5: signature-case-p on playbook");
     }
     CHECK(read_file("docs/design/3026-residual-force-agent-actionable.md").empty(),
           "3026 AC5: no docs/design/");

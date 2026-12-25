@@ -2731,15 +2731,16 @@ int main() {
                                      ? aura::compiler::types::as_int(*er)
                                      : -1);
                 }
-                auto sch = cs.eval(
-                    "(hash-ref (stats:get \"compile:bidirectional-stats\") \"schema-2992\")");
+                auto sch = cs.eval("(hash-ref (stats:get \"compile:bidirectional-stats\") "
+                                   "\"schema-coercion-stamp-at-add-wired-compat-b\")");
                 if (sch && aura::compiler::types::is_int(*sch) &&
                     aura::compiler::types::as_int(*sch) == 2992) {
                     ++ts_passed;
-                    std::println("TS OK: #2992 schema-2992");
+                    std::println("TS OK: #2992 schema-coercion-stamp-at-add-wired-compat-b");
                 } else {
                     ++ts_failed;
-                    std::println(std::cerr, "TS FAIL: #2992 schema-2992");
+                    std::println(std::cerr,
+                                 "TS FAIL: #2992 schema-coercion-stamp-at-add-wired-compat-b");
                 }
             }
         }

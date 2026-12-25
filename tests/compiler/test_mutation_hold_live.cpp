@@ -85,8 +85,10 @@ static void ac3_empty_zeros() {
     CHECK(href_live(cs, "duration-us") == 0, "AC3: duration-us=0");
     CHECK(href_live(cs, "depth") == 0, "AC3: depth=0");
     CHECK(href_live(cs, "hold-live-wired") == 1, "AC3: wired");
-    CHECK(href_live(cs, "schema-2517") == 2517, "AC3: schema-2517");
-    CHECK(href_live(cs, "issue-2517") == 2517, "AC3: issue-2517");
+    CHECK(href_live(cs, "schema-mutation-hold-live-wired-compat") == 2517,
+          "AC3: schema-mutation-hold-live-wired-compat");
+    CHECK(href_live(cs, "signature-mutation-hold-live-wired-compat") == 2517,
+          "AC3: signature-mutation-hold-live-wired-compat");
     cs.evaluator().set_compiler_metrics(nullptr);
 }
 
@@ -156,9 +158,10 @@ static void ac4_coexist() {
     CompilerService cs;
     CompilerMetrics metrics;
     cs.evaluator().set_compiler_metrics(&metrics);
-    CHECK(href_live(cs, "schema-2405") == 2405, "AC4: live exposes schema-2405");
+    CHECK(href_live(cs, "schema-hold-estimate-wired-compat") == 2405,
+          "AC4: live exposes schema-hold-estimate-wired-compat");
     CHECK(href_live(cs, "hold-estimate-coexist") == 1, "AC4: coexist marker");
-    CHECK(href_est(cs, "schema-2405") == 2405, "AC4: estimate schema intact");
+    CHECK(href_est(cs, "schema-hold-estimate-wired-compat") == 2405, "AC4: estimate schema intact");
     CHECK(href_est(cs, "hold-estimate-wired") == 1, "AC4: estimate wired intact");
     CHECK(href_est(cs, "hold-us-p50") >= 0, "AC4: estimate p50 key intact");
 

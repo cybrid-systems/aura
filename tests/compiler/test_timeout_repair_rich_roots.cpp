@@ -8,7 +8,7 @@
 //        distinct LetPoly reason tag.
 //   AC3: SOLVED → empty suggested (zero cost).
 //   AC4: Edge/root caps unchanged (64 / 8); no full CS dump.
-//   AC5: Additive schema-2548; #2343 keys preserved.
+//   AC5: Additive schema-type-repair-root-cap-compat; #2343 keys preserved.
 
 #include "test_harness.hpp"
 
@@ -205,8 +205,10 @@ static void ac5_schema() {
     std::println("\n--- #2548 AC5: additive schema + #2343 preserved ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(query_field(cs, "schema-2548") == 2548, "AC5: schema-2548");
-    CHECK(query_field(cs, "issue-2548") == 2548, "AC5: issue-2548");
+    CHECK(query_field(cs, "schema-type-repair-root-cap-compat") == 2548,
+          "AC5: schema-type-repair-root-cap-compat");
+    CHECK(query_field(cs, "signature-type-repair-root-cap-compat") == 2548,
+          "AC5: signature-type-repair-root-cap-compat");
     CHECK(query_field(cs, "type-repair-rich-roots-wired") == 1, "AC5: rich-roots wired");
     CHECK(query_field(cs, "type-repair-root-reason-let-poly") == 3, "AC5: let-poly reason code");
     CHECK(query_field(cs, "type-repair-root-reason-occurrence") == 4, "AC5: occurrence reason");
@@ -215,7 +217,8 @@ static void ac5_schema() {
     CHECK(query_field(cs, "type-repair-edge-cap") == 64, "AC5: edge cap query");
     CHECK(query_field(cs, "type-repair-root-cap") == 8, "AC5: root cap query");
     // #2343 lineage
-    CHECK(query_field(cs, "schema-2343") == 2343, "AC5: schema-2343 retained");
+    CHECK(query_field(cs, "schema-snprintf-compat") == 2343,
+          "AC5: schema-snprintf-compat retained");
     CHECK(query_field(cs, "type-repair-graph-wired") == 1, "AC5: graph wired retained");
     CHECK(query_field(cs, "type-repair-suggested-root-count") >= 0, "AC5: root count key");
     CHECK(query_field(cs, "type-timeout-repair-wired") == 1, "AC5: #2284 wired retained");
@@ -226,7 +229,8 @@ static void ac5_schema() {
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto cmake = read_file("CMakeLists.txt");
 
-    CHECK(q.find("schema-2548") != std::string::npos, "AC5: query cites schema-2548");
+    CHECK(q.find("schema-type-repair-root-cap-compat") != std::string::npos,
+          "AC5: query cites schema-type-repair-root-cap-compat");
     CHECK(q.find("type-repair-suggested-root-0-reason") != std::string::npos ||
               q.find("type-repair-suggested-root-%zu-reason") != std::string::npos,
           "AC5: per-root reason query key");

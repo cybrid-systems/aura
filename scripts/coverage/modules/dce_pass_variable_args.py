@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 mark_used_slots; Call/Apply/PrimCall expanded ranges; Issue #2830
   AC2 operand_under_count metric
   AC3 test suite present (5-arg Call)
-  AC4 linter wired; schema-2830; no docs/design/2830-*; no test_issue_2830.cpp
+  AC4 linter wired; schema-dce-variable-arg-scan-wired-compat; no docs/design/2830-*; no test_issue_2830.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -76,7 +76,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_compiler", "AC4", wired_text)
-    must("schema-2830", "AC4", obs)
+    must("schema-dce-variable-arg-scan-wired-compat", "AC4", obs)
     must("dce-operand-under-count-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

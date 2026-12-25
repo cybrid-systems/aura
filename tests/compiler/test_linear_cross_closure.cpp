@@ -172,7 +172,7 @@ static void ac3_unified_entry() {
 
 // ── AC4: schema + source ──
 static void ac4_schema() {
-    std::println("\n--- #2563 AC4: schema-2563 + source-cite ---");
+    std::println("\n--- #2563 AC4: schema-linear-cross-closure-wired-compat + source-cite ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(aud.find("#2563") != std::string::npos, "AC4: audit cites #2563");
     CHECK(aud.find("linear_cross_closure_escape_total") != std::string::npos, "AC4: escape total");
@@ -185,18 +185,21 @@ static void ac4_schema() {
     CHECK(tci.find("CrossClosureEscapeResult") != std::string::npos, "AC4: result struct");
 
     const auto q = read_file("src/compiler/evaluator_primitives_security.cpp");
-    CHECK(q.find("schema-2563") != std::string::npos, "AC4: schema-2563");
+    CHECK(q.find("schema-linear-cross-closure-wired-compat") != std::string::npos,
+          "AC4: schema-linear-cross-closure-wired-compat");
     CHECK(q.find("linear-cross-closure-escape-total") != std::string::npos, "AC4: query key");
 
     reset_c();
     CompilerService cs;
-    CHECK(href(cs, "schema-2563") == 2563, "AC4: live schema-2563");
+    CHECK(href(cs, "schema-linear-cross-closure-wired-compat") == 2563,
+          "AC4: live schema-linear-cross-closure-wired-compat");
     CHECK(href(cs, "linear-cross-closure-wired") == 1, "AC4: wired");
     CHECK(href(cs, "linear-cross-closure-escape-total") >= 0, "AC4: escape queryable");
     CHECK(href(cs, "linear-cross-closure-force-total") >= 0, "AC4: force queryable");
     CHECK(href(cs, "linear-cross-closure-observe-total") >= 0, "AC4: observe queryable");
     CHECK(href(cs, "linear-cross-closure-hard-enabled") == 0, "AC4: Soft hard=0");
-    CHECK(href(cs, "schema-2545") == 2545, "AC4: #2545 schema retained");
+    CHECK(href(cs, "schema-linear-force-rollback-wired-compat") == 2545,
+          "AC4: #2545 schema retained");
 }
 
 // ── AC5: cone cap ──
@@ -459,14 +462,18 @@ static void ac4_soft_observe() {
 
 // ── AC5: schema + source-cite + no docs ──
 static void ac5_schema_source() {
-    std::println("\n--- #2612 AC5: schema-2612 + source-cite ---");
+    std::println(
+        "\n--- #2612 AC5: schema-linear-cross-closure-depth-wired-compat + source-cite ---");
     reset_d();
     CompilerService cs;
-    CHECK(href(cs, "schema-2612") == 2612, "AC5: schema-2612");
-    CHECK(href(cs, "issue-2612") == 2612, "AC5: issue-2612");
+    CHECK(href(cs, "schema-linear-cross-closure-depth-wired-compat") == 2612,
+          "AC5: schema-linear-cross-closure-depth-wired-compat");
+    CHECK(href(cs, "signature-linear-cross-closure-depth-wired-compat") == 2612,
+          "AC5: signature-linear-cross-closure-depth-wired-compat");
     CHECK(href(cs, "linear-cross-closure-depth-wired") == 1, "AC5: depth-wired");
     CHECK(href(cs, "linear-cross-closure-depth-cap") == 1, "AC5: default depth-cap query == 1");
-    CHECK(href(cs, "schema-2563") == 2563, "AC5: #2563 lineage retained");
+    CHECK(href(cs, "schema-linear-cross-closure-wired-compat") == 2563,
+          "AC5: #2563 lineage retained");
     CHECK(href(cs, "linear-cross-closure-wired") == 1, "AC5: #2563 wired retained");
 
     ::aura::config::test_setenv("AURA_LINEAR_CROSS_CLOSURE_DEPTH", "2", 1);
@@ -484,7 +491,8 @@ static void ac5_schema_source() {
     CHECK(tcpp.find("depth_remaining") != std::string::npos ||
               tcpp.find("depth2_entries") != std::string::npos,
           "AC5: discover depth walk");
-    CHECK(q.find("schema-2612") != std::string::npos, "AC5: query schema-2612");
+    CHECK(q.find("schema-linear-cross-closure-depth-wired-compat") != std::string::npos,
+          "AC5: query schema-linear-cross-closure-depth-wired-compat");
     CHECK(etc.find("#2612") != std::string::npos, "AC5: typecheck cites #2612");
     // Force path unchanged.
     CHECK(etc.find("linear_cross_closure_hard_enabled") != std::string::npos,
@@ -818,17 +826,22 @@ static void ac5_depth0_disable() {
 
 // ── AC6: schema + source-cite ──
 static void ac6_schema_source() {
-    std::println("\n--- #2623 AC6: schema-2623 additive + source-cite ---");
+    std::println("\n--- #2623 AC6: schema-linear-cross-closure-prod-depth-default-compat additive "
+                 "+ source-cite ---");
     reset_g();
     CompilerService cs;
-    CHECK(href(cs, "schema-2623") == 2623, "AC6: schema-2623");
-    CHECK(href(cs, "issue-2623") == 2623, "AC6: issue-2623");
+    CHECK(href(cs, "schema-linear-cross-closure-prod-depth-default-compat") == 2623,
+          "AC6: schema-linear-cross-closure-prod-depth-default-compat");
+    CHECK(href(cs, "signature-linear-cross-closure-prod-depth-default-compat") == 2623,
+          "AC6: signature-linear-cross-closure-prod-depth-default-compat");
     CHECK(href(cs, "linear-cross-closure-trunc-force-total") >= 0, "AC6: trunc-force queryable");
     CHECK(href(cs, "linear-cross-closure-depth-max") == 3, "AC6: depth-max == 3");
     CHECK(href(cs, "linear-cross-closure-prod-depth-default") == 2, "AC6: prod-depth-default == 2");
     // Lineage retained.
-    CHECK(href(cs, "schema-2563") == 2563, "AC6: schema-2563 retained");
-    CHECK(href(cs, "schema-2612") == 2612, "AC6: schema-2612 retained");
+    CHECK(href(cs, "schema-linear-cross-closure-wired-compat") == 2563,
+          "AC6: schema-linear-cross-closure-wired-compat retained");
+    CHECK(href(cs, "schema-linear-cross-closure-depth-wired-compat") == 2612,
+          "AC6: schema-linear-cross-closure-depth-wired-compat retained");
     CHECK(href(cs, "linear-cross-closure-wired") == 1, "AC6: #2563 wired");
     CHECK(href(cs, "linear-cross-closure-depth-wired") == 1, "AC6: #2612 depth-wired");
     CHECK(href(cs, "linear-cross-closure-depth-cap") == 1, "AC6: Soft default depth-cap 1");
@@ -842,7 +855,8 @@ static void ac6_schema_source() {
           "AC6: trunc_force counter");
     CHECK(tcpp.find("#2623") != std::string::npos, "AC6: discover cites #2623");
     CHECK(etc.find("#2623") != std::string::npos, "AC6: typecheck cites #2623");
-    CHECK(q.find("schema-2623") != std::string::npos, "AC6: query schema-2623");
+    CHECK(q.find("schema-linear-cross-closure-prod-depth-default-compat") != std::string::npos,
+          "AC6: query schema-linear-cross-closure-prod-depth-default-compat");
     // Single force entry retained.
     CHECK(etc.find("force_linear_rollback") != std::string::npos, "AC6: force_linear_rollback");
     CHECK(etc.find("CrossClosureEscape") != std::string::npos, "AC6: CrossClosureEscape authority");
@@ -897,8 +911,10 @@ void run_all() {
 //        of Soft (secondary gate; pure API does NOT route it)
 //   AC5: same fixture AST audit vs IR execute agree on Soft vs Strict
 //        (golden table covers both callers under same inputs)
-//   AC6: query:linear-enforce-effective surface key + schema-2675 +
-//        issue-2675 + linear-enforce-effective-pure-api-wired sentinels
+//   AC6: query:linear-enforce-effective surface key +
+//   schema-linear-enforce-effective-pure-api-wired-compat +
+//        signature-linear-enforce-effective-pure-api-wired-compat +
+//        linear-enforce-effective-pure-api-wired sentinels
 namespace legacy_case_y {
 
 using aura::core::provenance::effective_linear_enforce;
@@ -1007,17 +1023,22 @@ static void ac2675_audit_ir_agree() {
 
 static void ac2675_query_surface_keys() {
     std::println("\n--- #2675 AC6: query:linear-enforce-effective surface keys ---");
-    // AC6: linear-enforce-effective + schema-2675 + issue-2675 +
+    // AC6: linear-enforce-effective + schema-linear-enforce-effective-pure-api-wired-compat +
+    // signature-linear-enforce-effective-pure-api-wired-compat +
     // linear-enforce-effective-pure-api-wired sentinels in
     // evaluator_primitives_obs_eval.cpp + provenance_tracker.hh exposes
     // the pure API.
     auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(obs.find("\"linear-enforce-effective\"") != std::string::npos,
           "AC6 #2675: linear-enforce-effective key in query surface");
-    CHECK(obs.find("\"schema-2675\"") != std::string::npos,
-          "AC6 #2675: schema-2675 sentinel in query surface");
-    CHECK(obs.find("\"issue-2675\"") != std::string::npos,
-          "AC6 #2675: issue-2675 sentinel in query surface");
+    CHECK(obs.find("\"schema-linear-enforce-effective-pure-api-wired-compat\"") !=
+              std::string::npos,
+          "AC6 #2675: schema-linear-enforce-effective-pure-api-wired-compat sentinel in query "
+          "surface");
+    CHECK(obs.find("\"signature-linear-enforce-effective-pure-api-wired-compat\"") !=
+              std::string::npos,
+          "AC6 #2675: signature-linear-enforce-effective-pure-api-wired-compat sentinel in query "
+          "surface");
     CHECK(obs.find("\"linear-enforce-effective-pure-api-wired\"") != std::string::npos,
           "AC6 #2675: linear-enforce-effective-pure-api-wired sentinel");
     auto hdr = read_file("src/core/provenance_tracker.hh");

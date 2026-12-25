@@ -7,7 +7,8 @@
 //   AC2: Densify-clear path invalidates prior key (clear_for_eval densify)
 //   AC3: Happy path clear with empty map → zero erases (soft free)
 //   AC4: Cross-eval isolation — clear eval A does not wipe eval B
-//   AC5: Source-cite + schema-2507 + steal-complete wiring
+//   AC5: Source-cite + schema-linear-escape-gate-steal-densify-clear-wired-compat + steal-complete
+//   wiring
 
 #include "test_harness.hpp"
 
@@ -194,7 +195,8 @@ static void ac4_cross_eval_isolation() {
 
 // ── AC5: source-cite + query schema ──
 static void ac5_source_and_query() {
-    std::println("\n--- #2507 AC5: source-cite + schema-2507 ---");
+    std::println("\n--- #2507 AC5: source-cite + "
+                 "schema-linear-escape-gate-steal-densify-clear-wired-compat ---");
     const auto hh = read_file("src/compiler/ownership_escape_lowering_gate.h");
     const auto hooks = read_file("src/compiler/typed_mutation_audit_hooks.cpp");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -219,7 +221,9 @@ static void ac5_source_and_query() {
     CHECK(mb.find("had_moving_densify") != std::string::npos &&
               mb.find("note_escape_gate_clear_on_densify") != std::string::npos,
           "AC5: densify clear gated on Moving");
-    CHECK(obs.find("schema-2507") != std::string::npos, "AC5: schema-2507 query");
+    CHECK(obs.find("schema-linear-escape-gate-steal-densify-clear-wired-compat") !=
+              std::string::npos,
+          "AC5: schema-linear-escape-gate-steal-densify-clear-wired-compat query");
     CHECK(obs.find("linear-escape-gate-steal-clear-total") != std::string::npos,
           "AC5: steal-clear query key");
     CHECK(cmake.find("test_escape_gate_steal_densify_clear") != std::string::npos,
@@ -227,8 +231,10 @@ static void ac5_source_and_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
-    CHECK(href(cs, "schema-2507") == 2507, "AC5: schema-2507 live");
-    CHECK(href(cs, "issue-2507") == 2507, "AC5: issue-2507");
+    CHECK(href(cs, "schema-linear-escape-gate-steal-densify-clear-wired-compat") == 2507,
+          "AC5: schema-linear-escape-gate-steal-densify-clear-wired-compat live");
+    CHECK(href(cs, "signature-linear-escape-gate-steal-densify-clear-wired-compat") == 2507,
+          "AC5: signature-linear-escape-gate-steal-densify-clear-wired-compat");
     CHECK(href(cs, "linear-escape-gate-steal-densify-clear-wired") == 1, "AC5: wired");
     CHECK(href(cs, "linear-escape-gate-steal-clear-total") >= 0, "AC5: steal-clear total");
     CHECK(href(cs, "linear-escape-gate-densify-clear-total") >= 0, "AC5: densify-clear total");
@@ -264,13 +270,16 @@ static void ac3171_restamp_sites_clear() {
 
 // ── Issue #3171 AC: schema + no invent ──
 static void ac3171_schema() {
-    std::println("\n--- #3171 AC: schema-3171 ---");
+    std::println("\n--- #3171 AC: schema-linear-fast-path-steal-densify-clear-complete ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3171: warm");
-    CHECK(href(cs, "schema-3171") == 3171, "3171: schema-3171");
-    CHECK(href(cs, "issue-3171") == 3171, "3171: issue-3171");
+    CHECK(href(cs, "schema-linear-fast-path-steal-densify-clear-complete") == 3171,
+          "3171: schema-linear-fast-path-steal-densify-clear-complete");
+    CHECK(href(cs, "signature-linear-fast-path-steal-densify-clear-complete") == 3171,
+          "3171: signature-linear-fast-path-steal-densify-clear-complete");
     CHECK(href(cs, "linear-fast-path-steal-densify-clear-complete-wired") == 1, "3171: wired");
-    CHECK(href(cs, "schema-2507") == 2507, "3171: schema-2507 preserved");
+    CHECK(href(cs, "schema-linear-escape-gate-steal-densify-clear-wired-compat") == 2507,
+          "3171: schema-linear-escape-gate-steal-densify-clear-wired-compat preserved");
     CHECK(read_file("docs/design/3171-linear-fast-path-clear.md").empty(), "3171: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3171.cpp").empty(),
           "3171: no invent test_issue_3171");

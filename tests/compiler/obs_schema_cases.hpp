@@ -72,7 +72,7 @@ inline constexpr const char* kFields_seva_longrunning_slo[] = {
 inline constexpr const char* kFields_longrunning_infra[] = {"infra-events-total", "heal-triggers",
                                                             "deployment-slo-hits", "schema"};
 inline constexpr const char* kFields_macro_hygiene[] = {
-    "hygiene-health-score", "hygiene-violations", "schema", "schema-2101"};
+    "hygiene-health-score", "hygiene-violations", "schema", "schema-runtime-pass-cap-compat"};
 
 // Standard cases — only surfaces that truly expose active/total/hits/savings
 // and honor Evaluator bump_* helpers. Custom-field dashboards live in
@@ -118,7 +118,7 @@ inline constexpr std::array<FieldListCase, 10> kFieldListCases{{
     // Issue #753 — longrunning-infra
     {753, "query:longrunning-infra-stats", kFields_longrunning_infra,
      sizeof(kFields_longrunning_infra) / sizeof(kFields_longrunning_infra[0])},
-    // Issue #1613 — macro-hygiene (custom keys + schema-2101)
+    // Issue #1613 — macro-hygiene (custom keys + schema-runtime-pass-cap-compat)
     {1613, "query:macro-hygiene-stats", kFields_macro_hygiene,
      sizeof(kFields_macro_hygiene) / sizeof(kFields_macro_hygiene[0])},
     // Issue #5244 — per-fiber mutation depth (obs_jit, schema 1635)

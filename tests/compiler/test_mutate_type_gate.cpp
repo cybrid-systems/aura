@@ -8,7 +8,7 @@
 //   src/compiler/evaluator_primitives_query.cpp
 //   src/compiler/observability_metrics.h
 //
-//   AC1: Soft default / Hard production; schema-2219 query surface
+//   AC1: Soft default / Hard production; schema-mutate-type-gate-wired-compat query surface
 //   AC2: Hard gate engaged on rebind (post-mutate TC + mode)
 //   AC3: Soft incomplete match rebind succeeds (legacy soft filter)
 //   AC4: UnboundVariable hard-rejects both modes
@@ -903,9 +903,9 @@ int run_test_mutate_type_gate() {
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
         CHECK(cs.eval("(hash-ref (engine:metrics \"query:type-incremental-fidelity-stats\") "
-                      "\"schema-2219\")")
+                      "\"schema-mutate-type-gate-wired-compat\")")
                   .has_value(),
-              "schema-2219");
+              "schema-mutate-type-gate-wired-compat");
         CHECK(cs.eval("(hash-ref (engine:metrics \"query:type-incremental-fidelity-stats\") "
                       "\"mutate-type-gate-wired\")")
                   .has_value(),
@@ -925,7 +925,8 @@ int run_test_mutate_type_gate() {
         CHECK(read_file("src/compiler/security_defaults.hh").find("mutate_type_gate") !=
                   std::string::npos,
               "security_defaults");
-        CHECK(aura::test::aura_query_prims_source().find("schema-2219") != std::string::npos,
+        CHECK(aura::test::aura_query_prims_source().find("schema-mutate-type-gate-wired-compat") !=
+                  std::string::npos,
               "query");
         CHECK(
             read_file("src/compiler/observability_metrics.h").find("mutate_soft_type_skip_total") !=
@@ -1059,8 +1060,10 @@ int run_test_mutate_type_gate() {
             CompilerService cs;
             (void)cs.eval("(+ 1 1)");
             for (const char* k :
-                 {"schema-2279", "issue-2279", "mutate-type-gate-production-locked",
-                  "mutate_type_gate_production_locked", "mutate-type-gate-soft-override-allowed",
+                 {"schema-mutate-type-gate-lock-wired-compat",
+                  "signature-mutate-type-gate-lock-wired-compat",
+                  "mutate-type-gate-production-locked", "mutate_type_gate_production_locked",
+                  "mutate-type-gate-soft-override-allowed",
                   "mutate_type_gate_soft_override_allowed",
                   "mutate-type-gate-soft-in-production-alarm-total",
                   "mutate_type_gate_soft_in_production_alarm_total",

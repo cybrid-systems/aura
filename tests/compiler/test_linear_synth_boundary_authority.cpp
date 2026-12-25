@@ -160,18 +160,22 @@ static void ac4_counter_ownership() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2514") == 2514, "AC4: schema-2514");
-    CHECK(href(cs, "issue-2514") == 2514, "AC4: issue-2514");
+    CHECK(href(cs, "schema-linear-synth-authority-unified-compat") == 2514,
+          "AC4: schema-linear-synth-authority-unified-compat");
+    CHECK(href(cs, "signature-linear-synth-authority-unified-compat") == 2514,
+          "AC4: signature-linear-synth-authority-unified-compat");
     CHECK(href(cs, "linear-synth-authority-unified") == 1, "AC4: authority-unified");
     CHECK(href(cs, "linear-synth-boundary-force-rollback-total") >= 0,
           "AC4: force-rollback query key");
     CHECK(href(cs, "linear-synth-boundary-skip-recovery-total") >= 0,
           "AC4: skip-recovery query key");
     // Stable #2357 keys retained.
-    CHECK(href(cs, "schema-2357") == 2357, "AC4: schema-2357 stable");
+    CHECK(href(cs, "schema-linear-synth-wired-compat") == 2357,
+          "AC4: schema-linear-synth-wired-compat stable");
     CHECK(href(cs, "linear-synth-hard-fail-total") >= 0, "AC4: synth hard-fail key stable");
 
-    CHECK(q.find("schema-2514") != std::string::npos, "AC4: query surface cites schema");
+    CHECK(q.find("schema-linear-synth-authority-unified-compat") != std::string::npos,
+          "AC4: query surface cites schema");
     CHECK(q.find("linear-synth-boundary-force-rollback-total") != std::string::npos,
           "AC4: query key string");
 

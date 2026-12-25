@@ -5,7 +5,7 @@
 //   AC1: No process-static mutex on orch spawn apply path (grep clean).
 //   AC2: Two Evaluators concurrent hold ≈ max(T1,T2) not T1+T2.
 //   AC3: Single Evaluator multi-agent still serialized for apply.
-//   AC4: Aura spawn/join + query schema-2158 surface green.
+//   AC4: Aura spawn/join + query schema-aura-orch-k-agent-apply-per-eval-mutex surface green.
 //   AC5: try_acquire reject skips body (apply lock not required for reject).
 
 #include "core/runtime_config.hh"
@@ -289,7 +289,7 @@ int run_test_agent_apply_mutex() {
         std::println("  AC3 wall={}ms (hold={}ms each, serialized)", wall_ms, kHoldMs);
     }
 
-    // ── AC4: Aura spawn/join + schema-2158 ──
+    // ── AC4: Aura spawn/join + schema-aura-orch-k-agent-apply-per-eval-mutex ──
     {
         std::println("\n--- AC4: Aura orch spawn/join + query ---");
         CompilerService cs;
@@ -306,7 +306,9 @@ int run_test_agent_apply_mutex() {
             g_orch_module_stats.agent_apply_lock_acquisitions_total.load(std::memory_order_relaxed);
         CHECK(acq1 > acq0, "AC4: apply lock acquired on spawn body");
 
-        CHECK(href(cs, "query:orch-module-stats", "schema-2158") == 2158, "schema-2158");
+        CHECK(href(cs, "query:orch-module-stats",
+                   "schema-aura-orch-k-agent-apply-per-eval-mutex") == 2158,
+              "schema-aura-orch-k-agent-apply-per-eval-mutex");
         CHECK(href(cs, "query:orch-module-stats", "agent-apply-per-eval-mutex-wired") == 1,
               "wired");
         CHECK(href(cs, "query:orch-module-stats", "agent-apply-lock-acquisitions-total") >= 0,

@@ -6,7 +6,7 @@ Contract:
   AC1 Public + lockless: try_acquire / hygiene reject / restamp_all_node_generations
   AC2 Counters rename_symbol_hygiene_reject_total / replace_pattern_hygiene_reject_total
   AC3 Success multi-match restamp; #2800 stale counter preserved
-  AC4 Soft green; schema-2961 additive; no docs/design/*
+  AC4 Soft green; schema-rename-replace-hygiene-restamp-wired-compat additive; no docs/design/*
   AC5 Extend test_hygiene_mutate_closed_loop; this linter; build gate
 
 Exit 0 = all rows satisfied.
@@ -126,12 +126,12 @@ def main() -> int:
     must("note_replace_pattern_stale_nodeid_prevented", "AC3", mut)
 
     # AC4
-    must("schema-2961", "AC4", q)
-    must("issue-2961", "AC4", q)
+    must("schema-rename-replace-hygiene-restamp-wired-compat", "AC4", q)
+    must("signature-rename-replace-hygiene-restamp-wired-compat", "AC4", q)
     must("rename-symbol-hygiene-reject-total", "AC4", q)
     must("replace-pattern-hygiene-reject-total", "AC4", q)
     must("rename-replace-hygiene-restamp-wired", "AC4", q)
-    must("schema-2037", "AC4 lineage", q)
+    must("schema-mutate-hotpath-hygiene-wired-compat", "AC4 lineage", q)
 
     # AC5
     must("ac2961_1_source_guard_hygiene_restamp", "AC5", test)

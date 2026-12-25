@@ -7,7 +7,7 @@ Contract:
   AC2 cold edges keep language pre / pass entry
   AC3 absolute-hot loops use AURA_HOT_* (elided under OFF)
   AC4 cold/debug catch policy + AURA_COLD_CONTRACT
-  AC5 schema-2435 + test/gate
+  AC5 schema-hot-contract-placement-compat + test/gate
 
 Exit 0 = all rows satisfied.
 """
@@ -65,7 +65,7 @@ def main() -> int:
     must("2435 AC4", "AC4", test)
 
     # AC5
-    must("schema-2435", "AC5", q)
+    must("schema-hot-contract-placement-compat", "AC5", q)
     must("hot-contracts-mode", "AC5", q)
     must("hotpath_contracts_active_c", "AC5", hh)
     must("2435 AC5", "AC5", test)

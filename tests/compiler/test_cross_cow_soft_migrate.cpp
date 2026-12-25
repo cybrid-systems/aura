@@ -5,7 +5,7 @@
 //   AC1: soft migrate enabled by default; stale within drift → restamp + continue
 //   AC2: freed / far-behind / soft disabled → hard reject
 //   AC3: metrics cross_cow_soft_migrate_total / hard_reject_total
-//   AC4: query schema-2371
+//   AC4: query schema-cross-cow-soft-migrate-wired-compat
 //   AC5: source-cite + gate
 
 #include "core/runtime_config.hh"
@@ -158,11 +158,13 @@ static void ac3_far_behind() {
 
 // ── AC4: query ──
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2371 ---");
+    std::println("\n--- AC4: query schema-cross-cow-soft-migrate-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2371") == 2371, "AC4: schema-2371");
-    CHECK(href(cs, "issue-2371") == 2371, "AC4: issue-2371");
+    CHECK(href(cs, "schema-cross-cow-soft-migrate-wired-compat") == 2371,
+          "AC4: schema-cross-cow-soft-migrate-wired-compat");
+    CHECK(href(cs, "signature-cross-cow-soft-migrate-wired-compat") == 2371,
+          "AC4: signature-cross-cow-soft-migrate-wired-compat");
     CHECK(href(cs, "cross-cow-soft-migrate-wired") == 1, "AC4: wired");
     CHECK(href(cs, "cross-cow-soft-migrate-total") >= 0, "AC4: soft total");
     CHECK(href(cs, "cross-cow-hard-reject-total") >= 0, "AC4: hard total");
@@ -183,13 +185,15 @@ static void ac5_source_and_gate() {
     CHECK(rt.find("cross_cow_hard_reject_total") != std::string::npos, "AC5: hard metric");
     CHECK(rt.find("AURA_CROSS_COW_SOFT_MIGRATE") != std::string::npos, "AC5: policy env");
     CHECK(obs.find("cross_cow_soft_migrate_total") != std::string::npos, "AC5: metrics field");
-    CHECK(q.find("schema-2371") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-cross-cow-soft-migrate-wired-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(cmake.find("test_cross_cow_soft_migrate") != std::string::npos, "AC5: cmake");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build (manifest SSOT)");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: coverage cmd (manifest SSOT)");
-    CHECK(script.find("schema-2371") != std::string::npos, "AC5: coverage manifest");
+    CHECK(script.find("schema-cross-cow-soft-migrate-wired-compat") != std::string::npos,
+          "AC5: coverage manifest");
 }
 
 // ── Issue #2603: tighten cross-COW soft-migrate observability ──
@@ -282,16 +286,22 @@ static void ac2603_schema_and_source() {
     CHECK(href(cs, "cross_cow_soft_migrate_same_gen_total") >= 0, "AC4: same-gen legacy key");
     CHECK(href(cs, "cross-cow-soft-migrate-same-gen-wired") == 1, "AC4: same-gen-wired sentinel");
     CHECK(href(cs, "cross-cow-soft-rate-x10000") >= 0, "AC4: soft rate helper");
-    CHECK(href(cs, "schema-2371") == 2371, "AC4: schema-2371 retained");
-    CHECK(href(cs, "schema-2505") == 2505, "AC4: schema-2505 retained");
-    CHECK(href(cs, "schema-2547") == 2547, "AC4: schema-2547 retained");
-    CHECK(href(cs, "schema-2603") == 2603, "AC4: schema-2603 on query surface");
-    CHECK(href(cs, "issue-2603") == 2603, "AC4: issue-2603 on query surface");
+    CHECK(href(cs, "schema-cross-cow-soft-migrate-wired-compat") == 2371,
+          "AC4: schema-cross-cow-soft-migrate-wired-compat retained");
+    CHECK(href(cs, "schema-cross-cow-single-workspace-mvp-wired-compat") == 2505,
+          "AC4: schema-cross-cow-single-workspace-mvp-wired-compat retained");
+    CHECK(href(cs, "schema-cross-cow-gen-mismatch-hard-wired-compat") == 2547,
+          "AC4: schema-cross-cow-gen-mismatch-hard-wired-compat retained");
+    CHECK(href(cs, "schema-cross-cow-soft-rate-x10000-compat") == 2603,
+          "AC4: schema-cross-cow-soft-rate-x10000-compat on query surface");
+    CHECK(href(cs, "signature-cross-cow-soft-rate-x10000-compat") == 2603,
+          "AC4: signature-cross-cow-soft-rate-x10000-compat on query surface");
     const auto obs = read_file("src/compiler/observability_metrics.h");
     CHECK(obs.find("cross_cow_soft_migrate_same_gen_total") != std::string::npos,
           "AC4: same-gen field in metrics.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2603") != std::string::npos, "AC4: schema-2603 in query surface");
+    CHECK(q.find("schema-cross-cow-soft-rate-x10000-compat") != std::string::npos,
+          "AC4: schema-cross-cow-soft-rate-x10000-compat in query surface");
     const auto build = read_file("build.py");
     CHECK(build.find("cmd_cross_cow_soft_migrate_obs_2603_coverage") != std::string::npos,
           "AC4: #2603 cmd helper in build.py");

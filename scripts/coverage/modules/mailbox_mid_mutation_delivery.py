@@ -14,7 +14,7 @@ Contract (one row per AC):
   AC2 Phase-5 outermost exit sole reopen (clear_recv_boundary_reject_window +
      drain_deferred_under_budget)
   AC3 under_boundary_* counters + Soft soft_observe / production hard faces
-  AC4 schema-2849 query keys; #2680 lineage retained
+  AC4 schema-mailbox-under-boundary-gate-wired-compat-a query keys; #2680 lineage retained
   AC5 ac2849_* tests (push BP, after-exit deliverable, chaos-lite, source-cite)
   AC6 Soft never weakens gate; residual after budget still #2551 hard throttle
 
@@ -94,10 +94,10 @@ def main() -> int:
     must("mailbox_shared_evaluator_deferred_total", "AC3 lineage #2680", mb)
 
     # AC4 — schema query keys
-    must("schema-2849", "AC4", msg)
+    must("schema-mailbox-under-boundary-gate-wired-compat-a", "AC4", msg)
     must("mailbox-under-boundary-deferred-total", "AC4", msg)
     must("mailbox-under-boundary-gate-wired", "AC4", msg)
-    must("schema-2680", "AC4 lineage", msg)
+    must("schema-mailbox-under-boundary-gate-wired-compat", "AC4 lineage", msg)
 
     # AC5 — tests
     must("ac2849_1_push_under_guard_always_bp", "AC5", test)

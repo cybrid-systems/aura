@@ -13,7 +13,8 @@
 //   AC2: depth_slot stays elevated until unlock (source shape + metrics)
 //   AC3: reemit phase runs after probes/GC (source order + phase counters)
 //   AC4: nested does not bump outermost_exit_order_complete
-//   AC5: documented order in dtor + query:mutation-boundary-hold-stats schema-2120
+//   AC5: documented order in dtor + query:mutation-boundary-hold-stats
+//   schema-outermost-exit-order-wired-compat
 
 #include "test_harness.hpp"
 
@@ -180,11 +181,14 @@ static void ac4_nested_no_double_complete() {
 }
 
 static void ac5_query_schema_and_docs() {
-    std::println("\n--- AC5: query schema-2120 + documented order ---");
+    std::println(
+        "\n--- AC5: query schema-outermost-exit-order-wired-compat + documented order ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2120") == 2120, "schema-2120");
-    CHECK(href(cs, "issue-2120") == 2120, "issue-2120");
+    CHECK(href(cs, "schema-outermost-exit-order-wired-compat") == 2120,
+          "schema-outermost-exit-order-wired-compat");
+    CHECK(href(cs, "signature-outermost-exit-order-wired-compat") == 2120,
+          "signature-outermost-exit-order-wired-compat");
     CHECK(href(cs, "outermost-exit-order-wired") == 1, "wired sentinel");
     CHECK(href(cs, "outermost-exit-phase1-probes-total") >= 0, "phase1 key");
     CHECK(href(cs, "outermost-exit-phase3-gc-defer-total") >= 0, "phase3 key");

@@ -4,7 +4,7 @@
 
 Contract (one row per AC):
   AC1 path2 builds define_by_sym; cites #2816; no per-name flat.size() scan
-  AC2 cascade_path2_lookup/index metrics + query schema-2816
+  AC2 cascade_path2_lookup/index metrics + query schema-cascade-path2-index-wired-compat
   AC3 test suite present
   AC4 this linter wired; no docs/design/2816-*; no test_issue_2816.cpp
 
@@ -69,7 +69,7 @@ def main() -> int:
     # AC2
     must("cascade_path2_lookup_total", "AC2", met)
     must("cascade_path2_index_nodes_total", "AC2", met)
-    must("schema-2816", "AC2", obs)
+    must("schema-cascade-path2-index-wired-compat", "AC2", obs)
     must("cascade_path2_lookup_total", "AC2", obs)
 
     # AC3

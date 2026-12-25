@@ -12,7 +12,7 @@ Contract (one row per AC):
        optional one-shot Moving densify; success requires pin_contract_held
        + no incomplete remap when densify retried
   AC4  additive counters sticky-cleared-via-recovery-total +
-       densify-retry-after-recovery-total + schema-2935 on densify-health;
+       densify-retry-after-recovery-total + schema-sticky-recovery-wired-compat on densify-health;
        #2889 known-roots counter preserved
   AC5  Soft / Moving-off zero densify work preserved (register walk inside
        moving_compact_enabled; recovery densify gated)
@@ -105,12 +105,12 @@ def main() -> int:
     must("sticky-cleared-via-recovery-total", "AC4 densify-health", obs)
     must("densify-retry-after-recovery-total", "AC4 densify-health", obs)
     must("sticky-recovery-wired", "AC4 densify-health", obs)
-    must("schema-2935", "AC4 densify-health", obs)
-    must("issue-2935", "AC4 densify-health", obs)
-    must("schema-2889", "AC4 lineage", obs)
-    must("schema-2905", "AC4 lineage", obs)
-    must("schema-2837", "AC4 lineage", obs)
-    must("schema-2935", "AC4 primitive", mem)
+    must("schema-sticky-recovery-wired-compat", "AC4 densify-health", obs)
+    must("signature-aura-core-densify-consistency-k-moving-sticky-densify-recovery", "AC4 densify-health", obs)
+    must("schema-known-roots-auto-register-wired-compat", "AC4 lineage", obs)
+    must("schema-external-root-remap-wired-compat-a", "AC4 lineage", obs)
+    must("schema-external-root-remap-wired-compat", "AC4 lineage", obs)
+    must("schema-sticky-recovery-wired-compat", "AC4 primitive", mem)
 
     # ── AC5: Soft / Moving-off zero work ──
     must("if (aura::ast::moving_compact_enabled())", "AC5 densify gate", mb)

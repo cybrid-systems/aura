@@ -125,7 +125,8 @@ int run_test_join_drain_timeout() {
               "AC1: Ok path no drain wait");
         CHECK(g_orch_module_stats.join_fail_total.load() == fail0, "AC1: no fail on Ok");
 
-        CHECK(href_orch(cs, "schema-2153") == 2153, "schema-2153 orch");
+        CHECK(href_orch(cs, "schema-aura-orch-k-join-drain-timeout") == 2153,
+              "schema-aura-orch-k-join-drain-timeout orch");
         CHECK(href_orch(cs, "join-drain-wired") == 1, "join-drain-wired");
         CHECK(href_orch(cs, "join-drain-default-ms") == 2000, "default ms surface");
     }
@@ -331,7 +332,8 @@ int run_test_join_drain_timeout() {
         CHECK(g_parallel_orch_stats.join_drain_us_total.load() >= drain_us1,
               "AC5: positive drain_ms may record wait");
 
-        CHECK(href_par(cs, "schema-2153") == 2153, "schema-2153 parallel");
+        CHECK(href_par(cs, "schema-aura-orch-k-join-drain-timeout") == 2153,
+              "schema-aura-orch-k-join-drain-timeout parallel");
         CHECK(href_par(cs, "join-drain-wired") == 1, "parallel join-drain-wired");
 
         // Source: ParallelPolicy.drain_ms
@@ -347,12 +349,14 @@ int run_test_join_drain_timeout() {
         const auto ag = read_file("src/compiler/evaluator_primitives_agent.cpp");
         CHECK(ag.find("drain-ms") != std::string::npos || ag.find("drain_ms") != std::string::npos,
               "orch:agent-join accepts drain-ms");
-        CHECK(ag.find("schema-2153") != std::string::npos, "schema-2153 on join result");
+        CHECK(ag.find("schema-aura-orch-k-join-drain-timeout") != std::string::npos,
+              "schema-aura-orch-k-join-drain-timeout on join result");
         CHECK(ag.find("join-drain-residual-total") != std::string::npos,
               "orch-module-stats residual key");
         const auto msg = read_file("src/compiler/evaluator_primitives_messaging.cpp");
         CHECK(!msg.empty(), "evaluator_primitives_messaging.cpp readable");
-        CHECK(msg.find("schema-2153") != std::string::npos, "parallel-orch-stats schema-2153");
+        CHECK(msg.find("schema-aura-orch-k-join-drain-timeout") != std::string::npos,
+              "parallel-orch-stats schema-aura-orch-k-join-drain-timeout");
         CHECK(msg.find("join-drain-residual-total") != std::string::npos,
               "parallel residual key in messaging prims");
     }

@@ -18,7 +18,7 @@ Contract:
      branch).
   AC4 Query surface exposes densify-ownership-scan-fail-total (existing
      #2361) + densify-ownership-scan-fail-gate-wired sentinel (#2497) +
-     schema-2497 + issue-2497.
+     schema-densify-ownership-scan-fail-gate-wired-compat + signature-densify-ownership-scan-fail-gate-wired-compat.
   AC5 Source-cite Phase 5 gate next to pin_contract_held gate (Phase 5
      ordering proximity — same fail-closed shape as #2266 / #2341 AC2).
 
@@ -98,13 +98,13 @@ def main() -> int:
         pass
 
     # AC4 — query surface exposes existing fail total (#2361) + new gate
-    # wired sentinel + schema-2497 + issue-2497.
+    # wired sentinel + schema-densify-ownership-scan-fail-gate-wired-compat + signature-densify-ownership-scan-fail-gate-wired-compat.
     must("densify-ownership-scan-fail-total", "AC4", q)
     must("densify_ownership_scan_fail_total", "AC4", q)
     must("densify-ownership-scan-fail-gate-wired", "AC4", q)
     must("densify_ownership_scan_fail_gate_wired", "AC4", q)
-    must("schema-2497", "AC4", q)
-    must("issue-2497", "AC4", q)
+    must("schema-densify-ownership-scan-fail-gate-wired-compat", "AC4", q)
+    must("signature-densify-ownership-scan-fail-gate-wired-compat", "AC4", q)
 
     # AC5 — helper + counter preserved in envframe_lifetime.ixx (no
     # regression on #2361), test file present, CMakeLists.txt registers

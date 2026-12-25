@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC4  Multi-eval / multi-fiber do not cross-join via coincidental
        total_mutations_ values.
   AC5  Extend test_audit_mutation_id_unify (#81967); no test_issue_3016.cpp;
-       no docs/design/ (#1655). Additive schema-3016 only.
+       no docs/design/ (#1655). Additive schema-sample-ratio-compat-a only.
 
 Exit 0 = all rows satisfied.
 """
@@ -68,7 +68,7 @@ def main() -> int:
     # The remaining load is blame soft_mid fallback — allowed.
 
     must("#3016 AC5: trail mid == resolve", "AC5", test)
-    must("schema-3016", "AC5", obs)
+    must("schema-sample-ratio-compat-a", "AC5", obs)
     must("boundary-audit-mid-wired", "AC5", obs)
     must("check_domain_core", "AC5", wired_text)
     must("last_proof_mid", "AC5", _read("src/compiler/type_linear_commit_health.hh"))

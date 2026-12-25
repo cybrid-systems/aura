@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC2  Soft-observe CHECK records observe_hot_contract_false, no abort
   AC3  Debug/Enforce still contract_assert
   AC4  Soft-observe RECORD is sampled (no per-call atomic RMW)
-  AC5  query:cpp26-contracts-stats exposes hot-contract-false + schema-3043
+  AC5  query:cpp26-contracts-stats exposes hot-contract-false + schema-hot-contract-soft-observe-compat
   AC6  this linter gated by run_checks.py; no test_issue_3043.cpp; no docs/design/
 
 Exit 0 = all rows satisfied.
@@ -71,14 +71,14 @@ def main() -> int:
     must("3043 AC4", "AC4 test", test)
 
     # ── AC5: query surface ──
-    must("schema-3043", "AC5 query", q)
-    must("issue-3043", "AC5 query", q)
+    must("schema-hot-contract-soft-observe-compat", "AC5 query", q)
+    must("signature-hot-contract-soft-observe-compat", "AC5 query", q)
     must("hot-contract-false-total", "AC5 query", q)
     must("hot-contract-soft-observe-wired", "AC5 query", q)
     must("hot-contracts-mode-env", "AC5 query", q)
     must("kHotContractSoftObserveIssue = 3043", "AC5 header", hh)
     must("3043 AC5", "AC5 test", test)
-    must("schema-3043", "AC5 unify", unify)
+    must("schema-hot-contract-soft-observe-compat", "AC5 unify", unify)
     must("hot-contract-false-total", "AC5 unify", unify)
 
     # ── AC6: wired + no invent / no design ──

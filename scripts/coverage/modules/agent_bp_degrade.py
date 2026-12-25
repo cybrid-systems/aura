@@ -112,14 +112,14 @@ def main() -> int:
     must("agent_bp_degrade_total", "AC5", spawn)
     must("agent_bp_cancel_total", "AC5", spawn)
     must("agent_bp_throttle_total", "AC5", spawn)
-    must("schema-2887", "AC5", prims)
-    must("issue-2887", "AC5", prims)
+    must("schema-schema-compat-ab", "AC5", prims)
+    must("signature-schema-compat-j", "AC5", prims)
     must("agent-bp-degrade-wired", "AC5", prims)
     must("agent-bp-degrade-total", "AC5", prims)
     must("agent-bp-cancel-total", "AC5", prims)
     must("agent-bp-throttle-total", "AC5", prims)
     # Existing surfaces preserved.
-    must("schema-2229", "AC5", prims)
+    must("schema-schema-compat-s", "AC5", prims)
     must("spawn_bp_admit_reject_total", "AC5", spawn)
     # Aura orch:scope-watch kwargs.
     must("on-backpressure", "AC5", prims)

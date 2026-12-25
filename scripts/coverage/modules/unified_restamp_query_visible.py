@@ -9,7 +9,7 @@ Residual of #3019 / #3037:
   AC2  over-budget → torn + query:as-stable-ref / query:ensure-ref /
        query:*-stable do not stamp-green a pre-restamp gen
   AC3  Soft / under-budget path unchanged
-  AC4  additive schema-3058 only; no rename of restamp-lag / torn keys
+  AC4  additive schema-aura-ast-k-unified-restamp-query-visible only; no rename of restamp-lag / torn keys
   AC5  extend test_restamp_sla_observability (#81967); no test_issue_3058.cpp;
        no docs/design/ (#1655)
 
@@ -71,17 +71,17 @@ def main() -> int:
     must("allow_query_stable_ref_export", "AC2 as-stable-ref", asr)
     must("Issue #3058", "AC2 as-stable-ref cite", asr)
     must("query:ensure-ref: restamp budget exceeded", "AC2 ensure-ref", qws)
-    must("schema-3058", "AC2 ensure-ref schema", qws)
+    must("schema-aura-ast-k-unified-restamp-query-visible", "AC2 ensure-ref schema", qws)
     must("ac3058_2_over_budget_query_stable_visible", "AC2 test", test)
 
     must("ac3058_3_soft_under_budget_unchanged", "AC3 test", test)
     must("skipped_extra = true", "AC3 Soft skip", fm)
 
-    must("schema-3058", "AC4 review", review)
+    must("schema-aura-ast-k-unified-restamp-query-visible", "AC4 review", review)
     must("query-stable-ref-over-budget-visible-wired", "AC4 wired", review)
-    must("schema-3000", "AC4 lag preserved", review)
-    must("schema-3037", "AC4 torn preserved", review)
-    must("schema-3058", "AC4 stats-hash", q)
+    must("schema-aura-core-provenance-k-query-stable-ref-restamp-lag", "AC4 lag preserved", review)
+    must("schema-aura-core-provenance-k-query-stable-ref-restamp-torn", "AC4 torn preserved", review)
+    must("schema-aura-ast-k-unified-restamp-query-visible", "AC4 stats-hash", q)
     must("ac3058_4_additive_schema", "AC4 test", test)
 
     must("ac3058_5_canary_linter", "AC5 test", test)

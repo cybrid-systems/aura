@@ -164,16 +164,20 @@ static void ac4_query_surface() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     auto h = cs.eval("(engine:metrics \"query:compact-policy\")");
     CHECK(h && is_hash(*h), "AC4: compact-policy is hash");
-    CHECK(href_int(cs, "query:compact-policy", "schema-2500") == 2500, "AC4: schema-2500");
-    CHECK(href_int(cs, "query:compact-policy", "issue-2500") == 2500, "AC4: issue-2500");
+    CHECK(href_int(cs, "query:compact-policy", "schema-compact-policy") == 2500,
+          "AC4: schema-compact-policy");
+    CHECK(href_int(cs, "query:compact-policy", "signature-compact-policy") == 2500,
+          "AC4: signature-compact-policy");
     CHECK(href_int(cs, "query:compact-policy", "compact-policy-wired") == 1, "AC4: wired");
     CHECK(href_int(cs, "query:compact-policy", "advisory") == 1, "AC4: advisory");
     CHECK(href_int(cs, "query:compact-policy", "mode-code") >= 0, "AC4: mode-code");
     // Aliases resolve (register_stats_impl).
-    CHECK(href_int(cs, "orch:compact-policy", "schema-2500") == 2500, "AC4: orch alias");
-    CHECK(href_int(cs, "arena:recommend-compact", "schema-2500") == 2500, "AC4: arena alias");
+    CHECK(href_int(cs, "orch:compact-policy", "schema-compact-policy") == 2500, "AC4: orch alias");
+    CHECK(href_int(cs, "arena:recommend-compact", "schema-compact-policy") == 2500,
+          "AC4: arena alias");
     // Subsystem queries still work (additive).
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "schema-2379") == 2379 ||
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "schema-mutation-concurrency-health-wired-compat") == 2379 ||
               href_int(cs, "query:mutation-concurrency-health",
                        "mutation-concurrency-health-wired") == 1,
           "AC4: health query still present");

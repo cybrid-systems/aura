@@ -65,7 +65,7 @@ def main() -> int:
     must("#3018 AC2: normal :all has no overflow key", "AC2", test)
     must("#3018 AC3: :prefix query: returns hash", "AC3", test)
     # Issue #3645: the by-name miss fixture flipped from void to the typed
-    # not-found hash (ok=#f / status=not-found / schema-3531); the #3018
+    # not-found hash (ok=#f / status=not-found / schema-metrics-catalog-runtime); the #3018
     # void-per-key contract lives in the :all/:prefix iteration path, not
     # the by-name branch. Accept either fixture form so history still lints.
     if (

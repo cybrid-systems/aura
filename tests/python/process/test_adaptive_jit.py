@@ -381,7 +381,7 @@ class AdaptiveJit(unittest.TestCase):
   (display (hash-ref s "adaptive-compiles" -1)) (display " ")
   (display (hash-ref s "adaptive-code-budget" 0)) (display " ")
   (display (hash-ref s "adaptive-trace-events" 0)) (display " ")
-  (display (hash-ref s "schema-6026" 0)) (newline))
+  (display (hash-ref s "schema-enabled-compat-a" 0)) (newline))
 """
         proc = run_program(program, {"AURA_TIER_JIT_SYNC": "1"})
         parts = proc.stdout.strip().split()

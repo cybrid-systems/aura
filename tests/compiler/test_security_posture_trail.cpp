@@ -1,7 +1,7 @@
 // @category: unit
 // @reason: Issue #2534 — query:security-posture + security-correlated-trail.
 //
-//   AC1: posture returns schema-2534
+//   AC1: posture returns schema-epoch-fence-hits-compat
 //   AC2: after EffectDeny, correlated-trail sees se/cap hits for mid
 //   AC3: mid=0 empty
 //   AC4: Soft callable
@@ -69,7 +69,7 @@ int run_test_security_posture_trail() {
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1);
 
-    CHECK(href(cs, "schema-2534") == 2534, "AC1: schema");
+    CHECK(href(cs, "schema-epoch-fence-hits-compat") == 2534, "AC1: schema");
     CHECK(href(cs, "security-posture-wired") == 1, "AC1: wired");
     CHECK(href(cs, "cap-audit-ring-size") == 1024, "AC1: cap ring size");
     CHECK(href(cs, "iso-audit-ring-size") == 1024, "AC1: iso ring size");
@@ -93,29 +93,33 @@ int run_test_security_posture_trail() {
     CHECK(trail(cs, 4242, "capability-hits") >= 1, "AC2: cap audit hit");
     CHECK(trail(cs, 4242, "se-hits") >= 1, "AC2: SE hit");
 
-    auto r = cs.eval("(hash-ref (engine:metrics \"query:security-health\") \"schema-2389\")");
+    auto r =
+        cs.eval("(hash-ref (engine:metrics \"query:security-health\") \"schema-security-health\")");
     CHECK(r && is_int(*r) && as_int(*r) == 2389, "AC5: health preserved");
 
     auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(sec.find("query:security-posture") != std::string::npos, "AC6: posture");
     CHECK(sec.find("query:security-correlated-trail") != std::string::npos, "AC6: trail");
     CHECK(sec.find("2534") != std::string::npos, "AC6: cite");
-    CHECK(href(cs, "schema-3056") == 3056, "3056: posture schema");
+    CHECK(href(cs, "schema-wal-append-fail-slo") == 3056, "3056: posture schema");
     CHECK(href(cs, "wal-append-fail-slo-wired") == 1, "3056: slo wired");
     CHECK(href(cs, "wal-append-fail-breach") == 0, "3056: idle no breach");
 
     // ── #3109: production WAL append fail-closed option ────────────────
     // Soft/Off / no-env: wal-fail-closed-active=0, wal-overflow-ring-depth=0.
     // Default behavior unchanged (fail-open + #3056 SLO arm).
-    CHECK(href(cs, "schema-3109") == 3109, "3109 AC5: schema-3109");
-    CHECK(href(cs, "issue-3109") == 3109, "3109 AC5: issue-3109");
+    CHECK(href(cs, "schema-wal-overflow-ring-wrap-refuse-total-compat") == 3109,
+          "3109 AC5: schema-wal-overflow-ring-wrap-refuse-total-compat");
+    CHECK(href(cs, "signature-marker-compat-r") == 3109, "3109 AC5: signature-marker-compat-r");
     CHECK(href(cs, "wal-fail-closed-active") == 0, "3109 AC1: no env → fail-closed inactive");
     CHECK(href(cs, "wal-overflow-ring-depth") == 0, "3109 AC1: overflow ring depth=0 (Soft/Off)");
     // Issue #3806: Soft/Off wrap/full stay 0 (additive; depth key not renamed).
     CHECK(href(cs, "wal-overflow-wrap-total") == 0, "3806 AC3: wrap-total=0 Soft/Off");
     CHECK(href(cs, "wal-overflow-full") == 0, "3806 AC3: full=0 Soft/Off");
-    CHECK(href(cs, "schema-3806") == 3806, "3806 AC2: schema-3806 on posture");
-    CHECK(href(cs, "issue-3806") == 3806, "3806 AC2: issue-3806 on posture");
+    CHECK(href(cs, "schema-aura-core-security-event-wal-k-wal-overflow-wrap") == 3806,
+          "3806 AC2: schema-aura-core-security-event-wal-k-wal-overflow-wrap on posture");
+    CHECK(href(cs, "signature-aura-core-security-event-wal-k-wal-overflow-wrap") == 3806,
+          "3806 AC2: signature-aura-core-security-event-wal-k-wal-overflow-wrap on posture");
     // 3109 AC3: overflow ring path wired (source-cite only — env is unset in this run,
     // so depth stays 0; the gate is verified by the AC5 source-cite checks below)
     CHECK(href(cs, "wal-overflow-ring-depth") == 0,
@@ -498,8 +502,10 @@ int run_test_security_posture_trail() {
             aura::core::reset_mutation_epoch_for_test();
         }
 
-        CHECK(href(cs, "schema-3302") == 3302, "3302 AC6: schema-3302");
-        CHECK(href(cs, "issue-3302") == 3302, "3302 AC6: issue-3302");
+        CHECK(href(cs, "schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal") == 3302,
+              "3302 AC6: schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal");
+        CHECK(href(cs, "signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal") == 3302,
+              "3302 AC6: signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal");
         const auto slo3302 = read_file("src/core/wal_append_fail_slo.h");
         CHECK(slo3302.find("AURA_WAL_APPEND_FAIL_OPEN") != std::string::npos,
               "3302 AC6: FAIL_OPEN env");

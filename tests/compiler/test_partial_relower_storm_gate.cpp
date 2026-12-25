@@ -192,8 +192,9 @@ int run_test_partial_relower_storm_gate() {
         clear_storm();
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-        CHECK(href(cs, "query:incremental-relower-stats", "schema-2190") == 2190,
-              "relower schema-2190");
+        CHECK(href(cs, "query:incremental-relower-stats",
+                   "schema-source-to-ir-desync-recovery-wired-compat") == 2190,
+              "relower schema-source-to-ir-desync-recovery-wired-compat");
         CHECK(href(cs, "query:incremental-relower-stats", "partial-relower-storm-gate-wired") == 1,
               "relower storm wired");
         CHECK(href(cs, "query:incremental-relower-stats",
@@ -202,8 +203,9 @@ int run_test_partial_relower_storm_gate() {
         CHECK(href(cs, "query:incremental-relower-stats",
                    "partial_relower_storm_forced_full_total") >= 0,
               "forced_full key");
-        CHECK(href(cs, "query:incremental-relower-policy-stats", "schema-2190") == 2190,
-              "policy schema-2190");
+        CHECK(href(cs, "query:incremental-relower-policy-stats",
+                   "schema-source-to-ir-desync-recovery-wired-compat") == 2190,
+              "policy schema-source-to-ir-desync-recovery-wired-compat");
         CHECK(href(cs, "query:incremental-relower-policy-stats",
                    "partial-relower-storm-gate-wired") == 1,
               "policy storm wired");

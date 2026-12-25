@@ -25085,18 +25085,14 @@ namespace primitives_detail {
             g_query_hash_overflow_total.fetch_add(1, std::memory_order_relaxed);
             query_hash_stamp_overflow(ht, string_heap);
             (void)insert_kv_checked(ht, string_heap, "hash-overflow", 1);
-            (void)(insert_kv_checked(ht, string_heap, "schema-3020", 3020),
-                   insert_kv_checked(ht, string_heap, "schema-hash-overflow-compat-a", 3020));
-            (void)(insert_kv_checked(ht, string_heap, "issue-3020", 3020),
-                   insert_kv_checked(ht, string_heap, "signature-hash-overflow-compat-a", 3020));
-            (void)(insert_kv_checked(ht, string_heap, "schema-3244", 3244),
-                   insert_kv_checked(ht, string_heap,
+            (void)(insert_kv_checked(ht, string_heap, "schema-hash-overflow-compat-a", 3020));
+            (void)(insert_kv_checked(ht, string_heap, "signature-hash-overflow-compat-a", 3020));
+            (void)(insert_kv_checked(ht, string_heap,
                                      "schema-aura-orch-k-security-schedule-metrics-hash-overflow",
                                      3244));
-            (void)(insert_kv_checked(ht, string_heap, "issue-3244", 3244),
-                   insert_kv_checked(
-                       ht, string_heap,
-                       "signature-aura-orch-k-security-schedule-metrics-hash-overflow", 3244));
+            (void)(insert_kv_checked(
+                ht, string_heap, "signature-aura-orch-k-security-schedule-metrics-hash-overflow",
+                3244));
         }
         // Issue #5658: publish through the evaluator's hash free list.
         // A raw append never sets hash_owned_ or the evaluator tenant, so

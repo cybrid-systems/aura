@@ -62,7 +62,7 @@ def main() -> int:
     must("wait-reclaimed-timeout", "AC1 join hash alias", prim)
     must("add_reclaimed_pending_lifecycle", "AC1 Aura helper", prim)
     must("host-forget-reclaimed-risk-total", "AC1 query key", prim)
-    must("schema-3220", "AC1 schema", prim)
+    must("schema-aura-orch-k-reclaimed-pending-lifecycle", "AC1 schema", prim)
 
     must("production_defaults_active()", "AC2 Soft gate directory", scope)
     must("if (!pending)", "AC2 helper skip empty", prim)

@@ -6,8 +6,8 @@
 //        query:parent-stable) call validate_or_refresh / finalize_agent_export
 //   AC2: Unrefreshable (free / wrap fence) → reject counter; export_held nullopt
 //   AC3: Happy path already-valid: export-valid bumps; no forced restamp
-//   AC4: Additive query keys schema-2404; stamp-resolve linter green
-//   AC5: Hold ref across mutate → refresh succeeds or fails closed
+//   AC4: Additive query keys schema-edsl-query-consume-via-ensure-compat; stamp-resolve linter
+//   green AC5: Hold ref across mutate → refresh succeeds or fails closed
 
 #include "test_harness.hpp"
 
@@ -87,23 +87,28 @@ int run_test_stable_ref_export_validate() {
     std::println("=== Issue #2404: Agent StableNodeRef export validate_or_refresh ===");
     CHECK(kStableRefExportValidateIssue == 2404, "issue stamp constant");
 
-    // ── AC4: schema-2404 additive keys ─────────────────────────────
+    // ── AC4: schema-edsl-query-consume-via-ensure-compat additive keys
+    // ─────────────────────────────
     {
-        std::println("\n--- #2404 AC4: schema-2404 keys on provenance-stats ---");
+        std::println("\n--- #2404 AC4: schema-edsl-query-consume-via-ensure-compat keys on "
+                     "provenance-stats ---");
         reset_provenance_enforcement_for_test();
         CompilerService cs;
         CHECK(setup_workspace(cs), "AC4 workspace");
         auto h = cs.eval("(engine:metrics \"query:stable-ref-provenance-stats\")");
         CHECK(h && is_hash(*h), "provenance-stats hash");
-        CHECK(href_prov(cs, "schema-2404") == 2404, "AC4: schema-2404");
-        CHECK(href_prov(cs, "issue-2404") == 2404, "AC4: issue-2404");
+        CHECK(href_prov(cs, "schema-edsl-query-consume-via-ensure-compat") == 2404,
+              "AC4: schema-edsl-query-consume-via-ensure-compat");
+        CHECK(href_prov(cs, "signature-edsl-query-consume-via-ensure-compat") == 2404,
+              "AC4: signature-edsl-query-consume-via-ensure-compat");
         CHECK(href_prov(cs, "stable-ref-export-wired") == 1, "AC4: export-wired");
         CHECK(href_prov(cs, "stable-ref-export-refresh-total") >= 0, "AC4: export-refresh key");
         CHECK(href_prov(cs, "stable-ref-export-stale-reject-total") >= 0,
               "AC4: export-stale-reject key");
         CHECK(href_prov(cs, "stable-ref-export-valid-total") >= 0, "AC4: export-valid key");
         // Lineage retained
-        CHECK(href_prov(cs, "schema-2186") == 2186, "AC4: schema-2186 retained");
+        CHECK(href_prov(cs, "schema-edsl-validate-or-refresh-compat") == 2186,
+              "AC4: schema-edsl-validate-or-refresh-compat retained");
         CHECK(href_prov(cs, "schema") == 1630, "AC4: base schema retained");
     }
 
@@ -138,8 +143,9 @@ int run_test_stable_ref_export_validate() {
         CHECK(ens && is_hash(*ens), "AC1: query:ensure-ref returns hash");
         CHECK(href_ensure(cs, std::format("(query :ensure-ref {})", nid), "valid") == 1,
               "AC1: ensure-ref valid=1");
-        CHECK(href_ensure(cs, std::format("(query :ensure-ref {})", nid), "schema-2404") == 2404,
-              "AC1: ensure-ref schema-2404");
+        CHECK(href_ensure(cs, std::format("(query :ensure-ref {})", nid),
+                          "schema-edsl-query-consume-via-ensure-compat") == 2404,
+              "AC1: ensure-ref schema-edsl-query-consume-via-ensure-compat");
         CHECK(href_ensure(cs, std::format("(query :ensure-ref {})", nid),
                           "stable-ref-export-wired") == 1,
               "AC1: ensure-ref wired");
@@ -373,7 +379,7 @@ int run_test_stable_ref_export_validate() {
     // AC1: StableNodeRef pair → auto handoff + push Ok (or structured fail)
     // AC2: string/int/bool zero-cost short-circuit (source-cite)
     // AC3: raw C++ push without handoff still HandoffRequired (#2663/#3212)
-    // AC4: additive metrics + schema-2848 query keys
+    // AC4: additive metrics + schema-aura-orch-k-agent-send-auto-handoff query keys
     // AC5: prefer-existing tests + coverage linter
     // AC6: Soft prefer export documented; production gate preserved
     {
@@ -442,9 +448,9 @@ int run_test_stable_ref_export_validate() {
             CompilerService cs2848;
             CHECK(setup_workspace(cs2848), "2848 AC4 workspace");
             auto schema = cs2848.eval(
-                R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-2848"))");
+                R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-aura-orch-k-agent-send-auto-handoff"))");
             CHECK(schema && is_int(*schema) && as_int(*schema) == 2848,
-                  "2848 AC4: schema-2848 on orch-module-stats");
+                  "2848 AC4: schema-aura-orch-k-agent-send-auto-handoff on orch-module-stats");
             auto wired = cs2848.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "agent-send-auto-handoff-wired"))");
             CHECK(wired && is_int(*wired) && as_int(*wired) == 1,

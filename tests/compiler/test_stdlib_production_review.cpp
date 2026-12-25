@@ -123,8 +123,8 @@ int run_test_stdlib_production_review() {
         CHECK(r && is_hash(*r), "query:stdlib-production-review-stats is hash");
         CHECK(href(cs, "query:stdlib-production-review-stats", "schema") == 923,
               "schema field 923");
-        CHECK(href(cs, "query:stdlib-production-review-stats", "issue-940") == 940,
-              "issue-940 field present");
+        CHECK(href(cs, "query:stdlib-production-review-stats", "signature-marker-compat-ai") == 940,
+              "signature-marker-compat-ai field present");
         CHECK(href(cs, "query:stdlib-production-review-stats", "registry-domain-peels") >= 1,
               "registry peels counted (#932)");
     }

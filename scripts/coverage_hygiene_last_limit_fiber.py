@@ -3,7 +3,7 @@
 """Issue #4150 source-cite gate: Agent string/query face prefers the fiber.
 
 hygiene_last_limit_reason_string() and the query:macro-hygiene-stats key
-last-hygiene-limit-reason (schema-3029) still read the process-global
+last-hygiene-limit-reason (schema-hygiene-limit-reason-wired-compat) still read the process-global
 last-writer-wins atomic g_macro_hygiene_last_limit_reason while the
 per-fiber FiberHygieneStats.last_limit_reason is the production
 expand-deny authority (aura_hygiene_expand_deny_blocks_eval, #4034).
@@ -36,7 +36,7 @@ ACs:
        the authority split.
   AC5  the query key is unchanged: evaluator_primitives_query_obs_mid.cpp
        still inserts "last-hygiene-limit-reason" fed by
-       aura_macro_hygiene_last_limit_reason_v_read() (schema-3029 keys
+       aura_macro_hygiene_last_limit_reason_v_read() (schema-hygiene-limit-reason-wired-compat keys
        intact; query:macro-hygiene-provenance-stats not renamed).
   AC6  tests cite #4150 (runtime ACs in test_hygiene_mutate_closed_loop);
        no tests/**/test_issue_4150.cpp; no docs/design/4150-*;

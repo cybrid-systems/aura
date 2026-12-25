@@ -12,7 +12,7 @@ Contract:
       no production hard-abort change.
   AC4 RootRemap fail totals > 0 alone → unified success == false.
   AC5 Additive observability: moving-unified-success-total /
-      moving-unified-fail-total + schema-2682 / issue-2682 sentinels.
+      moving-unified-fail-total + schema-moving-unified-fail-total-compat / signature-moving-unified-fail-total-compat sentinels.
       Existing g_moving_untracked_external_roots_total remains.
   AC6 No docs/design/* per #1655; test extended in existing densify /
       arena_compact / Phase-5 suite per #81967.
@@ -96,8 +96,8 @@ def main() -> int:
     # AC5 — query surface wired with all 4 required keys + schema sentinel.
     must("moving-unified-success-total", "AC5", q)
     must("moving-unified-fail-total", "AC5", q)
-    must("schema-2682", "AC5", q)
-    must("issue-2682", "AC5", q)
+    must("schema-moving-unified-fail-total-compat", "AC5", q)
+    must("signature-moving-unified-fail-total-compat", "AC5", q)
     must("moving-unified-success-gate-wired", "AC5", q)
 
     # AC3 — Soft / observe-only path is preserved. The unified predicate runs

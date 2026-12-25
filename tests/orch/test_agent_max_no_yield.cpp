@@ -7,7 +7,7 @@
 //   AC2: max_no_yield_ms>0 + agent_poll in tight loop → forced yield in window
 //   AC3: cancel after poll prefers cooperative Done (no hang)
 //   AC4: keepalive + mutation_boundary combine without break
-//   AC5: agent_forced_yield_total + schema-2540
+//   AC5: agent_forced_yield_total + schema-aura-orch-k-agent-max-no-yield
 //   AC6: source-cite; no docs/design
 //
 //   #2585 ACs:
@@ -258,14 +258,17 @@ int run_test_agent_max_no_yield() {
 
     // ── AC5: metrics + schema ───────────────────────────────────
     {
-        std::println("\n--- AC5: metrics + schema-2540 ---");
+        std::println("\n--- AC5: metrics + schema-aura-orch-k-agent-max-no-yield ---");
         CHECK(g_orch_module_stats.agent_forced_yield_total.load() > 0,
               "AC5: C++ agent_forced_yield_total > 0 after AC2");
-        CHECK(href(cs, "schema-2540") == 2540, "AC5: schema-2540 query");
+        CHECK(href(cs, "schema-aura-orch-k-agent-max-no-yield") == 2540,
+              "AC5: schema-aura-orch-k-agent-max-no-yield query");
         CHECK(href(cs, "agent-forced-yield-total") >= 0, "AC5: agent-forced-yield-total query");
-        // issue-2540 / wired: source-locked + schema query is the public sentinel.
+        // signature-aura-orch-k-agent-max-no-yield / wired: source-locked + schema query is the
+        // public sentinel.
         auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        CHECK(prim.find("issue-2540") != std::string::npos, "AC5: issue-2540 key registered");
+        CHECK(prim.find("signature-aura-orch-k-agent-max-no-yield") != std::string::npos,
+              "AC5: signature-aura-orch-k-agent-max-no-yield key registered");
         CHECK(prim.find("agent-max-no-yield-wired") != std::string::npos,
               "AC5: agent-max-no-yield-wired registered");
         CHECK(prim.find("agent-forced-yield-total") != std::string::npos,
@@ -284,7 +287,8 @@ int run_test_agent_max_no_yield() {
         CHECK(spawn_src.find("agent_forced_yield_total") != std::string::npos, "AC6: metric field");
         CHECK(spawn_src.find("kAgentMaxNoYieldIssue") != std::string::npos, "AC6: issue stamp");
         CHECK(prim.find("orch:agent-poll") != std::string::npos, "AC6: Aura prim");
-        CHECK(prim.find("schema-2540") != std::string::npos, "AC6: schema in metrics");
+        CHECK(prim.find("schema-aura-orch-k-agent-max-no-yield") != std::string::npos,
+              "AC6: schema in metrics");
         CHECK(prim.find("max-no-yield-ms") != std::string::npos ||
                   prim.find("max_no_yield_ms") != std::string::npos,
               "AC6: spawn-agent keyword");

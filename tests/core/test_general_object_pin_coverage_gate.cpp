@@ -195,8 +195,8 @@ static void ac20_exempt_marker_source_cite() {
 // AC1: wire_general_object_create_pair bumps enforced_total on
 //      required-mode failure (source-cite lifetime_pin.hh).
 // AC2: additive query keys (general-object-pin-required-enforced-
-//      total + general-object-pin-required-wired + schema-2665 +
-//      issue-2665) — source-cite obs_eval.cpp.
+//      total + general-object-pin-required-wired + schema-general-object-pin-required-wired-compat
+//      + signature-general-object-pin-required-wired-compat) — source-cite obs_eval.cpp.
 // AC3: Soft / dev_off / unset stays zero-cost (gated on pref <= 0).
 // AC4: existing #2496 ac4_required_mode_fail_closed still works
 //      (regression check — the new bump doesn't break the old gate).
@@ -223,10 +223,10 @@ static void ac2665_2_query_keys_added() {
           "2665 AC2: obs_eval.cpp exposes camelCase key");
     CHECK(obs.find("general-object-pin-required-wired") != std::string::npos,
           "2665 AC2: obs_eval.cpp exposes general-object-pin-required-wired sentinel");
-    CHECK(obs.find("schema-2665") != std::string::npos,
-          "2665 AC2: obs_eval.cpp schema-2665 sentinel");
-    CHECK(obs.find("issue-2665") != std::string::npos,
-          "2665 AC2: obs_eval.cpp issue-2665 sentinel");
+    CHECK(obs.find("schema-general-object-pin-required-wired-compat") != std::string::npos,
+          "2665 AC2: obs_eval.cpp schema-general-object-pin-required-wired-compat sentinel");
+    CHECK(obs.find("signature-general-object-pin-required-wired-compat") != std::string::npos,
+          "2665 AC2: obs_eval.cpp signature-general-object-pin-required-wired-compat sentinel");
 }
 
 static void ac2665_3_soft_zero_cost() {
@@ -264,7 +264,7 @@ static void ac2665_4_existing_ac4_unchanged() {
 // AC3: Soft / dev_off / unset stays zero-cost (counter reads only).
 // AC4: required-mode fail-closed regression (already covered by #2665).
 // AC5: additive query keys (auto-wire-total, exempt-total, adopt-site-count).
-// AC6: source-cite + linter + schema-2709 + no docs/design/.
+// AC6: source-cite + linter + schema-general-object-pin-adopt-site-count-compat + no docs/design/.
 
 // Issue #2709 AC1: default-on helper + new dynamic counters in lifetime_pin.hh.
 static void ac2709_1_default_on_helper() {
@@ -351,9 +351,12 @@ static void ac2709_5_query_keys_added() {
           "AC5: obs_eval exposes general-object-pin-adopt-site-count");
     CHECK(obs.find("general_object_pin_adopt_site_count") != std::string::npos,
           "AC5: obs_eval exposes camelCase adopt_site_count");
-    CHECK(obs.find("schema-2709") != std::string::npos, "AC5: schema-2709 sentinel");
-    CHECK(obs.find("issue-2709") != std::string::npos, "AC5: issue-2709 sentinel");
-    CHECK(obs.find("schema-2665") != std::string::npos, "AC5: schema-2665 preserved");
+    CHECK(obs.find("schema-general-object-pin-adopt-site-count-compat") != std::string::npos,
+          "AC5: schema-general-object-pin-adopt-site-count-compat sentinel");
+    CHECK(obs.find("signature-general-object-pin-adopt-site-count-compat") != std::string::npos,
+          "AC5: signature-general-object-pin-adopt-site-count-compat sentinel");
+    CHECK(obs.find("schema-general-object-pin-required-wired-compat") != std::string::npos,
+          "AC5: schema-general-object-pin-required-wired-compat preserved");
 }
 
 // Issue #2709 AC6: source-cite + linter + schema + no docs/design/.
@@ -441,13 +444,16 @@ static void ac2840_3_query_and_defaults() {
     std::println("\n--- #2840 AC3: query keys + production defaults lineage ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto hh = read_file("src/compiler/security_defaults.hh");
-    CHECK(obs.find("schema-2840") != std::string::npos, "2840 AC3: schema-2840");
+    CHECK(obs.find("schema-general-object-pin-required-prod-default-wired-compat") !=
+              std::string::npos,
+          "2840 AC3: schema-general-object-pin-required-prod-default-wired-compat");
     CHECK(obs.find("general-object-pin-required-breach") != std::string::npos,
           "2840 AC3: breach query key");
     CHECK(obs.find("general-object-pin-required-breach-densify-fail-total") != std::string::npos,
           "2840 AC3: densify-fail-total query key");
     CHECK(hh.find("#2840") != std::string::npos, "2840 AC3: security_defaults cites #2840");
-    CHECK(obs.find("schema-2665") != std::string::npos, "2840 AC3: schema-2665 preserved");
+    CHECK(obs.find("schema-general-object-pin-required-wired-compat") != std::string::npos,
+          "2840 AC3: schema-general-object-pin-required-wired-compat preserved");
 }
 
 static void ac2840_6_linter_and_no_invent() {
@@ -650,7 +656,8 @@ static void ac3534_5_source_cite_no_invent() {
           "3534 AC5: EXEMPT is runtime (not comment-only)");
     CHECK(lp.find("kGeneralObjectPinAdoptSiteCount = 7") != std::string::npos,
           "3534 AC5: floor retained");
-    CHECK(obs.find("schema-3534") != std::string::npos, "3534 AC5: schema-3534");
+    CHECK(obs.find("schema-general-object-pin-inventory") != std::string::npos,
+          "3534 AC5: schema-general-object-pin-inventory");
     CHECK(obs.find("general-object-pin-inventory-count") != std::string::npos,
           "3534 AC5: additive query key");
     CHECK(obs.find("query:general-object-pin-inventory") == std::string::npos,

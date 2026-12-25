@@ -11,7 +11,7 @@ Contract:
   AC3 Foreign StableNodeRef under Restricted/Strict → deny before body
       (#2658/#2689 preserved).
   AC4 Same-tenant + grant → allow; Soft / Off path unchanged.
-  AC5 Additive query: schema-2706 / issue-2706 / sole-require-effect-gate-armed;
+  AC5 Additive query: schema-sole-require-effect-gate-armed-compat / signature-sole-require-effect-gate-armed-compat / sole-require-effect-gate-armed;
       #2490/#2658/#2689 surfaces preserved.
   AC6 Source-cite + coverage linter; extend test_require_effect_auto_isolation;
       no docs/design/* per #1655.
@@ -224,8 +224,8 @@ def main() -> int:
     must("#2490", "AC4", sec)
 
     # AC5 — additive query; preserve prior schemas via citations in q or tests.
-    must("schema-2706", "AC5", q)
-    must("issue-2706", "AC5", q)
+    must("schema-sole-require-effect-gate-armed-compat", "AC5", q)
+    must("signature-sole-require-effect-gate-armed-compat", "AC5", q)
     must("sole-require-effect-gate-armed", "AC5", q)
     # Prior #2490/#2658/#2689 lineage preserved (source-cite, not new schema).
     must("#2490", "AC5", sec + test)

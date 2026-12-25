@@ -4,13 +4,11 @@
 // consistency under panic rollback (refine #1889 #1842 #1948 #1739).
 //
 //   AC1: source cites #1927; nested-guard skip + defuse_version bump
-//   AC2: schema-1927 on query:envframe-truncate-epoch-stats + AC metrics
-//   AC3: truncate drops frames → bridge_epoch + defuse_version advance
-//   AC4: post-checkpoint closure is bridge-stale / OOB after truncate
-//   AC5: apply_closure on doomed env_id fails safe (no UAF)
-//   AC6: compact primitive Guard-wrapped (#1842)
-//   AC7: no-op truncate does not bump epoch
-//   AC8: #1889 lineage schema retained
+//   AC2: schema-doomed-closure-restamp-wired-compat-a on query:envframe-truncate-epoch-stats + AC
+//   metrics AC3: truncate drops frames → bridge_epoch + defuse_version advance AC4: post-checkpoint
+//   closure is bridge-stale / OOB after truncate AC5: apply_closure on doomed env_id fails safe (no
+//   UAF) AC6: compact primitive Guard-wrapped (#1842) AC7: no-op truncate does not bump epoch AC8:
+//   #1889 lineage schema retained
 
 #include "compiler/observability_metrics.h"
 #include "test_harness.hpp"
@@ -79,14 +77,17 @@ static void ac1_source() {
 }
 
 static void ac2_schema() {
-    std::println("\n--- AC2: schema-1927 ---");
+    std::println("\n--- AC2: schema-doomed-closure-restamp-wired-compat-a ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:envframe-truncate-epoch-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 1889, "lineage 1889");
-    CHECK(href(cs, "schema-1927") == 1927, "schema-1927");
-    CHECK(href(cs, "issue-1927") == 1927, "issue-1927");
-    CHECK(href(cs, "schema-1955") == 1955, "schema-1955 refine");
+    CHECK(href(cs, "schema-doomed-closure-restamp-wired-compat-a") == 1927,
+          "schema-doomed-closure-restamp-wired-compat-a");
+    CHECK(href(cs, "signature-doomed-closure-restamp-wired-compat") == 1927,
+          "signature-doomed-closure-restamp-wired-compat");
+    CHECK(href(cs, "schema-doomed-closure-restamp-wired-compat-c") == 1955,
+          "schema-doomed-closure-restamp-wired-compat-c refine");
     CHECK(href(cs, "bridge_epoch_bump_on_truncate_total") >= 0, "AC metric");
     CHECK(href(cs, "mutation_boundary_violation_on_env_compact") >= 0, "compact viol");
     CHECK(href(cs, "mutation-boundary-violation-on-env-truncate") >= 0, "trunc viol");

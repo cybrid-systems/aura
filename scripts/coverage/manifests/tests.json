@@ -582,12 +582,12 @@
             "production-like defaults",
             "AURA_CHAOS_STEAL_GC",
             "chaos_enabled",
-            "schema-2310",
-            "schema-2311",
-            "schema-2312",
-            "schema-2313",
-            "schema-2314",
-            "schema-2846",
+            "schema-steal-snapshot-mismatch-force-deopt-total-compat",
+            "schema-render-fast-exit-suppressed-match-total-compat",
+            "schema-mutation-region-overlap-hard-reject-wired-compat",
+            "schema-mutation-hold-over-budget-wired-compat",
+            "schema-residual-defer-steal-interlock-wired-compat",
+            "schema-close-residual-defer-after-exit-wired-compat",
             "residual-defer-after-exit-total",
             "residual-defer-after-exit-wired",
             "ac2931_1_nightly_duration_workers",
@@ -666,10 +666,10 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_query.cpp",
           "contains": [
-            "schema-3073",
-            "issue-3073",
+            "schema-residual-sticky-fail-compat",
+            "signature-residual-sticky-fail-compat",
             "production-readiness-soak-gate-wired",
-            "schema-3071"
+            "schema-window-wired-compat"
           ]
         },
         {
@@ -836,7 +836,7 @@
           "contains": [
             "3577 soak",
             "rebind_linear_proof_after_root_migration",
-            "schema-2613"
+            "schema-type-linear-commit-health"
           ]
         },
         {
@@ -1176,7 +1176,7 @@
           "path": "tests/compiler/test_partial_relower_cascade.cpp",
           "contains": [
             "3584 AC2",
-            "schema-2113 retained",
+            "schema-adaptive-thr-wired-compat retained",
             "no soundness mismatch"
           ]
         },

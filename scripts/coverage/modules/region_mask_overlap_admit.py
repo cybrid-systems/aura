@@ -14,7 +14,7 @@ Contract (one row per AC):
      (preserve #2724 throughput when cones truly disjoint).
   AC3 Soft / sandbox=off → metric-only.
   AC4 Hot path: mask AND only; missing mask → key-equality fallback.
-  AC5 Additive mutation-region-mask-overlap-reject-total + schema-2761;
+  AC5 Additive mutation-region-mask-overlap-reject-total + schema-wired-compat-d;
      all #2724/#2754/#2757/#2760/#2701 surfaces preserved; no docs/design/*.
   AC6 Extend test_mailbox_hold_starvation_hard.cpp; this linter wired.
 
@@ -112,17 +112,17 @@ def main() -> int:
     must("Issue #2761", "AC5", q)
     must_key("mutation-region-mask-overlap-reject-total", "AC5", q)
     must_key("mutation-region-mask-overlap-wired", "AC5", q)
-    must('"schema-2761"', "AC5", q)
-    must('"issue-2761"', "AC5", q)
+    must('"schema-wired-compat-d"', "AC5", q)
+    must('"signature-wired-compat-d"', "AC5", q)
     must_key("mutation-region-concurrent-admit-total", "AC5 #2724", q)
     must_key("mutation-region-overlap-reject-total", "AC5 #2724", q)
     must_key("mutation-region-concurrent-cone-admit-total", "AC5 #2754", q)
     must_key("mutation-region-mask-disjoint-admit-total", "AC5 #2757", q)
     must_key("mutation-region-impact-mask-admit-total", "AC5 #2760", q)
-    must('"schema-2724"', "AC5", q)
-    must('"schema-2754"', "AC5", q)
-    must('"schema-2757"', "AC5", q)
-    must('"schema-2760"', "AC5", q)
+    must('"schema-wired-compat"', "AC5", q)
+    must('"schema-wired-compat-a"', "AC5", q)
+    must('"schema-wired-compat-b"', "AC5", q)
+    must('"schema-wired-compat-c"', "AC5", q)
 
     # AC6 — tests + linter.
     must("ac2761_1_unequal_key_mask_overlap_reject", "AC6", t)

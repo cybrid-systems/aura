@@ -25,7 +25,7 @@ Contract:
   AC5 Additive metrics (ticket-mismatch, force-deopt, hard-fail
      already present; LayoutStamp-mismatch newly added as Fiber static
      layout_stamp_resume_mismatch_total_) are complete under a single
-     schema key (schema-2677) for Agent dashboards.
+     schema key (schema-layout-stamp-resume-mismatch-compat) for Agent dashboards.
   AC6 Zero extra atomics on the happy (no-steal, no-stamp) path beyond
      the existing snapshot sample (verified by code inspection: 1
      snapshot + 1 ticket compare (one-shot) + 1 LayoutStamp probe).
@@ -123,12 +123,12 @@ def main() -> int:
     must("Sub-test E: happy path", "AC4", test)
 
     # AC5: layout_stamp_resume_mismatch_total_ counter + accessors +
-    # C ABI + query keys under schema-2677.
+    # C ABI + query keys under schema-layout-stamp-resume-mismatch-compat.
     must("layout_stamp_resume_mismatch_total_", "AC5", fiber_h)
     must("layout_stamp_resume_mismatch_total", "AC5", fiber_cpp)  # accessor
     must("aura_fiber_static_layout_stamp_resume_mismatch_total", "AC5", fiber_cpp)
-    must("schema-2677", "AC5", obs)
-    must("issue-2677", "AC5", obs)
+    must("schema-layout-stamp-resume-mismatch-compat", "AC5", obs)
+    must("signature-layout-stamp-resume-mismatch-compat", "AC5", obs)
     must("layout-stamp-resume-mismatch-fiber-total", "AC5", obs)
     must("resume-invariants-consolidated", "AC5", obs)
     # 4 existing metrics still present (no regression).

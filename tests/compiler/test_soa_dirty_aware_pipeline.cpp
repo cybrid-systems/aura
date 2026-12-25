@@ -8,14 +8,14 @@
 //   AC3: dirty-only walk skips clean blocks (clean_skips / dirty_runs)
 //   AC4: default AoS pipeline still green (regression)
 //   AC5: doc points to migration off to_aos_view for DirtyAware kinds
-//        + schema-2143 on query:pass-pipeline-dirtyaware-stats
+//        + schema-soa-dirty-aware-pass-wired-compat on query:pass-pipeline-dirtyaware-stats
 //
 // #2907 ACs (extend this suite per #81967):
 //   AC1: production packs zero SoAtoAoSBridgePass; kTestOnlyAosBridge
 //   AC2: hot DirtyAware stages implement run_dirty / DirtySoAEntry
 //   AC3: pass_pipeline_concept_rejection_total == 0 under production pack
 //   AC4: run_production_soa_dirty_hot_pack advances metrics (no to_aos)
-//   AC5: schema-2907 + linter; no docs/design/*
+//   AC5: schema-aura-compiler-k-soa-bridge-sunset + linter; no docs/design/*
 //
 // Issue #4516 (extend this suite):
 //   AC1: dirty [ConstI64, ConstI64, Add] folds via the pack (issue repro);
@@ -424,9 +424,9 @@ int run_test_soa_dirty_aware_pipeline() {
               "default opt pipeline");
     }
 
-    // ── AC5: migration doc + schema-2143 ──
+    // ── AC5: migration doc + schema-soa-dirty-aware-pass-wired-compat ──
     {
-        std::println("\n--- AC5: migration doc + schema-2143 ---");
+        std::println("\n--- AC5: migration doc + schema-soa-dirty-aware-pass-wired-compat ---");
         // Issue #2524: folds/docs live in pass_pipeline_core + pass_impls;
         // pass_manager is a thin facade (re-export only).
         auto pm = read_file("src/compiler/pass_manager.ixx") +
@@ -451,7 +451,8 @@ int run_test_soa_dirty_aware_pipeline() {
         CHECK(cc.find("SoaDirtyAwarePass") != std::string::npos, "legacy DirtyAware docs SoA");
 
         aura::compiler::CompilerService cs;
-        CHECK(href(cs, "schema-2143") == 2143, "schema-2143");
+        CHECK(href(cs, "schema-soa-dirty-aware-pass-wired-compat") == 2143,
+              "schema-soa-dirty-aware-pass-wired-compat");
         CHECK(href(cs, "soa-dirty-aware-pass-wired") == 1, "wired flag");
         // After earlier AC2/AC3, invocations should be visible process-wide
         // (or at least the key exists as int ≥ 0).
@@ -534,10 +535,12 @@ int run_test_soa_dirty_aware_pipeline() {
                   std::memory_order_relaxed) == residual0,
               "AC4: residual_aos_bridge unchanged (no to_aos)");
 
-        // AC5: schema-2907 + linter + no design doc.
+        // AC5: schema-aura-compiler-k-soa-bridge-sunset + linter + no design doc.
         std::println("\n--- #2907 AC5: schema + linter ---");
-        CHECK(href(cs, "schema-2907") == 2907, "AC5: schema-2907");
-        CHECK(href(cs, "issue-2907") == 2907, "AC5: issue-2907");
+        CHECK(href(cs, "schema-aura-compiler-k-soa-bridge-sunset") == 2907,
+              "AC5: schema-aura-compiler-k-soa-bridge-sunset");
+        CHECK(href(cs, "signature-aura-compiler-k-soa-bridge-sunset") == 2907,
+              "AC5: signature-aura-compiler-k-soa-bridge-sunset");
         CHECK(href(cs, "production-soa-dirty-hot-pack-wired") == 1, "AC5: hot pack wired");
         CHECK(href(cs, "soa-to-aos-bridge-sunset-wired") == 1, "AC5: bridge sunset wired");
         const auto build = read_file("build.py");

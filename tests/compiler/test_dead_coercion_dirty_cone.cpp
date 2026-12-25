@@ -6,7 +6,7 @@
 //   AC2: No dirty fn → full scan (full-scan-runs bumps; semantics unchanged)
 //   AC3: Identity CastOp elision inside cone still works
 //   AC4: Soft empty cone → skips bump, no dirty-mask walk of clean-only path
-//   AC5: Source-cite + schema-2556 + #2025/#2282 layered keys preserved
+//   AC5: Source-cite + schema-pipeline-runs-total-compat + #2025/#2282 layered keys preserved
 // Issue #3007: Production hot-fn residual identity CastOp sweep.
 // Issue #3065: post-DeadCoercion remirror of elim'd / residual CastOp
 //              nodes into the type∪IR dirty cone (production/Full).
@@ -239,7 +239,7 @@ static void ac4_soft_empty() {
 
 // ── AC5: source + schema ──
 static void ac5_source_schema() {
-    std::println("\n--- #2556 AC5: source-cite + schema-2556 ---");
+    std::println("\n--- #2556 AC5: source-cite + schema-pipeline-runs-total-compat ---");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
     CHECK(opt.find("#2556") != std::string::npos, "AC5: optimization_passes cites #2556");
     CHECK(opt.find("dead_coercion_dirty_cone_partial_runs") != std::string::npos,
@@ -258,13 +258,15 @@ static void ac5_source_schema() {
 
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-2556") != std::string::npos, "AC5: schema-2556 on layered stats");
+    CHECK(q.find("schema-pipeline-runs-total-compat") != std::string::npos,
+          "AC5: schema-pipeline-runs-total-compat on layered stats");
     CHECK(q.find("dirty-cone-cast-sites-scanned") != std::string::npos, "AC5: scanned key");
     CHECK(q.find("full-scan-runs") != std::string::npos, "AC5: full-scan-runs key");
 
     // Live query surface.
     CompilerService cs;
-    CHECK(href(cs, "schema-2556") == 2556, "AC5: live schema-2556");
+    CHECK(href(cs, "schema-pipeline-runs-total-compat") == 2556,
+          "AC5: live schema-pipeline-runs-total-compat");
     CHECK(href(cs, "dirty-cone-skips") >= 0, "AC5: dirty-cone-skips still queryable (#2282)");
     CHECK(href(cs, "dead-coercion-layered-total") >= 0, "AC5: layered total preserved");
     CHECK(href(cs, "dirty-cone-partial-runs") >= 0, "AC5: partial-runs queryable");
@@ -356,7 +358,7 @@ static void ac3007_2_soft_keeps_cone_skip() {
 }
 
 static void ac3007_3_schema_and_source() {
-    std::println("\n--- #3007 AC3: schema-3007 + source-cite ---");
+    std::println("\n--- #3007 AC3: schema-hot-residual-wired-compat + source-cite ---");
     CHECK(kDeadCoercionHotResidualIssue == 3007, "3007 AC3: issue constant");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
     const auto svc = aura_test::service_module_source();
@@ -371,15 +373,20 @@ static void ac3007_3_schema_and_source() {
     CHECK(ev.find("#3007") != std::string::npos, "3007 AC3: CoercionMap rebuild cites #3007");
     CHECK(ev.find("set_bidirectional_mode(true)") != std::string::npos,
           "3007 AC3: bidirectional covers mutate sites");
-    CHECK(q.find("schema-3007") != std::string::npos, "3007 AC3: schema-3007");
+    CHECK(q.find("schema-hot-residual-wired-compat") != std::string::npos,
+          "3007 AC3: schema-hot-residual-wired-compat");
     CHECK(q.find("hot-residual-sweep-total") != std::string::npos, "3007 AC3: sweep key");
-    CHECK(q.find("schema-2556") != std::string::npos, "3007 AC3: lineage #2556");
+    CHECK(q.find("schema-pipeline-runs-total-compat") != std::string::npos,
+          "3007 AC3: lineage #2556");
     CompilerService cs;
-    CHECK(href(cs, "schema-3007") == 3007, "3007 AC3: live schema-3007");
-    CHECK(href(cs, "issue-3007") == 3007, "3007 AC3: live issue-3007");
+    CHECK(href(cs, "schema-hot-residual-wired-compat") == 3007,
+          "3007 AC3: live schema-hot-residual-wired-compat");
+    CHECK(href(cs, "signature-hot-residual-wired-compat") == 3007,
+          "3007 AC3: live signature-hot-residual-wired-compat");
     CHECK(href(cs, "hot-residual-wired") == 1, "3007 AC3: wired");
     CHECK(href(cs, "hot-residual-sweep-total") >= 0, "3007 AC3: sweep queryable");
-    CHECK(href(cs, "schema-2556") == 2556, "3007 AC3: schema-2556 preserved");
+    CHECK(href(cs, "schema-pipeline-runs-total-compat") == 2556,
+          "3007 AC3: schema-pipeline-runs-total-compat preserved");
 }
 
 static void ac3007_4_linter_no_design() {
@@ -415,7 +422,8 @@ static void ac3046_nonidentity_density_cite() {
                   .find("note_hot_residual_nonidentity_castops") != std::string::npos,
           "3046: policy helper");
     CompilerService cs;
-    CHECK(href(cs, "schema-3046") == 3046, "3046: live schema-3046");
+    CHECK(href(cs, "schema-coercion-blame-hf-mutate-wired-compat") == 3046,
+          "3046: live schema-coercion-blame-hf-mutate-wired-compat");
     CHECK(href(cs, "hot-residual-nonidentity-wired") == 1, "3046: wired");
     CHECK(href(cs, "hot-residual-nonidentity-total") >= 0, "3046: leftover queryable");
 }
@@ -561,7 +569,8 @@ static void ac3065_2_soft_no_permanent_bits() {
 }
 
 static void ac3065_3_schema_and_union_metrics() {
-    std::println("\n--- #3065 AC3: schema-3065 + union cone metrics ---");
+    std::println("\n--- #3065 AC3: schema-hot-residual-soft-must-deopt-wired-compat + union cone "
+                 "metrics ---");
     CHECK(kDeadCoercionElimConeIssue == 3065, "3065 AC3: issue constant");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
@@ -575,17 +584,23 @@ static void ac3065_3_schema_and_union_metrics() {
           "3065 AC3: residual block helper");
     CHECK(cm.find("Issue #3065") != std::string::npos, "3065 AC3: apply_coercion_map cites");
     CHECK(opt.find("Issue #3065") != std::string::npos, "3065 AC3: residual sweep cites");
-    CHECK(q.find("schema-3065") != std::string::npos, "3065 AC3: schema-3065");
+    CHECK(q.find("schema-hot-residual-soft-must-deopt-wired-compat") != std::string::npos,
+          "3065 AC3: schema-hot-residual-soft-must-deopt-wired-compat");
     CHECK(q.find("dead-coercion-elim-cone-force-total") != std::string::npos,
           "3065 AC3: force-total key");
-    CHECK(q.find("schema-2556") != std::string::npos, "3065 AC3: lineage #2556");
+    CHECK(q.find("schema-pipeline-runs-total-compat") != std::string::npos,
+          "3065 AC3: lineage #2556");
     CompilerService cs;
-    CHECK(href(cs, "schema-3065") == 3065, "3065 AC3: live schema-3065");
-    CHECK(href(cs, "issue-3065") == 3065, "3065 AC3: live issue-3065");
+    CHECK(href(cs, "schema-hot-residual-soft-must-deopt-wired-compat") == 3065,
+          "3065 AC3: live schema-hot-residual-soft-must-deopt-wired-compat");
+    CHECK(href(cs, "signature-hot-residual-soft-must-deopt-wired-compat") == 3065,
+          "3065 AC3: live signature-hot-residual-soft-must-deopt-wired-compat");
     CHECK(href(cs, "dead-coercion-elim-cone-wired") == 1, "3065 AC3: wired");
     CHECK(href(cs, "dead-coercion-elim-cone-force-total") >= 0, "3065 AC3: force queryable");
-    CHECK(href(cs, "schema-2556") == 2556, "3065 AC3: schema-2556 preserved");
-    CHECK(href(cs, "schema-3007") == 3007, "3065 AC3: schema-3007 preserved");
+    CHECK(href(cs, "schema-pipeline-runs-total-compat") == 2556,
+          "3065 AC3: schema-pipeline-runs-total-compat preserved");
+    CHECK(href(cs, "schema-hot-residual-wired-compat") == 3007,
+          "3065 AC3: schema-hot-residual-wired-compat preserved");
 }
 
 static void ac3065_4_residual_and_linter() {
@@ -747,7 +762,8 @@ static void ac3120_3_no_new_query_keys() {
     CHECK(tch.find("remirror_persisted_residual_castops") != std::string::npos,
           "3120 AC3: dirty-txn comment");
     CHECK(q.find("schema-3120") == std::string::npos, "3120 AC3: no new schema-3120");
-    CHECK(q.find("schema-3065") != std::string::npos, "3120 AC3: reuse schema-3065");
+    CHECK(q.find("schema-hot-residual-soft-must-deopt-wired-compat") != std::string::npos,
+          "3120 AC3: reuse schema-hot-residual-soft-must-deopt-wired-compat");
     CHECK(dirty.find("force_dead_coercion_elim_into_cone") != std::string::npos,
           "3120 AC3: remirror reuses #3065 force");
 }

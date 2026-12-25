@@ -6,8 +6,8 @@
 //        force-audit arm; no silent continue
 //   AC2: Soft + steal → revalidate runs; metric-only on incomplete
 //   AC3: Lineage #2043/#2086/#2103/#2120 surfaces retained
-//   AC4: query:post-steal-closed-loop-stats schema-2197 counters
-//   AC5: tests under tests/compiler/ src-aligned
+//   AC4: query:post-steal-closed-loop-stats schema-post-steal-linear-revalidate-wired-compat
+//   counters AC5: tests under tests/compiler/ src-aligned
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -187,19 +187,25 @@ static void ac3_lineage() {
     CHECK(svc.find("revalidate_linear_type_provenance_after_migration") != std::string::npos,
           "GC window finalize wires revalidate");
     CHECK(svc.find("finalize_linear_gc_invalidation_window_") != std::string::npos, "#2043 window");
-    CHECK(q.find("schema-2026") != std::string::npos, "2026 lineage");
-    CHECK(q.find("schema-2103") != std::string::npos, "2103 lineage");
-    CHECK(q.find("schema-2194") != std::string::npos, "2194 migration lineage");
-    CHECK(q.find("schema-2197") != std::string::npos, "schema-2197");
+    CHECK(q.find("schema-linear-provenance-consistency-wired-compat") != std::string::npos,
+          "2026 lineage");
+    CHECK(q.find("schema-linear-enforce-mode-wired-compat") != std::string::npos, "2103 lineage");
+    CHECK(q.find("schema-fiber-migration-refresh-wired-compat") != std::string::npos,
+          "2194 migration lineage");
+    CHECK(q.find("schema-post-steal-linear-revalidate-wired-compat") != std::string::npos,
+          "schema-post-steal-linear-revalidate-wired-compat");
 }
 
 // ── AC4: query schema ───────────────────────────────────────
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query:post-steal-closed-loop-stats schema-2197 ---");
+    std::println("\n--- AC4: query:post-steal-closed-loop-stats "
+                 "schema-post-steal-linear-revalidate-wired-compat ---");
     reset_modes();
     CompilerService cs;
-    CHECK(href(cs, "schema-2197") == 2197, "schema-2197");
-    CHECK(href(cs, "issue-2197") == 2197, "issue-2197");
+    CHECK(href(cs, "schema-post-steal-linear-revalidate-wired-compat") == 2197,
+          "schema-post-steal-linear-revalidate-wired-compat");
+    CHECK(href(cs, "signature-post-steal-linear-revalidate-wired-compat") == 2197,
+          "signature-post-steal-linear-revalidate-wired-compat");
     CHECK(href(cs, "post-steal-linear-revalidate-wired") == 1, "wired");
     CHECK(href(cs, "post-steal-linear-revalidate-total") >= 0, "revalidate total key");
     CHECK(href(cs, "post-steal-linear-hard-fail-total") >= 0, "hard_fail key");

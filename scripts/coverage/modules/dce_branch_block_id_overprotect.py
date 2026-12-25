@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 mark_used_slots Branch/Jump cases; Issue #2834; overprotect metric
   AC2 Branch marks only cond slot (not targets)
   AC3 test suite present
-  AC4 linter wired; schema-2834; no docs/design/2834-*; no test_issue_2834.cpp
+  AC4 linter wired; schema-dce-branch-block-id-wired-compat; no docs/design/2834-*; no test_issue_2834.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -71,7 +71,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2834", "AC4", obs)
+    must("schema-dce-branch-block-id-wired-compat", "AC4", obs)
     must("dce-branch-block-id-overprotect-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

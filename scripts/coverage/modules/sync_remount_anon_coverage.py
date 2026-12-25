@@ -15,7 +15,7 @@ AC1: Default (knob off) → named path unchanged; anonymous still
 AC2: Knob on + reemit + live anonymous → first subsequent call does
      NOT surprise-MustDeopt (either remounted via shared #2503
      path or already forced inside remount_or_force_deopt).
-AC3: Distinct anon counters + wired sentinel + schema-2637.
+AC3: Distinct anon counters + wired sentinel + schema-live-closure-sync-remount-anon-wired-compat.
 AC4: Soft / Off + knob off → zero extra work. nslots==0 short-circuit
      matches named path pattern. Call site gates before the inner loop.
 AC5: #2602 / #2605 / #2550 / #2542 surfaces and tests still green
@@ -271,13 +271,18 @@ def main() -> int:
         "live-closure-sync-remount-anon-ok-total",
         "live-closure-sync-remount-anon-fail-total",
         "live-closure-sync-remount-anon-wired",
-        "schema-2637",
-        "issue-2637",
+        "schema-live-closure-sync-remount-anon-wired-compat",
+        "signature-live-closure-sync-remount-anon-wired-compat",
     ):
         if key not in obs_text:
             failures.append(f"AC5: evaluator_primitives_obs_eval.cpp does not expose {key}")
     # Schema compatibility — #2602 / #2605 / #2550 / #2542 surfaces preserved
-    for preserved in ("schema-2602", "schema-2605", "schema-2550", "live-closure-sync-remount-wired"):
+    for preserved in (
+        "schema-live-closure-sync-remount-wired-compat",
+        "schema-residual-sid0-policy-wired-compat",
+        "schema-named-closure-stable-id-at-create-wired-compat",
+        "live-closure-sync-remount-wired",
+    ):
         if preserved not in obs_text:
             failures.append(
                 f"AC5: evaluator_primitives_obs_eval.cpp does not preserve {preserved} (#2637 must not regress prior surfaces)"

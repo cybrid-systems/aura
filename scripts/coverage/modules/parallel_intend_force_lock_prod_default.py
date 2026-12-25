@@ -5,7 +5,7 @@
 Contract (one row per AC):
   AC1 production_defaults + flag false → effective force-lock on; Soft/dev_off off
   AC2 env AURA_PARALLEL_INTEND_FORCE_LOCK=0 opt-out under production
-  AC3 additive counter + query:orch-module-stats schema-2838; #2662 keys preserved
+  AC3 additive counter + query:orch-module-stats schema-parallel-intend-force-lock-prod-default-wired-compat-a; #2662 keys preserved
   AC4 README production-default wording; no transactional isolation claim
   AC5 extend test_parallel_intend_pure_contract + linter; no invent file
   AC6 zero cost on :pure #f (resolve gated on pure_mode)
@@ -59,9 +59,9 @@ def main() -> int:
     # AC3 — counter + query surface; #2662 preserved
     must("parallel_intend_force_lock_default_applied_total", "AC3", spawn)
     must("parallel-intend-force-lock-default-applied-total", "AC3", ag)
-    must("schema-2838", "AC3", ag)
-    must("issue-2838", "AC3", ag)
-    must("schema-2662", "AC3", ag)
+    must("schema-parallel-intend-force-lock-prod-default-wired-compat-a", "AC3", ag)
+    must("signature-parallel-intend-force-lock-prod-default-wired-compat-a", "AC3", ag)
+    must("schema-parallel-intend-force-lock-prod-default-wired-compat", "AC3", ag)
     must("parallel_intend_force_lock_on_violation", "AC3", spawn)
 
     # AC4 — README production default; no transactional isolation

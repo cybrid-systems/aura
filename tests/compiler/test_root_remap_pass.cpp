@@ -9,7 +9,8 @@
 //        object rewritten; remount/use succeeds.
 //   AC3: Empty remap / Soft-only → zero rewrite work; counters unchanged.
 //   AC4: Unmapped densify candidate → fail counter bumps.
-//   AC5: Query keys + schema-2267 lineage remain; rewrite-success metrics
+//   AC5: Query keys + schema-moving-pin-contract-wired-compat lineage remain; rewrite-success
+//   metrics
 //        additive; source-cite + pass callback surface.
 //
 //   Issue #2339 (Refine #2294): auto-register / auto-unregister RootRemap
@@ -23,7 +24,8 @@
 //   AC_2339_2: root_remap_auto_register_total + auto_register_unregister_total
 //              accessors round-trip (live reads from g_root_remap_auto_register_total
 //              + g_root_remap_auto_register_unregister_total).
-//   AC_2339_3: schema-2339 + issue-2339 + root-remap-auto-register-wired
+//   AC_2339_3: schema-root-remap-auto-register-wired-compat-a +
+//   signature-root-remap-auto-register-wired-compat-a + root-remap-auto-register-wired
 //              sentinels reachable via query (kebab + snake aliases).
 //   AC_2339_4: source-cite RAII helpers + Issue #2339 cite in root_remap_pass.ixx.
 
@@ -128,8 +130,10 @@ void ac5_source_gate() {
           "AC5: query surface exposes root-remap-stable-ref-total key");
     CHECK(q.find("root-remap-closure-capture-total") != std::string::npos,
           "AC5: query surface exposes root-remap-closure-capture-total key");
-    CHECK(q.find("schema-2267") != std::string::npos && q.find("issue-2267") != std::string::npos,
-          "AC5: query surface has schema-2267 / issue-2267 lineage");
+    CHECK(q.find("schema-moving-pin-contract-wired-compat") != std::string::npos &&
+              q.find("signature-moving-pin-contract-wired-compat") != std::string::npos,
+          "AC5: query surface has schema-moving-pin-contract-wired-compat / "
+          "signature-moving-pin-contract-wired-compat lineage");
     CHECK(q.find("root-remap-pass-wired") != std::string::npos,
           "AC5: query surface has root-remap-pass-wired sentinel");
     CHECK(pass.find("run_root_remap_pass") != std::string::npos,
@@ -379,17 +383,18 @@ static void ac2339_2_auto_register_counter_accessible() {
     reset_root_remap_registries_for_test();
 }
 
-// Issue #2339 AC_2339_3: schema-2339 + issue-2339 + root-remap-auto-register-wired
-// sentinels + kebab/snake aliases reachable via query. Verifies the observability
-// surface exposes the auto-register lineage.
+// Issue #2339 AC_2339_3: schema-root-remap-auto-register-wired-compat-a +
+// signature-root-remap-auto-register-wired-compat-a + root-remap-auto-register-wired sentinels +
+// kebab/snake aliases reachable via query. Verifies the observability surface exposes the
+// auto-register lineage.
 static void ac2339_3_query_schema() {
     std::println("\n--- AC_2339_3: schema/issue/wired sentinels + aliases ---");
     CompilerService cs;
     (void)cs.eval("(let ((y 7)) y)");
-    const auto schema = href(cs, "schema-2339");
-    CHECK(schema == 2339, "AC_2339_3.1: schema-2339 == 2339");
-    const auto issue = href(cs, "issue-2339");
-    CHECK(issue == 2339, "AC_2339_3.2: issue-2339 == 2339");
+    const auto schema = href(cs, "schema-root-remap-auto-register-wired-compat-a");
+    CHECK(schema == 2339, "AC_2339_3.1: schema-root-remap-auto-register-wired-compat-a == 2339");
+    const auto issue = href(cs, "signature-root-remap-auto-register-wired-compat-a");
+    CHECK(issue == 2339, "AC_2339_3.2: signature-root-remap-auto-register-wired-compat-a == 2339");
     const auto wired = href(cs, "root-remap-auto-register-wired");
     CHECK(wired == 1, "AC_2339_3.3: root-remap-auto-register-wired == 1 (proves #2339 wired)");
     const auto auto_reg_kebab = href(cs, "root-remap-auto-register-total");

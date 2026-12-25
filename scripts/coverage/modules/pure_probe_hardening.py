@@ -69,7 +69,7 @@ def main() -> int:
     # AC2 (isolation-level schema keys preserved)
     must("best-effort-pure", "AC2", ag)
     must("isolation-level", "AC2", ag)
-    must("schema-2163", "AC2", ag)
+    must("schema-schema-compat-o", "AC2", ag)
 
     # AC3 (zero-cost on :pure #f)
     must("pure_mode ? ev.defuse_version()", "AC3", ag)

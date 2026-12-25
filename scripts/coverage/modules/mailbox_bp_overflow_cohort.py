@@ -74,7 +74,7 @@ def main() -> int:
     must("spawn_bp_scope_overflow_total", "AC2 overflow_total key", spawn)
     must("spawn_bp_scope_overflow_dropped_total", "AC2 dropped key retained", spawn)
     must("spawn-bp-scope-overflow-total", "AC2 query key retained", prim)
-    must("schema-3804", "AC2 schema", prim)
+    must("schema-aura-orch-k-mailbox-bp-scope-overflow-cohort", "AC2 schema", prim)
     must("scope-bp-overflow-cohort-wired", "AC2 wired flag", prim)
 
     note_pos = spawn.find("inline void note_mailbox_bp_recent_event")

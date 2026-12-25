@@ -12,7 +12,7 @@
 //   AC1: Intentional under-dirty injection records mismatch
 //   AC2: Happy-path equivalent IR → ok (no false positives)
 //   AC3: mode=2 disables oracle (enabled() false; no cost path)
-//   AC4: Counters + query surface (schema-2113) queryable
+//   AC4: Counters + query surface (schema-adaptive-thr-wired-compat) queryable
 //   AC5: Enable docs present in this header + query enable-* keys
 //   AC6: Production sample rate honored (sample_bp → roll frequency
 //        statistical within tolerance)
@@ -176,8 +176,8 @@ static void ac4_query_surface() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "query:incremental-soundness-stats", "schema-2113") == 2113,
-          "soundness schema-2113");
+    CHECK(href(cs, "query:incremental-soundness-stats", "schema-adaptive-thr-wired-compat") == 2113,
+          "soundness schema-adaptive-thr-wired-compat");
     CHECK(href(cs, "query:incremental-soundness-stats", "incremental-soundness-wired") == 1,
           "soundness wired");
     CHECK(href(cs, "query:incremental-soundness-stats", "incremental-soundness-runs") >= 2,
@@ -189,7 +189,8 @@ static void ac4_query_surface() {
     CHECK(href(cs, "query:incremental-soundness-stats", "incremental-soundness-enabled") == 1,
           "enabled flag");
     // Also on incremental-relower-stats
-    CHECK(href(cs, "query:incremental-relower-stats", "schema-2113") == 2113, "relower schema");
+    CHECK(href(cs, "query:incremental-relower-stats", "schema-adaptive-thr-wired-compat") == 2113,
+          "relower schema");
     CHECK(href(cs, "query:incremental-relower-stats", "incremental-soundness-wired") == 1,
           "relower wired");
 }
@@ -210,7 +211,8 @@ static void ac5_docs_and_wiring() {
     CHECK(svc.find("Issue #2113") != std::string::npos || svc.find("#2113") != std::string::npos,
           "service cites #2113");
     CHECK(q.find("query:incremental-soundness-stats") != std::string::npos, "dedicated query");
-    CHECK(q.find("schema-2113") != std::string::npos, "schema-2113");
+    CHECK(q.find("schema-adaptive-thr-wired-compat") != std::string::npos,
+          "schema-adaptive-thr-wired-compat");
     CHECK(metrics.find("incremental_soundness_runs_total") != std::string::npos, "metrics field");
     CHECK(metrics.find("incremental_soundness_mismatch_total") != std::string::npos,
           "mismatch field");

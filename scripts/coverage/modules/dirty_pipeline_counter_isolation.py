@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 enter/leave TLS; contamination metric; #2824 cites
   AC2 multi-pass flush from TLS (not per-pass process deltas)
   AC3 test concurrent isolation
-  AC4 linter wired; schema-2824; no docs/design/2824-*; no test_issue_2824.cpp
+  AC4 linter wired; schema-dirty-pipeline-tls-attribution-wired-compat; no docs/design/2824-*; no test_issue_2824.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -79,7 +79,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_compiler", "AC4", wired_text)
-    must("schema-2824", "AC4", obs)
+    must("schema-dirty-pipeline-tls-attribution-wired-compat", "AC4", obs)
     must("pipeline-dirty-counter-concurrent-contamination-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

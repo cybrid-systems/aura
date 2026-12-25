@@ -7,7 +7,7 @@
 //   AC2: Orphan panic-defer clear on prev host (metric ≥1 when orphan)
 //   AC3: Pin restamp site Steal wired (generation-bound)
 //   AC4: Linear probe path retained (probe_and_repin_linear_on_steal)
-//   AC5: Source stress path + metrics surface schema-2194
+//   AC5: Source stress path + metrics surface schema-fiber-migration-refresh-wired-compat
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -124,17 +124,19 @@ int run_test_fiber_migration_refresh() {
 
     // ── AC5: metrics surface ──
     {
-        std::println("\n--- AC5: metrics schema-2194 ---");
+        std::println("\n--- AC5: metrics schema-fiber-migration-refresh-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
         const char* q = "query:post-steal-closed-loop-stats";
-        CHECK(href(cs, q, "schema-2194") == 2194, "schema-2194");
+        CHECK(href(cs, q, "schema-fiber-migration-refresh-wired-compat") == 2194,
+              "schema-fiber-migration-refresh-wired-compat");
         CHECK(href(cs, q, "fiber-migration-refresh-wired") == 1, "wired");
         CHECK(href(cs, q, "fiber_migration_refresh_total") >= 0, "refresh total");
         CHECK(href(cs, q, "fiber_migration_gc_defer_cleared_total") >= 0, "gc cleared total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(obs.find("fiber_migration_refresh_total") != std::string::npos, "obs refresh metric");
-        CHECK(obs.find("schema-2194") != std::string::npos, "schema-2194 in obs");
+        CHECK(obs.find("schema-fiber-migration-refresh-wired-compat") != std::string::npos,
+              "schema-fiber-migration-refresh-wired-compat in obs");
         auto met = read_file("src/compiler/observability_metrics.h");
         CHECK(met.find("fiber_migration_refresh_total") != std::string::npos, "metrics field");
         CHECK(met.find("fiber_migration_gc_defer_cleared_total") != std::string::npos,

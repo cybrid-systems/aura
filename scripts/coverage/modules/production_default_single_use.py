@@ -14,7 +14,7 @@ Contract (one row per AC):
        to registry::grant; consume block still emits
        'single-use-consumed' SE reason.
   AC5  Agent-visible metric + SE reason stable; query surface additive
-       (schema-2882 + capability-high-risk-forced-single-use-total +
+       (schema-marker-compat-o + capability-high-risk-forced-single-use-total +
        capability-durable-high-risk-grant-total).
   AC6  Source-cite + tests; no docs/design/; no new test_issue_2882.cpp.
 
@@ -141,8 +141,8 @@ def main() -> int:
     must("capability_single_use_consumed_total", "AC4", cap_model)
 
     # ── AC5: metric + SE reason stable; query surface additive ──────
-    must("schema-2882", "AC5", posture)
-    must("issue-2882", "AC5", posture)
+    must("schema-marker-compat-o", "AC5", posture)
+    must("signature-marker-compat-n", "AC5", posture)
     must("production-default-single-use-wired", "AC5", posture)
     must("high-risk-default-single-use-mask", "AC5", posture)
     must("capability-high-risk-forced-single-use-total", "AC5", posture)

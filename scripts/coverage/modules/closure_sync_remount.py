@@ -241,8 +241,8 @@ def main() -> int:
             "live-closure-sync-remount-ok-total",
             "live-closure-sync-remount-fail-total",
             "live-closure-sync-remount-wired",
-            "schema-2602",
-            "issue-2602",
+            "schema-live-closure-sync-remount-wired-compat",
+            "signature-live-closure-sync-remount-wired-compat",
         ):
             if key not in obs_eval:
                 failures.append(f"AC5: evaluator_primitives_obs_eval.cpp does not expose {key} on query:aot-stats")
@@ -278,20 +278,20 @@ def main() -> int:
     # AC5 (cont.): schema compatibility — #2542 / #2503 / #2550 surfaces preserved.
     if OBS_EVAL.exists():
         obs_eval = OBS_EVAL.read_text(encoding="utf-8", errors="replace")
-        if "schema-2542" not in obs_eval:
+        if "schema-live-closure-full-restamp-wired-compat" not in obs_eval:
             failures.append(
                 "AC5: evaluator_primitives_obs_eval.cpp does not preserve "
-                "schema-2542 (full live-closure epoch restamp surface)"
+                "schema-live-closure-full-restamp-wired-compat (full live-closure epoch restamp surface)"
             )
-        if "schema-2503" not in obs_eval:
+        if "schema-remount-or-force-deopt-wired-compat" not in obs_eval:
             failures.append(
                 "AC5: evaluator_primitives_obs_eval.cpp does not preserve "
-                "schema-2503 (remount_or_force_deopt shared path)"
+                "schema-remount-or-force-deopt-wired-compat (remount_or_force_deopt shared path)"
             )
-        if "schema-2550" not in obs_eval:
+        if "schema-named-closure-stable-id-at-create-wired-compat" not in obs_eval:
             failures.append(
                 "AC5: evaluator_primitives_obs_eval.cpp does not preserve "
-                "schema-2550 (named set_name forces stable_func_id)"
+                "schema-named-closure-stable-id-at-create-wired-compat (named set_name forces stable_func_id)"
             )
 
     if failures:
@@ -385,11 +385,11 @@ def self_test() -> int:
             '{"live-closure-sync-remount-ok-total", make_int(0)},\n'
             '{"live-closure-sync-remount-fail-total", make_int(0)},\n'
             '{"live-closure-sync-remount-wired", make_int(1)},\n'
-            '{"schema-2602", make_int(2602)},\n'
-            '{"issue-2602", make_int(2602)},\n'
-            '{"schema-2542", make_int(2542)},\n'
-            '{"schema-2503", make_int(2503)},\n'
-            '{"schema-2550", make_int(2550)},\n',
+            '{"schema-live-closure-sync-remount-wired-compat", make_int(2602)},\n'
+            '{"signature-live-closure-sync-remount-wired-compat", make_int(2602)},\n'
+            '{"schema-live-closure-full-restamp-wired-compat", make_int(2542)},\n'
+            '{"schema-remount-or-force-deopt-wired-compat", make_int(2503)},\n'
+            '{"schema-named-closure-stable-id-at-create-wired-compat", make_int(2550)},\n',
             encoding="utf-8",
         )
 

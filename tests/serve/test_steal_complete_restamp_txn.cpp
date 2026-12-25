@@ -262,12 +262,15 @@ static void ac_schema() {
     std::println("\n--- #2510 schema + query ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2510") == 2510, "schema-2510");
-    CHECK(href(cs, "issue-2510") == 2510, "issue-2510");
+    CHECK(href(cs, "schema-steal-complete-restamp-wired-compat") == 2510,
+          "schema-steal-complete-restamp-wired-compat");
+    CHECK(href(cs, "signature-steal-complete-restamp-wired-compat") == 2510,
+          "signature-steal-complete-restamp-wired-compat");
     CHECK(href(cs, "steal-complete-restamp-wired") == 1, "wired");
     CHECK(href(cs, "steal-complete-restamp-total") >= 0, "restamp total");
     CHECK(href(cs, "steal-complete-layout-hard-fail-total") >= 0, "layout hard-fail total");
-    CHECK(href(cs, "schema-2351") == 2351, "schema-2351 retained");
+    CHECK(href(cs, "schema-layout-stamp-steal-wired-compat") == 2351,
+          "schema-layout-stamp-steal-wired-compat retained");
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_steal_complete_restamp_txn") != std::string::npos, "cmake");
 }
@@ -800,12 +803,16 @@ static void ac3072_4_query_keys() {
     std::println("\n--- #3072 AC4: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto hdr = read_file("src/serve/steal_safety.h");
-    CHECK(q.find("schema-3072") != std::string::npos, "AC4: schema-3072");
-    CHECK(q.find("issue-3072") != std::string::npos, "AC4: issue-3072");
+    CHECK(q.find("schema-steal-enqueue-vs-ok-delta-compat-b") != std::string::npos,
+          "AC4: schema-steal-enqueue-vs-ok-delta-compat-b");
+    CHECK(q.find("signature-steal-enqueue-vs-ok-delta-compat-b") != std::string::npos,
+          "AC4: signature-steal-enqueue-vs-ok-delta-compat-b");
     CHECK(q.find("steal-enqueue-sole-gate-wired") != std::string::npos, "AC4: wired key");
     CHECK(q.find("steal-enqueue-vs-ok-delta") != std::string::npos, "AC4: enqueue-vs-ok delta");
-    CHECK(q.find("schema-2929") != std::string::npos, "AC4: schema-2929 preserved");
-    CHECK(q.find("schema-2699") != std::string::npos, "AC4: schema-2699 preserved");
+    CHECK(q.find("schema-steal-invariant-table-wired-compat") != std::string::npos,
+          "AC4: schema-steal-invariant-table-wired-compat preserved");
+    CHECK(q.find("schema-steal-enqueue-vs-ok-delta-compat") != std::string::npos,
+          "AC4: schema-steal-enqueue-vs-ok-delta-compat preserved");
     CHECK(q.find("steal-safety-transaction-ok-total") != std::string::npos,
           "AC4: ok-total preserved");
     CHECK(hdr.find("kStealEnqueueSoleGateIssue = 3072") != std::string::npos, "AC4: issue stamp");
@@ -962,8 +969,10 @@ static void ac3290_4_soft_quiet_unchanged() {
     CHECK(ss.find("evaluate_residual_hard_and_bits") != std::string::npos,
           "3290 AC4: shared evaluator intact (no new runtime framework)");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-3072") != std::string::npos, "3290 AC4: schema-3072 preserved");
-    CHECK(q.find("schema-2929") != std::string::npos, "3290 AC4: schema-2929 preserved");
+    CHECK(q.find("schema-steal-enqueue-vs-ok-delta-compat-b") != std::string::npos,
+          "3290 AC4: schema-steal-enqueue-vs-ok-delta-compat-b preserved");
+    CHECK(q.find("schema-steal-invariant-table-wired-compat") != std::string::npos,
+          "3290 AC4: schema-steal-invariant-table-wired-compat preserved");
 }
 
 // AC5: linter + build wiring; AC6: no invent / docs.
@@ -1405,22 +1414,26 @@ static void ac2929_3_soft_metric_only_production_fail_closed() {
 static void ac2929_4_query_additive() {
     std::println("\n--- #2929 AC4: query surface additive; prior counters preserved ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2929") != std::string::npos, "AC4: schema-2929");
+    CHECK(q.find("schema-steal-invariant-table-wired-compat") != std::string::npos,
+          "AC4: schema-steal-invariant-table-wired-compat");
     CHECK(q.find("steal-invariant-table-wired") != std::string::npos, "AC4: table wired key");
     CHECK(q.find("steal-invariant-last-reject-bits") != std::string::npos, "AC4: last reject bits");
     CHECK(q.find("steal-invariant-boundary-fail-total") != std::string::npos,
           "AC4: boundary fail total");
     CHECK(q.find("steal-invariant-snapshot-fail-total") != std::string::npos,
           "AC4: snapshot fail total");
-    CHECK(q.find("schema-2721") != std::string::npos, "AC4: schema-2721 preserved");
-    CHECK(q.find("schema-2699") != std::string::npos, "AC4: schema-2699 preserved");
+    CHECK(q.find("schema-steal-enqueue-vs-ok-delta-compat-a") != std::string::npos,
+          "AC4: schema-steal-enqueue-vs-ok-delta-compat-a preserved");
+    CHECK(q.find("schema-steal-enqueue-vs-ok-delta-compat") != std::string::npos,
+          "AC4: schema-steal-enqueue-vs-ok-delta-compat preserved");
     CHECK(q.find("steal-safety-transaction-ok-total") != std::string::npos,
           "AC4: transaction ok total");
     // Live query (when metrics wired).
     CompilerService cs;
-    auto r = cs.eval("(hash-ref (engine:metrics \"query:gc-defer-reason-stats\") \"schema-2929\")");
+    auto r = cs.eval("(hash-ref (engine:metrics \"query:gc-defer-reason-stats\") "
+                     "\"schema-steal-invariant-table-wired-compat\")");
     if (r && is_int(*r))
-        CHECK(as_int(*r) == 2929, "AC4: live schema-2929");
+        CHECK(as_int(*r) == 2929, "AC4: live schema-steal-invariant-table-wired-compat");
     else
         CHECK(true, "AC4: query soft-miss ok under light-link");
     // Prior residual counters still on header.
@@ -1595,7 +1608,8 @@ static void ac2954_5_source_and_linter() {
           "2954 AC5: query contention key");
     CHECK(mut.find("steal-decision-per-fiber-wired") != std::string::npos,
           "2954 AC5: query wired key");
-    CHECK(mut.find("schema-2954") != std::string::npos, "2954 AC5: schema-2954");
+    CHECK(mut.find("schema-steal-decision-per-fiber-wired-compat-a") != std::string::npos,
+          "2954 AC5: schema-steal-decision-per-fiber-wired-compat-a");
     CHECK(t.find("ac2954_1_no_process_wide_mutex") != std::string::npos, "2954 AC5: AC1 test");
     CHECK(t.find("ac2954_2_concurrent_multi_victim") != std::string::npos, "2954 AC5: AC2 test");
     CHECK(t.find("ac2954_3_rearm_still_reject_hard") != std::string::npos, "2954 AC5: AC3 test");
@@ -1781,20 +1795,25 @@ static void ac2957_3_prior_arms_preserved() {
 static void ac2957_4_query_additive() {
     std::println("\n--- #2957 AC4: additive query keys; #2888 non-regressing ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-    CHECK(q.find("schema-2957") != std::string::npos, "AC4: schema-2957");
+    CHECK(q.find("schema-steal-safety-residual-rearm-resample-wired-compat-a") != std::string::npos,
+          "AC4: schema-steal-safety-residual-rearm-resample-wired-compat-a");
     CHECK(q.find("steal-safety-residual-lifetime-proof-reject-total") != std::string::npos,
           "AC4: reject total key");
     CHECK(q.find("steal-invariant-lifetime-proof-fail-total") != std::string::npos,
           "AC4: invariant fail key");
-    CHECK(q.find("schema-2929") != std::string::npos, "AC4: schema-2929 retained");
-    CHECK(q.find("schema-2888") != std::string::npos, "AC4: schema-2888 additive");
+    CHECK(q.find("schema-steal-invariant-table-wired-compat") != std::string::npos,
+          "AC4: schema-steal-invariant-table-wired-compat retained");
+    CHECK(q.find("schema-steal-safety-residual-rearm-resample-wired-compat") != std::string::npos,
+          "AC4: schema-steal-safety-residual-rearm-resample-wired-compat additive");
     const auto qt = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(qt.find("query:lifetime-consistency-proof") != std::string::npos,
           "AC4: #2888 query surface non-regressing");
     CompilerService cs;
-    auto r = cs.eval("(hash-ref (engine:metrics \"query:gc-defer-reason-stats\") \"schema-2957\")");
+    auto r = cs.eval("(hash-ref (engine:metrics \"query:gc-defer-reason-stats\") "
+                     "\"schema-steal-safety-residual-rearm-resample-wired-compat-a\")");
     if (r && is_int(*r))
-        CHECK(as_int(*r) == 2957, "AC4: live schema-2957");
+        CHECK(as_int(*r) == 2957,
+              "AC4: live schema-steal-safety-residual-rearm-resample-wired-compat-a");
     else
         CHECK(true, "AC4: query soft-miss ok under light-link");
 }
@@ -2093,8 +2112,10 @@ static void ac3038_4_ssot_counter() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("steal-safety-residual-rearm-race-total") != std::string::npos,
           "3038 AC4: query still exposes SSOT");
-    CHECK(q.find("schema-2901") != std::string::npos, "3038 AC4: schema-2901 preserved");
-    CHECK(q.find("schema-3038") != std::string::npos, "3038 AC4: schema-3038 wired");
+    CHECK(q.find("schema-steal-decision-per-fiber-wired-compat") != std::string::npos,
+          "3038 AC4: schema-steal-decision-per-fiber-wired-compat preserved");
+    CHECK(q.find("schema-steal-decision-per-fiber-wired-compat-b") != std::string::npos,
+          "3038 AC4: schema-steal-decision-per-fiber-wired-compat-b wired");
 }
 
 static void ac3038_5_source_chaos_linter() {

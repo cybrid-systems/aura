@@ -16,8 +16,8 @@ Contract:
       (#2659 / #2687 regression).
   AC4 resolve_stamped + require_effect_on_ref foreign-ref deny still present
       (#2658 / #2689 lineage).
-  AC5 Additive query: isolation-capture-hard-close-armed + schema-2705 /
-      issue-2705; #2687 keys preserved.
+  AC5 Additive query: isolation-capture-hard-close-armed + schema-isolation-capture-hard-close-armed-compat /
+      signature-isolation-capture-hard-close-armed-compat; #2687 keys preserved.
   AC6 Source-cite + coverage linter; extend test_tenant_isolation_enforcement;
       no docs/design/* per #1655.
 
@@ -137,11 +137,11 @@ def main() -> int:
 
     # AC5 — additive query surface; #2687 preserved.
     must("isolation-capture-hard-close-armed", "AC5", q)
-    must("schema-2705", "AC5", q)
-    must("issue-2705", "AC5", q)
+    must("schema-isolation-capture-hard-close-armed-compat", "AC5", q)
+    must("signature-isolation-capture-hard-close-armed-compat", "AC5", q)
     must("hard_capture_tenant_active", "AC5", q)
-    must("schema-2687", "AC5", q)
-    must("issue-2687", "AC5", q)
+    must("schema-isolation-capture-stamp-evaluator-miss-total-compat", "AC5", q)
+    must("signature-isolation-capture-stamp-evaluator-miss-total-compat", "AC5", q)
     must("isolation-capture-stamp-local-total", "AC5", q)
     must("isolation-capture-stamp-global-fallback-total", "AC5", q)
     must("isolation-capture-stamp-evaluator-miss-total", "AC5", q)

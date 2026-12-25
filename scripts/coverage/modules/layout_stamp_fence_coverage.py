@@ -11,7 +11,7 @@ Contract (5 AC from issue body):
        force scan_live_closures_for_linear_captures(true, false).
   AC3: Zero-cost when stamps match (relaxed loads only).
   AC4: Metric + query surface (additive keys on query:stable-ref-stats
-       + schema-2250 lineage).
+       + schema-layout-stamp-resume-wired-compat lineage).
   AC5: Unit/integration dual-worker steal + concurrent reemit AC.
 
 This linter is the source-of-truth for the production surface. A
@@ -112,13 +112,17 @@ def check() -> list:
         fiber_mut.find("if (fiber->has_resume_layout_stamp())") != -1, "AC3: zero-cost skip when no resume stamp", fails
     )
 
-    # AC4 — metric + query + schema-2250
+    # AC4 — metric + query + schema-layout-stamp-resume-wired-compat
     _must(
         "layout_stamp_resume_mismatch_total{0}" in met, "AC4: counter field missing in observability_metrics.h", fails
     )
     _must("layout-stamp-resume-mismatch-total" in q, "AC4: query key missing", fails)
     _must("layout-stamp-resume-wired" in q, "AC4: layout-stamp-resume-wired sentinel missing", fails)
-    _must("schema-2250" in q and "issue-2250" in q, "AC4: schema-2250 / issue-2250 lineage missing", fails)
+    _must(
+        "schema-layout-stamp-resume-wired-compat" in q and "signature-layout-stamp-resume-wired-compat" in q,
+        "AC4: schema-layout-stamp-resume-wired-compat / signature-layout-stamp-resume-wired-compat lineage missing",
+        fails,
+    )
     _must(
         "get_layout_stamp_resume_mismatch_total" in eval_ixx,
         "AC4: accessor declaration missing in evaluator.ixx",

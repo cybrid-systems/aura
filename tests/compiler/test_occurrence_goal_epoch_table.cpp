@@ -4,7 +4,8 @@
 // ConstraintSystem: note_occurrence_goal, prune_occurrence_goals,
 // occurrence_goals_size, occurrence_goals_for_test, set_current_epoch,
 // current_epoch. Plus the 2 new metrics: occurrence_goal_replay_total,
-// occurrence_goal_stale_drop_total. Plus the schema-2278/issue-2278
+// occurrence_goal_stale_drop_total. Plus the
+// schema-occurrence-goal-stale-drop-total-compat/signature-occurrence-goal-stale-drop-total-compat
 // sentinels in query:type-incremental-fidelity-stats.
 //
 //   AC1: clear_blame_context does NOT wipe OccurrenceGoal table
@@ -15,7 +16,8 @@
 //   AC3: zero extra work when no goals (replay_total not bumped)
 //   AC4: multi-round mark_touched + clear_blame_context accumulate
 //        goals; cross-clear durability holds
-//   AC5: schema-2278 + issue-2278 + 4 metric keys in
+//   AC5: schema-occurrence-goal-stale-drop-total-compat +
+//   signature-occurrence-goal-stale-drop-total-compat + 4 metric keys in
 //        query:type-incremental-fidelity-stats
 //
 //   Issue #2321 (Refine #2278 + #2307): replay-time re-validate
@@ -29,7 +31,8 @@
 //        query:type-incremental-fidelity-stats (both kebab-case
 //        occurrence-goal-refined-drift-total and snake-case
 //        occurrence_goal_refined_drift_total alias)
-//   AC7: schema-2321 + issue-2321 + occurrence-goal-drift-wired
+//   AC7: schema-occurrence-goal-drift-wired-compat + signature-occurrence-goal-drift-wired-compat +
+//   occurrence-goal-drift-wired
 //        sentinel = 1 (proves #2321 refactor landed + Agents can
 //        confirm the drift gate is integrated)
 //   AC8: gradual Dynamic survival — under default use
@@ -44,8 +47,8 @@
 //   query:occurrence-goals-live — Agents need to see WHICH narrowings
 //   are live (var_index / refined_index / pred_nid / mid / epoch),
 //   not just the count. Additive — all #2696 count/total/truncated/
-//   wired/schema-2696/issue-2696 keys preserved. Read-only (const
-//   ref to occurrence_goals_for_test()). cap == 0 → disable dump;
+//   wired/schema-occurrence-goals-live-wired-compat/signature-occurrence-goals-live-wired-compat
+//   keys preserved. Read-only (const ref to occurrence_goals_for_test()). cap == 0 → disable dump;
 //   cap > 0, size == 0 → zero cost; cap hit → rows_count ≤ cap +
 //   truncated signal.
 //   AC1: rows queryable, 5 fields per row (var-index, refined-index,
@@ -279,10 +282,11 @@ static void ac5_query_schema() {
     (void)cs.eval("(if (number? 5) 1 0)");
 
     // Sentinels.
-    const auto schema = href(cs, "schema-2278");
-    CHECK(schema == 2278, "AC5.1: schema-2278 sentinel == 2278");
-    const auto issue = href(cs, "issue-2278");
-    CHECK(issue == 2278, "AC5.2: issue-2278 sentinel == 2278");
+    const auto schema = href(cs, "schema-occurrence-goal-stale-drop-total-compat");
+    CHECK(schema == 2278, "AC5.1: schema-occurrence-goal-stale-drop-total-compat sentinel == 2278");
+    const auto issue = href(cs, "signature-occurrence-goal-stale-drop-total-compat");
+    CHECK(issue == 2278,
+          "AC5.2: signature-occurrence-goal-stale-drop-total-compat sentinel == 2278");
 
     // Metric keys (snake + kebab) reachable and non-negative.
     const auto replay_snake = href(cs, "occurrence_goal_replay_total");
@@ -390,20 +394,21 @@ static void ac8_counter_initialized() {
     CHECK(drop >= 0, "AC8.3: occurrence_goal_stale_drop_total still reachable (epoch prune path)");
 }
 
-// Issue #2321 AC7: schema-2321 + issue-2321 + occurrence-goal-drift-wired
-// sentinel are reachable via query:type-incremental-fidelity-stats.
-// Proves the #2321 refactor landed and Agents can confirm the drift gate
-// is integrated end-to-end (not just the C++ struct field).
+// Issue #2321 AC7: schema-occurrence-goal-drift-wired-compat +
+// signature-occurrence-goal-drift-wired-compat + occurrence-goal-drift-wired sentinel are reachable
+// via query:type-incremental-fidelity-stats. Proves the #2321 refactor landed and Agents can
+// confirm the drift gate is integrated end-to-end (not just the C++ struct field).
 static void ac9_schema_sentinels() {
-    std::println("\n--- AC9 (#2321): schema-2321 + issue-2321 + drift-wired sentinels ---");
+    std::println("\n--- AC9 (#2321): schema-occurrence-goal-drift-wired-compat + "
+                 "signature-occurrence-goal-drift-wired-compat + drift-wired sentinels ---");
     CompilerService cs;
     (void)cs.eval("(let ((z 11)) z)");
 
     // Schema + issue sentinels (kebab + numeric value).
-    const auto schema = href(cs, "schema-2321");
-    CHECK(schema == 2321, "AC9.1: schema-2321 == 2321");
-    const auto issue = href(cs, "issue-2321");
-    CHECK(issue == 2321, "AC9.2: issue-2321 == 2321");
+    const auto schema = href(cs, "schema-occurrence-goal-drift-wired-compat");
+    CHECK(schema == 2321, "AC9.1: schema-occurrence-goal-drift-wired-compat == 2321");
+    const auto issue = href(cs, "signature-occurrence-goal-drift-wired-compat");
+    CHECK(issue == 2321, "AC9.2: signature-occurrence-goal-drift-wired-compat == 2321");
     // Wired sentinel (proves the re-validate + drop logic is integrated).
     const auto wired = href(cs, "occurrence-goal-drift-wired");
     CHECK(wired == 1, "AC9.3: occurrence-goal-drift-wired == 1 (proves #2321 drift gate wired)");
@@ -528,12 +533,16 @@ static void ac2698_5_source_and_linter() {
           "AC5: query exposes advance-on-prune-total");
     CHECK(q.find("occurrence-stability-wired") != std::string::npos,
           "AC5: query exposes wired sentinel");
-    CHECK(q.find("schema-2698") != std::string::npos, "AC5: schema-2698 sentinel");
-    CHECK(q.find("issue-2698") != std::string::npos, "AC5: issue-2698 sentinel");
+    CHECK(q.find("schema-occurrence-stability-wired-compat") != std::string::npos,
+          "AC5: schema-occurrence-stability-wired-compat sentinel");
+    CHECK(q.find("signature-occurrence-stability-wired-compat") != std::string::npos,
+          "AC5: signature-occurrence-stability-wired-compat sentinel");
 
     // Prior #2696 / #2697 surfaces preserved.
-    CHECK(q.find("schema-2696") != std::string::npos, "AC5: schema-2696 preserved");
-    CHECK(q.find("schema-2697") != std::string::npos, "AC5: schema-2697 preserved");
+    CHECK(q.find("schema-occurrence-goals-live-wired-compat") != std::string::npos,
+          "AC5: schema-occurrence-goals-live-wired-compat preserved");
+    CHECK(q.find("schema-type-linear-commit-proof-audit-mid-compat") != std::string::npos,
+          "AC5: schema-type-linear-commit-proof-audit-mid-compat preserved");
 
     CHECK(t.find("ac2698_1_stability_epoch_fence") != std::string::npos, "AC5: AC1 test present");
     CHECK(t.find("ac2698_3_decoupled_from_cache_epoch") != std::string::npos,
@@ -578,8 +587,10 @@ static void ac2696_3_empty_zero_cost() {
     // Schema sentinel + wired flag present regardless of table state.
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2696") == 2696, "AC4: schema-2696 sentinel");
-    CHECK(href(cs, "issue-2696") == 2696, "AC4: issue-2696 sentinel");
+    CHECK(href(cs, "schema-occurrence-goals-live-wired-compat") == 2696,
+          "AC4: schema-occurrence-goals-live-wired-compat sentinel");
+    CHECK(href(cs, "signature-occurrence-goals-live-wired-compat") == 2696,
+          "AC4: signature-occurrence-goals-live-wired-compat sentinel");
 }
 
 // ── Issue #2696 AC5: source-cite + extend occurrence goal suite per #81967 ──
@@ -598,19 +609,25 @@ static void ac2696_4_source_and_query() {
           "AC5: occurrence-goals-live-truncated-total (cap hits)");
     CHECK(q.find("occurrence-goals-live-wired") != std::string::npos,
           "AC5: occurrence-goals-live-wired sentinel");
-    CHECK(q.find("schema-2696") != std::string::npos, "AC5: schema-2696 sentinel");
-    CHECK(q.find("issue-2696") != std::string::npos, "AC5: issue-2696 sentinel");
+    CHECK(q.find("schema-occurrence-goals-live-wired-compat") != std::string::npos,
+          "AC5: schema-occurrence-goals-live-wired-compat sentinel");
+    CHECK(q.find("signature-occurrence-goals-live-wired-compat") != std::string::npos,
+          "AC5: signature-occurrence-goals-live-wired-compat sentinel");
     // Prior #2278 / #2307 / #2321 / #2641 / #2308 surfaces preserved.
-    CHECK(q.find("schema-2278") != std::string::npos, "AC5: schema-2278 preserved");
+    CHECK(q.find("schema-occurrence-goal-stale-drop-total-compat") != std::string::npos,
+          "AC5: schema-occurrence-goal-stale-drop-total-compat preserved");
     CHECK(q.find("occurrence-goal-sole-authority-wired") != std::string::npos,
           "AC5: #2307 sole-authority preserved");
-    CHECK(q.find("schema-2308") != std::string::npos, "AC5: schema-2308 preserved");
+    CHECK(q.find("schema-solver-snapshot-truncated-compat") != std::string::npos,
+          "AC5: schema-solver-snapshot-truncated-compat preserved");
     // Live query round-trip.
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     CHECK(href(cs, "occurrence-goals-live-wired") == 1, "AC5: live wired queryable");
-    CHECK(href(cs, "schema-2696") == 2696, "AC5: live schema-2696");
-    CHECK(href(cs, "issue-2696") == 2696, "AC5: live issue-2696");
+    CHECK(href(cs, "schema-occurrence-goals-live-wired-compat") == 2696,
+          "AC5: live schema-occurrence-goals-live-wired-compat");
+    CHECK(href(cs, "signature-occurrence-goals-live-wired-compat") == 2696,
+          "AC5: live signature-occurrence-goals-live-wired-compat");
 }
 
 // ── Issue #2696 AC6: no docs/design/ per #1655 ──
@@ -624,8 +641,8 @@ static void ac2696_5_no_docs_design() {
 // ── Issue #2718 AC1: rows queryable, 5 fields per row (var-index /
 // refined-index / pred-nid / mid / epoch). Source-cite verifies the
 // per-row key prefix + 5 field suffixes are emitted by the row dump
-// block. End-to-end via CompilerService.eval confirms schema-2718 /
-// issue-2718 / rows-count / rows-cap / rows-truncated reach the live
+// block. End-to-end via CompilerService.eval confirms schema-occurrence-goals-live-compat /
+// signature-occurrence-goals-live-compat / rows-count / rows-cap / rows-truncated reach the live
 // query hash (zero on no goals since CompilerService.eval does not
 // trigger occurrence-narrow on bare arithmetic — that path is exercised
 // by the multi-round mark_touched_on_delta ACs above, not here).
@@ -645,13 +662,17 @@ static void ac2718_1_rows_queryable() {
     CHECK(q.find("rows-%zu-pred-nid") != std::string::npos, "AC1: per-row pred-nid field emitted");
     CHECK(q.find("rows-%zu-mid") != std::string::npos, "AC1: per-row mid field emitted");
     CHECK(q.find("rows-%zu-epoch") != std::string::npos, "AC1: per-row epoch field emitted");
-    CHECK(q.find("schema-2718") != std::string::npos, "AC1: schema-2718 sentinel");
-    CHECK(q.find("issue-2718") != std::string::npos, "AC1: issue-2718 sentinel");
+    CHECK(q.find("schema-occurrence-goals-live-compat") != std::string::npos,
+          "AC1: schema-occurrence-goals-live-compat sentinel");
+    CHECK(q.find("signature-occurrence-goals-live-compat") != std::string::npos,
+          "AC1: signature-occurrence-goals-live-compat sentinel");
     // End-to-end — sentinels + summary keys reachable via live query.
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2718") == 2718, "AC1: live schema-2718");
-    CHECK(href(cs, "issue-2718") == 2718, "AC1: live issue-2718");
+    CHECK(href(cs, "schema-occurrence-goals-live-compat") == 2718,
+          "AC1: live schema-occurrence-goals-live-compat");
+    CHECK(href(cs, "signature-occurrence-goals-live-compat") == 2718,
+          "AC1: live signature-occurrence-goals-live-compat");
     const auto rc = href(cs, "occurrence-goals-live-rows-count");
     CHECK(rc == 0, "AC1: live rows-count == 0 on bare arithmetic (no goals)");
     const auto rcap = href(cs, "occurrence-goals-live-rows-cap");
@@ -742,8 +763,8 @@ static void ac2718_4_read_only() {
 }
 
 // ── Issue #2718 AC5: additive — #2696 keys preserved. All original
-// count/total/truncated/wired/schema-2696/issue-2696 keys still
-// emitted; new #2718 keys are a strict superset.
+// count/total/truncated/wired/schema-occurrence-goals-live-wired-compat/signature-occurrence-goals-live-wired-compat
+// keys still emitted; new #2718 keys are a strict superset.
 static void ac2718_5_additive() {
     std::println("\n--- #2718 AC5: additive (#2696 preserved) ---");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -758,8 +779,10 @@ static void ac2718_5_additive() {
           "AC5: #2696 occurrence-goals-live-truncated-total preserved");
     CHECK(q.find("occurrence-goals-live-wired") != std::string::npos,
           "AC5: #2696 occurrence-goals-live-wired preserved");
-    CHECK(q.find("schema-2696") != std::string::npos, "AC5: #2696 schema-2696 preserved");
-    CHECK(q.find("issue-2696") != std::string::npos, "AC5: #2696 issue-2696 preserved");
+    CHECK(q.find("schema-occurrence-goals-live-wired-compat") != std::string::npos,
+          "AC5: #2696 schema-occurrence-goals-live-wired-compat preserved");
+    CHECK(q.find("signature-occurrence-goals-live-wired-compat") != std::string::npos,
+          "AC5: #2696 signature-occurrence-goals-live-wired-compat preserved");
     // #2718 keys are a strict superset.
     CHECK(q.find("occurrence-goals-live-rows-count") != std::string::npos,
           "AC5: #2718 rows-count added");
@@ -767,15 +790,21 @@ static void ac2718_5_additive() {
           "AC5: #2718 rows-cap added");
     CHECK(q.find("occurrence-goals-live-rows-truncated") != std::string::npos,
           "AC5: #2718 rows-truncated added");
-    CHECK(q.find("schema-2718") != std::string::npos, "AC5: #2718 schema-2718 added");
-    CHECK(q.find("issue-2718") != std::string::npos, "AC5: #2718 issue-2718 added");
+    CHECK(q.find("schema-occurrence-goals-live-compat") != std::string::npos,
+          "AC5: #2718 schema-occurrence-goals-live-compat added");
+    CHECK(q.find("signature-occurrence-goals-live-compat") != std::string::npos,
+          "AC5: #2718 signature-occurrence-goals-live-compat added");
     // End-to-end — both #2696 + #2718 sentinels reachable.
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2696") == 2696, "AC5: live schema-2696");
-    CHECK(href(cs, "issue-2696") == 2696, "AC5: live issue-2696");
-    CHECK(href(cs, "schema-2718") == 2718, "AC5: live schema-2718");
-    CHECK(href(cs, "issue-2718") == 2718, "AC5: live issue-2718");
+    CHECK(href(cs, "schema-occurrence-goals-live-wired-compat") == 2696,
+          "AC5: live schema-occurrence-goals-live-wired-compat");
+    CHECK(href(cs, "signature-occurrence-goals-live-wired-compat") == 2696,
+          "AC5: live signature-occurrence-goals-live-wired-compat");
+    CHECK(href(cs, "schema-occurrence-goals-live-compat") == 2718,
+          "AC5: live schema-occurrence-goals-live-compat");
+    CHECK(href(cs, "signature-occurrence-goals-live-compat") == 2718,
+          "AC5: live signature-occurrence-goals-live-compat");
     // #2696 wired + #2696 count preserved.
     CHECK(href(cs, "occurrence-goals-live-wired") == 1, "AC5: live #2696 wired");
 }

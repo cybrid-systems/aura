@@ -377,12 +377,14 @@ int run_test_pcv_exclusive_with_set() {
                   g_pcv_hotpath_metrics().cow_alloc_total.load() > 0,
               "AC3: shared holder forces COW path");
 
-        // AC4: schema-2906 + rollback keeps with_* + linter wired; no new files.
+        // AC4: schema-flatast-locked-exclusive-wired-compat + rollback keeps with_* + linter wired;
+        // no new files.
         std::println("\n--- #2906 AC4: schema + rollback with_* + linter ---");
         const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         const auto build = read_file("build.py");
         const auto lint = read_file("scripts/coverage/manifests/core.json");
-        CHECK(obs.find("schema-2906") != std::string::npos, "AC4: schema-2906");
+        CHECK(obs.find("schema-flatast-locked-exclusive-wired-compat") != std::string::npos,
+              "AC4: schema-flatast-locked-exclusive-wired-compat");
         CHECK(obs.find("flatast-locked-move-out-exclusive-total") != std::string::npos,
               "AC4: exclusive total key");
         CHECK(obs.find("flatast-locked-exclusive-ratio-bp") != std::string::npos,
@@ -787,7 +789,8 @@ static void ac3233_4_soft_unchanged_source() {
     CHECK(hh.find("kPcvStaleSpanExclusiveIssue") != std::string::npos, "3233 AC5: stamp");
     CHECK(ast.find("Issue #3233") != std::string::npos, "3233 AC5: ast cite");
     CHECK(ast.find("stale_exclusive") != std::string::npos, "3233 AC5: locked force");
-    CHECK(obs.find("schema-3233") != std::string::npos, "3233 AC5: schema");
+    CHECK(obs.find("schema-stale-span-force-exclusive-compat") != std::string::npos,
+          "3233 AC5: schema");
     CHECK(build.find("check_pcv_stale_span_exclusive_3233") != std::string::npos,
           "3233 AC5: build.py");
     CHECK(read_file("docs/design/3233-pcv-stale-exclusive.md").empty(), "3233 AC5: no docs/design");

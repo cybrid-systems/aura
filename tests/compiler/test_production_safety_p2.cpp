@@ -893,8 +893,9 @@ int run_test_production_safety_p2() {
               "open cache ir bounds");
         CHECK(href(cs, "query:production-safety-1097-1122-stats", "schema-unknown-is-object") == 1,
               "schema unknown is object");
-        CHECK(href(cs, "query:production-safety-1097-1122-stats", "issue-1122") == 1122,
-              "issue-1122 field");
+        CHECK(href(cs, "query:production-safety-1097-1122-stats",
+                   "signature-open-cache-ir-bounds-compat-a") == 1122,
+              "signature-open-cache-ir-bounds-compat-a field");
     }
 
     // #1104: wild header fails extended validation

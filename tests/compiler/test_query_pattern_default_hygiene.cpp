@@ -11,7 +11,7 @@
 //        returns MacroIntroduced when requested
 //   AC4: concurrent query:pattern under shared_lock does not crash
 //   AC5: pattern_hygiene_filtered_total + pattern_include_macro_opt_in_total
-//        on query:pattern-hygiene-stats schema-2123
+//        on query:pattern-hygiene-stats schema-schema-compat-m
 //   AC6: existing hygiene keywords still recognized
 //   AC7: this registered issue test
 //
@@ -19,8 +19,9 @@
 //   #2763 AC2: MacroIntroduced hard-filtered by default
 //   #2763 AC3: Soft/opt-in include-macro still ergonomic
 //   #2763 AC4: quiet path (no dirty) → zero extra rebuild cost
-//   #2763 AC5: query-pattern-delta-rebuild-total + hygiene-filtered + schema-2763
-//   #2763 AC6: source-cite + coverage linter green; no docs/design/*
+//   #2763 AC5: query-pattern-delta-rebuild-total + hygiene-filtered +
+//   schema-query-pattern-delta-rebuild-wired-compat #2763 AC6: source-cite + coverage linter green;
+//   no docs/design/*
 //
 //   #3354 AC1: production find/pattern skip MacroIntroduced unless allow
 //   #3354 AC2: :allow-macro? unlocks (same face as mutate)
@@ -226,13 +227,13 @@ static void ac4_concurrent_shared_lock() {
 }
 
 static void ac5_metrics_schema() {
-    std::println("\n--- AC5: pattern-hygiene-stats schema-2123 ---");
+    std::println("\n--- AC5: pattern-hygiene-stats schema-schema-compat-m ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
     (void)cs.eval("(query :pattern \"*\")");
     (void)cs.eval("(query :pattern \"*\" :include-macro-introduced #t)");
-    CHECK(href(cs, "schema-2123") == 2123, "schema-2123");
-    CHECK(href(cs, "issue-2123") == 2123, "issue-2123");
+    CHECK(href(cs, "schema-schema-compat-m") == 2123, "schema-schema-compat-m");
+    CHECK(href(cs, "signature-schema-compat-e") == 2123, "signature-schema-compat-e");
     CHECK(href(cs, "default-hygiene-filter-wired") == 1, "wired sentinel");
     CHECK(href(cs, "default-exclude-macro-introduced") == 1, "default exclude");
     CHECK(href(cs, "pattern_hygiene_filtered_total") >= 0, "filtered total key");
@@ -302,7 +303,8 @@ static void ac2763_1_delta_rebuild_low_dirty() {
     const auto d1 = m->query_pattern_delta_rebuild_total.load(std::memory_order_relaxed);
     const auto f1 = m->query_pattern_full_rebuild_total.load(std::memory_order_relaxed);
     std::println("  delta {} -> {}, full {} -> {} (sparse dirty seed={})", d0, d1, f0, f1, seed);
-    CHECK(rebuild_href(cs, "schema-2763") == 2763, "AC1: schema-2763 on rebuild-stats");
+    CHECK(rebuild_href(cs, "schema-query-pattern-delta-rebuild-wired-compat") == 2763,
+          "AC1: schema-query-pattern-delta-rebuild-wired-compat on rebuild-stats");
     CHECK(rebuild_href(cs, "query-pattern-delta-rebuild-total") >= 0,
           "AC1: delta rebuild key present");
     CHECK(rebuild_href(cs, "query-pattern-delta-rebuild-wired") == 1, "AC1: delta-rebuild-wired");
@@ -399,23 +401,29 @@ static void ac2763_5_observability() {
           "AC5: query-pattern-full-rebuild-total key");
     CHECK(source_has_key(q, "query-pattern-hygiene-filtered-total"),
           "AC5: query-pattern-hygiene-filtered-total key");
-    CHECK(source_has_key(q, "schema-2763"), "AC5: schema-2763");
-    CHECK(source_has_key(q, "issue-2763"), "AC5: issue-2763");
+    CHECK(source_has_key(q, "schema-query-pattern-delta-rebuild-wired-compat"),
+          "AC5: schema-query-pattern-delta-rebuild-wired-compat");
+    CHECK(source_has_key(q, "signature-query-pattern-delta-rebuild-wired-compat"),
+          "AC5: signature-query-pattern-delta-rebuild-wired-compat");
     // Prior surfaces preserved.
     CHECK(source_has_key(q, "schema") || q.find("schema\", 1503") != std::string::npos ||
               q.find("schema\",1503") != std::string::npos || source_has_key(q, "schema\",1503") ||
               q.find("1503") != std::string::npos,
           "AC5: schema-1503 lineage preserved");
-    CHECK(q.find("schema-2123") != std::string::npos || q.find("2123") != std::string::npos,
-          "AC5: schema-2123 hygiene surface preserved");
+    CHECK(q.find("schema-schema-compat-m") != std::string::npos ||
+              q.find("2123") != std::string::npos,
+          "AC5: schema-schema-compat-m hygiene surface preserved");
 
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC5: workspace");
     (void)cs.eval("(query :pattern \"*\")");
-    CHECK(href(cs, "schema-2763") == 2763, "AC5: hygiene-stats schema-2763");
-    CHECK(href(cs, "issue-2763") == 2763, "AC5: hygiene-stats issue-2763");
+    CHECK(href(cs, "schema-query-pattern-delta-rebuild-wired-compat") == 2763,
+          "AC5: hygiene-stats schema-query-pattern-delta-rebuild-wired-compat");
+    CHECK(href(cs, "signature-query-pattern-delta-rebuild-wired-compat") == 2763,
+          "AC5: hygiene-stats signature-query-pattern-delta-rebuild-wired-compat");
     CHECK(href(cs, "query-pattern-hygiene-filtered-total") >= 0, "AC5: live hygiene-filtered key");
-    CHECK(rebuild_href(cs, "schema-2763") == 2763, "AC5: rebuild-stats schema-2763");
+    CHECK(rebuild_href(cs, "schema-query-pattern-delta-rebuild-wired-compat") == 2763,
+          "AC5: rebuild-stats schema-query-pattern-delta-rebuild-wired-compat");
     CHECK(rebuild_href(cs, "query-pattern-delta-rebuild-total") >= 0,
           "AC5: live delta-rebuild key");
     CHECK(rebuild_href(cs, "schema") == 1503, "AC5: schema 1503 preserved on rebuild-stats");
@@ -477,7 +485,8 @@ static void ac2989_3_metrics() {
     auto em_pin = cs.eval("(engine:metrics \"query:safe-span-pin-count\")");
     CHECK(em_pin.has_value() && is_int(*em_pin) && as_int(*em_pin) >= 1,
           "AC3: engine:metrics safe-span-pin-count");
-    CHECK(href(cs, "schema-2989") == 2989, "AC3: schema-2989 on pattern-hygiene-stats");
+    CHECK(href(cs, "schema-query-epoch-retry-total-compat") == 2989,
+          "AC3: schema-query-epoch-retry-total-compat on pattern-hygiene-stats");
     CHECK(href(cs, "hygiene-skip-count") >= 0, "AC3: hygiene-skip-count key");
     CHECK(href(cs, "safe-span-pin-count") >= 1, "AC3: safe-span-pin-count key");
     CHECK(href(cs, "query-safe-span-default-wired") == 1, "AC3: wired sentinel");
@@ -540,9 +549,12 @@ static void ac2989_5_observability() {
           "AC5: query:safe-span-pin-count registered");
     CHECK(met.find("query_safe_span_pin_count") != std::string::npos,
           "AC5: query_safe_span_pin_count metric");
-    CHECK(qmid.find("schema-2989") != std::string::npos, "AC5: schema-2989");
-    CHECK(qmid.find("schema-2123") != std::string::npos, "AC5: schema-2123 retained");
-    CHECK(qmid.find("schema-2763") != std::string::npos, "AC5: schema-2763 retained");
+    CHECK(qmid.find("schema-query-epoch-retry-total-compat") != std::string::npos,
+          "AC5: schema-query-epoch-retry-total-compat");
+    CHECK(qmid.find("schema-schema-compat-m") != std::string::npos,
+          "AC5: schema-schema-compat-m retained");
+    CHECK(qmid.find("schema-query-pattern-delta-rebuild-wired-compat") != std::string::npos,
+          "AC5: schema-query-pattern-delta-rebuild-wired-compat retained");
 }
 
 static void ac2989_6_source_and_linter() {

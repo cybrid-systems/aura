@@ -13,8 +13,8 @@ Contract (one row per AC):
   AC3  Real wrap / ring miss: typed miss + SE ring no mid + WAL on →
        `forensic-source == 3`. Default path `durable-hit == 0`; only the
        explicit `:durable` keyword does a point query.
-  AC4  Old sentinels: `schema-3152` / `forensic-source-trail|se|wal` values
-       unchanged (1/2/3). `schema-3114` / observe-only / overflow cap
+  AC4  Old sentinels: `schema-marker-compat-r` / `forensic-source-trail|se|wal` values
+       unchanged (1/2/3). `schema-evolution-audit-decision` / observe-only / overflow cap
        unchanged. No new query:* keys, no new metrics bus.
   AC5  Verify: tests/compiler/test_engine_metrics_facade.cpp evolution-
        audit-decision green. Do not touch #3338 segment window.
@@ -116,27 +116,27 @@ def main() -> int:
     # ── AC4: old sentinels + schema values unchanged ─ ──
     must(
         "forensic-source-trail",
-        "AC4 schema-3152 forensic-source-trail sentinel unchanged",
+        "AC4 schema-marker-compat-r forensic-source-trail sentinel unchanged",
         eps,
     )
     must(
         "forensic-source-se",
-        "AC4 schema-3152 forensic-source-se sentinel unchanged",
+        "AC4 schema-marker-compat-r forensic-source-se sentinel unchanged",
         eps,
     )
     must(
         "forensic-source-wal",
-        "AC4 schema-3152 forensic-source-wal sentinel unchanged",
+        "AC4 schema-marker-compat-r forensic-source-wal sentinel unchanged",
         eps,
     )
     must(
-        "schema-3152",
-        "AC4 schema-3152 still present (no enum redefinition)",
+        "schema-marker-compat-r",
+        "AC4 schema-marker-compat-r still present (no enum redefinition)",
         eps,
     )
     must(
-        "schema-3114",
-        "AC4 schema-3114 observe-only unchanged",
+        "schema-evolution-audit-decision",
+        "AC4 schema-evolution-audit-decision observe-only unchanged",
         eps,
     )
     must(

@@ -6,8 +6,8 @@
 //   AC2: Idle healthy → health_bp==10000; zero throttle cost
 //   AC3: force_reason priority matches #2506 (storm > deferred-reemit)
 //   AC4: AURA_AOT_HOT_UPDATE_HEALTH_BUDGET_BP respected
-//   AC5: additive metrics + schema-2543; #2506 query still works
-//   AC6: source-cite
+//   AC5: additive metrics + schema-aura-compiler-k-aot-hot-update-health-throttle; #2506 query
+//   still works AC6: source-cite
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -213,13 +213,16 @@ static void ac4_budget_env() {
 
 // ── AC5: metrics + schema ───────────────────────────────────────
 static void ac5_metrics() {
-    std::println("\n--- AC5: metrics + schema-2543 ---");
+    std::println("\n--- AC5: metrics + schema-aura-compiler-k-aot-hot-update-health-throttle ---");
     CHECK(kAotHotUpdateHealthThrottleIssue == 2543, "AC5: issue stamp");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "query:aot-hot-update-health", "schema-2506") == 2506,
-          "AC5: schema-2506 retained");
-    CHECK(href(cs, "query:aot-hot-update-health", "schema-2543") == 2543, "AC5: schema-2543");
+    CHECK(href(cs, "query:aot-hot-update-health", "schema-aot-hot-update-health-wired-compat") ==
+              2506,
+          "AC5: schema-aot-hot-update-health-wired-compat retained");
+    CHECK(href(cs, "query:aot-hot-update-health",
+               "schema-aura-compiler-k-aot-hot-update-health-throttle") == 2543,
+          "AC5: schema-aura-compiler-k-aot-hot-update-health-throttle");
     CHECK(href(cs, "query:aot-hot-update-health", "orch-hot-update-health-throttle-wired") == 1,
           "AC5: throttle-wired on health query");
     CHECK(href(cs, "query:aot-hot-update-health", "orch-hot-update-health-throttle-total") >= 0,

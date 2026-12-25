@@ -697,7 +697,8 @@ namespace detail_j {
 
         // AC4: query keys exposed on query:mutation-boundary-hold-stats.
         {
-            std::println("\n--- #2313 AC4: query schema-2313 + suppress keys ---");
+            std::println("\n--- #2313 AC4: query schema-mutation-hold-over-budget-wired-compat + "
+                         "suppress keys ---");
             CompilerService cs;
             CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
             auto r1 = cs.eval("(hash-ref (engine:metrics \"query:mutation-boundary-hold-stats\") "
@@ -711,11 +712,13 @@ namespace detail_j {
             CHECK(r3.has_value() && is_int(*r3) && as_int(*r3) == 1,
                   "AC4: mutation-hold-over-budget-wired sentinel");
             auto r4 = cs.eval("(hash-ref (engine:metrics \"query:mutation-boundary-hold-stats\") "
-                              "\"schema-2313\")");
-            CHECK(r4.has_value() && is_int(*r4) && as_int(*r4) == 2313, "AC4: schema-2313");
+                              "\"schema-mutation-hold-over-budget-wired-compat\")");
+            CHECK(r4.has_value() && is_int(*r4) && as_int(*r4) == 2313,
+                  "AC4: schema-mutation-hold-over-budget-wired-compat");
             auto r5 = cs.eval("(hash-ref (engine:metrics \"query:mutation-boundary-hold-stats\") "
-                              "\"issue-2313\")");
-            CHECK(r5.has_value() && is_int(*r5) && as_int(*r5) == 2313, "AC4: issue-2313");
+                              "\"signature-mutation-hold-over-budget-wired-compat\")");
+            CHECK(r5.has_value() && is_int(*r5) && as_int(*r5) == 2313,
+                  "AC4: signature-mutation-hold-over-budget-wired-compat");
         }
     }
 

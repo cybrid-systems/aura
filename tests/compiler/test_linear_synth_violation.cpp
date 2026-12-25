@@ -7,7 +7,7 @@
 //   AC2: Valid single move + drop still ok; escape elision path unchanged
 //   AC3: Permissive non-strict non-production → Warning; production → hard
 //   AC4: post_mutation_invariant_check + #2108 escape hard-block retained
-//   AC5: Counter + query schema-2357; source-cite synthesize paths
+//   AC5: Counter + query schema-linear-synth-wired-compat; source-cite synthesize paths
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -137,11 +137,13 @@ static void ac4_post_mutation_and() {
 
 // ── AC5: query + source-cite ──
 static void ac5_query_and_source() {
-    std::println("\n--- AC5: query schema-2357 + source-cite ---");
+    std::println("\n--- AC5: query schema-linear-synth-wired-compat + source-cite ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2357") == 2357, "AC5: schema-2357");
-    CHECK(href(cs, "issue-2357") == 2357, "AC5: issue-2357");
+    CHECK(href(cs, "schema-linear-synth-wired-compat") == 2357,
+          "AC5: schema-linear-synth-wired-compat");
+    CHECK(href(cs, "signature-linear-synth-wired-compat") == 2357,
+          "AC5: signature-linear-synth-wired-compat");
     CHECK(href(cs, "linear-synth-wired") == 1, "AC5: wired");
     CHECK(href(cs, "linear-synth-violation-total") >= 0, "AC5: violation-total");
     CHECK(href(cs, "linear-synth-hard-fail-total") >= 0, "AC5: hard-fail-total");
@@ -157,7 +159,7 @@ static void ac5_query_and_source() {
           "AC5: drop path uses note_linear_synth_violation");
     CHECK(tci.find("synthesize_flat_mut_borrow") != std::string::npos, "AC5: mut_borrow path");
     CHECK(met.find("linear_synth_violation_total") != std::string::npos, "AC5: metrics field");
-    CHECK(q.find("schema-2357") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-linear-synth-wired-compat") != std::string::npos, "AC5: query schema");
     CHECK(q.find("linear-synth-violation-total") != std::string::npos, "AC5: query key");
 }
 

@@ -141,11 +141,11 @@ def main() -> int:
 
     # AC5 — additive query; lineage keys preserved.
     must("isolation-capture-global-write-suppressed-total", "AC5", q)
-    must("schema-2759", "AC5", q)
-    must("issue-2759", "AC5", q)
-    must("schema-2705", "AC5", q)
-    must("issue-2705", "AC5", q)
-    must("schema-2687", "AC5", q)
+    must("schema-isolation-capture-global-write-suppressed-total-compat", "AC5", q)
+    must("signature-isolation-capture-global-write-suppressed-total-compat", "AC5", q)
+    must("schema-isolation-capture-hard-close-armed-compat", "AC5", q)
+    must("signature-isolation-capture-hard-close-armed-compat", "AC5", q)
+    must("schema-isolation-capture-stamp-evaluator-miss-total-compat", "AC5", q)
     must("isolation-capture-hard-close-armed", "AC5", q)
     must("isolation-capture-stamp-local-total", "AC5", q)
     must("isolation-capture-stamp-global-fallback-total", "AC5", q)

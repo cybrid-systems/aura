@@ -12,7 +12,7 @@
 //   AC3: Soft/dev: depth-cap is TIMEOUT not hard CONFLICT; INSTANCE
 //        mismatch still CONFLICT (no silent accept).
 //   AC4: query:type-timeout-repair-stats / fidelity show INSTANCE counters
-//        + schema-2607; SuggestedRootReason::Instance = 6.
+//        + schema-instance-goal-wired-compat; SuggestedRootReason::Instance = 6.
 //   AC5: Source-cite + cmake + coverage linter.
 //   #2643 AC1: depth-cap hit → TIMEOUT + Instance reason on suggested root.
 //   #2643 AC2: repair hint carries depth_used == kInstanceDepthCap and
@@ -242,12 +242,13 @@ static void ac3_soft_vs_conflict() {
 
 // ── AC4: query surface ──
 static void ac4_query_schema() {
-    std::println("\n--- #2607 AC4: query schema-2607 + counters ---");
+    std::println("\n--- #2607 AC4: query schema-instance-goal-wired-compat + counters ---");
     CompilerService cs;
-    CHECK(href(cs, "query:type-timeout-repair-stats", "schema-2607") == 2607,
-          "AC4: timeout-repair schema-2607");
-    CHECK(href(cs, "query:type-timeout-repair-stats", "issue-2607") == 2607,
-          "AC4: timeout-repair issue-2607");
+    CHECK(href(cs, "query:type-timeout-repair-stats", "schema-instance-goal-wired-compat") == 2607,
+          "AC4: timeout-repair schema-instance-goal-wired-compat");
+    CHECK(href(cs, "query:type-timeout-repair-stats", "signature-instance-goal-wired-compat") ==
+              2607,
+          "AC4: timeout-repair signature-instance-goal-wired-compat");
     CHECK(href(cs, "query:type-timeout-repair-stats", "instance-goal-wired") == 1,
           "AC4: instance-goal-wired");
     CHECK(href(cs, "query:type-timeout-repair-stats", "instance-depth-cap") == kInstanceDepthCap,
@@ -257,9 +258,11 @@ static void ac4_query_schema() {
     CHECK(href(cs, "query:type-timeout-repair-stats", "type-repair-root-reason-instance") == 6,
           "AC4: reason-instance sentinel = 6");
 
-    // Fidelity surface also carries schema-2607 (when present).
-    const auto fid = href(cs, "query:type-incremental-fidelity-stats", "schema-2607");
-    CHECK(fid == 2607 || fid == -1, "AC4: fidelity schema-2607 or absent is defined");
+    // Fidelity surface also carries schema-instance-goal-wired-compat (when present).
+    const auto fid =
+        href(cs, "query:type-incremental-fidelity-stats", "schema-instance-goal-wired-compat");
+    CHECK(fid == 2607 || fid == -1,
+          "AC4: fidelity schema-instance-goal-wired-compat or absent is defined");
     if (fid == 2607) {
         CHECK(href(cs, "query:type-incremental-fidelity-stats", "instance-goal-wired") == 1,
               "AC4: fidelity instance-goal-wired");
@@ -287,7 +290,8 @@ static void ac5_source_cite() {
     CHECK(impl.find("Constraint::INSTANCE") != std::string::npos, "AC5: worklist routes INSTANCE");
     CHECK(obs.find("instance_unify_total") != std::string::npos, "AC5: metrics field");
     CHECK(fields.find("instance_unify_total") != std::string::npos, "AC5: fields.inc entry");
-    CHECK(q.find("schema-2607") != std::string::npos, "AC5: query schema-2607");
+    CHECK(q.find("schema-instance-goal-wired-compat") != std::string::npos,
+          "AC5: query schema-instance-goal-wired-compat");
     CHECK(cmake.find("test_instance_constraint_depth_cap") != std::string::npos,
           "AC5: cmake registers test");
 }
@@ -401,10 +405,10 @@ static void ac2643_query_surface() {
     std::println("\n--- #2643 AC4: query surface exposes sample ---");
     CompilerService cs;
     // Schema-additive keys present.
-    CHECK(href(cs, "query:type-timeout-repair-stats", "schema-2643") == 2643,
-          "#2643 AC4: schema-2643");
-    CHECK(href(cs, "query:type-timeout-repair-stats", "issue-2643") == 2643,
-          "#2643 AC4: issue-2643");
+    CHECK(href(cs, "query:type-timeout-repair-stats", "schema-snprintf-compat-a") == 2643,
+          "#2643 AC4: schema-snprintf-compat-a");
+    CHECK(href(cs, "query:type-timeout-repair-stats", "signature-snprintf-compat-a") == 2643,
+          "#2643 AC4: signature-snprintf-compat-a");
     CHECK(href(cs, "query:type-timeout-repair-stats", "instance-depth-cap-repair-hint-wired") == 1,
           "#2643 AC4: wired sentinel");
     CHECK(href(cs, "query:type-timeout-repair-stats", "instance-depth-cap-repair-hint-cap") ==
@@ -459,7 +463,8 @@ static void ac2643_source_cite() {
           "#2643 AC5: observability_metrics.h sample arrays");
     CHECK(fields.find("instance_depth_cap_repair_hint_total") != std::string::npos,
           "#2643 AC5: fields.inc entry");
-    CHECK(q.find("schema-2643") != std::string::npos, "#2643 AC5: query schema-2643");
+    CHECK(q.find("schema-snprintf-compat-a") != std::string::npos,
+          "#2643 AC5: query schema-snprintf-compat-a");
     CHECK(q.find("instance-depth-cap-repair-hint") != std::string::npos,
           "#2643 AC5: bounded sample keys exposed");
     CHECK(linter.find("\"issue\": 2643") != std::string::npos,

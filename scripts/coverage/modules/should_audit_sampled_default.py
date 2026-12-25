@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 Full static default; maybe_warn; audit_strategy_default_warnings_total
   AC2 apply_dev sets dev_audit_opt_in; Sampled/4 under-sample path
   AC3 test suite present (prefer-existing / no test_issue_2818.cpp)
-  AC4 this linter wired; schema-2818 query; no docs/design/2818-*
+  AC4 this linter wired; schema-audits-considered-compat query; no docs/design/2818-*
 
 Exit 0 = all rows satisfied.
 """
@@ -73,7 +73,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_core", "AC4", wired_text)
-    must("schema-2818", "AC4", obs)
+    must("schema-audits-considered-compat", "AC4", obs)
     must("audit-strategy-default-warnings-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC1  production + local join + live descendants → ok flipped #f with
        deny-class=other / deny-detail=descendants-live (#3251 intern);
        #3496 drop gate preserved (settled-only drop)
-  AC2  :tree / tree_join flag row unchanged (schema-3643 append-only)
+  AC2  :tree / tree_join flag row unchanged (schema-aura-orch-k-join-all-tree-join append-only)
   AC3  blame fields tree-settled / descendants-live added to the hash
   AC4  deny intern production-gated (Soft observe-only — bools still
        populate)
@@ -55,7 +55,11 @@ def _rows(must, must_count, must_not) -> list[str]:
 
     # AC2: #3643 rows unchanged (append-only contract).
     must('{"tree", make_bool(tree_join)}', "AC2 tree row", prim)
-    must('{"schema-3643", make_int(aura::orch::kJoinAllTreeJoinIssue)}', "AC2 schema-3643", prim)
+    must(
+        '{"schema-aura-orch-k-join-all-tree-join", make_int(aura::orch::kJoinAllTreeJoinIssue)}',
+        "AC2 schema-aura-orch-k-join-all-tree-join",
+        prim,
+    )
 
     # AC5: tests in the orch scope family.
     must("3671 AC1", "AC5 test AC1", test)

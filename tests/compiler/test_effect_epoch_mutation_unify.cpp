@@ -6,15 +6,15 @@
 //        current_mutation_epoch() (never Bridge as primary)
 //   AC2: Isolated Bridge bump does not flip allow↔deny for a valid grant
 //   AC3: grant_min_valid_epoch fence still fires when Mutation advances
-//   AC4: #2055 grant_epoch_bound / fiber metrics + schema-2055 unchanged
+//   AC4: #2055 grant_epoch_bound / fiber metrics + schema-grant-epoch-fiber-bind unchanged
 //   AC5: SecurityEvent / TypedMutation still joinable by mutation_id;
-//        schema-2149 additive on query:capability-effect-stats
+//        schema-effect-epoch-unify additive on query:capability-effect-stats
 //
 // Issue #3335 residual: emit_mutation_audit stamps Mutation (not Bridge)
 // so the mutation audit ring joins grant / SE on the same vocabulary.
 //   AC1: emit_mutation_audit slot.epoch from current_mutation_epoch()
 //   AC2: Bridge-only bump does not change ring epoch vs grant
-//   AC3: schema-2055 / audit stay green; ring epoch == Mutation after
+//   AC3: schema-grant-epoch-fiber-bind / audit stay green; ring epoch == Mutation after
 //        grant+mutate
 //   AC4: Soft/Off ring write still happens (epoch source only)
 //   AC5: ring.epoch + SE.mutation_id + grant.bound_mutation_id same vocab
@@ -226,7 +226,7 @@ static void ac3_min_valid_fence() {
 
 // ── AC4: #2055 surface intact ────────────────────────────────
 static void ac4_schema_e() {
-    std::println("\n--- AC4: schema-2055 + grant metrics intact ---");
+    std::println("\n--- AC4: schema-grant-epoch-fiber-bind + grant metrics intact ---");
     reset_all();
     bump_mutation_epoch(2);
     CompilerService cs;
@@ -238,14 +238,14 @@ static void ac4_schema_e() {
     ev.grant_effect_capability(400, "ac4-g", kEffectMutate, 0);
     CHECK(g_capability_effect_metrics().capability_grant_epoch_bound_total.load() > grants0,
           "grant-epoch-bound still bumps");
-    CHECK(href(cs, "schema-2055") == 2055, "schema-2055");
+    CHECK(href(cs, "schema-grant-epoch-fiber-bind") == 2055, "schema-grant-epoch-fiber-bind");
     CHECK(href(cs, "grant-epoch-fiber-wired") == 1, "grant-epoch-fiber-wired");
     CHECK(href(cs, "grant-epoch-bound") >= 0, "grant-epoch-bound key");
 }
 
-// ── AC5: SecurityEvent + schema-2149 ─────────────────────────
+// ── AC5: SecurityEvent + schema-effect-epoch-unify ─────────────────────────
 static void ac5_security_event_schema() {
-    std::println("\n--- AC5: SecurityEvent joinable + schema-2149 ---");
+    std::println("\n--- AC5: SecurityEvent joinable + schema-effect-epoch-unify ---");
     reset_all();
     bump_mutation_epoch(7);
     const auto me = current_mutation_epoch();
@@ -285,7 +285,8 @@ static void ac5_security_event_schema() {
     }
     CHECK(found, "AC5: SecurityEvent joinable by mutation_id / Mutation epoch");
 
-    CHECK(href(cs, "schema-2149") == kEffectEpochUnifyIssue, "schema-2149");
+    CHECK(href(cs, "schema-effect-epoch-unify") == kEffectEpochUnifyIssue,
+          "schema-effect-epoch-unify");
     CHECK(href(cs, "effect-epoch-mutation-wired") == 1, "effect-epoch-mutation-wired");
     CHECK(href(cs, "mutation-bridge-split-total") >= 0, "split counter key");
 
@@ -364,7 +365,7 @@ static void ac3335_2_bridge_bump_no_ring_flip() {
           "3335 AC2: grant_epoch still Mutation (ring aligned)");
 }
 
-// ── #3335 AC3: grant+mutate ring epoch == Mutation; schema-2055 ─
+// ── #3335 AC3: grant+mutate ring epoch == Mutation; schema-grant-epoch-fiber-bind ─
 static void ac3335_3_grant_mutate_ring_epoch() {
     std::println("\n--- #3335 AC3: ring epoch == Mutation after grant+mutate ---");
     reset_all();
@@ -404,8 +405,10 @@ static void ac3335_3_grant_mutate_ring_epoch() {
         }
     }
     CHECK(found_mutate && found_structural, "3335 AC3: both grant+mutate ring entries present");
-    CHECK(href(cs, "schema-2055") == 2055, "3335 AC3: schema-2055 unchanged");
-    CHECK(href(cs, "schema-3335") == kMutationAuditEpochUnifyIssue, "3335 AC3: schema-3335");
+    CHECK(href(cs, "schema-grant-epoch-fiber-bind") == 2055,
+          "3335 AC3: schema-grant-epoch-fiber-bind unchanged");
+    CHECK(href(cs, "schema-mutation-audit-epoch-unify") == kMutationAuditEpochUnifyIssue,
+          "3335 AC3: schema-mutation-audit-epoch-unify");
 }
 
 // ── #3335 AC4: Soft/Off ring write still happens ──────────────

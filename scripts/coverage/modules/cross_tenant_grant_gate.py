@@ -18,7 +18,7 @@ Contract (one row per AC):
        short-circuits: zero added cost, no privilege lookup, no deny.
   AC4  Grant success still bumps cross_tenant_capability_grant_total only
        on allow; existing isolation check metrics + dual-write SE unchanged.
-  AC5  Additive query keys (schema-2968): cross-tenant-grant-tenant-admin-
+  AC5  Additive query keys (schema-fect-tenant-fences-compat): cross-tenant-grant-tenant-admin-
        wired + cross-tenant-grant-deny-total; snapshot exposes
        cross_tenant_grant_deny (TenantIsolationStatsSnapshot).
   AC6  Source-cite in workspace_isolation.hh + evaluator_security.cpp +
@@ -90,8 +90,8 @@ def main() -> int:
     must("cross_tenant_capability_deny_total", "AC4", iso)
 
     # ── AC5: additive query keys + snapshot ────────────────────────
-    must("schema-2968", "AC5", posture)
-    must("issue-2968", "AC5", posture)
+    must("schema-fect-tenant-fences-compat", "AC5", posture)
+    must("signature-marker-compat-p", "AC5", posture)
     must("cross-tenant-grant-tenant-admin-wired", "AC5", posture)
     must("cross-tenant-grant-deny-total", "AC5", posture)
     must("cross_tenant_grant_deny", "AC5", iso)  # snapshot field
@@ -100,7 +100,7 @@ def main() -> int:
     must("#2968", "AC6", iso)
     must("#2968", "AC6", sec)
     must("#2968", "AC6", test_iso)
-    must("schema-2968", "AC6", posture)
+    must("schema-fect-tenant-fences-compat", "AC6", posture)
     must("check_domain_orch", "AC6", wired_text)  # linter wired
     for rel in ("tests/core/test_issue_2968.cpp", "tests/compiler/test_issue_2968.cpp"):
         if _read(rel):

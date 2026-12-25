@@ -10,7 +10,7 @@ Contract:
   AC1 Production + TIMEOUT → escalate; not SOLVED → reject / fail-closed
   AC2 Soft TIMEOUT observe; no fail-closed bump
   AC3 last_type_export_authoritative + stash not live
-  AC4 schema-3003; preserve #2277/#2913
+  AC4 schema-delta-timeout-fail-closed-wired-compat; preserve #2277/#2913
   AC5 extend test_solve_delta_unresolved_export; linter; no docs/design /*
 
 Exit 0 = all rows satisfied.
@@ -68,9 +68,9 @@ def main() -> int:
     must("not-authoritative", "AC3 query", _read("src/compiler/evaluator_primitives_eval.cpp"))
     must("ac3003_3_no_stash_no_authority", "AC3", t)
 
-    must_key("schema-3003", "AC4", q)
+    must_key("schema-delta-timeout-fail-closed-wired-compat", "AC4", q)
     must_key("delta-timeout-fail-closed-total", "AC4", q)
-    must("schema-2277", "AC4 lineage", q)
+    must("schema-delta-timeout-hard-gate-wired-compat", "AC4 lineage", q)
     must("delta_timeout_fail_closed_total", "AC4", aud)
     must("ac3003_4_schema_and_lineage", "AC4", t)
 

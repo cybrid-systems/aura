@@ -70,7 +70,7 @@ def main() -> int:
     must("AC3023: abort restore canary", "AC3 canary", test)
     must("AC3023: live_count==0 after abort drain", "AC3 live_count", test)
     must("AC3023 soak: live_count==0", "AC3 soak", test)
-    must("schema-3023", "AC3 query", obs)
+    must("schema-aura-core-lifetime-k-linear-root-abort-release", "AC3 query", obs)
     must("one lock + empty check", "AC3 Soft", lp)
     must("check_domain_gc", "AC3 build", wired_text)
     must("check_domain_gc.py", "AC3 build cmd", wired_text)

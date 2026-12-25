@@ -152,7 +152,8 @@ static int run_test_mutate_gate_per_eval_lock() {
         install(cs);
         CHECK(href(cs, "mutate-gate-per-eval-lock-wired") == 1, "AC5: per-eval lock key");
         CHECK(href(cs, "schema-5879-per-eval") == 5879, "AC5: schema key");
-        CHECK(href(cs, "issue-5879") == 5879, "AC5: issue key");
+        CHECK(href(cs, "signature-mutate-gate-per-eval-lock-wired-compat") == 5879,
+              "AC5: issue key");
         CHECK(href(cs, "mutate_type_gate_soft_in_production_alarm_total") >= 0,
               "AC5: per-instance alarm mirror key");
     }

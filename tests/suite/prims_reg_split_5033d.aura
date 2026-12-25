@@ -48,8 +48,8 @@
 (define ostats (stats:get "query:orch-module-stats"))
 (check (hash? ostats) "query:orch-module-stats")
 (check (= 1588 (hash-ref ostats "schema")) "orch stats schema")
-(check (= 1879 (hash-ref ostats "schema-1879")) "orch stats phase 1 key")
-(check (= 4139 (hash-ref ostats "issue-4139")) "orch stats phase 4 key")
+(check (= 1879 (hash-ref ostats "schema-linear-violation-prevented-total-compat")) "orch stats phase 1 key")
+(check (= 4139 (hash-ref ostats "signature-aura-orch-k-join-token-source-pending")) "orch stats phase 4 key")
 
 (check (hash? (orch:agent-directory)) "orch:agent-directory")
 

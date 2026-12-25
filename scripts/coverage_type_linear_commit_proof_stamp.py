@@ -20,7 +20,7 @@ Contract rows (AC1–AC6 from the test file):
        defuse_or_epoch_stamp / live_goal_count / linear_root_count
        when available).
   AC2: composite_txn_commit stamps on both ok and reject (same
-       fields; schema-2697 preserved).
+       fields; schema-type-linear-commit-proof-audit-mid-compat preserved).
   AC3: Soft + quiet path (no linear ops, empty goals) → stamp cheap
        (zeros / vacuous healthy; no extra heavy walks).
   AC4: after densify/steal remap, Agent comparing
@@ -134,11 +134,11 @@ def main() -> int:
     must("kTypeLinearCommitProofIssue = 2697", "AC5", tma)
     must_key("type-linear-commit-health", "AC5", q)
     must_key("type-linear-commit-proof-readiness-bp", "AC5", q)
-    must_key("schema-2697", "AC5", q)
+    must_key("schema-type-linear-commit-proof-audit-mid-compat", "AC5", q)
     must("g_type_linear_commit_proof_stamped_total", "AC5", tma)
     must_key("type-linear-commit-proof-stamped-total", "AC5", q)
-    must_key("schema-2717", "AC5", q)
-    must_key("issue-2717", "AC5", q)
+    must_key("schema-stamped-wired-compat", "AC5", q)
+    must_key("signature-stamped-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("ac2717_1_boundary_success_and_reject_stamp", "AC6", t)

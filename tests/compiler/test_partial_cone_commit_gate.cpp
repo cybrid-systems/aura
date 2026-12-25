@@ -6,7 +6,7 @@
 //   AC2: production + truncated → would_allow_commit false (cone_truncate)
 //   AC3: hard overflow never silent success
 //   AC4: fan-out separate; empty dirty vacuous healthy
-//   AC5: schema-2621 additive
+//   AC5: schema-partial-cone-commit-gate-wired-compat additive
 //   AC6: high fan-out / production gate matrix
 
 #include "core/runtime_config.hh"
@@ -210,20 +210,23 @@ static void ac4_empty_and_fanout() {
 
 // ── AC5: schema ──
 static void ac5_schema_source() {
-    std::println("\n--- #2621 AC5: schema-2621 additive ---");
+    std::println("\n--- #2621 AC5: schema-partial-cone-commit-gate-wired-compat additive ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2621") == 2621, "AC5: schema-2621");
-    CHECK(href(cs, "issue-2621") == 2621, "AC5: issue-2621");
+    CHECK(href(cs, "schema-partial-cone-commit-gate-wired-compat") == 2621,
+          "AC5: schema-partial-cone-commit-gate-wired-compat");
+    CHECK(href(cs, "signature-partial-cone-commit-gate-wired-compat") == 2621,
+          "AC5: signature-partial-cone-commit-gate-wired-compat");
     CHECK(href(cs, "last-partial-cone-truncated") >= 0, "AC5: truncated key");
     CHECK(href(cs, "last-partial-cone-dropped") >= 0, "AC5: dropped key");
     CHECK(href(cs, "partial-cone-commit-observe-total") >= 0, "AC5: observe key");
     CHECK(href(cs, "partial-cone-commit-reject-total") >= 0, "AC5: reject key");
-    CHECK(href(cs, "schema-2560") == 2560, "AC5: schema-2560 retained");
+    CHECK(href(cs, "schema-partial-cone-cap-wired-compat") == 2560,
+          "AC5: schema-partial-cone-cap-wired-compat retained");
     CHECK(href(cs, "partial-cone-type-dep-degree-trunc-total") >= 0, "AC5: fanout key");
     // fidelity sample keys
     CHECK(href_fidelity(cs, "commit-readiness-force-reason-cone-truncate") == 9 ||
-              href_fidelity(cs, "schema-2553") == 2553,
-          "AC5: cone_truncate sample or schema-2553");
+              href_fidelity(cs, "schema-commit-readiness-wired-compat") == 2553,
+          "AC5: cone_truncate sample or schema-commit-readiness-wired-compat");
 
     const auto audit = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(audit.find("#2621") != std::string::npos, "AC5: audit cites #2621");
@@ -316,10 +319,14 @@ static void ac2703_4_query_keys_added() {
           "AC4: soft counter surfaced");
     CHECK(::aura::test::aura_cxx_string_has(q, "cone-outside-goal-drop-wired"),
           "AC4: wired sentinel surfaced");
-    CHECK(q.find("schema-2703") != std::string::npos, "AC4: schema-2703");
-    CHECK(q.find("issue-2703") != std::string::npos, "AC4: issue-2703");
-    CHECK(q.find("schema-2621") != std::string::npos, "AC4: schema-2621 preserved");
-    CHECK(q.find("schema-2560") != std::string::npos, "AC4: schema-2560 preserved");
+    CHECK(q.find("schema-goal-drop-wired-compat") != std::string::npos,
+          "AC4: schema-goal-drop-wired-compat");
+    CHECK(q.find("signature-goal-drop-wired-compat") != std::string::npos,
+          "AC4: signature-goal-drop-wired-compat");
+    CHECK(q.find("schema-partial-cone-commit-gate-wired-compat") != std::string::npos,
+          "AC4: schema-partial-cone-commit-gate-wired-compat preserved");
+    CHECK(q.find("schema-partial-cone-cap-wired-compat") != std::string::npos,
+          "AC4: schema-partial-cone-cap-wired-compat preserved");
 }
 
 // ── Issue #2703 AC5: source-cite + linter ──
@@ -332,7 +339,8 @@ static void ac2703_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/cone_outside_goal_drop.py");
 
     CHECK(tma.find("Issue #2703") != std::string::npos, "AC5: tma cites #2703");
-    CHECK(q.find("issue-2703") != std::string::npos, "AC5: q issue-2703");
+    CHECK(q.find("signature-goal-drop-wired-compat") != std::string::npos,
+          "AC5: q signature-goal-drop-wired-compat");
     CHECK(t.find("ac2703_1_production_hard_face") != std::string::npos, "AC5: AC1 test present");
     CHECK(t.find("ac2703_2_soft_observe_only") != std::string::npos, "AC5: AC2 test present");
     CHECK(t.find("ac2703_3_empty_drop_zero_cost") != std::string::npos, "AC5: AC3 test present");
@@ -401,10 +409,14 @@ static void ac2704_4_query_keys_added() {
           "AC4: soft counter surfaced");
     CHECK(::aura::test::aura_cxx_string_has(q, "occurrence-empty-after-fence-wired"),
           "AC4: wired sentinel surfaced");
-    CHECK(q.find("schema-2704") != std::string::npos, "AC4: schema-2704");
-    CHECK(q.find("issue-2704") != std::string::npos, "AC4: issue-2704");
-    CHECK(q.find("schema-2703") != std::string::npos, "AC4: schema-2703 preserved");
-    CHECK(q.find("schema-2694") != std::string::npos, "AC4: schema-2694 preserved");
+    CHECK(q.find("schema-after-fence-wired-compat") != std::string::npos,
+          "AC4: schema-after-fence-wired-compat");
+    CHECK(q.find("signature-after-fence-wired-compat") != std::string::npos,
+          "AC4: signature-after-fence-wired-compat");
+    CHECK(q.find("schema-goal-drop-wired-compat") != std::string::npos,
+          "AC4: schema-goal-drop-wired-compat preserved");
+    CHECK(q.find("schema-soft-truncated-silent-dep-wired-compat") != std::string::npos,
+          "AC4: schema-soft-truncated-silent-dep-wired-compat preserved");
 }
 
 // ── Issue #2704 AC5: source-cite + linter ──
@@ -417,7 +429,8 @@ static void ac2704_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/occurrence_empty_after_fence.py");
 
     CHECK(tma.find("Issue #2704") != std::string::npos, "AC5: tma cites #2704");
-    CHECK(q.find("issue-2704") != std::string::npos, "AC5: q issue-2704");
+    CHECK(q.find("signature-after-fence-wired-compat") != std::string::npos,
+          "AC5: q signature-after-fence-wired-compat");
     CHECK(t.find("ac2704_1_production_hard_face") != std::string::npos, "AC5: AC1 test present");
     CHECK(t.find("ac2704_2_soft_observe_only") != std::string::npos, "AC5: AC2 test present");
     CHECK(t.find("ac2704_3_same_epoch_zero_cost") != std::string::npos, "AC5: AC3 test present");
@@ -515,7 +528,7 @@ static void ac2716_4_additive_no_regression() {
     CHECK(tma.find("Issue #2458") != std::string::npos, "AC4: #2458 surface preserved");
     // #2608 (occurrence persist) is a query-surface concern, not a
     // typed_mutation_audit.h concern — verified separately in AC5 via
-    // the query surface preservation checks (schema-2601 / persistence
+    // the query surface preservation checks (schema-schema-k / persistence
     // sentinel lives in evaluator_primitives_query.cpp).
     // New counter (additive, distinct from #2703/#2704).
     CHECK(tma.find("g_occurrence_hard_face_full_solve_recover_total") != std::string::npos,
@@ -530,15 +543,19 @@ static void ac2716_5_query_keys_added() {
           "AC5: query exposes occurrence-hard-face-full-solve-recover-total");
     CHECK(::aura::test::aura_cxx_string_has(q, "occurrence-hard-face-full-solve-recover-wired"),
           "AC5: query exposes occurrence-hard-face-full-solve-recover-wired");
-    CHECK(q.find("schema-2716") != std::string::npos, "AC5: schema-2716");
-    CHECK(q.find("issue-2716") != std::string::npos, "AC5: issue-2716");
+    CHECK(q.find("schema-recover-wired-compat") != std::string::npos,
+          "AC5: schema-recover-wired-compat");
+    CHECK(q.find("signature-recover-wired-compat") != std::string::npos,
+          "AC5: signature-recover-wired-compat");
     // Prior #2703 / #2704 / #2621 surfaces preserved.
     CHECK(q.find("cone-outside-goal-drop-total") != std::string::npos,
           "AC5: #2703 surface preserved");
     CHECK(q.find("occurrence-empty-after-fence-total") != std::string::npos,
           "AC5: #2704 surface preserved");
-    CHECK(q.find("schema-2703") != std::string::npos, "AC5: schema-2703 preserved");
-    CHECK(q.find("schema-2704") != std::string::npos, "AC5: schema-2704 preserved");
+    CHECK(q.find("schema-goal-drop-wired-compat") != std::string::npos,
+          "AC5: schema-goal-drop-wired-compat preserved");
+    CHECK(q.find("schema-after-fence-wired-compat") != std::string::npos,
+          "AC5: schema-after-fence-wired-compat preserved");
 }
 
 // ── Issue #2716 AC6: source-cite + linter + no docs/design/ ──
@@ -613,8 +630,9 @@ static void ac2750_3_query_keys() {
           "AC3: recover-success key");
     CHECK(::aura::test::aura_cxx_string_has(q, "occurrence-hard-face-recover-fail-total"),
           "AC3: recover-fail key");
-    CHECK(q.find("schema-2750") != std::string::npos, "AC3: schema-2750");
-    CHECK(q.find("schema-2716") != std::string::npos, "AC3: schema-2716 preserved");
+    CHECK(q.find("schema-total-compat-a") != std::string::npos, "AC3: schema-total-compat-a");
+    CHECK(q.find("schema-recover-wired-compat") != std::string::npos,
+          "AC3: schema-recover-wired-compat preserved");
 }
 
 static void ac2750_4_source_and_no_design() {
@@ -752,11 +770,15 @@ static void ac2909_4_schema_and_publish_wire() {
           "AC4: infer_flat_partial publishes outside drop");
     CHECK(::aura::test::aura_cxx_string_has(q, "cone-truncate-force-closure-total"),
           "AC4: force-closure query key");
-    CHECK(q.find("schema-2909") != std::string::npos, "AC4: schema-2909");
+    CHECK(q.find("schema-cone-truncate-force-closure") != std::string::npos,
+          "AC4: schema-cone-truncate-force-closure");
     // Lineage preserved
-    CHECK(q.find("schema-2703") != std::string::npos, "AC4: schema-2703 preserved");
-    CHECK(q.find("schema-2750") != std::string::npos, "AC4: schema-2750 preserved");
-    CHECK(q.find("schema-2621") != std::string::npos, "AC4: schema-2621 preserved");
+    CHECK(q.find("schema-goal-drop-wired-compat") != std::string::npos,
+          "AC4: schema-goal-drop-wired-compat preserved");
+    CHECK(q.find("schema-total-compat-a") != std::string::npos,
+          "AC4: schema-total-compat-a preserved");
+    CHECK(q.find("schema-partial-cone-commit-gate-wired-compat") != std::string::npos,
+          "AC4: schema-partial-cone-commit-gate-wired-compat preserved");
     CHECK(tma.find("g_cone_outside_goal_drop_total") != std::string::npos,
           "AC4: #2703 face preserved");
 }
@@ -909,15 +931,17 @@ static void ac2962_4_schema_and_source() {
           "AC4: reject counter");
     CHECK(tma.find("#2962") != std::string::npos, "AC4: tma cites #2962");
     CHECK(tc.find("#2962") != std::string::npos, "AC4: type_checker cites #2962");
-    CHECK(q.find("schema-2962") != std::string::npos || qr.find("schema-2962") != std::string::npos,
-          "AC4: schema-2962 query key");
+    CHECK(q.find("schema-cone-outside-goal-drop-recover-reject") != std::string::npos ||
+              qr.find("schema-cone-outside-goal-drop-recover-reject") != std::string::npos,
+          "AC4: schema-cone-outside-goal-drop-recover-reject query key");
     CHECK(q.find("cone-outside-goal-drop-recover-ok-total") != std::string::npos ||
               qr.find("cone-outside-goal-drop-recover-ok-total") != std::string::npos,
           "AC4: recover-ok query key");
     CHECK(q.find("cone-outside-goal-drop-reject-total") != std::string::npos ||
               qr.find("cone-outside-goal-drop-reject-total") != std::string::npos,
           "AC4: reject query key");
-    CHECK(q.find("schema-2909") != std::string::npos, "AC4: schema-2909 preserved");
+    CHECK(q.find("schema-cone-truncate-force-closure") != std::string::npos,
+          "AC4: schema-cone-truncate-force-closure preserved");
 }
 
 static void ac2962_5_linter_no_design() {
@@ -1854,10 +1878,13 @@ static void ac2694_5_query_keys_added() {
           "AC5: query exposes last-soft-truncated-silent-dep-count");
     CHECK(q.find("soft-truncated-silent-dep-wired") != std::string::npos,
           "AC5: query exposes soft-truncated-silent-dep-wired sentinel");
-    CHECK(q.find("schema-2694") != std::string::npos, "AC5: schema-2694 sentinel");
-    CHECK(q.find("issue-2694") != std::string::npos, "AC5: issue-2694 sentinel");
+    CHECK(q.find("schema-soft-truncated-silent-dep-wired-compat") != std::string::npos,
+          "AC5: schema-soft-truncated-silent-dep-wired-compat sentinel");
+    CHECK(q.find("signature-soft-truncated-silent-dep-wired-compat") != std::string::npos,
+          "AC5: signature-soft-truncated-silent-dep-wired-compat sentinel");
     // Prior surfaces preserved (regression #2621 / #2646 / #2672).
-    CHECK(q.find("schema-2621") != std::string::npos, "AC5: schema-2621 preserved");
+    CHECK(q.find("schema-partial-cone-commit-gate-wired-compat") != std::string::npos,
+          "AC5: schema-partial-cone-commit-gate-wired-compat preserved");
     CHECK(q.find("partial-cone-commit-observe-total") != std::string::npos,
           "AC5: #2621 observe preserved");
     CHECK(q.find("partial-cone-commit-reject-total") != std::string::npos,
@@ -1867,12 +1894,15 @@ static void ac2694_5_query_keys_added() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     CHECK(href(cs, "soft-truncated-silent-dep-wired") == 1,
           "AC5: soft-truncated-silent-dep-wired queryable");
-    CHECK(href(cs, "schema-2694") == 2694, "AC5: schema-2694 queryable");
-    CHECK(href(cs, "issue-2694") == 2694, "AC5: issue-2694 queryable");
+    CHECK(href(cs, "schema-soft-truncated-silent-dep-wired-compat") == 2694,
+          "AC5: schema-soft-truncated-silent-dep-wired-compat queryable");
+    CHECK(href(cs, "signature-soft-truncated-silent-dep-wired-compat") == 2694,
+          "AC5: signature-soft-truncated-silent-dep-wired-compat queryable");
     CHECK(href(cs, "soft-truncated-silent-dep-escalate-total") >= 0,
           "AC5: escalate counter queryable");
     CHECK(href(cs, "last-soft-truncated-silent-dep-count") >= 0, "AC5: last count queryable");
-    CHECK(href(cs, "schema-2621") == 2621, "AC5: schema-2621 retained");
+    CHECK(href(cs, "schema-partial-cone-commit-gate-wired-compat") == 2621,
+          "AC5: schema-partial-cone-commit-gate-wired-compat retained");
 }
 
 // ── Issue #2694 AC6: source-cite + no docs/design/ per #1655 ──

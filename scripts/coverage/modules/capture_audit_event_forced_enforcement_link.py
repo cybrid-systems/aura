@@ -5,7 +5,7 @@
 Contract (one row per AC):
   AC1 capture_audit_event_forced gap detection + note_ran/skipped APIs
   AC2 record_invariant_audit_result notes ran; Guard notes intentional skip
-  AC3 query schema-2814 + test suite
+  AC3 query schema-audit-enforcement-gap-total-compat + test suite
   AC4 this linter wired; no docs/design/2814-*; no test_issue_2814.cpp
 
 Exit 0 = all rows satisfied.
@@ -67,7 +67,7 @@ def main() -> int:
         fails.append("AC2: expected ≥2 note_invariant_enforcement_skipped in Guard")
 
     # AC3
-    must("schema-2814", "AC3", obs)
+    must("schema-audit-enforcement-gap-total-compat", "AC3", obs)
     must("audit-enforcement-gap-total", "AC3", obs)
     must("audit-enforcement-link-wired", "AC3", obs)
     must("ac2814", "AC3", test)

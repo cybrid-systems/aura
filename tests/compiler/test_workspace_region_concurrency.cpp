@@ -10,7 +10,7 @@
 //   AC2: two threads on disjoint regions do not both take global unique
 //   AC3: global try_acquire still takes GlobalExclusive; atomic-batch falls back
 //   AC4: concurrent region + global stress completes without crash
-//   AC5: query:mutation-boundary-hold-stats schema-2121 (region keys)
+//   AC5: query:mutation-boundary-hold-stats schema-region-concurrency-wired-compat (region keys)
 //   AC6: N=4 region guards hold simultaneously (deterministic proof);
 //        wall-clock speedup vs global unique is printed, not asserted,
 //        because ci/issues runs jobs=4 on a shared runner and can give
@@ -202,11 +202,14 @@ static void ac4_mixed_stress() {
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: hold-stats schema-2121 region contention keys ---");
+    std::println(
+        "\n--- AC5: hold-stats schema-region-concurrency-wired-compat region contention keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2121") == 2121, "schema-2121");
-    CHECK(href(cs, "issue-2121") == 2121, "issue-2121");
+    CHECK(href(cs, "schema-region-concurrency-wired-compat") == 2121,
+          "schema-region-concurrency-wired-compat");
+    CHECK(href(cs, "signature-region-concurrency-wired-compat") == 2121,
+          "signature-region-concurrency-wired-compat");
     CHECK(href(cs, "region-concurrency-wired") == 1, "wired");
     CHECK(href(cs, "workspace-region-shards") ==
               static_cast<std::int64_t>(Evaluator::kWorkspaceRegionShards),
@@ -450,8 +453,10 @@ static void ac2990_3_overlap_fallback() {
 static void ac2990_4_stats_and_health() {
     std::println("\n--- #2990 AC4: query:workspace-concurrency-stats + #2985/#2976 ---");
     CompilerService cs;
-    CHECK(href_ws(cs, "schema-2990") == 2990, "AC4: schema-2990");
-    CHECK(href_ws(cs, "issue-2990") == 2990, "AC4: issue-2990");
+    CHECK(href_ws(cs, "schema-region-concurrency-policy-compat") == 2990,
+          "AC4: schema-region-concurrency-policy-compat");
+    CHECK(href_ws(cs, "signature-region-concurrency-policy-compat") == 2990,
+          "AC4: signature-region-concurrency-policy-compat");
     CHECK(href_ws(cs, "policy-single-writer-default-wired") == 1, "AC4: default wired");
     CHECK(href_ws(cs, "health-admit-wired") == 1, "AC4: #2985 health wired (not reimplemented)");
     CHECK(href_ws(cs, "agent-scope-policy-wired") == 1, "AC4: #2976 wired");
@@ -575,15 +580,18 @@ static void ac3039_3_soft_observe_only() {
 static void ac3039_4_schema() {
     std::println("\n--- #3039 AC4: counter + posture keys ---");
     CompilerService cs;
-    CHECK(href_ws(cs, "schema-3039") == 3039, "3039 AC4: schema-3039");
-    CHECK(href_ws(cs, "issue-3039") == 3039, "3039 AC4: issue-3039");
+    CHECK(href_ws(cs, "schema-maybe-reject-health-wired-compat") == 3039,
+          "3039 AC4: schema-maybe-reject-health-wired-compat");
+    CHECK(href_ws(cs, "signature-maybe-reject-health-wired-compat") == 3039,
+          "3039 AC4: signature-maybe-reject-health-wired-compat");
     CHECK(href_ws(cs, "mutation-region-overlap-hard-reject-wired") == 1, "3039 AC4: wired");
     CHECK(href_ws(cs, "region-overlap-hard-reject-wired") == 1, "3039 AC4: alias wired");
     CHECK(href_ws(cs, "mutation-region-overlap-hard-reject-total") >= 0, "3039 AC4: total key");
-    CHECK(href_ws(cs, "schema-2990") == 2990, "3039 AC4: schema-2990 preserved");
-    const auto h = href_health(cs, "schema-3039");
+    CHECK(href_ws(cs, "schema-region-concurrency-policy-compat") == 2990,
+          "3039 AC4: schema-region-concurrency-policy-compat preserved");
+    const auto h = href_health(cs, "schema-maybe-reject-health-wired-compat");
     if (h >= 0)
-        CHECK(h == 3039, "3039 AC4: health schema-3039");
+        CHECK(h == 3039, "3039 AC4: health schema-maybe-reject-health-wired-compat");
     else
         CHECK(true, "3039 AC4: light-link skip health");
 }

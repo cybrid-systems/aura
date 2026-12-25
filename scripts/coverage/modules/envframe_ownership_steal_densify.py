@@ -8,7 +8,7 @@ Depends on #2360 live set. AC rows:
   AC2: gen advanced → transfer_to; OOB → drop; metrics only on real events
   AC3: fiber steal path wires sync_live_env_frame_refs_ownership
   AC4: densify scan real protocol (scan + transfer/drop)
-  AC5: query schema-2362 + hold-pin retained + tests/gate
+  AC5: query schema-envframe-ownership-protocol-densify-wired-compat-a + hold-pin retained + tests/gate
 
 Exit 0 = all ACs satisfied.
 """
@@ -74,9 +74,9 @@ def main() -> int:
     must("ac4_densify_scan", "AC4", test)
 
     # AC5 query + hold-pin + gate
-    must("schema-2362", "AC5", q)
-    must("issue-2362", "AC5", q)
-    must("schema-2360", "AC5", q)
+    must("schema-envframe-ownership-protocol-densify-wired-compat-a", "AC5", q)
+    must("signature-envframe-ownership-protocol-densify-wired-compat-a", "AC5", q)
+    must("schema-envframe-ownership-protocol-densify-wired-compat", "AC5", q)
     must("live-env-frame-refs-wired", "AC5", q)
     must("live-env-frame-refs-count", "AC5", q)
     must("envframe-ownership-protocol-steal-wired", "AC5", q)

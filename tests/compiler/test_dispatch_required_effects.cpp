@@ -1311,7 +1311,7 @@ static void ac4110_1_query_find_stamped_jit_ref() {
     CHECK(cs.eval("(eval-current)").has_value(), "4110 AC1: eval-current");
     // :as-query-result mints the QueryResult hash via make_query_result_hash
     // — the same push_back path the production auto-upgrade rides (schema-2
-    // keys incl. schema-2192 ride the identical insert + publish).
+    // keys incl. schema-query-result-wired-compat ride the identical insert + publish).
     CHECK(cs.eval("(define qr4110 (query :find \"f\" :as-query-result #t))").has_value(),
           "4110 AC1: query:find mints the QueryResult hash");
     const auto qr = cs.eval("qr4110");
@@ -1329,7 +1329,7 @@ static void ac4110_1_query_find_stamped_jit_ref() {
         CHECK(g_hash_tenants[hidx] == aura_jit_owner_capability_tenant(),
               "4110 AC1: minted table stamped with the owner hook value");
     }
-    // Recover the raw key bytes of the schema-2192 field (string keys are
+    // Recover the raw key bytes of the schema-query-result-wired-compat field (string keys are
     // string-heap tagged vals the test cannot mint) and drive the real JIT
     // probe under the armed face — the same splitmix slot walk the
     // production ABI runs (#4093 shape: face 2 arms without env arming).
@@ -1348,7 +1348,7 @@ static void ac4110_1_query_find_stamped_jit_ref() {
             break;
         }
     }
-    CHECK(found, "4110 AC1: schema-2192 field present");
+    CHECK(found, "4110 AC1: schema-query-result-wired-compat field present");
     if (!found)
         return;
     constexpr int kStrictFace = 2;
@@ -1386,11 +1386,11 @@ static void ac4110_2_tree_walker_agrees() {
     CHECK(
         !aura_hash_gate_checked(hidx, aura_jit_owner_capability_tenant(), kStrictFace, "hash-ref"),
         "4110 AC2: owner gate-admitted on the minted table (JIT path)");
-    const auto tw = cs.eval("(hash-ref qr4110 \"schema-2192\")");
+    const auto tw = cs.eval("(hash-ref qr4110 \"schema-query-result-wired-compat\")");
     CHECK(tw.has_value() && is_int(*tw) && as_int(*tw) == 2192, "4110 AC2: tree-walker reads 2192");
     CHECK(tw && as_int(*tw) == 2192,
           "4110 AC2: tree-walker agrees with the minted field the gate admits");
-    const auto has = cs.eval("(hash-has-key? qr4110 \"schema-2192\")");
+    const auto has = cs.eval("(hash-has-key? qr4110 \"schema-query-result-wired-compat\")");
     CHECK(has.has_value() && is_bool(*has) && as_bool(*has), "4110 AC2: hash-has-key? agrees (#t)");
 }
 
@@ -4244,10 +4244,12 @@ int run_test_dispatch_required_effects() {
         const auto q =
             aura::test::aura_query_prims_source() +
             aura::test::aura_read_repo_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(q.find("schema-2152") != std::string::npos, "schema-2152");
+        CHECK(q.find("schema-dispatch-required-effects") != std::string::npos,
+              "schema-dispatch-required-effects");
         CHECK(q.find("dispatch-required-effects-wired") != std::string::npos, "wired marker");
-        CHECK(href(cs, "dispatch-required-effects-deny") >= 1 || href(cs, "schema-2152") == 2152 ||
-                  q.find("schema-2152") != std::string::npos,
+        CHECK(href(cs, "dispatch-required-effects-deny") >= 1 ||
+                  href(cs, "schema-dispatch-required-effects") == 2152 ||
+                  q.find("schema-dispatch-required-effects") != std::string::npos,
               "query deny count");
     }
 

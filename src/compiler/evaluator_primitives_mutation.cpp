@@ -326,9 +326,9 @@ void RegSplitParts::register_mutation_log_pressure_primitives(PrimRegistrar add,
               : 0);
         put("mutation-log-pressure-wired", 1);
         put("schema", 2201); // lineage 1362 → 2201
-        put("schema-1362", 1362);
-        put("schema-2201", 2201);
-        put("issue-2201", 2201);
+        put("schema-schema-compat", 1362);
+        put("schema-schema-compat-r", 2201);
+        put("signature-schema-compat-g", 2201);
         std::size_t hidx = 0;
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -898,15 +898,14 @@ void RegSplitParts::register_atomic_batch_stats_primitive(PrimRegistrar add, Eva
                       static_cast<std::int64_t>(ev.atomic_batch_strong_atomicity_commits_total()));
             insert_kv("tenant-isolation-denials",
                       static_cast<std::int64_t>(ev.atomic_batch_tenant_isolation_denials_total()));
-            (insert_kv("schema-1878", 1878),
-             insert_kv("schema-tenant-isolation-denials-compat", 1878));
+            (insert_kv("schema-tenant-isolation-denials-compat", 1878));
             // Issue #3301: batch-level MacroIntroduced fail-closed denials
             // (bumped at batch entry when a target node is MacroIntroduced
             // and no :allow-macro? / global opt-out applies). Additive key;
             // Soft/Off stays 0 because the batch audit is production-gated.
             insert_kv("hygiene-violations",
                       static_cast<std::int64_t>(ev.atomic_batch_hygiene_violations_total()));
-            (insert_kv("schema-3301", 3301), insert_kv("schema-hygiene-violations-compat", 3301));
+            (insert_kv("schema-hygiene-violations-compat", 3301));
             // Issue #1893: marker/provenance/dirty metadata snapshot/restore.
             std::int64_t meta_cap = 0, meta_rest = 0;
             if (ev.workspace_flat_) {
@@ -928,8 +927,7 @@ void RegSplitParts::register_atomic_batch_stats_primitive(PrimRegistrar add, Eva
             insert_kv("atomic_batch_metadata_restored_total", meta_rest);
             insert_kv("metadata-snapshot-wired", 1);
             insert_kv("flatast-copy-metadata-wired", 1);
-            (insert_kv("schema-1893", 1893),
-             insert_kv("schema-flatast-copy-metadata-wired-compat", 1893));
+            (insert_kv("schema-flatast-copy-metadata-wired-compat", 1893));
             // Issue #1899 Option A close-out: data-driven lockless table
             // (13 ops) + STRONG default + no inter-op yield in batch loop.
             // Keep atomicity-mode=1 (strong). Append-only table size is the
@@ -939,7 +937,7 @@ void RegSplitParts::register_atomic_batch_stats_primitive(PrimRegistrar add, Eva
             insert_kv("strong-atomicity-default", 1);
             insert_kv("no-inter-op-yield", 1);
             insert_kv("lockless-ops-covered", 13);
-            (insert_kv("schema-1899", 1899), insert_kv("schema-lockless-ops-covered-compat", 1899));
+            (insert_kv("schema-lockless-ops-covered-compat", 1899));
             // Issue #1913: atomic-batch ↔ tag_arity_index / query:pattern E2E.
             // Prefer existing stats-hash (no new public primitive name).
             std::int64_t idx_sync =
@@ -987,8 +985,7 @@ void RegSplitParts::register_atomic_batch_stats_primitive(PrimRegistrar add, Eva
                       ev.atomic_batch_sync_query_index_default() ? 1 : 0);
             insert_kv("index-sync-wired", 1);
             insert_kv("dirty-fraction-policy-wired", 1);
-            (insert_kv("schema-1913", 1913),
-             insert_kv("schema-dirty-fraction-policy-wired-compat", 1913));
+            (insert_kv("schema-dirty-fraction-policy-wired-compat", 1913));
             insert_kv("issue", 1913);
             std::size_t hidx = 0;
             {

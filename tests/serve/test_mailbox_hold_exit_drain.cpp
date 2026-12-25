@@ -120,15 +120,18 @@ static void ac3_budget_and_health() {
     CHECK(r.had_open_defer, "AC3: drain invoked");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2511") == 2511, "AC3: schema-2511");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a") == 2511,
+          "AC3: schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a");
     CHECK(href(cs, "mailbox-hold-exit-drain-wired") == 1, "AC3: wired");
     CHECK(href(cs, "mailbox-hold-exit-drain-total") >= 0, "AC3: drain total query");
     CHECK(href(cs, "mailbox-hold-exit-starvation-total") >= 0, "AC3: starvation query");
     CHECK(href(cs, "mailbox-hold-exit-drain-budget-us") >= 0, "AC3: budget query");
     // Health component exposed.
     CHECK(health_href(cs, "component-mailbox-hold-exit-starvation-total") >= 0 ||
-              health_href(cs, "schema-2511") == 2511,
-          "AC3: health sees hold-exit starvation / schema-2511");
+              health_href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a") ==
+                  2511,
+          "AC3: health sees hold-exit starvation / "
+          "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a");
     drain_all_depth();
 }
 
@@ -193,9 +196,11 @@ static void ac_schema() {
     std::println("\n--- #2511 schema ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2511") == 2511, "schema-2511");
-    CHECK(href(cs, "issue-2511") == 2511, "issue-2511");
-    CHECK(href(cs, "schema-2378") == 2378, "schema-2378 retained");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a") == 2511,
+          "schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a");
+    CHECK(href(cs, "signature-marker-compat-j") == 2511, "signature-marker-compat-j");
+    CHECK(href(cs, "schema-mutation-region-overlap-hard-reject-wired-v-read-compat") == 2378,
+          "schema-mutation-region-overlap-hard-reject-wired-v-read-compat retained");
     CHECK(href(cs, "mailbox-hold-exit-force-resolved-total") >= 0, "force-resolved key");
     const auto cmake = read_file("CMakeLists.txt");
     CHECK(cmake.find("test_mailbox_hold_exit_drain") != std::string::npos, "cmake");

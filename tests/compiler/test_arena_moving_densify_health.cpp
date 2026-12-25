@@ -170,10 +170,14 @@ static void ac5_source_cite() {
     CHECK(b.find("moving_densify_health") != std::string::npos, "AC5: Phase 5 publish");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2619") == 2619, "AC5: schema-2619");
-    CHECK(href(cs, "issue-2619") == 2619, "AC5: issue-2619");
-    CHECK(href(cs, "schema-2596") == 2596, "AC5: schema-2596");
-    CHECK(href(cs, "schema-2495") == 2495, "AC5: schema-2495");
+    CHECK(href(cs, "schema-moving-densify-health-wired-compat-b") == 2619,
+          "AC5: schema-moving-densify-health-wired-compat-b");
+    CHECK(href(cs, "signature-moving-densify-health-wired-compat-a") == 2619,
+          "AC5: signature-moving-densify-health-wired-compat-a");
+    CHECK(href(cs, "schema-moving-densify-health-wired-compat-a") == 2596,
+          "AC5: schema-moving-densify-health-wired-compat-a");
+    CHECK(href(cs, "schema-moving-densify-health-wired-compat") == 2495,
+          "AC5: schema-moving-densify-health-wired-compat");
     CHECK(mdh::moving_densify_health_wired() == 1, "AC5: wired live");
 }
 
@@ -229,10 +233,12 @@ static void ac2682_counters_and_query_wired() {
     // not always register full query:soa-dirty-stats (obs_jit
     // register_jit_p5), so the runtime query is best-effort; the schema /
     // key wiring is source-cited in AC6 + the coverage linter.
-    const auto schema_q = href_soa(cs, "schema-2682");
+    const auto schema_q = href_soa(cs, "schema-moving-unified-fail-total-compat");
     if (schema_q >= 0) {
-        CHECK(schema_q == 2682, "AC5: schema-2682 sentinel (when query wired)");
-        CHECK(href_soa(cs, "issue-2682") == 2682, "AC5: issue-2682 sentinel (when query wired)");
+        CHECK(schema_q == 2682,
+              "AC5: schema-moving-unified-fail-total-compat sentinel (when query wired)");
+        CHECK(href_soa(cs, "signature-moving-unified-fail-total-compat") == 2682,
+              "AC5: signature-moving-unified-fail-total-compat sentinel (when query wired)");
         CHECK(href_soa(cs, "moving-unified-success-gate-wired") == 1,
               "AC5: gate-wired sentinel (when query wired)");
         const auto success_total = href_soa(cs, "moving-unified-success-total");
@@ -242,10 +248,10 @@ static void ac2682_counters_and_query_wired() {
     } else {
         // Light-link: source-cite the keys in the obs_jit stats block.
         const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(obs.find("\"schema-2682\"") != std::string::npos,
-              "AC5: schema-2682 key source-cited (light link)");
-        CHECK(obs.find("\"issue-2682\"") != std::string::npos,
-              "AC5: issue-2682 key source-cited (light link)");
+        CHECK(obs.find("\"schema-moving-unified-fail-total-compat\"") != std::string::npos,
+              "AC5: schema-moving-unified-fail-total-compat key source-cited (light link)");
+        CHECK(obs.find("\"signature-moving-unified-fail-total-compat\"") != std::string::npos,
+              "AC5: signature-moving-unified-fail-total-compat key source-cited (light link)");
         CHECK(obs.find("moving-unified-success-total") != std::string::npos,
               "AC5: success-total key source-cited (light link)");
         CHECK(obs.find("moving-unified-fail-total") != std::string::npos,
@@ -255,7 +261,8 @@ static void ac2682_counters_and_query_wired() {
     }
 
     // Schema-2619 still works (additive — no regression).
-    CHECK(href(cs, "schema-2619") == 2619, "AC5: legacy schema-2619 still wired");
+    CHECK(href(cs, "schema-moving-densify-health-wired-compat-b") == 2619,
+          "AC5: legacy schema-moving-densify-health-wired-compat-b still wired");
 }
 
 // ── #2682 AC6: source-cite + no regression ──
@@ -677,13 +684,16 @@ static void ac3123_5_agent_surface_and_linter() {
 
     CompilerService cs;
     CHECK(href(cs, "production-auto-arm-wired") == 1, "AC5: query wired");
-    CHECK(href(cs, "schema-3123") == 3123, "AC5: schema-3123");
-    CHECK(href(cs, "issue-3123") == 3123, "AC5: issue-3123");
+    CHECK(href(cs, "schema-mdh-k-production-auto-arm-moving") == 3123,
+          "AC5: schema-mdh-k-production-auto-arm-moving");
+    CHECK(href(cs, "signature-mdh-k-production-auto-arm-moving") == 3123,
+          "AC5: signature-mdh-k-production-auto-arm-moving");
     CHECK(href(cs, "production-auto-arm-total") >= 1, "AC5: query auto-arm total");
     CHECK(href(cs, "last-auto-arm-fired") == 1, "AC5: query last-auto-arm-fired");
     CHECK(href(cs, "sticky-last-clear-reason") == aura::ast::kStickyClearHealthyWindow,
           "AC5: query sticky-last-clear-reason");
-    CHECK(href(cs, "schema-2619") == 2619, "AC5: legacy schema preserved");
+    CHECK(href(cs, "schema-moving-densify-health-wired-compat-b") == 2619,
+          "AC5: legacy schema preserved");
 
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto hh = read_file("src/core/moving_densify_health.hh");
@@ -859,7 +869,8 @@ static void ac3200_5_source_and_linter() {
           "3200 AC6: arm helper");
     CHECK(hh.find("kMovingPinGuardSoftGateIssue = 3200") != std::string::npos,
           "3200 AC5: health stamp");
-    CHECK(q.find("schema-3200") != std::string::npos, "3200 AC5: schema on existing health query");
+    CHECK(q.find("schema-mdh-k-moving-pin-guard-soft-gate") != std::string::npos,
+          "3200 AC5: schema on existing health query");
     CHECK(q.find("pin-or-guard-soft-gate-total") != std::string::npos, "3200 AC5: query key");
     CHECK(t.find("ac3200_1_production_pin_sticky_throttle") != std::string::npos, "3200 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3200") != std::string::npos, "3200 AC5: linter");
@@ -922,8 +933,10 @@ static void ac4019_soft_gen_not_moving_window_green() {
     CompilerService cs;
     CHECK(href(cs, "would-allow-mutate") == 0, "4019 AC1: query would-allow-mutate=0");
     CHECK(href(cs, "moving-window-green") == 0, "4019 AC1: moving-window-green=0 under deny");
-    CHECK(href(cs, "schema-4019") == 4019, "4019 AC1: schema-4019");
-    CHECK(href(cs, "issue-4019") == 4019, "4019 AC1: issue-4019");
+    CHECK(href(cs, "schema-mdh-k-soft-not-moving-window-green") == 4019,
+          "4019 AC1: schema-mdh-k-soft-not-moving-window-green");
+    CHECK(href(cs, "signature-mdh-k-soft-not-moving-window-green") == 4019,
+          "4019 AC1: signature-mdh-k-soft-not-moving-window-green");
 
     // Soft live_compact must not rewrite the Moving window. Re-snapshot
     // without a Moving republish — Soft restamp path (#3677) only restamps
@@ -951,9 +964,10 @@ static void ac4019_soft_gen_not_moving_window_green() {
               gc.find("moving-window-green") != std::string::npos &&
               gc.find("NOT publish a Moving window") != std::string::npos,
           "4019 AC3: Soft restamp site cites Soft≠Moving green");
-    CHECK(q.find("moving-window-green") != std::string::npos &&
-              q.find("schema-4019") != std::string::npos,
-          "4019 AC3: query exposes moving-window-green + schema-4019");
+    CHECK(
+        q.find("moving-window-green") != std::string::npos &&
+            q.find("schema-mdh-k-soft-not-moving-window-green") != std::string::npos,
+        "4019 AC3: query exposes moving-window-green + schema-mdh-k-soft-not-moving-window-green");
     CHECK(hh.find("kSoftNotMovingWindowGreenIssue") != std::string::npos &&
               hh.find("#4019") != std::string::npos,
           "4019 AC3: health header stamps #4019");

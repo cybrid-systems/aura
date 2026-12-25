@@ -103,11 +103,11 @@ def main() -> int:
     must("cross-eval-epoch-bump-total", "AC5", q)
     must("cross-eval-epoch-bump-last-owner", "AC5", q)
     must("cross-eval-epoch-bump-wired", "AC5", q)
-    must("schema-2713", "AC5", q)
-    must("issue-2713", "AC5", q)
+    must("schema-cross-eval-epoch-bump-wired-compat", "AC5", q)
+    must("signature-cross-eval-epoch-bump-wired-compat", "AC5", q)
     # Regression on prior #2670 / #2606 / #2046 surface.
     must("reemit-cross-eval-candidate-skipped-total", "AC5", q)
-    must("schema-2606", "AC5", q)
+    must("schema-reemit-cross-eval-filter-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("ac2713_1_cross_eval_bump_under_multi_eval", "AC6", t)

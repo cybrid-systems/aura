@@ -76,12 +76,12 @@ def main() -> int:
     must_key("workflow-circuit-open-total", "AC3", q)
     must_key("workflow-residual-reclaim-under-policy-total", "AC3", q)
     must_key("workflow-failure-policy-wired", "AC3", q)
-    must('"schema-2756"', "AC3", q)
-    must('"issue-2756"', "AC3", q)
+    must('"schema-aura-orch-k-workflow-failure-policy"', "AC3", q)
+    must('"signature-aura-orch-k-workflow-failure-policy"', "AC3", q)
     must("workflow_compose_total", "AC3", hdr)
     must("workflow_failure_policy_wired", "AC3", hdr)
     # Prior surfaces preserved.
-    must('"schema-2229"', "AC3", q)
+    must('"schema-schema-compat-s"', "AC3", q)
     must("agent-failure-policy-wired", "AC3", q)
 
     # AC4 — tests in existing bridge suite.

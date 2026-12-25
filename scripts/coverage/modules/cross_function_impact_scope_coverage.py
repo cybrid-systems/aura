@@ -12,7 +12,7 @@ Verifies the AC1-AC5 surface:
     impact_scope_cross_fn_instrs_total{0}.
   - service_dirty.cpp wires the new overload + bumps both counters.
   - evaluator_primitives_query.cpp registers query:impact-scope-stats
-    primitive with schema-2179 / issue-2179 / wired sentinel +
+    primitive with schema-impact-scope-unresolved-callee-total-compat / signature-impact-scope-unresolved-callee-total-compat / wired sentinel +
     blocks-total key + instrs-total key.
   - test_instruction_level_impact_partial.cpp has AC7
     function call + Issue #2179 source-cite.
@@ -78,11 +78,11 @@ CONTRACT_ROWS = [
             r'"query:impact-scope-stats"',
             r"impact-scope-cross-fn-blocks-total",
             r"impact-scope-cross-fn-instrs-total",
-            r"schema-2179",
-            # Issue #2246 — 2 new query keys + schema-2246 lineage
+            r"schema-impact-scope-unresolved-callee-total-compat",
+            # Issue #2246 — 2 new query keys + schema-impact-scope-unresolved-callee-total-compat-a lineage
             r"impact-scope-cross-fn-indirect-total",
             r"impact-scope-unresolved-callee-total",
-            r"schema-2246",
+            r"schema-impact-scope-unresolved-callee-total-compat-a",
         ],
     },
     {
@@ -91,7 +91,7 @@ CONTRACT_ROWS = [
         "patterns": [
             r"ac7_cross_function_instr",
             r"Issue #2179",
-            r'schema-2179"\)\s*==\s*2179',
+            r'schema-impact-scope-unresolved-callee-total-compat"\)\s*==\s*2179',
             r'impact-scope-cross-fn-wired"\)\s*==\s*1',
         ],
     },
@@ -174,9 +174,9 @@ def self_test() -> int:
         '    insert_kv("impact-scope-cross-fn-instrs-total", 1);\n'
         '    insert_kv("impact-scope-cross-fn-indirect-total", 1);\n'
         '    insert_kv("impact-scope-unresolved-callee-total", 1);\n'
-        '    insert_kv("schema-2179", 2179);\n'
-        '    insert_kv("schema-2246", 2246);\n'
-        '    insert_kv("issue-2246", 2246);\n'
+        '    insert_kv("schema-impact-scope-unresolved-callee-total-compat", 2179);\n'
+        '    insert_kv("schema-impact-scope-unresolved-callee-total-compat-a", 2246);\n'
+        '    insert_kv("signature-impact-scope-unresolved-callee-total-compat-a", 2246);\n'
         '    insert_kv("impact-scope-cross-fn-wired", 1);\n'
         ");\n"
     )
@@ -186,7 +186,7 @@ def self_test() -> int:
         "static void ac7_cross_function_instr() {}\n"
         "static void ac8_cross_function_indirect() {}\n"
         "static void ac9_cross_function_unresolved() {}\n"
-        'CHECK(href(cs, "schema-2179") == 2179, "schema-2179 sentinel");\n'
+        'CHECK(href(cs, "schema-impact-scope-unresolved-callee-total-compat") == 2179, "schema-impact-scope-unresolved-callee-total-compat sentinel");\n'
         'CHECK(href(cs, "impact-scope-cross-fn-wired") == 1, "wired sentinel");\n'
     )
     stubs = {

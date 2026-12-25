@@ -250,7 +250,8 @@ static void ac5_source_and_gate() {
     CHECK(bh.find("aura_get_closure_stable_func_id") != std::string::npos,
           "AC5: getter in bridge.h");
     CHECK(bh.find("Issue #2550") != std::string::npos, "AC5: bridge.h cites #2550");
-    CHECK(q.find("schema-2550") != std::string::npos, "AC5: schema-2550 query key");
+    CHECK(q.find("schema-named-closure-stable-id-at-create-wired-compat") != std::string::npos,
+          "AC5: schema-named-closure-stable-id-at-create-wired-compat query key");
     CHECK(q.find("named-closure-stable-id-at-create-wired") != std::string::npos, "AC5: wired key");
     CHECK(!lint.empty(), "AC5: linter present");
     CHECK(cmake.find("test_named_closure_stable_id_at_create") != std::string::npos, "AC5: cmake");
@@ -259,9 +260,11 @@ static void ac5_source_and_gate() {
           "AC5: build.py cmd");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2550") == 2550, "AC5: query schema-2550");
+    CHECK(href(cs, "schema-named-closure-stable-id-at-create-wired-compat") == 2550,
+          "AC5: query schema-named-closure-stable-id-at-create-wired-compat");
     CHECK(href(cs, "named-closure-stable-id-at-create-wired") == 1, "AC5: query wired");
-    CHECK(href(cs, "issue-2550") == 2550, "AC5: issue-2550");
+    CHECK(href(cs, "signature-named-closure-stable-id-at-create-wired-compat") == 2550,
+          "AC5: signature-named-closure-stable-id-at-create-wired-compat");
 }
 
 // ── Issue #2857: atomic eval cleanup (single ordered transaction).
@@ -755,7 +758,8 @@ static void ac2692_skip_additive_to() {
     aura_set_aot_metrics(nullptr);
 }
 
-// ── #2692 AC5: query surface + schema-2692 + issue-2692 + lineage preserved ──
+// ── #2692 AC5: query surface + schema-cross-eval-sid-owner-mismatch-wired-compat +
+// signature-cross-eval-sid-owner-mismatch-wired-compat + lineage preserved ──
 static void ac2692_query_surface_wired() {
     std::println("\n--- #2692 AC5: query surface + schema sentinels ---");
     if (light_stable_map_stub()) {
@@ -773,10 +777,13 @@ static void ac2692_query_surface_wired() {
           "AC5: cross-eval-sid-owner-mismatch-total queryable");
     CHECK(href(cs, "cross-eval-sid-owner-mismatch-wired") == 1,
           "AC5: cross-eval-sid-owner-mismatch-wired sentinel present");
-    CHECK(href(cs, "schema-2692") == 2692, "AC5: schema-2692 sentinel present");
-    CHECK(href(cs, "issue-2692") == 2692, "AC5: issue-2692 sentinel present");
+    CHECK(href(cs, "schema-cross-eval-sid-owner-mismatch-wired-compat") == 2692,
+          "AC5: schema-cross-eval-sid-owner-mismatch-wired-compat sentinel present");
+    CHECK(href(cs, "signature-cross-eval-sid-owner-mismatch-wired-compat") == 2692,
+          "AC5: signature-cross-eval-sid-owner-mismatch-wired-compat sentinel present");
     // #2550 / #2670 lineage preserved (schema + source).
-    CHECK(href(cs, "schema-2550") == 2550, "AC5: schema-2550 lineage preserved");
+    CHECK(href(cs, "schema-named-closure-stable-id-at-create-wired-compat") == 2550,
+          "AC5: schema-named-closure-stable-id-at-create-wired-compat lineage preserved");
     CHECK(href(cs, "schema-2670") == 2670, "AC5: schema-2670 lineage preserved");
 }
 
@@ -803,8 +810,10 @@ static void ac2692_source_and_no_design() {
 
     CHECK(q.find("cross-eval-sid-owner-mismatch-total") != std::string::npos,
           "AC6: q exposes counter key");
-    CHECK(q.find("schema-2692") != std::string::npos, "AC6: q exposes schema-2692 sentinel");
-    CHECK(q.find("issue-2692") != std::string::npos, "AC6: q exposes issue-2692 sentinel");
+    CHECK(q.find("schema-cross-eval-sid-owner-mismatch-wired-compat") != std::string::npos,
+          "AC6: q exposes schema-cross-eval-sid-owner-mismatch-wired-compat sentinel");
+    CHECK(q.find("signature-cross-eval-sid-owner-mismatch-wired-compat") != std::string::npos,
+          "AC6: q exposes signature-cross-eval-sid-owner-mismatch-wired-compat sentinel");
 
     CHECK(!lint.empty(), "AC6: linter file present");
 
@@ -911,12 +920,15 @@ static void ac2713_5_query_keys_added() {
           "AC5: query exposes cross-eval-epoch-bump-last-owner");
     CHECK(q.find("cross-eval-epoch-bump-wired") != std::string::npos,
           "AC5: query exposes cross-eval-epoch-bump-wired sentinel");
-    CHECK(q.find("schema-2713") != std::string::npos, "AC5: schema-2713 sentinel");
-    CHECK(q.find("issue-2713") != std::string::npos, "AC5: issue-2713 sentinel");
+    CHECK(q.find("schema-cross-eval-epoch-bump-wired-compat") != std::string::npos,
+          "AC5: schema-cross-eval-epoch-bump-wired-compat sentinel");
+    CHECK(q.find("signature-cross-eval-epoch-bump-wired-compat") != std::string::npos,
+          "AC5: signature-cross-eval-epoch-bump-wired-compat sentinel");
     // Prior #2670 / #2692 / #2606 / #2046 surface preserved (regression).
     CHECK(q.find("reemit-cross-eval-candidate-skipped-total") != std::string::npos,
           "AC5: #2606 surface preserved");
-    CHECK(q.find("schema-2606") != std::string::npos, "AC5: schema-2606 preserved");
+    CHECK(q.find("schema-reemit-cross-eval-filter-wired-compat") != std::string::npos,
+          "AC5: schema-reemit-cross-eval-filter-wired-compat preserved");
     CHECK(q.find("schema-2670") != std::string::npos ||
               q.find("stable-func-id-sole-primary-wired") != std::string::npos,
           "AC5: #2670 surface preserved");
@@ -990,10 +1002,12 @@ static void ac2744_4_query_and_counters() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("cross-eval-epoch-action-throttled-total") != std::string::npos,
           "AC4: query key throttled-total");
-    CHECK(q.find("schema-2744") != std::string::npos, "AC4: schema-2744");
+    CHECK(q.find("schema-cross-eval-epoch-action-throttled-total-compat") != std::string::npos,
+          "AC4: schema-cross-eval-epoch-action-throttled-total-compat");
     CHECK(q.find("cross-eval-epoch-bump-total") != std::string::npos,
           "AC4: #2713 bump-total preserved");
-    CHECK(q.find("schema-2713") != std::string::npos, "AC4: schema-2713 preserved");
+    CHECK(q.find("schema-cross-eval-epoch-bump-wired-compat") != std::string::npos,
+          "AC4: schema-cross-eval-epoch-bump-wired-compat preserved");
     CHECK(cross_eval_epoch_action_throttled_total_v_read() >= 0, "AC4: throttled accessor live");
 }
 
@@ -1137,13 +1151,20 @@ static void ac2841_4_soft_opt_in_production_default() {
 static void ac2841_5_query_additive() {
     std::println("\n--- #2841 AC5: additive query; preserve 2713/2744 ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2841") != std::string::npos, "AC5: schema-2841");
-    CHECK(q.find("issue-2841") != std::string::npos, "AC5: issue-2841");
+    CHECK(q.find("schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat") !=
+              std::string::npos,
+          "AC5: schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat");
+    CHECK(q.find("signature-cross-eval-epoch-cascade-owner-scoped-default-wired-compat") !=
+              std::string::npos,
+          "AC5: signature-cross-eval-epoch-cascade-owner-scoped-default-wired-compat");
     CHECK(q.find("cross-eval-epoch-cascade-owner-scoped-default-wired") != std::string::npos,
           "AC5: cascade owner-scoped default wired key");
-    CHECK(q.find("schema-2744") != std::string::npos, "AC5: schema-2744 preserved");
-    CHECK(q.find("schema-2713") != std::string::npos, "AC5: schema-2713 preserved");
-    CHECK(q.find("schema-2606") != std::string::npos, "AC5: schema-2606 preserved");
+    CHECK(q.find("schema-cross-eval-epoch-action-throttled-total-compat") != std::string::npos,
+          "AC5: schema-cross-eval-epoch-action-throttled-total-compat preserved");
+    CHECK(q.find("schema-cross-eval-epoch-bump-wired-compat") != std::string::npos,
+          "AC5: schema-cross-eval-epoch-bump-wired-compat preserved");
+    CHECK(q.find("schema-reemit-cross-eval-filter-wired-compat") != std::string::npos,
+          "AC5: schema-reemit-cross-eval-filter-wired-compat preserved");
 }
 
 static void ac2841_6_source_and_linter() {
@@ -1173,7 +1194,7 @@ static void ac2841_6_source_and_linter() {
 // AC2 Soft / single-eval → joint bump (force path)
 // AC3 force-bump still available for process-wide recovery
 // AC4 same-eval joint / sid owner asserts preserved
-// AC5 schema-2951 + hard-owner-scoped / hard-global-bump keys
+// AC5 schema-cross-eval-hard-owner-scoped-wired-compat + hard-owner-scoped / hard-global-bump keys
 // AC6 source-cite + linter
 
 static void ac2951_1_hard_owner_scoped_no_joint_advance() {
@@ -1277,19 +1298,26 @@ static void ac2951_4_same_eval_joint_preserved() {
 }
 
 static void ac2951_5_query_additive() {
-    std::println("\n--- #2951 AC5: additive schema-2951 keys ---");
+    std::println(
+        "\n--- #2951 AC5: additive schema-cross-eval-hard-owner-scoped-wired-compat keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2951") != std::string::npos, "2951 AC5: schema-2951");
-    CHECK(q.find("issue-2951") != std::string::npos, "2951 AC5: issue-2951");
+    CHECK(q.find("schema-cross-eval-hard-owner-scoped-wired-compat") != std::string::npos,
+          "2951 AC5: schema-cross-eval-hard-owner-scoped-wired-compat");
+    CHECK(q.find("signature-cross-eval-hard-owner-scoped-wired-compat") != std::string::npos,
+          "2951 AC5: signature-cross-eval-hard-owner-scoped-wired-compat");
     CHECK(q.find("cross-eval-hard-owner-scoped-total") != std::string::npos,
           "2951 AC5: hard-owner-scoped-total");
     CHECK(q.find("cross-eval-hard-global-bump-total") != std::string::npos,
           "2951 AC5: hard-global-bump-total");
     CHECK(q.find("cross-eval-hard-owner-scoped-armed") != std::string::npos,
           "2951 AC5: hard-owner-scoped-armed");
-    CHECK(q.find("schema-2841") != std::string::npos, "2951 AC5: schema-2841 preserved");
-    CHECK(q.find("schema-2744") != std::string::npos, "2951 AC5: schema-2744 preserved");
-    CHECK(q.find("schema-2713") != std::string::npos, "2951 AC5: schema-2713 preserved");
+    CHECK(q.find("schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat") !=
+              std::string::npos,
+          "2951 AC5: schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat preserved");
+    CHECK(q.find("schema-cross-eval-epoch-action-throttled-total-compat") != std::string::npos,
+          "2951 AC5: schema-cross-eval-epoch-action-throttled-total-compat preserved");
+    CHECK(q.find("schema-cross-eval-epoch-bump-wired-compat") != std::string::npos,
+          "2951 AC5: schema-cross-eval-epoch-bump-wired-compat preserved");
 }
 
 static void ac2951_6_source_and_linter() {
@@ -1438,18 +1466,25 @@ static void ac3025_3_service_cascade_unchanged() {
 }
 
 static void ac3025_4_query_additive() {
-    std::println("\n--- #3025 AC4: additive schema-3025 keys ---");
+    std::println(
+        "\n--- #3025 AC4: additive schema-reemit-owner-missing-reject-wired-compat keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-3025") != std::string::npos, "3025 AC4: schema-3025");
-    CHECK(q.find("issue-3025") != std::string::npos, "3025 AC4: issue-3025");
+    CHECK(q.find("schema-reemit-owner-missing-reject-wired-compat") != std::string::npos,
+          "3025 AC4: schema-reemit-owner-missing-reject-wired-compat");
+    CHECK(q.find("signature-reemit-owner-missing-reject-wired-compat") != std::string::npos,
+          "3025 AC4: signature-reemit-owner-missing-reject-wired-compat");
     CHECK(q.find("reemit-owner-missing-reject-total") != std::string::npos,
           "3025 AC4: reject-total");
     CHECK(q.find("reemit-owner-missing-reject-wired") != std::string::npos, "3025 AC4: wired");
-    CHECK(q.find("schema-2951") != std::string::npos, "3025 AC4: schema-2951 preserved");
-    CHECK(q.find("schema-2841") != std::string::npos, "3025 AC4: schema-2841 preserved");
+    CHECK(q.find("schema-cross-eval-hard-owner-scoped-wired-compat") != std::string::npos,
+          "3025 AC4: schema-cross-eval-hard-owner-scoped-wired-compat preserved");
+    CHECK(q.find("schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat") !=
+              std::string::npos,
+          "3025 AC4: schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat preserved");
     CompilerService cs;
-    CHECK(href(cs, "schema-3025") == 3025 || href(cs, "schema-3025") == -1,
-          "3025 AC4: schema-3025 queryable or soft miss");
+    CHECK(href(cs, "schema-reemit-owner-missing-reject-wired-compat") == 3025 ||
+              href(cs, "schema-reemit-owner-missing-reject-wired-compat") == -1,
+          "3025 AC4: schema-reemit-owner-missing-reject-wired-compat queryable or soft miss");
 }
 
 static void ac3025_5_source_and_linter() {

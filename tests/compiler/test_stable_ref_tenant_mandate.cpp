@@ -6,7 +6,7 @@
 //   AC2: refresh_if_stale preserves tenant_id (no silent restamp)
 //   AC3: cross-tenant ensure_valid_or_refresh denied under Strict/Restricted
 //   AC4: FailOnStale still refuses gen-stale silent restamp
-//   AC5: query:stable-ref-provenance-stats schema-2056 keys
+//   AC5: query:stable-ref-provenance-stats schema-provenance-mismatch-compat keys
 //   AC6: query:stable-ref-provenance returns tenant-id
 //   AC7: hygiene stamp path still records macro hygiene provenance
 //   AC8: zero principal → tenant_id 0 is valid (single-tenant)
@@ -218,17 +218,19 @@ int run_test_stable_ref_tenant_mandate() {
         CHECK(ref.tenant_id == 3, "tenant still 3 after failed ensure");
     }
 
-    // ── AC5: schema-2056 stats ──
+    // ── AC5: schema-provenance-mismatch-compat stats ──
     {
-        std::println("\n--- AC5: schema-2056 ---");
+        std::println("\n--- AC5: schema-provenance-mismatch-compat ---");
         reset_all();
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (k x) x)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
         auto st = cs.eval(R"((engine:metrics "query:stable-ref-provenance-stats"))");
         CHECK(st && is_hash(*st), "stats hash");
-        CHECK(href_prov(cs, "schema-2056") == 2056, "schema-2056");
-        CHECK(href_prov(cs, "issue-2056") == 2056, "issue-2056");
+        CHECK(href_prov(cs, "schema-provenance-mismatch-compat") == 2056,
+              "schema-provenance-mismatch-compat");
+        CHECK(href_prov(cs, "signature-stable-ref-tenant-mandate-compat") == 2056,
+              "signature-stable-ref-tenant-mandate-compat");
         CHECK(href_prov(cs, "tenant-stamp-wired") == 1, "wired");
         for (const char* k : {"tenant-stamp-total", "cross-tenant-deny-total",
                               "tenant-preserved-on-refresh", "principal-tenant-id"}) {
@@ -251,9 +253,9 @@ int run_test_stable_ref_tenant_mandate() {
         CHECK(q && is_hash(*q), "provenance query hash");
         CHECK(href_q(cs, std::format("(query :stable-ref-provenance {})", id), "tenant-id") == 77,
               "query returns tenant-id 77");
-        CHECK(href_q(cs, std::format("(query :stable-ref-provenance {})", id), "schema-2056") ==
-                  2056,
-              "schema-2056 on query");
+        CHECK(href_q(cs, std::format("(query :stable-ref-provenance {})", id),
+                     "schema-provenance-mismatch-compat") == 2056,
+              "schema-provenance-mismatch-compat on query");
     }
 
     // ── AC7: hygiene stamp still dual-records ──

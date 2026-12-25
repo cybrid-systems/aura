@@ -13,7 +13,7 @@
 //
 //   AC1: Forced reemit outside → soft-enter (opt-in) or defer (never silent)
 //   AC2: Soft path does not break baseline reemit / inside-boundary path
-//   AC3: Query exposes three counters + schema-2114
+//   AC3: Query exposes three counters + schema-schema-d
 //   AC4: Existing reemit wiring still present (source + soft path green)
 //   AC5: Policy docs in this header + query enable keys
 
@@ -224,7 +224,7 @@ static void ac2_inside_boundary_baseline() {
 }
 
 static void ac3_query_surface() {
-    std::println("\n--- AC3: query counters + schema-2114 ---");
+    std::println("\n--- AC3: query counters + schema-schema-d ---");
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     ReemitFixture rf;
     EmitFixture ef;
@@ -235,8 +235,8 @@ static void ac3_query_surface() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2114") == 2114, "schema-2114");
-    CHECK(href(cs, "issue-2114") == 2114, "issue-2114");
+    CHECK(href(cs, "schema-schema-d") == 2114, "schema-schema-d");
+    CHECK(href(cs, "signature-case-b") == 2114, "signature-case-b");
     CHECK(href(cs, "reemit-handshake-wired") == 1, "wired");
     CHECK(href(cs, "reemit-outside-boundary-total") >= 1, "outside query");
     CHECK(href(cs, "reemit-soft-boundary-entered-total") >= 1, "soft query");
@@ -266,7 +266,7 @@ static void ac4_existing_reemit_wiring() {
     CHECK(mb.find("deferred_reemit") != std::string::npos ||
               mb.find("aura_hot_update_has_deferred_reemit") != std::string::npos,
           "boundary exit drain");
-    CHECK(q.find("schema-2114") != std::string::npos, "query schema");
+    CHECK(q.find("schema-schema-d") != std::string::npos, "query schema");
     // Throttle preserved
     CHECK(bridge.find("should_throttle_reemit") != std::string::npos, "storm throttle retained");
 }
@@ -385,9 +385,9 @@ static void ac2604_soft_zero_cost() {
     aura_set_aot_metrics(nullptr);
 }
 
-// AC5: source-cite + schema-2604 cross-link + linter gate.
+// AC5: source-cite + schema-reemit-auto-drain-wired-compat cross-link + linter gate.
 static void ac2604_source_and_schema() {
-    std::println("\n--- #2604 AC5: source-cite + schema-2604 ---");
+    std::println("\n--- #2604 AC5: source-cite + schema-reemit-auto-drain-wired-compat ---");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto eval_cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.cpp");
@@ -408,13 +408,17 @@ static void ac2604_source_and_schema() {
     // Query surface cross-link.
     CHECK(obs_eval.find("reemit-auto-drain-on-boundary-exit-total") != std::string::npos,
           "AC5: query key on query:aot-reload-stats");
-    CHECK(obs_eval.find("schema-2604") != std::string::npos, "AC5: schema-2604");
+    CHECK(obs_eval.find("schema-reemit-auto-drain-wired-compat") != std::string::npos,
+          "AC5: schema-reemit-auto-drain-wired-compat");
     // Build.py gate wired.
     CHECK(build.find("cmd_reemit_auto_drain_boundary_2604_coverage") != std::string::npos,
           "AC5: build.py cmd helper");
     // Compatibility: prior schemas preserved.
-    CHECK(obs_eval.find("schema-2165") != std::string::npos, "AC5: schema-2165 retained");
-    CHECK(obs_eval.find("schema-2232") != std::string::npos, "AC5: schema-2232 retained");
+    CHECK(obs_eval.find("schema-aot-reload-auto-retry-enabled-compat") != std::string::npos,
+          "AC5: schema-aot-reload-auto-retry-enabled-compat retained");
+    CHECK(obs_eval.find("schema-aot-reload-region-staging-policy-wired-compat") !=
+              std::string::npos,
+          "AC5: schema-aot-reload-region-staging-policy-wired-compat retained");
 }
 
 } // namespace

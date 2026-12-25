@@ -6,7 +6,8 @@
 //   AC2: Full/production HARD + truncated → full-solve attempt; reject or recover
 //   AC3: incomplete non-vacuous blame under HARD same policy surface
 //   AC4: happy path SOLVED !truncated complete → zero full-solve (no recover/reject)
-//   AC5: schema-2458 + source-cite commit_ok_after_delta_snapshot / composite
+//   AC5: schema-truncate-commit-hard-enabled-compat + source-cite commit_ok_after_delta_snapshot /
+//   composite
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -210,14 +211,17 @@ static void ac5_source_and_schema() {
     CHECK(impl.find("commit_ok_after_delta_snapshot") != std::string::npos, "AC5: impl helper");
     CHECK(aud.find("truncate_commit_observe_total") != std::string::npos, "AC5: counters");
     CHECK(aud.find("AURA_TRUNCATE_COMMIT_HARD") != std::string::npos, "AC5: env HARD");
-    CHECK(q.find("schema-2458") != std::string::npos, "AC5: schema-2458");
+    CHECK(q.find("schema-truncate-commit-hard-enabled-compat") != std::string::npos,
+          "AC5: schema-truncate-commit-hard-enabled-compat");
     CHECK(q.find("truncate-commit-observe-total") != std::string::npos, "AC5: query observe");
     CHECK(q.find("truncate-commit-reject-total") != std::string::npos, "AC5: query reject");
     CHECK(q.find("truncate-commit-full-solve-recover-total") != std::string::npos,
           "AC5: query recover");
     // Lineage keys retained
-    CHECK(q.find("schema-2308") != std::string::npos, "AC5: #2308 intact");
-    CHECK(q.find("schema-2277") != std::string::npos, "AC5: #2277 intact");
+    CHECK(q.find("schema-solver-snapshot-truncated-compat") != std::string::npos,
+          "AC5: #2308 intact");
+    CHECK(q.find("schema-delta-timeout-hard-gate-wired-compat") != std::string::npos,
+          "AC5: #2277 intact");
 }
 
 } // namespace

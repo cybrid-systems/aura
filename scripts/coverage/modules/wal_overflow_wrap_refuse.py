@@ -11,7 +11,7 @@ Contract (one row per AC):
        wal_append_fail_closed_active(); bumps wrap_total + wrap_refuse_total;
        no store (older mids preserved; #4005 adds a compensating
        PostureObserve inside the refuse branch)
-  AC2  Agent faces: wal-overflow-wrap-refuse-total + schema/issue-3838 on
+  AC2  Agent faces: wal-overflow-wrap-refuse-total + schema/signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse on
        security-audit-stats / security-posture / evolution-audit-decision /
        audit-wal-stats; durable mid miss + wrap_total>0 →
        last-se-reason "overflow_wrap_evicted" (vs empty never-emitted)
@@ -97,8 +97,8 @@ def main() -> int:
     # AC2 — Agent faces.
     for key in (
         "wal-overflow-wrap-refuse-total",
-        "schema-3838",
-        "issue-3838",
+        "schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+        "signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
         "overflow_wrap_evicted",
     ):
         must(f'"{key}"' if key != "overflow_wrap_evicted" else f'"{key}"', f"AC2 key {key}", prim)

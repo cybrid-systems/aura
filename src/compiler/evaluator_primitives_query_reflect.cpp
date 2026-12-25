@@ -184,11 +184,9 @@ template <typename Kv> void commit_health_insert_audit_faces(Kv& insert_kv) {
               static_cast<std::int64_t>(
                   aura::compiler::typed_audit::g_type_linear_proof_cleared_on_abort_wired.load(
                       std::memory_order_relaxed)));
-    (insert_kv("schema-3030", aura::compiler::typed_audit::kTypeLinearProofClearedOnAbortIssue),
-     insert_kv("schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
+    (insert_kv("schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
                aura::compiler::typed_audit::kTypeLinearProofClearedOnAbortIssue));
-    (insert_kv("issue-3030", aura::compiler::typed_audit::kTypeLinearProofClearedOnAbortIssue),
-     insert_kv("signature-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
+    (insert_kv("signature-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
                aura::compiler::typed_audit::kTypeLinearProofClearedOnAbortIssue));
     // Issue #3031: pending_full_solve / locality residual at commit.
     insert_kv("pending-full-solve-residual-last",
@@ -209,11 +207,9 @@ template <typename Kv> void commit_health_insert_audit_faces(Kv& insert_kv) {
                   aura::compiler::typed_audit::g_pending_full_solve_residual_wired.load(
                       std::memory_order_relaxed)));
     insert_kv("force-reason-pending-full-solve-residual", ::aura::scale::kBits16);
-    (insert_kv("schema-3031", aura::compiler::typed_audit::kPendingFullSolveResidualIssue),
-     insert_kv("schema-pending-full-solve-residual",
+    (insert_kv("schema-pending-full-solve-residual",
                aura::compiler::typed_audit::kPendingFullSolveResidualIssue));
-    (insert_kv("issue-3031", aura::compiler::typed_audit::kPendingFullSolveResidualIssue),
-     insert_kv("signature-pending-full-solve-residual",
+    (insert_kv("signature-pending-full-solve-residual",
                aura::compiler::typed_audit::kPendingFullSolveResidualIssue));
     // Issue #3032: rehydrate-miss → proof-invalidate → deopt.
     insert_kv("rehydrate-miss-invalidate-total",
@@ -232,11 +228,9 @@ template <typename Kv> void commit_health_insert_audit_faces(Kv& insert_kv) {
               static_cast<std::int64_t>(
                   aura::compiler::typed_audit::g_rehydrate_miss_invalidate_wired.load(
                       std::memory_order_relaxed)));
-    (insert_kv("schema-3032", aura::compiler::typed_audit::kRehydrateMissInvalidateIssue),
-     insert_kv("schema-rehydrate-miss-invalidate",
+    (insert_kv("schema-rehydrate-miss-invalidate",
                aura::compiler::typed_audit::kRehydrateMissInvalidateIssue));
-    (insert_kv("issue-3032", aura::compiler::typed_audit::kRehydrateMissInvalidateIssue),
-     insert_kv("signature-rehydrate-miss-invalidate",
+    (insert_kv("signature-rehydrate-miss-invalidate",
                aura::compiler::typed_audit::kRehydrateMissInvalidateIssue));
     // Issue #3063: steal/densify success invalidate-before-restamp.
     insert_kv("steal-densify-success-invalidate-total",
@@ -246,34 +240,26 @@ template <typename Kv> void commit_health_insert_audit_faces(Kv& insert_kv) {
               static_cast<std::int64_t>(
                   aura::compiler::typed_audit::g_steal_densify_success_invalidate_wired.load(
                       std::memory_order_relaxed)));
-    (insert_kv("schema-3063", aura::compiler::typed_audit::kStealDensifySuccessInvalidateIssue),
-     insert_kv("schema-steal-densify-success-invalidate",
+    (insert_kv("schema-steal-densify-success-invalidate",
                aura::compiler::typed_audit::kStealDensifySuccessInvalidateIssue));
-    (insert_kv("issue-3063", aura::compiler::typed_audit::kStealDensifySuccessInvalidateIssue),
-     insert_kv("signature-steal-densify-success-invalidate",
+    (insert_kv("signature-steal-densify-success-invalidate",
                aura::compiler::typed_audit::kStealDensifySuccessInvalidateIssue));
     insert_kv("linear-fast-path-rehydrate-gen-elision-wired",
               static_cast<std::int64_t>(
                   aura::compiler::typed_audit::g_linear_fast_path_rehydrate_gen_elision_wired.load(
                       std::memory_order_relaxed)));
-    (insert_kv("schema-3085", aura::compiler::typed_audit::kLinearFastPathRehydrateGenElisionIssue),
-     insert_kv("schema-linear-fast-path-rehydrate-gen-elision",
+    (insert_kv("schema-linear-fast-path-rehydrate-gen-elision",
                aura::compiler::typed_audit::kLinearFastPathRehydrateGenElisionIssue));
-    (insert_kv("issue-3085", aura::compiler::typed_audit::kLinearFastPathRehydrateGenElisionIssue),
-     insert_kv("signature-linear-fast-path-rehydrate-gen-elision",
+    (insert_kv("signature-linear-fast-path-rehydrate-gen-elision",
                aura::compiler::typed_audit::kLinearFastPathRehydrateGenElisionIssue));
     insert_kv(
         "linear-fast-path-steal-densify-clear-complete-wired",
         static_cast<std::int64_t>(
             aura::compiler::typed_audit::g_linear_fast_path_steal_densify_clear_complete_wired.load(
                 std::memory_order_relaxed)));
-    (insert_kv("schema-3171",
-               aura::compiler::typed_audit::kLinearFastPathStealDensifyClearCompleteIssue),
-     insert_kv("schema-linear-fast-path-steal-densify-clear-complete",
+    (insert_kv("schema-linear-fast-path-steal-densify-clear-complete",
                aura::compiler::typed_audit::kLinearFastPathStealDensifyClearCompleteIssue));
-    (insert_kv("issue-3171",
-               aura::compiler::typed_audit::kLinearFastPathStealDensifyClearCompleteIssue),
-     insert_kv("signature-linear-fast-path-steal-densify-clear-complete",
+    (insert_kv("signature-linear-fast-path-steal-densify-clear-complete",
                aura::compiler::typed_audit::kLinearFastPathStealDensifyClearCompleteIssue));
 }
 
@@ -347,10 +333,8 @@ void register_query_castop_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("castop_density_hard_reject_total", hard_reject);
             insert_kv("castop-density-hard-wired", hard_wired);
             insert_kv("castop_density_hard_wired", hard_wired);
-            (insert_kv("schema-2319", ::aura::scale::kLiteralRAA),
-             insert_kv("schema-castop-density-hard-wired-compat", ::aura::scale::kLiteralRAA));
-            (insert_kv("issue-2319", ::aura::scale::kLiteralRAA),
-             insert_kv("signature-castop-density-hard-wired-compat", ::aura::scale::kLiteralRAA));
+            (insert_kv("schema-castop-density-hard-wired-compat", ::aura::scale::kLiteralRAA));
+            (insert_kv("signature-castop-density-hard-wired-compat", ::aura::scale::kLiteralRAA));
             // Issue #2358: HARD policy force-JIT action (codegen, not type gate).
             //   - castop-density-hard-enabled: env AURA_CASTOP_DENSITY_HARD (0/1)
             //   - castop-density-hard-action-total: force-JIT fires under HARD=1
@@ -368,11 +352,9 @@ void register_query_castop_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("castop-density-hard-action-total", hard_action);
             insert_kv("castop_density_hard_action_total", hard_action);
             insert_kv("castop-density-hard-action-wired", 1);
-            (insert_kv("schema-2358", ::aura::scale::kLiteralSAA),
-             insert_kv("schema-castop-density-hard-action-wired-compat",
+            (insert_kv("schema-castop-density-hard-action-wired-compat",
                        ::aura::scale::kLiteralSAA));
-            (insert_kv("issue-2358", ::aura::scale::kLiteralSAA),
-             insert_kv("signature-castop-density-hard-action-wired-compat",
+            (insert_kv("signature-castop-density-hard-action-wired-compat",
                        ::aura::scale::kLiteralSAA));
             // Issue #2459: production closed-loop streak + gate reject.
             //   - castop-density-streak: consecutive over-budget unannotated
@@ -394,11 +376,9 @@ void register_query_castop_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("castop-density-soft-warn-total", soft_warn);
             insert_kv("castop-density-production-default-wired", prod_wired);
             insert_kv("castop_density_production_default_wired", prod_wired);
-            (insert_kv("schema-2459", ::aura::scale::kLiteralTAA),
-             insert_kv("schema-castop-density-production-default-wired-compat",
+            (insert_kv("schema-castop-density-production-default-wired-compat",
                        ::aura::scale::kLiteralTAA));
-            (insert_kv("issue-2459", ::aura::scale::kLiteralTAA),
-             insert_kv("signature-castop-density-production-default-wired-compat",
+            (insert_kv("signature-castop-density-production-default-wired-compat",
                        ::aura::scale::kLiteralTAA));
             std::size_t hidx = 0;
             {
@@ -513,11 +493,9 @@ void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("audit-mid",
                       static_cast<std::int64_t>(
                           typed_audit::g_last_stamped_audit_mid.load(std::memory_order_relaxed)));
-            (insert_kv("schema-3091", ::aura::scale::kLiteralUAA),
-             insert_kv("schema-type-linear-commit-proof-stamper-bound-compat",
+            (insert_kv("schema-type-linear-commit-proof-stamper-bound-compat",
                        ::aura::scale::kLiteralUAA));
-            (insert_kv("issue-3091", ::aura::scale::kLiteralUAA),
-             insert_kv("signature-type-linear-commit-proof-stamper-bound-compat",
+            (insert_kv("signature-type-linear-commit-proof-stamper-bound-compat",
                        ::aura::scale::kLiteralUAA));
             // force-reason code legend
             insert_kv("force-reason-ok", 0);
@@ -538,11 +516,9 @@ void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
                           ::aura::compiler::g_layered_evidence_diverge_force_full_sample_total.load(
                               std::memory_order_relaxed)));
             insert_kv("layered-evidence-diverge-phase5-consume-wired", 1);
-            (insert_kv("schema-2979", ::aura::scale::kLiteralVAA),
-             insert_kv("schema-layered-evidence-diverge-phase5-consume-wired-compat",
+            (insert_kv("schema-layered-evidence-diverge-phase5-consume-wired-compat",
                        ::aura::scale::kLiteralVAA));
-            (insert_kv("issue-2979", ::aura::scale::kLiteralVAA),
-             insert_kv("signature-layered-evidence-diverge-phase5-consume-wired-compat",
+            (insert_kv("signature-layered-evidence-diverge-phase5-consume-wired-compat",
                        ::aura::scale::kLiteralVAA));
             // Issue #2981: same-txn proof bind on empty-after-fence miss.
             insert_kv("type-linear-proof-reject-empty-after-fence-total",
@@ -551,11 +527,9 @@ void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
                               type_linear_proof_reject_empty_after_fence_total_v_read()));
             insert_kv("type-linear-proof-empty-after-fence-wired", 1);
             insert_kv("force-reason-occurrence-empty-after-fence", 11);
-            (insert_kv("schema-2981", ::aura::scale::kLiteralWAA),
-             insert_kv("schema-type-linear-proof-empty-after-fence-wired-compat",
+            (insert_kv("schema-type-linear-proof-empty-after-fence-wired-compat",
                        ::aura::scale::kLiteralWAA));
-            (insert_kv("issue-2981", ::aura::scale::kLiteralWAA),
-             insert_kv("signature-type-linear-proof-empty-after-fence-wired-compat",
+            (insert_kv("signature-type-linear-proof-empty-after-fence-wired-compat",
                        ::aura::scale::kLiteralWAA));
             // Issue #2984: compact vs last proof linear_root_count.
             insert_kv("linear-compact-root-check-total",
@@ -570,41 +544,27 @@ void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
                 static_cast<std::int64_t>(
                     aura::compiler::typed_audit::linear_compact_root_mismatch_total_v_read()));
             insert_kv("linear-compact-root-mismatch-wired", 1);
-            (insert_kv("schema-2984", ::aura::scale::kLiteralXAA),
-             insert_kv("schema-linear-compact-root-mismatch-wired-compat-a",
+            (insert_kv("schema-linear-compact-root-mismatch-wired-compat-a",
                        ::aura::scale::kLiteralXAA));
-            (insert_kv("issue-2984", ::aura::scale::kLiteralXAA),
-             insert_kv("signature-linear-compact-root-mismatch-wired-compat",
+            (insert_kv("signature-linear-compact-root-mismatch-wired-compat",
                        ::aura::scale::kLiteralXAA));
-            (insert_kv("schema-2673", ::aura::scale::kLiteralYAA),
-             insert_kv("schema-linear-compact-root-mismatch-wired-compat",
+            (insert_kv("schema-linear-compact-root-mismatch-wired-compat",
                        ::aura::scale::kLiteralYAA));
-            (insert_kv("schema-2899", ::aura::scale::kLiteralSX),
-             insert_kv("schema-linear-ir-fastpath-wired-compat", ::aura::scale::kLiteralSX));
-            (insert_kv("schema-2908", ::aura::scale::kLiteralZAA),
-             insert_kv("schema-aura-compiler-shape-k-shape-compact-no-global-bump",
+            (insert_kv("schema-linear-ir-fastpath-wired-compat", ::aura::scale::kLiteralSX));
+            (insert_kv("schema-aura-compiler-shape-k-shape-compact-no-global-bump",
                        ::aura::scale::kLiteralZAA));
             insert_kv("commit-readiness-wired", 1); // #2553 lineage face
-            (insert_kv("schema-2613", kTypeLinearCommitHealthIssue),
-             insert_kv("schema-type-linear-commit-health", kTypeLinearCommitHealthIssue));
-            (insert_kv("issue-2613", kTypeLinearCommitHealthIssue),
-             insert_kv("signature-type-linear-commit-health", kTypeLinearCommitHealthIssue));
+            (insert_kv("schema-type-linear-commit-health", kTypeLinearCommitHealthIssue));
+            (insert_kv("signature-type-linear-commit-health", kTypeLinearCommitHealthIssue));
             // Lineage schemas (detailed queries remain authoritative)
-            (insert_kv("schema-2553", ::aura::scale::kLiteralABA),
-             insert_kv("schema-commit-readiness-wired-compat", ::aura::scale::kLiteralABA));
-            (insert_kv("schema-2558", ::aura::scale::kLiteralBBA),
-             insert_kv("schema-coercion-prov-slo-force-full-pending-compat",
+            (insert_kv("schema-commit-readiness-wired-compat", ::aura::scale::kLiteralABA));
+            (insert_kv("schema-coercion-prov-slo-force-full-pending-compat",
                        ::aura::scale::kLiteralBBA));
-            (insert_kv("schema-2545", ::aura::scale::kLiteralXD),
-             insert_kv("schema-linear-force-rollback-wired-compat", ::aura::scale::kLiteralXD));
-            (insert_kv("schema-2563", ::aura::scale::kLiteralCBA),
-             insert_kv("schema-linear-cross-closure-wired-compat", ::aura::scale::kLiteralCBA));
-            (insert_kv("schema-2359", ::aura::scale::kLiteralDBA),
-             insert_kv("schema-memo-goal-epoch-health-wired-compat", ::aura::scale::kLiteralDBA));
-            (insert_kv("schema-2648", ::aura::scale::kLiteralEBA),
-             insert_kv("schema-coercion-evidence-loss-wired-compat", ::aura::scale::kLiteralEBA));
-            (insert_kv("issue-2648", ::aura::scale::kLiteralEBA),
-             insert_kv("signature-coercion-evidence-loss-wired-compat",
+            (insert_kv("schema-linear-force-rollback-wired-compat", ::aura::scale::kLiteralXD));
+            (insert_kv("schema-linear-cross-closure-wired-compat", ::aura::scale::kLiteralCBA));
+            (insert_kv("schema-memo-goal-epoch-health-wired-compat", ::aura::scale::kLiteralDBA));
+            (insert_kv("schema-coercion-evidence-loss-wired-compat", ::aura::scale::kLiteralEBA));
+            (insert_kv("signature-coercion-evidence-loss-wired-compat",
                        ::aura::scale::kLiteralEBA));
             // Issue #2911: unified refined-consistency hard gate face.
             {
@@ -623,10 +583,8 @@ void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
                 insert_kv("refined-consistency-recover-total",
                           static_cast<std::int64_t>(refined_consistency_recover_total_v_read()));
                 insert_kv("refined-consistency-face", refined_consistency_drift_face_hit() ? 1 : 0);
-                (insert_kv("schema-2911", kRefinedConsistencyGateIssue),
-                 insert_kv("schema-refined-consistency-gate", kRefinedConsistencyGateIssue));
-                (insert_kv("issue-2911", kRefinedConsistencyGateIssue),
-                 insert_kv("signature-refined-consistency-gate", kRefinedConsistencyGateIssue));
+                (insert_kv("schema-refined-consistency-gate", kRefinedConsistencyGateIssue));
+                (insert_kv("signature-refined-consistency-gate", kRefinedConsistencyGateIssue));
             }
             // Issue #2995: unified OccurrenceCommitHealth (single Agent fold).
             {
@@ -668,11 +626,9 @@ void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
                 insert_kv("occurrence-commit-health-recovered-ok", recovered);
                 insert_kv("occurrence-commit-health-fingerprint-ok", fp_ok);
                 insert_kv("occurrence-commit-health-wired", 1);
-                (insert_kv("schema-2995", kOccurrenceCommitHealthIssue),
-                 insert_kv("schema-aura-compiler-typed-audit-k-occurrence-commit-health",
+                (insert_kv("schema-aura-compiler-typed-audit-k-occurrence-commit-health",
                            kOccurrenceCommitHealthIssue));
-                (insert_kv("issue-2995", kOccurrenceCommitHealthIssue),
-                 insert_kv("signature-aura-compiler-typed-audit-k-occurrence-commit-health",
+                (insert_kv("signature-aura-compiler-typed-audit-k-occurrence-commit-health",
                            kOccurrenceCommitHealthIssue));
             }
 
@@ -715,10 +671,8 @@ void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
             };
             insert_kv("schema", kTypeLinearEvolutionSnapshotIssue);
             insert_kv("issue", kTypeLinearEvolutionSnapshotIssue);
-            (insert_kv("schema-2897", kTypeLinearEvolutionSnapshotIssue),
-             insert_kv("schema-type-linear-evolution-snapshot", kTypeLinearEvolutionSnapshotIssue));
-            (insert_kv("issue-2897", kTypeLinearEvolutionSnapshotIssue),
-             insert_kv("signature-type-linear-evolution-snapshot",
+            (insert_kv("schema-type-linear-evolution-snapshot", kTypeLinearEvolutionSnapshotIssue));
+            (insert_kv("signature-type-linear-evolution-snapshot",
                        kTypeLinearEvolutionSnapshotIssue));
             // #2553 readiness face
             insert_kv("readiness-bp", snap.readiness_bp);
@@ -735,10 +689,8 @@ void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("linear-root-count", snap.linear_root_count);
             insert_kv("last-proof-stamp", snap.last_proof_stamp);
             insert_kv("last-proof-mid", snap.last_proof_mid);
-            (insert_kv("schema-3016", ::aura::scale::kLiteralQW),
-             insert_kv("schema-sample-ratio-compat-a", ::aura::scale::kLiteralQW));
-            (insert_kv("issue-3016", ::aura::scale::kLiteralQW),
-             insert_kv("signature-sample-ratio-compat-a", ::aura::scale::kLiteralQW));
+            (insert_kv("schema-sample-ratio-compat-a", ::aura::scale::kLiteralQW));
+            (insert_kv("signature-sample-ratio-compat-a", ::aura::scale::kLiteralQW));
             // Issue #3091: additive proof audit_mid (TypeLinearCommitProof.audit_mid,
             // stamped from TLS boundary-noted mid / g_last_stamped_audit_mid).
             // Mirrors last-proof-mid but reads the proof's own audit_mid gauge
@@ -748,11 +700,9 @@ void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("audit-mid",
                       static_cast<std::int64_t>(
                           typed_audit::g_last_stamped_audit_mid.load(std::memory_order_relaxed)));
-            (insert_kv("schema-3091", ::aura::scale::kLiteralUAA),
-             insert_kv("schema-type-linear-commit-proof-stamper-bound-compat",
+            (insert_kv("schema-type-linear-commit-proof-stamper-bound-compat",
                        ::aura::scale::kLiteralUAA));
-            (insert_kv("issue-3091", ::aura::scale::kLiteralUAA),
-             insert_kv("signature-type-linear-commit-proof-stamper-bound-compat",
+            (insert_kv("signature-type-linear-commit-proof-stamper-bound-compat",
                        ::aura::scale::kLiteralUAA));
             // #2854 same-tx order totals
             insert_kv("proof-stamped-after-rebind-total", snap.proof_stamped_after_rebind_total);
@@ -783,10 +733,8 @@ void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("last-proof-would-allow-commit", snap.last_proof_would_allow_commit);
             insert_kv("force-reason-remount-last-zero",
                       aura::compiler::typed_audit::kRemountLastZeroForceReasonCode);
-            (insert_kv("schema-3789", ::aura::scale::kLiteralFBA),
-             insert_kv("schema-force-reason-remount-last-zero-compat", ::aura::scale::kLiteralFBA));
-            (insert_kv("issue-3789", ::aura::scale::kLiteralFBA),
-             insert_kv("signature-force-reason-remount-last-zero-compat",
+            (insert_kv("schema-force-reason-remount-last-zero-compat", ::aura::scale::kLiteralFBA));
+            (insert_kv("signature-force-reason-remount-last-zero-compat",
                        ::aura::scale::kLiteralFBA));
             insert_kv("type-linear-evolution-snapshot-wired", 1);
             // Issue #3116: abort dual-clear of last_coercions_ + TLS context.
@@ -798,11 +746,9 @@ void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
                       static_cast<std::int64_t>(
                           aura::compiler::g_coercion_abort_dual_clear_observe_total.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-3116", aura::compiler::kCoercionAbortDualClearIssue),
-             insert_kv("schema-aura-compiler-k-coercion-abort-dual-clear",
+            (insert_kv("schema-aura-compiler-k-coercion-abort-dual-clear",
                        aura::compiler::kCoercionAbortDualClearIssue));
-            (insert_kv("issue-3116", aura::compiler::kCoercionAbortDualClearIssue),
-             insert_kv("signature-aura-compiler-k-coercion-abort-dual-clear",
+            (insert_kv("signature-aura-compiler-k-coercion-abort-dual-clear",
                        aura::compiler::kCoercionAbortDualClearIssue));
             // Issue #3193: nested abort + concurrent densify/steal one face.
             insert_kv("abort-authority-hold-total",
@@ -816,62 +762,39 @@ void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
                       static_cast<std::int64_t>(
                           aura::compiler::typed_audit::g_abort_authority_hold_wired.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-3193", aura::compiler::typed_audit::kNestedAbortAuthorityFaceIssue),
-             insert_kv("schema-aura-compiler-typed-audit-k-nested-abort-authority-face",
+            (insert_kv("schema-aura-compiler-typed-audit-k-nested-abort-authority-face",
                        aura::compiler::typed_audit::kNestedAbortAuthorityFaceIssue));
-            (insert_kv("issue-3193", aura::compiler::typed_audit::kNestedAbortAuthorityFaceIssue),
-             insert_kv("signature-aura-compiler-typed-audit-k-nested-abort-authority-face",
+            (insert_kv("signature-aura-compiler-typed-audit-k-nested-abort-authority-face",
                        aura::compiler::typed_audit::kNestedAbortAuthorityFaceIssue));
-            (insert_kv("schema-3232",
-                       aura::compiler::typed_audit::kNestedAbortAuthorityFaceResidualIssue),
-             insert_kv("schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",
+            (insert_kv("schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",
                        aura::compiler::typed_audit::kNestedAbortAuthorityFaceResidualIssue));
-            (insert_kv("issue-3232",
-                       aura::compiler::typed_audit::kNestedAbortAuthorityFaceResidualIssue),
-             insert_kv("signature-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",
+            (insert_kv("signature-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",
                        aura::compiler::typed_audit::kNestedAbortAuthorityFaceResidualIssue));
             // Lineage preserved (detailed queries remain authoritative)
-            (insert_kv("schema-2613", ::aura::scale::kLiteralGBA),
-             insert_kv("schema-type-linear-commit-health", ::aura::scale::kLiteralGBA));
-            (insert_kv("schema-2697", ::aura::scale::kLiteralHBA),
-             insert_kv("schema-type-linear-commit-proof-audit-mid-compat",
+            (insert_kv("schema-type-linear-commit-health", ::aura::scale::kLiteralGBA));
+            (insert_kv("schema-type-linear-commit-proof-audit-mid-compat",
                        ::aura::scale::kLiteralHBA));
-            (insert_kv("schema-2842", ::aura::scale::kLiteralIBA),
-             insert_kv("schema-truth-wired-compat", ::aura::scale::kLiteralIBA));
-            (insert_kv("schema-2854", ::aura::scale::kLiteralKJ),
-             insert_kv("schema-ownership-rebind-same-tx-wired-compat", ::aura::scale::kLiteralKJ));
-            (insert_kv("schema-2860", ::aura::scale::kLiteralJBA),
-             insert_kv("schema-marker-compat-n",
+            (insert_kv("schema-truth-wired-compat", ::aura::scale::kLiteralIBA));
+            (insert_kv("schema-ownership-rebind-same-tx-wired-compat", ::aura::scale::kLiteralKJ));
+            (insert_kv("schema-marker-compat-n",
                        ::aura::scale::kLiteralJBA)); // hygiene/defuse/boundary axis sibling
-            (insert_kv("schema-2553", ::aura::scale::kLiteralABA),
-             insert_kv("schema-commit-readiness-wired-compat", ::aura::scale::kLiteralABA));
-            (insert_kv("schema-2621", ::aura::scale::kLiteralKBA),
-             insert_kv("schema-partial-cone-commit-gate-wired-compat", ::aura::scale::kLiteralKBA));
-            (insert_kv("schema-2704", ::aura::scale::kLiteralLBA),
-             insert_kv("schema-after-fence-wired-compat", ::aura::scale::kLiteralLBA));
-            (insert_kv("schema-2703", ::aura::scale::kLiteralMBA),
-             insert_kv("schema-goal-drop-wired-compat", ::aura::scale::kLiteralMBA));
-            (insert_kv("schema-2981", ::aura::scale::kLiteralWAA),
-             insert_kv("schema-type-linear-proof-empty-after-fence-wired-compat",
+            (insert_kv("schema-commit-readiness-wired-compat", ::aura::scale::kLiteralABA));
+            (insert_kv("schema-partial-cone-commit-gate-wired-compat", ::aura::scale::kLiteralKBA));
+            (insert_kv("schema-after-fence-wired-compat", ::aura::scale::kLiteralLBA));
+            (insert_kv("schema-goal-drop-wired-compat", ::aura::scale::kLiteralMBA));
+            (insert_kv("schema-type-linear-proof-empty-after-fence-wired-compat",
                        ::aura::scale::kLiteralWAA));
-            (insert_kv("issue-2981", ::aura::scale::kLiteralWAA),
-             insert_kv("signature-type-linear-proof-empty-after-fence-wired-compat",
+            (insert_kv("signature-type-linear-proof-empty-after-fence-wired-compat",
                        ::aura::scale::kLiteralWAA));
             insert_kv("type-linear-proof-empty-after-fence-wired", 1);
-            (insert_kv("schema-2962",
-                       aura::compiler::typed_audit::kConeOutsideGoalDropRecoverRejectIssue),
-             insert_kv("schema-cone-outside-goal-drop-recover-reject",
+            (insert_kv("schema-cone-outside-goal-drop-recover-reject",
                        aura::compiler::typed_audit::kConeOutsideGoalDropRecoverRejectIssue));
-            (insert_kv("issue-2962",
-                       aura::compiler::typed_audit::kConeOutsideGoalDropRecoverRejectIssue),
-             insert_kv("signature-cone-outside-goal-drop-recover-reject",
+            (insert_kv("signature-cone-outside-goal-drop-recover-reject",
                        aura::compiler::typed_audit::kConeOutsideGoalDropRecoverRejectIssue));
             // Issue #3546: sticky composite mid on last-proof-mid (no new query:*).
-            (insert_kv("schema-3546", aura::compiler::typed_audit::kCompositeTxnStickyMidIssue),
-             insert_kv("schema-aura-compiler-typed-audit-k-composite-txn-sticky-mid",
+            (insert_kv("schema-aura-compiler-typed-audit-k-composite-txn-sticky-mid",
                        aura::compiler::typed_audit::kCompositeTxnStickyMidIssue));
-            (insert_kv("issue-3546", aura::compiler::typed_audit::kCompositeTxnStickyMidIssue),
-             insert_kv("signature-aura-compiler-typed-audit-k-composite-txn-sticky-mid",
+            (insert_kv("signature-aura-compiler-typed-audit-k-composite-txn-sticky-mid",
                        aura::compiler::typed_audit::kCompositeTxnStickyMidIssue));
             insert_kv("composite-txn-sticky-mid-wired", 1);
 
@@ -1063,17 +986,12 @@ void register_query_type_health_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("component-castop-density-bp",
                       static_cast<std::int64_t>(snap.castop_density_bp));
             insert_kv("type-system-health-wired", 1);
-            (insert_kv("schema-2350", ::aura::scale::kLiteralNBA),
-             insert_kv("schema-type-system-health-wired-compat-c", ::aura::scale::kLiteralNBA));
-            (insert_kv("issue-2350", ::aura::scale::kLiteralNBA),
-             insert_kv("signature-type-system-health-wired-compat", ::aura::scale::kLiteralNBA));
+            (insert_kv("schema-type-system-health-wired-compat-c", ::aura::scale::kLiteralNBA));
+            (insert_kv("signature-type-system-health-wired-compat", ::aura::scale::kLiteralNBA));
             // Lineage sentinels (related schemas still independently queryable).
-            (insert_kv("schema-2282", ::aura::scale::kLiteralOBA),
-             insert_kv("schema-type-system-health-wired-compat", ::aura::scale::kLiteralOBA));
-            (insert_kv("schema-2284", ::aura::scale::kLiteralPBA),
-             insert_kv("schema-type-system-health-wired-compat-a", ::aura::scale::kLiteralPBA));
-            (insert_kv("schema-2287", ::aura::scale::kLiteralQBA),
-             insert_kv("schema-type-system-health-wired-compat-b", ::aura::scale::kLiteralQBA));
+            (insert_kv("schema-type-system-health-wired-compat", ::aura::scale::kLiteralOBA));
+            (insert_kv("schema-type-system-health-wired-compat-a", ::aura::scale::kLiteralPBA));
+            (insert_kv("schema-type-system-health-wired-compat-b", ::aura::scale::kLiteralQBA));
             // Issue #2462: next-action + repair_nodes closed-loop surface.
             //   next-action: string enum (ok|annotate-dynamic|expand-dirty|
             //     full-solve|rollback)
@@ -1110,11 +1028,9 @@ void register_query_type_health_parts(PrimRegistrar add, PairHeap& pairs,
                 }
             }
             insert_kv("type-system-health-next-action-wired", 1);
-            (insert_kv("schema-2462", ::aura::scale::kLiteralRBA),
-             insert_kv("schema-type-system-health-next-action-wired-compat",
+            (insert_kv("schema-type-system-health-next-action-wired-compat",
                        ::aura::scale::kLiteralRBA));
-            (insert_kv("issue-2462", ::aura::scale::kLiteralRBA),
-             insert_kv("signature-type-system-health-next-action-wired-compat",
+            (insert_kv("signature-type-system-health-next-action-wired-compat",
                        ::aura::scale::kLiteralRBA));
 
             std::size_t hidx = 0;
@@ -1287,11 +1203,9 @@ void register_query_concurrency_health_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("component-mailbox-under-boundary-wait-us-max",
                       static_cast<std::int64_t>(snap.mailbox_under_boundary_wait_us_max));
             insert_kv("mutation-concurrency-health-wired", 1);
-            (insert_kv("schema-2379", ::aura::scale::kLiteralSBA),
-             insert_kv("schema-mutation-concurrency-health-wired-compat",
+            (insert_kv("schema-mutation-concurrency-health-wired-compat",
                        ::aura::scale::kLiteralSBA));
-            (insert_kv("issue-2379", ::aura::scale::kLiteralSBA),
-             insert_kv("signature-mutation-concurrency-health-wired-compat",
+            (insert_kv("signature-mutation-concurrency-health-wired-compat",
                        ::aura::scale::kLiteralSBA));
             // Issue #2985: production admit close-loop (additive).
             insert_kv("mutation-concurrency-health-reject-total",
@@ -1302,11 +1216,9 @@ void register_query_concurrency_health_parts(PrimRegistrar add, PairHeap& pairs,
                 static_cast<std::int64_t>(g_mutation_concurrency_health_soft_observe_total.load(
                     std::memory_order_relaxed)));
             insert_kv("mutation-concurrency-health-admit-wired", 1);
-            (insert_kv("schema-2985", ::aura::scale::kLiteralTBA),
-             insert_kv("schema-mutation-concurrency-health-admit-wired-compat",
+            (insert_kv("schema-mutation-concurrency-health-admit-wired-compat",
                        ::aura::scale::kLiteralTBA));
-            (insert_kv("issue-2985", ::aura::scale::kLiteralTBA),
-             insert_kv("signature-mutation-concurrency-health-admit-wired-compat",
+            (insert_kv("signature-mutation-concurrency-health-admit-wired-compat",
                        ::aura::scale::kLiteralTBA));
             // Issue #3039: production ScopedParallel overlap hard-reject
             // (additive on existing health surface).
@@ -1316,37 +1228,24 @@ void register_query_concurrency_health_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("mutation-region-overlap-hard-reject-wired",
                       static_cast<std::int64_t>(
                           aura::compiler::mutation_region_overlap_hard_reject_wired_v_read()));
-            (insert_kv("schema-3039", ::aura::scale::kLiteralSJ),
-             insert_kv("schema-maybe-reject-health-wired-compat", ::aura::scale::kLiteralSJ));
-            (insert_kv("issue-3039", ::aura::scale::kLiteralSJ),
-             insert_kv("signature-maybe-reject-health-wired-compat", ::aura::scale::kLiteralSJ));
+            (insert_kv("schema-maybe-reject-health-wired-compat", ::aura::scale::kLiteralSJ));
+            (insert_kv("signature-maybe-reject-health-wired-compat", ::aura::scale::kLiteralSJ));
             // Lineage sentinels (existing queries remain authoritative).
-            (insert_kv("schema-2310", ::aura::scale::kLiteralOO),
-             insert_kv("schema-steal-snapshot-mismatch-force-deopt-total-compat",
+            (insert_kv("schema-steal-snapshot-mismatch-force-deopt-total-compat",
                        ::aura::scale::kLiteralOO));
-            (insert_kv("schema-2341", ::aura::scale::kLiteralMZ),
-             insert_kv("schema-densify-consistency-wired-compat", ::aura::scale::kLiteralMZ));
-            (insert_kv("schema-2349", ::aura::scale::kLiteralIJ),
-             insert_kv("schema-mutation-hold-slo-wired-compat", ::aura::scale::kLiteralIJ));
-            (insert_kv("schema-2312", ::aura::scale::kLiteralLD),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-compat",
+            (insert_kv("schema-densify-consistency-wired-compat", ::aura::scale::kLiteralMZ));
+            (insert_kv("schema-mutation-hold-slo-wired-compat", ::aura::scale::kLiteralIJ));
+            (insert_kv("schema-mutation-region-overlap-hard-reject-wired-compat",
                        ::aura::scale::kLiteralLD));
-            (insert_kv("schema-2378", ::aura::scale::kLiteralMD),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat",
+            (insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat",
                        ::aura::scale::kLiteralMD));
-            (insert_kv("schema-2511", ::aura::scale::kLiteralAD),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
+            (insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
                        ::aura::scale::kLiteralAD));
-            (insert_kv("issue-2511", ::aura::scale::kLiteralAD),
-             insert_kv("signature-marker-compat-j", ::aura::scale::kLiteralAD));
-            (insert_kv("schema-2551", ::aura::scale::kLiteralBD),
-             insert_kv("schema-marker-compat-m", ::aura::scale::kLiteralBD));
-            (insert_kv("issue-2551", ::aura::scale::kLiteralBD),
-             insert_kv("signature-marker-compat-k", ::aura::scale::kLiteralBD));
-            (insert_kv("schema-2903", ::aura::scale::kLiteralED),
-             insert_kv("schema-marker-compat-p", ::aura::scale::kLiteralED));
-            (insert_kv("issue-2903", ::aura::scale::kLiteralED),
-             insert_kv("signature-marker-compat-o", ::aura::scale::kLiteralED));
+            (insert_kv("signature-marker-compat-j", ::aura::scale::kLiteralAD));
+            (insert_kv("schema-marker-compat-m", ::aura::scale::kLiteralBD));
+            (insert_kv("signature-marker-compat-k", ::aura::scale::kLiteralBD));
+            (insert_kv("schema-marker-compat-p", ::aura::scale::kLiteralED));
+            (insert_kv("signature-marker-compat-o", ::aura::scale::kLiteralED));
 
             std::size_t hidx = 0;
             {
@@ -1519,11 +1418,9 @@ void register_query_hot_update_health_parts(PrimRegistrar add, PairHeap& pairs,
                           static_cast<std::int64_t>(
                               aura_epoch_invariant_periodic_skipped_disabled_total_v_read()));
                 insert_kv("epoch-invariant-periodic-wired", 1);
-                (insert_kv("schema-2640", ::aura::scale::kLiteralIP),
-                 insert_kv("schema-epoch-invariant-periodic-wired-compat",
+                (insert_kv("schema-epoch-invariant-periodic-wired-compat",
                            ::aura::scale::kLiteralIP));
-                (insert_kv("issue-2640", ::aura::scale::kLiteralIP),
-                 insert_kv("signature-epoch-invariant-periodic-wired-compat",
+                (insert_kv("signature-epoch-invariant-periodic-wired-compat",
                            ::aura::scale::kLiteralIP));
                 // force-reason code sentinels (docs)
                 insert_kv("force-reason-ok", 0);
@@ -1534,11 +1431,9 @@ void register_query_hot_update_health_parts(PrimRegistrar add, PairHeap& pairs,
                 insert_kv("force-reason-epoch-invariant", 5);
                 insert_kv("force-reason-deferred-reemit", 6);
                 insert_kv("aot-hot-update-health-wired", 1);
-                (insert_kv("schema-2506", ::aura::scale::kLiteralUBA),
-                 insert_kv("schema-aot-hot-update-health-wired-compat",
+                (insert_kv("schema-aot-hot-update-health-wired-compat",
                            ::aura::scale::kLiteralUBA));
-                (insert_kv("issue-2506", ::aura::scale::kLiteralUBA),
-                 insert_kv("signature-aot-hot-update-health-wired-compat",
+                (insert_kv("signature-aot-hot-update-health-wired-compat",
                            ::aura::scale::kLiteralUBA));
                 // Issue #2543: orch self-throttle control plane over this score.
                 {
@@ -1559,29 +1454,22 @@ void register_query_hot_update_health_parts(PrimRegistrar add, PairHeap& pairs,
                     insert_kv(
                         "orch-hot-update-health-last-force-reason",
                         g_orch_hot_update_health_last_force_reason.load(std::memory_order_relaxed));
-                    (insert_kv("schema-2543", kAotHotUpdateHealthThrottleIssue),
-                     insert_kv("schema-aura-compiler-k-aot-hot-update-health-throttle",
+                    (insert_kv("schema-aura-compiler-k-aot-hot-update-health-throttle",
                                kAotHotUpdateHealthThrottleIssue));
-                    (insert_kv("issue-2543", kAotHotUpdateHealthThrottleIssue),
-                     insert_kv("signature-aura-compiler-k-aot-hot-update-health-throttle",
+                    (insert_kv("signature-aura-compiler-k-aot-hot-update-health-throttle",
                                kAotHotUpdateHealthThrottleIssue));
                     insert_kv("orch-hot-update-health-throttle-wired", 1);
                 }
                 // Lineage (existing queries remain authoritative).
-                (insert_kv("schema-2367", ::aura::scale::kLiteralRF),
-                 insert_kv("schema-orch-hot-update-health-throttle-wired-compat-b",
+                (insert_kv("schema-orch-hot-update-health-throttle-wired-compat-b",
                            ::aura::scale::kLiteralRF));
-                (insert_kv("schema-2302", ::aura::scale::kLiteralXF),
-                 insert_kv("schema-orch-hot-update-health-throttle-wired-compat-a",
+                (insert_kv("schema-orch-hot-update-health-throttle-wired-compat-a",
                            ::aura::scale::kLiteralXF));
-                (insert_kv("schema-2094", ::aura::scale::kLiteralVBA),
-                 insert_kv("schema-orch-hot-update-health-throttle-wired-compat",
+                (insert_kv("schema-orch-hot-update-health-throttle-wired-compat",
                            ::aura::scale::kLiteralVBA));
-                (insert_kv("schema-2234", ::aura::scale::kLiteralXQ),
-                 insert_kv("schema-closure-capture-remount-fail-total-compat",
+                (insert_kv("schema-closure-capture-remount-fail-total-compat",
                            ::aura::scale::kLiteralXQ));
-                (insert_kv("schema-2366", ::aura::scale::kLiteralOP),
-                 insert_kv("schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
+                (insert_kv("schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
                            ::aura::scale::kLiteralOP));
 
                 std::size_t hidx = 0;
@@ -1788,19 +1676,14 @@ void register_query_compact_policy_parts(PrimRegistrar add, PairHeap& pairs,
                 insert_kv("recommend-split", pin.recommend_split ? 1 : 0);
                 insert_kv("advisory", 1); // Agents: advisory unless enforce env (future)
                 insert_kv("compact-policy-wired", 1);
-                (insert_kv("schema-2500", kCompactPolicyIssue),
-                 insert_kv("schema-compact-policy", kCompactPolicyIssue));
-                (insert_kv("issue-2500", kCompactPolicyIssue),
-                 insert_kv("signature-compact-policy", kCompactPolicyIssue));
+                (insert_kv("schema-compact-policy", kCompactPolicyIssue));
+                (insert_kv("signature-compact-policy", kCompactPolicyIssue));
                 insert_kv("schema", kCompactPolicyIssue);
                 // Lineage sentinels (subsystem queries remain authoritative).
-                (insert_kv("schema-2379", ::aura::scale::kLiteralSBA),
-                 insert_kv("schema-mutation-concurrency-health-wired-compat",
+                (insert_kv("schema-mutation-concurrency-health-wired-compat",
                            ::aura::scale::kLiteralSBA));
-                (insert_kv("schema-2405", ::aura::scale::kLiteralMJ),
-                 insert_kv("schema-hold-estimate-wired-compat", ::aura::scale::kLiteralMJ));
-                (insert_kv("schema-2004", ::aura::scale::kLiteralWBA),
-                 insert_kv("schema-schema-compat-c", ::aura::scale::kLiteralWBA));
+                (insert_kv("schema-hold-estimate-wired-compat", ::aura::scale::kLiteralMJ));
+                (insert_kv("schema-schema-compat-c", ::aura::scale::kLiteralWBA));
 
                 std::size_t hidx = 0;
                 {
@@ -1975,13 +1858,10 @@ void register_query_linear_ownership_parts(PrimRegistrar add, PairHeap& pairs,
                       m ? static_cast<std::int64_t>(
                               m->mutate_invalidate_precise_wired.load(std::memory_order_relaxed))
                         : 1);
-            (insert_kv("schema-2988", ::aura::scale::kLiteralOK),
-             insert_kv("schema-mutate-invalidate-precise-wired-compat", ::aura::scale::kLiteralOK));
-            (insert_kv("issue-2988", ::aura::scale::kLiteralOK),
-             insert_kv("signature-mutate-invalidate-precise-wired-compat",
+            (insert_kv("schema-mutate-invalidate-precise-wired-compat", ::aura::scale::kLiteralOK));
+            (insert_kv("signature-mutate-invalidate-precise-wired-compat",
                        ::aura::scale::kLiteralOK));
-            (insert_kv("schema-2038", ::aura::scale::kLiteralNK),
-             insert_kv("schema-post-mutate-push-cascade-wired-compat", ::aura::scale::kLiteralNK));
+            (insert_kv("schema-post-mutate-push-cascade-wired-compat", ::aura::scale::kLiteralNK));
             std::size_t hidx = 0;
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -2160,21 +2040,17 @@ void register_query_gc_root_audit_parts(PrimRegistrar add, PairHeap& pairs,
                       make_int(static_cast<std::int64_t>(
                           m ? m->linear_densify_scan_mismatch_observe_total.load() : 0)));
             insert_kv("linear-densify-wired", make_int(1));
-            (insert_kv("schema-2642", make_int(::aura::scale::kLiteralXBA)),
-             insert_kv("schema-linear-densify-wired-compat", make_int(::aura::scale::kLiteralXBA)));
-            (insert_kv("issue-2642", make_int(::aura::scale::kLiteralXBA)),
-             insert_kv("signature-linear-densify-wired-compat",
+            (insert_kv("schema-linear-densify-wired-compat", make_int(::aura::scale::kLiteralXBA)));
+            (insert_kv("signature-linear-densify-wired-compat",
                        make_int(::aura::scale::kLiteralXBA)));
             // Issue #2673: hard-path lock for densify linear-root consistency
             // scan (refine #2642 residual). Production/Full mismatch forces
             // force_linear_rollback(LinearDensifyRootMismatch) under
             // linear_ops_present. Schema sentinel + hard-path wired flag.
             insert_kv("linear-densify-hard-path-wired", make_int(1));
-            (insert_kv("schema-2673", make_int(::aura::scale::kLiteralYAA)),
-             insert_kv("schema-linear-compact-root-mismatch-wired-compat",
+            (insert_kv("schema-linear-compact-root-mismatch-wired-compat",
                        make_int(::aura::scale::kLiteralYAA)));
-            (insert_kv("issue-2673", make_int(::aura::scale::kLiteralYAA)),
-             insert_kv("signature-linear-densify-hard-path-wired-compat",
+            (insert_kv("signature-linear-densify-hard-path-wired-compat",
                        make_int(::aura::scale::kLiteralYAA)));
             // Issue #2984: compact linear-root family (align #2673).
             insert_kv("linear-compact-root-check-total",
@@ -2189,11 +2065,9 @@ void register_query_gc_root_audit_parts(PrimRegistrar add, PairHeap& pairs,
                 make_int(static_cast<std::int64_t>(
                     aura::compiler::typed_audit::linear_compact_root_mismatch_total_v_read())));
             insert_kv("linear-compact-root-mismatch-wired", make_int(1));
-            (insert_kv("schema-2984", make_int(::aura::scale::kLiteralXAA)),
-             insert_kv("schema-linear-compact-root-mismatch-wired-compat-a",
+            (insert_kv("schema-linear-compact-root-mismatch-wired-compat-a",
                        make_int(::aura::scale::kLiteralXAA)));
-            (insert_kv("issue-2984", make_int(::aura::scale::kLiteralXAA)),
-             insert_kv("signature-linear-compact-root-mismatch-wired-compat",
+            (insert_kv("signature-linear-compact-root-mismatch-wired-compat",
                        make_int(::aura::scale::kLiteralXAA)));
             return primitives_detail::stats_hash_from_pairs(ev, string_heap,
                                                             query_hash_capacity_for(kv.size()), kv);
@@ -2278,22 +2152,16 @@ void register_query_boundary_consistency_parts(PrimRegistrar add, PairHeap& pair
                 "schema",
                 make_int(::aura::scale::kLiteralYBA)); // #1895 closed-loop; lineage 1659/1606/1568
             insert_kv("issue", make_int(::aura::scale::kLiteralYBA));
-            (insert_kv("schema-1928", make_int(::aura::scale::kLiteralZBA)),
-             insert_kv("schema-marker-compat-b",
+            (insert_kv("schema-marker-compat-b",
                        make_int(::aura::scale::kLiteralZBA))); // #1928 walk_active_closures mandate
-            (insert_kv("issue-1928", make_int(::aura::scale::kLiteralZBA)),
-             insert_kv("signature-marker-compat", make_int(::aura::scale::kLiteralZBA)));
-            (insert_kv("schema-1929", make_int(::aura::scale::kLiteralAF)),
-             insert_kv(
-                 "schema-marker-compat-c",
-                 make_int(::aura::scale::kLiteralAF))); // #1929 Closure Bridge unified surface
-            (insert_kv("issue-1929", make_int(::aura::scale::kLiteralAF)),
-             insert_kv("signature-marker-compat-a", make_int(::aura::scale::kLiteralAF)));
-            (insert_kv("schema-1954", make_int(::aura::scale::kLiteralBF)),
-             insert_kv("schema-marker-compat-h",
+            (insert_kv("signature-marker-compat", make_int(::aura::scale::kLiteralZBA)));
+            (insert_kv(
+                "schema-marker-compat-c",
+                make_int(::aura::scale::kLiteralAF))); // #1929 Closure Bridge unified surface
+            (insert_kv("signature-marker-compat-a", make_int(::aura::scale::kLiteralAF)));
+            (insert_kv("schema-marker-compat-h",
                        make_int(::aura::scale::kLiteralBF))); // #1954 refine of #1929
-            (insert_kv("issue-1954", make_int(::aura::scale::kLiteralBF)),
-             insert_kv("signature-marker-compat-e", make_int(::aura::scale::kLiteralBF)));
+            (insert_kv("signature-marker-compat-e", make_int(::aura::scale::kLiteralBF)));
             insert_kv("active", make_int(1));
             insert_kv("phase", make_int(5)); // production + all-boundary mandate (#1895/#1928)
             insert_kv("truncate-scan-wired", make_int(1));    // #1928 truncate force Drop
@@ -2353,8 +2221,7 @@ void register_query_boundary_consistency_parts(PrimRegistrar add, PairHeap& pair
                       make_int(L(m ? &m->linear_null_env_safe_fallback_total : nullptr)));
             insert_kv("linear_post_mutate_null_env_id_total",
                       make_int(L(m ? &m->linear_post_mutate_null_env_id_total : nullptr)));
-            (insert_kv("schema-1659", make_int(::aura::scale::kLiteralACA)),
-             insert_kv("schema-null-env-force-drop-wired-compat",
+            (insert_kv("schema-null-env-force-drop-wired-compat",
                        make_int(::aura::scale::kLiteralACA))); // lineage sentinel for agents
             insert_kv("invalidate-tombstone-wired", make_int(1));
             insert_kv("gc-arena-linear-synergy-wired", make_int(1));
@@ -2466,10 +2333,8 @@ void register_query_postmutate_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("linear-ownership-epoch",
                       static_cast<std::int64_t>(ev->linear_ownership_epoch()));
             insert_kv("schema", ::aura::scale::kLiteralBCA); // lineage retained for #800 tests
-            (insert_kv("schema-2043", ::aura::scale::kLiteralCCA),
-             insert_kv("schema-schema-compat-g", ::aura::scale::kLiteralCCA));
-            (insert_kv("issue-2043", ::aura::scale::kLiteralCCA),
-             insert_kv("signature-schema-compat-b", ::aura::scale::kLiteralCCA));
+            (insert_kv("schema-schema-compat-g", ::aura::scale::kLiteralCCA));
+            (insert_kv("signature-schema-compat-b", ::aura::scale::kLiteralCCA));
             insert_kv("linear-gc-window-wired", 1);
             // Issue #2131: unified GcCoordScope pin → cascade → audit metrics
             insert_kv("gc-coord-scopes-opened",
@@ -2514,10 +2379,8 @@ void register_query_postmutate_parts(PrimRegistrar add, PairHeap& pairs,
                       static_cast<std::int64_t>(aura::compiler::gc_coord::scopes_by_path[4].load(
                           std::memory_order_relaxed)));
             insert_kv("gc-coord-wired", 1);
-            (insert_kv("schema-2131", ::aura::scale::kLiteralDCA),
-             insert_kv("schema-gc-coord-wired-compat", ::aura::scale::kLiteralDCA));
-            (insert_kv("issue-2131", ::aura::scale::kLiteralDCA),
-             insert_kv("signature-gc-coord-wired-compat", ::aura::scale::kLiteralDCA));
+            (insert_kv("schema-gc-coord-wired-compat", ::aura::scale::kLiteralDCA));
+            (insert_kv("signature-gc-coord-wired-compat", ::aura::scale::kLiteralDCA));
             std::size_t hidx = 0;
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -2943,10 +2806,8 @@ void register_query_hygiene_stats_parts(PrimRegistrar add, PairHeap& pairs,
                     g_macro_rest_gensym_serial.load(std::memory_order_relaxed));
                 insert_kv("rest-param-hygiene-incomplete-total", incomplete);
                 insert_kv("rest-param-gensym-serial", serial);
-                (insert_kv("schema-2169", ::aura::scale::kLiteralFCA),
-                 insert_kv("schema-rest-param-gensym-serial-compat", ::aura::scale::kLiteralFCA));
-                (insert_kv("issue-2169", ::aura::scale::kLiteralFCA),
-                 insert_kv("signature-rest-param-gensym-serial-compat",
+                (insert_kv("schema-rest-param-gensym-serial-compat", ::aura::scale::kLiteralFCA));
+                (insert_kv("signature-rest-param-gensym-serial-compat",
                            ::aura::scale::kLiteralFCA));
                 insert_kv("rest-param-hygiene-complete-wired", 1);
             }
@@ -2966,10 +2827,8 @@ void register_query_hygiene_stats_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv(
                 "runtime-pass-cap",
                 static_cast<std::int64_t>(aura::compiler::macro_exp::runtime_hygiene_pass_cap()));
-            (insert_kv("schema-2101", ::aura::scale::kLiteralGCA),
-             insert_kv("schema-runtime-pass-cap-compat", ::aura::scale::kLiteralGCA));
-            (insert_kv("issue-2101", ::aura::scale::kLiteralGCA),
-             insert_kv("signature-runtime-pass-cap-compat", ::aura::scale::kLiteralGCA));
+            (insert_kv("schema-runtime-pass-cap-compat", ::aura::scale::kLiteralGCA));
+            (insert_kv("signature-runtime-pass-cap-compat", ::aura::scale::kLiteralGCA));
             insert_kv("hygiene-limits-runtime-wired", 1);
             insert_kv("process-wide", 1);
             insert_kv("capability-tightens-only", 1);
@@ -2980,10 +2839,8 @@ void register_query_hygiene_stats_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("issue", ::aura::scale::kLiteralHCA);
             insert_kv("depth-concurrent-obs-issue", ::aura::scale::kLiteralICA);
             // Issue #2167: Agent hygiene-diagnostic + provenance-chain surface.
-            (insert_kv("schema-2167", ::aura::scale::kLiteralJCA),
-             insert_kv("schema-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
-            (insert_kv("issue-2167", ::aura::scale::kLiteralJCA),
-             insert_kv("signature-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
+            (insert_kv("schema-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
+            (insert_kv("signature-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
             insert_kv("hygiene-diagnostic-wired", 1);
             insert_kv("macro-provenance-chain-wired", 1);
 
@@ -3066,10 +2923,8 @@ void register_query_provenance_blame_parts(PrimRegistrar add, PairHeap& pairs,
         insert_kv("schema", ::aura::scale::kLiteralHCA);
         insert_kv("issue", ::aura::scale::kLiteralHCA);
         // Issue #2167: diagnostic / chain surface lineage stamp.
-        (insert_kv("schema-2167", ::aura::scale::kLiteralJCA),
-         insert_kv("schema-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
-        (insert_kv("issue-2167", ::aura::scale::kLiteralJCA),
-         insert_kv("signature-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
+        (insert_kv("schema-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
+        (insert_kv("signature-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
         insert_kv("hygiene-diagnostic-wired", 1);
 
         std::size_t hidx = 0;
@@ -3309,8 +3164,7 @@ void register_query_hygiene_diagnostic_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("chain-3", chain[3]);
         insert_kv("schema", ::aura::scale::kLiteralJCA);
         insert_kv("issue", ::aura::scale::kLiteralJCA);
-        (insert_kv("schema-2167", ::aura::scale::kLiteralJCA),
-         insert_kv("schema-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
+        (insert_kv("schema-depth-concurrent-obs-compat", ::aura::scale::kLiteralJCA));
         insert_kv("active", 1);
         insert_kv("lazy", 1); // zero overhead when not queried
 

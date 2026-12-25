@@ -54,7 +54,7 @@ def main() -> int:
     must("3056 AC1", "AC1 test", test)
 
     must("wal-append-fail-breach", "AC2 posture key", sec)
-    must("schema-3056", "AC2 schema", sec)
+    must("schema-wal-append-fail-slo", "AC2 schema", sec)
     must("would_arm_degraded", "AC2 decide", slo)
     must("3056 AC2", "AC2 test", test)
 
@@ -73,7 +73,7 @@ def main() -> int:
 
     must("check_domain_core", "AC6 build", wired_text)
     must("3056 AC6", "AC6 test", test)
-    must("schema-3056", "AC6 trail", trail)
+    must("schema-wal-append-fail-slo", "AC6 trail", trail)
     if _read("docs/design/3056-wal-append-fail-slo.md"):
         fails.append("AC6: docs/design/3056-* present")
     if _read("tests/compiler/test_issue_3056.cpp"):

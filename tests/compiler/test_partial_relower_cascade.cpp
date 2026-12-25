@@ -2,8 +2,8 @@
 // invalidate_function cascade for AI multi-round mutate.
 //
 // AC1: source cites #2041; should_partial_relower used in cascade
-// AC2: query:incremental-relower-stats schema-2041 wire flags
-// AC3: invalidate with nested-lambda body-only dirty prefers partial
+// AC2: query:incremental-relower-stats schema-jit-partial-recompile-on-cascade-wired-compat wire
+// flags AC3: invalidate with nested-lambda body-only dirty prefers partial
 //      (incremental_partial_relower / minimal_recompile / jit partial)
 // AC4: sustained mutate → counters non-decreasing; no crash
 // AC5: large dirty surface still allowed (threshold respected)
@@ -84,15 +84,18 @@ void ac1_source() {
 }
 
 void ac2_query_schema() {
-    std::println("\n--- AC2: query schema-2041 wire flags ---");
+    std::println(
+        "\n--- AC2: query schema-jit-partial-recompile-on-cascade-wired-compat wire flags ---");
     reset_partial_relower_threshold_for_test();
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2041") == 2041, "schema-2041");
-    CHECK(href(cs, "issue-2041") == 2041, "issue-2041");
+    CHECK(href(cs, "schema-jit-partial-recompile-on-cascade-wired-compat") == 2041,
+          "schema-jit-partial-recompile-on-cascade-wired-compat");
+    CHECK(href(cs, "signature-jit-partial-recompile-on-cascade-wired-compat") == 2041,
+          "signature-jit-partial-recompile-on-cascade-wired-compat");
     CHECK(href(cs, "invalidate-cascade-partial-wired") == 1, "cascade partial wired");
     CHECK(href(cs, "should-partial-relower-cascade-wired") == 1, "should_partial wired");
     CHECK(href(cs, "jit-partial-recompile-on-cascade-wired") == 1, "jit partial wired");
@@ -234,8 +237,10 @@ void ac7_impact_cross_check() {
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "issue-3034") == 3034, "issue-3034 wire");
-    CHECK(href(cs, "schema-3034") == 3034, "schema-3034 wire");
+    CHECK(href(cs, "signature-impact-cross-check-wired-compat") == 3034,
+          "signature-impact-cross-check-wired-compat wire");
+    CHECK(href(cs, "schema-impact-cross-check-wired-compat") == 3034,
+          "schema-impact-cross-check-wired-compat wire");
     CHECK(href(cs, "impact-cross-check-wired") == 1, "impact-cross-check wired");
     CHECK(href(cs, "partial_forced_full_by_impact_total") >= 0,
           "partial_forced_full_by_impact_total key");
@@ -584,7 +589,8 @@ static void ac3584_2_soundness_oracle() {
     CHECK(hv && is_int(*hv) && as_int(*hv) == 1, "3584 AC2: hub result");
     CHECK(incremental_soundness_mismatch_atomic().load(std::memory_order_relaxed) == mm0,
           "3584 AC2: no soundness mismatch");
-    CHECK(href(cs, "schema-2113") == 2113, "3584 AC2: schema-2113 retained");
+    CHECK(href(cs, "schema-adaptive-thr-wired-compat") == 2113,
+          "3584 AC2: schema-adaptive-thr-wired-compat retained");
     const auto svc = aura_test::service_module_source();
     const auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     CHECK(svc.find("#3584") != std::string::npos, "3584 AC2: service cites #3584");
@@ -834,7 +840,8 @@ static void ac3892_1_cold_miss_bumps() {
     CHECK(m->incremental_relower_cold_miss_total.load(std::memory_order_relaxed) > miss0,
           "3892 AC1: cold-miss bumped on never-cached full lower");
     CHECK(href(cs, "cold-miss-total") > 0, "3892 AC1: query cold-miss-total");
-    CHECK(href(cs, "schema-3892") == 3892, "3892 AC1: schema-3892");
+    CHECK(href(cs, "schema-cold-miss-total-compat") == 3892,
+          "3892 AC1: schema-cold-miss-total-compat");
     CHECK(m->relower_skipped_entirely_count.load(std::memory_order_relaxed) == skip0,
           "3892 AC1: first miss is not a correct-skip");
 }

@@ -18,7 +18,7 @@ Contract (one row per AC):
        still be set.
   AC4  C++ Evaluator::set_tenant_principal hardens the same gate (host
        cannot bypass the EDSL check). Tenant id still binds on deny.
-  AC5  Additive query keys (schema-3010): allow-cross-tenant-admin-wired
+  AC5  Additive query keys (schema-capability-grant-foreign-tenant-deny-total-compat): allow-cross-tenant-admin-wired
        + allow-cross-tenant-deny-total; snapshot exposes
        allow_cross_tenant_deny.
   AC6  Source-cite; extend test_tenant_isolation_enforcement (#81967);
@@ -110,8 +110,8 @@ def main() -> int:
         fails.append("AC4: C++ deny counter must precede allow_cross_tenant_ = allow_cross")
 
     # ── AC5: additive query keys + snapshot ────────────────────────
-    must("schema-3010", "AC5", posture)
-    must("issue-3010", "AC5", posture)
+    must("schema-capability-grant-foreign-tenant-deny-total-compat", "AC5", posture)
+    must("signature-capability-grant-foreign-tenant-deny-total-compat", "AC5", posture)
     must("allow-cross-tenant-admin-wired", "AC5", posture)
     must("allow-cross-tenant-deny-total", "AC5", posture)
     must("allow_cross_tenant_deny", "AC5", iso)
@@ -121,7 +121,7 @@ def main() -> int:
     must("#3010", "AC6", iso)
     must("#3010", "AC6", sec)
     must("#3010", "AC6", test_iso)
-    must("schema-3010", "AC6", posture)
+    must("schema-capability-grant-foreign-tenant-deny-total-compat", "AC6", posture)
     must("check_domain_orch", "AC6", wired_text)
     for rel in ("tests/core/test_issue_3010.cpp", "tests/compiler/test_issue_3010.cpp"):
         if _read(rel):

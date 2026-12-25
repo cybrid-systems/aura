@@ -6,7 +6,7 @@
 //   AC1: source bounds-checks arg_base+count vs local_count; cites #2832
 //   AC2: OOB Call (arg_base=3, arg_count=4, local_count=4) → no OOB Local
 //   AC3: in-bounds non-zero arg_base still TCO's; oob metric only on skip
-//   AC4: schema-2832 query; this suite + linter; no docs/design/2832-*
+//   AC4: schema-tco-arg-base-oob-wired-compat query; this suite + linter; no docs/design/2832-*
 
 #include "test_harness.hpp"
 
@@ -163,14 +163,17 @@ int run_test_tco_arg_base_oob() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2832 query keys ---");
+        std::println("\n--- AC4: schema-tco-arg-base-oob-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2832") == 2832, "AC4: schema-2832");
-        CHECK(href(cs, "issue-2832") == 2832, "AC4: issue-2832");
+        CHECK(href(cs, "schema-tco-arg-base-oob-wired-compat") == 2832,
+              "AC4: schema-tco-arg-base-oob-wired-compat");
+        CHECK(href(cs, "signature-tco-arg-base-oob-wired-compat") == 2832,
+              "AC4: signature-tco-arg-base-oob-wired-compat");
         CHECK(href(cs, "tco-arg-base-oob-wired") == 1, "AC4: wired");
         CHECK(href(cs, "tco-arg-base-oob-skipped-total") >= 0, "AC4: oob total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2832") != std::string::npos, "AC4: obs schema-2832");
+        CHECK(obs.find("schema-tco-arg-base-oob-wired-compat") != std::string::npos,
+              "AC4: obs schema-tco-arg-base-oob-wired-compat");
         auto lint = read_file("scripts/coverage/modules/tco_arg_base_oob.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2832") != std::string::npos, "AC4: linter cites 2832");

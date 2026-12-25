@@ -676,10 +676,10 @@ namespace {
             CompilerService cs;
             auto h = cs.eval("(engine:metrics \"query:parallel-orch-stats\")");
             CHECK(h && is_hash(*h), "parallel-orch-stats hash");
-            auto schema2007 = cs.eval(
-                "(hash-ref (engine:metrics \"query:parallel-orch-stats\") \"schema-2007\")");
+            auto schema2007 = cs.eval("(hash-ref (engine:metrics \"query:parallel-orch-stats\") "
+                                      "\"schema-schema-compat-d\")");
             CHECK(schema2007 && is_int(*schema2007) && as_int(*schema2007) == 2007,
-                  "schema-2007 present");
+                  "schema-schema-compat-d present");
             auto retries = cs.eval(
                 "(hash-ref (engine:metrics \"query:parallel-orch-stats\") \"retries-performed\")");
             CHECK(retries && is_int(*retries) && as_int(*retries) >= 1,
@@ -1048,7 +1048,7 @@ namespace aura_fiber_run_orch_quota_integration {
 //   AC1: source cites #1880; memory preflight + try_acquire body wire
 //   AC2: spawn rejects when memory quota exhausted (typed error)
 //   AC3: parallel_orch rejects when memory preflight fails
-//   AC4: query:resource-quota-stats schema-1880 + agent_arena fields
+//   AC4: query:resource-quota-stats schema-marker-compat-a + agent_arena fields
 //   AC5: spawn until memory exhaust → graceful reject, join releases
 //   AC6: try_acquire reject path under mutation budget (no panic)
 //   AC7: #2006 reject path skips provenance; success path still bumps
@@ -1150,7 +1150,8 @@ int run_orch_quota_integration() {
         CHECK(rq.find("agent_arena_usage_bytes") != std::string::npos, "agent_arena_usage_bytes");
         CHECK(!mut.empty() && mut.find("aura_orch_agent_body_try_acquire") != std::string::npos,
               "try_acquire strong def");
-        CHECK(!stats.empty() && stats.find("schema-1880") != std::string::npos, "schema-1880");
+        CHECK(!stats.empty() && stats.find("schema-marker-compat-a") != std::string::npos,
+              "schema-marker-compat-a");
         // Issue #3014: per-handle reject flag + join-hash key (reject only).
         CHECK(spawn.find("#3014") != std::string::npos, "agent_spawn cites #3014");
         CHECK(spawn.find("body_acquire_rejected") != std::string::npos,
@@ -1161,7 +1162,8 @@ int run_orch_quota_integration() {
                                  "../src/compiler/evaluator_primitives_agent.cpp"});
         CHECK(!agent.empty() && agent.find("body-acquire-rejected") != std::string::npos,
               "join hash body-acquire-rejected");
-        CHECK(agent.find("schema-3014") != std::string::npos, "schema-3014 on join/stats");
+        CHECK(agent.find("schema-body-acquire-rejected-compat") != std::string::npos,
+              "schema-body-acquire-rejected-compat on join/stats");
     }
 
     // ── AC2: memory quota reject on spawn ──
@@ -1217,7 +1219,7 @@ int run_orch_quota_integration() {
         CompilerService cs;
         auto h = cs.eval("(engine:metrics \"query:resource-quota-stats\")");
         CHECK(h && is_hash(*h), "stats hash");
-        CHECK(href(cs, "schema-1880") == 1880, "schema-1880");
+        CHECK(href(cs, "schema-marker-compat-a") == 1880, "schema-marker-compat-a");
         CHECK(href(cs, "orch_agent_body_try_acquire_wired") == 1, "try_acquire wired");
         CHECK(href(cs, "orch_spawn_memory_preflight_wired") == 1, "memory preflight wired");
         CHECK(href(cs, "orch_resource_quota_rejects_total") >= 0, "rejects field");
@@ -1362,10 +1364,10 @@ int run_orch_quota_integration() {
             auto jschema = cs.eval(R"(
 (begin
   (orch:spawn-agent "rej-3014s" (lambda () 1))
-  (hash-ref (orch:agent-join "rej-3014s" :timeout-ms 5000) "schema-3014"))
+  (hash-ref (orch:agent-join "rej-3014s" :timeout-ms 5000) "schema-body-acquire-rejected-compat"))
 )");
             CHECK(jschema && is_int(*jschema) && as_int(*jschema) == 3014,
-                  "#3014 AC1: join hash schema-3014");
+                  "#3014 AC1: join hash schema-body-acquire-rejected-compat");
         }
 
         // Control: reset quota so the success path still performs
@@ -2329,9 +2331,9 @@ int run_orch_quota_structured() {
             cs,
             R"((if (hash-ref (orch:spawn-agent "q2079y" (lambda () 1)) "quota-exceeded") 1 0))");
         CHECK(qe == 1, "hash \"quota-exceeded\" is #t");
-        const std::int64_t schema_a =
-            href_int(cs, R"((hash-ref (orch:spawn-agent "q2079z" (lambda () 1)) "schema-2079"))");
-        CHECK(schema_a == 2079, "hash \"schema-2079\" == 2079");
+        const std::int64_t schema_a = href_int(
+            cs, R"((hash-ref (orch:spawn-agent "q2079z" (lambda () 1)) "schema-schema-compat-h"))");
+        CHECK(schema_a == 2079, "hash \"schema-schema-compat-h\" == 2079");
         const std::string qdim = href_str(
             cs, R"((hash-ref (orch:spawn-agent "q2079d" (lambda () 1)) "quota-dimension"))");
         CHECK(qdim == "memory", "hash \"quota-dimension\" == \"memory\"");

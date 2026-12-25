@@ -71,7 +71,7 @@ def main() -> int:
     must("hygiene-limit-reason-macro-introduced", "AC3 query 4", q)
     must("hygiene-limit-reason-rest-unmarked", "AC3 query 5", q)
     must("last-hygiene-limit-reason", "AC3 existing key", q)
-    must("schema-3215", "AC3 schema", q)
+    must("schema-hygiene-limit-reason-wired-compat-a", "AC3 schema", q)
     if "query:hygiene-agent-reason" in q or "query:macro-hygiene-limit-string" in q:
         fails.append("AC3: new query:* name (reuse last-hygiene-limit-reason)")
 

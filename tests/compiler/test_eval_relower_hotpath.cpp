@@ -202,7 +202,8 @@ static void ac3892_1_cold_miss_bumps() {
     CHECK(load_u64(m->incremental_relower_cold_miss_total) > miss0,
           "3892 AC1: cold-miss bumped on never-cached full lower");
     CHECK(href(cs, "cold-miss-total") > 0, "3892 AC1: query cold-miss-total");
-    CHECK(href(cs, "schema-3892") == 3892, "3892 AC1: schema-3892");
+    CHECK(href(cs, "schema-cold-miss-total-compat") == 3892,
+          "3892 AC1: schema-cold-miss-total-compat");
     CHECK(load_u64(m->relower_skipped_entirely_count) == skip0,
           "3892 AC1: first miss is not a correct-skip");
 }

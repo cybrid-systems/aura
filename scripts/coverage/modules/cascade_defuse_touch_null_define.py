@@ -4,7 +4,7 @@
 
 Contract (one row per AC):
   AC1 cascade cites #2817; names_with_def filter; ghost metric
-  AC2 metrics.h + query schema-2817
+  AC2 metrics.h + query schema-cascade-ghost-name-wired-compat
   AC3 test suite present
   AC4 this linter wired; no docs/design/2817-*; no test_issue_2817.cpp
 
@@ -56,7 +56,7 @@ def main() -> int:
 
     # AC2
     must("cascade_ghost_name_touch_total", "AC2", met)
-    must("schema-2817", "AC2", obs)
+    must("schema-cascade-ghost-name-wired-compat", "AC2", obs)
     must("cascade_ghost_name_touch_total", "AC2", obs)
 
     # AC3

@@ -19,7 +19,7 @@ Contract (one row per AC):
        the auto-wait (jr.wait_us += wr.wait_us); orch:scope-join-all also
        parses :wait-reclaimed-ms (optional batch policy).
   AC5  Metrics reuse wait_reclaimed_total / _timeout_total / _cleanup_total
-       (#2924); additive schema-2970 / issue-2970 / join-wait-reclaimed-wired.
+       (#2924); additive schema-wait-reclaimed-timeout-compat / signature-wait-reclaimed-timeout-compat / join-wait-reclaimed-wired.
   AC6  Source-cite in agent_spawn.h + evaluator_primitives_agent.cpp; tests
        extend tests/orch/test_join_drain_reclaim per #81967 (no new
        test_issue_NNNN.cpp); no docs/design per #1655.
@@ -78,8 +78,8 @@ def main() -> int:
     must("wait_reclaimed_total", "AC5", spawn)
     must("wait_reclaimed_timeout_total", "AC5", spawn)
     must("wait_reclaimed_cleanup_total", "AC5", spawn)
-    must("schema-2970", "AC5", agent)
-    must("issue-2970", "AC5", agent)
+    must("schema-wait-reclaimed-timeout-compat", "AC5", agent)
+    must("signature-wait-reclaimed-timeout-compat", "AC5", agent)
     must("join-wait-reclaimed-wired", "AC5", agent)
 
     # ── AC6: source-cite + tests + no invent + no docs/design/ ──────

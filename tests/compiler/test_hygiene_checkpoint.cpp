@@ -293,7 +293,7 @@ static void ac5_query_hygiene_checkpoint_stats_reports(CompilerService& cs) {
     CHECK(href_int(cs, "post_abort_invariant_soft_observed_total") >= 0,
           "AC5: #3095 post_abort_invariant_soft_observed_total surfaces");
     CHECK(href_int(cs, "lineage-3095") == 3095, "AC5: #3095 lineage-3095 marker present");
-    CHECK(href_int(cs, "schema-3252") == 3252, "3252: schema-3252");
+    CHECK(href_int(cs, "schema-marker-compat-t") == 3252, "3252: schema-marker-compat-t");
     CHECK(href_int(cs, "hygiene-checkpoint-gen-drift-wired") == 1, "3252: wired");
 }
 

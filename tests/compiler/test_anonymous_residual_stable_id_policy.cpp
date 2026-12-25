@@ -201,8 +201,10 @@ static void ac3_residual_one_shot_backfill() {
 static void ac4_query_axes() {
     std::println("\n--- #2605 AC4: query assign / preserve / residual_backfill ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2605") == 2605, "AC4: schema-2605");
-    CHECK(href(cs, "issue-2605") == 2605, "AC4: issue-2605");
+    CHECK(href(cs, "schema-residual-sid0-policy-wired-compat") == 2605,
+          "AC4: schema-residual-sid0-policy-wired-compat");
+    CHECK(href(cs, "signature-residual-sid0-policy-wired-compat") == 2605,
+          "AC4: signature-residual-sid0-policy-wired-compat");
     CHECK(href(cs, "residual-sid0-policy-wired") == 1, "AC4: residual-sid0-policy-wired");
     CHECK(href(cs, "anonymous-must-deopt-policy-wired") == 1, "AC4: anonymous policy wired");
     CHECK(href(cs, "stable-id-residual-backfill-total") >= 0, "AC4: residual_backfill key");
@@ -211,7 +213,8 @@ static void ac4_query_axes() {
     CHECK(href(cs, "stable-id-preserve-total") >= 0, "AC4: preserve key");
     CHECK(href(cs, "named-name-fallback-reject-total") >= 0, "AC4: named invent key");
     // #2550 / #2175 lineage retained
-    CHECK(href(cs, "schema-2550") == 2550, "AC4: schema-2550 retained");
+    CHECK(href(cs, "schema-named-closure-stable-id-at-create-wired-compat") == 2550,
+          "AC4: schema-named-closure-stable-id-at-create-wired-compat retained");
     CHECK(href(cs, "named-closure-stable-id-at-create-wired") == 1, "AC4: #2550 wired retained");
 }
 
@@ -237,7 +240,8 @@ static void ac5_source_and_linter() {
           "AC5: reject bumper declared");
     CHECK(met.find("live_closure_named_name_fallback_reject_total") != std::string::npos,
           "AC5: metrics field");
-    CHECK(q.find("schema-2605") != std::string::npos, "AC5: schema-2605 query key");
+    CHECK(q.find("schema-residual-sid0-policy-wired-compat") != std::string::npos,
+          "AC5: schema-residual-sid0-policy-wired-compat query key");
     CHECK(q.find("stable-id-residual-backfill-total") != std::string::npos,
           "AC5: residual_backfill query key");
     CHECK(q.find("stable-id-assign-total") != std::string::npos, "AC5: assign query key");
@@ -258,10 +262,10 @@ static void ac5_source_and_linter() {
 //   AC1: Default (knob off): named path unchanged; anonymous still call-time MustDeopt
 //   AC2: Knob on + reemit + live anonymous → first subsequent call does not
 //        surprise-MustDeopt (either remounted or already forced via #2503 shared path)
-//   AC3: Distinct anon counters + wired sentinel + schema-2637
-//   AC4: Soft / Off + knob off → zero extra work (no live anon closures)
-//   AC5: #2602/#2605/#2550/#2542 surfaces and tests still green
-//   AC6: Coverage gate (linter + build.py gate step)
+//   AC3: Distinct anon counters + wired sentinel +
+//   schema-live-closure-sync-remount-anon-wired-compat AC4: Soft / Off + knob off → zero extra work
+//   (no live anon closures) AC5: #2602/#2605/#2550/#2542 surfaces and tests still green AC6:
+//   Coverage gate (linter + build.py gate step)
 static void ac2637_anon_sync_off_default() {
     std::println("\n--- #2637 AC1: knob off — anon still call-time MustDeopt ---");
     // env AURA_SYNC_REMOUNT_ANON unset (default off per AC1) — the anon
@@ -303,8 +307,10 @@ static void ac2637_anon_sync_off_default() {
 static void ac2637_schema_and_source_cite() {
     std::println("\n--- #2637 AC3+AC5+AC6: schema + source-cite + linter ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2637") == 2637, "AC3: schema-2637");
-    CHECK(href(cs, "issue-2637") == 2637, "AC3: issue-2637");
+    CHECK(href(cs, "schema-live-closure-sync-remount-anon-wired-compat") == 2637,
+          "AC3: schema-live-closure-sync-remount-anon-wired-compat");
+    CHECK(href(cs, "signature-live-closure-sync-remount-anon-wired-compat") == 2637,
+          "AC3: signature-live-closure-sync-remount-anon-wired-compat");
     CHECK(href(cs, "live-closure-sync-remount-anon-wired") == 1,
           "AC3: live-closure-sync-remount-anon-wired sentinel");
     CHECK(href(cs, "live-closure-sync-remount-anon-ok-total") >= 0,
@@ -313,9 +319,12 @@ static void ac2637_schema_and_source_cite() {
           "AC3: anon fail counter key exposed");
     // #2602 / #2605 / #2550 / #2542 surfaces preserved (AC5)
     CHECK(href(cs, "live-closure-sync-remount-wired") == 1, "AC5: #2602 wired retained");
-    CHECK(href(cs, "schema-2602") == 2602, "AC5: schema-2602 retained");
-    CHECK(href(cs, "schema-2605") == 2605, "AC5: schema-2605 retained");
-    CHECK(href(cs, "schema-2550") == 2550, "AC5: schema-2550 retained");
+    CHECK(href(cs, "schema-live-closure-sync-remount-wired-compat") == 2602,
+          "AC5: schema-live-closure-sync-remount-wired-compat retained");
+    CHECK(href(cs, "schema-residual-sid0-policy-wired-compat") == 2605,
+          "AC5: schema-residual-sid0-policy-wired-compat retained");
+    CHECK(href(cs, "schema-named-closure-stable-id-at-create-wired-compat") == 2550,
+          "AC5: schema-named-closure-stable-id-at-create-wired-compat retained");
 
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto bh = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -348,7 +357,8 @@ static void ac2637_schema_and_source_cite() {
           "AC3: query key for anon ok");
     CHECK(q.find("live-closure-sync-remount-anon-fail-total") != std::string::npos,
           "AC3: query key for anon fail");
-    CHECK(q.find("schema-2637") != std::string::npos, "AC3: schema-2637 in query surface");
+    CHECK(q.find("schema-live-closure-sync-remount-anon-wired-compat") != std::string::npos,
+          "AC3: schema-live-closure-sync-remount-anon-wired-compat in query surface");
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_sync_remount_anon_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
@@ -507,17 +517,22 @@ static void ac2638_named_sid_nonzero_skips_cap() {
 static void ac2638_source_and_schema_cite() {
     std::println("\n--- #2638 AC5+AC6: schema + source-cite + linter ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2638") == 2638, "AC5: schema-2638");
-    CHECK(href(cs, "issue-2638") == 2638, "AC5: issue-2638");
+    CHECK(href(cs, "schema-live-closure-residual-cap-wired-compat") == 2638,
+          "AC5: schema-live-closure-residual-cap-wired-compat");
+    CHECK(href(cs, "signature-live-closure-residual-cap-wired-compat") == 2638,
+          "AC5: signature-live-closure-residual-cap-wired-compat");
     CHECK(href(cs, "live-closure-residual-cap-wired") == 1, "AC5: residual-cap wired sentinel");
     CHECK(href(cs, "live-closure-residual-cap-hit-total") >= 0, "AC5: cap-hit counter key exposed");
     CHECK(href(cs, "live-closure-residual-sid0-cap") >= 0, "AC5: cap value key exposed");
     // #2605 / #2637 / #2550 / #2602 axes preserved (AC5)
-    CHECK(href(cs, "schema-2605") == 2605, "AC5: schema-2605 retained");
+    CHECK(href(cs, "schema-residual-sid0-policy-wired-compat") == 2605,
+          "AC5: schema-residual-sid0-policy-wired-compat retained");
     CHECK(href(cs, "stable-id-residual-backfill-total") >= 0,
           "AC5: residual_backfill key retained");
-    CHECK(href(cs, "schema-2637") == 2637, "AC5: schema-2637 retained");
-    CHECK(href(cs, "schema-2602") == 2602, "AC5: schema-2602 retained");
+    CHECK(href(cs, "schema-live-closure-sync-remount-anon-wired-compat") == 2637,
+          "AC5: schema-live-closure-sync-remount-anon-wired-compat retained");
+    CHECK(href(cs, "schema-live-closure-sync-remount-wired-compat") == 2602,
+          "AC5: schema-live-closure-sync-remount-wired-compat retained");
 
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto bh = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -549,7 +564,8 @@ static void ac2638_source_and_schema_cite() {
           "AC5: query key for cap-hit");
     CHECK(q.find("live-closure-residual-sid0-cap") != std::string::npos,
           "AC5: query key for cap value");
-    CHECK(q.find("schema-2638") != std::string::npos, "AC5: schema-2638 in query surface");
+    CHECK(q.find("schema-live-closure-residual-cap-wired-compat") != std::string::npos,
+          "AC5: schema-live-closure-residual-cap-wired-compat in query surface");
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_residual_sid0_cap_coverage") != std::string::npos,
           "AC6: build.py cmd wired");
@@ -571,7 +587,9 @@ static void ac2638_source_and_schema_cite() {
 //      (operator override branch preserved).
 // AC3: Soft path returns 0 (preserve #2637 AC1 — no extra work in tests).
 // AC4: additive query sentinel live-closure-sync-remount-anon-prod-
-//      default-wired exposed via obs_eval.cpp + schema-2666 + issue-2666.
+//      default-wired exposed via obs_eval.cpp +
+//      schema-live-closure-sync-remount-anon-prod-default-wired-compat +
+//      signature-live-closure-sync-remount-anon-prod-default-wired-compat.
 static void ac2666_1_production_default_enabled() {
     std::println("\n--- #2666 AC1: production-default ON (env unset) ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -615,10 +633,14 @@ static void ac2666_4_query_keys_added() {
     CHECK(obs.find("live-closure-sync-remount-anon-prod-default-wired") != std::string::npos,
           "2666 AC4: obs_eval.cpp exposes live-closure-sync-remount-anon-prod-default-wired "
           "sentinel");
-    CHECK(obs.find("schema-2666") != std::string::npos,
-          "2666 AC4: obs_eval.cpp schema-2666 sentinel");
-    CHECK(obs.find("issue-2666") != std::string::npos,
-          "2666 AC4: obs_eval.cpp issue-2666 sentinel");
+    CHECK(obs.find("schema-live-closure-sync-remount-anon-prod-default-wired-compat") !=
+              std::string::npos,
+          "2666 AC4: obs_eval.cpp schema-live-closure-sync-remount-anon-prod-default-wired-compat "
+          "sentinel");
+    CHECK(obs.find("signature-live-closure-sync-remount-anon-prod-default-wired-compat") !=
+              std::string::npos,
+          "2666 AC4: obs_eval.cpp "
+          "signature-live-closure-sync-remount-anon-prod-default-wired-compat sentinel");
 }
 
 // ── Issue #2893: adaptive pure-anon remount budget + pressure signal ──
@@ -692,11 +714,17 @@ static void ac2893_4_query_additive() {
           "2893 AC4: pressure-bp key");
     CHECK(q.find("live-closure-sync-remount-pure-anon-adaptive-wired") != std::string::npos,
           "2893 AC4: adaptive-wired key");
-    CHECK(q.find("schema-2893") != std::string::npos, "2893 AC4: schema-2893");
-    CHECK(q.find("issue-2893") != std::string::npos, "2893 AC4: issue-2893");
-    // schema-2850 preserved (additive).
-    CHECK(q.find("schema-2850") != std::string::npos, "2893 AC4: schema-2850 preserved");
-    CHECK(q.find("issue-2850") != std::string::npos, "2893 AC4: issue-2850 preserved");
+    CHECK(q.find("schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat") !=
+              std::string::npos,
+          "2893 AC4: schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat");
+    CHECK(q.find("signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat") !=
+              std::string::npos,
+          "2893 AC4: signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat");
+    // schema-live-closure-sync-remount-pure-anon-wired-compat preserved (additive).
+    CHECK(q.find("schema-live-closure-sync-remount-pure-anon-wired-compat") != std::string::npos,
+          "2893 AC4: schema-live-closure-sync-remount-pure-anon-wired-compat preserved");
+    CHECK(q.find("signature-live-closure-sync-remount-pure-anon-wired-compat") != std::string::npos,
+          "2893 AC4: signature-live-closure-sync-remount-pure-anon-wired-compat preserved");
     // C ABI declared in runtime_shared.h + weak stubs for light-link.
     CHECK(sh.find("aura_sync_remount_pure_anon_budget_base") != std::string::npos,
           "2893 AC4: budget_base declared");
@@ -741,7 +769,7 @@ static void ac2893_5_source_and_linter() {
 // AC2: Soft / budget=0 → no enqueue
 // AC3: steal-complete does not drain
 // AC4: pure-anon filter only (named/captured skipped)
-// AC5: additive schema-2950; #2893/#2850 preserved
+// AC5: additive schema-pure-anon-bg-remount-wired-compat; #2893/#2850 preserved
 // AC6: source-cite + linter
 
 extern "C" void aura_pure_anon_bg_enqueue(std::int64_t closure_id) noexcept;
@@ -847,16 +875,20 @@ static void ac2950_4_filters_pure_anon_only() {
 static void ac2950_5_query_and_lineage() {
     std::println("\n--- #2950 AC5: query keys + lineage preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2950") == 2950, "2950 AC5: schema-2950");
-    CHECK(href(cs, "issue-2950") == 2950, "2950 AC5: issue-2950");
+    CHECK(href(cs, "schema-pure-anon-bg-remount-wired-compat") == 2950,
+          "2950 AC5: schema-pure-anon-bg-remount-wired-compat");
+    CHECK(href(cs, "signature-pure-anon-bg-remount-wired-compat") == 2950,
+          "2950 AC5: signature-pure-anon-bg-remount-wired-compat");
     CHECK(href(cs, "pure-anon-bg-remount-wired") == 1, "2950 AC5: wired sentinel");
     CHECK(href(cs, "pure-anon-bg-enqueue-total") >= 0, "2950 AC5: enqueue-total");
     CHECK(href(cs, "pure-anon-bg-drain-ok-total") >= 0, "2950 AC5: drain-ok-total");
     CHECK(href(cs, "pure-anon-bg-drain-fail-total") >= 0, "2950 AC5: drain-fail-total");
     CHECK(href(cs, "pure-anon-bg-overflow-total") >= 0, "2950 AC5: overflow-total");
     CHECK(href(cs, "pure-anon-bg-pending") >= 0, "2950 AC5: pending");
-    CHECK(href(cs, "schema-2893") == 2893, "2950 AC5: schema-2893 preserved");
-    CHECK(href(cs, "schema-2850") == 2850, "2950 AC5: schema-2850 preserved");
+    CHECK(href(cs, "schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat") == 2893,
+          "2950 AC5: schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat preserved");
+    CHECK(href(cs, "schema-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+          "2950 AC5: schema-live-closure-sync-remount-pure-anon-wired-compat preserved");
 }
 
 static void ac2950_6_source_and_linter() {
@@ -968,15 +1000,20 @@ static void ac3024_3_soak_no_gen_behind_native() {
 static void ac3024_4_query_additive() {
     std::println("\n--- #3024 AC4: query keys additive; #2950 preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-3024") == 3024, "3024 AC4: schema-3024");
-    CHECK(href(cs, "issue-3024") == 3024, "3024 AC4: issue-3024");
+    CHECK(href(cs, "schema-pure-anon-bg-overflow-must-deopt-wired-compat") == 3024,
+          "3024 AC4: schema-pure-anon-bg-overflow-must-deopt-wired-compat");
+    CHECK(href(cs, "signature-pure-anon-bg-overflow-must-deopt-wired-compat") == 3024,
+          "3024 AC4: signature-pure-anon-bg-overflow-must-deopt-wired-compat");
     CHECK(href(cs, "pure-anon-bg-overflow-must-deopt-wired") == 1, "3024 AC4: wired");
     CHECK(href(cs, "pure-anon-bg-overflow-must-deopt-total") >= 0,
           "3024 AC4: overflow-must-deopt-total");
     CHECK(href(cs, "pure-anon-bg-overflow-total") >= 0, "3024 AC4: overflow-total preserved");
-    CHECK(href(cs, "schema-2950") == 2950, "3024 AC4: schema-2950 preserved");
-    CHECK(href(cs, "schema-2850") == 2850, "3024 AC4: schema-2850 preserved");
-    CHECK(href(cs, "schema-2928") == 2928, "3024 AC4: schema-2928 preserved");
+    CHECK(href(cs, "schema-pure-anon-bg-remount-wired-compat") == 2950,
+          "3024 AC4: schema-pure-anon-bg-remount-wired-compat preserved");
+    CHECK(href(cs, "schema-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+          "3024 AC4: schema-live-closure-sync-remount-pure-anon-wired-compat preserved");
+    CHECK(href(cs, "schema-residual-remount-wired-compat") == 2928,
+          "3024 AC4: schema-residual-remount-wired-compat preserved");
 }
 
 static void ac3024_5_source_and_linter() {
@@ -2112,8 +2149,10 @@ static void ac2928_4_soft_budget_zero() {
 static void ac2928_5_query_keys() {
     std::println("\n--- #2928 AC5: query residual-remount keys additive ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2928") == 2928, "AC5: schema-2928");
-    CHECK(href(cs, "issue-2928") == 2928, "AC5: issue-2928");
+    CHECK(href(cs, "schema-residual-remount-wired-compat") == 2928,
+          "AC5: schema-residual-remount-wired-compat");
+    CHECK(href(cs, "signature-residual-remount-wired-compat") == 2928,
+          "AC5: signature-residual-remount-wired-compat");
     CHECK(href(cs, "residual-remount-wired") == 1, "AC5: residual-remount-wired");
     CHECK(href(cs, "residual-remount-ok-total") >= 0, "AC5: residual-remount-ok-total");
     CHECK(href(cs, "residual-remount-budget-skip-total") >= 0,
@@ -2121,7 +2160,8 @@ static void ac2928_5_query_keys() {
     CHECK(href(cs, "residual-remount-cursor") >= 0, "AC5: residual-remount-cursor");
     CHECK(href(cs, "residual-remount-budget") >= 0, "AC5: residual-remount-budget");
     // Preserve pure-anon surface.
-    CHECK(href(cs, "schema-2850") == 2850, "AC5: schema-2850 preserved");
+    CHECK(href(cs, "schema-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+          "AC5: schema-live-closure-sync-remount-pure-anon-wired-compat preserved");
     CHECK(href(cs, "live-closure-sync-remount-pure-anon-wired") == 1,
           "AC5: pure-anon wired preserved");
 }
@@ -2429,16 +2469,19 @@ static void ac2977_4_cursor_no_starvation() {
 static void ac2977_5_query_keys() {
     std::println("\n--- #2977 AC5: additive query keys; #2928/#2895/#2949 preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2977") == 2977, "AC5: schema-2977");
-    CHECK(href(cs, "issue-2977") == 2977, "AC5: issue-2977");
+    CHECK(href(cs, "schema-residual-remount-prefer-wired-compat") == 2977,
+          "AC5: schema-residual-remount-prefer-wired-compat");
+    CHECK(href(cs, "signature-residual-remount-prefer-wired-compat") == 2977,
+          "AC5: signature-residual-remount-prefer-wired-compat");
     CHECK(href(cs, "residual-remount-prefer-wired") == 1, "AC5: prefer-wired");
     CHECK(href(cs, "residual-remount-prefer-force-jit-total") >= 0, "AC5: prefer-force-jit-total");
     CHECK(href(cs, "residual-remount-prefer-hit-total") >= 0, "AC5: prefer-hit-total");
-    CHECK(href(cs, "schema-2928") == 2928, "AC5: schema-2928 preserved");
+    CHECK(href(cs, "schema-residual-remount-wired-compat") == 2928,
+          "AC5: schema-residual-remount-wired-compat preserved");
     CHECK(href(cs, "residual-remount-ok-total") >= 0, "AC5: #2928 ok preserved");
     const auto q = read_file("src/compiler/evaluator_primitives_mutate.cpp");
-    CHECK(q.find("schema-2895") != std::string::npos, "AC5: schema-2895 surface preserved");
-    CHECK(q.find("schema-2949") != std::string::npos, "AC5: schema-2949 surface preserved");
+    CHECK(q.find("schema-schema-n") != std::string::npos, "AC5: schema-schema-n surface preserved");
+    CHECK(q.find("schema-schema-p") != std::string::npos, "AC5: schema-schema-p surface preserved");
 }
 
 static void ac2977_6_source_and_linter() {
@@ -2599,18 +2642,22 @@ static void ac2978_4_cap_overflow_residual() {
 static void ac2978_5_query_keys() {
     std::println("\n--- #2978 AC5: additive query keys; remount/coverage preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2978") == 2978, "AC5: schema-2978");
-    CHECK(href(cs, "issue-2978") == 2978, "AC5: issue-2978");
+    CHECK(href(cs, "schema-reemit-success-sync-covered-remount-wired-compat") == 2978,
+          "AC5: schema-reemit-success-sync-covered-remount-wired-compat");
+    CHECK(href(cs, "signature-reemit-success-sync-covered-remount-wired-compat") == 2978,
+          "AC5: signature-reemit-success-sync-covered-remount-wired-compat");
     CHECK(href(cs, "reemit-success-sync-covered-remount-wired") == 1, "AC5: wired");
     CHECK(href(cs, "reemit-success-sync-covered-remount-ok-total") >= 0, "AC5: ok-total");
     CHECK(href(cs, "reemit-success-sync-covered-remount-fail-total") >= 0, "AC5: fail-total");
     CHECK(href(cs, "reemit-success-sync-covered-remount-cap-hit-total") >= 0, "AC5: cap-hit");
-    CHECK(href(cs, "schema-2928") == 2928, "AC5: schema-2928 preserved");
-    CHECK(href(cs, "schema-2977") == 2977, "AC5: schema-2977 preserved");
+    CHECK(href(cs, "schema-residual-remount-wired-compat") == 2928,
+          "AC5: schema-residual-remount-wired-compat preserved");
+    CHECK(href(cs, "schema-residual-remount-prefer-wired-compat") == 2977,
+          "AC5: schema-residual-remount-prefer-wired-compat preserved");
     CHECK(href(cs, "residual-remount-wired") == 1, "AC5: residual wired preserved");
     const auto q = read_file("src/compiler/evaluator_primitives_mutate.cpp");
-    CHECK(q.find("schema-2895") != std::string::npos, "AC5: schema-2895 preserved");
-    CHECK(q.find("schema-2949") != std::string::npos, "AC5: schema-2949 preserved");
+    CHECK(q.find("schema-schema-n") != std::string::npos, "AC5: schema-schema-n preserved");
+    CHECK(q.find("schema-schema-p") != std::string::npos, "AC5: schema-schema-p preserved");
 }
 
 static void ac2978_6_source_and_linter() {
@@ -2775,13 +2822,18 @@ static void ac2980_4_standalone_preserved() {
 static void ac2980_5_query_keys() {
     std::println("\n--- #2980 AC5: additive schema; #2668/#2928 preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2980") == 2980, "AC5: schema-2980");
-    CHECK(href(cs, "issue-2980") == 2980, "AC5: issue-2980");
+    CHECK(href(cs, "schema-epoch-residual-merged-heal-wired-compat") == 2980,
+          "AC5: schema-epoch-residual-merged-heal-wired-compat");
+    CHECK(href(cs, "signature-epoch-residual-merged-heal-wired-compat") == 2980,
+          "AC5: signature-epoch-residual-merged-heal-wired-compat");
     CHECK(href(cs, "epoch-residual-merged-heal-wired") == 1, "AC5: merged-heal-wired");
     CHECK(href(cs, "epoch-residual-merged-heal-total") >= 0, "AC5: merged-heal-total");
-    CHECK(href(cs, "schema-2928") == 2928, "AC5: schema-2928 preserved");
-    CHECK(href(cs, "schema-2977") == 2977, "AC5: schema-2977 preserved");
-    CHECK(href(cs, "schema-2978") == 2978, "AC5: schema-2978 preserved");
+    CHECK(href(cs, "schema-residual-remount-wired-compat") == 2928,
+          "AC5: schema-residual-remount-wired-compat preserved");
+    CHECK(href(cs, "schema-residual-remount-prefer-wired-compat") == 2977,
+          "AC5: schema-residual-remount-prefer-wired-compat preserved");
+    CHECK(href(cs, "schema-reemit-success-sync-covered-remount-wired-compat") == 2978,
+          "AC5: schema-reemit-success-sync-covered-remount-wired-compat preserved");
     CHECK(href(cs, "residual-remount-wired") == 1, "AC5: residual-remount-wired preserved");
 }
 
@@ -2796,7 +2848,8 @@ static void ac2980_6_source_and_linter() {
     const auto hh = read_file("src/compiler/aura_jit_bridge.h");
     CHECK(hh.find("Issue #2980") != std::string::npos, "AC6: header cites #2980");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(q.find("schema-2980") != std::string::npos, "AC6: obs_eval schema-2980");
+    CHECK(q.find("schema-epoch-residual-merged-heal-wired-compat") != std::string::npos,
+          "AC6: obs_eval schema-epoch-residual-merged-heal-wired-compat");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty() && lint.find("2980") != std::string::npos, "AC6: linter present");
     const auto build = read_file("build.py");
@@ -3492,8 +3545,13 @@ int run_test_anonymous_residual_stable_id_policy() {
     {
         std::println("\n--- #2691 AC5: query surface + linter ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2691") == 2691, "2691 AC5: schema-2691 sentinel");
-        CHECK(href(cs, "issue-2691") == 2691, "2691 AC5: issue-2691 sentinel");
+        CHECK(
+            href(cs, "schema-live-closure-sync-remount-anon-captured-fail-total-compat") == 2691,
+            "2691 AC5: schema-live-closure-sync-remount-anon-captured-fail-total-compat sentinel");
+        CHECK(href(cs, "signature-live-closure-sync-remount-anon-captured-fail-total-compat") ==
+                  2691,
+              "2691 AC5: signature-live-closure-sync-remount-anon-captured-fail-total-compat "
+              "sentinel");
         CHECK(href(cs, "closure-pending-recovery-drain-wired") == 1,
               "2691 AC5: closure-pending-recovery-drain-wired sentinel");
         // Linter must exist + run cleanly.
@@ -3661,7 +3719,7 @@ int run_test_anonymous_residual_stable_id_policy() {
     // AC2: budget=0 / Soft → path does not run
     // AC3: named + captured opposite filters; no double remount
     // AC4: quiet nslots==0 short-circuit
-    // AC5: schema-2850 query keys; lineage preserved
+    // AC5: schema-live-closure-sync-remount-pure-anon-wired-compat query keys; lineage preserved
     // AC6: source-cite + linter; no docs/design/
     {
         std::println("\n--- #2850 AC1-AC6: bounded pure-anon sync remount ---");
@@ -3721,18 +3779,25 @@ int run_test_anonymous_residual_stable_id_policy() {
 
         // AC5: query keys + lineage
         CompilerService cs2850;
-        CHECK(href(cs2850, "schema-2850") == 2850, "2850 AC5: schema-2850");
-        CHECK(href(cs2850, "issue-2850") == 2850, "2850 AC5: issue-2850");
+        CHECK(href(cs2850, "schema-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+              "2850 AC5: schema-live-closure-sync-remount-pure-anon-wired-compat");
+        CHECK(href(cs2850, "signature-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+              "2850 AC5: signature-live-closure-sync-remount-pure-anon-wired-compat");
         CHECK(href(cs2850, "live-closure-sync-remount-pure-anon-wired") == 1,
               "2850 AC5: pure-anon-wired");
         CHECK(href(cs2850, "live-closure-sync-remount-pure-anon-ok-total") >= 0,
               "2850 AC5: pure-anon-ok-total key");
         CHECK(href(cs2850, "live-closure-sync-remount-pure-anon-skip-budget-total") >= 0,
               "2850 AC5: pure-anon-skip-budget-total key");
-        CHECK(href(cs2850, "schema-2691") == 2691, "2850 AC5: schema-2691 retained");
+        CHECK(
+            href(cs2850, "schema-live-closure-sync-remount-anon-captured-fail-total-compat") ==
+                2691,
+            "2850 AC5: schema-live-closure-sync-remount-anon-captured-fail-total-compat retained");
         CHECK(href(cs2850, "live-closure-sync-remount-anon-captured-ok-total") >= 0,
               "2850 AC5: #2691 captured-ok retained");
-        CHECK(q.find("schema-2850") != std::string::npos, "2850 AC5: query surface cites schema");
+        CHECK(q.find("schema-live-closure-sync-remount-pure-anon-wired-compat") !=
+                  std::string::npos,
+              "2850 AC5: query surface cites schema");
 
         // AC6: linter + no design docs
         CHECK(!lint.empty() && lint.find("\"issue\": 2850") != std::string::npos,

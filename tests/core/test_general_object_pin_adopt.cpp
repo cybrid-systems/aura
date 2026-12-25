@@ -7,7 +7,8 @@
 //   AC3: Negative — unpinned validate fails (fail-closed counter)
 //   AC4: Soft densify / no pins → zero extra remap cost
 //   AC5: Inventory kGeneralObjectPinAdoptSiteCount == 7 + all sites wired
-//        (source-cite) + query schema-2363 + Moving remap/verify retained
+//        (source-cite) + query schema-general-object-pin-adopt-complete-wired-compat + Moving
+//        remap/verify retained
 
 #include "test_harness.hpp"
 
@@ -139,7 +140,8 @@ static void ac4_soft_zero() {
 
 // ── AC5: inventory + source-cite + query ──
 static void ac5_inventory_query() {
-    std::println("\n--- AC5: inventory 7 sites + schema-2363 ---");
+    std::println(
+        "\n--- AC5: inventory 7 sites + schema-general-object-pin-adopt-complete-wired-compat ---");
     CHECK(kGeneralObjectPinAdoptSiteCount == 7, "AC5: adopt site count == 7");
 
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -190,11 +192,14 @@ static void ac5_inventory_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2363") == 2363, "AC5: schema-2363");
-    CHECK(href(cs, "issue-2363") == 2363, "AC5: issue-2363");
+    CHECK(href(cs, "schema-general-object-pin-adopt-complete-wired-compat") == 2363,
+          "AC5: schema-general-object-pin-adopt-complete-wired-compat");
+    CHECK(href(cs, "signature-general-object-pin-adopt-complete-wired-compat") == 2363,
+          "AC5: signature-general-object-pin-adopt-complete-wired-compat");
     CHECK(href(cs, "general-object-pin-adopt-complete-wired") == 1, "AC5: adopt-complete wired");
     CHECK(href(cs, "general-object-pin-adopt-site-count") == 7, "AC5: adopt-site-count query");
-    CHECK(href(cs, "schema-2337") == 2337, "AC5: schema-2337 retained");
+    CHECK(href(cs, "schema-general-object-pin-mutate-wired-compat") == 2337,
+          "AC5: schema-general-object-pin-mutate-wired-compat retained");
     CHECK(href(cs, "general-object-pin-mutate-wired") == 1, "AC5: mutate-wired retained");
 }
 

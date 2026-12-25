@@ -8,14 +8,14 @@
 //   AC2: Pure-compact stress — Threshold force-reason stays none; compact counters advance
 //   AC3: Mutation invalidate still trips storm logic
 //   AC4: on_arena_compact preserves is_stable + history
-//   AC5: Source-cite + schema-2617
+//   AC5: Source-cite + schema-adaptive-policy-wired-compat-a
 //
 // #2908 ACs (extend this suite per #81967):
 //   AC1: pure compact under PerEval → process-global shape_version unchanged
 //   AC2: mutation storm enter under PerEval bumps per-eval isolation, not global
 //   AC3: shape_compact_storm_isolation_wired + #2617 linter lineage green
 //   AC4: force-reason Threshold hard; compact soft; query keys
-//   AC5: schema-2908 + linter; no docs/design/*
+//   AC5: schema-aura-compiler-shape-k-shape-compact-no-global-bump + linter; no docs/design/*
 //
 // #3628 ACs (extend this suite per #81967):
 //   AC1: compact unique-lock set = shard cone of dirty_or_relocated
@@ -258,7 +258,7 @@ static void ac4_stable_history_preserved() {
 
 // ── AC5: source-cite + schema ──
 static void ac5_source_cite() {
-    std::println("\n--- #2617 AC5: source-cite + schema-2617 ---");
+    std::println("\n--- #2617 AC5: source-cite + schema-adaptive-policy-wired-compat-a ---");
     const auto sph = read_file("src/compiler/shape_profiler.h");
     const auto spc = read_file("src/compiler/shape_profiler.cpp");
     CHECK(sph.find("#2617") != std::string::npos, "AC5: header cites #2617");
@@ -267,9 +267,11 @@ static void ac5_source_cite() {
     CHECK(spc.find("#2526") != std::string::npos, "AC5: lineage adaptive #2526");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2617") == 2617, "AC5: schema-2617");
+    CHECK(href(cs, "schema-adaptive-policy-wired-compat-a") == 2617,
+          "AC5: schema-adaptive-policy-wired-compat-a");
     CHECK(href(cs, "compact-storm-isolated-wired") == 1, "AC5: compact-storm-isolated-wired");
-    CHECK(href(cs, "schema-2526") == 2526, "AC5: schema-2526 retained");
+    CHECK(href(cs, "schema-high-mutation-default-compat") == 2526,
+          "AC5: schema-high-mutation-default-compat retained");
     CHECK(href(cs, "deopt-storm-compact-suppressed") >= 0,
           "AC5: deopt-storm-compact-suppressed exposed");
     CHECK(href(cs, "force-reason-threshold") ==
@@ -447,8 +449,10 @@ static void ac2908_compact_no_global_bump() {
     // AC4 + AC5: query + linter + no design doc.
     std::println("\n--- #2908 AC4/AC5: query schema + linter ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2908") == 2908, "AC5: schema-2908");
-    CHECK(href(cs, "issue-2908") == 2908, "AC5: issue-2908");
+    CHECK(href(cs, "schema-aura-compiler-shape-k-shape-compact-no-global-bump") == 2908,
+          "AC5: schema-aura-compiler-shape-k-shape-compact-no-global-bump");
+    CHECK(href(cs, "signature-aura-compiler-shape-k-shape-compact-no-global-bump") == 2908,
+          "AC5: signature-aura-compiler-shape-k-shape-compact-no-global-bump");
     CHECK(href(cs, "compact-no-global-bump-wired") == 1, "AC5: compact-no-global-bump-wired");
     CHECK(href(cs, "compact-global-version-skipped-total") >= 0, "AC4: skipped-total queryable");
     CHECK(href(cs, "force-reason-threshold") ==

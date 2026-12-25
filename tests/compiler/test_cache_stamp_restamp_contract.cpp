@@ -6,7 +6,7 @@
 //   AC1: restamp_cache_entry + restamp_cache_entry_live_ on store/partial
 //   AC2: lookup stamp mismatch → force re-lower + mismatch metric
 //   AC3: AOT reemit success restamps cache (source-wired)
-//   AC4: query schema-2183 + restamp / mismatch counters
+//   AC4: query schema-cache-stamp-restamp-wired-compat-a + restamp / mismatch counters
 //   AC5: adversarial — clear dirty + old stamp → force relower; restamp
 //        monotonic under concurrent-style bumps
 //
@@ -170,17 +170,19 @@ int run_test_cache_stamp_restamp_contract() {
 
     // ── AC4: query schema ──
     {
-        std::println("\n--- AC4: query schema-2183 ---");
+        std::println("\n--- AC4: query schema-cache-stamp-restamp-wired-compat-a ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2183") == 2183, "schema-2183");
-        CHECK(href(cs, "issue-2183") == 2183, "issue-2183");
+        CHECK(href(cs, "schema-cache-stamp-restamp-wired-compat-a") == 2183,
+              "schema-cache-stamp-restamp-wired-compat-a");
+        CHECK(href(cs, "signature-cache-stamp-restamp-wired-compat-a") == 2183,
+              "signature-cache-stamp-restamp-wired-compat-a");
         CHECK(href(cs, "cache-stamp-restamp-wired") == 1, "restamp wired");
         CHECK(href(cs, "cache_stamp_restamp_total") >= 0, "restamp key");
         CHECK(href(cs, "cache_stamp_mismatch_force_relower_total") >= 0, "force_relower key");
         CHECK(href(cs, "cache_stamp_mismatch_reasons_bits") >= 0, "reasons bits");
         CHECK(href(cs, "cache_stamp_aot_restamp_total") >= 0, "aot restamp key");
-        CHECK(href(cs, "schema-2033") == 2033, "2033 lineage retained");
+        CHECK(href(cs, "schema-cache-stamp-restamp-wired-compat") == 2033, "2033 lineage retained");
         CHECK(href(cs, "cache_entry_version_stamp_total") >= 0, "legacy stamp total");
     }
 

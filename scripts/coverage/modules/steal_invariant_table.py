@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC1 every residual arm maps to StealInvariant + dedicated fail counter
   AC2 ticket stamped only after all invariants pass (#2844 preserved)
   AC3 Soft metric-only; production fail-closed (no Soft continue enqueue)
-  AC4 query schema-2929 + per-invariant totals; #2699/#2721 non-regressing
+  AC4 query schema-steal-invariant-table-wired-compat + per-invariant totals; #2699/#2721 non-regressing
   AC5 extend test_steal_complete_restamp_txn; linter wired; no invent
   AC6 no docs/design/*
 
@@ -84,13 +84,13 @@ def main() -> int:
         fails.append("AC3: soft/production fail-closed documentation missing")
 
     # AC4 — query
-    must("schema-2929", "AC4", qjit)
+    must("schema-steal-invariant-table-wired-compat", "AC4", qjit)
     must("steal-invariant-table-wired", "AC4", qjit)
     must("steal-invariant-last-reject-bits", "AC4", qjit)
     must("steal-invariant-boundary-fail-total", "AC4", qjit)
     must("steal-invariant-snapshot-fail-total", "AC4", qjit)
-    must("schema-2721", "AC4 lineage", qjit)
-    must("schema-2699", "AC4 lineage", qjit)
+    must("schema-steal-enqueue-vs-ok-delta-compat-a", "AC4 lineage", qjit)
+    must("schema-steal-enqueue-vs-ok-delta-compat", "AC4 lineage", qjit)
     must("g_steal_safety_residual_boundary_unsafe_total", "AC4 residual preserved", hdr)
     must("g_steal_safety_transaction_ok_total", "AC4 txn preserved", hdr)
 

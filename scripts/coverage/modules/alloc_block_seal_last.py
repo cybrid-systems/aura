@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 finalize_soa_module / finalize_last_blocks / #2820 cites
   AC2 set_cur_function seals previous last block
   AC3 test suite + unsealed metric
-  AC4 linter wired; schema-2820; no docs/design/2820-*; no test_issue_2820.cpp
+  AC4 linter wired; schema-alloc-block-seal-last-wired-compat; no docs/design/2820-*; no test_issue_2820.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -71,7 +71,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2820", "AC4", obs)
+    must("schema-alloc-block-seal-last-wired-compat", "AC4", obs)
     must("lowering-alloc-block-unsealed-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

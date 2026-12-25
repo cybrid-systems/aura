@@ -7,7 +7,8 @@
 //        input_slot_range + recovered metric; cites #2828
 //   AC2: Move then Branch/Return/CellGet/MakePair → use_after_move >= 1
 //   AC3: Jump/Nop remain input-free (no false positive on block ids)
-//   AC4: schema-2828 query; this suite + linter; no docs/design/2828-*
+//   AC4: schema-linear-ownership-input-scan-recovered-wired-compat query; this suite + linter; no
+//   docs/design/2828-*
 
 #include "test_harness.hpp"
 
@@ -175,14 +176,19 @@ int run_test_linear_ownership_branch_cellget() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2828 query keys ---");
+        std::println(
+            "\n--- AC4: schema-linear-ownership-input-scan-recovered-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2828") == 2828, "AC4: schema-2828");
-        CHECK(href(cs, "issue-2828") == 2828, "AC4: issue-2828");
+        CHECK(href(cs, "schema-linear-ownership-input-scan-recovered-wired-compat") == 2828,
+              "AC4: schema-linear-ownership-input-scan-recovered-wired-compat");
+        CHECK(href(cs, "signature-linear-ownership-input-scan-recovered-wired-compat") == 2828,
+              "AC4: signature-linear-ownership-input-scan-recovered-wired-compat");
         CHECK(href(cs, "linear-ownership-input-scan-recovered-wired") == 1, "AC4: wired");
         CHECK(href(cs, "linear-ownership-input-scan-missed-total") >= 0, "AC4: missed total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2828") != std::string::npos, "AC4: obs schema-2828");
+        CHECK(obs.find("schema-linear-ownership-input-scan-recovered-wired-compat") !=
+                  std::string::npos,
+              "AC4: obs schema-linear-ownership-input-scan-recovered-wired-compat");
         auto lint = read_file("scripts/coverage/modules/linear_ownership_branch_cellget.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2828") != std::string::npos, "AC4: linter cites 2828");

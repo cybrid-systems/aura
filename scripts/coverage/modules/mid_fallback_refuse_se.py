@@ -55,7 +55,7 @@ def main() -> int:
     must("clear_mid_fallback_refuse_se_tls", "AC3 clear", tma)
     must("3054 AC3", "AC3 test", test)
 
-    must("schema-3054", "AC4 query", sec)
+    must("schema-mid-fallback-refuse-se-wired-compat", "AC4 query", sec)
     must("filt_reason", "AC4 reason filter", sec)
     must("refuse-se-total", "AC4 key", sec)
     must("refused-total", "AC4 counter kept", sec)

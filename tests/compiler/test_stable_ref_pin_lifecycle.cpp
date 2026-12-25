@@ -6,7 +6,7 @@
 //   AC2: Pinned refs survive MutationBoundaryGuard + restamp_all_node_generations
 //   AC3: Pinned survive COW; unpinned fail is_valid_in_layer after cow advance
 //   AC4: restamp_pinned / steal path restamps or invalidates dead pins
-//   AC5: metrics schema-2189 + multi-round stress
+//   AC5: metrics schema-agent-pin-invalidate-total-compat + multi-round stress
 //   AC6: tenant isolation — pin does not bypass #2056 cross-tenant denial
 
 #include "test_harness.hpp"
@@ -214,7 +214,7 @@ static void ac4_restamp_invalidate() {
 }
 
 static void ac5_metrics_and_stress() {
-    std::println("\n--- AC5: schema-2189 + multi-round stress ---");
+    std::println("\n--- AC5: schema-agent-pin-invalidate-total-compat + multi-round stress ---");
     CompilerService cs;
     CHECK(setup_ws(cs), "workspace");
     auto& ev = cs.evaluator();
@@ -223,8 +223,10 @@ static void ac5_metrics_and_stress() {
     const auto nid = first_live(*ws);
     CHECK(nid != NULL_NODE, "live");
 
-    CHECK(href(cs, "schema-2189") == 2189, "schema-2189 on boundary-stats");
-    CHECK(href(cs, "issue-2189") == 2189, "issue-2189");
+    CHECK(href(cs, "schema-agent-pin-invalidate-total-compat") == 2189,
+          "schema-agent-pin-invalidate-total-compat on boundary-stats");
+    CHECK(href(cs, "signature-agent-pin-invalidate-total-compat") == 2189,
+          "signature-agent-pin-invalidate-total-compat");
     CHECK(href(cs, "agent-pin-lifecycle-wired") == 1, "wired");
 
     const auto ops0 = ev.agent_pin_ops_total();

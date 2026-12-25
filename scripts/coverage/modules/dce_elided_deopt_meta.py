@@ -6,7 +6,7 @@ Contract:
   AC1 stamp_elided_cast_deopt_meta on Rule 6 / evidence elide + expose_last_deopt_meta
   AC2 no stamp without narrow_evidence (skipped_no_evidence / early return)
   AC3 soft empty cone path does not stamp (DeadCoercionPass empty-cone early-out)
-  AC4 schema-2611 keys on query:dead-coercion-layered-stats + source-cite
+  AC4 schema-coercion-dual-require-wired-compat-a keys on query:dead-coercion-layered-stats + source-cite
   AC5 test + cmake + coverage runner; no docs/design md for #2611
 
 Exit 0 = all rows satisfied.
@@ -70,7 +70,7 @@ def main() -> int:
     must("ac3_soft_empty_cone", "AC3", test)
 
     # AC4 schema + cite
-    must("schema-2611", "AC4", query)
+    must("schema-coercion-dual-require-wired-compat-a", "AC4", query)
     must("deopt-meta-stamped-total", "AC4", query)
     must("deopt-meta-last-mid", "AC4", query)
     must("deopt-meta-last-evidence", "AC4", query)

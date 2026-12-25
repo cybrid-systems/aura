@@ -19,7 +19,7 @@ Contract rows (AC1–AC6 from the test file):
   AC3: Soft / sandbox=off / Moving off → zero extra cost
   AC4: required-mode fail-closed (already covered by #2665 — regression only)
   AC5: additive query keys (auto_wire_total, exempt_total, adopt_site_count)
-  AC6: source-cite + linter + schema-2709 + no docs/design/
+  AC6: source-cite + linter + schema-general-object-pin-adopt-site-count-compat + no docs/design/
 
 Exit 0 = all contract rows satisfied.
 """
@@ -192,8 +192,8 @@ def main() -> int:
     must("general-object-pin-auto-wire-total", "AC5", obs)
     must("general-object-pin-exempt-total", "AC5", obs)
     must("general-object-pin-adopt-site-count", "AC5", obs)
-    must("schema-2709", "AC5", obs)
-    must("issue-2709", "AC5", obs)
+    must("schema-general-object-pin-adopt-site-count-compat", "AC5", obs)
+    must("signature-general-object-pin-adopt-site-count-compat", "AC5", obs)
 
     # AC6 — source-cite + linter + no docs/design/.
     must("check_domain_misc", "AC6", wired_text)

@@ -84,15 +84,15 @@ def main() -> int:
     must("AC4", "AC4", test)
 
     # AC5 stress + wiring + schema
-    must("schema-2510", "AC5", q)
+    must("schema-steal-complete-restamp-wired-compat", "AC5", q)
     must("steal-complete-restamp-total", "AC5", q)
     must("steal-complete-layout-hard-fail-total", "AC5", q)
-    must("schema-2510", "AC5", jit)
+    must("schema-steal-complete-restamp-wired-compat", "AC5", jit)
     must("test_steal_complete_restamp_txn", "AC5", cmake)
     must("check_domain_compiler", "AC5", wired_text)
     must("check_domain_compiler.py", "AC5", wired_text)
     must("AC5", "AC5", test)
-    must("schema-2351", "AC5", q)
+    must("schema-layout-stamp-steal-wired-compat", "AC5", q)
 
     if fails:
         for f in fails:

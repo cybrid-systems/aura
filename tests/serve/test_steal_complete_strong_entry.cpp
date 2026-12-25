@@ -376,23 +376,26 @@ int run_test_steal_complete_strong_entry() {
         CHECK(fm.find("defer_reasons_snapshot()") != std::string::npos, "AC4: residual load");
     }
 
-    // AC5: query schema-2377 + source-cite
+    // AC5: query schema-steal-complete-strong-required-wired-compat + source-cite
     {
-        std::println("\n--- AC5: query schema-2377 ---");
+        std::println("\n--- AC5: query schema-steal-complete-strong-required-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2377") == 2377, "AC5: schema-2377");
-        CHECK(href(cs, "issue-2377") == 2377, "AC5: issue-2377");
+        CHECK(href(cs, "schema-steal-complete-strong-required-wired-compat") == 2377,
+              "AC5: schema-steal-complete-strong-required-wired-compat");
+        CHECK(href(cs, "signature-steal-complete-strong-required-wired-compat") == 2377,
+              "AC5: signature-steal-complete-strong-required-wired-compat");
         CHECK(href(cs, "steal-complete-strong-required-wired") == 1, "AC5: strong-required wired");
         CHECK(href(cs, "steal-complete-entry-missing-total") >= 0, "AC5: missing total key");
         CHECK(href(cs, "steal-complete-total") >= 0, "AC5: steal-complete-total retained");
-        CHECK(href(cs, "schema-2203") == 2203, "AC5: 2203 retained");
-        CHECK(href(cs, "schema-2314") == 2314 ||
+        CHECK(href(cs, "schema-gc-defer-production-locked-compat") == 2203, "AC5: 2203 retained");
+        CHECK(href(cs, "schema-residual-defer-steal-interlock-wired-compat") == 2314 ||
                   href(cs, "residual-defer-steal-interlock-wired") == 1,
               "AC5: residual lineage present");
 
         const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(q.find("schema-2377") != std::string::npos, "AC5: query cites schema");
+        CHECK(q.find("schema-steal-complete-strong-required-wired-compat") != std::string::npos,
+              "AC5: query cites schema");
         CHECK(q.find("steal-complete-entry-missing-total") != std::string::npos,
               "AC5: query missing key");
     }
@@ -484,12 +487,15 @@ int run_test_steal_complete_strong_entry() {
         {
             std::println("\n--- #2955 AC4–AC5: query + source-cite ---");
             CompilerService cs;
-            CHECK(href(cs, "schema-2955") == 2955, "2955 AC4: schema-2955");
-            CHECK(href(cs, "issue-2955") == 2955, "2955 AC4: issue-2955");
+            CHECK(href(cs, "schema-production-abi-selfcheck-wired-compat") == 2955,
+                  "2955 AC4: schema-production-abi-selfcheck-wired-compat");
+            CHECK(href(cs, "signature-production-abi-selfcheck-wired-compat") == 2955,
+                  "2955 AC4: signature-production-abi-selfcheck-wired-compat");
             CHECK(href(cs, "production-abi-selfcheck-wired") == 1, "2955 AC4: wired sentinel");
             CHECK(href(cs, "production-abi-selfcheck-ok-total") >= 0, "2955 AC4: ok-total");
             CHECK(href(cs, "production-abi-selfcheck-fail-total") >= 0, "2955 AC4: fail-total");
-            CHECK(href(cs, "schema-2377") == 2377, "2955 AC4: schema-2377 preserved");
+            CHECK(href(cs, "schema-steal-complete-strong-required-wired-compat") == 2377,
+                  "2955 AC4: schema-steal-complete-strong-required-wired-compat preserved");
 
             const auto hh = read_file("src/serve/runtime_production_abi.h");
             const auto cpp = read_file("src/serve/runtime_production_abi.cpp");

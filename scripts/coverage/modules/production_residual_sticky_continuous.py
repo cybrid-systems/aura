@@ -6,7 +6,7 @@ must be a continuous fail-closed gate, not query-only.
 Residual (I3/I6): residual counters can become non-zero AFTER Ready
 (re-arm race, densify×steal, LifetimeProof lag) and the process kept
 admitting steals / mutates until an external query polled the sticky bit
-(schema-3073 / production-readiness-steal-residual-sticky-fail). Chaos soak
+(schema-residual-sticky-fail-compat / production-readiness-steal-residual-sticky-fail). Chaos soak
 was not a hard Ready gate for continuous residual growth.
 
 Fix:
@@ -19,7 +19,7 @@ Fix:
   structured AdmissionRejected: production-residual-sticky under the same
   latch + sticky.
 - Reuses the existing sticky bit + residual counters — no second residual
-  bus, no new metric key (schema-3288 / issue-3288 additive stamps only).
+  bus, no new metric key (schema-marker-compat-v / signature-marker-compat-x additive stamps only).
 
 Gate rows:
   G1  steal_safety.cpp Ok path cites Issue #3288 and consults
@@ -30,7 +30,7 @@ Gate rows:
       cite Issue #3288 and refuse with
       AdmissionRejected: production-residual-sticky under latch + sticky.
   G3  no new counters (no g_3288_* in serve or compiler TUs).
-  G4  query_type_stats.cpp additive schema-3288 / issue-3288 stamps only.
+  G4  query_type_stats.cpp additive schema-marker-compat-v / signature-marker-compat-x stamps only.
   G5  test ACs in src-aligned suite homes (#81967): residual-zero suite
       AC14 + txn suite ac3288_1/ac3288_2; no tests/issue*/test_issue_3288.cpp.
   G6  no docs/design/3288-* (per #1655).
@@ -124,8 +124,8 @@ def main() -> int:
         must("g_3288_" not in hay, f"G3: no new g_3288_* counter in {label}")
 
     # ── G4: additive schema stamps only ──
-    must("schema-3288" in qts, "G4: schema-3288 additive stamp")
-    must("issue-3288" in qts, "G4: issue-3288 additive stamp")
+    must("schema-marker-compat-v" in qts, "G4: schema-marker-compat-v additive stamp")
+    must("signature-marker-compat-x" in qts, "G4: signature-marker-compat-x additive stamp")
 
     # ── G5: src-aligned suite homes (#81967) ──
     must("AC14 (Issue #3288)" in t_zero, "G5: residual-zero suite AC14 (#3288)")

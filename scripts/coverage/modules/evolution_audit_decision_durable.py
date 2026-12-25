@@ -5,12 +5,12 @@
 #3152 forensic-source=3 only pointed at WAL; decision never read
 segments. Optional :durable (production + WAL enabled) linearly scans
 current + prior rotate segment by join_mid. Soft / no keyword: zero
-I/O (existing #3114/#3152 contract). Additive durable-hit + schema-3205.
+I/O (existing #3114/#3152 contract). Additive durable-hit + schema-evolution-audit-decision-durable.
 
 Contract:
   AC1 optional :durable + find_recent_by_mutation_id (SE WAL first)
   AC2 Soft / no :durable: no scan; production_defaults_active gate
-  AC3 planned keys 40; durable-hit / schema-3205 / issue-3205 additive
+  AC3 planned keys 40; durable-hit / schema-evolution-audit-decision-durable / signature-evolution-audit-decision-durable additive
   AC4 join_mid is the point-query key (no synthetic process-origin mid)
   AC5 extend test_security_audit_unify + 3114 linter; no invent / docs
 
@@ -69,12 +69,12 @@ def main() -> int:
     if "fopen" in block:
         fails.append("AC2: fopen in evolution-audit-decision handler (I/O belongs in WAL helper)")
 
-    must("kEvolutionAuditDecisionPlannedKeys = 104", "AC3 planned 72 (#3339 headroom)", sec)
+    must("kEvolutionAuditDecisionPlannedKeys = 80", "AC3 planned 72 (#3339 headroom)", sec)
     must('insert_kv("durable-hit", durable_hit)', "AC3 durable-hit", sec)
-    must("schema-3205", "AC3 schema-3205", sec)
-    must("issue-3205", "AC3 issue-3205", sec)
-    must("schema-3205", "AC3 facade", facade)
-    must("schema-3205", "AC3 3114 linter", l3114)
+    must("schema-evolution-audit-decision-durable", "AC3 schema-evolution-audit-decision-durable", sec)
+    must("signature-evolution-audit-decision-durable", "AC3 signature-evolution-audit-decision-durable", sec)
+    must("schema-evolution-audit-decision-durable", "AC3 facade", facade)
+    must("schema-evolution-audit-decision-durable", "AC3 3114 linter", l3114)
 
     must("join_mid != 0", "AC4 join_mid gate", sec)
     if "process-origin" in block and "synthetic" in block.lower():

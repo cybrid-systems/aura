@@ -7,7 +7,7 @@ Contract (one row per AC):
   AC2  production spawn quota / BP / schedule-gate / try-acquire / handoff
        / closed distinguishable via deny-class
   AC3  spawn quota reject still finalize_spawn_quota_reject (#2155)
-  AC4  no old query key rewrite; module-stats additive schema-3251
+  AC4  no old query key rewrite; module-stats additive schema-aura-orch-k-agent-deny-class
   AC5  tests in existing suites; no test_issue_3251.cpp; no docs/design/
 
 Exit 0 = all rows satisfied.
@@ -62,7 +62,7 @@ def main() -> int:
     must("body-not-run", "AC2 directory lifecycle", scope)
 
     must("finalize_spawn_quota_reject", "AC3 no-leak", spawn)
-    must("schema-3251", "AC4 query additive", agent)
+    must("schema-aura-orch-k-agent-deny-class", "AC4 query additive", agent)
     must("agent-deny-class-wired", "AC4 wired", agent)
     must("deny-class", "AC4 README", readme)
 

@@ -22,7 +22,7 @@
 //   #2765 AC2: happy-path mutate → validate total bumps; pass path
 //   #2765 AC3: flag off → skip (zero validate cost)
 //   #2765 AC4: MacroIntroduced / provenance restamp integration preserved
-//   #2765 AC5: schema-2765 keys + last-ok; #596 lineage preserved
+//   #2765 AC5: schema-guard-reflect-validate-wired-compat keys + last-ok; #596 lineage preserved
 //   #2765 AC6: source-cite + coverage linter
 
 #include "test_harness.hpp"
@@ -244,11 +244,13 @@ static void ac2765_4_macro_provenance_integration() {
 }
 
 static void ac2765_5_observability() {
-    std::println("\n--- #2765 AC5: schema-2765 + additive keys ---");
+    std::println("\n--- #2765 AC5: schema-guard-reflect-validate-wired-compat + additive keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto met = read_file("src/compiler/observability_metrics.h");
-    CHECK(source_has_key(q, "schema-2765"), "AC5: schema-2765");
-    CHECK(source_has_key(q, "issue-2765"), "AC5: issue-2765");
+    CHECK(source_has_key(q, "schema-guard-reflect-validate-wired-compat"),
+          "AC5: schema-guard-reflect-validate-wired-compat");
+    CHECK(source_has_key(q, "signature-guard-reflect-validate-wired-compat"),
+          "AC5: signature-guard-reflect-validate-wired-compat");
     CHECK(source_has_key(q, "guard-reflect-validate-total"), "AC5: total key");
     CHECK(source_has_key(q, "guard-reflect-validate-fail-total"), "AC5: fail key");
     CHECK(source_has_key(q, "guard-reflect-validate-strict-rollback-total"), "AC5: strict key");
@@ -262,8 +264,10 @@ static void ac2765_5_observability() {
     CompilerService cs;
     CHECK(setup_workspace(cs), "AC5: workspace");
     (void)cs.eval("(mutate :rebind \"x\" \"1\")");
-    CHECK(hash_int(cs, "schema-2765") == 2765, "AC5: live schema-2765");
-    CHECK(hash_int(cs, "issue-2765") == 2765, "AC5: live issue-2765");
+    CHECK(hash_int(cs, "schema-guard-reflect-validate-wired-compat") == 2765,
+          "AC5: live schema-guard-reflect-validate-wired-compat");
+    CHECK(hash_int(cs, "signature-guard-reflect-validate-wired-compat") == 2765,
+          "AC5: live signature-guard-reflect-validate-wired-compat");
     CHECK(hash_int(cs, "schema") == 596, "AC5: live schema 596");
     CHECK(hash_int(cs, "guard-reflect-validate-total") >= 0, "AC5: live total");
     CHECK(hash_int(cs, "guard-reflect-last-ok") == 0 || hash_int(cs, "guard-reflect-last-ok") == 1,

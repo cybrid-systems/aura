@@ -8,18 +8,18 @@
 //   #2608 AC1: persist + prune + rehydrate → goals non-empty; priority replay works
 //   #2608 AC2: Soft / no env → zero persist writes
 //   #2608 AC3: Cap truncates excess; trunc counter bumps
-//   #2608 AC4: schema-2608 + rehydrate/write counters; source-cite
+//   #2608 AC4: schema-occurrence-persist-wired-compat + rehydrate/write counters; source-cite
 //   #2608 AC5: no docs/design
 //   #2896 AC1: production + non-empty goals → append without env
 //   #2896 AC2: Soft / no goals → zero persist
 //   #2896 AC3: fence prune + rehydrate restore (or #2704 face on miss)
 //   #2896 AC4: after rehydrate, live_goal_count non-zero for #2842 stamp shape
-//   #2896 AC5: schema-2896 + prior surfaces preserved
+//   #2896 AC5: schema-success-wired-compat + prior surfaces preserved
 //   #2910 AC1: production + goals → persist always-on (no env)
 //   #2910 AC2: Soft / empty → zero cost
 //   #2910 AC3: densify/steal stamp order = fence rehydrate before freeze
 //   #2910 AC4: after rehydrate CS truth on green stamp (#2842)
-//   #2910 AC5: schema-2910 + lineage; extend this suite (#81967)
+//   #2910 AC5: schema-always-on-success-compat + lineage; extend this suite (#81967)
 //   #2910 AC6: decision table + linter; no docs/design/*
 //
 //   #2938 AC1: production + non-empty goals + outermost success → snapshot
@@ -235,10 +235,13 @@ static void ac3_cap_truncates() {
 
 // ── AC4: query + source ──
 static void ac4_query_and_source() {
-    std::println("\n--- #2608 AC4: schema-2608 + counters + source-cite ---");
+    std::println(
+        "\n--- #2608 AC4: schema-occurrence-persist-wired-compat + counters + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2608") == 2608, "AC4: schema-2608");
-    CHECK(href(cs, "issue-2608") == 2608, "AC4: issue-2608");
+    CHECK(href(cs, "schema-occurrence-persist-wired-compat") == 2608,
+          "AC4: schema-occurrence-persist-wired-compat");
+    CHECK(href(cs, "signature-occurrence-persist-wired-compat") == 2608,
+          "AC4: signature-occurrence-persist-wired-compat");
     CHECK(href(cs, "occurrence-persist-wired") == 1, "AC4: wired sentinel");
     CHECK(href(cs, "occurrence-persist-write-total") >= 0, "AC4: write key");
     CHECK(href(cs, "occurrence-rehydrate-total") >= 0, "AC4: rehydrate key");
@@ -264,7 +267,8 @@ static void ac4_query_and_source() {
           "AC4: boundary exit hook");
     CHECK(obs.find("occurrence_persist_write_total") != std::string::npos, "AC4: metrics field");
     CHECK(fields.find("occurrence_persist_write_total") != std::string::npos, "AC4: fields.inc");
-    CHECK(q.find("schema-2608") != std::string::npos, "AC4: query schema");
+    CHECK(q.find("schema-occurrence-persist-wired-compat") != std::string::npos,
+          "AC4: query schema");
 }
 
 // ── AC5: cmake / linter ──
@@ -344,8 +348,10 @@ static void ac2641_6_source_cite() {
           "AC6: metrics field added");
     CHECK(fields.find("occurrence_persist_rehydrate_miss_total") != std::string::npos,
           "AC6: fields.inc registered");
-    CHECK(q.find("schema-2641") != std::string::npos, "AC6: query schema-2641");
-    CHECK(q.find("issue-2641") != std::string::npos, "AC6: query issue-2641");
+    CHECK(q.find("schema-occurrence-persist-prod-default-wired-compat") != std::string::npos,
+          "AC6: query schema-occurrence-persist-prod-default-wired-compat");
+    CHECK(q.find("signature-occurrence-persist-prod-default-wired-compat") != std::string::npos,
+          "AC6: query signature-occurrence-persist-prod-default-wired-compat");
     CHECK(q.find("occurrence-persist-prod-default-wired") != std::string::npos,
           "AC6: prod-default wired sentinel");
     CHECK(q.find("occurrence-persist-rehydrate-miss-total") != std::string::npos,
@@ -657,10 +663,14 @@ static void ac3193_4_source_and_linter() {
     CHECK(build.find("check_domain_core") != std::string::npos, "3193 AC4: build.py");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3193 AC4: warm");
-    CHECK(href(svc, "schema-3193") == 3193, "3193 AC4: schema-3193");
-    CHECK(href(svc, "issue-3193") == 3193, "3193 AC4: issue-3193");
+    CHECK(href(svc, "schema-aura-compiler-typed-audit-k-nested-abort-authority-face") == 3193,
+          "3193 AC4: schema-aura-compiler-typed-audit-k-nested-abort-authority-face");
+    CHECK(href(svc, "signature-aura-compiler-typed-audit-k-nested-abort-authority-face") == 3193,
+          "3193 AC4: signature-aura-compiler-typed-audit-k-nested-abort-authority-face");
     CHECK(href(svc, "abort-authority-hold-wired") == 1, "3193 AC4: wired");
-    CHECK(href(svc, "schema-3030") == 3030 || href(svc, "schema-3032") == 3032,
+    CHECK(href(svc, "schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort") ==
+                  3030 ||
+              href(svc, "schema-rehydrate-miss-invalidate") == 3032,
           "3193 AC4: sibling schema preserved");
     CHECK(read_file("docs/design/3193-nested-abort-authority-face.md").empty(),
           "3193 AC4: no docs/design/");
@@ -773,15 +783,24 @@ static void ac3232_3_source_cite_dual_restore_rehydrate() {
     CHECK(impl.find("Issue #3232") != std::string::npos, "3232 AC3: rehydrate cite");
     CHECK(ixx.find("Issue #3232") != std::string::npos, "3232 AC3: densify cite");
     CHECK(steal.find("Issue #3232") != std::string::npos, "3232 AC3: steal cite");
-    CHECK(qs.find("schema-3232") != std::string::npos, "3232 AC4: schema-3232");
-    CHECK(qs.find("schema-3193") != std::string::npos, "3232 AC4: 3193 preserved");
+    CHECK(qs.find("schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual") !=
+              std::string::npos,
+          "3232 AC4: schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual");
+    CHECK(qs.find("schema-aura-compiler-typed-audit-k-nested-abort-authority-face") !=
+              std::string::npos,
+          "3232 AC4: 3193 preserved");
     CHECK(!lint.empty() && lint.find("3232") != std::string::npos, "3232 AC4: linter");
     CHECK(build.find("check_domain_core") != std::string::npos, "3232 AC4: build.py");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3232 AC4: warm");
-    CHECK(href(svc, "schema-3232") == 3232, "3232 AC4: schema-3232 live");
-    CHECK(href(svc, "issue-3232") == 3232, "3232 AC4: issue-3232");
-    CHECK(href(svc, "schema-3193") == 3193, "3232 AC4: schema-3193 preserved");
+    CHECK(href(svc, "schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual") ==
+              3232,
+          "3232 AC4: schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual live");
+    CHECK(href(svc, "signature-aura-compiler-typed-audit-k-nested-abort-authority-face-residual") ==
+              3232,
+          "3232 AC4: signature-aura-compiler-typed-audit-k-nested-abort-authority-face-residual");
+    CHECK(href(svc, "schema-aura-compiler-typed-audit-k-nested-abort-authority-face") == 3193,
+          "3232 AC4: schema-aura-compiler-typed-audit-k-nested-abort-authority-face preserved");
     CHECK(href(svc, "abort-authority-hold-wired") == 1, "3232 AC4: reuse hold wired");
     CHECK(read_file("docs/design/3232-nested-abort-authority-face.md").empty(),
           "3232 AC4: no docs/design");
@@ -1183,17 +1202,20 @@ static void ac2896_4_goal_truth_after_rehydrate() {
 
 // ── #2896 AC5: query + source-cite ──
 static void ac2896_5_query_and_source() {
-    std::println("\n--- #2896 AC5: schema-2896 + source-cite ---");
+    std::println("\n--- #2896 AC5: schema-success-wired-compat + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2896") == 2896, "2896 AC5: schema-2896");
-    CHECK(href(cs, "issue-2896") == 2896, "2896 AC5: issue-2896");
+    CHECK(href(cs, "schema-success-wired-compat") == 2896, "2896 AC5: schema-success-wired-compat");
+    CHECK(href(cs, "signature-success-wired-compat") == 2896,
+          "2896 AC5: signature-success-wired-compat");
     CHECK(href(cs, "occurrence-persist-production-default-wired") == 1,
           "2896 AC5: occurrence-persist-production-default-wired");
     CHECK(href(cs, "occurrence-persist-outermost-success-wired") == 1,
           "2896 AC5: outermost-success-wired");
     // Prior surfaces preserved.
-    CHECK(href(cs, "schema-2608") == 2608, "2896 AC5: schema-2608 preserved");
-    CHECK(href(cs, "schema-2641") == 2641, "2896 AC5: schema-2641 preserved");
+    CHECK(href(cs, "schema-occurrence-persist-wired-compat") == 2608,
+          "2896 AC5: schema-occurrence-persist-wired-compat preserved");
+    CHECK(href(cs, "schema-occurrence-persist-prod-default-wired-compat") == 2641,
+          "2896 AC5: schema-occurrence-persist-prod-default-wired-compat preserved");
     CHECK(href(cs, "occurrence-persist-wired") == 1, "2896 AC5: 2608 wired preserved");
 
     const auto ixx = read_file("src/compiler/type_checker.ixx");
@@ -1214,8 +1236,9 @@ static void ac2896_5_query_and_source() {
           "2896 AC5: outermost success persist hook");
     CHECK(tma.find("note_occurrence_empty_after_fence") != std::string::npos,
           "2896 AC5: face note helper in tma");
-    CHECK(q.find("schema-2896") != std::string::npos, "2896 AC5: query schema-2896");
-    CHECK(q.find("schema-2704") != std::string::npos ||
+    CHECK(q.find("schema-success-wired-compat") != std::string::npos,
+          "2896 AC5: query schema-success-wired-compat");
+    CHECK(q.find("schema-after-fence-wired-compat") != std::string::npos ||
               q.find("occurrence-empty-after-fence") != std::string::npos,
           "2896 AC5: #2704 surface preserved");
 }
@@ -1291,16 +1314,20 @@ static void ac2910_4_goal_truth_after_rehydrate() {
 }
 
 static void ac2910_5_query_and_source() {
-    std::println("\n--- #2910 AC5: schema-2910 + lineage preserved ---");
+    std::println("\n--- #2910 AC5: schema-always-on-success-compat + lineage preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2910") == 2910, "2910 AC5: schema-2910");
-    CHECK(href(cs, "issue-2910") == 2910, "2910 AC5: issue-2910");
+    CHECK(href(cs, "schema-always-on-success-compat") == 2910,
+          "2910 AC5: schema-always-on-success-compat");
+    CHECK(href(cs, "signature-always-on-success-compat") == 2910,
+          "2910 AC5: signature-always-on-success-compat");
     CHECK(href(cs, "occurrence-persist-stamp-after-rehydrate-wired") == 1,
           "2910 AC5: stamp-after-rehydrate-wired");
     CHECK(href(cs, "occurrence-persist-production-always-on-success") == 1,
           "2910 AC5: production-always-on-success");
-    CHECK(href(cs, "schema-2896") == 2896, "2910 AC5: schema-2896 preserved");
-    CHECK(href(cs, "schema-2608") == 2608, "2910 AC5: schema-2608 preserved");
+    CHECK(href(cs, "schema-success-wired-compat") == 2896,
+          "2910 AC5: schema-success-wired-compat preserved");
+    CHECK(href(cs, "schema-occurrence-persist-wired-compat") == 2608,
+          "2910 AC5: schema-occurrence-persist-wired-compat preserved");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(impl.find("#2910") != std::string::npos, "2910 AC5: impl cites #2910");
@@ -1415,15 +1442,20 @@ static void ac2938_4_fence_after_snapshot() {
 static void ac2938_5_lineage_query() {
     std::println("\n--- #2938 AC5: additive keys + lineage preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2938") == 2938, "AC5: schema-2938");
-    CHECK(href(cs, "issue-2938") == 2938, "AC5: issue-2938");
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot") == 2938,
+          "AC5: schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot");
+    CHECK(href(cs, "signature-aura-compiler-typed-audit-k-occurrence-commit-snapshot") == 2938,
+          "AC5: signature-aura-compiler-typed-audit-k-occurrence-commit-snapshot");
     CHECK(href(cs, "occurrence-commit-snapshot-wired") == 1, "AC5: commit-snapshot-wired");
     CHECK(href(cs, "occurrence-commit-snapshot-written-total") >= 0,
           "AC5: written-total key present");
     CHECK(href(cs, "occurrence-commit-snapshot-mid") >= 0, "AC5: mid key present");
-    CHECK(href(cs, "schema-2608") == 2608, "AC5: schema-2608 preserved");
-    CHECK(href(cs, "schema-2910") == 2910, "AC5: schema-2910 preserved");
-    CHECK(href(cs, "schema-2896") == 2896, "AC5: schema-2896 preserved");
+    CHECK(href(cs, "schema-occurrence-persist-wired-compat") == 2608,
+          "AC5: schema-occurrence-persist-wired-compat preserved");
+    CHECK(href(cs, "schema-always-on-success-compat") == 2910,
+          "AC5: schema-always-on-success-compat preserved");
+    CHECK(href(cs, "schema-success-wired-compat") == 2896,
+          "AC5: schema-success-wired-compat preserved");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("kOccurrenceCommitSnapshotIssue = 2938") != std::string::npos,
           "AC5: issue constant");
@@ -1457,8 +1489,8 @@ static void ac2938_6_linter_and_no_design() {
 // AC1 Production persist helper grants query:type after persist+stamp+ensure
 // AC2 Soft empty / persist-off: no durable snapshot; discard 0
 // AC3 Full audit / reject discards provisional live goals
-// AC4 schema-3004 + #2938/#2910/#2964 lineage
-// AC5 extend this suite; linter; no invent / no design
+// AC4 schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic + #2938/#2910/#2964
+// lineage AC5 extend this suite; linter; no invent / no design
 
 static void ac3004_1_authority_after_persist() {
     std::println("\n--- #3004 AC1: persist helper grants authority after Full success ---");
@@ -1530,16 +1562,23 @@ static void ac3004_3_discard_provisional_on_fail() {
 }
 
 static void ac3004_4_schema_and_lineage() {
-    std::println("\n--- #3004 AC4: schema-3004 + lineage ---");
+    std::println(
+        "\n--- #3004 AC4: schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic + "
+        "lineage ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC4: warm");
-    CHECK(href(cs, "schema-3004") == 3004, "AC4: schema-3004");
-    CHECK(href(cs, "issue-3004") == 3004, "AC4: issue-3004");
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic") == 3004,
+          "AC4: schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic");
+    CHECK(href(cs, "signature-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic") == 3004,
+          "AC4: signature-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic");
     CHECK(href(cs, "occurrence-persist-audit-atomic-wired") == 1, "AC4: wired");
     CHECK(href(cs, "occurrence-provisional-discard-total") >= 0, "AC4: discard total");
-    CHECK(href(cs, "schema-2938") == 2938, "AC4: schema-2938 preserved");
-    CHECK(href(cs, "schema-2910") == 2910, "AC4: schema-2910 preserved");
-    CHECK(href(cs, "schema-2964") == 2964 || href(cs, "schema-2938") == 2938,
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot") == 2938,
+          "AC4: schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot preserved");
+    CHECK(href(cs, "schema-always-on-success-compat") == 2910,
+          "AC4: schema-always-on-success-compat preserved");
+    CHECK(href(cs, "schema-linear-fast-path-unified-wired-compat") == 2964 ||
+              href(cs, "schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot") == 2938,
           "AC4: #2964 or #2938 lineage present");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("kOccurrencePersistAuditAtomicIssue = 3004") != std::string::npos,
@@ -1754,11 +1793,15 @@ static void ac3082_6_schema_and_linter() {
     std::println("\n--- #3082 AC6: schema + linter + no invent ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC6: warm");
-    CHECK(href(cs, "schema-3082") == 3082, "AC6: schema-3082");
-    CHECK(href(cs, "issue-3082") == 3082, "AC6: issue-3082");
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-nested-occurrence-provisional") == 3082,
+          "AC6: schema-aura-compiler-typed-audit-k-nested-occurrence-provisional");
+    CHECK(href(cs, "signature-aura-compiler-typed-audit-k-nested-occurrence-provisional") == 3082,
+          "AC6: signature-aura-compiler-typed-audit-k-nested-occurrence-provisional");
     CHECK(href(cs, "nested-occurrence-provisional-wired") == 1, "AC6: wired");
-    CHECK(href(cs, "schema-3004") == 3004, "AC6: #3004 lineage");
-    CHECK(href(cs, "schema-2938") == 2938, "AC6: #2938 lineage");
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic") == 3004,
+          "AC6: #3004 lineage");
+    CHECK(href(cs, "schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot") == 2938,
+          "AC6: #2938 lineage");
     const auto t = read_file("tests/compiler/test_occurrence_goal_persist_rehydrate.cpp");
     const auto lint = read_file("scripts/coverage/modules/nested_occurrence_provisional.py");
     const auto build = read_file("build.py");
@@ -1946,13 +1989,18 @@ static void ac2981_4_same_txn_order() {
 static void ac2981_5_additive_schema() {
     std::println("\n--- #2981 AC5: additive schema; #2704/#2910/#2842/#2697 preserved ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2981") == 2981, "AC5: schema-2981");
-    CHECK(href(cs, "issue-2981") == 2981, "AC5: issue-2981");
+    CHECK(href(cs, "schema-type-linear-proof-empty-after-fence-wired-compat") == 2981,
+          "AC5: schema-type-linear-proof-empty-after-fence-wired-compat");
+    CHECK(href(cs, "signature-type-linear-proof-empty-after-fence-wired-compat") == 2981,
+          "AC5: signature-type-linear-proof-empty-after-fence-wired-compat");
     CHECK(href(cs, "type-linear-proof-empty-after-fence-wired") == 1, "AC5: wired");
     CHECK(href(cs, "type-linear-proof-reject-empty-after-fence-total") >= 0, "AC5: reject total");
-    CHECK(href(cs, "schema-2910") == 2910, "AC5: schema-2910 preserved");
-    CHECK(href(cs, "schema-2608") == 2608, "AC5: schema-2608 preserved");
-    CHECK(href(cs, "schema-2896") == 2896, "AC5: schema-2896 preserved");
+    CHECK(href(cs, "schema-always-on-success-compat") == 2910,
+          "AC5: schema-always-on-success-compat preserved");
+    CHECK(href(cs, "schema-occurrence-persist-wired-compat") == 2608,
+          "AC5: schema-occurrence-persist-wired-compat preserved");
+    CHECK(href(cs, "schema-success-wired-compat") == 2896,
+          "AC5: schema-success-wired-compat preserved");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("g_occurrence_empty_after_fence_total") != std::string::npos,
           "AC5: #2704 counter preserved");
@@ -2086,18 +2134,22 @@ static void ac3032_4_success_bind() {
 }
 
 static void ac3032_5_schema() {
-    std::println("\n--- #3032 AC5: schema-3032 + lineage ---");
+    std::println("\n--- #3032 AC5: schema-rehydrate-miss-invalidate + lineage ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3032 AC5: warm");
-    CHECK(href(svc, "schema-3032") == 3032, "3032 AC5: schema-3032");
-    CHECK(href(svc, "issue-3032") == 3032, "3032 AC5: issue-3032");
+    CHECK(href(svc, "schema-rehydrate-miss-invalidate") == 3032,
+          "3032 AC5: schema-rehydrate-miss-invalidate");
+    CHECK(href(svc, "signature-rehydrate-miss-invalidate") == 3032,
+          "3032 AC5: signature-rehydrate-miss-invalidate");
     CHECK(href(svc, "rehydrate-miss-invalidate-wired") == 1, "3032 AC5: wired");
     CHECK(href(svc, "rehydrate-miss-invalidate-total") >= 0, "3032 AC5: invalidate");
     CHECK(href(svc, "rehydrate-miss-invalidate-observe-total") >= 0, "3032 AC5: observe");
     CHECK(href(svc, "rehydrate-miss-force-deopt-total") >= 0, "3032 AC5: deopt");
     CHECK(href(svc, "rehydrate-miss-success-bind-total") >= 0, "3032 AC5: bind");
-    CHECK(href(svc, "schema-2981") == 2981, "3032 AC5: schema-2981 preserved");
-    CHECK(href(svc, "schema-2910") == 2910, "3032 AC5: schema-2910 preserved");
+    CHECK(href(svc, "schema-type-linear-proof-empty-after-fence-wired-compat") == 2981,
+          "3032 AC5: schema-type-linear-proof-empty-after-fence-wired-compat preserved");
+    CHECK(href(svc, "schema-always-on-success-compat") == 2910,
+          "3032 AC5: schema-always-on-success-compat preserved");
 }
 
 static void ac3032_6_source_and_linter() {
@@ -2178,14 +2230,17 @@ static void ac3063_2_soft_zero_extra() {
 }
 
 static void ac3063_3_schema() {
-    std::println("\n--- #3063 AC3: schema-3063 + SSOT ---");
+    std::println("\n--- #3063 AC3: schema-steal-densify-success-invalidate + SSOT ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3063 AC3: warm");
-    CHECK(href(svc, "schema-3063") == 3063, "3063 AC3: schema-3063");
-    CHECK(href(svc, "issue-3063") == 3063, "3063 AC3: issue-3063");
+    CHECK(href(svc, "schema-steal-densify-success-invalidate") == 3063,
+          "3063 AC3: schema-steal-densify-success-invalidate");
+    CHECK(href(svc, "signature-steal-densify-success-invalidate") == 3063,
+          "3063 AC3: signature-steal-densify-success-invalidate");
     CHECK(href(svc, "steal-densify-success-invalidate-wired") == 1, "3063 AC3: wired");
     CHECK(href(svc, "steal-densify-success-invalidate-total") >= 0, "3063 AC3: total");
-    CHECK(href(svc, "schema-3032") == 3032, "3063 AC3: schema-3032 preserved");
+    CHECK(href(svc, "schema-rehydrate-miss-invalidate") == 3032,
+          "3063 AC3: schema-rehydrate-miss-invalidate preserved");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("invalidate_fast_path_before_steal_densify_restamp") != std::string::npos,
           "3063 AC3: helper");
@@ -2264,14 +2319,19 @@ static void ac3171_2_soft_zero_extra() {
 }
 
 static void ac3171_3_schema() {
-    std::println("\n--- #3171 AC3: schema-3171 + SSOT ---");
+    std::println(
+        "\n--- #3171 AC3: schema-linear-fast-path-steal-densify-clear-complete + SSOT ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3171 AC3: warm");
-    CHECK(href(svc, "schema-3171") == 3171, "3171 AC3: schema-3171");
-    CHECK(href(svc, "issue-3171") == 3171, "3171 AC3: issue-3171");
+    CHECK(href(svc, "schema-linear-fast-path-steal-densify-clear-complete") == 3171,
+          "3171 AC3: schema-linear-fast-path-steal-densify-clear-complete");
+    CHECK(href(svc, "signature-linear-fast-path-steal-densify-clear-complete") == 3171,
+          "3171 AC3: signature-linear-fast-path-steal-densify-clear-complete");
     CHECK(href(svc, "linear-fast-path-steal-densify-clear-complete-wired") == 1, "3171 AC3: wired");
-    CHECK(href(svc, "schema-3063") == 3063, "3171 AC3: schema-3063 preserved");
-    CHECK(href(svc, "schema-3085") == 3085, "3171 AC3: schema-3085 preserved");
+    CHECK(href(svc, "schema-steal-densify-success-invalidate") == 3063,
+          "3171 AC3: schema-steal-densify-success-invalidate preserved");
+    CHECK(href(svc, "schema-linear-fast-path-rehydrate-gen-elision") == 3085,
+          "3171 AC3: schema-linear-fast-path-rehydrate-gen-elision preserved");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("linear_fast_path_ok") != std::string::npos, "3171 AC3: SSOT predicate");
     CHECK(tma.find("kLinearFastPathStealDensifyClearCompleteIssue") != std::string::npos,
@@ -3532,11 +3592,15 @@ static void ac3085_5_schema_and_linter() {
     std::println("\n--- #3085 AC5: schema + linter + no invent ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3085 AC5: warm");
-    CHECK(href(svc, "schema-3085") == 3085, "3085 AC5: schema-3085");
-    CHECK(href(svc, "issue-3085") == 3085, "3085 AC5: issue-3085");
+    CHECK(href(svc, "schema-linear-fast-path-rehydrate-gen-elision") == 3085,
+          "3085 AC5: schema-linear-fast-path-rehydrate-gen-elision");
+    CHECK(href(svc, "signature-linear-fast-path-rehydrate-gen-elision") == 3085,
+          "3085 AC5: signature-linear-fast-path-rehydrate-gen-elision");
     CHECK(href(svc, "linear-fast-path-rehydrate-gen-elision-wired") == 1, "3085 AC5: wired");
-    CHECK(href(svc, "schema-3032") == 3032, "3085 AC5: schema-3032 preserved");
-    CHECK(href(svc, "schema-3063") == 3063, "3085 AC5: schema-3063 preserved");
+    CHECK(href(svc, "schema-rehydrate-miss-invalidate") == 3032,
+          "3085 AC5: schema-rehydrate-miss-invalidate preserved");
+    CHECK(href(svc, "schema-steal-densify-success-invalidate") == 3063,
+          "3085 AC5: schema-steal-densify-success-invalidate preserved");
     const auto t = read_file("tests/compiler/test_occurrence_goal_persist_rehydrate.cpp");
     const auto lint = read_file("scripts/coverage/modules/rehydrate_miss_lowering_elision.py");
     const auto build = read_file("build.py");
@@ -3714,16 +3778,20 @@ static void ac2995_5_fence_same_ensure() {
 static void ac2995_6_query_keys() {
     std::println("\n--- #2995 AC6: fidelity query keys ---");
     CompilerService svc;
-    CHECK(href(svc, "schema-2995") == 2995, "2995 AC6: schema-2995");
-    CHECK(href(svc, "issue-2995") == 2995, "2995 AC6: issue-2995");
+    CHECK(href(svc, "schema-aura-compiler-typed-audit-k-occurrence-commit-health") == 2995,
+          "2995 AC6: schema-aura-compiler-typed-audit-k-occurrence-commit-health");
+    CHECK(href(svc, "signature-aura-compiler-typed-audit-k-occurrence-commit-health") == 2995,
+          "2995 AC6: signature-aura-compiler-typed-audit-k-occurrence-commit-health");
     CHECK(href(svc, "occurrence-commit-health-wired") == 1, "2995 AC6: wired");
     CHECK(href(svc, "occurrence-commit-health-faces") >= 0, "2995 AC6: faces");
     CHECK(href(svc, "occurrence-commit-health-goals-live") >= 0, "2995 AC6: goals-live");
     CHECK(href(svc, "occurrence-commit-health-persist-size") >= 0, "2995 AC6: persist-size");
     CHECK(href(svc, "occurrence-commit-health-needs-recover") >= 0, "2995 AC6: needs-recover");
     CHECK(href(svc, "occurrence-commit-health-recovered-ok") >= 0, "2995 AC6: recovered-ok");
-    CHECK(href(svc, "schema-2938") == 2938, "2995 AC6: schema-2938 preserved");
-    CHECK(href(svc, "schema-2910") == 2910, "2995 AC6: schema-2910 preserved");
+    CHECK(href(svc, "schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot") == 2938,
+          "2995 AC6: schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot preserved");
+    CHECK(href(svc, "schema-always-on-success-compat") == 2910,
+          "2995 AC6: schema-always-on-success-compat preserved");
     CHECK(kOccurrenceCommitHealthIssue == 2995, "2995 AC6: ixx issue constant");
 }
 

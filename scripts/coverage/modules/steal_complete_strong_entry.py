@@ -73,7 +73,7 @@ def main() -> int:
     # AC5 counter + query + test + gate
     must("g_steal_complete_entry_missing_total", "AC5", gh)
     must("steal_complete_entry_missing_total", "AC5", gh)
-    must("schema-2377", "AC5", q)
+    must("schema-steal-complete-strong-required-wired-compat", "AC5", q)
     must("steal-complete-entry-missing-total", "AC5", q)
     must("steal-complete-strong-required-wired", "AC5", q)
     must("test_steal_complete_strong_entry", "AC5", cmake)

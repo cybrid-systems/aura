@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 run_one cites #2823; fiber yield action; fiber_yield_calls_total
   AC2 service policy/action split; Fiber::yield(PassPipeline) in action
   AC3 test suite present
-  AC4 linter wired; schema-2823; no docs/design/2823-*; no test_issue_2823.cpp
+  AC4 linter wired; schema-pipeline-fiber-yield-action-wired-compat; no docs/design/2823-*; no test_issue_2823.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -91,7 +91,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2823", "AC4", obs)
+    must("schema-pipeline-fiber-yield-action-wired-compat", "AC4", obs)
     must("pipeline-fiber-yield-calls-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

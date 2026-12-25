@@ -6,7 +6,7 @@
 //   AC1: source has sweep_dead_blocks + tco_dead_block_total; cites #2831
 //   AC2: inter-block TCO leaves no unreachable block after run
 //   AC3: repeated TCO runs do not grow blocks.size()
-//   AC4: schema-2831 query; this suite + linter; no docs/design/2831-*
+//   AC4: schema-tco-dead-block-sweep-wired-compat query; this suite + linter; no docs/design/2831-*
 
 #include "test_harness.hpp"
 
@@ -185,14 +185,17 @@ int run_test_tco_dead_block_accumulation() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2831 query keys ---");
+        std::println("\n--- AC4: schema-tco-dead-block-sweep-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2831") == 2831, "AC4: schema-2831");
-        CHECK(href(cs, "issue-2831") == 2831, "AC4: issue-2831");
+        CHECK(href(cs, "schema-tco-dead-block-sweep-wired-compat") == 2831,
+              "AC4: schema-tco-dead-block-sweep-wired-compat");
+        CHECK(href(cs, "signature-tco-dead-block-sweep-wired-compat") == 2831,
+              "AC4: signature-tco-dead-block-sweep-wired-compat");
         CHECK(href(cs, "tco-dead-block-sweep-wired") == 1, "AC4: wired");
         CHECK(href(cs, "tco-dead-block-total") >= 0, "AC4: dead total");
         auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-        CHECK(obs.find("schema-2831") != std::string::npos, "AC4: obs schema-2831");
+        CHECK(obs.find("schema-tco-dead-block-sweep-wired-compat") != std::string::npos,
+              "AC4: obs schema-tco-dead-block-sweep-wired-compat");
         auto lint = read_file("scripts/coverage/modules/tco_dead_block_accumulation.py");
         CHECK(!lint.empty(), "AC4: linter present");
         CHECK(lint.find("2831") != std::string::npos, "AC4: linter cites 2831");

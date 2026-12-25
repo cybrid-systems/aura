@@ -7,7 +7,7 @@
 //   AC3: TypedMutation trail correlated by mutation_id (always-on)
 //   AC4: query:security-audit filters tenant / fiber / since-seq / mutation-id
 //   AC5: query joins typed_kind + typed_outcome on matching mutation_id
-//   AC6: schema-2054 on query:security-audit-stats
+//   AC6: schema-security-audit-unify on query:security-audit-stats
 //   AC7: WAL replay rebuilds unified SecurityEvent ring
 //   AC8: ring size preserved (kSecurityEventRingSize == 1024, #2225)
 //   #3113 AC1: wrap → query:security-audit typed-trail-miss=1 + window/se-ring
@@ -347,14 +347,15 @@ int run_test_security_audit_unify() {
         }
     }
 
-    // ── AC6: schema-2054 stats ──
+    // ── AC6: schema-security-audit-unify stats ──
     {
-        std::println("\n--- AC6: query:security-audit-stats schema-2054 ---");
+        std::println("\n--- AC6: query:security-audit-stats schema-security-audit-unify ---");
         reset_process();
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (g x) x)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval");
-        CHECK(href_stats(cs, "schema-2054") == 2054, "schema-2054 key");
+        CHECK(href_stats(cs, "schema-security-audit-unify") == 2054,
+              "schema-security-audit-unify key");
         CHECK(href_stats(cs, "schema") == 2054, "schema key");
         CHECK(href_stats(cs, "unified") == 1, "unified=1");
         CHECK(href_stats(cs, "ring-size") == 1024, "ring-size=1024");
@@ -466,7 +467,8 @@ int run_test_security_audit_unify() {
 
         CHECK(href_stats(cs, "typed-trail-window") == 256, "3113 AC3: stats window=256");
         CHECK(href_stats(cs, "se-ring-size") == 1024, "3113 AC3: stats se-ring-size");
-        CHECK(href_stats(cs, "schema-3113") == 3113, "3113 AC3: schema-3113");
+        CHECK(href_stats(cs, "schema-typed-trail-wrap-miss") == 3113,
+              "3113 AC3: schema-typed-trail-wrap-miss");
         CHECK(href_stats(cs, "typed-trail-size") >= 1, "3113: typed-trail-size live occupancy");
         CHECK(href_stats(cs, "typed-trail-wrap-risk") == 0, "3113 AC3: no wrap-risk yet");
 
@@ -569,8 +571,10 @@ int run_test_security_audit_unify() {
         std::println("\n--- 3114 AC1/AC3: idle Soft fold ---");
         reset_process();
         CompilerService cs;
-        CHECK(href_evol(cs, "schema-3114") == 3114, "3114 AC1: schema-3114");
-        CHECK(href_evol(cs, "issue-3114") == 3114, "3114 AC1: issue-3114");
+        CHECK(href_evol(cs, "schema-evolution-audit-decision") == 3114,
+              "3114 AC1: schema-evolution-audit-decision");
+        CHECK(href_evol(cs, "signature-evolution-audit-decision") == 3114,
+              "3114 AC1: signature-evolution-audit-decision");
         CHECK(href_evol(cs, "evolution-audit-decision-wired") == 1, "3114 AC1: wired");
         CHECK(href_evol(cs, "observe-only") == 1, "3114 AC5: observe-only fold");
         CHECK(href_evol(cs, "last-audit-mid") == 0, "3114 AC3: no boundary → mid=0");
@@ -625,18 +629,21 @@ int run_test_security_audit_unify() {
         // layer + via the linter (no test_issue_3149.cpp per #81967).
         CHECK(href_evol(cs, "last-se-reason-code") == 0,
               "3149 AC8: Soft / no event → last-se-reason-code == 0");
-        // AC9: schema-3149 / issue-3149 additive sentinels coexist
-        // with the original schema-3114 / issue-3114 (no replacement).
-        CHECK(href_evol(cs, "schema-3114") == 3114,
-              "3149 AC9: schema-3114 still present (coexists with 3149)");
-        CHECK(href_evol(cs, "issue-3114") == 3114,
-              "3149 AC9: issue-3114 still present (coexists with 3149)");
+        // AC9: schema-typed-outcome-error-compat / signature-typed-outcome-error-compat additive
+        // sentinels coexist with the original schema-evolution-audit-decision /
+        // signature-evolution-audit-decision (no replacement).
+        CHECK(href_evol(cs, "schema-evolution-audit-decision") == 3114,
+              "3149 AC9: schema-evolution-audit-decision still present (coexists with 3149)");
+        CHECK(href_evol(cs, "signature-evolution-audit-decision") == 3114,
+              "3149 AC9: signature-evolution-audit-decision still present (coexists with 3149)");
         // AC10: no test_issue_3149.cpp / docs/design/3149-* — enforced
         // by the linter (check_domain_core.py AC10).
         // Suite-level coverage is sufficient (#3149 extends the existing
         // test_security_audit_unify.cpp file per #81967).
-        CHECK(href_evol(cs, "schema-3205") == 3205, "3205 AC3: schema-3205 additive");
-        CHECK(href_evol(cs, "issue-3205") == 3205, "3205 AC3: issue-3205 additive");
+        CHECK(href_evol(cs, "schema-evolution-audit-decision-durable") == 3205,
+              "3205 AC3: schema-evolution-audit-decision-durable additive");
+        CHECK(href_evol(cs, "signature-evolution-audit-decision-durable") == 3205,
+              "3205 AC3: signature-evolution-audit-decision-durable additive");
         CHECK(href_evol(cs, "durable-hit") == 0, "3205 AC2: default durable-hit=0");
         CHECK(href_evol(cs, "overflow") == -1, "3205 AC3: overflow=0 path (hash-ref -1)");
     }
@@ -793,7 +800,8 @@ int run_test_security_audit_unify() {
         CHECK(href_evol_mid_durable(cs, mid, "typed-kind") ==
                   static_cast<std::int64_t>(MutationKind::Structural),
               "3242 AC1: WAL typed-kind=Structural");
-        CHECK(href_evol_mid_durable(cs, mid, "schema-3242") == 3242, "3242 AC3: schema-3242");
+        CHECK(href_evol_mid_durable(cs, mid, "schema-typed-summary-wal") == 3242,
+              "3242 AC3: schema-typed-summary-wal");
         auto q = cs.eval(std::format("(engine:metrics \"query:security-audit\" 8 12 4 0 {})", mid));
         CHECK(q.has_value(), "3242 AC2: query:security-audit callable");
         bool saw_wal = false;
@@ -842,9 +850,12 @@ int run_test_security_audit_unify() {
         reset_process();
         CompilerService cs;
         CHECK(kEvolutionAuditSuggestedNextIssue == 3246, "3246 stamp");
-        CHECK(href_evol(cs, "schema-3246") == 3246, "3246 AC1: schema-3246 additive");
-        CHECK(href_evol(cs, "issue-3246") == 3246, "3246 AC1: issue-3246");
-        CHECK(href_evol(cs, "schema-3114") == 3114, "3246 AC4: schema-3114 preserved");
+        CHECK(href_evol(cs, "schema-evolution-audit-suggested-next") == 3246,
+              "3246 AC1: schema-evolution-audit-suggested-next additive");
+        CHECK(href_evol(cs, "signature-evolution-audit-suggested-next") == 3246,
+              "3246 AC1: signature-evolution-audit-suggested-next");
+        CHECK(href_evol(cs, "schema-evolution-audit-decision") == 3114,
+              "3246 AC4: schema-evolution-audit-decision preserved");
         CHECK(href_evol(cs, "observe-only") == 1, "3246 AC2: still observe-only");
         CHECK(href_evol(cs, "suggested-next-code") ==
                   static_cast<std::int64_t>(EvolutionSuggestedNext::SoftObserve),
@@ -1310,8 +1321,10 @@ int run_test_security_audit_unify() {
         std::println("\n--- #3338: lookup window keys + explicit max_segments=2 ---");
         reset_process();
         CompilerService cs;
-        auto r = cs.eval("(hash-ref (engine:metrics \"query:security-posture\") \"schema-3338\")");
-        CHECK(r && is_int(*r) && as_int(*r) == 3338, "3338 AC: schema-3338 on security-posture");
+        auto r = cs.eval("(hash-ref (engine:metrics \"query:security-posture\") "
+                         "\"schema-aura-core-wal-slo-k-wal-mid-lookup-window\")");
+        CHECK(r && is_int(*r) && as_int(*r) == 3338,
+              "3338 AC: schema-aura-core-wal-slo-k-wal-mid-lookup-window on security-posture");
         auto w = cs.eval(
             "(hash-ref (engine:metrics \"query:audit-wal-stats\") \"wal-mid-lookup-segments\")");
         CHECK(w && is_int(*w) && as_int(*w) >= 2,

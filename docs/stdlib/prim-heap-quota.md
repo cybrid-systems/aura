@@ -40,7 +40,7 @@ stable message prefix:
 | `soft-hit-total` | Allow checks that reached ≥70% of a set limit |
 | `unlimited-bypass-total` | `allow()` calls with limit unset (no checks/rejects atomics) |
 | `recommend` | `0` ok / `1` raise-quota / `2` shrink-fanout (avg hold > 50µs) |
-| `schema-2997` | `2997` when lock-SLO fields are present |
+| `schema-prim-heap-quota-hot-path` | `2997` when lock-SLO fields are present |
 
 Also correlated with existing `(engine:metrics "query:primitives-hotpath-stats")`
 (`pair-alloc-total`, `cdr-depth-max`).

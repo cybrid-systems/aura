@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 arg_base path bounds-checks vs local_count; Issue #2832; oob metric
   AC2 no residual 'don't re-validate' claim without guard
   AC3 test suite present (OOB refused + in-bounds TCO)
-  AC4 linter wired; schema-2832; no docs/design/2832-*; no test_issue_2832.cpp
+  AC4 linter wired; schema-tco-arg-base-oob-wired-compat; no docs/design/2832-*; no test_issue_2832.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -75,7 +75,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2832", "AC4", obs)
+    must("schema-tco-arg-base-oob-wired-compat", "AC4", obs)
     must("tco-arg-base-oob-skipped-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

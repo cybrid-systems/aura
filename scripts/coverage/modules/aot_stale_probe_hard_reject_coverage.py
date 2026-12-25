@@ -10,7 +10,7 @@ Contract (5 AC from issue body):
   AC3: Happy path matching generations = zero extra atomics beyond
        existing probe loads.
   AC4: Metric + query surface (additive keys on
-       query:aot-incremental-reemit-stats + schema-2252 lineage).
+       query:aot-incremental-reemit-stats + schema-aot-incremental-reemit-stats-lineage-compat lineage).
   AC5: Concurrent mutate + apply -> hard-reject count > 0 + zero
        native hits on the old generation.
 
@@ -64,7 +64,7 @@ def check() -> list:
         fails,
     )
 
-    # AC4 — metric field + query surface + schema-2252
+    # AC4 — metric field + query surface + schema-aot-incremental-reemit-stats-lineage-compat
     _must(
         "aot_stale_probe_hard_reject_total{0}" in met,
         "AC4: aot_stale_probe_hard_reject_total counter field missing",
@@ -72,7 +72,12 @@ def check() -> list:
     )
     _must("aot-stale-probe-hard-reject-total" in q, "AC4: query key missing", fails)
     _must("aot-stale-probe-hard-reject-wired" in q, "AC4: wired sentinel missing", fails)
-    _must("schema-2252" in q and "issue-2252" in q, "AC4: schema-2252 / issue-2252 lineage missing", fails)
+    _must(
+        "schema-aot-incremental-reemit-stats-lineage-compat" in q
+        and "signature-aot-incremental-reemit-stats-lineage-compat" in q,
+        "AC4: schema-aot-incremental-reemit-stats-lineage-compat / signature-aot-incremental-reemit-stats-lineage-compat lineage missing",
+        fails,
+    )
 
     # AC5 — test surface covers #2252 (ac2252 in test_aot_reload_primitive.cpp)
     _must(

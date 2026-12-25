@@ -7,7 +7,8 @@
 //   AC2: Indexed path records shared_lock hold; max surface non-zero after
 //        work; hold is O(candidates) not forced full-tree telemetry.
 //   AC3: Soft / empty workspace — zero extra composite cost before queries.
-//   AC4: Additive query keys on pattern-index-stats-hash (schema-2403);
+//   AC4: Additive query keys on pattern-index-stats-hash
+//   (schema-query-index-composite-wired-compat);
 //        no break of existing pattern/by-marker semantics.
 //   AC5: Large-workspace microbench + source-cite + by-marker :where path.
 //
@@ -154,9 +155,12 @@ int run_test_query_index_composite() {
         CHECK(h.has_value(), "AC3: pattern-index-stats-hash reachable without workspace");
         CHECK(href(cs, "query:pattern-index-stats-hash", "query-index-composite-wired") == 1,
               "AC3: composite-wired=1");
-        CHECK(href(cs, "query:pattern-index-stats-hash", "schema-2403") == 2403,
-              "AC3: schema-2403");
-        CHECK(href(cs, "query:pattern-index-stats-hash", "issue-2403") == 2403, "AC3: issue-2403");
+        CHECK(href(cs, "query:pattern-index-stats-hash",
+                   "schema-query-index-composite-wired-compat") == 2403,
+              "AC3: schema-query-index-composite-wired-compat");
+        CHECK(href(cs, "query:pattern-index-stats-hash",
+                   "signature-query-index-composite-wired-compat") == 2403,
+              "AC3: signature-query-index-composite-wired-compat");
         CHECK(href(cs, "query:pattern-index-stats-hash", "query-index-miss-total") == 0,
               "AC3: miss-total=0 soft");
     }
@@ -226,15 +230,19 @@ int run_test_query_index_composite() {
 
     // ── AC4 additive query keys ────────────────────────────────────
     {
-        std::println("\n--- #2403 AC4: additive query keys schema-2403 ---");
+        std::println(
+            "\n--- #2403 AC4: additive query keys schema-query-index-composite-wired-compat ---");
         CompilerService cs;
         CHECK(setup_ws(cs), "AC4: workspace setup");
         (void)cs.eval("(query :pattern \"(define v0 0)\" :strict-arity #t)");
         CHECK(href(cs, "query:pattern-index-stats-hash", "schema") == 621,
               "AC4: base schema=621 preserved");
-        CHECK(href(cs, "query:pattern-index-stats-hash", "schema-2403") == 2403,
-              "AC4: schema-2403");
-        CHECK(href(cs, "query:pattern-index-stats-hash", "issue-2403") == 2403, "AC4: issue-2403");
+        CHECK(href(cs, "query:pattern-index-stats-hash",
+                   "schema-query-index-composite-wired-compat") == 2403,
+              "AC4: schema-query-index-composite-wired-compat");
+        CHECK(href(cs, "query:pattern-index-stats-hash",
+                   "signature-query-index-composite-wired-compat") == 2403,
+              "AC4: signature-query-index-composite-wired-compat");
         CHECK(href(cs, "query:pattern-index-stats-hash", "query-index-composite-wired") == 1,
               "AC4: query-index-composite-wired");
         CHECK(href(cs, "query:pattern-index-stats-hash", "query-index-hit-total") >= 1,

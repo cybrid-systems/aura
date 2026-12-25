@@ -5,7 +5,7 @@
 //   AC1: Soft densify → pairing not forced, axes vacuous true, dual-epoch ok
 //   AC2: negative inject RootRemap fail → root_remap_ok false → !overall_ok
 //   AC3: force_densify_remap_pairing order + dual-epoch last (source + run)
-//   AC4: query schema-2368 + pairing-forced / dual-epoch keys
+//   AC4: query schema-densify-remap-pairing-forced-wired-compat + pairing-forced / dual-epoch keys
 //   AC5: Phase 5 uses force_densify_remap_pairing (no open-coded reorder)
 
 #include "test_harness.hpp"
@@ -139,14 +139,16 @@ static void ac3_pairing_order_and_dual() {
 
 // ── AC4 query ──
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2368 ---");
+    std::println("\n--- AC4: query schema-densify-remap-pairing-forced-wired-compat ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     note_last_densify_remap_pairing_forced(false);
     note_last_densify_dual_epoch_ok(true);
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2368") == 2368, "AC4: schema-2368");
-    CHECK(href(cs, "issue-2368") == 2368, "AC4: issue-2368");
+    CHECK(href(cs, "schema-densify-remap-pairing-forced-wired-compat") == 2368,
+          "AC4: schema-densify-remap-pairing-forced-wired-compat");
+    CHECK(href(cs, "signature-densify-remap-pairing-forced-wired-compat") == 2368,
+          "AC4: signature-densify-remap-pairing-forced-wired-compat");
     CHECK(href(cs, "densify-remap-pairing-forced-wired") == 1, "AC4: pairing wired");
     CHECK(href(cs, "densify-dual-epoch-ok") == 1, "AC4: dual-epoch-ok key");
     // Soft idle: pairing not forced.
@@ -181,7 +183,8 @@ static void ac5_phase5_source() {
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build script");
     CHECK(build.find("cmd_densify_remap_pairing_coverage") != std::string::npos,
           "AC5: build coverage cmd");
-    CHECK(script.find("schema-2368") != std::string::npos, "AC5: coverage script");
+    CHECK(script.find("schema-densify-remap-pairing-forced-wired-compat") != std::string::npos,
+          "AC5: coverage script");
 }
 
 } // namespace

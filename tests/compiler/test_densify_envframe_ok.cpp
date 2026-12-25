@@ -7,8 +7,9 @@
 //        envframe_ok false, force_reason=="envframe", overall_ok false,
 //        densify_consistency_fail_total advances; success metrics gated
 //   AC3: Soft path zero extra cost (scan not required when !had_moving)
-//   AC4: query:lifetime-contract-snapshot densify-envframe-ok + schema-2361
-//   AC5: Source-cite Phase 5 + scan + fail counter + query keys
+//   AC4: query:lifetime-contract-snapshot densify-envframe-ok +
+//   schema-densify-envframe-axis-wired-compat AC5: Source-cite Phase 5 + scan + fail counter +
+//   query keys
 
 #include "test_harness.hpp"
 
@@ -114,11 +115,14 @@ static void ac2_ownership_fail_envframe() {
 
 // ── AC4: query surface ──
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query:lifetime-contract-snapshot schema-2361 ---");
+    std::println("\n--- AC4: query:lifetime-contract-snapshot "
+                 "schema-densify-envframe-axis-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2361") == 2361, "AC4: schema-2361");
-    CHECK(href(cs, "issue-2361") == 2361, "AC4: issue-2361");
+    CHECK(href(cs, "schema-densify-envframe-axis-wired-compat") == 2361,
+          "AC4: schema-densify-envframe-axis-wired-compat");
+    CHECK(href(cs, "signature-densify-envframe-axis-wired-compat") == 2361,
+          "AC4: signature-densify-envframe-axis-wired-compat");
     CHECK(href(cs, "densify-envframe-axis-wired") == 1, "AC4: envframe axis wired");
     CHECK(href(cs, "densify-envframe-ok") >= 0, "AC4: densify-envframe-ok");
     CHECK(href(cs, "densify_envframe_ok") >= 0, "AC4: densify_envframe_ok snake");
@@ -133,8 +137,10 @@ static void ac4_query_schema() {
           "AC4: force-reason-code 6 == envframe when only envframe fails");
     note_last_densify_envframe_ok(true);
     // Lineage retained.
-    CHECK(href(cs, "schema-2341") == 2341, "AC4: schema-2341 retained");
-    CHECK(href(cs, "schema-2353") == 2353, "AC4: schema-2353 retained");
+    CHECK(href(cs, "schema-densify-consistency-wired-compat") == 2341,
+          "AC4: schema-densify-consistency-wired-compat retained");
+    CHECK(href(cs, "schema-post-densify-linear-type-wired-compat") == 2353,
+          "AC4: schema-post-densify-linear-type-wired-compat retained");
 }
 
 // ── AC5: source-cite ──
@@ -160,7 +166,8 @@ static void ac5_source_cite() {
     CHECK(efl.find("inject_densify_ownership_scan_fail_for_test") != std::string::npos,
           "AC5: test inject");
     CHECK(dcr.find("last_densify_envframe_ok") != std::string::npos, "AC5: last envframe accessor");
-    CHECK(q.find("schema-2361") != std::string::npos, "AC5: query schema-2361");
+    CHECK(q.find("schema-densify-envframe-axis-wired-compat") != std::string::npos,
+          "AC5: query schema-densify-envframe-axis-wired-compat");
     CHECK(q.find("densify-envframe-axis-wired") != std::string::npos, "AC5: query wired");
     CHECK(q.find("last_densify_envframe_ok") != std::string::npos, "AC5: query reads last axis");
     // Must not force true anymore.

@@ -256,10 +256,10 @@ static void ac6_extended_hash_source_cite() {
     auto prim_src = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(!prim_src.empty(), "prim source readable");
     // Schema lineage.
-    CHECK(prim_src.find("\"schema-2174\"") != std::string::npos,
-          "AC6: primitive defines schema-2174 key");
-    CHECK(prim_src.find("\"issue-2174\"") != std::string::npos,
-          "AC6: primitive defines issue-2174 key");
+    CHECK(prim_src.find("\"schema-schema-compat-p\"") != std::string::npos,
+          "AC6: primitive defines schema-schema-compat-p key");
+    CHECK(prim_src.find("\"signature-schema-compat-f\"") != std::string::npos,
+          "AC6: primitive defines signature-schema-compat-f key");
     // Per-fiber (Issue #2097).
     CHECK(prim_src.find("\"fiber-id\"") != std::string::npos,
           "AC6: primitive defines fiber-id key");

@@ -8,7 +8,7 @@ ignored wire failures and densify was not gated. #2840:
   AC2 create paths use wire_*_or_required_fail (not void cast)
   AC3 Soft / pref<=0 observe-only (no breach, helper returns true)
   AC4 production security defaults still lock pref=1 (#2597 lineage)
-  AC5 query schema-2840 + densify-fail counter; #2665 keys preserved
+  AC5 query schema-general-object-pin-required-prod-default-wired-compat + densify-fail counter; #2665 keys preserved
   AC6 test extension + linter; no docs/design/; no invent file
 
 Exit 0 = all rows satisfied.
@@ -74,10 +74,10 @@ def main() -> int:
     must("AURA_GENERAL_OBJECT_PIN", "AC4", sec)
 
     # AC5 — query surface
-    must("schema-2840", "AC5", obs)
+    must("schema-general-object-pin-required-prod-default-wired-compat", "AC5", obs)
     must("general-object-pin-required-breach", "AC5", obs)
     must("general-object-pin-required-breach-densify-fail-total", "AC5", obs)
-    must("schema-2665", "AC5", obs)
+    must("schema-general-object-pin-required-wired-compat", "AC5", obs)
 
     # AC6 — test + linter + no invent/design
     must("ac2840_1_breach_and_densify_gate", "AC6", test)

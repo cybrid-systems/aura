@@ -13,7 +13,7 @@
 //   #2894 AC1: env_gen mismatch → last-reason = EnvGen + MustDeopt
 //   #2894 AC2: densify cell miss → last-reason = DensifyCell
 //   #2894 AC3: success path leaves reason Ok/unchanged (no success store)
-//   #2894 AC4: query surface schema-2894 + last-remount-fail-reason
+//   #2894 AC4: query surface schema-remount-fail-reason-wired-compat + last-remount-fail-reason
 //   #2894 AC5: source-cite all fail axes stamp reason
 
 #include "test_harness.hpp"
@@ -304,7 +304,8 @@ static void ac4_source_cite() {
         CHECK(remap_body.find("remount_or_force_deopt_unlocked") != std::string::npos,
               "AC4: reemit does not use divergent bare remount fail path alone");
     }
-    CHECK(::aura::test::aura_cxx_string_has(q, "schema-2503"), "AC4: schema-2503 on query surface");
+    CHECK(::aura::test::aura_cxx_string_has(q, "schema-remount-or-force-deopt-wired-compat"),
+          "AC4: schema-remount-or-force-deopt-wired-compat on query surface");
     CHECK(::aura::test::aura_cxx_string_has(q, "remount-or-force-deopt-wired"),
           "AC4: remount-or-force-deopt-wired sentinel");
     CHECK(stub.find("aura_remount_or_force_deopt") != std::string::npos, "AC4: weak stub present");
@@ -343,13 +344,14 @@ static void ac4_source_cite() {
         CHECK(body.find("RemountFailReason::Ok") == std::string::npos,
               "AC5/#2894: no Ok store on success path in remount body");
     }
-    CHECK(::aura::test::aura_cxx_string_has(q, "schema-2894"),
-          "AC5/#2894: schema-2894 query surface");
+    CHECK(::aura::test::aura_cxx_string_has(q, "schema-remount-fail-reason-wired-compat"),
+          "AC5/#2894: schema-remount-fail-reason-wired-compat query surface");
     CHECK(::aura::test::aura_cxx_string_has(q, "last-remount-fail-reason"),
           "AC5/#2894: last-remount-fail-reason key");
     CHECK(::aura::test::aura_cxx_string_has(q, "remount-fail-reason-wired"),
           "AC5/#2894: remount-fail-reason-wired sentinel");
-    CHECK(obs.find("schema-2894") != std::string::npos, "AC5/#2894: schema-2894 obs_eval surface");
+    CHECK(obs.find("schema-remount-fail-reason-wired-compat") != std::string::npos,
+          "AC5/#2894: schema-remount-fail-reason-wired-compat obs_eval surface");
     CHECK(stub.find("aura_last_remount_fail_reason") != std::string::npos,
           "AC5/#2894: weak stub for last reason");
 }
@@ -413,15 +415,18 @@ static void ac5_stress() {
     CHECK(ok_clear >= kIters / 4, "AC5: ok paths leave MustDeopt clear under stress");
 
     // Query lineage
-    CHECK(href(cs, "schema-2503") == 2503, "AC5: schema-2503 query");
+    CHECK(href(cs, "schema-remount-or-force-deopt-wired-compat") == 2503,
+          "AC5: schema-remount-or-force-deopt-wired-compat query");
     CHECK(href(cs, "remount-or-force-deopt-wired") == 1, "AC5: remount-or-force-deopt-wired");
     // #2894 AC4: query surface additive keys.
-    CHECK(href(cs, "schema-2894") == 2894, "AC5/#2894: schema-2894 query");
+    CHECK(href(cs, "schema-remount-fail-reason-wired-compat") == 2894,
+          "AC5/#2894: schema-remount-fail-reason-wired-compat query");
     CHECK(href(cs, "remount-fail-reason-wired") == 1, "AC5/#2894: remount-fail-reason-wired");
     CHECK(href(cs, "last-remount-fail-reason") >= 0,
           "AC5/#2894: last-remount-fail-reason readable");
     // Preserve prior lineage schemas.
-    CHECK(href(cs, "schema-2503") == 2503, "AC5/#2894: schema-2503 preserved");
+    CHECK(href(cs, "schema-remount-or-force-deopt-wired-compat") == 2503,
+          "AC5/#2894: schema-remount-or-force-deopt-wired-compat preserved");
     aura_set_aot_metrics(nullptr);
 }
 
@@ -696,7 +701,8 @@ static void ac3789_1_snapshot_deny_not_quiet_as_ok() {
           "3789 AC1: force_reason not ok-alone");
     CHECK(href_evolv(cs, "last-proof-outcome") == 0,
           "3789 AC1: Quiet alone — Agents must join strip/would_allow");
-    CHECK(href_evolv(cs, "schema-3789") == 3789, "3789 AC1: schema-3789");
+    CHECK(href_evolv(cs, "schema-force-reason-remount-last-zero-compat") == 3789,
+          "3789 AC1: schema-force-reason-remount-last-zero-compat");
     // IR/JIT refuse via would_allow / invalidate (#3548)
     CHECK(!linear_fast_path_ok(), "3789 AC1: IR/JIT fast-path refused after strip");
     apply_dev_audit_defaults();

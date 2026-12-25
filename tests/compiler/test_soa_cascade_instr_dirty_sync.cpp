@@ -8,8 +8,8 @@
 //   AC3: every dirty block has all instructions dirty after sync
 //   AC4: dual-emit lower + mark_define_dirty cascade bumps
 //        soa_dirty_sync_total; consistency_mismatches stay 0 on clean emit
-//   AC5: query:soa-dirty-stats schema-2034 + soa_dirty_sync_total
-//   AC6: service smoke — dual-emit define/eval + mutate; metric grows
+//   AC5: query:soa-dirty-stats schema-soa-cascade-instr-dirty-sync-wired-compat +
+//   soa_dirty_sync_total AC6: service smoke — dual-emit define/eval + mutate; metric grows
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -83,7 +83,9 @@ static void ac1_source() {
     CHECK(!low.empty() && low.find("#2034") != std::string::npos, "lowering #2034");
     CHECK(low.find("count_block_instr_dirty_desync") != std::string::npos, "lower desync check");
     CHECK(!met.empty() && met.find("soa_dirty_sync_total") != std::string::npos, "metric");
-    CHECK(!q.empty() && q.find("schema-2034") != std::string::npos, "query schema-2034");
+    CHECK(!q.empty() &&
+              q.find("schema-soa-cascade-instr-dirty-sync-wired-compat") != std::string::npos,
+          "query schema-soa-cascade-instr-dirty-sync-wired-compat");
 }
 
 static void ac2_desync_then_sync() {
@@ -159,19 +161,23 @@ static void ac4_cascade_bumps_metric() {
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: query:soa-dirty-stats schema-2034 ---");
+    std::println(
+        "\n--- AC5: query:soa-dirty-stats schema-soa-cascade-instr-dirty-sync-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:soa-dirty-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2034") == 2034, "schema-2034");
-    CHECK(href(cs, "issue-2034") == 2034, "issue-2034");
+    CHECK(href(cs, "schema-soa-cascade-instr-dirty-sync-wired-compat") == 2034,
+          "schema-soa-cascade-instr-dirty-sync-wired-compat");
+    CHECK(href(cs, "signature-soa-cascade-instr-dirty-sync-wired-compat") == 2034,
+          "signature-soa-cascade-instr-dirty-sync-wired-compat");
     CHECK(href(cs, "soa-cascade-instr-dirty-sync-wired") == 1, "wired");
     CHECK(href(cs, "soa_dirty_sync_total") >= 0, "soa_dirty_sync_total key");
     CHECK(href(cs, "soa-dirty-sync-total") >= 0, "kebab key");
-    // Lineage schema-2031 retained.
-    CHECK(href(cs, "schema-2031") == 2031, "schema-2031 retained");
+    // Lineage schema-instr-level-impact-wired-compat retained.
+    CHECK(href(cs, "schema-instr-level-impact-wired-compat") == 2031,
+          "schema-instr-level-impact-wired-compat retained");
 }
 
 static void ac6_service_smoke() {

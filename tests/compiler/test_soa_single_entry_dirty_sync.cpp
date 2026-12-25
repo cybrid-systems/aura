@@ -8,7 +8,7 @@
 //   AC3: soa_dirty_finish_cascade_total + soa_dirty_sync_total move under
 //        multi-round mutate stress
 //   AC4: omit-sync test-only path still detects desync; dual-emit clean
-//   AC5: schema-2139 on query:soa-dirty-stats
+//   AC5: schema-soa-dirty-finish-wired-compat on query:soa-dirty-stats
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -152,7 +152,7 @@ int run_test_soa_single_entry_dirty_sync() {
         // If dual-emit snap exists, must be synced after cascade finish.
         // Also check finish counter moved.
         CHECK(href(cs, "soa-dirty-finish-wired") == 1 || href(cs, "soa_dirty_finish_wired") == 1 ||
-                  href(cs, "schema-2139") == 2139,
+                  href(cs, "schema-soa-dirty-finish-wired-compat") == 2139,
               "finish wired / schema");
     }
 
@@ -177,18 +177,21 @@ int run_test_soa_single_entry_dirty_sync() {
         CHECK(fin1 - fin0 >= 12, "one finish per mark_define_dirty");
     }
 
-    // ── AC5: schema-2139 ──
+    // ── AC5: schema-soa-dirty-finish-wired-compat ──
     {
-        std::println("\n--- AC5: schema-2139 ---");
+        std::println("\n--- AC5: schema-soa-dirty-finish-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define z 1)\")").has_value(), "set-code");
         (void)cs.eval("(eval-current)");
-        CHECK(href(cs, "schema-2139") == 2139, "schema-2139");
-        CHECK(href(cs, "issue-2139") == 2139, "issue-2139");
+        CHECK(href(cs, "schema-soa-dirty-finish-wired-compat") == 2139,
+              "schema-soa-dirty-finish-wired-compat");
+        CHECK(href(cs, "signature-soa-dirty-finish-wired-compat") == 2139,
+              "signature-soa-dirty-finish-wired-compat");
         CHECK(href(cs, "soa-dirty-finish-wired") == 1, "wired");
         CHECK(href(cs, "soa-dirty-finish-cascade-total") >= 0, "finish total key");
         // Lineage
-        CHECK(href(cs, "schema-2034") == 2034, "schema-2034 retained");
+        CHECK(href(cs, "schema-soa-cascade-instr-dirty-sync-wired-compat") == 2034,
+              "schema-soa-cascade-instr-dirty-sync-wired-compat retained");
     }
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);

@@ -8,7 +8,7 @@
 //        after_selective does not, semantics preserved.
 //   AC2: a mutation whose body contains a match -> full infer runs.
 //   AC3: non-exhaustive match rebind still rejected under Hard.
-//   AC4: query surface exposes schema-5877.
+//   AC4: query surface exposes schema-mutate-full-infer-skip-wired-compat.
 
 #include "test_harness.hpp"
 #include "compiler/mutate_type_gate.hh"
@@ -148,9 +148,11 @@ static int run_test_mutate_full_infer_skip() {
     // -- AC4: query surface --
     {
         CompilerService cs;
-        std::println("\n--- AC4: schema-5877 query keys ---");
-        CHECK(href(cs, "schema-5877") == 5877, "AC4: schema-5877");
-        CHECK(href(cs, "issue-5877") == 5877, "AC4: issue-5877");
+        std::println("\n--- AC4: schema-mutate-full-infer-skip-wired-compat query keys ---");
+        CHECK(href(cs, "schema-mutate-full-infer-skip-wired-compat") == 5877,
+              "AC4: schema-mutate-full-infer-skip-wired-compat");
+        CHECK(href(cs, "signature-mutate-full-infer-skip-wired-compat") == 5877,
+              "AC4: signature-mutate-full-infer-skip-wired-compat");
         CHECK(href(cs, "mutate-full-infer-skip-wired") == 1, "AC4: wired");
         CHECK(href(cs, "post-mutate-full-infer-skipped-total") >= 0, "AC4: skipped counter");
         CHECK(href(cs, "post-mutate-full-infer-after-selective-total") >= 0, "AC4: after counter");

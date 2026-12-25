@@ -11,7 +11,7 @@ Contract (one row per AC):
   AC2 Soft + LEGACY_TRUST=1 → trust path preserved
   AC3 stamped / remount paths unchanged; stamp_closure_bridge_epoch present
   AC4 construction inventory: production sites stamp or allow-list cite
-  AC5 additive query schema-2930 + zero counters; bridge-epoch-check preserved
+  AC5 additive query schema-closure-bridge-epoch-zero-wired-compat + zero counters; bridge-epoch-check preserved
   AC6 extend test_envframe_epoch_batch; linter wired; no invent/docs/design
 
 Exit 0 = all rows satisfied.
@@ -116,7 +116,7 @@ def main() -> int:
         fails.append("AC4: production eval_flat missing stamp_closure_bridge_epoch")
 
     # AC5 — query
-    must("schema-2930", "AC5", qeval)
+    must("schema-closure-bridge-epoch-zero-wired-compat", "AC5", qeval)
     must("closure-bridge-epoch-zero-observed-total", "AC5", qeval)
     must("closure-bridge-epoch-zero-treated-stale-total", "AC5", qeval)
     must("closure-bridge-epoch-zero-wired", "AC5", qeval)

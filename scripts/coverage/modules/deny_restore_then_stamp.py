@@ -11,7 +11,7 @@ Contract (one row per AC):
        record_boundary_deny_after_restore helper
   AC2  Bypass sites: invariant-force-rollback, linear-synth, rollback,
        AOT fail (Error after swap refused)
-  AC3  schema-3217 on query:typed-mutation-audit-trail (no new query:*)
+  AC3  schema-aura-compiler-typed-audit-k-deny-restore-then-stamp on query:typed-mutation-audit-trail (no new query:*)
   AC4  production mid=0 Success skipped; capture_audit_event_forced drops 0
   AC5  Soft: helper is record_boundary_outcome(success=false) — no extra I/O
   AC6  test_hard_gate_full_strict ac3217_*; linter in build.py;
@@ -62,7 +62,7 @@ def main() -> int:
     if "query:deny-restore" in mut or "query:deny-restore-then-stamp" in mut:
         fails.append("AC3: new query:* name (reuse query:typed-mutation-audit-trail)")
 
-    must("schema-3217", "AC3 schema", mut)
+    must("schema-aura-compiler-typed-audit-k-deny-restore-then-stamp", "AC3 schema", mut)
     must("deny-restore-then-stamp-wired", "AC3 wired", mut)
 
     must("if (outcome == AuditOutcome::Success)", "AC4 skip Success", aud)

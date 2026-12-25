@@ -5,7 +5,7 @@
 //   AC_F1: LifetimePin held → Force does not bump gen / does not null pin
 //   AC_F2: EnvFrameLifetimeGuard in scope → Force blocked; after dtor, Force ok
 //   AC_F3: Soft path unchanged (still gates on boundary/render only);
-//          metrics + schema-2157 on query surfaces
+//          metrics + schema-aura-ast-k-force-compact-hard-mutex on query surfaces
 
 #include "test_harness.hpp"
 #include "compiler/source_contract.hpp"
@@ -160,7 +160,8 @@ int run_test_force_compact_hard_mutex() {
 
     // ── AC_F3: Soft unchanged; query surface ──
     {
-        std::println("\n--- AC_F3: Soft path + query schema-2157 ---");
+        std::println(
+            "\n--- AC_F3: Soft path + query schema-aura-ast-k-force-compact-hard-mutex ---");
         ASTArena arena(64 * 1024);
         LifetimePin pin;
         void* buf = arena.try_allocate(16);
@@ -174,13 +175,15 @@ int run_test_force_compact_hard_mutex() {
 
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "query:arena-live-compact-stats", "schema-2157") == 2157,
-              "schema-2157 on arena-live-compact-stats");
+        CHECK(href(cs, "query:arena-live-compact-stats",
+                   "schema-aura-ast-k-force-compact-hard-mutex") == 2157,
+              "schema-aura-ast-k-force-compact-hard-mutex on arena-live-compact-stats");
         CHECK(href(cs, "query:arena-live-compact-stats", "force-hard-mutex-wired") == 1, "wired");
         CHECK(href(cs, "query:arena-live-compact-stats", "force-blocked-by-pin-total") >= 0,
               "pin-block total key");
-        CHECK(href(cs, "query:lifetime-pin-stats", "schema-2157") == 2157,
-              "schema-2157 on lifetime-pin-stats");
+        CHECK(href(cs, "query:lifetime-pin-stats", "schema-aura-ast-k-force-compact-hard-mutex") ==
+                  2157,
+              "schema-aura-ast-k-force-compact-hard-mutex on lifetime-pin-stats");
         CHECK(href(cs, "query:lifetime-pin-stats", "envframe-active-guard-depth") >= 0,
               "active guard depth key");
     }

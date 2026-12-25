@@ -745,7 +745,7 @@ static void ac3729_1_scope_export_import_recv() {
               (let ((m (orch:agent-recv p :wait #t :timeout-ms 500)))
                 (if (and (not (hash-ref m "ok"))
                          (string=? (hash-ref m "status" "") "recv-proxy-denied")
-                         (= (hash-ref m "schema-4026" 0) 4026))
+                         (= (hash-ref m "schema-aura-orch-k-recv-proxy-denied" 0) 4026))
                     1 0))))
     )"));
     if (!(recv && is_int(*recv) && as_int(*recv) == 1)) {
@@ -808,7 +808,7 @@ static void ac4756_done_source_proxy_deny() {
               (let ((m (orch:agent-recv p :wait #f :timeout-ms 0)))
                 (if (and (not (hash-ref m "ok"))
                          (string=? (hash-ref m "status" "") "recv-proxy-denied")
-                         (= (hash-ref m "schema-4026" 0) 4026))
+                         (= (hash-ref m "schema-aura-orch-k-recv-proxy-denied" 0) 4026))
                     1 0))))
     )",
                                               hash);

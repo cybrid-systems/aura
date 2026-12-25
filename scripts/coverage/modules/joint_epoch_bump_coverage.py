@@ -23,7 +23,7 @@ Contract (one row per AC):
      query sentinels: epoch-invariant-soft-fuse-total +
      epoch-invariant-consecutive-dirty-total +
      epoch-invariant-soft-fuse-k-default +
-     epoch-invariant-soft-fuse-wired + schema-2693 + issue-2693.
+     epoch-invariant-soft-fuse-wired + schema-epoch-invariant-soft-fuse-wired-compat + signature-epoch-invariant-soft-fuse-wired-compat.
      #2640 / #2668 / #2366 / #2541 / #2501 / #2304 surfaces preserved
      (additive — no regression).
   AC6 tests/compiler/test_epoch_invariant_walk.cpp extended with
@@ -258,16 +258,16 @@ def main() -> int:
     must("epoch-invariant-consecutive-dirty-total", "AC5", obs)
     must("epoch-invariant-soft-fuse-k-default", "AC5", obs)
     must("epoch-invariant-soft-fuse-wired", "AC5", obs)
-    must("schema-2693", "AC5", obs)
-    must("issue-2693", "AC5", obs)
+    must("schema-epoch-invariant-soft-fuse-wired-compat", "AC5", obs)
+    must("signature-epoch-invariant-soft-fuse-wired-compat", "AC5", obs)
     # Prior surfaces preserved
     must("epoch-invariant-event-walks-total", "AC5", obs)
-    must("schema-2668", "AC5", obs)
+    must("schema-epoch-invariant-event-wired-compat", "AC5", obs)
     must("epoch-invariant-periodic-walks-total", "AC5", obs)
-    must("schema-2640", "AC5", obs)
+    must("schema-epoch-invariant-periodic-wired-compat", "AC5", obs)
     must("epoch-invariant-wired", "AC5", obs)
-    must("schema-2366", "AC5", obs)
-    must("schema-2304", "AC5", obs)
+    must("schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat", "AC5", obs)
+    must("schema-emit-joint-version-fields-compat", "AC5", obs)
 
     # AC6 — test file extension
     must("ac2693_1_consecutive_dirty_fuse_fires", "AC6", test)

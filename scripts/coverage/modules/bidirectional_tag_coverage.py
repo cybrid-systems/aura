@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1  Production/strict uncovered tag → TypeError / hard reject before commit
   AC2  Soft: Warning + counter only (no unit-test behavior change)
   AC3  Covered path zero extra cost (gate only in synthesize_flat default)
-  AC4  schema-3044 + extend test_bidirectional_match_check
+  AC4  schema-match-check-wired-compat-a + extend test_bidirectional_match_check
   AC5  source cites type_checker_impl dispatch + NodeTag; no docs/design/
   AC6  this linter gated by run_checks.py; no test_issue_3044.cpp
 
@@ -109,7 +109,7 @@ def main() -> int:
     must("bidirectional_coverage_table_complete", "AC3", hdr)
 
     # ── AC4 ──
-    must("schema-3044", "AC4 query", prim)
+    must("schema-match-check-wired-compat-a", "AC4 query", prim)
     must("uncovered-tag-total", "AC4 query", prim)
     must("uncovered-tag-wired", "AC4 query", prim)
     must("3044 AC4", "AC4 test", test)

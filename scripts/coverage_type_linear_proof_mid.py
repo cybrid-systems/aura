@@ -24,8 +24,8 @@ QRY_TYPE_STATS = ROOT / "src" / "compiler" / "evaluator_primitives_query_type_st
 # #3091 fix appends audit_mid at struct END (per #2906 ABI discipline),
 # stamps it from TLS boundary-noted mid / g_last_stamped_audit_mid at
 # every build path, clears g_last_stamped_audit_mid in the abort
-# clear path (#3030), and exposes audit-mid (+ schema-3091 /
-# issue-3091 sentinels) on the three relevant query primitives:
+# clear path (#3030), and exposes audit-mid (+ schema-type-linear-commit-proof-stamper-bound-compat /
+# signature-type-linear-commit-proof-stamper-bound-compat sentinels) on the three relevant query primitives:
 #   - query:type-linear-commit-health
 #   - query:type-linear-evolution-snapshot
 #   - query:type-incremental-fidelity-stats (folded proof keys)
@@ -96,10 +96,10 @@ REQUIRED_PATTERNS = (
         1,
         QRY_TYPE_STATS,
     ),
-    # schema-3091 sentinel (aggregate across all targets)
+    # schema-type-linear-commit-proof-stamper-bound-compat sentinel (aggregate across all targets)
     (
-        "schema-3091 sentinel (aggregate)",
-        re.compile(r'"schema-3091"\s*,\s*3091'),
+        "schema-type-linear-commit-proof-stamper-bound-compat sentinel (aggregate)",
+        re.compile(r'"schema-type-linear-commit-proof-stamper-bound-compat"\s*,\s*3091'),
         3,
         None,
     ),
@@ -160,7 +160,7 @@ def main(argv):
             print(
                 "[OK] #3091 regression guard clean "
                 "(struct audit_mid field + build stamps + abort clear + "
-                "query audit-mid keys + schema-3091 sentinels all present)"
+                "query audit-mid keys + schema-type-linear-commit-proof-stamper-bound-compat sentinels all present)"
             )
 
     if args.strict and not ok:

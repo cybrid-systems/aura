@@ -50,7 +50,7 @@ def main() -> int:
     must("record_hotpath_contract_harden_trap()", "AC1 trap", hh)
     must("std::abort()", "AC1 abort", hh)
     must("3313 AC1", "AC1 test", test)
-    must("schema-3313", "AC1 query stamp", q)
+    must("schema-hot-contract-production-harden-compat", "AC1 query stamp", q)
     must("hot-contract-harden-armed", "AC1 reuse armed key", q)
     must("hot-contract-harden-trap-total", "AC1 reuse trap-total", q)
 
@@ -73,8 +73,8 @@ def main() -> int:
         "AC4: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    if "schema-3313" not in q:
-        fails.append("AC4: additive schema-3313 missing")
+    if "schema-hot-contract-production-harden-compat" not in q:
+        fails.append("AC4: additive schema-hot-contract-production-harden-compat missing")
     if (ROOT / "tests" / "compiler" / "test_issue_3313.cpp").is_file():
         fails.append("AC4: forbidden tests/compiler/test_issue_3313.cpp per #81967")
     if (ROOT / "tests" / "core" / "test_issue_3313.cpp").is_file():

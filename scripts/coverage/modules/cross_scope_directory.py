@@ -12,7 +12,7 @@ Contract:
      Filter/Snapshot + cross_scope_directory(span<AgentScope* const>)
   AC2 agent_spawn.h OrchModuleStats: cross_scope_directory_total /
      entries_total / sources_total
-  AC3 evaluator_primitives_agent.cpp facade: schema-3125 / issue-3125 /
+  AC3 evaluator_primitives_agent.cpp facade: schema-aura-orch-k-cross-scope-directory / signature-aura-orch-k-cross-scope-directory /
      cross-scope-directory-wired + 3 cross-scope-directory-*-total keys
   AC4 src/orch/README.md orch section: "Cross-scope directory" with #3125
   AC5 3 test files extend existing ACs (test_agent_scope.cpp +
@@ -83,8 +83,8 @@ def main() -> int:
     must_key("cross-scope-directory-total", "AC3", prim)
     must_key("cross-scope-directory-entries-total", "AC3", prim)
     must_key("cross-scope-directory-sources-total", "AC3", prim)
-    must_key("schema-3125", "AC3", prim)
-    must_key("issue-3125", "AC3", prim)
+    must_key("schema-aura-orch-k-cross-scope-directory", "AC3", prim)
+    must_key("signature-aura-orch-k-cross-scope-directory", "AC3", prim)
     must_key("cross-scope-directory-wired", "AC3", prim)
     must("kCrossScopeDirectoryIssue", "AC3 facade refs", prim)
     must("Issue #3125", "AC3 comment", prim)

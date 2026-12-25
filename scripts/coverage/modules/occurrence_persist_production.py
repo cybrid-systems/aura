@@ -7,7 +7,7 @@ Contract:
   AC2 Soft / empty → zero cost
   AC3 densify fence before TypeLinearCommitProof freeze; steal rehydrates
   AC4 rehydrate restores non-empty CS goals for #2842 stamp truth
-  AC5 schema-2910 + lineage #2608/#2704/#2842/#2896; extend persist suite
+  AC5 schema-always-on-success-compat + lineage #2608/#2704/#2842/#2896; extend persist suite
   AC6 Soft vs production decision table; no docs/design/*
 
 Exit 0 = all rows satisfied.
@@ -75,11 +75,11 @@ def main() -> int:
     must("ac2910_4_goal_truth_after_rehydrate", "AC4", t)
 
     # AC5
-    must("schema-2910", "AC5", q)
+    must("schema-always-on-success-compat", "AC5", q)
     must_key("occurrence-persist-stamp-after-rehydrate-wired", "AC5", q)
     must_key("occurrence-persist-production-always-on-success", "AC5", q)
-    must("schema-2896", "AC5", q)
-    must("schema-2608", "AC5", q)
+    must("schema-success-wired-compat", "AC5", q)
+    must("schema-occurrence-persist-wired-compat", "AC5", q)
     must("check_domain_misc", "AC5", wired_text)
     must("check_domain_misc.py", "AC5", wired_text)
 

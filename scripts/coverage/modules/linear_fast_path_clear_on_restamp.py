@@ -110,10 +110,10 @@ def main() -> int:
     # AC4 reuse + no new public query
     must("g_linear_escape_gate_steal_clear_total", "AC4 steal counter", gate)
     must("g_steal_densify_success_invalidate_total", "AC4 invalidate total", tma)
-    must_key("schema-3171", "AC4 schema", q)
+    must_key("schema-linear-fast-path-steal-densify-clear-complete", "AC4 schema", q)
     must_key("linear-fast-path-steal-densify-clear-complete-wired", "AC4 wired", q)
-    must("schema-2507", "AC4 lineage 2507", obs)
-    must_key("schema-3063", "AC4 lineage 3063", q)
+    must("schema-linear-escape-gate-steal-densify-clear-wired-compat", "AC4 lineage 2507", obs)
+    must_key("schema-steal-densify-success-invalidate", "AC4 lineage 3063", q)
     if "query:steal-densify-clear-complete" in q or "query:linear-fast-path-steal-densify" in q:
         fails.append("AC4: new top-level query key (forbidden)")
 

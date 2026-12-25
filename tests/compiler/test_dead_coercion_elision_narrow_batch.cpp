@@ -17,8 +17,8 @@
 //   AC7:  metrics monotonic after DCE + bump matrix (#799 AC7)
 //   AC8:  query regression (#687 elim-stats, #629 zerooverhead-stats) (#799 AC8)
 //   AC9:  source cites #1925 (lowering + DCE Rule 6b/6c + can_elide) (#1925 AC1)
-//   AC10: query:dead-coercion-elision-stats schema-1925 + wiring flags (#1925 AC2)
-//   AC11: IR TypeProp + DCE elides identity CastOp under narrow_evidence (#1925 AC3)
+//   AC10: query:dead-coercion-elision-stats schema-narrow-mutation-wired-compat + wiring flags
+//   (#1925 AC2) AC11: IR TypeProp + DCE elides identity CastOp under narrow_evidence (#1925 AC3)
 //   AC12: Rule 6c Dynamic target + narrow_evidence → Local (#1925 AC4)
 //   AC13: Rule 6b overlapping narrow_evidence bits elides (#1925 AC5)
 //   AC14: elision-rate-bp / target 90% surface; multi-round mutate stress (#1925 AC6)
@@ -254,13 +254,16 @@ static void ac1925_1_source() {
 }
 
 static void ac1925_2_schema() {
-    std::println("\n--- AC10: schema-1925 on dead-coercion-elision-stats (#1925 AC2) ---");
+    std::println("\n--- AC10: schema-narrow-mutation-wired-compat on dead-coercion-elision-stats "
+                 "(#1925 AC2) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:dead-coercion-elision-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 799, "lineage 799");
-    CHECK(href(cs, "schema-1925") == 1925, "schema-1925");
-    CHECK(href(cs, "issue-1925") == 1925, "issue-1925");
+    CHECK(href(cs, "schema-narrow-mutation-wired-compat") == 1925,
+          "schema-narrow-mutation-wired-compat");
+    CHECK(href(cs, "signature-narrow-mutation-wired-compat") == 1925,
+          "signature-narrow-mutation-wired-compat");
     CHECK(href(cs, "narrow-mutation-wired") == 1, "wired");
     CHECK(href(cs, "elision-rate-target-bp") == 9000, "90% target");
     CHECK(href(cs, "narrow-mutation-elided") >= 0, "narrow-mut key");
@@ -346,7 +349,7 @@ static void ac1925_6_mutate_stress() {
         (void)cs.eval("(eval-current)");
         (void)cs.eval("(compile:current)");
     }
-    CHECK(href(cs, "schema-1925") == 1925, "schema holds");
+    CHECK(href(cs, "schema-narrow-mutation-wired-compat") == 1925, "schema holds");
     const auto elided = href(cs, "elided-casts");
     const auto narrow = href(cs, "narrow-mutation-elided");
     const auto rate = href(cs, "elision-rate-bp");

@@ -588,9 +588,11 @@ int run_test_linear_pin_moving_compact() {
                   lp.find("test-only") != std::string::npos ||
                   lp.find("TEST-ONLY entry") != std::string::npos,
               "AC3023/#4031: process-wide clear demoted to test-only");
-        const auto schema = cs.eval(
-            "(hash-ref (engine:metrics \"query:lifetime-contract-snapshot\") \"schema-3023\")");
-        CHECK(schema.has_value(), "AC3023: schema-3023 reachable");
+        const auto schema =
+            cs.eval("(hash-ref (engine:metrics \"query:lifetime-contract-snapshot\") "
+                    "\"schema-aura-core-lifetime-k-linear-root-abort-release\")");
+        CHECK(schema.has_value(),
+              "AC3023: schema-aura-core-lifetime-k-linear-root-abort-release reachable");
     }
 
     // ── Issue #3350: densify success rewrites linear_roots via last_object_remap_ ──

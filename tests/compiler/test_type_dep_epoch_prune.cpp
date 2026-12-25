@@ -123,17 +123,21 @@ static void ac3_zero_cost_paths() {
 
 // ── AC4: query schema ──
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query:type-dep-partial-merge-stats schema-2355 ---");
+    std::println(
+        "\n--- AC4: query:type-dep-partial-merge-stats schema-type-dep-epoch-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2355") == 2355, "AC4: schema-2355");
-    CHECK(href(cs, "issue-2355") == 2355, "AC4: issue-2355");
+    CHECK(href(cs, "schema-type-dep-epoch-wired-compat") == 2355,
+          "AC4: schema-type-dep-epoch-wired-compat");
+    CHECK(href(cs, "signature-type-dep-epoch-wired-compat") == 2355,
+          "AC4: signature-type-dep-epoch-wired-compat");
     CHECK(href(cs, "type-dep-epoch-wired") == 1, "AC4: wired");
     CHECK(href(cs, "type-dep-stale-drop-total") >= 0, "AC4: stale-drop-total");
     CHECK(href(cs, "type-dep-invalidate-total") >= 0, "AC4: invalidate-total");
     CHECK(href(cs, "type-dep-size") >= 0, "AC4: type-dep-size");
     // Lineage retained
-    CHECK(href(cs, "schema-2320") == 2320, "AC4: schema-2320 retained");
+    CHECK(href(cs, "schema-type-dep-graph-cap-evict-total-compat") == 2320,
+          "AC4: schema-type-dep-graph-cap-evict-total-compat retained");
     CHECK(href(cs, "schema-2283") == 2283 || href(cs, "type-dep-partial-merge-total") >= 0,
           "AC4: #2283 keys retained");
 }
@@ -153,7 +157,8 @@ static void ac5_source_cite_and_invalidate() {
     CHECK(tci.find("invalidate_type_dep_for_nodes") != std::string::npos,
           "AC5: infer_flat_partial wires invalidate");
     CHECK(tci.find("Issue #2355") != std::string::npos, "AC5: impl cites #2355");
-    CHECK(q.find("schema-2355") != std::string::npos, "AC5: query schema-2355");
+    CHECK(q.find("schema-type-dep-epoch-wired-compat") != std::string::npos,
+          "AC5: query schema-type-dep-epoch-wired-compat");
     CHECK(q.find("type-dep-stale-drop-total") != std::string::npos, "AC5: query stale-drop");
     CHECK(met.find("type_dep_graph_stale_drop_total") != std::string::npos, "AC5: metrics field");
 

@@ -349,10 +349,11 @@ int run_test_typed_mutation_audit_decision() {
         apply_dev_audit_defaults();
         CompilerService cs;
         (void)cs.eval("(+ 1 1)");
-        for (const char* k : {"schema-2281", "issue-2281", "audit-decision-wired",
-                              "audit-decision-strategy", "audit-decision-sample-ratio",
-                              "audit-decision-production-defaults", "audit-decision-would-audit",
-                              "audit-decision-would-hard-gate", "audit-decision-force-reason"}) {
+        for (const char* k :
+             {"schema-audit-decision-wired-compat", "signature-audit-decision-wired-compat",
+              "audit-decision-wired", "audit-decision-strategy", "audit-decision-sample-ratio",
+              "audit-decision-production-defaults", "audit-decision-would-audit",
+              "audit-decision-would-hard-gate", "audit-decision-force-reason"}) {
             const auto r = cs.eval(std::format(
                 "(hash-ref (engine:metrics \"query:type-incremental-fidelity-stats\") \"{}\")", k));
             CHECK(r.has_value(), std::format("AC3.q: {} reachable", k));

@@ -131,7 +131,7 @@ def main() -> int:
     if "simulate applied" in hh:
         fails.append("AC3: simulate applied path still present")
     must("rejected_total", "AC3", hh)
-    must("schema-3074", "AC3", mut)
+    must("schema-cycle-4-mutate-dispatch-api-compat", "AC3", mut)
 
     must("mutate_dispatch_try_acquire", "AC4 coverage linter", guard_lint)
 

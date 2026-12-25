@@ -5,7 +5,7 @@
 Contract (one row per AC):
   AC1 cascade enqueues precise defines under Guard (run_full=false retained)
   AC2 Guard dtor drains after unlock; clear on failure
-  AC3 metrics + query schema-2812 + test suite
+  AC3 metrics + query schema-cascade-bfs-invalidate-wired-compat + test suite
   AC4 this linter wired; no docs/design/2812-*; no test_issue_2812.cpp
 
 Exit 0 = all rows satisfied.
@@ -72,7 +72,7 @@ def main() -> int:
     must("cascade_bfs_invalidate_total", "AC3", met)
     must("cascade_bfs_invalidate_pending_total", "AC3", met)
     must("cascade_bfs_invalidate_cleared_total", "AC3", met)
-    must("schema-2812", "AC3", obs)
+    must("schema-cascade-bfs-invalidate-wired-compat", "AC3", obs)
     must("cascade_bfs_invalidate_total", "AC3", obs)
     must("ac2812", "AC3", test)
     must("2812", "AC3", test)

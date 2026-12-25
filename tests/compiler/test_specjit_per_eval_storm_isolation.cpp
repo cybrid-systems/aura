@@ -5,7 +5,7 @@
 //   AC1: Soft / Global path — process-wide stamp path unchanged
 //   AC2: two controllers; storm on A only clears A under PerEval
 //   AC3: install stamps isolation epoch under PerEval; B survives A storm
-//   AC4: query schema-2370 + per-eval metrics
+//   AC4: query schema-specjit-per-eval-storm-skip-foreign-total-compat + per-eval metrics
 //   AC5: source-cite + gate
 
 #include "test_harness.hpp"
@@ -135,11 +135,13 @@ static void ac2_ac3_two_eval_isolation() {
 
 // ── AC4: query ──
 static void ac4_query() {
-    std::println("\n--- AC4: query schema-2370 ---");
+    std::println("\n--- AC4: query schema-specjit-per-eval-storm-skip-foreign-total-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2370") == 2370, "AC4: schema-2370");
-    CHECK(href(cs, "issue-2370") == 2370, "AC4: issue-2370");
+    CHECK(href(cs, "schema-specjit-per-eval-storm-skip-foreign-total-compat") == 2370,
+          "AC4: schema-specjit-per-eval-storm-skip-foreign-total-compat");
+    CHECK(href(cs, "signature-specjit-per-eval-storm-skip-foreign-total-compat") == 2370,
+          "AC4: signature-specjit-per-eval-storm-skip-foreign-total-compat");
     CHECK(href(cs, "storm-isolation-per-eval-wired") == 1, "AC4: per-eval wired");
     CHECK(href(cs, "specjit-storm-clear-total") >= 0, "AC4: storm-clear-total");
     CHECK(href(cs, "specjit-per-eval-storm-clear-total") >= 0, "AC4: per-eval clear total");
@@ -169,7 +171,8 @@ static void ac5_source_and_gate() {
           "AC5: ShapeProfiler gates global bump");
     CHECK(hur.find("Issue #2370") != std::string::npos, "AC5: HotUpdate PerEval");
     CHECK(hur.find("aura_get_storm_eval_context") != std::string::npos, "AC5: TLS eval key");
-    CHECK(mut.find("schema-2370") != std::string::npos, "AC5: query schema");
+    CHECK(mut.find("schema-specjit-per-eval-storm-skip-foreign-total-compat") != std::string::npos,
+          "AC5: query schema");
     CHECK(svc.find("set_eval_owner") != std::string::npos, "AC5: service binds owner");
     CHECK(cmake.find("test_specjit_per_eval_storm_isolation") != std::string::npos, "AC5: cmake");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
@@ -177,7 +180,8 @@ static void ac5_source_and_gate() {
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: coverage cmd (manifest SSOT)");
     // Manifest-backed wrapper (scripts/coverage Phase 1) cites the
-    // issue number; schema-2370 lives in the 2370.json manifest.
+    // issue number; schema-specjit-per-eval-storm-skip-foreign-total-compat lives in the 2370.json
+    // manifest.
     CHECK(script.find("2370") != std::string::npos, "AC5: coverage script");
 }
 

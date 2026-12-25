@@ -6,7 +6,8 @@
 //   AC2: Soft / non-production → observe-only breach; no force pending
 //   AC3: no samples → bp 10000; no breach
 //   AC4: #2512 stamp-at-add still preferred (wired flag); SLO is backstop
-//   AC5: query:coercion-provenance-health schema-2558 + source-cite
+//   AC5: query:coercion-provenance-health schema-coercion-prov-slo-force-full-pending-compat +
+//   source-cite
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -171,11 +172,13 @@ static void ac5_source_schema() {
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(q.find("query:coercion-provenance-health") != std::string::npos, "AC5: health query");
-    CHECK(q.find("schema-2558") != std::string::npos, "AC5: schema-2558");
+    CHECK(q.find("schema-coercion-prov-slo-force-full-pending-compat") != std::string::npos,
+          "AC5: schema-coercion-prov-slo-force-full-pending-compat");
 
     reset_slo_counters();
     CompilerService cs;
-    CHECK(href(cs, "schema-2558") == 2558, "AC5: live schema-2558");
+    CHECK(href(cs, "schema-coercion-prov-slo-force-full-pending-compat") == 2558,
+          "AC5: live schema-coercion-prov-slo-force-full-pending-compat");
     CHECK(href(cs, "completeness-bp") == 10000, "AC5: vacuous completeness");
     CHECK(href(cs, "slo-bp") == static_cast<std::int64_t>(kCoercionProvSloBpDefault),
           "AC5: default SLO bp");

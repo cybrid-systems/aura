@@ -7,7 +7,7 @@
 //   AC3: re-register restamps generation → probe fresh again
 //   AC4: soft mark_define_dirty + hard invalidate advance joint epoch;
 //        HotUpdateRegistry epoch listeners fire; cascade observe metrics
-//   AC5: query:aot-stats schema-2046 + joint versioning keys
+//   AC5: query:aot-stats schema-aot-jit-joint-versioning-wired-compat + joint versioning keys
 //   AC6: multi-round cascade with dependents; no crash; metrics monotonic
 //   AC7: pure-JIT path (no AOT slots) still works after invalidate
 
@@ -70,7 +70,8 @@ void ac1_source() {
           "joint bump metric");
     CHECK(met.find("aot_forced_recompile_on_mismatch_total") != std::string::npos,
           "forced recompile metric");
-    CHECK(!q.empty() && q.find("schema-2046") != std::string::npos, "query schema-2046");
+    CHECK(!q.empty() && q.find("schema-aot-jit-joint-versioning-wired-compat") != std::string::npos,
+          "query schema-aot-jit-joint-versioning-wired-compat");
     CHECK(!reg.empty() && reg.find("#2046") != std::string::npos, "hot_update registry #2046");
 }
 
@@ -159,14 +160,16 @@ void ac4_invalidate_joint_epoch() {
 }
 
 void ac5_query_schema() {
-    std::println("\n--- AC5: query:aot-stats schema-2046 ---");
+    std::println("\n--- AC5: query:aot-stats schema-aot-jit-joint-versioning-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:aot-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2046") == 2046, "schema-2046");
-    CHECK(href(cs, "issue-2046") == 2046, "issue-2046");
+    CHECK(href(cs, "schema-aot-jit-joint-versioning-wired-compat") == 2046,
+          "schema-aot-jit-joint-versioning-wired-compat");
+    CHECK(href(cs, "signature-aot-jit-joint-versioning-wired-compat") == 2046,
+          "signature-aot-jit-joint-versioning-wired-compat");
     CHECK(href(cs, "aot-jit-joint-versioning-wired") == 1, "wired");
     CHECK(href(cs, "aot_joint_epoch_bump_total") >= 0, "joint bump key");
     CHECK(href(cs, "aot_slot_stale_reject_total") >= 0, "slot stale key");

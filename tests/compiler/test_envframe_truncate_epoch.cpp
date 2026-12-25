@@ -18,8 +18,9 @@
 //          + accessor live read + ac2340_* test functions (4 files:
 //          envframe_lifetime.ixx + evaluator.ixx + evaluator_env.cpp
 //          + evaluator_gc.cpp + evaluator_primitives_mutate.cpp +
-//          schema-2340 + issue-2340 + envframe-densify-ownership-scan-wired
-//          sentinels on query:envframe-truncate-epoch-stats).
+//          schema-envframe-densify-ownership-scan-wired-compat +
+//          signature-envframe-densify-ownership-scan-wired-compat +
+//          envframe-densify-ownership-scan-wired sentinels on query:envframe-truncate-epoch-stats).
 
 #include "test_harness.hpp"
 #include "compiler/aura_jit_bridge.h"
@@ -251,14 +252,16 @@ void ac2251_env_gen_fence(CompilerService& cs) {
               env.find("return std::nullopt") != std::string::npos,
           "AC3: lookup_by_symid_chain std::nullopt fallback");
     CHECK(env.find("walk_env_frames") != std::string::npos, "AC3: walk_env_frames fence check");
-    // AC4: counter field + query surface + schema-2251 lineage
+    // AC4: counter field + query surface + schema-env-gen-fence-wired-compat lineage
     CHECK(met.find("env_gen_fence_reject_total{0}") != std::string::npos,
           "AC4: env_gen_fence_reject_total counter field");
     CHECK(q.find("env-gen-fence-reject-total") != std::string::npos,
           "AC4: query key on envframe-truncate-epoch-stats");
     CHECK(q.find("env-gen-fence-wired") != std::string::npos, "AC4: env-gen-fence-wired sentinel");
-    CHECK(q.find("schema-2251") != std::string::npos, "AC4: schema-2251 lineage");
-    CHECK(q.find("issue-2251") != std::string::npos, "AC4: issue-2251 lineage");
+    CHECK(q.find("schema-env-gen-fence-wired-compat") != std::string::npos,
+          "AC4: schema-env-gen-fence-wired-compat lineage");
+    CHECK(q.find("signature-env-gen-fence-wired-compat") != std::string::npos,
+          "AC4: signature-env-gen-fence-wired-compat lineage");
     // AC5: dual-region concurrent apply on shared parent (runtime smoke)
     const auto fence_reject_t0 =
         cs.metrics().env_gen_fence_reject_total.load(std::memory_order_relaxed);
@@ -283,7 +286,9 @@ void ac2251_env_gen_fence(CompilerService& cs) {
 //      envframe_cache_cleared_on_steal_total when fiber-local
 //      resume hints were populated.
 // AC4: env_gen_use_site_reject_total + envframe_cache_cleared_on_steal_total
-//      counters + query keys + schema-2268/issue-2268 lineage.
+//      counters + query keys +
+//      schema-envframe-cache-cleared-on-steal-wired-compat/signature-envframe-cache-cleared-on-steal-wired-compat
+//      lineage.
 // AC5: runtime smoke — hold Ref → force env_generation bump via
 //      truncate → use_site_check fails + counter bumped.
 void ac2268_use_site_fence(CompilerService& cs) {
@@ -332,7 +337,8 @@ void ac2268_use_site_fence(CompilerService& cs) {
           "AC3: envframe_cache_cleared_on_steal_total bumped on steal refresh");
     CHECK(mut.find("fiber->clear_resume_refresh_hints()") != std::string::npos,
           "AC3: fiber-local EnvFrame cache cleared");
-    // AC4: counter fields + query keys + schema-2268/issue-2268
+    // AC4: counter fields + query keys +
+    // schema-envframe-cache-cleared-on-steal-wired-compat/signature-envframe-cache-cleared-on-steal-wired-compat
     CHECK(met.find("env_gen_use_site_reject_total{0}") != std::string::npos,
           "AC4: env_gen_use_site_reject_total counter field");
     CHECK(met.find("envframe_cache_cleared_on_steal_total{0}") != std::string::npos,
@@ -345,8 +351,10 @@ void ac2268_use_site_fence(CompilerService& cs) {
           "AC4: envframe-cache-cleared-on-steal-total query key");
     CHECK(q.find("envframe-cache-cleared-on-steal-wired") != std::string::npos,
           "AC4: envframe-cache-cleared-on-steal-wired sentinel");
-    CHECK(q.find("schema-2268") != std::string::npos, "AC4: schema-2268 lineage");
-    CHECK(q.find("issue-2268") != std::string::npos, "AC4: issue-2268 lineage");
+    CHECK(q.find("schema-envframe-cache-cleared-on-steal-wired-compat") != std::string::npos,
+          "AC4: schema-envframe-cache-cleared-on-steal-wired-compat lineage");
+    CHECK(q.find("signature-envframe-cache-cleared-on-steal-wired-compat") != std::string::npos,
+          "AC4: signature-envframe-cache-cleared-on-steal-wired-compat lineage");
     // AC5 runtime (materialize + truncate) is omitted: Guard-exit after
     // EnvFrameRef registration poisons the process malloc arena so a
     // later engine:metrics eval aborts. Source-cite ACs above remain.
@@ -362,7 +370,8 @@ void ac2268_use_site_fence(CompilerService& cs) {
 // AC4: hold_gen_mismatch remains queryable / 0 on correct compact gate
 //      (source-cite + process counter surface).
 // AC5: Query keys additive on query:envframe-truncate-epoch-stats +
-//      schema-2295 / issue-2295 lineage; #2268 tests remain green.
+//      schema-envframe-ownership-drop-wired-compat / signature-envframe-ownership-drop-wired-compat
+//      lineage; #2268 tests remain green.
 void ac2295_ownership_transfer(CompilerService& cs) {
     std::println("\n--- AC #2295: EnvFrame ownership transfer protocol ---");
     auto eval_ixx = read_file("src/compiler/evaluator.ixx");
@@ -391,8 +400,10 @@ void ac2295_ownership_transfer(CompilerService& cs) {
     CHECK(q.find("envframe-ownership-transfer-total") != std::string::npos,
           "AC2295: transfer query key");
     CHECK(q.find("envframe-ownership-drop-total") != std::string::npos, "AC2295: drop query key");
-    CHECK(q.find("schema-2295") != std::string::npos && q.find("issue-2295") != std::string::npos,
-          "AC2295: schema-2295 / issue-2295 lineage");
+    CHECK(q.find("schema-envframe-ownership-drop-wired-compat") != std::string::npos &&
+              q.find("signature-envframe-ownership-drop-wired-compat") != std::string::npos,
+          "AC2295: schema-envframe-ownership-drop-wired-compat / "
+          "signature-envframe-ownership-drop-wired-compat lineage");
     CHECK(mut.find("transfer_to(*this, restamped)") != std::string::npos ||
               mut.find(".transfer_to(") != std::string::npos,
           "AC2295: refresh_after_fiber_migration wires transfer_to");
@@ -423,9 +434,10 @@ void ac2295_ownership_transfer(CompilerService& cs) {
     // the IR/pmr eval path aborts. ac4_query already evals the same
     // dashboard earlier in this binary.
     {
-        CHECK(q.find("schema-2295") != std::string::npos &&
-                  q.find("issue-2295") != std::string::npos,
-              "AC5: schema-2295 / issue-2295 lineage in query surface");
+        CHECK(q.find("schema-envframe-ownership-drop-wired-compat") != std::string::npos &&
+                  q.find("signature-envframe-ownership-drop-wired-compat") != std::string::npos,
+              "AC5: schema-envframe-ownership-drop-wired-compat / "
+              "signature-envframe-ownership-drop-wired-compat lineage in query surface");
         CHECK(q.find("envframe-ownership-transfer-wired") != std::string::npos,
               "AC5: transfer-wired key in query surface");
         CHECK(q.find("envframe-ownership-drop-wired") != std::string::npos,
@@ -553,12 +565,15 @@ void ac2340_3_compact_sweep_site_metric() {
 }
 
 // Issue #2340 AC2340_4: query:envframe-truncate-epoch-stats extends
-// with #2340 keys (schema-2340 + issue-2340 + envframe-densify-
-// ownership-scan-total kebab + snake alias + wired sentinel).
+// with #2340 keys (schema-envframe-densify-ownership-scan-wired-compat +
+// signature-envframe-densify-ownership-scan-wired-compat + envframe-densify- ownership-scan-total
+// kebab + snake alias + wired sentinel).
 void ac2340_4_query_schema(CompilerService& cs) {
     std::println("\n--- AC2340_4: envframe-truncate-epoch-stats #2340 surface ---");
-    CHECK(href(cs, "schema-2340") == 2340, "AC2340_4.1: schema-2340 == 2340");
-    CHECK(href(cs, "issue-2340") == 2340, "AC2340_4.2: issue-2340 == 2340");
+    CHECK(href(cs, "schema-envframe-densify-ownership-scan-wired-compat") == 2340,
+          "AC2340_4.1: schema-envframe-densify-ownership-scan-wired-compat == 2340");
+    CHECK(href(cs, "signature-envframe-densify-ownership-scan-wired-compat") == 2340,
+          "AC2340_4.2: signature-envframe-densify-ownership-scan-wired-compat == 2340");
     CHECK(href(cs, "envframe-densify-ownership-scan-wired") == 1,
           "AC2340_4.3: envframe-densify-ownership-scan-wired == 1 (proves #2340 wired)");
     CHECK(href(cs, "envframe-densify-ownership-scan-total") >= 0,
@@ -601,8 +616,10 @@ void ac2340_5_source_cite() {
     check(std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/evaluator_gc.cpp",
           {"Issue #2340", "scan_live_env_frame_refs_after_densify"}, "evaluator_gc.cpp");
     check(std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/evaluator_primitives_mutate.cpp",
-          {"Issue #2340", "schema-2340", "issue-2340", "envframe-densify-ownership-scan-total",
-           "envframe_densify_ownership_scan_total", "envframe-densify-ownership-scan-wired"},
+          {"Issue #2340", "schema-envframe-densify-ownership-scan-wired-compat",
+           "signature-envframe-densify-ownership-scan-wired-compat",
+           "envframe-densify-ownership-scan-total", "envframe_densify_ownership_scan_total",
+           "envframe-densify-ownership-scan-wired"},
           "evaluator_primitives_mutate.cpp");
 }
 
@@ -751,12 +768,15 @@ void ac2360_4_empty_registry_zero_cost(CompilerService& cs) {
 }
 
 // Issue #2360 AC2360_5: query:envframe-truncate-epoch-stats extends
-// with #2360 keys (schema-2360 + issue-2360 + envframe-live-refs-
-// tracked + wired sentinel).
+// with #2360 keys (schema-envframe-ownership-protocol-densify-wired-compat +
+// signature-envframe-ownership-protocol-densify-wired-compat + envframe-live-refs- tracked + wired
+// sentinel).
 void ac2360_5_query_schema(CompilerService& cs) {
     std::println("\n--- AC2360_5: envframe-truncate-epoch-stats #2360 surface ---");
-    CHECK(href(cs, "schema-2360") == 2360, "AC2360_5.1: schema-2360 == 2360");
-    CHECK(href(cs, "issue-2360") == 2360, "AC2360_5.2: issue-2360 == 2360");
+    CHECK(href(cs, "schema-envframe-ownership-protocol-densify-wired-compat") == 2360,
+          "AC2360_5.1: schema-envframe-ownership-protocol-densify-wired-compat == 2360");
+    CHECK(href(cs, "signature-envframe-ownership-protocol-densify-wired-compat") == 2360,
+          "AC2360_5.2: signature-envframe-ownership-protocol-densify-wired-compat == 2360");
     CHECK(href(cs, "envframe-live-refs-tracked-wired") == 1,
           "AC2360_5.3: envframe-live-refs-tracked-wired == 1 (proves #2360 wired)");
     CHECK(href(cs, "envframe-live-refs-tracked") >= 0,
@@ -794,7 +814,9 @@ void ac2360_6_source_cite() {
     check(std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/evaluator_mutation_boundary.cpp",
           {"Issue #2360"}, "evaluator_mutation_boundary.cpp");
     check(std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/evaluator_primitives_mutate.cpp",
-          {"Issue #2360", "schema-2360", "issue-2360", "envframe-live-refs-tracked-wired"},
+          {"Issue #2360", "schema-envframe-ownership-protocol-densify-wired-compat",
+           "signature-envframe-ownership-protocol-densify-wired-compat",
+           "envframe-live-refs-tracked-wired"},
           "evaluator_primitives_mutate.cpp");
 }
 

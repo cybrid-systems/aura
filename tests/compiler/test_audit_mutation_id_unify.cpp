@@ -329,7 +329,8 @@ static void ac3066_1_production_batch_share_mid() {
     CHECK(!aura::compiler::typed_audit::trail_find_by_mutation_id(pin, te),
           "3066 AC1: no typed trail row for the refuse mid=0");
     CHECK(!se_ring_has_mid(1), "3066 AC1: no phantom mid=1 row (#3462/#3599)");
-    CHECK(href_audit(cs, "schema-3066") == 3066, "3066 AC1: live schema-3066");
+    CHECK(href_audit(cs, "schema-last-stamped-audit-mid-compat") == 3066,
+          "3066 AC1: live schema-last-stamped-audit-mid-compat");
     CHECK(href_audit(cs, "last-stamped-audit-mid") == static_cast<std::int64_t>(pin),
           "3066 AC1: query last-stamped == pin");
 
@@ -702,7 +703,9 @@ static void ac3546_4_source_cite_no_invent() {
           "3546 AC5: no second sticky TLS");
     CHECK(health.find("last_stamped_or_composite_audit_mid") != std::string::npos,
           "3546 AC5: last_proof_mid uses helper");
-    CHECK(reflect.find("schema-3546") != std::string::npos, "3546 AC5: additive schema-3546");
+    CHECK(reflect.find("schema-aura-compiler-typed-audit-k-composite-txn-sticky-mid") !=
+              std::string::npos,
+          "3546 AC5: additive schema-aura-compiler-typed-audit-k-composite-txn-sticky-mid");
     CHECK(reflect.find("query:composite-txn") == std::string::npos, "3546 AC5: no new query key");
     CHECK(ev.find("composite_txn_exit") != std::string::npos,
           "3546 AC5: rollback_atomic_batch_pinning exits sticky");
@@ -747,7 +750,8 @@ static void ac3599_1_refuse_class_joinable() {
         return as_int(*r);
     };
     CHECK(href_replay("replay-mid") == 0, "3599: epoch=0 + TypedMid=0 -> replay-mid == 0");
-    CHECK(href_replay("schema-3143") == 3143, "3599: schema-3143 key unchanged");
+    CHECK(href_replay("schema-wal-last-seq-compat") == 3143,
+          "3599: schema-wal-last-seq-compat key unchanged");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     auto& se_ring = ::aura::core::security_event::g_security_event_ring();
     const auto seq0 = se_ring.seq.load(std::memory_order_acquire);

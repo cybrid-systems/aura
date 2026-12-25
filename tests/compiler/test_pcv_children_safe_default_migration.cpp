@@ -6,7 +6,7 @@
 //   AC2: children_stable / for_each_stable_child pin via children_safe_view
 //   AC3: SafePCVSpan survives concurrent mutate + restore_children (multi-fiber)
 //   AC4: children_stable_safe_default_total / children_safe_view_count advance
-//   AC5: query:soa-children-columnar-migration-stats schema-2036
+//   AC5: query:soa-children-columnar-migration-stats schema-children-default-safe-pcv-wired-compat
 //   AC6: no pmr::vector path for FlatAST children_ (source scan)
 
 #include "test_harness.hpp"
@@ -65,7 +65,9 @@ static void ac1_source() {
     CHECK(pcv.find("migration end-state") != std::string::npos ||
               pcv.find("migration complete") != std::string::npos,
           "migration end-state note");
-    CHECK(!q.empty() && q.find("schema-2036") != std::string::npos, "query schema-2036");
+    CHECK(!q.empty() &&
+              q.find("schema-children-default-safe-pcv-wired-compat") != std::string::npos,
+          "query schema-children-default-safe-pcv-wired-compat");
 }
 
 static void ac2_stable_pins_safe() {
@@ -192,14 +194,16 @@ static void ac4_counters() {
 }
 
 static void ac5_query() {
-    std::println("\n--- AC5: query schema-2036 ---");
+    std::println("\n--- AC5: query schema-children-default-safe-pcv-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1)) (f 2)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:soa-children-columnar-migration-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2036") == 2036, "schema-2036");
-    CHECK(href(cs, "issue-2036") == 2036, "issue-2036");
+    CHECK(href(cs, "schema-children-default-safe-pcv-wired-compat") == 2036,
+          "schema-children-default-safe-pcv-wired-compat");
+    CHECK(href(cs, "signature-children-default-safe-pcv-wired-compat") == 2036,
+          "signature-children-default-safe-pcv-wired-compat");
     CHECK(href(cs, "children-pcv-migration-complete") == 1, "migration complete");
     CHECK(href(cs, "children-default-safe-pcv-wired") == 1, "default wired");
     CHECK(href(cs, "children-safe-view-count") >= 0, "safe-view count");

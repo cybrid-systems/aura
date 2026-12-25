@@ -11,7 +11,7 @@ Contract (one row per AC):
       (residual loop scan + batch clears streak)
   AC2 single mark_block_dirty remains (AC2 path; residual not tripped)
   AC3 empty span quiet (no bump / no residual)
-  AC4 residual counters + schema-2774; #2522/#2615 preserved
+  AC4 residual counters + schema-unified-dirty-fence-wired-compat; #2522/#2615 preserved
   AC5 ac2774_* + this linter; no docs/design/*
 
 Exit 0 = all rows satisfied.
@@ -92,12 +92,12 @@ def main() -> int:
     must("ac2774_3_empty_quiet", "AC3", test)
 
     # AC4 — observability
-    must("schema-2774", "AC4", obs)
+    must("schema-unified-dirty-fence-wired-compat", "AC4", obs)
     must("soa-residual-multi-via-single-cascades-total", "AC4", obs)
     must("soa-residual-multi-via-single-marks-total", "AC4", obs)
     must("soa-residual-multi-via-single-ban-wired", "AC4", obs)
-    must("schema-2522", "AC4", obs)
-    must("schema-2615", "AC4", obs)
+    must("schema-soa-dirty-finish-wired-compat-a", "AC4", obs)
+    must("schema-soa-batch-dirty-wired-compat", "AC4", obs)
     must("ac2774_4_residual_trips_and_schema", "AC4", test)
 
     # AC5 — tests + wire
@@ -116,7 +116,9 @@ def main() -> int:
             print(f"FAIL: {f}", file=sys.stderr)
         print(f"\n{len(fails)} contract row(s) failed", file=sys.stderr)
         return 1
-    print("OK: Issue #2774 residual multi-via-single ban — batch-only multi-block + Soft residual metric + schema-2774")
+    print(
+        "OK: Issue #2774 residual multi-via-single ban — batch-only multi-block + Soft residual metric + schema-unified-dirty-fence-wired-compat"
+    )
     return 0
 
 

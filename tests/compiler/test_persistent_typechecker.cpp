@@ -12,7 +12,7 @@
 //   AC2: Multi-round rebind → reuse_total + cs_cache/memo metrics grow
 //   AC3: set-code invalidates facade (create after invalidate)
 //   AC4: composite path can reuse persistent CS (stash after partial)
-//   AC5: schema-2220 + source cites
+//   AC5: schema-typecheck-persistent-wired-compat + source cites
 
 #include "test_harness.hpp"
 
@@ -65,7 +65,8 @@ int run_test_persistent_typechecker() {
         CHECK(tc.find("#2220") != std::string::npos, "typecheck cites #2220");
         CHECK(pe.find("invalidate_persistent_typechecker") != std::string::npos,
               "set-code invalidates");
-        CHECK(q.find("schema-2220") != std::string::npos, "query schema-2220");
+        CHECK(q.find("schema-typecheck-persistent-wired-compat") != std::string::npos,
+              "query schema-typecheck-persistent-wired-compat");
         CHECK(met.find("typecheck_persistent_reuse_total") != std::string::npos, "metrics");
         CHECK(tc.find("stash_partial_constraint_state") != std::string::npos, "AC4 stash");
     }
@@ -159,13 +160,15 @@ int run_test_persistent_typechecker() {
               "AC4: commit CS live or persistent TC present");
     }
 
-    // ── Query schema-2220 ──
+    // ── Query schema-typecheck-persistent-wired-compat ──
     {
-        std::println("\n--- query schema-2220 ---");
+        std::println("\n--- query schema-typecheck-persistent-wired-compat ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "schema-2220") == 2220, "schema-2220");
-        CHECK(href(cs, "issue-2220") == 2220, "issue-2220");
+        CHECK(href(cs, "schema-typecheck-persistent-wired-compat") == 2220,
+              "schema-typecheck-persistent-wired-compat");
+        CHECK(href(cs, "signature-typecheck-persistent-wired-compat") == 2220,
+              "signature-typecheck-persistent-wired-compat");
         CHECK(href(cs, "typecheck-persistent-wired") == 1, "wired");
         // Drive a rebind so reuse/create counters are visible
         CHECK(cs.eval("(set-code \"(define z 0)\")").has_value(), "z");

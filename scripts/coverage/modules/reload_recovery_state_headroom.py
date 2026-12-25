@@ -11,7 +11,7 @@ Contract (one row per AC):
   AC1  kReloadRecoveryStatePlannedKeys + insert_kv_checked; planned >=
        live + 8; facade in #3339 check + test kFacades
   AC2  ResidualForceHeal counters published additively on state (+ playbook
-       counters only): residual-force-auto-heal-total/wired, schema/issue-3096
+       counters only): residual-force-auto-heal-total/wired, schema/signature-case-q
   AC3  No rename of existing residual-force-* / recovery keys
   AC4  Extends test_engine_metrics_facade + #3339 linter; dedicated linter +
        grandfather + manifest + build.py; no invent / docs/design
@@ -98,13 +98,13 @@ def main() -> int:
     for k in (
         'insert_kv("residual-force-auto-heal-total"',
         'insert_kv("residual-force-auto-heal-wired"',
-        'insert_kv("schema-3096"',
-        'insert_kv("issue-3096"',
+        'insert_kv("schema-schema-v"',
+        'insert_kv("signature-case-q"',
     ):
         must(k, "AC2 state heal key", block)
     must("residual-force-auto-heal-total", "AC2 playbook heal total", mut)
-    must("schema-3096", "AC2 playbook schema-3096", mut)
-    must("schema-3096", "AC2 test schema-3096", test)
+    must("schema-schema-v", "AC2 playbook schema-schema-v", mut)
+    must("schema-schema-v", "AC2 test schema-schema-v", test)
     must("residual-force-auto-heal-wired", "AC2 test heal wired", test)
     must("#3847", "AC2 cites sibling #3847", mut + test + c3339)
 
@@ -113,9 +113,9 @@ def main() -> int:
         "residual-force-mask",
         "residual-force-stale-observe-total",
         "residual-force-observe-wired",
-        "schema-3026",
+        "schema-schema-u",
         "force-jit-regions-mask",
-        "schema-2367",
+        "schema-orch-hot-update-health-throttle-wired-compat-b",
     ):
         must(f'insert_kv("{k}"', f"AC3 retain {k}", block)
     must_not("query:reload-recovery-state-v2", "AC3 no rename", mut)

@@ -4,7 +4,7 @@
 //
 //   AC1: cascade cites #2815; affected_defs by NodeId; multi_define metric
 //   AC2: defuse_affected_syms with two Define nodes same name → multi metric
-//   AC3: both def_ids get finalize (dirty path); query schema-2815
+//   AC3: both def_ids get finalize (dirty path); query schema-cascade-multi-define-wired-compat
 //   AC4: this suite + linter; no docs/design/2815-*; no test_issue_2815.cpp
 
 #include "test_harness.hpp"
@@ -98,7 +98,8 @@ int run_test_cascade_multi_define_stale() {
                   win.find("define_by_sym") != std::string::npos,
               "AC1: path2 notes all Defines (index or scan)");
         CHECK(met.find("cascade_multi_define_stale_total") != std::string::npos, "AC1: metrics.h");
-        CHECK(obs.find("schema-2815") != std::string::npos, "AC1: query schema-2815");
+        CHECK(obs.find("schema-cascade-multi-define-wired-compat") != std::string::npos,
+              "AC1: query schema-cascade-multi-define-wired-compat");
     }
 
     // ── AC2: two top-level Defines same name + mutate → multi metric ──
@@ -130,8 +131,9 @@ int run_test_cascade_multi_define_stale() {
         // Build a FlatAST unit path for true multi-define below (AC3).
         const auto multi1 = m->cascade_multi_define_stale_total.load(std::memory_order_relaxed);
         CHECK(multi1 >= multi0, "AC2: multi metric non-decreasing");
-        CHECK(href(cs, "schema-2815") == 2815 || href(cs, "cascade-multi-define-wired") == 1,
-              "AC2: schema-2815 / wired");
+        CHECK(href(cs, "schema-cascade-multi-define-wired-compat") == 2815 ||
+                  href(cs, "cascade-multi-define-wired") == 1,
+              "AC2: schema-cascade-multi-define-wired-compat / wired");
         CHECK(href(cs, "cascade_multi_define_stale_total") >= 0 ||
                   href(cs, "cascade-multi-define-stale-total") >= 0,
               "AC2: query multi key");

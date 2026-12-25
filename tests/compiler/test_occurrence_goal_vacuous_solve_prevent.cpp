@@ -9,7 +9,7 @@
 //        (CONFLICT or miss export).
 //   AC4: No goals + empty dirty → zero forced reverify (happy path).
 //   AC5: commit_cs_has_work / composite path source-cite (matrix preserved).
-//   AC6: coverage linter + schema-2647 query keys.
+//   AC6: coverage linter + schema-prevented-total-compat query keys.
 
 #include "test_harness.hpp"
 
@@ -325,7 +325,8 @@ static void ac6_schema_and_linter() {
           "AC6: metrics field");
     CHECK(fields.find("occurrence_goal_forced_reverify_total") != std::string::npos,
           "AC6: fields.inc");
-    CHECK(q.find("schema-2647") != std::string::npos, "AC6: query schema-2647");
+    CHECK(q.find("schema-prevented-total-compat") != std::string::npos,
+          "AC6: query schema-prevented-total-compat");
     CHECK(q.find("occurrence-goal-forced-reverify-total") != std::string::npos,
           "AC6: query key forced-reverify");
     CHECK(::aura::test::aura_cxx_string_has(q, "occurrence-goal-vacuous-solve-prevented-total"),
@@ -335,7 +336,8 @@ static void ac6_schema_and_linter() {
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     // Live query smoke.
     CompilerService cs;
-    CHECK(href(cs, "schema-2647") == 2647 || href(cs, "issue-2647") == 2647 ||
+    CHECK(href(cs, "schema-prevented-total-compat") == 2647 ||
+              href(cs, "signature-prevented-total-compat") == 2647 ||
               href(cs, "occurrence-goal-forced-reverify-total") >= 0,
           "AC6: fidelity stats expose #2647 keys");
 }

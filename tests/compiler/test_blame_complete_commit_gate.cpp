@@ -8,7 +8,7 @@
 //        applies (parity with #2185 apply path)
 //   AC3: require-on + incomplete last_blame_chain → composite reject /
 //        provenance_ok=false; require-off → observe-only
-//   AC4: schema-2221 on fidelity + typed-mutation-audit-trail surfaces
+//   AC4: schema-blame-commit-require-wired-compat on fidelity + typed-mutation-audit-trail surfaces
 //   AC5: complete-chain happy path commits; complete counter stable
 
 #include "core/runtime_config.hh"
@@ -316,19 +316,24 @@ int run_test_blame_complete_commit_gate() {
 
     // ── AC4: query schema + source wiring ──
     {
-        std::println("\n--- AC4: query schema-2221 + source ---");
+        std::println("\n--- AC4: query schema-blame-commit-require-wired-compat + source ---");
         reset_process();
         apply_production_security_defaults();
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(fidelity(cs, "schema-2221") == 2221, "fidelity schema-2221");
-        CHECK(fidelity(cs, "issue-2221") == 2221, "fidelity issue-2221");
+        CHECK(fidelity(cs, "schema-blame-commit-require-wired-compat") == 2221,
+              "fidelity schema-blame-commit-require-wired-compat");
+        CHECK(fidelity(cs, "signature-blame-commit-require-wired-compat") == 2221,
+              "fidelity signature-blame-commit-require-wired-compat");
         CHECK(fidelity(cs, "blame-commit-require-wired") == 1, "fidelity wired");
         CHECK(fidelity(cs, "require-blame-complete-on-commit") == 1, "fidelity require on");
         CHECK(fidelity(cs, "blame-commit-reject-total") >= 0, "reject key");
-        CHECK(fidelity(cs, "schema-2185") == 2185, "2185 lineage retained");
-        CHECK(fidelity(cs, "schema-2102") == 2102, "2102 lineage retained");
-        CHECK(trail(cs, "schema-2221") == 2221, "trail schema-2221");
+        CHECK(fidelity(cs, "schema-coercion-provenance-reject-production-wired-compat") == 2185,
+              "2185 lineage retained");
+        CHECK(fidelity(cs, "schema-provenance-miss-force-audit-wired-compat") == 2102,
+              "2102 lineage retained");
+        CHECK(trail(cs, "schema-blame-commit-require-wired-compat") == 2221,
+              "trail schema-blame-commit-require-wired-compat");
         CHECK(trail(cs, "blame-commit-require-wired") == 1, "trail wired");
         CHECK(trail(cs, "require-blame-complete-on-commit") == 1, "trail require");
 

@@ -220,8 +220,8 @@ def main() -> int:
             "cross_cow_soft_migrate_same_gen_total",
             "cross-cow-soft-migrate-same-gen-wired",
             "cross-cow-soft-rate-x10000",
-            "schema-2603",
-            "issue-2603",
+            "schema-cross-cow-soft-rate-x10000-compat",
+            "signature-cross-cow-soft-rate-x10000-compat",
         ):
             if key not in obs_eval:
                 failures.append(
@@ -231,9 +231,9 @@ def main() -> int:
         for key in (
             "cross-cow-soft-migrate-total",
             "cross-cow-hard-reject-cow-gen-mismatch-total",
-            "schema-2371",
-            "schema-2505",
-            "schema-2547",
+            "schema-cross-cow-soft-migrate-wired-compat",
+            "schema-cross-cow-single-workspace-mvp-wired-compat",
+            "schema-cross-cow-gen-mismatch-hard-wired-compat",
         ):
             if key not in obs_eval:
                 failures.append(
@@ -348,13 +348,13 @@ def self_test() -> int:
             '{"cross_cow_soft_migrate_same_gen_total", make_int(0)},\n'
             '{"cross-cow-soft-migrate-same-gen-wired", make_int(1)},\n'
             '{"cross-cow-soft-rate-x10000", make_int(0)},\n'
-            '{"schema-2603", make_int(2603)},\n'
-            '{"issue-2603", make_int(2603)},\n'
+            '{"schema-cross-cow-soft-rate-x10000-compat", make_int(2603)},\n'
+            '{"signature-cross-cow-soft-rate-x10000-compat", make_int(2603)},\n'
             '{"cross-cow-soft-migrate-total", make_int(0)},\n'
             '{"cross-cow-hard-reject-cow-gen-mismatch-total", make_int(0)},\n'
-            '{"schema-2371", make_int(2371)},\n'
-            '{"schema-2505", make_int(2505)},\n'
-            '{"schema-2547", make_int(2547)},\n',
+            '{"schema-cross-cow-soft-migrate-wired-compat", make_int(2371)},\n'
+            '{"schema-cross-cow-single-workspace-mvp-wired-compat", make_int(2505)},\n'
+            '{"schema-cross-cow-gen-mismatch-hard-wired-compat", make_int(2547)},\n',
             encoding="utf-8",
         )
 

@@ -13,10 +13,10 @@ Contract (one row per AC):
        run Done-path complete_agent_join_cleanup; always release
        reservation (no permanent leak). Does not free body-stack while
        still running (#2661).
-  AC4  Aura Reclaimed hash: must-wait-reclaimed + schema-3012 +
+  AC4  Aura Reclaimed hash: must-wait-reclaimed + schema-must-wait-reclaimed-compat +
        must-wait-reclaimed-wired. Documented mild deadline
        kProductionWaitReclaimedMsDefault (not auto-injected).
-  AC5  Metrics reuse wait_reclaimed_* (#2924/#2970); additive schema-3012
+  AC5  Metrics reuse wait_reclaimed_* (#2924/#2970); additive schema-must-wait-reclaimed-compat
        on query:orch-module-stats. No new process-global registry.
   AC6  Extend test_join_drain_reclaim (#81967); no test_issue_3012.cpp;
        no docs/design/ (#1655).
@@ -72,13 +72,13 @@ def main() -> int:
 
     # ── AC4: Aura hash + documented deadline ───────────────────────
     must("must-wait-reclaimed", "AC4", agent)
-    must("schema-3012", "AC4", agent)
+    must("schema-must-wait-reclaimed-compat", "AC4", agent)
     must("must-wait-reclaimed-wired", "AC4", agent)
     must("kProductionWaitReclaimedMsDefault", "AC4", spawn)
 
     # ── AC5: reuse wait_reclaimed_* + additive schema ──────────────
     must("wait_reclaimed_total", "AC5", spawn)
-    must("schema-3012", "AC5", agent)
+    must("schema-must-wait-reclaimed-compat", "AC5", agent)
     must("production-wait-reclaimed-ms-default", "AC5", agent)
     if "AgentRegistry" in spawn[spawn.find("Issue #3012") : spawn.find("Issue #3012") + 800]:
         fails.append("AC5: #3012 must not introduce AgentRegistry")

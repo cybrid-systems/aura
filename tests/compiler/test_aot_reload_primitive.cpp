@@ -385,10 +385,10 @@ static void ac7b_cross_workspace_reason_code() {
                                     "\"cross-workspace-last-reject-reason\")");
             CHECK(k_reason && is_int(*k_reason) && as_int(*k_reason) == 1,
                   "AC7b: hash key 'cross-workspace-last-reject-reason=ForeignEval=1'");
-            auto k_schema = cs.eval(
-                "(hash-ref (engine:metrics \"query:aot-hot-update-stats\" 1) \"schema-2240\")");
+            auto k_schema = cs.eval("(hash-ref (engine:metrics \"query:aot-hot-update-stats\" 1) "
+                                    "\"schema-cross-workspace-reject-wired-compat-a\")");
             CHECK(k_schema && is_int(*k_schema) && as_int(*k_schema) == 2240,
-                  "AC7b: hash key 'schema-2240=2240' lineage");
+                  "AC7b: hash key 'schema-cross-workspace-reject-wired-compat-a=2240' lineage");
         }
         // AC4: default sum mode (no args) still returns -1 / sum sentinel
         // (no schema break — additive hash mode on args[0]=1).
@@ -410,7 +410,8 @@ static void ac7b_cross_workspace_reason_code() {
 // AC3: Happy-path (no exhaustion) → no spurious invalidate (covered
 //      by #2232 AC1 tests already in this file).
 // AC4: 2 new counters in observability_metrics.h +
-//      aot_reload_fall_back_slot_invalidate_wired + schema-2271/issue-2271
+//      aot_reload_fall_back_slot_invalidate_wired +
+//      schema-aot-reload-fall-back-slot-invalidate-wired-compat/signature-aot-reload-fall-back-slot-invalidate-wired-compat
 //      query keys on query:aot-reload-stats.
 // AC5: Runtime smoke — trigger Defuse exhaustion → verify both new
 //      counters bump + query keys expose.
@@ -456,8 +457,11 @@ static void ac2271_physical_invalidate(CompilerService& cs) {
           "AC4: slot-invalidate-calls query key");
     CHECK(q.find("aot-reload-fall-back-slot-invalidate-wired") != std::string::npos,
           "AC4: slot-invalidate-wired sentinel");
-    CHECK(q.find("schema-2271") != std::string::npos, "AC4: schema-2271 lineage");
-    CHECK(q.find("issue-2271") != std::string::npos, "AC4: issue-2271 lineage");
+    CHECK(q.find("schema-aot-reload-fall-back-slot-invalidate-wired-compat") != std::string::npos,
+          "AC4: schema-aot-reload-fall-back-slot-invalidate-wired-compat lineage");
+    CHECK(q.find("signature-aot-reload-fall-back-slot-invalidate-wired-compat") !=
+              std::string::npos,
+          "AC4: signature-aot-reload-fall-back-slot-invalidate-wired-compat lineage");
     // AC5: runtime smoke — seed a generation-behind slot and invoke the
     // C ABI directly (exhaustion path is source-cited in AC1–AC3; Version
     // auto-retry can mask fall_back so counter smoke is more reliable here).
@@ -486,8 +490,10 @@ static void ac2271_physical_invalidate(CompilerService& cs) {
         CHECK(slot_inv1 >= slot_inv0 + 1, "AC5: aot_reload_fall_back_slot_invalidate_total bumped");
         const auto w = href(cs, "query:aot-stats", "aot-reload-fall-back-slot-invalidate-wired");
         CHECK(w == 1, "AC5: query aot-reload-fall-back-slot-invalidate-wired=1");
-        const auto sc = href(cs, "query:aot-stats", "schema-2271");
-        CHECK(sc == 2271, "AC5: query schema-2271=2271");
+        const auto sc =
+            href(cs, "query:aot-stats", "schema-aot-reload-fall-back-slot-invalidate-wired-compat");
+        CHECK(sc == 2271,
+              "AC5: query schema-aot-reload-fall-back-slot-invalidate-wired-compat=2271");
         aura_set_aot_metrics(nullptr);
     }
     (void)cs;
@@ -528,8 +534,12 @@ static void ac2299_per_eval_slot_invalidate(CompilerService& cs) {
     CHECK(obs.find("aot_reload_fall_back_slot_invalidate_per_eval_calls_total") !=
               std::string::npos,
           "AC4: per_eval_calls metric field");
-    CHECK(q.find("schema-2299") != std::string::npos && q.find("issue-2299") != std::string::npos,
-          "AC4: schema-2299 / issue-2299 query lineage");
+    CHECK(q.find("schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat") !=
+                  std::string::npos &&
+              q.find("signature-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat") !=
+                  std::string::npos,
+          "AC4: schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat / "
+          "signature-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat query lineage");
     CHECK(q.find("aot-reload-fall-back-slot-invalidate-per-eval-wired") != std::string::npos,
           "AC4: per-eval-wired sentinel");
 
@@ -588,8 +598,10 @@ static void ac2299_per_eval_slot_invalidate(CompilerService& cs) {
     CHECK(aura_aot_last_slot_invalidate_eval() == 0, "AC2/AC4: last_eval=0 for nullptr");
 
     // Query surface on query:aot-stats (full AOT stats catalog).
-    const auto sc = href(cs, "query:aot-stats", "schema-2299");
-    CHECK(sc == 2299, "AC4: query schema-2299=2299");
+    const auto sc = href(cs, "query:aot-stats",
+                         "schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat");
+    CHECK(sc == 2299,
+          "AC4: query schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat=2299");
     const auto wired =
         href(cs, "query:aot-stats", "aot-reload-fall-back-slot-invalidate-per-eval-wired");
     CHECK(wired == 1, "AC4: per-eval-wired=1");
@@ -649,8 +661,10 @@ static void ac2275_cow_gen_mismatch(CompilerService& cs) {
           "AC5: cow-gen-mismatch-wired query key");
     CHECK(q.find("cross-workspace-cow-gen-mismatch-wired") != std::string::npos,
           "AC5: cross-workspace-cow-gen-mismatch-wired query key");
-    CHECK(q.find("schema-2275") != std::string::npos, "AC5: schema-2275 lineage");
-    CHECK(q.find("issue-2275") != std::string::npos, "AC5: issue-2275 lineage");
+    CHECK(q.find("schema-cross-workspace-cow-gen-mismatch-wired-compat") != std::string::npos,
+          "AC5: schema-cross-workspace-cow-gen-mismatch-wired-compat lineage");
+    CHECK(q.find("signature-cross-workspace-cow-gen-mismatch-wired-compat") != std::string::npos,
+          "AC5: signature-cross-workspace-cow-gen-mismatch-wired-compat lineage");
     // AC5: runtime smoke — set cow_gen mismatch + verify reject reason
     // + verify CowGenMismatch wire bumps counter (vs ForeignEval).
     {
@@ -729,7 +743,8 @@ static void ac3539_5_source_cite_no_invent() {
     CHECK(proof.find("kAotReloadOldSoStagedIssue = 3539") != std::string::npos, "3539 AC5: stamp");
     CHECK(proof.find("g_aura_reload_old_so_staged_total{0}") != std::string::npos,
           "3539 AC5: counter END");
-    CHECK(obs.find("schema-3539") != std::string::npos, "3539 AC5: schema-3539");
+    CHECK(obs.find("schema-aot-reload-old-so-staged") != std::string::npos,
+          "3539 AC5: schema-aot-reload-old-so-staged");
     CHECK(obs.find("old-so-staged-total") != std::string::npos, "3539 AC5: additive key");
     CHECK(obs.find("query:aot-reload-old-so") == std::string::npos, "3539 AC5: no new query:*");
     CHECK(read_file("tests/compiler/test_issue_3539.cpp").empty(),
@@ -741,8 +756,10 @@ static void ac3539_5_source_cite_no_invent() {
     CHECK(read_file("scripts/coverage/checks/check_reload_inflight_3539.py").empty(),
           "3539 AC5: no substring-only py linter");
     CompilerService cs;
-    const auto schema = href(cs, "query:aot-reload-primitive-stats", "schema-3539");
-    CHECK(schema == 3539 || schema == -1, "3539 AC5: schema-3539 queryable or hash-ref skip");
+    const auto schema =
+        href(cs, "query:aot-reload-primitive-stats", "schema-aot-reload-old-so-staged");
+    CHECK(schema == 3539 || schema == -1,
+          "3539 AC5: schema-aot-reload-old-so-staged queryable or hash-ref skip");
 }
 
 static void ac3747_1_prod_reload_pending_zero_without_guard() {
@@ -2118,7 +2135,9 @@ int main() {
             aura_set_aot_metrics(static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics()));
             auto st = cs.eval("(engine:metrics \"query:aot-stats\")");
             CHECK(st && is_hash(*st), "AC5e: query:aot-stats is hash");
-            CHECK(href(cs, "query:aot-stats", "schema-2165") == 2165, "AC5e: schema-2165");
+            CHECK(href(cs, "query:aot-stats", "schema-aot-reload-auto-retry-enabled-compat") ==
+                      2165,
+                  "AC5e: schema-aot-reload-auto-retry-enabled-compat");
             CHECK(href(cs, "query:aot-stats", "aot-reload-auto-retry-total") >= 0,
                   "AC5e: auto-retry-total key");
             CHECK(href(cs, "query:aot-stats", "aot-reload-auto-retry-success-total") >= 0,
@@ -2303,13 +2322,16 @@ int main() {
             }
         }
 
-        // AC5: query:aot-stats exposes the new policy keys + schema-2232.
+        // AC5: query:aot-stats exposes the new policy keys +
+        // schema-aot-reload-region-staging-policy-wired-compat.
         {
             CompilerService cs;
             aura_set_aot_metrics(static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics()));
             for (const char* k :
                  {"aot-reload-policy-attempt-total", "aot-reload-fall-back-jit-only-total",
-                  "schema-2232", "issue-2232", "reload-policy-wired"}) {
+                  "schema-aot-reload-region-staging-policy-wired-compat",
+                  "signature-aot-reload-region-staging-policy-wired-compat",
+                  "reload-policy-wired"}) {
                 CHECK(href(cs, "query:aot-stats", k) >= 0,
                       std::format("AC5: query:aot-stats exposes '{}'", k));
             }
@@ -2324,7 +2346,7 @@ int main() {
     // — Issue #2252 AC1-AC5: hard-reject native execution when
     // AOT slot table_generation != live epoch. Source-cite:
     // counter field + wire-up bump site + zero-hit guarantee +
-    // query surface key + schema-2252 lineage.
+    // query surface key + schema-aot-incremental-reemit-stats-lineage-compat lineage.
     {
         std::println("\n--- AC #2252: hard-reject native on stale slot ---");
         auto bridge_cpp = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2341,14 +2363,17 @@ int main() {
                   bridge_cpp.find("g_aot_table_epoch.load") != std::string::npos and
                   bridge_cpp.find("slot.table_generation.load") != std::string::npos,
               "AC3: relaxed load compare gen != cur");
-        // AC4: counter field + query surface + schema-2252 lineage
+        // AC4: counter field + query surface + schema-aot-incremental-reemit-stats-lineage-compat
+        // lineage
         CHECK(met.find("aot_stale_probe_hard_reject_total{0}") != std::string::npos,
               "AC4: counter field");
         CHECK(q.find("aot-stale-probe-hard-reject-total") != std::string::npos, "AC4: query key");
         CHECK(q.find("aot-stale-probe-hard-reject-wired") != std::string::npos,
               "AC4: wired sentinel");
-        CHECK(q.find("schema-2252") != std::string::npos, "AC4: schema-2252 lineage");
-        CHECK(q.find("issue-2252") != std::string::npos, "AC4: issue-2252 lineage");
+        CHECK(q.find("schema-aot-incremental-reemit-stats-lineage-compat") != std::string::npos,
+              "AC4: schema-aot-incremental-reemit-stats-lineage-compat lineage");
+        CHECK(q.find("signature-aot-incremental-reemit-stats-lineage-compat") != std::string::npos,
+              "AC4: signature-aot-incremental-reemit-stats-lineage-compat lineage");
         // AC5: runtime counter bump is queryable end-to-end via the
         // existing #2046 cross-fiber slot stale probe path (which
         // already exercises gen != cur). The #2252 wire-up is
@@ -2393,7 +2418,8 @@ int main() {
               "retry counter bump site");
         CHECK(bridge_cpp.find("aot_reload_region_staging_exhausted_total") != std::string::npos,
               "exhausted counter bump site");
-        // AC4: 2 metric fields + 2 query keys + schema-2249
+        // AC4: 2 metric fields + 2 query keys +
+        // schema-aot-reload-region-staging-policy-wired-compat-a
         CHECK(met.find("aot_reload_region_staging_retry_total{0}") != std::string::npos,
               "retry counter field");
         CHECK(met.find("aot_reload_region_staging_exhausted_total{0}") != std::string::npos,
@@ -2404,8 +2430,11 @@ int main() {
               "exhausted query key");
         CHECK(q.find("aot-reload-region-staging-policy-wired") != std::string::npos,
               "wired sentinel");
-        CHECK(q.find("schema-2249") != std::string::npos, "schema-2249 lineage");
-        CHECK(q.find("issue-2249") != std::string::npos, "issue-2249 lineage");
+        CHECK(q.find("schema-aot-reload-region-staging-policy-wired-compat-a") != std::string::npos,
+              "schema-aot-reload-region-staging-policy-wired-compat-a lineage");
+        CHECK(q.find("signature-aot-reload-region-staging-policy-wired-compat-a") !=
+                  std::string::npos,
+              "signature-aot-reload-region-staging-policy-wired-compat-a lineage");
         // AC5: env override AURA_AOT_RELOAD_AUTO_RETRY=0 still disables all
         const int saved = aura_aot_reload_auto_retry_enabled();
         aura_set_aot_reload_auto_retry(0);

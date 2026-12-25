@@ -246,7 +246,8 @@ static void ac3029_4_source_and_query() {
     CHECK(cap.find("Issue #3029") != std::string::npos, "3029 AC4: registry cites #3029");
     CHECK(cap.find("macro-self-evo-grant-needs-tenant-admin") != std::string::npos,
           "3029 AC4: stable deny reason");
-    CHECK(sec.find("schema-3029") != std::string::npos, "3029 AC4: posture schema-3029");
+    CHECK(sec.find("schema-hygiene-limit-reason-wired-compat") != std::string::npos,
+          "3029 AC4: posture schema-hygiene-limit-reason-wired-compat");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3029 AC4: build.py wires linter");
     CHECK(read_file("docs/design/3029-macro-self-evo-grant-fence.md").empty(),

@@ -5,7 +5,7 @@
 //   AC2: Strict + empty context → miss/weak up; not counted as complete
 //   AC3: Off/Sampled still get forensic sentinel/weak stamps
 //   AC4: identity-elided entries skip provenance work entirely
-//   AC5: schema-2147 on query:type-incremental-fidelity-stats
+//   AC5: schema-coercion-provenance-fast-path-wired-compat on query:type-incremental-fidelity-stats
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -206,7 +206,8 @@ static void ac4_identity_elision_skips_prov() {
 }
 
 static void ac5_schema_tls() {
-    std::println("\n--- AC5: schema-2147 + TLS context + source ---");
+    std::println(
+        "\n--- AC5: schema-coercion-provenance-fast-path-wired-compat + TLS context + source ---");
     auto cm = read_file("src/compiler/coercion_map.ixx");
     CHECK(cm.find("#2147") != std::string::npos, "coercion_map #2147");
     CHECK(cm.find("g_coercion_provenance_fast_path_total") != std::string::npos, "fast path");
@@ -232,13 +233,14 @@ static void ac5_schema_tls() {
     clear_coercion_active_mutation_context();
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2147") == 2147, "schema-2147");
+    CHECK(href(cs, "schema-coercion-provenance-fast-path-wired-compat") == 2147,
+          "schema-coercion-provenance-fast-path-wired-compat");
     CHECK(href(cs, "coercion-provenance-fast-path-wired") == 1, "wired");
     CHECK(href(cs, "coercion-provenance-fast-path-total") >= 0, "fast key");
     CHECK(href(cs, "coercion-provenance-weak-id-total") >= 0, "weak key");
     CHECK(href(cs, "coercion-parent-walk-cap-sampled") == 16, "cap sampled");
     CHECK(href(cs, "coercion-parent-walk-cap-full") == 64, "cap full");
-    CHECK(href(cs, "schema-2024") == 2024, "2024 lineage");
+    CHECK(href(cs, "schema-occurrence-provenance-chain-wired-compat") == 2024, "2024 lineage");
 }
 
 } // namespace

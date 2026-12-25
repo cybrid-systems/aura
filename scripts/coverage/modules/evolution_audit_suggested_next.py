@@ -8,7 +8,7 @@ commit / posture / densify / playbook / schedule flags. Observe-only:
 does not execute playbook / reemit / drain / reload.
 
 Contract (one row per AC):
-  AC1  additive suggested-next + suggested-next-code; schema-3246
+  AC1  additive suggested-next + suggested-next-code; schema-evolution-audit-suggested-next
   AC2  still observe-only (no mutate / reemit / recovery)
   AC3  Soft → soft-observe; production mid=0 → none (no invented Success)
   AC4  synthetic posture/commit/densify/playbook → non-ok; all-green → ok
@@ -49,7 +49,7 @@ def main() -> int:
     must("decide_evolution_suggested_next", "AC1 pure helper", header)
     must("suggested-next", "AC1 hash key", sec)
     must("suggested-next-code", "AC1 code key", sec)
-    must("schema-3246", "AC1 schema", sec)
+    must("schema-evolution-audit-suggested-next", "AC1 schema", sec)
     must("soft-observe", "AC3 Soft enum", header)
     must("wait-commit-readiness", "AC4 wait string", header)
     must("Does not execute playbook", "AC2 no executor", sec)
@@ -57,9 +57,9 @@ def main() -> int:
     must("ac3246_3_soft", "AC3 Soft test", unify)
     must("ac3246_4_ok", "AC4 ok test", unify)
     must("ac3246_4_breach", "AC4 breach test", unify)
-    must("kEvolutionAuditDecisionPlannedKeys = 104", "AC5 planned 72 (#3339 headroom)", sec)
+    must("kEvolutionAuditDecisionPlannedKeys = 80", "AC5 planned 72 (#3339 headroom)", sec)
     must("check_domain_core", "AC5 wiring", wired_text)
-    must("schema-3246", "AC5 facade", facade)
+    must("schema-evolution-audit-suggested-next", "AC5 facade", facade)
     if _read("tests/compiler/test_issue_3246.cpp"):
         fails.append("AC5: test_issue_3246.cpp present (forbidden #81967)")
     if _read("docs/design/3246-evolution-suggested-next.md"):

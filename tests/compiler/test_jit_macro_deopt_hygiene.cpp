@@ -8,8 +8,8 @@
 //   AC1: Expand → IR attrs (source_marker/provenance/source_ast_node_id) present
 //   AC2: Deopt restore re-stamps AST is_macro_introduced + provenance
 //   AC3: Happy-path non-macro semantics unchanged (marker==0 no-op)
-//   AC4: #2022 preserve tests lineage + schema-2100 metrics; zero lost on covered path
-//   AC5: query/blame still sees MacroIntroduced after deopt restore cycle
+//   AC4: #2022 preserve tests lineage + schema-ir-macro-attr-source-marker-wired-compat metrics;
+//   zero lost on covered path AC5: query/blame still sees MacroIntroduced after deopt restore cycle
 //   AC6: source wiring (lowering stamps IR attrs; restore hook; preserved/lost)
 //   AC7: #2177 AOT marker propagation parity (refine #2100)
 //
@@ -17,8 +17,8 @@
 //   #2764 AC2: expand → deopt → is_macro_introduced + provenance
 //   #2764 AC3: multi-eval denseness / rebind — no marker loss
 //   #2764 AC4: non-macro IR path zero regression
-//   #2764 AC5: schema-2764 + additive keys; prior surfaces preserved
-//   #2764 AC6: source-cite + coverage linter
+//   #2764 AC5: schema-deopt-restore-macro-introduced-wired-compat + additive keys; prior surfaces
+//   preserved #2764 AC6: source-cite + coverage linter
 //
 //   #3263 AC1: quote_lambda samples marker(v.id) once
 //   #3263 AC2: no-flat is invariant, not stripped (no record(0))
@@ -219,13 +219,18 @@ static void ac3_non_macro_noop() {
 }
 
 static void ac4_schema_metrics() {
-    std::println("\n--- AC4: schema-2100 preserved/lost metrics ---");
+    std::println(
+        "\n--- AC4: schema-ir-macro-attr-source-marker-wired-compat preserved/lost metrics ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
     (void)cs.eval("(eval-current)");
     CHECK(href(cs, "query:ir-hygiene-stats", "schema") == 2022, "lineage schema 2022");
-    CHECK(href(cs, "query:ir-hygiene-stats", "schema-2100") == 2100, "schema-2100");
-    CHECK(href(cs, "query:ir-hygiene-stats", "issue-2100") == 2100, "issue-2100");
+    CHECK(href(cs, "query:ir-hygiene-stats", "schema-ir-macro-attr-source-marker-wired-compat") ==
+              2100,
+          "schema-ir-macro-attr-source-marker-wired-compat");
+    CHECK(href(cs, "query:ir-hygiene-stats",
+               "signature-ir-macro-attr-source-marker-wired-compat") == 2100,
+          "signature-ir-macro-attr-source-marker-wired-compat");
     CHECK(href(cs, "query:ir-hygiene-stats", "jit-macro-deopt-ast-restore-wired") == 1,
           "restore wired");
     CHECK(href(cs, "query:ir-hygiene-stats", "ir-macro-attr-source-marker-wired") == 1,
@@ -301,7 +306,9 @@ static void ac6_source_wiring() {
           "service restore");
     CHECK(svc.find("macro_ir_attr_cache_") != std::string::npos, "durable IR attr cache");
     CHECK(svc.find("note_macro_ir_attrs_from_module") != std::string::npos, "cache fill on lower");
-    CHECK(!q.empty() && ::aura::test::aura_cxx_string_has(q, "schema-2100"), "query schema-2100");
+    CHECK(!q.empty() && ::aura::test::aura_cxx_string_has(
+                            q, "schema-ir-macro-attr-source-marker-wired-compat"),
+          "query schema-ir-macro-attr-source-marker-wired-compat");
 }
 
 // Issue #2177: AOT marker propagation parity (refine #2100 which was
@@ -332,8 +339,12 @@ static void ac7_aot_marker_parity() {
           "AC7: query:ir-hygiene-stats key aot-macro-marker-propagated-total");
     CHECK(::aura::test::aura_cxx_string_has(eq_contents, "aot-macro-marker-stripped-total"),
           "AC7: query:ir-hygiene-stats key aot-macro-marker-stripped-total");
-    CHECK(::aura::test::aura_cxx_string_has(eq_contents, "schema-2177"), "AC7: schema-2177");
-    CHECK(::aura::test::aura_cxx_string_has(eq_contents, "issue-2177"), "AC7: issue-2177");
+    CHECK(::aura::test::aura_cxx_string_has(eq_contents,
+                                            "schema-aot-macro-marker-stripped-total-compat"),
+          "AC7: schema-aot-macro-marker-stripped-total-compat");
+    CHECK(::aura::test::aura_cxx_string_has(eq_contents,
+                                            "signature-aot-macro-marker-stripped-total-compat"),
+          "AC7: signature-aot-macro-marker-stripped-total-compat");
     const auto propagated = aura_aot_macro_marker_propagated_total();
     const auto stripped = aura_aot_macro_marker_stripped_total();
     CHECK(propagated >= 0, "AC7: propagated >= 0");
@@ -481,11 +492,16 @@ static void ac2764_4_non_macro_quiet() {
 }
 
 static void ac2764_5_observability() {
-    std::println("\n--- #2764 AC5: schema-2764 + additive keys ---");
+    std::println(
+        "\n--- #2764 AC5: schema-deopt-restore-macro-introduced-wired-compat + additive keys ---");
     const auto q = ::aura::test::aura_query_prims_source();
     const auto met = read_file("src/compiler/observability_metrics.h");
-    CHECK(::aura::test::aura_cxx_string_has(q, "schema-2764"), "AC5: schema-2764");
-    CHECK(::aura::test::aura_cxx_string_has(q, "issue-2764"), "AC5: issue-2764");
+    CHECK(
+        ::aura::test::aura_cxx_string_has(q, "schema-deopt-restore-macro-introduced-wired-compat"),
+        "AC5: schema-deopt-restore-macro-introduced-wired-compat");
+    CHECK(::aura::test::aura_cxx_string_has(
+              q, "signature-deopt-restore-macro-introduced-wired-compat"),
+          "AC5: signature-deopt-restore-macro-introduced-wired-compat");
     CHECK(::aura::test::aura_cxx_string_has(q, "marker-ancestor-propagation-total"),
           "AC5: ancestor key");
     CHECK(::aura::test::aura_cxx_string_has(q, "multi-eval-macro-marker-preserved-total"),
@@ -495,9 +511,11 @@ static void ac2764_5_observability() {
     CHECK(::aura::test::aura_cxx_string_has(q, "inline-macro-hygiene-hard-filter-wired"),
           "AC5: inline wired");
     // Prior surfaces preserved.
-    CHECK(::aura::test::aura_cxx_string_has(q, "schema-2100"), "AC5: schema-2100 preserved");
-    CHECK(source_has_key(q, "schema-2177") || q.find("2177") != std::string::npos,
-          "AC5: schema-2177 lineage");
+    CHECK(::aura::test::aura_cxx_string_has(q, "schema-ir-macro-attr-source-marker-wired-compat"),
+          "AC5: schema-ir-macro-attr-source-marker-wired-compat preserved");
+    CHECK(source_has_key(q, "schema-aot-macro-marker-stripped-total-compat") ||
+              q.find("2177") != std::string::npos,
+          "AC5: schema-aot-macro-marker-stripped-total-compat lineage");
     CHECK(met.find("ir_marker_ancestor_propagation_total") != std::string::npos ||
               met.find("#2764") != std::string::npos,
           "AC5: metrics cite #2764");
@@ -505,9 +523,15 @@ static void ac2764_5_observability() {
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC5: workspace");
     (void)cs.eval("(eval-current)");
-    CHECK(href(cs, "query:ir-hygiene-stats", "schema-2764") == 2764, "AC5: live schema-2764");
-    CHECK(href(cs, "query:ir-hygiene-stats", "issue-2764") == 2764, "AC5: live issue-2764");
-    CHECK(href(cs, "query:ir-hygiene-stats", "schema-2100") == 2100, "AC5: live schema-2100");
+    CHECK(href(cs, "query:ir-hygiene-stats",
+               "schema-deopt-restore-macro-introduced-wired-compat") == 2764,
+          "AC5: live schema-deopt-restore-macro-introduced-wired-compat");
+    CHECK(href(cs, "query:ir-hygiene-stats",
+               "signature-deopt-restore-macro-introduced-wired-compat") == 2764,
+          "AC5: live signature-deopt-restore-macro-introduced-wired-compat");
+    CHECK(href(cs, "query:ir-hygiene-stats", "schema-ir-macro-attr-source-marker-wired-compat") ==
+              2100,
+          "AC5: live schema-ir-macro-attr-source-marker-wired-compat");
     CHECK(href(cs, "query:ir-hygiene-stats", "schema") == 2022, "AC5: lineage schema 2022");
     CHECK(href(cs, "query:ir-hygiene-stats", "marker-ancestor-propagation-total") >= 0,
           "AC5: live ancestor total");

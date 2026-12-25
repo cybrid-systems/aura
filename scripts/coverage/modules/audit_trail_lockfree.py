@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 capture_audit_event_forced has no lock_guard; #2819; lockfree metric
   AC2 metrics: audit_trail_lockfree_total + mutex_wait_us + wired
   AC3 test suite + concurrent stress
-  AC4 linter wired; schema-2819; no docs/design/2819-*; no test_issue_2819.cpp
+  AC4 linter wired; schema-audit-trail-lockfree-wired-compat; no docs/design/2819-*; no test_issue_2819.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -66,7 +66,7 @@ def main() -> int:
     must("audit_trail_lockfree_total", "AC2", h)
     must("audit_trail_mutex_wait_us_total", "AC2", h)
     must("audit_trail_lockfree_wired", "AC2", h)
-    must("schema-2819", "AC2", obs)
+    must("schema-audit-trail-lockfree-wired-compat", "AC2", obs)
     must("audit-trail-lockfree-total", "AC2", obs)
     must("audit-trail-mutex-wait-us-total", "AC2", obs)
 

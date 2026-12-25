@@ -20,7 +20,7 @@ Contract rows (AC1–AC6 from the test file):
        proof reports fail / would_allow_commit=false under production.
   AC4: Read-only snapshot — does not replace EnvFrameLifetimeGuard.
   AC5: Additive only — preserve existing envframe-lifetime-* /
-       densify-ownership-* keys and schema-2164 / 2340 / 2361 lineage.
+       densify-ownership-* keys and schema-site-compact-sweep-constructs-compat / 2340 / 2361 lineage.
   AC6: source-cite + linter + no docs/design/.
 
 Exit 0 = all contract rows satisfied.
@@ -122,10 +122,10 @@ def main() -> int:
     must_key("envframe-lifetime-proof-densify-scan-fail", "AC5", q)
     must_key("envframe-lifetime-proof-would-allow-commit", "AC5", q)
     must_key("envframe-lifetime-proof-force-reason-code", "AC5", q)
-    must_key("schema-2711", "AC5", q)
-    must_key("issue-2711", "AC5", q)
+    must_key("schema-envframe-lifetime-proof-wired-compat", "AC5", q)
+    must_key("signature-envframe-lifetime-proof-wired-compat", "AC5", q)
     # Prior surface preserved (regression).
-    must_key("schema-2697", "AC5", q)
+    must_key("schema-type-linear-commit-proof-audit-mid-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("Issue #2711", "AC6", efl)

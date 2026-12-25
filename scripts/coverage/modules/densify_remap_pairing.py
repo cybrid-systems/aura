@@ -5,7 +5,7 @@
   AC1: Soft vacuous / pairing not forced
   AC2: negative RootRemap inject → !overall_ok
   AC3: permanent order EnvFrame → remount → dual-epoch (force helper)
-  AC4: query schema-2368 + pairing-forced / dual-epoch keys
+  AC4: query schema-densify-remap-pairing-forced-wired-compat + pairing-forced / dual-epoch keys
   AC5: Phase 5 uses force_densify_remap_pairing + gate
 
 Exit 0 = all ACs satisfied.
@@ -74,8 +74,8 @@ def main() -> int:
     must("ac3_pairing_order_and_dual", "AC3", test)
 
     # AC4 query
-    must("schema-2368", "AC4", q)
-    must("issue-2368", "AC4", q)
+    must("schema-densify-remap-pairing-forced-wired-compat", "AC4", q)
+    must("signature-densify-remap-pairing-forced-wired-compat", "AC4", q)
     must("densify-remap-pairing-forced", "AC4", q)
     must("densify-dual-epoch-ok", "AC4", q)
     must("densify-remap-pairing-forced-wired", "AC4", q)

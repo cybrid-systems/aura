@@ -6,7 +6,7 @@
 //   AC1: Production defaults → Strict; incomplete trail → hard error
 //   AC2: Dev / AURA_SANDBOX=off → Soft; metric-only incomplete trail
 //   AC3: #2103 Soft/Strict unit semantics preserved; defaults integration
-//   AC4: Query surfaces mode + hard-fail totals (schema-2182)
+//   AC4: Query surfaces mode + hard-fail totals (schema-linear-enforce-strict-default-compat)
 //   AC5: src-aligned tests under tests/compiler/
 
 #include "core/runtime_config.hh"
@@ -210,21 +210,26 @@ int run_test_linear_enforce_production_defaults() {
         CHECK(r2.ok, "AC3: manual Soft continue");
     }
 
-    // ── AC4: query surfaces schema-2182 ──
+    // ── AC4: query surfaces schema-linear-enforce-strict-default-compat ──
     {
-        std::println("\n--- AC4: query schema-2182 + mode keys ---");
+        std::println(
+            "\n--- AC4: query schema-linear-enforce-strict-default-compat + mode keys ---");
         reset_process();
         apply_production_security_defaults();
         CompilerService cs;
-        CHECK(href_ps(cs, "schema-2182") == 2182, "post-steal schema-2182");
-        CHECK(href_ps(cs, "issue-2182") == 2182, "post-steal issue-2182");
+        CHECK(href_ps(cs, "schema-linear-enforce-strict-default-compat") == 2182,
+              "post-steal schema-linear-enforce-strict-default-compat");
+        CHECK(href_ps(cs, "signature-linear-enforce-strict-default-compat") == 2182,
+              "post-steal signature-linear-enforce-strict-default-compat");
         CHECK(href_ps(cs, "linear-enforce-mode") == 1, "post-steal mode Strict");
         CHECK(href_ps(cs, "linear-enforce-strict") == 1, "post-steal strict flag");
         CHECK(href_ps(cs, "production-defaults-linear-strict") == 1, "prod-defaults-strict");
         CHECK(href_ps(cs, "linear-strict-hard-fail-total") >= 0, "hard-fail key");
-        CHECK(href_ps(cs, "schema-2103") == 2103, "2103 lineage retained");
+        CHECK(href_ps(cs, "schema-linear-enforce-mode-wired-compat") == 2103,
+              "2103 lineage retained");
 
-        CHECK(href_enf(cs, "schema-2182") == 2182, "enforcement-stats schema-2182");
+        CHECK(href_enf(cs, "schema-linear-enforce-strict-default-compat") == 2182,
+              "enforcement-stats schema-linear-enforce-strict-default-compat");
         CHECK(href_enf(cs, "linear-enforce-mode") == 1, "enforcement mode Strict");
         CHECK(href_enf(cs, "linear-enforce-strict") == 1, "enforcement strict");
         CHECK(href_enf(cs, "linear-strict-hard-fail-total") >= 0, "enforcement hard-fail");
@@ -248,8 +253,12 @@ int run_test_linear_enforce_production_defaults() {
         CHECK(!sd.empty() && sd.find("2182") != std::string::npos, "security_defaults cites 2182");
         CHECK(sd.find("set_linear_enforce_mode") != std::string::npos, "defaults set mode");
         CHECK(sd.find("AURA_LINEAR_ENFORCE") != std::string::npos, "env override");
-        CHECK(!pe.empty() && pe.find("schema-2182") != std::string::npos, "post-steal schema");
-        CHECK(!ps.empty() && ps.find("schema-2182") != std::string::npos, "enforcement schema");
+        CHECK(!pe.empty() &&
+                  pe.find("schema-linear-enforce-strict-default-compat") != std::string::npos,
+              "post-steal schema");
+        CHECK(!ps.empty() &&
+                  ps.find("schema-linear-enforce-strict-default-compat") != std::string::npos,
+              "enforcement schema");
     }
 
     // ── Issue #3472: persist-green × Phase-1 linear deny flips success ──

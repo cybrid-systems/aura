@@ -13,7 +13,7 @@ called require_effect at all are gated by check_domain_misc.py.
 Contract (one row per AC):
   AC1  add_mutate / NodeId workspace prims use for_node_id or on_ref
   AC2  EXEMPT_2ARG_OPS documents non-workspace ops only (with rationale)
-  AC3  Soft/Off lineage preserved; additive schema-2942 only
+  AC3  Soft/Off lineage preserved; additive schema-node-id-mandate-exempt-ops-count-compat only
   AC4  Drift scan: bare require_effect near NodeId without mandated helpers
   AC5  Additive schema keys; #2839 / #2881 / #2689 lineage preserved
   AC6  Source-cite + tests in existing suites; no invent/design
@@ -263,7 +263,7 @@ def main() -> int:
 
     # ── AC3: Soft/Off — additive only (schema present; no behavior hard-assert
     # in require_effect body for Off paths). Cite Soft zero-cost lineage. ──
-    must("schema-2942", "AC3", posture)
+    must("schema-node-id-mandate-exempt-ops-count-compat", "AC3", posture)
     must("kNodeIdMandateWired", "AC3", evaluator_ixx)
     # Soft path comments / Off unchanged in security entry.
     must("require_effect", "AC3", sec)
@@ -313,12 +313,12 @@ def main() -> int:
                     fails.append(f"AC4: {rel}: non-exempt 2-arg require_effect op {op!r}")
 
     # ── AC5: additive schema + lineage ──
-    must("schema-2942", "AC5", posture)
-    must("issue-2942", "AC5", posture)
+    must("schema-node-id-mandate-exempt-ops-count-compat", "AC5", posture)
+    must("signature-node-id-mandate-exempt-ops-count-compat", "AC5", posture)
     must("node-id-side-effect-mandate-wired", "AC5", posture)
     must("node-id-mandate-exempt-ops-count", "AC5", posture)
-    must("schema-2881", "AC5", posture)
-    must("schema-2839", "AC5", posture)
+    must("schema-residual-node-id-inventory-count-compat", "AC5", posture)
+    must("schema-require-effect-for-node-id-wired-compat", "AC5", posture)
     must("require-effect-for-node-id-wired", "AC5", posture)
     must("check_domain_misc", "AC5", wired_text)
     must("kNodeIdMandateExemptOpsCount", "AC5", evaluator_ixx)

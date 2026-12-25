@@ -6,7 +6,7 @@
 //   AC2: densify + residual panic defer without checkpoint → force-cleared
 //   AC3: densify + live checkpoint without defer → re-armed
 //   AC4: AURA_PANIC_CONTRACT=hard documented; counters queryable
-//   AC5: Phase 5 wires audit + query schema-2364 + source-cite
+//   AC5: Phase 5 wires audit + query schema-panic-defer-after-densify-wired-compat-a + source-cite
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
@@ -121,7 +121,8 @@ static void ac3_rearm_for_live_checkpoint() {
 
 // ── AC4: hard contract + counters queryable ──
 static void ac4_hard_and_query() {
-    std::println("\n--- AC4: hard contract helper + query schema-2364 ---");
+    std::println("\n--- AC4: hard contract helper + query "
+                 "schema-panic-defer-after-densify-wired-compat-a ---");
     // Hard path aborts — only verify the policy detector, not abort itself.
     const char* prev = std::getenv("AURA_PANIC_CONTRACT");
     ::aura::config::test_setenv("AURA_PANIC_CONTRACT", "hard", 1);
@@ -135,15 +136,19 @@ static void ac4_hard_and_query() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href(cs, "schema-2364") == 2364, "AC4: schema-2364");
-    CHECK(href(cs, "issue-2364") == 2364, "AC4: issue-2364");
+    CHECK(href(cs, "schema-panic-defer-after-densify-wired-compat-a") == 2364,
+          "AC4: schema-panic-defer-after-densify-wired-compat-a");
+    CHECK(href(cs, "signature-panic-defer-after-densify-wired-compat-a") == 2364,
+          "AC4: signature-panic-defer-after-densify-wired-compat-a");
     CHECK(href(cs, "panic-defer-after-densify-wired") == 1, "AC4: wired");
     CHECK(href(cs, "panic-defer-after-densify-total") >= 0, "AC4: total queryable");
     CHECK(href(cs, "panic-defer-after-densify-cleared-total") >= 0, "AC4: cleared queryable");
     CHECK(href(cs, "panic-defer-after-densify-rearmed-total") >= 0, "AC4: rearmed queryable");
     // Lineage retained
-    CHECK(href(cs, "schema-2296") == 2296, "AC4: schema-2296 retained");
-    CHECK(href(cs, "schema-2211") == 2211, "AC4: schema-2211 retained");
+    CHECK(href(cs, "schema-force-clear-all-gc-defer-wired-compat") == 2296,
+          "AC4: schema-force-clear-all-gc-defer-wired-compat retained");
+    CHECK(href(cs, "schema-panic-defer-after-densify-wired-compat") == 2211,
+          "AC4: schema-panic-defer-after-densify-wired-compat retained");
 }
 
 // ── AC5: source-cite Phase 5 + helper ──
@@ -162,7 +167,8 @@ static void ac5_source_cite() {
     CHECK(gh.find("g_panic_defer_after_densify_total") != std::string::npos,
           "AC5: process counter");
     CHECK(met.find("panic_defer_after_densify_total") != std::string::npos, "AC5: metrics field");
-    CHECK(q.find("schema-2364") != std::string::npos, "AC5: query schema");
+    CHECK(q.find("schema-panic-defer-after-densify-wired-compat-a") != std::string::npos,
+          "AC5: query schema");
     CHECK(q.find("panic-defer-after-densify-wired") != std::string::npos, "AC5: query wired");
 }
 

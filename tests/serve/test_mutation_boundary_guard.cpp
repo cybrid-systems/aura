@@ -4,7 +4,7 @@
 // dtor ≤6 atomics batch for hot-update hot-path (refine #1897 #1950 #1747).
 //
 //   AC1: source cites #1931 (dtor batch + helpers + query)
-//   AC2: query:mutation-systemic-guard-stats schema-1931 + AC metrics
+//   AC2: query:mutation-systemic-guard-stats schema-marker-compat-e + AC metrics
 //   AC3: dtor common path ≤6 atomics (static count in evaluator.ixx)
 //   AC4: coverage linter script present; 100% wire flags
 //   AC5: runtime mutators under Guard; nested outer holds depth
@@ -88,22 +88,23 @@ static void ac1_source() {
     CHECK(guard_src.find("publish common path") != std::string::npos, "common path publish");
     CHECK(!hh.empty() && hh.find("#1931") != std::string::npos, "helpers cite #1931");
     CHECK(hh.find("run_under_mutation_guard") != std::string::npos, "helper template");
-    CHECK(!comp.empty() && comp.find("schema-1931") != std::string::npos, "query schema-1931");
+    CHECK(!comp.empty() && comp.find("schema-marker-compat-e") != std::string::npos,
+          "query schema-marker-compat-e");
     CHECK(!lint.empty() && lint.find("mutation_guard_coverage") != std::string::npos,
           "coverage linter");
 }
 
 static void ac2_schema() {
-    std::println("\n--- AC2: schema-1931 on mutation-systemic-guard-stats ---");
+    std::println("\n--- AC2: schema-marker-compat-e on mutation-systemic-guard-stats ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:mutation-systemic-guard-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 1897, "lineage 1897");
-    CHECK(href(cs, "schema-1931") == 1931, "schema-1931");
-    CHECK(href(cs, "issue-1931") == 1931, "issue-1931");
-    CHECK(href(cs, "schema-1953") == 1953, "1953 refine lineage");
-    CHECK(href(cs, "schema-1950") == 1950, "1950 lineage");
-    CHECK(href(cs, "schema-1747") == 1747, "1747 lineage");
+    CHECK(href(cs, "schema-marker-compat-e") == 1931, "schema-marker-compat-e");
+    CHECK(href(cs, "signature-marker-compat-c") == 1931, "signature-marker-compat-c");
+    CHECK(href(cs, "schema-marker-compat-g") == 1953, "1953 refine lineage");
+    CHECK(href(cs, "schema-marker-compat-f") == 1950, "1950 lineage");
+    CHECK(href(cs, "schema-marker-compat") == 1747, "1747 lineage");
     CHECK(href(cs, "dtor-common-path-atomics-cap") == 6, "atomics cap 6");
     CHECK(href(cs, "dtor-batch-metrics-wired") == 1, "batch wired");
     CHECK(href(cs, "compile-mutate-guard-coverage-100pct") == 1, "100% coverage flag");
@@ -189,7 +190,7 @@ static void ac6_stress() {
     }
     const auto after = m->compile_primitive_guard_captures_total.load();
     CHECK(after >= before, "captures mono");
-    CHECK(href(cs, "schema-1931") == 1931, "schema after stress");
+    CHECK(href(cs, "schema-marker-compat-e") == 1931, "schema after stress");
     CHECK(href(cs, "dtor-common-path-atomics-cap") == 6, "cap holds");
 }
 

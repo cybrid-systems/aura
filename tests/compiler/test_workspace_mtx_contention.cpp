@@ -218,7 +218,9 @@ static void ac5_contention_query() {
     }
     auto h = cs.eval("(engine:metrics \"query:workspace-mtx-contention-stats\")");
     CHECK(h && is_hash(*h), "contention-stats hash");
-    CHECK(href(cs, "query:workspace-mtx-contention-stats", "schema-2523") == 2523, "schema-2523");
+    CHECK(href(cs, "query:workspace-mtx-contention-stats",
+               "schema-workspace-mtx-contention-wired-compat") == 2523,
+          "schema-workspace-mtx-contention-wired-compat");
     CHECK(href(cs, "query:workspace-mtx-contention-stats", "workspace-mtx-contention-wired") == 1,
           "wired");
     CHECK(href(cs, "query:workspace-mtx-contention-stats", "workspace-mtx-acquire-total") >= 1,
@@ -239,8 +241,9 @@ static void ac5_contention_query() {
               0,
           "collision rate");
     // Lineage keys on hold-stats too
-    CHECK(href(cs, "query:mutation-boundary-hold-stats", "schema-2523") == 2523,
-          "hold-stats schema-2523");
+    CHECK(href(cs, "query:mutation-boundary-hold-stats",
+               "schema-workspace-mtx-contention-wired-compat") == 2523,
+          "hold-stats schema-workspace-mtx-contention-wired-compat");
     CHECK(href(cs, "query:mutation-boundary-hold-stats", "workspace-mtx-optimistic-hit-total") >= 1,
           "hold-stats optimistic hit");
 }

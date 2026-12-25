@@ -6,7 +6,7 @@
 //   AC2: truncated / incomplete under production → full-solve (or rollback)
 //   AC3: TIMEOUT + repair set → expand-dirty
 //   AC4: castop over budget alone → annotate-dynamic
-//   AC5: Pure decide; #2350 keys intact; schema-2462
+//   AC5: Pure decide; #2350 keys intact; schema-type-system-health-next-action-wired-compat
 
 #include "test_harness.hpp"
 
@@ -64,8 +64,10 @@ static void ac1_healthy_ok() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href_int(cs, "schema-2350") == 2350, "AC1: schema-2350 intact");
-    CHECK(href_int(cs, "schema-2462") == 2462, "AC1: schema-2462");
+    CHECK(href_int(cs, "schema-type-system-health-wired-compat-c") == 2350,
+          "AC1: schema-type-system-health-wired-compat-c intact");
+    CHECK(href_int(cs, "schema-type-system-health-next-action-wired-compat") == 2462,
+          "AC1: schema-type-system-health-next-action-wired-compat");
     CHECK(href_int(cs, "next-action-code") == 0, "AC1: query next-action-code ok");
     CHECK(href_int(cs, "repair-nodes-count") == 0, "AC1: repair empty");
 }
@@ -142,7 +144,8 @@ static void ac4_annotate_dynamic() {
 
 // ── AC5: pure + schema + source ──
 static void ac5_pure_schema() {
-    std::println("\n--- #2462 AC5: pure + schema-2462 + #2350 intact ---");
+    std::println("\n--- #2462 AC5: pure + schema-type-system-health-next-action-wired-compat + "
+                 "#2350 intact ---");
     TypeSystemNextActionInput in;
     in.castop_over_budget = true;
     auto a = decide_type_system_next_action(in);
@@ -154,8 +157,10 @@ static void ac5_pure_schema() {
     auto h1 = cs.eval("(engine:metrics \"query:type-system-health\")");
     auto h2 = cs.eval("(engine:metrics \"query:type-system-health\")");
     CHECK(h1 && is_hash(*h1) && h2 && is_hash(*h2), "AC5: two queries hash");
-    CHECK(href_int(cs, "schema-2350") == 2350, "AC5: schema-2350");
-    CHECK(href_int(cs, "schema-2462") == 2462, "AC5: schema-2462");
+    CHECK(href_int(cs, "schema-type-system-health-wired-compat-c") == 2350,
+          "AC5: schema-type-system-health-wired-compat-c");
+    CHECK(href_int(cs, "schema-type-system-health-next-action-wired-compat") == 2462,
+          "AC5: schema-type-system-health-next-action-wired-compat");
     CHECK(href_int(cs, "type-system-health-next-action-wired") == 1, "AC5: wired");
     CHECK(href_int(cs, "health-bp") >= 0, "AC5: health-bp present");
     CHECK(href_int(cs, "type-system-health-wired") == 1, "AC5: #2350 wired");
@@ -166,8 +171,10 @@ static void ac5_pure_schema() {
     CHECK(hh.find("Issue #2462") != std::string::npos, "AC5: header cites #2462");
     CHECK(q.find("next-action") != std::string::npos, "AC5: query next-action");
     CHECK(q.find("repair-nodes-count") != std::string::npos, "AC5: repair-nodes-count");
-    CHECK(q.find("schema-2462") != std::string::npos, "AC5: query schema");
-    CHECK(q.find("schema-2350") != std::string::npos, "AC5: #2350 retained");
+    CHECK(q.find("schema-type-system-health-next-action-wired-compat") != std::string::npos,
+          "AC5: query schema");
+    CHECK(q.find("schema-type-system-health-wired-compat-c") != std::string::npos,
+          "AC5: #2350 retained");
 }
 
 } // namespace

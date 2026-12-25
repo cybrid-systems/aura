@@ -41,7 +41,7 @@ STATS_SUFFIX = """\
   (display (hash-ref s "decays" 0)) (display " ")
   (display (hash-ref s "evictions" 0)) (display " ")
   (display (hash-ref s "enabled" 1)) (display " ")
-  (display (hash-ref s "schema-6025" 0)) (newline))
+  (display (hash-ref s "schema-enabled-compat" 0)) (newline))
 """
 
 

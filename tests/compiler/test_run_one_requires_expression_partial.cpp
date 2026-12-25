@@ -6,7 +6,8 @@
 //   AC1: source splits set vs hint requires; cites #2827; partial metric
 //   AC2: SetOnly pass receives epoch; HintOnly runs without compile error
 //   AC3: partial_skipped advances on XOR shapes; dual does not bump partial
-//   AC4: schema-2827 query; this suite + linter; no docs/design/2827-*
+//   AC4: schema-pipeline-epoch-sync-partial-wired-compat query; this suite + linter; no
+//   docs/design/2827-*
 
 #include "test_harness.hpp"
 
@@ -175,14 +176,17 @@ int run_test_run_one_requires_expression_partial() {
 
     // ── AC4: query surface ──
     {
-        std::println("\n--- AC4: schema-2827 query keys ---");
+        std::println("\n--- AC4: schema-pipeline-epoch-sync-partial-wired-compat query keys ---");
         CompilerService cs;
-        CHECK(href(cs, "schema-2827") == 2827, "AC4: schema-2827");
-        CHECK(href(cs, "issue-2827") == 2827, "AC4: issue-2827");
+        CHECK(href(cs, "schema-pipeline-epoch-sync-partial-wired-compat") == 2827,
+              "AC4: schema-pipeline-epoch-sync-partial-wired-compat");
+        CHECK(href(cs, "signature-pipeline-epoch-sync-partial-wired-compat") == 2827,
+              "AC4: signature-pipeline-epoch-sync-partial-wired-compat");
         CHECK(href(cs, "pipeline-epoch-sync-partial-wired") == 1, "AC4: wired");
         CHECK(href(cs, "pipeline-epoch-sync-partial-skipped-total") >= 0, "AC4: partial total");
         auto obs = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
-        CHECK(obs.find("schema-2827") != std::string::npos, "AC4: obs schema-2827");
+        CHECK(obs.find("schema-pipeline-epoch-sync-partial-wired-compat") != std::string::npos,
+              "AC4: obs schema-pipeline-epoch-sync-partial-wired-compat");
         CHECK(obs.find("pipeline-epoch-sync-partial-skipped-total") != std::string::npos,
               "AC4: obs partial key");
         auto lint = read_file("scripts/coverage/modules/run_one_requires_expression_partial.py");

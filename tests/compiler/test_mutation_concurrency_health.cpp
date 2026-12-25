@@ -249,8 +249,12 @@ static void ac4_query_surface() {
     auto h = cs.eval("(engine:metrics \"query:mutation-concurrency-health\")");
     CHECK(h && is_hash(*h), "AC4: mutation-concurrency-health is hash");
 
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "schema-2379") == 2379, "schema-2379");
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "issue-2379") == 2379, "issue-2379");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "schema-mutation-concurrency-health-wired-compat") == 2379,
+          "schema-mutation-concurrency-health-wired-compat");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "signature-mutation-concurrency-health-wired-compat") == 2379,
+          "signature-mutation-concurrency-health-wired-compat");
     CHECK(href_int(cs, "query:mutation-concurrency-health", "mutation-concurrency-health-wired") ==
               1,
           "wired");
@@ -268,8 +272,12 @@ static void ac4_query_surface() {
     CHECK(href_int(cs, "query:mutation-concurrency-health", "component-mailbox-deferred-depth") >=
               0,
           "component mailbox depth");
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "schema-2310") == 2310, "lineage 2310");
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "schema-2341") == 2341, "lineage 2341");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "schema-steal-snapshot-mismatch-force-deopt-total-compat") == 2310,
+          "lineage 2310");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "schema-densify-consistency-wired-compat") == 2341,
+          "lineage 2341");
 
     // Existing subsystem queries still resolve (additive only).
     CHECK(cs.eval("(engine:metrics \"query:mutation-boundary-hold-stats\")").has_value(),
@@ -390,18 +398,21 @@ static void ac2985_3_happy_zero_extra() {
 static void ac2985_4_additive_query() {
     std::println("\n--- #2985 AC4: additive query keys; score non-regressing ---");
     CompilerService cs;
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "schema-2985") == 2985,
-          "2985 AC4: schema-2985");
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "issue-2985") == 2985,
-          "2985 AC4: issue-2985");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "schema-mutation-concurrency-health-admit-wired-compat") == 2985,
+          "2985 AC4: schema-mutation-concurrency-health-admit-wired-compat");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "signature-mutation-concurrency-health-admit-wired-compat") == 2985,
+          "2985 AC4: signature-mutation-concurrency-health-admit-wired-compat");
     CHECK(href_int(cs, "query:mutation-concurrency-health",
                    "mutation-concurrency-health-admit-wired") == 1,
           "2985 AC4: admit-wired");
     CHECK(href_int(cs, "query:mutation-concurrency-health",
                    "mutation-concurrency-health-reject-total") >= 0,
           "2985 AC4: reject-total");
-    CHECK(href_int(cs, "query:mutation-concurrency-health", "schema-2379") == 2379,
-          "2985 AC4: schema-2379");
+    CHECK(href_int(cs, "query:mutation-concurrency-health",
+                   "schema-mutation-concurrency-health-wired-compat") == 2379,
+          "2985 AC4: schema-mutation-concurrency-health-wired-compat");
     MutationConcurrencyHealthSnapshot s;
     auto r = compute_mutation_concurrency_health(s);
     CHECK(r.health_bp == 10000 && r.force_reason_code == 0, "2985 AC4: pure score unchanged");

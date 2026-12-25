@@ -5,8 +5,9 @@
 //   AC1: Pipeline registration rejects non-HotPassDodCompliant dirty/inc packs
 //   AC2: Dirty-aware pure Wrap property: same IR + dirty mask → same outputs
 //   AC3: Fold-expression concept path remains the only production entry
-//   AC4: pass_pipeline_pure_wrap_total + concept-rejection metrics + schema-2258
-//   AC5: Dirty short-circuit still advances; production-sweep lineage holds
+//   AC4: pass_pipeline_pure_wrap_total + concept-rejection metrics +
+//   schema-dirty-soa-entry-contract-wired-compat AC5: Dirty short-circuit still advances;
+//   production-sweep lineage holds
 
 #include "test_harness.hpp"
 
@@ -139,7 +140,8 @@ static void ac3_fold_path_only() {
 }
 
 static void ac4_metrics() {
-    std::println("\n--- AC4: pure_wrap + concept-rejection metrics + schema-2258 ---");
+    std::println("\n--- AC4: pure_wrap + concept-rejection metrics + "
+                 "schema-dirty-soa-entry-contract-wired-compat ---");
     const auto pure0 =
         aura::compiler::pass_pipeline_pure_wrap_total.load(std::memory_order_relaxed);
     ConstantFoldingWrap cf;
@@ -150,9 +152,15 @@ static void ac4_metrics() {
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:soa-view-enforcement-stats\")");
     CHECK(h && is_hash(*h), "soa-view-enforcement-stats hash");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-2258") == 2258, "schema-2258");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "issue-2258") == 2258, "issue-2258");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-3042") == 3042, "schema-3042");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-dirty-soa-entry-contract-wired-compat") == 2258,
+          "schema-dirty-soa-entry-contract-wired-compat");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "signature-dirty-soa-entry-contract-wired-compat") == 2258,
+          "signature-dirty-soa-entry-contract-wired-compat");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-pass-pipeline-production-pack-inventory-wired-compat") == 3042,
+          "schema-pass-pipeline-production-pack-inventory-wired-compat");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "pure-wrap-no-std-function-dirty-wired") ==
               1,
           "3042 no-std-function dirty wired");
@@ -166,8 +174,9 @@ static void ac4_metrics() {
               0,
           "concept rejection total");
 
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema-2258") == 2258,
-          "sweep schema-2258");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "schema-dirty-soa-entry-contract-wired-compat") == 2258,
+          "sweep schema-dirty-soa-entry-contract-wired-compat");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "pass-pipeline-pure-wrap-total") >= 0,
           "sweep pure wrap");
 }
@@ -192,8 +201,12 @@ static void ac5_short_circuit_green() {
           "short-circuit advanced");
 
     CompilerService cs;
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-2060") == 2060, "lineage 2060");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-1918") == 1918, "lineage 1918");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat-a") == 2060,
+          "lineage 2060");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat") == 1918,
+          "lineage 1918");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "schema") == 1619, "lineage 1619");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "hot-pass-dod-compliant-wired") == 1,
           "1918 wired");

@@ -68,7 +68,7 @@ def main() -> int:
     must("3028 AC3", "AC3 test", test)
 
     # AC4 query additive
-    must("schema-3028", "AC4 schema", q)
+    must("schema-explicit-depth-authority-wired-compat", "AC4 schema", q)
     must("same-flat-reject-total", "AC4 query", q)
     must("steal-abort-total", "AC4 steal query", q)
     must("explicit-depth-authority-wired", "AC4 wired", q)

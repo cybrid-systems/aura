@@ -66,9 +66,9 @@
           "contains": [
             "mailbox-bp-window-ms",
             "mailbox-bp-decay-wired",
-            "schema-2398",
-            "issue-2398",
-            "schema-2228"
+            "schema-aura-orch-k-mailbox-bp-recent-window",
+            "signature-aura-orch-k-mailbox-bp-recent-window",
+            "schema-aura-orch-k-mailbox-bp-admit"
           ]
         },
         {
@@ -150,8 +150,8 @@
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
             "agent-scope-concurrent-misuse-total",
-            "schema-2399",
-            "issue-2399",
+            "schema-aura-orch-k-agent-scope-concurrent-misuse",
+            "signature-aura-orch-k-agent-scope-concurrent-misuse",
             "agent-scope-concurrent-detect-wired"
           ]
         },
@@ -223,7 +223,7 @@
             "orch:agent-reply",
             "agent-reply-total",
             "agent-reply-fail-total",
-            "schema-2401",
+            "schema-aura-orch-k-agent-reply",
             "agent-reply-wired"
           ]
         },
@@ -269,7 +269,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2535",
+            "schema-aura-orch-k-mailbox-bp-admit-default-on",
             "mailbox-bp-admit-threshold-default"
           ]
         },
@@ -515,7 +515,7 @@
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
             "directory-snapshot-concurrent-total",
-            "schema-2777",
+            "schema-aura-orch-k-agent-scope-read-guard",
             "agent-scope-read-guard-wired"
           ]
         },
@@ -597,7 +597,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2778",
+            "schema-aura-orch-k-mailbox-bp-scope-map-lifecycle",
             "scope-bp-map-lifecycle-wired",
             "scope-bp-map-size"
           ]
@@ -658,7 +658,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2780",
+            "schema-aura-orch-k-mailbox-bp-scope-decay-race",
             "scope-bp-decay-race-wired"
           ]
         },
@@ -722,7 +722,7 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2781",
+            "schema-aura-orch-k-agent-scope-hierarchy-cancel",
             "agent-scope-hierarchy-cancel-total",
             "agent-scope-hierarchy-cancel-wired"
           ]
@@ -764,7 +764,7 @@
           "ac": "AC2",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2783",
+            "schema-aura-orch-k-keepalive-helper-reclaim",
             "keepalive-helper-orphan-total",
             "keepalive-helper-reclaim-exit-total",
             "keepalive-helper-reclaim-wired"
@@ -843,14 +843,14 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2848",
+            "schema-aura-orch-k-agent-send-auto-handoff",
             "agent-send-auto-handoff-wired",
             "agent-send-auto-handoff-total",
             "agent-send-handoff-fail-total",
             "ev.handoff_ref",
             "stamp_mail_message_handoff_completed",
-            "schema-2884",
-            "issue-2884",
+            "schema-agent-send-auto-handoff-wired-compat",
+            "signature-agent-send-auto-handoff-wired-compat",
             "agent-send-safe-wired",
             "agent-send-safe-total",
             "agent-send-safe-handoff-required-total"
@@ -924,10 +924,10 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-2946",
+            "schema-aura-orch-k-agent-scope-concurrent-hard-deny",
             "agent-scope-concurrent-hard-deny-total",
             "agent-scope-concurrent-hard-deny-wired",
-            "schema-2399"
+            "schema-aura-orch-k-agent-scope-concurrent-misuse"
           ]
         },
         {
@@ -1003,11 +1003,11 @@
           "ac": "AC5",
           "path": "src/compiler/evaluator_primitives_messaging.cpp",
           "contains": [
-            "schema-3002",
+            "schema-mailbox-hold-slo-ssot-wired-compat",
             "mailbox-hold-slo-ssot-wired",
-            "schema-2958",
+            "schema-mailbox-defer-slo-hold-cancel-wired-compat",
             "mailbox-defer-slo-hold-cancel-total",
-            "schema-2903"
+            "schema-marker-compat-p"
           ]
         },
         {
@@ -1063,8 +1063,8 @@
             "cross-scope-directory-total",
             "cross-scope-directory-entries-total",
             "cross-scope-directory-sources-total",
-            "schema-3125",
-            "issue-3125",
+            "schema-aura-orch-k-cross-scope-directory",
+            "signature-aura-orch-k-cross-scope-directory",
             "cross-scope-directory-wired",
             "kCrossScopeDirectoryIssue"
           ]
@@ -1111,7 +1111,7 @@
             "ac3125",
             "kCrossScopeDirectoryIssue = 3125",
             "cross-scope-directory-wired",
-            "schema-3125"
+            "schema-aura-orch-k-cross-scope-directory"
           ]
         },
         {
@@ -1330,7 +1330,7 @@
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
             "residual-action",
-            "schema-3206",
+            "schema-aura-orch-k-workflow-residual-action",
             "workflow-residual-join-drain-total"
           ]
         },
@@ -1383,7 +1383,7 @@
           "contains": [
             "on-join-fail-effective",
             "join-fail-action-taken",
-            "schema-3208"
+            "schema-aura-orch-k-join-fail-production-default"
           ]
         },
         {
@@ -1487,7 +1487,7 @@
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
             "reclaimed-quota-force-released-total",
-            "schema-3529"
+            "schema-aura-orch-k-reclaimed-quota-force-release"
           ]
         },
         {
@@ -1541,8 +1541,8 @@
           "ac": "AC5-query",
           "path": "src/compiler/evaluator_primitives_agent.cpp",
           "contains": [
-            "schema-3564",
-            "issue-3564"
+            "schema-aura-orch-k-reclaimed-name-table-quota-recycle",
+            "signature-aura-orch-k-reclaimed-name-table-quota-recycle"
           ]
         },
         {
@@ -1646,8 +1646,8 @@
           "contains": [
             "bp-hot-sender-scopes",
             "bp-hot-scope[",
-            "\"schema-3632\", 3632",
-            "\"issue-3632\", 3632"
+            "\"schema-bp-hot-sender-scopes-compat\", 3632",
+            "\"signature-bp-hot-sender-scopes-compat\", 3632"
           ]
         },
         {

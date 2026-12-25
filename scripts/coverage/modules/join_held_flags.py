@@ -10,7 +10,7 @@ Contract (one row per AC):
   AC2  Ok / Timeout / Cancelled paths do NOT add the new keys (zero-cost)
   AC3  #2661: no reservation release / mailbox detach on Reclaimed cleanup
   AC4  Interaction with #2924 / Done-path cleanup documented + tested
-  AC5  Additive schema-2945; #2885 keys preserved
+  AC5  Additive schema-agent-join-still-running-wired-compat; #2885 keys preserved
   AC6  Source-cite + tests in test_join_drain_reclaim; no invent/design
 
 Exit 0 = all rows satisfied.
@@ -84,10 +84,10 @@ def main() -> int:
     must("wait_reclaimed_body", "AC4", test)
 
     # AC5
-    must("schema-2945", "AC5", agent)
-    must("issue-2945", "AC5", agent)
+    must("schema-agent-join-still-running-wired-compat", "AC5", agent)
+    must("signature-agent-join-still-running-wired-compat", "AC5", agent)
     must("agent-join-held-flags-wired", "AC5", agent)
-    must("schema-2885", "AC5", agent)
+    must("schema-mailbox-held-compat", "AC5", agent)
     must("still-running", "AC5", agent)
     must("deferred-cleanup", "AC5", agent)
 

@@ -22,7 +22,7 @@
 //        suggested roots non-empty.
 //   AC2: SOLVED path → edge count 0 (zero-cost happy path).
 //   AC3: Production escalate still CONFLICT → graph still published.
-//   AC4: Additive query keys (schema-2343 / type-repair-graph-wired) + #2284 intact.
+//   AC4: Additive query keys (schema-snprintf-compat / type-repair-graph-wired) + #2284 intact.
 //   AC5: Source-cite solve_delta_impl / escalate_if_production / query publish.
 
 #include "test_harness.hpp"
@@ -293,8 +293,9 @@ namespace detail_k {
         CHECK(returns_hash(cs), "AC4: hash still returns");
         CHECK(query_field(cs, "schema") == 2284, "AC4: schema 2284 retained");
         CHECK(query_field(cs, "type-timeout-repair-wired") == 1, "AC4: #2284 wired retained");
-        CHECK(query_field(cs, "schema-2343") == 2343, "AC4: schema-2343");
-        CHECK(query_field(cs, "issue-2343") == 2343, "AC4: issue-2343");
+        CHECK(query_field(cs, "schema-snprintf-compat") == 2343, "AC4: schema-snprintf-compat");
+        CHECK(query_field(cs, "signature-snprintf-compat") == 2343,
+              "AC4: signature-snprintf-compat");
         CHECK(query_field(cs, "type-repair-graph-wired") == 1, "AC4: graph wired");
         CHECK(query_field(cs, "type-repair-unresolved-edge-count") >= 0, "AC4: edge-count key");
         CHECK(query_field(cs, "type-repair-suggested-root-count") >= 0, "AC4: root-count key");
@@ -352,7 +353,8 @@ namespace detail_k {
         CHECK(ixx.find("suggested_roots") != std::string::npos, "AC5: suggested_roots field");
         CHECK(q.find("type-repair-unresolved-edge-count") != std::string::npos,
               "AC5: query edge-count key");
-        CHECK(q.find("schema-2343") != std::string::npos, "AC5: schema-2343 in query");
+        CHECK(q.find("schema-snprintf-compat") != std::string::npos,
+              "AC5: schema-snprintf-compat in query");
         CHECK(q.find("type-repair-graph-wired") != std::string::npos, "AC5: graph-wired key");
         CHECK(tc.find("type_repair_unresolved_edge_count") != std::string::npos ||
                   tc.find("unresolved_graph_edges") != std::string::npos,

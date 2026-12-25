@@ -6,7 +6,7 @@ Contract:
   AC1 export_ref / finalize_agent_export / ensure-ref / parent-stable wired
   AC2 export-stale-reject counter + hard-reject env
   AC3 already-valid soft path (export-valid)
-  AC4 schema-2404 keys on stable-ref-provenance-stats; stamp-resolve green
+  AC4 schema-edsl-query-consume-via-ensure-compat keys on stable-ref-provenance-stats; stamp-resolve green
   AC5 multi-mutate hold + tests + build gate
 
 Exit 0 = all rows satisfied.
@@ -71,8 +71,8 @@ def main() -> int:
     must("2404 AC3", "AC3", test)
 
     # AC4
-    must("schema-2404", "AC4", obs)
-    must("issue-2404", "AC4", obs)
+    must("schema-edsl-query-consume-via-ensure-compat", "AC4", obs)
+    must("signature-edsl-query-consume-via-ensure-compat", "AC4", obs)
     must("stable-ref-export-wired", "AC4", obs)
     must("stable-ref-export-refresh-total", "AC4", obs)
     must("stable-ref-export-stale-reject-total", "AC4", obs)

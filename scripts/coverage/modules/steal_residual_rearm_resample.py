@@ -71,8 +71,8 @@ def main() -> int:
     must("kStealSafetyResidualRearmRaceIssue = 2901", "AC4", hdr)
     must("same counter is SSOT", "AC4", hdr)
     must("steal-safety-residual-rearm-race-total", "AC4 query SSOT", q)
-    must("schema-2901", "AC4 lineage", q)
-    must("schema-3038", "AC4 wired", q)
+    must("schema-steal-decision-per-fiber-wired-compat", "AC4 lineage", q)
+    must("schema-steal-decision-per-fiber-wired-compat-b", "AC4 wired", q)
 
     must("ac3038_5_source_chaos_linter", "AC5", t)
     must("ac3038_forced_hook_rearm", "AC5 chaos", chaos)

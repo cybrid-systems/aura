@@ -16,8 +16,8 @@ Contract (5 AC from issue body):
   AC4 — Observability: counters lifetime_pin_remap_total +
           lifetime_pin_remap_miss_total (process + optional
           CompilerMetrics mirror arena_live_compact_remapped_pins_total).
-          Extend query:arena-live-compact-stats with schema-2265 /
-          issue-2265 lineage (additive, no schema break).
+          Extend query:arena-live-compact-stats with schema-root-remap-auto-register-wired-compat /
+          signature-root-remap-auto-register-wired-compat lineage (additive, no schema break).
   AC5 — Tests: extend tests/core/test_moving_compact.cpp — pin →
           Moving → validate(cur_gen, arena_id) succeeds AND ptr() equals
           the densified address. Negative: pin a non-arena address →
@@ -189,8 +189,9 @@ def check() -> list:
         fails,
     )
     _must(
-        '"schema-2265"' in q and '"issue-2265"' in q,
-        "AC4: query primitive must surface schema-2265 / issue-2265 lineage",
+        '"schema-root-remap-auto-register-wired-compat"' in q
+        and '"signature-root-remap-auto-register-wired-compat"' in q,
+        "AC4: query primitive must surface schema-root-remap-auto-register-wired-compat / signature-root-remap-auto-register-wired-compat lineage",
         fails,
     )
     _must(
@@ -308,8 +309,8 @@ def check() -> list:
         fails,
     )
     _must(
-        '"schema-2342"' in q_obs and '"issue-2342"' in q_obs,
-        "AC_2342: query primitive must surface schema-2342 / issue-2342 lineage",
+        '"schema-pin-registry-shard-wired-compat"' in q_obs and '"signature-pin-registry-shard-wired-compat"' in q_obs,
+        "AC_2342: query primitive must surface schema-pin-registry-shard-wired-compat / signature-pin-registry-shard-wired-compat lineage",
         fails,
     )
     # Tests: ac2342_* test functions.

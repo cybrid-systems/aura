@@ -161,7 +161,8 @@ int run_test_composite_commit_cs_reuse() {
         CHECK(load_u64(g_typed_mutation_audit_counters.composite_commit_solve_empty_cs_total) >
                   empty0,
               "AC3: empty_cs total advanced without stash");
-        CHECK(trail_href(cs, "schema-2180") == 2180, "schema-2180 on trail query");
+        CHECK(trail_href(cs, "schema-composite-commit-cs-reuse-wired-compat") == 2180,
+              "schema-composite-commit-cs-reuse-wired-compat on trail query");
         CHECK(trail_href(cs, "composite-commit-cs-reuse-wired") == 1, "wired");
         CHECK(trail_href(cs, "composite-commit-solve-reuse-hit-total") >= 0, "reuse key");
         CHECK(trail_href(cs, "composite-commit-solve-empty-cs-total") >= 0, "empty key");
@@ -171,8 +172,9 @@ int run_test_composite_commit_cs_reuse() {
     {
         std::println("\n--- AC4: lineage counters ---");
         CompilerService cs;
-        CHECK(trail_href(cs, "schema-2105") == 2105, "schema-2105");
-        CHECK(trail_href(cs, "schema-2108") == 2108, "schema-2108");
+        CHECK(trail_href(cs, "schema-txn-dirty-compat") == 2105, "schema-txn-dirty-compat");
+        CHECK(trail_href(cs, "schema-linear-escape-commit-hard-block-wired-compat") == 2108,
+              "schema-linear-escape-commit-hard-block-wired-compat");
         CHECK(trail_href(cs, "composite-txn-commit-wired") == 1, "commit wired");
         CHECK(trail_href(cs, "linear-escape-commit-hard-block-wired") == 1 ||
                   trail_href(cs, "linear-escape-commit-blocked-total") >= 0,

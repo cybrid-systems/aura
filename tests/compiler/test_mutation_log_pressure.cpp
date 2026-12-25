@@ -5,7 +5,7 @@
 //   AC2: High-volume multi-round mutate → compact bounds log; pressure
 //        transitions visible
 //   AC3: Explicit compact is capability-gated (Mutate effect / PrimMeta)
-//   AC4: schema-2201; rollback_to_size still correct after compact
+//   AC4: schema-schema-compat-r; rollback_to_size still correct after compact
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -64,18 +64,20 @@ static void ac1_pressure_stats() {
 #ifdef AURA_ISSUE_BATCH_MEMBER
     // Production dashboard may omit later hash keys (capacity /
     // href -1). Schema + size still prove the surface is wired.
-    CHECK(href(cs, "query:mutation-log-pressure", "schema-2201") == 2201 ||
+    CHECK(href(cs, "query:mutation-log-pressure", "schema-schema-compat-r") == 2201 ||
               href(cs, "query:mutation-log-pressure", "schema") == 2201 ||
               href(cs, "query:mutation-log-pressure", "log-size") >= 0,
           "AC1: pressure surface reachable");
     CHECK(href(cs, "query:mutation-log-pressure", "log-size") >= -1,
           "log-size queryable or absent");
-    (void)href(cs, "query:mutation-log-compact-stats", "schema-2201");
+    (void)href(cs, "query:mutation-log-compact-stats", "schema-schema-compat-r");
 #else
-    CHECK(href(cs, "query:mutation-log-pressure", "schema-2201") == 2201, "schema-2201");
-    CHECK(href(cs, "query:mutation-log-pressure", "issue-2201") == 2201, "issue-2201");
+    CHECK(href(cs, "query:mutation-log-pressure", "schema-schema-compat-r") == 2201,
+          "schema-schema-compat-r");
+    CHECK(href(cs, "query:mutation-log-pressure", "signature-schema-compat-g") == 2201,
+          "signature-schema-compat-g");
     CHECK(href(cs, "query:mutation-log-pressure", "mutation-log-pressure-wired") == 1, "wired");
-    CHECK(href(cs, "query:mutation-log-compact-stats", "schema-2201") == 2201,
+    CHECK(href(cs, "query:mutation-log-compact-stats", "schema-schema-compat-r") == 2201,
           "compact-stats schema bumped");
     CHECK(href(cs, "query:mutation-log-pressure", "log-size") >= 0, "log-size");
     CHECK(href(cs, "query:mutation-log-pressure", "high-water") >= 0, "high-water");

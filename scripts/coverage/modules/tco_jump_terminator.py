@@ -6,7 +6,7 @@ Contract (one row per AC):
   AC1 single Jump assign in transform; Issue #2833; no 'need Branch'
   AC2 design comment uses Jump terminator (not Branch)
   AC3 test suite present
-  AC4 linter wired; schema-2833; no docs/design/2833-*; no test_issue_2833.cpp
+  AC4 linter wired; schema-tco-jump-terminator-compat; no docs/design/2833-*; no test_issue_2833.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -87,7 +87,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_misc", "AC4", wired_text)
-    must("schema-2833", "AC4", obs)
+    must("schema-tco-jump-terminator-compat", "AC4", obs)
     must("tco-jump-terminator-wired", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

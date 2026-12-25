@@ -6,8 +6,8 @@
 //   AC1: AutoCompactMode Conservative/Balanced/Aggressive + dynamic thr 30–60%
 //   AC2: evaluate_auto_compact_policy respects mode + mutation/JIT pressure
 //   AC3: mutation pressure signal from mutate path; FP/TP outcome counters
-//   AC4: query:arena-auto-policy-stats schema-1919 + intelligent keys
-//   AC5: query:production-sweep-1241-1245-stats schema-1919 arena keys
+//   AC4: query:arena-auto-policy-stats schema-jit-deopt-throttle-wired-compat + intelligent keys
+//   AC5: query:production-sweep-1241-1245-stats schema-jit-deopt-throttle-wired-compat arena keys
 //   AC6: ShapeProfiler/JIT deopt pressure linkage wired
 //   AC7: multi-round mutate stress; false-positive rate readable (<5% target)
 //   AC8: #1621 lineage schema retained
@@ -141,14 +141,19 @@ static void ac3_outcome_counters() {
 }
 
 static void ac4_policy_stats() {
-    std::println("\n--- AC4: query:arena-auto-policy-stats schema-1919 ---");
+    std::println(
+        "\n--- AC4: query:arena-auto-policy-stats schema-jit-deopt-throttle-wired-compat ---");
     CompilerService cs;
     signal_mutation_pressure();
     auto h = cs.eval("(engine:metrics \"query:arena-auto-policy-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:arena-auto-policy-stats", "schema") == 1621, "lineage schema 1621");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-1919") == 1919, "schema-1919");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "issue-1919") == 1919, "issue-1919");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-jit-deopt-throttle-wired-compat") ==
+              1919,
+          "schema-jit-deopt-throttle-wired-compat");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "signature-jit-deopt-throttle-wired-compat") ==
+              1919,
+          "signature-jit-deopt-throttle-wired-compat");
     CHECK(href(cs, "query:arena-auto-policy-stats", "intelligent-policy-wired") == 1, "wired");
     CHECK(href(cs, "query:arena-auto-policy-stats", "auto-compact-mode") >= 0, "mode");
     CHECK(href(cs, "query:arena-auto-policy-stats", "auto-compact-mode") <= 2, "mode ≤2");
@@ -166,13 +171,18 @@ static void ac4_policy_stats() {
 }
 
 static void ac5_production_sweep() {
-    std::println("\n--- AC5: production-sweep schema-1919 arena keys ---");
+    std::println(
+        "\n--- AC5: production-sweep schema-jit-deopt-throttle-wired-compat arena keys ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:production-sweep-1241-1245-stats\")");
     CHECK(r && is_hash(*r), "sweep hash");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema") == 1241, "schema 1241");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema-1919") == 1919, "schema-1919");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "issue-1919") == 1919, "issue-1919");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "schema-jit-deopt-throttle-wired-compat") == 1919,
+          "schema-jit-deopt-throttle-wired-compat");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "signature-jit-deopt-throttle-wired-compat") == 1919,
+          "signature-jit-deopt-throttle-wired-compat");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats",
                "arena-intelligent-auto-compact-wired") == 1,
           "intelligent wired");
@@ -221,7 +231,9 @@ static void ac7_mutate_stress() {
     }
     CHECK(href(cs, "query:arena-auto-policy-stats", "mutation-pressure-signals") > mut0,
           "mutation signals advanced");
-    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-1919") == 1919, "schema holds");
+    CHECK(href(cs, "query:arena-auto-policy-stats", "schema-jit-deopt-throttle-wired-compat") ==
+              1919,
+          "schema holds");
     const auto fp_bp = href(cs, "query:arena-auto-policy-stats", "auto-compact-false-positive-bp");
     CHECK(fp_bp >= 0, "fp bp readable");
     // Target: <5% when enough samples; always readable.
@@ -284,8 +296,10 @@ static void ac_live_compact_primitive() {
     CHECK(soft >= 0 || force >= 0 || moving >= 0 ||
               href(cs, "query:arena-live-compact-stats", "live-defrag-attempted") >= 0,
           "live-compact stats keys present");
-    CHECK(href(cs, "query:arena-live-compact-stats", "schema-2166") == 2166 ||
-              href(cs, "query:arena-live-compact-stats", "schema-2157") == 2157 || stats_schema > 0,
+    CHECK(href(cs, "query:arena-live-compact-stats", "schema-aura-ast-k-moving-compact") == 2166 ||
+              href(cs, "query:arena-live-compact-stats",
+                   "schema-aura-ast-k-force-compact-hard-mutex") == 2157 ||
+              stats_schema > 0,
           "schema stamp present");
 
     std::println("\n--- AC_LC4 (#2089/#2166): moved-live-objects #f on Soft + Force ---");

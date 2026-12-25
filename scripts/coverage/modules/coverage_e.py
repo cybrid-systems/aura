@@ -17,7 +17,7 @@ Contract (one row per AC):
   AC3 src/compiler/evaluator_primitives_obs_jit.cpp exposes additive
      query sentinels: panic-checkpoint-cleared-on-steal-total +
      panic_checkpoint_cleared_on_steal_total + panic-checkpoint-cleared-
-     on-steal-wired + schema-2667 + issue-2667. #2546 / #2314 / #2203
+     on-steal-wired + schema-panic-checkpoint-cleared-on-steal-wired-compat + signature-panic-checkpoint-cleared-on-steal-wired-compat. #2546 / #2314 / #2203
      surfaces preserved (additive — no break).
   AC4 tests/serve/test_residual_defer_steal_hard_and.cpp extended with
      #2667 AC1-AC5 source-cite block (per #81967 — no new issue-suffix
@@ -74,11 +74,11 @@ def main() -> int:
     must("panic-checkpoint-cleared-on-steal-total", "AC3", obs)
     must("panic_checkpoint_cleared_on_steal_total", "AC3", obs)
     must("panic-checkpoint-cleared-on-steal-wired", "AC3", obs)
-    must("schema-2667", "AC3", obs)
-    must("issue-2667", "AC3", obs)
+    must("schema-panic-checkpoint-cleared-on-steal-wired-compat", "AC3", obs)
+    must("signature-panic-checkpoint-cleared-on-steal-wired-compat", "AC3", obs)
     # #2546 / #2314 / #2203 surfaces preserved (regression)
-    must("schema-2546", "AC3", obs)
-    must("schema-2314", "AC3", obs)
+    must("schema-residual-defer-steal-hard-and-wired-compat", "AC3", obs)
+    must("schema-residual-defer-steal-interlock-wired-compat", "AC3", obs)
     must("residual-defer-cleared-on-steal-total", "AC3", obs)
 
     # AC4 — test file extension

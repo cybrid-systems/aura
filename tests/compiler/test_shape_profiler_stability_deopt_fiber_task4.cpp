@@ -366,7 +366,7 @@ int run_tests() {
     // AC2: under HighMutation + continuous body mutate, deopt rate
     //      stays bounded (one bump per storm enter, not per deopt).
     // AC3: query surface (shape-version + deopt-storm-isolations-total
-    //      + current-stability-ratio) + schema-2257 lineage.
+    //      + current-stability-ratio) + schema-shape-version-wired-compat lineage.
     // AC4: zero extra cost on cold-stable functions (file-scope
     //      atomic read only when consulted).
     // AC5: integration with existing StormLevel facade (#2094 lineage).
@@ -395,7 +395,7 @@ int run_tests() {
         CHECK(ir.find("g_shape_stability_ratio_atomic") != std::string::npos &&
                   ir.find("set_shape_stability_ratio") != std::string::npos,
               "AC4: stability_ratio file-scope + set/get helpers in ir_cache_pure.ixx");
-        // AC2/AC3: counter field + 3 query keys + schema-2257
+        // AC2/AC3: counter field + 3 query keys + schema-shape-version-wired-compat
         CHECK(met.find("deopt_storm_isolations_total{0}") != std::string::npos,
               "AC2: deopt_storm_isolations_total field");
         CHECK(q.find("shape-version") != std::string::npos, "AC3: shape-version query key");
@@ -403,9 +403,10 @@ int run_tests() {
               "AC3: deopt-storm-isolations-total query key");
         CHECK(q.find("current-stability-ratio") != std::string::npos,
               "AC3: current-stability-ratio query key");
-        CHECK(q.find("schema-2257") != std::string::npos &&
-                  q.find("issue-2257") != std::string::npos,
-              "AC3: schema-2257 / issue-2257 lineage");
+        CHECK(q.find("schema-shape-version-wired-compat") != std::string::npos &&
+                  q.find("signature-shape-version-wired-compat") != std::string::npos,
+              "AC3: schema-shape-version-wired-compat / signature-shape-version-wired-compat "
+              "lineage");
         // AC5: StormLevel facade source-cite
         CHECK(mut.find("StormLevel") != std::string::npos,
               "AC5: StormLevel facade source-cite in evaluator_mutation_boundary.cpp");

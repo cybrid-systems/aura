@@ -10,7 +10,7 @@ Contract (one row per AC):
        Soft / sandbox=off / must_wait=false: no extra wait.
   AC2  Explicit :wait-reclaimed-ms (incl. 0 = forever) wins; no double-wait.
   AC3  Hash stays authoritative: wait-reclaimed / wait-timeout / held
-       flags + schema-3051 after the auto call.
+       flags + schema-must-wait-reclaimed-wired-compat after the auto call.
   AC4  C++ join_agent / join_agents / JoinPolicy default unchanged (#3012).
   AC5  Reuse wait_reclaimed_* counters; no new process-global registry.
   AC6  Extend test_join_drain_reclaim (#81967); no test_issue_3051.cpp;
@@ -59,7 +59,7 @@ def main() -> int:
     must("wait_reclaimed_ms.has_value()", "AC2", agent)
 
     # ── AC3: hash keys ────────────────────────────────────────────
-    must("schema-3051", "AC3", agent)
+    must("schema-must-wait-reclaimed-wired-compat", "AC3", agent)
     must("join-auto-wait-reclaimed-wired", "AC3", agent)
     must("wait-reclaimed", "AC3", agent)
     must("wait-timeout", "AC3", agent)
@@ -94,7 +94,7 @@ def main() -> int:
 
     # ── AC5: reuse wait_reclaimed_* ───────────────────────────────
     must("wait_reclaimed_total", "AC5", spawn)
-    must("schema-3051", "AC5", agent)
+    must("schema-must-wait-reclaimed-wired-compat", "AC5", agent)
     if "AgentRegistry" in spawn[spawn.find("Issue #3051") : spawn.find("Issue #3051") + 900]:
         fails.append("AC5: #3051 must not introduce AgentRegistry")
 

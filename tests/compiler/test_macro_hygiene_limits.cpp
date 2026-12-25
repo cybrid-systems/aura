@@ -189,7 +189,8 @@ static void ac2_query_live_limits() {
     reset_all();
     CompilerService cs;
     // SlimSurface (#1448): no new query:* name — keys on existing hygiene-stats.
-    CHECK(href(cs, "query:macro-hygiene-stats", "schema-2101") == 2101, "schema-2101");
+    CHECK(href(cs, "query:macro-hygiene-stats", "schema-runtime-pass-cap-compat") == 2101,
+          "schema-runtime-pass-cap-compat");
     CHECK(href(cs, "query:macro-hygiene-stats", "hard-max-depth") == MAX_HYGIENE_DEPTH,
           "hard-max-depth");
     CHECK(href(cs, "query:macro-hygiene-stats", "runtime-depth-cap") == MAX_HYGIENE_DEPTH,
@@ -203,7 +204,7 @@ static void ac2_query_live_limits() {
     CHECK(set_hygiene_depth_cap(17), "set cap=17");
     CHECK(href(cs, "query:macro-hygiene-stats", "runtime-depth-cap") == 17, "query runtime 17");
     CHECK(href(cs, "query:macro-hygiene-stats", "effective-max-depth") == 17, "query effective 17");
-    CHECK(href(cs, "reflect:hygiene-stats", "schema-2101") == 2101 ||
+    CHECK(href(cs, "reflect:hygiene-stats", "schema-runtime-pass-cap-compat") == 2101 ||
               href(cs, "reflect:hygiene-stats", "effective-max-depth") == 17,
           "reflect:hygiene-stats #2101 keys");
 
@@ -351,7 +352,7 @@ static void ac6_source_wiring() {
     auto mx = read_file("src/compiler/macro_expansion.ixx");
     auto cpp = read_file("src/compiler/macro_expansion.cpp");
     auto q = read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
-    if (q.find("schema-2101") == std::string::npos)
+    if (q.find("schema-runtime-pass-cap-compat") == std::string::npos)
         q += read_file("src/compiler/evaluator_primitives_query_reflect.cpp");
     CHECK(!mx.empty() && mx.find("Issue #2101") != std::string::npos, "ixx #2101");
     CHECK(mx.find("set_hygiene_depth_cap") != std::string::npos, "set_hygiene_depth_cap export");
@@ -362,7 +363,8 @@ static void ac6_source_wiring() {
     CHECK(cpp.find("AURA_MACRO_HYGIENE_DEPTH_CAP") != std::string::npos, "env depth");
     CHECK(!q.empty() && q.find("effective-max-depth") != std::string::npos,
           "effective-max-depth key");
-    CHECK(q.find("schema-2101") != std::string::npos, "schema-2101");
+    CHECK(q.find("schema-runtime-pass-cap-compat") != std::string::npos,
+          "schema-runtime-pass-cap-compat");
     CHECK(q.find("runtime-depth-cap") != std::string::npos, "runtime-depth-cap key");
     // No new public query:* name (SlimSurface #1448).
     CHECK(q.find("query:macro-hygiene-limits") == std::string::npos,
@@ -846,7 +848,8 @@ static void ac3508_expand_all_splices_non_root() {
 static void ac3029_query_and_linter() {
     std::println("\n--- #3029 AC: query keys + linter ---");
     CompilerService cs;
-    CHECK(href(cs, "query:macro-hygiene-stats", "schema-3029") == 3029, "3029: schema-3029");
+    CHECK(href(cs, "query:macro-hygiene-stats", "schema-hygiene-limit-reason-wired-compat") == 3029,
+          "3029: schema-hygiene-limit-reason-wired-compat");
     CHECK(href(cs, "query:macro-hygiene-stats", "hygiene-limit-reason-gensym-ceiling") == 1,
           "3029: ceiling sentinel");
     CHECK(href(cs, "query:macro-hygiene-stats", "hygiene-limit-reason-depth-limit") == 2,
@@ -953,7 +956,7 @@ static void ac3543_soft_no_abort() {
 }
 
 static void ac3543_source_query() {
-    std::println("\n--- #3543 AC5: source-cite + schema-3543 ---");
+    std::println("\n--- #3543 AC5: source-cite + schema-hygiene-limit-reason-wired-compat-b ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     const auto ixx = read_file("src/compiler/macro_expansion.ixx");
     const auto q = read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
@@ -962,20 +965,25 @@ static void ac3543_source_query() {
     CHECK(ixx.find("kHygieneViolationSeIssue = 3543") != std::string::npos, "3543 AC5: stamp");
     CHECK(ixx.find("g_hygiene_violation_se_emit_total") != std::string::npos,
           "3543 AC5: counter END");
-    CHECK(q.find("schema-3543") != std::string::npos, "3543 AC5: schema-3543");
+    CHECK(q.find("schema-hygiene-limit-reason-wired-compat-b") != std::string::npos,
+          "3543 AC5: schema-hygiene-limit-reason-wired-compat-b");
     CHECK(q.find("hygiene-violation-se-emit-total") != std::string::npos, "3543 AC5: query key");
-    CHECK(q.find("schema-3029") != std::string::npos, "3543 AC5: schema-3029 retained");
+    CHECK(q.find("schema-hygiene-limit-reason-wired-compat") != std::string::npos,
+          "3543 AC5: schema-hygiene-limit-reason-wired-compat retained");
     CHECK(read_file("tests/compiler/test_hygiene_violation_se_emit.cpp").empty(),
           "3543 AC5: no new test file");
     CHECK(read_file("docs/design/3543-hygiene-violation-se.md").empty(),
           "3543 AC5: no docs/design");
     CompilerService cs;
-    CHECK(href(cs, "query:macro-hygiene-stats", "schema-3543") == 3543, "3543 AC5: schema query");
+    CHECK(href(cs, "query:macro-hygiene-stats", "schema-hygiene-limit-reason-wired-compat-b") ==
+              3543,
+          "3543 AC5: schema query");
     CHECK(href(cs, "query:macro-hygiene-stats", "hygiene-violation-se-wired") == 1,
           "3543 AC5: wired");
-    CHECK(href(cs, "query:macro-hygiene-stats", "schema-3029") == 3029, "3543 AC5: 3029 retained");
-    CHECK(read_file("src/compiler/evaluator_primitives_obs_jit.cpp").find("schema-3543") ==
-              std::string::npos,
+    CHECK(href(cs, "query:macro-hygiene-stats", "schema-hygiene-limit-reason-wired-compat") == 3029,
+          "3543 AC5: 3029 retained");
+    CHECK(read_file("src/compiler/evaluator_primitives_obs_jit.cpp")
+                  .find("schema-hygiene-limit-reason-wired-compat-b") == std::string::npos,
           "3543 AC5: provenance-stats key family unchanged");
 }
 

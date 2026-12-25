@@ -6,7 +6,7 @@
 //   AC2: hard fallback under production when cone > hard
 //   AC3: under soft → zero new overflow when size ≤ soft (source + defaults)
 //   AC4: #2516 order preserved (cap before invalidate; empty early-return)
-//   AC5: schema-2560 on type-dep-partial-merge-stats + source-cite
+//   AC5: schema-partial-cone-cap-wired-compat on type-dep-partial-merge-stats + source-cite
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -36,7 +36,7 @@ using aura::test::g_passed;
 
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     // Partial-cone / dirty-txn keys live on type-dep-partial-merge-stats
-    // (same surface as schema-2516 / #2283 merge counters).
+    // (same surface as schema-type-dirty-txn-phase3-mirror-total-compat / #2283 merge counters).
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:type-dep-partial-merge-stats\") \"{}\")", key));
     if (!r || !is_int(*r))
@@ -115,9 +115,10 @@ static void ac4_txn_order() {
 
 // ── AC5: schema + registrations ──
 static void ac5_schema() {
-    std::println("\n--- #2560 AC5: schema-2560 + gate ---");
+    std::println("\n--- #2560 AC5: schema-partial-cone-cap-wired-compat + gate ---");
     const auto q = ::aura::test::aura_query_prims_source();
-    CHECK(q.find("schema-2560") != std::string::npos, "AC5: schema-2560");
+    CHECK(q.find("schema-partial-cone-cap-wired-compat") != std::string::npos,
+          "AC5: schema-partial-cone-cap-wired-compat");
     CHECK(q.find("partial-cone-soft-overflow-total") != std::string::npos, "AC5: soft key");
     CHECK(q.find("partial-cone-hard-fallback-total") != std::string::npos, "AC5: hard key");
     CHECK(q.find("partial-cone-type-dep-degree-trunc-total") != std::string::npos,
@@ -130,9 +131,11 @@ static void ac5_schema() {
     CHECK(mh.find("#2560") != std::string::npos, "AC5: metrics cite #2560");
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2560") == 2560, "AC5: live schema-2560");
+    CHECK(href(cs, "schema-partial-cone-cap-wired-compat") == 2560,
+          "AC5: live schema-partial-cone-cap-wired-compat");
     CHECK(href(cs, "partial-cone-cap-wired") == 1, "AC5: cap wired");
-    CHECK(href(cs, "schema-2516") == 2516, "AC5: #2516 lineage retained");
+    CHECK(href(cs, "schema-type-dirty-txn-phase3-mirror-total-compat") == 2516,
+          "AC5: #2516 lineage retained");
 
     // Direct metric smoke: counters are live atomics.
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());

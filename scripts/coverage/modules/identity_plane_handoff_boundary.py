@@ -13,7 +13,7 @@ Contract (one row per AC):
   AC2  Production join / scope-resolve / directory / join-via-token hashes
        expose identity-plane (name-table | scope-handle | directory) and
        handoff-token-present so Agents distinguish name-table miss vs
-       scope no handle vs handoff source still-running. schema-3216 on
+       scope no handle vs handoff source still-running. schema-aura-orch-k-identity-plane-handoff-boundary on
        query:orch-module-stats.
   AC3  Soft / Off: add_identity_plane / add_handoff_token_present gated on
        production_defaults_active — zero extra intern on the quiet path.
@@ -79,7 +79,11 @@ def main() -> int:
     must('"scope-handle"', "AC2 scope-handle intern", prim)
     must('"directory"', "AC2 directory intern", prim)
     must("handoff-token-present", "AC2 handoff-token-present key", prim)
-    must("schema-3216", "AC2 schema-3216 on module-stats", prim)
+    must(
+        "schema-aura-orch-k-identity-plane-handoff-boundary",
+        "AC2 schema-aura-orch-k-identity-plane-handoff-boundary on module-stats",
+        prim,
+    )
     must("identity-plane-wired", "AC2 identity-plane-wired sentinel", prim)
     must('add_identity_plane(kv, "name-table")', "AC2 join wires name-table", prim)
     must('add_identity_plane(kv, "scope-handle")', "AC2 scope-resolve wires scope-handle", prim)

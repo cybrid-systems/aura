@@ -6,7 +6,7 @@
 //   AC2: after sync, no live goal for invalidated cond
 //   AC3: fence clears memo stale snapshot jointly with goal prune
 //   AC4: empty affected → zero cost
-//   AC5: schema-2622 additive
+//   AC5: schema-occurrence-dirty-key-authority-wired-compat additive
 //   AC6: diverge stays 0 on ordered sync path
 
 #include "compiler/observability_metrics.h"
@@ -147,15 +147,19 @@ static void ac4_empty_zero_cost() {
 
 // ── AC5: schema ──
 static void ac5_schema_source() {
-    std::println("\n--- #2622 AC5: schema-2622 additive ---");
+    std::println(
+        "\n--- #2622 AC5: schema-occurrence-dirty-key-authority-wired-compat additive ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2622") == 2622, "AC5: schema-2622");
-    CHECK(href(cs, "issue-2622") == 2622, "AC5: issue-2622");
+    CHECK(href(cs, "schema-occurrence-dirty-key-authority-wired-compat") == 2622,
+          "AC5: schema-occurrence-dirty-key-authority-wired-compat");
+    CHECK(href(cs, "signature-occurrence-dirty-key-authority-wired-compat") == 2622,
+          "AC5: signature-occurrence-dirty-key-authority-wired-compat");
     CHECK(href(cs, "occurrence-memo-goal-diverge-total") >= 0, "AC5: diverge key");
     CHECK(href(cs, "occurrence-sync-after-dirty-total") >= 0, "AC5: sync key");
     CHECK(href(cs, "occurrence-memo-goal-fence-joint-total") >= 0, "AC5: fence joint key");
     CHECK(href(cs, "occurrence-dirty-key-authority-wired") == 1, "AC5: wired");
-    CHECK(href(cs, "schema-2461") == 2461, "AC5: schema-2461 retained");
+    CHECK(href(cs, "schema-occurrence-cache-key-wired-compat") == 2461,
+          "AC5: schema-occurrence-cache-key-wired-compat retained");
     const auto met = read_file("src/compiler/observability_metrics.h");
     CHECK(met.find("occurrence_memo_goal_diverge_total") != std::string::npos,
           "AC5: metrics field");

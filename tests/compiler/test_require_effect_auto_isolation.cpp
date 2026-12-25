@@ -583,8 +583,10 @@ static void ac2706_5_query_surface() {
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("sole-require-effect-gate-armed") != std::string::npos,
           "AC5: sole-require-effect-gate-armed key");
-    CHECK(q.find("schema-2706") != std::string::npos, "AC5: schema-2706");
-    CHECK(q.find("issue-2706") != std::string::npos, "AC5: issue-2706");
+    CHECK(q.find("schema-sole-require-effect-gate-armed-compat") != std::string::npos,
+          "AC5: schema-sole-require-effect-gate-armed-compat");
+    CHECK(q.find("signature-sole-require-effect-gate-armed-compat") != std::string::npos,
+          "AC5: signature-sole-require-effect-gate-armed-compat");
     // Soft / Off still works via for_test (unit path).
     CompilerService cs;
     reset_all();
@@ -751,7 +753,8 @@ static void ac2881_2_residual_exempt_ops_documented() {
 }
 
 static void ac2881_3_inventory_constants_wired() {
-    std::println("\n--- #2881 AC3: residual inventory constants wired + schema-2881 ---");
+    std::println("\n--- #2881 AC3: residual inventory constants wired + "
+                 "schema-residual-node-id-inventory-count-compat ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -790,10 +793,10 @@ static void ac2881_3_inventory_constants_wired() {
     CHECK(m_inv.find("= 25") != std::string::npos,
           "2881 AC3: kResidualNodeIdInventoryCount = 25 (8 exempt + 17 scope)");
     // Schema-2881 exposed in posture prim (query:security-posture / side-effect-stats).
-    CHECK(posture.find("schema-2881") != std::string::npos,
-          "2881 AC3: schema-2881 field in posture prim");
-    CHECK(posture.find("issue-2881") != std::string::npos,
-          "2881 AC3: issue-2881 field in posture prim");
+    CHECK(posture.find("schema-residual-node-id-inventory-count-compat") != std::string::npos,
+          "2881 AC3: schema-residual-node-id-inventory-count-compat field in posture prim");
+    CHECK(posture.find("signature-residual-node-id-inventory-count-compat") != std::string::npos,
+          "2881 AC3: signature-residual-node-id-inventory-count-compat field in posture prim");
     CHECK(posture.find("residual-node-id-side-effect-coverage-wired") != std::string::npos,
           "2881 AC3: residual coverage wired field");
     CHECK(posture.find("residual-node-id-exempt-ops-count") != std::string::npos,
@@ -987,11 +990,13 @@ static void ac2942_4_soft_off_unchanged() {
 }
 
 static void ac2942_5_schema_and_lineage() {
-    std::println("\n--- #2942 AC5: schema-2942 + lineage ---");
+    std::println("\n--- #2942 AC5: schema-node-id-mandate-exempt-ops-count-compat + lineage ---");
     const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
-    CHECK(posture.find("schema-2942") != std::string::npos, "2942 AC5: schema-2942");
-    CHECK(posture.find("issue-2942") != std::string::npos, "2942 AC5: issue-2942");
+    CHECK(posture.find("schema-node-id-mandate-exempt-ops-count-compat") != std::string::npos,
+          "2942 AC5: schema-node-id-mandate-exempt-ops-count-compat");
+    CHECK(posture.find("signature-node-id-mandate-exempt-ops-count-compat") != std::string::npos,
+          "2942 AC5: signature-node-id-mandate-exempt-ops-count-compat");
     CHECK(posture.find("node-id-side-effect-mandate-wired") != std::string::npos,
           "2942 AC5: mandate wired key");
     CHECK(posture.find("node-id-mandate-exempt-ops-count") != std::string::npos,
@@ -1000,8 +1005,10 @@ static void ac2942_5_schema_and_lineage() {
     CHECK(ixx.find("kNodeIdMandateExemptOpsCount") != std::string::npos,
           "2942 AC5: kNodeIdMandateExemptOpsCount");
     // Lineage preserved.
-    CHECK(posture.find("schema-2881") != std::string::npos, "2942 AC5: schema-2881 preserved");
-    CHECK(posture.find("schema-2839") != std::string::npos, "2942 AC5: schema-2839 preserved");
+    CHECK(posture.find("schema-residual-node-id-inventory-count-compat") != std::string::npos,
+          "2942 AC5: schema-residual-node-id-inventory-count-compat preserved");
+    CHECK(posture.find("schema-require-effect-for-node-id-wired-compat") != std::string::npos,
+          "2942 AC5: schema-require-effect-for-node-id-wired-compat preserved");
     CHECK(posture.find("require-effect-for-node-id-wired") != std::string::npos,
           "2942 AC5: #2839 wired key preserved");
 }

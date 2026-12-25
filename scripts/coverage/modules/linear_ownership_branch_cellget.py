@@ -7,7 +7,7 @@ Contract (one row per AC):
       input_slot_range + Issue #2828 cites
   AC2 input_scan_missed metric + note path
   AC3 test suite present (Branch/Return/CellGet/MakePair UaM)
-  AC4 linter wired; schema-2828; no docs/design/2828-*; no test_issue_2828.cpp
+  AC4 linter wired; schema-linear-ownership-input-scan-recovered-wired-compat; no docs/design/2828-*; no test_issue_2828.cpp
 
 Exit 0 = all rows satisfied.
 """
@@ -97,7 +97,7 @@ def main() -> int:
 
     # AC4
     must("check_domain_compiler", "AC4", wired_text)
-    must("schema-2828", "AC4", obs)
+    must("schema-linear-ownership-input-scan-recovered-wired-compat", "AC4", obs)
     must("linear-ownership-input-scan-missed-total", "AC4", obs)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

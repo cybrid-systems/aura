@@ -327,7 +327,7 @@ void register_query_lifecycle_macro_provenance_parts(
                 insert_kv(kChainKeys[i], chain[i]);
             insert_kv("schema", 2167);
             insert_kv("issue", 2167);
-            (insert_kv("schema-2167", 2167), insert_kv("schema-depth-concurrent-obs-compat", 2167));
+            (insert_kv("schema-depth-concurrent-obs-compat", 2167));
             insert_kv("active", 1);
             insert_kv("lazy", 1);
 
@@ -503,10 +503,8 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pair
         insert_kv("jit-macro-introduced-lost-total", static_cast<std::int64_t>(deopt_lost));
         insert_kv("jit-macro-deopt-ast-restore-wired", 1);
         insert_kv("ir-macro-attr-source-marker-wired", 1);
-        (insert_kv("schema-2100", 2100),
-         insert_kv("schema-ir-macro-attr-source-marker-wired-compat", 2100));
-        (insert_kv("issue-2100", 2100),
-         insert_kv("signature-ir-macro-attr-source-marker-wired-compat", 2100));
+        (insert_kv("schema-ir-macro-attr-source-marker-wired-compat", 2100));
+        (insert_kv("signature-ir-macro-attr-source-marker-wired-compat", 2100));
         // Issue #2177: AOT marker propagation observability (refine #2100
         // which was JIT-only). Companion to the existing jit-* keys for
         // full AOT/JIT parity in the Agent dashboard.
@@ -514,13 +512,11 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pair
                   static_cast<std::int64_t>(aura_aot_macro_marker_propagated_total()));
         insert_kv("aot-macro-marker-stripped-total",
                   static_cast<std::int64_t>(aura_aot_macro_marker_stripped_total()));
-        (insert_kv("schema-2177", 2177),
-         insert_kv("schema-aot-macro-marker-stripped-total-compat", 2177));
-        (insert_kv("issue-2177", 2177),
-         insert_kv("signature-aot-macro-marker-stripped-total-compat", 2177));
+        (insert_kv("schema-aot-macro-marker-stripped-total-compat", 2177));
+        (insert_kv("signature-aot-macro-marker-stripped-total-compat", 2177));
         // Issue #2167: Agent hygiene-diagnostic / provenance-chain surface.
-        (insert_kv("schema-2167", 2167), insert_kv("schema-depth-concurrent-obs-compat", 2167));
-        (insert_kv("issue-2167", 2167), insert_kv("signature-depth-concurrent-obs-compat", 2167));
+        (insert_kv("schema-depth-concurrent-obs-compat", 2167));
+        (insert_kv("signature-depth-concurrent-obs-compat", 2167));
         insert_kv("hygiene-diagnostic-wired", 1);
         insert_kv("macro-provenance-chain-wired", 1);
         // Issue #2764: residual IR/JIT/AOT source_marker + InlinePass hard
@@ -535,17 +531,13 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pair
         insert_kv("inline-macro-hygiene-hard-filter-wired", 1);
         insert_kv("multi-eval-macro-marker-preserved-total", multi_eval_preserved);
         insert_kv("deopt-restore-macro-introduced-wired", 1);
-        (insert_kv("schema-2764", 2764),
-         insert_kv("schema-deopt-restore-macro-introduced-wired-compat", 2764));
-        (insert_kv("issue-2764", 2764),
-         insert_kv("signature-deopt-restore-macro-introduced-wired-compat", 2764));
+        (insert_kv("schema-deopt-restore-macro-introduced-wired-compat", 2764));
+        (insert_kv("signature-deopt-restore-macro-introduced-wired-compat", 2764));
         // Issue #3064: InlinePass refuses MacroIntroduced *body*
         // instructions even when IRFunction.marker stayed User.
         insert_kv("inline-body-macro-hygiene-wired", 1);
-        (insert_kv("schema-3064", 3064),
-         insert_kv("schema-inline-body-macro-hygiene-wired-compat", 3064));
-        (insert_kv("issue-3064", 3064),
-         insert_kv("signature-inline-body-macro-hygiene-wired-compat", 3064));
+        (insert_kv("schema-inline-body-macro-hygiene-wired-compat", 3064));
+        (insert_kv("signature-inline-body-macro-hygiene-wired-compat", 3064));
         insert_kv("issue", 2022);
         insert_kv("schema", 2022); // lineage 2764 / 2100 / 2022 / 1891 / 1610
         std::size_t hidx = 0;
@@ -1514,10 +1506,8 @@ EvalValue SelfEvoStats::emit() {
     insert_kv("provenance-invariant-ratio-bp", provenance_invariant_ratio_bp);
     insert_kv("linear-provenance-consistency-bp", linear_provenance_consistency_bp);
     insert_kv("blame-occurrence-ratios-wired", 1);
-    (insert_kv("schema-2030", 2030),
-     insert_kv("schema-blame-occurrence-ratios-wired-compat", 2030));
-    (insert_kv("issue-2030", 2030),
-     insert_kv("signature-blame-occurrence-ratios-wired-compat", 2030));
+    (insert_kv("schema-blame-occurrence-ratios-wired-compat", 2030));
+    (insert_kv("signature-blame-occurrence-ratios-wired-compat", 2030));
     insert_kv("health-score-bp", health_score_bp);
     insert_kv("recommendation", recommendation);
     insert_kv("unified-dashboard-wired", 1);
@@ -2344,9 +2334,8 @@ void register_query_lifecycle_dirty_columnar_parts(PrimRegistrar add, PairHeap& 
             insert_kv("mark-dirty-upward-calls", static_cast<std::int64_t>(upward));
             insert_kv("mark-dirty-early-exit-count", static_cast<std::int64_t>(early));
             insert_kv("dirty-columnar-wired", 1);
-            (insert_kv("schema-2904", 2904), insert_kv("schema-dirty-columnar-wired-compat", 2904));
-            (insert_kv("issue-2904", 2904),
-             insert_kv("signature-dirty-columnar-wired-compat", 2904));
+            (insert_kv("schema-dirty-columnar-wired-compat", 2904));
+            (insert_kv("signature-dirty-columnar-wired-compat", 2904));
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 
@@ -3201,9 +3190,8 @@ void register_query_lifecycle_shape_stability_parts(PrimRegistrar add, PairHeap&
                       static_cast<std::int64_t>(current_shape_stability_ratio() *
                                                 ::aura::compiler::kBasisPointScaleF));
             insert_kv("shape-version-wired", 1);
-            (insert_kv("schema-2257", 2257), insert_kv("schema-shape-version-wired-compat", 2257));
-            (insert_kv("issue-2257", 2257),
-             insert_kv("signature-shape-version-wired-compat", 2257));
+            (insert_kv("schema-shape-version-wired-compat", 2257));
+            (insert_kv("signature-shape-version-wired-compat", 2257));
             // Issue #2433: additive storm-health keys (same hash, no extra
             // public primitive). shape-version-at-storm + shape-storm-active
             // + force-reason for Agent closed-loop throttle.
@@ -3215,10 +3203,8 @@ void register_query_lifecycle_shape_stability_parts(PrimRegistrar add, PairHeap&
                                                 shape::kShapeStormForceReasonNone));
             insert_kv("shape-storm-force-reason",
                       static_cast<std::int64_t>(shape::shape_storm_force_reason()));
-            (insert_kv("schema-2433", 2433),
-             insert_kv("schema-shape-storm-force-reason-compat", 2433));
-            (insert_kv("issue-2433", 2433),
-             insert_kv("signature-shape-storm-force-reason-compat", 2433));
+            (insert_kv("schema-shape-storm-force-reason-compat", 2433));
+            (insert_kv("signature-shape-storm-force-reason-compat", 2433));
             std::size_t hidx = 0;
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -3297,15 +3283,11 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pai
             insert_kv("deopt-storm-isolations-total", static_cast<std::int64_t>(isolations));
             insert_kv("high-mutation-default",
                       static_cast<std::int64_t>(shape::shape_high_mutation_default_enabled()));
-            (insert_kv("schema-2433", 2433),
-             insert_kv("schema-shape-storm-force-reason-compat", 2433));
-            (insert_kv("issue-2433", 2433),
-             insert_kv("signature-shape-storm-force-reason-compat", 2433));
+            (insert_kv("schema-shape-storm-force-reason-compat", 2433));
+            (insert_kv("signature-shape-storm-force-reason-compat", 2433));
             // Issue #2526: adaptive threshold closed-loop surface.
-            (insert_kv("schema-2526", 2526),
-             insert_kv("schema-high-mutation-default-compat", 2526));
-            (insert_kv("issue-2526", 2526),
-             insert_kv("signature-high-mutation-default-compat", 2526));
+            (insert_kv("schema-high-mutation-default-compat", 2526));
+            (insert_kv("signature-high-mutation-default-compat", 2526));
             insert_kv("adaptive-threshold-live",
                       static_cast<std::int64_t>(shape::deopt_storm_adaptive_threshold_live()));
             insert_kv("adaptive-suppress-total",
@@ -3323,10 +3305,8 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pai
                       static_cast<std::int64_t>(shape::kShapeStormForceReasonAdaptiveSuppress));
             insert_kv("adaptive-policy-wired", 1);
             // Issue #2617: compact path never feeds deopt-storm ring (gate + contract).
-            (insert_kv("schema-2617", 2617),
-             insert_kv("schema-adaptive-policy-wired-compat-a", 2617));
-            (insert_kv("issue-2617", 2617),
-             insert_kv("signature-adaptive-policy-wired-compat-a", 2617));
+            (insert_kv("schema-adaptive-policy-wired-compat-a", 2617));
+            (insert_kv("signature-adaptive-policy-wired-compat-a", 2617));
             insert_kv("compact-storm-isolated-wired",
                       static_cast<std::int64_t>(shape::shape_compact_storm_isolation_wired()));
             insert_kv("deopt-storm-compact-suppressed",
@@ -3334,11 +3314,9 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pai
                           shape::deopt_storm_compact_suppressed.load(std::memory_order_relaxed)));
             // Issue #2908: PerEval harden — compact must not bump process-global
             // shape_version; LayoutStamp force-reason Threshold remains hard.
-            (insert_kv("schema-2908", shape::kShapeCompactNoGlobalBumpIssue),
-             insert_kv("schema-aura-compiler-shape-k-shape-compact-no-global-bump",
+            (insert_kv("schema-aura-compiler-shape-k-shape-compact-no-global-bump",
                        shape::kShapeCompactNoGlobalBumpIssue));
-            (insert_kv("issue-2908", shape::kShapeCompactNoGlobalBumpIssue),
-             insert_kv("signature-aura-compiler-shape-k-shape-compact-no-global-bump",
+            (insert_kv("signature-aura-compiler-shape-k-shape-compact-no-global-bump",
                        shape::kShapeCompactNoGlobalBumpIssue));
             insert_kv("compact-no-global-bump-wired",
                       static_cast<std::int64_t>(shape::shape_compact_no_global_bump_wired()));
@@ -4259,8 +4237,8 @@ EvalValue mutation_memory_impl(std::span<const EvalValue> a) {
         }
     };
 
-    (insert_kv("schema-2196", 2196), insert_kv("schema-fingerprint-compat", 2196));
-    (insert_kv("issue-2196", 2196), insert_kv("signature-fingerprint-compat", 2196));
+    (insert_kv("schema-fingerprint-compat", 2196));
+    (insert_kv("signature-fingerprint-compat", 2196));
     insert_kv("mutation-memory-wired", 1);
     insert_kv("lookup-mode", static_cast<std::int64_t>(mode));
     insert_kv("log-size", static_cast<std::int64_t>(log.size()));

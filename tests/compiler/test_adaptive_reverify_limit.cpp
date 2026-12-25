@@ -8,7 +8,7 @@
 //   AC2: truncated → pending_full_solve_roots_ non-empty; next solve drains
 //   AC3: Agent query returns truncated + unscanned + limit used
 //   AC4: small deltas unchanged (limit == 256); #2065 epoch skip still works
-//   AC5: schema-2146 on query:type-incremental-fidelity-stats
+//   AC5: schema-reverify-max-limit-compat on query:type-incremental-fidelity-stats
 //
 //   #2939 AC1: small dirty + large unrelated pool → closure, cap_hit==0
 //   #2939 AC2: cap hit → pending_full_solve non-empty (no silent starve)
@@ -216,7 +216,7 @@ static void ac2_truncation_pending_drain() {
 static void ac3_agent_query() {
     std::println("\n--- AC3: Agent query truncated + unscanned + limit ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2146") == 2146, "schema-2146");
+    CHECK(href(cs, "schema-reverify-max-limit-compat") == 2146, "schema-reverify-max-limit-compat");
     CHECK(href(cs, "reverify-adaptive-wired") == 1, "wired");
     CHECK(href(cs, "reverify-base-limit") == 256, "base 256");
     CHECK(href(cs, "reverify-max-limit") == 4096, "max 4096");
@@ -290,7 +290,7 @@ static void ac5_schema_source() {
     auto h = read_file("src/compiler/observability_metrics.h");
     CHECK(ixx.find("last_reverify_limit_used") != std::string::npos, "limit accessor");
     CHECK(ixx.find("reverify_limit") != std::string::npos, "reverify_limit public");
-    CHECK(q.find("schema-2146") != std::string::npos, "schema in query");
+    CHECK(q.find("schema-reverify-max-limit-compat") != std::string::npos, "schema in query");
     CHECK(q.find("solve-delta-reverify-limit-used") != std::string::npos, "query key");
     CHECK(h.find("solve_delta_reverify_truncated_total") != std::string::npos, "metric header");
     CHECK(h.find("solve_delta_pending_full_solve_enqueued_total") != std::string::npos,
@@ -457,12 +457,16 @@ static void ac2939_5_metrics_lineage() {
           "AC5: fields.inc nodes");
     CHECK(q.find("delta-reverify-closure-nodes-total") != std::string::npos, "AC5: query nodes");
     CHECK(q.find("delta-reverify-closure-cap-hit-total") != std::string::npos, "AC5: query cap");
-    CHECK(q.find("schema-2939") != std::string::npos, "AC5: schema-2939");
-    CHECK(q.find("schema-2146") != std::string::npos, "AC5: schema-2146 preserved");
-    CHECK(q.find("schema-2356") != std::string::npos, "AC5: schema-2356 preserved");
+    CHECK(q.find("schema-delta-reverify-closure-wired-compat") != std::string::npos,
+          "AC5: schema-delta-reverify-closure-wired-compat");
+    CHECK(q.find("schema-reverify-max-limit-compat") != std::string::npos,
+          "AC5: schema-reverify-max-limit-compat preserved");
+    CHECK(q.find("schema-delta-reverify-expand-wired-compat") != std::string::npos,
+          "AC5: schema-delta-reverify-expand-wired-compat preserved");
     CHECK(h.find("delta_reverify_expand_total") != std::string::npos, "AC5: expand preserved");
     CompilerService cs;
-    CHECK(href(cs, "schema-2939") == 2939, "AC5: schema key wired on query surface");
+    CHECK(href(cs, "schema-delta-reverify-closure-wired-compat") == 2939,
+          "AC5: schema key wired on query surface");
 }
 
 static void ac2939_6_linter_and_no_design() {

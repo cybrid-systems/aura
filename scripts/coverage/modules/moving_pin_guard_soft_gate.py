@@ -90,7 +90,7 @@ def main() -> int:
     must("ac3200_4_quiet_zero_extra", "AC4 test", t)
     must("pin_block || guard_block", "AC4 quiet", arena)
 
-    must("schema-3200", "AC5 query", q)
+    must("schema-mdh-k-moving-pin-guard-soft-gate", "AC5 query", q)
     must("pin-or-guard-soft-gate-total", "AC5 query key", q)
     must("ac3200_5_source_and_linter", "AC5 test", t)
     must("check_domain_gc", "AC5 wiring", wired_text)

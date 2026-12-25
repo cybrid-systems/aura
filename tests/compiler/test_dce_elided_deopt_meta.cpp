@@ -1,6 +1,7 @@
 // @category: unit
 // @reason: Issue #2611 — stamp mutation_id + narrow_evidence on elided CastOp
-//          deopt meta; query:dead-coercion-layered-stats schema-2611.
+//          deopt meta; query:dead-coercion-layered-stats
+//          schema-coercion-dual-require-wired-compat-a.
 //
 //   AC1: Elide CastOp with narrow_evidence under production → forced deopt
 //        expose surfaces same mid/evidence on layered-stats query
@@ -124,7 +125,8 @@ static void ac1_production_elide_expose() {
     }
 
     CompilerService cs;
-    CHECK(href(cs, "schema-2611") == 2611, "AC1: schema-2611");
+    CHECK(href(cs, "schema-coercion-dual-require-wired-compat-a") == 2611,
+          "AC1: schema-coercion-dual-require-wired-compat-a");
     CHECK(href(cs, "deopt-meta-last-mid") == static_cast<std::int64_t>(mid), "AC1: query last-mid");
     CHECK(href(cs, "deopt-meta-last-evidence") == static_cast<std::int64_t>(evidence),
           "AC1: query last-evidence");
@@ -191,15 +193,18 @@ static void ac3_soft_empty_cone() {
 
 // ── AC4: schema + source-cite ──
 static void ac4_schema_source_cite() {
-    std::println("\n--- #2611 AC4: schema-2611 + source-cite ---");
+    std::println("\n--- #2611 AC4: schema-coercion-dual-require-wired-compat-a + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2611") == 2611, "AC4: schema-2611");
-    CHECK(href(cs, "issue-2611") == 2611, "AC4: issue-2611");
+    CHECK(href(cs, "schema-coercion-dual-require-wired-compat-a") == 2611,
+          "AC4: schema-coercion-dual-require-wired-compat-a");
+    CHECK(href(cs, "signature-coercion-dual-require-wired-compat-a") == 2611,
+          "AC4: signature-coercion-dual-require-wired-compat-a");
     CHECK(href(cs, "deopt-meta-wired") == 1, "AC4: wired");
     // Preserve #2556 / #2562 lineage keys.
-    CHECK(href(cs, "schema-2556") == 2556 || href(cs, "full-scan-runs") >= 0,
+    CHECK(href(cs, "schema-pipeline-runs-total-compat") == 2556 || href(cs, "full-scan-runs") >= 0,
           "AC4: #2556 lineage retained");
-    CHECK(href(cs, "schema-2562") == 2562 || href(cs, "coercion-dual-require-wired") == 1,
+    CHECK(href(cs, "schema-coercion-dual-require-wired-compat") == 2562 ||
+              href(cs, "coercion-dual-require-wired") == 1,
           "AC4: #2562 lineage retained");
 
     const auto pass = read_file("src/compiler/pass_impls.ixx");
@@ -208,7 +213,8 @@ static void ac4_schema_source_cite() {
     CHECK(pass.find("Issue #2611") != std::string::npos, "AC4: pass_impls cites #2611");
     CHECK(meta.find("Issue #2611") != std::string::npos || meta.find("#2611") != std::string::npos,
           "AC4: dce_elided_deopt_meta.h cites #2611");
-    CHECK(::aura::test::aura_cxx_string_has(query, "schema-2611"), "AC4: query schema-2611");
+    CHECK(::aura::test::aura_cxx_string_has(query, "schema-coercion-dual-require-wired-compat-a"),
+          "AC4: query schema-coercion-dual-require-wired-compat-a");
     CHECK(meta.find("stamp_elided_cast_deopt_meta") != std::string::npos, "AC4: stamp API");
     CHECK(meta.find("expose_last_deopt_meta") != std::string::npos, "AC4: expose API");
 }

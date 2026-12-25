@@ -13,7 +13,7 @@ Contract (one row per AC):
   AC3  make_security_schedule_input_live fills the signal; try_acquire
        / try_acquire_for_region already consume via admit_security_schedule.
   AC4  query:security-schedule-gate additive keys wal-append-fail-breach,
-       would-deny-admit, schema-3211; schema-2590 preserved.
+       would-deny-admit, schema-aura-orch-k-security-schedule-wal-append-fail; schema-security-schedule-gate-wired-compat preserved.
   AC5  WAL-off / no-fail: live helper two relaxed loads then false.
   AC6  tests extend test_security_schedule_gate; linter wired; no invent;
        no extra metrics bus.
@@ -74,8 +74,8 @@ def main() -> int:
     # AC4
     must("wal-append-fail-breach", "AC4 query key", prim)
     must("would-deny-admit", "AC4 query would-deny-admit", prim)
-    must("schema-3211", "AC4 schema", prim)
-    must("schema-2590", "AC4 2590 preserved", prim)
+    must("schema-aura-orch-k-security-schedule-wal-append-fail", "AC4 schema", prim)
+    must("schema-security-schedule-gate-wired-compat", "AC4 2590 preserved", prim)
     must("3211 AC4", "AC4 test", test)
 
     # AC5

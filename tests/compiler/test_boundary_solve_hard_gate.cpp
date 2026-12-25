@@ -6,7 +6,7 @@
 //   AC2: Soft + small non-linear dirty observes truncated_seen without force
 //   AC3: Composite commit reuses #2180 path; truncated → solve_ok false
 //   AC4: TIMEOUT/truncated surfaces unresolved_affected_nodes via sdo
-//   AC5: schema-2260 + source-cite map for gate sites
+//   AC5: schema-boundary-solve-hard-gate-wired-compat + source-cite map for gate sites
 
 #include "test_harness.hpp"
 #include "compiler/typed_mutation_audit.h"
@@ -217,10 +217,13 @@ static void ac4_unresolved_export() {
 }
 
 static void ac5_schema_and_source_cite() {
-    std::println("\n--- AC5: schema-2260 + source-cite gate sites ---");
+    std::println(
+        "\n--- AC5: schema-boundary-solve-hard-gate-wired-compat + source-cite gate sites ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2260") == 2260, "schema-2260");
-    CHECK(href(cs, "issue-2260") == 2260, "issue-2260");
+    CHECK(href(cs, "schema-boundary-solve-hard-gate-wired-compat") == 2260,
+          "schema-boundary-solve-hard-gate-wired-compat");
+    CHECK(href(cs, "signature-boundary-solve-hard-gate-wired-compat") == 2260,
+          "signature-boundary-solve-hard-gate-wired-compat");
     CHECK(href(cs, "boundary-solve-hard-gate-wired") == 1, "wired");
     CHECK(href(cs, "boundary-solve-hard-gate-total") >= 0, "hard-gate-total key");
     CHECK(href(cs, "boundary-solve-full-resync-total") >= 0, "full-resync key");

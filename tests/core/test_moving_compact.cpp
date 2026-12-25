@@ -142,7 +142,7 @@ void ac2256_moving_compact_production_default() {
           "AC4: bytes_reclaimed_total field");
     CHECK(met.find("pin_hits_total{0}") != std::string::npos, "AC4: pin_hits_total field");
     CHECK(met.find("remap_us_total{0}") != std::string::npos, "AC4: remap_us_total field");
-    // AC4: 4 query keys + schema-2256 lineage
+    // AC4: 4 query keys + schema-moving-compact-wired-compat lineage
     CHECK(q.find("compact-count-total") != std::string::npos, "AC4: compact-count-total query key");
     CHECK(q.find("bytes-reclaimed-total") != std::string::npos,
           "AC4: bytes-reclaimed-total query key");
@@ -150,8 +150,10 @@ void ac2256_moving_compact_production_default() {
     CHECK(q.find("remap-us-total") != std::string::npos, "AC4: remap-us-total query key");
     CHECK(q.find("moving-compact-wired") != std::string::npos,
           "AC4: moving-compact-wired sentinel");
-    CHECK(q.find("schema-2256") != std::string::npos, "AC4: schema-2256 lineage");
-    CHECK(q.find("issue-2256") != std::string::npos, "AC4: issue-2256 lineage");
+    CHECK(q.find("schema-moving-compact-wired-compat") != std::string::npos,
+          "AC4: schema-moving-compact-wired-compat lineage");
+    CHECK(q.find("signature-moving-compact-wired-compat") != std::string::npos,
+          "AC4: signature-moving-compact-wired-compat lineage");
     // AC2: SoA index-remap contract
     CHECK(soa.find("index-remap contract") != std::string::npos,
           "AC2: SoA index-remap contract marker");
@@ -253,10 +255,12 @@ void ac2342_4_query_schema(CompilerService& cs) {
           "AC_2342_4.6: pin_registry_lock_wait_us_total reachable (snake)");
     CHECK(href(cs, "query:lifetime-contract-snapshot", "pin-registry-shard-wired") == 1,
           "AC_2342_4.7: pin-registry-shard-wired == 1 (proves #2342 wired)");
-    CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-2342") == 2342,
-          "AC_2342_4.8: schema-2342 == 2342");
-    CHECK(href(cs, "query:lifetime-contract-snapshot", "issue-2342") == 2342,
-          "AC_2342_4.9: issue-2342 == 2342");
+    CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-pin-registry-shard-wired-compat") ==
+              2342,
+          "AC_2342_4.8: schema-pin-registry-shard-wired-compat == 2342");
+    CHECK(href(cs, "query:lifetime-contract-snapshot",
+               "signature-pin-registry-shard-wired-compat") == 2342,
+          "AC_2342_4.9: signature-pin-registry-shard-wired-compat == 2342");
 }
 
 // Issue #2342 AC_2342_5: source-cite grep verifier. Each #2342 file
@@ -288,8 +292,8 @@ void ac2342_5_source_cite() {
     // Issue cite appears in lifetime_pin.hh; fallback probe for the
     // primary keyword (drop the optional secondary if absent).
     check(std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/evaluator_primitives_obs_jit.cpp",
-          {"Issue #2342", "pin-registry-shard-count", "pin-registry-shard-wired", "schema-2342",
-           "issue-2342"},
+          {"Issue #2342", "pin-registry-shard-count", "pin-registry-shard-wired",
+           "schema-pin-registry-shard-wired-compat", "signature-pin-registry-shard-wired-compat"},
           "evaluator_primitives_obs_jit.cpp");
 }
 
@@ -748,11 +752,12 @@ int run_test_moving_compact() {
                   "AC_M4: stale gen pin fails validate(current gen)");
         }
 
-        // Query surface schema-2166.
+        // Query surface schema-aura-ast-k-moving-compact.
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-        CHECK(href(cs, "query:arena-live-compact-stats", "schema-2166") == 2166,
-              "AC_M4: schema-2166 on arena-live-compact-stats");
+        CHECK(href(cs, "query:arena-live-compact-stats", "schema-aura-ast-k-moving-compact") ==
+                  2166,
+              "AC_M4: schema-aura-ast-k-moving-compact on arena-live-compact-stats");
         CHECK(href(cs, "query:arena-live-compact-stats", "moving-compact-wired") == 1, "wired");
         CHECK(href(cs, "query:arena-live-compact-stats", "live-compact-moving-count") >= 0,
               "moving count key");

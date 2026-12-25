@@ -6,17 +6,16 @@
 //        MutationBoundaryGuard success path
 //   AC2: after mutate:rebind / set-body, cascade metric advances
 //   AC3: subsequent eval-current sees updated result (no manual invalidate)
-//   AC4: query:incremental-relower-stats schema-2038 + latency keys
-//   AC5: cascade is scoped (defines marked) not global no-op when log empty
-//   AC6: latency samples track cascade invocations
+//   AC4: query:incremental-relower-stats schema-post-mutate-push-cascade-wired-compat + latency
+//   keys AC5: cascade is scoped (defines marked) not global no-op when log empty AC6: latency
+//   samples track cascade invocations
 //
 // Issue #2988: mutate success must drive DefUse / IR / JIT invalidate.
 //   ac2988_1 rebind then eval-current sees new body (no stale JIT)
-//   ac2988_2 query:mutate-invalidate-stats + incremental-relower schema-2988
-//   ac2988_3 binding_gen / jit / dirty counters advance
-//   ac2988_4 atomic-batch suppress extra bumps (source-cite)
-//   ac2988_5 multi-round mutate → eval
-//   ac2988_6 linter + no docs/design / invent test
+//   ac2988_2 query:mutate-invalidate-stats + incremental-relower
+//   schema-mutate-invalidate-precise-wired-compat ac2988_3 binding_gen / jit / dirty counters
+//   advance ac2988_4 atomic-batch suppress extra bumps (source-cite) ac2988_5 multi-round mutate →
+//   eval ac2988_6 linter + no docs/design / invent test
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -75,7 +74,8 @@ static void ac1_source() {
           "cascade metric");
     CHECK(met.find("post_mutate_incremental_latency_us_total") != std::string::npos,
           "latency metric");
-    CHECK(!q.empty() && q.find("schema-2038") != std::string::npos, "query schema-2038");
+    CHECK(!q.empty() && q.find("schema-post-mutate-push-cascade-wired-compat") != std::string::npos,
+          "query schema-post-mutate-push-cascade-wired-compat");
 }
 
 static void ac2_cascade_metric() {
@@ -109,20 +109,23 @@ static void ac3_eval_sees_update() {
 }
 
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query schema-2038 ---");
+    std::println("\n--- AC4: query schema-post-mutate-push-cascade-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 1)\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2038") == 2038, "schema-2038");
-    CHECK(href(cs, "issue-2038") == 2038, "issue-2038");
+    CHECK(href(cs, "schema-post-mutate-push-cascade-wired-compat") == 2038,
+          "schema-post-mutate-push-cascade-wired-compat");
+    CHECK(href(cs, "signature-post-mutate-push-cascade-wired-compat") == 2038,
+          "signature-post-mutate-push-cascade-wired-compat");
     CHECK(href(cs, "post-mutate-push-cascade-wired") == 1, "wired");
     CHECK(href(cs, "post_mutate_incremental_cascade_total") >= 0, "cascade key");
     CHECK(href(cs, "post_mutate_incremental_latency_us_total") >= 0, "latency key");
     CHECK(href(cs, "post_mutate_incremental_latency_samples") >= 0, "samples key");
     // Lineage retained
-    CHECK(href(cs, "schema-2033") == 2033, "schema-2033 retained");
+    CHECK(href(cs, "schema-cache-stamp-restamp-wired-compat") == 2033,
+          "schema-cache-stamp-restamp-wired-compat retained");
 }
 
 static void ac5_scoped_not_empty_no_op() {
@@ -171,15 +174,19 @@ static void ac2988_2_query_stats() {
     std::println("\n--- #2988 AC2: query:mutate-invalidate-stats ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    CHECK(href_inv(cs, "schema-2988") == 2988, "2988 AC2: schema-2988");
-    CHECK(href_inv(cs, "issue-2988") == 2988, "2988 AC2: issue-2988");
+    CHECK(href_inv(cs, "schema-mutate-invalidate-precise-wired-compat") == 2988,
+          "2988 AC2: schema-mutate-invalidate-precise-wired-compat");
+    CHECK(href_inv(cs, "signature-mutate-invalidate-precise-wired-compat") == 2988,
+          "2988 AC2: signature-mutate-invalidate-precise-wired-compat");
     CHECK(href_inv(cs, "precise-wired") == 1, "2988 AC2: precise default");
     CHECK(href_inv(cs, "dirty-nodes") >= 0, "2988 AC2: dirty-nodes");
     CHECK(href_inv(cs, "defuse-bumps") >= 0, "2988 AC2: defuse-bumps");
     CHECK(href_inv(cs, "jit-invalidate-count") >= 0, "2988 AC2: jit-invalidate-count");
     CHECK(href_inv(cs, "binding-gen-bumps") >= 0, "2988 AC2: binding-gen-bumps");
-    CHECK(href(cs, "schema-2988") == 2988, "2988 AC2: incremental-relower schema-2988");
-    CHECK(href(cs, "schema-2038") == 2038, "2988 AC2: schema-2038 retained");
+    CHECK(href(cs, "schema-mutate-invalidate-precise-wired-compat") == 2988,
+          "2988 AC2: incremental-relower schema-mutate-invalidate-precise-wired-compat");
+    CHECK(href(cs, "schema-post-mutate-push-cascade-wired-compat") == 2038,
+          "2988 AC2: schema-post-mutate-push-cascade-wired-compat retained");
 }
 
 static void ac2988_3_counters_advance() {

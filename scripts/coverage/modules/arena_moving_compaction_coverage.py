@@ -9,7 +9,7 @@ Contract (5 AC from issue body):
        remain valid; no UAF under TSan stress.
   AC3: Pin + remap path is zero-overhead when no compact occurs.
   AC4: Metrics + query surface for compact_count, bytes_reclaimed,
-       pin_hits, remap_us (+ schema-2256 lineage).
+       pin_hits, remap_us (+ schema-moving-compact-wired-compat lineage).
   AC5: 10k-mutation soak with Moving on shows bounded fragmentation.
 
 This linter is the source-of-truth for the production surface. A
@@ -97,7 +97,11 @@ def check() -> list:
         "AC4: 4 query keys + moving-compact-wired sentinel missing",
         fails,
     )
-    _must("schema-2256" in q and "issue-2256" in q, "AC4: schema-2256 / issue-2256 lineage missing", fails)
+    _must(
+        "schema-moving-compact-wired-compat" in q and "signature-moving-compact-wired-compat" in q,
+        "AC4: schema-moving-compact-wired-compat / signature-moving-compact-wired-compat lineage missing",
+        fails,
+    )
     _mut_shape = (
         shape.find("g_moving_compact_count_total") != -1 and shape.find("g_moving_compact_remap_us_total") != -1
     )

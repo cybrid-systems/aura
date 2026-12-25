@@ -7,7 +7,7 @@
 //   AC2: After Guard dtor, bit clear; GC request can proceed (absent other).
 //   AC3: Nested Guard does not double-arm; single outer release clears bit.
 //   AC4: Combined Panic + MutationHold: release order keeps the other armed.
-//   AC5: query:gc-defer-reason-stats schema-2204 + arm-mutation-hold-total.
+//   AC5: query:gc-defer-reason-stats schema-unified-defer-wired-compat + arm-mutation-hold-total.
 //   AC6: Soft #1493 hold-µs tune remains (source-cite); MutationHold is
 //        additional hard gate.
 
@@ -221,18 +221,20 @@ static void ac4_combined_panic_and_hold() {
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: query schema-2204 ---");
+    std::println("\n--- AC5: query schema-unified-defer-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 3 3)").has_value(), "warm");
-    CHECK(href(cs, "schema-2204") == 2204, "schema-2204");
-    CHECK(href(cs, "issue-2204") == 2204, "issue-2204");
+    CHECK(href(cs, "schema-unified-defer-wired-compat") == 2204,
+          "schema-unified-defer-wired-compat");
+    CHECK(href(cs, "signature-unified-defer-wired-compat") == 2204,
+          "signature-unified-defer-wired-compat");
     CHECK(href(cs, "mutation-hold-wired") == 1, "mutation-hold-wired");
     CHECK(href(cs, "arm-mutation-hold-total") >= 0, "arm-mutation-hold-total");
     CHECK(href(cs, "mutation-hold-depth") >= 0, "mutation-hold-depth");
     CHECK(href(cs, "request-deferred-mutation-hold-total") >= 0,
           "request-deferred-mutation-hold-total");
     // Lineage
-    CHECK(href(cs, "schema-2088") == 2088, "schema-2088 retained");
+    CHECK(href(cs, "schema-schema-compat-l") == 2088, "schema-schema-compat-l retained");
     CHECK(href(cs, "unified-defer-wired") == 1, "unified-defer-wired");
 }
 

@@ -59,13 +59,13 @@ def main() -> int:
     must('insert_kv("typed-summary-from-wal", typed_summary_from_wal)', "AC2 evolution key", sec)
     must('insert_kv("typed-kind", typed_kind)', "AC2 typed-kind", sec)
     must("typed_kind =", "AC2 do not rewrite old typed_kind/typed_outcome names", sec)
-    must("kEvolutionAuditDecisionPlannedKeys = 104", "AC2 planned 72 (#3339 headroom)", sec)
+    must("kEvolutionAuditDecisionPlannedKeys = 80", "AC2 planned 72 (#3339 headroom)", sec)
 
     must("kAuditWalMagic[8]", "AC3 mutation magic unchanged", wal)
     must("kAuditWalVersion = 1", "AC3 version 1", wal)
     must("typed_summary_wal_persisted_total", "AC3 WAL metric end", wal)
     must("typed_summary_wal_persisted_total", "AC3 typed counters end", header)
-    must("schema-3242", "AC3 schema-3242", sec)
+    must("schema-typed-summary-wal", "AC3 schema-typed-summary-wal", sec)
     if "kAuditWalVersion = 2" in wal:
         fails.append("AC3: mutated mutation WAL version (must stay 1)")
 
@@ -74,7 +74,7 @@ def main() -> int:
     must("ac3242_3_mid0", "AC4 mid=0 test", unify)
 
     must("ac3242_1_wal_hit", "AC5 AC1 test", unify)
-    must("schema-3242", "AC5 facade", facade)
+    must("schema-typed-summary-wal", "AC5 facade", facade)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_3242.cpp").is_file():
         fails.append("AC5: tests/core/test_issue_3242.cpp present (forbidden #81967)")

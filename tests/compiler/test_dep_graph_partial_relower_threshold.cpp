@@ -6,7 +6,7 @@
 //   AC2: should_partial_relower / estimate_relower_blocks honor threshold
 //   AC3: explicit-threshold pure overloads (4 / 8 / 16)
 //   AC4: dep_graph_edge_reject_stale + generation metrics exist
-//   AC5: query:incremental-relower-stats schema-2032 + wire flags
+//   AC5: query:incremental-relower-stats schema-partial-relower-threshold-wired-compat + wire flags
 //   AC6: threshold change affects decision; reset restores default 8
 //   AC7: service smoke — record_dependency / invalidate still work
 
@@ -68,7 +68,9 @@ static void ac1_source() {
     CHECK(!met.empty() && met.find("dep_graph_edge_reject_stale_total") != std::string::npos,
           "metrics reject");
     CHECK(met.find("partial_relower_threshold_used") != std::string::npos, "metrics thr used");
-    CHECK(!q.empty() && q.find("schema-2032") != std::string::npos, "query schema-2032");
+    CHECK(!q.empty() &&
+              q.find("schema-partial-relower-threshold-wired-compat") != std::string::npos,
+          "query schema-partial-relower-threshold-wired-compat");
 }
 
 static void ac2_threshold_decision() {
@@ -124,15 +126,18 @@ static void ac4_metrics_exist() {
 }
 
 static void ac5_query_schema() {
-    std::println("\n--- AC5: query:incremental-relower-stats schema-2032 ---");
+    std::println("\n--- AC5: query:incremental-relower-stats "
+                 "schema-partial-relower-threshold-wired-compat ---");
     reset_partial_relower_threshold_for_test();
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
     auto h = cs.eval("(engine:metrics \"query:incremental-relower-stats\")");
     CHECK(h && is_hash(*h), "hash");
-    CHECK(href(cs, "schema-2032") == 2032, "schema-2032");
-    CHECK(href(cs, "issue-2032") == 2032, "issue-2032");
+    CHECK(href(cs, "schema-partial-relower-threshold-wired-compat") == 2032,
+          "schema-partial-relower-threshold-wired-compat");
+    CHECK(href(cs, "signature-partial-relower-threshold-wired-compat") == 2032,
+          "signature-partial-relower-threshold-wired-compat");
     CHECK(href(cs, "dep-graph-stale-reject-wired") == 1, "reject wired");
     CHECK(href(cs, "partial-relower-threshold-wired") == 1, "thr wired");
     CHECK(href(cs, "partial-relower-threshold") == 8, "thr current 8");
@@ -167,7 +172,7 @@ static void ac7_service_smoke() {
         CHECK(m->dep_graph_generation_total.load() >= gen0, "gen non-decreasing");
     }
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval ok after invalidate");
-    CHECK(href(cs, "schema-2032") == 2032, "schema after");
+    CHECK(href(cs, "schema-partial-relower-threshold-wired-compat") == 2032, "schema after");
 }
 
 static void ac3656_threshold_source_cite() {

@@ -4,7 +4,7 @@
 //   #1377: IR SoA dual-emit (gated behind opt-in flag, default off) — original gate
 //   #1629: refine #1377 — feature flag default false, 100× stress, schema-1629 keys
 //   #1920: Phase 2 adoption — IRModuleV2View + walk_soa_function_hotpath + to_aos_module,
-//          DCE / TypeProp / ConstFold on IRModuleV2, schema-1920
+//          DCE / TypeProp / ConstFold on IRModuleV2, schema-constfold-soa-run-wired-compat
 //
 //   AC1:  CompilerService dual-emit default false (#1377)
 //   AC2:  process flag default false (#1377)
@@ -22,7 +22,7 @@
 //   AC14: consumer family counters (lowering/pass/jit/executor) (#1920)
 //   AC15: dirty_block_driven_skips / clean hit rate (#1920)
 //   AC16: shape/linear column consults + capture dirty marks (#1920)
-//   AC17: query:soa-adoption-stats schema-1920 keys (#1920)
+//   AC17: query:soa-adoption-stats schema-constfold-soa-run-wired-compat keys (#1920)
 //   AC18: multi-round mutate stress (capture dirty advances) (#1920)
 //   AC19: #1629 lineage schema retained (#1920)
 //   AC20: absorb / SoAtoAoSBridge early-out when single-emit (#1629)
@@ -315,7 +315,8 @@ static void ac1920_5_shape_capture() {
 }
 
 static void ac1920_6_schema() {
-    std::println("\n--- AC17: query:soa-adoption-stats schema-1920 (#1920 AC6) ---");
+    std::println("\n--- AC17: query:soa-adoption-stats schema-constfold-soa-run-wired-compat "
+                 "(#1920 AC6) ---");
     CompilerService cs;
     auto mod = make_sample_mod();
     ConstantFoldingWrap cf;
@@ -323,8 +324,10 @@ static void ac1920_6_schema() {
     auto h = cs.eval("(engine:metrics \"query:soa-adoption-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:soa-adoption-stats", "schema") == 1629, "lineage 1629");
-    CHECK(href(cs, "query:soa-adoption-stats", "schema-1920") == 1920, "schema-1920");
-    CHECK(href(cs, "query:soa-adoption-stats", "issue-1920") == 1920, "issue-1920");
+    CHECK(href(cs, "query:soa-adoption-stats", "schema-constfold-soa-run-wired-compat") == 1920,
+          "schema-constfold-soa-run-wired-compat");
+    CHECK(href(cs, "query:soa-adoption-stats", "signature-constfold-soa-run-wired-compat") == 1920,
+          "signature-constfold-soa-run-wired-compat");
     CHECK(href(cs, "query:soa-adoption-stats", "migration-phase") == 2, "phase 2");
     CHECK(href(cs, "query:soa-adoption-stats", "phase2-consumer-wired") == 1, "wired");
     CHECK(href(cs, "query:soa-adoption-stats", "dce-soa-run-wired") == 1, "dce wired");
@@ -350,7 +353,8 @@ static void ac1920_7_mutate_stress() {
             std::format("(mutate :rebind \"f\" \"(lambda (x) (+ x {}))\" \"i1920\")", i % 5));
         (void)cs.eval("(eval-current)");
     }
-    CHECK(href(cs, "query:soa-adoption-stats", "schema-1920") == 1920, "schema holds");
+    CHECK(href(cs, "query:soa-adoption-stats", "schema-constfold-soa-run-wired-compat") == 1920,
+          "schema holds");
     CHECK(href(cs, "query:soa-adoption-stats", "capture-dirty-marks") >= cap0, "capture non-dec");
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");
 }

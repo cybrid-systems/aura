@@ -16,7 +16,7 @@ Contract (one row per AC):
      Zero extra work preserved.
   AC4 src/compiler/evaluator_primitives_obs_eval.cpp exposes additive
      query sentinel: live-closure-sync-remount-anon-prod-default-wired
-     + schema-2666 + issue-2666.
+     + schema-live-closure-sync-remount-anon-prod-default-wired-compat + signature-live-closure-sync-remount-anon-prod-default-wired-compat.
   AC5 tests/compiler/test_anonymous_residual_stable_id_policy.cpp
      extended with #2666 AC1-AC4 source-cite block (per #81967 — no
      new issue-suffix file).
@@ -74,8 +74,8 @@ def main() -> int:
 
     # AC4 — query_keys_added
     must("live-closure-sync-remount-anon-prod-default-wired", "AC4", obs)
-    must("schema-2666", "AC4", obs)
-    must("issue-2666", "AC4", obs)
+    must("schema-live-closure-sync-remount-anon-prod-default-wired-compat", "AC4", obs)
+    must("signature-live-closure-sync-remount-anon-prod-default-wired-compat", "AC4", obs)
 
     # AC5 — test file extension
     must("ac2666_1_production_default_enabled", "AC5", test)

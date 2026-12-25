@@ -5,7 +5,7 @@
 //   AC1: Sampled incomplete → recover restores dual fields OR escalate
 //   AC2: complete / no miss → zero recover/escalate counters
 //   AC3: Full/#2221 hard-reject path preserved; Soft default observe
-//   AC4: additive schema-2561 + source-cite
+//   AC4: additive schema-blame-soft-recover-wired-compat + source-cite
 //   AC5: existing blame_commit_* / coercion_provenance_* remain authoritative
 
 #include "core/runtime_config.hh"
@@ -223,7 +223,7 @@ static void ac3_full_and_soft_observe() {
 
 // ── AC4: schema + source-cite ──
 static void ac4_schema_source() {
-    std::println("\n--- #2561 AC4: schema-2561 + source-cite ---");
+    std::println("\n--- #2561 AC4: schema-blame-soft-recover-wired-compat + source-cite ---");
     const auto pol = read_file("src/compiler/coercion_provenance_policy.hh");
     CHECK(pol.find("#2561") != std::string::npos, "AC4: policy cites #2561");
     CHECK(pol.find("g_blame_soft_recover_total") != std::string::npos, "AC4: recover counter");
@@ -244,19 +244,22 @@ static void ac4_schema_source() {
 
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
-    CHECK(q.find("schema-2561") != std::string::npos, "AC4: schema-2561 in query");
+    CHECK(q.find("schema-blame-soft-recover-wired-compat") != std::string::npos,
+          "AC4: schema-blame-soft-recover-wired-compat in query");
     CHECK(q.find("blame-soft-recover-total") != std::string::npos, "AC4: recover query key");
     CHECK(q.find("query:type-incremental-fidelity-stats") != std::string::npos,
           "AC4: fidelity query host");
 
     reset_a();
     CompilerService cs;
-    CHECK(href(cs, "schema-2561") == 2561, "AC4: live fidelity schema-2561");
+    CHECK(href(cs, "schema-blame-soft-recover-wired-compat") == 2561,
+          "AC4: live fidelity schema-blame-soft-recover-wired-compat");
     CHECK(href(cs, "blame-soft-recover-total") >= 0, "AC4: recover total queryable");
     CHECK(href(cs, "blame-soft-recover-fail-total") >= 0, "AC4: fail total queryable");
     CHECK(href(cs, "blame-soft-escalate-total") >= 0, "AC4: escalate total queryable");
     CHECK(href(cs, "blame-soft-recover-wired") == 1, "AC4: wired flag");
-    CHECK(href_health(cs, "schema-2561") == 2561, "AC4: health schema-2561");
+    CHECK(href_health(cs, "schema-blame-soft-recover-wired-compat") == 2561,
+          "AC4: health schema-blame-soft-recover-wired-compat");
 }
 
 // ── AC5: existing counters authoritative ──

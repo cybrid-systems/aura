@@ -7,7 +7,7 @@ Contract:
   AC2 production/HARD streak → gate reject
   AC3 under budget streak reset
   AC4 first over-budget force-JIT without reject
-  AC5 schema-2459 + lineage + wiring
+  AC5 schema-castop-density-production-default-wired-compat + lineage + wiring
 
 Exit 0 = all rows satisfied.
 """
@@ -64,12 +64,12 @@ def main() -> int:
     must("AC4: no gate reject on first fire", "AC4", test)
     must("production_defaults_active", "AC4", pol)
 
-    must("schema-2459", "AC5", q)
+    must("schema-castop-density-production-default-wired-compat", "AC5", q)
     must("castop-density-streak", "AC5", q)
     must("castop-density-gate-reject-total", "AC5", q)
     must("castop-density-production-default-wired", "AC5", q)
-    must("schema-2358", "AC5", q)
-    must("schema-2319", "AC5", q)
+    must("schema-castop-density-hard-action-wired-compat", "AC5", q)
+    must("schema-castop-density-hard-wired-compat", "AC5", q)
     must("castop_density_streak", "AC5", met)
     must("castop_density_gate_reject_total", "AC5", fields)
     must("test_castop_density_closed_loop", "gate", cmake)

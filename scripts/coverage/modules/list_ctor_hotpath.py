@@ -84,7 +84,7 @@ def main() -> int:
     must("soft-hit-total" in obs, "AC4: stats soft-hit")
     must("unlimited-bypass-total" in obs, "AC4: stats bypass")
     must("recommend" in obs, "AC4: stats recommend")
-    must("schema-2997" in obs, "AC4: schema-2997")
+    must("schema-prim-heap-quota-hot-path" in obs, "AC4: schema-prim-heap-quota-hot-path")
     must("create(32)" in obs, "AC4: hash capacity for new keys")
 
     doc = _read("docs/stdlib/prim-heap-quota.md")
@@ -98,7 +98,7 @@ def main() -> int:
     must("list-ref" in test, "AC5: single-fiber list-ref smoke")
 
     suite = _read("tests/suite/prim_heap_quota.aura")
-    must("schema-2997" in suite, "AC6: suite schema-2997")
+    must("schema-prim-heap-quota-hot-path" in suite, "AC6: suite schema-prim-heap-quota-hot-path")
     must("lock-hold-ns" in suite, "AC6: suite lock-hold")
     must("recommend" in suite, "AC6: suite recommend")
     must("soft-hit-total" in suite, "AC6: suite soft-hit")

@@ -71,9 +71,9 @@
   (check (member "kind" keys))
   (check (member "span" keys))
   (check (member "name-span" keys))
-  (check (not (member "issue-2933" keys)))
-  (check (not (member "schema-2192" keys)))
-  (check (not (member "schema-3137" keys)))
+  (check (not (member "signature-query-result-wired-compat" keys)))
+  (check (not (member "schema-query-result-wired-compat" keys)))
+  (check (not (member "schema-query-result-tag-compat-a" keys)))
   (check (not (member "query-result-tag" keys)))
   (check (not (member "matches" keys))))
 

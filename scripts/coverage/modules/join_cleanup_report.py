@@ -82,7 +82,7 @@ def main() -> int:
 
     # ── AC2: Ok / Timeout / Cancelled zero-cost (no new keys) ──
     # The new keys (still-running, reclaim-age-ms, deferred-cleanup,
-    # schema-2885, issue-2885, agent-join-still-running-wired) MUST be
+    # schema-mailbox-held-compat, signature-mailbox-held-compat, agent-join-still-running-wired) MUST be
     # guarded by an `if (jr.status == JoinStatus::Reclaimed)` block —
     # not unconditional. Source-cite check below.
     if posture.count("if (jr.status == aura::serve::JoinStatus::Reclaimed)") < 2:
@@ -138,19 +138,19 @@ def main() -> int:
     # ── AC4: join_reclaimed_deferred_cleanup_total still bumps + additive schema ──
     must("join_reclaimed_deferred_cleanup_total", "AC4", agent_spawn)
     must("agent_join_reclaimed_total", "AC4", agent_spawn)
-    must("schema-2885", "AC4", posture)
-    must("issue-2885", "AC4", posture)
+    must("schema-mailbox-held-compat", "AC4", posture)
+    must("signature-mailbox-held-compat", "AC4", posture)
     must("agent-join-still-running-wired", "AC4", posture)
     # Still-running + reclaim-age-ms + deferred-cleanup keys exposed.
     must("still-running", "AC4", posture)
     must("reclaim-age-ms", "AC4", posture)
     must("deferred-cleanup", "AC4", posture)
-    must("schema-2743", "AC4", posture)
+    must("schema-schema-compat-z", "AC4", posture)
     must("agent_join_reclaimed_total", "AC4", agent_spawn)
 
     # ── AC5: Soft / unit / sandbox=off regression green (#2743 unchanged) ──
-    must("schema-2743", "AC5", posture)
-    must("issue-2743", "AC5", posture)
+    must("schema-schema-compat-z", "AC5", posture)
+    must("signature-schema-compat-i", "AC5", posture)
     must('status="reclaimed"', "AC5", posture)
     # The new keys are guarded by Reclaimed check (per AC2) — Soft path
     # never triggers Reclaimed, so the new code path is inert under Soft.
@@ -158,7 +158,7 @@ def main() -> int:
     # ── AC6: source-cite + tests; no docs/design/; no invent ──
     must("Issue #2885", "AC6", fiber_h)
     must("Issue #2885", "AC6", agent_spawn)
-    must("schema-2885", "AC6", posture)
+    must("schema-mailbox-held-compat", "AC6", posture)
     must("2885", "AC6", test_drain)
     if "check_domain_misc" not in wired_text:
         fails.append("AC6: run_checks.py does not discover #2885 linter")

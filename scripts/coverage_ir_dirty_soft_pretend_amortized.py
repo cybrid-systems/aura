@@ -22,7 +22,7 @@ Gate rows:
       still exported); ir_dirty_batch_only_hard env contract intact
       (env=0 / env=1 / unset→probe); no Production batch API removal.
   G4  query:soa-dirty-stats (evaluator_primitives_obs_jit.cpp) surfaces
-      schema-4168 + issue-4168 + ir-dirty-pretend-amortized +
+      schema-ir-dirty-batch-only-production-smoke-wired-compat + signature-ir-dirty-batch-only-production-smoke-wired-compat + ir-dirty-pretend-amortized +
       ir-dirty-hp-amortization-ready + ir-dirty-honesty-wired.
   G5  test ACs in test_batch_dirty_discipline (#81967): ac4168_1..ac4168_4
       present and dispatched in run_test_batch_dirty_discipline.
@@ -116,8 +116,8 @@ def main() -> int:
     )
     # G4: dashboard keys on query:soa-dirty-stats.
     for key in (
-        '"schema-4168"',
-        '"issue-4168"',
+        '"schema-ir-dirty-batch-only-production-smoke-wired-compat"',
+        '"signature-ir-dirty-batch-only-production-smoke-wired-compat"',
         '"ir-dirty-pretend-amortized"',
         '"ir-dirty-hp-amortization-ready"',
         '"ir-dirty-honesty-wired"',

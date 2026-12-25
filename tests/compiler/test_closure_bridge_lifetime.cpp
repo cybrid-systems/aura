@@ -5,11 +5,11 @@
 // unified metrics (refine #1888 #1926 #1947 #1895 #1928).
 //
 //   AC1: source cites #1929 (make_closure_view + ClosureView + apply)
-//   AC2: query:closure-view-lifetime-stats schema-1929 + AC metric keys
+//   AC2: query:closure-view-lifetime-stats schema-marker-compat-c + AC metric keys
 //   AC3: make_closure_view stamps dual-epoch; tombstone rejects + counters
 //   AC4: safe accessors null-on-invalid; strong revalidate fails after move
 //   AC5: revalidate_closure_snapshot after erase; find skips tombstoned
-//   AC6: linear-boundary-consistency-stats pairs schema-1929
+//   AC6: linear-boundary-consistency-stats pairs schema-marker-compat-c
 //   AC7: multi-round concurrent stress — counters mono; no crash
 //   AC8: #1888/#1926 lineage schema retained
 //   AC9 (Issue #2000 Phase 2): LifetimePin holds real pointer + generation;
@@ -130,19 +130,21 @@ static void ac1_source() {
     CHECK(ixx.find("source_lifetime_version") != std::string::npos, "lifetime field");
     CHECK(!flat.empty() && flat.find("#1929") != std::string::npos, "apply cites #1929");
     CHECK(flat.find("revalidate_closure_snapshot") != std::string::npos, "apply revalidate");
-    CHECK(!mut.empty() && mut.find("schema-1929") != std::string::npos, "query schema-1929");
+    CHECK(!mut.empty() && mut.find("schema-marker-compat-c") != std::string::npos,
+          "query schema-marker-compat-c");
 }
 
 static void ac2_schema() {
-    std::println("\n--- AC2: schema-1929 on closure-view-lifetime-stats ---");
+    std::println("\n--- AC2: schema-marker-compat-c on closure-view-lifetime-stats ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:closure-view-lifetime-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "schema") == 1888, "lineage 1888");
-    CHECK(href(cs, "schema-1926") == 1926, "schema-1926 retained");
-    CHECK(href(cs, "schema-1929") == 1929, "schema-1929");
-    CHECK(href(cs, "issue-1929") == 1929, "issue-1929");
-    CHECK(href(cs, "schema-1954") == 1954, "schema-1954 refine");
+    CHECK(href(cs, "schema-dual-epoch-wired-compat") == 1926,
+          "schema-dual-epoch-wired-compat retained");
+    CHECK(href(cs, "schema-marker-compat-c") == 1929, "schema-marker-compat-c");
+    CHECK(href(cs, "signature-marker-compat-a") == 1929, "signature-marker-compat-a");
+    CHECK(href(cs, "schema-marker-compat-h") == 1954, "schema-marker-compat-h refine");
     CHECK(href(cs, "make-closure-view-lifetime-guard") == 1, "view guard wired");
     CHECK(href(cs, "safe-accessors-wired") == 1, "safe accessors");
     CHECK(href(cs, "apply-snapshot-revalidate-wired") == 1, "apply revalidate");
@@ -217,11 +219,12 @@ static void ac6_linear_pair() {
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:linear-boundary-consistency-stats\")");
     CHECK(h && is_hash(*h), "linear hash");
-    CHECK(href_linear(cs, "schema-1929") == 1929, "schema-1929 on linear");
-    CHECK(href_linear(cs, "issue-1929") == 1929, "issue-1929 on linear");
+    CHECK(href_linear(cs, "schema-marker-compat-c") == 1929, "schema-marker-compat-c on linear");
+    CHECK(href_linear(cs, "signature-marker-compat-a") == 1929,
+          "signature-marker-compat-a on linear");
     CHECK(href_linear(cs, "boundaries-wired-count") == 6, "6 boundaries");
     CHECK(href_linear(cs, "closure-view-lifetime-paired") == 1, "paired flag");
-    CHECK(href_linear(cs, "schema-1928") == 1928, "1928 retained");
+    CHECK(href_linear(cs, "schema-marker-compat-b") == 1928, "1928 retained");
 }
 
 static void ac7_stress() {
@@ -256,7 +259,7 @@ static void ac7_stress() {
     CHECK(g_closure_view_invalid_access_total.load() > i0, "invalid grew");
     // Metrics surface still readable after stress.
     CompilerService cs;
-    CHECK(href(cs, "schema-1929") == 1929, "schema after stress");
+    CHECK(href(cs, "schema-marker-compat-c") == 1929, "schema after stress");
     CHECK(href(cs, "closure_view_dangling_prevented_total") >= 0, "metric after stress");
 }
 
@@ -266,8 +269,9 @@ static void ac8_lineage() {
     CHECK(href(cs, "schema") == 1888, "schema 1888");
     CHECK(href(cs, "lifetime-guard") == 1, "guard");
     CHECK(href(cs, "active") == 1, "active");
-    CHECK(href(cs, "schema-1926") == 1926, "1926");
-    CHECK(href(cs, "issue-1926") == 1926, "issue-1926");
+    CHECK(href(cs, "schema-dual-epoch-wired-compat") == 1926, "1926");
+    CHECK(href(cs, "signature-dual-epoch-wired-compat") == 1926,
+          "signature-dual-epoch-wired-compat");
 }
 
 // ── Issue #2000 Phase 2: real LifetimePin RAII pinning + generation ───

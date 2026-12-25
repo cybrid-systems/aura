@@ -5,7 +5,7 @@
 //   AC2: apply_production_lock_order_default(true) / sandbox=off → OFF (zero atomics)
 //   AC3: Hard canary still available; production re-apply is Hard (#3119)
 //   AC4: TLS depth still tracked under production Hard (nest safety)
-//   AC5: Source-cite + query:lock-order-audit-stats schema-2557
+//   AC5: Source-cite + query:lock-order-audit-stats schema-fingerprint-compat-a
 
 #include "test_harness.hpp"
 
@@ -165,13 +165,14 @@ static void ac5_source_schema() {
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(q.find("query:lock-order-audit-stats") != std::string::npos, "AC5: query prim");
-    CHECK(q.find("schema-2557") != std::string::npos, "AC5: schema-2557");
+    CHECK(q.find("schema-fingerprint-compat-a") != std::string::npos,
+          "AC5: schema-fingerprint-compat-a");
     CHECK(q.find("production-soft-active") != std::string::npos, "AC5: production-soft-active key");
 
     // Live query under production Hard (#3119).
     apply_production_lock_order_default(/*sandbox_off=*/false);
     CompilerService cs;
-    CHECK(href(cs, "schema-2557") == 2557, "AC5: live schema-2557");
+    CHECK(href(cs, "schema-fingerprint-compat-a") == 2557, "AC5: live schema-fingerprint-compat-a");
     CHECK(href(cs, "mode") == 3, "AC5: live mode hard");
     CHECK(href(cs, "soft-active") == 0, "AC5: soft-active off under Hard");
     CHECK(href(cs, "production-soft-active") == 0, "AC5: production-soft-active off");

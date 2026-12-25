@@ -72,8 +72,12 @@ def main() -> int:
     must("spawn_bp_scope_overflow_dropped_total", "AC3 #3127 counter", spawn)
     must("kBpScopeProcessBucket", "AC3 process-bucket", spawn)
     must("erase_scope_bp_gauge", "AC3 #2778 erase retained", spawn)
-    must("schema-2778", "AC3 schema-2778", prim)
-    must("schema-3337", "AC3 additive schema", prim)
+    must(
+        "schema-aura-orch-k-mailbox-bp-scope-map-lifecycle",
+        "AC3 schema-aura-orch-k-mailbox-bp-scope-map-lifecycle",
+        prim,
+    )
+    must("schema-aura-orch-k-mailbox-bp-scope-overflow-teardown", "AC3 additive schema", prim)
 
     must("ac3337_4_soft_quiet_no_erase", "AC4 test", test_bp)
     must("if (!production_defaults_active())", "AC4 Soft skip", spawn)

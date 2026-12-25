@@ -595,12 +595,15 @@ static void ac2399_concurrent_detect() {
               "#2399 AC4: issue constant");
         CHECK(prim_src.find("agent-scope-concurrent-misuse-total") != std::string::npos,
               "#2399 AC4: query key present");
-        CHECK(prim_src.find("schema-2399") != std::string::npos, "#2399 AC4: schema-2399");
+        CHECK(prim_src.find("schema-aura-orch-k-agent-scope-concurrent-misuse") !=
+                  std::string::npos,
+              "#2399 AC4: schema-aura-orch-k-agent-scope-concurrent-misuse");
         CHECK(prim_src.find("agent-scope-concurrent-detect-wired") != std::string::npos,
               "#2399 AC4: wired sentinel");
         std::println("  src/orch/agent_scope.h          ScopeEnterGuard + try_enter/leave");
         std::println("  src/orch/agent_spawn.h          agent_scope_concurrent_misuse_total");
-        std::println("  evaluator_primitives_agent.cpp  query keys + schema-2399");
+        std::println("  evaluator_primitives_agent.cpp  query keys + "
+                     "schema-aura-orch-k-agent-scope-concurrent-misuse");
         std::println("  AURA_AGENT_SCOPE_CONCURRENT_ABORT=1  hard abort (default OFF)");
         CHECK(true, "#2399 AC5: source-cite complete");
     }
@@ -612,7 +615,7 @@ static void ac2399_concurrent_detect() {
 // AC2: Soft / sandbox=off → SoftMetric (no hard deny unless env=1).
 // AC3: single-thread zero hard deny.
 // AC4: hierarchy cancel still uses unlocked walk (#2781) — no hard deny.
-// AC5: schema-2946 + hard-deny total query key.
+// AC5: schema-aura-orch-k-agent-scope-concurrent-hard-deny + hard-deny total query key.
 // AC6: source-cite + no invent/design.
 static void ac2946_production_hard_deny() {
     RestoreSandbox restore_sandbox;
@@ -800,12 +803,16 @@ static void ac2946_production_hard_deny() {
               "2946 AC5: hard_deny counter field");
         CHECK(spawn_src.find("kAgentScopeConcurrentHardDenyIssue") != std::string::npos,
               "2946 AC5: issue constant");
-        CHECK(prim_src.find("schema-2946") != std::string::npos, "2946 AC5: schema-2946");
+        CHECK(prim_src.find("schema-aura-orch-k-agent-scope-concurrent-hard-deny") !=
+                  std::string::npos,
+              "2946 AC5: schema-aura-orch-k-agent-scope-concurrent-hard-deny");
         CHECK(prim_src.find("agent-scope-concurrent-hard-deny-total") != std::string::npos,
               "2946 AC5: query key");
         CHECK(prim_src.find("agent-scope-concurrent-hard-deny-wired") != std::string::npos,
               "2946 AC5: wired sentinel");
-        CHECK(prim_src.find("schema-2399") != std::string::npos, "2946 AC5: schema-2399 preserved");
+        CHECK(prim_src.find("schema-aura-orch-k-agent-scope-concurrent-misuse") !=
+                  std::string::npos,
+              "2946 AC5: schema-aura-orch-k-agent-scope-concurrent-misuse preserved");
         CHECK(build.find("check_agent_scope_concurrent_hard_deny_2946") != std::string::npos,
               "2946 AC6: build.py wires linter");
         std::ifstream invent("tests/orch/test_issue_2946.cpp");
@@ -940,7 +947,8 @@ static void ac2777_read_apis_guarded() {
         auto build = read_file("build.py");
         CHECK(prim_src.find("directory-snapshot-concurrent-total") != std::string::npos,
               "AC4: query key");
-        CHECK(prim_src.find("schema-2777") != std::string::npos, "AC4: schema-2777");
+        CHECK(prim_src.find("schema-aura-orch-k-agent-scope-read-guard") != std::string::npos,
+              "AC4: schema-aura-orch-k-agent-scope-read-guard");
         CHECK(prim_src.find("agent-scope-read-guard-wired") != std::string::npos, "AC4: wired");
         CHECK(spawn_src.find("directory_snapshot_concurrent_total") != std::string::npos,
               "AC4: OrchModuleStats field");
@@ -1149,7 +1157,8 @@ static void ac2782_source_and_query() {
           "ac2782: register impl");
     CHECK(spawn_h.find("agent_scope_scheduler_invalidated_total") != std::string::npos,
           "ac2782: invalidated metric");
-    CHECK(prim.find("schema-2782") != std::string::npos, "ac2782: schema-2782");
+    CHECK(prim.find("schema-aura-orch-k-agent-scope-scheduler-lifetime") != std::string::npos,
+          "ac2782: schema-aura-orch-k-agent-scope-scheduler-lifetime");
     CHECK(prim.find("agent-scope-scheduler-lifetime-wired") != std::string::npos,
           "ac2782: wired sentinel");
 }
@@ -1258,7 +1267,8 @@ static void ac2976_5_source_linter() {
     CHECK(header.find("recursive_mutex") != std::string::npos, "AC5: recursive_mutex");
     CHECK(spawn.find("agent_scope_mutex_guarded_enter_total") != std::string::npos,
           "AC5: enter counter");
-    CHECK(q.find("schema-2976") != std::string::npos, "AC5: schema-2976");
+    CHECK(q.find("schema-aura-orch-k-agent-scope-concurrency") != std::string::npos,
+          "AC5: schema-aura-orch-k-agent-scope-concurrency");
     CHECK(q.find("agent-scope-concurrency-wired") != std::string::npos, "AC5: wired");
     CHECK(q.find("agent-scope-mutex-guarded-enter-total") != std::string::npos, "AC5: query key");
     CHECK(t.find("ac2976_1_default_single_owner") != std::string::npos, "AC5: AC1 test");
@@ -1313,8 +1323,8 @@ static void ac3125_cross_scope_directory() {
               "ac3125 source: agent_spawn.h has sources_total counter");
         CHECK(prim.find("cross-scope-directory-total") != std::string::npos,
               "ac3125 source: prim wires cross-scope-directory-total");
-        CHECK(prim.find("schema-3125") != std::string::npos,
-              "ac3125 source: prim wires schema-3125");
+        CHECK(prim.find("schema-aura-orch-k-cross-scope-directory") != std::string::npos,
+              "ac3125 source: prim wires schema-aura-orch-k-cross-scope-directory");
         CHECK(prim.find("cross-scope-directory-wired") != std::string::npos,
               "ac3125 source: prim wires cross-scope-directory-wired");
         CHECK(readme.find("orch:cross-scope-directory") != std::string::npos,

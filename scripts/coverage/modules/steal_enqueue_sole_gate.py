@@ -27,7 +27,7 @@ Contract (one row per AC):
   AC1 Linter fails on a new stolen-fiber enqueue without transaction Ok.
   AC2 Existing try_steal_from → transaction → push(stolen) stays green.
   AC3 Soft / sandbox paths unchanged (no new runtime gate).
-  AC4 Additive schema-3072 / wired; #2699/#2721/#2844/#2929 preserved.
+  AC4 Additive schema-steal-enqueue-vs-ok-delta-compat-b / wired; #2699/#2721/#2844/#2929 preserved.
   AC5 Extend test_steal_complete_restamp_txn; linter wired; no invent.
   AC6 Source-cite; no docs/design/* per #1655.
   AC3587-1 HEAD src/ Ready transitions are all whitelist (or file:line fail).
@@ -289,13 +289,13 @@ def main() -> int:
     # AC4 — additive query + prior counters
     must("kStealEnqueueSoleGateIssue = 3072", "AC4", hdr)
     must("g_steal_enqueue_sole_gate_wired", "AC4", hdr)
-    must_key("schema-3072", "AC4", qjit)
-    must_key("issue-3072", "AC4", qjit)
+    must_key("schema-steal-enqueue-vs-ok-delta-compat-b", "AC4", qjit)
+    must_key("signature-steal-enqueue-vs-ok-delta-compat-b", "AC4", qjit)
     must_key("steal-enqueue-sole-gate-wired", "AC4", qjit)
     must_key("steal-enqueue-vs-ok-delta", "AC4", qjit)
-    must_key("schema-2929", "AC4 preserved", qjit)
+    must_key("schema-steal-invariant-table-wired-compat", "AC4 preserved", qjit)
     # 2844 schema is source-cite (worker / 2844 linter); transaction surface
-    # is schema-2699.
+    # is schema-steal-enqueue-vs-ok-delta-compat.
     must("g_steal_safety_transaction_ok_total", "AC4 #2699 ok", hdr)
     must("g_steal_safety_transaction_reject_hard_total", "AC4 #2699 reject", hdr)
     must("g_steal_safety_residual_boundary_unsafe_total", "AC4 #2721 residual", hdr)
@@ -303,8 +303,8 @@ def main() -> int:
     must("check_domain_compiler", "AC4 #2844 linter preserved", lint2844)
 
     # schema-2844 is optional in query (2844 was source-cite). Require
-    # schema-2699 which is the transaction surface.
-    must_key("schema-2699", "AC4 #2699 schema", qjit)
+    # schema-steal-enqueue-vs-ok-delta-compat which is the transaction surface.
+    must_key("schema-steal-enqueue-vs-ok-delta-compat", "AC4 #2699 schema", qjit)
     must_key("steal-safety-transaction-ok-total", "AC4 ok key", qjit)
 
     # AC5 — tests + linter + no invent

@@ -14,7 +14,7 @@ Contract (one row per AC):
      reject) unless AURA_MUTATION_HOLD_BUDGET_HARD=1.
   AC3 Agent-visible counter: mutation_hold_budget_reject_total +
      mutation_hold_budget_soft_observe_total + mutation_hold_budget_wired
-     sentinel + schema-2701 / issue-2701 in evaluator_primitives_query.cpp.
+     sentinel + schema-mutation-hold-budget-wired-compat / signature-mutation-hold-budget-wired-compat in evaluator_primitives_query.cpp.
   AC4 Order with #2660 security-schedule: budget BEFORE schedule (locked
      in source — both gates observable; documented in source comments).
   AC5 Coverage linter + unit extension of test_mailbox_hold_starvation_hard
@@ -86,8 +86,8 @@ def main() -> int:
     must_key("mutation-hold-budget-reject-total", "AC3", q)
     must_key("mutation-hold-budget-soft-observe-total", "AC3", q)
     must_key("mutation-hold-budget-wired", "AC3", q)
-    must_key("schema-2701", "AC3", q)
-    must_key("issue-2701", "AC3", q)
+    must_key("schema-mutation-hold-budget-wired-compat", "AC3", q)
+    must_key("signature-mutation-hold-budget-wired-compat", "AC3", q)
 
     # AC4 — order with #2660 security-schedule (budget BEFORE schedule)
     must("#2587 mailbox-hold-starvation", "AC4", emb)

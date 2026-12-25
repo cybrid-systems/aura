@@ -68,8 +68,8 @@ def main() -> int:
     # AC3
     must("partial_forced_full_by_impact_total", "AC3 existing impact", svc)
     must("source_to_ir_map_rebuild_total", "AC3 existing rebuild", svc)
-    must("schema-3068", "AC3 query", q)
-    must("issue-3068", "AC3 issue key", q)
+    must("schema-map-ensure-before-partial-wired-compat", "AC3 query", q)
+    must("signature-map-ensure-before-partial-wired-compat", "AC3 issue key", q)
     must("map-ensure-before-partial-wired", "AC3 wired", q)
     if False:
         pass

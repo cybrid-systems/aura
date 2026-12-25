@@ -11,7 +11,7 @@ Contract (one row per AC):
       Soft observe stays 0.
   AC2 Soft / sandbox=off → Soft observe only (behavior unchanged).
   AC3 Existing Hard counters (reject / prevented / denied) preserved.
-  AC4 Agent stats distinguish Soft vs Hard (schema-3076 /
+  AC4 Agent stats distinguish Soft vs Hard (schema-soft-observe-not-hard-guarantee-compat-a /
       soft-observe-not-hard-guarantee).
   AC5 Extend test_hygiene_mutate_closed_loop; no invent test file.
   AC6 This linter flags cited Soft increment sites that lack a Hard
@@ -83,14 +83,14 @@ def main() -> int:
     must("record_query_stable_ref_restamp_torn_reject", "AC3 torn Hard", sec)
     must("reject_structural_macro_hygiene", "AC3 hygiene Hard", mut)
     must("capability_fiber_hard_deny_total", "AC3 isolation Hard", capm)
-    must("schema-3037", "AC3 3037 preserved", q)
-    must("schema-3000", "AC3 3000 preserved", q)
+    must("schema-aura-core-provenance-k-query-stable-ref-restamp-torn", "AC3 3037 preserved", q)
+    must("schema-aura-core-provenance-k-query-stable-ref-restamp-lag", "AC3 3000 preserved", q)
 
-    must("schema-3076", "AC4 stable-ref-stats", q)
+    must("schema-soft-observe-not-hard-guarantee-compat-a", "AC4 stable-ref-stats", q)
     must("soft-observe-not-hard-guarantee", "AC4 tag", q)
-    must("schema-3076", "AC4 generation-stats", gen)
-    must("schema-3076", "AC4 children-stable-stats", qmid)
-    must("schema-3076", "AC4 capability-effect-stats", capq)
+    must("schema-soft-observe-not-hard-guarantee-compat-a", "AC4 generation-stats", gen)
+    must("schema-soft-observe-not-hard-guarantee-compat-a", "AC4 children-stable-stats", qmid)
+    must("schema-soft-observe-not-hard-guarantee-compat-a", "AC4 capability-effect-stats", capq)
     must("Issue #3076", "AC4 provenance comment", prov)
     must("ac3076_4_schema_and_linter", "AC4 test", test)
 

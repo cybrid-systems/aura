@@ -11,7 +11,7 @@ Contract (one row per AC):
      — no change to #2661 reclaim.
   AC4 Defaults for callers that never use run_workflow unchanged
      (#2007/#2229/#2852).
-  AC5 Additive workflow-run-total / workflow-stage-fail-total / schema-2974;
+  AC5 Additive workflow-run-total / workflow-stage-fail-total / schema-aura-orch-k-workflow-run;
      existing compose/apply counters preserved.
   AC6 Tests extend test_failure_policy_bridge (ac2974_*); MVP scope linter
      green; no docs/design/* (#1655).
@@ -97,11 +97,11 @@ def main() -> int:
     must("Issue #2974", "AC5", q)
     must_key("workflow-run-total", "AC5", q)
     must_key("workflow-stage-fail-total", "AC5", q)
-    must_key("schema-2974", "AC5", q)
-    must_key("issue-2974", "AC5", q)
+    must_key("schema-aura-orch-k-workflow-run", "AC5", q)
+    must_key("signature-aura-orch-k-workflow-run", "AC5", q)
     must_key("workflow-compose-total", "AC5", q)
     must("orch:run-workflow", "AC5", q)
-    must("schema-2974", "AC5", t)
+    must("schema-aura-orch-k-workflow-run", "AC5", t)
 
     # AC6 — tests + linter + README + no design / no invent test / MVP.
     must("ac2974_1_ordered_stages_stop_on_fail", "AC6", t)

@@ -8,7 +8,7 @@
 //   AC4: AURA_MULTI_TENANT escalates to Strict
 //   AC5: AURA_SANDBOX=off restores Off + Sampled/4 (dev path)
 //   AC6: AURA_MUTATION_AUDIT_WAL enables WAL with single env flag
-//   AC7: schema-2053 keys on capability-effect-stats + typed-mutation-audit-stats
+//   AC7: schema-sample-ratio-compat keys on capability-effect-stats + typed-mutation-audit-stats
 //   AC8: Full audit captures every should_audit id (no under-sample)
 
 #include "core/runtime_config.hh"
@@ -215,9 +215,9 @@ int run_test_production_security_defaults() {
         fs::remove_all(dir, ec);
     }
 
-    // ── AC7: query schema-2053 ──
+    // ── AC7: query schema-sample-ratio-compat ──
     {
-        std::println("\n--- AC7: schema-2053 query keys ---");
+        std::println("\n--- AC7: schema-sample-ratio-compat query keys ---");
         reset_process();
         // Soft bootstrap first (#2818/#3414): Full refuses unstamped IR.
         CompilerService cs;
@@ -228,8 +228,9 @@ int run_test_production_security_defaults() {
             static_cast<std::uint8_t>(g_capability_registry().sandbox_mode.load()));
         auto h = cs.eval("(engine:metrics \"query:capability-effect-stats\")");
         CHECK(h && is_hash(*h), "capability-effect-stats hash");
-        CHECK(href_cap(cs, "schema-2053") == 2053, "cap schema-2053");
-        CHECK(href_cap(cs, "issue-2053") == 2053, "cap issue-2053");
+        CHECK(href_cap(cs, "schema-sample-ratio-compat") == 2053, "cap schema-sample-ratio-compat");
+        CHECK(href_cap(cs, "signature-sample-ratio-compat") == 2053,
+              "cap signature-sample-ratio-compat");
         CHECK(href_cap(cs, "production-security-wired") == 1, "production-security-wired");
         CHECK(href_cap(cs, "production-defaults-active") == 1, "cap production-defaults-active");
         // Issue #4016: posture PDA matches production_defaults_active() under latch.
@@ -242,7 +243,8 @@ int run_test_production_security_defaults() {
         CHECK(href_cap(cs, "process-sandbox-mode") == 1, "process-sandbox-mode Restricted");
         auto ha = cs.eval("(engine:metrics \"query:typed-mutation-audit-stats\")");
         CHECK(ha && is_hash(*ha), "typed-mutation-audit-stats hash");
-        CHECK(href_aud(cs, "schema-2053") == 2053, "audit schema-2053");
+        CHECK(href_aud(cs, "schema-sample-ratio-compat") == 2053,
+              "audit schema-sample-ratio-compat");
         CHECK(href_aud(cs, "strategy") == 2, "audit strategy Full");
         CHECK(href_aud(cs, "production-defaults-active") == 1, "audit production active");
     }

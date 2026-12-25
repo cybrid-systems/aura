@@ -14,7 +14,7 @@ Contract (one row per AC):
        last-se-denied, typed-outcome, typed-trail-miss, commit-would-allow,
        commit-force-reason-code, playbook-action, playbook-wired, densify-ok,
        posture-degraded, production-defaults-active, audit-strategy,
-       schema-3114 / issue-3114.
+       schema-evolution-audit-decision / signature-evolution-audit-decision.
   AC3  Soft / empty: mid=0, playbook=idle, no WAL scan, no should_audit.
   AC4  query_hash_capacity_for(planned) + query_hash_finish overflow.
        engine:metrics + :prefix query:evolution.
@@ -31,9 +31,9 @@ Contract (one row per AC):
   AC9  (#3149 + #3152 + #3205) cumulative capacity:
        kEvolutionAuditDecisionPlannedKeys bumped from 32 → 33 (#3149)
        then 33 → 37 (#3152) then 37 → 40 (#3205) to cover last-se-reason
-       + schema-3149 + issue-3149 + forensic-source + 3 enum sentinels
-       + schema-3152 + issue-3152 + durable-hit + schema-3205 +
-       issue-3205. overflow=0 on the normal path.
+       + schema-typed-outcome-error-compat + signature-typed-outcome-error-compat + forensic-source + 3 enum sentinels
+       + schema-marker-compat-r + signature-marker-compat-s + durable-hit + schema-evolution-audit-decision-durable +
+       signature-evolution-audit-decision-durable. overflow=0 on the normal path.
   AC10 (#3149) source-cite + no test_issue_3149.cpp / docs/design/3149-*
        per #81967 / #1655. Suite + facade tests extended to verify
        last-se-reason equals query:security-audit same-mid row reason
@@ -43,8 +43,8 @@ Contract (one row per AC):
        handler. Pure loads: one extra O(kSecurityEventRingSize) scan
        only when typed miss + mid != 0, plus two WAL is_enabled()
        bool probes. No file I/O, no mutate, no shadow writes.
-       schema-3152 / issue-3152 sentinels added parallel to
-       schema-3149 / issue-3149.
+       schema-marker-compat-r / signature-marker-compat-s sentinels added parallel to
+       schema-typed-outcome-error-compat / signature-typed-outcome-error-compat.
 
 Extend test_security_audit_unify + test_engine_metrics_facade.
 No test_issue_3114.cpp / test_issue_3149.cpp. No docs/design/{3114,3149}-*
@@ -107,8 +107,8 @@ def main() -> int:
         "posture-degraded",
         "production-defaults-active",
         "audit-strategy",
-        "schema-3114",
-        "issue-3114",
+        "schema-evolution-audit-decision",
+        "signature-evolution-audit-decision",
     ):
         must(k, f"AC2 key {k}", query)
     must("aura_hot_update_reload_recovery_playbook_get", "AC2 playbook pure load", query)
@@ -123,7 +123,7 @@ def main() -> int:
     # ── AC4: capacity + engine:metrics ──
     must("query_hash_capacity_for", "AC4 planned capacity", query)
     must("query_hash_finish", "AC4 overflow finish", query)
-    must("schema-3114", "AC4 facade", facade)
+    must("schema-evolution-audit-decision", "AC4 facade", facade)
     must("query:evolution-audit-decision", "AC4 suite", suite)
     must("3114 AC4", "AC4 test marker", unify)
 
@@ -169,33 +169,33 @@ def main() -> int:
 
     # ── AC9 (#3149 + #3152): cumulative capacity bumped from 32 → 33
     # (#3149) then 33 → 37 (#3152) to cover last-se-reason + 3 sentinels
-    # + schema-3149 + issue-3149 + forensic-source + 3 enum sentinels +
-    # schema-3152 + issue-3152. overflow=0 on the normal path.
+    # + schema-typed-outcome-error-compat + signature-typed-outcome-error-compat + forensic-source + 3 enum sentinels +
+    # schema-marker-compat-r + signature-marker-compat-s. overflow=0 on the normal path.
     must(
-        "kEvolutionAuditDecisionPlannedKeys = 104",
+        "kEvolutionAuditDecisionPlannedKeys = 80",
         "AC9 planned keys 72 (#3339 Agent facade headroom)",
         query,
     )
-    must("schema-3205", "AC9 schema-3205 sentinel", query)
-    must("issue-3205", "AC9 issue-3205 sentinel", query)
-    must("schema-3149", "AC9 schema-3149 sentinel", query)
-    must("issue-3149", "AC9 issue-3149 sentinel", query)
+    must("schema-evolution-audit-decision-durable", "AC9 schema-evolution-audit-decision-durable sentinel", query)
+    must("signature-evolution-audit-decision-durable", "AC9 signature-evolution-audit-decision-durable sentinel", query)
+    must("schema-typed-outcome-error-compat", "AC9 schema-typed-outcome-error-compat sentinel", query)
+    must("signature-typed-outcome-error-compat", "AC9 signature-typed-outcome-error-compat sentinel", query)
     # Coexist with old sentinels (no replacement).
-    must("schema-3114", "AC9 schema-3114 still present (coexists)", query)
-    must("issue-3114", "AC9 issue-3114 still present (coexists)", query)
+    must("schema-evolution-audit-decision", "AC9 schema-evolution-audit-decision still present (coexists)", query)
+    must("signature-evolution-audit-decision", "AC9 signature-evolution-audit-decision still present (coexists)", query)
 
     # ── AC11 (#3152): additive forensic-source enum + 3 sentinels
     # inside the same handler. Pure loads only — one extra
     # O(kSecurityEventRingSize) scan when typed miss + mid != 0, plus
     # two WAL is_enabled() bool probes. No file I/O, no mutate, no
-    # shadow writes. schema-3152 / issue-3152 sentinels added.
+    # shadow writes. schema-marker-compat-r / signature-marker-compat-s sentinels added.
     must("Issue #3152", "AC11 source-cite marker in security prims", query)
     must('insert_kv("forensic-source", forensic_source)', "AC11 forensic-source key inserted", query)
     must('insert_kv("forensic-source-trail", 1)', "AC11 forensic-source-trail=1 sentinel", query)
     must('insert_kv("forensic-source-se", 2)', "AC11 forensic-source-se=2 sentinel", query)
     must('insert_kv("forensic-source-wal", 3)', "AC11 forensic-source-wal=3 sentinel", query)
-    must("schema-3152", "AC11 schema-3152 sentinel", query)
-    must("issue-3152", "AC11 issue-3152 sentinel", query)
+    must("schema-marker-compat-r", "AC11 schema-marker-compat-r sentinel", query)
+    must("signature-marker-compat-s", "AC11 signature-marker-compat-s sentinel", query)
     # Pure-load invariant: no fopen / fread / should_audit in the new
     # forensic-source path (Soft / zero-cost preserved).
     must("forensic_source = 0", "AC11 forensic_source zero-initialized (mid==0 short-circuit)", query)

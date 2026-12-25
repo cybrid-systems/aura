@@ -12,7 +12,7 @@ Contract (one row per AC):
   AC3  truly foreign pointers stay unregistered → fail-closed preserved
        (incomplete_remap + pin_contract_held=false + sticky densify-off)
   AC4  query:arena-moving-densify-health additive keys
-       (known-roots-auto-registered-total + #2749 splits) + schema-2889;
+       (known-roots-auto-registered-total + #2749 splits) + schema-known-roots-auto-register-wired-compat;
        existing #2837 / #2619 / #2495 keys preserved
   AC5  source-cite + tests in existing src/-aligned Moving suite
        (tests/core/test_moving_densify_fail_closed.cpp, #81967);
@@ -90,11 +90,11 @@ def main() -> int:
     must("auto-registered-remapped-total", "AC4", obs)
     must("still-untracked-incomplete-total", "AC4", obs)
     must("known-roots-auto-register-wired", "AC4", obs)
-    must("schema-2889", "AC4", obs)
-    must("issue-2889", "AC4", obs)
-    must("schema-2837", "AC4", obs)
-    must("schema-2619", "AC4", obs)
-    must("schema-2495", "AC4", obs)
+    must("schema-known-roots-auto-register-wired-compat", "AC4", obs)
+    must("signature-aura-core-densify-consistency-k-moving-known-roots-auto-register", "AC4", obs)
+    must("schema-external-root-remap-wired-compat", "AC4", obs)
+    must("schema-moving-densify-health-wired-compat-b", "AC4", obs)
+    must("schema-moving-densify-health-wired-compat", "AC4", obs)
 
     # ── AC5: source-cite + src/-aligned suite + coverage runner ──
     for rel in FILES:

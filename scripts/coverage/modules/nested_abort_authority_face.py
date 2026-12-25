@@ -74,7 +74,7 @@ def main() -> int:
     # AC4 — extend existing suite; linter; no invent.
     must("ac3193_1_prod_hold_blocks_rehydrate", "AC4", t)
     must("ac3193_4_source_and_linter", "AC4", t)
-    must("schema-3193", "AC4 schema", qs)
+    must("schema-aura-compiler-typed-audit-k-nested-abort-authority-face", "AC4 schema", qs)
     must("check_domain_core", "AC4 wiring", wired_text)
     must("Issue #3030", "AC4 sibling proof-clear", aud)
     must("dual_clear_coercion_state_on_abort", "AC4 sibling 3116", mb)

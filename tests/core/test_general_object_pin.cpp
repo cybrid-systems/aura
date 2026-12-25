@@ -6,7 +6,7 @@
 //   AC2: Missing pin / validate fail → fail-closed counter.
 //   AC3: Render/PinOwner path unchanged (source-cite PresentGuard / PinOwner).
 //   AC4: Soft path zero remap when no pins / no Moving densify.
-//   AC5: Object-class inventory + query keys + schema-2298.
+//   AC5: Object-class inventory + query keys + schema-general-object-pin-wired-compat.
 //
 //   Issue #2337 (Refine #2298): GeneralObjectPin adoption in mutate/agent
 //   create paths. Wire-up counter (general_object_pin_mutate_wire_total)
@@ -16,7 +16,8 @@
 //   AC6: general_object_pin_mutate_wire_total counter initialised at 0
 //        and reachable via query:compact-stats (both kebab-case
 //        general-object-pin-mutate-wire-total and snake-case alias).
-//   AC7: schema-2337 + issue-2337 + general-object-pin-mutate-wired
+//   AC7: schema-general-object-pin-mutate-wired-compat +
+//   signature-general-object-pin-mutate-wired-compat + general-object-pin-mutate-wired
 //        sentinel = 1 (proves #2337 adoption gate wired end-to-end).
 //   AC8: source-cite the wire-up site in evaluator_primitives_mutate.cpp
 //        (grep reference — proves the adoption pattern is implemented at
@@ -111,8 +112,10 @@ void ac5_inventory_and_surface() {
     CHECK(q.find("general-object-pin-total") != std::string::npos, "AC5: query pin-total");
     CHECK(q.find("general-object-pin-validate-fail-total") != std::string::npos,
           "AC5: query validate-fail");
-    CHECK(q.find("schema-2298") != std::string::npos && q.find("issue-2298") != std::string::npos,
-          "AC5: schema-2298 / issue-2298");
+    CHECK(
+        q.find("schema-general-object-pin-wired-compat") != std::string::npos &&
+            q.find("signature-general-object-pin-wired-compat") != std::string::npos,
+        "AC5: schema-general-object-pin-wired-compat / signature-general-object-pin-wired-compat");
     // AC3: PinOwner / LifetimePin retained after TUI removal (#2626).
     CHECK(lp.find("LifetimePin") != std::string::npos || lp.find("PinOwner") != std::string::npos,
           "AC3: PinOwner / LifetimePin path retained");
@@ -222,12 +225,12 @@ void ac5_query() {
     // Source keys (href may be brittle for long keys); counters process-level.
     CHECK(g_lifetime_pin_stats.general_object_pin_total >= 0, "AC5: pin-total readable");
     auto wired = href(cs, "general-object-pin-wired");
-    auto schema = href(cs, "schema-2298");
+    auto schema = href(cs, "schema-general-object-pin-wired-compat");
     // Prefer source-cite if hash-ref brittle; still try query.
     if (wired >= 0)
         CHECK(wired == 1, "AC5: general-object-pin-wired");
     if (schema >= 0)
-        CHECK(schema == 2298, "AC5: schema-2298");
+        CHECK(schema == 2298, "AC5: schema-general-object-pin-wired-compat");
 }
 
 // Issue #2337 AC6: general_object_pin_mutate_wire_total counter is
@@ -245,16 +248,18 @@ static void ac6_wire_counter_initialized() {
     CHECK(wire_snake >= 0, "AC6.2: general_object_pin_mutate_wire_total (snake alias) queryable");
 }
 
-// Issue #2337 AC7: schema-2337 + issue-2337 + general-object-pin-mutate-wired
-// sentinel are reachable via query:arena-live-compact-stats.
+// Issue #2337 AC7: schema-general-object-pin-mutate-wired-compat +
+// signature-general-object-pin-mutate-wired-compat + general-object-pin-mutate-wired sentinel are
+// reachable via query:arena-live-compact-stats.
 static void ac7_schema_sentinels() {
-    std::println("\n--- AC7 (#2337): schema-2337 + issue-2337 + mutate-wired sentinels ---");
+    std::println("\n--- AC7 (#2337): schema-general-object-pin-mutate-wired-compat + "
+                 "signature-general-object-pin-mutate-wired-compat + mutate-wired sentinels ---");
     CompilerService cs;
     (void)cs.eval("(let ((z 11)) z)");
-    const auto schema = href(cs, "schema-2337");
-    CHECK(schema == 2337, "AC7.1: schema-2337 == 2337");
-    const auto issue = href(cs, "issue-2337");
-    CHECK(issue == 2337, "AC7.2: issue-2337 == 2337");
+    const auto schema = href(cs, "schema-general-object-pin-mutate-wired-compat");
+    CHECK(schema == 2337, "AC7.1: schema-general-object-pin-mutate-wired-compat == 2337");
+    const auto issue = href(cs, "signature-general-object-pin-mutate-wired-compat");
+    CHECK(issue == 2337, "AC7.2: signature-general-object-pin-mutate-wired-compat == 2337");
     const auto wired = href(cs, "general-object-pin-mutate-wired");
     CHECK(wired == 1, "AC7.3: general-object-pin-mutate-wired == 1 (proves #2337 adoption wired)");
 }
@@ -343,7 +348,8 @@ static void ac3022_pin_required_and_soak() {
               aura::core::lifetime::general_object_pin_required_breach_active(),
           "AC3022: required breach axis reused (no second gate)");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(obs.find("schema-3022") != std::string::npos, "AC3022: schema-3022 on query");
+    CHECK(obs.find("schema-ffi-opaque-pin-or-remap") != std::string::npos,
+          "AC3022: schema-ffi-opaque-pin-or-remap on query");
     CHECK(obs.find("ffi-opaque-pin-or-remap-wired") != std::string::npos,
           "AC3022: ffi-opaque-pin-or-remap-wired");
     CHECK(obs.find("ffi-owned-blocks-reclaim-wired") != std::string::npos,
@@ -357,8 +363,9 @@ static void ac3022_pin_required_and_soak() {
     (void)arena.live_compact(LiveCompactMode::Soft);
     CHECK(g_lifetime_pin_stats.remaps == remaps0, "AC3022 soak: Soft zero extra pin remap");
     CompilerService cs;
-    const auto schema = href(cs, "schema-3022");
-    CHECK(schema == 3022 || schema == -1, "AC3022: schema-3022 queryable or hash-ref skip");
+    const auto schema = href(cs, "schema-ffi-opaque-pin-or-remap");
+    CHECK(schema == 3022 || schema == -1,
+          "AC3022: schema-ffi-opaque-pin-or-remap queryable or hash-ref skip");
 }
 
 static void ac3057_ffi_opaque_slot_cover() {
@@ -369,11 +376,13 @@ static void ac3057_ffi_opaque_slot_cover() {
     CHECK(lp.find("kFfiOpaquePinOrRemapResidualIssue = 3057") != std::string::npos,
           "AC3057: stamp");
     CHECK(mb.find("opaque_heap_") != std::string::npos, "AC3057: known-root walk includes heap");
-    CHECK(obs.find("schema-3057") != std::string::npos, "AC3057: schema");
+    CHECK(obs.find("schema-ffi-opaque-pin-or-remap-residual") != std::string::npos,
+          "AC3057: schema");
     CHECK(obs.find("ffi-opaque-slot-cover-wired") != std::string::npos, "AC3057: wired");
     CompilerService cs;
-    const auto schema = href(cs, "schema-3057");
-    CHECK(schema == 3057 || schema == -1, "AC3057: schema-3057 queryable or hash-ref skip");
+    const auto schema = href(cs, "schema-ffi-opaque-pin-or-remap-residual");
+    CHECK(schema == 3057 || schema == -1,
+          "AC3057: schema-ffi-opaque-pin-or-remap-residual queryable or hash-ref skip");
 }
 
 static void ac3533_opaque_heap_required_query() {
@@ -381,12 +390,14 @@ static void ac3533_opaque_heap_required_query() {
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(lp.find("kOpaqueHeapPinRequiredIssue = 3533") != std::string::npos, "3533: stamp");
-    CHECK(obs.find("schema-3533") != std::string::npos, "3533: schema-3533");
+    CHECK(obs.find("schema-opaque-heap-pin-required") != std::string::npos,
+          "3533: schema-opaque-heap-pin-required");
     CHECK(obs.find("opaque-heap-pin-required-fail-total") != std::string::npos,
           "3533: fail-total key");
     CompilerService cs;
-    const auto schema = href(cs, "schema-3533");
-    CHECK(schema == 3533 || schema == -1, "3533: schema-3533 queryable or hash-ref skip");
+    const auto schema = href(cs, "schema-opaque-heap-pin-required");
+    CHECK(schema == 3533 || schema == -1,
+          "3533: schema-opaque-heap-pin-required queryable or hash-ref skip");
     const auto wired = href(cs, "opaque-heap-pin-required-wired");
     CHECK(wired == 1 || wired == -1, "3533: wired sentinel");
 }
@@ -398,12 +409,14 @@ static void ac3534_gop_inventory_query() {
     CHECK(lp.find("kGeneralObjectPinInventoryIssue = 3534") != std::string::npos, "3534: stamp");
     CHECK(lp.find("kGeneralObjectPinAdoptSiteCount = 7") != std::string::npos,
           "3534: floor retained");
-    CHECK(obs.find("schema-3534") != std::string::npos, "3534: schema-3534");
+    CHECK(obs.find("schema-general-object-pin-inventory") != std::string::npos,
+          "3534: schema-general-object-pin-inventory");
     CHECK(obs.find("general-object-pin-inventory-count") != std::string::npos,
           "3534: inventory-count key");
     CompilerService cs;
-    const auto schema = href(cs, "schema-3534");
-    CHECK(schema == 3534 || schema == -1, "3534: schema-3534 queryable or hash-ref skip");
+    const auto schema = href(cs, "schema-general-object-pin-inventory");
+    CHECK(schema == 3534 || schema == -1,
+          "3534: schema-general-object-pin-inventory queryable or hash-ref skip");
     const auto wired = href(cs, "general-object-pin-inventory-wired");
     CHECK(wired == 1 || wired == -1, "3534: wired sentinel");
 }

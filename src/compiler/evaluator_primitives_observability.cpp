@@ -1636,9 +1636,9 @@ EvalValue ObservabilityPrims::stats_drift_check(Evaluator& ev) {
     kv.push_back({"catalog-size", make_int(static_cast<std::int64_t>(catalog.size()))});
     // Issue #3531: additive runtime-catalog sentinels on the existing
     // drift-check hash. schema 1672 is unchanged.
-    kv.push_back({"schema-3531", make_int(kMetricsCatalogRuntimeIssue)});
+
     kv.push_back({"schema-metrics-catalog-runtime", make_int(kMetricsCatalogRuntimeIssue)});
-    kv.push_back({"issue-3531", make_int(kMetricsCatalogRuntimeIssue)});
+
     kv.push_back({"signature-metrics-catalog-runtime", make_int(kMetricsCatalogRuntimeIssue)});
     kv.push_back({"catalog-runtime-wired", make_int(1)});
     kv.push_back({"catalog-runtime-register-total",

@@ -6,8 +6,8 @@
 //   AC2: check_pipeline_dod_compliance rejects non-compliant dirty/SoA packs
 //   AC3: run_one_dirty / run_incremental_dirty_pipeline prefer dirty-only entry
 //   AC4: sparse dirty → higher skip metrics than full-dirty baseline
-//   AC5: query:soa-view-enforcement-stats schema-2060 + dirty-only keys
-//   AC6: production-sweep schema-2060 hot-pass-dirty-soa keys
+//   AC5: query:soa-view-enforcement-stats schema-hot-pass-dod-compliant-wired-compat-a + dirty-only
+//   keys AC6: production-sweep schema-hot-pass-dod-compliant-wired-compat-a hot-pass-dirty-soa keys
 //   AC7: multi-round mutate stress; define-dirty skips advance
 //   AC8: #1918 / #1619 lineage schema retained
 
@@ -179,14 +179,21 @@ static void ac4_sparse_vs_full() {
 }
 
 static void ac5_schema() {
-    std::println("\n--- AC5: query:soa-view-enforcement-stats schema-2060 ---");
+    std::println("\n--- AC5: query:soa-view-enforcement-stats "
+                 "schema-hot-pass-dod-compliant-wired-compat-a ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:soa-view-enforcement-stats\")");
     CHECK(h && is_hash(*h), "hash");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "schema") == 1619, "lineage schema 1619");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-1918") == 1918, "schema-1918");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-2060") == 2060, "schema-2060");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "issue-2060") == 2060, "issue-2060");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat") == 1918,
+          "schema-hot-pass-dod-compliant-wired-compat");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat-a") == 2060,
+          "schema-hot-pass-dod-compliant-wired-compat-a");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "signature-hot-pass-dod-compliant-wired-compat-a") == 2060,
+          "signature-hot-pass-dod-compliant-wired-compat-a");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "hot-pass-dirty-soa-wired") == 1, "wired");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "dirty-soa-entry-contract-wired") == 1,
           "contract");
@@ -200,12 +207,16 @@ static void ac5_schema() {
 }
 
 static void ac6_production_sweep() {
-    std::println("\n--- AC6: production-sweep schema-2060 ---");
+    std::println("\n--- AC6: production-sweep schema-hot-pass-dod-compliant-wired-compat-a ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:production-sweep-1241-1245-stats\")");
     CHECK(r && is_hash(*r), "sweep hash");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "schema-2060") == 2060, "schema-2060");
-    CHECK(href(cs, "query:production-sweep-1241-1245-stats", "issue-2060") == 2060, "issue-2060");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "schema-hot-pass-dod-compliant-wired-compat-a") == 2060,
+          "schema-hot-pass-dod-compliant-wired-compat-a");
+    CHECK(href(cs, "query:production-sweep-1241-1245-stats",
+               "signature-hot-pass-dod-compliant-wired-compat-a") == 2060,
+          "signature-hot-pass-dod-compliant-wired-compat-a");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "hot-pass-dirty-soa-wired") == 1,
           "dirty soa wired");
     CHECK(href(cs, "query:production-sweep-1241-1245-stats", "dirty-soa-entry-contract-wired") == 1,
@@ -227,7 +238,9 @@ static void ac7_mutate_stress() {
             std::format("(mutate :rebind \"f\" \"(lambda (x) (+ x {}))\" \"i2060\")", i % 5));
         (void)cs.eval("(eval-current)");
     }
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-2060") == 2060, "schema holds");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat-a") == 2060,
+          "schema holds");
     // Metrics remain non-negative / readable; skips may or may not advance
     // depending on mask wiring in eval path — both are correct.
     CHECK(href(cs, "query:soa-view-enforcement-stats",
@@ -261,7 +274,9 @@ static void ac8_lineage() {
     std::println("\n--- AC8: #1918 / #1619 lineage retained ---");
     CompilerService cs;
     CHECK(href(cs, "query:soa-view-enforcement-stats", "schema") == 1619, "schema 1619");
-    CHECK(href(cs, "query:soa-view-enforcement-stats", "schema-1918") == 1918, "schema-1918");
+    CHECK(href(cs, "query:soa-view-enforcement-stats",
+               "schema-hot-pass-dod-compliant-wired-compat") == 1918,
+          "schema-hot-pass-dod-compliant-wired-compat");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "static-assert-enforced") == 1, "assert");
     CHECK(href(cs, "query:soa-view-enforcement-stats", "pipeline-pack-check") == 1, "pack check");
 }

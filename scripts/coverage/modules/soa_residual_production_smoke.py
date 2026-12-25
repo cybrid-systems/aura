@@ -6,7 +6,7 @@ Contract:
   AC1 Production smoke fails if residual_aos_bridge_total != 0 (under SoA-only)
   AC2 Smoke exercises SoA path (soa_only_path_total advanced)
   AC3 Explicit test opt-in bridge still works in dedicated test jobs
-  AC4 Source-cite #2520 / schema-2520 / #2618 in assert path
+  AC4 Source-cite #2520 / schema-aos-bridge-production-banned-compat / #2618 in assert path
   AC5 No false fail when AURA_ALLOW_AOS_BRIDGE intentionally set (soft skip)
 
 Exit 0 = all rows satisfied.
@@ -67,12 +67,12 @@ def main() -> int:
     must("ac3_test_opt_in_still_works", "AC3", test)
     must("ac4_test_opt_in", "AC3", ban)  # lineage #2520
 
-    # AC4 — source-cite schema-2520 / #2618
-    must("schema-2520", "AC4", q)
-    must("schema-2618", "AC4", q)
+    # AC4 — source-cite schema-aos-bridge-production-banned-compat / #2618
+    must("schema-aos-bridge-production-banned-compat", "AC4", q)
+    must("schema-aos-bridge-production-banned-compat-a", "AC4", q)
     must("kSchemaResidualAosBan", "AC4", soa)
     must("#2520", "AC4", test)
-    must("schema-2520", "AC4", test)
+    must("schema-aos-bridge-production-banned-compat", "AC4", test)
     must("ac4_source_cite", "AC4", test)
 
     # AC5 — soft skip when bridge intentionally allowed
@@ -119,7 +119,7 @@ def main() -> int:
         if r.returncode != 0:
             fails.append(
                 f"AC1: production smoke binary failed under SoA-only "
-                f"(exit {r.returncode}; schema-2520/#2618). stderr:\n{r.stderr[-2000:]}"
+                f"(exit {r.returncode}; schema-aos-bridge-production-banned-compat/#2618). stderr:\n{r.stderr[-2000:]}"
             )
         else:
             out = (r.stdout or "") + (r.stderr or "")

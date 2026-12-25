@@ -12,7 +12,7 @@ builder in the six named TUs to the #3020 checked pattern:
   + bool overflowed = false;
   + insert_kv_checked / overflowed=true on miss
   + query_hash_finish(ht, <heap>, overflowed)  -> stamps hash-overflow=1,
-    schema-3020/3244 + issue-3020/3244, never returns void for capacity.
+    schema-hash-overflow-compat-a/3244 + signature-hash-overflow-compat-a/3244, never returns void for capacity.
 
 Gate rows:
   G1  six named TUs have NO bare `FlatHashTable::create(<literal>)`

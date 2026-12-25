@@ -13,7 +13,7 @@ Contract (one row per AC):
        all and slot.epoch stays raw (never coerced to 1); Soft/Off
        keeps the legacy last-resort non-zero stamp)
   AC2  Bridge-only bump does not change ring epoch vs grant
-  AC3  schema-2055 / audit stay green; ring epoch == Mutation after grant+mutate
+  AC3  schema-grant-epoch-fiber-bind / audit stay green; ring epoch == Mutation after grant+mutate
   AC4  Soft/Off ring write still happens (epoch source only)
   AC5  ring.epoch + SE.mutation_id + grant.bound_mutation_id same vocabulary
   AC6  extend test_effect_epoch_mutation_unify; linter after #3296;
@@ -92,8 +92,8 @@ def main() -> int:
         fails.append("AC2: Bridge must not be the ring join key")
 
     must("ac3335_3_grant_mutate_ring_epoch", "AC3 test", test)
-    must("schema-2055", "AC3 schema-2055 retained", prim)
-    must("schema-3335", "AC3 additive schema", prim)
+    must("schema-grant-epoch-fiber-bind", "AC3 schema-grant-epoch-fiber-bind retained", prim)
+    must("schema-mutation-audit-epoch-unify", "AC3 additive schema", prim)
     must(
         "kAuditWalRecordV1Size == 8 + 8 + 8 + 4 + 4 + 4 + 48 + 2 + 2 + 8 + 8 + 8 + 1 + 7",
         "AC3 WAL v1 prefix stable",

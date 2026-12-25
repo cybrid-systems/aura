@@ -422,7 +422,9 @@ static void ac3064_2_instr_marker_after_lowering() {
     const auto propagated = href(cs, "query:ir-hygiene-stats", "lowering-marker-propagated");
     CHECK(ir_macro > 0 || markers > 0 || stamped > 0 || propagated > 0,
           "3064 AC2: per-instr MacroIntroduced after lowering");
-    CHECK(href(cs, "query:ir-hygiene-stats", "schema-3064") == 3064, "3064 AC2: schema-3064");
+    CHECK(href(cs, "query:ir-hygiene-stats", "schema-inline-body-macro-hygiene-wired-compat") ==
+              3064,
+          "3064 AC2: schema-inline-body-macro-hygiene-wired-compat");
     CHECK(href(cs, "query:ir-hygiene-stats", "inline-body-macro-hygiene-wired") == 1,
           "3064 AC2: body hygiene wired");
 }
@@ -454,7 +456,8 @@ static void ac3064_4_source_and_linter() {
     CHECK(pass.find("Issue #3064") != std::string::npos, "3064 AC4: InlinePass cite");
     CHECK(pass.find("body_has_macro_introduced") != std::string::npos, "3064 AC4: helper");
     CHECK(low.find("Issue #3064") != std::string::npos, "3064 AC4: lowering cite");
-    CHECK(q.find("schema-3064") != std::string::npos, "3064 AC4: query schema");
+    CHECK(q.find("schema-inline-body-macro-hygiene-wired-compat") != std::string::npos,
+          "3064 AC4: query schema");
     CHECK(t.find("3064 AC3") != std::string::npos, "3064 AC4: AC3 test");
     CHECK(!lint.empty() && lint.find("3064") != std::string::npos, "3064 AC4: linter");
     CHECK(build.find("check_inline_macro_body_marker_3064") != std::string::npos,

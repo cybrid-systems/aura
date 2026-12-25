@@ -8,7 +8,7 @@ Contract (one row per AC):
   AC3 production hard incomplete arms sticky densify-off (Moving forced off)
   AC4 Soft / hard_pref<=0 does not arm sticky densify-off
   AC5 Soft / no-move path: slot rewrite gated on objects_moved > 0
-  AC6 Agent surface schema-2837 + test extension + linter; no docs/design/
+  AC6 Agent surface schema-external-root-remap-wired-compat + test extension + linter; no docs/design/
 
 Exit 0 = all rows satisfied.
 """
@@ -71,8 +71,8 @@ def main() -> int:
     must("result.objects_moved > 0 && !external_root_slots_for_densify_.empty()", "AC5", arena)
 
     # AC6 — Agent surface + test + linter + no invent/design
-    must("schema-2837", "AC6", obs)
-    must("issue-2837", "AC6", obs)
+    must("schema-external-root-remap-wired-compat", "AC6", obs)
+    must("signature-external-root-remap-wired-compat", "AC6", obs)
     must("sticky-densify-off", "AC6", obs)
     must("external-root-slot-remap-total", "AC6", obs)
     must("external-root-remap-wired", "AC6", obs)

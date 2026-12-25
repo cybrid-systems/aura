@@ -8,7 +8,7 @@
 //   AC3: apply_closure dual-path under same fingerprint yields ok or
 //        is reported on mismatch.
 //   AC4: Query surface with jit_equivalence_runs / ok / mismatch +
-//        schema-2210.
+//        schema-jit-equivalence-wired-compat.
 //   AC5: Production default mode 0 — no behaviour change.
 
 #include "test_harness.hpp"
@@ -123,9 +123,9 @@ static void ac3_apply_closure_dual() {
     CHECK(jit_equivalence_deopt_force_total_atomic().load() > deopt0, "deopt force++");
 }
 
-// AC4: query surface schema-2210
+// AC4: query surface schema-jit-equivalence-wired-compat
 static void ac4_query_schema() {
-    std::println("\n--- AC4: query jit_equivalence_* + schema-2210 ---");
+    std::println("\n--- AC4: query jit_equivalence_* + schema-jit-equivalence-wired-compat ---");
     reset_jit_equivalence_for_test();
     set_jit_equivalence_mode(1);
     (void)check_primcall_equivalence(make_equiv_int_bits(1), make_equiv_int_bits(1));
@@ -134,10 +134,12 @@ static void ac4_query_schema() {
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
-    // Prefer incremental-relower-stats (schema-2210 keys live there)
+    // Prefer incremental-relower-stats (schema-jit-equivalence-wired-compat keys live there)
     const auto q = "query:incremental-relower-stats";
-    CHECK(href(cs, q, "schema-2210") == 2210, "schema-2210");
-    CHECK(href(cs, q, "issue-2210") == 2210, "issue-2210");
+    CHECK(href(cs, q, "schema-jit-equivalence-wired-compat") == 2210,
+          "schema-jit-equivalence-wired-compat");
+    CHECK(href(cs, q, "signature-jit-equivalence-wired-compat") == 2210,
+          "signature-jit-equivalence-wired-compat");
     CHECK(href(cs, q, "jit-equivalence-wired") == 1, "wired");
     CHECK(href(cs, q, "jit-equivalence-enabled") == 1, "enabled on query");
     CHECK(href(cs, q, "jit-equivalence-mode") == 1, "mode on query");
@@ -147,7 +149,7 @@ static void ac4_query_schema() {
     CHECK(href(cs, q, "jit_equivalence_mismatch_total") >= 1 ||
               href(cs, q, "jit-equivalence-mismatch") >= 1,
           "mismatch");
-    CHECK(href(cs, q, "schema-2113") == 2113, "2113 lineage retained");
+    CHECK(href(cs, q, "schema-adaptive-thr-wired-compat") == 2113, "2113 lineage retained");
 
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     auto met = read_file("src/compiler/observability_metrics.h");
@@ -157,7 +159,7 @@ static void ac4_query_schema() {
     CHECK(pure.find("check_primcall_equivalence") != std::string::npos, "primcall helper");
     CHECK(pure.find("check_apply_closure_equivalence") != std::string::npos, "apply helper");
     CHECK(met.find("jit_equivalence_runs_total") != std::string::npos, "metrics fields");
-    CHECK(qsrc.find("schema-2210") != std::string::npos, "query schema");
+    CHECK(qsrc.find("schema-jit-equivalence-wired-compat") != std::string::npos, "query schema");
     CHECK(bnd.find("#2210") != std::string::npos, "reemit sample site wired");
 }
 

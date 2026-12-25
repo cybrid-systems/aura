@@ -10,7 +10,7 @@
 //   AC1: inject desync → hard path; metric++; materialize bindings empty
 //   AC2: walk_env_frame_roots skips desynced frame (hard)
 //   AC3: Soft mode continues; Hard default restored
-//   AC4: query:envframe-dualpath-policy-stats schema-2116
+//   AC4: query:envframe-dualpath-policy-stats schema-dual-path-desync-hard-wired-compat
 //   AC5: src wiring + inject helper
 
 #include "test_harness.hpp"
@@ -143,12 +143,14 @@ static void ac3_soft_mode() {
 }
 
 static void ac4_query() {
-    std::println("\n--- AC4: query surface schema-2116 ---");
+    std::println("\n--- AC4: query surface schema-dual-path-desync-hard-wired-compat ---");
     Evaluator::reset_envframe_dual_path_desync_mode_for_test();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2116") == 2116, "schema-2116");
-    CHECK(href(cs, "issue-2116") == 2116, "issue-2116");
+    CHECK(href(cs, "schema-dual-path-desync-hard-wired-compat") == 2116,
+          "schema-dual-path-desync-hard-wired-compat");
+    CHECK(href(cs, "signature-dual-path-desync-hard-wired-compat") == 2116,
+          "signature-dual-path-desync-hard-wired-compat");
     CHECK(href(cs, "dual-path-desync-hard-wired") == 1, "wired");
     CHECK(href(cs, "dual-path-desync-hard-default") == 1, "hard default");
     CHECK(href(cs, "dual_path_desync_hard_fail_total") >= 0, "hard_fail key");
@@ -269,7 +271,7 @@ static void ac5_source() {
     CHECK(env.find("dual_path_desync_gc_walk_skipped_total") != std::string::npos, "gc skip");
     CHECK(env.find("inject_envframe_dual_path_desync_for_test") != std::string::npos, "inject");
     CHECK(om.find("dual_path_desync_hard_fail_total") != std::string::npos, "metrics field");
-    CHECK(q.find("schema-2116") != std::string::npos, "query schema");
+    CHECK(q.find("schema-dual-path-desync-hard-wired-compat") != std::string::npos, "query schema");
     CHECK(q.find("query:envframe-dualpath-policy-stats") != std::string::npos, "policy query");
 }
 

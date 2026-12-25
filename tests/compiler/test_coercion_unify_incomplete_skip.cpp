@@ -6,7 +6,7 @@
 //   AC2: Soft arms force-Full observe (slo force_armed / soft skip)
 //   AC3: Production dual-require drop unchanged
 //   AC4: Canary env restores #2317 insert
-//   AC5: Additive schema-2620; #2317/#2562 counters retained
+//   AC5: Additive schema-coercion-unify-incomplete-skip-wired-compat; #2317/#2562 counters retained
 //   AC6: Source-cite #2620 on skip-insert branch
 
 #include "core/runtime_config.hh"
@@ -186,12 +186,16 @@ static void ac4_canary_restores_insert() {
 static void ac5_schema_source() {
     std::println("\n--- #2620 AC5: additive schema ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2620") == 2620, "AC5: schema-2620");
-    CHECK(href(cs, "issue-2620") == 2620, "AC5: issue-2620");
+    CHECK(href(cs, "schema-coercion-unify-incomplete-skip-wired-compat") == 2620,
+          "AC5: schema-coercion-unify-incomplete-skip-wired-compat");
+    CHECK(href(cs, "signature-coercion-unify-incomplete-skip-wired-compat") == 2620,
+          "AC5: signature-coercion-unify-incomplete-skip-wired-compat");
     CHECK(href(cs, "coercion-soft-incomplete-skip-total") >= 0, "AC5: soft-skip key");
     CHECK(href(cs, "coercion-unify-incomplete-skip-wired") == 1, "AC5: wired");
-    CHECK(href(cs, "schema-2317") == 2317, "AC5: schema-2317 retained");
-    CHECK(href(cs, "schema-2562") == 2562, "AC5: schema-2562 retained");
+    CHECK(href(cs, "schema-coercion-sampled-insert-policy-wired-compat") == 2317,
+          "AC5: schema-coercion-sampled-insert-policy-wired-compat retained");
+    CHECK(href(cs, "schema-coercion-dual-require-wired-compat") == 2562,
+          "AC5: schema-coercion-dual-require-wired-compat retained");
     CHECK(href(cs, "coercion-sampled-insert-incomplete-total") >= 0, "AC5: #2317 counter key");
     CHECK(href(cs, "coercion-dual-require-drop-total") >= 0, "AC5: #2562 drop key");
     CHECK(g_coercion_unify_incomplete_skip_wired.load() == 1, "AC5: wired live");

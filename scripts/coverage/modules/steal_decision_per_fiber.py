@@ -69,8 +69,8 @@ def main() -> int:
     must("g_steal_safety_transaction_ok_total", "AC4", hdr)
     must("steal-decision-contention-total", "AC4", mut)
     must("steal-decision-per-fiber-wired", "AC4", mut)
-    must("schema-2954", "AC4", mut)
-    must("schema-2901", "AC4", mut)
+    must("schema-steal-decision-per-fiber-wired-compat-a", "AC4", mut)
+    must("schema-steal-decision-per-fiber-wired-compat", "AC4", mut)
 
     # AC5 / AC6
     must("ac2954_1_no_process_wide_mutex", "AC5", t)

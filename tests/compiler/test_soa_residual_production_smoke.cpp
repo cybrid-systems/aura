@@ -5,7 +5,7 @@
 //   AC1: Production smoke fails if residual_aos_bridge_total != 0
 //   AC2: Smoke exercises SoA path (soa_only_path_total advances)
 //   AC3: Explicit test opt-in bridge still works
-//   AC4: Source-cite #2520 / schema-2520 / #2618
+//   AC4: Source-cite #2520 / schema-aos-bridge-production-banned-compat / #2618
 //   AC5: Soft/unit configs with intentional allow do not false-fail smoke
 
 #include "core/runtime_config.hh"
@@ -73,7 +73,8 @@ static void run_production_soa_smoke(CompilerService& cs) {
 static void ac1_production_smoke_residual_zero() {
     std::println("\n--- #2618 AC1: production smoke residual_aos_bridge_total == 0 ---");
     CHECK(kIrSoaOnlyDefault == 1, "AC1: AURA_IR_SOA_ONLY default 1");
-    CHECK(kSchemaResidualAosProductionSmoke == 2618, "AC1: schema-2618 stamp");
+    CHECK(kSchemaResidualAosProductionSmoke == 2618,
+          "AC1: schema-aos-bridge-production-banned-compat-a stamp");
     CHECK(soa_residual_production_smoke_wired() == 1, "AC1: smoke wired");
 
     force_production_bridge_denied();
@@ -85,7 +86,8 @@ static void ac1_production_smoke_residual_zero() {
     // Dedicated process starts at 0; if linked into a suite, require no growth.
     CHECK(residual0 == 0,
           std::format("FATAL: residual_aos_bridge_total must be 0 at production smoke "
-                      "start (got {}); schema-2520/#2618 — clear AURA_ALLOW_AOS_BRIDGE and "
+                      "start (got {}); schema-aos-bridge-production-banned-compat/#2618 — clear "
+                      "AURA_ALLOW_AOS_BRIDGE and "
                       "do not call to_aos_view on production path",
                       residual0));
 
@@ -104,13 +106,14 @@ static void ac1_production_smoke_residual_zero() {
     if (residual1 != 0) {
         std::println(stderr,
                      "FATAL: residual_aos_bridge_total={} after production SoA smoke "
-                     "(expected 0); schema-2520 / issue #2520 / #2618 — a dual-emit or "
+                     "(expected 0); schema-aos-bridge-production-banned-compat / issue #2520 / "
+                     "#2618 — a dual-emit or "
                      "to_aos_view residual re-entered the production path",
                      residual1);
     }
     CHECK(residual1 == 0,
           std::format("AC1 FATAL: residual_aos_bridge_total==0 after production smoke "
-                      "(got {}; schema-2520/#2618)",
+                      "(got {}; schema-aos-bridge-production-banned-compat/#2618)",
                       residual1));
     CHECK(href(cs, "residual-aos-bridge-total") == 0, "AC1: query residual total 0");
     CHECK(href(cs, "aos-bridge-production-banned") == 1, "AC1: production banned");
@@ -154,25 +157,29 @@ static void ac3_test_opt_in_still_works() {
 
 // ── AC4: source-cite ──
 static void ac4_source_cite() {
-    std::println("\n--- #2618 AC4: source-cite #2520 / schema-2520 / #2618 ---");
+    std::println("\n--- #2618 AC4: source-cite #2520 / schema-aos-bridge-production-banned-compat "
+                 "/ #2618 ---");
     CHECK(kSchemaResidualAosBan == 2520, "AC4: kSchemaResidualAosBan");
     CHECK(kSchemaResidualAosProductionSmoke == 2618, "AC4: production smoke schema");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     CHECK(soa.find("#2618") != std::string::npos, "AC4: ir_soa cites #2618");
     CHECK(soa.find("#2520") != std::string::npos, "AC4: ir_soa cites #2520");
     CHECK(soa.find("soa_residual_production_smoke.py") != std::string::npos, "AC4: gate cited");
-    CHECK(soa.find("schema-2520") != std::string::npos ||
-              soa.find("schema-2520") != std::string::npos ||
+    CHECK(soa.find("schema-aos-bridge-production-banned-compat") != std::string::npos ||
+              soa.find("schema-aos-bridge-production-banned-compat") != std::string::npos ||
               soa.find("#2520") != std::string::npos,
-          "AC4: schema-2520 lineage in abort path");
+          "AC4: schema-aos-bridge-production-banned-compat lineage in abort path");
 
     CompilerService cs;
     (void)cs.eval("(set-code \"1\")");
     (void)cs.eval("(eval-current)");
-    CHECK(href(cs, "schema-2520") == 2520, "AC4: schema-2520");
-    CHECK(href(cs, "schema-2618") == 2618, "AC4: schema-2618");
+    CHECK(href(cs, "schema-aos-bridge-production-banned-compat") == 2520,
+          "AC4: schema-aos-bridge-production-banned-compat");
+    CHECK(href(cs, "schema-aos-bridge-production-banned-compat-a") == 2618,
+          "AC4: schema-aos-bridge-production-banned-compat-a");
     CHECK(href(cs, "soa-residual-production-smoke-wired") == 1, "AC4: smoke wired key");
-    CHECK(href(cs, "issue-2618") == 2618, "AC4: issue-2618");
+    CHECK(href(cs, "signature-aos-bridge-production-banned-compat-a") == 2618,
+          "AC4: signature-aos-bridge-production-banned-compat-a");
 }
 
 // ── AC5: soft allow does not false-fail the soft branch ──

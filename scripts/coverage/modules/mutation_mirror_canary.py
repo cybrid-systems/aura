@@ -70,7 +70,7 @@ def main() -> int:
     # AC3 — Soft vs hard counters + production hard mode reuse
     must("mutation-mirror-inconsistency-hard-total", "AC3", q)
     must("mutation-mirror-inconsistency-soft-total", "AC3", q)
-    must("schema-2956", "AC3", q)
+    must("schema-mutation-mirror-canary-wired-compat", "AC3", q)
     must("mutation-mirror-canary-wired", "AC3", q)
 
     # AC4 — steal independent check retained
@@ -79,7 +79,7 @@ def main() -> int:
     # AC5 — tests + weak stubs + build
     must("2956", "AC5", test)
     must("aura_mutation_boundary_assert_mirrors_consistent", "AC5", test)
-    must("schema-2956", "AC5", test)
+    must("schema-mutation-mirror-canary-wired-compat", "AC5", test)
     must("aura_mutation_boundary_assert_mirrors_consistent", "AC5", fb)
     must("__attribute__((weak))", "AC5", fb)
     must("check_domain_compiler", "AC5", wired_text)

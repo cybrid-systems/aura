@@ -249,8 +249,8 @@ def main() -> int:
             "reemit-auto-drain-success-total",
             "reemit-auto-drain-throttled-total",
             "reemit-auto-drain-wired",
-            "schema-2604",
-            "issue-2604",
+            "schema-reemit-auto-drain-wired-compat",
+            "signature-reemit-auto-drain-wired-compat",
         ):
             if key not in obs_eval:
                 failures.append(
@@ -258,9 +258,9 @@ def main() -> int:
                 )
         # Compatibility: prior aot-reload-stats schemas preserved.
         for key in (
-            "schema-2165",
-            "schema-2232",
-            "schema-2249",
+            "schema-aot-reload-auto-retry-enabled-compat",
+            "schema-aot-reload-region-staging-policy-wired-compat",
+            "schema-aot-reload-region-staging-policy-wired-compat-a",
         ):
             if key not in obs_eval:
                 failures.append(
@@ -389,11 +389,11 @@ def self_test() -> int:
             '{"reemit-auto-drain-success-total", make_int(0)},\n'
             '{"reemit-auto-drain-throttled-total", make_int(0)},\n'
             '{"reemit-auto-drain-wired", make_int(1)},\n'
-            '{"schema-2604", make_int(2604)},\n'
-            '{"issue-2604", make_int(2604)},\n'
-            '{"schema-2165", make_int(2165)},\n'
-            '{"schema-2232", make_int(2232)},\n'
-            '{"schema-2249", make_int(2249)},\n',
+            '{"schema-reemit-auto-drain-wired-compat", make_int(2604)},\n'
+            '{"signature-reemit-auto-drain-wired-compat", make_int(2604)},\n'
+            '{"schema-aot-reload-auto-retry-enabled-compat", make_int(2165)},\n'
+            '{"schema-aot-reload-region-staging-policy-wired-compat", make_int(2232)},\n'
+            '{"schema-aot-reload-region-staging-policy-wired-compat-a", make_int(2249)},\n',
             encoding="utf-8",
         )
 

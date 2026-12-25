@@ -7,9 +7,9 @@
 //   AC2: apply_coercion_map with empty provenance fills via mutation log
 //   AC3: incomplete path stamps sentinel (0xC0E5xxxx) + miss counter
 //   AC4: clear_blame_context retains complete chain / continuity anchors
-//   AC5: query:type-incremental-fidelity-stats schema-2024 + ratio keys
-//   AC6: multi-delta mutate suite — completeness-ratio-bp readable; chain walk
-//   AC7: existing identity elision still works (no crash / applied counts)
+//   AC5: query:type-incremental-fidelity-stats schema-occurrence-provenance-chain-wired-compat +
+//   ratio keys AC6: multi-delta mutate suite — completeness-ratio-bp readable; chain walk AC7:
+//   existing identity elision still works (no crash / applied counts)
 
 #include "test_harness.hpp"
 
@@ -74,7 +74,9 @@ static void ac1_source() {
     CHECK(cm.find("g_coercion_provenance_complete_total") != std::string::npos, "complete counter");
     CHECK(!tc.empty() && tc.find("Issue #2024") != std::string::npos, "type_checker cites #2024");
     CHECK(tc.find("retained_mutation_id") != std::string::npos, "retained continuity");
-    CHECK(!q.empty() && q.find("schema-2024") != std::string::npos, "query schema-2024");
+    CHECK(!q.empty() &&
+              q.find("schema-occurrence-provenance-chain-wired-compat") != std::string::npos,
+          "query schema-occurrence-provenance-chain-wired-compat");
     CHECK(q.find("completeness-ratio-bp") != std::string::npos, "completeness ratio key");
 }
 
@@ -178,14 +180,17 @@ static void ac4_blame_continuity() {
 }
 
 static void ac5_query_keys() {
-    std::println("\n--- AC5: query fidelity stats schema-2024 ---");
+    std::println(
+        "\n--- AC5: query fidelity stats schema-occurrence-provenance-chain-wired-compat ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:type-incremental-fidelity-stats\")");
     CHECK(h && is_hash(*h), "fidelity stats hash");
     CHECK(href(cs, "schema") == 1617 || href(cs, "schema") == 798 || href(cs, "schema") == 2024,
           "schema lineage");
-    CHECK(href(cs, "schema-2024") == 2024, "schema-2024");
-    CHECK(href(cs, "issue-2024") == 2024, "issue-2024");
+    CHECK(href(cs, "schema-occurrence-provenance-chain-wired-compat") == 2024,
+          "schema-occurrence-provenance-chain-wired-compat");
+    CHECK(href(cs, "signature-occurrence-provenance-chain-wired-compat") == 2024,
+          "signature-occurrence-provenance-chain-wired-compat");
     CHECK(href(cs, "occurrence-provenance-chain-wired") == 1, "chain wired");
     CHECK(href(cs, "coercion-provenance-completeness-bp") >= 0, "completeness-bp");
     CHECK(href(cs, "completeness-ratio-bp") >= 0, "completeness-ratio-bp");

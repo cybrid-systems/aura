@@ -85,7 +85,7 @@ def main() -> int:
     must("Issue #3205", "AC5 #3205 linter retained", lint3205)
     must("Issue #3109", "AC5 #3109 linter retained", lint3109)
     must("ac3338_5_no_invent", "AC5 test", replay)
-    must("schema-3338", "AC5 unify", unify)
+    must("schema-aura-core-wal-slo-k-wal-mid-lookup-window", "AC5 unify", unify)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

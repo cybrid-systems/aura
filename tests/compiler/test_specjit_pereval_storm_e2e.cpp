@@ -7,7 +7,8 @@
 //   AC2: Foreign skip counter increments; clear only for matching owner
 //   AC3: Global mode — storm clears both controllers (regression lock)
 //   AC4: Shape version process bump not forced under PerEval storm enter
-//   AC5: Source-cite + ctest target + coverage gate + schema-2504
+//   AC5: Source-cite + ctest target + coverage gate +
+//   schema-multi-eval-host-pereval-heuristic-wired-compat
 
 #include "test_harness.hpp"
 
@@ -218,7 +219,8 @@ static void ac4_no_global_shape_bump_under_pereval() {
 
 // ── AC5: concurrent dual-eval stress + source/gate/schema ──
 static void ac5_concurrent_and_source_gate() {
-    std::println("\n--- #2504 AC5: concurrent stress + source-cite + schema-2504 ---");
+    std::println("\n--- #2504 AC5: concurrent stress + source-cite + "
+                 "schema-multi-eval-host-pereval-heuristic-wired-compat ---");
     aura_set_storm_isolation_mode(2);
 
     AuraJIT jit;
@@ -269,12 +271,15 @@ static void ac5_concurrent_and_source_gate() {
 
     // Query lineage
     CompilerService cs;
-    CHECK(href(cs, "schema-2504") == 2504, "AC5: schema-2504");
-    CHECK(href(cs, "issue-2504") == 2504, "AC5: issue-2504");
+    CHECK(href(cs, "schema-multi-eval-host-pereval-heuristic-wired-compat") == 2504,
+          "AC5: schema-multi-eval-host-pereval-heuristic-wired-compat");
+    CHECK(href(cs, "signature-multi-eval-host-pereval-heuristic-wired-compat") == 2504,
+          "AC5: signature-multi-eval-host-pereval-heuristic-wired-compat");
     CHECK(href(cs, "specjit-pereval-e2e-isolation-wired") == 1, "AC5: e2e isolation wired");
     CHECK(href(cs, "multi-eval-host-pereval-heuristic-wired") == 1,
           "AC5: multi-eval host heuristic wired");
-    CHECK(href(cs, "schema-2370") == 2370, "AC5: #2370 lineage retained");
+    CHECK(href(cs, "schema-specjit-per-eval-storm-skip-foreign-total-compat") == 2370,
+          "AC5: #2370 lineage retained");
     CHECK(href(cs, "storm-isolation-per-eval-wired") == 1, "AC5: per-eval wired");
 
     // Source-cite
@@ -291,7 +296,8 @@ static void ac5_concurrent_and_source_gate() {
               (sp.find("iso_mode == 2") != std::string::npos ||
                sp.find("iso_mode != 2") != std::string::npos),
           "AC5: ShapeProfiler skips global bump under PerEval");
-    CHECK(mut.find("schema-2504") != std::string::npos, "AC5: schema-2504 in mutate");
+    CHECK(mut.find("schema-multi-eval-host-pereval-heuristic-wired-compat") != std::string::npos,
+          "AC5: schema-multi-eval-host-pereval-heuristic-wired-compat in mutate");
     CHECK(mut.find("specjit-pereval-e2e-isolation-wired") != std::string::npos,
           "AC5: e2e wired key");
     CHECK(cmake.find("test_specjit_pereval_storm_e2e") != std::string::npos, "AC5: cmake");
@@ -300,7 +306,8 @@ static void ac5_concurrent_and_source_gate() {
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "AC5: build.py coverage cmd (manifest SSOT)");
     // Manifest-backed wrapper (scripts/coverage Phase 1) cites the
-    // issue number; schema-2504 lives in the 2504.json manifest.
+    // issue number; schema-multi-eval-host-pereval-heuristic-wired-compat lives in the 2504.json
+    // manifest.
     CHECK(script.find("2504") != std::string::npos, "AC5: coverage script present");
     CHECK(script.find("2504") != std::string::npos, "AC5: issue cite in coverage script");
 }

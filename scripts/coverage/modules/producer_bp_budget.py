@@ -6,7 +6,7 @@ AC:
   1. producer_bp_budget default 0 (zero cost); AgentSpec + AgentHandle fields
   2. agent_send: N consecutive BP → throttle + helper_stop; not cancel
   3. Ok push / quiet window clears throttle
-  4. Metrics enter/clear + query keys schema-2925
+  4. Metrics enter/clear + query keys schema-agent-producer-throttle-clear-total-compat
   5. Aura :producer-bp-budget on orch:spawn-agent
   6. Extend test_mailbox_bp_admit; no invent; no docs/design/
 """
@@ -56,7 +56,10 @@ def main() -> int:
     must("producer-bp-budget" in agent or "producer_bp_budget" in agent, "AC5: Aura kwarg")
     must("agent-producer-throttle-enter-total" in agent, "AC5: query enter key")
     must("agent-producer-throttle-clear-total" in agent, "AC5: query clear key")
-    must("schema-2925" in agent, "AC5: schema-2925")
+    must(
+        "schema-agent-producer-throttle-clear-total-compat" in agent,
+        "AC5: schema-agent-producer-throttle-clear-total-compat",
+    )
 
     must("2925" in test and "producer_bp_budget" in test, "AC6: test extended")
     must("#2925 AC1" in test or "2925 AC1" in test, "AC6: AC1 in test")

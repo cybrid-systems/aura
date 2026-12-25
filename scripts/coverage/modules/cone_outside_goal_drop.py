@@ -21,7 +21,7 @@ Contract (one row per AC):
      + counter + Soft/Production routing).
   AC5 evaluator_primitives_query.cpp exposes a distinct
      "cone-outside-goal-drop-total" / "cone-outside-goal-drop-soft-total"
-     / "cone-outside-goal-drop-wired" + "schema-2703" / "issue-2703".
+     / "cone-outside-goal-drop-wired" + "schema-goal-drop-wired-compat" / "signature-goal-drop-wired-compat".
      Prior #2621 / #2560 / #2672 / #2458 / #2608 surfaces preserved.
   AC6 Unit + source-cite coverage; extend existing
      tests/compiler/test_partial_cone_commit_gate.cpp (no new
@@ -97,12 +97,12 @@ def main() -> int:
     must_key("cone-outside-goal-drop-total", "AC5", q)
     must_key("cone-outside-goal-drop-soft-total", "AC5", q)
     must_key("cone-outside-goal-drop-wired", "AC5", q)
-    must_key("schema-2703", "AC5", q)
-    must_key("issue-2703", "AC5", q)
+    must_key("schema-goal-drop-wired-compat", "AC5", q)
+    must_key("signature-goal-drop-wired-compat", "AC5", q)
     # Prior #2621 / #2560 / #2672 surfaces preserved.
-    must_key("schema-2621", "AC5", q)
-    must_key("schema-2560", "AC5", q)
-    must_key("schema-2672", "AC5", q)
+    must_key("schema-partial-cone-commit-gate-wired-compat", "AC5", q)
+    must_key("schema-partial-cone-cap-wired-compat", "AC5", q)
+    must_key("schema-partial-cone-commit-gate-wired-compat-a", "AC5", q)
 
     # AC6 — test extension per #81967
     must("ac2703_1_production_hard_face", "AC6", t)

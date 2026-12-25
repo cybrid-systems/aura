@@ -59,8 +59,9 @@ int run_test_production_hardening() {
               "set-marker dead ok removed");
         CHECK(href(cs, "query:production-hardening-985-1013-stats", "bounded-lru-active") == 1,
               "bounded lru template");
-        CHECK(href(cs, "query:production-hardening-985-1013-stats", "issue-1013") == 1013,
-              "issue-1013 field");
+        CHECK(href(cs, "query:production-hardening-985-1013-stats",
+                   "signature-set-marker-dead-ok-removed-compat") == 1013,
+              "signature-set-marker-dead-ok-removed-compat field");
     }
 
     // #1013 ResourceQuota Phase 1: configure via quota-set, enforce via quota-check.

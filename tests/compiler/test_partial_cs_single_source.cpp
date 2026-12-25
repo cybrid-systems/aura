@@ -5,13 +5,14 @@
 //   AC1: N consecutive infer_flat_partial → import_total += N; solve sees roots
 //   AC2: Full + expected partial + empty CS → hard empty miss (no silent SOLVED)
 //   AC3: Composite reuse still hits; double-import is idempotent
-//   AC4: schema-2262 + source-cite
+//   AC4: schema-partial-cs-single-source-wired-compat + source-cite
 //
 // Issue #2345 — production composite commit reject on expected-partial empty CS:
 //   AC5: production defaults + txn_dirty empty CS → reject; hard-miss +1
 //   AC6: dev Sampled soft → observe only; commit may succeed
 //   AC7: structural-only (no txn_dirty) → success with empty CS
-//   AC8: source-cite composite_txn_commit + commit_cs_has_work + schema-2345
+//   AC8: source-cite composite_txn_commit + commit_cs_has_work +
+//   schema-composite-empty-cs-hard-wired-compat
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -192,10 +193,12 @@ static void ac3_composite_reuse_idempotent() {
 }
 
 static void ac4_schema_source() {
-    std::println("\n--- AC4: schema-2262 + source-cite ---");
+    std::println("\n--- AC4: schema-partial-cs-single-source-wired-compat + source-cite ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2262") == 2262, "schema-2262");
-    CHECK(href(cs, "issue-2262") == 2262, "issue-2262");
+    CHECK(href(cs, "schema-partial-cs-single-source-wired-compat") == 2262,
+          "schema-partial-cs-single-source-wired-compat");
+    CHECK(href(cs, "signature-partial-cs-single-source-wired-compat") == 2262,
+          "signature-partial-cs-single-source-wired-compat");
     CHECK(href(cs, "partial-cs-single-source-wired") == 1, "wired");
     CHECK(href(cs, "partial-cs-import-total") >= 0, "import-total key");
     CHECK(href(cs, "partial-cs-import-skip-total") >= 0, "skip-total key");
@@ -325,13 +328,16 @@ static void ac7_structural_vacuous_ok() {
 static void ac8_source_cite_a() {
     std::println("\n--- AC8 (#2345): source-cite + schema ---");
     CompilerService cs;
-    CHECK(href(cs, "schema-2345") == 2345, "schema-2345");
-    CHECK(href(cs, "issue-2345") == 2345, "issue-2345");
+    CHECK(href(cs, "schema-composite-empty-cs-hard-wired-compat") == 2345,
+          "schema-composite-empty-cs-hard-wired-compat");
+    CHECK(href(cs, "signature-composite-empty-cs-hard-wired-compat") == 2345,
+          "signature-composite-empty-cs-hard-wired-compat");
     CHECK(href(cs, "composite-empty-cs-hard-wired") == 1, "wired");
     CHECK(href(cs, "composite-commit-empty-cs-hard-miss-total") >= 0, "hard-miss key");
     CHECK(href(cs, "composite-commit-empty-cs-observe-total") >= 0, "observe key");
     CHECK(href(cs, "composite-commit-solve-empty-cs-total") >= 0, "empty_cs lineage key");
-    CHECK(href(cs, "schema-2262") == 2262, "schema-2262 retained");
+    CHECK(href(cs, "schema-partial-cs-single-source-wired-compat") == 2262,
+          "schema-partial-cs-single-source-wired-compat retained");
 
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     CHECK(etc.find("composite_txn_commit") != std::string::npos, "composite_txn_commit");
@@ -347,7 +353,8 @@ static void ac8_source_cite_a() {
     CHECK(aud.find("composite_empty_cs_hard_reject_enabled") != std::string::npos, "policy helper");
     CHECK(aud.find("AURA_COMPOSITE_EMPTY_CS_HARD") != std::string::npos, "env override");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
-    CHECK(q.find("schema-2345") != std::string::npos, "query schema-2345");
+    CHECK(q.find("schema-composite-empty-cs-hard-wired-compat") != std::string::npos,
+          "query schema-composite-empty-cs-hard-wired-compat");
     CHECK(q.find("composite-commit-empty-cs-hard-miss-total") != std::string::npos,
           "query hard-miss key");
 }

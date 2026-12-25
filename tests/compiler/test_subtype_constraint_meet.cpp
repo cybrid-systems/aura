@@ -7,7 +7,7 @@
 //        different tags still Dynamic
 //   AC3: EQUAL-only solve does not bump subtype_goal_solve_total
 //   AC4: meet precision / same-tag path when meet succeeds
-//   AC5: tests + schema-2195 fidelity keys + fields.inc
+//   AC5: tests + schema-subtype-goal-wired-compat fidelity keys + fields.inc
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
@@ -228,12 +228,13 @@ static void ac4_meet_precision() {
 
 // ── AC5: schema + fields.inc ─────────────────────────────────
 static void ac5_schema_and_fields() {
-    std::println("\n--- AC5: schema-2195 + fields.inc + source surface ---");
+    std::println("\n--- AC5: schema-subtype-goal-wired-compat + fields.inc + source surface ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define id (lambda (x) x))\")").has_value(), "set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "eval");
-    CHECK(href(cs, "schema-2195") == 2195, "schema-2195");
-    CHECK(href(cs, "issue-2195") == 2195, "issue-2195");
+    CHECK(href(cs, "schema-subtype-goal-wired-compat") == 2195, "schema-subtype-goal-wired-compat");
+    CHECK(href(cs, "signature-subtype-goal-wired-compat") == 2195,
+          "signature-subtype-goal-wired-compat");
     CHECK(href(cs, "subtype-goal-wired") == 1, "subtype-goal-wired");
     CHECK(href(cs, "last-conflict-goal-kind") >= 0, "last-conflict-goal-kind key");
     CHECK(href(cs, "last-unresolved-goal-kind") >= 0, "last-unresolved-goal-kind key");
@@ -248,7 +249,8 @@ static void ac5_schema_and_fields() {
     CHECK(fields.find("last_unresolved_goal_kind") != std::string::npos, "fields last_unresolved");
 
     auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
-    CHECK(q.find("schema-2195") != std::string::npos, "query schema-2195");
+    CHECK(q.find("schema-subtype-goal-wired-compat") != std::string::npos,
+          "query schema-subtype-goal-wired-compat");
     CHECK(q.find("last-conflict-goal-kind") != std::string::npos, "query last-conflict");
     CHECK(q.find("subtype-goal-solve-total") != std::string::npos, "query subtype solve");
 

@@ -7,7 +7,7 @@
 //   AC2: run_pass_kind(DeadCoercion) elides identity CastOp
 //   AC3: run_default_optimization_pipeline notes dead-coercion-runs
 //   AC4: AST identity elision bumps g_dead_coercion_ast_elided_total
-//   AC5: query:optimization-passes-stats schema-2025 + layered keys
+//   AC5: query:optimization-passes-stats schema-cascade-skip-subtree-total-compat + layered keys
 //   AC6: IR narrow_evidence CastOp elided; metrics ir-elided grow
 //   AC7: existing service coerce path still works (no regression)
 
@@ -134,7 +134,8 @@ static void ac1_source() {
     CHECK(default_pass_count() >= 10, "table includes DeadCoercion");
     CHECK(!cm.empty() && cm.find("g_dead_coercion_ast_elided_total") != std::string::npos,
           "AST elision counter");
-    CHECK(!q.empty() && q.find("schema-2025") != std::string::npos, "query schema-2025");
+    CHECK(!q.empty() && q.find("schema-cascade-skip-subtree-total-compat") != std::string::npos,
+          "query schema-cascade-skip-subtree-total-compat");
 }
 
 static void ac2_run_pass_kind() {
@@ -173,7 +174,8 @@ static void ac4_ast_elision() {
 }
 
 static void ac5_query_keys() {
-    std::println("\n--- AC5: query:optimization-passes-stats schema-2025 ---");
+    std::println(
+        "\n--- AC5: query:optimization-passes-stats schema-cascade-skip-subtree-total-compat ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:optimization-passes-stats\")");
     CHECK(h && is_hash(*h), "hash");
@@ -182,8 +184,10 @@ static void ac5_query_keys() {
     CHECK(href(cs, "schema") == 2130 || href(cs, "schema") == 2106 || href(cs, "schema") == 2025 ||
               href(cs, "schema") == 1576,
           "schema 2130|2106|2025|1576");
-    CHECK(href(cs, "schema-2025") == 2025, "schema-2025");
-    CHECK(href(cs, "issue-2025") == 2025, "issue-2025");
+    CHECK(href(cs, "schema-cascade-skip-subtree-total-compat") == 2025,
+          "schema-cascade-skip-subtree-total-compat");
+    CHECK(href(cs, "signature-cascade-skip-subtree-total-compat") == 2025,
+          "signature-cascade-skip-subtree-total-compat");
     CHECK(href(cs, "dead-coercion-wired") == 1, "wired");
     CHECK(href(cs, "dead-coercion-runs") >= 0, "runs");
     CHECK(href(cs, "dead-coercion-ir-elided") >= 0, "ir-elided");

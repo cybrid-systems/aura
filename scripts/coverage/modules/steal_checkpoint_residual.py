@@ -10,7 +10,7 @@ Contract (one row per AC):
        on production_force + checkpoint presence)
   AC3  same-eval continuity → transfer counter, no double-clear (#1727 /
        #2667 paths preserved)
-  AC4  additive counters + query keys + schema-2890; #2846/#2667/#2710
+  AC4  additive counters + query keys + schema-residual-defer-steal-checkpoint-wired-compat; #2846/#2667/#2710
        surfaces preserved
   AC5  source-cite + tests in existing src/-aligned steal-residual suite
        (tests/serve/test_residual_defer_steal_hard_and.cpp, #81967);
@@ -80,10 +80,10 @@ def main() -> int:
     must("residual-defer-steal-checkpoint-cleared-total", "AC4", obs)
     must("residual-defer-steal-checkpoint-transfer-total", "AC4", obs)
     must("residual-defer-steal-checkpoint-wired", "AC4", obs)
-    must("schema-2890", "AC4", obs)
-    must("issue-2890", "AC4", obs)
-    must("schema-2667", "AC4", obs)
-    must("schema-2710", "AC4", obs)
+    must("schema-residual-defer-steal-checkpoint-wired-compat", "AC4", obs)
+    must("signature-aura-gc-hooks-k-residual-defer-steal-checkpoint", "AC4", obs)
+    must("schema-panic-checkpoint-cleared-on-steal-wired-compat", "AC4", obs)
+    must("schema-panic-contract-hard-wired-compat", "AC4", obs)
     must("residual-defer-after-exit-total", "AC4", obs_eval)
 
     # ── AC5: source-cite + suite + coverage runner ──

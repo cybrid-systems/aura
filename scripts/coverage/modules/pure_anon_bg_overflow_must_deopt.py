@@ -67,12 +67,12 @@ def main() -> int:
     # AC4
     must("pure-anon-bg-overflow-must-deopt-total", "AC4 query jit", obs)
     must("pure-anon-bg-overflow-must-deopt-wired", "AC4 wired jit", obs)
-    must("schema-3024", "AC4 schema jit", obs)
+    must("schema-pure-anon-bg-overflow-must-deopt-wired-compat", "AC4 schema jit", obs)
     must("pure-anon-bg-overflow-must-deopt-total", "AC4 query eval", evq)
-    must("schema-3024", "AC4 schema eval", evq)
+    must("schema-pure-anon-bg-overflow-must-deopt-wired-compat", "AC4 schema eval", evq)
     must("pure_anon_bg_overflow_must_deopt_total", "AC4 metrics", met)
     must("pure-anon-bg-overflow-total", "AC4 preserve overflow", obs)
-    must("schema-2950", "AC4 preserve 2950", obs)
+    must("schema-pure-anon-bg-remount-wired-compat", "AC4 preserve 2950", obs)
     must("aura_bump_pure_anon_bg_overflow_must_deopt_total", "AC4 bump", br)
     must("3024 AC4", "AC4 test", test)
 

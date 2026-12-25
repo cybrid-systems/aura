@@ -10,7 +10,7 @@
 //   cross_fn_indirect_hits (Issue #2246) AC9: cross-fn unresolved callish -> block-level
 //   over-approx + unresolved_callee_hits (Issue #2246)
 
-//   AC6: query:soa-dirty-stats schema-2109 + new counters
+//   AC6: query:soa-dirty-stats schema-instr-level-partial-reemit-wired-compat + new counters
 
 #include "test_harness.hpp"
 #include "../support/service_module_source.hh"
@@ -224,8 +224,10 @@ static void ac7_cross_function_instr() {
             return -1;
         return as_int(*r);
     };
-    CHECK(scope_hash("schema-2179") == 2179, "schema-2179 sentinel");
-    CHECK(scope_hash("issue-2179") == 2179, "issue-2179 sentinel");
+    CHECK(scope_hash("schema-impact-scope-unresolved-callee-total-compat") == 2179,
+          "schema-impact-scope-unresolved-callee-total-compat sentinel");
+    CHECK(scope_hash("signature-impact-scope-unresolved-callee-total-compat") == 2179,
+          "signature-impact-scope-unresolved-callee-total-compat sentinel");
     CHECK(scope_hash("impact-scope-cross-fn-wired") == 1, "wired sentinel");
     CHECK(scope_hash("impact-scope-cross-fn-blocks-total") >= 0, "blocks_total key");
     CHECK(scope_hash("impact-scope-cross-fn-instrs-total") >= 0, "instrs_total key");
@@ -246,15 +248,17 @@ static void ac7_cross_function_instr() {
 }
 
 static void ac6_query_schema() {
-    std::println("\n--- AC6: query schema-2109 ---");
+    std::println("\n--- AC6: query schema-instr-level-partial-reemit-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval");
-    CHECK(href(cs, "schema-2109") == 2109, "schema-2109");
-    CHECK(href(cs, "issue-2109") == 2109, "issue-2109");
+    CHECK(href(cs, "schema-instr-level-partial-reemit-wired-compat") == 2109,
+          "schema-instr-level-partial-reemit-wired-compat");
+    CHECK(href(cs, "signature-instr-level-partial-reemit-wired-compat") == 2109,
+          "signature-instr-level-partial-reemit-wired-compat");
     CHECK(href(cs, "instr-level-partial-reemit-wired") == 1, "wired");
     CHECK(href(cs, "relower-partial-insts-saved-total") >= 0, "insts-saved key");
     CHECK(href(cs, "relower-instruction-skip-total") >= 0, "skip key");
-    CHECK(href(cs, "schema-2031") == 2031, "2031 lineage");
+    CHECK(href(cs, "schema-instr-level-impact-wired-compat") == 2031, "2031 lineage");
     CHECK(href(cs, "instr-level-impact-wired") == 1, "2031 wired");
 }
 
@@ -279,8 +283,10 @@ void ac8_cross_function_indirect() {
           "indirect counter field");
     CHECK(q.find("impact-scope-cross-fn-indirect-total") != std::string::npos,
           "indirect query key");
-    CHECK(q.find("schema-2246") != std::string::npos, "schema-2246 lineage");
-    CHECK(q.find("issue-2246") != std::string::npos, "issue-2246 lineage");
+    CHECK(q.find("schema-impact-scope-unresolved-callee-total-compat-a") != std::string::npos,
+          "schema-impact-scope-unresolved-callee-total-compat-a lineage");
+    CHECK(q.find("signature-impact-scope-unresolved-callee-total-compat-a") != std::string::npos,
+          "signature-impact-scope-unresolved-callee-total-compat-a lineage");
     CHECK(dirty.find("impact_scope_cross_fn_indirect_total") != std::string::npos,
           "indirect counter bump site in service_dirty.cpp");
 }

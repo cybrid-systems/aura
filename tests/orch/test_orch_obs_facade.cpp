@@ -12,8 +12,8 @@
 //   AC2: Orch-only residual path unchanged — g_orch_moduleStats.join_*
 //        atomics are NOT touched by parallel-only bumps (no mirror).
 //   AC3: Schema version bump + wired sentinel present:
-//        schema-2589 / issue-2589 / orch-obs-facade-unified-2589=1 /
-//        parallel-join-drain-source=0.
+//        schema-parallel-join-drain-source-compat / signature-parallel-join-drain-source-compat /
+//        orch-obs-facade-unified-2589=1 / parallel-join-drain-source=0.
 //   AC4: src/orch/README.md documents the unified facade (live-read table).
 //
 // Issue #3733 — query:orch-module-stats overflow contract + missing live
@@ -35,7 +35,8 @@
 //     facade keys parallel-join-drain-residual-total /
 //     parallel-join-drain-residual-reclaim-total /
 //     parallel-join-drain-us-total / parallel-join-drain-source /
-//     orch-obs-facade-unified-2589 / schema-2589 / issue-2589 (#2589).
+//     orch-obs-facade-unified-2589 / schema-parallel-join-drain-source-compat /
+//     signature-parallel-join-drain-source-compat (#2589).
 //   - src/orch/README.md: "Observability facade (Issue #2589)" section.
 //   - tests/orch/test_orch_obs_facade.cpp (this file).
 //
@@ -327,7 +328,8 @@ int run_test_orch_obs_facade() {
 
     // ── AC1 + AC3: facade exposes parallel keys + schema/sentinel ──
     {
-        std::println("\n--- #2589 AC1 + AC3: facade wired, schema-2589 + sentinel ---");
+        std::println("\n--- #2589 AC1 + AC3: facade wired, "
+                     "schema-parallel-join-drain-source-compat + sentinel ---");
         reset_counters();
         // Pre-bump: all parallel counters at 0 → facade reflects 0.
         CHECK(href(cs, "parallel-join-drain-residual-total") == 0,
@@ -338,8 +340,10 @@ int run_test_orch_obs_facade() {
               "AC1: facade parallel-join-drain-us-total = 0 before bump");
         CHECK(href(cs, "orch-obs-facade-unified-2589") == 1,
               "AC3: orch-obs-facade-unified-2589 sentinel = 1");
-        CHECK(href(cs, "schema-2589") == 2589, "AC3: schema-2589 present");
-        CHECK(href(cs, "issue-2589") == 2589, "AC3: issue-2589 present");
+        CHECK(href(cs, "schema-parallel-join-drain-source-compat") == 2589,
+              "AC3: schema-parallel-join-drain-source-compat present");
+        CHECK(href(cs, "signature-parallel-join-drain-source-compat") == 2589,
+              "AC3: signature-parallel-join-drain-source-compat present");
         CHECK(href(cs, "parallel-join-drain-source") == 0,
               "AC3: parallel-join-drain-source = 0 (ParallelOrchStats)");
 
@@ -429,8 +433,10 @@ int run_test_orch_obs_facade() {
               "AC5: facade exposes force-safepoint-on-orphan-total");
         CHECK(href(cs, "force-safepoint-on-orphan-enabled") == 1,
               "AC5/AC3: default env = ON (preserves #2533 production behavior)");
-        CHECK(href(cs, "schema-2636") == 2636, "AC5: schema-2636 present");
-        CHECK(href(cs, "issue-2636") == 2636, "AC5: issue-2636 present");
+        CHECK(href(cs, "schema-force-safepoint-on-orphan-enabled-compat") == 2636,
+              "AC5: schema-force-safepoint-on-orphan-enabled-compat present");
+        CHECK(href(cs, "signature-force-safepoint-on-orphan-enabled-compat") == 2636,
+              "AC5: signature-force-safepoint-on-orphan-enabled-compat present");
         CHECK(href(cs, "residual-body-age-wired") == 1,
               "AC5: residual-body-age-wired sentinel = 1");
         CHECK(href(cs, "force-safepoint-on-orphan-wired") == 1,
@@ -439,7 +445,8 @@ int run_test_orch_obs_facade() {
 
     // ── #2884: C++ helper agent_send_safe unifies #2663 / #2848 contract ──
     {
-        std::println("\n--- #2884 AC1+AC5: helper exists + schema-2884 in posture prim ---");
+        std::println("\n--- #2884 AC1+AC5: helper exists + "
+                     "schema-agent-send-auto-handoff-wired-compat in posture prim ---");
         const auto agent_spawn_src = read_file("src/orch/agent_spawn.h");
         const auto posture_prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
 
@@ -462,11 +469,14 @@ int run_test_orch_obs_facade() {
         CHECK(agent_spawn_src.find("agent_send_safe_total") != std::string::npos,
               "2884 AC1: agent_send_safe bumps agent_send_safe_total");
 
-        // AC5: schema-2884 + new counters exposed via query:orch-module-stats.
-        CHECK(posture_prim_src.find("schema-2884") != std::string::npos,
-              "2884 AC5: schema-2884 inserted in posture prim");
-        CHECK(posture_prim_src.find("issue-2884") != std::string::npos,
-              "2884 AC5: issue-2884 inserted in posture prim");
+        // AC5: schema-agent-send-auto-handoff-wired-compat + new counters exposed via
+        // query:orch-module-stats.
+        CHECK(posture_prim_src.find("schema-agent-send-auto-handoff-wired-compat") !=
+                  std::string::npos,
+              "2884 AC5: schema-agent-send-auto-handoff-wired-compat inserted in posture prim");
+        CHECK(posture_prim_src.find("signature-agent-send-auto-handoff-wired-compat") !=
+                  std::string::npos,
+              "2884 AC5: signature-agent-send-auto-handoff-wired-compat inserted in posture prim");
         CHECK(posture_prim_src.find("agent-send-safe-wired") != std::string::npos,
               "2884 AC5: agent-send-safe-wired sentinel inserted");
         CHECK(posture_prim_src.find("agent-send-safe-total") != std::string::npos,
@@ -475,8 +485,11 @@ int run_test_orch_obs_facade() {
               "2884 AC5: agent-send-safe-handoff-required-total exposed");
 
         // Live runtime counters exposed via hash (query:orch-module-stats).
-        CHECK(href(cs, "schema-2884") == 2884, "2884 AC5: schema-2884 == 2884 (live posture prim)");
-        CHECK(href(cs, "issue-2884") == 2884, "2884 AC5: issue-2884 == 2884 (live posture prim)");
+        CHECK(href(cs, "schema-agent-send-auto-handoff-wired-compat") == 2884,
+              "2884 AC5: schema-agent-send-auto-handoff-wired-compat == 2884 (live posture prim)");
+        CHECK(
+            href(cs, "signature-agent-send-auto-handoff-wired-compat") == 2884,
+            "2884 AC5: signature-agent-send-auto-handoff-wired-compat == 2884 (live posture prim)");
         CHECK(href(cs, "agent-send-safe-wired") == 1,
               "2884 AC5: agent-send-safe-wired sentinel = 1");
         CHECK(href(cs, "agent-send-safe-total") >= 0,
@@ -486,8 +499,10 @@ int run_test_orch_obs_facade() {
 
         // AC4: language (orch:agent-send) behaviour preserved (#2848 source-cite
         // still present — no regression in the auto-handoff path).
-        CHECK(posture_prim_src.find("schema-2848") != std::string::npos,
-              "2884 AC4: schema-2848 still wired (language auto-handoff preserved)");
+        CHECK(posture_prim_src.find("schema-aura-orch-k-agent-send-auto-handoff") !=
+                  std::string::npos,
+              "2884 AC4: schema-aura-orch-k-agent-send-auto-handoff still wired (language "
+              "auto-handoff preserved)");
         CHECK(posture_prim_src.find("agent-send-auto-handoff-wired") != std::string::npos,
               "2884 AC4: agent-send-auto-handoff-wired still present");
     }
@@ -518,8 +533,10 @@ int run_test_orch_obs_facade() {
               "2884 AC6: agent_spawn.h cites Issue #2884");
         CHECK(mf_mailbox_src.find("Issue #2884") != std::string::npos,
               "2884 AC6: multi_fiber_mailbox.h cites Issue #2884 (HandoffRequired enum)");
-        CHECK(posture_prim_src.find("schema-2884") != std::string::npos,
-              "2884 AC6: evaluator_primitives_agent.cpp surfaces schema-2884");
+        CHECK(posture_prim_src.find("schema-agent-send-auto-handoff-wired-compat") !=
+                  std::string::npos,
+              "2884 AC6: evaluator_primitives_agent.cpp surfaces "
+              "schema-agent-send-auto-handoff-wired-compat");
 
         // No new test_issue_2884.cpp (per #81967).
         std::ifstream invent_c("tests/core/test_issue_2884.cpp");
@@ -605,13 +622,16 @@ int run_test_orch_obs_facade() {
               "3013 AC4: agent_spawn.h cites #3013");
         CHECK(spawn.find("prefer agent_send_safe") != std::string::npos,
               "3013 AC4: deprecation / prefer-safe comment");
-        CHECK(agent.find("schema-3013") != std::string::npos, "3013 AC5: schema-3013");
+        CHECK(agent.find("schema-agent-send-safe-handoff-required-total-compat") !=
+                  std::string::npos,
+              "3013 AC5: schema-agent-send-safe-handoff-required-total-compat");
         CHECK(agent.find("agent-send-handoff-required-wired") != std::string::npos,
               "3013 AC5: wired key");
         CHECK(mb.find("Issue #2884 / #3013") != std::string::npos ||
                   mb.find("#3013") != std::string::npos,
               "3013 AC5: mailbox enum cites #3013");
-        CHECK(href(cs, "schema-3013") == 3013, "3013 AC5: live schema-3013");
+        CHECK(href(cs, "schema-agent-send-safe-handoff-required-total-compat") == 3013,
+              "3013 AC5: live schema-agent-send-safe-handoff-required-total-compat");
         CHECK(href(cs, "agent-send-handoff-required-wired") == 1, "3013 AC5: live wired sentinel");
 
         std::println("\n--- #3013 AC6: extend suite + no invent + no docs/design/ ---");
@@ -702,12 +722,15 @@ int run_test_orch_obs_facade() {
         CHECK(mb.find("Issue #3212") != std::string::npos, "3212 AC4: mailbox cites #3212");
         CHECK(spawn.find("Issue #3013 / #3212") != std::string::npos,
               "3212 AC4: agent_send cites #3212");
-        CHECK(agent.find("schema-3212") != std::string::npos, "3212 AC5: schema-3212");
+        CHECK(agent.find("schema-agent-send-handoff-required-wired-compat") != std::string::npos,
+              "3212 AC5: schema-agent-send-handoff-required-wired-compat");
         CHECK(agent.find("mailbox-handoff-required-wired") != std::string::npos,
               "3212 AC5: wired key");
-        CHECK(href(cs, "schema-3212") == 3212, "3212 AC5: live schema-3212");
+        CHECK(href(cs, "schema-agent-send-handoff-required-wired-compat") == 3212,
+              "3212 AC5: live schema-agent-send-handoff-required-wired-compat");
         CHECK(href(cs, "mailbox-handoff-required-wired") == 1, "3212 AC5: live wired sentinel");
-        CHECK(href(cs, "schema-3013") == 3013, "3212 AC5: schema-3013 preserved");
+        CHECK(href(cs, "schema-agent-send-safe-handoff-required-total-compat") == 3013,
+              "3212 AC5: schema-agent-send-safe-handoff-required-total-compat preserved");
 
         std::println("\n--- #3212 AC6: extend suite + no invent ---");
         const auto build = read_file("build.py");
@@ -722,7 +745,8 @@ int run_test_orch_obs_facade() {
     {
         std::println("\n--- #3251: unified deny-class surface ---");
         CHECK(aura::orch::kAgentDenyClassIssue == 3251, "3251: stamp");
-        CHECK(href(cs, "schema-3251") == 3251, "3251: query schema-3251");
+        CHECK(href(cs, "schema-aura-orch-k-agent-deny-class") == 3251,
+              "3251: query schema-aura-orch-k-agent-deny-class");
         CHECK(href(cs, "agent-deny-class-wired") == 1, "3251: wired");
         CHECK(std::string_view(
                   aura::orch::agent_deny_class_name(aura::orch::AgentDenyClass::Quota)) == "quota",
@@ -745,12 +769,14 @@ int run_test_orch_obs_facade() {
 
         aura::compiler::typed_audit::apply_production_audit_defaults();
         (void)cs.eval(R"((orch:spawn-agent "3251-closed" (lambda () 0) :attach-mailbox #f))");
-        const auto sch = cs.eval(R"((hash-ref (orch:agent-send "3251-closed" "x") "schema-3251"))");
+        const auto sch = cs.eval(
+            R"((hash-ref (orch:agent-send "3251-closed" "x") "schema-aura-orch-k-agent-deny-class"))");
         CHECK(sch && is_int(*sch) && as_int(*sch) == 3251,
-              "3251: production send Closed hash schema-3251");
+              "3251: production send Closed hash schema-aura-orch-k-agent-deny-class");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         (void)cs.eval(R"((orch:spawn-agent "3251-soft" (lambda () 0) :attach-mailbox #f))");
-        const auto sch_s = cs.eval(R"((hash-ref (orch:agent-send "3251-soft" "x") "schema-3251"))");
+        const auto sch_s = cs.eval(
+            R"((hash-ref (orch:agent-send "3251-soft" "x") "schema-aura-orch-k-agent-deny-class"))");
         CHECK(!sch_s || !is_int(*sch_s), "3251: Soft send no deny-class intern");
     }
 
@@ -797,11 +823,13 @@ int run_test_orch_obs_facade() {
               "3336 AC4: raw_held_ref counter bumped on unstamped");
 
         std::println("\n--- #3336 AC5: schema + linter ---");
-        CHECK(href(cs, "schema-3336") == aura::orch::kAgentSendSafePreferenceIssue,
-              "3336 AC5: schema-3336");
+        CHECK(href(cs, "schema-aura-orch-k-agent-send-safe-preference") ==
+                  aura::orch::kAgentSendSafePreferenceIssue,
+              "3336 AC5: schema-aura-orch-k-agent-send-safe-preference");
         CHECK(href(cs, "agent-send-safe-preference-wired") == 1, "3336 AC5: wired");
         CHECK(href(cs, "agent-send-raw-held-ref-total") >= 0, "3336 AC5: raw-held-ref key");
-        CHECK(href(cs, "schema-3013") == 3013, "3336 AC5: schema-3013 preserved");
+        CHECK(href(cs, "schema-agent-send-safe-handoff-required-total-compat") == 3013,
+              "3336 AC5: schema-agent-send-safe-handoff-required-total-compat preserved");
         const auto lint = read_file("scripts/coverage/modules/agent_send_safe_preference.py");
         CHECK(!lint.empty() && lint.find("Issue #3336") != std::string::npos,
               "ac3336_5_source_and_linter");
@@ -1016,7 +1044,8 @@ int run_test_orch_obs_facade() {
         const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
         const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
         const auto spawn = read_file("src/orch/agent_spawn.h");
-        CHECK(prim.find("schema-3565") != std::string::npos, "3565 AC2: orch:agent-recv schema");
+        CHECK(prim.find("schema-aura-orch-k-recv-held-ref-after-steal") != std::string::npos,
+              "3565 AC2: orch:agent-recv schema");
         CHECK(prim.find("handoff-required") != std::string::npos &&
                   prim.find("kRecvHeldRefAfterStealIssue") != std::string::npos,
               "3565 AC2: Aura handoff-required branch");
@@ -1189,14 +1218,14 @@ int run_test_orch_obs_facade() {
                     cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "deny-detail"))");
                 CHECK(deny1 && is_string(*deny1),
                       "3673 AC1: deny-detail present (recv-under-boundary)");
-                const auto s3251 =
-                    cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "schema-3251"))");
+                const auto s3251 = cs3673.eval(
+                    R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "schema-aura-orch-k-agent-deny-class"))");
                 CHECK(s3251 && is_int(*s3251) && as_int(*s3251) == 3251,
                       "3673 AC1: deny interned (#3251)");
-                const auto s2347 =
-                    cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "schema-2347"))");
+                const auto s2347 = cs3673.eval(
+                    R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "schema-schema-compat-t"))");
                 CHECK(s2347 && is_int(*s2347) && as_int(*s2347) == 2347,
-                      "3673 AC1: schema-2347 row (#2188/#2347 lineage)");
+                      "3673 AC1: schema-schema-compat-t row (#2188/#2347 lineage)");
             }
         }
         // #2651: the deny hash interns through push_string_heap. A bare
@@ -1213,8 +1242,8 @@ int run_test_orch_obs_facade() {
             cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #f) "empty"))");
         CHECK(empty2 && is_bool(*empty2) && as_bool(*empty2),
               "3673 AC2: quiet empty stays empty=#t");
-        const auto no_deny =
-            cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #f) "schema-3251"))");
+        const auto no_deny = cs3673.eval(
+            R"((hash-ref (orch:agent-recv "3673-a" :wait #f) "schema-aura-orch-k-agent-deny-class"))");
         CHECK(!(no_deny && is_int(*no_deny)), "3673 AC2: no deny-class on quiet empty");
         // AC4: Soft / Off — even under Guard, empty=#t (zero extra intern;
         // the spawn tenant of the deny path is production-gated).
@@ -1359,9 +1388,12 @@ int run_test_orch_obs_facade() {
         std::println("\n--- #3733 AC3: existing keys unchanged ---");
         CHECK(href3733("agents-spawned") >= 0, "3733 AC3: agents-spawned present");
         CHECK(href3733("schema") == 1588, "3733 AC3: schema sentinel 1588");
-        CHECK(href3733("schema-2589") == 2589, "3733 AC3: schema-2589 unchanged");
-        CHECK(href3733("schema-3529") == 3529, "3733 AC3: schema-3529 unchanged");
-        CHECK(href3733("schema-3564") == 3564, "3733 AC3: schema-3564 unchanged");
+        CHECK(href3733("schema-parallel-join-drain-source-compat") == 2589,
+              "3733 AC3: schema-parallel-join-drain-source-compat unchanged");
+        CHECK(href3733("schema-aura-orch-k-reclaimed-quota-force-release") == 3529,
+              "3733 AC3: schema-aura-orch-k-reclaimed-quota-force-release unchanged");
+        CHECK(href3733("schema-aura-orch-k-reclaimed-name-table-quota-recycle") == 3564,
+              "3733 AC3: schema-aura-orch-k-reclaimed-name-table-quota-recycle unchanged");
         CHECK(href3733("hash-overflow") != 1, "3733 AC3: production planned cap does not overflow");
         CHECK(href3733("spawn-tenant-required-total") >= 0,
               "3733 AC3: spawn-tenant-required-total on hash");
@@ -1376,7 +1408,8 @@ int run_test_orch_obs_facade() {
         CHECK(href3733("reclaimed-dtor-under-account-total") >= 0,
               "3733 AC3: reclaimed-dtor-under-account-total on hash");
         CHECK(href3733("workflow-apply-total") >= 0, "3733 AC3: workflow-apply-total on hash");
-        CHECK(href3733("schema-3733") == 3733, "3733 AC3: schema-3733");
+        CHECK(href3733("schema-workflow-apply-total-compat") == 3733,
+              "3733 AC3: schema-workflow-apply-total-compat");
         CHECK(href3733("orch-module-stats-overflow-wired") == 1,
               "3733 AC3: orch-module-stats-overflow-wired");
 

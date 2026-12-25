@@ -186,8 +186,10 @@ namespace detail_g {
               "AC2: type-dep-graph-entries-dropped key reachable");
         CHECK(query_field(cs, "type-dep-graph-cap-evict-total") >= 0,
               "AC2: type-dep-graph-cap-evict-total key reachable");
-        CHECK(query_field(cs, "schema-2320") == 2320, "AC2: schema-2320 sentinel");
-        CHECK(query_field(cs, "issue-2320") == 2320, "AC2: issue-2320 sentinel");
+        CHECK(query_field(cs, "schema-type-dep-graph-cap-evict-total-compat") == 2320,
+              "AC2: schema-type-dep-graph-cap-evict-total-compat sentinel");
+        CHECK(query_field(cs, "signature-type-dep-graph-cap-evict-total-compat") == 2320,
+              "AC2: signature-type-dep-graph-cap-evict-total-compat sentinel");
         // AC2: existing #2283 / #387 keys preserved (no schema break)
         CHECK(query_field(cs, "schema-2283") == 2283,
               "AC2: schema-2283 retained (no #2283 schema break)");
@@ -232,8 +234,10 @@ namespace detail_g {
         CHECK(tci.find("Issue #2320") != std::string::npos,
               "AC5: type_checker_impl.cpp cites 2320");
         CHECK(obm.find("// #2320") != std::string::npos, "AC5: observability_metrics.h cites 2320");
-        CHECK(q_file.find("schema-2320") != std::string::npos, "AC5: query primitive schema-2320");
-        CHECK(q_file.find("issue-2320") != std::string::npos, "AC5: query primitive issue-2320");
+        CHECK(q_file.find("schema-type-dep-graph-cap-evict-total-compat") != std::string::npos,
+              "AC5: query primitive schema-type-dep-graph-cap-evict-total-compat");
+        CHECK(q_file.find("signature-type-dep-graph-cap-evict-total-compat") != std::string::npos,
+              "AC5: query primitive signature-type-dep-graph-cap-evict-total-compat");
         // No regression of #2283 / #387 keys
         CHECK(tc.find("type_dep_graph_") != std::string::npos,
               "AC5: #387 type_dep_graph_ retained (no #387 schema break)");
