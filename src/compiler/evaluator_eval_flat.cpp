@@ -2054,8 +2054,18 @@ namespace {
                     }
                 }
             }
-            if ((skip_clean_for_minor && !verify_mode) ||
-                (set->cached_envs.empty() && set->cached_held.empty())) {
+            // A warm clean cache is "reused" whether the minor cycle skips
+            // marking those roots (#6088/#6089) or a full cycle copies them.
+            // Counting only the full-cycle copy left SEG_CACHED_REUSED at 0 on
+            // loaded dist runners whose only full cycle ran before parked
+            // fibers had a warm cache, even though SEG_SKIPPED_CLEAN proved
+            // the cache was consulted on every later minor.
+            const bool empty_cache = set->cached_envs.empty() && set->cached_held.empty();
+            if (skip_clean_for_minor && !verify_mode) {
+                ++counters.skipped_clean;
+                if (!empty_cache)
+                    ++counters.cached_reused;
+            } else if (empty_cache) {
                 ++counters.skipped_clean;
             } else {
                 envs.insert(envs.end(), set->cached_envs.begin(), set->cached_envs.end());
