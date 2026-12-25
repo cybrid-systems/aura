@@ -129,3 +129,23 @@ v0.3.16 全程 **零新增公开原语**：新增观测/查询一律经 `engine:
 | 闭环前后正确性 | `[6, 6, 14, 9]` → `[6, 6, 14, 9]`（`baseline-match=true`） |
 | 导出轨迹 | 2 条，全部 `KEEP` / 过门禁 / schema v2 字段齐全 |
 | 关闭态基线 | `AURA_LIFECYCLE` 未开启与开启的试点报告逐字段一致；独立基线程序结果相同 |
+
+## 7. 关闭态性能与观测基准(W4-1 / #6209)
+
+复现命令:
+
+```sh
+python3 tests/bench/lifecycle_overhead.py --iters 1000000 --reps 7 --rebind-reps 300
+```
+
+环境:2026-12-25,Linux arm64,`build/aura` Release 构建;热循环 `tests/bench/lifecycle_overhead.aura`(1,000,000 次 leaf closure 调用,交替运行取 7 次中位数),rebind 使用 `tests/bench/rebind_fanin.aura`(200 callers × 300 rebinds,进程内 `monotonic-ms`),启动使用空程序 30 次交替中位数。
+
+| 路径 | 关闭(`AURA_LIFECYCLE=0`) | 开启(`AURA_LIFECYCLE=1`) | 结论 |
+|---|---|---|---|
+| 解释器热循环(`AURA_TIER_JIT=0`) | 1.026 s(1026 ns/iter) | 1.053 s(1053 ns/iter,+2.62%) | 关闭态无侧表/无额外原子写 |
+| --jit 热循环 | 0.762 s(762 ns/iter) | 0.779 s(779 ns/iter,+2.23%) | 同上 |
+| `mutate:rebind` 稳态延迟(200 callers) | 1.0 ms/rebind | 1.0 ms/rebind | 远低于 v0.3.12 5 ms 目标 |
+| 进程启动(空程序,30 次中位数) | 3.15 ms(未设置 3.15 ms) | 3.17 ms | 默认关闭与未设置一致 |
+| 公开原语 / SlimSurface | 445 / `primitive_surface.py --strict` OK | 同左 | v0.3.16 全程零新增公开原语 |
+
+关闭态(`AURA_LIFECYCLE` 未设置或 `0`)热路径只执行一次 relaxed 开关读取,不分配侧表、不更新生命周期计数;基准中未设置与显式 `0` 的启动中位数均为 3.15 ms。开启态每次 define 调用额外执行一次 packed relaxed `fetch_add`(同时累计总激活与自上次绑定命中数),最近命中毫秒时间复用 `steady_clock`(与 `monotonic-ms` 同源),表容量与淘汰沿用 hotness 上限。

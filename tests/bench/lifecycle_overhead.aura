@@ -1,0 +1,16 @@
+; Lifecycle observation overhead probe (#6202 / #6209).
+; Calls the leaf closure `empty` once per iteration; run with AURA_LIFECYCLE=0
+; (default off) and AURA_LIFECYCLE=1 (enabled) in interpreter/JIT modes.
+(define (empty x) x)
+(define (run n)
+  (let loop ((i 0))
+    (if (< i n)
+        (begin (empty i) (loop (+ i 1)))
+        0)))
+(define iters
+  (let ((raw (getenv "LIFE_ITERS")))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw))) (if (number? v) v 1000000))
+        1000000)))
+(display (run iters))
+(newline)

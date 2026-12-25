@@ -70,3 +70,11 @@ python3 tests/bench/perf_gate.py --calibrate qualification/*.json
 - #5735 私有堆提升率：`query:alloc-stats` 已暴露 `promotion-rate-pct`；已作为 `s2.promotion_rate_pct` 接入 nightly（record-only，待同平台基线）。#5736 编译期消除写入比例：运行时没有对应计数器（只有当前屏障标志字和线性分析计数），暂无法接入。
 - #5738 region 碎片率：`query:gc-pause-stats` 已暴露 `gc-region-fragmentation-pct`，已作为 `s2.region_fragmentation_pct` 接入 nightly（record-only）。空闲后 RSS 回落目前只在 `gc_1c2g` 的容器压力夹具里测 `returned_fraction`，nightly 性能 job 不带容器运行时，未接入 nightly。
 - 8 fiber 扩展比、S2 计量延迟（开环到达、100 ms 窗口）与 LBO（`AURA_GC_ALLOC_ONLY` 基线）已接入。口径来自 #5743 的 W1–W5 套件；JVM 对照值只进报告，不进门禁。
+
+## 演化生命周期观测门禁(#6202 / #6209)
+
+- 默认关闭(`AURA_LIFECYCLE` 未设置/`0`):`lifecycle:bindings` 不分配侧表,热路径仅一次可预测开关判断;启动时间与未设置环境变量一致(2026-12-25 arm64 实测 3.15 ms vs 3.15 ms,30 次交替中位数)。
+- 开启态参考开销(2026-12-25 arm64,1M 次 leaf closure 调用 7 次中位数):解释器 1026 -> 1053 ns/iter(+2.62%),`--jit` 762 -> 779 ns/iter(+2.23%)。
+- `mutate:rebind` 稳态延迟:200 callers 下关闭/开启均 1.0 ms/rebind,满足 v0.3.12 ≤5 ms 目标。
+- SlimSurface 冻结:`primitive_surface.py --strict` 通过,公开原语计数不高于 W0 基线(445,目标 ≤420 仍在收口)。
+- 复现:`python3 tests/bench/lifecycle_overhead.py --iters 1000000 --reps 7 --rebind-reps 300`;聚合观测见 `docs/observability-external.md` §3,设计与试点见 `docs/evo-lifecycle.md`。

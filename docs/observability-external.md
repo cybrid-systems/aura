@@ -87,6 +87,19 @@ compile to nothing, so the same sources keep building.
 
 OTLP 导出可由三方扩展包（如 `aura-otel`）直接消费上述 `(engine:metrics 'perf)` 或 `/metrics` 数据源。
 
+### 3. 演化生命周期观测：`lifecycle:bindings` / `lifecycle:cone`
+
+生命周期机制不新增公开原语，全部经 `(engine:metrics ...)` 门面观测：
+
+```scheme
+(engine:metrics "lifecycle:bindings")        ; define 名 -> 激活观测记录 hash
+(engine:metrics "lifecycle:bindings" "f")    ; 仅按 define 名过滤
+(engine:metrics "lifecycle:cone" "f")        ; 依赖 cone {found,size,radius,dependent-count,dependents}
+```
+
+- `lifecycle:bindings` 默认关闭（`AURA_LIFECYCLE` 未设置/为 `0`）：不分配侧表，热路径仅一次可预测开关判断；`AURA_LIFECYCLE=1` 时按顶层 define 汇总 `activations`、`hits-since-bind`、`last-hit-tick`、`last-hit-ms`、`bound-epoch`、`bound-ms`，表容量沿用 hotness 上限并按 LRU 淘汰，`mutate:rebind` 会重置 `hits-since-bind` 并记录新绑定 epoch。
+- `lifecycle:cone` 复用 DefUseIndex 调用关系计算目标 define 的传递依赖 cone；`mutate:rebind` 支持 `:budget N`，超过受影响 cone 预算时结构化拒绝（`rebind-budget-exceeded`）、workspace 不变并写入 `evo:record!` ROLLBACK 记录。
+
 ## Regression
 
 `tests/python/process/test_observability.py` checks the perf-map format

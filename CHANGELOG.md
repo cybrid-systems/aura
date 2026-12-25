@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.16
+
+v0.3.16 是演化生命周期与可观测性收口版本:新增 `std/evo-lifecycle` 三层生命周期(时间衰减/惊奇度门控有界写入/自动遗忘回收/离线巩固与轨迹导出),内核仅补默认关闭的 define 激活观测与 `mutate:rebind` 依赖 cone 预算硬门禁,并完成旧 `schema-NNNN`/`issue-NNNN` 输出键删除与消费者迁移。API 仍未稳定。
+
+- 设计与基线(#6201):新增 `docs/evo-lifecycle.md`,归档 Titans/Nested Learning、TTT 稳定性、SEAL/SCoL、WASP/Merge before Forget、Learning Fast and Slow 等论文动机与 v0.3.16 SlimSurface 基线(445 公开原语,全程零新增公开原语)。
+- 内核观测与预算(#6202/#6203):`AURA_LIFECYCLE` 默认关闭的 `(engine:metrics "lifecycle:bindings")` 按 define 输出激活计数、自上次 rebind 命中数、最近命中 tick/单调时间与绑定 epoch(热路径一次 packed relaxed `fetch_add`,有界 LRU,rebind 重置);`(engine:metrics "lifecycle:cone" name)` 复用 DefUseIndex 计算传递依赖 cone;`mutate:rebind :budget N` 在写入前硬门禁,超限结构化拒绝 `rebind-budget-exceeded` 并写 `evo:record!` ROLLBACK,workspace/epoch 不变。
+- 标准库 `std/evo-lifecycle`(#6204-#6207):不可变三层(`fast`/`consolidating`/`stable`)注册表与可插拔衰减(`half-life`/`ttl`/`window`/自定义过程);`evo-life:surprise` 惊奇度门控;`evo-life:propose!` 依次检查惊奇度、cone 预算、contract、gate 后调用 `mutate:rebind` 并写世界线;`evo-life:sweep!` 回收过期低分 `fast` 绑定并回退 last-good(协同 `hot-strategy:heal!`);`evo-life:consolidate!` 将多时间窗持续命中且守门通过的绑定提升为 `stable` 并用 `contract:protect` 保护;`evo-life:export-trajectories` 导出仅含过门禁 KEEP 的 schema v2 JSON 轨迹。端到端试点 `examples/evo-lifecycle/pilot.aura` 实测 fast 3→2→1、sweep 1、consolidate 1、闭环前后正确性一致、轨迹 2 条。
+- 输出键迁移完成(#6208):删除 `src/` 全部 `schema-NNNN`/`issue-NNNN` 输出键与 `query_result_decode.hh` 旧键 fallback,语义化新键值保持不变;迁移 `tests/`、`scripts/`、`docs/`、`lib/` 消费者及 64 个补漏映射键,`tests/python/test_output_key_compat.py` 改为断言仅语义键。
+- 性能与验收(#6209):关闭态热循环/启动无生命周期侧表开销(`AURA_LIFECYCLE=0` 与未设置启动均 3.15 ms),开启态解释器/JIT 开销约 2.2–2.6%,`mutate:rebind` 1.0 ms/rebind(≤5 ms);`docs/observability-external.md`、`docs/performance-gates.md`、`docs/evo-lifecycle.md`、`lib/std/INDEX.aura`、`docs/generated/stdlib-index.md` 与 CHANGELOG 已更新。
+
 ## 0.3.15
 
 v0.3.15 是 JIT/GC 性能与并发安全收口版本，汇总 v0.3.14 以来 30 个改动提交：落地并行 ORC 编译、Tier-1 Copy-and-Patch、Tier-2 精确去优化/OSR 与 StackMap v3 GC 根遍历，加入 SIMD 向量化、Fiber 栈池缓存与 PGO/BOLT 布局流程，完成一轮内存安全与 M:N/GC 加固，并修复 JIT/GC 并发与内存超限回归。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.15 延后至 0.3.16，`AURA_STD_AS_OF=0.3.16` 可验证到期行为。
