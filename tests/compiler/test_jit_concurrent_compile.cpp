@@ -603,6 +603,293 @@ static bool test_stackmap_parser_and_frame_walk() {
 
 // Issue #6167: same-name concurrent compile + invalidate churn must not
 // crash or corrupt cache state.
+
+// Issue #6232: StackMap v3 parser handles NumLiveOuts > 0 without misaligning
+// subsequent records and rejects oversized record_count before reserve().
+static bool test_stackmap_v3_liveouts_and_bounds() {
+    std::println("\n--- Test: #6232 StackMap v3 NumLiveOuts & bounds ---");
+    namespace sm = aura::compiler::stackmap;
+    auto push_u16 = [](std::vector<std::uint8_t>& buf, std::uint16_t v) {
+        buf.push_back(static_cast<std::uint8_t>(v & 0xFFU));
+        buf.push_back(static_cast<std::uint8_t>((v >> 8U) & 0xFFU));
+    };
+    auto push_u32 = [](std::vector<std::uint8_t>& buf, std::uint32_t v) {
+        for (unsigned shift = 0; shift < 32; shift += 8)
+            buf.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFFU));
+    };
+    auto push_u64 = [](std::vector<std::uint8_t>& buf, std::uint64_t v) {
+        for (unsigned shift = 0; shift < 64; shift += 8)
+            buf.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFFU));
+    };
+    auto align8 = [](std::vector<std::uint8_t>& buf) {
+        while ((buf.size() % 8U) != 0U)
+            buf.push_back(0);
+    };
+
+    for (const std::uint16_t num_live_outs :
+         {std::uint16_t{1}, std::uint16_t{2}, std::uint16_t{3}}) {
+        std::vector<std::uint8_t> sec;
+        // Header (16 bytes): version=3, reserved=0, 0 funcs, 0 consts, 2 records.
+        sec.push_back(3);
+        sec.push_back(0);
+        push_u16(sec, 0);
+        push_u32(sec, 0);
+        push_u32(sec, 0);
+        push_u32(sec, 2);
+
+        // Record 0: 1 location (12B), align8 (+4B), pad(2B) + num_live_outs(2B),
+        // num_live_outs * 4B liveouts, align8.
+        push_u64(sec, 0x1111222233334444ULL);
+        push_u32(sec, 0x10U);
+        push_u16(sec, 0);
+        push_u16(sec, 1); // 1 location
+        // Location 0: Direct, size=8, reg=expected_frame_register(), offset=-16
+        sec.push_back(static_cast<std::uint8_t>(sm::LocationKind::Direct));
+        sec.push_back(0);
+        push_u16(sec, 8);
+        push_u16(sec, sm::expected_frame_register());
+        push_u16(sec, 0);
+        push_u32(sec, static_cast<std::uint32_t>(-16));
+        align8(sec);
+        push_u16(sec, 0);             // Padding
+        push_u16(sec, num_live_outs); // NumLiveOuts
+        for (std::uint16_t i = 0; i < num_live_outs; ++i) {
+            push_u16(sec, static_cast<std::uint16_t>(7 + i)); // RegNum
+            sec.push_back(0);                                 // Reserved
+            sec.push_back(8);                                 // SizeInBytes
+        }
+        align8(sec);
+
+        // Record 1: 1 location, 0 liveouts.
+        push_u64(sec, 0xCAFEBABE12345678ULL);
+        push_u32(sec, 0x42U);
+        push_u16(sec, 0);
+        push_u16(sec, 1);
+        sec.push_back(static_cast<std::uint8_t>(sm::LocationKind::Direct));
+        sec.push_back(0);
+        push_u16(sec, 8);
+        push_u16(sec, sm::expected_frame_register());
+        push_u16(sec, 0);
+        push_u32(sec, static_cast<std::uint32_t>(-32));
+        align8(sec);
+        push_u16(sec, 0); // Padding
+        push_u16(sec, 0); // NumLiveOuts
+        align8(sec);
+
+        sm::Table table;
+        std::string err;
+        CHECK(sm::parse_stackmap(sec, table, &err), "#6232: parse_stackmap with NumLiveOuts > 0");
+        CHECK(table.records.size() == 2, "#6232: 2 records parsed");
+        if (table.records.size() == 2) {
+            CHECK(table.records[1].patchpoint_id == 0xCAFEBABE12345678ULL,
+                  "#6232: Record 1 patchpoint_id aligned after NumLiveOuts");
+            CHECK(table.records[1].instruction_offset == 0x42U,
+                  "#6232: Record 1 instruction_offset aligned");
+            CHECK(table.records[1].locations.size() == 1 &&
+                      table.records[1].locations[0].offset == -32,
+                  "#6232: Record 1 location offset exact");
+        }
+
+        // Truncated live-outs tail must fail cleanly without OOB read.
+        std::vector<std::uint8_t> truncated(sec.begin(), sec.begin() + 38);
+        sm::Table bad_table;
+        CHECK(!sm::parse_stackmap(truncated, bad_table, &err),
+              "#6232: truncated live-outs fails cleanly");
+    }
+
+    // Malformed record_count = 0xFFFFFFFF must reject before reserve().
+    std::vector<std::uint8_t> huge_rec;
+    huge_rec.push_back(3);
+    huge_rec.push_back(0);
+    push_u16(huge_rec, 0);
+    push_u32(huge_rec, 0);
+    push_u32(huge_rec, 0);
+    push_u32(huge_rec, 0xFFFFFFFFU);
+    sm::Table huge_table;
+    std::string huge_err;
+    CHECK(!sm::parse_stackmap(huge_rec, huge_table, &huge_err),
+          "#6232: malformed 0xFFFFFFFF record_count rejected before reserve");
+    return true;
+}
+
+// Issue #6230: FrameStack overflow (>64), fallback nullptr symmetry, unbounded
+// registry (>64), concurrent scan vs unregister/destroy, and null indirect.
+static bool test_framestack_overflow_registry_and_indirect() {
+    std::println(
+        "\n--- Test: #6230 FrameStack overflow, >64 registry, concurrent scan, null indirect ---");
+    namespace sm = aura::compiler::stackmap;
+
+    // Publish synthetic direct + indirect layouts for testing.
+    sm::JitLayout direct_layout{};
+    direct_layout.root_count = 2;
+    direct_layout.fp_offset = 0;
+    direct_layout.fp_register = sm::expected_frame_register();
+    direct_layout.indirect = false;
+    direct_layout.usable = true;
+    CHECK(sm::publish_jit_stackmap_layout("c6230_direct_fn", direct_layout),
+          "#6230: publish direct test layout");
+
+    sm::JitLayout indirect_layout = direct_layout;
+    indirect_layout.indirect = true;
+    CHECK(sm::publish_jit_stackmap_layout("c6230_indirect_fn", indirect_layout),
+          "#6230: publish indirect test layout");
+
+    // (a) Push 128 frames (> kMaxFrames = 64): overflow spills to fallback,
+    // pop consumes overflow first and never pops live caller frames.
+    sm::FrameStack deep;
+    std::array<std::int64_t, 2> roots = {101, 202};
+    for (int i = 0; i < 128; ++i) {
+        CHECK(deep.push("c6230_direct_fn", roots.data(), roots.data(), 2),
+              "#6230(a): deep push succeeds");
+    }
+    CHECK(deep.depth() == 128, "#6230(a): depth tracks 64 inline + 64 overflow");
+    CHECK(deep.overflow_depth() == 64, "#6230(a): overflow_depth == 64");
+    CHECK(deep.stackmap_frames() == 64, "#6230(a): 64 live stackmap frames preserved");
+    for (int i = 0; i < 64; ++i)
+        deep.pop();
+    CHECK(deep.depth() == 64 && deep.overflow_depth() == 0 && deep.stackmap_frames() == 64,
+          "#6230(a): popping overflow frames preserves all 64 live caller frames");
+    std::vector<std::int64_t> scanned;
+    deep.scan_all(&stackmap_collect_cb, &scanned);
+    CHECK(scanned.size() == 64 * 2, "#6230(a): all 64 caller frames still scanned");
+    for (int i = 0; i < 64; ++i)
+        deep.pop();
+    CHECK(deep.empty() && deep.stackmap_frames() == 0, "#6230(a): fully unwound");
+
+    // (b) fallback_slots == nullptr symmetry: must not pop outer pair roots.
+    {
+        sm::FrameStack sym;
+        std::array<std::int64_t, 2> outer_slots = {777, 888};
+        CHECK(sym.push("__c6230_no_layout__", nullptr, outer_slots.data(), 2),
+              "#6230(b): outer fallback push");
+        CHECK(sym.push("__c6230_no_layout__", nullptr, nullptr, 0),
+              "#6230(b): inner null-slots fallback push");
+        sym.pop(); // must NOT call aura_pair_roots_pop()
+        CHECK(sym.depth() == 1, "#6230(b): outer frame still active after inner null-slots pop");
+        sym.pop();
+        CHECK(sym.empty(), "#6230(b): symmetric unwind");
+    }
+
+    // (c) >64 registered FrameStacks (e.g. 80 concurrent fibers) all scanned.
+    {
+        const auto reg_before = sm::registered_frame_stack_count();
+        constexpr std::size_t kMany = 80;
+        std::vector<std::unique_ptr<sm::FrameStack>> stacks;
+        stacks.reserve(kMany);
+        std::vector<std::array<std::int64_t, 2>> many_roots(kMany);
+        for (std::size_t i = 0; i < kMany; ++i) {
+            stacks.push_back(std::make_unique<sm::FrameStack>());
+            many_roots[i] = {static_cast<std::int64_t>(10000 + i),
+                             static_cast<std::int64_t>(20000 + i)};
+            sm::register_frame_stack(stacks[i].get());
+            CHECK(stacks[i]->push("c6230_direct_fn", many_roots[i].data(), many_roots[i].data(), 2),
+                  "#6230(c): push into >64 FrameStack");
+        }
+        CHECK(sm::registered_frame_stack_count() == reg_before + kMany,
+              "#6230(c): registry holds all 80 FrameStacks without dropping 65th+");
+        std::vector<std::int64_t> many_scanned;
+        sm::scan_registered_frame_stacks(&stackmap_collect_cb, &many_scanned);
+        CHECK(std::find(many_scanned.begin(), many_scanned.end(), 10079) != many_scanned.end(),
+              "#6230(c): 80th FrameStack root scanned");
+        for (auto& st : stacks)
+            st->pop();
+        stacks.clear(); // ~FrameStack unregisters cleanly
+        CHECK(sm::registered_frame_stack_count() == reg_before,
+              "#6230(c): registry count restored after teardown");
+    }
+
+    // (d) Concurrent scan vs rapid thread/FrameStack create + destroy.
+    {
+        std::atomic<bool> done{false};
+        std::atomic<std::uint64_t> scans{0};
+        std::thread scanner([&]() {
+            while (!done.load(std::memory_order_acquire)) {
+                sm::scan_registered_frame_stacks([](std::int64_t, void*) {}, nullptr);
+                scans.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+        std::vector<std::thread> workers;
+        for (int w = 0; w < 4; ++w) {
+            workers.emplace_back([&]() {
+                std::array<std::int64_t, 2> local_roots = {1, 2};
+                for (int iter = 0; iter < 100; ++iter) {
+                    sm::FrameStack st;
+                    sm::register_frame_stack(&st);
+                    (void)st.push("c6230_direct_fn", local_roots.data(), local_roots.data(), 2);
+                    st.pop();
+                    // ~FrameStack unregisters concurrently with scanner
+                }
+            });
+        }
+        for (auto& th : workers)
+            th.join();
+        done.store(true, std::memory_order_release);
+        scanner.join();
+        CHECK(scans.load() > 0,
+              "#6230(d): concurrent scan vs FrameStack destroy completed cleanly");
+    }
+
+    // (e) Indirect layout with null pointer slot skips safely without crash.
+    {
+        const auto null_before = sm::stackmap_null_indirect_count();
+        std::uintptr_t null_slot = 0;
+        sm::FrameStack ind;
+        CHECK(ind.push("c6230_indirect_fn", &null_slot, roots.data(), 2),
+              "#6230(e): push indirect frame with null pointer slot");
+        std::vector<std::int64_t> ind_scanned;
+        ind.scan_all(&stackmap_collect_cb, &ind_scanned);
+        CHECK(ind_scanned.empty(), "#6230(e): null indirect skipped without reading address 0");
+        CHECK(sm::stackmap_null_indirect_count() == null_before + 1,
+              "#6230(e): null indirect counter incremented");
+        ind.pop();
+    }
+
+    sm::unregister_jit_stackmap("c6230_direct_fn");
+    sm::unregister_jit_stackmap("c6230_indirect_fn");
+    return true;
+}
+
+// Issue #6231: stale parallel compile V1 must NOT overwrite V2's stackmap
+// layout in g_layouts, and invalidation must clean up g_layouts.
+static bool test_stale_compile_does_not_clobber_stackmap_layout() {
+    std::println("\n--- Test: #6231 stale compile does not overwrite live stackmap layout ---");
+    namespace sm = aura::compiler::stackmap;
+    aura::jit::AuraJIT jit;
+
+    FlatFnStorage v1("c6231_race_fn", 11);
+    v1.fn.local_count = 2;
+    FlatFnStorage v2("c6231_race_fn", 22);
+    v2.fn.local_count = 6;
+
+    std::atomic<int> hook_runs{0};
+    jit.set_before_publish_hook_for_test([&]() {
+        if (hook_runs.fetch_add(1, std::memory_order_acq_rel) == 0) {
+            // While V1 has emitted object_bytes and parsed its layout outside
+            // compile_mtx_, invalidate and publish V2 to completion.
+            jit.set_before_publish_hook_for_test({});
+            jit.invalidate("c6231_race_fn");
+            auto* p2 = jit.compile(v2.fn);
+            CHECK(p2 != nullptr, "#6231: V2 published while V1 paused before compile_mtx_");
+        }
+    });
+
+    auto* p1 = jit.compile(v1.fn);
+    jit.set_before_publish_hook_for_test({});
+    CHECK(p1 == nullptr, "#6231: stale V1 compile dropped");
+
+    sm::JitLayout layout{};
+    CHECK(sm::lookup_jit_layout("c6231_race_fn", layout),
+          "#6231: V2 stackmap layout present in g_layouts");
+    CHECK(layout.root_count == 6,
+          "#6231: g_layouts retained V2 root_count=6 (not overwritten by stale V1 root_count=2)");
+
+    jit.invalidate("c6231_race_fn");
+    sm::JitLayout after_evict{};
+    CHECK(!sm::lookup_jit_layout("c6231_race_fn", after_evict),
+          "#6231: invalidate removed stackmap layout from g_layouts");
+    return true;
+}
+
 static bool test_compile_invalidate_churn() {
     std::println("\n--- Test: compile/invalidate churn ---");
     aura::jit::AuraJIT jit;
@@ -723,6 +1010,9 @@ int main(int argc, char** argv) {
     test_feedback_branch_weights();
     test_simd_kernels();
     test_stackmap_parser_and_frame_walk();
+    test_stackmap_v3_liveouts_and_bounds();
+    test_framestack_overflow_registry_and_indirect();
+    test_stale_compile_does_not_clobber_stackmap_layout();
     test_compile_invalidate_churn();
 #endif
 

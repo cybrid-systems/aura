@@ -13,6 +13,12 @@
 #include <string_view>
 #include <vector>
 
+#if defined(__clang__)
+#ifndef contract_assert
+#define contract_assert(expr) ((void)0)
+#endif
+#endif
+
 namespace aura::compiler::stackmap {
 
 enum class LocationKind : std::uint8_t {
@@ -61,6 +67,17 @@ struct JitLayout {
 
 [[nodiscard]] std::uint16_t expected_frame_register() noexcept;
 
+// Issue #6231: two-phase parse (lock-free, parallel) and publish (under
+// compile_mtx_ after generation validation) so stale compiles cannot overwrite
+// a newer live function's GC stackmap layout.
+[[nodiscard]] bool parse_jit_stackmap_layout(std::span<const std::uint8_t> object_bytes,
+                                             std::uint32_t root_count, JitLayout& out)
+    __attribute__((weak));
+[[nodiscard]] bool publish_jit_stackmap_layout(const char* function_name, const JitLayout& layout)
+    __attribute__((weak));
+void unregister_jit_stackmap(std::string_view function_name) __attribute__((weak));
+void unregister_jit_stackmap_prefix(std::string_view prefix) __attribute__((weak));
+
 [[nodiscard]] bool register_jit_stackmap(const char* function_name,
                                          std::span<const std::uint8_t> object_bytes,
                                          std::uint32_t root_count) __attribute__((weak));
@@ -70,28 +87,33 @@ struct JitLayout {
 [[nodiscard]] std::uint64_t stackmap_push_count() noexcept;
 [[nodiscard]] std::uint64_t stackmap_fallback_push_count() noexcept;
 [[nodiscard]] std::uint64_t stackmap_scan_root_count() noexcept;
+[[nodiscard]] std::uint64_t stackmap_null_indirect_count() noexcept;
 void reset_stackmap_stats_for_test() noexcept;
 
-// Fixed-capacity, zero-heap frame descriptor stack. A frame holds either a
-// stackmap layout (read roots from frame_base + location) or a fallback
-// PairRootCtx slot range for functions without a parsed stackmap.
+// Fixed-capacity fast-path, zero-heap frame descriptor stack. A frame holds
+// either a stackmap layout (read roots from frame_base + location) or a
+// fallback PairRootCtx slot range for functions without a parsed stackmap.
+// Issue #6230: calls deeper than kMaxFrames spill to conservative PairRootCtx
+// fallback while tracking overflow_depth_ so pop() never pops a caller's live
+// frame; Frame::pushed_fallback_pair_roots enforces exact push/pop symmetry.
 class FrameStack {
 public:
     static constexpr std::size_t kMaxFrames = 64;
 
     FrameStack() = default;
-    ~FrameStack() = default;
+    ~FrameStack();
     FrameStack(const FrameStack&) = delete;
     FrameStack& operator=(const FrameStack&) = delete;
     FrameStack(FrameStack&&) = delete;
     FrameStack& operator=(FrameStack&&) = delete;
 
-    bool push(std::string_view function_name, const void* frame_base,
-              const std::int64_t* fallback_slots, std::uint32_t fallback_count);
+    [[nodiscard]] bool push(std::string_view function_name, const void* frame_base,
+                            const std::int64_t* fallback_slots, std::uint32_t fallback_count);
     void pop() noexcept;
     void scan_all(void (*callback)(std::int64_t, void*), void* user_data) const;
     void enumerate_roots(gc_roots::RootVisitor& visitor) const;
     [[nodiscard]] std::size_t depth() const noexcept;
+    [[nodiscard]] std::size_t overflow_depth() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return depth() == 0; }
     [[nodiscard]] std::uint64_t stackmap_frames() const noexcept;
 
@@ -100,10 +122,15 @@ private:
         JitLayout layout{};
         const void* frame_base = nullptr;
         bool using_stackmap = false;
+        bool pushed_fallback_pair_roots = false;
     };
     Frame frames_[kMaxFrames]{};
     std::atomic<std::uint32_t> depth_{0};
+    std::atomic<std::uint32_t> overflow_depth_{0};
     std::atomic<std::uint64_t> stackmap_depth_{0};
+    // Cold-path stack recording whether each overflow frame (> kMaxFrames)
+    // pushed onto aura_pair_roots so pop() stays strictly balanced.
+    std::vector<std::uint8_t> overflow_pushed_pair_roots_;
 };
 
 // Issue #6173: active frame stack hook for fiber migration. The default

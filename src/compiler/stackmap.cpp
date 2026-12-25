@@ -1,5 +1,5 @@
-// stackmap.cpp - Issue #6172/#6173: LLVM StackMap v3 parser, ELF section
-// extraction, JIT layout registry and zero-allocation root walking.
+// stackmap.cpp - Issue #6172/#6173/#6230/#6231/#6232: LLVM StackMap v3 parser,
+// ELF section extraction, JIT layout registry and zero-allocation root walking.
 #include "compiler/stackmap.hh"
 #include "compiler/gc_roots.hh"
 
@@ -11,6 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <memory>
+#include <new>
+#include <shared_mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,7 +31,14 @@ namespace {
     constexpr std::size_t kFunctionEntryBytes = 24;
     constexpr std::size_t kRecordHeaderBytes = 16;
     constexpr std::size_t kLocationBytes = 12;
-    constexpr std::size_t kRecordTailPad = 8;
+    // StackMap v3 record tail after 8-byte aligned locations:
+    //   uint16 Padding + uint16 NumLiveOuts + LiveOuts[NumLiveOuts] (4B each),
+    //   then aligned up to 8 bytes.
+    constexpr std::size_t kRecordLiveOutHeaderBytes = 4;
+    constexpr std::size_t kLiveOutBytes = 4;
+    // Minimum aligned size of a StackMap v3 record (0 locations, 0 live-outs):
+    // 16 (header) + 4 (pad + num_live_outs) = 20, aligned up to 8 = 24 bytes.
+    constexpr std::size_t kMinRecordBytes = 24;
 
     [[nodiscard]] std::uint16_t get_u16(std::span<const std::uint8_t> bytes, std::size_t offset) {
         if (offset + 2 > bytes.size())
@@ -62,6 +72,8 @@ namespace {
     std::atomic<std::uint64_t> g_push_count{0};
     std::atomic<std::uint64_t> g_fallback_push_count{0};
     std::atomic<std::uint64_t> g_scan_root_count{0};
+    std::atomic<std::uint64_t> g_null_indirect_count{0};
+    std::atomic<std::uint64_t> g_reg_oom_count{0};
     std::atomic<std::uint64_t> g_layout_count{0};
     std::mutex g_layout_mu;
     struct LayoutEntry {
@@ -70,15 +82,20 @@ namespace {
     };
     std::vector<LayoutEntry> g_layouts;
 
-    std::mutex g_frame_reg_mu;
-    std::array<FrameStack*, 64> g_frame_regs{};
+    // Issue #6230: unbounded chunked FrameStack registry synchronized with
+    // shared_mutex so concurrent scans hold shared_lock across scan_all() and
+    // cannot UAF a FrameStack destroyed by a departing thread/fiber, while
+    // scanning performs zero heap allocations.
+    constexpr std::size_t kRegistryChunkSlots = 64;
+    struct FrameRegChunk {
+        std::array<FrameStack*, kRegistryChunkSlots> slots{};
+        std::unique_ptr<FrameRegChunk> next;
+    };
+    std::shared_mutex g_frame_reg_mu;
+    FrameRegChunk g_frame_reg_head{};
     std::size_t g_frame_reg_count = 0;
     std::atomic<std::uint64_t> g_stackmap_frame_depth{0};
     thread_local FrameStack* t_active_frame_stack = nullptr;
-
-    [[nodiscard]] std::span<FrameStack*> frame_reg_view() noexcept {
-        return {g_frame_regs};
-    }
 
     void register_current_stack(FrameStack* const stack) noexcept;
     void unregister_current_stack(const FrameStack* stack) noexcept;
@@ -102,31 +119,48 @@ namespace {
     void register_current_stack(FrameStack* const stack) noexcept {
         if (stack == nullptr)
             return;
-        const std::scoped_lock lock(g_frame_reg_mu);
-        const auto registry = frame_reg_view();
-        for (std::size_t idx = 0; idx < g_frame_reg_count; ++idx) {
-            if (registry[idx] == stack)
-                return;
+        const std::unique_lock<std::shared_mutex> lock(g_frame_reg_mu);
+        FrameStack** free_slot = nullptr;
+        FrameRegChunk* tail = &g_frame_reg_head;
+        for (FrameRegChunk* chunk = &g_frame_reg_head; chunk != nullptr;
+             chunk = chunk->next.get()) {
+            tail = chunk;
+            for (FrameStack*& slot : chunk->slots) {
+                if (slot == stack)
+                    return;
+                if (slot == nullptr && free_slot == nullptr)
+                    free_slot = &slot;
+            }
         }
-        if (g_frame_reg_count < registry.size()) {
-            registry[g_frame_reg_count] = stack;
+        if (free_slot != nullptr) {
+            *free_slot = stack;
             ++g_frame_reg_count;
+            return;
+        }
+        try {
+            auto extra = std::make_unique<FrameRegChunk>();
+            extra->slots[0] = stack;
+            tail->next = std::move(extra);
+            ++g_frame_reg_count;
+        } catch (const std::bad_alloc&) {
+            g_reg_oom_count.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
     void unregister_current_stack(const FrameStack* stack) noexcept {
         if (stack == nullptr)
             return;
-        const std::scoped_lock lock(g_frame_reg_mu);
-        const auto registry = frame_reg_view();
-        for (std::size_t idx = 0; idx < g_frame_reg_count; ++idx) {
-            if (registry[idx] != stack)
-                continue;
-            for (std::size_t next = idx + 1; next < g_frame_reg_count; ++next)
-                registry[next - 1] = registry[next];
-            --g_frame_reg_count;
-            registry[g_frame_reg_count] = nullptr;
-            return;
+        const std::unique_lock<std::shared_mutex> lock(g_frame_reg_mu);
+        for (FrameRegChunk* chunk = &g_frame_reg_head; chunk != nullptr;
+             chunk = chunk->next.get()) {
+            for (FrameStack*& slot : chunk->slots) {
+                if (slot != stack)
+                    continue;
+                slot = nullptr;
+                contract_assert(g_frame_reg_count > 0);
+                --g_frame_reg_count;
+                return;
+            }
         }
     }
 
@@ -143,20 +177,25 @@ bool parse_stackmap(std::span<const std::uint8_t> bytes, Table& out, std::string
     out.constant_count = get_u32(bytes, 8);
     out.record_count = get_u32(bytes, 12);
     std::size_t pos = kHeaderBytes;
-    if (out.function_count > (bytes.size() / kFunctionEntryBytes))
+    if (out.function_count > ((bytes.size() - pos) / kFunctionEntryBytes))
         return fail(error, "function count exceeds section");
     pos += static_cast<std::size_t>(out.function_count) * kFunctionEntryBytes;
-    const std::size_t constants_bytes = static_cast<std::size_t>(out.constant_count) * 8U;
-    if (pos + constants_bytes > bytes.size())
+    if (out.constant_count > ((bytes.size() - pos) / 8U))
         return fail(error, "constants exceed section");
     out.constants.reserve(out.constant_count);
     for (std::uint32_t idx = 0; idx < out.constant_count; ++idx) {
         out.constants.push_back(get_u64(bytes, pos));
         pos += 8U;
     }
+    // Issue #6232: validate record_count against remaining section size before
+    // reserving to prevent huge allocations on malformed inputs.
+    if (out.record_count > ((bytes.size() - pos) / kMinRecordBytes))
+        return fail(error, "record count exceeds section");
     out.records.reserve(out.record_count);
     for (std::uint32_t rec_idx = 0; rec_idx < out.record_count; ++rec_idx) {
-        if (pos + kRecordHeaderBytes > bytes.size())
+        contract_assert(pos <= bytes.size());
+        contract_assert((pos % 8U) == 0U);
+        if (kRecordHeaderBytes > bytes.size() - pos)
             return fail(error, "truncated stackmap record header");
         Record record;
         record.patchpoint_id = get_u64(bytes, pos);
@@ -165,7 +204,7 @@ bool parse_stackmap(std::span<const std::uint8_t> bytes, Table& out, std::string
         pos += kRecordHeaderBytes;
         const std::size_t locations_bytes =
             static_cast<std::size_t>(location_count) * kLocationBytes;
-        if (pos + locations_bytes > bytes.size())
+        if (locations_bytes > bytes.size() - pos)
             return fail(error, "truncated stackmap locations");
         record.locations.reserve(location_count);
         for (std::uint16_t loc_idx = 0; loc_idx < location_count; ++loc_idx) {
@@ -178,12 +217,22 @@ bool parse_stackmap(std::span<const std::uint8_t> bytes, Table& out, std::string
             record.locations.push_back(location);
             pos += kLocationBytes;
         }
-        if (pos + kRecordTailPad > bytes.size())
-            return fail(error, "truncated stackmap record tail");
-        pos += kRecordTailPad;
+        // Issue #6232: LLVM StackMap v3 aligns to 8 bytes after locations,
+        // then encodes uint16 Padding, uint16 NumLiveOuts, NumLiveOuts * 4B
+        // LiveOut entries, and final 8-byte alignment padding.
+        pos = (pos + 7U) & ~static_cast<std::size_t>(7U);
+        if (pos > bytes.size() || kRecordLiveOutHeaderBytes > bytes.size() - pos)
+            return fail(error, "truncated stackmap record live-outs header");
+        const std::uint16_t num_live_outs = get_u16(bytes, pos + 2U);
+        pos += kRecordLiveOutHeaderBytes;
+        const std::size_t live_outs_bytes = static_cast<std::size_t>(num_live_outs) * kLiveOutBytes;
+        if (live_outs_bytes > bytes.size() - pos)
+            return fail(error, "truncated stackmap live-outs");
+        pos += live_outs_bytes;
         pos = (pos + 7U) & ~static_cast<std::size_t>(7U);
         if (pos > bytes.size())
             return fail(error, "stackmap record alignment overruns section");
+        contract_assert((pos % 8U) == 0U);
         out.records.push_back(std::move(record));
     }
     return true;
@@ -249,10 +298,9 @@ std::uint16_t expected_frame_register() noexcept {
 #endif
 }
 
-bool register_jit_stackmap(const char* function_name, std::span<const std::uint8_t> object_bytes,
-                           std::uint32_t root_count) {
-    if (function_name == nullptr || *function_name == '\0')
-        return false;
+bool parse_jit_stackmap_layout(std::span<const std::uint8_t> object_bytes, std::uint32_t root_count,
+                               JitLayout& out) {
+    out = JitLayout{};
     std::span<const std::uint8_t> section;
     if (!extract_elf_stackmap_section(object_bytes, section))
         return false;
@@ -277,6 +325,13 @@ bool register_jit_stackmap(const char* function_name, std::span<const std::uint8
         if (layout.usable)
             break;
     }
+    out = layout;
+    return true;
+}
+
+bool publish_jit_stackmap_layout(const char* function_name, const JitLayout& layout) {
+    if (function_name == nullptr || *function_name == '\0')
+        return false;
     {
         const std::scoped_lock lock(g_layout_mu);
         bool updated = false;
@@ -292,6 +347,33 @@ bool register_jit_stackmap(const char* function_name, std::span<const std::uint8
     }
     g_layout_count.fetch_add(1, std::memory_order_relaxed);
     return true;
+}
+
+void unregister_jit_stackmap(std::string_view function_name) {
+    if (function_name.empty())
+        return;
+    const std::scoped_lock lock(g_layout_mu);
+    std::erase_if(g_layouts, [&](const LayoutEntry& entry) { return entry.name == function_name; });
+}
+
+void unregister_jit_stackmap_prefix(std::string_view prefix) {
+    if (prefix.empty())
+        return;
+    const std::string p_hash = std::string(prefix) + "#";
+    const std::scoped_lock lock(g_layout_mu);
+    std::erase_if(g_layouts, [&](const LayoutEntry& entry) {
+        return entry.name == prefix || entry.name.rfind(p_hash, 0) == 0;
+    });
+}
+
+bool register_jit_stackmap(const char* function_name, std::span<const std::uint8_t> object_bytes,
+                           std::uint32_t root_count) {
+    if (function_name == nullptr || *function_name == '\0')
+        return false;
+    JitLayout layout;
+    if (!parse_jit_stackmap_layout(object_bytes, root_count, layout))
+        return false;
+    return publish_jit_stackmap_layout(function_name, layout);
 }
 
 bool lookup_jit_layout(std::string_view function_name, JitLayout& out) {
@@ -317,10 +399,14 @@ std::uint64_t stackmap_fallback_push_count() noexcept {
 std::uint64_t stackmap_scan_root_count() noexcept {
     return g_scan_root_count.load(std::memory_order_relaxed);
 }
+std::uint64_t stackmap_null_indirect_count() noexcept {
+    return g_null_indirect_count.load(std::memory_order_relaxed);
+}
 void reset_stackmap_stats_for_test() noexcept {
     g_push_count.store(0, std::memory_order_relaxed);
     g_fallback_push_count.store(0, std::memory_order_relaxed);
     g_scan_root_count.store(0, std::memory_order_relaxed);
+    g_null_indirect_count.store(0, std::memory_order_relaxed);
 }
 
 bool stackmap_roots_enabled() noexcept {
@@ -331,11 +417,29 @@ bool stackmap_roots_enabled() noexcept {
     return enabled;
 }
 
+FrameStack::~FrameStack() {
+    unregister_current_stack(this);
+}
+
 bool FrameStack::push(std::string_view function_name, const void* frame_base,
                       const std::int64_t* fallback_slots, std::uint32_t fallback_count) {
     const std::uint32_t current = depth_.load(std::memory_order_relaxed);
-    if (current >= kMaxFrames)
-        return false;
+    if (current >= kMaxFrames) {
+        // Issue #6230(a): never drop an overflow push without recording it;
+        // spill to conservative PairRootCtx fallback and bump overflow_depth_
+        // so the matching pop() consumes the overflow entry instead of popping
+        // a caller's live frame.
+        contract_assert(current == kMaxFrames);
+        bool pushed_pair = false;
+        g_fallback_push_count.fetch_add(1, std::memory_order_relaxed);
+        if (aura_pair_roots_push != nullptr && fallback_slots != nullptr) {
+            aura_pair_roots_push(fallback_slots, fallback_count);
+            pushed_pair = true;
+        }
+        overflow_pushed_pair_roots_.push_back(pushed_pair ? 1U : 0U);
+        overflow_depth_.fetch_add(1U, std::memory_order_release);
+        return true;
+    }
     JitLayout layout;
     const bool found = lookup_jit_layout(function_name, layout);
     const bool use_stackmap =
@@ -352,14 +456,29 @@ bool FrameStack::push(std::string_view function_name, const void* frame_base,
         g_push_count.fetch_add(1, std::memory_order_relaxed);
     } else {
         g_fallback_push_count.fetch_add(1, std::memory_order_relaxed);
-        if (aura_pair_roots_push != nullptr && fallback_slots != nullptr)
+        if (aura_pair_roots_push != nullptr && fallback_slots != nullptr) {
             aura_pair_roots_push(fallback_slots, fallback_count);
+            frame.pushed_fallback_pair_roots = true;
+        }
     }
     depth_.store(current + 1U, std::memory_order_release);
     return true;
 }
 
 void FrameStack::pop() noexcept {
+    const std::uint32_t overflow = overflow_depth_.load(std::memory_order_acquire);
+    if (overflow > 0) {
+        contract_assert(depth_.load(std::memory_order_acquire) == kMaxFrames);
+        bool pushed_pair = false;
+        if (!overflow_pushed_pair_roots_.empty()) {
+            pushed_pair = overflow_pushed_pair_roots_.back() != 0U;
+            overflow_pushed_pair_roots_.pop_back();
+        }
+        if (pushed_pair && aura_pair_roots_pop != nullptr)
+            aura_pair_roots_pop();
+        overflow_depth_.fetch_sub(1U, std::memory_order_release);
+        return;
+    }
     const std::uint32_t current = depth_.load(std::memory_order_acquire);
     if (current == 0)
         return;
@@ -368,7 +487,7 @@ void FrameStack::pop() noexcept {
     if (frame.using_stackmap) {
         stackmap_depth_.fetch_sub(1, std::memory_order_relaxed);
         g_stackmap_frame_depth.fetch_sub(1, std::memory_order_release);
-    } else if (aura_pair_roots_pop != nullptr) {
+    } else if (frame.pushed_fallback_pair_roots && aura_pair_roots_pop != nullptr) {
         aura_pair_roots_pop();
     }
     frame_view[current - 1U] = Frame{};
@@ -391,8 +510,13 @@ void FrameStack::scan_all(void (*callback)(std::int64_t, void*), void* user_data
             std::uintptr_t pointed = 0;
             const auto* const pointer_slot = std::bit_cast<const void*>(base_addr);
             std::memcpy(&pointed, pointer_slot, sizeof(pointed));
+            if (pointed == 0) {
+                g_null_indirect_count.fetch_add(1, std::memory_order_relaxed);
+                continue;
+            }
             base_addr = pointed;
         }
+        contract_assert(base_addr != 0);
         for (std::uint32_t slot = 0; slot < frame.layout.root_count; ++slot) {
             const std::uintptr_t address =
                 base_addr + static_cast<std::uintptr_t>(slot) * sizeof(std::int64_t);
@@ -412,7 +536,11 @@ void FrameStack::enumerate_roots(gc_roots::RootVisitor& visitor) const {
 }
 
 std::size_t FrameStack::depth() const noexcept {
-    return depth_.load(std::memory_order_acquire);
+    return static_cast<std::size_t>(depth_.load(std::memory_order_acquire)) +
+           static_cast<std::size_t>(overflow_depth_.load(std::memory_order_acquire));
+}
+std::size_t FrameStack::overflow_depth() const noexcept {
+    return overflow_depth_.load(std::memory_order_acquire);
 }
 std::uint64_t FrameStack::stackmap_frames() const noexcept {
     return stackmap_depth_.load(std::memory_order_relaxed);
@@ -444,24 +572,20 @@ void unregister_frame_stack(const FrameStack* stack) noexcept {
 void scan_registered_frame_stacks(void (*callback)(std::int64_t, void*), void* user_data) {
     if (callback == nullptr)
         return;
-    std::array<FrameStack*, 64> snapshot{};
-    const std::span<FrameStack*> snapshot_view(snapshot);
-    std::size_t count = 0;
-    {
-        const std::scoped_lock lock(g_frame_reg_mu);
-        count = g_frame_reg_count;
-        const auto registry = frame_reg_view();
-        for (std::size_t idx = 0; idx < count; ++idx)
-            snapshot_view[idx] = registry[idx];
-    }
-    for (std::size_t idx = 0; idx < count; ++idx) {
-        if (snapshot_view[idx] != nullptr)
-            snapshot_view[idx]->scan_all(callback, user_data);
+    // Issue #6230(d): hold shared_lock across scan_all() so no FrameStack can
+    // be unregistered and destroyed concurrently while being scanned.
+    const std::shared_lock<std::shared_mutex> lock(g_frame_reg_mu);
+    for (const FrameRegChunk* chunk = &g_frame_reg_head; chunk != nullptr;
+         chunk = chunk->next.get()) {
+        for (const FrameStack* stack : chunk->slots) {
+            if (stack != nullptr)
+                stack->scan_all(callback, user_data);
+        }
     }
 }
 
 std::uint64_t registered_frame_stack_count() noexcept {
-    const std::scoped_lock lock(g_frame_reg_mu);
+    const std::shared_lock<std::shared_mutex> lock(g_frame_reg_mu);
     return static_cast<std::uint64_t>(g_frame_reg_count);
 }
 

@@ -971,6 +971,99 @@ static void ac6180_stale_park_watchdog() {
     delete sched;
 }
 
+
+// Issue #6229: concurrent retire_done_fiber from worker/joiner threads while
+// IO thread runs recover_stale_parks must defer destruction to IO tick (no UAF).
+static void ac6229_concurrent_retire_and_stale_park_probe() {
+    std::println("\n--- #6229: concurrent retire_done_fiber vs recover_stale_parks no-UAF ---");
+    auto* sched = new aura::serve::Scheduler(2);
+    sched->set_idle_auto_stop(false);
+    std::thread runner([&] { sched->run(); });
+
+    // Keep one fiber parked to ensure recover_stale_parks() ticks regularly.
+    std::atomic<bool> stop_parker{false};
+    sched->spawn([&] {
+        auto* self = aura::serve::g_current_fiber;
+        while (!stop_parker.load(std::memory_order_acquire) && self) {
+            self->set_state(aura::serve::FiberState::Waiting);
+            self->set_park_deadline_ms(30);
+            aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+            self->clear_park_deadline();
+            self->set_state(aura::serve::FiberState::Running);
+        }
+    });
+
+    constexpr int kFibers = 64;
+    std::atomic<int> retired_ok{0};
+    std::vector<aura::serve::Fiber*> done_fibers;
+    done_fibers.reserve(kFibers);
+    std::mutex done_mu;
+
+    for (int i = 0; i < kFibers; ++i) {
+        sched->spawn([&, i] {
+            auto* self = aura::serve::g_current_fiber;
+            if (!self)
+                return;
+            if ((i % 4) == 0) {
+                self->set_state(aura::serve::FiberState::Waiting);
+                self->set_park_deadline_ms(10);
+                aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+                self->clear_park_deadline();
+                self->set_state(aura::serve::FiberState::Running);
+            }
+            const std::scoped_lock lk(done_mu);
+            done_fibers.push_back(self);
+        });
+    }
+
+    const auto dl = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < dl) {
+        std::size_t n = 0;
+        {
+            const std::scoped_lock lk(done_mu);
+            n = done_fibers.size();
+        }
+        if (n >= static_cast<std::size_t>(kFibers))
+            break;
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
+    }
+
+    // Retire from non-IO threads concurrently with IO watchdog ticks.
+    // Drop each raw Fiber* as soon as retire_done_fiber() takes ownership.
+    std::vector<aura::serve::Fiber*> remaining;
+    {
+        const std::scoped_lock lk(done_mu);
+        remaining = done_fibers;
+    }
+    for (int round = 0; round < 50 && !remaining.empty(); ++round) {
+        std::vector<aura::serve::Fiber*> next;
+        for (auto* f : remaining) {
+            if (f && f->is_done() && sched->retire_done_fiber(f)) {
+                retired_ok.fetch_add(1, std::memory_order_relaxed);
+            } else if (f) {
+                next.push_back(f);
+            }
+        }
+        remaining.swap(next);
+        if (!remaining.empty())
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
+    }
+
+    // Wait briefly for IO thread tick to drain pending_retire_fibers_.
+    const auto drain_dl = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (sched->fibers_retired_total() == 0 && std::chrono::steady_clock::now() < drain_dl)
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
+
+    CHECK(sched->fibers_retired_total() > 0,
+          "#6229: deferred retire_done_fiber drained on IO thread tick");
+
+    stop_parker.store(true, std::memory_order_release);
+    ::aura::test::pause_for(std::chrono::milliseconds(60));
+    sched->stop();
+    runner.join();
+    delete sched;
+}
+
 } // namespace
 
 int run_test_channel_rendezvous() {
@@ -995,6 +1088,7 @@ int run_test_channel_rendezvous() {
     ac6180_timer_head_of_line_no_stall();
     ac6180_wait_fd_ready_and_stress();
     ac6180_stale_park_watchdog();
+    ac6229_concurrent_retire_and_stale_park_probe();
     std::println("\n=== #2483 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

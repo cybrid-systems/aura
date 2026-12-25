@@ -985,37 +985,53 @@ bool Scheduler::retire_done_fiber(Fiber* fiber) noexcept {
     if (fiber->mailbox() != nullptr)
         return false;
     std::unique_ptr<Fiber> dying;
+    bool deferred = false;
+    bool should_wake_io = false;
     {
         ::aura::compiler::lock_order::AuditedMutexLock lock(
             owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
         auto sit = owned_fiber_set_.find(fiber);
         if (sit == owned_fiber_set_.end())
             return false;
-        // Issue #4854: the joiner is woken from on_fiber_done BEFORE
-        // release_done_resources drops the stack / context. Destroying the
-        // object here would race the worker's final on_fiber_done steps
-        // (observed as malloc tcache corruption). Defer to the IO tick,
-        // which retires only after done_resources_released().
-        if (!fiber->done_resources_released()) {
+        // Issue #4854 / #6229: defer Fiber destruction to the IO thread tick
+        // whenever done resources are not yet released, a stale-park probe is
+        // active, or the caller is not the running IO thread. This ensures
+        // recover_stale_parks() and epoll wake paths on the IO thread never
+        // dereference a Fiber destroyed concurrently by a worker/joiner.
+        const bool on_foreign_io_thread = io_loop_active_.load(std::memory_order_acquire) &&
+                                          std::this_thread::get_id() != io_thread_id_;
+        const bool probe_active = active_stale_park_probes_.load(std::memory_order_acquire) != 0;
+        if (!fiber->done_resources_released() || on_foreign_io_thread || probe_active) {
             // Ownership of the Fiber object moves to the deferred queue:
             // the caller must drop its raw pointer (return true), but the
-            // object is destroyed on the next tick.
+            // object is destroyed on the next IO tick.
+            const bool was_empty = pending_retire_fibers_.empty();
             pending_retire_fibers_.push_back(fiber);
             pending_retire_count_.store(pending_retire_fibers_.size(), std::memory_order_release);
-            return true;
-        }
-        for (auto& owned : owned_fibers_) {
-            if (owned.get() == fiber) {
-                dying = std::move(owned);
-                break;
+            deferred = true;
+            should_wake_io = was_empty && on_foreign_io_thread;
+        } else {
+            contract_assert(active_stale_park_probes_.load(std::memory_order_acquire) == 0);
+            contract_assert(!io_loop_active_.load(std::memory_order_acquire) ||
+                            std::this_thread::get_id() == io_thread_id_);
+            for (auto& owned : owned_fibers_) {
+                if (owned.get() == fiber) {
+                    dying = std::move(owned);
+                    break;
+                }
             }
+            if (!dying)
+                return false;
+            owned_fiber_set_.erase(sit);
+            // Issue #5449: the Fiber object dies below; no heap entry may keep
+            // naming it.
+            forget_park_deadline(fiber);
         }
-        if (!dying)
-            return false;
-        owned_fiber_set_.erase(sit);
-        // Issue #5449: the Fiber object dies below; no heap entry may keep
-        // naming it.
-        forget_park_deadline(fiber);
+    }
+    if (deferred) {
+        if (should_wake_io)
+            wake_io_loop();
+        return true;
     }
     fibers_retired_total_.fetch_add(1, std::memory_order_relaxed);
     return true; // dying destroys the Fiber here, outside the lock
@@ -1027,6 +1043,10 @@ bool Scheduler::retire_done_fiber(Fiber* fiber) noexcept {
 std::size_t Scheduler::maybe_retire_pending_done_fibers() noexcept {
     if (pending_retire_count_.load(std::memory_order_acquire) == 0)
         return 0;
+    if (active_stale_park_probes_.load(std::memory_order_acquire) != 0)
+        return 0;
+    contract_assert(!io_loop_active_.load(std::memory_order_acquire) ||
+                    std::this_thread::get_id() == io_thread_id_);
     std::vector<std::unique_ptr<Fiber>> dying;
     std::vector<Fiber*> keep;
     {
@@ -1627,6 +1647,12 @@ void Scheduler::run() {
                                               .count());
     };
     // Issue #6180: stale-park watchdog cadence (IO thread only).
+    {
+        ::aura::compiler::lock_order::AuditedMutexLock lock(
+            owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
+        io_thread_id_ = std::this_thread::get_id();
+        io_loop_active_.store(true, std::memory_order_release);
+    }
     std::uint64_t last_watchdog_ns = steady_now_ns();
 
     while (running_.load(std::memory_order_acquire)) {
@@ -1947,6 +1973,15 @@ void Scheduler::run() {
     for (auto& w : workers_) {
         w->join();
     }
+    // Issue #6229: drain any deferred retires once workers have joined and
+    // clear io_loop_active_ before leaving the IO thread.
+    (void)maybe_retire_pending_done_fibers();
+    {
+        ::aura::compiler::lock_order::AuditedMutexLock lock(
+            owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
+        io_loop_active_.store(false, std::memory_order_release);
+        io_thread_id_ = std::thread::id{};
+    }
 
     // Issue #4424: only the run that installed g_scheduler unwires and
     // restores nullptr. A nested run must leave the live pointer alone.
@@ -2089,6 +2124,17 @@ void Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
 // park loop re-checks its predicate, so correctness never depends on the
 // watchdog; it only prevents a single lost wake from wedging the process.
 void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
+    // Issue #6229: pin Fiber lifetimes for the duration of this watchdog pass
+    // so neither candidates nor wake_fibers can be Heap-UAF'd after releasing
+    // owned_fibers_mutex_ / fd_wait_mutex_.
+    struct StaleParkProbeGuard {
+        std::atomic<std::uint32_t>& counter;
+        explicit StaleParkProbeGuard(std::atomic<std::uint32_t>& c) noexcept
+            : counter(c) {
+            counter.fetch_add(1, std::memory_order_acq_rel);
+        }
+        ~StaleParkProbeGuard() noexcept { counter.fetch_sub(1, std::memory_order_acq_rel); }
+    } probe_guard(active_stale_park_probes_);
     std::vector<Fiber*> wake_fibers;
 #if AURA_HAVE_EPOLL
     // 1) Non-blocking fd readiness probe for stale wait_fd entries.
@@ -2203,6 +2249,7 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
                 candidates.push_back(f);
             }
         }
+        contract_assert(active_stale_park_probes_.load(std::memory_order_acquire) > 0);
         for (Fiber* f : candidates) {
             const auto since = f->parked_since_ns();
             const char* reason = nullptr;
@@ -2241,6 +2288,7 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
             }
         }
     }
+    contract_assert(active_stale_park_probes_.load(std::memory_order_acquire) > 0);
     for (Fiber* f : wake_fibers) {
         if (!f || f->is_done())
             continue;

@@ -596,6 +596,13 @@ private:
     // skipped).
     std::vector<Fiber*> pending_retire_fibers_;
     std::atomic<std::size_t> pending_retire_count_{0};
+    // Issue #6229: converge Fiber destruction onto the IO thread tick outside
+    // recover_stale_parks() so raw Fiber* snapshots collected in
+    // recover_stale_parks() / handle_fd_epoll_event() cannot be Heap-UAF'd by
+    // concurrent worker/joiner retire_done_fiber() calls.
+    std::atomic<bool> io_loop_active_{false};
+    std::thread::id io_thread_id_{};
+    std::atomic<std::uint32_t> active_stale_park_probes_{0};
     // mutable: owned_fibers_end_contains() runs from the const
     // has_waiting_fibers() / const event-dispatch paths (#63723).
     mutable std::mutex owned_fibers_mutex_;

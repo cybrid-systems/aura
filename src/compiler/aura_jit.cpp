@@ -5933,6 +5933,8 @@ public:
                 std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
                 compile_fns_.erase(name);
             }
+            if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
+                aura::compiler::stackmap::unregister_jit_stackmap(name);
             // Remove old module from JITDylib before adding the new one.
             // This is the "hot-swap" path: a function with the same name
             // (e.g., re-compiled inlined lambda) replaces the old version.
@@ -7125,14 +7127,19 @@ public:
                 metrics->add_module_fail_count.fetch_add(1, std::memory_order_relaxed);
             return nullptr;
         }
-        if (pair_gc_root_mode() && aura::compiler::stackmap::register_jit_stackmap != nullptr) {
+        // Issue #6231: parse stackmap layout locally outside compile_mtx_ so
+        // stale or failed compiles never overwrite a live function's g_layouts
+        // entry. Publication happens under compile_mtx_ only when !stale and
+        // fn_ptr != nullptr.
+        aura::compiler::stackmap::JitLayout parsed_stackmap_layout{};
+        bool has_parsed_stackmap = false;
+        if (pair_gc_root_mode() && aura::compiler::stackmap::parse_jit_stackmap_layout != nullptr) {
             const auto root_n = fn.local_count > 0 ? fn.local_count : 1;
-            (void)aura::compiler::stackmap::register_jit_stackmap(
-                fn_name.c_str(),
+            has_parsed_stackmap = aura::compiler::stackmap::parse_jit_stackmap_layout(
                 std::span<const std::uint8_t>(
                     reinterpret_cast<const std::uint8_t*>(object_bytes.data()),
                     object_bytes.size()),
-                root_n);
+                root_n, parsed_stackmap_layout);
         }
         std::function<void()> pre_publish;
         {
@@ -7195,6 +7202,14 @@ public:
                                 tit->second.source_marker = max_marker;
                                 if (first_prov != 0)
                                     tit->second.provenance = first_prov;
+                            }
+                            // Issue #6231: publish stackmap layout under compile_mtx_
+                            // alongside the live native pointer so generation-stale or
+                            // failed compiles can never clobber a newer function's roots.
+                            if (has_parsed_stackmap &&
+                                aura::compiler::stackmap::publish_jit_stackmap_layout != nullptr) {
+                                (void)aura::compiler::stackmap::publish_jit_stackmap_layout(
+                                    fn_name.c_str(), parsed_stackmap_layout);
                             }
                             // Issue #5539/#6168: publish pointer + marker + hashes.
                             const std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
@@ -7868,6 +7883,8 @@ void AuraJIT::invalidate(const char* name) {
     // Issue #993: also drop unhandled-opcode counters so hot-swap
     // / multi-agent sessions do not accumulate dead keys forever.
     impl_->fn_unhandled_counts_.erase(n);
+    if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
+        aura::compiler::stackmap::unregister_jit_stackmap(n);
     const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
     impl_->compile_fns_.erase(n);
 }
@@ -7952,6 +7969,8 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
             ++it;
     }
     impl_->erase_aot_contexts_with_prefix(p);
+    if (aura::compiler::stackmap::unregister_jit_stackmap_prefix != nullptr)
+        aura::compiler::stackmap::unregister_jit_stackmap_prefix(p);
     const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
     for (auto it = impl_->compile_fns_.begin(); it != impl_->compile_fns_.end();) {
         if (it->first == p || it->first.rfind(p_hash, 0) == 0) {
@@ -7974,7 +7993,8 @@ std::size_t AuraJIT::invalidate_all() noexcept {
     (void)aura_jit_linear_live_closure_scan();
     std::size_t n = 0;
     for (auto& [name, tr] : impl_->fn_trackers_) {
-        (void)name;
+        if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
+            aura::compiler::stackmap::unregister_jit_stackmap(name);
         if (tr.tracker) {
             if (auto err = tr.tracker->remove())
                 llvm::consumeError(std::move(err));
