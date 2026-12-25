@@ -16,7 +16,10 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace aura::compiler::hotness {
 
@@ -72,6 +75,22 @@ struct Stats {
     bool enabled = true;
 };
 
+// Lifecycle (#6202): per-top-level-define activation observation. Default off:
+// no side table is allocated and the hot path pays one predictable flag test.
+// Keyed by the define's (source_id, define_sym) so nested lambdas/loops do not
+// create extra rows; the name is registered at define bind / lowering.
+struct BindingObservation {
+    std::string name;
+    std::uint64_t source_id = 0;
+    std::uint32_t define_sym = kInvalidId;
+    std::uint64_t activations = 0;
+    std::uint64_t hits_since_bind = 0;
+    std::uint64_t last_hit_tick = 0;
+    std::uint64_t last_hit_ms = 0;
+    std::uint64_t bound_epoch = 0;
+    std::uint64_t bound_ms = 0;
+};
+
 class HotnessTable {
 public:
     HotnessTable();
@@ -81,6 +100,21 @@ public:
 
     [[nodiscard]] bool enabled() const noexcept { return enabled_.load(std::memory_order_relaxed); }
     [[nodiscard]] std::size_t cap() const noexcept { return cap_.load(std::memory_order_relaxed); }
+    [[nodiscard]] bool lifecycle_enabled() const noexcept {
+        return lifecycle_enabled_.load(std::memory_order_relaxed);
+    }
+    void set_lifecycle_enabled(bool enabled) noexcept {
+        lifecycle_enabled_.store(enabled, std::memory_order_relaxed);
+    }
+
+    // Register/resolve a top-level define name (cold path: evaluation/lowering).
+    void lifecycle_note_binding(std::uint64_t source_id, std::uint32_t define_sym,
+                                std::string_view name, std::uint64_t epoch = 0);
+    // A successful mutate:rebind resets hits-since-bind and records the epoch.
+    void lifecycle_note_rebind(std::uint64_t source_id, std::uint32_t define_sym,
+                               std::string_view name, std::uint64_t epoch);
+    // Snapshot bounded rows, optionally filtered by define name.
+    [[nodiscard]] std::vector<BindingObservation> lifecycle_snapshot(std::string_view filter = {});
 
     // Hot path: one relaxed fetch_add after a TLS cache hit. Returns the
     // post-increment count (saturating at UINT32_MAX).
@@ -109,14 +143,63 @@ private:
         std::uint64_t last_used = 0;
     };
 
+    class BindingKey {
+    public:
+        constexpr BindingKey() noexcept = default;
+        constexpr explicit BindingKey(std::pair<std::uint64_t, std::uint32_t> parts) noexcept
+            : source_id_(parts.first)
+            , define_sym_(parts.second) {}
+        [[nodiscard]] constexpr std::uint64_t source_id() const noexcept { return source_id_; }
+        [[nodiscard]] constexpr std::uint32_t define_sym() const noexcept { return define_sym_; }
+        [[nodiscard]] bool operator==(const BindingKey&) const noexcept = default;
+
+    private:
+        std::uint64_t source_id_ = 0;
+        std::uint32_t define_sym_ = kInvalidId;
+    };
+
+    struct BindingKeyHash {
+        [[nodiscard]] std::size_t operator()(const BindingKey& key) const noexcept {
+            std::uint64_t hash = (key.source_id() + 0x9e3779b97f4a7c15ull) * 0xbf58476d1ce4e5b9ull;
+            hash += (static_cast<std::uint64_t>(key.define_sym()) + 0x94d049bb133111ebull) *
+                    0xd6e8feb86659fd93ull;
+            return static_cast<std::size_t>(hash);
+        }
+    };
+
+    struct LifecycleCounter {
+        std::atomic<std::uint64_t> activations{0};
+        std::atomic<std::uint64_t> hits_since_bind{0};
+        std::atomic<std::uint64_t> last_hit_tick{0};
+        std::atomic<std::uint64_t> last_hit_ms{0};
+        std::atomic<std::uint64_t> bound_epoch{0};
+        std::atomic<std::uint64_t> bound_ms{0};
+    };
+
+    struct LifecycleEntry {
+        std::shared_ptr<LifecycleCounter> counter;
+        std::string name;
+        std::uint64_t last_used = 0;
+    };
+
     std::shared_ptr<HotnessCounter> lookup_or_create_(const UnitKey& key);
     std::shared_ptr<HotnessCounter> lookup_(const UnitKey& key) noexcept;
     void touch_(const UnitKey& key) noexcept;
     void decay_(HotnessCounter& counter, std::uint64_t target_tick) noexcept;
     std::uint32_t record_counter_(const UnitKey& key, bool backedge, std::uint32_t delta) noexcept;
+    std::shared_ptr<LifecycleCounter> lifecycle_get_or_create_locked_(BindingKey key,
+                                                                      std::uint64_t stamp);
+    void lifecycle_touch_(const BindingKey& key) noexcept;
+    void record_lifecycle_hit_(const UnitKey& key, std::uint32_t delta) noexcept;
 
     std::mutex mu_;
     std::unordered_map<UnitKey, Entry, UnitKeyHash> entries_;
+    std::mutex lifecycle_mu_;
+    std::unordered_map<BindingKey, LifecycleEntry, BindingKeyHash> lifecycle_entries_;
+    std::atomic<std::uint64_t> lifecycle_clock_{0};
+    std::atomic<std::uint64_t> lifecycle_gen_{1};
+    std::atomic<std::uint64_t> lifecycle_evictions_{0};
+    std::atomic<bool> lifecycle_enabled_{false};
     std::uint64_t clock_ = 0;
     std::atomic<std::uint64_t> gen_{1};
     std::atomic<std::uint64_t> tick_{0};
@@ -150,6 +233,16 @@ inline std::uint32_t record_backedge(const UnitKey& key) noexcept {
 
 inline std::uint32_t calls_for(const UnitKey& key) noexcept {
     return table().calls_for(key);
+}
+
+inline void lifecycle_note_binding(std::uint64_t source_id, std::uint32_t define_sym,
+                                   std::string_view name, std::uint64_t epoch = 0) {
+    table().lifecycle_note_binding(source_id, define_sym, name, epoch);
+}
+
+inline void lifecycle_note_rebind(std::uint64_t source_id, std::uint32_t define_sym,
+                                  std::string_view name, std::uint64_t epoch) {
+    table().lifecycle_note_rebind(source_id, define_sym, name, epoch);
 }
 
 } // namespace aura::compiler::hotness

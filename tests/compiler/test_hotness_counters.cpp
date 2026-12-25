@@ -100,6 +100,86 @@ int main() {
     CHECK(final_stats.table_cap == 8192, "snapshot reports table cap");
     CHECK(final_stats.total_calls >= got, "snapshot aggregates live counters");
 
+    // 7. Lifecycle observation: default off allocates nothing; enabled rows,
+    // rebind reset and LRU bound behave as documented.
+    table.reset_for_test();
+    table.set_cap_for_test(8192);
+    table.set_lifecycle_enabled(false);
+    const UnitKey life_key{91, 21, 22, 23};
+    table.lifecycle_note_binding(91, 21, "f", 1);
+    for (int i = 0; i < 10; ++i)
+        table.record_call(life_key);
+    CHECK(table.lifecycle_snapshot().empty(), "lifecycle table stays empty while disabled");
+
+    table.reset_for_test();
+    table.set_lifecycle_enabled(true);
+    table.lifecycle_note_binding(91, 21, "f", 1);
+    for (int i = 0; i < 10; ++i)
+        table.record_call(life_key);
+    auto rows = table.lifecycle_snapshot();
+    CHECK(rows.size() == 1, "enabled lifecycle records one define row");
+    if (rows.size() == 1) {
+        CHECK(rows[0].name == "f", "lifecycle row carries define name");
+        CHECK(rows[0].activations == 10, "lifecycle activation count matches calls");
+        CHECK(rows[0].hits_since_bind == 10, "lifecycle hits-since-bind tracks calls");
+        CHECK(rows[0].last_hit_tick == 0, "lifecycle last-hit-tick records hotness tick");
+        CHECK(rows[0].last_hit_ms > 0, "lifecycle last-hit-ms records monotonic time");
+        CHECK(rows[0].bound_epoch == 1, "lifecycle bound-epoch recorded at bind");
+    }
+    CHECK(table.lifecycle_snapshot("f").size() == 1, "lifecycle snapshot filters by name");
+    CHECK(table.lifecycle_snapshot("missing").empty(), "lifecycle snapshot filters unknown name");
+
+    table.lifecycle_note_rebind(91, 21, "f", 5);
+    for (int i = 0; i < 3; ++i)
+        table.record_call(life_key);
+    rows = table.lifecycle_snapshot("f");
+    CHECK(rows.size() == 1, "rebind keeps the same define row");
+    if (rows.size() == 1) {
+        CHECK(rows[0].activations == 13, "rebind preserves total activations");
+        CHECK(rows[0].hits_since_bind == 3, "rebind resets hits-since-bind");
+        CHECK(rows[0].bound_epoch == 5, "rebind records the new binding epoch");
+    }
+
+    // Bounded LRU: lifecycle rows share the hotness cap.
+    table.reset_for_test();
+    table.set_cap_for_test(2);
+    table.set_lifecycle_enabled(true);
+    for (std::uint32_t i = 0; i < 4; ++i) {
+        table.lifecycle_note_binding(200 + i, 30 + i, "d" + std::to_string(i), i + 1);
+        table.record_call(UnitKey{200 + i, 30 + i, 1, 2});
+    }
+    CHECK(table.lifecycle_snapshot().size() <= 2, "lifecycle table stays within cap");
+
+    // Concurrent record_call + note_rebind + snapshot: atomics, no table race.
+    table.reset_for_test();
+    table.set_cap_for_test(128);
+    table.set_lifecycle_enabled(true);
+    table.lifecycle_note_binding(700, 7, "hot", 0);
+    const UnitKey hot_key{700, 7, 1, 2};
+    std::vector<std::thread> life_workers;
+    for (int t = 0; t < 4; ++t) {
+        life_workers.emplace_back([&]() {
+            for (int i = 0; i < 2000; ++i)
+                table.record_call(hot_key);
+        });
+    }
+    life_workers.emplace_back([&]() {
+        for (int i = 0; i < 200; ++i) {
+            table.lifecycle_note_rebind(700, 7, "hot", static_cast<std::uint64_t>(i + 1));
+            (void)table.lifecycle_snapshot();
+        }
+    });
+    for (auto& worker : life_workers)
+        worker.join();
+    rows = table.lifecycle_snapshot("hot");
+    CHECK(rows.size() == 1, "concurrent lifecycle updates keep one row");
+    if (rows.size() == 1) {
+        CHECK(rows[0].activations == 8000, "concurrent lifecycle hits count without loss");
+        CHECK(rows[0].hits_since_bind <= rows[0].activations,
+              "hits-since-bind never exceeds total activations");
+    }
+    table.set_lifecycle_enabled(false);
+
     std::println("test_hotness_counters_6025: {}/{} passed", g_passed, g_passed + g_failed);
     return g_failed == 0 ? 0 : 1;
 }

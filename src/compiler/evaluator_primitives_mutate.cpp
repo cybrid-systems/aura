@@ -35,6 +35,7 @@ module;
 #include "compiler/dual_version_table.hh"
 #include "compiler/evo_speculative.hh"    // Issue #6105: dual-version atomic function table
 #include "compiler/module_fingerprint.hh" // Issue #6105: normalized body/interface fingerprint
+#include "compiler/hotness.hh"            // per-define lifecycle observation
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
 import std;
@@ -57,6 +58,7 @@ import aura.core.ast_unparse;         // Issue #4910: rebind old/new define text
 // Issue #1950: after module + imports so Evaluator/EvalValue are in scope.
 #include "compiler/replace_subtree_capture.hh" // Issue #4936: capture walk + rollback printer
 #include "compiler/mutation_guard_helpers.hh"
+#include "compiler/lifecycle_cone.hh"
 // Issue #1964 cycle 4: unified mutate dispatch metrics (header-only).
 #include "compiler/mutate_dispatch.hh"
 #include "compiler/jit_assumptions.hh" // Issue #6026: rebind bumps DefineVersion
@@ -3436,6 +3438,8 @@ std::optional<EvalValue> RegSplitParts::rebind_add_new_define(
         RegSplitParts::rebind_refresh_env(ev, flat, name, new_value, new_define);
         ev.note_rebind_light_focus(name);
         ev.defines_bound_flat_ = ev.workspace_flat_;
+        hotness::lifecycle_note_rebind(flat.name_res_uid(), static_cast<std::uint32_t>(sym), name,
+                                       flat.mutation_log_size());
         return std::nullopt;
     }
     std::unreachable();
@@ -4112,9 +4116,29 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         }
         if (a.size() < 2 || !is_string(a[0]) || !is_string(a[1])) {
             ok = false;
-            return mev(
-                "bad-arg",
-                "usage: (mutate :rebind name new-code-string [summary] [validate: type-name])");
+            return mev("bad-arg", "usage: (mutate :rebind name new-code-string [summary] "
+                                  "[validate: type-name] [:budget N])");
+        }
+        // Optional lifecycle write budget: (mutate :rebind name code ... :budget N).
+        // Parsed before any workspace write; unset keeps the historical path.
+        bool have_budget = false;
+        std::size_t cone_budget = 0;
+        for (std::size_t ai = 2; ai < a.size(); ++ai) {
+            if (!is_keyword(a[ai]))
+                continue;
+            const auto kidx = as_keyword_idx(a[ai]);
+            if (kidx >= ev.keyword_table_.size())
+                return mev("bad-arg", "unknown mutate:rebind keyword");
+            const auto& kw = ev.keyword_table_[kidx];
+            if (kw != ":budget")
+                continue;
+            if (ai + 1 >= a.size() || !is_int(a[ai + 1]) || as_int(a[ai + 1]) < 0) {
+                ok = false;
+                return mev("bad-arg", ":budget requires a non-negative integer");
+            }
+            have_budget = true;
+            cone_budget = static_cast<std::size_t>(as_int(a[ai + 1]));
+            ++ai;
         }
         // Issue #4797: a missing workspace is not a usage error. Top-level
         // defines from a file / -e / --load never populate the live
@@ -4149,6 +4173,30 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         rebind_after_rejected.target_name = name;
         // Phase 2.5.0: route via ev.canonical_pool() (== workspace_pool, explicit).
         auto sym = ev.canonical_pool()->intern(name);
+        // Lifecycle write budget: the affected dependency cone is computed
+        // before any AST write. Over budget -> structured rejection, zero
+        // workspace mutation, reason recorded on the evolution worldline.
+        if (have_budget) {
+            const auto cone =
+                lifecycle_cone::compute(flat, *ev.workspace_pool_, name, [&ev](aura::ast::SymId s) {
+                    return ev.query_callers_indexed(s);
+                });
+            const std::size_t affected = cone.found ? cone.size : 1;
+            if (affected > cone_budget) {
+                ok = false;
+                const std::string evidence =
+                    std::format("{{\"cone\":{},\"budget\":{},\"radius\":{}}}", affected,
+                                cone_budget, cone.radius);
+                (void)aura::evo::log_append({.kind = "mutate:rebind",
+                                             .target = name,
+                                             .decision = "ROLLBACK",
+                                             .reason = "rebind-budget-exceeded",
+                                             .evidence_json = evidence});
+                return mev("rebind-budget-exceeded",
+                           std::format("mutate:rebind '{}' affected cone {} exceeds budget {}",
+                                       name, affected, cone_budget));
+            }
+        }
         // Issue #4583: drop unlinked lambda region roots, then recycle so
         // parse reuses those slots. The linked body stays this guard's
         // rollback image. Skip a null root (#3618).
@@ -4237,6 +4285,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             ev.note_rebind_light_focus(name);
             ev.defines_bound_flat_ = ev.workspace_flat_;
             (void)ev.commit_pending_workspace_source_patch();
+            hotness::lifecycle_note_rebind(flat.name_res_uid(), static_cast<std::uint32_t>(sym),
+                                           name, flat.mutation_log_size());
             return make_bool(true);
         }
         if (auto err = RegSplitParts::rebind_shape_and_hygiene(ev, flat, old_define, new_value, a,
@@ -4307,6 +4357,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         rebind_after_rejected.failed = false;
         ev.defines_bound_flat_ = ev.workspace_flat_;
         (void)ev.commit_pending_workspace_source_patch();
+        hotness::lifecycle_note_rebind(flat.name_res_uid(), static_cast<std::uint32_t>(sym), name,
+                                       flat.mutation_log_size());
         return make_bool(true);
     });
 }

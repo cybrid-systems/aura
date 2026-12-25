@@ -19,6 +19,8 @@ module;
 #include <cstdlib> // Issue #2930: getenv AURA_BRIDGE_EPOCH_LEGACY_TRUST
 #include "core/request_arena.hh"
 #include "core/runtime_config.hh"
+#include "core/workspace_epoch.hh"
+#include "compiler/hotness.hh"
 module aura.compiler.evaluator;
 import std;
 import aura.core.ast;
@@ -3804,6 +3806,11 @@ void Evaluator::name_live_closure(ClosureId cid, std::string_view name, std::uin
         it->second.hot_define_sym = define_sym;
     if (define_node != 0xffffffffu)
         it->second.hot_source_node = define_node;
+    if (define_sym != 0xffffffffu) {
+        const std::uint64_t bind_epoch = it->second.flat ? it->second.flat->mutation_log_size()
+                                                         : aura::core::current_mutation_epoch();
+        hotness::lifecycle_note_binding(it->second.hot_source_id, define_sym, name, bind_epoch);
+    }
 }
 void Evaluator::must_deopt_closures_named(std::string_view name) {
     if (name.empty())

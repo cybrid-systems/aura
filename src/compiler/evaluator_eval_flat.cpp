@@ -18864,6 +18864,21 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
     // name had when the alias form was reached.
     std::vector<EvalValue> pre_lambda_cell(letrec_defs.size());
     TwPinMany pin_pre_lambda(pre_lambda_cell);
+    auto register_define_lifecycle = [&](std::size_t i, const EvalValue& val) {
+        const auto def_id = v.child(letrec_idx[i]);
+        auto sym = f->sym_id(def_id);
+        if (sym == aura::ast::INVALID_SYM && p)
+            sym = p->intern(letrec_defs[i].first);
+        if (sym == aura::ast::INVALID_SYM)
+            return;
+        if (is_closure(val)) {
+            name_live_closure(as_closure_id(val), letrec_defs[i].first,
+                              static_cast<std::uint32_t>(sym), static_cast<std::uint32_t>(def_id));
+        } else {
+            hotness::lifecycle_note_binding(f->name_res_uid(), static_cast<std::uint32_t>(sym),
+                                            letrec_defs[i].first, f->mutation_log_size());
+        }
+    };
     std::vector<char> lambda_def(letrec_defs.size(), 0);
     for (std::size_t i = 0; i < letrec_defs.size(); ++i) {
         auto rhs = letrec_defs[i].second;
@@ -18935,6 +18950,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             }
             if (reuse) {
                 ++closure_reuse_count;
+                register_define_lifecycle(i, cells_.load_slot(CellSlotId::from_size(cell_ids[i])));
                 continue;
             }
         }
@@ -18946,6 +18962,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         (void)cells_.store_slot(CellSlotId::from_size(cell_ids[i]), *val);
         if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
             gc_card_mark_cell(cell_ids[i], *val);
+        register_define_lifecycle(i, *val);
     }
     for (std::size_t i = 0; i < letrec_defs.size(); ++i) {
         auto& d = letrec_defs[i];
@@ -19013,6 +19030,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         (void)cells_.store_slot(CellSlotId::from_size(cell_ids[i]), *val);
         if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
             gc_card_mark_cell(cell_ids[i], *val);
+        register_define_lifecycle(i, *val);
     }
     // Phase 3: remaining non-define / non-prologue exprs
     // (require/export already ran in Phase 0).
@@ -19555,6 +19573,17 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                     auto ci = alloc_cell(make_void());
                     env.mutable_view_for_eval().bind(name_str, make_cell(ci));
                     store_cell_value(ci, *val);
+                    if (flat && pool) {
+                        const auto name_sym = pool->intern(name_str);
+                        if (is_closure(*val)) {
+                            name_live_closure(as_closure_id(*val), name_str,
+                                              static_cast<std::uint32_t>(name_sym), 0);
+                        } else {
+                            hotness::lifecycle_note_binding(flat->name_res_uid(),
+                                                            static_cast<std::uint32_t>(name_sym),
+                                                            name_str, flat->mutation_log_size());
+                        }
+                    }
                     return *val;
                 }
                 return val;
@@ -19579,6 +19608,7 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                         return eval_flat_commit_readiness_refused();
                     auto ni = types::as_string_idx(fn_name_data);
                     auto fn_str = string_at_or(ni);
+                    const auto fn_sym = pool->intern(fn_str);
                     // Extract param names from (arg1 arg2 ...)
                     std::vector<ast::SymId> param_syms;
                     auto args_data = fn_args_data;
@@ -19618,6 +19648,8 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                     cl.flat = flat;
                     cl.pool = pool;
                     cl.body_id = body_node;
+                    cl.hot_source_id = flat->name_res_uid();
+                    cl.hot_source_node = static_cast<std::uint32_t>(lambda_id);
                     // Issue #4859: keep the (eval ...) program that owns
                     // flat / pool alive with this closure.
                     cl.program = eval_program_for_pool(pool);
@@ -19633,6 +19665,8 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                         publish_closure_locked(cid, std::move(cl));
                     }
                     note_tw_closure_alloc();
+                    name_live_closure(cid, fn_str, static_cast<std::uint32_t>(fn_sym),
+                                      static_cast<std::uint32_t>(lambda_id));
                     // Bind in env
                     auto ci = alloc_cell(make_void());
                     env.mutable_view_for_eval().bind(fn_str, make_cell(ci));

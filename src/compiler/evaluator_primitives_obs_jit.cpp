@@ -70,6 +70,7 @@ import aura.compiler.service;
 import aura.compiler.ir_soa;                // Issue #2615: batch dirty cascade fence metrics
 import aura.compiler.lowering_linear_types; // Issue #2263: linear_move_elided_total
 import aura.compiler.root_remap_pass;       // Issue #2341: last_root_remap_any_fail()
+#include "compiler/lifecycle_cone.hh"
 using namespace ::aura::scale;
 // Hoisted from evaluator_primitives_obs_jit_00..14.cpp
 extern "C" {
@@ -240,6 +241,86 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             {"evo-spec-recompiled", make_int(static_cast<std::int64_t>(es.defs_recompiled))},
             {"evo-spec-rollbacks", make_int(static_cast<std::int64_t>(es.candidates_rolled_back))},
             {"evo-spec-live-bytes", make_int(static_cast<std::int64_t>(es.live_candidate_bytes))},
+        };
+        return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
+                                                        query_hash_capacity_for(kv.size()), kv);
+    });
+    // Per-define lifecycle observation (default off; AURA_LIFECYCLE=1 enables).
+    // (engine:metrics "lifecycle:bindings" [name]) -> define-name -> record.
+    ObservabilityPrims::register_stats_impl(
+        "lifecycle:bindings", [&ev](const auto& a) -> EvalValue {
+            std::string filter;
+            if (!a.empty() && is_string(a[0])) {
+                const auto sidx = as_string_idx(a[0]);
+                if (sidx < ev.string_heap_mut().size())
+                    filter = ev.string_at(sidx);
+            }
+            const auto rows = aura::compiler::hotness::table().lifecycle_snapshot(filter);
+            std::vector<std::pair<std::string, EvalValue>> out;
+            out.reserve(rows.size());
+            for (const auto& row : rows) {
+                const auto name_idx = ev.string_heap_.mint(row.name);
+                std::vector<std::pair<std::string, EvalValue>> kv = {
+                    {"name", make_string(name_idx)},
+                    {"schema-version", make_int(1)},
+                    {"activations", make_int(static_cast<std::int64_t>(row.activations))},
+                    {"hits-since-bind", make_int(static_cast<std::int64_t>(row.hits_since_bind))},
+                    {"last-hit-tick", make_int(static_cast<std::int64_t>(row.last_hit_tick))},
+                    {"last-hit-ms", make_int(static_cast<std::int64_t>(row.last_hit_ms))},
+                    {"bound-epoch", make_int(static_cast<std::int64_t>(row.bound_epoch))},
+                    {"bound-ms", make_int(static_cast<std::int64_t>(row.bound_ms))},
+                    {"source-id", make_int(static_cast<std::int64_t>(row.source_id))},
+                    {"define-sym", make_int(static_cast<std::int64_t>(row.define_sym))},
+                };
+                auto inner = primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kv.size()), kv);
+                out.emplace_back(row.name, inner);
+            }
+            return primitives_detail::stats_hash_from_pairs(
+                ev, ev.string_heap_, query_hash_capacity_for(out.size()), out);
+        });
+    // (engine:metrics "lifecycle:cone" name) -> affected dependency cone
+    // {found, size, radius, dependent-count, dependents}. Read-only, cold path.
+    ObservabilityPrims::register_stats_impl("lifecycle:cone", [&ev](const auto& a) -> EvalValue {
+        std::string target_name;
+        if (!a.empty() && is_string(a[0])) {
+            const auto sidx = as_string_idx(a[0]);
+            if (sidx < ev.string_heap_mut().size())
+                target_name = ev.string_at(sidx);
+        }
+        std::vector<std::pair<std::string, EvalValue>> kv;
+        bool found = false;
+        std::size_t cone_size = 0;
+        std::uint32_t radius = 0;
+        std::vector<std::string> dependents;
+        {
+            std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+            if (!target_name.empty() && ev.workspace_flat_ && ev.workspace_pool_) {
+                const auto cone = lifecycle_cone::compute(
+                    *ev.workspace_flat_, *ev.workspace_pool_, target_name,
+                    [&ev](aura::ast::SymId sym) { return ev.query_callers_indexed(sym); });
+                found = cone.found;
+                cone_size = cone.size;
+                radius = cone.radius;
+                dependents = cone.dependents;
+            }
+        }
+        EvalValue deps = make_void();
+        for (auto it = dependents.rbegin(); it != dependents.rend(); ++it) {
+            const auto sid = ev.string_heap_.mint(*it);
+            const auto pid = ev.pairs().size();
+            ev.pairs().push_back({make_string(sid), deps});
+            deps = make_pair(static_cast<int>(pid));
+        }
+        const auto name_idx = ev.string_heap_.mint(target_name);
+        kv = {
+            {"name", make_string(name_idx)},
+            {"schema-version", make_int(1)},
+            {"found", make_bool(found)},
+            {"size", make_int(static_cast<std::int64_t>(cone_size))},
+            {"radius", make_int(static_cast<std::int64_t>(radius))},
+            {"dependent-count", make_int(static_cast<std::int64_t>(dependents.size()))},
+            {"dependents", deps},
         };
         return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
                                                         query_hash_capacity_for(kv.size()), kv);

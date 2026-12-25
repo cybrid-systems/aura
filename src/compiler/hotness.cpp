@@ -10,20 +10,24 @@
 #include "compiler/hotness.hh"
 
 #include "compiler/bounded_lru.h"
+#include "core/cpp26_contract_stats.h"
 #include "core/runtime_config.hh"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace aura::compiler::hotness {
 namespace {
@@ -69,6 +73,13 @@ namespace {
         return std::string_view(raw).front() != '0';
     }
 
+    std::uint64_t steady_now_ms() noexcept {
+        using clock = std::chrono::steady_clock;
+        return static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(clock::now().time_since_epoch())
+                .count());
+    }
+
     void shift_cell(std::atomic<std::uint32_t>& cell, std::uint32_t shift) noexcept {
         const std::uint32_t cur = cell.load(std::memory_order_relaxed);
         const std::uint32_t shifted = shift >= ::aura::scale::kBits32 ? 0u : (cur >> shift);
@@ -90,6 +101,8 @@ HotnessTable::HotnessTable() {
     gc_per_tick_.store(
         read_size_config(::aura::config::Key::AURA_HOTNESS_GC_TICKS, kDefaultGcPerTick, true),
         std::memory_order_relaxed);
+    lifecycle_enabled_.store(::aura::config::flag(::aura::config::Key::AURA_LIFECYCLE),
+                             std::memory_order_relaxed);
 }
 
 std::shared_ptr<HotnessCounter> HotnessTable::lookup_or_create_(const UnitKey& key) {
@@ -196,7 +209,13 @@ std::uint32_t HotnessTable::record_counter_(const UnitKey& key, bool backedge,
 }
 
 std::uint32_t HotnessTable::record_call(const UnitKey& key, std::uint32_t delta) noexcept {
-    return record_counter_(key, /*backedge=*/false, delta);
+    const std::uint32_t next = record_counter_(key, /*backedge=*/false, delta);
+    // #6202: default-off lifecycle observation — one predictable flag test on
+    // the hot path, no side table allocation while off.
+    if (lifecycle_enabled_.load(std::memory_order_relaxed) && key.define_sym != kInvalidId &&
+        delta != 0)
+        record_lifecycle_hit_(key, delta);
+    return next;
 }
 
 std::uint32_t HotnessTable::record_backedge(const UnitKey& key, std::uint32_t delta) noexcept {
@@ -256,14 +275,205 @@ Stats HotnessTable::snapshot() noexcept {
 }
 
 void HotnessTable::reset_for_test() noexcept {
-    const std::scoped_lock lock(mu_);
-    entries_.clear();
-    clock_ = 0;
-    gen_.fetch_add(1, std::memory_order_relaxed);
-    tick_.store(0, std::memory_order_relaxed);
-    gc_cycles_.store(0, std::memory_order_relaxed);
-    decays_.store(0, std::memory_order_relaxed);
-    evictions_.store(0, std::memory_order_relaxed);
+    {
+        const std::scoped_lock lock(mu_);
+        entries_.clear();
+        clock_ = 0;
+        gen_.fetch_add(1, std::memory_order_relaxed);
+        tick_.store(0, std::memory_order_relaxed);
+        gc_cycles_.store(0, std::memory_order_relaxed);
+        decays_.store(0, std::memory_order_relaxed);
+        evictions_.store(0, std::memory_order_relaxed);
+    }
+    {
+        const std::scoped_lock lock(lifecycle_mu_);
+        lifecycle_entries_.clear();
+        lifecycle_clock_.store(0, std::memory_order_relaxed);
+        lifecycle_gen_.fetch_add(1, std::memory_order_relaxed);
+        lifecycle_evictions_.store(0, std::memory_order_relaxed);
+    }
+}
+
+std::shared_ptr<HotnessTable::LifecycleCounter>
+HotnessTable::lifecycle_get_or_create_locked_(BindingKey key, std::uint64_t stamp) {
+    const auto found = lifecycle_entries_.find(key);
+    if (found != lifecycle_entries_.end()) {
+        found->second.last_used = stamp;
+        return found->second.counter;
+    }
+    const std::size_t cap = std::max<std::size_t>(1, cap_.load(std::memory_order_relaxed));
+    if (lifecycle_entries_.size() >= cap) {
+        std::size_t evicted = 0;
+        const std::size_t keep = cap > 1 ? cap - 1 : 0;
+        util::evict_until(lifecycle_entries_, keep, &evicted);
+        if (evicted != 0) {
+            lifecycle_evictions_.fetch_add(evicted, std::memory_order_relaxed);
+            lifecycle_gen_.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    auto counter = std::make_shared<LifecycleCounter>();
+    lifecycle_entries_.emplace(key, LifecycleEntry{std::move(counter), std::string{}, stamp});
+    return lifecycle_entries_.find(key)->second.counter;
+}
+
+void HotnessTable::lifecycle_touch_(const BindingKey& key) noexcept {
+    const std::scoped_lock lock(lifecycle_mu_);
+    const auto found = lifecycle_entries_.find(key);
+    if (found != lifecycle_entries_.end())
+        found->second.last_used = lifecycle_clock_.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+void HotnessTable::lifecycle_note_binding(std::uint64_t source_id, std::uint32_t define_sym,
+                                          std::string_view name, std::uint64_t epoch) {
+    if (!lifecycle_enabled_.load(std::memory_order_relaxed) || define_sym == kInvalidId ||
+        name.empty())
+        return;
+    const BindingKey key{std::pair{source_id, define_sym}};
+    const std::scoped_lock lock(lifecycle_mu_);
+    const std::uint64_t stamp = lifecycle_clock_.fetch_add(1, std::memory_order_relaxed) + 1;
+    const auto counter = lifecycle_get_or_create_locked_(key, stamp);
+    auto& entry = lifecycle_entries_.find(key)->second;
+    entry.name.assign(name.begin(), name.end());
+    if (epoch != 0 && counter->bound_epoch.load(std::memory_order_relaxed) == 0) {
+        counter->bound_epoch.store(epoch, std::memory_order_relaxed);
+        counter->bound_ms.store(steady_now_ms(), std::memory_order_relaxed);
+    }
+}
+
+void HotnessTable::lifecycle_note_rebind(std::uint64_t source_id, std::uint32_t define_sym,
+                                         std::string_view name, std::uint64_t epoch) {
+    if (!lifecycle_enabled_.load(std::memory_order_relaxed) || define_sym == kInvalidId)
+        return;
+    const BindingKey key{std::pair{source_id, define_sym}};
+    const std::scoped_lock lock(lifecycle_mu_);
+    const std::uint64_t stamp = lifecycle_clock_.fetch_add(1, std::memory_order_relaxed) + 1;
+    const auto counter = lifecycle_get_or_create_locked_(key, stamp);
+    auto& entry = lifecycle_entries_.find(key)->second;
+    if (!name.empty())
+        entry.name.assign(name.begin(), name.end());
+    const std::uint64_t now_ms = steady_now_ms();
+    // A lazy COW / re-eval can mint a fresh source_id for the same define
+    // name; reset every row sharing the name so hits-since-bind reflects the
+    // new binding regardless of which flat owns the call site.
+    for (auto& [other_key, other] : lifecycle_entries_) {
+        (void)other_key;
+        if (!other.counter)
+            continue;
+        if (!name.empty() && other.name != name)
+            continue;
+        other.counter->hits_since_bind.store(0, std::memory_order_relaxed);
+        const std::uint64_t prev_epoch = other.counter->bound_epoch.load(std::memory_order_relaxed);
+        other.counter->bound_epoch.store(std::max(prev_epoch, epoch), std::memory_order_relaxed);
+        other.counter->bound_ms.store(now_ms, std::memory_order_relaxed);
+    }
+    if (name.empty()) {
+        counter->hits_since_bind.store(0, std::memory_order_relaxed);
+        counter->bound_epoch.store(epoch, std::memory_order_relaxed);
+        counter->bound_ms.store(now_ms, std::memory_order_relaxed);
+    }
+}
+
+std::vector<BindingObservation> HotnessTable::lifecycle_snapshot(std::string_view filter) {
+    // The table is process-wide over every parsed source (prelude, std
+    // modules, user file); the public hash is keyed by define name, so rows
+    // sharing a name are folded into one deterministic record.
+    std::unordered_map<std::string, BindingObservation> folded;
+    {
+        const std::scoped_lock lock(lifecycle_mu_);
+        folded.reserve(lifecycle_entries_.size());
+        for (const auto& [key, entry] : lifecycle_entries_) {
+            if (!entry.counter)
+                continue;
+            const std::string name =
+                entry.name.empty() ? ("define-" + std::to_string(key.define_sym())) : entry.name;
+            if (!filter.empty() && name != filter)
+                continue;
+            BindingObservation row;
+            row.name = name;
+            row.source_id = key.source_id();
+            row.define_sym = key.define_sym();
+            row.activations = entry.counter->activations.load(std::memory_order_relaxed);
+            row.hits_since_bind = entry.counter->hits_since_bind.load(std::memory_order_relaxed);
+            row.last_hit_tick = entry.counter->last_hit_tick.load(std::memory_order_relaxed);
+            row.last_hit_ms = entry.counter->last_hit_ms.load(std::memory_order_relaxed);
+            row.bound_epoch = entry.counter->bound_epoch.load(std::memory_order_relaxed);
+            row.bound_ms = entry.counter->bound_ms.load(std::memory_order_relaxed);
+            const auto found_row = folded.find(name);
+            if (found_row == folded.end()) {
+                folded.emplace(name, std::move(row));
+                continue;
+            }
+            auto& dst = found_row->second;
+            dst.activations += row.activations;
+            dst.hits_since_bind += row.hits_since_bind;
+            dst.last_hit_tick = std::max(dst.last_hit_tick, row.last_hit_tick);
+            dst.last_hit_ms = std::max(dst.last_hit_ms, row.last_hit_ms);
+            if (row.bound_ms >= dst.bound_ms) {
+                dst.bound_ms = row.bound_ms;
+                dst.bound_epoch = std::max(dst.bound_epoch, row.bound_epoch);
+                dst.source_id = row.source_id;
+                dst.define_sym = row.define_sym;
+            }
+        }
+    }
+    std::vector<BindingObservation> out;
+    out.reserve(folded.size());
+    for (auto& [name, row] : folded) {
+        (void)name;
+        out.push_back(std::move(row));
+    }
+    std::sort(out.begin(), out.end(),
+              [](const BindingObservation& lhs, const BindingObservation& rhs) {
+                  return lhs.name < rhs.name;
+              });
+    return out;
+}
+
+void HotnessTable::record_lifecycle_hit_(const UnitKey& key, std::uint32_t delta) noexcept {
+    AURA_HOT_CHECK(key.define_sym != kInvalidId);
+    struct LifecycleTlsSlot {
+        std::uint64_t source_id = 0;
+        std::uint32_t define_sym = kInvalidId;
+        std::shared_ptr<LifecycleCounter> counter;
+        std::uint64_t gen = 0;
+        std::uint32_t hits = 0;
+        bool valid = false;
+    };
+    struct LifecycleTlsCache {
+        std::array<LifecycleTlsSlot, kTlsSlots> slots{};
+    };
+    static thread_local LifecycleTlsCache cache;
+    const std::uint64_t gen = lifecycle_gen_.load(std::memory_order_relaxed);
+    const std::size_t hash_slot =
+        BindingKeyHash{}(BindingKey{std::pair{key.source_id, key.define_sym}}) &
+        static_cast<std::size_t>(kTlsSlots - 1);
+    LifecycleTlsSlot& slot = cache.slots.at(hash_slot);
+    if (!slot.valid || slot.gen != gen || slot.source_id != key.source_id ||
+        slot.define_sym != key.define_sym) {
+        std::shared_ptr<LifecycleCounter> counter;
+        {
+            const std::scoped_lock lock(lifecycle_mu_);
+            const std::uint64_t stamp =
+                lifecycle_clock_.fetch_add(1, std::memory_order_relaxed) + 1;
+            counter = lifecycle_get_or_create_locked_(
+                BindingKey{std::pair{key.source_id, key.define_sym}}, stamp);
+        }
+        if (!counter)
+            return;
+        slot.source_id = key.source_id;
+        slot.define_sym = key.define_sym;
+        slot.counter = std::move(counter);
+        slot.gen = gen;
+        slot.hits = 0;
+        slot.valid = true;
+    }
+    if ((++slot.hits & 1023u) == 0)
+        lifecycle_touch_(BindingKey{std::pair{key.source_id, key.define_sym}});
+    auto& counter = *slot.counter;
+    counter.activations.fetch_add(delta, std::memory_order_relaxed);
+    counter.hits_since_bind.fetch_add(delta, std::memory_order_relaxed);
+    counter.last_hit_tick.store(tick_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    counter.last_hit_ms.store(steady_now_ms(), std::memory_order_relaxed);
 }
 
 void HotnessTable::set_cap_for_test(std::size_t cap) noexcept {

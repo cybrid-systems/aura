@@ -7,6 +7,7 @@ module;
 #include "castop_typed_meta.h" // Issue #2624 Phase A: CastOp src/dst typed meta side table
 #include "typed_mutation_audit.h" // Issue #3140 Phase C: last_type_linear_commit_proof_stamp_v_read() for epoch_or_mid plumbing
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
+#include "compiler/hotness.hh"
 #include "float_repr.hh" // Issue #5295: same reader-legal float spelling as append_float
 // Issue #2254: production SoA-only default. Macro must be in this TU's
 // GMF — module imports do not re-export preprocessor definitions from
@@ -770,6 +771,10 @@ static std::uint32_t lower_flat_define(
                              aura::core::TransparentStringHash, std::equal_to<>>* cache,
     std::vector<std::string>* cache_hits) {
     auto name = pool.resolve(v.sym_id);
+    if (v.sym_id != INVALID_SYM) {
+        hotness::lifecycle_note_binding(flat.name_res_uid(), static_cast<std::uint32_t>(v.sym_id),
+                                        name, flat.mutation_log_size());
+    }
     auto val_id = v.children.empty() ? NULL_NODE : v.child(0);
     auto& scope = state.scopes.empty() ? (state.scopes.push_back({}), state.scopes.back())
                                        : state.scopes.back();
