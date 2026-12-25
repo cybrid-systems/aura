@@ -469,7 +469,8 @@ private:
     mutable std::mutex fd_wait_mutex_;
     std::atomic<std::uint32_t> fd_wait_gen_{1};
     void handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t ev) noexcept;
-    void enqueue_fiber_from_io(Fiber* fiber) noexcept;
+    // Returns true when this call handed the fiber to a worker queue.
+    bool enqueue_fiber_from_io(Fiber* fiber) noexcept;
     // Issue #6180: periodic lost-wake recovery on the IO thread.
     void recover_stale_parks(std::uint64_t now_ns) noexcept;
     static constexpr std::uint64_t kStaleParkWatchdogIntervalNs = 250'000'000ULL;

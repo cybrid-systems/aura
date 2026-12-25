@@ -2099,9 +2099,9 @@ void Scheduler::resume_from_gc() {
 
 // ── Issue #5716 / #5702: Non-blocking epoll wait_fd reactor ──────────────
 
-void Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
+bool Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
     if (!fiber || fiber->is_done() || fiber->is_queued() || workers_.empty())
-        return;
+        return false;
     int wid = 0;
     if (fiber->affinity() >= 0) {
         wid = std::min(fiber->affinity(), static_cast<int>(workers_.size()) - 1);
@@ -2111,6 +2111,7 @@ void Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
         wid = next_worker_id();
     }
     workers_[wid]->enqueue(fiber);
+    return true;
 }
 
 // Issue #6180: scheduler-level lost-wake watchdog. Runs on the IO thread at
@@ -2269,11 +2270,20 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
                 continue;
             if (f->is_done() || f->is_queued())
                 continue;
-            enqueue_fiber_from_io(f);
-            if (!f->is_queued())
-                continue;
+            // Count the recovery before publishing the fiber to a worker.
+            // enqueue hands it to a worker that may resume it and, once the
+            // body finishes, clear queued_ before this IO thread re-reads
+            // is_queued(); the old post-enqueue is_queued() check then
+            // dropped a recovery that really happened, so the counter could
+            // stay flat although the watchdog woke the fiber (issue-farm
+            // (1/4) on 292092587: "#6180: watchdog recovery counter
+            // advanced"). Roll back only when the enqueue itself refused.
             const auto total =
                 stale_park_recovered_total_.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (!enqueue_fiber_from_io(f)) {
+                stale_park_recovered_total_.fetch_sub(1, std::memory_order_relaxed);
+                continue;
+            }
             if (last_stale_park_log_ns_ == 0 ||
                 now_ns >= last_stale_park_log_ns_ + 1'000'000'000ULL) {
                 last_stale_park_log_ns_ = now_ns;
