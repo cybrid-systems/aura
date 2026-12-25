@@ -252,15 +252,22 @@ private:
 // never touch this mutex.
 class FiberArenaTable {
 public:
-    FiberStringArena& get_or_create(std::uint64_t fiber_id) {
+    // Issue #6228: optional *created so the caller can arm a body-exit
+    // drop (mirror #4854 fiber slab) the first time a fiber mints.
+    FiberStringArena& get_or_create(std::uint64_t fiber_id, bool* created = nullptr) {
         {
             std::scoped_lock<std::mutex> g(mu_);
             auto it = arenas_.find(fiber_id);
-            if (it != arenas_.end())
+            if (it != arenas_.end()) {
+                if (created)
+                    *created = false;
                 return *it->second;
+            }
             auto owned = std::make_unique<FiberStringArena>();
             auto* raw = owned.get();
             arenas_.emplace(fiber_id, std::move(owned));
+            if (created)
+                *created = true;
             return *raw;
         }
     }

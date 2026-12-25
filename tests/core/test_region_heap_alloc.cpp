@@ -270,10 +270,17 @@ bool test_l1_l2_l3_and_reuse() {
     }
     for (void* p : ptrs)
         heap.free_sized(p, 128);
+    const auto before_scavenge = heap.snapshot();
     (void)heap.scavenge_free_regions(/*force_all=*/true);
     const auto after = heap.snapshot();
     if (after.live_bytes != 0 || after.returned_bytes == 0) {
         std::println("FAIL: reclaim live={} returned={}", after.live_bytes, after.returned_bytes);
+        return false;
+    }
+    // Issue #6228: force_all must retire empty 2MiB superblocks (warm floor 0).
+    if (before_scavenge.superblocks > 1 && after.superblocks >= before_scavenge.superblocks) {
+        std::println("FAIL: #6228 empty superblocks not retired before={} after={}",
+                     before_scavenge.superblocks, after.superblocks);
         return false;
     }
     void* again = heap.alloc_direct(128, 16);
@@ -288,7 +295,8 @@ bool test_l1_l2_l3_and_reuse() {
         std::println("FAIL: fragmentation pct invalid");
         return false;
     }
-    std::println("PASS: L1/L2/L3 and reclaim reuse returned_bytes={}", after.returned_bytes);
+    std::println("PASS: L1/L2/L3 and reclaim reuse returned_bytes={} superblocks {}->{}",
+                 after.returned_bytes, before_scavenge.superblocks, after.superblocks);
     return true;
 }
 

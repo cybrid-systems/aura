@@ -7320,6 +7320,30 @@ public:
         }();
         return n;
     }
+    // Issue #6228: explicit startup warm — promote named fns on first call
+    // without lowering the process-wide tier_jit_hot() default. Apps call
+    // (jit:warm name) then one synthetic invoke; open-loop traffic stays hot.
+    void request_tier_warm(std::string_view name) {
+        if (name.empty())
+            return;
+        std::scoped_lock lock(tier_warm_mu_);
+        tier_warm_names_.emplace(std::string(name));
+    }
+    [[nodiscard]] bool tier_warm_requested(std::string_view name) const {
+        if (name.empty())
+            return false;
+        std::scoped_lock lock(tier_warm_mu_);
+        return tier_warm_names_.contains(std::string(name));
+    }
+    [[nodiscard]] std::uint64_t tier_hot_for(std::string_view name) const noexcept {
+        // Non-throwing: contains() under lock; empty name → default hot.
+        try {
+            if (tier_warm_requested(name))
+                return 1;
+        } catch (...) {
+        }
+        return tier_jit_hot();
+    }
     static bool tier_jit_sync() noexcept {
         // AURA_TIER_JIT_SYNC=1: wait for the worker right after queueing
         // (deterministic tests; the compile still runs on the worker thread).
@@ -8720,7 +8744,9 @@ public:
             // for the intrinsic loop shape (explicit small thresholds stay
             // exact); sync tests remain immediate for deterministic traces.
             const auto call_no = slot.calls.fetch_add(1, std::memory_order_relaxed) + 1;
-            const auto hot = tier_jit_hot();
+            // Issue #6228: honour (jit:warm name) so a warmed loop promotes
+            // on the first entry without lowering the global default.
+            const auto hot = tier_hot_for(name);
             const auto loop_hot = hot < 4 ? hot : std::uint64_t{4};
             if (!tier_jit_sync() && call_no < loop_hot)
                 return std::nullopt;
@@ -8998,7 +9024,9 @@ public:
             // Issue #6102: promote at the same call threshold on cold and
             // warm runs; promoting at call 1 from a hot seed compiled from
             // pre-feedback IR missed the object stored by the warmed cold run.
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot())
+            // Issue #6228: tier_hot_for respects (jit:warm) without lowering
+            // the process-wide default.
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_hot_for(name))
                 return std::nullopt;
             if (tw_ineligible_global_hit(flat, body_id, lv, bind_gen, /*kind=*/0)) {
                 slot.state.store(3, std::memory_order_release);
@@ -9093,10 +9121,8 @@ public:
         if (!fn) {
             if (slot.state.load(std::memory_order_acquire) != 0)
                 return std::nullopt;
-            // Issue #6102: promote at the same call threshold on cold and
-            // warm runs; promoting at call 1 from a hot seed compiled from
-            // pre-feedback IR missed the object stored by the warmed cold run.
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot())
+            // Issue #6102 / #6228: same cold/warm threshold; (jit:warm) → 1.
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_hot_for(name))
                 return std::nullopt;
             // Issue #4682: the IR body names its own recursion with a
             // MakeClosure of its function id, so the snapshot needs a private
@@ -12217,6 +12243,9 @@ private:
         retired_tw_closure_order_;
     // Issue #4682 (6b): tier stats + worker (worker joins in its dtor).
     TierStats4682 tier_stats;
+    // Issue #6228: names requested via (jit:warm) — first-call promote only.
+    mutable std::mutex tier_warm_mu_;
+    std::unordered_set<std::string> tier_warm_names_;
     std::unique_ptr<TierWorker4682> tier_worker_a;
     // Issue #6161: hot while-loop tier table (guarded by its own leaf mutex).
     std::mutex tw_while_mu;

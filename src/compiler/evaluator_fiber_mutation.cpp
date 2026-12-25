@@ -345,6 +345,49 @@ void aura::compiler::Evaluator::fiber_slab_owner_unregister() noexcept {
     std::scoped_lock<std::mutex> g(fiber_slab_owner_mu());
     fiber_slab_owner_live().erase(static_cast<const void*>(this));
 }
+// Issue #6228: per-fiber string nursery release at body exit. Same shape as
+// #4854 slab release — mint created a FiberStringArena keyed by fiber id,
+// channel send publish_and_drop's when values escape, and body exit must
+// drop the residual so closed-loop RSS does not retain peak nursery.
+namespace {
+    std::mutex& fiber_string_owner_mu() noexcept {
+        static ::aura::core::immortal<std::mutex> m;
+        return *m;
+    }
+    std::unordered_set<const void*>& fiber_string_owner_live() noexcept {
+        static ::aura::core::immortal<std::unordered_set<const void*>> s;
+        return *s;
+    }
+    void fiber_string_body_exit_hook(void* ctx, std::uint64_t fiber_id) noexcept {
+        std::scoped_lock<std::mutex> g(fiber_string_owner_mu());
+        if (fiber_string_owner_live().count(ctx) == 0)
+            return;
+        try {
+            static_cast<aura::compiler::Evaluator*>(ctx)->drop_fiber_string_arena(fiber_id);
+        } catch (...) {
+            // [SILENCE-PRIM-#6228] Allocation failure in the tail release: the
+            // arena stays until ~Evaluator, never an escape from the trampoline.
+        }
+    }
+} // namespace
+void aura::compiler::Evaluator::arm_fiber_string_body_exit(std::uint64_t fiber_id) noexcept {
+    auto* f = aura::serve::g_current_fiber;
+    if (f == nullptr || f->id() != fiber_id)
+        return;
+    f->add_body_exit_hook(&fiber_string_body_exit_hook, static_cast<void*>(this));
+}
+void aura::compiler::Evaluator::fiber_string_owner_register() noexcept {
+    try {
+        std::scoped_lock<std::mutex> g(fiber_string_owner_mu());
+        fiber_string_owner_live().insert(static_cast<const void*>(this));
+    } catch (...) {
+        // [SILENCE-PRIM-#6228] OOM: unregistered owners are never touched.
+    }
+}
+void aura::compiler::Evaluator::fiber_string_owner_unregister() noexcept {
+    std::scoped_lock<std::mutex> g(fiber_string_owner_mu());
+    fiber_string_owner_live().erase(static_cast<const void*>(this));
+}
 // Issue #1403: thread-local stack of Evaluator* hooks (replaces the
 // previous thread_local Evaluator* pointer). When fiber:spawn
 // reuses a worker thread for multiple fibers, each fiber's RAII

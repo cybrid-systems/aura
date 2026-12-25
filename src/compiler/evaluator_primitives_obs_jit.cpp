@@ -107,6 +107,7 @@ using types::is_int;
 using types::is_pair;
 using types::is_primitive;
 using types::is_string;
+using types::is_symbol;
 using types::is_vector;
 using types::is_void;
 using types::make_bool;
@@ -367,6 +368,36 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
         "jit:exception-fibers", [&ev](const auto&) -> EvalValue {
             return make_int(static_cast<std::int64_t>(aura_exception_fiber_count()));
         });
+    // Issue #6228: (jit:warm name) / (jit:warm name1 name2 …) — mark named
+    // top-level fns for first-call Tier JIT promote without lowering the
+    // process-wide AURA_TIER_JIT_HOT default (still 16). Startup: warm then
+    // one synthetic invoke so open-loop traffic skips the cold compile window.
+    add("jit:warm", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        auto* svc = static_cast<CompilerService*>(ev.compiler_service());
+        if (!svc)
+            return make_bool(false);
+        std::int64_t n = 0;
+        for (const auto& arg : a) {
+            std::string name;
+            if (types::is_string(arg)) {
+                const auto sidx = as_string_idx(arg);
+                if (sidx < ev.string_heap_mut().size())
+                    name = ev.string_at(sidx);
+            } else if (types::is_symbol(arg)) {
+                const auto sidx = types::as_symbol_idx(arg);
+                const auto syms = ev.symbol_table_snapshot();
+                if (sidx < syms.size())
+                    name = syms[sidx];
+            } else {
+                continue;
+            }
+            if (name.empty())
+                continue;
+            svc->request_tier_warm(name);
+            ++n;
+        }
+        return make_int(n);
+    });
 }
 // Issue #909 part 1 (orig lines 11759-11884)
 void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {

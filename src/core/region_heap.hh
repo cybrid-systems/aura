@@ -719,7 +719,14 @@ public:
         if (is_destroyed())
             return out;
         const std::size_t sb_count = superblock_count_.load(std::memory_order_acquire);
-        out.superblocks = sb_count;
+        // Issue #6228: count live (non-retired) superblocks, not the
+        // high-water slot index — retired holes must not inflate the gauge.
+        std::size_t live_sb = 0;
+        for (std::size_t si = 0; si < sb_count; ++si) {
+            if (superblocks_[si].load(std::memory_order_acquire) != nullptr)
+                ++live_sb;
+        }
+        out.superblocks = live_sb;
         out.regions_l1 = l1_active_count_.load(std::memory_order_relaxed);
         {
             std::scoped_lock lock(large_mu_);
@@ -895,15 +902,24 @@ private:
     }
 
     bool grow_superblock_locked() noexcept {
+        // Issue #6228: reuse a retired (nullptr) slot before extending the
+        // high-water count so closed-loop burst growth can shrink again.
         const std::size_t count = superblock_count_.load(std::memory_order_relaxed);
-        if (count >= kMaxSuperblocks) [[unlikely]]
+        std::size_t slot = count;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (superblocks_[i].load(std::memory_order_relaxed) == nullptr) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot >= kMaxSuperblocks) [[unlikely]]
             return false;
         void* base = platform::map_superblock_2m();
         if (!base)
             return false;
         auto* sb = std::construct_at(static_cast<SuperblockHeader*>(base));
         sb->magic = kSuperblockMagic;
-        sb->id = static_cast<std::uint32_t>(count);
+        sb->id = static_cast<std::uint32_t>(slot);
         sb->num_regions = static_cast<std::uint32_t>(regions_per_sb_);
         sb->data_offset = kMetadataBytes;
         sb->region_shift = region_shift_;
@@ -918,8 +934,9 @@ private:
             aura::asan::poison(reg.base, reg.region_bytes);
             free_list_.push_back(&reg);
         }
-        superblocks_[count].store(sb, std::memory_order_release);
-        superblock_count_.store(count + 1, std::memory_order_release);
+        superblocks_[slot].store(sb, std::memory_order_release);
+        if (slot == count)
+            superblock_count_.store(count + 1, std::memory_order_release);
         return true;
     }
 
@@ -1221,6 +1238,48 @@ private:
         return maybe_scavenge_locked(force_all);
     }
 
+    // Issue #6228: unmap a 2MiB superblock whose every region is Free.
+    // Page return alone left superblock_count at the burst high-water
+    // (72 in closed-loop) and fragmentation ~53%. Keep one warm
+    // superblock so the next alloc does not fault a fresh map.
+    std::size_t retire_empty_superblocks_locked(bool force_all) noexcept {
+        const std::size_t sb_count = superblock_count_.load(std::memory_order_relaxed);
+        std::size_t live_sb = 0;
+        for (std::size_t si = 0; si < sb_count; ++si) {
+            if (superblocks_[si].load(std::memory_order_relaxed) != nullptr)
+                ++live_sb;
+        }
+        const std::size_t warm_floor = force_all ? 0 : 1;
+        std::size_t retired_bytes = 0;
+        for (std::size_t si = 0; si < sb_count && live_sb > warm_floor; ++si) {
+            SuperblockHeader* sb = superblocks_[si].load(std::memory_order_relaxed);
+            if (!sb)
+                continue;
+            bool all_free = true;
+            for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri) {
+                if (sb->regions[ri].tier.load(std::memory_order_relaxed) != Tier::Free) {
+                    all_free = false;
+                    break;
+                }
+            }
+            if (!all_free)
+                continue;
+            for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri)
+                free_list_.remove(&sb->regions[ri]);
+            aura::asan::unpoison(sb, kSuperblockBytes);
+            std::destroy_at(sb);
+            superblocks_[si].store(nullptr, std::memory_order_release);
+            platform::unmap_anonymous(sb, kSuperblockBytes);
+            retired_bytes += kSuperblockBytes;
+            returned_bytes_total_.fetch_add(kSuperblockBytes, std::memory_order_relaxed);
+            returned_pages_total_.fetch_add(kSuperblockBytes / kOsPageBytes,
+                                            std::memory_order_relaxed);
+            contract_assert(live_sb > 0);
+            --live_sb;
+        }
+        return retired_bytes;
+    }
+
     std::size_t maybe_scavenge_locked(bool force_all) noexcept {
         if (!platform::page_return_enabled())
             return 0;
@@ -1240,31 +1299,35 @@ private:
                 }
             }
         }
+        // Issue #6228: tighter free reserve (live/8, was live/4) so empty
+        // regions return sooner under closed-loop burst without dropping
+        // below base_reserve_bytes_.
         const std::size_t reserve =
-            force_all ? region_bytes_ : std::max<std::size_t>(base_reserve_bytes_, live_est / 4);
+            force_all ? region_bytes_ : std::max<std::size_t>(base_reserve_bytes_, live_est / 8);
 
         std::size_t committed_free = 0;
         for (RegionDesc* cur = free_list_.head; cur != nullptr; cur = cur->next) {
             if (!cur->scavenged.load(std::memory_order_relaxed))
                 committed_free += region_bytes_;
         }
-        if (committed_free <= reserve)
-            return 0;
-
         std::size_t scavenged_bytes = 0;
-        for (RegionDesc* cur = free_list_.tail; cur != nullptr && committed_free > reserve;
-             cur = cur->prev) {
-            if (cur->scavenged.load(std::memory_order_relaxed))
-                continue;
-            const std::size_t ret = platform::return_pages_thp_safe(cur->base, cur->region_bytes);
-            cur->scavenged.store(true, std::memory_order_relaxed);
-            committed_free -= region_bytes_;
-            if (ret > 0) {
-                scavenged_bytes += ret;
-                returned_bytes_total_.fetch_add(ret, std::memory_order_relaxed);
-                returned_pages_total_.fetch_add(ret / kOsPageBytes, std::memory_order_relaxed);
+        if (committed_free > reserve) {
+            for (RegionDesc* cur = free_list_.tail; cur != nullptr && committed_free > reserve;
+                 cur = cur->prev) {
+                if (cur->scavenged.load(std::memory_order_relaxed))
+                    continue;
+                const std::size_t ret =
+                    platform::return_pages_thp_safe(cur->base, cur->region_bytes);
+                cur->scavenged.store(true, std::memory_order_relaxed);
+                committed_free -= region_bytes_;
+                if (ret > 0) {
+                    scavenged_bytes += ret;
+                    returned_bytes_total_.fetch_add(ret, std::memory_order_relaxed);
+                    returned_pages_total_.fetch_add(ret / kOsPageBytes, std::memory_order_relaxed);
+                }
             }
         }
+        scavenged_bytes += retire_empty_superblocks_locked(force_all);
         return scavenged_bytes;
     }
 

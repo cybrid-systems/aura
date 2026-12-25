@@ -16067,7 +16067,14 @@ public:
             tls.instance = instance_id_;
             tls.fiber_id = fiber_id;
             tls.epoch = epoch;
-            tls.arena = &fiber_string_arenas_.get_or_create(fiber_id);
+            bool created = false;
+            tls.arena = &fiber_string_arenas_.get_or_create(fiber_id, &created);
+            // Issue #6228: mirror #4854 slab release — closed-loop HTTP
+            // fibers minted into the private nursery and never dropped it
+            // at body exit (+21MB fiber_nursery vs open-loop). Channel
+            // send already publish_and_drop's; this frees the residual.
+            if (created)
+                arm_fiber_string_body_exit(fiber_id);
         }
         return tls.arena->mint(std::move(s));
     }
@@ -16227,6 +16234,10 @@ public:
     void arm_fiber_slab_body_exit(std::uint64_t fiber_id) noexcept;
     void fiber_slab_owner_register() noexcept;
     void fiber_slab_owner_unregister() noexcept;
+    // Issue #6228: drop FiberStringArena at body exit (see arm_fiber_slab).
+    void arm_fiber_string_body_exit(std::uint64_t fiber_id) noexcept;
+    void fiber_string_owner_register() noexcept;
+    void fiber_string_owner_unregister() noexcept;
     [[nodiscard]] std::size_t fiber_slab_count() const { return fiber_slab_arenas_.size(); }
     [[nodiscard]] std::uint64_t fiber_slab_claims() const noexcept {
         return fiber_arena_stats::slab_claims().load(std::memory_order_relaxed);
@@ -23625,6 +23636,9 @@ public:
         std::uint64_t session_mid_at_enter_ = 0;
         // Issue #2121: RegionExclusive vs GlobalExclusive lock mode.
         bool region_mode_ = false;
+        // Issue #6227: HeapSlotShared — shared_lock only for language-level
+        // heap-slot auto-guards (hash-set! / vector-set! / set-car!).
+        bool heap_slot_mode_ = false;
         std::uint32_t region_shard_ = 0;
         // Issue #2847: admitted region_key + cone/ImpactScope mask for
         // type/occurrence commit bind (mask==0 → global exclusive / quiet).
@@ -23900,9 +23914,10 @@ public:
         // API stays bool*. Guard accesses use atomic_ref (exchange on
         // fail-close).
         bool* flag_;
-        // Issue #233 / #2121:
+        // Issue #233 / #2121 / #6227:
         //   GlobalExclusive: unique_lock(workspace_mtx_) in lock_
         //   RegionExclusive: shared_lock_ on workspace + region_lock_ on shard
+        //   HeapSlotShared:  shared_lock_ only (concurrent heap-slot admits)
         // Nested guards do NOT touch locks (outer owns them).
         // Issue #5472: the service mutation lock, taken before the workspace
         // lock and released after it (declared first, so destroyed last).
