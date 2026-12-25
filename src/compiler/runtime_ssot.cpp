@@ -994,7 +994,14 @@ PairRootCtx* roots_ctx() {
     if (t_pair_roots_cur)
         return t_pair_roots_cur;
     roots_register(&t_pair_roots_thread);
-    return &t_pair_roots_thread;
+    // Cache the thread fallback in the TLS cursor. Leaving it null made every
+    // later push/pop on the no-fiber path re-enter the fallback, and at -O2
+    // that path calls __tls_init (another __tls_get_addr) on each access.
+    // The unbound hot path then sat near the AC5 50 ns/op budget and failed
+    // issue-farm under CI load. Fiber resume still overwrites the cursor and
+    // clears it back to null on yield, which re-caches the fallback once.
+    t_pair_roots_cur = &t_pair_roots_thread;
+    return t_pair_roots_cur;
 }
 
 template <PairRootScanCallback Cb> void scan_ctx_records(const PairRootCtx& c, Cb cb, void* ud) {
