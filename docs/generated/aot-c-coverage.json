@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 445,
+  "count": 446,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 431,
+    "other": 432,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 431,
+    "other": 432,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -24,7 +24,7 @@
     "by_class": {
       "native": 186,
       "reject-nontarget": 101,
-      "todo": 158
+      "todo": 159
     },
     "by_batch": {
       "B1": 0,
@@ -35,7 +35,7 @@
       "B6": 1,
       "B7": 21,
       "E1": 15,
-      "host": 121
+      "host": 122
     },
     "by_nontarget": {
       "agent": 5,
@@ -72,7 +72,7 @@
       "other": {
         "native": 186,
         "reject-nontarget": 97,
-        "todo": 148
+        "todo": 149
       },
       "query": {
         "native": 0,
@@ -1458,6 +1458,11 @@
       "name": "ivector-set",
       "class": "todo",
       "batch": "B7"
+    },
+    {
+      "name": "jit:warm",
+      "class": "todo",
+      "batch": "host"
     },
     {
       "name": "json-encode",

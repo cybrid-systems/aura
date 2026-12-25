@@ -7328,19 +7328,26 @@ public:
             return;
         std::scoped_lock lock(tier_warm_mu_);
         tier_warm_names_.emplace(std::string(name));
+        tier_warm_any_.store(true, std::memory_order_release);
     }
     [[nodiscard]] bool tier_warm_requested(std::string_view name) const {
         if (name.empty())
             return false;
         std::scoped_lock lock(tier_warm_mu_);
-        return tier_warm_names_.contains(std::string(name));
+        return tier_warm_names_.contains(name);
     }
     [[nodiscard]] std::uint64_t tier_hot_for(std::string_view name) const noexcept {
+        // Issue #6228: until some name is warmed this is one acquire
+        // load and the unchanged default threshold — no lock, no allocation.
+        if (!tier_warm_any_.load(std::memory_order_acquire))
+            return tier_jit_hot();
         // Non-throwing: contains() under lock; empty name → default hot.
         try {
             if (tier_warm_requested(name))
                 return 1;
         } catch (...) {
+            // [SILENCE-PRIM-#615] #6228: lock/lookup failure falls back to the default hot
+            // threshold
         }
         return tier_jit_hot();
     }
@@ -12245,7 +12252,9 @@ private:
     TierStats4682 tier_stats;
     // Issue #6228: names requested via (jit:warm) — first-call promote only.
     mutable std::mutex tier_warm_mu_;
-    std::unordered_set<std::string> tier_warm_names_;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        tier_warm_names_;
+    std::atomic<bool> tier_warm_any_{false};
     std::unique_ptr<TierWorker4682> tier_worker_a;
     // Issue #6161: hot while-loop tier table (guarded by its own leaf mutex).
     std::mutex tw_while_mu;

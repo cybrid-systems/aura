@@ -259,14 +259,14 @@ public:
             std::scoped_lock<std::mutex> g(mu_);
             auto it = arenas_.find(fiber_id);
             if (it != arenas_.end()) {
-                if (created)
+                if (created != nullptr)
                     *created = false;
                 return *it->second;
             }
             auto owned = std::make_unique<FiberStringArena>();
             auto* raw = owned.get();
             arenas_.emplace(fiber_id, std::move(owned));
-            if (created)
+            if (created != nullptr)
                 *created = true;
             return *raw;
         }

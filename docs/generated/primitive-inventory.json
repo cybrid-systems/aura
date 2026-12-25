@@ -3,12 +3,12 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 431,
+    "other": 432,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
   },
-  "count": 445,
+  "count": 446,
   "frozen_count": 452,
   "frozen_names": [
     "arena:adaptive-stats",
@@ -667,6 +667,7 @@
     "ivector-push",
     "ivector-ref",
     "ivector-set",
+    "jit:warm",
     "json-encode",
     "json-get-string",
     "json-parse",

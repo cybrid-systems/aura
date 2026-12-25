@@ -398,6 +398,11 @@ public:
         const std::size_t count = superblock_count_.load(std::memory_order_acquire);
         for (std::size_t idx = 0; idx < count; ++idx) {
             SuperblockHeader* sb = superblocks_[idx].load(std::memory_order_relaxed);
+            if (!sb) {
+                // Issue #6228: retired mappings stay reserved until teardown.
+                sb = retired_superblocks_[idx];
+                retired_superblocks_[idx] = nullptr;
+            }
             if (sb) {
                 aura::asan::unpoison(sb, kSuperblockBytes);
                 std::destroy_at(sb);
@@ -914,7 +919,14 @@ private:
         }
         if (slot >= kMaxSuperblocks) [[unlikely]]
             return false;
-        void* base = platform::map_superblock_2m();
+        void* base = nullptr;
+        if (slot < count && retired_superblocks_[slot] != nullptr) {
+            // Issue #6228: recommit a retired mapping instead of mapping anew.
+            base = retired_superblocks_[slot];
+            retired_superblocks_[slot] = nullptr;
+        } else {
+            base = platform::map_superblock_2m();
+        }
         if (!base)
             return false;
         auto* sb = std::construct_at(static_cast<SuperblockHeader*>(base));
@@ -1264,15 +1276,28 @@ private:
             }
             if (!all_free)
                 continue;
-            for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri)
+            // Pages already handed back by the region scavenger must not be
+            // counted twice; the metadata pages were never scavenged.
+            std::size_t newly_returned = kMetadataBytes;
+            for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri) {
+                if (!sb->regions[ri].scavenged.load(std::memory_order_relaxed))
+                    newly_returned += region_bytes_;
                 free_list_.remove(&sb->regions[ri]);
+            }
+            // Do not munmap: snapshot(), drain_all_remote_frees() and
+            // release_worker_regions() walk superblocks without list_mu_, so
+            // unmapping here would be a use-after-unmap. MADV_DONTNEED returns
+            // the physical pages while the mapping stays valid; the slot keeps
+            // the mapping in retired_superblocks_ for grow to reuse.
             aura::asan::unpoison(sb, kSuperblockBytes);
-            std::destroy_at(sb);
+            const std::size_t advised = platform::return_pages_thp_safe(sb, kSuperblockBytes);
             superblocks_[si].store(nullptr, std::memory_order_release);
-            platform::unmap_anonymous(sb, kSuperblockBytes);
-            retired_bytes += kSuperblockBytes;
-            returned_bytes_total_.fetch_add(kSuperblockBytes, std::memory_order_relaxed);
-            returned_pages_total_.fetch_add(kSuperblockBytes / kOsPageBytes,
+            retired_superblocks_[si] = sb;
+            if (advised == 0)
+                newly_returned = 0;
+            retired_bytes += newly_returned;
+            returned_bytes_total_.fetch_add(newly_returned, std::memory_order_relaxed);
+            returned_pages_total_.fetch_add(newly_returned / kOsPageBytes,
                                             std::memory_order_relaxed);
             contract_assert(live_sb > 0);
             --live_sb;
@@ -1343,6 +1368,9 @@ private:
     std::shared_ptr<std::atomic<bool>> alive_;
     std::atomic<std::uint64_t> next_worker_id_{0};
     std::array<std::atomic<SuperblockHeader*>, kMaxSuperblocks> superblocks_{};
+    // Issue #6228: mappings of retired (all-Free) superblocks, kept reserved so
+    // lock-free walkers never touch unmapped memory. Guarded by list_mu_.
+    std::array<SuperblockHeader*, kMaxSuperblocks> retired_superblocks_{};
     std::atomic<std::size_t> superblock_count_{0};
     std::unordered_map<void*, LargeBlock> large_blocks_;
     std::array<RegionList, kNumSizeClasses> partial_lists_{};
