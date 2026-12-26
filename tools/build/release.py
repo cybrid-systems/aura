@@ -147,39 +147,69 @@ def cmd_repro():
     Default: one SOURCE_DATE_EPOCH Release build of `aura` in build_repro/.
 
     `--verify`: dual-build bit-identity check (Issue #675 / CI job
-    `reproducible-build`). Two sequential clean builds into the **same**
-    path (`build_repro/`), stash first binary, rebuild, require matching
-    sha256. Same-path dual-build is the standard reproducible definition;
-    dual-dir (a vs b) previously failed because C++20 module / assert
-    paths leaked the build directory even with source-only prefix maps.
-    (scripts/ci_reproducibility.py was deleted in audit wave 9; verify
-    is inline.)
+    `reproducible-build`). Prefers two parallel clean builds in
+    `build_repro_a/` and `build_repro_b/` (prefix maps cover src+build).
+    If those hashes diverge, falls back to sequential same-path rebuilds
+    in `build_repro/`. (scripts/ci_reproducibility.py was deleted in audit
+    wave 9; verify is inline.)
     """
     verify = "--verify" in sys.argv[2:]
     global BUILD, AURA, TEST_BIN
 
     if verify:
-        print(f"{B}═══ Reproducible build verify (dual sequential) ═══{N}")
+        print(f"{B}═══ Reproducible build verify (dual parallel) ═══{N}")
+        dir_a = ROOT / "build_repro_a"
+        dir_b = ROOT / "build_repro_b"
         build_dir = ROOT / "build_repro"
         stash = ROOT / "build_repro_first.bin"
-        # Drop prior trees / stash so stale objects cannot fake a match.
-        if build_dir.exists():
-            shutil.rmtree(build_dir)
+        for tree in (dir_a, dir_b, build_dir):
+            if tree.exists():
+                shutil.rmtree(tree)
         if stash.exists():
             stash.unlink()
-        # Also drop legacy dual-dir trees from the pre-fix verify path.
-        for legacy in (ROOT / "build_repro_a", ROOT / "build_repro_b"):
-            if legacy.exists():
-                shutil.rmtree(legacy)
 
+        # Prefix maps cover src+build, so two directories can build at once.
+        # If hashes diverge, fall back to the same-path sequential gold check.
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_a = pool.submit(_repro_configure_and_build, dir_a, label="repro-a")
+            fut_b = pool.submit(_repro_configure_and_build, dir_b, label="repro-b")
+            ra = fut_a.result()
+            rb = fut_b.result()
+        if ra != 0:
+            return ra
+        if rb != 0:
+            return rb
+        bin_a = dir_a / "aura"
+        bin_b = dir_b / "aura"
+        ha = hashlib.sha256(bin_a.read_bytes()).hexdigest()
+        hb = hashlib.sha256(bin_b.read_bytes()).hexdigest()
+        if ha == hb:
+            ok(f"repro verify OK — parallel dual-dir builds match sha256={ha[:16]}…")
+            if build_dir.exists():
+                shutil.rmtree(build_dir)
+            shutil.move(str(dir_a), str(build_dir))
+            shutil.rmtree(dir_b, ignore_errors=True)
+            BUILD = build_dir
+            AURA = build_dir / "aura"
+            TEST_BIN = AURA
+            return 0
+
+        warn(
+            "parallel dual-dir repro hashes differ; falling back to same-path "
+            f"sequential verify\n  a={ha}\n  b={hb}"
+        )
+        shutil.rmtree(dir_a, ignore_errors=True)
+        shutil.rmtree(dir_b, ignore_errors=True)
+        if build_dir.exists():
+            shutil.rmtree(build_dir)
         r = _repro_configure_and_build(build_dir, label="repro-1")
         if r != 0:
             return r
         first = build_dir / "aura"
         ha = hashlib.sha256(first.read_bytes()).hexdigest()
         shutil.copy2(first, stash)
-
-        # Clean rebuild from empty tree (no ccache; CCACHE_DISABLE=1).
         shutil.rmtree(build_dir)
         r = _repro_configure_and_build(build_dir, label="repro-2")
         if r != 0:
@@ -188,7 +218,6 @@ def cmd_repro():
         hb = hashlib.sha256(second.read_bytes()).hexdigest()
         if ha != hb:
             fail(f"repro binaries differ\n  1={ha}\n  2={hb}")
-            # Keep stash for offline diffoscope / cmp.
             warn(f"first binary retained at {stash}")
             return 1
         if stash.exists():

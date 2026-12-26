@@ -927,6 +927,86 @@ jobs:
   # in git). A target with no sample uses object count. The aura
   # executable comes from aura-bin and is installed after this compile,
   # before the tests.
+  # Build shared issue-farm libraries once; shards restore the artifact and
+  # compile only their slice (avoids 4x rebuild of aura_test_objects).
+  issue-farm-objects:
+    name: issue-farm-objects
+    needs: [changes]
+    if: >-
+      github.event_name == 'push' ||
+      needs.changes.outputs.issue_matrix == 'true'
+    timeout-minutes: 90
+    permissions:
+      actions: write
+      contents: read
+      packages: read
+    runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+    - uses: ./.github/actions/ci-krb5
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-aura-ci-v0.1.1-${{ hashFiles('requirements-dev.txt') }}
+
+    - name: Install Python CI deps
+      run: pip install --break-system-packages -r requirements-dev.txt
+
+    - name: Ensure mold / lld
+      run: |
+        set -e
+        need_apt=0
+        command -v mold >/dev/null 2>&1 || need_apt=1
+        command -v ld.lld >/dev/null 2>&1 || need_apt=1
+        if [ "$need_apt" = 1 ]; then
+          apt-get update -qq
+          command -v mold >/dev/null 2>&1 || apt-get install -y -qq mold || echo "::warning::mold not installed"
+          command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
+        fi
+
+    - name: Build shared issue-farm objects
+      env:
+        AURA_ISSUE_BUILD: none
+        AURA_SKIP_AURA_BUILD: "1"
+        AURA_DEBUG_LEVEL: "1"
+        AURA_LINK_JOBS: "2"
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import os, subprocess, sys
+        sys.path.insert(0, ".")
+        import build as b
+        os.environ["AURA_ISSUE_BUILD"] = "none"
+        os.environ["AURA_SKIP_AURA_BUILD"] = "1"
+        os.environ["AURA_DEBUG_LEVEL"] = "1"
+        b.BUILD.mkdir(parents=True, exist_ok=True)
+        rc = subprocess.run(b._cmake_configure_args(), cwd=b.ROOT).returncode
+        if rc != 0:
+            raise SystemExit(rc)
+        targets = ["aura_test_objects"]
+        ninja = b.BUILD / "build.ninja"
+        if ninja.is_file() and "build aura_jit_test_objects:" in ninja.read_text(errors="replace"):
+            targets.append("aura_jit_test_objects")
+        rc = b._ninja_build(targets, jobs=b._build_jobs(), keep_going=False)
+        raise SystemExit(rc)
+        PY
+        test -f build/libaura_test_objects.so
+        python3 scripts/ci/issue_objects_artifact.py pack --archive issue-farm-objects.tar
+
+    - name: Upload shared issue-farm objects
+      uses: actions/upload-artifact@v7
+      with:
+        name: issue-farm-objects
+        path: issue-farm-objects.tar
+        if-no-files-found: error
+        retention-days: 3
+
   issue-farm:
     name: issue-farm (${{ matrix.shard }}/4)
     needs: [changes]
@@ -986,6 +1066,22 @@ jobs:
           command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
         fi
 
+    - name: Wait for issue-farm-objects
+      env:
+        GH_TOKEN: ${{ github.token }}
+        AURA_WAIT_JOB: issue-farm-objects
+        AURA_WAIT_ARTIFACT: issue-farm-objects
+        AURA_WAIT_MINUTES: "70"
+      run: |
+        set -euo pipefail
+        python3 -u scripts/ci/wait_for_aura_compiler.py
+
+    - name: Download shared issue-farm objects
+      uses: actions/download-artifact@v8
+      with:
+        name: issue-farm-objects
+        path: .issue-farm-objects
+
     - name: Build issue shard
       id: issues-build
       env:
@@ -996,9 +1092,19 @@ jobs:
         AURA_ISSUE_SHARD: ${{ matrix.shard }}/4
         AURA_SKIP_AURA_BUILD: "1"
         AURA_DEBUG_LEVEL: "1"
+        AURA_ISSUE_OBJECTS_PREBUILT: "1"
       run: |
         set -euo pipefail
-        python3 build.py ci-issues --build-only
+        python3 - <<'PY'
+        import subprocess, sys
+        sys.path.insert(0, ".")
+        import build as b
+        b.BUILD.mkdir(parents=True, exist_ok=True)
+        rc = subprocess.run(b._cmake_configure_args(), cwd=b.ROOT).returncode
+        raise SystemExit(rc)
+        PY
+        python3 scripts/ci/issue_objects_artifact.py restore --archive .issue-farm-objects/issue-farm-objects.tar
+        AURA_SKIP_CMAKE=1 python3 build.py ci-issues --build-only
         if [ -f build/.issue-shard-targets ] && ! grep -q . build/.issue-shard-targets; then
           echo "empty=true" >> "$GITHUB_OUTPUT"
         else
@@ -1554,15 +1660,88 @@ jobs:
   # UBSAN: main only (full rebuild was doubling PR wall time vs build-test).
   # Starts with the other main jobs. Waiting on gate added ~16m and this
   # job does not download anything gate produces.
-  ubsan-smoke:
+  # Cold ubsan compile split into two lanes (aura vs test_ir+test_concurrent).
+  # Each lane restores the shared build-tree cache; ubsan-smoke runs the tests.
+  ubsan-compile:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 240  # #2636 belt-and-suspenders: same rationale as
-                          # asan-build (same SLIM matrix + AURA_LINK_JOBS=2
-                          # races the arena.ixx.o rebuild deadlock). UBSAN
-                          # is materially slower than normal builds after
-                          # recent header changes (#2632-#2635) trigger
-                          # full rebuild of all arena.ixx dependents.
+    timeout-minutes: 240
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: aura
+            targets: aura
+          - lane: tests
+            targets: test_ir,test_concurrent
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: ./.github/actions/ci-krb5
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-aura-ci-v0.1.1-${{ hashFiles('requirements-dev.txt') }}
+
+    - name: Install Python CI deps
+      run: pip install --break-system-packages -r requirements-dev.txt
+
+    - name: Fingerprint UBSAN toolchain
+      id: ubsan-toolchain
+      run: |
+        cxx=$(g++ -dumpfullversion -dumpversion)
+        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+        echo "gcc ${cxx} cmake ${cmake_ver}"
+        echo "key=ubsan-build-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore ubsan build directory
+      uses: actions/cache/restore@v6
+      with:
+        path: build_ubsan
+        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ matrix.lane }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.ubsan-toolchain.outputs.key }}-
+
+    - name: Normalize restored ubsan build inputs
+      run: python3 scripts/ci/ubsan_build_cache.py prepare
+
+    - name: Build ubsan lane
+      env:
+        AURA_ISSUE_BUILD: none
+        AURA_BUILD_TARGETS: ${{ matrix.targets }}
+        AURA_LINK_JOBS: "1"
+      run: python3 build.py --sanitizer=ubsan build
+
+    - name: Record ubsan source manifest
+      run: python3 scripts/ci/ubsan_build_cache.py record
+
+    - name: Save ubsan build directory
+      uses: actions/cache/save@v6
+      with:
+        path: build_ubsan
+        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ matrix.lane }}-${{ github.run_id }}
+
+    - name: Upload ubsan lane binaries
+      uses: actions/upload-artifact@v7
+      with:
+        name: ubsan-${{ matrix.lane }}
+        path: |
+          build_ubsan/aura
+          build_ubsan/test_ir
+          build_ubsan/test_concurrent
+          build_ubsan/libaura-reflect.so
+          build_ubsan/libaura_tl_arena.so
+        if-no-files-found: warn
+        retention-days: 3
+
+  ubsan-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ubsan-compile]
+    runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
     steps:
@@ -1578,56 +1757,28 @@ jobs:
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
-    # ccache rejects GCC -fmodules-ts, and ubsan-smoke is almost entirely module
-    # TUs, so compiler-cache hits cannot speed this job up. Restore the previous
-    # build_ubsan tree instead. The cache key includes the compiler and CMake
-    # versions so a toolchain bump cannot reuse objects from another compiler.
-    # prepare compares source hashes and rewrites mtimes: checkout refreshes
-    # timestamps, and without that comparison Ninja would rebuild everything.
-    - name: Fingerprint UBSAN toolchain
-      id: ubsan-toolchain
+    - name: Download ubsan aura lane
+      uses: actions/download-artifact@v8
+      with:
+        name: ubsan-aura
+        path: build_ubsan
+
+    - name: Download ubsan tests lane
+      uses: actions/download-artifact@v8
+      with:
+        name: ubsan-tests
+        path: build_ubsan
+
+    - name: Restore executable bits
       run: |
-        cxx=$(g++ -dumpfullversion -dumpversion)
-        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
-        echo "gcc ${cxx} cmake ${cmake_ver}"
-        echo "key=ubsan-build-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
-
-    - name: Restore ubsan build directory
-      uses: actions/cache/restore@v6
-      with:
-        path: build_ubsan
-        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ github.run_id }}
-        restore-keys: |
-          ${{ steps.ubsan-toolchain.outputs.key }}-
-
-    - name: Normalize restored ubsan build inputs
-      run: python3 scripts/ci/ubsan_build_cache.py prepare
-
-    # Build aura for the runtime smoke suite plus test unit/concurrent. Issue
-    # farm stays skipped (#5645).
-    - name: Build with UBSAN
-      env:
-        AURA_ISSUE_BUILD: none
-        AURA_BUILD_TARGETS: aura,test_ir,test_concurrent
-        AURA_LINK_JOBS: "1"  # #2636: serialize link to avoid arena.ixx.o
-                               # rebuild deadlock (mirrors asan-build fix).
-      run: python3 build.py --sanitizer=ubsan build
-
-    - name: Record ubsan source manifest
-      run: python3 scripts/ci/ubsan_build_cache.py record
-
-    - name: Save ubsan build directory
-      uses: actions/cache/save@v6
-      with:
-        path: build_ubsan
-        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ github.run_id }}
+        set -euo pipefail
+        chmod +x build_ubsan/aura build_ubsan/test_ir build_ubsan/test_concurrent || true
+        ls -la build_ubsan/aura build_ubsan/test_ir build_ubsan/test_concurrent
+        echo "LD_LIBRARY_PATH=$(pwd)/build_ubsan${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
     - name: Run unit tests under UBSAN
       env:
         UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1"
-        # Match asan-verify: production residual Clear + hard paths are
-        # covered by dedicated issue tests; unit smoke under UBSAN uses
-        # sandbox-off so Guard dtor residual policy stays Soft (legacy).
         AURA_SANDBOX: "off"
       run: |
         python3 build.py --sanitizer=ubsan test unit
@@ -1649,7 +1800,6 @@ jobs:
         python3 build.py --sanitizer=ubsan test smoke
         echo "✓ aura runtime smoke clean under UBSAN"
 
-  # Security scan starts immediately (no gate dependency) — overlaps with gate.
   security-scan:
     needs: [changes]
     if: >-
@@ -1743,11 +1893,9 @@ jobs:
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
-    # Dual sequential clean builds into the same path (build_repro/),
-    # compare sha256. Dual-dir (a vs b) previously mismatched because
-    # C++20 module / __FILE__ paths leaked the build directory even with
-    # source-only -ffile-prefix-map. Prefix maps now cover src+build;
-    # same-path sequential is the gold standard for #675.
+    # Dual-build verify via build.py repro --verify: prefers parallel
+    # build_repro_a/ + build_repro_b/ (prefix maps cover src+build), with
+    # same-path sequential fallback if dual-dir hashes diverge (#675).
     - name: Verify reproducible builds match
       run: python3 build.py repro --verify
 

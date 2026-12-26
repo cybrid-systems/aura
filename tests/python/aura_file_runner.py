@@ -507,6 +507,43 @@ def discover_aura_files(
     return DiscoverResult(cases, skipped)
 
 
+def _load_suite_duration_ms() -> dict[str, int]:
+    """Optional LPT table for tests/suite/*.aura (scripts/ci/suite-duration.json)."""
+    root = Path(__file__).resolve().parents[2]
+    path = root / "scripts" / "ci" / "suite-duration.json"
+    if not path.is_file():
+        return {}
+    try:
+        import json
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as exc:
+        warn(f"suite-duration.json: {exc}")
+        return {}
+    files = data.get("files")
+    if not isinstance(files, dict):
+        return {}
+    out: dict[str, int] = {}
+    for name, ms in files.items():
+        try:
+            out[str(name)] = int(ms)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _suite_lpt_order(cases: list[AuraFileCase]) -> list[AuraFileCase]:
+    """Longest-preferred order from the duration table; unknown names keep filename order."""
+    dur = _load_suite_duration_ms()
+    if not dur:
+        return list(cases)
+
+    def key(case: AuraFileCase) -> tuple[int, str]:
+        name = Path(case.rel).name
+        return (-dur.get(name, 0), name)
+
+    return sorted(cases, key=key)
+
+
 def run_aura_file_suite(
     label: str,
     discovered: DiscoverResult,
@@ -555,13 +592,14 @@ def run_aura_file_suite(
             return case.rel, True, ""
         return case.rel, False, format_failure_detail(detail, stdout=proc.stdout or "", stderr=proc.stderr or "")
 
-    work = discovered.cases
+    work = _suite_lpt_order(discovered.cases)
     results: list[tuple[str, bool, str]]
     if jobs <= 1 or len(work) <= 1:
         results = [run_one(c) for c in work]
     else:
-        print(f"  {label} parallel jobs={jobs} cases={len(work)}")
+        print(f"  {label} parallel jobs={jobs} cases={len(work)} (LPT)")
         with ThreadPoolExecutor(max_workers=jobs) as pool:
+            # Submit longest first so the pool's initial wave covers the critical path.
             futs = {pool.submit(run_one, c): c for c in work}
             collected: dict[str, tuple[bool, str]] = {}
             for fut in as_completed(futs):

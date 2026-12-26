@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "unit": "ms",
+  "note": "Added to compile weights for LPT shard assignment. Does not remove or skip targets.",
+  "targets": {
+    "test_fibers_serve_ir_sibling_collector": 320000,
+    "test_orch_agent_batch": 140000,
+    "test_mailbox_fiber_batch": 95000,
+    "test_pmr_alloc_fiber_safe": 75000
+  }
+}

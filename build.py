@@ -625,6 +625,16 @@ _ISSUE_SHARD_COST_NAME = ".issue-shard-cost.json"
 _ISSUE_SHARD_COST_REPO = ROOT / "scripts" / "ci" / "issue-shard-cost.json"
 
 
+def _issue_objects_prebuilt() -> bool:
+    """Shards may restore aura_test_objects from the issue-farm-objects job."""
+    return os.environ.get("AURA_ISSUE_OBJECTS_PREBUILT", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
 def _skip_aura_executable() -> bool:
     """Issue shards set AURA_SKIP_AURA_BUILD. aura-bin builds build/aura once."""
     return os.environ.get("AURA_SKIP_AURA_BUILD", "").strip().lower() in (
@@ -747,6 +757,25 @@ def _issue_target_weights(targets: list[str]) -> tuple[dict[str, int], str]:
         f"issue shard weights: measured {n_measured}/{len(set(targets))} "
         f"from {path.name}, fallback scale {median:.0f} ms/object"
     )
+    runtime_path = ROOT / "scripts" / "ci" / "issue-shard-runtime.json"
+    if runtime_path.is_file():
+        try:
+            runtime_map = _load_issue_shard_cost_map(runtime_path)
+        except Exception as exc:
+            warn(f"issue shard runtime: {runtime_path}: {exc}")
+            runtime_map = {}
+        if runtime_map:
+            n_rt = 0
+            for t in list(weights):
+                extra = runtime_map.get(t)
+                if extra:
+                    weights[t] = weights[t] + extra
+                    n_rt += 1
+            if n_rt:
+                info(
+                    f"issue shard weights: added runtime overlay for {n_rt} "
+                    f"targets from {runtime_path.name}"
+                )
     return weights, "ms"
 
 
@@ -927,8 +956,20 @@ def _begin_build() -> tuple[int, _BuildCtx | None]:
     nproc = _build_jobs()
     t_all = time.time()
     t0 = time.time()
-    r = run(_cmake_configure_args(), cwd=ROOT)
-    _phase("cmake configure", t0)
+    skip_cmake = os.environ.get("AURA_SKIP_CMAKE", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    if skip_cmake and (BUILD / "build.ninja").is_file():
+        info("skip cmake configure (AURA_SKIP_CMAKE; build.ninja present)")
+        r = 0
+    else:
+        if skip_cmake:
+            warn("AURA_SKIP_CMAKE set but build.ninja missing — configuring")
+        r = run(_cmake_configure_args(), cwd=ROOT)
+        _phase("cmake configure", t0)
     if r != 0:
         return r, None
     # aura, then test_ir (own FILE_SET .ixx): a single ninja of
@@ -1044,6 +1085,16 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
         _write_issue_shard_list(issue_ninja)
         issue_label = f"{issue_label} → shard {shard[0]}/{shard[1]} ({len(issue_ninja)} targets)"
     building_issues = issue_ninja is None or bool(issue_ninja)
+    if building_issues and _issue_objects_prebuilt():
+        so = BUILD / "libaura_test_objects.so"
+        stamp = BUILD / ".aura-issue-objects-stamp"
+        if not so.is_file() or not stamp.is_file():
+            fail(
+                "AURA_ISSUE_OBJECTS_PREBUILT set but restored aura_test_objects "
+                f"is missing (need {so.name} and {stamp.name})"
+            )
+            return 1
+        info("using prebuilt aura_test_objects / aura_jit_test_objects from artifact")
     # Issue-target fan-out. The historical cap of 4 barely used wide boxes.
     # Default to the full build job count; AURA_ISSUE_JOBS clamps it down
     # when link thrash (mold/disk SIGBUS) needs containing.
@@ -2137,16 +2188,22 @@ def _suite_wave(label: str) -> str:
 def _cap_inner_jobs(live_suites: int) -> dict[str, str]:
     """Pin inner fan-out so suite-level × inner ≤ nproc.
     Explicit AURA_*_JOBS in the environment are caps, not floors.
+
+    AURA_SUITE_JOBS keeps a floor of min(2, cores) so the medium wave's
+    tests/suite/*.aura leaf is not forced fully serial when it overlaps
+    bash/p0/regression (CI previously logged inner_jobs=1 on ~3-core runners).
     """
     cores = os.cpu_count() or 4
     inner = max(1, cores // max(1, live_suites))
+    suite_inner = max(inner, min(2, cores))
     applied: dict[str, str] = {}
     for key in ("AURA_SUITE_JOBS", "AURA_ISSUES_JOBS", "AURA_CASE_JOBS"):
         raw = os.environ.get(key, "").strip()
+        base = suite_inner if key == "AURA_SUITE_JOBS" else inner
         if raw.isdigit() and int(raw) > 0:
-            applied[key] = str(max(1, min(int(raw), inner)))
+            applied[key] = str(max(1, min(int(raw), base)))
         else:
-            applied[key] = str(inner)
+            applied[key] = str(base)
     return applied
 
 
