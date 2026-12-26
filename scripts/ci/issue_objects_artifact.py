@@ -28,6 +28,12 @@ from pathlib import Path
 OLD_MTIME = 1577836800  # 2020-01-01 UTC
 ARCHIVE_NAME = "issue-farm-objects.tar"
 STAMP_NAME = ".aura-issue-objects-stamp"
+# Exact st_mtime_ns of every packed file. tar pax mtimes are decimal floats,
+# and Python stores them as doubles, which only resolve ~0.25 us around the
+# current epoch. Ninja treats a gcc-deps entry as stale when the output is
+# even 1 ns newer than the mtime recorded in .ninja_deps, so a rounded-up
+# restore would rescan and rebuild restored objects.
+MTIMES_NAME = ".aura-issue-objects-mtimes"
 
 # SHARED libs + their CMake object trees + module BMI cache the launcher keys
 # by producer. Keep this list in sync with CMakeLists aura_test_objects graph.
@@ -42,7 +48,22 @@ PACK_PATHS = (
     "CMakeFiles/aura_tl_arena.dir",
     "module_cache",
     ".ninja_log",
+    # Ninja's gcc-style deps log. Without it every restored object that uses
+    # `deps = gcc` has missing deps, so Ninja rescans and rebuilds it. Worse,
+    # a later dyndep load (the chaos gate builds
+    # test_chaos_mutate_steal_gc_mailbox after the shard) revisits those
+    # edges and Ninja 1.13 aborts with
+    # "Assertion `edge && !edge->outputs_ready()' failed"
+    # (ninja-build/ninja issue about missing deps + dyndep revisit).
+    ".ninja_deps",
 )
+
+# CMake 4.5 module BMI files live outside the producer .dir trees, in
+# CMakeFiles/<producer>@synth_<n>.dir (imported modules such as aura modules)
+# and CMakeFiles/@cmake_cxx_std@synth_<n>.dir (`import std`). Restored dyndep
+# files name these .bmi files as inputs, so leaving them out makes every
+# consumer rebuild them and then rebuild itself. Pack whichever exist.
+SYNTH_DIR_GLOB = "CMakeFiles/*@synth_*.dir"
 
 
 def repo_root() -> Path:
@@ -143,14 +164,23 @@ def pack(root: Path, dest: Path) -> None:
     for rel in PACK_PATHS:
         path = bdir / rel
         if not path.exists():
-            # aura_jit_test_objects is optional when LLVM is off.
-            if rel in {"libaura_jit_test_objects.so", "CMakeFiles/aura_jit_test_objects.dir"}:
+            # aura_jit_test_objects is optional when LLVM is off; .ninja_deps
+            # is absent when no edge uses deps = gcc.
+            if rel in {"libaura_jit_test_objects.so", "CMakeFiles/aura_jit_test_objects.dir", ".ninja_deps"}:
                 continue
             raise SystemExit(f"missing required pack path {path}")
+        if rel == ".ninja_deps" and not path.is_file():
+            continue
         entries.append((path, rel))
         if path.is_dir() and not path.is_symlink():
             for child in sorted(path.rglob("*")):
                 entries.append((child, child.relative_to(bdir).as_posix()))
+    for path in sorted(bdir.glob(SYNTH_DIR_GLOB)):
+        if not path.is_dir() or path.is_symlink():
+            continue
+        entries.append((path, path.relative_to(bdir).as_posix()))
+        for child in sorted(path.rglob("*")):
+            entries.append((child, child.relative_to(bdir).as_posix()))
     with tarfile.open(dest, "w") as tar:
         members: list[tuple[Path, tarfile.TarInfo]] = []
         for path, arc in entries:
@@ -162,6 +192,15 @@ def pack(root: Path, dest: Path) -> None:
                     tar.addfile(info, fh)
             else:
                 tar.addfile(info)
+        lines = []
+        for path, info in members:
+            if info.isreg() or info.issym():
+                ns = os.stat(path, follow_symlinks=False).st_mtime_ns
+                lines.append(f"{ns} {info.name}")
+        mtimes = ("\n".join(lines) + "\n").encode()
+        info = tarfile.TarInfo(MTIMES_NAME)
+        info.size = len(mtimes)
+        tar.addfile(info, fileobj=__import__("io").BytesIO(mtimes))
         stamp = STAMP_NAME
         info = tarfile.TarInfo(stamp)
         payload = b"issue-farm-objects-v1\n"
@@ -183,8 +222,27 @@ def restore(root: Path, archive: Path) -> None:
     if not stamp.is_file():
         raise SystemExit(f"restore missing stamp {stamp}")
     _verify_restored_links(bdir, members)
+    _restore_exact_mtimes(bdir)
     links = sum(1 for m in members if m.issym() or m.islnk())
     print(f"restored issue-farm objects into {bdir} ({links} links, all resolve)", flush=True)
+
+
+def _restore_exact_mtimes(bdir: Path) -> None:
+    """Reapply nanosecond mtimes recorded at pack time, if the archive has them."""
+    manifest = bdir / MTIMES_NAME
+    if not manifest.is_file():
+        return  # archive packed before exact mtimes were recorded
+    fixed = 0
+    for line in manifest.read_text().splitlines():
+        ns_text, _, name = line.partition(" ")
+        if not ns_text or not name or not _inside(name):
+            raise SystemExit(f"bad mtime manifest line: {line!r}")
+        target = bdir / name
+        if not target.exists() and not target.is_symlink():
+            continue
+        os.utime(target, ns=(int(ns_text), int(ns_text)), follow_symlinks=False)
+        fixed += 1
+    print(f"restored exact mtimes for {fixed} files", flush=True)
 
 
 def age_sources(root: Path) -> None:
