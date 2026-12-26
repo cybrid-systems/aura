@@ -344,10 +344,14 @@ public:
         const std::scoped_lock lock(block_mu_);
         const std::size_t need_blocks =
             std::min<std::size_t>((target_count + kBlockSize - 1) >> kBlockShift, kMaxBlocks);
-        for (std::size_t blk_idx = 0; blk_idx < need_blocks; ++blk_idx) {
-            Block* blk = ensure_block_locked(blk_idx);
-            revive_if_reclaimed(blk);
-        }
+        // Blocks are allocated in a contiguous prefix. Reserve only needs to
+        // materialise missing blocks; touching already-allocated blocks here
+        // revived every reclaimed block (re-zeroing 4096 entries each) on
+        // every list constructor that reserves pairs.capacity().
+        const std::size_t have_blocks =
+            std::min(allocated_blocks_.load(std::memory_order_relaxed), need_blocks);
+        for (std::size_t blk_idx = have_blocks; blk_idx < need_blocks; ++blk_idx)
+            (void)ensure_block_locked(blk_idx);
     }
 
     void resize(std::size_t target_count) {

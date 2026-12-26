@@ -202,6 +202,9 @@ static void ac7_gc_slab_header_and_empty_block_reclaim() {
     big.reclaim_empty_blocks();
     const auto after = aura::region_heap::global_heap().snapshot().returned_bytes;
     CHECK(after > before, "empty pair block returns slot pages via madvise");
+    big.reserve(big.capacity());
+    CHECK(h0->reclaimed.load() == 1,
+          "reserve keeps already-reclaimed pair blocks reclaimed (no full-heap revive)");
     const auto& const_big = big;
     const auto& void_pair = const_big[0];
     CHECK(is_void(void_pair.car) && is_void(void_pair.cdr),
