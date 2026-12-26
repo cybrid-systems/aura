@@ -1578,6 +1578,31 @@ jobs:
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
+    # ccache rejects GCC -fmodules-ts, and ubsan-smoke is almost entirely module
+    # TUs, so compiler-cache hits cannot speed this job up. Restore the previous
+    # build_ubsan tree instead. The cache key includes the compiler and CMake
+    # versions so a toolchain bump cannot reuse objects from another compiler.
+    # prepare compares source hashes and rewrites mtimes: checkout refreshes
+    # timestamps, and without that comparison Ninja would rebuild everything.
+    - name: Fingerprint UBSAN toolchain
+      id: ubsan-toolchain
+      run: |
+        cxx=$(g++ -dumpfullversion -dumpversion)
+        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+        echo "gcc ${cxx} cmake ${cmake_ver}"
+        echo "key=ubsan-build-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore ubsan build directory
+      uses: actions/cache/restore@v6
+      with:
+        path: build_ubsan
+        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.ubsan-toolchain.outputs.key }}-
+
+    - name: Normalize restored ubsan build inputs
+      run: python3 scripts/ci/ubsan_build_cache.py prepare
+
     # Build aura for the runtime smoke suite plus test unit/concurrent. Issue
     # farm stays skipped (#5645).
     - name: Build with UBSAN
@@ -1587,6 +1612,15 @@ jobs:
         AURA_LINK_JOBS: "1"  # #2636: serialize link to avoid arena.ixx.o
                                # rebuild deadlock (mirrors asan-build fix).
       run: python3 build.py --sanitizer=ubsan build
+
+    - name: Record ubsan source manifest
+      run: python3 scripts/ci/ubsan_build_cache.py record
+
+    - name: Save ubsan build directory
+      uses: actions/cache/save@v6
+      with:
+        path: build_ubsan
+        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ github.run_id }}
 
     - name: Run unit tests under UBSAN
       env:
