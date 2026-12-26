@@ -85,6 +85,7 @@ def run(code, timeout=TIMEOUT):
             input=code,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
         )
         ok = r.returncode == 0
@@ -438,6 +439,7 @@ def run_serve_fuzz(code):
             input=code + "\n",
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=wait_utils.scaled_timeout(3),
         )
     except subprocess.TimeoutExpired:

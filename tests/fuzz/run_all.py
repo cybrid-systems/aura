@@ -152,6 +152,7 @@ def run_one(
             env=env,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=None,  # overall driver timeout left unbounded; per-case uses FUZZ_TIMEOUT
         )
         elapsed = time.time() - t0

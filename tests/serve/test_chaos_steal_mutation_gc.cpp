@@ -494,6 +494,8 @@ static void ac3001_source_cite() {
 // Issue #3001 AC2: hook inject stamps a negative last LifetimeProof after
 // densify between clear and hard-AND. Production: RejectHard, no ticket.
 // Soft soak override: metric-only, no abort.
+static int ac3001_victim_id = 0;
+
 static void ac3001_inject_negative_proof() {
     std::println("\n--- #3001 AC2: hook inject negative LifetimeProof after densify ---");
     namespace lcp = aura::core::lifetime_consistency_proof;
@@ -520,15 +522,23 @@ static void ac3001_inject_negative_proof() {
         aura::serve::set_steal_snapshot_soft_for_test(false);
     }
 
+    // Issue #3617: EnvFrameOk / LifetimeProofOk read the victim fiber's own
+    // evaluator slots and quietly skip a cold fiber with no evaluator id.
+    // Bind the fiber to a stable test identity and arm that identity's
+    // slots, as test_steal_complete_restamp_txn.cpp does (ccca2abc6).
     g_steal_safety_between_clear_and_hard_and_hook = []() noexcept {
         aura::core::densify_consistency::bump_last_densify_call_seq();
         namespace lcp2 = aura::core::lifetime_consistency_proof;
         auto p = lcp2::make_lifetime_consistency_proof(
             0, 0, 0, 1, 1, 0, lcp2::kTypeLinearOutcomeQuiet, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
         lcp2::stamp_lifetime_consistency_proof(p);
+        aura::core::densify_consistency::note_last_densify_result_for(
+            &ac3001_victim_id, /*envframe_ok=*/false, /*dual_epoch_ok=*/false);
+        lcp2::stamp_lifetime_consistency_proof_for(&ac3001_victim_id, p);
     };
 
     Fiber f([] {});
+    f.set_evaluator_id(&ac3001_victim_id);
     const auto reject0 =
         g_steal_safety_residual_lifetime_proof_reject_total.load(std::memory_order_relaxed);
     const auto ok0 = g_steal_safety_transaction_ok_total.load(std::memory_order_relaxed);

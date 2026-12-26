@@ -45,6 +45,7 @@ def run_code(code: str, timeout: int) -> tuple[str, int]:
             input=code,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
         )
         if r.returncode < 0 or r.returncode >= 128:

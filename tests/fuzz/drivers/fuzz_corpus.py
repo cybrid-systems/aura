@@ -52,7 +52,11 @@ def run_seed(path, validate_only=False):
         # Parse check: run --ir and check for parse error exit code
         try:
             r = subprocess.run(
-                [AURA, "--ir", code], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+                [AURA, "--ir", code],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=wait_utils.scaled_timeout(10),
             )
             if r.returncode == 0:
                 PASS += 1
@@ -69,7 +73,12 @@ def run_seed(path, validate_only=False):
         # Eval: run aura directly, check for crashes (not errors)
         try:
             r = subprocess.run(
-                [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+                [AURA],
+                input=code,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=wait_utils.scaled_timeout(10),
             )
             if r.returncode >= 128:  # signal = crash
                 print(f"  CRASH {name}: returncode={r.returncode}")
