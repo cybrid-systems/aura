@@ -9097,20 +9097,36 @@ namespace {
     // zero unordered_map ctor/dtor on the call path).
     struct CallEnvPool5838 {
         static constexpr std::size_t kCap = 16;
-        std::array<Env, kCap> slots;
-        std::size_t depth = 0;
+        std::array<Env, kCap> slots{};
+        // Per-slot ownership instead of a thread-local LIFO depth: a fiber can
+        // yield inside eval_flat_body and resume on another worker (or another
+        // fiber on this thread can interleave), so a depth counter would hand a
+        // slot out while a suspended call frame still points at it. Slots are
+        // exclusively owned by a live lease and returned to the originating
+        // worker's pool when that lease ends.
+        std::array<std::atomic<bool>, kCap> used{};
     };
     thread_local CallEnvPool5838 tls_call_env_pool;
     struct CallEnvLease5838 {
         Env* env = nullptr;
+        CallEnvPool5838* owner = nullptr;
+        std::size_t slot = 0;
         CallEnvLease5838() noexcept {
-            if (tls_call_env_pool.depth < CallEnvPool5838::kCap)
-                env = &tls_call_env_pool.slots[tls_call_env_pool.depth++];
+            for (std::size_t i = 0; i < CallEnvPool5838::kCap; ++i) {
+                bool expected = false;
+                if (tls_call_env_pool.used[i].compare_exchange_strong(expected, true,
+                                                                      std::memory_order_acq_rel)) {
+                    env = &tls_call_env_pool.slots[i];
+                    owner = &tls_call_env_pool;
+                    slot = i;
+                    break;
+                }
+            }
         }
         ~CallEnvLease5838() noexcept {
             if (env != nullptr) {
                 env->release_call_frame_refs();
-                --tls_call_env_pool.depth;
+                owner->used[slot].store(false, std::memory_order_release);
             }
         }
         CallEnvLease5838(const CallEnvLease5838&) = delete;
