@@ -2597,12 +2597,13 @@ int run_test_hold_budget_dispatch_force_release() {
         const auto fr =
             emb.find("void Evaluator::MutationBoundaryGuard::force_release_hold_after_cancel_");
         CHECK(fr != std::string::npos, "4407: force_release helper present");
-        // Issue #5275 pushed the lock_order pair past the old 2200-char
-        // window (on_release then sat at ~2410); Issue #3620 added the
-        // armed-window consume at the helper's exit block, moving the pair
-        // to ~2770/~2880. The next definition starts at ~3270, so 3200
-        // still scopes the helper alone and covers both on_release arms.
-        const auto frwin = fr == std::string::npos ? std::string{} : emb.substr(fr, 3200);
+        // Scope to the helper body (up to its column-0 closing brace) instead
+        // of a fixed char budget so adding unlock arms (e.g. #6227
+        // heap_slot_mode_) cannot push on_release past a hardcoded cutoff.
+        const auto fr_end = fr == std::string::npos ? std::string::npos : emb.find("\n}\n", fr);
+        const auto frwin = (fr == std::string::npos || fr_end == std::string::npos)
+                               ? std::string{}
+                               : emb.substr(fr, fr_end - fr + 2);
         CHECK(frwin.find("Issue #4407") != std::string::npos,
               "4407: force_release cites the issue");
         CHECK(frwin.find("workspace_lock_adopt_depth_tls") != std::string::npos,

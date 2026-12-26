@@ -1342,8 +1342,13 @@ void Evaluator::enter_mutation_boundary() {
     // PCV (one atomic refcount per node) or the dirty/type columns.
     const bool skip_heavy = skip_heavy_checkpoint_for_next_boundary_;
     skip_heavy_checkpoint_for_next_boundary_ = false;
-    const bool lightweight =
-        (aura::core::arena_policy::in_render_hotpath() || force_lw) && workspace_flat_ != nullptr;
+    // Issue #6227: heap-slot auto-guards do not mutate FlatAST and take
+    // HeapSlotShared (shared_lock); they must never enter a lightweight AST
+    // checkpoint (which mutates workspace_flat_->lightweight_frames_ without
+    // exclusive lock, clears heap_slot_only, and marks outermost_ast_mutated_).
+    const bool lightweight = !heap_slot_enter &&
+                             (aura::core::arena_policy::in_render_hotpath() || force_lw) &&
+                             workspace_flat_ != nullptr;
     // Issue #221: capture the per-node children_ vector. The
     // PCV's COW semantics make this a cheap copy (each PCV
     // is a shared_ptr to immutable storage; the snapshot
@@ -4656,7 +4661,11 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
             }
             if (m)
                 m->workspace_mtx_optimistic_hit_total.fetch_add(1, std::memory_order_relaxed);
-            ev_->force_lightweight_checkpoint_for_next_boundary_ = true;
+            // Issue #6227: do NOT set force_lightweight_checkpoint_for_next_boundary_
+            // here. heap_slot_quiet_for_next_boundary_ already skips heavy snapshots
+            // and panic unparse; forcing lightweight would mutate workspace_flat_
+            // under shared_lock, defeat heap_slot_only, and trigger full AST flush
+            // (mark_all_defines_dirty + type_registry growth) on every hash-set!.
         } else {
             // GlobalExclusive: unique_lock(workspace_mtx_).
             // Issue #2040: try_lock first so uncontended path stays cheap.
