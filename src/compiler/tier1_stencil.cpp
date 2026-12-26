@@ -1,9 +1,12 @@
 // tier1_stencil.cpp — Issue #6169: Copy-and-Patch Tier-1 baseline JIT.
 #include "compiler/tier1_stencil.hh"
 
+#include "compiler/hotness.hh"
+
 #include "value_tags.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -151,8 +154,20 @@ namespace {
         return t_fallback ? 1 : 0;
     }
 
+    thread_local std::uint64_t t_life_source_id = 0;
+    thread_local std::uint32_t t_life_define_sym = 0xffffffffu;
+    thread_local std::uint32_t t_life_source_node = 0xffffffffu;
+    thread_local std::uint32_t t_life_body_id = 0xffffffffu;
+    thread_local bool t_life_valid = false;
+
     extern "C" void aura_tier1_note_call() noexcept {
         g_call_count.fetch_add(1, std::memory_order_relaxed);
+        // Issue #6266: mirror interpreter / LLVM Tier-2 hotness recording so
+        // lifecycle:bindings keeps advancing after Tier-1 promotion.
+        if (t_life_valid) {
+            (void)aura::compiler::hotness::record_call(aura::compiler::hotness::UnitKey{
+                t_life_source_id, t_life_define_sym, t_life_source_node, t_life_body_id});
+        }
     }
 
     enum class SlotType : std::uint8_t {
@@ -848,6 +863,28 @@ CompileResult compile(const FlatFunction& flat_fn) {
 
 void release(ScalarFn entry) noexcept {
     ExecCodeArena::instance().release(entry);
+}
+
+LifecycleUnitScope::LifecycleUnitScope(std::uint64_t source_id,
+                                       const std::array<std::uint32_t, 3>& unit) noexcept
+    : prev_source_id_(t_life_source_id)
+    , prev_define_sym_(t_life_define_sym)
+    , prev_source_node_(t_life_source_node)
+    , prev_body_id_(t_life_body_id)
+    , prev_valid_(t_life_valid) {
+    t_life_source_id = source_id;
+    t_life_define_sym = unit[0];
+    t_life_source_node = unit[1];
+    t_life_body_id = unit[2];
+    t_life_valid = source_id != 0 && unit[0] != 0xffffffffu;
+}
+
+LifecycleUnitScope::~LifecycleUnitScope() noexcept {
+    t_life_source_id = prev_source_id_;
+    t_life_define_sym = prev_define_sym_;
+    t_life_source_node = prev_source_node_;
+    t_life_body_id = prev_body_id_;
+    t_life_valid = prev_valid_;
 }
 
 void begin_call(const std::atomic<int>* tier_state) noexcept {

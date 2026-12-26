@@ -65,6 +65,7 @@ bool CompilerService::try_publish_tier1_stencil(TierJob4682& job) {
                      static_cast<unsigned>(compiled.code_bytes));
     job.slot->local_count = job.fn.local_count;
     job.slot->arg_count = job.fn.arg_count;
+    job.slot->adaptive_key = job.adaptive_key;
     const auto prev_t1 = job.slot->tier1_owned_fn.exchange(compiled.fn, std::memory_order_acq_rel);
     job.slot->tier1_stencil.store(1, std::memory_order_release);
     job.slot->fn.store(compiled.fn, std::memory_order_seq_cst);

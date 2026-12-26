@@ -1,0 +1,160 @@
+; std/evo-lifecycle regression cases for aura#6261-#6264.
+; Provenance lives in test-case metadata; names stay issue-number free.
+(require "std/evo-lifecycle" all:)
+(require "std/gate" all:)
+(require "std/hash" all:)
+(require "std/list" all:)
+(require "std/string" all:)
+(require "std/test" all:)
+
+(test-file "evo_lifecycle_regression.aura")
+
+(test-case "evo-lifecycle:skip-no-rollback" (hash "issue" 6261
+                                                 "tags" (list "evo-lifecycle"))
+  (evo-life:reset!)
+  (gate:install! (gate:new (hash "name" "g" "compare" "any")))
+  (set-code "(define (f x) (+ (* x 2) 1))")
+  (eval-current)
+  (let* ((r0 (evo-life:track! (evo-life:registry) "f"
+                (hash "window-ms" 1000 "hit-times" (list 100 1500 2600)
+                      "hits" 100 "hits-since-bind" 100
+                      "last-hit-ms" 2600 "bound-ms" 0)))
+         (low-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                    "error-code" "" "message" "")))
+         (d (evo-life:propose! r0 "f" "(lambda (x) (* x 9))"
+               (hash "feedback" low-fb "threshold" 0.5 "budget" 8 "now-ms" 2600)))
+         (r1 (hash-ref d "registry"))
+         (rolls (hash-ref (hash-ref r1 "f") "rollbacks"))
+         (decision (hash-ref d "decision"))
+         (r2 (evo-life:consolidate! r1 (hash "min-windows" 2
+                                             "window-ms" 1000
+                                             "now-ms" 3000)))
+         (tier (evo-life:tier (hash-ref r2 "f"))))
+    (gate:uninstall!)
+    (check= 0 rolls)
+    (check= "SKIP" decision)
+    (check= "stable" tier)))
+
+(test-case "evo-lifecycle:baseline-restore" (hash "issue" 6262
+                                                 "tags" (list "evo-lifecycle"))
+  (evo-life:reset!)
+  (gate:install! (gate:new (hash "name" "g" "compare" "any")))
+  (set-code "(define (probe_nolastgood x) (+ x 1))")
+  (eval-current)
+  (let* ((high-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                     "error-code" "" "message" "")
+                        "metrics" (hash "delta" (hash "latency" 9.0))))
+         (r0 (evo-life:track! (evo-life:registry) "probe_nolastgood"
+               (hash "ttl-ms" 10 "half-life-ms" 5 "sweep-threshold" 0.25
+                     "hits-since-bind" 0 "hits" 0 "last-hit-ms" 0 "bound-ms" 0)))
+         (d1 (evo-life:propose! r0 "probe_nolastgood" "(lambda (x) (* x 100))"
+               (hash "feedback" high-fb "threshold" 0.01 "budget" 8 "now-ms" 0)))
+         (r1 (hash-ref d1 "registry"))
+         (lg (hash-ref (hash-ref r1 "probe_nolastgood") "last-good" ""))
+         (v1 (probe_nolastgood 5))
+         (r2 (evo-life:sweep! r1 100000))
+         (still (hash-ref r2 "probe_nolastgood" #f))
+         (v2 (probe_nolastgood 5)))
+    (set-code "(define (probe_two_step x) (+ x 1))")
+    (eval-current)
+    (let* ((high-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                       "error-code" "" "message" "")
+                          "metrics" (hash "delta" (hash "latency" 9.0))))
+           (r3 (evo-life:track! (evo-life:registry) "probe_two_step"
+                 (hash "last-good" "(lambda (x) (+ x 1))"
+                       "ttl-ms" 10 "half-life-ms" 5 "sweep-threshold" 0.25
+                       "hits-since-bind" 0 "hits" 0 "last-hit-ms" 0 "bound-ms" 0)))
+           (d2 (evo-life:propose! r3 "probe_two_step" "(lambda (x) (+ x 100))"
+                 (hash "feedback" high-fb "threshold" 0.01 "budget" 8 "now-ms" 0)))
+           (r4 (hash-ref d2 "registry"))
+           (d3 (evo-life:propose! r4 "probe_two_step" "(lambda (x) (+ x 200))"
+                 (hash "feedback" high-fb "threshold" 0.01 "budget" 8 "now-ms" 1)))
+           (r5 (hash-ref d3 "registry"))
+           (lg2 (hash-ref (hash-ref r5 "probe_two_step") "last-good" ""))
+           (r6 (evo-life:sweep! r5 100000))
+           (v3 (probe_two_step 5)))
+      (gate:uninstall!)
+      (check (not (equal? lg "")))
+      (check= 500 v1)
+      (check= #f still)
+      (check= 6 v2)
+      (check= "(lambda (x) (+ x 1))" lg2)
+      (check= 6 v3))))
+
+(test-case "evo-lifecycle:decay-hits-since-bind" (hash "issue" 6263
+                                                         "tags" (list "evo-lifecycle"))
+  (evo-life:reset!)
+  (let* ((entry (hash "name" "hot"
+                      "tier" "fast"
+                      "hits" 5000
+                      "hits-since-bind" 0
+                      "last-hit-ms" 0
+                      "bound-ms" 0
+                      "half-life-ms" 200
+                      "ttl-ms" 500
+                      "sweep-threshold" 0.25
+                      "policy" "half-life"))
+         (score (evo-life:decay "half-life" entry 1000))
+         (ttl-score (evo-life:decay "ttl" entry 1000)))
+    (check (< score 0.25))
+    (check (= ttl-score 0.0))))
+
+(test-case "evo-lifecycle:export-trajectory-edsl" (hash "issue" 6264
+                                                        "tags" (list "evo-lifecycle"))
+  (evo-life:reset!)
+  (gate:install! (gate:new (hash "name" "g" "compare" "any")))
+  (set-code "(define (p_slow_a x) (+ x 1))")
+  (eval-current)
+  (let* ((high-fb (hash "exec" (hash "result" "ok" "error-kind" "none"
+                                     "error-code" "" "message" "")
+                        "metrics" (hash "delta" (hash "latency" 4.0))))
+         (r0 (evo-life:track! (evo-life:registry) "p_slow_a"
+               (hash "window-ms" 100 "hit-times" (list 10 150)
+                     "hits" 2 "hits-since-bind" 2
+                     "last-hit-ms" 150 "bound-ms" 0
+                     "last-good" "(lambda (x) (+ x 1))")))
+         (d (evo-life:propose! r0 "p_slow_a" "(lambda (x) (* x 2))"
+              (hash "feedback" high-fb "threshold" 0.01 "budget" 8 "now-ms" 0)))
+         (reg (hash-ref d "registry"))
+         (r2 (evo-life:consolidate! reg (hash "min-windows" 2
+                                              "window-ms" 100
+                                              "now-ms" 200)))
+         (json (evo-life:export-trajectories r2 (hash "include-ungated" #t)))
+         (rows (json-parse json))
+         (row0 (if (and (list? rows) (pair? rows)) (car rows) (hash)))
+         (old0 (hash-ref row0 "old" ""))
+         (new0 (hash-ref row0 "new" ""))
+         (ids (map (lambda (r) (hash-ref r "id" ""))
+                   (if (list? rows) rows (quote ()))))
+         (uniq (let loop ((xs ids) (seen (quote ())))
+                 (cond ((null? xs) #t)
+                       ((member? (car xs) seen) #f)
+                       (else (loop (cdr xs) (cons (car xs) seen))))))
+         (bodies (let loop ((rs (if (list? rows) rows (quote ()))))
+                   (cond ((null? rs) #t)
+                         ((not (hash? (car rs))) #f)
+                         (else
+                          (and (not (equal? (hash-ref (car rs) "old" "") ""))
+                               (not (equal? (hash-ref (car rs) "new" "") ""))
+                               (loop (cdr rs)))))))
+         (jsonl (evo-life:export-trajectories r2
+                  (hash "include-ungated" #t "format" "edsl-patch")))
+         (first-line (let loop ((cs (string->list jsonl)) (acc (quote ())))
+                       (cond ((null? cs) (list->string (reverse acc)))
+                             ((char=? (car cs) #\newline)
+                              (list->string (reverse acc)))
+                             (else (loop (cdr cs) (cons (car cs) acc))))))
+         (sample (json-parse first-line)))
+    (gate:uninstall!)
+    (check (list? rows))
+    (check (not (equal? old0 "")))
+    (check (not (equal? new0 "")))
+    (check uniq)
+    (check bodies)
+    (check (string? jsonl))
+    (check (hash? sample))
+    (check (hash? (hash-ref sample "input" #f)))
+    (check (list? (hash-ref sample "target" #f)))
+    (check (hash? (hash-ref sample "verify" #f)))))
+
+(test-finish)

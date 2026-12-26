@@ -9810,8 +9810,18 @@ public:
                 (void)aura::jit::tier1::end_call();
             return std::nullopt;
         }
+        // Issue #6266: Tier-1 stencil prologue only calls aura_tier1_note_call
+        // (no operands). Publish the slot's adaptive/hotness unit key so the
+        // prologue can update lifecycle:bindings like interpreter / LLVM JIT.
+        std::optional<aura::jit::tier1::LifecycleUnitScope> life_scope;
+        if (is_tier1) {
+            const auto& uk = slot.adaptive_key;
+            life_scope.emplace(uk.source_id, std::array<std::uint32_t, 3>{
+                                                 uk.define_sym, uk.source_node, uk.body_id});
+        }
         const std::int64_t raw = fn(locals, slot.arg_count);
         const bool tier1_fallback = is_tier1 && aura::jit::tier1::end_call();
+        life_scope.reset();
         std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_seq_cst);
         if (is_str_val(raw))
             aura_jit_string_pool_touch(raw);

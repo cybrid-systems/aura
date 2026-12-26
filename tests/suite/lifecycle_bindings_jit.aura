@@ -1,0 +1,26 @@
+; Default-JIT workspace (set-code + eval-current) functions must keep
+; updating lifecycle:bindings after Tier-1 promotion (aura#6266).
+;; suite-env: AURA_LIFECYCLE=1
+(require "std/test" all:)
+
+(test-file "lifecycle_bindings_jit.aura")
+
+(test-case "lifecycle-bindings:jit-workspace-hits" (hash "issue" 6266
+                                                          "tags" (list "lifecycle-bindings"
+                                                                       "jit"))
+  (set-code "(define (jit_ws_probe x) (+ x 1))")
+  (eval-current)
+  (let loop ((i 0))
+    (if (< i 5000)
+        (begin (jit_ws_probe i) (loop (+ i 1)))
+        0))
+  (let* ((row (hash-ref (engine:metrics "lifecycle:bindings" "jit_ws_probe")
+                        "jit_ws_probe" (hash)))
+         (acts (hash-ref row "activations" -1))
+         (hsb (hash-ref row "hits-since-bind" -1))
+         (last-ms (hash-ref row "last-hit-ms" -1)))
+    (check (>= acts 5000))
+    (check (>= hsb 5000))
+    (check (> last-ms 0))))
+
+(test-finish)

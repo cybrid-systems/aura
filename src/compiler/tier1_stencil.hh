@@ -11,6 +11,7 @@
 
 #include "aura_jit.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 
@@ -45,6 +46,27 @@ void begin_call(const std::atomic<int>* tier_state) noexcept;
 [[nodiscard]] bool end_call() noexcept;
 void clear_fallback() noexcept;
 [[nodiscard]] bool take_fallback() noexcept;
+
+// Issue #6266: Tier-1 prologue calls aura_tier1_note_call with no operands.
+// Install the lifecycle/hotness unit key on the calling thread for the
+// lifetime of a Tier-1 ScalarFn so note_call can update lifecycle:bindings
+// (same as the LLVM Tier-2 / interpreter paths). Nested calls save/restore.
+class LifecycleUnitScope {
+public:
+    LifecycleUnitScope(std::uint64_t source_id, const std::array<std::uint32_t, 3>& unit) noexcept;
+    ~LifecycleUnitScope() noexcept;
+    LifecycleUnitScope(const LifecycleUnitScope&) = delete;
+    LifecycleUnitScope& operator=(const LifecycleUnitScope&) = delete;
+    LifecycleUnitScope(LifecycleUnitScope&&) = delete;
+    LifecycleUnitScope& operator=(LifecycleUnitScope&&) = delete;
+
+private:
+    std::uint64_t prev_source_id_ = 0;
+    std::uint32_t prev_define_sym_ = 0xffffffffu;
+    std::uint32_t prev_source_node_ = 0xffffffffu;
+    std::uint32_t prev_body_id_ = 0xffffffffu;
+    bool prev_valid_ = false;
+};
 
 [[nodiscard]] Stats stats() noexcept;
 void reset_stats_for_test() noexcept;

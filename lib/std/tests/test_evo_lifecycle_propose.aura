@@ -30,10 +30,11 @@
                                          "threshold" 0.5
                                          "budget" 4
                                          "now-ms" 0)))
-         (low-ok (and (equal? (hash-ref d-low "decision") "ROLLBACK")
+         (low-ok (and (equal? (hash-ref d-low "decision") "SKIP")
                       (equal? (hash-ref d-low "reason") "low-surprise")
                       (equal? (query :code) code0)
-                      (= (f 5) 6)))
+                      (= (f 5) 6)
+                      (= (hash-ref (hash-ref (hash-ref d-low "registry") "f") "rollbacks") 0)))
          (reg1 (hash-ref d-low "registry"))
          (d-ok (evo-life:propose! reg1 "f" "(lambda (x) (* x 2))"
                                   (hash "feedback" high-fb
@@ -55,10 +56,11 @@
                                             "threshold" 1.0
                                             "budget" 1
                                             "now-ms" 0)))
-         (budget-ok (and (equal? (hash-ref d-budget "decision") "ROLLBACK")
+         (budget-ok (and (equal? (hash-ref d-budget "decision") "SKIP")
                          (equal? (hash-ref d-budget "reason") "rebind-budget-exceeded")
                          (= (f 5) 10)
-                         (equal? (query :code) code-mid)))
+                         (equal? (query :code) code-mid)
+                         (= (hash-ref (hash-ref (hash-ref d-budget "registry") "f") "rollbacks") 0)))
          (reg3 (hash-ref d-budget "registry"))
          (cset (contract:protect (contract:set) "f"))
          (_1 (contract:activate! cset))
@@ -68,9 +70,10 @@
                                               "budget" 4
                                               "now-ms" 0)))
          (_2 (contract:deactivate!))
-         (contract-ok (and (equal? (hash-ref d-contract "decision") "ROLLBACK")
+         (contract-ok (and (equal? (hash-ref d-contract "decision") "SKIP")
                            (equal? (hash-ref d-contract "reason") "contract")
-                           (= (f 5) 10)))
+                           (= (f 5) 10)
+                           (= (hash-ref (hash-ref (hash-ref d-contract "registry") "f") "rollbacks") 0)))
          (reg4 (hash-ref d-contract "registry"))
          (reg5 (evo-life:track! (evo-life:track! reg4 "h" (hash "tier" "consolidating"
                                                                "ttl-ms" 10
@@ -99,7 +102,7 @@
                         (equal? (hash-ref last-sweep "decision") "ROLLBACK")
                         (equal? (hash-ref last-sweep "reason") "sweep-expired")
                         (equal? (hash-ref last-sweep "name") "f")
-                        (= (hash-ref last-ev "rollbacks" 0) 4)
+                        (= (hash-ref last-ev "rollbacks" 0) 1)
                         (equal? (hash-ref last-ev "restored") #t)))
          (worldline-ok
            (let ((rows (evo:records)))
@@ -129,7 +132,7 @@
                      (equal? (hash-ref (evo-life:last-decision) "reason") "sweep-expired")
                      (equal? (hash-ref (hash-ref (evo-life:last-decision) "evidence" (hash))
                                        "restored") #t))))
-    (and (elo-check low-ok "low surprise reject")
+    (and (elo-check low-ok "low surprise skip")
          (elo-check ok-ok "propose accepted writes fast binding")
          (elo-check budget-ok "budget rejection leaves workspace unchanged")
          (elo-check contract-ok "contract rejection leaves workspace unchanged")

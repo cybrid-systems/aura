@@ -132,7 +132,8 @@
   (if (hash? policy) (hash-ref policy "fn" #f) #f))
 
 (define (elo-decay-half-life entry now-ms)
-  (let* ((hits (elo-num (hash-ref entry "hits" 0) 0))
+  (let* ((hits (elo-num (hash-ref entry "hits-since-bind"
+                                  (hash-ref entry "hits" 0)) 0))
          (hl (elo-num (hash-ref entry "half-life-ms" 60000) 60000))
          (last-ms (elo-num (hash-ref entry "last-hit-ms" 0) 0))
          (age (max 0 (- now-ms last-ms))))
@@ -142,7 +143,8 @@
           (* (exact->inexact (max 0 hits)) (pow 0.5 ratio))))))
 
 (define (elo-decay-ttl entry now-ms)
-  (let* ((hits (elo-num (hash-ref entry "hits" 0) 0))
+  (let* ((hits (elo-num (hash-ref entry "hits-since-bind"
+                                  (hash-ref entry "hits" 0)) 0))
          (ttl (elo-num (hash-ref entry "ttl-ms" 300000) 300000))
          (age (max 0 (- now-ms (elo-max-ms entry)))))
     (if (and (> ttl 0) (<= age ttl))
@@ -150,7 +152,8 @@
         0.0)))
 
 (define (elo-decay-window entry now-ms)
-  (let* ((hits (elo-num (hash-ref entry "hits" 0) 0))
+  (let* ((hits (elo-num (hash-ref entry "hits-since-bind"
+                                  (hash-ref entry "hits" 0)) 0))
          (win (elo-num (hash-ref entry "window-ms" 60000) 60000))
          (times (hash-ref entry "hit-times" (quote ())))
          (lo (- now-ms win)))
@@ -241,7 +244,9 @@
                    "cone-size" csize))
              (e2 (hash-set e1 "hit-times" times2)))
         (hash-set e2 "score" (evo-life:decay (hash-ref e2 "policy" "half-life") e2 now)))
-      (if (and (not bindings) (list? trace))
+      ;; No per-name lifecycle row: fall back to evo worldline even when the
+      ;; global lifecycle:bindings table is non-empty (AURA_LIFECYCLE=1).
+      (if (list? trace)
           (let* ((keeps (elo-trace-count trace name "KEEP"))
                  (rolls (elo-trace-count trace name "ROLLBACK"))
                  (last-ts (elo-trace-last-ts trace name))
@@ -260,8 +265,9 @@
       (let* ((now (current-jiffy))
              (bindings (try (engine:metrics "lifecycle:bindings") (catch (e) #f)))
              (active-bindings (and (hash? bindings) (> (hash-length bindings) 0)))
-             (trace (if active-bindings (quote ())
-                        (try (evo:records) (catch (e) (quote ()))))))
+             ;; Keep the evo worldline available as a per-name fallback when the
+             ;; lifecycle table is on but does not yet list this binding.
+             (trace (try (evo:records) (catch (e) (quote ())))))
         (let loop ((ks (hash-keys reg)) (out reg))
           (if (null? ks)
               out
@@ -376,6 +382,18 @@
                             (+ (elo-num (hash-ref entry "rollbacks" 0) 0) 1)))
         reg)))
 
+(define (elo-skip name reason evidence reg surprise cone-size budget gate-name)
+  ;; Pre-write gate skip: do NOT bump rollbacks (issue #6261).
+  (let ((rec (elo-record-decision! name "SKIP" reason
+                                   (hash-set (hash-set (hash-set (hash-set
+                                    (if (hash? evidence) evidence (hash))
+                                    "surprise" surprise)
+                                    "cone-size" cone-size)
+                                    "budget" (if (number? budget) budget -1))
+                                    "gate" gate-name)
+                                   reg)))
+    (hash-set rec "accepted" #f)))
+
 (define (elo-reject name reason evidence reg surprise cone-size budget gate-name)
   (let* ((reg2 (elo-bump-rollback reg name))
          (rec (elo-record-decision! name "ROLLBACK" reason
@@ -405,17 +423,63 @@
       (try (mutate :rebind name body summary :budget budget) (catch (e) e))
       (try (mutate :rebind name body summary) (catch (e) e))))
 
+; Capture the live workspace body of a top-level define (issue #6262).
+; Same shape as hot-strategy:hs-define-body / hs-live-body: returns the
+; expression text after (define <name> ...), suitable for mutate:rebind.
+(define (elo-define-body form name)
+  (if (not (pair? form))
+      ""
+      (let ((h (car form)))
+        (if (and (symbol? h) (string=? (format "~a" h) "begin"))
+            (let loop ((rest (cdr form)))
+              (if (null? rest)
+                  ""
+                  (let ((found (elo-define-body (car rest) name)))
+                    (if (equal? found "")
+                        (loop (cdr rest))
+                        found))))
+            (if (and (symbol? h)
+                     (string=? (format "~a" h) "define")
+                     (pair? (cdr form)))
+                (let ((head (car (cdr form))))
+                  (if (and (symbol? head)
+                           (string=? (format "~a" head) name)
+                           (pair? (cdr (cdr form))))
+                      (let ((printed (try (datum->string (car (cdr (cdr form))))
+                                          (catch (e) ""))))
+                        (if (string? printed) printed ""))
+                      (if (and (pair? head)
+                               (symbol? (car head))
+                               (string=? (format "~a" (car head)) name)
+                               (pair? (cdr (cdr form))))
+                          (let* ((args (cdr head))
+                                 (bodies (cdr (cdr form)))
+                                 (lam (cons (quote lambda) (cons args bodies)))
+                                 (printed (try (datum->string lam) (catch (e) ""))))
+                            (if (string? printed) printed ""))
+                          "")))
+                "")))))
+
+(define (elo-capture-live-body name)
+  (let ((src (try (current-source :workspace) (catch (e) ""))))
+    (if (not (string? src))
+        ""
+        (let ((form (try (read-from-string src) (catch (e) #f))))
+          (if form (elo-define-body form name) "")))))
+
 (define (elo-propose-post-check name old-entry body opts now surprise cone-size budget gate-name fb reg)
   (let* ((snap (try (mutate :snapshot (string-append "evo-life-propose-" name))
                     (catch (e) -1)))
          (summary (let ((s (hash-ref opts "summary" "evo-life:propose!")))
                     (if (string? s) s "evo-life:propose!")))
+         ;; Capture baseline BEFORE rebind mutates the workspace (issue #6262).
+         (pre-live-body (elo-capture-live-body name))
          (result (elo-try-mutate-rebind name body summary budget))
          (rebound (equal? result #t)))
     (if (not rebound)
-        (elo-reject name (elo-extract-refusal-tag result)
-                    (hash "tag" (elo-extract-refusal-tag result))
-                    reg surprise cone-size budget gate-name)
+        (elo-skip name (elo-extract-refusal-tag result)
+                  (hash "tag" (elo-extract-refusal-tag result))
+                  reg surprise cone-size budget gate-name)
         (let* ((contract-set (contract:active))
                (contract-post (if (contract:set? contract-set)
                                   (try (contract:check contract-set) (catch (e) #f))
@@ -447,8 +511,10 @@
                                   (if (string? lg) lg "")))
                     (last-good (cond
                                  ((not (equal? explicit-last "")) explicit-last)
+                                 ((not (equal? prior-last "")) prior-last)
+                                 ((not (equal? pre-live-body "")) pre-live-body)
                                  ((not (equal? old-body "")) old-body)
-                                 (else prior-last)))
+                                 (else "")))
                     (entry1 (elo-merge-life old-entry (hash "name" name)))
                     (entry2 (hash-set (hash-set (hash-set (hash-set (hash-set (hash-set
                              (hash-set entry1
@@ -477,7 +543,12 @@
                                     "version" (+ old-version 1)
                                     "parent-version" old-version
                                     "now-ms" now
-                                    "decay-score" (hash-ref entry4 "score" 0.0)))
+                                    "decay-score" (hash-ref entry4 "score" 0.0)
+                                    "old" (cond
+                                            ((not (equal? old-body "")) old-body)
+                                            ((not (equal? last-good "")) last-good)
+                                            (else ""))
+                                    "new" body))
                     (reg2 (hash-set (if (hash? reg) reg (hash)) name entry4))
                     (rec (elo-record-decision! name "KEEP" "applied" evidence reg2)))
                (hash-set (hash-set rec "accepted" #t)
@@ -508,11 +579,11 @@
          (active-contract (contract:active)))
     (cond
       ((not (string? name))
-       (elo-reject n "bad-arg" (hash "message" "name must be a string") r surprise cone-size budget gate-name))
+       (elo-skip n "bad-arg" (hash "message" "name must be a string") r surprise cone-size budget gate-name))
       ((not (string? body))
-       (elo-reject n "bad-arg" (hash "message" "body must be a string") r surprise cone-size budget gate-name))
+       (elo-skip n "bad-arg" (hash "message" "body must be a string") r surprise cone-size budget gate-name))
       ((< surprise threshold)
-       (elo-reject n "low-surprise"
+       (elo-skip n "low-surprise"
                    (hash "threshold" threshold "surprise" surprise)
                    r surprise cone-size budget gate-name))
       ((and (contract:set? active-contract)
@@ -521,11 +592,11 @@
               (and (hash? rep) (not (contract:report-ok? rep)))))
        (let* ((rep (try (contract:check-mutation active-contract "evo-life:propose!" n)
                         (catch (e) #f)))
-              (rec (elo-reject n "contract" (hash "report" rep) r
+              (rec (elo-skip n "contract" (hash "report" rep) r
                                surprise cone-size budget gate-name)))
          (hash-set rec "contract" rep)))
       ((and (number? budget) (> cone-size budget))
-       (elo-reject n "rebind-budget-exceeded"
+       (elo-skip n "rebind-budget-exceeded"
                    (hash "cone-size" cone-size "budget" budget)
                    r surprise cone-size budget gate-name))
       (else
@@ -592,15 +663,29 @@
                      (next (car res))
                      (did (car (cdr res))))
                  (if did
-                     (let ((out2 (hash-remove out name)))
-                       (elo-record-decision! name "ROLLBACK" "sweep-expired"
-                                             (hash "tier" "fast"
-                                                   "ttl-ms" (hash-ref next "ttl-ms" 300000)
-                                                   "score" (hash-ref next "score" 0.0)
-                                                   "rollbacks" (hash-ref next "rollbacks" 0)
-                                                   "restored" (hash-ref next "swept-restored" #f))
-                                             out2)
-                       (loop (cdr ks) out2 (+ swept 1)))
+                     (let ((restored (hash-ref next "swept-restored" #f)))
+                       (if restored
+                           (let ((out2 (hash-remove out name)))
+                             (elo-record-decision! name "ROLLBACK" "sweep-expired"
+                                                   (hash "tier" "fast"
+                                                         "ttl-ms" (hash-ref next "ttl-ms" 300000)
+                                                         "score" (hash-ref next "score" 0.0)
+                                                         "rollbacks" (hash-ref next "rollbacks" 0)
+                                                         "restored" #t)
+                                                   out2)
+                             (loop (cdr ks) out2 (+ swept 1)))
+                           ;; Restore failed: keep the entry so the residual
+                           ;; specialised AST is still tracked (issue #6262).
+                           (let ((kept (hash-set next "sweep-failed" #t)))
+                             (elo-record-decision! name "ROLLBACK" "sweep-restore-failed"
+                                                   (hash "tier" "fast"
+                                                         "ttl-ms" (hash-ref kept "ttl-ms" 300000)
+                                                         "score" (hash-ref kept "score" 0.0)
+                                                         "rollbacks" (hash-ref kept "rollbacks" 0)
+                                                         "restored" #f
+                                                         "sweep-failed" #t)
+                                                   (hash-set out name kept))
+                             (loop (cdr ks) (hash-set out name kept) swept))))
                      (loop (cdr ks)
                            (hash-set out name next)
                            swept))))))))
@@ -683,9 +768,12 @@
                                "version" (hash-ref stable-entry "version" 0)
                                "now-ms" now
                                "decay-score" score)))
-          (elo-record-decision! name "KEEP" "consolidating" evidence
+          (elo-record-decision! name "KEEP" "consolidating"
+                                (hash-set evidence "phase" "consolidating")
                                 (hash))
-          (elo-record-decision! name "KEEP" "consolidated" evidence
+          (elo-record-decision! name "KEEP" "consolidated"
+                                (hash-set (hash-set evidence "phase" "consolidated")
+                                          "id-suffix" "consolidated")
                                 (hash))
           (list stable-entry #t gate-name)))))
 
@@ -742,19 +830,57 @@
                     (+ promoted 1))
               (loop (cdr ks) (hash-set out name next) cset promoted))))))
 
+(define (elo-code-body v fallback)
+  (if (and (string? v) (not (equal? v ""))) v fallback))
+
+(define (elo-edsl-fields name old-body new-body reason)
+  (let* ((old-src (if (equal? old-body "")
+                      (string-append "(define " name " (lambda args args))")
+                      (string-append "(define " name " " old-body ")")))
+         (body2 (if (equal? new-body "") "(lambda args args)" new-body))
+         (new-src (string-append "(define " name " " body2 ")")))
+    (hash "input" (hash "source" old-src)
+          "target" (list (hash "kind" "query" "op" "find" "name" name)
+                         (hash "kind" "synthesis" "op" "rebind"
+                               "name" name
+                               "body" body2
+                               "summary" reason))
+          "verify" (hash "apply_ok" #t
+                         "expected_source" new-src))))
+
 (define (elo-trajectory-record d reg seq)
   (let* ((name (let ((n (hash-ref d "name" ""))) (if (string? n) n "")))
          (ev (let ((e (hash-ref d "evidence" (hash)))) (if (hash? e) e (hash))))
-         (entry (hash-ref reg name #f))
-         (score (if (hash? entry)
-                    (evo-life:score entry)
-                    (elo-num (hash-ref ev "decay-score" 0.0) 0.0)))
+         (entry (hash-ref reg name (hash)))
+         (score (max (elo-num (hash-ref d "decay-score" 0.0) 0.0)
+                     (if (hash? entry) (evo-life:score entry) 0.0)
+                     (elo-num (hash-ref ev "decay-score" 0.0) 0.0)))
          (version (elo-num (hash-ref ev "version" 0) 0))
          (parent-version (elo-num (hash-ref ev "parent-version" 0) 0))
          (ts (elo-num (hash-ref d "ts_ms" 0) 0))
-         (gate-name (let ((g (hash-ref ev "gate" "none"))) (if (string? g) g "none"))))
+         (gate-name (let ((g (hash-ref ev "gate" "none"))) (if (string? g) g "none")))
+         (reason (let ((r (hash-ref d "reason" "applied")))
+                   (if (string? r) r "applied")))
+         (phase (let ((p (hash-ref ev "phase" ""))) (if (string? p) p "")))
+         (id-suffix (let ((s (hash-ref ev "id-suffix" ""))) (if (string? s) s "")))
+         ;; Consolidation KEEP rows carry no AST edit; their body is the
+         ;; tracked binding's current last-good/body (issue #6264).
+         (old-body (elo-code-body (hash-ref ev "old" #f)
+                                  (elo-code-body (hash-ref entry "last-good" "")
+                                                 (elo-code-body (hash-ref entry "body" "")
+                                                                ""))))
+         (new-body (elo-code-body (hash-ref ev "new" #f)
+                                  (elo-code-body (hash-ref entry "body" "")
+                                                 old-body)))
+         (id-base (string-append "evo-life-" name "-" (number->string version)))
+         (id (cond
+               ((not (equal? id-suffix ""))
+                (string-append id-base "-" id-suffix))
+               ((not (equal? phase ""))
+                (string-append id-base "-" phase))
+               (else id-base))))
     (hash "v" 2
-          "id" (string-append "evo-life-" name "-" (number->string version))
+          "id" id
           "parent" (number->string parent-version)
           "parent-version" parent-version
           "run" "evo-lifecycle"
@@ -764,11 +890,10 @@
           "target" name
           "candidate" name
           "decision" "KEEP"
-          "reason" (let ((r (hash-ref d "reason" "applied")))
-                     (if (string? r) r "applied"))
+          "reason" reason
           "evidence" ev
-          "old" ""
-          "new" ""
+          "old" old-body
+          "new" new-body
           "dur_ms" 0.0
           "gate" gate-name
           "weight" score
@@ -782,10 +907,35 @@
           "objectives" (hash "decay-score" score)
           "constraints" (hash))))
 
+(define (elo-edsl-sample d reg seq)
+  (let* ((row (elo-trajectory-record d reg seq))
+         (edsl (elo-edsl-fields (hash-ref row "candidate" "")
+                                (hash-ref row "old" "")
+                                (hash-ref row "new" "")
+                                (hash-ref row "reason" "applied"))))
+    (hash "id" (hash-ref row "id" "")
+          "input" (hash-ref edsl "input")
+          "target" (hash-ref edsl "target")
+          "verify" (hash-ref edsl "verify"))))
+
+(define (elo-rows-to-jsonl rows)
+  (let loop ((rs rows) (acc ""))
+    (if (null? rs)
+        acc
+        (loop (cdr rs)
+              (string-append acc
+                             (if (equal? acc "") "" "\n")
+                             (json-encode (car rs)))))))
+
 (define (evo-life:export-trajectories reg opts)
   (let* ((o (if (hash? opts) opts (hash)))
          (r (if (hash? reg) reg (hash)))
          (include-ungated (equal? (hash-ref o "include-ungated" #f) #t))
+         (fmt (let ((f (hash-ref o "format" "json")))
+                (if (string? f) f "json")))
+         (edsl? (or (equal? fmt "jsonl")
+                    (equal? fmt "edsl-patch")
+                    (equal? fmt "edsl")))
          (tracked (hash-keys r))
          (rows (evo-life:decisions))
          (kept (filter
@@ -800,11 +950,17 @@
                               (and (hash? ev)
                                    (not (equal? (hash-ref ev "gate" "none") "none")))))))
                  rows))
-         (json (let loop ((ds kept) (seq 0) (acc (quote ())))
-                 (if (null? ds)
-                     (json-encode (reverse acc))
-                     (loop (cdr ds) (+ seq 1)
-                           (cons (elo-trajectory-record (car ds) r seq) acc)))))
+         (records (let loop ((ds kept) (seq 0) (acc (quote ())))
+                    (if (null? ds)
+                        (reverse acc)
+                        (loop (cdr ds) (+ seq 1)
+                              (cons (if edsl?
+                                        (elo-edsl-sample (car ds) r seq)
+                                        (elo-trajectory-record (car ds) r seq))
+                                    acc)))))
+         (json (if edsl?
+                   (elo-rows-to-jsonl records)
+                   (json-encode records)))
          (path (let ((p (hash-ref o "path" #f)))
                  (if (string? p) p ""))))
     (if (> (string-length path) 0)

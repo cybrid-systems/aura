@@ -1,0 +1,30 @@
+; lifecycle:cone + mutate:rebind :budget must include first-class /
+; higher-order value references (aura#6265).
+(require "std/test" all:)
+
+(test-file "lifecycle_cone_ho.aura")
+
+(test-case "lifecycle-cone:higher-order-budget" (hash "issue" 6265
+                                                     "tags" (list "lifecycle-cone"
+                                                                  "mutate"))
+  (set-code (string-append
+    "(define (apply1 f x) (f x))\n"
+    "(define (ho_target x) (* x 5))\n"
+    "(define (ho_caller x) (apply1 ho_target x))"))
+  (eval-current)
+  (let* ((cone (engine:metrics "lifecycle:cone" "ho_target"))
+         (size (hash-ref cone "size" 0))
+         (radius (hash-ref cone "radius" 0))
+         (deps (hash-ref cone "dependent-count" 0))
+         (rejected
+           (let ((r (try (mutate :rebind "ho_target" "(lambda (x) (* x 6))" "ho-test"
+                                 :budget 1)
+                         (catch (e) e))))
+             (not (equal? r #t)))))
+    (check (hash-ref cone "found" #f))
+    (check (>= size 2))
+    (check (>= radius 1))
+    (check (>= deps 1))
+    (check rejected)))
+
+(test-finish)

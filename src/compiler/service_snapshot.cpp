@@ -2105,6 +2105,13 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     job->fn.region = static_cast<std::uint8_t>(f.region);
     job->fn.source_marker = 0;
     job->fn.provenance = 0;
+    // Issue #6266: carry the hotness/lifecycle unit key into the native tier
+    // so LLVM-compiled prologues call aura_hotness_record_call with the same
+    // identity the interpreter reports.
+    job->fn.hotness_source_id = f.hot_source_id;
+    job->fn.hotness_define_sym = f.hot_define_sym;
+    job->fn.hotness_source_node = f.hot_source_node;
+    job->fn.hotness_body_id = f.hot_body_id;
     slot.local_count = expanded_local_count;
     slot.arg_count = f.arg_count + env_prefix;
     slot.self_cell = self_cell;
