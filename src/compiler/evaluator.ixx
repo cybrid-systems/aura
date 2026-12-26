@@ -14140,59 +14140,76 @@ public:
                                                 const std::vector<FlatHashTable*>& at_mark,
                                                 std::uint64_t mint_serial_limit,
                                                 std::uint64_t* out_live_bytes = nullptr) {
+        // Canonical lock order: hash_tables_mtx_ -> aura_hash_shard_mutex(i) ->
+        // alloc_storage_lock_. Collect dead slots under registry -> alloc, detach and
+        // destroy under registry -> shard (without alloc_storage_lock_), then push to
+        // the reuse freelist under registry -> alloc.
         std::scoped_lock hlock(hash_tables_mtx_);
-        std::scoped_lock lock(alloc_storage_lock_);
         std::size_t live_tables = 0;
         std::uint64_t live_bytes = 0;
-        const auto n = std::min(std::min(seen_hash.size(), at_mark.size()), g_hash_tables.size());
-        for (std::size_t i = 0; i < n; ++i) {
-            if (seen_hash.is_live(i)) {
-                if (g_hash_tables[i] != nullptr) {
-                    ++live_tables;
-                    live_bytes += FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
+        std::vector<std::size_t> to_release;
+        {
+            std::scoped_lock lock(alloc_storage_lock_);
+            const auto n =
+                std::min(std::min(seen_hash.size(), at_mark.size()), g_hash_tables.size());
+            for (std::size_t i = 0; i < n; ++i) {
+                if (seen_hash.is_live(i)) {
+                    if (g_hash_tables[i] != nullptr) {
+                        ++live_tables;
+                        live_bytes += FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
+                    }
+                    continue;
                 }
-                continue;
+                if (i >= hash_owned_.size() || !hash_owned_[i])
+                    continue; // not this evaluator's table
+                if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
+                    continue; // already released
+                // Issue #5714: owned by an active request arena — bulk-released on arena pop.
+                if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
+                    continue;
+                if (g_hash_tables[i] != at_mark[i])
+                    continue; // re-minted since the mark - not the table the mark saw
+                // Issue #5294: minted after this mark collected its roots, so
+                // the walk could not see the owning value yet (a codec building
+                // it in a C++ frame). The next mark judges it.
+                if (i < hash_mint_serial_.size() && hash_mint_serial_[i] > mint_serial_limit)
+                    continue;
+                // Issue #5294: a payload the receiver just got still names this
+                // table until the next channel call (codec_inflight_roots.hh).
+                if (codec_inflight_roots::is_hash_slot_protected(i))
+                    continue;
+                // The owner stamp must still be this evaluator's: a slot
+                // another principal stamped is not this evaluator's table to
+                // release (the mark only saw THIS evaluator's roots).
+                if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
+                    continue;
+                to_release.push_back(i);
             }
-            if (i >= hash_owned_.size() || !hash_owned_[i])
-                continue; // not this evaluator's table
-            if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
-                continue; // already released
-            // Issue #5714: owned by an active request arena — bulk-released on arena pop.
-            if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
-                continue;
-            if (g_hash_tables[i] != at_mark[i])
-                continue; // re-minted since the mark - not the table the mark saw
-            // Issue #5294: minted after this mark collected its roots, so
-            // the walk could not see the owning value yet (a codec building
-            // it in a C++ frame). The next mark judges it.
-            if (i < hash_mint_serial_.size() && hash_mint_serial_[i] > mint_serial_limit)
-                continue;
-            // Issue #5294: a payload the receiver just got still names this
-            // table until the next channel call (codec_inflight_roots.hh).
-            if (codec_inflight_roots::is_hash_slot_protected(i))
-                continue;
-            // The owner stamp must still be this evaluator's: a slot
-            // another principal stamped is not this evaluator's table to
-            // release (the mark only saw THIS evaluator's roots).
-            if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
-                continue;
-            {
-                std::scoped_lock shard_lock(aura_hash_shard_mutex(i));
-                auto* ht = g_hash_tables[i];
-                g_hash_tables[i] = nullptr;
-                if (ht)
+        }
+        if (!to_release.empty()) {
+            for (const std::size_t i : to_release) {
+                FlatHashTable* ht = nullptr;
+                {
+                    std::scoped_lock shard_lock(aura_hash_shard_mutex(i));
+                    ht = g_hash_tables[i];
+                    g_hash_tables[i] = nullptr;
+                }
+                if (ht != nullptr)
                     FlatHashTable::destroy(ht);
+                // Issue #4428: the stamp dies with the slot - a released slot
+                // never carries the old owner's tenant.
+                if (i < g_hash_tenants.size())
+                    g_hash_tenants[i] = 0;
             }
-            // Issue #4428: the stamp dies with the slot - a released slot
-            // never carries the old owner's tenant.
-            if (i < g_hash_tenants.size())
-                g_hash_tenants[i] = 0;
-            hash_owned_[i] = 0;
-            if (hash_on_freelist_.size() <= i)
-                hash_on_freelist_.resize(i + 1, 0);
-            hash_on_freelist_[i] = 1;
-            hash_reuse_freelist_.push_back(i);
-            ++hash_tables_released_;
+            std::scoped_lock lock(alloc_storage_lock_);
+            for (const std::size_t i : to_release) {
+                hash_owned_[i] = 0;
+                if (hash_on_freelist_.size() <= i)
+                    hash_on_freelist_.resize(i + 1, 0);
+                hash_on_freelist_[i] = 1;
+                hash_reuse_freelist_.push_back(i);
+                ++hash_tables_released_;
+            }
         }
         if (out_live_bytes != nullptr)
             *out_live_bytes = live_bytes;

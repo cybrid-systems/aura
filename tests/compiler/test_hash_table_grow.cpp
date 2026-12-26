@@ -18,7 +18,8 @@
 #include "compiler/typed_mutation_audit.h"
 #include "core/capability_model.hh"
 #include "core/workspace_epoch.hh"
-#include "compiler/hash_meta.h" // Issue #4614: FNV-1a 64 string hash contract
+#include "compiler/hash_meta.h"
+#include "compiler/runtime_shared.h" // Issue #4614: FNV-1a 64 string hash contract
 
 #include <cstdlib>
 #include <fstream>
@@ -663,6 +664,82 @@ static void ac6067_hash_copy_concurrent_lock_order() {
           "deadlock");
 }
 
+static void ac_hash_shard_alloc_lock_order() {
+    std::println("\n--- lock-order regression: exit_request_arena vs composite-key hash ops ---");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    // Canonical lock order (runtime_shared.h):
+    //   aura_hash_registry_mutex() -> aura_hash_shard_mutex(hidx) -> alloc_storage_lock_
+    // Create 64 shared hashes covering all 64 shard mutexes so any arena-allocated
+    // hash index collides with an active composite-key hash reader/writer shard.
+    auto setup = cs.eval(R"AURA(
+      (begin
+        (define tables (make-vector 64 #f))
+        (let init ((i 0))
+          (when (< i 64)
+            (let ((h (hash)))
+              (hash-set! h (cons 1 i) i)
+              (hash-set! h 'sym-key (+ i 100))
+              (vector-set! tables i h))
+            (init (+ i 1))))
+        #t)
+    )AURA");
+    CHECK(setup.has_value(), "lock-order AC: setup 64 sharded hashes");
+
+    std::atomic<bool> stop{false};
+    std::atomic<int> arena_iters{0};
+    std::atomic<int> reader_ok{0};
+
+    // 4 arena-teardown threads: allocate hashes inside RequestArenaScope and exit,
+    // exercising Evaluator::exit_request_arena on hash tables across all 64 shards.
+    std::vector<std::thread> arena_threads;
+    for (int t = 0; t < 4; ++t) {
+        arena_threads.emplace_back([&]() {
+            for (int r = 0; r < 400 && !stop.load(std::memory_order_relaxed); ++r) {
+                aura::compiler::Evaluator::RequestArenaScope scope(ev, true);
+                for (int j = 0; j < 64; ++j) {
+                    auto* ht = FlatHashTable::create(8);
+                    if (ht != nullptr)
+                        (void)ev.mint_hash_table(ht);
+                }
+                arena_iters.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+
+    // 4 fibers hammering hash-ref / hash-has-key? / hash-set! with composite/symbol keys
+    // (which acquire aura_hash_shard_mutex(hidx) -> alloc_storage_lock_).
+    auto res = cs.eval(R"AURA(
+      (begin
+        (define done (channel:create 8))
+        (let sp ((w 0))
+          (when (< w 4)
+            (fiber:spawn
+              (let ((kp (cons 1 w)))
+                (let loop ((i 0) (acc 0))
+                  (if (>= i 4000)
+                      (channel:send done acc)
+                      (let ((h (vector-ref tables (modulo (+ i w) 64))))
+                        (hash-set! h kp i)
+                        (let ((v1 (hash-ref h kp 0))
+                              (b1 (if (hash-has-key? h 'sym-key) 1 0)))
+                          (loop (+ i 1) (+ acc v1 b1))))))))
+            (sp (+ w 1))))
+        (let rc ((k 0) (tot 0))
+          (if (< k 4)
+              (rc (+ k 1) (+ tot (channel:recv done)))
+              tot)))
+    )AURA");
+    stop.store(true, std::memory_order_relaxed);
+    for (auto& th : arena_threads)
+        th.join();
+    if (res.has_value() && is_int(*res) && as_int(*res) > 0)
+        reader_ok.store(1, std::memory_order_relaxed);
+    CHECK(reader_ok.load() == 1 && arena_iters.load() > 0,
+          "lock-order AC: concurrent composite-key hash ops + exit_request_arena complete "
+          "without deadlock");
+}
+
 int run_test_hash_table_grow() {
     std::println("=== Issue #2654: language hash table grow ===");
     ac1_hash_literal_16();
@@ -687,6 +764,7 @@ int run_test_hash_table_grow() {
     ac4456_vector_ref_index();
     ac6065_sharded_hash_and_env_tlab();
     ac6067_hash_copy_concurrent_lock_order();
+    ac_hash_shard_alloc_lock_order();
     std::println("\n=== #2654/#3235/#4456: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

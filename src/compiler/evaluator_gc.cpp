@@ -4669,67 +4669,84 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.sweep_cursor = 0;
                     continue;
                 }
+                // Canonical lock order: hash_tables_mtx_ -> aura_hash_shard_mutex(i) ->
+                // alloc_storage_lock_. Collect dead slots under registry -> alloc, detach and
+                // destroy under registry -> shard (without alloc_storage_lock_), then push to
+                // the reuse freelist under registry -> alloc.
                 std::scoped_lock hlock(hash_tables_mtx_);
-                std::scoped_lock lock(alloc_storage_lock_);
-                auto& hash_marks = st.marks.marks<HeapKind::Hash>();
-                const std::size_t hash_n =
-                    std::min({hash_marks.size(), st.hash_at_mark.size(), g_hash_tables.size()});
-                const std::size_t start = st.sweep_cursor;
-                const std::size_t end = std::min(hash_n, start + kHashSweepChunk);
-                std::size_t i = start;
-                while (i < end) {
-                    const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
-                    for (; i < sub_end; ++i) {
-                        if (hash_marks.is_live(i)) {
-                            hash_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
-                            if (g_hash_tables[i] != nullptr) {
-                                ++st.live_hash_units;
-                                st.live_hash_bytes +=
-                                    FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
+                std::vector<std::size_t> to_release;
+                {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    auto& hash_marks = st.marks.marks<HeapKind::Hash>();
+                    const std::size_t hash_n =
+                        std::min({hash_marks.size(), st.hash_at_mark.size(), g_hash_tables.size()});
+                    const std::size_t start = st.sweep_cursor;
+                    const std::size_t end = std::min(hash_n, start + kHashSweepChunk);
+                    std::size_t i = start;
+                    while (i < end) {
+                        const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                        for (; i < sub_end; ++i) {
+                            if (hash_marks.is_live(i)) {
+                                hash_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
+                                if (g_hash_tables[i] != nullptr) {
+                                    ++st.live_hash_units;
+                                    st.live_hash_bytes +=
+                                        FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
+                                }
+                                continue;
                             }
-                            continue;
+                            if (i >= hash_owned_.size() || !hash_owned_[i])
+                                continue;
+                            if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
+                                continue;
+                            if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
+                                continue;
+                            if (g_hash_tables[i] != st.hash_at_mark[i])
+                                continue;
+                            if (i < hash_mint_serial_.size() &&
+                                hash_mint_serial_[i] > st.hash_mint_limit)
+                                continue;
+                            if (codec_inflight_roots::is_hash_slot_protected(i))
+                                continue;
+                            if (i < g_hash_tenants.size() &&
+                                g_hash_tenants[i] != capability_tenant_id_)
+                                continue;
+                            to_release.push_back(i);
                         }
-                        if (i >= hash_owned_.size() || !hash_owned_[i])
-                            continue;
-                        if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
-                            continue;
-                        if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
-                            continue;
-                        if (g_hash_tables[i] != st.hash_at_mark[i])
-                            continue;
-                        if (i < hash_mint_serial_.size() &&
-                            hash_mint_serial_[i] > st.hash_mint_limit)
-                            continue;
-                        if (codec_inflight_roots::is_hash_slot_protected(i))
-                            continue;
-                        if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
-                            continue;
+                        if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                            break;
+                    }
+                    st.sweep_cursor = i;
+                    did_sweep_work = true;
+                    if (st.sweep_cursor >= hash_n) {
+                        st.sticky_old_hash_units = st.live_hash_units;
+                        st.sticky_old_hash_bytes = st.live_hash_bytes;
+                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Floats);
+                        st.sweep_cursor = 0;
+                    }
+                }
+                if (!to_release.empty()) {
+                    for (const std::size_t idx : to_release) {
+                        FlatHashTable* ht = nullptr;
                         {
-                            std::scoped_lock shard_lock(aura_hash_shard_mutex(i));
-                            auto* ht = g_hash_tables[i];
-                            g_hash_tables[i] = nullptr;
-                            if (ht)
-                                FlatHashTable::destroy(ht);
+                            std::scoped_lock shard_lock(aura_hash_shard_mutex(idx));
+                            ht = g_hash_tables[idx];
+                            g_hash_tables[idx] = nullptr;
                         }
-                        if (i < g_hash_tenants.size())
-                            g_hash_tenants[i] = 0;
-                        hash_owned_[i] = 0;
-                        if (hash_on_freelist_.size() <= i)
-                            hash_on_freelist_.resize(i + 1, 0);
-                        hash_on_freelist_[i] = 1;
-                        hash_reuse_freelist_.push_back(i);
+                        if (ht != nullptr)
+                            FlatHashTable::destroy(ht);
+                        if (idx < g_hash_tenants.size())
+                            g_hash_tenants[idx] = 0;
+                    }
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    for (const std::size_t idx : to_release) {
+                        hash_owned_[idx] = 0;
+                        if (hash_on_freelist_.size() <= idx)
+                            hash_on_freelist_.resize(idx + 1, 0);
+                        hash_on_freelist_[idx] = 1;
+                        hash_reuse_freelist_.push_back(idx);
                         ++hash_tables_released_;
                     }
-                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
-                        break;
-                }
-                st.sweep_cursor = i;
-                did_sweep_work = true;
-                if (st.sweep_cursor >= hash_n) {
-                    st.sticky_old_hash_units = st.live_hash_units;
-                    st.sticky_old_hash_bytes = st.live_hash_bytes;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Floats);
-                    st.sweep_cursor = 0;
                 }
             } else if (st.sweep_stage == SweepStage::Floats) {
                 // Stage 5: float pool
@@ -6509,7 +6526,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         }
         if (types::is_hash(v)) {
             const auto hidx = static_cast<std::size_t>(types::as_hash_idx(v));
-            std::scoped_lock hlock(hash_tables_mtx_, aura_hash_shard_mutex(hidx));
+            std::scoped_lock hlock(hash_tables_mtx_);
+            std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
             return hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] != 0;
         }
         if (types::is_cell(v)) {
@@ -6665,7 +6683,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             const auto hidx = static_cast<std::size_t>(types::as_hash_idx(v));
             std::vector<types::EvalValue> children;
             {
-                std::scoped_lock hlock(hash_tables_mtx_, aura_hash_shard_mutex(hidx));
+                std::scoped_lock hlock(hash_tables_mtx_);
+                std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
                 // Issue #6182: a shared-heap hash's reachable subgraph is
                 // already shared (insert barriers promote incoming values);
                 // skip the whole table instead of rescanning its slots.
@@ -6942,51 +6961,67 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
             reclaimed += string_heap_.release_arena_slots(dead_strings, do_poison);
         }
     }
-    // Hash tables (lock order: hash_tables_mtx_ before alloc_storage_lock_)
+    // Hash tables (canonical lock order: hash_tables_mtx_ -> aura_hash_shard_mutex(hidx) ->
+    // alloc_storage_lock_). Detach and destroy tables under registry -> shard before taking
+    // alloc_storage_lock_ for mark/freelist bookkeeping so we never invert shard -> alloc.
     if (frame->hashes_head != nullptr) {
         std::scoped_lock hlock(hash_tables_mtx_);
-        std::scoped_lock lock(alloc_storage_lock_);
+        std::vector<std::size_t> cleared_owners;
+        std::vector<std::size_t> destroyed_hashes;
         for (auto* c = frame->hashes_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
                 const auto hidx = static_cast<std::size_t>(c->ids[i]);
                 if (hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] == fid) {
                     hash_arena_owner_[hidx] = 0;
-                    if (sticky_eval_enabled() && inc_gc_ != nullptr && inc_gc_->sticky_valid &&
-                        !inc_gc_active_.load(std::memory_order_acquire) &&
-                        hidx < inc_gc_->marks.marks<HeapKind::Hash>().size()) {
-                        inc_gc_->marks.marks<HeapKind::Hash>().clear_in_sweep(hidx,
-                                                                              GcMarkStage::Idle);
-                    }
+                    cleared_owners.push_back(hidx);
                     if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
+                        FlatHashTable* ht = nullptr;
                         {
                             std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
-                            auto* ht = g_hash_tables[hidx];
+                            ht = g_hash_tables[hidx];
                             g_hash_tables[hidx] = nullptr;
-                            if (ht != nullptr) {
-                                if (do_poison) {
-                                    std::memset(ht->metadata(), aura::req_arena::kPoisonByte,
-                                                static_cast<std::size_t>(ht->capacity));
-                                }
-                                FlatHashTable::destroy(ht);
+                        }
+                        if (ht != nullptr) {
+                            if (do_poison) {
+                                std::memset(ht->metadata(), aura::req_arena::kPoisonByte,
+                                            static_cast<std::size_t>(ht->capacity));
                             }
+                            FlatHashTable::destroy(ht);
                         }
-                        if (hash_on_freelist_.size() <= hidx)
-                            hash_on_freelist_.resize(hidx + 1, 0);
-                        if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
-                            [[unlikely]] {
-                            if (hidx < inc_gc_->marks.marks<HeapKind::Hash>().size())
-                                inc_gc_->marks.marks<HeapKind::Hash>().clear_in_sweep(
-                                    hidx, GcMarkStage::Sweeping);
-                            if (hidx < inc_gc_->hash_at_mark.size())
-                                inc_gc_->hash_at_mark[hidx] = nullptr;
-                        }
-                        if (!hash_on_freelist_[hidx]) {
-                            hash_on_freelist_[hidx] = 1;
-                            hash_reuse_freelist_.push_back(hidx);
-                            ++hash_tables_released_;
-                            ++reclaimed;
-                        }
+                        destroyed_hashes.push_back(hidx);
                     }
+                }
+            }
+        }
+        if (!cleared_owners.empty() || !destroyed_hashes.empty()) {
+            std::scoped_lock lock(alloc_storage_lock_);
+            const bool sticky_clear = sticky_eval_enabled() && inc_gc_ != nullptr &&
+                                      inc_gc_->sticky_valid &&
+                                      !inc_gc_active_.load(std::memory_order_acquire);
+            if (sticky_clear) {
+                auto& hmarks = inc_gc_->marks.marks<HeapKind::Hash>();
+                for (const std::size_t hidx : cleared_owners) {
+                    if (hidx < hmarks.size())
+                        hmarks.clear_in_sweep(hidx, GcMarkStage::Idle);
+                }
+            }
+            const bool inc_active =
+                inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr;
+            for (const std::size_t hidx : destroyed_hashes) {
+                if (hash_on_freelist_.size() <= hidx)
+                    hash_on_freelist_.resize(hidx + 1, 0);
+                if (inc_active) [[unlikely]] {
+                    if (hidx < inc_gc_->marks.marks<HeapKind::Hash>().size())
+                        inc_gc_->marks.marks<HeapKind::Hash>().clear_in_sweep(
+                            hidx, GcMarkStage::Sweeping);
+                    if (hidx < inc_gc_->hash_at_mark.size())
+                        inc_gc_->hash_at_mark[hidx] = nullptr;
+                }
+                if (!hash_on_freelist_[hidx]) {
+                    hash_on_freelist_[hidx] = 1;
+                    hash_reuse_freelist_.push_back(hidx);
+                    ++hash_tables_released_;
+                    ++reclaimed;
                 }
             }
         }
