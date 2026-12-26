@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-25 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-26 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -2187,7 +2187,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_open_issues_meta_batch.cpp` (—) [batch_driver, domain_suite, theme_core] — Issue #514/#515/#516/#517/#520 (#1978 renamed): issue# moved from filename to header.
 - `tests/orch/test_orch_obs_facade.cpp` (—) [large, domain_suite, theme_orch] — tests/orch/test_orch_obs_facade.cpp
 - `tests/compiler/test_orch_scope_child.cpp` (—) [domain_suite, theme_compiler] — AC1: spawn_child hierarchy + cancel_all top-down propagation
-- `tests/compiler/test_panic_defer_after_densify.cpp` (—) [domain_suite, theme_compiler] — AC1: Soft / no densify / no panic → free path (zero clear/rearm)
+- `tests/compiler/test_panic_defer_after_densify.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Soft / no densify / no panic → free path (zero clear/rearm)
 - `tests/compiler/test_partial_cone_cap.cpp` (—) [domain_suite, theme_compiler] — AC1: soft overflow metric + cap path source-cite (≤ soft or overflow)
 - `tests/compiler/test_pass_contracts_hotpath_closed_loop.cpp` (—) [domain_suite, theme_compiler] — Issue #381/#406/#506/#571 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_pattern_structural_index_closed_loop.cpp` (—) [domain_suite, theme_compiler] — Issue #211/#421/#423/#547/#554 (#1978 renamed): issue# moved from filename to header.

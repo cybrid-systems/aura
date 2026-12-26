@@ -360,6 +360,158 @@ static void ac6183_real_panic_residual_still_detected() {
         apply_dev_audit_defaults();
 }
 
+// Issue #6260: heap-slot auto-guards (vector-set! / hash-set! / set-car!)
+// skip save_panic_checkpoint() (had_panic_checkpoint_ == false). When an outer
+// PanicCheckpoint is already live on the Evaluator (explicit (panic-checkpoint)
+// or prior non-production partial recovery), ~MutationBoundaryGuard must NOT
+// clear that live checkpoint's gc_defer in Phase 3 / residual-defer policy /
+// Phase 5 hard gate; otherwise Phase 5 immediately fails panic_residual_ok and
+// latches AdmissionRejected: concurrency-health:densify-fail.
+static void ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer() {
+    std::println("\n--- #6260: heap-slot write preserves live PanicCheckpoint gc_defer ---");
+    using aura::compiler::typed_audit::apply_dev_audit_defaults;
+    using aura::compiler::typed_audit::apply_production_audit_defaults;
+    using aura::compiler::typed_audit::production_defaults_active;
+    using aura::compiler::types::as_bool;
+    using aura::compiler::types::is_bool;
+
+    const bool was_prod = production_defaults_active();
+    const int was_moving = aura::ast::moving_compact_enabled();
+
+    // Case 1: Dev/Moving mode — (panic-checkpoint) + vector-set! / hash-set! / set-car!
+    // followed by (try (mutate :rebind ...)) and nested try, plus failed rebind recovery.
+    {
+        apply_dev_audit_defaults();
+        aura::ast::set_moving_compact_enabled(1);
+        ac6183_reset_admit_face();
+
+        CompilerService cs;
+        CHECK(cs.eval("(set-code \"(define (g6260 x) (* x 2)) (define (f6260 x) (g6260 x))\")")
+                  .has_value(),
+              "#6260: workspace seeded");
+        CHECK(cs.eval("(eval-current)").has_value(), "#6260: workspace evaluated");
+        CHECK(cs.eval("(define v6260 (vector 1 2 3))").has_value(), "#6260: vector seeded");
+        CHECK(cs.eval("(define h6260 (hash))").has_value(), "#6260: hash seeded");
+        CHECK(cs.eval("(define p6260 (cons 1 2))").has_value(), "#6260: pair seeded");
+
+        auto& ev = cs.evaluator();
+        const auto fail0 = aura::core::densify_consistency::densify_consistency_fail_total();
+        const auto resdef0 = href(cs, "mutation-boundary-residual-defer-total");
+        const auto resid0 = href_gc_defer(cs, "steal-densify-linear-type-fail-residual-total");
+
+        auto cp_r = cs.eval("(panic-checkpoint)");
+        CHECK(cp_r.has_value() && is_bool(*cp_r) && as_bool(*cp_r),
+              "#6260: (panic-checkpoint) succeeded");
+        CHECK(ev.has_panic_checkpoint(), "#6260: PanicCheckpoint live before heap-slot writes");
+        CHECK(aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260: gc_defer armed before heap-slot writes");
+
+        CHECK(cs.eval("(vector-set! v6260 0 42)").has_value(), "#6260: vector-set! ok");
+        CHECK(ev.has_panic_checkpoint(), "#6260: PanicCheckpoint still live after vector-set!");
+        CHECK(aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260: gc_defer preserved after vector-set!");
+        CHECK(aura::core::densify_consistency::densify_consistency_fail_total() == fail0,
+              "#6260: no densify panic_residual failure after vector-set!");
+
+        CHECK(cs.eval("(hash-set! h6260 \"k\" 7)").has_value(), "#6260: hash-set! ok");
+        CHECK(cs.eval("(set-car! p6260 9)").has_value(), "#6260: set-car! ok");
+        CHECK(ev.has_panic_checkpoint(),
+              "#6260: PanicCheckpoint still live after hash-set!/set-car!");
+        CHECK(aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260: gc_defer preserved after hash-set!/set-car!");
+        CHECK(aura::core::densify_consistency::densify_consistency_fail_total() == fail0,
+              "#6260: no densify fail after hash-set!/set-car!");
+        CHECK(href(cs, "mutation-boundary-residual-defer-total") == resdef0,
+              "#6260: live PanicCheckpoint defer not counted as residual");
+        CHECK(href_gc_defer(cs, "steal-densify-linear-type-fail-residual-total") == resid0,
+              "#6260: steal_densify_linear_type_fail_residual_total unchanged");
+
+        // Subsequent (try (mutate :rebind ...)) must succeed, not densify-fail.
+        auto rb1 =
+            cs.eval("(try (mutate :rebind \"f6260\" \"(define (f6260 x) (+ (g6260 x) 1))\" \"ok\") "
+                    "(catch (e) e))");
+        CHECK(rb1.has_value() && is_bool(*rb1) && as_bool(*rb1),
+              "#6260: try + mutate:rebind succeeds after heap-slot writes");
+        CHECK(!ev.has_panic_checkpoint(), "#6260: mutate:rebind commit cleared PanicCheckpoint");
+        CHECK(!aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260: mutate:rebind commit released gc_defer");
+
+        // Nested try + mutate:rebind succeeds; failed rebind inside try rolls back cleanly.
+        auto rb2 =
+            cs.eval("(try (try (mutate :rebind \"f6260\" \"(define (f6260 x) (+ (g6260 x) 2))\" "
+                    "\"nested\") (catch (e) e)) (catch (e) e))");
+        CHECK(rb2.has_value() && is_bool(*rb2) && as_bool(*rb2),
+              "#6260: nested try + mutate:rebind succeeds");
+        auto rb_bad = cs.eval("(try (mutate :rebind \"f6260\" \"(define (f6260 x) (+ x\" \"bad\") "
+                              "(catch (e) #f))");
+        CHECK(rb_bad.has_value(), "#6260: failed mutate:rebind inside try returns cleanly");
+        CHECK(cs.eval("(vector-set! v6260 1 99)").has_value(),
+              "#6260: vector-set! still succeeds after failed rebind");
+        CHECK(aura::core::densify_consistency::densify_consistency_fail_total() == fail0,
+              "#6260: zero densify failures across try/rebind/heap-slot sequence");
+
+        // (panic-checkpoint) + vector-set! + (panic-restore) cleans up cleanly.
+        CHECK(cs.eval("(panic-checkpoint)").has_value(), "#6260: second panic-checkpoint");
+        CHECK(cs.eval("(vector-set! v6260 2 100)").has_value(),
+              "#6260: vector-set! before restore");
+        CHECK(aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260: gc_defer still armed before panic-restore");
+        auto rest = cs.eval("(panic-restore)");
+        CHECK(rest.has_value() && is_bool(*rest) && as_bool(*rest),
+              "#6260: panic-restore succeeded");
+        CHECK(!ev.has_panic_checkpoint(), "#6260: panic-restore cleared PanicCheckpoint");
+        CHECK(!aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260: panic-restore released gc_defer");
+    }
+
+    // Case 2: Production defaults + Moving compact — live PanicCheckpoint + vector-set!
+    // must keep gc_defer armed and not trip gate_outermost_exit_residual_and_pin.
+    {
+        apply_production_audit_defaults();
+        aura::ast::set_moving_compact_enabled(0);
+        ac6183_reset_admit_face();
+
+        CompilerService cs;
+        CHECK(cs.eval("(set-code \"(define (p6260 x) (+ x 1))\")").has_value(),
+              "#6260 prod: workspace seeded");
+        CHECK(cs.eval("(eval-current)").has_value(), "#6260 prod: workspace evaluated");
+        CHECK(cs.eval("(define vp6260 (vector 1 2 3))").has_value(), "#6260 prod: vector seeded");
+        // Moving compact owns the heap-slot write boundary below; enable it
+        // after seeding so the case isolates #6260 (not workspace reparse pins).
+        aura::ast::set_moving_compact_enabled(1);
+        ac6183_reset_admit_face();
+
+        auto& ev = cs.evaluator();
+        const auto fail0 = aura::core::densify_consistency::densify_consistency_fail_total();
+        CHECK(ev.save_panic_checkpoint(), "#6260 prod: save_panic_checkpoint");
+        CHECK(cs.eval("(vector-set! vp6260 0 77)").has_value(), "#6260 prod: vector-set! ok");
+        CHECK(ev.has_panic_checkpoint(),
+              "#6260 prod: PanicCheckpoint still live after vector-set!");
+        CHECK(aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260 prod: gc_defer still armed after vector-set!");
+        CHECK(aura::core::densify_consistency::densify_consistency_fail_total() == fail0,
+              "#6260 prod: no densify fail on vector-set! under live PanicCheckpoint");
+        ev.commit_panic_checkpoint();
+
+        // Real leaked defer WITHOUT a live PanicCheckpoint must still be drained on exit.
+        CHECK(!ev.has_panic_checkpoint(), "#6260 prod: no live PanicCheckpoint");
+        (void)aura::gc_hooks::try_arm_gc_defer_pending_panic_for(static_cast<void*>(&ev));
+        CHECK(aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260 prod: synthetic orphan defer armed");
+        CHECK(cs.eval("(vector-set! vp6260 1 88)").has_value(),
+              "#6260 prod: vector-set! drains orphan defer");
+        CHECK(!aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(&ev)),
+              "#6260 prod: orphan defer without live checkpoint still drained");
+    }
+
+    ac6183_reset_admit_face();
+    aura::ast::set_moving_compact_enabled(was_moving);
+    if (was_prod)
+        apply_production_audit_defaults();
+    else
+        apply_dev_audit_defaults();
+}
+
 } // namespace
 
 int run_test_panic_defer_after_densify() {
@@ -377,6 +529,7 @@ int run_test_panic_defer_after_densify() {
     ac9_build_gate_wiring_source_cite();
     ac6183_peer_hold_is_not_panic_residual();
     ac6183_real_panic_residual_still_detected();
+    ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer();
     std::println("\n=== #2364 + #2598: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

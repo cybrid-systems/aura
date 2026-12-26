@@ -257,23 +257,23 @@ def main() -> int:
     release = _between(ixx, "std::size_t release_unreachable_hash_tables(", "hash_table_free_slots()")
     must(bool(release), "AC3: the release body found")
     must(
-        "FlatHashTable::destroy(ht);" in release,
+        "FlatHashTable::destroy(table);" in release,
         "AC3: the release frees the unreachable table's block",
     )
     must(
-        "g_hash_tables[i] = nullptr;" in release,
+        "g_hash_tables[slot_idx] = nullptr;" in release,
         "AC3: the release clears the released slot",
     )
     must(
-        "g_hash_tenants[i] = 0;" in release,
+        "g_hash_tenants[slot_idx] = 0;" in release,
         "AC3: the release resets the owner stamp (#4428)",
     )
     must(
-        "hash_reuse_freelist_.push_back(i);" in release,
+        "hash_reuse_freelist_.push_back(slot_idx);" in release,
         "AC3: the release puts the slot on the free list",
     )
     must(
-        "hash_owned_[i]" in release,
+        "hash_owned_[slot_idx]" in release,
         "AC3: the release only touches a table this evaluator minted",
     )
     must(

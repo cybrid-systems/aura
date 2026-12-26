@@ -6458,7 +6458,11 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
     // release would no-op while table depth from steal-orphan / external arm
     // could remain — a while(release) loop would spin forever.
     if (outermost && success) {
-        if (aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(ev_)))
+        // Issue #6260: a heap-slot-only guard (had_panic_checkpoint_ == false)
+        // must not strip gc_defer while an outer live PanicCheckpoint still
+        // depends on it; otherwise Phase 5 fails panic_residual_ok.
+        if (!ev_->has_panic_checkpoint() &&
+            aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(ev_)))
             (void)aura::gc_hooks::clear_gc_defer_for_evaluator(static_cast<void*>(ev_));
         if (!had_panic_checkpoint_) {
             if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
@@ -6595,15 +6599,21 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // defer_reasons_snapshot(); if zero, skip the entire
             // residual block (no extra clears / bumps / abort probes).
             const auto residual = aura::gc_hooks::defer_reasons_snapshot();
-            // Issue #6183: a live peer MutationBoundaryGuard's process-wide
-            // MutationHold bit (or another evaluator's in-flight defer) is
-            // active defer, not residual left by THIS exit. residual_defer_leftover()
-            // masks a live peer MutationHold (#5992); gate the residual policy
-            // block on it so concurrent guards do not bump residual metrics,
-            // force-clear/heal a peer's state, or trip Hard-policy abort.
             if (residual != 0) {
-                if (!aura::gc_hooks::residual_defer_leftover()) {
-                    // Live peer MutationHold is active defer, not residual.
+                // Issue #6260: a live outer PanicCheckpoint owns this
+                // evaluator's gc_defer; it is active defer, not residual.
+                const bool live_outer_panic_cp =
+                    ev_->has_panic_checkpoint() &&
+                    aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(ev_));
+                // Issue #6183: a live peer MutationBoundaryGuard's process-wide
+                // MutationHold bit (or another evaluator's in-flight defer) is
+                // active defer, not residual left by THIS exit. residual_defer_leftover()
+                // masks a live peer MutationHold (#5992); gate the residual policy
+                // block on it so concurrent guards do not bump residual metrics,
+                // force-clear/heal a peer's state, or trip Hard-policy abort.
+                if (live_outer_panic_cp || !aura::gc_hooks::residual_defer_leftover()) {
+                    // Live outer PanicCheckpoint or peer MutationHold is active
+                    // defer, not residual.
                 } else {
                     if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
                         m->mutation_boundary_residual_defer_total.fetch_add(
@@ -6739,7 +6749,10 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // defer (success *and* failure). Partial recovery (failed +
             // checkpoint left armed) intentionally keeps defer — skip.
             // Other failures: production Clear force-clears; Soft observes.
-            const bool partial_recovery = had_panic_checkpoint_ && !panic_handled;
+            const bool partial_recovery =
+                (had_panic_checkpoint_ && !panic_handled) ||
+                (ev_->has_panic_checkpoint() &&
+                 aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(ev_)));
             if (!partial_recovery) {
                 const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
                 const bool dev_off =
@@ -7521,7 +7534,10 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         // fail-closed (independent counters; both can fire on one exit).
         // Intentional partial recovery keeps residual armed — skip.
         {
-            const bool partial_recovery = !success && had_panic_checkpoint_ && !panic_handled;
+            const bool partial_recovery =
+                (!success && had_panic_checkpoint_ && !panic_handled) ||
+                (ev_->has_panic_checkpoint() &&
+                 aura::gc_hooks::gc_deferred_for_evaluator(static_cast<void*>(ev_)));
             if (!partial_recovery) {
                 const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
                 const bool dev_off =

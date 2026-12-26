@@ -14144,15 +14144,15 @@ public:
         // alloc_storage_lock_. Collect dead slots under registry -> alloc, detach and
         // destroy under registry -> shard (without alloc_storage_lock_), then push to
         // the reuse freelist under registry -> alloc.
-        std::scoped_lock hlock(hash_tables_mtx_);
+        const std::scoped_lock hlock(hash_tables_mtx_);
         std::size_t live_tables = 0;
         std::uint64_t live_bytes = 0;
         std::vector<std::size_t> to_release;
         {
-            std::scoped_lock lock(alloc_storage_lock_);
-            const auto n =
+            const std::scoped_lock alloc_lock(alloc_storage_lock_);
+            const auto slot_count =
                 std::min(std::min(seen_hash.size(), at_mark.size()), g_hash_tables.size());
-            for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t i = 0; i < slot_count; ++i) {
                 if (seen_hash.is_live(i)) {
                     if (g_hash_tables[i] != nullptr) {
                         ++live_tables;
@@ -14187,27 +14187,27 @@ public:
             }
         }
         if (!to_release.empty()) {
-            for (const std::size_t i : to_release) {
-                FlatHashTable* ht = nullptr;
+            for (const std::size_t slot_idx : to_release) {
+                FlatHashTable* table = nullptr;
                 {
-                    std::scoped_lock shard_lock(aura_hash_shard_mutex(i));
-                    ht = g_hash_tables[i];
-                    g_hash_tables[i] = nullptr;
+                    const std::scoped_lock shard_lock(aura_hash_shard_mutex(slot_idx));
+                    table = g_hash_tables[slot_idx];
+                    g_hash_tables[slot_idx] = nullptr;
                 }
-                if (ht != nullptr)
-                    FlatHashTable::destroy(ht);
+                if (table != nullptr)
+                    FlatHashTable::destroy(table);
                 // Issue #4428: the stamp dies with the slot - a released slot
                 // never carries the old owner's tenant.
-                if (i < g_hash_tenants.size())
-                    g_hash_tenants[i] = 0;
+                if (slot_idx < g_hash_tenants.size())
+                    g_hash_tenants[slot_idx] = 0;
             }
-            std::scoped_lock lock(alloc_storage_lock_);
-            for (const std::size_t i : to_release) {
-                hash_owned_[i] = 0;
-                if (hash_on_freelist_.size() <= i)
-                    hash_on_freelist_.resize(i + 1, 0);
-                hash_on_freelist_[i] = 1;
-                hash_reuse_freelist_.push_back(i);
+            const std::scoped_lock freelist_lock(alloc_storage_lock_);
+            for (const std::size_t slot_idx : to_release) {
+                hash_owned_[slot_idx] = 0;
+                if (hash_on_freelist_.size() <= slot_idx)
+                    hash_on_freelist_.resize(slot_idx + 1, 0);
+                hash_on_freelist_[slot_idx] = 1;
+                hash_reuse_freelist_.push_back(slot_idx);
                 ++hash_tables_released_;
             }
         }
