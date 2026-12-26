@@ -100,14 +100,19 @@ int main(void) {
     }
     double best = 1e30;
     volatile double sink = 0.0;
+#ifdef CLOCK_THREAD_CPUTIME_ID
+    const clockid_t clk = CLOCK_THREAD_CPUTIME_ID;
+#else
+    const clockid_t clk = CLOCK_MONOTONIC;
+#endif
     for (int rep = 0; rep < 3; ++rep) {
         struct timespec t0, t1;
-        clock_gettime(CLOCK_MONOTONIC, &t0);
+        clock_gettime(clk, &t0);
         for (int k = 0; k < N; ++k) {
             a[k % D] += 1e-12;
             sink += aura_vec_pair_metric_f64(a, b, D, AURA_METRIC_COSINE);
         }
-        clock_gettime(CLOCK_MONOTONIC, &t1);
+        clock_gettime(clk, &t1);
         double ns = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / N;
         if (ns < best)
             best = ns;

@@ -14,6 +14,12 @@
 #else
 #define AURA_HOT_HAVE_X86_SIMD 0
 #endif
+#if defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#include <arm_neon.h>
+#define AURA_HOT_HAVE_ARM64_NEON 1
+#else
+#define AURA_HOT_HAVE_ARM64_NEON 0
+#endif
 /* ── Portable 32-byte aligned allocation (C17 strict) ──────────── */
 static void* aura_aligned_alloc32(size_t bytes) {
     size_t total;
@@ -915,6 +921,52 @@ static double l2sq_f64_scalar(const double* a, const double* b, size_t n) {
     }
     return acc;
 }
+#if AURA_HOT_HAVE_ARM64_NEON
+static double cosine_f64_neon(const double* a, const double* b, size_t n) {
+    float64x2_t d0 = vdupq_n_f64(0.0);
+    float64x2_t d1 = vdupq_n_f64(0.0);
+    float64x2_t na0 = vdupq_n_f64(0.0);
+    float64x2_t na1 = vdupq_n_f64(0.0);
+    float64x2_t nb0 = vdupq_n_f64(0.0);
+    float64x2_t nb1 = vdupq_n_f64(0.0);
+    size_t i = 0u;
+    for (; i + 4u <= n; i += 4u) {
+        float64x2_t va0 = vld1q_f64(a + i);
+        float64x2_t vb0 = vld1q_f64(b + i);
+        float64x2_t va1 = vld1q_f64(a + i + 2u);
+        float64x2_t vb1 = vld1q_f64(b + i + 2u);
+        d0 = vfmaq_f64(d0, va0, vb0);
+        na0 = vfmaq_f64(na0, va0, va0);
+        nb0 = vfmaq_f64(nb0, vb0, vb0);
+        d1 = vfmaq_f64(d1, va1, vb1);
+        na1 = vfmaq_f64(na1, va1, va1);
+        nb1 = vfmaq_f64(nb1, vb1, vb1);
+    }
+    for (; i + 2u <= n; i += 2u) {
+        float64x2_t va0 = vld1q_f64(a + i);
+        float64x2_t vb0 = vld1q_f64(b + i);
+        d0 = vfmaq_f64(d0, va0, vb0);
+        na0 = vfmaq_f64(na0, va0, va0);
+        nb0 = vfmaq_f64(nb0, vb0, vb0);
+    }
+    d0 = vaddq_f64(d0, d1);
+    na0 = vaddq_f64(na0, na1);
+    nb0 = vaddq_f64(nb0, nb1);
+    double d = vaddvq_f64(d0);
+    double na = vaddvq_f64(na0);
+    double nb = vaddvq_f64(nb0);
+    for (; i < n; ++i) {
+        double x = a[i];
+        double y = b[i];
+        d += x * y;
+        na += x * x;
+        nb += y * y;
+    }
+    if (na <= 0.0 || nb <= 0.0)
+        return 0.0;
+    return d / (sqrt(na) * sqrt(nb));
+}
+#else
 static double cosine_f64_scalar(const double* a, const double* b, size_t n) {
     double d0 = 0.0, d1 = 0.0;
     double na0 = 0.0, na1 = 0.0;
@@ -943,6 +995,7 @@ static double cosine_f64_scalar(const double* a, const double* b, size_t n) {
         return 0.0;
     return d / (sqrt(na) * sqrt(nb));
 }
+#endif /* AURA_HOT_HAVE_ARM64_NEON */
 int64_t aura_vec_pack_f32(const float* data, size_t rows, size_t dim) {
     if (!data || rows == 0u || dim == 0u)
         return 0;
@@ -1350,6 +1403,8 @@ double aura_vec_pair_metric_f64(const double* a, const double* b, size_t dim, in
     /* Cosine */
 #if AURA_HOT_HAVE_X86_SIMD
     return has_avx2_fma() ? cosine_f64_avx2(a, b, dim) : cosine_f64_scalar(a, b, dim);
+#elif AURA_HOT_HAVE_ARM64_NEON
+    return cosine_f64_neon(a, b, dim);
 #else
     return cosine_f64_scalar(a, b, dim);
 #endif
