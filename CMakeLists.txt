@@ -216,6 +216,7 @@ set(AURA_SERVICE_SOURCE_FILES
     src/compiler/service_snapshot.cpp
     src/compiler/service_typed_mutate.cpp
 )
+
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -332,6 +333,12 @@ endif()
 # a later plain reconfigure tracks HEAD again (pass -D again to pin a sha).
 include(${CMAKE_SOURCE_DIR}/cmake/AuraBuildInfoTarget.cmake)
 aura_setup_build_info()
+
+# SHA header must rebuild service_module_io.cpp (keeps BMI out of service.ixx).
+if(DEFINED AURA_BUILD_INFO_HEADER)
+  set_source_files_properties(src/compiler/service_module_io.cpp PROPERTIES
+    OBJECT_DEPENDS "${AURA_BUILD_INFO_HEADER}")
+endif()
 set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "AURA_BUILD_VERSION=\"${AURA_BUILD_VERSION}\"")
 # Issue #5213: module disk-cache keys must change with the binary; both

@@ -65,7 +65,6 @@ module;
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include "aura_build_info.h" // Issue #6159: build-time generated git sha
 #include <poll.h>
 #include <ctime> // Issue #6030: tier2 upgrade short-script CPU gate
 #include "serve/fiber.h"
@@ -2895,17 +2894,10 @@ public:
             tail += "_";
             tail += std::to_string(aura::compiler::fingerprint::compute_body_hash(source));
         }
-        std::string sha = AURA_BUILD_GIT_SHA;
-        for (auto& c : sha) {
-            const bool hex =
-                (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-            if (!hex)
-                c = '_';
-        }
-        if (sha.empty())
-            sha = "unknown";
+        // Build SHA is resolved outside this module interface so a
+        // commit-only change does not invalidate this module BMI (#6159 / CI cache).
         tail += "_";
-        tail += sha;
+        tail += sanitized_build_sha_();
         // Issue #5539: mkstemp writes "<file>.XXXXXX". The directory entry
         // has to fit in NAME_MAX (255). A deep module path used to pass
         // that and the write failed, so the module never hit disk. Short
@@ -2994,16 +2986,9 @@ public:
             return {};
         return dir + "module_fingerprints.idx";
     }
-    static std::string sanitized_build_sha_() {
-        std::string sha = AURA_BUILD_GIT_SHA;
-        for (auto& c : sha) {
-            const bool hex =
-                (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-            if (!hex)
-                c = '_';
-        }
-        return sha.empty() ? std::string("unknown") : sha;
-    }
+    // Defined in service_module_io.cpp so the generated build-info header
+    // stays out of the module interface BMI (SHA-only commits must not rebuild dependents).
+    static std::string sanitized_build_sha_();
     static bool super_bundle_enabled() {
         if (const char* env = std::getenv("AURA_SUPER_BUNDLE");
             env != nullptr && env[0] == '0' && env[1] == '\0') {

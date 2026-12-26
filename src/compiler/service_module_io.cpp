@@ -13,6 +13,7 @@ module;
 #include "core/transparent_string_hash.hh" // TransparentStringHash
 #include <sys/stat.h>
 #include <unistd.h>
+#include "aura_build_info.h" // Issue #6159: keep SHA out of service.ixx BMI
 module aura.compiler.service;
 import std;
 namespace aura::compiler {
@@ -279,6 +280,17 @@ bool CompilerService::try_preload_module_cache(const std::string& path, const st
     out_handle = std::move(mc);
     return true;
 }
+
+std::string CompilerService::sanitized_build_sha_() {
+    std::string sha = AURA_BUILD_GIT_SHA;
+    for (auto& c : sha) {
+        const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        if (!hex)
+            c = '_';
+    }
+    return sha.empty() ? std::string("unknown") : sha;
+}
+
 void CompilerService::cache_module(const std::string& content, const std::string& path,
                                    aura::compiler::Env* module_env, const ModuleSourceAst* parsed) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
