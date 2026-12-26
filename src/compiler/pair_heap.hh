@@ -40,6 +40,12 @@ public:
     static constexpr std::size_t kMaxBlocks = 8192; // 33.5M pairs
     static constexpr std::size_t kMaxPairs = kMaxBlocks * kBlockSize;
     static constexpr std::size_t kMaxSlots = kMaxBlocks << kBlockShift;
+    static constexpr std::size_t kOwnerBitmapWordShift = 6;
+    static constexpr std::size_t kOwnerBitmapWordMask =
+        (std::size_t{1} << kOwnerBitmapWordShift) - 1;
+    static constexpr std::size_t kOwnerBitmapWords = kMaxBlocks >> kOwnerBitmapWordShift;
+    static_assert(kMaxBlocks == kOwnerBitmapWords << kOwnerBitmapWordShift,
+                  "PairHeap owner bitmap must cover kMaxBlocks exactly");
 
     // Issue #6111: the GC-aware slab header sits in front of the contiguous
     // entries array and the per-slot request-arena owner record, removing the
@@ -56,6 +62,8 @@ public:
     PairHeap() noexcept {
         for (auto& slot : blocks_)
             slot.store(nullptr, std::memory_order_relaxed);
+        for (auto& word : owned_blocks_bitmap_)
+            word.store(0, std::memory_order_relaxed);
     }
     ~PairHeap() {
         for (auto& slot : blocks_) {
@@ -407,6 +415,7 @@ public:
         for (std::size_t blk_idx = keep_blocks; blk_idx < kMaxBlocks; ++blk_idx) {
             Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
             if (blk != nullptr) {
+                clear_owner_block(blk_idx);
                 blocks_[blk_idx].store(nullptr, std::memory_order_release);
                 destroy_block(blk);
                 ++freed_blocks;
@@ -822,14 +831,22 @@ public:
         }
         revive_if_reclaimed(blk);
         blk->owners[idx & kBlockMask].store(owner_id, std::memory_order_relaxed);
+        if (owner_id != 0)
+            mark_owner_block_index(idx >> kBlockShift);
     }
+    // Issue #6272: TLAB bump slices write owners through this raw pointer
+    // without taking alloc_storage_lock_. Mark the block conservatively here
+    // (once per 256-pair refill); mint_pair also marks on nonzero fast-path
+    // writes so a scan-cleared bit is re-armed by a later TLAB allocation.
     [[nodiscard]] std::atomic<std::uint64_t>* ensure_block_for(std::size_t idx) {
         if (!slot_in_range(idx))
             return nullptr;
-        Block* blk = ensure_owner_block(idx >> kBlockShift);
+        const std::size_t blk_idx = idx >> kBlockShift;
+        Block* blk = ensure_owner_block(blk_idx);
         if (blk == nullptr)
             return nullptr;
         revive_if_reclaimed(blk);
+        mark_owner_block_index(blk_idx);
         return blk->owners.data();
     }
     void set_range(std::size_t start, std::size_t n, std::uint64_t owner_id) noexcept {
@@ -854,10 +871,20 @@ public:
             const std::size_t run = std::min(end - idx, kBlockSize - in_blk);
             for (std::size_t k = 0; k < run; ++k)
                 blk->owners[in_blk + k].store(owner_id, std::memory_order_relaxed);
+            if (owner_id != 0)
+                mark_owner_block_index(blk_idx);
             idx += run;
         }
     }
     void note_range_bound(std::size_t) noexcept {}
+    // Issue #6272: called by the TLAB fast path for an owner write that goes
+    // through a raw owner_block pointer (no per-allocation fetch_or when the
+    // block bit is already armed at slice refill).
+    void mark_owner_block(std::size_t idx) noexcept {
+        if (!slot_in_range(idx))
+            return;
+        mark_owner_block_index(idx >> kBlockShift);
+    }
     void clear_owners_from(std::size_t keep_count) noexcept {
         for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
             Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
@@ -869,6 +896,19 @@ public:
             const std::size_t begin = base < keep_count ? keep_count - base : 0;
             for (std::size_t slot = begin; slot < kBlockSize; ++slot)
                 blk->owners[slot].store(0, std::memory_order_relaxed);
+            if (begin == 0) {
+                clear_owner_block(blk_idx);
+                continue;
+            }
+            bool any_owner = false;
+            for (std::size_t slot = 0; slot < begin; ++slot) {
+                if (blk->owners[slot].load(std::memory_order_relaxed) != 0) {
+                    any_owner = true;
+                    break;
+                }
+            }
+            if (!any_owner)
+                clear_owner_block(blk_idx);
         }
     }
     void clear_owners() noexcept {
@@ -879,22 +919,66 @@ public:
             for (auto& owner : blk->owners)
                 owner.store(0, std::memory_order_relaxed);
         }
+        for (auto& word : owned_blocks_bitmap_)
+            word.store(0, std::memory_order_relaxed);
     }
     template <class Fn> void for_each_owned(Fn&& fn) const noexcept {
-        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
-            const Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
-            if (blk == nullptr)
-                continue;
-            const std::size_t base = blk_idx << kBlockShift;
-            for (std::size_t i = 0; i < kBlockSize; ++i) {
-                const std::uint64_t owner = blk->owners[i].load(std::memory_order_relaxed);
-                if (owner != 0)
-                    fn(base + i, owner);
+        // Issue #6272: only blocks whose owner bitmap bit is armed can hold a
+        // nonzero request-arena owner. Full-owner scans on high-water empty
+        // blocks were O(allocated_blocks^2) across incremental sweep slices.
+        for (std::size_t word_idx = 0; word_idx < kOwnerBitmapWords; ++word_idx) {
+            std::uint64_t bits = owned_blocks_bitmap_[word_idx].load(std::memory_order_acquire);
+            while (bits != 0) {
+                const std::size_t bit = static_cast<std::size_t>(std::countr_zero(bits));
+                bits &= bits - 1;
+                const std::size_t blk_idx = (word_idx << kOwnerBitmapWordShift) + bit;
+                const Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+                if (blk == nullptr) {
+                    clear_owner_block(blk_idx);
+                    continue;
+                }
+                const std::size_t base = blk_idx << kBlockShift;
+                bool found = false;
+                for (std::size_t i = 0; i < kBlockSize; ++i) {
+                    const std::uint64_t owner = blk->owners[i].load(std::memory_order_relaxed);
+                    if (owner != 0) {
+                        found = true;
+                        fn(base + i, owner);
+                    }
+                }
+                if (found)
+                    continue;
+                clear_owner_block(blk_idx);
+                // Re-check after clearing: a concurrent TLAB fast path may
+                // have stored an owner while our scan raced its bitmap mark.
+                // Re-arming on any visible owner closes that window.
+                for (std::size_t i = 0; i < kBlockSize; ++i) {
+                    if (blk->owners[i].load(std::memory_order_relaxed) != 0) {
+                        mark_owner_block_index(blk_idx);
+                        break;
+                    }
+                }
             }
         }
     }
 
 private:
+    // Issue #6272: one bit per PairHeap block; set before/with any nonzero
+    // owner write and cleared once a scan proves the block has no owners.
+    void mark_owner_block_index(std::size_t blk_idx) const noexcept {
+        if (blk_idx >= kMaxBlocks)
+            return;
+        auto& word = owned_blocks_bitmap_[blk_idx >> kOwnerBitmapWordShift];
+        const std::uint64_t mask = std::uint64_t{1} << (blk_idx & kOwnerBitmapWordMask);
+        if ((word.load(std::memory_order_relaxed) & mask) == 0)
+            word.fetch_or(mask, std::memory_order_release);
+    }
+    void clear_owner_block(std::size_t blk_idx) const noexcept {
+        if (blk_idx >= kMaxBlocks)
+            return;
+        owned_blocks_bitmap_[blk_idx >> kOwnerBitmapWordShift].fetch_and(
+            ~(std::uint64_t{1} << (blk_idx & kOwnerBitmapWordMask)), std::memory_order_release);
+    }
     static Block* alloc_block() noexcept {
         void* mem = aura::region_heap::global_heap().alloc_direct(sizeof(Block), alignof(Block));
         if (mem == nullptr)
@@ -998,6 +1082,7 @@ private:
     }
 
     std::array<std::atomic<Block*>, kMaxBlocks> blocks_{};
+    mutable std::array<std::atomic<std::uint64_t>, kOwnerBitmapWords> owned_blocks_bitmap_{};
     std::atomic<std::size_t> published_{0};
     std::atomic<std::size_t> allocated_blocks_{0};
     std::mutex block_mu_;

@@ -5868,6 +5868,11 @@ aura_add_domain_test(test_pair_heap_capacity)
 aura_domain_test_link_light(test_pair_heap_capacity)
 add_dependencies(all_domain_test_targets test_pair_heap_capacity)
 
+# Issue #6272: PairHeap owner-block bitmap avoids O(blocks^2) arena-pair shade scans.
+aura_add_domain_test(test_pair_heap_owned_bitmap)
+aura_domain_test_link_light(test_pair_heap_owned_bitmap)
+add_dependencies(all_domain_test_targets test_pair_heap_owned_bitmap)
+
 # Issue #2654: language (hash) / hash-set! grow past fixed capacity 8.
 aura_add_domain_test(test_hash_table_grow)
 aura_domain_test_link_light(test_hash_table_grow)

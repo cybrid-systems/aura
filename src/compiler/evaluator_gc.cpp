@@ -4131,6 +4131,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         // stack and the reuse-note buffer before any free. Already-black
         // objects return immediately. Do not free if the shade did not finish.
         bool shade_done = false;
+        bool arena_pairs_shaded = false;
         {
             grow_seen_to_heap();
             drain_satb();
@@ -4273,13 +4274,20 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                  std::memory_order_relaxed);
             shade_done = st.work.empty() && st.pending_closures.empty();
         }
-        // Issue #5739 follow-up: arena pairs minted between slices are shaded
-        // here, once per slice, before any string slot can be freed. The
-        // mutator is stopped inside this slice, so the per-chunk repeat in
-        // the string stage walked the same arena pairs again.
-        if (shade_done) {
+        // Issue #5739 / #6272 follow-up: arena pairs minted between slices
+        // are shaded before any string slot can be freed. Only the string
+        // sweep can free slots a pair names, so shade just for that active
+        // stage instead of every sweep slice (Pairs/Vectors/Hashes included),
+        // which both wasted work and burned the slice budget into 1-block
+        // sweeps. Same-slice Pairs->Strings transitions shade in the Strings
+        // branch below before releasing any string.
+        const bool strings_sweep_active = st.phase == IncGcState::Phase::Sweeping &&
+                                          st.sweep_stage == SweepStage::Strings &&
+                                          (!st.minor_cycle || st.minor_sweep_strings);
+        if (shade_done && strings_sweep_active) {
             std::scoped_lock shade_lock(alloc_storage_lock_);
             shade_arena_pair_strings(st.marks.marks<HeapKind::String>());
+            arena_pairs_shaded = true;
         }
         // Escalation bursts (#5930) run several slices from one safepoint
         // with a shared slice start; those slices start past the nominal
@@ -4500,9 +4508,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                 }
                 std::scoped_lock lock(alloc_storage_lock_);
                 // Issue #5790: arena pairs may name interned shared strings
-                // the mark did not reach. The slice shades them above, before
-                // its first free; the lock here keeps a new pair from
-                // appearing mid-release.
+                // the mark did not reach. The slice shades them before its
+                // first free; the lock here keeps a new pair from appearing
+                // mid-release. Also covers a Pairs->Strings transition that
+                // reaches this branch within the same slice.
+                if (!arena_pairs_shaded) {
+                    shade_arena_pair_strings(st.marks.marks<HeapKind::String>());
+                    arena_pairs_shaded = true;
+                }
                 const std::size_t str_n = std::min(st.n_strings, string_heap_.size());
                 const std::size_t start = st.sweep_cursor;
                 const std::size_t end = std::min(str_n, start + kSweepChunk);
@@ -5451,8 +5464,11 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                     const std::size_t offset = id & PairHeap::kBlockMask;
                     tlab->block_base[offset].car = car;
                     tlab->block_base[offset].cdr = cdr;
-                    if (tlab->owner_block != nullptr)
+                    if (tlab->owner_block != nullptr) {
                         tlab->owner_block[offset].store(owner_id, std::memory_order_relaxed);
+                        if (owner_id != 0)
+                            pairs_.mark_owner_block(id);
+                    }
                     if (pace_shared)
                         ++tlab->pending_shared_allocs;
                     ++tlab->pending_tlab_hits;
@@ -5589,8 +5605,11 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                 const std::size_t offset = id & PairHeap::kBlockMask;
                                 slice_blk[offset].car = car;
                                 slice_blk[offset].cdr = cdr;
-                                if (owner_blk != nullptr)
+                                if (owner_blk != nullptr) {
                                     owner_blk[offset].store(owner_id, std::memory_order_relaxed);
+                                    if (owner_id != 0)
+                                        pairs_.mark_owner_block(id);
+                                }
                                 if (pace_shared)
                                     ++tlab->pending_shared_allocs;
                                 ++tlab->pending_tlab_hits;

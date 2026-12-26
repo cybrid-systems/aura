@@ -13972,15 +13972,16 @@ public:
         pairs_.for_each_owned([&](std::size_t pair_index, std::uint64_t) {
             if (pair_index >= pair_limit)
                 return;
-            if (types::is_string(pairs_.load_car(PairSlotId::from_size(pair_index)))) {
-                const auto car_index = static_cast<std::size_t>(
-                    types::as_string_idx(pairs_.load_car(PairSlotId::from_size(pair_index))));
+            const auto pair_slot = PairSlotId::from_size(pair_index);
+            const auto car = pairs_.load_car(pair_slot);
+            if (types::is_string(car)) {
+                const auto car_index = static_cast<std::size_t>(types::as_string_idx(car));
                 if (car_index > 0 && car_index < seen_string.size())
                     seen_string.mark_barrier_live(car_index, Mark::Old);
             }
-            if (types::is_string(pairs_.load_cdr(PairSlotId::from_size(pair_index)))) {
-                const auto cdr_index = static_cast<std::size_t>(
-                    types::as_string_idx(pairs_.load_cdr(PairSlotId::from_size(pair_index))));
+            const auto cdr = pairs_.load_cdr(pair_slot);
+            if (types::is_string(cdr)) {
+                const auto cdr_index = static_cast<std::size_t>(types::as_string_idx(cdr));
                 if (cdr_index > 0 && cdr_index < seen_string.size())
                     seen_string.mark_barrier_live(cdr_index, Mark::Old);
             }
