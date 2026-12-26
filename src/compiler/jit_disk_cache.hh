@@ -167,6 +167,14 @@ private:
     bool eviction_in_progress_ = false;
     std::uint64_t write_delta_during_init_ = 0;
     std::uint64_t write_delta_during_evict_ = 0;
+    // In-memory directory index so eviction does not rescan the cache
+    // directory on every write once the byte ledger is over max_bytes_.
+    std::vector<DirEntryInfo> ledger_entries_;
+    std::vector<DirEntryInfo> ledger_pending_;
+    bool ledger_index_ready_ = false;
+    bool ledger_reconcile_in_progress_ = false;
+    std::vector<std::filesystem::path> ledger_pending_removed_;
+    std::uint32_t stores_since_reconcile_ = 0;
     std::unordered_map<std::uint64_t, HotSeedMemoEntry> hot_seed_memo_;
     std::unordered_map<std::uint64_t, std::uint64_t> seed_memo_;
 
@@ -203,6 +211,8 @@ struct MmapCodeCacheStats {
     std::uint64_t writes = 0;
     std::uint64_t bytes = 0;
     std::uint64_t evictions = 0;
+    // Directory scans performed by quota enforcement (observability).
+    std::uint64_t dir_scans = 0;
 };
 
 struct CodeCacheKey {
@@ -245,6 +255,16 @@ private:
     std::size_t max_bytes_ = kDefaultMaxBytes;
     mutable std::mutex mu_;
     MmapCodeCacheStats stats_{};
+    // In-memory index of .ausc files. Built by one directory scan, then
+    // updated on each local store/eviction so quota checks do not walk the
+    // directory on every write.
+    std::vector<DirEntryInfo> index_;
+    std::uint64_t indexed_bytes_ = 0;
+    bool index_ready_ = false;
+    bool reconcile_in_progress_ = false;
+    std::vector<DirEntryInfo> index_pending_;
+    std::vector<std::filesystem::path> index_pending_removed_;
+    std::uint32_t stores_since_reconcile_ = 0;
 };
 
 [[nodiscard]] const char* code_cache_llvm_version() noexcept;

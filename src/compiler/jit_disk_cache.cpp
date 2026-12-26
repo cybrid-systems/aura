@@ -215,6 +215,30 @@ namespace {
         return total;
     }
 
+
+    constexpr std::uint32_t kReconcileEveryStores = 128;
+
+    void upsert_ledger_entry(std::vector<DirEntryInfo>& entries, DirEntryInfo entry) {
+        for (auto& existing : entries) {
+            if (existing.path == entry.path) {
+                existing = std::move(entry);
+                return;
+            }
+        }
+        entries.push_back(std::move(entry));
+    }
+
+    void erase_ledger_entry(std::vector<DirEntryInfo>& entries, const std::filesystem::path& path) {
+        std::erase_if(entries, [&](const DirEntryInfo& entry) { return entry.path == path; });
+    }
+
+    std::uint64_t ledger_bytes(const std::vector<DirEntryInfo>& entries) noexcept {
+        std::uint64_t total = 0;
+        for (const auto& entry : entries)
+            total += entry.size;
+        return total;
+    }
+
 } // namespace
 
 std::string normalize_ast(std::string_view source) {
@@ -342,12 +366,21 @@ void DiskCache::ensure_ledger_initialized_unlocked() noexcept {
         ledger_init_in_progress_ = true;
         write_delta_during_init_ = 0;
     }
-    const std::uint64_t scanned_total = scan_directory_entries(dir_, nullptr);
+    std::vector<DirEntryInfo> scanned;
+    const std::uint64_t scanned_total = scan_directory_entries(dir_, &scanned);
     {
         const ScopedMuLock lock(mu_);
         accounted_bytes_ = scanned_total + write_delta_during_init_;
         write_delta_during_init_ = 0;
         stats_.bytes = accounted_bytes_;
+        ledger_entries_ = std::move(scanned);
+        for (auto& pending : ledger_pending_)
+            upsert_ledger_entry(ledger_entries_, std::move(pending));
+        ledger_pending_.clear();
+        for (const auto& removed : ledger_pending_removed_)
+            erase_ledger_entry(ledger_entries_, removed);
+        ledger_pending_removed_.clear();
+        ledger_index_ready_ = true;
         ledger_initialized_ = true;
         ledger_init_in_progress_ = false;
     }
@@ -369,7 +402,20 @@ std::uint64_t DiskCache::evict_to_limit_unlocked(OrderPolicy order) noexcept {
     std::uint64_t total = 0;
     for (int attempt = 0; attempt < kMaxEvictionRetries; ++attempt) {
         std::vector<DirEntryInfo> entries;
-        total = scan_directory_entries(dir_, &entries);
+        bool indexed = false;
+        {
+            const ScopedMuLock lock(mu_);
+            if (ledger_index_ready_) {
+                entries = ledger_entries_;
+                indexed = true;
+            }
+        }
+        if (indexed) {
+            total = ledger_bytes(entries);
+        } else {
+            total = scan_directory_entries(dir_, &entries);
+        }
+        std::vector<std::filesystem::path> removed_paths;
         std::uint64_t removed_count = 0;
         if (total > max_bytes_) {
             std::sort(entries.begin(), entries.end(), order);
@@ -380,17 +426,27 @@ std::uint64_t DiskCache::evict_to_limit_unlocked(OrderPolicy order) noexcept {
                 if (std::filesystem::remove(entry.path, remove_error)) {
                     total = total >= entry.size ? (total - entry.size) : 0;
                     ++removed_count;
+                    removed_paths.push_back(entry.path);
                 }
             }
         }
         bool need_retry = false;
         {
             const ScopedMuLock lock(mu_);
-            ++stats_.dir_scans;
+            if (!indexed)
+                ++stats_.dir_scans;
             stats_.evictions += removed_count;
             const std::uint64_t concurrent_delta = write_delta_during_evict_;
             write_delta_during_evict_ = 0;
-            accounted_bytes_ = total + concurrent_delta;
+            if (indexed) {
+                for (const auto& removed_path : removed_paths)
+                    erase_ledger_entry(ledger_entries_, removed_path);
+                // Concurrent stores already updated ledger_entries_, so the
+                // index sum is the live local total.
+                accounted_bytes_ = ledger_bytes(ledger_entries_);
+            } else {
+                accounted_bytes_ = total + concurrent_delta;
+            }
             stats_.bytes = accounted_bytes_;
             ledger_initialized_ = true;
             if (accounted_bytes_ > max_bytes_ && attempt + 1 < kMaxEvictionRetries)
@@ -458,10 +514,24 @@ bool DiskCache::store_record(std::uint64_t key, std::string_view payload, std::u
     }
 
     const std::uint64_t new_size = header.size() + payload.size();
+    std::error_code mtime_error;
+    const auto written_mtime = std::filesystem::last_write_time(target, mtime_error);
+    DirEntryInfo written{target, new_size,
+                         mtime_error ? std::filesystem::file_time_type{} : written_mtime};
     bool need_evict = false;
+    bool reconcile = false;
     {
         const ScopedMuLock lock(mu_);
         ++stats_.writes;
+        if (ledger_index_ready_)
+            upsert_ledger_entry(ledger_entries_, written);
+        if (!ledger_index_ready_ ? ledger_init_in_progress_ : ledger_reconcile_in_progress_)
+            upsert_ledger_entry(ledger_pending_, std::move(written));
+        ++stores_since_reconcile_;
+        if (stores_since_reconcile_ >= kReconcileEveryStores) {
+            stores_since_reconcile_ = 0;
+            reconcile = ledger_index_ready_;
+        }
         if (flags == kFlagProfileSeed) {
             if (is_async_seed)
                 ++stats_.seed_async_writes;
@@ -479,6 +549,35 @@ bool DiskCache::store_record(std::uint64_t key, std::string_view payload, std::u
             const std::uint64_t shrink = prev_size - new_size;
             accounted_bytes_ = accounted_bytes_ >= shrink ? (accounted_bytes_ - shrink) : 0;
         }
+        stats_.bytes = accounted_bytes_;
+        need_evict = accounted_bytes_ > max_bytes_ && !eviction_in_progress_;
+    }
+    if (reconcile) {
+        // Other processes may have added or removed files. Refresh the
+        // index occasionally instead of scanning on every write. Writes
+        // that land while the scan runs are replayed from ledger_pending_.
+        {
+            const ScopedMuLock lock(mu_);
+            if (ledger_reconcile_in_progress_)
+                reconcile = false;
+            else
+                ledger_reconcile_in_progress_ = true;
+        }
+    }
+    if (reconcile) {
+        std::vector<DirEntryInfo> scanned;
+        (void)scan_directory_entries(dir_, &scanned);
+        const ScopedMuLock lock(mu_);
+        ++stats_.dir_scans;
+        ledger_entries_ = std::move(scanned);
+        for (auto& pending : ledger_pending_)
+            upsert_ledger_entry(ledger_entries_, std::move(pending));
+        ledger_pending_.clear();
+        for (const auto& removed : ledger_pending_removed_)
+            erase_ledger_entry(ledger_entries_, removed);
+        ledger_pending_removed_.clear();
+        ledger_reconcile_in_progress_ = false;
+        accounted_bytes_ = ledger_bytes(ledger_entries_);
         stats_.bytes = accounted_bytes_;
         need_evict = accounted_bytes_ > max_bytes_ && !eviction_in_progress_;
     }
@@ -541,6 +640,10 @@ bool DiskCache::read_record(std::string& payload, std::uint64_t key, const char*
             accounted_bytes_ =
                 accounted_bytes_ >= removed_size ? (accounted_bytes_ - removed_size) : 0;
             stats_.bytes = accounted_bytes_;
+            erase_ledger_entry(ledger_entries_, path);
+            erase_ledger_entry(ledger_pending_, path);
+            if (ledger_init_in_progress_ || ledger_reconcile_in_progress_)
+                ledger_pending_removed_.push_back(path);
         }
         ++stats_.corrupt;
         ++stats_.misses;
@@ -1003,10 +1106,34 @@ bool MmapCodeCache::store(const CodeCacheKey& key, const CodeCacheCompat& compat
         (void)::unlink(temp.c_str());
         return false;
     }
+    std::error_code mtime_error;
+    const auto written_mtime = std::filesystem::last_write_time(target, mtime_error);
+    const auto written_size =
+        static_cast<std::uint64_t>(kCodeCacheHeaderBytes + object_bytes.size());
     {
         const std::scoped_lock<std::mutex> lock(mu_);
         ++stats_.writes;
-        stats_.bytes += kCodeCacheHeaderBytes + object_bytes.size();
+        stats_.bytes += written_size;
+        if (reconcile_in_progress_) {
+            upsert_ledger_entry(
+                index_pending_,
+                DirEntryInfo{target, written_size,
+                             mtime_error ? std::filesystem::file_time_type{} : written_mtime});
+        }
+        if (index_ready_) {
+            std::uint64_t previous = 0;
+            for (const auto& entry : index_) {
+                if (entry.path == target) {
+                    previous = entry.size;
+                    break;
+                }
+            }
+            upsert_ledger_entry(index_, DirEntryInfo{target, written_size,
+                                                     mtime_error ? std::filesystem::file_time_type{}
+                                                                 : written_mtime});
+            indexed_bytes_ = indexed_bytes_ >= previous ? indexed_bytes_ - previous : 0;
+            indexed_bytes_ += written_size;
+        }
     }
     // Issue #6236(b): enforce max_bytes_ quota on shared .ausc directory.
     if (max_bytes_ > 0)
@@ -1017,36 +1144,72 @@ bool MmapCodeCache::store(const CodeCacheKey& key, const CodeCacheCompat& compat
 void MmapCodeCache::evict_if_needed(const std::filesystem::path& keep_path) {
     if (max_bytes_ == 0)
         return;
-    struct Entry {
-        std::filesystem::path path;
-        std::filesystem::file_time_type mtime;
-        std::uint64_t size = 0;
-    };
-    std::vector<Entry> entries;
-    std::uint64_t total_bytes = 0;
-    std::error_code dir_ec;
-    for (const auto& item : std::filesystem::directory_iterator(dir_, dir_ec)) {
-        if (dir_ec)
-            break;
-        if (!item.is_regular_file(dir_ec) || dir_ec)
-            continue;
-        const auto name = item.path().filename().string();
-        // Skip temporary files being written by concurrent processes.
-        if (name.empty() || name[0] == '.' || item.path().extension() != ".ausc")
-            continue;
-        const auto file_sz = item.file_size(dir_ec);
-        if (dir_ec)
-            continue;
-        const auto mtime = item.last_write_time(dir_ec);
-        if (dir_ec)
-            continue;
-        total_bytes += file_sz;
-        entries.push_back({item.path(), mtime, file_sz});
+    bool need_scan = false;
+    {
+        const std::scoped_lock<std::mutex> lock(mu_);
+        if (!index_ready_) {
+            need_scan = !reconcile_in_progress_;
+        } else {
+            ++stores_since_reconcile_;
+            if (stores_since_reconcile_ >= kReconcileEveryStores) {
+                stores_since_reconcile_ = 0;
+                need_scan = !reconcile_in_progress_;
+            }
+        }
+        if (need_scan)
+            reconcile_in_progress_ = true;
     }
-    if (total_bytes <= max_bytes_)
-        return;
-    std::sort(entries.begin(), entries.end(),
-              [](const Entry& lhs, const Entry& rhs) { return lhs.mtime < rhs.mtime; });
+    if (need_scan) {
+        std::vector<DirEntryInfo> scanned;
+        std::uint64_t scanned_total = 0;
+        std::error_code dir_ec;
+        for (const auto& item : std::filesystem::directory_iterator(dir_, dir_ec)) {
+            if (dir_ec)
+                break;
+            if (!item.is_regular_file(dir_ec) || dir_ec)
+                continue;
+            const auto name = item.path().filename().string();
+            // Skip temporary files being written by concurrent processes.
+            if (name.empty() || name[0] == '.' || item.path().extension() != ".ausc")
+                continue;
+            const auto file_sz = item.file_size(dir_ec);
+            if (dir_ec)
+                continue;
+            const auto mtime = item.last_write_time(dir_ec);
+            if (dir_ec)
+                continue;
+            scanned_total += file_sz;
+            scanned.push_back(
+                DirEntryInfo{item.path(), static_cast<std::uint64_t>(file_sz), mtime});
+        }
+        const std::scoped_lock<std::mutex> lock(mu_);
+        index_ = std::move(scanned);
+        for (auto& pending : index_pending_)
+            upsert_ledger_entry(index_, std::move(pending));
+        index_pending_.clear();
+        for (const auto& removed : index_pending_removed_)
+            erase_ledger_entry(index_, removed);
+        index_pending_removed_.clear();
+        indexed_bytes_ = ledger_bytes(index_);
+        index_ready_ = true;
+        reconcile_in_progress_ = false;
+        ++stats_.dir_scans;
+    }
+
+    std::vector<DirEntryInfo> entries;
+    std::uint64_t total_bytes = 0;
+    {
+        const std::scoped_lock<std::mutex> lock(mu_);
+        if (indexed_bytes_ <= max_bytes_)
+            return;
+        entries = index_;
+        total_bytes = indexed_bytes_;
+    }
+    std::sort(entries.begin(), entries.end(), [](const DirEntryInfo& lhs, const DirEntryInfo& rhs) {
+        return lhs.mtime < rhs.mtime;
+    });
+    std::vector<std::filesystem::path> removed_paths;
+    std::uint64_t removed_bytes = 0;
     std::uint64_t evicted = 0;
     for (const auto& entry : entries) {
         if (total_bytes <= max_bytes_)
@@ -1056,11 +1219,19 @@ void MmapCodeCache::evict_if_needed(const std::filesystem::path& keep_path) {
         std::error_code rm_ec;
         if (std::filesystem::remove(entry.path, rm_ec) && !rm_ec) {
             total_bytes = total_bytes >= entry.size ? total_bytes - entry.size : 0;
+            removed_bytes += entry.size;
+            removed_paths.push_back(entry.path);
             ++evicted;
         }
     }
     if (evicted > 0) {
         const std::scoped_lock<std::mutex> lock(mu_);
+        for (const auto& removed_path : removed_paths) {
+            erase_ledger_entry(index_, removed_path);
+            if (reconcile_in_progress_)
+                index_pending_removed_.push_back(removed_path);
+        }
+        indexed_bytes_ = indexed_bytes_ >= removed_bytes ? indexed_bytes_ - removed_bytes : 0;
         stats_.evictions += evicted;
     }
 }

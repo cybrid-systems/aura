@@ -6987,6 +6987,14 @@ public:
             job->fn.blocks = job->blocks.data();
             job->fn.num_blocks = static_cast<std::uint32_t>(job->blocks.size());
             job->fn.adaptive_state = job->adaptive_key.tier >= 2 ? &job->slot->state : nullptr;
+            // Tier objects are written to the persistent disk cache and
+            // reloaded by later processes. hotness_source_id is the owning
+            // FlatAST name_res_uid, a process-local counter: mixing it into
+            // body_hash / the in-worker code key, or baking it into the
+            // native prologue, makes every restart miss and rewrite .auc
+            // files. Tier dispatch records the call with the live unit key
+            // (#6266), so the compiled tier object must not carry it.
+            job->fn.hotness_source_id = 0;
             // Issue #6168: compute interface/body hashes before the
             // deterministic object symbol rename overwrites fn.name.
             const auto fn_hashes = aura::compiler::jit_hash::compute_flat_function_hashes(

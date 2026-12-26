@@ -418,6 +418,56 @@ int main() {
         std::filesystem::remove_all(code_dir, rm_ec);
     }
 
+    // Over-cap writes must evict from the in-memory index instead of
+    // rescanning the directory on every store.
+    {
+        const auto over_dir = make_temp_dir();
+        jc::DiskCache over(over_dir, 6000);
+        std::string payload(2000, 'y');
+        for (std::uint64_t i = 0; i < 6; ++i) {
+            const auto k = jc::compute_key(base) ^ (0xD000ull + i);
+            CHECK(over.store(k, payload), "over-cap seed store");
+        }
+        over.reset_stats_for_test();
+        for (std::uint64_t i = 0; i < 24; ++i) {
+            const auto k = jc::compute_key(base) ^ (0xD100ull + i);
+            CHECK(over.store(k, payload), "over-cap store");
+        }
+        const auto st = over.stats();
+        CHECK(st.evictions > 0, "over-cap writes still evict");
+        CHECK(st.bytes <= 6000, "over-cap bytes stay within the limit");
+        CHECK(st.dir_scans <= 1, "over-cap writes do not rescan on every store");
+        std::error_code rm_ec;
+        std::filesystem::remove_all(over_dir, rm_ec);
+    }
+    {
+        const auto quota_dir = make_temp_dir();
+        jc::MmapCodeCache quota_cache(quota_dir, 400);
+        jc::CodeCacheCompat compat;
+        compat.abi_version = jc::kCodeCacheAbiVersion;
+        const std::string payload(128, 'Q');
+        for (std::uint64_t i = 0; i < 4; ++i) {
+            CHECK(quota_cache.store(jc::CodeCacheKey{80000 + i, 1, 2}, compat, payload),
+                  "mmap quota warmup store");
+        }
+        quota_cache.reset_stats_for_test();
+        for (std::uint64_t i = 0; i < 16; ++i) {
+            CHECK(quota_cache.store(jc::CodeCacheKey{81000 + i, 1, 2}, compat, payload),
+                  "mmap quota store");
+        }
+        const auto st = quota_cache.stats();
+        CHECK(st.evictions > 0, "mmap quota still evicts");
+        CHECK(st.dir_scans <= 1, "mmap quota does not rescan on every store");
+        std::uint64_t dir_bytes = 0;
+        std::error_code qec;
+        for (const auto& entry : std::filesystem::directory_iterator(quota_dir, qec)) {
+            if (entry.is_regular_file(qec) && entry.path().extension() == ".ausc")
+                dir_bytes += entry.file_size(qec);
+        }
+        CHECK(dir_bytes <= 400, "mmap quota directory stays within max_bytes");
+        std::filesystem::remove_all(quota_dir, qec);
+    }
+
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     std::filesystem::remove_all(small_dir, ec);

@@ -25,6 +25,7 @@ CASES = (
     (6037, "cache hit/seed path boosts warm start", "AdaptiveCache.test_warm_hit"),
     (6037, "changed body misses stale object cache", "AdaptiveCache.test_body_change_not_stale"),
     (6037, "cold-start benchmark reaches <=50% warm ratio", "AdaptiveCache.test_coldstart_gate"),
+    (6266, "disk cache keys stay stable across processes", "AdaptiveCache.test_cross_process_keys_stable"),
 )
 
 PROGRAM = """\
@@ -108,6 +109,29 @@ class AdaptiveCache(unittest.TestCase):
                 raise AssertionError(warm.stderr[-400:])
             hits, _, _ = parse_stats(warm.stdout)
             self.assertGreater(hits, 0)
+
+    def test_cross_process_keys_stable(self) -> None:
+        """The same program in independent processes must reuse disk cache keys."""
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td) / "jit"
+            listings: list[set[str]] = []
+            stats: list[tuple[int, int, int]] = []
+            for _ in range(3):
+                result = run_aura(cache)
+                self.assertEqual(result.returncode, 0, result.stderr[-400:])
+                self.assertIn("800020000", result.stdout)
+                stats.append(parse_stats(result.stdout))
+                names = {
+                    str(path.relative_to(cache))
+                    for path in cache.rglob("*")
+                    if path.is_file() and not path.name.startswith(".")
+                }
+                listings.append(names)
+            self.assertTrue(any(name.endswith(".auc") for name in listings[0]), listings[0])
+            self.assertEqual(listings[1], listings[0], "second process wrote new cache files")
+            self.assertEqual(listings[2], listings[0], "third process wrote new cache files")
+            self.assertGreater(stats[1][0], 0, "second process did not hit the disk cache")
+            self.assertGreater(stats[2][0], 0, "third process did not hit the disk cache")
 
     def test_corrupt_entry(self) -> None:
         with tempfile.TemporaryDirectory() as td:
