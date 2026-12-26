@@ -9677,44 +9677,58 @@ public:
         auto& self_cells = evaluator_.cells();
         const auto sentinel = tier_self_sentinel();
         auto self_cell_id = slot.self_cell;
-        bool manage_self_cell = false;
-        if (self_cell_id == UINT32_MAX || slot.self_cell_owned) {
-            // No self cell, or a named-let slot whose cell is a permanent
-            // pinned root. A fresh loop closure is minted per outer call;
-            // refresh the root (no restore: the cell is never reclaimed).
-            if (self_cell_id != UINT32_MAX)
-                self_cells[self_cell_id] = self_word;
-        } else if (self_cell_id >= self_cells.size() || (self_cells[self_cell_id] != sentinel &&
-                                                         self_cells[self_cell_id] != self_word)) {
-            // The idle scratch slot was reclaimed (or reused) by a sweep.
-            // Retire the native slot instead of writing into a foreign cell;
-            // the interpreter re-runs the body correctly.
-            slot.state.store(3, std::memory_order_release);
-            return std::nullopt;
-        } else if (self_cells[self_cell_id] == sentinel) {
-            manage_self_cell = true;
-        }
-        // manage_self_cell: a define-tier scratch slot. Pin it for this call
-        // only, arm self_word, and restore the sentinel on every return. The
-        // named-let caller already armed its permanent pinned cell.
+        bool restore_self_cell = false;
+        bool unpin_self_cell = false;
         types::EvalValue self_cell_prev{};
-        if (manage_self_cell) {
-            evaluator_.pin_gc_root_cell_slot(self_cell_id);
+        if (self_cell_id != UINT32_MAX && slot.self_cell_owned) {
+            // Issue #6272: named-let slots own a permanently pinned cell. Keep
+            // the previous word and restore it on return: a nested call with a
+            // fresh loop closure must not leave the outer call's cell pointing
+            // at the nested closure (that made self_ok() false and re-ran the
+            // already completed body on the interpreter, exponentially).
+            if (self_cell_id >= self_cells.size()) {
+                slot.state.store(3, std::memory_order_release);
+                return std::nullopt;
+            }
             self_cell_prev = self_cells[self_cell_id];
             self_cells[self_cell_id] = self_word;
+            restore_self_cell = true;
+        } else if (self_cell_id != UINT32_MAX) {
+            if (self_cell_id >= self_cells.size() ||
+                (self_cells[self_cell_id] != sentinel && self_cells[self_cell_id] != self_word)) {
+                // The idle scratch slot was reclaimed (or reused) by a sweep.
+                // Retire the native slot instead of writing into a foreign
+                // cell; the interpreter re-runs the body correctly.
+                slot.state.store(3, std::memory_order_release);
+                return std::nullopt;
+            }
+            if (self_cells[self_cell_id] == sentinel) {
+                // manage_self_cell: a define-tier scratch slot. Pin it for
+                // this call only, arm self_word, and restore the sentinel on
+                // every return.
+                evaluator_.pin_gc_root_cell_slot(self_cell_id);
+                self_cell_prev = self_cells[self_cell_id];
+                self_cells[self_cell_id] = self_word;
+                restore_self_cell = true;
+                unpin_self_cell = true;
+            }
         }
         struct SelfCellRestore {
             Evaluator& evaluator;
             std::uint32_t cell;
             types::EvalValue prev;
-            bool manage;
+            bool restore;
+            bool unpin;
             ~SelfCellRestore() {
-                if (!manage)
+                if (!restore)
                     return;
-                evaluator.cells()[cell] = prev;
-                Evaluator::unpin_gc_root_cell(evaluator.gc_pin_registry(), cell);
+                if (cell < evaluator.cells().size())
+                    evaluator.cells()[cell] = prev;
+                if (unpin)
+                    Evaluator::unpin_gc_root_cell(evaluator.gc_pin_registry(), cell);
             }
-        } self_cell_restore{evaluator_, self_cell_id, self_cell_prev, manage_self_cell};
+        } self_cell_restore{evaluator_, self_cell_id, self_cell_prev, restore_self_cell,
+                            unpin_self_cell};
         auto self_ok = [&]() {
             return self_cell_id == UINT32_MAX ||
                    (self_cell_id < self_cells.size() && self_cells[self_cell_id] == self_word);
@@ -9756,15 +9770,23 @@ public:
             slot.self_cell == UINT32_MAX ? -1 : static_cast<std::int64_t>(slot.self_cell);
         std::int64_t self_w = self_word.val;
         aura_jit_tier_self_cell_swap(&self_idx, &self_w);
-        // Issue #6185: a non-tail mutual recursion reaches the tier entry
-        // again through the evaluator bridge. Native frames have no tail-call
-        // elimination across that bridge, so a cycle (a closure already active
-        // on this thread) must retire this body and let the interpreter/IR
-        // path (which replaces its frame on a tail call) run the program.
-        static thread_local std::array<std::int64_t, ::aura::scale::kBits64> active_native{};
+        // Issue #6185 / #6272: a non-tail mutual recursion reaches the tier
+        // entry again through the evaluator bridge. Native frames have no
+        // tail-call elimination across that bridge, so a cycle (a closure or
+        // the same native slot already active on this thread) must retire this
+        // body and let the interpreter/IR path run the program. A named-let
+        // loop mints a fresh closure on each outer call, so its self word alone
+        // never repeats; matching the slot pointer catches that cycle. Legal
+        // tail-recursion back-edges stay inside fn and never re-enter here.
+        struct ActiveNativeEntry4682 {
+            const TierSlot4682* slot = nullptr;
+            std::int64_t self = 0;
+        };
+        static thread_local std::array<ActiveNativeEntry4682, ::aura::scale::kBits64>
+            active_native{};
         static thread_local std::uint32_t active_native_n = 0;
         for (std::uint32_t ai = 0; ai < active_native_n; ++ai) {
-            if (active_native[ai] == self_word.val) {
+            if (active_native[ai].self == self_word.val || active_native[ai].slot == &slot) {
                 slot.state.store(3, std::memory_order_release);
                 return std::nullopt;
             }
@@ -9774,19 +9796,20 @@ public:
             return std::nullopt;
         }
         struct ActiveNative4682 {
-            std::int64_t* slot = nullptr;
+            ActiveNativeEntry4682* entries = nullptr;
             std::uint32_t* n = nullptr;
-            ActiveNative4682(std::int64_t* s, std::uint32_t* c, std::int64_t v) noexcept
-                : slot(s)
+            ActiveNative4682(ActiveNativeEntry4682* e, std::uint32_t* c,
+                             const TierSlot4682* active_slot, std::int64_t self) noexcept
+                : entries(e)
                 , n(c) {
-                slot[*n] = v;
+                entries[*n] = ActiveNativeEntry4682{active_slot, self};
                 ++*n;
             }
             ~ActiveNative4682() { --*n; }
             ActiveNative4682(const ActiveNative4682&) = delete;
             ActiveNative4682& operator=(const ActiveNative4682&) = delete;
         };
-        const ActiveNative4682 active_native_guard(&active_native[0], &active_native_n,
+        const ActiveNative4682 active_native_guard(&active_native[0], &active_native_n, &slot,
                                                    self_word.val);
         const std::int64_t prev_self = aura_jit_exchange_native_self_id(self_word.val);
         // Issue #6233(b)(c): Dekker-paired reload of slot.fn with
@@ -9832,7 +9855,11 @@ public:
         // Issue #5747: a float result is a boxed immediate word; bool/void
         // keep their special tags (3 = #f, 7 = #t). Issue #5749: a pair
         // result is a rooted ref returned into the caller's slot.
-        if (tier1_fallback || deopted || !self_ok() ||
+        // Issue #6272: an owned named-let cell may be refreshed by a nested
+        // call during fn(); fn() already completed with the returned value, so
+        // rejecting on that cell mismatch re-ran the body on the interpreter.
+        const bool self_cell_ok = slot.self_cell_owned || self_ok();
+        if (tier1_fallback || deopted || !self_cell_ok ||
             !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
               types::is_void(rv) || types::is_string(rv) || types::is_hash(rv) ||
               types::is_vector(rv) || types::is_keyword(rv) || types::is_symbol(rv) ||

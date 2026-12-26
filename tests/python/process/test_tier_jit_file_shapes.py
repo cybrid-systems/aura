@@ -49,6 +49,11 @@ CASES = (
         "reclaim capture frames created by tier native calls",
         "TierJitFileShapes.test_tier_native_call_reclaims_env_frames",
     ),
+    (
+        6272,
+        "mutually recursive named let tiers linearly",
+        "TierJitFileShapes.test_mutual_named_let_tier_is_linear",
+    ),
 )
 
 GLOBAL_PROBE = """\
@@ -68,6 +73,41 @@ NAMED_LET_PROBE = """\
 (define (run k) (if (> k 0) (begin (f-param 60000) (run (- k 1))) #t))
 (run 4)
 (display (f-param 60000)) (newline)
+"""
+
+MUTUAL_NAMED_LET_PROBE = """\
+(define (ws? c) (or (= c 32) (= c 10) (= c 13) (= c 9)))
+(define (atom-char? c)
+  (or (and (>= c 65) (<= c 90))
+      (and (>= c 97) (<= c 122))
+      (= c 45)))
+(define (skip-ws s i)
+  (if (and (< i (string-length s)) (ws? (string-ref s i)))
+      (skip-ws s (+ i 1))
+      i))
+(define (tokenize s) (tokenize-from s 0 (list)))
+(define (tokenize-from s i acc)
+  (let loop ((i i) (acc acc))
+    (let ((i (skip-ws s i)))
+      (if (>= i (string-length s))
+          (reverse acc)
+          (let ((c (string-ref s i)))
+            (cond
+              ((= c 40) (loop (+ i 1) (cons "open" acc)))
+              ((= c 41) (loop (+ i 1) (cons "close" acc)))
+              ((atom-char? c) (tokenize-atom s i acc))
+              (else (error "bad"))))))))
+(define (tokenize-atom s i acc)
+  (let loop ((j i))
+    (if (and (< j (string-length s)) (atom-char? (string-ref s j)))
+        (loop (+ j 1))
+        (tokenize-from s j (cons (substring s i j) acc)))))
+(define small "hello world foo")
+(define big "abcdefghij klmnopqrst uvwxyzabcd efghijklmn opqrstuvwx yzabcdefgh ijklmnopqr stuvwxyzab cdefghijkl mnopqrstuv wxyzabcdef ghijklmnop qrstuvwxyz abcdefghij klmnopqrst uvwxyzabcd efghijklmn opqrstuvwx yzabcdefgh ijklmnopqr stuvwxyzab cdefghijkl mnopqrstuv")
+(define (repeat n)
+  (if (= n 0) 0
+      (+ (length (tokenize small)) (repeat (- n 1)))))
+(display (repeat 30)) (display " ") (display (length (tokenize big))) (newline)
 """
 
 SIBLING_PROBE = """\
@@ -151,6 +191,7 @@ def run_probe(
     probe: str,
     extra_env: dict[str, str] | None = None,
     extra_files: dict[str, str] | None = None,
+    timeout: float = PROCESS_TIMEOUT,
 ) -> tuple[int, str, str]:
     with tempfile.TemporaryDirectory() as workdir:
         path = Path(workdir) / "probe.aura"
@@ -175,7 +216,7 @@ def run_probe(
             text=True,
             env=env,
         )
-        stdout, stderr = proc.communicate(timeout=PROCESS_TIMEOUT)
+        stdout, stderr = proc.communicate(timeout=timeout)
         perf = Path("/tmp") / f"perf-{proc.pid}.map"
         perf_text = perf.read_text() if perf.exists() else ""
         perf.unlink(missing_ok=True)
@@ -218,6 +259,29 @@ class TierJitFileShapes(unittest.TestCase):
             text[-1600:],
         )
         self.assertIn("__tier5969__loop native call ok", err, text[-1600:])
+
+    def test_mutual_named_let_tier_is_linear(self) -> None:
+        # Sync tier-up compiles tokenize-atom.loop on the first call; the
+        # mutual tokenize-from -> tokenize-atom reentry must not reset the
+        # outer self cell or re-run through the interpreter exponentially.
+        rc, out, err = run_probe(MUTUAL_NAMED_LET_PROBE, timeout=15)
+        text = out + err
+        self.assertEqual(rc, 0, text[-2000:])
+        self.assertEqual(out.strip(), "90 23", text[-2000:])
+        self.assertIn("tokenize-atom.loop prepared", err)
+        self.assertIn("compiled", err)
+        # Default async tier-up: after loop_hot=4 and publication, repeated
+        # calls must still finish linearly with the same token counts.
+        rc2, out2, err2 = run_probe(
+            MUTUAL_NAMED_LET_PROBE,
+            extra_env={"AURA_TIER_JIT_SYNC": "0"},
+            timeout=15,
+        )
+        text2 = out2 + err2
+        self.assertEqual(rc2, 0, text2[-2000:])
+        self.assertEqual(out2.strip(), "90 23", text2[-2000:])
+        self.assertIn("tokenize-atom.loop prepared", err2)
+        self.assertIn("compiled", err2)
 
     def test_sibling_fibers_tier(self) -> None:
         for backend in ("thread", "scheduler"):
