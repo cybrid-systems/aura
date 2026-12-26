@@ -41,8 +41,10 @@ constexpr std::uint64_t kOwnerRangeTag = 13;
 constexpr int kWalkIterations = 8000;
 constexpr std::int64_t kWalkBudgetMs = 3000;
 constexpr std::size_t kLiveSpinePairs = 500'000;
+constexpr std::size_t kActiveArenaPairs = 200'000;
+constexpr std::size_t kStringPadding = 200'000;
 constexpr int kMaxSweepSteps = 200'000;
-constexpr std::uint64_t kSweepBudgetUs = 200;
+constexpr std::uint64_t kSweepBudgetUs = 100;
 constexpr std::int64_t kSweepBudgetLimitMs = 30000;
 constexpr std::int64_t kArenaCdr = 42;
 
@@ -133,12 +135,13 @@ void test_owned_bitmap_tracks_blocks_and_skips_empty_scans() {
     CHECK(after_clear == 0, "6272: clear_owners clears owners and bitmap bits");
 }
 
-// Integration: high-water owner blocks + incremental sweep while an active
-// request arena holds a pair naming a shared interned string. The string is
-// only reachable through the arena pair (minted after mark), so shading the
-// pair's car/cdr during the string sweep must retain it (#5790).
+// Integration: many active arena-owned pairs + an incremental Strings sweep
+// spanning multiple slices. The first Strings slice shades the current owned
+// set once; later slices must only walk newly owned pairs instead of
+// rescanning every owned slot. Both a pre-existing arena-pair string and a
+// string referenced by a pair minted after the first shade must survive (#5790).
 void test_incremental_sweep_retains_arena_pair_string() {
-    std::println("\n--- #6272 AC2: incremental sweep retains arena-pair shared string ---");
+    std::println("\n--- #6272 AC2: incremental Shading + active arena pairs ---");
     const auto start = std::chrono::steady_clock::now();
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -147,62 +150,83 @@ void test_incremental_sweep_retains_arena_pair_string() {
     std::vector<EvalValue> roots;
     make_live_spine(ev, kLiveSpinePairs, roots);
     const Evaluator::TwVecPin pin(roots);
+    // One unreachable slot freed during the Pairs sweep. The post-shade mint
+    // below should reuse this old id (< cursor), exercising the reused-slot
+    // pending list in addition to the fresh [cursor, size) range.
+    (void)ev.mint_pair(make_int(1), make_int(2), false);
 
-    auto& pairs = ev.pairs();
-    const std::size_t first_high_block =
-        (pairs.capacity() + PairHeap::kBlockSize - 1) / PairHeap::kBlockSize;
-    const std::size_t high_total = (first_high_block + kHighWaterBlocks) * PairHeap::kBlockSize;
-    pairs.reserve(high_total);
-    for (std::size_t block = 0; block < kHighWaterBlocks; ++block) {
-        const std::size_t slot = (first_high_block + block) * PairHeap::kBlockSize;
-        pairs.set_owner(slot, kHighWaterStaleOwner);
-        pairs.set_owner(slot, 0);
+    // Padding strings keep the Strings stage split across many slices even
+    // when the active owned-pair set is large.
+    for (std::size_t i = 0; i < kStringPadding; ++i)
+        (void)ev.push_string_heap(std::string("owned-bitmap-padding-") + std::to_string(i));
+    const std::string kExpectedOld = "owned-bitmap-arena-shared-old";
+    const std::string kExpectedNew = "owned-bitmap-arena-shared-new";
+    const auto old_string_idx = static_cast<std::size_t>(ev.push_string_heap(kExpectedOld));
+    const auto new_string_idx = static_cast<std::size_t>(ev.push_string_heap(kExpectedNew));
+    CHECK(old_string_idx < ev.string_heap_mut().size(), "6272: old shared string minted");
+    CHECK(new_string_idx < ev.string_heap_mut().size(), "6272: new shared string minted");
+    CHECK(!ev.string_heap_mut().slot_is_free(old_string_idx), "6272: old string starts live");
+    CHECK(!ev.string_heap_mut().slot_is_free(new_string_idx), "6272: new string starts live");
+
+    // Many live arena-owned pairs are present before the cycle so every
+    // Strings slice would be expensive under a full owned-pair rescan.
+    auto* frame = ev.enter_request_arena();
+    CHECK(frame != nullptr, "6272: request arena entered before cycle");
+    std::size_t old_pid = 0;
+    if (frame != nullptr) {
+        for (std::size_t i = 0; i < kActiveArenaPairs; ++i)
+            (void)ev.mint_pair(make_int(static_cast<std::int64_t>(i)), make_int(0), false);
+        old_pid = ev.mint_pair(make_string(old_string_idx), make_int(kArenaCdr), false);
+        CHECK(ev.arena_owner_for_pair(old_pid) == frame->id,
+              "6272: old arena pair owned by active request frame");
     }
 
-    const std::string kExpected = "owned-bitmap-arena-shared-string";
-    const auto string_idx = static_cast<std::size_t>(ev.push_string_heap(kExpected));
-    CHECK(string_idx < ev.string_heap_mut().size(), "6272: shared string minted before cycle");
-    CHECK(!ev.string_heap_mut().slot_is_free(string_idx), "6272: shared string starts live");
-
     const auto cycles_before = ev.inc_gc_cycles_total();
-    bool reached_sweeping = false;
+    const auto full_before = ev.arena_pair_full_shade_calls_for_test();
+    bool first_shade_seen = false;
     for (int guard = 0; guard < kMaxSweepSteps; ++guard) {
         (void)ev.reclaim_tw_step_incremental(-1, kSweepBudgetUs);
-        if (ev.inc_gc_phase_probe() == 4u) { // Phase::Sweeping
-            reached_sweeping = true;
+        if (ev.arena_pair_full_shade_calls_for_test() > full_before) {
+            first_shade_seen = true;
             break;
         }
         if (ev.inc_gc_cycles_total() != cycles_before)
             break;
     }
-    CHECK(reached_sweeping, "6272: incremental cycle reached Sweeping");
+    CHECK(first_shade_seen, "6272: Strings sweep reached its first shade");
+    CHECK(ev.inc_gc_active_probe(), "6272: cycle still active after first Strings shade");
 
-    // Mint the arena pair after root marking, while the sweep is active. Its
-    // shared string is not arena-owned and is not in the marked root graph;
-    // only shade_arena_pair_strings can keep it alive through the string sweep.
-    auto* frame = ev.enter_request_arena();
-    CHECK(frame != nullptr, "6272: request arena entered during sweep");
-    EvalValue arena_pair = make_void();
-    if (frame != nullptr) {
-        const auto pid = ev.mint_pair(make_string(string_idx), make_int(kArenaCdr), false);
-        arena_pair = make_pair(pid);
-        CHECK(ev.arena_owner_for_pair(pid) == frame->id,
-              "6272: arena pair minted under active request frame");
+    // Mint a new arena pair after the first Strings shade. It is in the new
+    // pair range and its shared string is not arena-owned; the incremental
+    // pass must shade it before the string sweep reaches its slot.
+    std::size_t new_pid = 0;
+    if (frame != nullptr && first_shade_seen && ev.inc_gc_active_probe()) {
+        new_pid = ev.mint_pair(make_string(new_string_idx), make_int(kArenaCdr), false);
+        CHECK(ev.arena_owner_for_pair(new_pid) == frame->id,
+              "6272: new arena pair minted after first Strings shade");
+        CHECK(new_pid < old_pid, "6272: post-shade mint reused an old swept pair slot");
     }
 
-    if (reached_sweeping) {
+    if (first_shade_seen) {
         for (int guard = 0; guard < kMaxSweepSteps && ev.inc_gc_cycles_total() == cycles_before;
              ++guard)
             (void)ev.reclaim_tw_step_incremental(-1, kSweepBudgetUs);
         CHECK(ev.inc_gc_cycles_total() > cycles_before, "6272: incremental sweep completed");
-        CHECK(!ev.string_heap_mut().slot_is_free(string_idx),
-              "6272: arena pair's shared string survived string sweep (#5790)");
-        CHECK(ev.string_at(string_idx) == kExpected, "6272: shaded string contents intact");
-        if (frame != nullptr) {
-            const auto pid = static_cast<std::size_t>(types::as_pair_idx(arena_pair));
-            CHECK(ev.arena_owner_for_pair(pid) == frame->id,
-                  "6272: arena pair retained across sweep");
+        CHECK(ev.arena_pair_full_shade_calls_for_test() - full_before == 1,
+              "6272: owned-pair shading ran once, not once per Strings slice");
+        CHECK(!ev.string_heap_mut().slot_is_free(old_string_idx),
+              "6272: pre-existing arena pair's shared string survived (#5790)");
+        CHECK(ev.string_at(old_string_idx) == kExpectedOld, "6272: old shaded string intact");
+        if (new_pid != 0) {
+            CHECK(!ev.string_heap_mut().slot_is_free(new_string_idx),
+                  "6272: post-shade arena pair's shared string survived (#5790)");
+            CHECK(ev.string_at(new_string_idx) == kExpectedNew, "6272: new shaded string intact");
+            CHECK(ev.arena_owner_for_pair(new_pid) == frame->id,
+                  "6272: new arena pair retained across sweep");
         }
+        if (old_pid != 0)
+            CHECK(ev.arena_owner_for_pair(old_pid) == frame->id,
+                  "6272: old arena pair retained across sweep");
     }
 
     if (frame != nullptr)
@@ -211,7 +235,7 @@ void test_incremental_sweep_retains_arena_pair_string() {
                                 std::chrono::steady_clock::now() - start)
                                 .count();
     CHECK(elapsed_ms < kSweepBudgetLimitMs,
-          "6272: high-water incremental sweep completed without hang");
+          "6272: incremental sweep with many owned pairs completed without hang");
 }
 
 } // namespace

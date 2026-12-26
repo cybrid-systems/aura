@@ -1882,6 +1882,11 @@ struct Evaluator::IncGcState {
     std::mutex satb_mtx;
     std::vector<EvalValue> satb_buf;
     std::atomic<bool> satb_overflowed{false};
+    // Issue #6272: incremental arena-pair string shading state for the cycle.
+    // Protected by satb_mtx on the mutator notification side.
+    bool arena_shade_started = false;
+    std::size_t arena_shade_pair_cursor = 0;
+    std::vector<std::uint32_t> arena_shade_pending_pairs;
     // Incremental sweep cursor & running totals.
     SweepStage sweep_stage = SweepStage::Cells;
     std::size_t sweep_cursor = 0;
@@ -2906,10 +2911,16 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
         }
         const std::size_t satb_cap = gc_satb_max_entries();
         const bool marking = st->phase == IncGcState::Phase::Marking;
+        const bool track_arena_shade =
+            st->arena_shade_started && st->phase == IncGcState::Phase::Sweeping;
+        const std::size_t arena_shade_cursor = st->arena_shade_pair_cursor;
         std::uint64_t n = 0;
         for (const auto index : ids) {
             if (index >= pairs_.size())
                 continue;
+            if (track_arena_shade && index < arena_shade_cursor && pairs_.owner_at(index) != 0) {
+                st->arena_shade_pending_pairs.push_back(static_cast<std::uint32_t>(index));
+            }
             for (const auto v : {pairs_.load_car(PairSlotId::from_size(index)),
                                  pairs_.load_cdr(PairSlotId::from_size(index))}) {
                 if (keep(v)) {
@@ -2926,9 +2937,9 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
         }
         inc_gc_satb_writes_total_.fetch_add(n, std::memory_order_relaxed);
     } catch (...) {
-        // [SILENCE-PRIM-#5784] same contract as inc_gc_satb_push.
-        if (st->phase == IncGcState::Phase::Marking)
-            st->satb_overflowed.store(true, std::memory_order_release);
+        // [SILENCE-PRIM-#5784] same contract as inc_gc_satb_push. A dropped
+        // arena-shade id also aborts the sweep rather than freeing its string.
+        st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
 void Evaluator::inc_gc_note_string_mint(std::size_t index) noexcept {
@@ -3042,6 +3053,50 @@ void Evaluator::inc_gc_abort() noexcept {
         std::scoped_lock lock(st->satb_mtx);
         st->satb_buf.clear();
         st->satb_overflowed.store(false, std::memory_order_release);
+        st->arena_shade_started = false;
+        st->arena_shade_pair_cursor = 0;
+        st->arena_shade_pending_pairs.clear();
+        st->arena_shade_pending_pairs.shrink_to_fit();
+    }
+}
+void Evaluator::shade_arena_pair_strings_incremental(IncGcState& st,
+                                                     GcMarkArray& seen_string) noexcept {
+    bool first_slice = false;
+    {
+        std::scoped_lock lock(st.satb_mtx);
+        if (!st.arena_shade_started) {
+            st.arena_shade_started = true;
+            first_slice = true;
+        }
+    }
+    if (first_slice) {
+        // One full owned-pair scan per cycle covers every pair alive at the
+        // first Strings slice (including pairs rooted during mark). Later
+        // slices only visit newly owned/minted pairs; rescanning the whole
+        // owned set per slice made active arena workloads O(owned × slices).
+        shade_arena_pair_strings(seen_string);
+        std::scoped_lock lock(st.satb_mtx);
+        st.arena_shade_pair_cursor = pairs_.size();
+        st.arena_shade_pending_pairs.clear();
+        return;
+    }
+    std::size_t scan_from = 0;
+    std::size_t current = 0;
+    {
+        std::scoped_lock lock(st.satb_mtx);
+        current = pairs_.size();
+        scan_from = std::min(st.arena_shade_pair_cursor, current);
+        st.arena_shade_pair_cursor = current;
+        for (const std::uint32_t raw_idx : st.arena_shade_pending_pairs) {
+            const std::size_t idx = raw_idx;
+            if (idx < current && pairs_.owner_at(idx) != 0)
+                shade_arena_pair_string_at(idx, seen_string);
+        }
+        st.arena_shade_pending_pairs.clear();
+    }
+    for (std::size_t idx = scan_from; idx < current; ++idx) {
+        if (pairs_.owner_at(idx) != 0)
+            shade_arena_pair_string_at(idx, seen_string);
     }
 }
 bool Evaluator::reclaim_tw_incremental_step(
@@ -3201,6 +3256,12 @@ bool Evaluator::reclaim_tw_incremental_step(
         std::scoped_lock lock(alloc_storage_lock_);
         drain_all_pair_tlabs_locked();
         st.n_pairs = pairs_.size();
+        st.arena_shade_started = false;
+        st.arena_shade_pair_cursor = st.n_pairs;
+        {
+            std::scoped_lock shlock(st.satb_mtx);
+            st.arena_shade_pending_pairs.clear();
+        }
         st.pair_sweep_deferred = false;
         st.sticky_prev_pair_hi = sticky_pair_hi_.load(std::memory_order_relaxed);
         sticky_pair_hi_.store(st.n_pairs, std::memory_order_relaxed);
@@ -4286,7 +4347,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                           (!st.minor_cycle || st.minor_sweep_strings);
         if (shade_done && strings_sweep_active) {
             std::scoped_lock shade_lock(alloc_storage_lock_);
-            shade_arena_pair_strings(st.marks.marks<HeapKind::String>());
+            shade_arena_pair_strings_incremental(st, st.marks.marks<HeapKind::String>());
             arena_pairs_shaded = true;
         }
         // Escalation bursts (#5930) run several slices from one safepoint
@@ -4513,7 +4574,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 // mid-release. Also covers a Pairs->Strings transition that
                 // reaches this branch within the same slice.
                 if (!arena_pairs_shaded) {
-                    shade_arena_pair_strings(st.marks.marks<HeapKind::String>());
+                    shade_arena_pair_strings_incremental(st, st.marks.marks<HeapKind::String>());
                     arena_pairs_shaded = true;
                 }
                 const std::size_t str_n = std::min(st.n_strings, string_heap_.size());
@@ -5157,6 +5218,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                     }
                 }
                 {
+                    std::scoped_lock lock(st.satb_mtx);
+                    st.arena_shade_started = false;
+                    st.arena_shade_pair_cursor = 0;
+                    std::vector<std::uint32_t>().swap(st.arena_shade_pending_pairs);
+                }
+                {
                     const auto rsnap = aura::region_heap::global_heap().snapshot();
                     if (rsnap.fragmentation_pct > ::aura::scale::kTwentyFive &&
                         rsnap.occ_hist[0] > 0) {
@@ -5659,9 +5726,9 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
         }
         clear_pair_workspace_bit(id);
         note_inrange_pair_mint(id);
+        finish_pair_owner(id);
         if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
             inc_gc_note_pair_reuse(id);
-        finish_pair_owner(id);
         return id;
     }
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + 1))
@@ -5680,9 +5747,9 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     pairs_.clear_slot_freelist(id);
     clear_pair_workspace_bit(id);
     note_inrange_pair_mint(id);
+    finish_pair_owner(id);
     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
         inc_gc_note_pair_reuse(id);
-    finish_pair_owner(id);
     return id;
 }
 std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::EvalValue> items,
@@ -5723,9 +5790,9 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
         }
         clear_pair_workspace_bit(id);
         note_inrange_pair_mint(id);
+        finish_pair_owner(id);
         if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
             inc_gc_note_pair_reuse(id);
-        finish_pair_owner(id);
         out = types::make_pair(id);
         --i;
     }

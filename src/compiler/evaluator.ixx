@@ -12877,6 +12877,7 @@ private:
     std::atomic<std::uint64_t> inc_gc_slices_total_{0};
     std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
     std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};
+    std::atomic<std::uint64_t> arena_pair_full_shade_calls_{0};
     // Issue #5736: AURA_GC_VERIFY missed-promotion reports and one-shot diag.
     std::atomic<std::uint64_t> gc_verify_shared_to_private_{0};
     std::atomic<bool> gc_verify_reported_{false};
@@ -13963,30 +13964,40 @@ public:
     // so the slot is not arena-owned. A sweep that keeps an arena pair must
     // keep the strings that pair names even when the mark did not reach it.
     // Caller holds alloc_storage_lock_.
+    void shade_arena_pair_string_at(std::size_t pair_index, GcMarkArray& seen_string) noexcept {
+        const auto pair_slot = PairSlotId::from_size(pair_index);
+        const auto car = pairs_.load_car(pair_slot);
+        if (types::is_string(car)) {
+            const auto car_index = static_cast<std::size_t>(types::as_string_idx(car));
+            if (car_index > 0 && car_index < seen_string.size())
+                seen_string.mark_barrier_live(car_index, Mark::Old);
+        }
+        const auto cdr = pairs_.load_cdr(pair_slot);
+        if (types::is_string(cdr)) {
+            const auto cdr_index = static_cast<std::size_t>(types::as_string_idx(cdr));
+            if (cdr_index > 0 && cdr_index < seen_string.size())
+                seen_string.mark_barrier_live(cdr_index, Mark::Old);
+        }
+    }
     void shade_arena_pair_strings(GcMarkArray& seen_string) noexcept {
         // Issue #5739 follow-up: only an arena-owned pair can name a shared
         // string the arena keeps alive (#5790). Walking every pair slot made
         // each sweep slice pay size() owner-atomics on heaps with no arena
         // pairs at all; the owner heap visits its non-zero slots directly.
+        arena_pair_full_shade_calls_.fetch_add(1, std::memory_order_relaxed);
         const auto pair_limit = pairs_.size();
         pairs_.for_each_owned([&](std::size_t pair_index, std::uint64_t) {
             if (pair_index >= pair_limit)
                 return;
-            const auto pair_slot = PairSlotId::from_size(pair_index);
-            const auto car = pairs_.load_car(pair_slot);
-            if (types::is_string(car)) {
-                const auto car_index = static_cast<std::size_t>(types::as_string_idx(car));
-                if (car_index > 0 && car_index < seen_string.size())
-                    seen_string.mark_barrier_live(car_index, Mark::Old);
-            }
-            const auto cdr = pairs_.load_cdr(pair_slot);
-            if (types::is_string(cdr)) {
-                const auto cdr_index = static_cast<std::size_t>(types::as_string_idx(cdr));
-                if (cdr_index > 0 && cdr_index < seen_string.size())
-                    seen_string.mark_barrier_live(cdr_index, Mark::Old);
-            }
+            shade_arena_pair_string_at(pair_index, seen_string);
         });
     }
+    // Issue #6272: cycle-incremental arena-pair shading. The first Strings
+    // slice shades the current owned set once; later Strings slices only walk
+    // newly minted pair ids (cursor) and reused old ids noted by the mutator
+    // paths, instead of rescanning every owned slot on every slice.
+    // Caller holds alloc_storage_lock_.
+    void shade_arena_pair_strings_incremental(IncGcState& st, GcMarkArray& seen_string) noexcept;
     // Issue #4608: release the string slots the reclaim proved
     // unreachable. seen_string.is_live(i) means slot i is still
     // referenced; free_at_mark is the free-slot snapshot taken when
@@ -14238,6 +14249,9 @@ public:
     [[nodiscard]] std::size_t pair_heap_free_slots() const {
         std::scoped_lock lock(alloc_storage_lock_);
         return pair_reuse_freelist_.size();
+    }
+    [[nodiscard]] std::uint64_t arena_pair_full_shade_calls_for_test() const noexcept {
+        return arena_pair_full_shade_calls_.load(std::memory_order_relaxed);
     }
     // Issue #5722: pair-arena owner tags are live roots during sweep. Count
     // them so a leaked request-arena frame is visible before the heap cap.
