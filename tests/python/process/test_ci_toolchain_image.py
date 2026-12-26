@@ -23,11 +23,13 @@ RUNTIME = "ghcr.io/cybrid-systems/aura:"
 # cross-mode, emacs-ert, and contrib-packages install a downloaded aura
 # and do not compile.
 PINNED = {
-    # 16: the compile jobs, plus deployment-health, cross-mode (#5650),
+    # 18: the compile jobs, plus deployment-health, cross-mode (#5650),
     # emacs-ert, aura-bin-arm64, aot-arch (#5564), perf-gate (#5721),
     # contrib-packages (#5817), and issue-shard-cost (#4819 follow-up: it
     # saves the cache from the shard container's workspace path).
-    ".github/workflows/ci.yml": 16,
+    # CI speedup adds issue-farm-objects and splits ubsan-smoke into
+    # ubsan-compile (matrix) + ubsan-smoke, so two more jobs use the image.
+    ".github/workflows/ci.yml": 18,
     ".github/workflows/dist.yml": 1,
     # 10 with the spec-JIT/hotpath arm64 job (#5429/#5430), alloc-bench (#5637)
     # and the performance matrix (#5721).
@@ -41,7 +43,9 @@ PINNED = {
 # aura-bin-arm64 compiles, so it does install the link names.
 KRB5_ACTION = "uses: ./.github/actions/ci-krb5"
 KRB5_USES = {
-    ".github/workflows/ci.yml": 9,
+    # 11: issue-farm-objects and the ubsan-compile/ubsan-smoke split add two
+    # container jobs that install the krb5 link names.
+    ".github/workflows/ci.yml": 11,
     ".github/workflows/dist.yml": 1,
     ".github/workflows/nightly.yml": 10,
     ".github/workflows/release.yml": 1,

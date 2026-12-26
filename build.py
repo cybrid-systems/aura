@@ -772,10 +772,7 @@ def _issue_target_weights(targets: list[str]) -> tuple[dict[str, int], str]:
                     weights[t] = weights[t] + extra
                     n_rt += 1
             if n_rt:
-                info(
-                    f"issue shard weights: added runtime overlay for {n_rt} "
-                    f"targets from {runtime_path.name}"
-                )
+                info(f"issue shard weights: added runtime overlay for {n_rt} targets from {runtime_path.name}")
     return weights, "ms"
 
 

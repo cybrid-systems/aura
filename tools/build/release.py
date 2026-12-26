@@ -196,10 +196,7 @@ def cmd_repro():
             TEST_BIN = AURA
             return 0
 
-        warn(
-            "parallel dual-dir repro hashes differ; falling back to same-path "
-            f"sequential verify\n  a={ha}\n  b={hb}"
-        )
+        warn(f"parallel dual-dir repro hashes differ; falling back to same-path sequential verify\n  a={ha}\n  b={hb}")
         shutil.rmtree(dir_a, ignore_errors=True)
         shutil.rmtree(dir_b, ignore_errors=True)
         if build_dir.exists():

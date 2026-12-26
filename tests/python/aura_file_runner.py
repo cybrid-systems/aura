@@ -515,7 +515,8 @@ def _load_suite_duration_ms() -> dict[str, int]:
         return {}
     try:
         import json
-        data = json.loads(path.read_text(encoding='utf-8'))
+
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         warn(f"suite-duration.json: {exc}")
         return {}
