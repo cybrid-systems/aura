@@ -688,9 +688,21 @@ void Scheduler::arm_waiting_fiber(Fiber* fiber) noexcept {
     const int fd = fiber->eventfd();
     if (fd < 0)
         return;
+    const bool diag = std::getenv("AURA_STALE_PARK_DIAG") != nullptr;
     struct epoll_event ee{};
     ee.events = EPOLLIN | EPOLLONESHOT;
     ee.data.ptr = fiber;
+    const auto log_ready_at_arm = [&](const char* via) {
+        if (!diag)
+            return;
+        struct pollfd pfd{};
+        pfd.fd = fd;
+        pfd.events = POLLIN;
+        if (::poll(&pfd, 1, 0) > 0)
+            std::fprintf(stderr, "scheduler: arm-ready fiber=%llu fd=%d via=%s wait=%s\n",
+                         static_cast<unsigned long long>(fiber->id()), fd, via,
+                         fiber->wait_kind() ? fiber->wait_kind() : "?");
+    };
     // Issue #6180: EPOLL_CTL_MOD fails with ENOENT when the fd was removed
     // from the epoll set behind epoll_armed_ (e.g. a teardown/reset path);
     // the old code returned silently and the parked fiber could never be
@@ -698,21 +710,37 @@ void Scheduler::arm_waiting_fiber(Fiber* fiber) noexcept {
     // every arm.
     if (fiber->epoll_armed()) {
         if (::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee) == 0) {
-            ::aura::compiler::lock_order::AuditedMutexLock lock(
-                wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
-            wait_map_[fd] = fiber;
+            {
+                ::aura::compiler::lock_order::AuditedMutexLock lock(
+                    wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
+                wait_map_[fd] = fiber;
+            }
+            log_ready_at_arm("MOD");
             return;
         }
-        if (errno != ENOENT)
+        if (errno != ENOENT) {
+            if (diag)
+                std::fprintf(stderr, "scheduler: arm-mod-failed fiber=%llu fd=%d errno=%d\n",
+                             static_cast<unsigned long long>(fiber->id()), fd, errno);
             return;
+        }
         fiber->set_epoll_armed(false);
     }
     if (::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, fd, &ee) != 0) {
-        if (errno != EEXIST)
+        if (errno != EEXIST) {
+            if (diag)
+                std::fprintf(stderr, "scheduler: arm-add-failed fiber=%llu fd=%d errno=%d\n",
+                             static_cast<unsigned long long>(fiber->id()), fd, errno);
             return;
-        if (::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee) != 0)
+        }
+        if (::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee) != 0) {
+            if (diag)
+                std::fprintf(stderr, "scheduler: arm-add-mod-failed fiber=%llu fd=%d errno=%d\n",
+                             static_cast<unsigned long long>(fiber->id()), fd, errno);
             return;
+        }
     }
+    log_ready_at_arm("ADD");
     {
         ::aura::compiler::lock_order::AuditedMutexLock lock(
             wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
@@ -934,6 +962,8 @@ void Scheduler::on_fiber_done(Fiber* fiber) {
     for (Fiber* joiner : joiners) {
         if (!joiner)
             continue;
+        if (joiner->state() == FiberState::Waiting)
+            joiner->set_state(FiberState::Ready);
         int joiner_evfd = joiner->eventfd();
         if (joiner_evfd >= 0) {
             uint64_t one = 1;
@@ -1162,6 +1192,8 @@ void Scheduler::detach_reclaimed_joiners(Fiber* fiber) {
     for (Fiber* joiner : jit->second) {
         if (!joiner)
             continue;
+        if (joiner->state() == FiberState::Waiting)
+            joiner->set_state(FiberState::Ready);
         const auto joiner_evfd = joiner->eventfd();
         if (joiner_evfd >= 0) {
             std::uint64_t one = 1;
@@ -1819,8 +1851,15 @@ void Scheduler::run() {
                 // still in its first resume (stage=1 published before
                 // yield(BlockingIO)) and ubsan-smoke then waited 60s for
                 // stage 2.
-                if (fiber->is_queued())
+                if (fiber->is_queued()) {
+                    if (std::getenv("AURA_STALE_PARK_DIAG") != nullptr)
+                        std::fprintf(stderr,
+                                     "scheduler: eventfd-skip-queued fiber=%llu state=%u wait=%s\n",
+                                     static_cast<unsigned long long>(fiber->id()),
+                                     static_cast<unsigned>(fiber->state()),
+                                     fiber->wait_kind() ? fiber->wait_kind() : "?");
                     continue;
+                }
 
                 // Drain the eventfd (read the 8-byte counter)
                 uint64_t val = 0;
@@ -2255,9 +2294,10 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
             const auto since = f->parked_since_ns();
             const char* reason = nullptr;
             const auto deadline = f->park_deadline_ns();
+            const int evfd = f->eventfd_raw();
             if (deadline != 0 && deadline <= now_ns) {
                 reason = "deadline";
-            } else if (const int evfd = f->eventfd_raw(); evfd >= 0) {
+            } else if (evfd >= 0) {
                 struct pollfd pfd{};
                 pfd.fd = evfd;
                 pfd.events = POLLIN;
@@ -2270,6 +2310,20 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
                 continue;
             if (f->is_done() || f->is_queued())
                 continue;
+            // The wake producer may have flipped Waiting -> Ready and written
+            // the eventfd while this IO thread was probing it. That wake is
+            // already queued in epoll; stealing it here is a false positive
+            // (and would misattribute a normal wake to watchdog recovery).
+            if (f->state() != FiberState::Waiting) {
+                if (std::getenv("AURA_STALE_PARK_DIAG") != nullptr)
+                    std::fprintf(stderr,
+                                 "scheduler: stale-park-skip-wake-race fiber=%llu reason=%s "
+                                 "state=%u wait=%s\n",
+                                 static_cast<unsigned long long>(f->id()), reason,
+                                 static_cast<unsigned>(f->state()),
+                                 f->wait_kind() ? f->wait_kind() : "?");
+                continue;
+            }
             // Count the recovery before publishing the fiber to a worker.
             // enqueue hands it to a worker that may resume it and, once the
             // body finishes, clear queued_ before this IO thread re-reads
@@ -2287,14 +2341,32 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
             if (last_stale_park_log_ns_ == 0 ||
                 now_ns >= last_stale_park_log_ns_ + 1'000'000'000ULL) {
                 last_stale_park_log_ns_ = now_ns;
+                bool map_has = false;
+                bool map_match = false;
+                if (evfd >= 0) {
+                    ::aura::compiler::lock_order::AuditedMutexLock lock(
+                        wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
+                    auto mit = wait_map_.find(evfd);
+                    map_has = mit != wait_map_.end();
+                    map_match = map_has && mit->second == f;
+                }
+                const auto ts_ms =
+                    static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                               std::chrono::system_clock::now().time_since_epoch())
+                                               .count());
+                const char* wait_kind = f->wait_kind();
                 std::fprintf(
                     stderr,
                     "scheduler: stale-park watchdog recovered fiber=%llu reason=%s parked_ms=%llu "
-                    "total=%llu\n",
+                    "total=%llu ts_ms=%lld yield=%s wait=%s aux=%llu armed=%d "
+                    "in_wait_map=%d/%d state=%u\n",
                     static_cast<unsigned long long>(f->id()), reason,
                     static_cast<unsigned long long>(
                         since != 0 && now_ns >= since ? (now_ns - since) / 1'000'000ULL : 0ULL),
-                    static_cast<unsigned long long>(total));
+                    static_cast<unsigned long long>(total), ts_ms, f->yield_classification(),
+                    wait_kind ? wait_kind : "unknown",
+                    static_cast<unsigned long long>(f->wait_aux()), f->epoll_armed() ? 1 : 0,
+                    map_has ? 1 : 0, map_match ? 1 : 0, static_cast<unsigned>(f->state()));
             }
         }
     }
@@ -2613,6 +2685,7 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
         // Publish Intend BEFORE arming epoll so an instant readiness event
         // sets Owed and the worker immediately re-queues without parking.
         entry->active.store(true, std::memory_order_release);
+        fiber->set_wait_kind("wait-fd", static_cast<std::uint64_t>(fd));
         fiber->begin_io_park_handoff();
         if (!arm_fd()) {
             fiber->cancel_io_park_handoff();

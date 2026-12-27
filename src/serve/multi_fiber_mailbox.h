@@ -2239,6 +2239,8 @@ public:
                 // deadline elapses), so the timeout is still delivered without
                 // an attacher wake (the #2554 regression) while the fiber is
                 // genuinely parked for the steal walk and #4506 AC4.
+                g_current_fiber->set_wait_kind(
+                    "mailbox-recv", static_cast<std::uint64_t>(timeout_ms > 0 ? timeout_ms : 0));
                 g_current_fiber->set_state(FiberState::Waiting);
                 if (timeout_ms > 0) {
                     g_current_fiber->set_park_deadline_ms(timeout_ms);
@@ -2393,13 +2395,13 @@ private:
         }
         if (!chosen)
             return;
+        if (chosen->state() == FiberState::Waiting)
+            chosen->set_state(FiberState::Ready);
         const int evfd = chosen->eventfd();
         if (evfd >= 0) {
             const std::uint64_t one = 1;
             (void)::write(evfd, &one, sizeof(one));
         }
-        if (chosen->state() == FiberState::Waiting)
-            chosen->set_state(FiberState::Ready);
     }
 
     void notify_all_unlocked() {
@@ -2408,14 +2410,16 @@ private:
         for (auto* f : attachers_) {
             if (!f)
                 continue;
+            // If Waiting, mark Ready before writing the wake eventfd so the
+            // IO-thread watchdog never observes a readable wake on a fiber
+            // that still reports Waiting.
+            if (f->state() == FiberState::Waiting)
+                f->set_state(FiberState::Ready);
             int evfd = f->eventfd();
             if (evfd >= 0) {
                 std::uint64_t one = 1;
                 (void)::write(evfd, &one, sizeof(one));
             }
-            // If Waiting, mark Ready so scheduler may pick it up.
-            if (f->state() == FiberState::Waiting)
-                f->set_state(FiberState::Ready);
         }
     }
 

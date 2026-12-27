@@ -610,6 +610,11 @@
 ; either way; Connection: close never does. "max-requests" (100) is the
 ; cap on one connection. "keepalive-timeout-ms" (5000) is the idle gap
 ; between requests; a partial next head still uses the header budget.
+; "auth-in-handler" (#f): the server-level auth hook is skipped; route
+; handlers authenticate themselves. Also lets the native connection loop
+; dispatch parameter routes without falling back to the Aura router.
+; "audit" (#t): #f skips the per-request audit hash/channel send; status
+; counters still update and webhook:audit returns an empty list.
 (define (webhook:make opts)
   (let* ((o (if (hash? opts) opts (hash)))
          (port (max 0 (wh-int (wh-opt o "port" 0) 0)))
@@ -630,6 +635,8 @@
             "max-body" (max 0 (wh-int (wh-opt o "max-body" 65536) 65536))
             "max-header" (max 256 (wh-int (wh-opt o "max-header" 16384) 16384))
             "max-inflight" (max 1 (wh-int (wh-opt o "max-inflight" 16) 16))
+            "auth-in-handler" (if (wh-opt o "auth-in-handler" #f) #t #f)
+            "audit-enabled" (if (eq? (wh-opt o "audit" #t) #f) #f #t)
             "read-timeout-ms" read-timeout
             "header-timeout-ms" (max 10 (wh-int (wh-opt o "header-timeout-ms" read-timeout) read-timeout))
             "body-timeout-ms" (max 10 (wh-int (wh-opt o "body-timeout-ms" read-timeout) read-timeout))
@@ -774,11 +781,13 @@
                 (seen (hash)))
             (for-each
               (lambda (r)
-                (if (= (hash-ref r "nparams" 0) 0)
+                (if (or (= (hash-ref r "nparams" 0) 0)
+                        (hash-ref s "auth-in-handler" #f))
                   (let ((path (hash-ref r "path"))
                         (has-route-auth (if (hash-ref r "auth" #f) #t #f))
                         (entry (hash "handler" (hash-ref r "handler")
-                                     "public" (hash-ref r "public" #f))))
+                                     "public" (hash-ref r "public" #f)
+                                     "index" (hash-ref r "index" 0))))
                     (for-each
                       (lambda (m)
                         (let ((k (string-append m " " path)))
@@ -806,7 +815,8 @@
                              "keep-alive" (hash-ref s "keep-alive")
                              "max-requests" (hash-ref s "max-requests")
                              "has-upgrade" (if (procedure? (hash-ref s "upgrade" #f)) #t #f)
-                             "has-auth" (if (procedure? (hash-ref s "auth" #f)) #t #f))))
+                             "has-auth" (if (procedure? (hash-ref s "auth" #f)) #t #f)
+                             "auth-in-handler" (hash-ref s "auth-in-handler" #f))))
           (atomic:add! (hash-ref s "running") 1)
           (hash-set! s "loop" (fiber:spawn (wh-serve s)))
           s)))))
@@ -821,6 +831,9 @@
     ((hash-ref route "auth") (try ((hash-ref route "auth") req) (catch (e) #f)))
     ; a route that said "public" #t takes anonymous requests, hook or not
     ((hash-ref route "public") #t)
+    ; the handler authenticates (api-guard) so static routes can take the
+    ; native C++ fast path instead of the Aura fallback dispatcher.
+    ((hash-ref s "auth-in-handler") #t)
     ; the server's hook decides
     ((hash-ref s "auth") (try ((hash-ref s "auth") req) (catch (e) #f)))
     ; no hook anywhere: reads pass, writes are refused
@@ -842,15 +855,19 @@
       ((eq? r 'failed) (wh-response 500 "handler failed\n"))
       ((string? r) (wh-response 200 r))
       ((hash? r)
-       (let ((resp (wh-response (if (number? (hash-ref r "status" #f))
-                                  (wh-int (hash-ref r "status") 200)
-                                  200)
-                                (if (string? (hash-ref r "body" #f)) (hash-ref r "body") "")
-                                (if (hash? (hash-ref r "headers" #f)) (hash-ref r "headers") (hash)))))
-         (if (procedure? (hash-ref r "stream" #f))
-           (hash-set! resp "stream" (hash-ref r "stream"))
-           #f)
-         resp))
+       (if (and (number? (hash-ref r "status" #f))
+                (string? (hash-ref r "body" #f))
+                (hash? (hash-ref r "headers" #f)))
+           r
+           (let ((resp (wh-response (if (number? (hash-ref r "status" #f))
+                                        (wh-int (hash-ref r "status") 200)
+                                        200)
+                                    (if (string? (hash-ref r "body" #f)) (hash-ref r "body") "")
+                                    (if (hash? (hash-ref r "headers" #f)) (hash-ref r "headers") (hash)))))
+             (if (procedure? (hash-ref r "stream" #f))
+                 (hash-set! resp "stream" (hash-ref r "stream"))
+                 #f)
+             resp)))
       (else (wh-response 200 (format "~a" r))))))
 
 (define (wh-hex-val c)
@@ -1070,7 +1087,7 @@
 ; The audit trail belongs to the server fiber; a message is a copy.
 (define (wh-record! s req status t0)
   (atomic:add! (hash-ref s (wh-class status)) 1)
-  (if (wh-running? s)
+  (if (and (hash-ref s "audit-enabled" #t) (wh-running? s))
     (try
       (begin
         (atomic:add! (hash-ref s "seq") 1)
@@ -1106,7 +1123,7 @@
 ; the upgrade hook owns sock and this function must not close it.
 (define (wh-record-fast! s method path status ms bytes)
   (atomic:add! (hash-ref s (wh-class status)) 1)
-  (if (wh-running? s)
+  (if (and (hash-ref s "audit-enabled" #t) (wh-running? s))
     (try
       (begin
         (atomic:add! (hash-ref s "seq") 1)
@@ -1554,7 +1571,8 @@
   (string-append
    "std/webhook (#5415, #5883)\n"
    "  (webhook:make (hash [\"host\" \"127.0.0.1\"] [\"port\" 0] [\"auth\" hook] [\"max-body\" N]\n"
-   "                       [\"read-timeout-ms\" 2000] [\"keep-alive\" #f]))\n"
+   "                       [\"read-timeout-ms\" 2000] [\"keep-alive\" #f]\n"
+   "                       [\"auth-in-handler\" #f] [\"audit\" #t]))\n"
    "  (webhook:route! s \"/calls/:id\" (list \"GET\" \"POST\") handler [(hash \"public\" #t)])\n"
    "  (webhook:stream (lambda (write!) ...)) (webhook:sse (lambda (send!) ...))\n"
    "  (webhook:on-upgrade! s (lambda (req sock) ...))  ; #f | 'taken | response\n"

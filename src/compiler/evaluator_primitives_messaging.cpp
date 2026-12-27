@@ -922,13 +922,16 @@ namespace {
         for (auto* f : to_wake) {
             if (!f || f->is_done())
                 continue;
+            // Publish Ready before writing the eventfd: the IO-thread watchdog
+            // may probe the fd as soon as it is readable, and must see that
+            // this wake was already converted into a runnable fiber.
+            if (f->state() == aura::serve::FiberState::Waiting)
+                f->set_state(aura::serve::FiberState::Ready);
             const int evfd = f->eventfd();
             if (evfd >= 0) {
                 std::uint64_t one = 1;
                 (void)::write(evfd, &one, sizeof(one));
             }
-            if (f->state() == aura::serve::FiberState::Waiting)
-                f->set_state(aura::serve::FiberState::Ready);
         }
     }
     // Issue #2554 / #3692: Fiber::yield is rejected while a mutation
@@ -945,7 +948,8 @@ namespace {
     // Park the calling fiber until it is woken. Returns true when the fiber
     // suspended, false when a wake was already pending (the caller must
     // re-check its predicate).
-    bool channel_park_fiber(aura::serve::Fiber* fiber, int park_ms = 0) {
+    bool channel_park_fiber(aura::serve::Fiber* fiber, int park_ms = 0,
+                            const char* wait_kind = "chan-wait") {
         if (!fiber)
             return false;
         const int evfd = fiber->eventfd();
@@ -961,7 +965,16 @@ namespace {
         // Issue #2554: park as Waiting BEFORE the yield;
         // Fiber::yield(BlockingIO) keeps the fiber off the worker queue
         // (unstealable) until the IO thread re-queues it after the wake.
+        fiber->set_wait_kind(wait_kind, static_cast<std::uint64_t>(std::max(0, park_ms)));
         fiber->set_state(aura::serve::FiberState::Waiting);
+        // Second drain after publishing Waiting: a producer that wrote the
+        // eventfd before observing Waiting would otherwise leave the wake only
+        // to the epoll re-arm path. Now any such wake is consumed here and the
+        // caller re-checks its predicate instead of parking.
+        if (::read(evfd, &primed, sizeof(primed)) == static_cast<ssize_t>(sizeof(primed))) {
+            fiber->set_state(aura::serve::FiberState::Running);
+            return false;
+        }
         // Issue #5921: a timed channel wait parks with a deadline, so the
         // scheduler re-queues the fiber even when no sender arrives. This
         // keeps a long wait from pinning the worker while it polls.
@@ -1103,7 +1116,7 @@ namespace {
                     *deadline - std::chrono::steady_clock::now());
                 park_ms = static_cast<int>(std::max<std::int64_t>(1, left.count()));
             }
-            channel_park_fiber(fiber, park_ms);
+            channel_park_fiber(fiber, park_ms, "chan-recv");
             {
                 std::scoped_lock lk(ch.mtx);
                 --ch.waiting_receivers;
@@ -1179,7 +1192,7 @@ namespace {
                 return true;
             }
             // Park the fiber — the worker thread stays free for peers.
-            channel_park_fiber(fiber);
+            channel_park_fiber(fiber, 0, "chan-send");
             channel_unregister_waiter(key, fiber, /*sender=*/true);
             // Re-check the predicate (the wake may have been spurious).
         }
@@ -1232,6 +1245,7 @@ namespace {
         s_cli_commit_waiters.fetch_add(1, std::memory_order_acq_rel);
         auto pause = std::chrono::milliseconds(5);
         while (!lock.try_lock()) {
+            self->set_wait_kind("cli-body-lock", static_cast<std::uint64_t>(pause.count()));
             self->set_state(aura::serve::FiberState::Waiting);
             self->set_park_deadline_ms(static_cast<int>(pause.count()));
             aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
@@ -2697,13 +2711,13 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
             // Issue #5716: also poke io_park_handoff so a fiber mid-yield into
             // wait_fd re-queues immediately via Owed instead of parking.
             (void)target->note_io_park_ready();
+            if (target->state() == aura::serve::FiberState::Waiting)
+                target->set_state(aura::serve::FiberState::Ready);
             const int evfd = target->eventfd();
             if (evfd >= 0) {
                 std::uint64_t one = 1;
                 (void)::write(evfd, &one, sizeof(one));
             }
-            if (target->state() == aura::serve::FiberState::Waiting)
-                target->set_state(aura::serve::FiberState::Ready);
             return make_bool(true);
         }
         // Thread backend: the worker observes the flag at its next
@@ -2846,6 +2860,8 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                                             aura::messaging::g_fiber_yield != nullptr &&
                                             channel_can_park_fiber();
                 if (scheduler_park) {
+                    self->set_wait_kind("fiber-sleep", static_cast<std::uint64_t>(
+                                                           std::max<std::int64_t>(1, left_ms)));
                     self->set_state(aura::serve::FiberState::Waiting);
                     self->set_park_deadline_ms(
                         static_cast<int>(std::max<std::int64_t>(1, left_ms)));
@@ -3475,13 +3491,13 @@ namespace {
     void fiber_sync_wake(aura::serve::Fiber* f) {
         if (!f || f->is_done())
             return;
+        if (f->state() == aura::serve::FiberState::Waiting)
+            f->set_state(aura::serve::FiberState::Ready);
         const int evfd = f->eventfd();
         if (evfd >= 0) {
             const std::uint64_t one = 1;
             (void)::write(evfd, &one, sizeof(one));
         }
-        if (f->state() == aura::serve::FiberState::Waiting)
-            f->set_state(aura::serve::FiberState::Ready);
     }
     void remove_mutex_waiter(FiberMutexState& m, std::uint64_t token, aura::serve::Fiber* fiber) {
         for (auto it = m.waiters.begin(); it != m.waiters.end();) {

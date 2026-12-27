@@ -2920,6 +2920,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 std::max<std::int64_t>(1, cfg_int("max-requests", ::aura::scale::kHundred));
             const bool has_upgrade = cfg_bool("has-upgrade", false);
             const bool has_server_auth = cfg_bool("has-auth", false);
+            const bool auth_in_handler = cfg_bool("auth-in-handler", false);
             const auto fallback_cid = types::as_closure_id(a[3]);
             const auto record_cid = types::as_closure_id(a[4]);
             // Snapshot static literal routes once per connection for O(1) lock-free dispatch.
@@ -2927,7 +2928,16 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 ClosureId handler{};
                 bool is_public{false};
             };
+            struct ParamRoute {
+                std::string method;
+                std::vector<std::string> segs;
+                std::vector<std::string> names;
+                std::size_t literals{0};
+                int index{0};
+                ClosureId handler{};
+            };
             std::unordered_map<std::string, StaticRoute> static_routes;
+            std::vector<ParamRoute> param_routes;
             {
                 const auto sidx = types::as_hash_idx(a[2]);
                 std::vector<std::pair<std::string, EvalValue>> entries;
@@ -2960,13 +2970,111 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         const bool is_pub = wh_hash_lookup(rval, "public", pub) &&
                                             types::is_bool(pub) && types::as_bool(pub);
                         static_routes.emplace(k, StaticRoute{types::as_closure_id(hfn), is_pub});
+                        if (auth_in_handler && k.find(':') != std::string::npos) {
+                            const auto sp = k.find(' ');
+                            if (sp != std::string::npos) {
+                                ParamRoute pr;
+                                pr.method = k.substr(0, sp);
+                                pr.handler = types::as_closure_id(hfn);
+                                EvalValue idx_v{};
+                                if (wh_hash_lookup(rval, "index", idx_v) && types::is_int(idx_v))
+                                    pr.index = static_cast<int>(types::as_int(idx_v));
+                                const std::string pat = k.substr(sp + 1);
+                                std::size_t pos = 1;
+                                while (pos <= pat.size()) {
+                                    const auto slash = pat.find('/', pos);
+                                    const auto end =
+                                        slash == std::string::npos ? pat.size() : slash;
+                                    if (end == pos) {
+                                        if (slash == std::string::npos)
+                                            break;
+                                        pos = slash + 1;
+                                        continue;
+                                    }
+                                    const std::string seg = pat.substr(pos, end - pos);
+                                    if (!seg.empty() && seg[0] == ':') {
+                                        pr.segs.emplace_back();
+                                        pr.names.emplace_back(seg.substr(1));
+                                    } else {
+                                        pr.segs.push_back(seg);
+                                        ++pr.literals;
+                                    }
+                                    if (slash == std::string::npos)
+                                        break;
+                                    pos = slash + 1;
+                                }
+                                if (!pr.names.empty())
+                                    param_routes.push_back(std::move(pr));
+                            }
+                        }
                     }
                 }
+                std::stable_sort(param_routes.begin(), param_routes.end(),
+                                 [](const ParamRoute& a, const ParamRoute& b) {
+                                     if (a.literals != b.literals)
+                                         return a.literals > b.literals;
+                                     if (a.names.size() != b.names.size())
+                                         return a.names.size() < b.names.size();
+                                     return a.index < b.index;
+                                 });
             }
+            auto split_path_parts = [](std::string_view p) {
+                std::vector<std::string> parts;
+                if (p.empty() || p[0] != '/' || p == "/")
+                    return parts;
+                std::size_t pos = 1;
+                while (pos <= p.size()) {
+                    const auto slash = p.find('/', pos);
+                    const auto end = slash == std::string_view::npos ? p.size() : slash;
+                    parts.emplace_back(p.substr(pos, end - pos));
+                    if (slash == std::string_view::npos)
+                        break;
+                    pos = slash + 1;
+                }
+                return parts;
+            };
+            auto pct_decode = [](std::string_view s) {
+                auto hex = [](char c) -> int {
+                    if (c >= '0' && c <= '9')
+                        return c - '0';
+                    if (c >= 'a' && c <= 'f')
+                        return c - 'a' + 10;
+                    if (c >= 'A' && c <= 'F')
+                        return c - 'A' + 10;
+                    return -1;
+                };
+                std::string out;
+                out.reserve(s.size());
+                for (std::size_t i = 0; i < s.size(); ++i) {
+                    if (s[i] == '%' && i + 2 < s.size()) {
+                        const int h1 = hex(s[i + 1]);
+                        const int h2 = hex(s[i + 2]);
+                        if (h1 >= 0 && h2 >= 0) {
+                            out.push_back(static_cast<char>((h1 << 4) | h2));
+                            i += 2;
+                            continue;
+                        }
+                    }
+                    out.push_back(s[i]);
+                }
+                return out;
+            };
             auto now_ms = []() noexcept -> std::int64_t {
                 return std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now().time_since_epoch())
                     .count();
+            };
+            const bool wh_trace = std::getenv("AURA_WEBHOOK_TRACE") != nullptr;
+            auto steady_us = []() noexcept -> std::int64_t {
+                return std::chrono::duration_cast<std::chrono::microseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                    .count();
+            };
+            auto epoch_ms = []() noexcept -> long long {
+                return static_cast<long long>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::system_clock::now().time_since_epoch())
+                        .count());
             };
             auto intern = [&ev](std::string s) -> EvalValue {
                 return make_string(static_cast<std::uint64_t>(ev.push_string_heap(std::move(s))));
@@ -3061,6 +3169,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             };
             for (std::int64_t nth = 0; nth < max_requests; ++nth) {
                 const std::int64_t t0 = now_ms();
+                const std::int64_t tr_start_us = wh_trace ? steady_us() : 0;
                 bool idle_budget = (nth > 0 && pending.empty());
                 std::int64_t deadline =
                     t0 + (idle_budget ? keepalive_timeout_ms : header_timeout_ms);
@@ -3241,14 +3350,56 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const bool use_req_arena =
                     !want_upgrade && aura::compiler::Evaluator::request_arena_auto_wrap_enabled();
                 aura::compiler::Evaluator::RequestArenaScope req_scope(ev, use_req_arena);
+                // 4) Reserved paths (/healthz, /readyz, /metrics) -> fallback 404 path
+                const bool is_reserved =
+                    (path == "/healthz" || path == "/readyz" || path == "/metrics");
+                // 5) Check static/parameter route fast path before building req.
+                route_key.clear();
+                route_key.append(method).push_back(' ');
+                route_key.append(path);
+                const auto rit = (!want_upgrade && !is_reserved) ? static_routes.find(route_key)
+                                                                 : static_routes.end();
+                const ParamRoute* pmatch = nullptr;
+                std::vector<std::pair<std::string, std::string>> param_caps;
+                if (auth_in_handler && !want_upgrade && !is_reserved &&
+                    rit == static_routes.end() && !param_routes.empty()) {
+                    const auto parts = split_path_parts(path);
+                    for (const auto& pr : param_routes) {
+                        if (pr.method != method || pr.segs.size() != parts.size())
+                            continue;
+                        bool ok = true;
+                        std::size_t pi = 0;
+                        for (std::size_t si = 0; si < pr.segs.size(); ++si) {
+                            if (pr.segs[si].empty()) {
+                                if (parts[si].empty()) {
+                                    ok = false;
+                                    break;
+                                }
+                                param_caps.emplace_back(pr.names[pi], pct_decode(parts[si]));
+                                ++pi;
+                            } else if (pr.segs[si] != parts[si]) {
+                                ok = false;
+                                break;
+                            }
+                        }
+                        if (ok) {
+                            pmatch = &pr;
+                            break;
+                        }
+                        param_caps.clear();
+                    }
+                }
                 // Build req hash
                 std::vector<std::pair<std::string, EvalValue>> hfields;
                 hfields.reserve(headers.size());
                 for (const auto& [k, v] : headers)
                     hfields.emplace_back(k, intern(v));
                 const EvalValue hheaders = http_kv_hash(ev, hfields);
-                const std::vector<std::pair<std::string, EvalValue>> no_fields;
-                const EvalValue hparams = http_kv_hash(ev, no_fields);
+                std::vector<std::pair<std::string, EvalValue>> param_fields;
+                param_fields.reserve(param_caps.size());
+                for (const auto& [k, v] : param_caps)
+                    param_fields.emplace_back(k, intern(v));
+                const EvalValue hparams = http_kv_hash(ev, param_fields);
                 if (is_void(hheaders) || is_void(hparams))
                     return make_bool(false);
                 const std::pair<std::string, EvalValue> req_fields[] = {
@@ -3265,22 +3416,19 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const EvalValue req_val = http_kv_hash(ev, req_fields);
                 if (is_void(req_val))
                     return make_bool(false);
-                // 4) Reserved paths (/healthz, /readyz, /metrics) -> fallback 404 path
-                const bool is_reserved =
-                    (path == "/healthz" || path == "/readyz" || path == "/metrics");
-                // 5) Check static route fast path
-                route_key.clear();
-                route_key.append(method).push_back(' ');
-                route_key.append(path);
-                const auto rit = (!want_upgrade && !is_reserved) ? static_routes.find(route_key)
-                                                                 : static_routes.end();
+                const std::int64_t tr_parsed_us = wh_trace ? steady_us() : 0;
                 const bool is_read = (method == "GET" || method == "HEAD" || method == "OPTIONS");
                 const bool fast_authorized =
-                    (rit != static_routes.end()) &&
-                    (rit->second.is_public || (!has_server_auth && is_read));
+                    ((rit != static_routes.end()) &&
+                     (rit->second.is_public || auth_in_handler || (!has_server_auth && is_read))) ||
+                    (pmatch != nullptr && auth_in_handler);
                 if (fast_authorized) {
+                    const ClosureId fast_handler =
+                        rit != static_routes.end() ? rit->second.handler : pmatch->handler;
                     const EvalValue call_args[] = {req_val};
-                    const auto res_opt = ev.apply_closure(rit->second.handler, call_args);
+                    const std::int64_t tr_h0 = wh_trace ? steady_us() : 0;
+                    const auto res_opt = ev.apply_closure(fast_handler, call_args);
+                    const std::int64_t tr_h1 = wh_trace ? steady_us() : 0;
                     std::int64_t resp_status = ::aura::scale::kTwoHundred;
                     std::string resp_body;
                     EvalValue resp_headers = make_void();
@@ -3329,6 +3477,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         is_stream = true;
                     }
                     if (!is_stream) {
+                        const std::int64_t tr_w0 = wh_trace ? steady_us() : 0;
                         const bool persist = req_persist && !resp_drain && (nth + 1 < max_requests);
                         bool body_inline = false;
                         if (!wh_format_wire(resp_status, resp_headers, resp_body, head_only,
@@ -3350,6 +3499,25 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         }
                         if (cancelled)
                             return make_bool(false);
+                        if (wh_trace) {
+                            const std::int64_t tr_w1 = steady_us();
+                            std::fprintf(
+                                stderr,
+                                "webhook-trace fast ts_ms=%lld fiber=%llu m=%s p=%s st=%lld "
+                                "parse_us=%lld handler_us=%lld prep_us=%lld write_us=%lld "
+                                "total_us=%lld bytes=%zu\n",
+                                epoch_ms(),
+                                static_cast<unsigned long long>(
+                                    aura::serve::g_current_fiber
+                                        ? aura::serve::g_current_fiber->id()
+                                        : 0),
+                                method.c_str(), path.c_str(), static_cast<long long>(resp_status),
+                                static_cast<long long>(tr_parsed_us - tr_start_us),
+                                static_cast<long long>(tr_h1 - tr_h0),
+                                static_cast<long long>(tr_w0 - tr_h1),
+                                static_cast<long long>(tr_w1 - tr_w0),
+                                static_cast<long long>(tr_w1 - tr_start_us), resp_body.size());
+                        }
                         call_record(method, path, resp_status, t0, content_length);
                         if (persist && sent >= 0)
                             continue;
@@ -3374,8 +3542,22 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     return *fb_opt;
                 }
                 // 6) Fallback path (upgrade, param route, auth hook, 404/405 Allow)
+                const std::int64_t tr_fb0 = wh_trace ? steady_us() : 0;
                 const EvalValue fb_args[] = {req_val, make_int(nth), make_bool(false)};
                 const auto fb_opt = ev.apply_closure(fallback_cid, fb_args);
+                const std::int64_t tr_fb1 = wh_trace ? steady_us() : 0;
+                if (wh_trace)
+                    std::fprintf(
+                        stderr,
+                        "webhook-trace fallback ts_ms=%lld fiber=%llu m=%s p=%s "
+                        "parse_us=%lld fallback_us=%lld total_us=%lld\n",
+                        epoch_ms(),
+                        static_cast<unsigned long long>(
+                            aura::serve::g_current_fiber ? aura::serve::g_current_fiber->id() : 0),
+                        method.c_str(), path.c_str(),
+                        static_cast<long long>(tr_parsed_us - tr_start_us),
+                        static_cast<long long>(tr_fb1 - tr_fb0),
+                        static_cast<long long>(tr_fb1 - tr_start_us));
                 if (!fb_opt.has_value() || types::is_error(*fb_opt))
                     return make_bool(false);
                 if (types::is_symbol(*fb_opt) && *fb_opt == sym_continue)

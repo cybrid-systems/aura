@@ -2719,9 +2719,13 @@ void Fiber::yield(YieldReason reason) {
             break;
     }
 
-    // If blocking IO, set state to Waiting (IO thread will wake via epoll)
+    // If blocking IO, set state to Waiting unless a wake producer already
+    // flipped it to Ready between the caller's park preparation and here.
+    // Overwriting Ready would discard that wake and rely on a later epoll
+    // re-arm, which is the stale-park watcher's slow recovery path.
     if (reason == YieldReason::BlockingIO) {
-        fb->set_state(FiberState::Waiting);
+        if (fb->state() != FiberState::Ready)
+            fb->set_state(FiberState::Waiting);
     }
 
     // Issue #285: explicit mutation-boundary flush before swapcontext
@@ -3336,6 +3340,7 @@ JoinResult Fiber::join(Fiber* target, std::optional<std::uint64_t> timeout_ms) {
                 int prev_affinity = -1;
                 const bool pinned = self->pin_to_running_worker(prev_affinity);
                 // State Waiting before arming the deadline (see wait_fd).
+                self->set_wait_kind("fiber-join", target->id());
                 self->set_state(FiberState::Waiting);
                 self->set_park_deadline_ms(static_cast<int>(park_ms));
                 Fiber::yield(YieldReason::BlockingIO);
@@ -3355,6 +3360,7 @@ JoinResult Fiber::join(Fiber* target, std::optional<std::uint64_t> timeout_ms) {
                 // join-wait flag above permits them, #4853).
                 Fiber::yield(YieldReason::Explicit);
             } else {
+                self->set_wait_kind("fiber-join", target->id());
                 self->set_state(FiberState::Waiting);
                 Fiber::yield(YieldReason::BlockingIO);
                 // After resume: drain eventfd (non-blocking).

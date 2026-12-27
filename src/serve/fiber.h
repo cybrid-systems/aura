@@ -777,6 +777,18 @@ public:
     // existing YieldReason as a string; the follow-up
     // adds the sub-reason enum (e.g. MutationBoundary
     // + outermost vs MutationBoundary + inner).
+    // Diagnostic wait-site label (set before each scheduler park) so the
+    // stale-park watchdog can report what a recovered fiber was waiting on.
+    void set_wait_kind(const char* kind, std::uint64_t aux = 0) noexcept {
+        wait_kind_.store(kind, std::memory_order_relaxed);
+        wait_aux_.store(aux, std::memory_order_relaxed);
+    }
+    [[nodiscard]] const char* wait_kind() const noexcept {
+        return wait_kind_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t wait_aux() const noexcept {
+        return wait_aux_.load(std::memory_order_relaxed);
+    }
     const char* yield_classification() const {
         switch (last_yield_reason_.load(std::memory_order_acquire)) {
             case YieldReason::BlockingIO:
@@ -1891,6 +1903,8 @@ private:
     std::atomic<bool> queued_{false};
     // Issue #6180: park-commit timestamp for the scheduler stale-park watchdog.
     std::atomic<std::uint64_t> park_since_ns_{0};
+    std::atomic<const char*> wait_kind_{nullptr};
+    std::atomic<std::uint64_t> wait_aux_{0};
     // Issue #2533: cooperative force-safepoint after hard-reclaim.
     std::atomic<bool> force_safepoint_requested_{false};
     // Issue #2491 / #3525: fiber-local assigned tenant id. Stamped at
