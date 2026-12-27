@@ -7309,6 +7309,33 @@ extern "C" void aura_pair_slot_pool_scavenge() {
 static inline int64_t pair_capacity_error_value() noexcept {
     return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
 }
+// Amortized incremental pair collection assist at the aura_alloc_pair seam.
+// Factored out of aura_alloc_pair so that function stays compact: the #4057 tenant-stamp
+// coverage check inspects a fixed window from the function start.
+static inline void aura_pair_gc_assist(std::int64_t car, std::int64_t cdr) {
+    static thread_local std::uint64_t allocs_a = 0;
+    static thread_local std::uint64_t next_a = 0x40000u;
+    const std::uint64_t cur = ++allocs_a;
+    if (cur >= next_a) {
+        // Root incoming car/cdr across the collection seam: the caller may
+        // hold a freshly returned inner cons only in an argument register
+        // (e.g. (cons (cons n n) acc)) before storing it to a frame slot.
+        const std::int64_t pending_roots[2] = {car, cdr};
+        aura_jit_frame_enter();
+        aura_pair_roots_push(static_cast<const std::int64_t*>(pending_roots), 2);
+        aura_maybe_collect_pairs_incremental();
+        aura_pair_roots_pop();
+        aura_jit_frame_leave();
+        // Issue #5739 / #6288: keep idle stride at 256K so quiet workloads
+        // never start premature cycles, and tighten to 32K only while an
+        // incremental cycle is active so JIT sweep outpaces cons bursts.
+        constexpr std::uint64_t kPairGcIdleStride = 0x40000u;
+        constexpr std::uint64_t kPairGcActiveStride = 0x8000u;
+        const std::uint64_t stride =
+            aura_gc_scheduler_work_pending() ? kPairGcActiveStride : kPairGcIdleStride;
+        next_a = cur + stride;
+    }
+}
 int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     // Issue #6085 (G1): g_pair_slots lives on the shared heap; promote any
     // RequestArena-owned car/cdr before publishing the shared PairSlot.
@@ -7320,11 +7347,8 @@ int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     // Issue #5518 phase 2: amortized collection from the allocation seam. Runs
     // BEFORE the id is claimed, so the pair being born here can never be swept
     // by the collection it triggers.
-    if (aura_pair_gc_armed() != 0) {
-        static thread_local std::uint64_t allocs_a = 0;
-        if (((++allocs_a) & 0x3FFFFu) == 0)
-            aura_maybe_collect_pairs_incremental();
-    }
+    if (aura_pair_gc_armed() != 0)
+        aura_pair_gc_assist(car, cdr);
     // Issue #898: thread-local slab (one malloc per 64 pairs) and a
     // release publish into the non-moving segment table. No workspace
     // write lock on this path. The slab is linked once for process-exit

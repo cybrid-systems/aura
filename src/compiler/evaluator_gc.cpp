@@ -1928,6 +1928,7 @@ struct Evaluator::IncGcState {
     bool sticky_valid = false;
     bool minor_cycle = false;
     std::uint32_t sticky_minor_streak = 0;
+    std::uint64_t duty_last_major_old_live_pairs = 0;
     std::uint64_t sticky_prev_hash_mint_limit = 0;
     std::uint64_t sticky_prev_float_mint_limit = 0;
     std::size_t sticky_prev_n_strings = 0;
@@ -3079,6 +3080,11 @@ void Evaluator::inc_gc_abort() noexcept {
     st->sticky_valid = false;
     st->minor_cycle = false;
     st->sticky_minor_streak = 0;
+    st->finalize_step = 0;
+    st->finalize_jit_cursor = 0;
+    st->finalize_jit_n = 0;
+    st->finalize_scav_seg = 0;
+    st->finalize_scav_end = 0;
     inc_gc_move_phase(st->phase, IncGcPhase::Idle);
     st->work.clear();
     st->pending_closures.clear();
@@ -3719,6 +3725,11 @@ bool Evaluator::reclaim_tw_incremental_step(
         st.minor_cycle = run_minor;
         st.cycle_id = aura::gc_trace::next_cycle_id();
         st.cycle_slices = 0;
+        st.finalize_step = 0;
+        st.finalize_jit_cursor = 0;
+        st.finalize_jit_n = 0;
+        st.finalize_scav_seg = 0;
+        st.finalize_scav_end = 0;
         aura::gc_trace::set_current_cycle_context(st.cycle_id, st.minor_cycle);
         // Atomically consume young-allocation flags for this cycle so any
         // allocation during the cycle is guaranteed to be seen by the next one.
@@ -4264,6 +4275,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             // Issue #6140: keep the SATB flag armed through Sweeping so an
             // incremental write during the sweep still routes through
             // inc_gc_satb_push (which pins a JIT string without a grace cycle).
+            if (aura_pair_gc_armed())
+                aura::gc_hooks::jit_finalize_track_begin(aura_pair_jit_base());
             inc_gc_move_phase(st.phase, IncGcPhase::Sweeping);
             inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
             st.sweep_cursor = 0;
@@ -4318,7 +4331,13 @@ bool Evaluator::reclaim_tw_incremental_step(
         // slower core. One sub-chunk still guarantees forward progress when
         // a remark/root slice already consumed the budget.
         constexpr std::size_t kSweepSubChunk = 512;
-        auto sweep_deadline_passed = [&]() noexcept { return gc_thread_cpu_us() >= deadline_us; };
+        const std::uint64_t sweep_cpu_t0 = gc_thread_cpu_us();
+        const std::uint64_t sweep_cap_us =
+            std::min<std::uint64_t>(slice_budget_us, ::aura::scale::kTwoThousand);
+        const std::uint64_t sweep_deadline_us = std::min(deadline_us, sweep_cpu_t0 + sweep_cap_us);
+        auto sweep_deadline_passed = [&]() noexcept {
+            return gc_thread_cpu_us() >= sweep_deadline_us;
+        };
         std::size_t minor_blocks_per_chunk = 2; // 8192 pairs
         const auto voidv = types::make_void();
         // Issue #5784: remark disarms SATB, then the mutator runs between
@@ -4490,9 +4509,9 @@ bool Evaluator::reclaim_tw_incremental_step(
         // with a shared slice start; those slices start past the nominal
         // deadline but must still advance one full chunk per slice. Only
         // enforce the mid-chunk deadline when this slice began with budget.
-        const bool sweep_started_overdue = gc_thread_cpu_us() >= deadline_us;
+        const bool sweep_started_overdue = gc_thread_cpu_us() >= sweep_deadline_us;
         while (shade_done && st.phase == IncGcState::Phase::Sweeping) {
-            const bool slice_overdue = gc_thread_cpu_us() >= deadline_us;
+            const bool slice_overdue = gc_thread_cpu_us() >= sweep_deadline_us;
             if (did_sweep_work && slice_overdue)
                 break;
             // Always advance at least one full chunk (progress); the
@@ -5094,6 +5113,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                 gc_sticky_last_cycle_minor_.store(true, std::memory_order_relaxed);
                 gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,
                                                 std::memory_order_relaxed);
+                if (gc_duty_last_major_old_reclaim_known_.load(std::memory_order_relaxed) &&
+                    st.sticky_old_live_pairs >= kSweepChunk &&
+                    st.sticky_old_live_pairs > st.duty_last_major_old_live_pairs * 2) {
+                    gc_duty_last_major_old_reclaim_known_.store(false, std::memory_order_relaxed);
+                }
                 gc_sticky_old_live_pairs_.store(st.sticky_old_live_pairs,
                                                 std::memory_order_relaxed);
                 gc_sticky_cycles_.fetch_add(1, std::memory_order_relaxed);
@@ -5224,7 +5248,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         cap_snap_epoch.fetch_add(1, std::memory_order_release);
                     }
                 }
-                if (st.finalize_step <= 2) {
+                if (st.finalize_step <= 3) {
                     {
                         std::scoped_lock lock(alloc_storage_lock_);
                         bool jit_slice_incomplete = false;
@@ -5244,59 +5268,78 @@ bool Evaluator::reclaim_tw_incremental_step(
                                               static_cast<std::size_t>(hw - st.finalize_jit_base),
                                               init_marks.size())
                                         : 0;
-                                if (st.finalize_jit_n > 0)
-                                    aura::gc_hooks::jit_finalize_track_begin();
                             }
                             st.finalize_step = 1;
                         }
                         if (st.finalize_step == 1 && st.finalize_jit_cursor < st.finalize_jit_n) {
                             const auto& jit_pair_marks = st.marks.marks<HeapKind::JitPair>();
+                            const std::size_t jit_n =
+                                std::min(st.finalize_jit_n, jit_pair_marks.size());
+                            st.finalize_jit_n = jit_n;
                             const std::size_t slice_begin = st.finalize_jit_cursor;
+                            const std::size_t overdue_end =
+                                sweep_started_overdue ? std::min(jit_n, slice_begin + kSweepChunk)
+                                                      : jit_n;
                             std::size_t jx = slice_begin;
-                            for (; jx < st.finalize_jit_n; ++jx) {
-                                if (((jx - slice_begin) & 255u) == 0 && jx != slice_begin &&
-                                    !sweep_started_overdue && sweep_deadline_passed())
-                                    break;
-                                const std::size_t id =
-                                    static_cast<std::size_t>(st.finalize_jit_base) + jx;
-                                if (aura::gc_hooks::jit_finalize_is_newborn(
-                                        static_cast<std::uint64_t>(id))) {
-                                    st.finalize_jit_highest_live =
-                                        static_cast<std::uint64_t>(id) + 1;
-                                    continue;
-                                }
-                                if (jit_pair_marks.is_live(jx)) {
-                                    st.finalize_jit_highest_live =
-                                        static_cast<std::uint64_t>(id) + 1;
-                                    continue;
-                                }
-                                PairSlot* jit_slot = g_pair_slots[id];
-                                if (!jit_slot)
-                                    continue;
-                                if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
-                                    st.finalize_jit_highest_live =
-                                        static_cast<std::uint64_t>(id) + 1;
-                                    continue;
-                                }
-                                if (g_pair_slots.release(id, jit_slot)) {
-                                    aura_pair_slot_free(jit_slot);
-                                    aura_pair_id_recycle(id);
-                                    ++st.finalize_jit_freed;
-                                } else {
-                                    st.finalize_jit_highest_live =
-                                        static_cast<std::uint64_t>(id) + 1;
+                            {
+                                const aura::gc_hooks::JitFinalizeNewbornSliceView newborn_view;
+                                for (; jx < overdue_end; ++jx) {
+                                    if (((jx - slice_begin) & 255u) == 0 && jx != slice_begin &&
+                                        !sweep_started_overdue && sweep_deadline_passed())
+                                        break;
+                                    const std::size_t id =
+                                        static_cast<std::size_t>(st.finalize_jit_base) + jx;
+                                    if (jit_pair_marks.is_live(jx)) {
+                                        st.finalize_jit_highest_live =
+                                            static_cast<std::uint64_t>(id) + 1;
+                                        continue;
+                                    }
+                                    PairSlot* jit_slot = g_pair_slots[id];
+                                    if (!jit_slot)
+                                        continue;
+                                    if (newborn_view.contains(static_cast<std::uint64_t>(id))) {
+                                        st.finalize_jit_highest_live =
+                                            static_cast<std::uint64_t>(id) + 1;
+                                        continue;
+                                    }
+                                    if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
+                                        st.finalize_jit_highest_live =
+                                            static_cast<std::uint64_t>(id) + 1;
+                                        continue;
+                                    }
+                                    if (g_pair_slots.release(id, jit_slot)) {
+                                        aura_pair_slot_free(jit_slot);
+                                        aura_pair_id_recycle(id);
+                                        ++st.finalize_jit_freed;
+                                    } else {
+                                        st.finalize_jit_highest_live =
+                                            static_cast<std::uint64_t>(id) + 1;
+                                    }
                                 }
                             }
                             st.finalize_jit_cursor = jx;
-                            if (st.finalize_jit_cursor < st.finalize_jit_n)
+                            if (st.finalize_jit_cursor < st.finalize_jit_n) {
+                                if (!aura::gc_hooks::g_jit_finalize_track.load(
+                                        std::memory_order_relaxed))
+                                    aura::gc_hooks::jit_finalize_track_begin(st.finalize_jit_base);
                                 jit_slice_incomplete = true;
+                            }
                         }
                         if (!jit_slice_incomplete && st.finalize_step == 1) {
-                            if (st.finalize_jit_n > 0)
+                            const std::uint64_t newborn_hi =
                                 aura::gc_hooks::jit_finalize_track_end();
-                            st.finalize_step = 3;
+                            if (newborn_hi > st.finalize_jit_highest_live)
+                                st.finalize_jit_highest_live = newborn_hi;
+                            st.finalize_step = 4;
                             if (aura_pair_gc_armed() &&
                                 aura_jit_frames_active() == aura_pair_roots_total_depth()) {
+                                (void)aura_jit_string_pool_release_unmarked_range(
+                                    st.marks.marks<HeapKind::JitString>(),
+                                    st.jit_string_free_at_mark,
+                                    AuraPoolSweepWindow{.mint_limit = st.jit_string_mint_limit,
+                                                        .begin_idx = 0,
+                                                        .end_idx = st.n_jit_strings},
+                                    nullptr);
                                 if (st.finalize_jit_freed >= 32768) {
                                     const std::uint64_t old_jw = aura_pair_scavenge_jit_prepare(
                                         st.finalize_jit_highest_live);
@@ -5306,20 +5349,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     st.finalize_scav_seg = seg_begin;
                                     st.finalize_scav_end = seg_end;
                                     st.finalize_step = 2;
+                                    if (sweep_deadline_passed())
+                                        jit_slice_incomplete = true;
                                 }
-                                (void)aura_jit_string_pool_release_unmarked_range(
-                                    st.marks.marks<HeapKind::JitString>(),
-                                    st.jit_string_free_at_mark,
-                                    AuraPoolSweepWindow{.mint_limit = st.jit_string_mint_limit,
-                                                        .begin_idx = 0,
-                                                        .end_idx = st.n_jit_strings},
-                                    nullptr);
                             }
                         }
                         if (!jit_slice_incomplete && st.finalize_step == 2) {
                             bool progressed = false;
                             while (st.finalize_scav_seg < st.finalize_scav_end) {
-                                if (progressed && !sweep_started_overdue && sweep_deadline_passed())
+                                if (progressed && sweep_deadline_passed())
                                     break;
                                 aura_pair_scavenge_jit_segment(st.finalize_scav_seg);
                                 ++st.finalize_scav_seg;
@@ -5327,14 +5365,22 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                             if (st.finalize_scav_seg < st.finalize_scav_end) {
                                 jit_slice_incomplete = true;
+                            } else if (deferred != nullptr) {
+                                deferred->scavenge_jit_slot_pool = true;
+                                st.finalize_step = 4;
                             } else {
-                                aura_pair_slot_pool_scavenge();
                                 st.finalize_step = 3;
+                                if (progressed && sweep_deadline_passed())
+                                    jit_slice_incomplete = true;
                             }
+                        }
+                        if (!jit_slice_incomplete && st.finalize_step == 3) {
+                            aura_pair_slot_pool_scavenge();
+                            st.finalize_step = 4;
                         }
                         if (jit_slice_incomplete) {
                             did_sweep_work = true;
-                        } else if (st.finalize_step < 3) {
+                        } else if (st.finalize_step < 4) {
                             did_sweep_work = true;
                             jit_slice_incomplete = true;
                         } else {
@@ -5383,7 +5429,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 std::memory_order_relaxed);
                         }
                     }
-                    if (st.finalize_step < 3) {
+                    if (st.finalize_step < 4) {
                         break;
                     }
                 }
@@ -5520,6 +5566,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     std::uint64_t bps = 0;
                     if (denom > 0)
                         bps = (dead_strings * 10000ull) / denom;
+                    st.duty_last_major_old_live_pairs = st.sticky_old_live_pairs;
                     gc_duty_last_major_old_reclaim_bps_.store(bps, std::memory_order_relaxed);
                     gc_duty_last_major_old_reclaim_known_.store(true, std::memory_order_relaxed);
                 }
@@ -5527,6 +5574,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                 std::memory_order_relaxed);
                 gc_sticky_cycles_.fetch_add(1, std::memory_order_relaxed);
                 st.finalize_step = 0;
+                st.finalize_jit_cursor = 0;
+                st.finalize_jit_n = 0;
+                st.finalize_scav_seg = 0;
+                st.finalize_scav_end = 0;
                 out_cycle_done = true;
                 did_sweep_work = true;
             }
@@ -6962,9 +7013,9 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             {
                 std::scoped_lock lock(alloc_storage_lock_);
                 const bool in_range = idx < pairs_.size();
-                const bool arena_owned =
-                    in_range ? pairs_.owner_at(idx) != 0
-                             : (idx < g_pair_slots.size() && g_pair_slots[idx] != nullptr);
+                // Shared-heap JIT pairs (idx >= aura_pair_jit_base()) are never
+                // RequestArena-owned and promote their children on write/alloc.
+                const bool arena_owned = in_range && pairs_.owner_at(idx) != 0;
                 if (!arena_owned)
                     continue; // Issue #6182: shared-heap subtree, ALREADY promoted
                 if (!seen_pair.insert(idx).second)

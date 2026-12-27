@@ -29,8 +29,10 @@
 #include <string_view>
 #include <array>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <unordered_set>
+#include <vector>
 #include <thread> // Issue #2438: this_thread::yield in clear_arena_compact_notify_hooks
 
 // Issue #3824: process-wide live outermost Guard count (strong def in
@@ -41,39 +43,143 @@ extern "C" std::uint32_t aura_process_mutation_boundary_held_count() noexcept;
 
 namespace aura::gc_hooks {
 
-// Full-cycle finalize JIT-pair sweep is sliced across STW slices. While it
-// is in progress the mutator runs between slices and may publish JIT pair
-// ids (fresh or recycled). Those ids are recorded here so a later chunk
-// does not reclaim a pair allocated after the mark.
+// Full-cycle finalize JIT-pair sweep is sliced across STW slices. While
+// sweeping/finalizing is in progress the mutator runs between slices and may
+// publish JIT pair ids (fresh or recycled). Those ids are recorded in a
+// lock-free chunked atomic bitset so a later finalize chunk never reclaims a
+// pair allocated after Remark, with zero mutex contention on aura_alloc_pair.
+inline constexpr std::size_t kJitNewbornChunkShift = 16;
+inline constexpr std::size_t kJitNewbornChunkWords = std::size_t{1} << (kJitNewbornChunkShift - 6);
+inline constexpr std::size_t kJitNewbornMaxChunks = 1024; // 65536 * 1024 = 2^26 pairs
+
+struct JitNewbornChunk {
+    std::array<std::atomic<std::uint64_t>, kJitNewbornChunkWords> words{};
+};
+
 inline std::atomic<bool> g_jit_finalize_track{false};
+inline std::atomic<bool> g_jit_finalize_newborn_nonempty{false};
+inline std::atomic<std::uint64_t> g_jit_finalize_newborn_base{0};
+inline std::atomic<std::uint64_t> g_jit_finalize_newborn_max_id{0};
+inline std::atomic<std::size_t> g_jit_finalize_newborn_max_chunk{0};
+inline std::array<std::atomic<JitNewbornChunk*>, kJitNewbornMaxChunks> g_jit_newborn_dir{};
 inline std::mutex g_jit_finalize_newborn_mu;
-inline std::unordered_set<std::uint64_t> g_jit_finalize_newborn;
+inline std::vector<std::unique_ptr<JitNewbornChunk>> g_jit_newborn_owned;
+
+inline JitNewbornChunk* jit_newborn_ensure_chunk(std::size_t chunk_idx) noexcept {
+    try {
+        std::scoped_lock lock(g_jit_finalize_newborn_mu);
+        if (JitNewbornChunk* existing =
+                g_jit_newborn_dir.at(chunk_idx).load(std::memory_order_acquire))
+            return existing;
+        auto fresh = std::make_unique<JitNewbornChunk>();
+        JitNewbornChunk* ptr = fresh.get();
+        g_jit_newborn_owned.push_back(std::move(fresh));
+        g_jit_newborn_dir.at(chunk_idx).store(ptr, std::memory_order_release);
+        return ptr;
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+inline void jit_newborn_clear_chunks(std::size_t limit) noexcept {
+    const std::size_t n = limit < kJitNewbornMaxChunks ? limit : kJitNewbornMaxChunks;
+    for (std::size_t ci = 0; ci < n; ++ci) {
+        if (JitNewbornChunk* chunk = g_jit_newborn_dir.at(ci).load(std::memory_order_acquire)) {
+            for (auto& w : chunk->words) {
+                if (w.load(std::memory_order_relaxed) != 0)
+                    w.store(0, std::memory_order_relaxed);
+            }
+        }
+    }
+}
 
 inline void note_jit_pair_published(std::uint64_t id) noexcept {
     if (!g_jit_finalize_track.load(std::memory_order_acquire))
         return;
-    std::scoped_lock lock(g_jit_finalize_newborn_mu);
-    if (g_jit_finalize_track.load(std::memory_order_relaxed))
-        g_jit_finalize_newborn.insert(id);
+    const std::uint64_t base = g_jit_finalize_newborn_base.load(std::memory_order_relaxed);
+    if (id < base)
+        return;
+    const auto off = static_cast<std::size_t>(id - base);
+    const std::size_t chunk_idx = off >> kJitNewbornChunkShift;
+    if (chunk_idx >= kJitNewbornMaxChunks)
+        return;
+    JitNewbornChunk* chunk = g_jit_newborn_dir.at(chunk_idx).load(std::memory_order_acquire);
+    if (chunk == nullptr) {
+        chunk = jit_newborn_ensure_chunk(chunk_idx);
+        if (chunk == nullptr)
+            return;
+    }
+    const std::size_t word = (off >> 6) & (kJitNewbornChunkWords - 1);
+    const std::uint64_t bit = std::uint64_t{1} << (off & 63u);
+    auto& cell = chunk->words.at(word);
+    if ((cell.load(std::memory_order_relaxed) & bit) == 0)
+        cell.fetch_or(bit, std::memory_order_release);
+    std::size_t cur_mc = g_jit_finalize_newborn_max_chunk.load(std::memory_order_relaxed);
+    while (chunk_idx + 1 > cur_mc &&
+           !g_jit_finalize_newborn_max_chunk.compare_exchange_weak(
+               cur_mc, chunk_idx + 1, std::memory_order_release, std::memory_order_relaxed)) {
+    }
+    std::uint64_t cur_max = g_jit_finalize_newborn_max_id.load(std::memory_order_relaxed);
+    while (id + 1 > cur_max &&
+           !g_jit_finalize_newborn_max_id.compare_exchange_weak(
+               cur_max, id + 1, std::memory_order_release, std::memory_order_relaxed)) {
+    }
+    if (!g_jit_finalize_newborn_nonempty.load(std::memory_order_relaxed))
+        g_jit_finalize_newborn_nonempty.store(true, std::memory_order_release);
 }
 
-inline bool jit_finalize_is_newborn(std::uint64_t id) {
-    if (!g_jit_finalize_track.load(std::memory_order_acquire))
-        return false;
-    std::scoped_lock lock(g_jit_finalize_newborn_mu);
-    return g_jit_finalize_newborn.contains(id);
-}
+class JitFinalizeNewbornSliceView {
+public:
+    JitFinalizeNewbornSliceView() noexcept {
+        if (g_jit_finalize_newborn_nonempty.load(std::memory_order_acquire)) {
+            base_ = g_jit_finalize_newborn_base.load(std::memory_order_relaxed);
+            max_chunk_ = g_jit_finalize_newborn_max_chunk.load(std::memory_order_acquire);
+            active_ = max_chunk_ > 0;
+        }
+    }
+    [[nodiscard]] bool contains(std::uint64_t id) const noexcept {
+        if (!active_ || id < base_)
+            return false;
+        const auto off = static_cast<std::size_t>(id - base_);
+        const std::size_t chunk_idx = off >> kJitNewbornChunkShift;
+        if (chunk_idx >= max_chunk_ || chunk_idx >= kJitNewbornMaxChunks)
+            return false;
+        const JitNewbornChunk* chunk =
+            g_jit_newborn_dir.at(chunk_idx).load(std::memory_order_acquire);
+        if (chunk == nullptr)
+            return false;
+        const std::size_t word = (off >> 6) & (kJitNewbornChunkWords - 1);
+        return ((chunk->words.at(word).load(std::memory_order_acquire) >> (off & 63u)) & 1u) != 0;
+    }
 
-inline void jit_finalize_track_begin() {
-    std::scoped_lock lock(g_jit_finalize_newborn_mu);
-    g_jit_finalize_newborn.clear();
+private:
+    std::uint64_t base_ = 0;
+    std::size_t max_chunk_ = 0;
+    bool active_ = false;
+};
+
+inline void jit_finalize_track_begin(std::uint64_t jit_base) noexcept {
+    const std::size_t prev_mc =
+        g_jit_finalize_newborn_max_chunk.exchange(0, std::memory_order_acq_rel);
+    if (prev_mc > 0)
+        jit_newborn_clear_chunks(prev_mc);
+    g_jit_finalize_newborn_base.store(jit_base, std::memory_order_relaxed);
+    g_jit_finalize_newborn_max_id.store(0, std::memory_order_relaxed);
+    g_jit_finalize_newborn_nonempty.store(false, std::memory_order_release);
     g_jit_finalize_track.store(true, std::memory_order_release);
 }
 
-inline void jit_finalize_track_end() noexcept {
-    g_jit_finalize_track.store(false, std::memory_order_release);
-    std::scoped_lock lock(g_jit_finalize_newborn_mu);
-    g_jit_finalize_newborn.clear();
+inline std::uint64_t jit_finalize_track_end() noexcept {
+    if (!g_jit_finalize_track.exchange(false, std::memory_order_acq_rel))
+        return 0;
+    const std::uint64_t max_id =
+        g_jit_finalize_newborn_max_id.exchange(0, std::memory_order_acq_rel);
+    const std::size_t max_chunk =
+        g_jit_finalize_newborn_max_chunk.exchange(0, std::memory_order_acq_rel);
+    g_jit_finalize_newborn_nonempty.store(false, std::memory_order_release);
+    if (max_chunk > 0)
+        jit_newborn_clear_chunks(max_chunk);
+    return max_id;
 }
 
 // ── Safepoint check ─────────────────────────────────────────

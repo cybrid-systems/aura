@@ -7471,6 +7471,8 @@ public:
         // a reuse drops the old entry itself), so the unlink runs after the
         // release in short chunks under cap_snap_mtx_.
         std::vector<EnvId> snap_ids;
+        // Issue #5739: scavenge empty JIT pair slabs after tw_stw_release.
+        bool scavenge_jit_slot_pool = false;
     };
     void tw_closure_sweep_lock(TwSweepDeferred& deferred);
     void tw_closure_sweep_run(TwSweepDeferred& deferred);

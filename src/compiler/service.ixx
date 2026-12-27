@@ -1400,10 +1400,18 @@ extern "C" std::int64_t aura_jit_ev_req_arena_pop(std::int64_t raw_res) {
 extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site) {
     if (!aura::req_arena::current_frame())
         return;
+    const aura::compiler::types::EvalValue v(raw_val);
+    if (aura::compiler::types::is_int(v) || aura::compiler::types::is_float(v) ||
+        aura::compiler::types::is_bool(v) || aura::compiler::types::is_void(v) ||
+        aura::compiler::types::is_symbol(v) || aura::compiler::types::is_keyword(v))
+        return;
+    if (aura::compiler::types::is_pair(v) &&
+        aura::compiler::types::as_pair_idx(v) >= aura_pair_jit_base())
+        return;
     auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
     auto* owner = owner_evaluator(prims);
     if (owner)
-        owner->arena_promote_value(aura::compiler::types::EvalValue(raw_val), site);
+        owner->arena_promote_value(v, site);
 }
 extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int64_t raw_key,
                                                    std::int64_t raw_val) {
@@ -8178,8 +8186,24 @@ public:
         std::size_t prune_at = ::aura::scale::kBits64;
         // call-head name -> closure word currently stored in entries.
         std::unordered_map<std::string, std::int64_t> live_name;
-        // name -> (self cell index, closure word last stored there)
-        std::unordered_map<std::string, std::pair<std::uint32_t, types::EvalValue>> self_cell;
+        // name -> pinned scratch self cell (holds only scalar sentinel between
+        // calls so it retains no closure/env, while staying pinned so GC sweeps
+        // during async JIT compilation or between calls never reclaim & retire
+        // the native slot).
+        struct SelfCellSlot4682 {
+            std::uint32_t id = UINT32_MAX;
+            types::EvalValue word{};
+            std::weak_ptr<GcPinRegistry> pin_registry;
+        };
+        std::unordered_map<std::string, SelfCellSlot4682> self_cell;
+        ~TwTierState4682() {
+            for (const auto& [_, slot] : self_cell) {
+                if (slot.id != UINT32_MAX) {
+                    if (auto reg = slot.pin_registry.lock())
+                        Evaluator::unpin_gc_root_cell(reg, slot.id);
+                }
+            }
+        }
         // Issue #5969: named-let loop bodies, keyed by defining flat/node.
         std::unordered_map<TwLoopKey4682, TwLoopEntry4682, TwLoopKeyHash4682> loops;
         // Issue #6068: L1 per-thread direct-mapped negative cache for bodies
@@ -8454,17 +8478,26 @@ public:
         // calls, so reuse only needs a live id. Arm it for the snapshot (the
         // generated self guard compares against this word).
         const auto sentinel = tier_self_sentinel();
-        const bool reuse = sc != tw_state().self_cell.end() && sc->second.first < cells.size() &&
-                           cells[sc->second.first] == sentinel;
-        const auto ci = reuse ? sc->second.first : alloc_tier_self_cell();
+        const auto pin_reg = evaluator_.gc_pin_registry();
+        const bool reuse = sc != tw_state().self_cell.end() &&
+                           sc->second.pin_registry.lock() == pin_reg &&
+                           sc->second.id < cells.size() && cells[sc->second.id] == sentinel;
+        const auto ci = reuse ? sc->second.id : alloc_tier_self_cell();
         types::EvalValue prev = cells[ci];
         evaluator_.pin_gc_root_cell_slot(ci);
         cells[ci] = self_word;
         auto job = tier_snapshot(ir_mod, self_word, slot, name, ci);
         cells[ci] = prev;
-        Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), ci);
-        if (job)
-            tw_state().self_cell[name] = {ci, self_word};
+        if (job && slot.self_cell != UINT32_MAX) {
+            if (sc != tw_state().self_cell.end() && sc->second.id != UINT32_MAX &&
+                (sc->second.id != ci || sc->second.pin_registry.lock() != pin_reg)) {
+                if (auto old_reg = sc->second.pin_registry.lock())
+                    Evaluator::unpin_gc_root_cell(old_reg, sc->second.id);
+            }
+            tw_state().self_cell[name] = {ci, self_word, pin_reg};
+        } else if (!reuse) {
+            Evaluator::unpin_gc_root_cell(pin_reg, ci);
+        }
         return job;
     }
     // The top-level binding of `name` must still be this closure word.
@@ -9135,16 +9168,17 @@ public:
             auto& cells = evaluator_.cells();
             auto cell_row = tw_state().self_cell.find(name);
             const auto sentinel = tier_self_sentinel();
+            const auto pin_reg = evaluator_.gc_pin_registry();
             const bool cell_reuse = cell_row != tw_state().self_cell.end() &&
-                                    cell_row->second.first < cells.size() &&
-                                    cells[cell_row->second.first] == sentinel;
-            const auto self_cell = cell_reuse ? cell_row->second.first : alloc_tier_self_cell();
+                                    cell_row->second.pin_registry.lock() == pin_reg &&
+                                    cell_row->second.id < cells.size() &&
+                                    cells[cell_row->second.id] == sentinel;
+            const auto self_cell = cell_reuse ? cell_row->second.id : alloc_tier_self_cell();
             types::EvalValue cell_prev = cells[self_cell];
             evaluator_.pin_gc_root_cell_slot(self_cell);
             cells[self_cell] = b.bound_closure;
             auto job = tier_snapshot(b.module, b.bound_closure, slot, name, self_cell);
             cells[self_cell] = cell_prev;
-            Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), self_cell);
             // Issue #5951: non-recursive hot defines have no self-call and no
             // self cell. Accept exactly that shape; a body that references a
             // self cell without a counted self-call stays ineligible.
@@ -9178,9 +9212,21 @@ public:
                                      name.c_str(), static_cast<unsigned long long>(job->self_calls),
                                      slot.self_cell != UINT32_MAX ? 1 : 0);
                 }
+                if (!cell_reuse)
+                    Evaluator::unpin_gc_root_cell(pin_reg, self_cell);
                 return std::nullopt;
             }
-            tw_state().self_cell[name] = {self_cell, b.bound_closure};
+            if (slot.self_cell != UINT32_MAX) {
+                if (cell_row != tw_state().self_cell.end() && cell_row->second.id != UINT32_MAX &&
+                    (cell_row->second.id != self_cell ||
+                     cell_row->second.pin_registry.lock() != pin_reg)) {
+                    if (auto old_reg = cell_row->second.pin_registry.lock())
+                        Evaluator::unpin_gc_root_cell(old_reg, cell_row->second.id);
+                }
+                tw_state().self_cell[name] = {self_cell, b.bound_closure, pin_reg};
+            } else if (!cell_reuse) {
+                Evaluator::unpin_gc_root_cell(pin_reg, self_cell);
+            }
             job->slot = b.tier;
             if (!try_publish_tier1_stencil(*job))
                 slot.state.store(1, std::memory_order_release);
@@ -9706,14 +9752,13 @@ public:
                 return std::nullopt;
             }
             if (self_cells[self_cell_id] == sentinel) {
-                // manage_self_cell: a define-tier scratch slot. Pin it for
-                // this call only, arm self_word, and restore the sentinel on
-                // every return.
-                evaluator_.pin_gc_root_cell_slot(self_cell_id);
+                // manage_self_cell: a define-tier scratch slot. Owned/pinned by
+                // tw_state().self_cell (holding only the scalar sentinel between
+                // calls); arm self_word for this call and restore sentinel on
+                // every return without dropping the slot pin.
                 self_cell_prev = self_cells[self_cell_id];
                 self_cells[self_cell_id] = self_word;
                 restore_self_cell = true;
-                unpin_self_cell = true;
             }
         }
         struct SelfCellRestore {

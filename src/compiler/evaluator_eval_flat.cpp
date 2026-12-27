@@ -3097,11 +3097,6 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             restore_pressure();
             return;
         }
-        if (ir_inflight::distinct_drivers() > 0) {
-            if (!reclaim_tw_unreachable_now())
-                restore_pressure();
-            return;
-        }
         if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
             gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
         else
@@ -3288,13 +3283,14 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     }
     if (cell_pressure)
         tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
-    if (inc_gc_enabled() && ir_inflight::distinct_drivers() == 0) {
+    if (inc_gc_enabled()) {
         // One bounded slice. A cycle that does not finish here is continued at
         // the next safepoint by the assist stride (also for a short SATB
-        // budget, so the barrier sees the mutator writes).
+        // budget, so the barrier sees the mutator writes). IR in-flight roots
+        // are collected across all incremental phases (Idle, RootScan, Remark,
+        // and Sweeping) while newborn/reused pairs are shaded via barriers.
         (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
     } else {
-        // #4617: same precise mark when the cycle starts under a live IR frame.
         (void)reclaim_tw_unreachable_now();
     }
 }
@@ -3796,6 +3792,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     const std::int64_t frame_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
     tw_frame_sweep_run(deferred_frees);
     tw_cap_snap_sweep_run(deferred_frees);
+    if (deferred_frees.scavenge_jit_slot_pool)
+        aura_pair_slot_pool_scavenge();
     // Issue #5819: run the fallback closure-stamp prune only after the env
     // shard locks are gone; while they were held it took closure shards in
     // the opposite order of the closure -> env acquisition above.
@@ -4164,6 +4162,8 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const std::size_t ef_dead = deferred_frees.frame_sweep.dead.size();
     tw_frame_sweep_run(deferred_frees);
     tw_cap_snap_sweep_run(deferred_frees);
+    if (deferred_frees.scavenge_jit_slot_pool)
+        aura_pair_slot_pool_scavenge();
     // Issue #5819: no env shard is held here; the prune's closure shard
     // locks must not nest under env -> closure.
     if (should_prune_closure_stamps_eval_flat())

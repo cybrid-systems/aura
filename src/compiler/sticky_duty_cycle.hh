@@ -94,7 +94,11 @@ inline constexpr std::uint32_t kYoungBias = 3;
         // reclaim of >= 18% allows a major after one minor.
         // Card-dirty, closure pressure and the streak cap of 12 still apply.
         std::uint32_t need = kLegacyMaxMinorStreak;
-        if (in.last_major_old_reclaim_known && in.last_major_old_reclaim_bps > 0) {
+        if (!in.last_major_old_reclaim_known) {
+            // No major has measured this old-gen scale yet; probe once after
+            // kYoungBias + 1 minors so duty-cycle feedback calibrates promptly.
+            need = kYoungBias + 1;
+        } else if (in.last_major_old_reclaim_bps > 0) {
             constexpr std::uint64_t kHighOldReclaimBps = 1800;
             const std::uint64_t bps = std::min(in.last_major_old_reclaim_bps, kHighOldReclaimBps);
             const std::uint32_t span = kLegacyMaxMinorStreak - 1;

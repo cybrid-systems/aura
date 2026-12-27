@@ -1994,7 +1994,10 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             }
             if (jit_freed >= ::aura::scale::kOneK || jit_n >= ::aura::scale::kFourK) {
                 aura_pair_scavenge_jit_segments(highest_live_jit_id);
-                aura_pair_slot_pool_scavenge();
+                if (deferred != nullptr)
+                    deferred->scavenge_jit_slot_pool = true;
+                else
+                    aura_pair_slot_pool_scavenge();
             }
             (void)aura_jit_string_pool_release_unmarked_range(
                 seen_jit_string, jit_string_free_at_mark,
