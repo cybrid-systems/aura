@@ -18,6 +18,8 @@ module;
 #include "core/gc_hooks.h"
 #include "core/gc_pause_trace.hh"          // Issue #5713: runtime STW & >1 ms grow pause trace
 #include "core/gc_slo_pacer.hh"            // Issue #6091: SLO-driven adaptive GC pacer
+#include "compiler/sticky_duty_cycle.hh"   // Issue #6289: PEP 848 young/old duty-cycle
+#include "core/gc_bounded_pause.hh"        // Issue #6294: bounded slice grace
 #include "core/heap_budget.hh"             // Issue #6091: RSS/heap-budget watermark
 #include "core/gc_watchdog.hh"             // Issue #6139: GC progress watchdog
 #include "core/request_arena.hh"           // Issue #5714: request-level bump arena
@@ -1458,6 +1460,19 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
         slo_in.closure_churn = closure_churn;
         slo_in.mem_pressure =
             gc_defer_backpressure_.load(std::memory_order_relaxed) || hb.pressure || hb.exceeded;
+        // #6291 locality proxies for the feedback-control pacer.
+        if (pairs_.size() >= ::aura::scale::kSixtyFourK) {
+            const std::size_t total_pair_cards = std::max<std::size_t>(1, pairs_.size() >> 6);
+            slo_in.card_dirty_bps =
+                (sticky_pair_cards_.count_dirty_cards() * 10000ull) / total_pair_cards;
+        }
+        {
+            const auto arena_snap = aura::req_arena::snapshot_stats();
+            if (arena_snap.arena_allocs_total > 0) {
+                slo_in.promote_ratio_bps =
+                    (arena_snap.arena_promoted_total * 10000ull) / arena_snap.arena_allocs_total;
+            }
+        }
         const auto slo_out =
             aura::gc_slo::global_pacer().step_with_clock(slo_in, aura::gc_trace::now_steady_us());
         next = std::max<std::uint64_t>(kReclaimTriggerFloor,
@@ -3010,20 +3025,24 @@ bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
         return st->minor_cycle;
     if (st->phase != IncGcState::Phase::Idle || !st->sticky_valid)
         return false;
-    constexpr std::uint32_t kStickyMaxMinorStreak = 8;
-    constexpr std::uint32_t kStickyClosureFullThreshold = 2048;
-    if (st->sticky_minor_streak >= kStickyMaxMinorStreak ||
-        tw_closure_allocs_.load(std::memory_order_relaxed) >= kStickyClosureFullThreshold)
-        return false;
-    if (sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
-        sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed())
-        return false;
-    if (pairs_.size() >= ::aura::scale::kSixtyFourK) {
+    const bool card_overflow = sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
+                               sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed();
+    std::uint64_t card_dirty_bps = 0;
+    if (!card_overflow && pairs_.size() >= ::aura::scale::kSixtyFourK) {
         const std::size_t total_pair_cards = std::max<std::size_t>(1, pairs_.size() >> 6);
-        if (sticky_pair_cards_.count_dirty_cards() * 4 > total_pair_cards)
-            return false;
+        card_dirty_bps = (sticky_pair_cards_.count_dirty_cards() * 10000ull) / total_pair_cards;
     }
-    return true;
+    aura::gc_sticky::DutyCycleInput duty_in;
+    duty_in.minor_streak = st->sticky_minor_streak;
+    duty_in.new_live_pairs = gc_sticky_new_live_pairs_.load(std::memory_order_relaxed);
+    duty_in.old_live_pairs = gc_sticky_old_live_pairs_.load(std::memory_order_relaxed);
+    duty_in.card_dirty_bps = card_dirty_bps;
+    duty_in.closure_allocs = tw_closure_allocs_.load(std::memory_order_relaxed);
+    duty_in.sticky_valid = st->sticky_valid;
+    duty_in.card_overflow = card_overflow;
+    duty_in.force_full = false;
+    duty_in.verify_mode = gc_verify_enabled();
+    return aura::gc_sticky::prefer_minor(duty_in);
 }
 void Evaluator::inc_gc_abort() noexcept {
     inc_gc_marking_.store(false, std::memory_order_release);
@@ -3210,7 +3229,49 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         std::vector<EnvId> queue;
         queue.swap(ids);
-        for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+        // Issue #6293: a large pending frame set is packed into RootChunk
+        // packets (single-threaded execution, packet interface retained).
+        // Frames discovered through parents afterwards stay on the cursor.
+        std::size_t qi = 0;
+        if (queue.size() >= gc_packets::kMarkBlockPreferThreshold) {
+            std::vector<std::uint64_t> root_ids;
+            root_ids.reserve(queue.size());
+            for (const EnvId id : queue)
+                root_ids.push_back(static_cast<std::uint64_t>(id));
+            std::vector<gc_packets::WorkPacket> root_packets;
+            if (gc_packets::pack_root_chunks(root_ids, root_packets) > 0) {
+                for (const auto& root_pkt : root_packets) {
+                    contract_assert(root_pkt.kernel == gc_packets::Kernel::RootChunk);
+                    for (std::uint16_t ri = 0; ri < root_pkt.count; ++ri) {
+                        const EnvId id = static_cast<EnvId>(root_pkt.items[ri]);
+                        if (id == NULL_ENV_ID ||
+                            static_cast<std::size_t>(id) >= st.live_frame.size())
+                            continue;
+                        if (st.frame_scanned[id])
+                            continue;
+                        st.frame_scanned[id] = 1;
+                        st.live_frame[id] = 1;
+                        const EnvFrame& fr = env_frames_[id];
+                        if (fr.bindings_.size() == fr.bindings_symid_.size()) {
+                            for (const auto& b : fr.bindings_symid_)
+                                st.work.push_back(b.second);
+                        } else {
+                            for (const auto& b : fr.bindings_)
+                                st.work.push_back(b.second);
+                            for (const auto& b : fr.bindings_symid_)
+                                st.work.push_back(b.second);
+                        }
+                        const EnvId parent = fr.parent_id;
+                        if (parent != NULL_ENV_ID &&
+                            static_cast<std::size_t>(parent) < st.live_frame.size() &&
+                            !st.frame_scanned[parent])
+                            queue.push_back(parent);
+                    }
+                }
+                qi = root_ids.size();
+            }
+        }
+        for (; qi < queue.size(); ++qi) {
             const EnvId id = queue[qi];
             if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= st.live_frame.size())
                 continue;
@@ -3608,26 +3669,33 @@ bool Evaluator::reclaim_tw_incremental_step(
         contract_assert(inc_gc_starting_.load(std::memory_order_relaxed));
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
-        // Issue #5744: decide Sticky Minor vs Full cycle.
-        constexpr std::uint32_t kStickyMaxMinorStreak = 8;
-        constexpr std::uint32_t kStickyClosureFullThreshold = 2048;
+        // Issue #5744/#6289: decide Sticky Minor vs Full via young/old duty-cycle.
         bool run_minor = false;
-        if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() && !force_full_cycle &&
-            st.sticky_minor_streak < kStickyMaxMinorStreak &&
-            tw_closure_allocs_.load(std::memory_order_relaxed) < kStickyClosureFullThreshold) {
+        if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() && !force_full_cycle) {
             const bool card_overflow =
                 sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
                 sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed();
-            bool dirty_saturated = false;
+            std::uint64_t card_dirty_bps = 0;
             if (!card_overflow && pairs_.size() >= ::aura::scale::kSixtyFourK) {
                 const std::size_t total_pair_cards = std::max<std::size_t>(1, pairs_.size() >> 6);
-                if (sticky_pair_cards_.count_dirty_cards() * 4 > total_pair_cards)
-                    dirty_saturated = true;
+                card_dirty_bps =
+                    (sticky_pair_cards_.count_dirty_cards() * 10000ull) / total_pair_cards;
             }
-            if (card_overflow || dirty_saturated) {
-                gc_sticky_full_promotions_dirty_.fetch_add(1, std::memory_order_relaxed);
-            } else {
+            aura::gc_sticky::DutyCycleInput duty_in;
+            duty_in.minor_streak = st.sticky_minor_streak;
+            duty_in.new_live_pairs = gc_sticky_new_live_pairs_.load(std::memory_order_relaxed);
+            duty_in.old_live_pairs = gc_sticky_old_live_pairs_.load(std::memory_order_relaxed);
+            duty_in.card_dirty_bps = card_dirty_bps;
+            duty_in.closure_allocs = tw_closure_allocs_.load(std::memory_order_relaxed);
+            duty_in.sticky_valid = st.sticky_valid;
+            duty_in.card_overflow = card_overflow;
+            duty_in.force_full = force_full_cycle;
+            duty_in.verify_mode = gc_verify_enabled();
+            const auto decision = aura::gc_sticky::decide_cycle(duty_in);
+            if (decision.kind == aura::gc_sticky::CycleKind::Minor) {
                 run_minor = true;
+            } else if (card_overflow || card_dirty_bps >= aura::gc_sticky::kHighCardDirtyBps) {
+                gc_sticky_full_promotions_dirty_.fetch_add(1, std::memory_order_relaxed);
             }
         }
         st.minor_cycle = run_minor;
@@ -4552,8 +4620,22 @@ bool Evaluator::reclaim_tw_incremental_step(
                 } else {
                     if (st.sweep_cursor == 0)
                         drain_all_pair_tlabs_locked();
-                    const std::size_t start = st.sweep_cursor;
-                    const std::size_t end = std::min(pair_n, start + kSweepChunk);
+                    std::size_t start = st.sweep_cursor;
+                    std::size_t end = std::min(pair_n, start + kSweepChunk);
+                    // Issue #6293: large pair sweep chunks are described by a
+                    // SweepChunk packet; the cursor below walks the packet's
+                    // decoded [start, end) range.
+                    {
+                        gc_packets::WorkPacket sweep_pkt;
+                        if (gc_packets::make_sweep_chunk_packet(
+                                /*family=*/0, start, end, sweep_pkt)) {
+                            contract_assert(sweep_pkt.kernel == gc_packets::Kernel::SweepChunk);
+                            start = static_cast<std::size_t>(
+                                gc_packets::decode_block_index(sweep_pkt.items[0]));
+                            end = static_cast<std::size_t>(
+                                gc_packets::decode_block_index(sweep_pkt.items[1]));
+                        }
+                    }
                     // Keep the full pair chunk as the unit of progress for
                     // small-budget escalation (#5930); the expensive string /
                     // finalize stages below still stop at the slice deadline.
@@ -5341,6 +5423,17 @@ bool Evaluator::reclaim_tw_incremental_step(
         (slice_cpu_us >= slice_cpu_start_us ? (slice_cpu_us - slice_cpu_start_us) : 0);
     ++st.cycle_slices;
     inc_gc_slices_total_.fetch_add(1, std::memory_order_relaxed);
+    // Issue #6294: a slice whose collector CPU time exceeds the budget times
+    // the 1.5x grace is counted as an anomaly. Never aborts the mutator.
+    {
+        const std::uint64_t slice_cpu_elapsed =
+            slice_cpu_us >= slice_cpu_start_us ? slice_cpu_us - slice_cpu_start_us : 0;
+        contract_assert(aura::gc_bounded::slice_grace_deadline_us(slice_budget_us) >=
+                        std::min(std::max(slice_budget_us, aura::gc_bounded::kSliceFloorUs),
+                                 aura::gc_bounded::kSliceCeilUs));
+        if (aura::gc_bounded::slice_over_grace(slice_cpu_elapsed, slice_budget_us))
+            aura::gc_bounded::slice_grace_anomalies().fetch_add(1, std::memory_order_relaxed);
+    }
     if (out_cycle_done) {
         out_cycle_gc_us = st.cycle_gc_us;
         // Issue #6025: idle hotness decay advances on completed GC cycles.

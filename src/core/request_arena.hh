@@ -471,6 +471,7 @@ struct RequestArenaStats {
     std::uint64_t arena_allocs_total = 0;
     std::uint64_t arena_alloc_bytes_total = 0;
     std::uint64_t arena_reclaimed_total = 0;
+    std::uint64_t arena_isolated_reclaims = 0; // #6292: zero-promote frame pops
     std::uint64_t arena_promoted_total = 0;
     std::uint64_t arena_promoted_bytes_total = 0;
     std::uint64_t high_promotion_warnings = 0;
@@ -489,6 +490,7 @@ struct GlobalState {
     std::atomic<std::uint64_t> arena_allocs_total{0};
     std::atomic<std::uint64_t> arena_alloc_bytes_total{0};
     std::atomic<std::uint64_t> arena_reclaimed_total{0};
+    std::atomic<std::uint64_t> arena_isolated_reclaims{0}; // #6292
     std::atomic<std::uint64_t> arena_promoted_total{0};
     std::atomic<std::uint64_t> arena_promoted_bytes_total{0};
     std::atomic<std::uint64_t> high_promotion_warnings{0};
@@ -570,6 +572,11 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
     g.arena_allocs_total.fetch_add(f->alloc_objs, std::memory_order_relaxed);
     g.arena_alloc_bytes_total.fetch_add(f->alloc_bytes, std::memory_order_relaxed);
     g.arena_reclaimed_total.fetch_add(reclaimed_objs, std::memory_order_relaxed);
+    // #6292 Iso-style isolation signal: a frame that promoted nothing was
+    // entirely request-private; its bump slots must not reappear as global
+    // GC roots after pop (enforced by reset_and_maybe_poison + barrier note).
+    if (f->promoted_objs == 0 && f->alloc_objs > 0)
+        g.arena_isolated_reclaims.fetch_add(1, std::memory_order_relaxed);
     g.arena_promoted_total.fetch_add(f->promoted_objs, std::memory_order_relaxed);
     g.arena_promoted_bytes_total.fetch_add(f->promoted_bytes, std::memory_order_relaxed);
     if (f->fiber_private) {
@@ -645,6 +652,12 @@ struct GlobalAllocGuard {
     GlobalAllocGuard& operator=(const GlobalAllocGuard&) = delete;
 };
 
+// #6292: Iso isolation predicate used by tests and root-scan audits.
+[[nodiscard]] inline bool frame_was_isolated_reclaim(std::uint64_t alloc_objs,
+                                                     std::uint64_t promoted_objs) noexcept {
+    return alloc_objs > 0 && promoted_objs == 0;
+}
+
 inline RequestArenaStats snapshot_stats() {
     auto& g = global_state();
     RequestArenaStats out;
@@ -653,6 +666,7 @@ inline RequestArenaStats snapshot_stats() {
     out.arena_allocs_total = g.arena_allocs_total.load(std::memory_order_relaxed);
     out.arena_alloc_bytes_total = g.arena_alloc_bytes_total.load(std::memory_order_relaxed);
     out.arena_reclaimed_total = g.arena_reclaimed_total.load(std::memory_order_relaxed);
+    out.arena_isolated_reclaims = g.arena_isolated_reclaims.load(std::memory_order_relaxed);
     out.arena_promoted_total = g.arena_promoted_total.load(std::memory_order_relaxed);
     out.arena_promoted_bytes_total = g.arena_promoted_bytes_total.load(std::memory_order_relaxed);
     out.high_promotion_warnings = g.high_promotion_warnings.load(std::memory_order_relaxed);

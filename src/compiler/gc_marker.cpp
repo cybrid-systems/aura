@@ -249,16 +249,40 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
     const std::size_t target_per_pkt = std::clamp<std::size_t>(
         pair_roots.size() / (num_workers * 2), 1, gc_packets::WorkPacket::kCapacity);
     gc_packets::WorkPacketQueue queue;
-    gc_packets::WorkPacket cur_pkt;
-    for (const std::int64_t raw : pair_roots) {
-        cur_pkt.push(raw);
-        if (cur_pkt.count >= target_per_pkt) {
-            queue.push(gc_packets::WorkPacket(cur_pkt));
-            cur_pkt.clear();
+    // Issue #6290: Green Tea style block queueing. A large grey pair batch is
+    // sorted by slot and folded into MarkBlock packets (one item per 64-slot
+    // block); the worker scans each block in slot order and expands only the
+    // grey slots recorded in `grey_pair`. Small batches keep MarkSpan.
+    std::vector<std::uint8_t> grey_pair;
+    bool use_mark_blocks = false;
+    if (gc_packets::prefer_mark_block(pair_roots.size())) {
+        std::vector<std::uint64_t> slots;
+        slots.reserve(pair_roots.size());
+        for (const std::int64_t raw : pair_roots)
+            slots.push_back(static_cast<std::uint64_t>(raw) >> 6);
+        std::sort(slots.begin(), slots.end());
+        grey_pair.assign(pair_n, 0);
+        for (const auto slot : slots) {
+            if (slot < pair_n)
+                grey_pair[slot] = 1;
         }
+        const std::size_t blocks_per_pkt = std::max<std::size_t>(
+            1, target_per_pkt / (std::size_t{1} << gc_packets::kDefaultBlockShift));
+        use_mark_blocks =
+            gc_packets::enqueue_mark_blocks_chunked(queue, slots, /*family=*/0, blocks_per_pkt) > 0;
     }
-    if (!cur_pkt.empty())
-        queue.push(gc_packets::WorkPacket(cur_pkt));
+    if (!use_mark_blocks) {
+        gc_packets::WorkPacket cur_pkt;
+        for (const std::int64_t raw : pair_roots) {
+            cur_pkt.push(raw);
+            if (cur_pkt.count >= target_per_pkt) {
+                queue.push(gc_packets::WorkPacket(cur_pkt));
+                cur_pkt.clear();
+            }
+        }
+        if (!cur_pkt.empty())
+            queue.push(gc_packets::WorkPacket(cur_pkt));
+    }
     if (queue.approx_size() < 2)
         return 0;
     work.swap(non_pairs);
@@ -276,7 +300,8 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
             // Review R3: the loop below decodes every item as a pair id.
             // A packet tagged for another kernel would be silently
             // reinterpreted, so the tag is checked at the worker edge.
-            contract_assert(pkt.kernel == gc_packets::Kernel::MarkSpan);
+            contract_assert(pkt.kernel == gc_packets::Kernel::MarkSpan ||
+                            pkt.kernel == gc_packets::Kernel::MarkBlock);
             std::vector<EvalValue> local_spill;
             gc_packets::WorkPacket out_pkt;
             std::size_t local_marked = 0;
@@ -286,8 +311,22 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
             if (deadline_us != 0 && aura::gc_trace::now_steady_us() >= deadline_us) {
                 if (out_budget_hit)
                     out_budget_hit->store(true, std::memory_order_relaxed);
-                for (std::uint16_t i = 0; i < pkt.count; ++i)
-                    local_spill.push_back(EvalValue(pkt.items[i]));
+                if (pkt.kernel == gc_packets::Kernel::MarkBlock) {
+                    const std::uint64_t block_slots = std::uint64_t{1}
+                                                      << gc_packets::kDefaultBlockShift;
+                    std::vector<std::int64_t> spill_raw;
+                    for (std::uint16_t i = 0; i < pkt.count; ++i) {
+                        const std::uint64_t nb =
+                            gc_packets::decode_block_index(pkt.items[i]) * block_slots;
+                        (void)gc_packets::spill_grey_slots(grey_pair, nb, nb + block_slots,
+                                                           spill_raw);
+                    }
+                    for (const auto raw : spill_raw)
+                        local_spill.push_back(EvalValue(raw));
+                } else {
+                    for (std::uint16_t i = 0; i < pkt.count; ++i)
+                        local_spill.push_back(EvalValue(pkt.items[i]));
+                }
                 const std::scoped_lock lock(spill_mu);
                 spilled.insert(spilled.end(), local_spill.begin(), local_spill.end());
                 return;
@@ -334,6 +373,80 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                 }
                 local_spill.push_back(EvalValue(child_raw));
             };
+            if (pkt.kernel == gc_packets::Kernel::MarkBlock) {
+                // Issue #6290: scan each block's slots in address order and
+                // expand the grey ones exactly as MarkSpan would.
+                const std::uint64_t block_slots = std::uint64_t{1}
+                                                  << gc_packets::kDefaultBlockShift;
+                bool block_budget_hit = false;
+                for (std::uint16_t bi = 0; bi < pkt.count && !block_budget_hit; ++bi) {
+                    const std::uint64_t block = gc_packets::decode_block_index(pkt.items[bi]);
+                    const std::uint64_t block_begin = block * block_slots;
+                    const std::uint64_t block_end =
+                        std::min<std::uint64_t>(block_begin + block_slots, pair_n);
+                    for (std::uint64_t slot = block_begin; slot < block_end; ++slot) {
+                        if (grey_pair[slot] == 0)
+                            continue;
+                        if (deadline_us != 0 && aura::gc_trace::now_steady_us() >= deadline_us) {
+                            if (out_budget_hit)
+                                out_budget_hit->store(true, std::memory_order_relaxed);
+                            std::vector<std::int64_t> spill_raw;
+                            (void)gc_packets::spill_grey_slots(grey_pair, slot, block_end,
+                                                               spill_raw);
+                            for (std::uint16_t bj = bi + 1; bj < pkt.count; ++bj) {
+                                const std::uint64_t nb =
+                                    gc_packets::decode_block_index(pkt.items[bj]) * block_slots;
+                                (void)gc_packets::spill_grey_slots(grey_pair, nb, nb + block_slots,
+                                                                   spill_raw);
+                            }
+                            for (const auto raw : spill_raw)
+                                local_spill.push_back(EvalValue(raw));
+                            block_budget_hit = true;
+                            break;
+                        }
+                        std::size_t pid = static_cast<std::size_t>(slot);
+                        for (std::size_t step = 0; step < ::aura::scale::kTwoHundredFiftySix;
+                             ++step) {
+                            if (pid >= pair_n)
+                                break;
+                            if (!seen_pair_t.test_and_set(pid))
+                                break;
+                            pairs.set_slot_mark(pid, Mark::Old);
+                            ++local_marked;
+                            const Pair pair_ref = pairs.load_slot(PairSlotId::from_size(pid));
+                            handle_child(pair_ref.car.val);
+                            const std::int64_t cdr_raw = pair_ref.cdr.val;
+                            if ((cdr_raw & ::aura::scale::kMask3F) ==
+                                static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
+                                const auto next_pid = static_cast<std::size_t>(
+                                    static_cast<std::uint64_t>(cdr_raw) >> 6);
+                                if (next_pid < jit_base && next_pid < pair_n) {
+                                    if (step + 1 < ::aura::scale::kTwoHundredFiftySix) {
+                                        pid = next_pid;
+                                        continue;
+                                    }
+                                    out_pkt.push(cdr_raw);
+                                    if (out_pkt.full()) {
+                                        q.push(gc_packets::WorkPacket(out_pkt));
+                                        out_pkt.clear();
+                                    }
+                                    break;
+                                }
+                            }
+                            handle_child(cdr_raw);
+                            break;
+                        }
+                    }
+                }
+                if (!out_pkt.empty())
+                    q.push(gc_packets::WorkPacket(out_pkt));
+                if (!local_spill.empty()) {
+                    const std::scoped_lock lock(spill_mu);
+                    spilled.insert(spilled.end(), local_spill.begin(), local_spill.end());
+                }
+                total_marked.fetch_add(local_marked, std::memory_order_relaxed);
+                return;
+            }
             for (std::uint16_t idx = 0; idx < pkt.count; ++idx) {
                 if ((idx & 31u) == 0 && deadline_us != 0 &&
                     aura::gc_trace::now_steady_us() >= deadline_us) {

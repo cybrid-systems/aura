@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1028 | Preferred destination suites |
-| **Total scanned** | **1028** | |
+| `tests/core/test_*.cpp` | 1032 | Preferred destination suites |
+| **Total scanned** | **1032** | |
 
 ### Related artifacts
 
@@ -35,7 +35,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
-| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 119 | 119 | P0 — well-contained, batch drivers already exist |
+| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 122 | 122 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 284 | 284 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 124 | 124 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
@@ -43,7 +43,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 91 | 91 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 59 | 59 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 156 | 156 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 95 | 95 | P3 — review case-by-case |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 96 | 96 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -535,6 +535,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_frame_budget_cascade_isolation.cpp`
 - `tests/compiler/test_full_strategy_partial_recovery.cpp`
 - `tests/serve/test_gc_batch.cpp`
+- `tests/compiler/test_gc_bounded_pause.cpp`
 - `tests/compiler/test_gc_budget_native.cpp`
 - `tests/compiler/test_gc_byte_paced_slices.cpp`
 - `tests/compiler/test_gc_card_table_sticky.cpp`
@@ -556,6 +557,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/serve/test_gc_heap_direct_clear.cpp`
 - `tests/compiler/test_gc_heap_registry.cpp`
 - `tests/compiler/test_gc_liveness_verify.cpp`
+- `tests/compiler/test_gc_mark_block.cpp`
 - `tests/serve/test_gc_mark_size_inject.cpp`
 - `tests/compiler/test_gc_misc_batch.cpp`
 - `tests/serve/test_gc_module_lock_race.cpp`
@@ -990,6 +992,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_replace_subtree_capture.cpp`
 - `tests/compiler/test_replace_subtree_new_body_hygiene.cpp`
 - `tests/compiler/test_replace_value_audit_consistency.cpp`
+- `tests/compiler/test_request_arena_isolation.cpp`
 - `tests/compiler/test_require_effect_auto_isolation.cpp`
 - `tests/compiler/test_require_effect_live_mid.cpp`
 - `tests/core/test_reset_slot_parent_edges.cpp`
@@ -1118,6 +1121,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/serve/test_steal_safety_ticket.cpp`
 - `tests/serve/test_steal_snapshot_hard_invariant.cpp`
 - `tests/serve/test_steal_snapshot_soft_production_lock.cpp`
+- `tests/compiler/test_sticky_duty_cycle.cpp`
 - `tests/compiler/test_storm_isolation.cpp`
 - `tests/core/test_stress_alloc_storage_lock.cpp`
 - `tests/compiler/test_string_heap_corruption_guard.cpp`
@@ -1250,13 +1254,13 @@ Suggested order starts with well-contained groups (per #1957) and leverages exis
 
 Files listed as ``location/name`` with issue id and one-line summary.
 
-### `arena_compaction` — Arena / compaction / GC (119)
+### `arena_compaction` — Arena / compaction / GC (122)
 
 **Target:** tests/core/ (extend compact/gc family; see test_arena_batch / test_hotpath_matrix_batch)
 
 **Priority:** P0 — well-contained, batch drivers already exist
 
-#### domain/ (119)
+#### domain/ (122)
 
 - `tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp` (—) [domain_suite, theme_compiler] — test_adt_match_exhaust_post_mutate_reliability.cpp — Issue #612:
 - `tests/orch/test_agent_name_table_isolation.cpp` (—) [large, domain_suite, theme_orch] — AC1: source cites #2078; no process-static OrchAgentNameTable;
@@ -1301,6 +1305,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_feedback_profile.cpp` (—) [domain_suite, theme_compiler] — state machine, call-target UnitKey + DefineVersion staleness, stable
 - `tests/core/test_force_compact_hard_mutex.cpp` (—) [domain_suite, theme_core] — LifetimePin + EnvFrameLifetimeGuard (no gen bump / pin invalidate while held).
 - `tests/serve/test_gc_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_batch.cpp — GC batch driver (arena theme; default-build).
+- `tests/compiler/test_gc_bounded_pause.cpp` (—) [small, domain_suite, theme_compiler] — Issue #6294 — bounded-pause slice grace helpers.
 - `tests/compiler/test_gc_budget_native.cpp` (—) [domain_suite, theme_compiler] — AC1: registered native bytes are subtracted from RSS; a reservation that
 - `tests/compiler/test_gc_byte_paced_slices.cpp` (—) [domain_suite, theme_compiler] — AC1: after one bounded slice leaves the cycle open, a 512 KiB vector
 - `tests/compiler/test_gc_card_table_sticky.cpp` (—) [domain_suite, theme_compiler] — AC1: mark -> drain round-trip returns the dirty cards, clears the set
@@ -1320,6 +1325,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_gc_heap_direct_clear.cpp` (—) [domain_suite, theme_serve] — test_gc_heap_direct_clear.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
 - `tests/compiler/test_gc_heap_registry.cpp` (—) [domain_suite, theme_compiler] — layout, and C++26 contract enforcement.
 - `tests/compiler/test_gc_liveness_verify.cpp` (—) [large, domain_suite, theme_compiler] — workload directly for the local verification loop.
+- `tests/compiler/test_gc_mark_block.cpp` (—) [domain_suite, theme_compiler] — Issue #6290 — Green Tea-style MarkBlock encoding and enqueue folding.
 - `tests/serve/test_gc_mark_size_inject.cpp` (—) [domain_suite, theme_serve] — AC1: mark_from_roots with injected sizes → MarkBitVector size == heap size
 - `tests/compiler/test_gc_misc_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_gc_misc_batch.cpp — thematic multi-TU batch
 - `tests/serve/test_gc_module_lock_race.cpp` (—) [small, domain_suite, theme_serve] — test_gc_module_lock_race.cpp — Issue #1991 / B-010: (gc) primitive clears
@@ -1359,6 +1365,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_query_epoch_contract.cpp` (—) [large, domain_suite, theme_compiler] — AC1: QueryEpoch defined; stamped on primary workspace queries
 - `tests/compiler/test_query_index_composite.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Constrained pattern (tag+arity±marker) hits composite index;
 - `tests/compiler/test_quota_edge_cases.cpp` (—) [domain_suite, theme_compiler] — AC1: boundary 0→1 transition (unlimited → bounded reject)
+- `tests/compiler/test_request_arena_isolation.cpp` (—) [domain_suite, theme_compiler] — Issue #6292 — Iso-style zero-promote request-arena isolation predicate.
 - `tests/core/test_resource_quota_batch.cpp` (—) [large, batch_driver, domain_suite, theme_core] — tests/core/test_resource_quota_batch.cpp
 - `tests/core/test_root_epoch_gc_safety_post_invalidate.cpp` (—) [domain_suite, theme_core] — test_compiler_root_epoch_gc_safety_post_invalidate.cpp — Issue #599:
 - `tests/compiler/test_root_remap_pass.cpp` (—) [domain_suite, theme_compiler] — capture rewrite after Moving densify. Verifies AC1–AC5 from #2294
@@ -2255,13 +2262,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (95)
+### `uncategorized` — Uncategorized / mixed (96)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (95)
+#### domain/ (96)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2344,6 +2351,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_serve_legacy_issue_batch.cpp` (—) [batch_driver, domain_suite, theme_serve] — test_serve_legacy_issue_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_side_effect_security_gate_hardfail.cpp` (—) [domain_suite, theme_compiler] — AC1: Intentionally broken fixture prim (side-effect name, no
 - `tests/stdlib/test_stdlib_infrastructure.cpp` (—) [domain_suite, theme_stdlib] — test_stdlib_infrastructure.cpp — Issue #565:
+- `tests/compiler/test_sticky_duty_cycle.cpp` (—) [small, domain_suite, theme_compiler] — Issue #6289 — PEP 848-style sticky young/old duty-cycle decisions.
 - `tests/stdlib/test_synthesize_namespace_demotion.cpp` (—) [domain_suite, theme_stdlib] — test_synthesize_namespace_demotion.cpp — Issue #561:
 - `tests/compiler/test_synthesize_set_walks_rhs.cpp` (—) [domain_suite, theme_compiler] — (the intended contract); mirror it in synthesize_flat Set. Soft/Off:
 - `tests/compiler/test_sys_open_path_harden.cpp` (—) [domain_suite, theme_compiler] — AC1: (sys-open "/proc/self/mem") → -1 (path_is_denied)

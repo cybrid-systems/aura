@@ -1,6 +1,7 @@
 // @category: unit
-// @reason: Issue #6091 (G7) — SLO-driven adaptive GC pacer controller boundaries:
-//          pressure, idle/steady, burst hysteresis, pause tightening, and RSS guard.
+// @reason: Issue #6091 (G7) / #6291 — SLO-driven adaptive GC pacer controller
+//          boundaries: pressure, idle/steady, burst hysteresis, pause tightening,
+//          RSS guard, and locality proxies (card dirty / promote ratio).
 //
 //   AC1: Steady / idle keeps baseline window (100%) and relaxes smoothly without overshoot
 //   AC2: Burst requires minimum dwell (hysteresis) and expands up to kMaxWindowMultPct (175%)
@@ -9,6 +10,8 @@
 //        then relaxes smoothly once P95 and STW ratio drop below low thresholds
 //   AC5: Memory pressure, closure churn, or RSS >= kHighRssPct bypasses dwell immediately
 //        and snaps window to kMinWindowMultPct (75%)
+//   AC6 (#6291): high card_dirty_bps enters PauseTighten; high promote_ratio_bps blocks Burst;
+//        zero locality inputs preserve #6091 behavior
 
 #include "test_harness.hpp"
 
@@ -192,15 +195,61 @@ void ac5_pressure_bypasses_dwell_immediately() {
     CHECK(pacer.snapshot().pressure_events == 3, "3 pressure events counted");
 }
 
+void ac6_locality_axis_card_dirty_and_promote() {
+    std::println("\n--- AC6 (#6291): locality axis card dirty / promote ratio ---");
+
+    // High card dirty with healthy P95 -> PauseTighten (not Burst).
+    {
+        SloAdaptivePacer pacer;
+        auto dirty = make_burst();
+        dirty.card_dirty_bps = SloAdaptivePacer::kHighCardDirtyBps; // 2500
+        dirty.stw_p95_us = 1500;
+        const auto t1 = pacer.step(dirty);
+        CHECK(t1.regime == SloRegime::PauseTighten, "high card dirty enters PauseTighten");
+        CHECK(t1.window_mult_pct == 100, "first dirty cycle does not expand window");
+        const auto t2 = pacer.step(dirty);
+        CHECK(t2.regime == SloRegime::PauseTighten, "dirty dwell stays in PauseTighten");
+        CHECK(t2.window_mult_pct <= 100, "dirty tighten keeps window <= 100%");
+        CHECK(t2.slice_budget_us < dirty.base_slice_us, "dirty tighten reduces slice budget");
+        CHECK(pacer.snapshot().locality_tighten_events > 0, "locality_tighten_events counted");
+    }
+
+    // High promote ratio blocks Burst even when alloc looks bursty.
+    {
+        SloAdaptivePacer pacer;
+        auto promoted = make_burst();
+        promoted.promote_ratio_bps = SloAdaptivePacer::kHighPromoteRatioBps; // 2000
+        for (int i = 0; i < 4; ++i) {
+            const auto out = pacer.step(promoted);
+            CHECK(out.window_mult_pct == 100, "high promote ratio prevents burst expansion");
+            CHECK(out.regime != SloRegime::Burst, "high promote does not enter Burst");
+        }
+        CHECK(pacer.snapshot().burst_events == 0, "no burst events under high promote");
+    }
+
+    // Zero locality inputs keep #6091 burst behavior.
+    {
+        SloAdaptivePacer pacer;
+        const auto burst = make_burst();
+        CHECK(burst.card_dirty_bps == 0, "precondition: card_dirty unset");
+        CHECK(burst.promote_ratio_bps == 0, "precondition: promote unset");
+        (void)pacer.step(burst);
+        const auto out2 = pacer.step(burst);
+        CHECK(out2.regime == SloRegime::Burst, "zero locality still allows Burst");
+        CHECK(out2.window_mult_pct == 125, "zero locality burst steps to 125%");
+    }
+}
+
 } // namespace
 
 int run_test_gc_slo_pacer() {
-    std::println("=== Issue #6091: SLO-driven adaptive GC pacer controller ===");
+    std::println("=== Issue #6091/#6291: SLO-driven adaptive GC pacer controller ===");
     ac1_steady_and_relaxation();
     ac2_burst_hysteresis_and_cap();
     ac3_burst_guards_rss_and_alloc_rate();
     ac4_pause_tighten_and_recovery();
     ac5_pressure_bypasses_dwell_immediately();
+    ac6_locality_axis_card_dirty_and_promote();
     std::println("=== Passed: {}, Failed: {} ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

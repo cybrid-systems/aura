@@ -5175,6 +5175,10 @@ add_executable(test_gc_misc_batch
     tests/compiler/test_gc_phase_contracts.cpp
     src/core/simd_kernels.cpp # Issue #6176: GC card/mark tables call SIMD fill
     tests/compiler/test_gc_slo_pacer.cpp
+    tests/compiler/test_sticky_duty_cycle.cpp
+    tests/compiler/test_gc_mark_block.cpp
+    tests/compiler/test_request_arena_isolation.cpp
+    tests/compiler/test_gc_bounded_pause.cpp
     tests/serve/test_atomic_mark_bitvector.cpp
     tests/serve/test_gc_mark_size_inject.cpp
 )

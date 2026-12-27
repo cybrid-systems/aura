@@ -339,3 +339,34 @@ Open GC work is tracked in the issue tracker: #5736 (unified barrier),
 structural sharing + RC evaluation), #5742 (budget / cold start), #5743
 (vs-JVM bench), #5744 (sticky-mark-bit prototype), #5721 (perf gates), under
 the #5692 epic.
+
+
+## 12. Extreme-performance synthesis (2025–2026) — epic #6288
+
+Building on the non-moving incremental + sticky layers above, Aura absorbs selected ideas from recent GC work without rewriting the collector:
+
+| Source | Absorbed as | Switch / artifact |
+|---|---|---|
+| PEP 848 young/old alternation | Sticky **duty-cycle** (#6289) instead of hard streak=8 | `AURA_GC_DUTY_CYCLE` (default on) |
+| Go Green Tea page queues | `Kernel::MarkBlock` + block encode/fold (#6290) | `gc_work_packet.hh` |
+| OOPSLA'25 Work Packets | `RootChunk` / `SweepChunk` tags (#6293) | same header |
+| ISMM'26 feedback-control keynote | SLO pacer **locality axis** (#6291): card dirty / promote ratio | `gc_slo_pacer.hh` |
+| PLDI'25 Iso | Zero-promote arena isolation metric + predicate (#6292) | `request_arena.hh` |
+| Bosque bounded pause goal | Contracts + constant buffer caps (#6294) | design + overflow paths |
+| PLDI'26 partial tracing | Evaluation only (#6295) | `docs/gc-partial-tracing-eval.md` |
+
+Non-goals remain: copying young generation, object moving (id stability), and true mutator-concurrent marking (`AURA_GC_CONCURRENT` stays parallel-mark naming).
+
+## 13. 有界性与常数开销 (#6294)
+
+- Slice budget: `AURA_GC_SLICE_US` is clamped to [200, 10000] us
+  (`aura::gc_bounded::clamp_slice_us`). A slice whose collector CPU time
+  exceeds budget * 3/2 is counted in `aura::gc_bounded::slice_grace_anomalies()`;
+  the mutator is never aborted on the hot path.
+- SATB buffer: `AURA_GC_SATB_MAX` (default 262144 entries). Overflow degrades
+  to a short STW remark that re-scans all roots and is counted in
+  `gc_satb_overflow_fallbacks_total`.
+- Card remembered set: `StickyCardTable::kMaxBlocks = 256` blocks. Overflow
+  marks the table overflowed, which forces the next sticky decision to a
+  major cycle (conservative full scan).
+- No virtual dispatch is added on allocation or barrier hot paths.

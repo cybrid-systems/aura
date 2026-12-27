@@ -17,13 +17,17 @@ extern int run_test_gc_phase_contracts();
 extern int run_test_atomic_mark_bitvector();
 extern int run_test_gc_mark_size_inject();
 extern int run_test_gc_slo_pacer();
+extern int run_test_sticky_duty_cycle();
+extern int run_test_gc_mark_block();
+extern int run_test_request_arena_isolation();
+extern int run_test_gc_bounded_pause();
 
 int main() {
     using aura::test::g_failed;
     using aura::test::g_passed;
     int members_failed = 0;
     int members_passed = 0;
-    std::println("=== test_gc_misc_batch (9 members) ===");
+    std::println("=== test_gc_misc_batch (13 members) ===");
 
     std::println("\n──── test_gc_closures_mtx_flush_sweep ────");
     g_passed = 0;
@@ -122,6 +126,50 @@ int main() {
     } else {
         ++members_passed;
         std::println("OK member test_gc_slo_pacer ({} checks)", g_passed);
+    }
+
+    std::println("\n──── test_sticky_duty_cycle ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_sticky_duty_cycle() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_sticky_duty_cycle ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_sticky_duty_cycle ({} checks)", g_passed);
+    }
+
+    std::println("\n──── test_gc_mark_block ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_gc_mark_block() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_gc_mark_block ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_gc_mark_block ({} checks)", g_passed);
+    }
+
+    std::println("\n──── test_request_arena_isolation ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_request_arena_isolation() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_request_arena_isolation ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_request_arena_isolation ({} checks)", g_passed);
+    }
+
+    std::println("\n──── test_gc_bounded_pause ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_gc_bounded_pause() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_gc_bounded_pause ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_gc_bounded_pause ({} checks)", g_passed);
     }
 
     std::println("\n=== {} members: {} ok, {} failed ===", members_passed + members_failed,

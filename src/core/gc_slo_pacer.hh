@@ -3,8 +3,9 @@
 //
 // Adjusts the GC trigger window multiplier and incremental slice budget once
 // per GC cycle based on allocation rate, survival ratio, STW P50/P95 and STW
-// ratio (from G2 gc_pause_trace), RSS/heap-budget utilization, and memory or
-// closure pressure.
+// ratio (from G2 gc_pause_trace), RSS/heap-budget utilization, memory or
+// closure pressure, and locality proxies (#6291): card_dirty_bps /
+// promote_ratio_bps (ISMM'26 feedback-control locality axis).
 //
 // Design invariants:
 // - Zero hot-path overhead: runs only at GC cycle completion (~1 us).
@@ -46,6 +47,11 @@ struct SloPacerInput {
     std::uint64_t rss_utilization_pct = 0;
     bool mem_pressure = false;
     bool closure_churn = false;
+    // Locality proxies (basis points, 0 = unset / ignore):
+    // card_dirty_bps = dirty_cards * 10000 / total_cards
+    // promote_ratio_bps = promoted_objs * 10000 / arena_alloc_objs
+    std::uint64_t card_dirty_bps = 0;
+    std::uint64_t promote_ratio_bps = 0;
 };
 
 struct SloPacerOutput {
@@ -63,6 +69,7 @@ struct SloPacerSnapshot {
     std::uint64_t pressure_events = 0;
     std::uint64_t burst_events = 0;
     std::uint64_t tighten_events = 0;
+    std::uint64_t locality_tighten_events = 0;
 };
 
 [[nodiscard]] inline bool slo_pace_enabled() noexcept {
@@ -93,6 +100,8 @@ public:
     static constexpr std::uint64_t kHighRssPct = 85;      // >=85% heap budget -> MemPressure
     static constexpr std::uint64_t kBurstRssCapPct = 75;  // do not expand window above 75% RSS
     static constexpr std::uint64_t kBurstAllocRatePerMs = 20;
+    static constexpr std::uint64_t kHighCardDirtyBps = 2500;    // 25% dirty cards
+    static constexpr std::uint64_t kHighPromoteRatioBps = 2000; // 20% arena promote
     static constexpr std::uint32_t kMinDwellCycles = 2;
 
     SloPacerOutput step(const SloPacerInput& in) noexcept {
@@ -114,20 +123,27 @@ public:
                                  in.mints_since_mark >= ::aura::scale::kOneK && high_alloc_rate;
         const bool frequent_short_stw =
             in.stw_ratio_bp > kHighStwRatioBp && in.stw_p95_us <= kTargetP95Us;
+        // #6291 locality axis: high card dirty / promote weakens the short-lived
+        // assumption behind Burst, and high dirty with healthy P95 still wants
+        // earlier reclamation (PauseTighten) so sticky minor does not spin on
+        // saturated remembered sets.
+        const bool high_card_dirty = in.card_dirty_bps >= kHighCardDirtyBps;
+        const bool high_promote = in.promote_ratio_bps >= kHighPromoteRatioBps;
+        const bool locality_blocks_burst = high_card_dirty || high_promote;
 
         // Classify desired regime with clear priority:
         // 1. Memory/RSS/closure pressure -> immediate snap (never defer urgent GC).
-        // 2. Single-pause P95 overshoot -> tighten slice budget, normalize window to 100%.
-        // 3. Burst or frequent-short-STW (healthy P95 <= 2.5 ms, RSS < 75% budget) ->
-        //    expand trigger window to amortize mark frequency and reduce STW ratio.
+        // 2. Single-pause P95 overshoot OR high card dirty -> tighten slice / window.
+        // 3. Burst or frequent-short-STW (healthy P95 <= 2.5 ms, RSS < 75% budget,
+        //    locality proxies calm) -> expand trigger window.
         // 4. Steady -> smoothly relax toward baseline (100% window, base_slice).
         SloRegime desired = SloRegime::Steady;
         if (in.mem_pressure || in.closure_churn || in.rss_utilization_pct >= kHighRssPct) {
             desired = SloRegime::MemPressure;
-        } else if (in.stw_p95_us > kHighP95Us) {
+        } else if (in.stw_p95_us > kHighP95Us || high_card_dirty) {
             desired = SloRegime::PauseTighten;
         } else if ((burst_alloc || frequent_short_stw) && in.stw_p95_us <= kTargetP95Us &&
-                   in.rss_utilization_pct < kBurstRssCapPct) {
+                   in.rss_utilization_pct < kBurstRssCapPct && !locality_blocks_burst) {
             desired = SloRegime::Burst;
         }
 
@@ -155,6 +171,8 @@ public:
                                     ? (cur_slice - kStepSliceUs)
                                     : kMinSliceUs;
                     tighten_events_.fetch_add(1, std::memory_order_relaxed);
+                    if (high_card_dirty && in.stw_p95_us <= kHighP95Us)
+                        locality_tighten_events_.fetch_add(1, std::memory_order_relaxed);
                 } else {
                     // Steady: relax smoothly back toward baseline without overshoot.
                     if (cur_mult > kBaseWindowMultPct) {
@@ -218,6 +236,7 @@ public:
         s.pressure_events = pressure_events_.load(std::memory_order_relaxed);
         s.burst_events = burst_events_.load(std::memory_order_relaxed);
         s.tighten_events = tighten_events_.load(std::memory_order_relaxed);
+        s.locality_tighten_events = locality_tighten_events_.load(std::memory_order_relaxed);
         return s;
     }
 
@@ -231,6 +250,7 @@ private:
     std::atomic<std::uint64_t> pressure_events_{0};
     std::atomic<std::uint64_t> burst_events_{0};
     std::atomic<std::uint64_t> tighten_events_{0};
+    std::atomic<std::uint64_t> locality_tighten_events_{0};
 };
 
 [[nodiscard]] inline SloAdaptivePacer& global_pacer() noexcept {
