@@ -3086,6 +3086,7 @@ void Evaluator::inc_gc_abort() noexcept {
     st->set_card_active(false);
     st->sticky_valid = false;
     st->minor_cycle = false;
+    gc_sticky_last_cycle_minor_.store(false, std::memory_order_relaxed);
     st->sticky_minor_streak = 0;
     st->finalize_step = 0;
     st->finalize_jit_cursor = 0;
@@ -3730,6 +3731,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
         }
         st.minor_cycle = run_minor;
+        gc_sticky_last_cycle_minor_.store(run_minor, std::memory_order_relaxed);
         st.cycle_id = aura::gc_trace::next_cycle_id();
         st.cycle_slices = 0;
         st.finalize_step = 0;

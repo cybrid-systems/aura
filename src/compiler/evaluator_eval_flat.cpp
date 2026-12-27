@@ -2829,21 +2829,28 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     // (see its use in reclaim_tw_step_incremental), so the slice may mark
     // their segments exactly as the old full cycle did.
     if (inc_gc_enabled()) {
-        // One blocked wait may advance several slices. Each slice keeps its
-        // own 1.5 ms STW window (mutators run between them), but the idle
-        // waiter keeps the cycle moving instead of depending on the next
-        // 20 ms park: one slice per park could not keep up with a server
-        // allocating per request, and RSS grew (#5761 regression). The cap
-        // bounds how long the accept loop is away from its fd.
+        // One blocked wait may advance several slices when sibling fibers
+        // deferred a pending reclaim (e.g. fiber:join, #5761) or when an
+        // explicit slice budget / unpaced mode is requested. Under steady-state
+        // SLO pacing without pending pressure, respect the per-slice cooldown
+        // and advance one bounded slice per wait so open-loop sleepers keep
+        // their latency and per-100ms GC CPU share budgets.
+        const auto pace = gc_pace_config();
+        const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
+        const bool pending = aura_gc_pending_reclaim() ||
+                             gc_budget_pressure_pending_.load(std::memory_order_relaxed);
+        const bool paced_wait = pace.enabled && !has_explicit_slice && !pending;
+        if (paced_wait &&
+            aura::gc_trace::now_steady_us() < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
+            return;
+        }
         constexpr int kBlockedWaitSliceCap = 16;
-        constexpr std::uint64_t kBlockedWaitTotalCapUs = 2500;
-        const std::uint64_t wait_t0 = aura::gc_trace::now_steady_us();
-        for (int i = 0; i < kBlockedWaitSliceCap; ++i) {
+        const int slice_cap = paced_wait ? 1 : kBlockedWaitSliceCap;
+        for (int i = 0; i < slice_cap; ++i) {
             if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
                 break;
             if (!inc_gc_active_.load(std::memory_order_relaxed))
-                break;
-            if (aura::gc_trace::now_steady_us() - wait_t0 >= kBlockedWaitTotalCapUs)
                 break;
         }
         return;
@@ -3299,6 +3306,50 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     }
 }
 bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget_override_us) {
+    if (inc_gc_active_.load(std::memory_order_relaxed) &&
+        !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
+        const auto pace = gc_pace_config();
+        const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
+        const bool urgent = aura_gc_pending_reclaim() ||
+                            gc_budget_pressure_pending_.load(std::memory_order_relaxed) ||
+                            gc_budget_idle_reclaim_pending_.load(std::memory_order_relaxed);
+        if (pace.enabled && !has_explicit_slice && !urgent && budget_override_us == 0) {
+            const auto next_ok = tw_next_mark_ok_us_.load(std::memory_order_relaxed);
+            if (next_ok != 0 && aura::gc_trace::now_steady_us() < next_ok) {
+                bool cell_pressure = false;
+                {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    if (cells_.size() >= kCellFreelistReserve6060) {
+                        const bool grew =
+                            cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
+                        const std::size_t reserve =
+                            inc_cells_swept_this_cycle_.load(std::memory_order_acquire)
+                                ? std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2)
+                                : cell_freelist_reserve(cells_.size());
+                        cell_pressure = grew || cell_reuse_eval_.size() < reserve;
+                    }
+                }
+                if (!cell_pressure) {
+                    const auto cur_allocs =
+                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                    const auto trig_allocs =
+                        file_heap_allocs_trigger_.load(std::memory_order_relaxed);
+                    const auto cur_bytes =
+                        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+                    const auto trig_bytes =
+                        file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+                    const auto hard_allocs =
+                        std::max<std::uint64_t>(kReclaimTriggerFloor + kReclaimTriggerFloor / 2,
+                                                trig_allocs + trig_allocs / 2);
+                    const auto hard_bytes = std::max<std::uint64_t>(
+                        kReclaimBytesFloor + kReclaimBytesFloor / 2, trig_bytes + trig_bytes / 2);
+                    if (cur_allocs < hard_allocs && cur_bytes < hard_bytes)
+                        return false;
+                }
+            }
+        }
+    }
     const aura::gc_trace::ScopedCycleContext gc_cycle_ctx{};
     // Issue #5743: the LBO baseline never runs collector work, including the
     // scheduler-cooperative slices.
@@ -3888,6 +3939,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
             const bool sweep_deferred = inc_sweep_deferred_.load(std::memory_order_acquire);
             bool cell_headroom_low = false;
+            bool large_cell_pressure = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
                 const bool pool_grew_since_mark =
@@ -3907,6 +3959,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         cell_reuse_eval_.size() <
                             std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2);
                 }
+                large_cell_pressure =
+                    cell_headroom_low && cells_.size() >= kCellFreelistReserve6060;
             }
             const bool eager_slice = sweep_deferred || cell_headroom_low;
             const std::uint64_t stride =
@@ -3925,6 +3979,26 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                             : kIncSliceByteStrideOf(
                                   file_heap_bytes_trigger_.load(std::memory_order_relaxed));
             inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
+            if (large_cell_pressure) {
+                tw_next_mark_ok_us_.store(0, std::memory_order_relaxed);
+            } else if (pace.enabled &&
+                       !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
+                const char* explicit_slice =
+                    ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+                const bool has_explicit_slice =
+                    explicit_slice != nullptr && explicit_slice[0] != '\0';
+                const std::uint64_t slice_dur_us = slice_end_us >= trace_total_start_us
+                                                       ? (slice_end_us - trace_total_start_us)
+                                                       : 0;
+                if (!has_explicit_slice && slice_dur_us >= ::aura::scale::kThousand) {
+                    const std::uint64_t duty_factor = static_cast<std::uint64_t>(
+                        (100u - pace.target_cpu_pct) /
+                        std::max<std::uint32_t>(1u, pace.target_cpu_pct));
+                    tw_next_mark_ok_us_.store(slice_end_us +
+                                                  slice_dur_us * (duty_factor + duty_factor / 2),
+                                              std::memory_order_relaxed);
+                }
+            }
         }
     }
     if (sched_mode >= 0) {
