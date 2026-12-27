@@ -3295,6 +3295,55 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                  opaque_heap_.size());
         }
     };
+    // Request-arena frames are thread/fiber-local and are not part of any Env
+    // or stack segment.  A slot carrying an arena owner tag is protected from
+    // the sweep by that tag, so its outgoing edges are roots too: a
+    // pair/vector/cell/hash built in a request can hold a string or another
+    // shared-heap object that no other root names.  Seed every tagged slot
+    // (and every arena-tagged closure's captured env) into the mark worklist;
+    // the liveness verifier treats them as roots for the same reason.
+    auto seed_arena_owned_roots = [&]() {
+        {
+            std::scoped_lock lock(alloc_storage_lock_);
+            pairs_.for_each_owned([&](std::size_t idx, std::uint64_t owner) {
+                if (owner != 0)
+                    st.work.push_back(types::make_pair(idx));
+            });
+            for (std::size_t idx = 0; idx < cells_.size(); ++idx) {
+                if (cells_.owner_at(idx) != 0)
+                    st.work.push_back(types::make_cell(idx));
+            }
+            const std::size_t str_n = std::min(string_heap_.size(), string_arena_owner_.size());
+            for (std::size_t idx = 0; idx < str_n; ++idx) {
+                if (string_arena_owner_[idx] != 0)
+                    st.work.push_back(types::make_string(idx));
+            }
+            const std::size_t vec_n = std::min(vector_heap_.size(), vector_arena_owner_.size());
+            for (std::size_t idx = 0; idx < vec_n; ++idx) {
+                if (vector_arena_owner_[idx] != 0)
+                    st.work.push_back(types::make_vector(idx));
+            }
+        }
+        {
+            std::scoped_lock hlock(hash_tables_mtx_);
+            const std::size_t hash_n = std::min(g_hash_tables.size(), hash_arena_owner_.size());
+            for (std::size_t idx = 0; idx < hash_n; ++idx) {
+                if (hash_arena_owner_[idx] != 0)
+                    st.work.push_back(types::make_hash(idx));
+            }
+        }
+        {
+            std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_locks;
+            for (std::size_t i = 0; i < kClosuresShardCount; ++i)
+                cl_locks[i] = std::shared_lock<std::shared_mutex>(closures_shards_[i].mu);
+            for (const auto& shard : closures_shards_) {
+                for (const auto& [id, cl] : shard.map) {
+                    if (cl.arena_frame_id != 0)
+                        st.pending_closures.push_back(id);
+                }
+            }
+        }
+    };
     auto collect_roots_into = [&](bool initial_snapshot, const PendingClosurePins& pending_pins) {
         std::vector<EnvId> pending;
         // Open-addressed power-of-2 pointer set reusing st.visited_env_table
@@ -3372,6 +3421,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         } else {
             root_providers_.enumerate_all(visitor);
         }
+        seed_arena_owned_roots();
         absorb_frames(pending);
         seed_pinned_closures(closures_shards_, pending_pins, st.pending_closures);
     };

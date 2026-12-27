@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-26 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-27 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -1319,7 +1319,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_gc_heap_cells_clear.cpp` (—) [domain_suite, theme_compiler] — AC1: after seeding cells + gc-heap, cells().size() == 0
 - `tests/serve/test_gc_heap_direct_clear.cpp` (—) [domain_suite, theme_serve] — test_gc_heap_direct_clear.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
 - `tests/compiler/test_gc_heap_registry.cpp` (—) [domain_suite, theme_compiler] — layout, and C++26 contract enforcement.
-- `tests/compiler/test_gc_liveness_verify.cpp` (—) [domain_suite, theme_compiler] — workload directly for the local verification loop.
+- `tests/compiler/test_gc_liveness_verify.cpp` (—) [large, domain_suite, theme_compiler] — workload directly for the local verification loop.
 - `tests/serve/test_gc_mark_size_inject.cpp` (—) [domain_suite, theme_serve] — AC1: mark_from_roots with injected sizes → MarkBitVector size == heap size
 - `tests/compiler/test_gc_misc_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_gc_misc_batch.cpp — thematic multi-TU batch
 - `tests/serve/test_gc_module_lock_race.cpp` (—) [small, domain_suite, theme_serve] — test_gc_module_lock_race.cpp — Issue #1991 / B-010: (gc) primitive clears

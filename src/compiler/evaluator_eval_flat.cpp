@@ -2251,7 +2251,12 @@ namespace {
                     (set->fiber_owned && (parked == kTwQuiescent)) ||
                     (!set->fiber_owned && set->plain_parked.load(std::memory_order_seq_cst));
                 if (snap_mode == 0) {
-                    if (active_now)
+                    // Sweeping root shade: a fiber that resumed and parked
+                    // between slices is quiescent by the time this slice snapshots,
+                    // so active_now misses it. Its segment is dirty until a root
+                    // scan consumes it; include dirty quiescent segments so their
+                    // new stack frames/envs are shaded before any heap is freed.
+                    if (active_now || set->dirty_since_mark.load(std::memory_order_acquire))
                         h.snapshot.push_back(sp);
                 } else if (snap_mode == 1) {
                     // Issue #6089 (G5): drop empty or cached-empty quiescent
@@ -3536,6 +3541,19 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             }
         } else if (in_root_scan) {
             // Phase::RootScan continuation — scan the next chunk of parked fibers.
+            // The collector fiber itself may have entered new tree-walker
+            // frames since the Idle chunk, so include its own roots on every
+            // slice just as the Idle branch does.
+            if (self_cur) {
+                collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
+                                        self_cur->spans, envs, held);
+                ++seg_counters.scanned;
+            }
+            if (self_def && self_def != self_cur) {
+                collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
+                                        self_def->spans, envs, held);
+                ++seg_counters.scanned;
+            }
             const std::size_t end =
                 std::min(g_inc_root_scan_segs.size(), g_inc_root_scan_cursor + kIncRootScanChunk);
             envs.reserve((end - g_inc_root_scan_cursor) * 2 + ::aura::scale::kBits16);
@@ -3554,6 +3572,16 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             if (!more_root_chunks) {
                 g_inc_root_scan_segs.clear();
                 g_inc_root_scan_cursor = 0;
+            }
+            std::vector<std::int64_t> ir_roots;
+            if (local_ir_drivers > 0)
+                (void)ir_inflight::collect_closure_envs(ir_roots);
+            if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+                held.reserve(held.size() + ir_roots.size());
+                for (const auto raw : ir_roots) {
+                    if (!gc_raw_is_no_pointer_imm(raw))
+                        held.push_back(types::EvalValue(raw));
+                }
             }
         } else {
             // Phase::Remark — dirty-only snapshot (only fibers that ran since Idle

@@ -280,6 +280,23 @@ void exercise_request_arena(Evaluator& ev, std::vector<EvalValue>& roots) {
         }
         (void)ev.exit_request_arena(dead_frame, make_void());
     }
+
+    // Regression: an arena-owned vector/cell is kept by its owner tag, so its
+    // children must be marked as roots even when the container itself is not in
+    // the caller's explicit roots.
+    auto* child_frame = ev.enter_request_arena();
+    CHECK(child_frame != nullptr, "6129: arena child frame entered");
+    if (child_frame != nullptr) {
+        const std::string vec_tag = "arena-owned-vector-child-6129";
+        const auto vec_sid = ev.string_heap_mut().mint(vec_tag);
+        const auto vid = ev.mint_vector(std::vector<EvalValue>{make_string(vec_sid)}, false);
+        CHECK(ev.arena_owner_for_vector(vid) != 0, "6129: vector is arena-owned");
+        // Neither the arena-owned vector nor its string is in `roots`.
+        force_completed_cycle(ev);
+        CHECK(ev.string_heap()[vec_sid] == vec_tag,
+              "6129: arena-owned vector keeps its string child alive");
+        (void)ev.exit_request_arena(child_frame, make_void());
+    }
 }
 
 void exercise_modules(Evaluator& ev) {
@@ -303,12 +320,12 @@ void exercise_modules(Evaluator& ev) {
 
 void exercise_fibers(CompilerService& cs) {
     const int n = env_int("AURA_GC_LIVENESS_FIBERS", 1);
-    const int workers = n <= 1 ? 1 : std::min(n, 4);
     std::string src = "(define (lv-job n) (let loop ((i 0) (acc (list))) (if (= i n) (length acc) "
+                      "(begin (if (= (remainder i 24) 0) (fiber:sleep 1) #f) "
                       "(loop (+ i 1) (cons (cons (string-append \"f\" (number->string i)) "
-                      "(exact->inexact i)) acc)))))"
+                      "(exact->inexact i)) acc))))))"
                       "(define lv-fs (list";
-    for (int i = 0; i < workers; ++i)
+    for (int i = 0; i < n; ++i)
         src += " (fiber:spawn (lambda () (lv-job 120)))";
     src += "))(let loop ((rs lv-fs) (sum 0)) (if (null? rs) sum "
            "(loop (cdr rs) (+ sum (fiber:join (car rs))))))";
@@ -434,7 +451,7 @@ int run_matrix_children(const char* self) {
     for (int slice : {1, 0}) {
         for (int sticky : {0, 1}) {
             for (int arena : {0, 1}) {
-                for (int fibers : {1, 4}) {
+                for (int fibers : {1, 4, 80}) {
                     ++total;
                     const std::string cmd =
                         std::format("env AURA_GC_LIVENESS_MATRIX_CHILD=1 AURA_GC_LIVENESS_VERIFY=1 "
