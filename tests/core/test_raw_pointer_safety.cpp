@@ -131,14 +131,43 @@ static void ac4404_type_registry_compact_fence() {
         const auto at = timpl.find(fn);
         return at != std::string::npos && timpl.substr(at, 480).find(needle) != std::string::npos;
     };
-    CHECK(window_has("TypeRegistry::tag_of", "id_current"), "4404 tag_of generation");
-    CHECK(window_has("TypeRegistry::name_of", "id_current"), "4404 name_of generation");
-    CHECK(window_has("TypeRegistry::func_of", "id_current"), "4404 func_of generation");
+    // The *_of readers resolve the entry once through current_entry_unlocked
+    // (id_current is the same fence); that helper must reject a stale generation.
+    // Body of the definition (up to its closing brace), so a neighbouring
+    // function inside the 480-character window cannot satisfy the check.
+    auto body_of = [](const std::string& src, const char* sig) -> std::string {
+        const auto at = src.find(sig);
+        if (at == std::string::npos)
+            return {};
+        const auto end = src.find("\n}\n", at);
+        return src.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    };
+    auto fenced = [&](const char* fn) {
+        const auto body = body_of(timpl, fn);
+        return body.find("current_entry_unlocked") != std::string::npos ||
+               body.find("id_current") != std::string::npos;
+    };
+    CHECK(fenced("TypeRegistry::tag_of"), "4404 tag_of generation");
+    CHECK(fenced("TypeRegistry::name_of"), "4404 name_of generation");
+    CHECK(fenced("TypeRegistry::func_of"), "4404 func_of generation");
+    const auto fence = body_of(tixx, "current_entry_unlocked(TypeId id)");
+    CHECK(fence.find("id.generation != current_generation()") != std::string::npos &&
+              fence.find("return nullptr;") != std::string::npos,
+          "4404 current_entry_unlocked generation fence");
     CHECK(window_has("TypeRegistry::lookup_type", "current_generation()"),
           "4404 lookup_type generation");
-    CHECK(window_has("TypeRegistry::tag_of", "std::shared_lock lock(type_registry_mutex_)"),
+    // Readers take ReadGuard, whose constructor takes type_registry_mutex_ shared.
+    const auto read_guard = body_of(timpl, "TypeRegistry::ReadGuard::ReadGuard(");
+    CHECK(body_of(timpl, "TypeRegistry::tag_of").find("ReadGuard lock(*this)") !=
+                  std::string::npos &&
+              read_guard.find("reg.type_registry_mutex_.lock_shared()") != std::string::npos,
           "4404 shared reader");
-    CHECK(window_has("TypeRegistry::compact()", "std::scoped_lock lock(type_registry_mutex_)"),
+    // compact takes WriteGuard, whose constructor takes type_registry_mutex_
+    // exclusive (an overlay only holds base_ shared).
+    const auto write_guard = body_of(timpl, "TypeRegistry::WriteGuard::WriteGuard(");
+    CHECK(body_of(timpl, "TypeRegistry::compact()").find("WriteGuard lock(*this)") !=
+                  std::string::npos &&
+              write_guard.find("reg.type_registry_mutex_.lock();") != std::string::npos,
           "4404 exclusive compact");
     CHECK(timpl.find("next_generation_.fetch_add(1, std::memory_order_acq_rel)") !=
               std::string::npos,
