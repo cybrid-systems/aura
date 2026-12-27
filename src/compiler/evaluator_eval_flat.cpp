@@ -6286,8 +6286,8 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
     // same name the source had).
     if (is_symbol(data)) {
         const auto sidx = as_symbol_idx(data);
-        if (sidx < symbol_table_.size())
-            return flat.add_variable(pool.intern(symbol_table_[sidx]));
+        if (auto name = symbol_name_at(sidx))
+            return flat.add_variable(pool.intern(*name));
         return ast::NULL_NODE;
     }
     if (is_string(data)) {
@@ -6311,9 +6311,8 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
         // string-heap shape once.
         if (is_symbol(car_data)) {
             const auto hidx = as_symbol_idx(car_data);
-            if (hidx < symbol_table_.size())
-                car_data =
-                    make_string(static_cast<std::uint64_t>(push_string_heap(symbol_table_[hidx])));
+            if (auto name = symbol_name_at(hidx))
+                car_data = make_string(static_cast<std::uint64_t>(push_string_heap(*name)));
         }
         if (is_string(car_data)) {
             auto fn_idx = as_string_idx(car_data);
@@ -6499,10 +6498,10 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
         if (!types::is_symbol(atom))
             return atom;
         const auto sidx = types::as_symbol_idx(atom);
-        if (sidx >= symbol_table_.size())
+        auto name = symbol_name_at(sidx);
+        if (!name)
             return atom;
-        return types::make_string(
-            static_cast<std::uint64_t>(push_string_heap(symbol_table_[sidx])));
+        return types::make_string(static_cast<std::uint64_t>(push_string_heap(*name)));
     };
     car_val = ident_text_value(car_val);
     // Handle special forms by name
@@ -19608,10 +19607,10 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
         if (!types::is_symbol(atom))
             return atom;
         const auto sidx = types::as_symbol_idx(atom);
-        if (sidx >= symbol_table_.size())
+        auto name = symbol_name_at(sidx);
+        if (!name)
             return atom;
-        return types::make_string(
-            static_cast<std::uint64_t>(push_string_heap(symbol_table_[sidx])));
+        return types::make_string(static_cast<std::uint64_t>(push_string_heap(*name)));
     };
     // ── define: (define name value) or (define (name args) body) ──
     if (fn_name == "define") {

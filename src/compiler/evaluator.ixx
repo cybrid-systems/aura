@@ -4053,12 +4053,30 @@ public:
     // span/reference faces race the append; callers that only read take a
     // locked copy.
     [[nodiscard]] std::vector<std::string> keyword_table_snapshot() const {
-        std::scoped_lock lock(keyword_table_mtx_);
+        const std::shared_lock<std::shared_mutex> lock(keyword_table_mtx_);
         return keyword_table_;
     }
     [[nodiscard]] std::vector<std::string> symbol_table_snapshot() const {
         const std::shared_lock<std::shared_mutex> lock(symbol_table_mtx_);
         return symbol_table_;
+    }
+    [[nodiscard]] std::optional<std::string> symbol_name_at(std::uint64_t idx) const {
+        const std::shared_lock<std::shared_mutex> lock(symbol_table_mtx_);
+        if (idx >= symbol_table_.size())
+            return std::nullopt;
+        return symbol_table_[static_cast<std::size_t>(idx)];
+    }
+    [[nodiscard]] std::optional<std::string> keyword_name_at(std::uint64_t idx) const {
+        const std::shared_lock<std::shared_mutex> lock(keyword_table_mtx_);
+        if (idx >= keyword_table_.size())
+            return std::nullopt;
+        return keyword_table_[static_cast<std::size_t>(idx)];
+    }
+    template <class Fn> decltype(auto) with_symbol_and_keyword_tables(Fn&& fn) const {
+        const std::shared_lock<std::shared_mutex> sym_lock(symbol_table_mtx_);
+        const std::shared_lock<std::shared_mutex> kw_lock(keyword_table_mtx_);
+        return std::forward<Fn>(fn)(std::span<const std::string>(symbol_table_),
+                                    std::span<const std::string>(keyword_table_));
     }
     std::span<const std::string> keyword_table() const { return keyword_table_; }
     std::vector<std::string>& keyword_table() { return keyword_table_; }
@@ -12672,7 +12690,7 @@ private:
     // thread had just freed (ASan heap-use-after-free; glibc 'malloc():
     // unaligned tcache chunk'). intern_keyword_slot() is the one atomic
     // scan+append; every call site takes the index it returns.
-    mutable std::mutex keyword_table_mtx_;
+    mutable std::shared_mutex keyword_table_mtx_;
     // Issue #4717: per-body execution counters (fiber Context). They were
     // shared Evaluator members, so two bodies raced them.
     [[nodiscard]] std::size_t& eval_depth_ctx() noexcept { return eval_ctx().eval_depth; }

@@ -18,6 +18,11 @@ CASES = (
         "concurrent fiber call cache, closure capture, cell TLAB, and intern_symbol",
         "ConcurrentRuntimeTlabCacheTest.test_fiber_call_cache_closure_capture_cell_tlab_and_intern_symbol",
     ),
+    (
+        6075,
+        "concurrent fiber string->symbol + format across symbol_table_ reallocations",
+        "ConcurrentRuntimeTlabCacheTest.test_concurrent_symbol_table_growth_format_race",
+    ),
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -80,6 +85,36 @@ class ConcurrentRuntimeTlabCacheTest(unittest.TestCase):
         """
         out = _run_aura(code)
         assert out == "169200", f"unexpected output: {out!r}"
+
+    def test_concurrent_symbol_table_growth_format_race(self):
+        # Regression: string->symbol calls (read-from-string s) -> intern_symbol
+        # (which grows symbol_table_ under symbol_table_mtx_) and then
+        # (format "~a" d). Concurrent fibers interning distinct symbols force
+        # repeated symbol_table_ reallocations while siblings format symbols;
+        # unlocked reads of symbol_table_ produced "" or "<symbol[idx]>",
+        # causing string->symbol to fall back to a string and fail eq?.
+        code = r"""
+        (define (worker wid)
+          (let loop ((i 0))
+            (if (= i 1000)
+                wid
+                (let* ((name (string-append "symrace-" (number->string wid) "-" (number->string i)))
+                       (s1 (string->symbol name))
+                       (s2 (string->symbol name)))
+                  (if (or (not (symbol? s1))
+                          (not (symbol? s2))
+                          (not (eq? s1 s2))
+                          (not (equal? (format "~a" s1) name)))
+                      (error "symbol identity mismatch")
+                      (loop (+ i 1)))))))
+        (let ((fibs (map (lambda (w) (fiber:spawn (lambda () (worker w))))
+                         (list 1 2 3 4 5 6 7 8))))
+          (let ((vals (map fiber:join fibs)))
+            (display (foldl + 0 vals))))
+        """
+        for _ in range(5):
+            out = _run_aura(code)
+            assert out == "36", f"unexpected output: {out!r}"
 
 
 if __name__ == "__main__":

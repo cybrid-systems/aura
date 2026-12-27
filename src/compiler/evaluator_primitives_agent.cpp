@@ -549,9 +549,11 @@ namespace {
         // the orch layer can branch on it (e.g. 'rate-limited, hash "code").
         if (types::is_void(payload) || types::is_unspecified(payload))
             return msg;
-        msg =
-            aura::compiler::format_value(payload, ev.string_heap(), ev.pairs(), 0, &ev.primitives(),
-                                         ev.keyword_table(), ev.vector_heap(), ev.symbol_table());
+        msg = ev.with_symbol_and_keyword_tables(
+            [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                return aura::compiler::format_value(payload, ev.string_heap(), ev.pairs(), 0,
+                                                    &ev.primitives(), kws, ev.vector_heap(), syms);
+            });
         return msg;
     }
     // Issue #4783: returns the body failure (nullopt = applied cleanly).
@@ -9974,19 +9976,16 @@ std::string RegSplitParts::orch_keyword_key(Evaluator& ev, const EvalValue& v) {
     if (types::is_string(v))
         k = heap_str_from(ev.string_heap_, v);
     else if (types::is_keyword(v)) {
-        auto ki = types::as_keyword_idx(v);
-        if (ki < ev.keyword_table_.size())
-            k = ev.keyword_table_[ki];
+        if (auto name = ev.keyword_name_at(types::as_keyword_idx(v)))
+            k = std::move(*name);
     } else if (types::is_symbol(v)) {
         // Issue #4727: a quoted identifier atom ('fail-fast / 'cancel) is
         // an interned symbol now, no longer a string/keyword. The orch
         // policy grammar keeps accepting the quoted spelling, so read
         // the name off the symbol table (same shape as
         // evaluator_primitives_char.cpp view_kind_of).
-        const auto si = static_cast<std::size_t>(types::as_symbol_idx(v));
-        const auto st = ev.symbol_table();
-        if (si < st.size())
-            k = st[si];
+        if (auto name = ev.symbol_name_at(types::as_symbol_idx(v)))
+            k = std::move(*name);
     }
     while (!k.empty() && k[0] == ':')
         k = k.substr(1);

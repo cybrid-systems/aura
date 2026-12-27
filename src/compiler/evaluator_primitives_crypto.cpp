@@ -64,9 +64,9 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
     };
     auto name_of = [&ev](const EvalValue& v) -> std::string {
         if (is_symbol(v)) {
-            const auto st = ev.symbol_table();
-            const auto i = static_cast<std::size_t>(as_symbol_idx(v));
-            return i < st.size() ? st[i] : std::string{};
+            if (auto name = ev.symbol_name_at(as_symbol_idx(v)))
+                return *name;
+            return {};
         }
         if (is_string(v))
             return ev.copy_string_heap_at(static_cast<std::size_t>(as_string_idx(v)));

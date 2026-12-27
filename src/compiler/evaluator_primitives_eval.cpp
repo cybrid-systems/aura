@@ -1328,10 +1328,12 @@ void RegSplitParts::register_eval_primitive(PrimRegistrar add, Evaluator& ev) {
                     ev.string_heap_, ev.error_values_,
                     "eval: expects a string or a datum (list, symbol, number, boolean, vector)",
                     ev.primitive_error_counter_ptr());
-            code =
-                aura::compiler::format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_,
-                                             /*escape_strings=*/true);
+            code = ev.with_symbol_and_keyword_tables(
+                [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                    return aura::compiler::format_value(a[0], ev.string_heap_, ev.pairs_, 0,
+                                                        &ev.primitives_, kws, ev.vector_heap_, syms,
+                                                        /*escape_strings=*/true);
+                });
         } else {
             const auto sidx = types::as_string_idx(a[0]);
             if (sidx >= ev.string_heap_.size())
@@ -2288,9 +2290,11 @@ void RegSplitParts::register_eval_async_primitive(PrimRegistrar add, Evaluator& 
         const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap(code));
         auto result = (*eval_fn)({make_string(sidx)});
         // Format result as string
-        auto formatted =
-            aura::compiler::format_value(result, ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                                         ev.keyword_table(), ev.vector_heap_, ev.symbol_table_);
+        auto formatted = ev.with_symbol_and_keyword_tables(
+            [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                return aura::compiler::format_value(result, ev.string_heap_, ev.pairs_, 0,
+                                                    &ev.primitives_, kws, ev.vector_heap_, syms);
+            });
         const auto ris = static_cast<std::uint64_t>(ev.push_string_heap(std::move(formatted)));
         return make_string(ris);
     });
@@ -2353,11 +2357,13 @@ void RegSplitParts::register_offload_primitives(PrimRegistrar add, Evaluator& ev
     auto offload_stage_name = [&ev](const EvalValue& v) -> std::optional<std::string> {
         if (is_string(v) && as_string_idx(v) < ev.string_heap_.size())
             return ev.string_at(as_string_idx(v));
-        if (types::is_symbol(v) && types::as_symbol_idx(v) < ev.symbol_table_.size())
-            return ev.symbol_table_[types::as_symbol_idx(v)];
-        if (types::is_keyword(v) && types::as_keyword_idx(v) < ev.keyword_table_.size()) {
-            const auto& name = ev.keyword_table_[types::as_keyword_idx(v)];
-            return name.size() > 1 && name.front() == ':' ? name.substr(1) : name;
+        if (types::is_symbol(v)) {
+            if (auto name = ev.symbol_name_at(types::as_symbol_idx(v)))
+                return *name;
+        }
+        if (types::is_keyword(v)) {
+            if (auto name = ev.keyword_name_at(types::as_keyword_idx(v)))
+                return name->size() > 1 && name->front() == ':' ? name->substr(1) : *name;
         }
         return std::nullopt;
     };

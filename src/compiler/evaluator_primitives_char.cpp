@@ -1176,11 +1176,10 @@ void RegSplitParts::register_native_view_primitives(PrimRegistrar add, Evaluator
         // string "u64" keeps working (the historical spelling).
         std::string k;
         if (is_symbol(v)) {
-            const auto sidx = as_symbol_idx(v);
-            const auto& st = ev.symbol_table();
-            if (sidx >= st.size())
+            auto name = ev.symbol_name_at(as_symbol_idx(v));
+            if (!name)
                 return false;
-            k = st[static_cast<std::size_t>(sidx)];
+            k = std::move(*name);
         } else if (is_string(v)) {
             k = ev.copy_string_heap_at(static_cast<std::size_t>(as_string_idx(v)));
         } else {
@@ -1463,11 +1462,10 @@ void RegSplitParts::register_handle_primitives(PrimRegistrar add, Evaluator& ev)
             // and a string for the historical spelling. The error text always
             // promised both.
             if (is_symbol(a[2])) {
-                const auto sidx = as_symbol_idx(a[2]);
-                const auto& st = ev.symbol_table();
-                if (sidx >= st.size())
+                auto name = ev.symbol_name_at(as_symbol_idx(a[2]));
+                if (!name)
                     return f64err("c-handle: tag must be a string or symbol");
-                tag = st[static_cast<std::size_t>(sidx)];
+                tag = std::move(*name);
             } else if (is_string(a[2])) {
                 tag = ev.copy_string_heap_at(static_cast<std::size_t>(as_string_idx(a[2])));
             } else {

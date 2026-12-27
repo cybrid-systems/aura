@@ -694,11 +694,12 @@ static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* e
             auto* evp = static_cast<aura::compiler::Evaluator*>(e);
             if (!evp || idx < 0)
                 return nullptr;
-            const auto& st = evp->symbol_table();
-            const auto u = static_cast<std::size_t>(idx);
-            if (u >= st.size())
+            auto name = evp->symbol_name_at(static_cast<std::uint64_t>(idx));
+            if (!name)
                 return nullptr;
-            return st[u].c_str();
+            static thread_local std::string tls_sym_name;
+            tls_sym_name = std::move(*name);
+            return tls_sym_name.c_str();
         },
         static_cast<void*>(ev));
 }

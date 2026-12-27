@@ -87,10 +87,12 @@ using aura::compiler::types::is_error;
 using aura::compiler::types::is_string;
 
 static std::string fmt_val(const EvalValue& v, aura::compiler::CompilerService& cs) {
-    return aura::compiler::format_value(
-        v, cs.evaluator().primitives().string_heap(), cs.evaluator().pairs(), 0,
-        &cs.evaluator().primitives(), cs.evaluator().keyword_table(), cs.evaluator().vector_heap(),
-        cs.evaluator().symbol_table());
+    auto& ev = cs.evaluator();
+    return ev.with_symbol_and_keyword_tables(
+        [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+            return aura::compiler::format_value(v, ev.primitives().string_heap(), ev.pairs(), 0,
+                                                &ev.primitives(), kws, ev.vector_heap(), syms);
+        });
 }
 
 
@@ -1874,11 +1876,13 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
                                result.error().format_with_source(bench_code));
                 } else {
                     auto& ev = sess->service.evaluator();
-                    std::print(std::cerr, "eval error: {}\n",
-                               aura::compiler::format_value(*result, ev.primitives().string_heap(),
-                                                            ev.pairs(), 0, &ev.primitives(),
-                                                            ev.keyword_table(), ev.vector_heap(),
-                                                            ev.symbol_table()));
+                    const auto formatted = ev.with_symbol_and_keyword_tables(
+                        [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                            return aura::compiler::format_value(
+                                *result, ev.primitives().string_heap(), ev.pairs(), 0,
+                                &ev.primitives(), kws, ev.vector_heap(), syms);
+                        });
+                    std::print(std::cerr, "eval error: {}\n", formatted);
                 }
                 std::fflush(stderr);
                 bench_failed.store(true, std::memory_order_release);

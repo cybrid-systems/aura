@@ -85,9 +85,11 @@ namespace {
 
     std::string value_to_string(CompilerService& cs, const types::EvalValue& v) {
         auto& ev = cs.evaluator();
-        return aura::compiler::format_value(v, ev.primitives().string_heap(), ev.pairs(), 0,
-                                            &ev.primitives(), ev.keyword_table(), ev.vector_heap(),
-                                            ev.symbol_table());
+        return ev.with_symbol_and_keyword_tables(
+            [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                return aura::compiler::format_value(v, ev.primitives().string_heap(), ev.pairs(), 0,
+                                                    &ev.primitives(), kws, ev.vector_heap(), syms);
+            });
     }
 
     std::string eval_result_string(CompilerService& cs, const types::EvalValue& v) {

@@ -233,11 +233,10 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     };
     auto symbol_name = [&ev](const EvalValue& v, std::string& out) -> bool {
         if (is_symbol(v)) {
-            const auto sidx = static_cast<std::size_t>(as_symbol_idx(v));
-            const auto& st = ev.symbol_table();
-            if (sidx >= st.size())
+            auto name = ev.symbol_name_at(as_symbol_idx(v));
+            if (!name)
                 return false;
-            out = st[sidx];
+            out = std::move(*name);
             return true;
         }
         if (is_string(v)) {

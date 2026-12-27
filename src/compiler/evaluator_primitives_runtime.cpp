@@ -1072,8 +1072,10 @@ void RegSplitParts::register_print_primitives(PrimRegistrar add, Evaluator& ev) 
             std::fflush(stdout);
             return make_void();
         }
-        io_print_val(a[0], ev.string_heap_, ev.pairs_, false, 0, ev.keyword_table_, ev.vector_heap_,
-                     ev.symbol_table_);
+        ev.with_symbol_and_keyword_tables([&](std::span<const std::string> syms,
+                                              std::span<const std::string> kws) {
+            io_print_val(a[0], ev.string_heap_, ev.pairs_, false, 0, kws, ev.vector_heap_, syms);
+        });
         std::fflush(stdout);
         return make_void();
     });
@@ -1130,8 +1132,10 @@ void RegSplitParts::register_print_primitives(PrimRegistrar add, Evaluator& ev) 
             std::fflush(stdout);
             return make_void();
         }
-        io_print_val(a[0], ev.string_heap_, ev.pairs_, true, 0, ev.keyword_table_, ev.vector_heap_,
-                     ev.symbol_table_);
+        ev.with_symbol_and_keyword_tables(
+            [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                io_print_val(a[0], ev.string_heap_, ev.pairs_, true, 0, kws, ev.vector_heap_, syms);
+            });
         std::fflush(stdout);
         return make_void();
     });
@@ -1177,15 +1181,25 @@ void RegSplitParts::register_format_primitive(PrimRegistrar add, Evaluator& ev) 
                                         aura::diag::ErrorKind::EffectDenied);
                                 // Snapshot string args (avoid UAF during format).
                                 result += ev.copy_string_heap_at(fvidx);
+                            } else if (is_symbol(val)) {
+                                const auto sidx = as_symbol_idx(val);
+                                if (auto name = ev.symbol_name_at(sidx))
+                                    result += *name;
+                                else
+                                    result += std::format("<symbol[{}]>", sidx);
                             } else {
                                 if (fmt_payload_denied(ev, ev.string_heap_, ev.pairs_,
                                                        ev.vector_heap_, val, 0))
                                     return ev.make_typed_error(
                                         "format: cross-tenant string slot read denied (#4505)",
                                         aura::diag::ErrorKind::EffectDenied);
-                                result += fmt_val_to_string(val, ev.string_heap_, ev.pairs_, false,
-                                                            0, ev.vector_heap_, ev.symbol_table_,
-                                                            ev.keyword_table_);
+                                result += ev.with_symbol_and_keyword_tables(
+                                    [&](std::span<const std::string> syms,
+                                        std::span<const std::string> kws) {
+                                        return fmt_val_to_string(val, ev.string_heap_, ev.pairs_,
+                                                                 false, 0, ev.vector_heap_, syms,
+                                                                 kws);
+                                    });
                             }
                         }
                         ++i;
@@ -1216,15 +1230,25 @@ void RegSplitParts::register_format_primitive(PrimRegistrar add, Evaluator& ev) 
                                         result += static_cast<char>(c);
                                 }
                                 result += '"';
+                            } else if (is_symbol(val)) {
+                                const auto sidx = as_symbol_idx(val);
+                                if (auto name = ev.symbol_name_at(sidx))
+                                    result += *name;
+                                else
+                                    result += std::format("<symbol[{}]>", sidx);
                             } else {
                                 if (fmt_payload_denied(ev, ev.string_heap_, ev.pairs_,
                                                        ev.vector_heap_, val, 0))
                                     return ev.make_typed_error(
                                         "format: cross-tenant string slot read denied (#4505)",
                                         aura::diag::ErrorKind::EffectDenied);
-                                result += fmt_val_to_string(val, ev.string_heap_, ev.pairs_, true,
-                                                            0, ev.vector_heap_, ev.symbol_table_,
-                                                            ev.keyword_table_);
+                                result += ev.with_symbol_and_keyword_tables(
+                                    [&](std::span<const std::string> syms,
+                                        std::span<const std::string> kws) {
+                                        return fmt_val_to_string(val, ev.string_heap_, ev.pairs_,
+                                                                 true, 0, ev.vector_heap_, syms,
+                                                                 kws);
+                                    });
                             }
                         }
                         ++i;
@@ -1264,15 +1288,18 @@ void RegSplitParts::register_error_primitives(PrimRegistrar add, Evaluator& ev) 
         // with only the bare message. Keep them: the message first, then the
         // irritants rendered the way `format` renders them.
         if (a.size() > 1) {
-            std::string text = fmt_val_to_string(a[0], ev.string_heap_, ev.pairs_, /*quote=*/false,
-                                                 /*depth=*/0, ev.vector_heap_, ev.symbol_table_,
-                                                 ev.keyword_table_);
-            for (std::size_t i = 1; i < a.size(); ++i) {
-                text += ' ';
-                text += fmt_val_to_string(a[i], ev.string_heap_, ev.pairs_, /*quote=*/true,
-                                          /*depth=*/0, ev.vector_heap_, ev.symbol_table_,
-                                          ev.keyword_table_);
-            }
+            std::string text = ev.with_symbol_and_keyword_tables(
+                [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                    std::string out =
+                        fmt_val_to_string(a[0], ev.string_heap_, ev.pairs_,
+                                          /*quote=*/false, /*depth=*/0, ev.vector_heap_, syms, kws);
+                    for (std::size_t i = 1; i < a.size(); ++i) {
+                        out += ' ';
+                        out += fmt_val_to_string(a[i], ev.string_heap_, ev.pairs_, /*quote=*/true,
+                                                 /*depth=*/0, ev.vector_heap_, syms, kws);
+                    }
+                    return out;
+                });
             cause = make_string(static_cast<std::uint64_t>(ev.push_string_heap(std::move(text))));
         }
         auto eidx = primitives_detail::push_error_cause(ev.error_values_, cause);
@@ -1319,9 +1346,11 @@ void RegSplitParts::register_error_primitives(PrimRegistrar add, Evaluator& ev) 
             return make_int(1);
         // #5235: a raw failing value as the cause printed as "type error:
         // <error>" in file mode. Name the check and show the actual value.
-        const std::string seen =
-            format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, ev.keyword_table(),
-                         ev.vector_heap_, ev.symbol_table_);
+        const std::string seen = ev.with_symbol_and_keyword_tables(
+            [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                return format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                    ev.vector_heap_, syms);
+            });
         auto sid = static_cast<std::uint64_t>(
             ev.push_string_heap("check failed: expected a truthy value, got " + seen));
         auto eidx = primitives_detail::push_error_cause(ev.error_values_, make_string(sid));
@@ -1337,13 +1366,15 @@ void RegSplitParts::register_error_primitives(PrimRegistrar add, Evaluator& ev) 
             if (types::as_int(a[0]) == types::as_int(a[1]))
                 return make_int(1);
             // #5235: name the check and both values, not a bare <error>.
-            const std::string detail =
-                "check= failed: expected " +
-                format_value(a[1], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_) +
-                ", got " +
-                format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_);
+            const std::string detail = ev.with_symbol_and_keyword_tables(
+                [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                    return "check= failed: expected " +
+                           format_value(a[1], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                        ev.vector_heap_, syms) +
+                           ", got " +
+                           format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                        ev.vector_heap_, syms);
+                });
             auto sid = static_cast<std::uint64_t>(ev.push_string_heap(detail));
             auto eidx = primitives_detail::push_error_cause(ev.error_values_, make_string(sid));
             return make_error(eidx);
@@ -1351,13 +1382,15 @@ void RegSplitParts::register_error_primitives(PrimRegistrar add, Evaluator& ev) 
         if (types::is_float(a[0]) && types::is_float(a[1])) {
             if (types::as_float(a[0]) == types::as_float(a[1]))
                 return make_int(1);
-            const std::string detail =
-                "check= failed: expected " +
-                format_value(a[1], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_) +
-                ", got " +
-                format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_);
+            const std::string detail = ev.with_symbol_and_keyword_tables(
+                [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                    return "check= failed: expected " +
+                           format_value(a[1], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                        ev.vector_heap_, syms) +
+                           ", got " +
+                           format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                        ev.vector_heap_, syms);
+                });
             auto sid = static_cast<std::uint64_t>(ev.push_string_heap(detail));
             auto eidx = primitives_detail::push_error_cause(ev.error_values_, make_string(sid));
             return make_error(eidx);
@@ -1368,13 +1401,15 @@ void RegSplitParts::register_error_primitives(PrimRegistrar add, Evaluator& ev) 
             if (i0 < ev.string_heap_.size() && i1 < ev.string_heap_.size() &&
                 ev.string_at(i0) == ev.string_at(i1))
                 return make_int(1);
-            const std::string detail =
-                "check= failed: expected " +
-                format_value(a[1], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_) +
-                ", got " +
-                format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_,
-                             ev.keyword_table(), ev.vector_heap_, ev.symbol_table_);
+            const std::string detail = ev.with_symbol_and_keyword_tables(
+                [&](std::span<const std::string> syms, std::span<const std::string> kws) {
+                    return "check= failed: expected " +
+                           format_value(a[1], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                        ev.vector_heap_, syms) +
+                           ", got " +
+                           format_value(a[0], ev.string_heap_, ev.pairs_, 0, &ev.primitives_, kws,
+                                        ev.vector_heap_, syms);
+                });
             auto sid = static_cast<std::uint64_t>(ev.push_string_heap(detail));
             auto eidx = primitives_detail::push_error_cause(ev.error_values_, make_string(sid));
             return make_error(eidx);
