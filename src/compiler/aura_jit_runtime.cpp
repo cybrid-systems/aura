@@ -7281,6 +7281,34 @@ extern "C" void aura_pair_slot_free(PairSlot* slot) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     t_pair_slot_free[t_pair_slot_free_n++] = slot;
 }
+extern "C" void aura_pair_slot_free_batch(PairSlot* const* slots, std::size_t n) {
+    if (slots == nullptr || n == 0)
+        return;
+    // Address the TLS batch through element pointers so the array never
+    // implicitly decays, and copy by index so no pointer arithmetic is added.
+    PairSlot** const tls_free = &t_pair_slot_free[0];
+    std::size_t off = 0;
+    while (off < n) {
+        if (t_pair_slot_free_n >= kPairSlotFreeMax) {
+            pair_slot_pool_put(tls_free, t_pair_slot_free_n);
+            t_pair_slot_free_n = 0;
+        }
+        const std::size_t rem = n - off;
+        if (t_pair_slot_free_n == 0 && rem >= kPairSlotFreeMax) {
+            const auto take =
+                static_cast<std::uint32_t>(std::min<std::size_t>(rem, kPairSlotFreeMax));
+            pair_slot_pool_put(&slots[off], take);
+            off += take;
+            continue;
+        }
+        const auto room = static_cast<std::size_t>(kPairSlotFreeMax - t_pair_slot_free_n);
+        const auto take = static_cast<std::uint32_t>(std::min(rem, room));
+        for (std::uint32_t i = 0; i < take; ++i)
+            tls_free[t_pair_slot_free_n + i] = slots[off + i];
+        t_pair_slot_free_n += take;
+        off += take;
+    }
+}
 extern "C" PairSlot* aura_pair_slot_take() {
     if (t_pair_slot_free_n == 0) {
         if (g_pair_slot_pool_avail.load(std::memory_order_acquire) == 0)

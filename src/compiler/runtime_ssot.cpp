@@ -1340,6 +1340,79 @@ std::vector<std::uint64_t> g_pair_free_ids;
 std::atomic<std::size_t> g_pair_free_avail{0};
 } // namespace
 
+// Segment-direct STW sweep for JIT pair slots: one directory lookup per
+// kPairSegSlots (1024), zero CAS per slot (mutators are parked in STW), and
+// batched slot/id recycling.
+extern "C" std::size_t
+aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::size_t end_jx,
+                          const std::uint8_t* marks_data, std::uint64_t owner_tenant,
+                          std::uint64_t* highest_live_io,
+                          void (*free_slots_fn)(PairSlot* const*, std::size_t)) {
+    if (begin_jx >= end_jx || marks_data == nullptr)
+        return 0;
+    std::uint64_t highest_live = highest_live_io != nullptr ? *highest_live_io : 0;
+    std::size_t total_freed = 0;
+    std::atomic<PairSegment*>* dir = pair_seg_dir();
+    const aura::gc_hooks::JitFinalizeNewbornSliceView newborn_view;
+    std::array<PairSlot*, kPairSegSlots> freed_slots{};
+    std::array<std::uint64_t, kPairSegSlots> freed_ids{};
+    std::size_t jx = begin_jx;
+    while (jx < end_jx) {
+        const std::uint64_t id0 = jit_base + static_cast<std::uint64_t>(jx);
+        const std::size_t seg_idx = static_cast<std::size_t>(id0 / kPairSegSlots);
+        if (seg_idx >= kPairMaxSegs)
+            break;
+        const std::size_t off0 = static_cast<std::size_t>(id0 % kPairSegSlots);
+        const std::size_t seg_rem = std::min(end_jx - jx, kPairSegSlots - off0);
+        PairSegment* seg = dir[seg_idx].load(std::memory_order_acquire);
+        if (seg == nullptr) {
+            jx += seg_rem;
+            continue;
+        }
+        std::size_t seg_freed = 0;
+        for (std::size_t k = 0; k < seg_rem; ++k) {
+            const std::size_t cur_jx = jx + k;
+            const std::uint64_t id = id0 + static_cast<std::uint64_t>(k);
+            if (marks_data[cur_jx] != 0) {
+                highest_live = id + 1;
+                continue;
+            }
+            const std::size_t off = off0 + k;
+            PairSlot* jit_slot = seg->slots[off].load(std::memory_order_acquire);
+            if (jit_slot == nullptr)
+                continue;
+            if (newborn_view.contains(id)) {
+                highest_live = id + 1;
+                continue;
+            }
+            if (seg->tenants[off].load(std::memory_order_relaxed) != owner_tenant) {
+                highest_live = id + 1;
+                continue;
+            }
+            seg->slots[off].store(nullptr, std::memory_order_release);
+            seg->tenants[off].store(0, std::memory_order_relaxed);
+            freed_slots[seg_freed] = jit_slot;
+            freed_ids[seg_freed] = id;
+            ++seg_freed;
+        }
+        if (seg_freed > 0) {
+            if (free_slots_fn != nullptr)
+                free_slots_fn(freed_slots.data(), seg_freed);
+            {
+                std::scoped_lock lock(g_pair_free_mtx);
+                g_pair_free_ids.insert(g_pair_free_ids.end(), freed_ids.data(),
+                                       freed_ids.data() + seg_freed);
+                g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
+            }
+            total_freed += seg_freed;
+        }
+        jx += seg_rem;
+    }
+    if (highest_live_io != nullptr)
+        *highest_live_io = highest_live;
+    return total_freed;
+}
+
 extern "C" void aura_pair_id_recycle(std::uint64_t id) {
     TLarena& a = g_tl_arena;
     if (a.free_n >= TLarena::kFreeBatch) {

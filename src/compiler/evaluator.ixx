@@ -12879,6 +12879,7 @@ private:
     // slice; the next incremental slice must be due immediately so the
     // deferred sweep does not inflate the allocation window.
     std::atomic<bool> inc_sweep_deferred_{false};
+    std::atomic<bool> inc_cells_swept_this_cycle_{false};
     std::atomic<std::uint64_t> inc_next_slice_alloc_{0};
     std::atomic<std::uint64_t> inc_next_slice_closure_{0};
     // Issue #5926: the byte side of the next-slice mark. Object counts alone

@@ -67,6 +67,12 @@ extern "C" bool aura_gc_pending_reclaim() noexcept;
 extern "C" int aura_tw_blocked_wait_collect_active() noexcept;
 extern "C" int aura_tw_blocked_wait_keep_pairs_active() noexcept;
 extern "C" std::uint64_t aura_pair_jit_high_water();
+extern "C" void aura_pair_slot_free_batch(PairSlot* const* slots, std::size_t n);
+extern "C" std::size_t
+aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::size_t end_jx,
+                          const std::uint8_t* marks_data, std::uint64_t owner_tenant,
+                          std::uint64_t* highest_live_io,
+                          void (*free_slots_fn)(PairSlot* const*, std::size_t));
 // Issue #5561: host-frame snapshot. begin returns false when this thread is
 // already collecting or another collector holds the pause.
 extern "C" bool aura_host_gc_begin(void);
@@ -3064,6 +3070,7 @@ void Evaluator::inc_gc_abort() noexcept {
     inc_gc_starting_.store(false, std::memory_order_release);
     inc_gc_active_.store(false, std::memory_order_release);
     inc_sweep_deferred_.store(false, std::memory_order_release);
+    inc_cells_swept_this_cycle_.store(false, std::memory_order_release);
     inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
     inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
     aura_gc_set_scheduler_work_pending(false);
@@ -3764,6 +3771,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     : closure_id_watermark();
         st.mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         st.cells_swept_this_cycle = false;
+        inc_cells_swept_this_cycle_.store(false, std::memory_order_release);
         st.allocs_at_cells_swept = 0;
         st.bytes_at_cells_swept = 0;
         st.cycle_gc_us = 0;
@@ -4896,6 +4904,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                      std::memory_order_relaxed);
                     st.sticky_old_cells = st.live_cells;
                     st.cells_swept_this_cycle = true;
+                    inc_cells_swept_this_cycle_.store(true, std::memory_order_release);
                     st.allocs_at_cells_swept =
                         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                     st.bytes_at_cells_swept =
@@ -5280,42 +5289,21 @@ bool Evaluator::reclaim_tw_incremental_step(
                             const std::size_t overdue_end =
                                 sweep_started_overdue ? std::min(jit_n, slice_begin + kSweepChunk)
                                                       : jit_n;
+                            static_assert(sizeof(Mark) == sizeof(std::uint8_t));
+                            const auto* marks_raw =
+                                reinterpret_cast<const std::uint8_t*>(jit_pair_marks.span().data());
                             std::size_t jx = slice_begin;
-                            {
-                                const aura::gc_hooks::JitFinalizeNewbornSliceView newborn_view;
-                                for (; jx < overdue_end; ++jx) {
-                                    if (((jx - slice_begin) & 255u) == 0 && jx != slice_begin &&
-                                        !sweep_started_overdue && sweep_deadline_passed())
-                                        break;
-                                    const std::size_t id =
-                                        static_cast<std::size_t>(st.finalize_jit_base) + jx;
-                                    if (jit_pair_marks.is_live(jx)) {
-                                        st.finalize_jit_highest_live =
-                                            static_cast<std::uint64_t>(id) + 1;
-                                        continue;
-                                    }
-                                    PairSlot* jit_slot = g_pair_slots[id];
-                                    if (!jit_slot)
-                                        continue;
-                                    if (newborn_view.contains(static_cast<std::uint64_t>(id))) {
-                                        st.finalize_jit_highest_live =
-                                            static_cast<std::uint64_t>(id) + 1;
-                                        continue;
-                                    }
-                                    if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
-                                        st.finalize_jit_highest_live =
-                                            static_cast<std::uint64_t>(id) + 1;
-                                        continue;
-                                    }
-                                    if (g_pair_slots.release(id, jit_slot)) {
-                                        aura_pair_slot_free(jit_slot);
-                                        aura_pair_id_recycle(id);
-                                        ++st.finalize_jit_freed;
-                                    } else {
-                                        st.finalize_jit_highest_live =
-                                            static_cast<std::uint64_t>(id) + 1;
-                                    }
-                                }
+                            while (jx < overdue_end) {
+                                const std::size_t chunk_end =
+                                    std::min(overdue_end, jx + kSweepChunk);
+                                st.finalize_jit_freed += aura_pair_sweep_jit_range(
+                                    st.finalize_jit_base, jx, chunk_end, marks_raw,
+                                    capability_tenant_id_, &st.finalize_jit_highest_live,
+                                    &aura_pair_slot_free_batch);
+                                jx = chunk_end;
+                                if (jx < overdue_end && !sweep_started_overdue &&
+                                    sweep_deadline_passed())
+                                    break;
                             }
                             st.finalize_jit_cursor = jx;
                             if (st.finalize_jit_cursor < st.finalize_jit_n) {

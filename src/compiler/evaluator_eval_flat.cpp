@@ -2836,10 +2836,14 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
         // allocating per request, and RSS grew (#5761 regression). The cap
         // bounds how long the accept loop is away from its fd.
         constexpr int kBlockedWaitSliceCap = 16;
+        constexpr std::uint64_t kBlockedWaitTotalCapUs = 2500;
+        const std::uint64_t wait_t0 = aura::gc_trace::now_steady_us();
         for (int i = 0; i < kBlockedWaitSliceCap; ++i) {
             if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
                 break;
             if (!inc_gc_active_.load(std::memory_order_relaxed))
+                break;
+            if (aura::gc_trace::now_steady_us() - wait_t0 >= kBlockedWaitTotalCapUs)
                 break;
         }
         return;
@@ -3886,10 +3890,23 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             bool cell_headroom_low = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
-                cell_headroom_low =
-                    (cells_.size() > 0 &&
-                     cell_reuse_eval_.size() < cell_freelist_reserve(cells_.size())) ||
+                const bool pool_grew_since_mark =
                     cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
+                if (!inc_cells_swept_this_cycle_.load(std::memory_order_acquire)) {
+                    cell_headroom_low =
+                        (cells_.size() > 0 &&
+                         cell_reuse_eval_.size() < cell_freelist_reserve(cells_.size())) ||
+                        pool_grew_since_mark;
+                } else {
+                    // Cells were swept earlier in this cycle, but the sweep of
+                    // the remaining stages spans several slices. If the pool
+                    // grew or the freelist is draining again, keep slices
+                    // back-to-back so alloc_cell does not append fresh slots.
+                    cell_headroom_low =
+                        pool_grew_since_mark ||
+                        cell_reuse_eval_.size() <
+                            std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2);
+                }
             }
             const bool eager_slice = sweep_deferred || cell_headroom_low;
             const std::uint64_t stride =
