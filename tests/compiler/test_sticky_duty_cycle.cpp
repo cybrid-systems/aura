@@ -1,5 +1,5 @@
 // @category: unit
-// @reason: Issue #6289 — PEP 848-style sticky young/old duty-cycle decisions.
+// @reason: Issue #6289 / #6297 — PEP 848-style sticky young/old duty-cycle decisions.
 
 #include "test_harness.hpp"
 
@@ -16,6 +16,7 @@ using aura::gc_sticky::DutyCycleInput;
 using aura::gc_sticky::kClosureFullThreshold;
 using aura::gc_sticky::kDutyMaxMinorStreak;
 using aura::gc_sticky::kHighCardDirtyBps;
+using aura::gc_sticky::kLegacyMaxMinorStreak;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
@@ -73,16 +74,41 @@ void ac_young_heavy_minor() {
 }
 
 void ac_old_dominated_major() {
-    std::println("\n--- old-dominated schedules major after first minor ---");
-    auto in = base_ok();
-    in.new_live_pairs = 1000;
-    in.old_live_pairs = 9000; // old > new * 3
-    in.minor_streak = 0;
-    CHECK(decide_cycle(in).kind == CycleKind::Minor, "first cycle still minor");
-    in.minor_streak = 1;
-    const auto d = decide_cycle(in);
-    CHECK(d.kind == CycleKind::Major, "old-dominated after one minor -> major");
-    CHECK(std::strcmp(d.reason, "old-dominated") == 0, "old-dominated reason");
+    std::println("\n--- old-dominated adapts major interval by reclaim feedback (#6297) ---");
+    // Unknown or zero old-gen reclaim stretches toward legacy streak cap (8).
+    {
+        auto in = base_ok();
+        in.new_live_pairs = 1000;
+        in.old_live_pairs = 9000; // old > new * 3
+        in.minor_streak = 1;
+        CHECK(decide_cycle(in).kind == CycleKind::Minor,
+              "old-dominated with unknown reclaim stays minor at streak 1");
+        in.last_major_old_reclaim_known = true;
+        in.last_major_old_reclaim_bps = 0;
+        in.minor_streak = kLegacyMaxMinorStreak - 1;
+        CHECK(decide_cycle(in).kind == CycleKind::Minor,
+              "old-dominated with 0 reclaim stays minor below legacy streak");
+        in.minor_streak = kLegacyMaxMinorStreak;
+        const auto d = decide_cycle(in);
+        CHECK(d.kind == CycleKind::Major,
+              "old-dominated with 0 reclaim triggers major at legacy streak");
+        CHECK(std::strcmp(d.reason, "old-dominated") == 0, "old-dominated reason");
+    }
+    // High reclaim (>= 18%) allows major after one minor.
+    {
+        auto in = base_ok();
+        in.new_live_pairs = 1000;
+        in.old_live_pairs = 9000; // old > new * 3
+        in.last_major_old_reclaim_known = true;
+        in.last_major_old_reclaim_bps = 2000;
+        in.minor_streak = 0;
+        CHECK(decide_cycle(in).kind == CycleKind::Minor, "first cycle still minor");
+        in.minor_streak = 1;
+        const auto d = decide_cycle(in);
+        CHECK(d.kind == CycleKind::Major,
+              "old-dominated with high reclaim after one minor -> major");
+        CHECK(std::strcmp(d.reason, "old-dominated") == 0, "old-dominated reason");
+    }
 }
 
 void ac_duty_streak_cap() {

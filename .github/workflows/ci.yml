@@ -1661,7 +1661,7 @@ jobs:
   # Starts with the other main jobs. Waiting on gate added ~16m and this
   # job does not download anything gate produces.
   # Cold ubsan compile split into two lanes (aura vs test_ir+test_concurrent).
-  # Each lane restores the shared build-tree cache; ubsan-smoke runs the tests.
+  # Each lane restores only its own lane's build-tree cache; ubsan-smoke runs the tests.
   ubsan-compile:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
@@ -1701,11 +1701,19 @@ jobs:
       uses: actions/cache/restore@v6
       with:
         path: build_ubsan
-        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ matrix.lane }}-${{ github.run_id }}
+        # The lane comes before the sha so the restore-key prefix only matches
+        # caches saved by the same lane. A lane builds only its own targets,
+        # so another lane's tree can hold stale BMIs for targets it never
+        # rebuilt while its manifest already records the newer sources;
+        # prepare would then keep those sources old and Ninja would reuse the
+        # stale BMI (module import conflict, e.g. runtime_config 265 vs 266).
+        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ matrix.lane }}-${{ github.sha }}-${{ github.run_id }}
         restore-keys: |
-          ${{ steps.ubsan-toolchain.outputs.key }}-
+          ${{ steps.ubsan-toolchain.outputs.key }}-${{ matrix.lane }}-
 
     - name: Normalize restored ubsan build inputs
+      env:
+        AURA_UBSAN_LANE: ${{ matrix.lane }}
       run: python3 scripts/ci/ubsan_build_cache.py prepare
 
     - name: Build ubsan lane
@@ -1716,13 +1724,15 @@ jobs:
       run: python3 build.py --sanitizer=ubsan build
 
     - name: Record ubsan source manifest
+      env:
+        AURA_UBSAN_LANE: ${{ matrix.lane }}
       run: python3 scripts/ci/ubsan_build_cache.py record
 
     - name: Save ubsan build directory
       uses: actions/cache/save@v6
       with:
         path: build_ubsan
-        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ github.sha }}-${{ matrix.lane }}-${{ github.run_id }}
+        key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ matrix.lane }}-${{ github.sha }}-${{ github.run_id }}
 
     - name: Upload ubsan lane binaries
       uses: actions/upload-artifact@v7

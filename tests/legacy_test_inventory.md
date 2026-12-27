@@ -2351,7 +2351,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_serve_legacy_issue_batch.cpp` (—) [batch_driver, domain_suite, theme_serve] — test_serve_legacy_issue_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_side_effect_security_gate_hardfail.cpp` (—) [domain_suite, theme_compiler] — AC1: Intentionally broken fixture prim (side-effect name, no
 - `tests/stdlib/test_stdlib_infrastructure.cpp` (—) [domain_suite, theme_stdlib] — test_stdlib_infrastructure.cpp — Issue #565:
-- `tests/compiler/test_sticky_duty_cycle.cpp` (—) [small, domain_suite, theme_compiler] — Issue #6289 — PEP 848-style sticky young/old duty-cycle decisions.
+- `tests/compiler/test_sticky_duty_cycle.cpp` (—) [domain_suite, theme_compiler] — Issue #6289 / #6297 — PEP 848-style sticky young/old duty-cycle decisions.
 - `tests/stdlib/test_synthesize_namespace_demotion.cpp` (—) [domain_suite, theme_stdlib] — test_synthesize_namespace_demotion.cpp — Issue #561:
 - `tests/compiler/test_synthesize_set_walks_rhs.cpp` (—) [domain_suite, theme_compiler] — (the intended contract); mirror it in synthesize_flat Set. Soft/Off:
 - `tests/compiler/test_sys_open_path_harden.cpp` (—) [domain_suite, theme_compiler] — AC1: (sys-open "/proc/self/mem") → -1 (path_is_denied)

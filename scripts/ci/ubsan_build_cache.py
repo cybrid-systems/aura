@@ -16,6 +16,13 @@ dyndep, so changed interfaces still rebuild their dependents.
 A restored tree is discarded when the recorded source path differs or a BMI
 symlink is dangling. That falls back to a cold build instead of linking a
 mismatched module cache.
+
+Each ubsan-compile lane builds only its own targets, so a tree saved by one
+lane can hold stale BMIs for targets only the other lane builds, while its
+manifest already records the newer sources. prepare would then mark those
+sources unchanged and Ninja would import the stale BMI. record therefore
+stamps the lane (AURA_UBSAN_LANE) into the tree, and prepare discards a tree
+stamped by a different lane or carrying no stamp.
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ import sys
 from pathlib import Path
 
 MANIFEST_NAME = ".aura-ci-source-manifest"
+LANE_NAME = ".aura-ci-ubsan-lane"
 OLD_MTIME = 1577836800  # 2020-01-01 UTC
 SKIP_DIR_NAMES = {".git"}
 
@@ -62,6 +70,10 @@ def file_hash(path: Path) -> str:
     return digest.hexdigest()
 
 
+def current_lane() -> str:
+    return os.environ.get("AURA_UBSAN_LANE", "").strip()
+
+
 def write_manifest(root: Path) -> None:
     bdir = build_dir(root)
     if not bdir.is_dir():
@@ -76,6 +88,10 @@ def write_manifest(root: Path) -> None:
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     tmp.replace(target)
     print(f"recorded {len(lines)} source hashes in {target}")
+    lane = current_lane()
+    if lane:
+        (bdir / LANE_NAME).write_text(lane + chr(10), encoding="utf-8")
+        print(f"recorded ubsan lane {lane}")
 
 
 def cache_is_usable(root: Path) -> bool:
@@ -110,6 +126,17 @@ def prepare(root: Path) -> None:
         print("restored build_ubsan is unusable; removing it for a cold build")
         shutil.rmtree(bdir)
         return
+    lane = current_lane()
+    if lane:
+        lane_path = bdir / LANE_NAME
+        saved = lane_path.read_text(encoding="utf-8").strip() if lane_path.is_file() else ""
+        if saved != lane:
+            print(
+                f"restored build_ubsan was saved by lane {saved or '<unknown>'!r}, "
+                f"not {lane!r}; removing it for a cold build"
+            )
+            shutil.rmtree(bdir)
+            return
 
     manifest: dict[str, str] = {}
     for line in manifest_path.read_text(encoding="utf-8").splitlines():

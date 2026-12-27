@@ -243,6 +243,16 @@ struct RequestArenaFrame {
         cell_tlab_pos_ = 0;
         cell_tlab_n_ = 0;
     }
+    // Issue #6296: ids reserved into this frame's cell TLAB but never handed
+    // out were never note_alloc'd. They are still returned to the free list
+    // at frame exit, but must not be counted as reclaimed objects.
+    [[nodiscard]] bool cell_tlab_unpublished(std::uint64_t id) const noexcept {
+        for (std::uint32_t i = cell_tlab_pos_; i < cell_tlab_n_; ++i) {
+            if (cell_tlab_[i] == id)
+                return true;
+        }
+        return false;
+    }
 
     std::uint64_t alloc_objs = 0;
     std::uint64_t alloc_bytes = 0;

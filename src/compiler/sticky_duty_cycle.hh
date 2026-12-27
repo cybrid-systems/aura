@@ -26,6 +26,10 @@ struct DutyCycleInput {
     bool card_overflow = false;
     bool force_full = false;
     bool verify_mode = false;
+    // Issue #6297: fraction of the old generation the previous major actually
+    // reclaimed, in basis points. Unknown until the first major completes.
+    std::uint64_t last_major_old_reclaim_bps = 0;
+    bool last_major_old_reclaim_known = false;
 };
 
 struct DutyCycleDecision {
@@ -82,10 +86,24 @@ inline constexpr std::uint32_t kYoungBias = 3;
 
     const std::uint64_t total_live = in.new_live_pairs + in.old_live_pairs;
     if (total_live > 0 && in.old_live_pairs > in.new_live_pairs * kYoungBias) {
-        // Old generation dominates: schedule major sooner (every other cycle
-        // after the first minor), matching PEP 848's "collect the denser
-        // garbage first" intuition without copying.
-        if (in.minor_streak >= 1)
+        // Issue #6297: an old-dominated heap is not necessarily an old heap
+        // with garbage. Sticky workloads keep a long-lived old generation, so
+        // "major after every minor" rescans it for almost no reclaim.
+        // Space majors by how much old data the previous major actually freed:
+        // little reclaim stretches the gap toward the legacy streak of 8;
+        // reclaim of >= 18% allows a major after one minor.
+        // Card-dirty, closure pressure and the streak cap of 12 still apply.
+        std::uint32_t need = kLegacyMaxMinorStreak;
+        if (in.last_major_old_reclaim_known && in.last_major_old_reclaim_bps > 0) {
+            constexpr std::uint64_t kHighOldReclaimBps = 1800;
+            const std::uint64_t bps = std::min(in.last_major_old_reclaim_bps, kHighOldReclaimBps);
+            const std::uint32_t span = kLegacyMaxMinorStreak - 1;
+            need = kLegacyMaxMinorStreak -
+                   static_cast<std::uint32_t>((bps * span) / kHighOldReclaimBps);
+            if (need < 1)
+                need = 1;
+        }
+        if (in.minor_streak >= need)
             return {CycleKind::Major, "old-dominated"};
     }
 

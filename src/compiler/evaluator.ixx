@@ -12941,6 +12941,9 @@ private:
     std::atomic<std::size_t> sticky_pair_hi_{0};
     std::atomic<std::uint64_t> gc_sticky_new_live_pairs_{0};
     std::atomic<std::uint64_t> gc_sticky_old_live_pairs_{0};
+    // Issue #6297: old-generation reclaim ratio of the last completed major.
+    std::atomic<std::uint64_t> gc_duty_last_major_old_reclaim_bps_{0};
+    std::atomic<bool> gc_duty_last_major_old_reclaim_known_{false};
     std::atomic<std::uint64_t> gc_sticky_cycles_{0};
     std::atomic<std::uint64_t> gc_sticky_minor_cycles_{0};
     std::atomic<std::uint64_t> gc_sticky_full_cycles_{0};

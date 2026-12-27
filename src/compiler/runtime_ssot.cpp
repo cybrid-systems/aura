@@ -1422,9 +1422,12 @@ std::int64_t PairSlotTable::push_back(PairSlot* slot) {
                     const std::size_t roff = static_cast<std::size_t>(rid) % kPairSegSlots;
                     rseg->tenants[roff].store(0, std::memory_order_release);
                     PairSlot* rexpected = nullptr;
-                    if (rseg->slots[roff].compare_exchange_strong(
-                            rexpected, slot, std::memory_order_release, std::memory_order_acquire))
+                    if (rseg->slots[roff].compare_exchange_strong(rexpected, slot,
+                                                                  std::memory_order_release,
+                                                                  std::memory_order_acquire)) {
+                        aura::gc_hooks::note_jit_pair_published(rid);
                         return static_cast<std::int64_t>(rid);
+                    }
                 }
                 continue; // cell taken by a concurrent publisher; take another
             }
@@ -1502,8 +1505,11 @@ std::int64_t PairSlotTable::push_back(PairSlot* slot) {
         seg->tenants[off].store(0, std::memory_order_release);
         PairSlot* expected = nullptr;
         if (seg->slots[off].compare_exchange_strong(expected, slot, std::memory_order_release,
-                                                    std::memory_order_acquire))
+                                                    std::memory_order_acquire)) {
+            if (slot != nullptr && id >= pair_jit_base())
+                aura::gc_hooks::note_jit_pair_published(id);
             return static_cast<std::int64_t>(id);
+        }
     }
 }
 
@@ -1531,8 +1537,10 @@ void PairSlotTable::store(std::size_t id, PairSlot* slot) {
     // own this index; a plain store would overwrite that pair.
     auto& cell = seg->slots[id % kPairSegSlots];
     PairSlot* expected = nullptr;
-    cell.compare_exchange_strong(expected, slot, std::memory_order_release,
-                                 std::memory_order_acquire);
+    if (cell.compare_exchange_strong(expected, slot, std::memory_order_release,
+                                     std::memory_order_acquire) &&
+        slot != nullptr && id >= pair_jit_base())
+        aura::gc_hooks::note_jit_pair_published(id);
 }
 
 void PairSlotTable::clear() {
@@ -1676,25 +1684,27 @@ extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size
     std::scoped_lock<std::mutex> lock(g_pair_slabs_mtx);
     if (g_pair_slabs.empty())
         return count;
-    std::vector<PairSlab*> sorted_slabs;
-    sorted_slabs.reserve(g_pair_slabs.size());
-    for (const auto& slab : g_pair_slabs) {
+    // PairSlab is mmap'd and alignas(4 KiB), sizeof 16 KiB, and carries a
+    // magic header. The owning slab is therefore one of the at most four
+    // page bases at or below the slot, which avoids sorting every slab and
+    // binary-searching it once per pooled slot.
+    for (const auto& slab : g_pair_slabs)
         slab->free_count = 0;
-        sorted_slabs.push_back(slab.get());
-    }
-    std::ranges::sort(sorted_slabs, [](const PairSlab* a, const PairSlab* b) noexcept {
-        return reinterpret_cast<std::uintptr_t>(a) < reinterpret_cast<std::uintptr_t>(b);
-    });
-    const auto find_slab = [&sorted_slabs](const PairSlot* p) noexcept -> PairSlab* {
+    const auto find_slab = [](const PairSlot* p) noexcept -> PairSlab* {
         const auto addr = reinterpret_cast<std::uintptr_t>(p);
-        auto it = std::ranges::upper_bound(sorted_slabs, addr, {}, [](const PairSlab* s) noexcept {
-            return reinterpret_cast<std::uintptr_t>(s);
-        });
-        if (it == sorted_slabs.begin())
-            return nullptr;
-        PairSlab* cand = *std::prev(it);
-        const auto base = reinterpret_cast<std::uintptr_t>(cand);
-        return (addr >= base && addr < base + sizeof(PairSlab)) ? cand : nullptr;
+        const auto page = addr & ~static_cast<std::uintptr_t>(::aura::scale::kFourK - 1);
+        for (std::uintptr_t k = 0; k < kPairSlabBytes / ::aura::scale::kFourK; ++k) {
+            if (page < k * ::aura::scale::kFourK)
+                break;
+            auto* cand = reinterpret_cast<PairSlab*>(page - k * ::aura::scale::kFourK);
+            if (cand->magic != kPairSlabMagic || cand->cap != kPairSlabCap)
+                continue;
+            const auto base = reinterpret_cast<std::uintptr_t>(cand);
+            const auto slots_begin = base + offsetof(PairSlab, slots);
+            if (addr >= slots_begin && addr < base + sizeof(PairSlab))
+                return cand;
+        }
+        return nullptr;
     };
     for (std::size_t i = 0; i < count; ++i) {
         if (PairSlot* p = slots[i]) {
@@ -1703,7 +1713,8 @@ extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size
         }
     }
     bool any_empty = false;
-    for (const PairSlab* slab : sorted_slabs) {
+    for (const auto& slab_ptr : g_pair_slabs) {
+        const PairSlab* slab = slab_ptr.get();
         if (slab->free_count == kPairSlabCap) {
             any_empty = true;
             break;
@@ -1733,11 +1744,11 @@ extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size
     return kept;
 }
 
-extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_id) {
+extern "C" std::uint64_t aura_pair_scavenge_jit_prepare(std::uint64_t highest_live_jit_id) {
     const std::uint64_t jit_base = pair_jit_base();
     const std::uint64_t old_jw = g_pair_jit_water.load(std::memory_order_acquire);
     if (old_jw <= jit_base)
-        return;
+        return old_jw;
 
     // Flush current thread's recycled JIT pair IDs into the shared free pool
     // before trimming dead tail IDs.
@@ -1779,16 +1790,33 @@ extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_i
         g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
     }
 
-    // Return OS pages of completely empty JIT PairSegments (zero-on-fault
-    // preserves the exact nullptr/0 empty segment state without unlinking).
-    std::atomic<PairSegment*>* dir = pair_seg_dir();
+    return old_jw;
+}
+
+extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_id) {
+    const std::uint64_t jit_base = pair_jit_base();
+    const std::uint64_t old_jw = aura_pair_scavenge_jit_prepare(highest_live_jit_id);
+    if (old_jw <= jit_base)
+        return;
     const std::size_t seg_begin = static_cast<std::size_t>(jit_base / kPairSegSlots);
     const std::size_t seg_end =
         static_cast<std::size_t>((old_jw + kPairSegSlots - 1) / kPairSegSlots);
-    for (std::size_t s = seg_begin; s < seg_end && s < kPairMaxSegs; ++s) {
+    for (std::size_t s = seg_begin; s < seg_end && s < kPairMaxSegs; ++s)
+        aura_pair_scavenge_jit_segment(s);
+}
+
+// One segment of the empty-JIT-segment scan, so full-cycle finalize can
+// spread the scan and its page returns across STW slices.
+extern "C" void aura_pair_scavenge_jit_segment(std::size_t s) {
+    if (s >= kPairMaxSegs)
+        return;
+    // Return OS pages of completely empty JIT PairSegments (zero-on-fault
+    // preserves the exact nullptr/0 empty segment state without unlinking).
+    std::atomic<PairSegment*>* dir = pair_seg_dir();
+    {
         PairSegment* seg = dir[s].load(std::memory_order_acquire);
         if (seg == nullptr)
-            continue;
+            return;
         bool empty = true;
         for (std::size_t off = 0; off < kPairSegSlots; ++off) {
             if (seg->slots[off].load(std::memory_order_relaxed) != nullptr) {
@@ -1799,6 +1827,19 @@ extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_i
         if (empty)
             (void)aura::region_heap::platform::return_pages_thp_safe(seg, sizeof(PairSegment));
     }
+}
+
+extern "C" void aura_pair_jit_segment_range(std::uint64_t old_jw, std::size_t* begin,
+                                            std::size_t* end) {
+    const std::uint64_t jit_base = pair_jit_base();
+    *begin = static_cast<std::size_t>(jit_base / kPairSegSlots);
+    *end = static_cast<std::size_t>((old_jw + kPairSegSlots - 1) / kPairSegSlots);
+    if (old_jw <= jit_base)
+        *end = *begin;
+}
+
+extern "C" std::uint64_t aura_pair_jit_water_now() {
+    return g_pair_jit_water.load(std::memory_order_acquire);
 }
 
 extern "C" std::uint64_t aura_pair_slab_publish_count() {

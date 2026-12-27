@@ -1905,6 +1905,15 @@ struct Evaluator::IncGcState {
     // Incremental sweep cursor & running totals.
     SweepStage sweep_stage = SweepStage::Cells;
     std::size_t sweep_cursor = 0;
+    // Full-cycle finalize JIT-pair sweep, sliced across STW slices.
+    std::uint8_t finalize_step = 0;
+    std::size_t finalize_jit_cursor = 0;
+    std::size_t finalize_jit_n = 0;
+    std::uint64_t finalize_jit_base = 0;
+    std::uint64_t finalize_jit_highest_live = 0;
+    std::size_t finalize_jit_freed = 0;
+    std::size_t finalize_scav_seg = 0;
+    std::size_t finalize_scav_end = 0;
     // Issue #6060: allocation counters snapshotted when SweepStage::Cells
     // finishes refilling cell_reuse_eval_. If a multi-slice sweep yields in a
     // later stage and the mutator consumes freshly swept cells before finalize,
@@ -3041,10 +3050,15 @@ bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
     duty_in.sticky_valid = st->sticky_valid;
     duty_in.card_overflow = card_overflow;
     duty_in.force_full = false;
+    duty_in.last_major_old_reclaim_bps =
+        gc_duty_last_major_old_reclaim_bps_.load(std::memory_order_relaxed);
+    duty_in.last_major_old_reclaim_known =
+        gc_duty_last_major_old_reclaim_known_.load(std::memory_order_relaxed);
     duty_in.verify_mode = gc_verify_enabled();
     return aura::gc_sticky::prefer_minor(duty_in);
 }
 void Evaluator::inc_gc_abort() noexcept {
+    aura::gc_hooks::jit_finalize_track_end();
     inc_gc_marking_.store(false, std::memory_order_release);
     inc_gc_starting_.store(false, std::memory_order_release);
     inc_gc_active_.store(false, std::memory_order_release);
@@ -3690,6 +3704,10 @@ bool Evaluator::reclaim_tw_incremental_step(
             duty_in.sticky_valid = st.sticky_valid;
             duty_in.card_overflow = card_overflow;
             duty_in.force_full = force_full_cycle;
+            duty_in.last_major_old_reclaim_bps =
+                gc_duty_last_major_old_reclaim_bps_.load(std::memory_order_relaxed);
+            duty_in.last_major_old_reclaim_known =
+                gc_duty_last_major_old_reclaim_known_.load(std::memory_order_relaxed);
             duty_in.verify_mode = gc_verify_enabled();
             const auto decision = aura::gc_sticky::decide_cycle(duty_in);
             if (decision.kind == aura::gc_sticky::CycleKind::Minor) {
@@ -5082,211 +5100,292 @@ bool Evaluator::reclaim_tw_incremental_step(
                 out_cycle_done = true;
                 did_sweep_work = true;
             } else {
-                // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize.
-                // Issue #5924: only a full cycle may free error causes; a
-                // sticky minor cycle does not visit inside old pairs.
-                (void)sweep_primitive_error_store(st.marks.marks<HeapKind::Error>(), st.n_errs,
-                                                  st.err_free_at_mark);
-                // Issue #5761: with a deferred sink the registry unlink and the
-                // frame clear run after tw_stw_release, matching the full collect.
-                // The freelist is settled here, while the epoch still holds.
-                const PendingClosurePins pending_pins(*this);
-                if (deferred != nullptr) {
-                    auto& job = deferred->closure_sweep;
-                    job.hi = st.closure_hi_at_mark;
-                    job.pin_freeze = pending_pins.freeze;
-                    job.pinned = std::move(pending_pins.ids);
-                    if (sticky_eval_enabled() || gc_liveness_verify_enabled()) {
-                        job.live_tw = st.live_tw;
-                        job.seen_ir = st.seen_ir;
+                if (st.finalize_step == 0) {
+                    // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize.
+                    // Issue #5924: only a full cycle may free error causes; a
+                    // sticky minor cycle does not visit inside old pairs.
+                    (void)sweep_primitive_error_store(st.marks.marks<HeapKind::Error>(), st.n_errs,
+                                                      st.err_free_at_mark);
+                    // Issue #5761: with a deferred sink the registry unlink and the
+                    // frame clear run after tw_stw_release, matching the full collect.
+                    // The freelist is settled here, while the epoch still holds.
+                    const PendingClosurePins pending_pins(*this);
+                    if (deferred != nullptr) {
+                        auto& job = deferred->closure_sweep;
+                        job.hi = st.closure_hi_at_mark;
+                        job.pin_freeze = pending_pins.freeze;
+                        job.pinned = std::move(pending_pins.ids);
+                        if (sticky_eval_enabled() || gc_liveness_verify_enabled()) {
+                            job.live_tw = st.live_tw;
+                            job.seen_ir = st.seen_ir;
+                        } else {
+                            job.live_tw = std::move(st.live_tw);
+                            job.seen_ir = std::move(st.seen_ir);
+                        }
+                        job.armed = true;
                     } else {
-                        job.live_tw = std::move(st.live_tw);
-                        job.seen_ir = std::move(st.seen_ir);
+                        SweptClosureStamps swept_stamps(*this);
+                        {
+                            aura::compiler::lock_order::AuditScope lo_closures(
+                                aura::compiler::lock_order::Level::Closures);
+                            std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount>
+                                cl_lock;
+                            for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
+                                cl_lock[cl_i] =
+                                    std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
+                            bump_closures_apply_epoch();
+                            drop_apply_closure_tls();
+                            for (auto& cl_sh : closures_shards_) {
+                                for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
+                                    const auto id = it->first;
+                                    if (pending_pins(id) || id >= st.closure_hi_at_mark ||
+                                        st.live_tw.contains(id) || st.seen_ir.contains(id) ||
+                                        it->second.arena_frame_id != 0) {
+                                        ++it;
+                                        continue;
+                                    }
+                                    invalidate_closure_lifetime(it->second);
+                                    swept_stamps.note(it->first);
+                                    it = cl_sh.map.erase(it);
+                                }
+                            }
+                        }
+                        if (should_prune_closure_stamps_gc())
+                            (void)prune_closure_tenant_stamps();
                     }
-                    job.armed = true;
-                } else {
-                    SweptClosureStamps swept_stamps(*this);
+                    st.dead_snaps.clear();
                     {
-                        aura::compiler::lock_order::AuditScope lo_closures(
-                            aura::compiler::lock_order::Level::Closures);
-                        std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount>
-                            cl_lock;
-                        for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-                            cl_lock[cl_i] =
-                                std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
-                        bump_closures_apply_epoch();
-                        drop_apply_closure_tls();
-                        for (auto& cl_sh : closures_shards_) {
-                            for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
-                                const auto id = it->first;
-                                if (pending_pins(id) || id >= st.closure_hi_at_mark ||
-                                    st.live_tw.contains(id) || st.seen_ir.contains(id) ||
-                                    it->second.arena_frame_id != 0) {
-                                    ++it;
+                        std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount>
+                            ef_barrier;
+                        for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
+                            ef_barrier[ef_i] =
+                                std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
+                        std::unique_lock<std::shared_mutex> wlock(env_frames_mtx_);
+                        const std::size_t ef_n = std::min(st.n_frames, env_frames_.size());
+                        if (env_frame_on_freelist_.size() < env_frames_.size())
+                            env_frame_on_freelist_.resize(env_frames_.size(), 0);
+                        std::size_t newly = 0;
+                        std::vector<EnvId> rebuilt;
+                        rebuilt.reserve(env_frame_reuse_.size() + ::aura::scale::kBits16);
+                        for (std::size_t i = 0; i < ef_n; ++i) {
+                            const bool live = i < st.live_frame.size() && st.live_frame[i] != 0;
+                            if (live) {
+                                env_frame_on_freelist_[i] = 0;
+                                continue;
+                            }
+                            const auto id = static_cast<EnvId>(i);
+                            // Rebuild the freelist from the current on-freelist bit:
+                            // a slot popped and reused mid-cycle is no longer in
+                            // env_frame_reuse_, even though free_at_mark still says
+                            // it was free at the snapshot. Skipping it here lost the
+                            // id permanently (fiber churn grew slots and kept the
+                            // dead capture frames allocated).
+                            bool withheld_for_deferred_clear = false;
+                            if (!env_frame_on_freelist_[i]) {
+                                if (env_frames_[i].is_tlab_spare()) {
+                                    env_frames_[i].set_tlab_spare(false);
+                                } else {
+                                    if (deferred != nullptr) {
+                                        // Issue #6087 (G3): keep off env_frame_reuse_ until
+                                        // tw_frame_sweep_run clears it in bounded batches.
+                                        deferred->frame_sweep.dead.push_back(id);
+                                        withheld_for_deferred_clear = true;
+                                    } else {
+                                        EnvFrame& fr = env_frames_[i];
+                                        fr.invalidate_lookup_index();
+                                        fr.bindings_.clear();
+                                        fr.bindings_symid_.clear();
+                                        fr.bindings_linear_ownership_state_.clear();
+                                        fr.pool_ = nullptr;
+                                        fr.live_safe_top_ = false;
+                                        fr.version_ = INVALID_VERSION;
+                                    }
+                                    st.dead_snaps.push_back(id);
+                                    ++newly;
+                                }
+                                env_frame_on_freelist_[i] = 1;
+                            }
+                            if (!withheld_for_deferred_clear)
+                                rebuilt.push_back(id);
+                        }
+                        env_frame_reuse_ = std::move(rebuilt);
+                        env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
+                        env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
+                    }
+                    if (deferred != nullptr) {
+                        deferred->frame_sweep.armed = !deferred->frame_sweep.dead.empty();
+                        deferred->snap_ids = std::move(st.dead_snaps);
+                    } else if (!st.dead_snaps.empty()) {
+                        for (const EnvId id : st.dead_snaps) {
+                            auto& cs = cap_snap_shard(id);
+                            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+                            cs.cap_snap_cache_.erase(id);
+                        }
+                        cap_snap_epoch.fetch_add(1, std::memory_order_release);
+                    }
+                }
+                if (st.finalize_step <= 2) {
+                    {
+                        std::scoped_lock lock(alloc_storage_lock_);
+                        bool jit_slice_incomplete = false;
+                        if (st.finalize_step == 0) {
+                            st.finalize_jit_cursor = 0;
+                            st.finalize_jit_highest_live = 0;
+                            st.finalize_jit_freed = 0;
+                            st.finalize_jit_n = 0;
+                            st.finalize_jit_base = aura_pair_jit_base();
+                            if (aura_pair_gc_armed() &&
+                                aura_jit_frames_active() == aura_pair_roots_total_depth()) {
+                                const auto& init_marks = st.marks.marks<HeapKind::JitPair>();
+                                const std::uint64_t hw = aura_pair_jit_high_water();
+                                st.finalize_jit_n =
+                                    hw > st.finalize_jit_base
+                                        ? std::min<std::size_t>(
+                                              static_cast<std::size_t>(hw - st.finalize_jit_base),
+                                              init_marks.size())
+                                        : 0;
+                                if (st.finalize_jit_n > 0)
+                                    aura::gc_hooks::jit_finalize_track_begin();
+                            }
+                            st.finalize_step = 1;
+                        }
+                        if (st.finalize_step == 1 && st.finalize_jit_cursor < st.finalize_jit_n) {
+                            const auto& jit_pair_marks = st.marks.marks<HeapKind::JitPair>();
+                            const std::size_t slice_begin = st.finalize_jit_cursor;
+                            std::size_t jx = slice_begin;
+                            for (; jx < st.finalize_jit_n; ++jx) {
+                                if (((jx - slice_begin) & 255u) == 0 && jx != slice_begin &&
+                                    !sweep_started_overdue && sweep_deadline_passed())
+                                    break;
+                                const std::size_t id =
+                                    static_cast<std::size_t>(st.finalize_jit_base) + jx;
+                                if (aura::gc_hooks::jit_finalize_is_newborn(
+                                        static_cast<std::uint64_t>(id))) {
+                                    st.finalize_jit_highest_live =
+                                        static_cast<std::uint64_t>(id) + 1;
                                     continue;
                                 }
-                                invalidate_closure_lifetime(it->second);
-                                swept_stamps.note(it->first);
-                                it = cl_sh.map.erase(it);
-                            }
-                        }
-                    }
-                    if (should_prune_closure_stamps_gc())
-                        (void)prune_closure_tenant_stamps();
-                }
-                st.dead_snaps.clear();
-                {
-                    std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount>
-                        ef_barrier;
-                    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-                        ef_barrier[ef_i] =
-                            std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
-                    std::unique_lock<std::shared_mutex> wlock(env_frames_mtx_);
-                    const std::size_t ef_n = std::min(st.n_frames, env_frames_.size());
-                    if (env_frame_on_freelist_.size() < env_frames_.size())
-                        env_frame_on_freelist_.resize(env_frames_.size(), 0);
-                    std::size_t newly = 0;
-                    std::vector<EnvId> rebuilt;
-                    rebuilt.reserve(env_frame_reuse_.size() + ::aura::scale::kBits16);
-                    for (std::size_t i = 0; i < ef_n; ++i) {
-                        const bool live = i < st.live_frame.size() && st.live_frame[i] != 0;
-                        if (live) {
-                            env_frame_on_freelist_[i] = 0;
-                            continue;
-                        }
-                        const auto id = static_cast<EnvId>(i);
-                        // Rebuild the freelist from the current on-freelist bit:
-                        // a slot popped and reused mid-cycle is no longer in
-                        // env_frame_reuse_, even though free_at_mark still says
-                        // it was free at the snapshot. Skipping it here lost the
-                        // id permanently (fiber churn grew slots and kept the
-                        // dead capture frames allocated).
-                        bool withheld_for_deferred_clear = false;
-                        if (!env_frame_on_freelist_[i]) {
-                            if (env_frames_[i].is_tlab_spare()) {
-                                env_frames_[i].set_tlab_spare(false);
-                            } else {
-                                if (deferred != nullptr) {
-                                    // Issue #6087 (G3): keep off env_frame_reuse_ until
-                                    // tw_frame_sweep_run clears it in bounded batches.
-                                    deferred->frame_sweep.dead.push_back(id);
-                                    withheld_for_deferred_clear = true;
-                                } else {
-                                    EnvFrame& fr = env_frames_[i];
-                                    fr.invalidate_lookup_index();
-                                    fr.bindings_.clear();
-                                    fr.bindings_symid_.clear();
-                                    fr.bindings_linear_ownership_state_.clear();
-                                    fr.pool_ = nullptr;
-                                    fr.live_safe_top_ = false;
-                                    fr.version_ = INVALID_VERSION;
+                                if (jit_pair_marks.is_live(jx)) {
+                                    st.finalize_jit_highest_live =
+                                        static_cast<std::uint64_t>(id) + 1;
+                                    continue;
                                 }
-                                st.dead_snaps.push_back(id);
-                                ++newly;
+                                PairSlot* jit_slot = g_pair_slots[id];
+                                if (!jit_slot)
+                                    continue;
+                                if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
+                                    st.finalize_jit_highest_live =
+                                        static_cast<std::uint64_t>(id) + 1;
+                                    continue;
+                                }
+                                if (g_pair_slots.release(id, jit_slot)) {
+                                    aura_pair_slot_free(jit_slot);
+                                    aura_pair_id_recycle(id);
+                                    ++st.finalize_jit_freed;
+                                } else {
+                                    st.finalize_jit_highest_live =
+                                        static_cast<std::uint64_t>(id) + 1;
+                                }
                             }
-                            env_frame_on_freelist_[i] = 1;
+                            st.finalize_jit_cursor = jx;
+                            if (st.finalize_jit_cursor < st.finalize_jit_n)
+                                jit_slice_incomplete = true;
                         }
-                        if (!withheld_for_deferred_clear)
-                            rebuilt.push_back(id);
-                    }
-                    env_frame_reuse_ = std::move(rebuilt);
-                    env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
-                    env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
-                }
-                if (deferred != nullptr) {
-                    deferred->frame_sweep.armed = !deferred->frame_sweep.dead.empty();
-                    deferred->snap_ids = std::move(st.dead_snaps);
-                } else if (!st.dead_snaps.empty()) {
-                    for (const EnvId id : st.dead_snaps) {
-                        auto& cs = cap_snap_shard(id);
-                        std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
-                        cs.cap_snap_cache_.erase(id);
-                    }
-                    cap_snap_epoch.fetch_add(1, std::memory_order_release);
-                }
-                {
-                    std::scoped_lock lock(alloc_storage_lock_);
-                    if (aura_pair_gc_armed() &&
-                        aura_jit_frames_active() == aura_pair_roots_total_depth()) {
-                        const std::uint64_t jit_base = aura_pair_jit_base();
-                        const auto& jit_pair_marks = st.marks.marks<HeapKind::JitPair>();
-                        const std::size_t jit_n = std::min<std::size_t>(
-                            static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
-                            jit_pair_marks.size());
-                        std::uint64_t highest_live_jit_id = 0;
-                        std::size_t jit_freed = 0;
-                        for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                            const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
-                            if (jit_pair_marks.is_live(jx)) {
-                                highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
-                                continue;
+                        if (!jit_slice_incomplete && st.finalize_step == 1) {
+                            if (st.finalize_jit_n > 0)
+                                aura::gc_hooks::jit_finalize_track_end();
+                            st.finalize_step = 3;
+                            if (aura_pair_gc_armed() &&
+                                aura_jit_frames_active() == aura_pair_roots_total_depth()) {
+                                if (st.finalize_jit_freed >= 32768) {
+                                    const std::uint64_t old_jw = aura_pair_scavenge_jit_prepare(
+                                        st.finalize_jit_highest_live);
+                                    std::size_t seg_begin = 0;
+                                    std::size_t seg_end = 0;
+                                    aura_pair_jit_segment_range(old_jw, &seg_begin, &seg_end);
+                                    st.finalize_scav_seg = seg_begin;
+                                    st.finalize_scav_end = seg_end;
+                                    st.finalize_step = 2;
+                                }
+                                (void)aura_jit_string_pool_release_unmarked_range(
+                                    st.marks.marks<HeapKind::JitString>(),
+                                    st.jit_string_free_at_mark,
+                                    AuraPoolSweepWindow{.mint_limit = st.jit_string_mint_limit,
+                                                        .begin_idx = 0,
+                                                        .end_idx = st.n_jit_strings},
+                                    nullptr);
                             }
-                            PairSlot* jit_slot = g_pair_slots[id];
-                            if (!jit_slot)
-                                continue;
-                            if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
-                                highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
-                                continue;
+                        }
+                        if (!jit_slice_incomplete && st.finalize_step == 2) {
+                            bool progressed = false;
+                            while (st.finalize_scav_seg < st.finalize_scav_end) {
+                                if (progressed && !sweep_started_overdue && sweep_deadline_passed())
+                                    break;
+                                aura_pair_scavenge_jit_segment(st.finalize_scav_seg);
+                                ++st.finalize_scav_seg;
+                                progressed = true;
                             }
-                            if (g_pair_slots.release(id, jit_slot)) {
-                                aura_pair_slot_free(jit_slot);
-                                aura_pair_id_recycle(id);
-                                ++jit_freed;
+                            if (st.finalize_scav_seg < st.finalize_scav_end) {
+                                jit_slice_incomplete = true;
                             } else {
-                                highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
+                                aura_pair_slot_pool_scavenge();
+                                st.finalize_step = 3;
                             }
                         }
-                        if (!st.minor_cycle && jit_freed >= 32768) {
-                            aura_pair_scavenge_jit_segments(highest_live_jit_id);
-                            aura_pair_slot_pool_scavenge();
-                        }
-                        if (!st.minor_cycle) {
-                            (void)aura_jit_string_pool_release_unmarked_range(
-                                st.marks.marks<HeapKind::JitString>(), st.jit_string_free_at_mark,
-                                AuraPoolSweepWindow{.mint_limit = st.jit_string_mint_limit,
-                                                    .begin_idx = 0,
-                                                    .end_idx = st.n_jit_strings},
-                                nullptr);
+                        if (jit_slice_incomplete) {
+                            did_sweep_work = true;
+                        } else if (st.finalize_step < 3) {
+                            did_sweep_work = true;
+                            jit_slice_incomplete = true;
+                        } else {
+                            const auto cur_allocs =
+                                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                            const auto cur_bytes =
+                                file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+                            const std::uint32_t carry_allocs =
+                                (st.cells_swept_this_cycle && cur_allocs > st.allocs_at_cells_swept)
+                                    ? static_cast<std::uint32_t>(cur_allocs -
+                                                                 st.allocs_at_cells_swept)
+                                    : 0u;
+                            const std::uint64_t carry_bytes =
+                                (st.cells_swept_this_cycle && cur_bytes > st.bytes_at_cells_swept)
+                                    ? (cur_bytes - st.bytes_at_cells_swept)
+                                    : 0ull;
+                            file_heap_allocs_since_reclaim_.store(carry_allocs,
+                                                                  std::memory_order_relaxed);
+                            file_heap_bytes_since_reclaim_.store(carry_bytes,
+                                                                 std::memory_order_relaxed);
+                            const std::size_t dead_pairs =
+                                reclaim_dead_slots(st.n_pairs, st.live_pairs);
+                            const std::size_t dead_high_water =
+                                dead_pairs + reclaim_dead_slots(st.n_vecs, st.live_vecs) +
+                                reclaim_dead_slots(st.n_strings, st.live_strings) +
+                                reclaim_dead_slots(st.n_cells, st.live_cells) +
+                                reclaim_dead_slots(st.n_floats, st.live_floats);
+                            const std::size_t live_mark = st.live_pairs + st.live_vecs +
+                                                          st.live_cells + st.live_strings +
+                                                          st.live_hash_units + st.live_floats;
+                            tw_last_live_.store(live_mark, std::memory_order_relaxed);
+                            tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
+                            note_live_set_for_reclaim_trigger(
+                                live_mark,
+                                mints_for_burst_double(st.mints_at_mark, dead_pairs,
+                                                       dead_high_water),
+                                dead_high_water);
+                            const std::uint64_t live_bytes =
+                                static_cast<std::uint64_t>(st.live_pairs) * sizeof(Pair) +
+                                static_cast<std::uint64_t>(st.live_strings) * sizeof(std::string) +
+                                st.live_vec_bytes +
+                                static_cast<std::uint64_t>(st.live_cells) * sizeof(EvalValue) +
+                                st.live_hash_bytes;
+                            file_heap_bytes_trigger_.store(
+                                std::max<std::uint64_t>(kReclaimBytesFloor, live_bytes / 4),
+                                std::memory_order_relaxed);
                         }
                     }
-                    const auto cur_allocs =
-                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
-                    const auto cur_bytes =
-                        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
-                    const std::uint32_t carry_allocs =
-                        (st.cells_swept_this_cycle && cur_allocs > st.allocs_at_cells_swept)
-                            ? static_cast<std::uint32_t>(cur_allocs - st.allocs_at_cells_swept)
-                            : 0u;
-                    const std::uint64_t carry_bytes =
-                        (st.cells_swept_this_cycle && cur_bytes > st.bytes_at_cells_swept)
-                            ? (cur_bytes - st.bytes_at_cells_swept)
-                            : 0ull;
-                    file_heap_allocs_since_reclaim_.store(carry_allocs, std::memory_order_relaxed);
-                    file_heap_bytes_since_reclaim_.store(carry_bytes, std::memory_order_relaxed);
-                    const std::size_t dead_pairs = reclaim_dead_slots(st.n_pairs, st.live_pairs);
-                    const std::size_t dead_high_water =
-                        dead_pairs + reclaim_dead_slots(st.n_vecs, st.live_vecs) +
-                        reclaim_dead_slots(st.n_strings, st.live_strings) +
-                        reclaim_dead_slots(st.n_cells, st.live_cells) +
-                        reclaim_dead_slots(st.n_floats, st.live_floats);
-                    const std::size_t live_mark = st.live_pairs + st.live_vecs + st.live_cells +
-                                                  st.live_strings + st.live_hash_units +
-                                                  st.live_floats;
-                    tw_last_live_.store(live_mark, std::memory_order_relaxed);
-                    tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
-                    note_live_set_for_reclaim_trigger(
-                        live_mark,
-                        mints_for_burst_double(st.mints_at_mark, dead_pairs, dead_high_water),
-                        dead_high_water);
-                    const std::uint64_t live_bytes =
-                        static_cast<std::uint64_t>(st.live_pairs) * sizeof(Pair) +
-                        static_cast<std::uint64_t>(st.live_strings) * sizeof(std::string) +
-                        st.live_vec_bytes +
-                        static_cast<std::uint64_t>(st.live_cells) * sizeof(EvalValue) +
-                        st.live_hash_bytes;
-                    file_heap_bytes_trigger_.store(
-                        std::max<std::uint64_t>(kReclaimBytesFloor, live_bytes / 4),
-                        std::memory_order_relaxed);
+                    if (st.finalize_step < 3) {
+                        break;
+                    }
                 }
                 tw_closure_allocs_.store(0, std::memory_order_relaxed);
                 ++file_heap_reclaim_runs_;
@@ -5404,9 +5503,30 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                        st.cycle_slices + 1);
                 gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,
                                                 std::memory_order_relaxed);
+                {
+                    // Issue #6297: feedback for the old-dominated duty-cycle
+                    // branch. Compare old live pairs before this major with
+                    // the old live pairs it left behind.
+                    // Issue #6297: old live-pair delta is ~0 on both the
+                    // short-lived workload and sticky workloads, because the
+                    // old pair set stays live. The short-lived win comes from
+                    // majors reclaiming strings that minors leave behind.
+                    // Sticky majors free young pairs but almost no strings.
+                    // Feed back strings reclaimed by this major relative to
+                    // the live pair set.
+                    const std::uint64_t dead_strings =
+                        st.n_strings > st.live_strings ? st.n_strings - st.live_strings : 0;
+                    const std::uint64_t denom = dead_strings + st.live_pairs;
+                    std::uint64_t bps = 0;
+                    if (denom > 0)
+                        bps = (dead_strings * 10000ull) / denom;
+                    gc_duty_last_major_old_reclaim_bps_.store(bps, std::memory_order_relaxed);
+                    gc_duty_last_major_old_reclaim_known_.store(true, std::memory_order_relaxed);
+                }
                 gc_sticky_old_live_pairs_.store(st.sticky_old_live_pairs,
                                                 std::memory_order_relaxed);
                 gc_sticky_cycles_.fetch_add(1, std::memory_order_relaxed);
+                st.finalize_step = 0;
                 out_cycle_done = true;
                 did_sweep_work = true;
             }
@@ -7155,7 +7275,8 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         if (!cells_.slot_on_freelist(id)) {
                             cells_.set_slot_freelist(id);
                             cell_reuse_eval_.push_back(id);
-                            ++reclaimed;
+                            if (!frame->cell_tlab_unpublished(id))
+                                ++reclaimed;
                         }
                     }
                 }

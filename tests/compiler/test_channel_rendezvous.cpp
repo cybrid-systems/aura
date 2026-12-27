@@ -316,7 +316,12 @@ static void ac6_source_a() {
           "AC6: denseness body mutex released across the park");
     // The channel mutex must never be held across the park (a parked fiber
     // may resume on another worker thread).
-    auto park = src.find("channel_park_fiber(fiber, park_ms);");
+    // a21bcbc53 added a wait-kind argument to the channel recv/send park
+    // calls. The bare two-argument spelling now first matches the fiber-mutex
+    // and condvar parks, which release `lock`, not the channel mutex `ul`.
+    auto park = src.find("channel_park_fiber(fiber, park_ms, \"chan-recv\");");
+    if (park == std::string::npos)
+        park = src.find("channel_park_fiber(fiber, park_ms);");
     CHECK(park != std::string::npos, "AC6: park call site present");
     if (park != std::string::npos) {
         auto win = src.substr(park > 900 ? park - 900 : 0, 900);

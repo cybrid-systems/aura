@@ -30,6 +30,7 @@
 #include <array>
 #include <atomic>
 #include <mutex>
+#include <unordered_set>
 #include <thread> // Issue #2438: this_thread::yield in clear_arena_compact_notify_hooks
 
 // Issue #3824: process-wide live outermost Guard count (strong def in
@@ -39,6 +40,41 @@
 extern "C" std::uint32_t aura_process_mutation_boundary_held_count() noexcept;
 
 namespace aura::gc_hooks {
+
+// Full-cycle finalize JIT-pair sweep is sliced across STW slices. While it
+// is in progress the mutator runs between slices and may publish JIT pair
+// ids (fresh or recycled). Those ids are recorded here so a later chunk
+// does not reclaim a pair allocated after the mark.
+inline std::atomic<bool> g_jit_finalize_track{false};
+inline std::mutex g_jit_finalize_newborn_mu;
+inline std::unordered_set<std::uint64_t> g_jit_finalize_newborn;
+
+inline void note_jit_pair_published(std::uint64_t id) noexcept {
+    if (!g_jit_finalize_track.load(std::memory_order_acquire))
+        return;
+    std::scoped_lock lock(g_jit_finalize_newborn_mu);
+    if (g_jit_finalize_track.load(std::memory_order_relaxed))
+        g_jit_finalize_newborn.insert(id);
+}
+
+inline bool jit_finalize_is_newborn(std::uint64_t id) {
+    if (!g_jit_finalize_track.load(std::memory_order_acquire))
+        return false;
+    std::scoped_lock lock(g_jit_finalize_newborn_mu);
+    return g_jit_finalize_newborn.contains(id);
+}
+
+inline void jit_finalize_track_begin() {
+    std::scoped_lock lock(g_jit_finalize_newborn_mu);
+    g_jit_finalize_newborn.clear();
+    g_jit_finalize_track.store(true, std::memory_order_release);
+}
+
+inline void jit_finalize_track_end() noexcept {
+    g_jit_finalize_track.store(false, std::memory_order_release);
+    std::scoped_lock lock(g_jit_finalize_newborn_mu);
+    g_jit_finalize_newborn.clear();
+}
 
 // ── Safepoint check ─────────────────────────────────────────
 // Called by the arena alloc path on every allocation. The

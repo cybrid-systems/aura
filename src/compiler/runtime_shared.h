@@ -607,6 +607,10 @@ extern "C" PairSlot* aura_pair_slot_take();
 extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size_t count);
 extern "C" void aura_pair_slot_pool_scavenge();
 extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_id);
+extern "C" std::uint64_t aura_pair_scavenge_jit_prepare(std::uint64_t highest_live_jit_id);
+extern "C" void aura_pair_scavenge_jit_segment(std::size_t s);
+extern "C" void aura_pair_jit_segment_range(std::uint64_t old_jw, std::size_t* begin,
+                                            std::size_t* end);
 extern "C" void aura_pair_id_recycle(std::uint64_t id);
 std::uint64_t aura_pair_id_take_recycled();
 extern "C" void aura_pair_scope_release_to(TLarena* arena, TLarena::PairIdRec* stop);
