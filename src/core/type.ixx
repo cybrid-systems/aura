@@ -310,8 +310,10 @@ public:
         ReadGuard(const ReadGuard&) = delete;
         ReadGuard& operator=(const ReadGuard&) = delete;
         ReadGuard(ReadGuard&& other) noexcept
-            : reg_(other.reg_) {
+            : reg_(other.reg_)
+            , base_(other.base_) {
             other.reg_ = nullptr;
+            other.base_ = nullptr;
         }
         ReadGuard& operator=(ReadGuard&&) = delete;
 
@@ -664,9 +666,30 @@ private:
             return window_base_ + static_cast<std::uint32_t>(entries_.size());
         return static_cast<std::uint32_t>(entries_.size());
     }
-    // Caller holds shared or unique on type_registry_mutex_.
+    // Unique lock on this registry; for overlays also holds base_ shared first
+    // (same base_ -> overlay lock order as ReadGuard) so base_ reads/intern
+    // lookups never race concurrent reclaim_above_prefix() or compact().
+    class WriteGuard {
+    public:
+        explicit WriteGuard(const TypeRegistry& reg);
+        ~WriteGuard();
+        WriteGuard(const WriteGuard&) = delete;
+        WriteGuard& operator=(const WriteGuard&) = delete;
+        WriteGuard(WriteGuard&&) = delete;
+        WriteGuard& operator=(WriteGuard&&) = delete;
+
+    private:
+        const TypeRegistry* reg_ = nullptr;
+        const TypeRegistry* base_ = nullptr;
+    };
+    // Caller holds shared or unique on type_registry_mutex_ (and base_ when overlay).
+    [[nodiscard]] const Entry* current_entry_unlocked(TypeId id) const noexcept {
+        if (id.generation != current_generation())
+            return nullptr;
+        return entry_unlocked(id.index);
+    }
     [[nodiscard]] bool id_current(TypeId id) const noexcept {
-        return entry_unlocked(id.index) != nullptr && id.generation == current_generation();
+        return current_entry_unlocked(id) != nullptr;
     }
 };
 

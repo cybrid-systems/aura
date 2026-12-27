@@ -5660,34 +5660,46 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
             // Issue #4765: a sibling fiber's mutate:rebind + eval-current
             // soft-restamps every live closure's bridge_epoch
             // (expire_stale_live_closures_, #2569) between the copy and
-            // this check. The body did not move: the fiber body closure
-            // was refused (apply -> nullopt, fiber:join -> void). Adopt
-            // the new stamp when only the epoch changed.
-            bool restamped_a = false;
-            if (cl_copy.bridge_epoch != 0) {
+            // this check. Perform the restamp adoption and snapshot
+            // revalidation under ONE shared_lock so a concurrent restamp
+            // cannot land between unlocking and revalidate_closure_snapshot.
+            bool revalidated_a = false;
+            {
                 std::shared_lock<std::shared_mutex> rl(
                     closures_shards_[closures_shard_index(cid)].mu);
                 auto& sm = closures_shards_[closures_shard_index(cid)].map;
                 auto lit = sm.find(cid);
                 if (lit != sm.end()) {
                     const auto& live = lit->second;
-                    if (live.lifetime_valid_for_views() &&
-                        live.lifetime_version == cl_copy.lifetime_version &&
-                        live.bridge_epoch != 0 && live.bridge_epoch != cl_copy.bridge_epoch &&
-                        !live.must_deopt_before_next_call && live.flat == snap_flat &&
-                        live.pool == snap_pool && live.body_id == cl_copy.body_id &&
-                        live.env_id == cl_copy.env_id) {
-                        cl_copy.bridge_epoch = live.bridge_epoch;
-                        restamped_a = true;
+                    const bool version_ok = live.lifetime_valid_for_views() &&
+                                            (cl_copy.lifetime_version == 0 ||
+                                             live.lifetime_version == cl_copy.lifetime_version);
+                    if (version_ok) {
+                        if (cl_copy.bridge_epoch != 0 && live.bridge_epoch != 0 &&
+                            live.bridge_epoch != cl_copy.bridge_epoch) {
+                            if (!live.must_deopt_before_next_call && live.flat == snap_flat &&
+                                live.pool == snap_pool && live.body_id == cl_copy.body_id &&
+                                live.env_id == cl_copy.env_id) {
+                                cl_copy.bridge_epoch = live.bridge_epoch;
+                                revalidated_a = true;
+                            }
+                        } else {
+                            revalidated_a = true;
+                        }
                     }
                 }
             }
-            if (!restamped_a && !revalidate_closure_snapshot(cid, cl_copy)) {
+            if (!revalidated_a) {
+                g_closure_view_dangling_prevented_total.fetch_add(1, std::memory_order_relaxed);
+                g_closure_view_invalid_access_total.fetch_add(1, std::memory_order_relaxed);
                 if (metrics) {
                     metrics->compiler_closure_safe_fallbacks.fetch_add(1,
                                                                        std::memory_order_relaxed);
                     metrics->closure_view_dangling_prevented_total.store(
                         g_closure_view_dangling_prevented_total.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
+                    metrics->closure_view_invalid_access_total.store(
+                        g_closure_view_invalid_access_total.load(std::memory_order_relaxed),
                         std::memory_order_relaxed);
                     metrics->closure_stale_apply_count_total.fetch_add(1,
                                                                        std::memory_order_relaxed);

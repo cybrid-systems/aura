@@ -745,6 +745,10 @@ void FlatAST::mark_subtree_dirty(NodeId id, std::uint8_t reasons, std::uint8_t p
 void FlatAST::clear_dirty(NodeId id) {
     if (type_face_journal_depth_ != 0) [[unlikely]]
         note_type_face_dirty_write(id, /*ppa=*/false);
+    // Serialize with mark_dirty's RMW + post-stamp contract: an unlocked
+    // clear landing between its |= and the contract read aborted the
+    // process (concurrent rebind + eval-current storm).
+    std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
     if (id < dirty_.size())
         dirty_[id] = 0;
 }
@@ -753,6 +757,8 @@ void FlatAST::clear_dirty(NodeId id) {
 void FlatAST::clear_dirty_for(NodeId id, std::uint8_t reason_mask) {
     if (type_face_journal_depth_ != 0) [[unlikely]]
         note_type_face_dirty_write(id, /*ppa=*/false);
+    // Same exclusion as clear_dirty; &= is a non-atomic load/store.
+    std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
     if (id < dirty_.size())
         dirty_[id] &= static_cast<std::uint8_t>(~reason_mask);
 }
@@ -777,8 +783,12 @@ void FlatAST::clear_ppa_dirty_for(NodeId id, std::uint8_t ppa_mask) {
 void FlatAST::clear_dirty_for_subtree(NodeId id, std::uint8_t reason_mask) {
     if (type_face_journal_depth_ != 0) [[unlikely]]
         note_type_face_dirty_write(id, /*ppa=*/false);
-    if (id < dirty_.size())
-        dirty_[id] &= static_cast<std::uint8_t>(~reason_mask);
+    {
+        // Same exclusion as clear_dirty; &= is a non-atomic load/store.
+        std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        if (id < dirty_.size())
+            dirty_[id] &= static_cast<std::uint8_t>(~reason_mask);
+    }
     auto v = get(id);
     for (auto c : v.children) {
         if (c != NULL_NODE)
@@ -802,8 +812,11 @@ bool FlatAST::has_dirty_subtree(NodeId id) const {
 void FlatAST::clear_all_dirty() {
     // Issue #5476: the dirty columns are atomically readable now; clear
     // every cell through the mirror instead of a raw vector fill.
-    for (std::size_t i = 0; i < dirty_.size(); ++i)
-        dirty_.store(i, 0, std::memory_order_relaxed);
+    {
+        std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        for (std::size_t i = 0; i < dirty_.size(); ++i)
+            dirty_.store(i, 0, std::memory_order_relaxed);
+    }
     for (std::size_t i = 0; i < ppa_dirty_.size(); ++i)
         ppa_dirty_.store(i, 0, std::memory_order_relaxed);
     // DO NOT clear value_cache_ here! The value cache persists across

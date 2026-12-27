@@ -158,6 +158,22 @@ TypeRegistry::ReadGuard::~ReadGuard() {
         base_->type_registry_mutex_.unlock_shared();
 }
 
+TypeRegistry::WriteGuard::WriteGuard(const TypeRegistry& reg)
+    : reg_(&reg) {
+    if (reg.base_ != nullptr) {
+        base_ = reg.base_;
+        base_->type_registry_mutex_.lock_shared();
+    }
+    reg.type_registry_mutex_.lock();
+}
+
+TypeRegistry::WriteGuard::~WriteGuard() {
+    if (reg_)
+        reg_->type_registry_mutex_.unlock();
+    if (base_)
+        base_->type_registry_mutex_.unlock_shared();
+}
+
 TypeRegistry::TypeRegistry(TypeRegistry& base, std::uint32_t window_base)
     : base_(&base)
     , window_base_(window_base) {
@@ -180,7 +196,7 @@ TypeRegistry::Entry* TypeRegistry::entry_unlocked(std::uint32_t index) noexcept 
 }
 
 bool TypeRegistry::contains(std::uint32_t index) const {
-    std::shared_lock lock(type_registry_mutex_);
+    ReadGuard lock(*this);
     return entry_unlocked(index) != nullptr;
 }
 
@@ -221,7 +237,7 @@ TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
     if (base_ != nullptr)
         return base_->register_type(tag, std::move(name));
     // Issue #1431: lock TypeRegistry for mutator `register_type`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same tag + same name returns the existing TypeId.
     // Issue #4557: indexed by tag + name instead of a linear scan.
     // Scalar / nominal tags are only ever created here and never
@@ -270,7 +286,7 @@ TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
 
 TypeId TypeRegistry::register_func(std::vector<TypeId> args, TypeId ret, bool variadic) {
     // Issue #1431: lock TypeRegistry for mutator `register_func`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same (args, ret, variadic) returns the existing TypeId. The
     // existing entry's name may differ from what we'd compute
     // (e.g. user named it via register_func_named); we keep the
@@ -324,7 +340,7 @@ TypeId TypeRegistry::register_func_named(std::vector<TypeId> args, TypeId ret, s
     if (base_ != nullptr)
         return base_->register_func_named(std::move(args), ret, std::move(name), variadic);
     // Issue #1431: lock TypeRegistry for mutator `register_func_named`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Register via the standard path (which dedups), then OVERWRITE
     // the name. If the same (args, ret, variadic) was already registered,
     // we still update the name so the user's chosen name takes effect.
@@ -339,7 +355,7 @@ TypeId TypeRegistry::register_func_named(std::vector<TypeId> args, TypeId ret, s
 
 TypeId TypeRegistry::register_linear(TypeId inner) {
     // Issue #1431: lock TypeRegistry for mutator `register_linear`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same inner returns the existing TypeId.
     const auto key = linear_key(inner);
     for (std::uint32_t i : intern_candidates(key)) {
@@ -370,7 +386,7 @@ TypeId TypeRegistry::register_linear(TypeId inner) {
 
 TypeId TypeRegistry::register_module(ModuleType mt) {
     // Issue #1431: lock TypeRegistry for mutator `register_module`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same member list (in order) returns the existing TypeId.
     // Issue #5533: intern index. The predicate is unchanged, so the
     // first-registered entry still wins.
@@ -421,7 +437,7 @@ TypeId TypeRegistry::register_module(ModuleType mt) {
 
 TypeId TypeRegistry::register_variant(VariantType vt) {
     // Issue #1431: lock TypeRegistry for mutator `register_variant`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same constructor list (in order) returns the existing TypeId.
     // Issue #5533: intern index. The predicate is unchanged.
     const auto key = variant_key(vt);
@@ -481,7 +497,7 @@ TypeId TypeRegistry::register_variant(VariantType vt) {
 }
 
 TypeId TypeRegistry::register_named_variant(std::string name, VariantType variant_type) {
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     for (std::uint32_t i = 0; i < entries_.size(); ++i) {
         Entry* entry = entries_[i];
         if (entry != nullptr && entry->tag == TypeTag::VARIANT && entry->name == name) {
@@ -501,7 +517,7 @@ TypeId TypeRegistry::register_named_variant(std::string name, VariantType varian
 
 TypeId TypeRegistry::register_record(RecordType rt) {
     // Issue #1431: lock TypeRegistry for mutator `register_record`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same field list (in order) returns the existing TypeId.
     // Issue #5533: intern index. The predicate is unchanged.
     const auto key = record_key(rt);
@@ -550,27 +566,27 @@ TypeId TypeRegistry::register_record(RecordType rt) {
 }
 
 const VariantType* TypeRegistry::variant_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->variant)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->variant)
             return &*opt;
     }
     return nullptr;
 }
 
 const RecordType* TypeRegistry::record_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->record)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->record)
             return &*opt;
     }
     return nullptr;
 }
 
 const ModuleType* TypeRegistry::module_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->module_type)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->module_type)
             return &*opt;
     }
     return nullptr;
@@ -578,7 +594,7 @@ const ModuleType* TypeRegistry::module_of(TypeId id) const {
 
 TypeId TypeRegistry::register_effect(std::string name, TypeId arg) {
     // Issue #1431: lock TypeRegistry for mutator `register_effect`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same name + same arg returns the existing TypeId.
     const auto key = effect_key(name);
     for (std::uint32_t i : intern_candidates(key)) {
@@ -610,7 +626,7 @@ TypeId TypeRegistry::register_effect(std::string name, TypeId arg) {
 
 TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool unrestricted) {
     // Issue #1431: lock TypeRegistry for mutator `register_capability`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Dedup: same effect set (order-independent) + same unrestricted
     // returns the existing TypeId.
     // Issue #5533: intern index. The set predicate is unchanged.
@@ -669,18 +685,18 @@ TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool 
 }
 
 const CapabilityType* TypeRegistry::capability_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->capability)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->capability)
             return &*opt;
     }
     return nullptr;
 }
 
 const EffectType* TypeRegistry::effect_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->effect)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->effect)
             return &*opt;
     }
     return nullptr;
@@ -700,15 +716,15 @@ void TypeRegistry::register_hw_bitvec(TypeId type_id, std::uint32_t width, bool 
         return;
     }
     // Issue #1431: lock TypeRegistry for mutator `register_hw_bitvec`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     if (Entry* e = entry_unlocked(type_id.index))
         e->hw_bitvec = BitVecType{width, is_signed};
 }
 
 const BitVecType* TypeRegistry::hw_bitvec_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->hw_bitvec)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->hw_bitvec)
             return &*opt;
     }
     return nullptr;
@@ -716,7 +732,7 @@ const BitVecType* TypeRegistry::hw_bitvec_of(TypeId id) const {
 
 TypeId TypeRegistry::register_forall(TypeId var, TypeId body) {
     // Issue #1431: lock TypeRegistry for mutator `register_forall`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Issue #385: bump the register counter for
     // observability. Every call bumps it.
     if (poly_register_counter_) {
@@ -765,7 +781,7 @@ TypeId TypeRegistry::register_forall(TypeId var, TypeId body) {
 }
 
 TypeId TypeRegistry::canonical_bound_var(std::uint32_t depth) {
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     if (depth >= canonical_bound_vars_.size())
         canonical_bound_vars_.resize(depth + 1);
     auto& id = canonical_bound_vars_[depth];
@@ -776,7 +792,7 @@ TypeId TypeRegistry::canonical_bound_var(std::uint32_t depth) {
 
 TypeId TypeRegistry::make_var(std::string name) {
     // Issue #1431: lock TypeRegistry for mutator `make_var`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     if (name.empty())
         name = "__t" + std::to_string(entries_.size());
     auto id = TypeId{
@@ -791,34 +807,34 @@ TypeId TypeRegistry::make_var(std::string name) {
 
 TypeTag TypeRegistry::tag_of(TypeId id) const {
     // Issue #4404: stale generation is DYNAMIC, not the reused entry.
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id))
-        return entry_unlocked(id.index)->tag;
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id))
+        return e->tag;
     return TypeTag::DYNAMIC;
 }
 
 std::string_view TypeRegistry::name_of(TypeId id) const {
     // Issue #4404: lock covers this call. "<invalid>" is a literal, so a
     // stale id does not hand back a string_view into the reset arena.
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id))
-        return entry_unlocked(id.index)->name;
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id))
+        return e->name;
     return "<invalid>";
 }
 
 const LinearType* TypeRegistry::linear_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->linear)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->linear)
             return &*opt;
     }
     return nullptr;
 }
 
 const ForallType* TypeRegistry::forall_of(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->forall)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->forall)
             return &*opt;
     }
     return nullptr;
@@ -826,22 +842,23 @@ const ForallType* TypeRegistry::forall_of(TypeId id) const {
 
 const FuncType* TypeRegistry::func_of(TypeId id) const {
     // Issue #4404: stale generation returns nullptr, not the reused Entry.
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(id)) {
-        if (const auto& opt = entry_unlocked(id.index)->func)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(id)) {
+        if (const auto& opt = e->func)
             return &*opt;
     }
     return nullptr;
 }
 
 bool TypeRegistry::is_var(TypeId id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    return id_current(id) && entry_unlocked(id.index)->tag == TypeTag::TYPE_VAR;
+    ReadGuard lock(*this);
+    const Entry* e = current_entry_unlocked(id);
+    return e != nullptr && e->tag == TypeTag::TYPE_VAR;
 }
 
 TypeId TypeRegistry::instantiate(TypeId forall_id, std::function<TypeId()> fresh_var) {
     // Issue #1431: lock TypeRegistry for mutator `instantiate`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     auto* ft = forall_of(forall_id);
     if (!ft)
         return forall_id;
@@ -855,7 +872,7 @@ TypeId TypeRegistry::instantiate(TypeId forall_id, std::function<TypeId()> fresh
 
 TypeId TypeRegistry::instantiate_forall(TypeId forall_id, const std::vector<TypeId>& args) {
     // Issue #1431: lock TypeRegistry for mutator `instantiate_forall`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Issue #385: bump the instantiate counter for
     // observability. Every call bumps it (the
     // function may walk multiple ∀ layers; the
@@ -889,7 +906,7 @@ TypeId TypeRegistry::instantiate_forall(TypeId forall_id, const std::vector<Type
 // helper so the public API stays clean.
 bool TypeRegistry::is_subtype(TypeId sub, TypeId sup) const {
     // Issue #1431: lock TypeRegistry for mutator `is_subtype`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     return const_cast<TypeRegistry*>(this)->is_subtype_impl(sub, sup, 0);
 }
 
@@ -1094,7 +1111,7 @@ bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
 TypeId TypeRegistry::lookup_type(std::string_view name) const {
     // Issue #4404: shared lock so compact's clear/rehash is not a race.
     // A generation mismatch is an empty TypeId, not the reused entry.
-    std::shared_lock lock(type_registry_mutex_);
+    ReadGuard lock(*this);
     auto it = name_to_id_.find(name);
     if (it != name_to_id_.end() && it->second.generation == current_generation())
         return it->second;
@@ -1105,7 +1122,7 @@ TypeId TypeRegistry::lookup_type(std::string_view name) const {
 
 TypeId TypeRegistry::substitute(TypeId ty, const std::unordered_map<std::uint32_t, TypeId>& subst) {
     // Issue #1431: lock TypeRegistry for mutator `substitute`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     auto it = subst.find(ty.index);
     if (it != subst.end())
         return it->second;
@@ -1193,7 +1210,7 @@ TypeId TypeRegistry::substitute(TypeId ty, const std::unordered_map<std::uint32_
 
 TypeId TypeRegistry::meet(TypeId a, TypeId b) const {
     // Issue #1431: lock TypeRegistry for mutator `meet`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Issue #338 / #2148: meet (GLB) for occurrence and/or.
     // Finite predicate lattice — see type.ixx.
     if (!a.valid())
@@ -1248,7 +1265,7 @@ TypeId TypeRegistry::meet(TypeId a, TypeId b) const {
 
 TypeId TypeRegistry::join(TypeId a, TypeId b) const {
     // Issue #1431: lock TypeRegistry for mutator `join`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     // Issue #338 / #2148: join (LUB) for occurrence and/or.
     if (!a.valid())
         return b;
@@ -1286,6 +1303,7 @@ TypeId TypeRegistry::join(TypeId a, TypeId b) const {
 }
 
 std::vector<TypeId> TypeRegistry::free_vars(TypeId id) const {
+    ReadGuard lock(*this);
     std::vector<TypeId> result;
     if (!id.valid() || entry_unlocked(id.index) == nullptr)
         return result;
@@ -1336,6 +1354,7 @@ std::vector<TypeId> TypeRegistry::free_vars(TypeId id) const {
 }
 
 std::string TypeRegistry::format_type(TypeId id) const {
+    ReadGuard lock(*this);
     auto tag = tag_of(id);
     switch (tag) {
         case TypeTag::FUNC: {
@@ -1469,15 +1488,15 @@ void TypeRegistry::register_adt_constructors(TypeId type_id,
         return;
     }
     // Issue #1431: lock TypeRegistry for mutator `register_adt_constructors`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     if (Entry* e = entry_unlocked(type_id.index))
         e->adt_constructors = std::move(constructors);
 }
 
 const std::vector<std::string>* TypeRegistry::get_adt_constructors(TypeId type_id) const {
-    std::shared_lock lock(type_registry_mutex_);
-    if (id_current(type_id)) {
-        if (const auto& opt = entry_unlocked(type_id.index)->adt_constructors)
+    ReadGuard lock(*this);
+    if (const Entry* e = current_entry_unlocked(type_id)) {
+        if (const auto& opt = e->adt_constructors)
             return &*opt;
     }
     return nullptr;
@@ -1495,7 +1514,7 @@ std::uint32_t TypeRegistry::compact() {
         return 0;
     }
     // Issue #1431: lock TypeRegistry for mutator `compact`
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     std::uint32_t before = static_cast<std::uint32_t>(entries_.size());
     // Issue #4404: publish the new generation before re-register.
     // fetch_add returns the previous value; register_type observes
@@ -1551,7 +1570,7 @@ Checkpoint TypeRegistry::checkpoint_unlocked() const {
 }
 
 Checkpoint TypeRegistry::checkpoint() const {
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     return checkpoint_unlocked();
 }
 
@@ -1602,7 +1621,7 @@ std::uint32_t TypeRegistry::reclaim_to_unlocked(const Checkpoint& cp) {
 }
 
 std::uint32_t TypeRegistry::reclaim_to(const Checkpoint& cp) {
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     return reclaim_to_unlocked(cp);
 }
 
@@ -1611,7 +1630,7 @@ void TypeRegistry::note_reusable_prefix() {
         contract_assert(false);
         return;
     }
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     if (reusable_prefix_ != 0)
         return;
     reusable_prefix_ = static_cast<std::uint32_t>(entries_.size());
@@ -1623,7 +1642,7 @@ std::uint32_t TypeRegistry::reclaim_above_prefix() {
         contract_assert(false);
         return 0;
     }
-    std::scoped_lock lock(type_registry_mutex_);
+    WriteGuard lock(*this);
     if (reusable_prefix_ == 0)
         return 0;
     // Issue #5663: the prefix checkpoint is reused by every offload job.
@@ -1867,6 +1886,7 @@ std::uint64_t TypeRegistry::type_hash(TypeId a) const {
 bool TypeRegistry::type_equals(TypeId a, TypeId b) const {
     if (a == b)
         return true;
+    ReadGuard lock(*this);
     auto tag_a = tag_of(a);
     auto tag_b = tag_of(b);
     if (tag_a != tag_b)
