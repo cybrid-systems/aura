@@ -408,7 +408,8 @@ static void ac3_cone_trunc() {
     // nodes_scanned bounded by ~4× cone_cap (soft stop in walk).
     CHECK(out.nodes_scanned <= 16, "AC3: nodes_scanned cone-bounded (not O(workspace))");
 
-    const auto tcpp = read_file("src/compiler/type_checker_impl.cpp");
+    const auto tcpp =
+        read_file("src/compiler/type_checker_ownership.cpp"); // #6312: discover moved here
     CHECK(tcpp.find("cone_cap * 4") != std::string::npos, "AC3: 4× cone budget retained");
     CHECK(tcpp.find("AURA_LINEAR_CROSS_CLOSURE_DEPTH") != std::string::npos ||
               tcpp.find("linear_cross_closure_depth_cap") != std::string::npos,
@@ -482,7 +483,8 @@ static void ac5_schema_source() {
 
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto tci = read_file("src/compiler/type_checker.ixx");
-    const auto tcpp = read_file("src/compiler/type_checker_impl.cpp");
+    const auto tcpp =
+        read_file("src/compiler/type_checker_ownership.cpp"); // #6312: discover moved here
     const auto q = read_file("src/compiler/evaluator_primitives_security.cpp");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     CHECK(aud.find("#2612") != std::string::npos, "AC5: audit cites #2612");
@@ -847,7 +849,8 @@ static void ac6_schema_source() {
     CHECK(href(cs, "linear-cross-closure-depth-cap") == 1, "AC6: Soft default depth-cap 1");
 
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
-    const auto tcpp = read_file("src/compiler/type_checker_impl.cpp");
+    const auto tcpp =
+        read_file("src/compiler/type_checker_ownership.cpp"); // #6312: discover moved here
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(aud.find("#2623") != std::string::npos, "AC6: audit cites #2623");

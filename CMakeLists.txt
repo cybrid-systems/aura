@@ -906,6 +906,12 @@ add_executable(test_concurrent tests/serve/test_concurrent.cpp)
 target_include_directories(test_concurrent PRIVATE src)
 target_sources(test_concurrent PRIVATE
     src/compiler/test_concurrent_stubs.cpp # Issue #2858 / #2370: steal + storm TLS stubs
+    # #6312 moved non-template typed_audit bodies (apply_proof_goal_truth,
+    # capture_aot_hotupdate_audit, ...) out of typed_mutation_audit.h into
+    # typed_mutation_audit_hooks.cpp. aura_jit_runtime.cpp / aura_jit_bridge.cpp
+    # reference them, and this standalone binary links neither
+    # aura_test_objects nor the hooks TU.
+    src/compiler/typed_mutation_audit_hooks.cpp
     $<TARGET_OBJECTS:aura_serve_fiber_objects>
     # Issue #195: fiber.cpp has a static initializer that
     # calls aura_set_current_fiber_id_fn (defined in

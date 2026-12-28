@@ -885,7 +885,9 @@ int run_test_audit_mid_fallback_slo() {
               "4043: atomic-batch naked deny stores the join mid");
         CHECK(mut.find("Issue #4043: same join mid") != std::string::npos,
               "4043: hotpath provenance uses the join mid");
-        const auto tma = read_repo_file("src/compiler/typed_mutation_audit.h");
+        // #6312: capture_macro_hygiene_audit body (with its #4043 join note)
+        // moved out of line into typed_mutation_audit_hooks.cpp.
+        const auto tma = read_repo_file("src/compiler/typed_mutation_audit_hooks.cpp");
         CHECK(tma.find("Issue #4043") != std::string::npos,
               "4043: capture joins before provenance");
         apply_dev_audit_defaults();

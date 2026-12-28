@@ -358,10 +358,14 @@ void ac6_composite_pin_join() {
     // refuse guard intact around the join; jit_bridge call sites present.
     const auto tmh = read_repo_file("src/compiler/typed_mutation_audit.h");
     CHECK(!tmh.empty(), "AC6: typed_mutation_audit.h readable");
-    CHECK(tmh.find("Issue #3675") != std::string::npos, "AC6: header cites #3675");
-    const auto cap = tmh.find("inline void capture_aot_hotupdate_audit(bool success");
+    // #6312: capture_aot_hotupdate_audit body moved out of line into
+    // typed_mutation_audit_hooks.cpp (declaration stays in the header).
+    const auto hooks = read_repo_file("src/compiler/typed_mutation_audit_hooks.cpp");
+    CHECK(!hooks.empty(), "AC6: typed_mutation_audit_hooks.cpp readable");
+    CHECK(hooks.find("Issue #3675") != std::string::npos, "AC6: header cites #3675");
+    const auto cap = hooks.find("void capture_aot_hotupdate_audit(bool success");
     CHECK(cap != std::string::npos, "AC6: capture fn present");
-    const auto body = tmh.substr(cap, 3000);
+    const auto body = hooks.substr(cap, 3000);
     CHECK(body.find("join_audit_and_se_mid(0)") != std::string::npos,
           "AC6: capture joins composite SSOT");
     CHECK(body.find("if (!should_audit(mid))") != std::string::npos,
@@ -729,9 +733,11 @@ void ac9_boundary_aot_deny_tenant_join() {
           "4014: boundary deny uses audit_se_join_tenant_id");
     CHECK(bnd_body.find("/*tenant_id=*/0") == std::string::npos,
           "4014: boundary deny no hardcoded tenant 0");
-    const auto aot_fn = tmh.find("inline void capture_aot_hotupdate_audit(bool success");
+    // #6312: capture_aot_hotupdate_audit body is out of line in the hooks TU.
+    const auto aot_hooks = read_repo_file("src/compiler/typed_mutation_audit_hooks.cpp");
+    const auto aot_fn = aot_hooks.find("void capture_aot_hotupdate_audit(bool success");
     CHECK(aot_fn != std::string::npos, "4014: AOT capture fn present");
-    const auto aot_body = tmh.substr(aot_fn, 4000);
+    const auto aot_body = aot_hooks.substr(aot_fn, 4000);
     CHECK(aot_body.find("audit_se_join_tenant_id()") != std::string::npos,
           "4014: AOT deny uses audit_se_join_tenant_id");
     CHECK(aot_body.find("audit_se_join_fiber_id()") != std::string::npos,
