@@ -6180,7 +6180,45 @@ Evaluator::mint_pairs_shallow(std::span<const types::EvalValue> cars,
                                                  std::memory_order_relaxed);
     }
     aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Pair, sizeof(Pair), cars.size());
-    const std::size_t need = pairs_.size() + cars.size();
+    const bool stamps = tenant_stamps_observable();
+    const auto stamp = capability_tenant_id_ + 1;
+    std::size_t i = 0;
+    // Reuse freed pair slots first, matching mint_pair_run, so repeated tier JIT
+    // list-of-pair returns do not grow pairs_ monotonically past the freelist.
+    while (i < cars.size() && !pair_reuse_freelist_.empty()) {
+        const auto id = pair_reuse_freelist_.back();
+        pair_reuse_freelist_.pop_back();
+        if (id >= pairs_.size())
+            continue;
+        pairs_.clear_slot_freelist(id);
+        (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{cars[i], cdrs[i]});
+        if (id < g_pair_slots.size() && g_pair_slots[id]) {
+            g_pair_slots[id]->car = cars[i].val;
+            g_pair_slots[id]->cdr = cdrs[i].val;
+        }
+        clear_pair_workspace_bit(id);
+        note_inrange_pair_mint(id);
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_pair_young_blocks_.mark_dirty(id);
+        if (stamps) {
+            if (pair_slot_tenants_.size() <= id)
+                pair_slot_tenants_.resize(id + 1, 0);
+            pair_slot_tenants_[id] = stamp;
+        }
+        pairs_.set_owner(id, req_frame ? req_frame->id : 0);
+        if (req_frame) {
+            req_frame->push_slot(req_frame->pairs_head, id);
+            req_frame->note_alloc(sizeof(Pair));
+        }
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+            inc_gc_note_pair_reuse(id);
+        out.push_back(types::make_pair(id));
+        ++i;
+    }
+    const std::size_t rem = cars.size() - i;
+    if (rem == 0)
+        return out;
+    const std::size_t need = pairs_.size() + rem;
     if (pairs_.capacity() < need) {
         const std::size_t old_cap = pairs_.capacity();
         const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
@@ -6189,11 +6227,9 @@ Evaluator::mint_pairs_shallow(std::span<const types::EvalValue> cars,
         aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pairs_shallow", t0_us, w0_ms,
                                                 old_cap, pairs_.capacity());
     }
-    const bool stamps = tenant_stamps_observable();
     if (stamps && pair_slot_tenants_.size() < need)
         pair_slot_tenants_.resize(need, 0);
-    const auto stamp = capability_tenant_id_ + 1;
-    for (std::size_t i = 0; i < cars.size(); ++i) {
+    for (; i < cars.size(); ++i) {
         const auto id = pairs_.size();
         pairs_.push_back({cars[i], cdrs[i]});
         pairs_.clear_slot_freelist(id);

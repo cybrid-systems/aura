@@ -1318,6 +1318,7 @@ namespace {
         }
     };
     thread_local TwRootSet* t_tw_cur = nullptr;
+    thread_local std::uint64_t t_tier_gc_alloc_debt = 0;
     thread_local TwThreadDefaultSeg t_tw_default;
     thread_local std::vector<TwRootSet*> t_tw_prev;
     thread_local bool t_tw_stw_owner = false;
@@ -15706,6 +15707,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (tier_armed && tw_tier_name.empty())
                 tw_tier_name = "__closure__";
             if (tier_armed && !tw_tier_name.empty()) {
+                const auto allocs_before =
+                    file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                 if (auto tr = tw_tier_hook(
                         tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
                         cl.lifetime_version, cl.env_id,
@@ -15718,6 +15721,19 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     feedback_enter_call(cid, feedback_name, provided.data(),
                                         static_cast<std::uint32_t>(nnote), this, tw_hot_key_(cl),
                                         feedback_name);
+                    // A native tier call bypasses the tree-walker's 64-visit GC poll
+                    // cadence while its return conversion may bulk-mint thousands of
+                    // pairs into pairs_. Credit the allocation debt so the next
+                    // tree-walker safepoints advance incremental GC proportionally
+                    // without pinning the transient return value live during the cycle.
+                    const auto allocs_after =
+                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                    if (allocs_after > allocs_before) [[unlikely]] {
+                        constexpr std::uint64_t kTierGcDebtCap = ::aura::scale::kSixtyFourK;
+                        const std::uint64_t delta = allocs_after - allocs_before;
+                        t_tier_gc_alloc_debt =
+                            std::min<std::uint64_t>(kTierGcDebtCap, t_tier_gc_alloc_debt + delta);
+                    }
                     return FlatStep::ret(*tr);
                 }
             }
@@ -18706,8 +18722,21 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     tw_stw_safepoint();
     static thread_local std::uint32_t eval_visit_poll_tick = 0;
     const std::uint32_t visit_tick = ++eval_visit_poll_tick;
-    if ((visit_tick & 0x3Fu) == 0) [[unlikely]] {
+    const bool tier_gc_poll = t_tier_gc_alloc_debt > 0;
+    if ((visit_tick & 0x3Fu) == 0 || tier_gc_poll) [[unlikely]] {
         release_cli_spawn_gate_on_owner_thread();
+        if (tier_gc_poll) {
+            const std::uint64_t stride =
+                std::max<std::uint64_t>(1, gc_pacer_assist_stride_.load(std::memory_order_relaxed));
+            if (inc_gc_active_.load(std::memory_order_relaxed) && t_tier_gc_alloc_debt >= stride) {
+                const auto cur_allocs =
+                    file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                if (cur_allocs < inc_next_slice_alloc_.load(std::memory_order_relaxed))
+                    inc_next_slice_alloc_.store(cur_allocs, std::memory_order_relaxed);
+            }
+            t_tier_gc_alloc_debt =
+                t_tier_gc_alloc_debt > stride ? t_tier_gc_alloc_debt - stride : 0;
+        }
         if (tw_reclaim_due()) {
             maybe_reclaim_tw_unreachable();
         }
