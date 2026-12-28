@@ -2829,28 +2829,27 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     // (see its use in reclaim_tw_step_incremental), so the slice may mark
     // their segments exactly as the old full cycle did.
     if (inc_gc_enabled()) {
-        // One blocked wait may advance several slices when sibling fibers
-        // deferred a pending reclaim (e.g. fiber:join, #5761) or when an
-        // explicit slice budget / unpaced mode is requested. Under steady-state
-        // SLO pacing without pending pressure, respect the per-slice cooldown
-        // and advance one bounded slice per wait so open-loop sleepers keep
-        // their latency and per-100ms GC CPU share budgets.
-        const auto pace = gc_pace_config();
-        const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
-        const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
-        const bool pending = aura_gc_pending_reclaim() ||
-                             gc_budget_pressure_pending_.load(std::memory_order_relaxed);
-        const bool paced_wait = pace.enabled && !has_explicit_slice && !pending;
-        if (paced_wait &&
-            aura::gc_trace::now_steady_us() < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
-            return;
-        }
+        // One blocked wait may advance several slices. Each slice keeps its
+        // own 1.5 ms STW window (mutators run between them), but the idle
+        // waiter keeps the cycle moving instead of depending on the next
+        // 20 ms park: one slice per park could not keep up with a server
+        // allocating per request, and RSS grew (#5761 regression). The cap
+        // bounds how long the accept loop is away from its fd.
+        // d4a49234b returned early here during the major-slice cooldown and
+        // advanced one slice per paced wait. A server's accept / codec / join
+        // wait never raises pending, so collection stalled and RSS climbed
+        // (dist arm64). Restore the bounded multi-slice run. The per-slice
+        // cooldown inside reclaim_tw_step_incremental still paces an active
+        // major cycle, which keeps the open-loop S2 GC CPU share budget.
         constexpr int kBlockedWaitSliceCap = 16;
-        const int slice_cap = paced_wait ? 1 : kBlockedWaitSliceCap;
-        for (int i = 0; i < slice_cap; ++i) {
+        constexpr std::uint64_t kBlockedWaitTotalCapUs = 2500;
+        const std::uint64_t wait_t0 = aura::gc_trace::now_steady_us();
+        for (int i = 0; i < kBlockedWaitSliceCap; ++i) {
             if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
                 break;
             if (!inc_gc_active_.load(std::memory_order_relaxed))
+                break;
+            if (aura::gc_trace::now_steady_us() - wait_t0 >= kBlockedWaitTotalCapUs)
                 break;
         }
         return;
