@@ -3670,6 +3670,11 @@ aura_add_domain_test(test_tier_ineligible_cache)
 aura_domain_test_link_light(test_tier_ineligible_cache)
 add_dependencies(all_domain_test_targets test_tier_ineligible_cache)
 
+# Issue #6299: is_workspace_lambda_define complete-set cache (seed livelock).
+aura_add_domain_test(test_workspace_lambda_define_cache)
+aura_domain_test_link_light(test_workspace_lambda_define_cache)
+add_dependencies(all_domain_test_targets test_workspace_lambda_define_cache)
+
 # Issue #6025: unified hotness counters (saturation, decay, LRU, threads).
 aura_add_domain_test(test_hotness_counters)
 aura_domain_test_link_light(test_hotness_counters)

@@ -10066,44 +10066,88 @@ public:
     // invalidate cascade must not drop their IR binding either: nothing
     // would reinstall it, so the module's top cell kept a closure id with
     // no owner ("eval_flat: invalid closure" after mutate:atomic-batch).
+    //
+    // Issue #6299: tw_tier_binding_ok calls this on the hot closure-apply
+    // path. A bare O(n) workspace scan per call livelocked a scheduler
+    // fiber at 100% CPU during sequential HTTP POST seeding (accept
+    // backlog stalled). Cache the complete name set per workspace identity
+    // so each epoch pays one scan; lookups are O(1).
+    //
+    // Key must survive (set-code ...), which often assigns workspace_flat_
+    // directly without bumping workspace_flat_generation(). Include the
+    // flat pointer, size, AST generation, and next_mutation_id so a swapped
+    // or in-place-mutated workspace cannot reuse a stale name set.
     bool is_workspace_lambda_define(const std::string& name) {
         auto* ws_flat = evaluator_.workspace_flat();
         auto* ws_pool = evaluator_.workspace_pool();
         if (!ws_flat || !ws_pool || name.empty())
             return false;
-        // Issue #4598: tag/sym_id are column reads. get() only the define
-        // whose name matches, then the lambda child.
-        //
-        // Issue #4717: this scan runs on the specialize/drain thread while
-        // the mutating thread parses and recycles workspace slots, so it must
-        // follow the #2488 SoA reader contract instead of reading columns
-        // bare (TSan: reset_node_slot tag_ write / recycle_dead_nodes
-        // node_gen_ write vs this scan). SoA shared guard covers the
-        // add_node/reset columns; the slot-publication guard covers the
-        // node_gen_ tombstones. Order: SoA first, publish second (the
-        // writer order is flatast_mutex_ then publish). Column reads only —
-        // get() would take the same SoA lock a second time.
-        auto soa_guard = ws_flat->try_acquire_soa_reader_lock();
-        std::shared_lock<std::shared_mutex> publish_guard(ws_flat->node_slot_publish_mutex());
-        for (aura::ast::NodeId id = 0; id < ws_flat->size(); ++id) {
-            if (ws_flat->is_free_slot(id))
-                continue;
-            if (ws_flat->tag(id) != aura::ast::NodeTag::Define)
-                continue;
-            const auto sym = ws_flat->sym_id(id);
-            if (sym == aura::ast::INVALID_SYM)
-                continue;
-            if (ws_pool->resolve(sym) != name)
-                continue;
-            const auto kids = ws_flat->children(id);
-            if (kids.empty())
-                return false;
-            const auto body = kids[0];
-            if (body >= ws_flat->size() || ws_flat->is_free_slot(body))
-                return false;
-            return ws_flat->tag(body) == aura::ast::NodeTag::Lambda;
+        const auto flat_gen = evaluator_.workspace_flat_generation();
+        const auto flat_key = reinterpret_cast<std::uintptr_t>(ws_flat);
+        const auto sz = static_cast<std::uint64_t>(ws_flat->size());
+        const auto ast_gen = ws_flat->generation();
+        const auto mut_id = ws_flat->next_mutation_id();
+        auto key_matches = [&](bool complete) {
+            return complete && ws_lambda_def_flat_gen_ == flat_gen &&
+                   ws_lambda_def_flat_key_ == flat_key && ws_lambda_def_size_ == sz &&
+                   ws_lambda_def_ast_gen_ == ast_gen && ws_lambda_def_mut_id_ == mut_id;
+        };
+        {
+            std::shared_lock<std::shared_mutex> lk(ws_lambda_def_mu_);
+            if (key_matches(ws_lambda_def_complete_))
+                return ws_lambda_def_names_.contains(name);
         }
-        return false;
+        // Scan without the cache mutex so we never nest it under/over the
+        // SoA reader locks (#2488 / #4717). Publish the complete set after.
+        std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>> local;
+        {
+            auto soa_guard = ws_flat->try_acquire_soa_reader_lock();
+            std::shared_lock<std::shared_mutex> publish_guard(ws_flat->node_slot_publish_mutex());
+            for (aura::ast::NodeId id = 0; id < ws_flat->size(); ++id) {
+                if (ws_flat->is_free_slot(id))
+                    continue;
+                if (ws_flat->tag(id) != aura::ast::NodeTag::Define)
+                    continue;
+                const auto sym = ws_flat->sym_id(id);
+                if (sym == aura::ast::INVALID_SYM)
+                    continue;
+                const auto kids = ws_flat->children(id);
+                if (kids.empty())
+                    continue;
+                const auto body = kids[0];
+                if (body >= ws_flat->size() || ws_flat->is_free_slot(body))
+                    continue;
+                if (ws_flat->tag(body) != aura::ast::NodeTag::Lambda)
+                    continue;
+                local.emplace(ws_pool->resolve(sym));
+            }
+        }
+        // If the workspace identity moved during the unlocked scan, answer
+        // from the local set without publishing — a concurrent set-code /
+        // mutate owns the next epoch's cache fill.
+        if (reinterpret_cast<std::uintptr_t>(evaluator_.workspace_flat()) != flat_key ||
+            evaluator_.workspace_flat_generation() != flat_gen ||
+            static_cast<std::uint64_t>(ws_flat->size()) != sz || ws_flat->generation() != ast_gen ||
+            ws_flat->next_mutation_id() != mut_id) {
+            return local.contains(name);
+        }
+        {
+            std::unique_lock<std::shared_mutex> lk(ws_lambda_def_mu_);
+            if (!key_matches(ws_lambda_def_complete_)) {
+                ws_lambda_def_names_ = std::move(local);
+                ws_lambda_def_flat_gen_ = flat_gen;
+                ws_lambda_def_flat_key_ = flat_key;
+                ws_lambda_def_size_ = sz;
+                ws_lambda_def_ast_gen_ = ast_gen;
+                ws_lambda_def_mut_id_ = mut_id;
+                ws_lambda_def_complete_ = true;
+                ws_lambda_def_rebuilds_.fetch_add(1, std::memory_order_relaxed);
+            }
+            return ws_lambda_def_names_.contains(name);
+        }
+    }
+    [[nodiscard]] std::uint64_t ws_lambda_define_cache_rebuilds_for_test() const noexcept {
+        return ws_lambda_def_rebuilds_.load(std::memory_order_relaxed);
     }
     // Retirement, not forgetting: the dropped closure id keeps resolving to
     // this define (see retire_ir_define_closure_), so a body that resolved
@@ -12339,6 +12383,17 @@ private:
     std::uint64_t tw_ineligible_gen = 0;
     std::unordered_set<TwIneligibleKey6068, TwIneligibleKeyHash6068> tw_ineligible;
     std::atomic<std::size_t> tw_ineligible_count{0};
+    // Issue #6299: complete-set cache for is_workspace_lambda_define.
+    mutable std::shared_mutex ws_lambda_def_mu_;
+    std::uint64_t ws_lambda_def_flat_gen_ = 0;
+    std::uintptr_t ws_lambda_def_flat_key_ = 0;
+    std::uint64_t ws_lambda_def_size_ = 0;
+    std::uint16_t ws_lambda_def_ast_gen_ = 0;
+    std::uint64_t ws_lambda_def_mut_id_ = 0;
+    bool ws_lambda_def_complete_ = false;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        ws_lambda_def_names_;
+    mutable std::atomic<std::uint64_t> ws_lambda_def_rebuilds_{0};
     // Issue #4357: next id for bind_function_define_via_ir. Starts at the
     // high-bit base; each persistent interpreter consumes a disjoint span.
     // Issue #4717: atomic + max-publisher. Dispatch runs a body with the
