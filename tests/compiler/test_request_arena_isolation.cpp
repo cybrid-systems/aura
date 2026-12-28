@@ -3,6 +3,8 @@
 
 #include "test_harness.hpp"
 
+#include "compiler/runtime_shared.h"
+#include "core/region_heap.hh"
 #include "core/request_arena.hh"
 
 #include <print>
@@ -129,6 +131,67 @@ void ac_isolated_counter_on_pop() {
     CHECK(after2 == before2, "promote>0 pop does not increment isolated reclaim");
 }
 
+// Issue #6301: FiberSlabArena claims inside a RequestArenaScope must stay
+// globally owned (owner == 0) and pace file_heap_allocs_since_reclaim so
+// incremental GC does not stall on keep-alive HTTP fibers.
+void ac_fiber_slab_claim_paces_gc_and_skips_request_arena() {
+    std::println("\n--- #6301 fiber slab claim paces GC and skips request arena ---");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    ev.reset_file_heap_allocs_since_reclaim();
+
+    auto* frame = ev.enter_request_arena();
+    CHECK(frame != nullptr, "request arena frame entered for #6301");
+    if (frame == nullptr)
+        return;
+
+    constexpr std::uint64_t kFakeFiberId = 6301;
+    std::string payload = "slab-string-6301";
+    const auto idx = ev.fiber_slab_mint(kFakeFiberId, payload);
+    CHECK(idx != Evaluator::kNoFiberSlot, "fiber_slab_mint returns a valid slot");
+    if (idx != Evaluator::kNoFiberSlot) {
+        CHECK(!ev.is_string_arena_owned(static_cast<std::size_t>(idx)),
+              "fiber slab slot is not attached to transient RequestArenaFrame");
+    }
+    const auto paced = ev.file_heap_allocs_since_reclaim();
+    CHECK(paced > 0, "fiber slab batch claim paces file_heap_allocs_since_reclaim");
+    CHECK(frame->strings_head == nullptr,
+          "pre-claimed fiber slab batch is not pushed onto RequestArenaFrame::strings_head");
+
+    (void)ev.exit_request_arena(frame, make_void());
+    ev.drop_fiber_slab(kFakeFiberId);
+}
+
+// Issue #6300: FlatHashTable published via mint_hash_table inside RequestArena
+// is bulk-reclaimed on arena exit and reuses hash slots without leaking L2.
+void ac_mint_hash_table_reclaims_in_request_arena() {
+    std::println("\n--- #6300 mint_hash_table reclaims in request arena ---");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    const auto reclaimed0 = aura::req_arena::snapshot_stats().arena_reclaimed_total;
+    std::size_t first_idx = 0;
+    std::size_t reused_hits = 0;
+    for (int i = 0; i < 64; ++i) {
+        auto* frame = ev.enter_request_arena();
+        CHECK(frame != nullptr, "request arena frame entered for #6300");
+        if (frame == nullptr)
+            return;
+        auto* ht = ::FlatHashTable::create(16);
+        CHECK(ht != nullptr, "FlatHashTable::create succeeds");
+        if (ht != nullptr) {
+            const auto hidx = ev.mint_hash_table(ht);
+            if (i == 0)
+                first_idx = hidx;
+            else if (hidx == first_idx)
+                ++reused_hits;
+        }
+        (void)ev.exit_request_arena(frame, make_void());
+    }
+    const auto reclaimed1 = aura::req_arena::snapshot_stats().arena_reclaimed_total;
+    CHECK(reclaimed1 >= reclaimed0 + 64, "exit_request_arena reclaims all 64 minted hash tables");
+    CHECK(reused_hits > 0, "hash_reuse_freelist_ reuses reclaimed hash table slots");
+}
+
 } // namespace
 
 int run_test_request_arena_isolation() {
@@ -137,6 +200,8 @@ int run_test_request_arena_isolation() {
     ac_isolated_counter_on_pop();
     ac_zero_promote_request_leaves_no_global_roots();
     ac_promoted_request_result_survives();
+    ac_fiber_slab_claim_paces_gc_and_skips_request_arena();
+    ac_mint_hash_table_reclaims_in_request_arena();
     std::println("=== Passed: {}, Failed: {} ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

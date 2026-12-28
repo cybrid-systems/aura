@@ -439,17 +439,7 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                         return make_void();
                     }
                 }
-                std::size_t hidx = 0;
-                {
-                    // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                    // (double free). Index read, push and stamp are one critical section.
-                    std::scoped_lock hlock(ev.hash_tables_mutex());
-                    std::scoped_lock slock(ev.alloc_storage_lock_);
-                    hidx = g_hash_tables.size();
-                    g_hash_tables.push_back(ht);
-                    aura_hash_stamp_new_table_owner();
-                }
-                return make_hash(hidx);
+                return make_hash(ev.mint_hash_table(ht));
             };
             auto push_str = [&](std::string s) -> EvalValue {
                 auto i = ev.string_heap_.mint(std::move(s));
@@ -3397,6 +3387,8 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             const auto esnap = aura::escape::global_state().snapshot();
             const auto asnap = aura::perf_obs::snapshot_alloc();
             const auto rsnap = aura::req_arena::snapshot_stats();
+            const auto reg = aura::region_heap::global_heap().snapshot();
+            const auto gc_summary = aura::gc_trace::snapshot_summary();
             std::uint64_t total_alloc_bytes = 0;
             for (const auto& st : asnap.by_type)
                 total_alloc_bytes += st.bytes;
@@ -3414,7 +3406,7 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                     : 0;
             primitives_detail::StatsKvTable insert_kv(
                 ev, string_heap,
-                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour)));
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFortyEight)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", ::aura::scale::kLiteralRH);
@@ -3427,8 +3419,22 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("static-escape", static_cast<std::int64_t>(esnap.static_escape));
             insert_kv("total-alloc-bytes", static_cast<std::int64_t>(total_alloc_bytes));
             insert_kv("shared-heap-bytes", static_cast<std::int64_t>(shared_heap_bytes));
+            // Issue #6302: keep fiber-arena-bytes for backward compatibility,
+            // export explicit cumulative fiber-arena-alloc-bytes-total, and
+            // surface resident RegionHeap + GC cycle counters alongside it.
             insert_kv("fiber-arena-bytes",
                       static_cast<std::int64_t>(rsnap.arena_alloc_bytes_total));
+            insert_kv("fiber-arena-alloc-bytes-total",
+                      static_cast<std::int64_t>(rsnap.arena_alloc_bytes_total));
+            insert_kv("region-committed-bytes", static_cast<std::int64_t>(reg.committed_bytes));
+            insert_kv("region-live-bytes", static_cast<std::int64_t>(reg.live_bytes));
+            insert_kv("region-free-bytes", static_cast<std::int64_t>(reg.free_bytes));
+            insert_kv("region-l3-bytes", static_cast<std::int64_t>(reg.l3_bytes));
+            insert_kv("region-superblocks", static_cast<std::int64_t>(reg.superblocks));
+            insert_kv("region-returned-bytes", static_cast<std::int64_t>(reg.returned_bytes));
+            insert_kv("gc-cycles-full", static_cast<std::int64_t>(gc_summary.cycles_full));
+            insert_kv("gc-cycles-minor", static_cast<std::int64_t>(gc_summary.cycles_minor));
+            insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
             insert_kv("stack-replaced-objs", static_cast<std::int64_t>(esnap.stack_replaced_objs));
             insert_kv("stack-replaced-bytes",
                       static_cast<std::int64_t>(esnap.stack_replaced_bytes));
@@ -14300,17 +14306,7 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
                         return make_void();
                     }
                 }
-                std::size_t hidx = 0;
-                {
-                    // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                    // (double free). Index read, push and stamp are one critical section.
-                    std::scoped_lock hlock(ev.hash_tables_mutex());
-                    std::scoped_lock slock(alloc_lock);
-                    hidx = g_hash_tables.size();
-                    g_hash_tables.push_back(ht);
-                    aura_hash_stamp_new_table_owner();
-                }
-                return make_hash(hidx);
+                return make_hash(ev.mint_hash_table(ht));
             };
             // Issue #1517: pull live pipeline enforcement counters.
             std::uint64_t enforce = 0;

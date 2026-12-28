@@ -606,18 +606,11 @@ namespace {
                 return make_void();
             }
         }
-        std::size_t hidx = 0;
-        {
-            // Deadlock-avoiding acquisition: callers publish hash tables from
-            // server request fibers while other evaluator hash readers hold
-            // one of these two locks; sequential hlock/slock inverted against
-            // an alloc_storage -> hash_tables reader and wedged workers.
-            std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
-            hidx = g_hash_tables.size();
-            g_hash_tables.push_back(ht);
-            aura_hash_stamp_new_table_owner();
-        }
-        return make_hash(hidx);
+        // Issue #6300: publish through mint_hash_table so request hashes are
+        // owned by this evaluator, tracked by RequestArena, reused via
+        // hash_reuse_freelist_, and reclaimable by GC (instead of leaking ~2 KiB
+        // per HTTP request in RegionHeap L2).
+        return make_hash(ev.mint_hash_table(ht));
     }
     EvalValue http_response_value(Evaluator& ev, const HttpCaptured& cap) {
         std::vector<std::pair<std::string, EvalValue>> fields;

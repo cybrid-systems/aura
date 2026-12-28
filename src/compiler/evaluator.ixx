@@ -13891,11 +13891,38 @@ public:
     // a single fiber, so stamping the whole claim with the claiming tenant
     // is exactly the #4428 record every one of those mints would have
     // written — in ONE pass under the claim lock instead of per mint.
+    // Issue #6301: FiberSlabArena pre-claims fiber-scoped batches (256..8192
+    // slots) that outlive individual per-request RequestArena frames on
+    // keep-alive fibers, and LockedStringHeap::release_arena_slots skips
+    // claimed slots. Never attach pre-claimed slab slots to a transient
+    // RequestArenaFrame (which would skip GC pacing and leave exit_request_arena
+    // releasing 0 slots); keep owner = 0 and pace the shared collector once per
+    // batch.
+    void note_fiber_slab_claim(std::span<const std::uint64_t> slots) noexcept {
+        if (slots.empty())
+            return;
+        std::size_t top = 0;
+        for (const auto raw_idx : slots) {
+            const auto idx = static_cast<std::size_t>(raw_idx);
+            if (idx < string_arena_owner_.size())
+                string_arena_owner_[idx] = 0;
+            inc_gc_note_string_mint(idx);
+            top = std::max(top, idx);
+        }
+        file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(slots.size()),
+                                                  std::memory_order_relaxed);
+        if (!tenant_stamps_observable())
+            return;
+        if (string_slot_tenants_.size() <= top)
+            string_slot_tenants_.resize(top + 1, 0);
+        const auto tenant = capability_tenant_id_ + 1;
+        for (const auto raw_idx : slots)
+            string_slot_tenants_[static_cast<std::size_t>(raw_idx)] = tenant;
+    }
     static std::uint64_t fiber_slab_stamp_thunk(void* ctx,
                                                 std::span<const std::uint64_t> slots) noexcept {
         auto* ev = static_cast<Evaluator*>(ctx);
-        for (const auto idx : slots)
-            ev->note_inrange_string_mint(static_cast<std::size_t>(idx));
+        ev->note_fiber_slab_claim(slots);
         return ev->capability_tenant_id_ + 1;
     }
     // Issue #6095: called under alloc_storage_lock_ by LockedStringHeap to
@@ -14080,10 +14107,11 @@ public:
     // primitive does); alloc_storage_lock_ is recursive, so the caller
     // may already hold it too.
     [[nodiscard]] std::size_t mint_hash_table(FlatHashTable* ht) {
-        // Issue #6008: lock the process-global registry even when a caller
-        // forgot to take hash_tables_mutex() first (recursive re-entry).
-        std::scoped_lock hlock(aura_hash_registry_mutex());
-        std::scoped_lock lock(alloc_storage_lock_);
+        // Issue #6008/#6300: acquire registry + alloc_storage locks together
+        // (deadlock-avoiding) so server request fibers can publish through
+        // mint_hash_table without inverting against alloc_storage -> registry
+        // readers.
+        std::scoped_lock lock(aura_hash_registry_mutex(), alloc_storage_lock_);
         note_sticky_young_hash_alloc();
         std::size_t hidx = 0;
         bool reused = false;

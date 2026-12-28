@@ -2169,17 +2169,7 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             mf_mailbox_hold_exit_fields(insert_kv);
             mf_mailbox_boundary_fields(insert_kv);
             mf_mailbox_slo_fields(insert_kv);
-            std::size_t hidx = 0;
-            {
-                // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                // (double free). Index read, push and stamp are one critical section.
-                std::scoped_lock hlock(ev.hash_tables_mutex());
-                std::scoped_lock slock(ev.alloc_storage_lock_);
-                hidx = g_hash_tables.size();
-                g_hash_tables.push_back(ht);
-                aura_hash_stamp_new_table_owner();
-            }
-            return make_hash(hidx);
+            return make_hash(ev.mint_hash_table(ht));
         });
 }
 void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& ev) {
@@ -2254,17 +2244,7 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             (insert_kv("schema-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
             (insert_kv("signature-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
             insert_kv("join-drain-wired", 1);
-            std::size_t hidx = 0;
-            {
-                // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                // (double free). Index read, push and stamp are one critical section.
-                std::scoped_lock hlock(ev.hash_tables_mutex());
-                std::scoped_lock slock(ev.alloc_storage_lock_);
-                hidx = g_hash_tables.size();
-                g_hash_tables.push_back(ht);
-                aura_hash_stamp_new_table_owner();
-            }
-            return make_hash(hidx);
+            return make_hash(ev.mint_hash_table(ht));
         });
 }
 void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, Evaluator& ev) {
