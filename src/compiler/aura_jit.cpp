@@ -1050,6 +1050,71 @@ static StaticFloats static_float_slots(const FlatFunction& fn,
     }
     return out;
 }
+// Issue #6307: compute which local slots are provably safe for JIT
+// narrow_evidence CastOp elision. A slot is eligible ONLY if:
+//  1. It is NOT escaped according to flat_fn.escape_map (when present).
+//  2. It is NOT written more than once (no set!/reassignment).
+//  3. It is NOT read from a mutable/shared cell or global (OpCellGet,
+//     OpTopCellLoad) or produced by a dynamic call / closure / capture.
+//  4. It is NOT copied from an unsafe slot via OpLocal.
+namespace {
+    std::vector<std::uint8_t> safe_narrow_cast_slots(const FlatFunction& flat_fn) {
+        const uint32_t slot_count = flat_fn.local_count;
+        std::vector<std::uint8_t> safe(slot_count, 1);
+        std::vector<uint32_t> def_count(slot_count, 0);
+        if (flat_fn.escape_map != nullptr) {
+            const std::span escape_kinds(flat_fn.escape_map, slot_count);
+            for (uint32_t idx = 0; idx < slot_count; ++idx) {
+                if (aura::escape::is_escaped(escape_kinds[idx]))
+                    safe[idx] = 0;
+            }
+        }
+        const std::span blocks(flat_fn.blocks, flat_fn.num_blocks);
+        for (const auto& flat_block : blocks) {
+            const std::span instrs(flat_block.instructions, flat_block.num_instructions);
+            for (const auto& inst : instrs) {
+                if (inst.opcode == OpCellSet && inst.ops[0] < slot_count)
+                    safe[inst.ops[0]] = 0;
+                uint32_t res_slot = 0;
+                if (!ir_result_slot(inst, res_slot) || res_slot >= slot_count)
+                    continue;
+                if (++def_count[res_slot] > 1)
+                    safe[res_slot] = 0;
+                switch (inst.opcode) {
+                    case OpCellGet:
+                    case OpTopCellLoad:
+                    case OpNewCell:
+                    case OpMakeClosure:
+                    case OpCapture:
+                    case OpCaptureRef:
+                    case OpCall:
+                    case OpApply:
+                    case OpPrimCall:
+                    case OpHashRef:
+                        safe[res_slot] = 0;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        for (bool changed = true; changed;) {
+            changed = false;
+            for (const auto& flat_block : blocks) {
+                const std::span instrs(flat_block.instructions, flat_block.num_instructions);
+                for (const auto& inst : instrs) {
+                    if (inst.opcode == OpLocal && inst.ops[0] < slot_count &&
+                        inst.ops[1] < slot_count && safe[inst.ops[0]] != 0 &&
+                        safe[inst.ops[1]] == 0) {
+                        safe[inst.ops[0]] = 0;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return safe;
+    }
+} // namespace
 // Issue #4601: env slots whose cell read can be hoisted to function
 // entry. A slot qualifies when it is the destination of exactly one OpArg
 // (so the cell id is stable for the whole activation), is inside the env
@@ -1238,6 +1303,8 @@ struct LLVMBuilder {
     // and the statically-float cell set, kept for the scalar-pair pass.
     std::vector<std::uint8_t> sf_slot{};
     std::vector<std::uint8_t> sf_cell{};
+    // Issue #6307: slots eligible for narrow_evidence CastOp elision.
+    std::vector<std::uint8_t> safe_narrow_slots{};
     // Issue #4605 §1: the scalar-replaced pair nodes and the provably-float
     // field of each of them (bit0 = car, bit1 = cdr). Computed together
     // with the float facts (setup_l1_slots).
@@ -1319,6 +1386,7 @@ struct LLVMBuilder {
     // statically-float slots (raw-double shadows, the #4522 machinery).
     // Call after llvm_locals / flocals exist, with irb in the entry block.
     void setup_l1_slots(const FlatFunction& fn) {
+        safe_narrow_slots = safe_narrow_cast_slots(fn);
         pcells.assign(fn.local_count, nullptr);
         pcell_f.assign(fn.local_count, 0);
         if (!jit_l1_enabled())
@@ -5105,15 +5173,22 @@ public:
                 // interpreter, which re-runs the CastOp through the same
                 // face and refuses with commit-readiness-refused.
                 emit_per_op_readiness_gate(cur_block, cur_instr);
-                // Issue #538: narrow_evidence-proved identity — forward
-                // without runtime cast (DCE may have missed this on
-                // incremental paths).
+                // Issue #538 / #6307: narrow_evidence-proved identity — only
+                // elide runtime CastOp when the source slot is provably an
+                // unescaped, non-cell, single-assignment local.
                 if (inst.narrow_evidence != 0) {
-                    aura::compiler::jit_typed_mutation::record_narrow_evidence_hit();
-                    aura::compiler::jit_typed_mutation::record_cast_elided_in_l2();
-                    aura::compiler::typed_audit::capture_jit_hotpath_audit("jit-cast-elided-l2");
-                    store(inst.ops[0], load(inst.ops[1]));
-                    return true;
+                    const bool src_safe = inst.ops[1] < safe_narrow_slots.size() &&
+                                          safe_narrow_slots[inst.ops[1]] != 0;
+                    if (src_safe) {
+                        contract_assert(inst.ops[1] < safe_narrow_slots.size());
+                        aura::compiler::jit_typed_mutation::record_narrow_evidence_hit();
+                        aura::compiler::jit_typed_mutation::record_cast_elided_in_l2();
+                        aura::compiler::typed_audit::capture_jit_hotpath_audit(
+                            "jit-cast-elided-l2");
+                        store(inst.ops[0], load(inst.ops[1]));
+                        return true;
+                    }
+                    aura::compiler::jit_typed_mutation::record_narrow_evidence_elision_blocked();
                 }
                 auto val = load(inst.ops[1]);
                 // Issue #5933: ops[3] carries line<<16|col; pack it above

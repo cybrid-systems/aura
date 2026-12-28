@@ -166,6 +166,29 @@ static void bump_linear_occurrence_predicate_safe(void* metrics) {
     static_cast<struct CompilerMetrics*>(metrics)->linear_occurrence_predicate_safe_total.fetch_add(
         1, std::memory_order_relaxed);
 }
+// Issue #6307: iterative check whether any (set! var ...) in root mutates var_name.
+bool subtree_mutates_var(const FlatAST& flat, const StringPool& pool, NodeId root,
+                         std::string_view var_name) {
+    if (root == NULL_NODE || root >= flat.size())
+        return false;
+    std::vector<NodeId> stack;
+    stack.push_back(root);
+    while (!stack.empty()) {
+        const NodeId nid = stack.back();
+        stack.pop_back();
+        if (nid == NULL_NODE || nid >= flat.size())
+            continue;
+        const auto nv = flat.get(nid);
+        if (nv.tag == NodeTag::Set && nv.sym_id != INVALID_SYM &&
+            pool.resolve(nv.sym_id) == var_name)
+            return true;
+        for (const NodeId ch : nv.children) {
+            if (ch != NULL_NODE)
+                stack.push_back(ch);
+        }
+    }
+    return false;
+}
 bool subtree_has_linear_ops(const FlatAST& flat, NodeId root) {
     // Issue #4682 step 5b: exact short-circuit on the #4598 live counter.
     if (!flat.has_linear_ops_live())
@@ -9501,6 +9524,12 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
             if (check_mode)
                 m->stale_check_narrow_prevented_total.fetch_add(1, std::memory_order_relaxed);
         }
+    } else if (occ && !occ->var_name.empty() &&
+               subtree_mutates_var(flat, pool, flat.root, occ->var_name)) {
+        // Issue #6307: variable is mutated via set! (directly or through a captured closure);
+        // never apply occurrence narrowing or emit narrow_evidence.
+        occ = std::nullopt;
+        last_if_narrowing_ = 0;
     } else if (occ && !occ->is_negation) {
         last_if_narrowing_ = compute_if_narrowing_evidence_mask(flat, pool, cond_id, *occ);
         if (check_mode && cs_.metrics_)

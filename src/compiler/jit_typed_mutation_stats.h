@@ -12,6 +12,7 @@ inline std::atomic<std::uint64_t> narrow_evidence_hits_total{0};
 inline std::atomic<std::uint64_t> cast_elided_in_l2_total{0};
 inline std::atomic<std::uint64_t> linear_state_optimized_total{0};
 inline std::atomic<std::uint64_t> type_propagation_stamped_total{0};
+inline std::atomic<std::uint64_t> narrow_evidence_elision_blocked_total{0};
 
 inline void record_narrow_evidence_hit() noexcept {
     narrow_evidence_hits_total.fetch_add(1, std::memory_order_relaxed);
@@ -27,6 +28,10 @@ inline void record_linear_state_optimized() noexcept {
 
 inline void record_type_propagation_stamp() noexcept {
     type_propagation_stamped_total.fetch_add(1, std::memory_order_relaxed);
+}
+
+inline void record_narrow_evidence_elision_blocked() noexcept {
+    narrow_evidence_elision_blocked_total.fetch_add(1, std::memory_order_relaxed);
 }
 
 } // namespace aura::compiler::jit_typed_mutation

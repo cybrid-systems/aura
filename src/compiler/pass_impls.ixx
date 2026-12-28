@@ -1557,6 +1557,26 @@ public:
                 // Issue #2611: stamp deopt meta (mid + narrow_evidence + type_tag)
                 // before replacing CastOp so Agents can join later deopt to MutationLog.
                 if (instr.narrow_evidence != 0) {
+                    auto is_unsafe_narrow_src = [](aura::ir::IROpcode opcode) noexcept {
+                        switch (opcode) {
+                            case aura::ir::IROpcode::CellGet:
+                            case aura::ir::IROpcode::TopCellLoad:
+                            case aura::ir::IROpcode::NewCell:
+                            case aura::ir::IROpcode::MakeClosure:
+                            case aura::ir::IROpcode::Capture:
+                            case aura::ir::IROpcode::CaptureRef:
+                            case aura::ir::IROpcode::Call:
+                            case aura::ir::IROpcode::Apply:
+                            case aura::ir::IROpcode::PrimCall:
+                            case aura::ir::IROpcode::HashRef:
+                                return true;
+                            default:
+                                return false;
+                        }
+                    };
+                    auto* narrow_src = find_source(ops[1]);
+                    const bool narrow_src_safe =
+                        narrow_src != nullptr && !is_unsafe_narrow_src(narrow_src->opcode);
                     auto elide_local = [&](std::uint32_t tid) {
                         // Issue #2611: site = block|instr|result; mid from provenance.
                         const auto site = aura::compiler::dce_deopt::make_site_key(
@@ -1577,7 +1597,8 @@ public:
                         note_elim_ast(elim_ast_nid);
                         changed = true;
                     };
-                    if (auto* src = find_source(ops[1])) {
+                    if (narrow_src_safe) {
+                        auto* src = narrow_src;
                         // 6a: concrete type_id identity under evidence
                         if (instr.type_id != 0 && src->type_id != 0 &&
                             src->type_id == instr.type_id) {
@@ -1596,7 +1617,7 @@ public:
                         }
                     }
                     // 6c: Dynamic target + narrow_evidence → passthrough
-                    if (target_tag >= 3) {
+                    if (narrow_src_safe && target_tag >= 3) {
                         elide_local(instr.type_id);
                         continue;
                     }
@@ -1943,10 +1964,30 @@ private:
                 const auto cast_ev = func.narrow_evidence_[i];
                 (void)result_slot;
 
-                // Rule 6 (#629 / #1925): narrow_evidence-proved elision
+                // Rule 6 (#629 / #1925 / #6307): narrow_evidence-proved elision
                 if (cast_ev != 0) {
-                    if (auto src_opt = find_source_idx(value_slot)) {
-                        const auto si = *src_opt;
+                    auto is_unsafe_narrow_op = [](aura::ir::IROpcode opcode) noexcept {
+                        switch (opcode) {
+                            case aura::ir::IROpcode::CellGet:
+                            case aura::ir::IROpcode::TopCellLoad:
+                            case aura::ir::IROpcode::NewCell:
+                            case aura::ir::IROpcode::MakeClosure:
+                            case aura::ir::IROpcode::Capture:
+                            case aura::ir::IROpcode::CaptureRef:
+                            case aura::ir::IROpcode::Call:
+                            case aura::ir::IROpcode::Apply:
+                            case aura::ir::IROpcode::PrimCall:
+                            case aura::ir::IROpcode::HashRef:
+                                return true;
+                            default:
+                                return false;
+                        }
+                    };
+                    auto src_opt_check = find_source_idx(value_slot);
+                    const bool soa_src_safe = src_opt_check.has_value() &&
+                                              !is_unsafe_narrow_op(func.opcodes_[*src_opt_check]);
+                    if (soa_src_safe) {
+                        const auto si = *src_opt_check;
                         const auto src_tid = func.type_ids_[si];
                         const auto src_ev = func.narrow_evidence_[si];
                         // 6a: concrete type_id identity under evidence
@@ -1968,7 +2009,7 @@ private:
                         }
                     }
                     // 6c: Dynamic target + narrow_evidence → passthrough
-                    if (target_tag >= 3) {
+                    if (soa_src_safe && target_tag >= 3) {
                         elide_local(i, cast_tid, cast_ev, target_tag);
                         ++narrow_evidence_hits_;
                         continue;
@@ -3186,7 +3227,11 @@ private:
                                 ++narrow_propagated_;
                                 ++progress;
                             }
-                        } else if (snit != slot_narrow.end() && snit->second != 0) {
+                        } else if (snit != slot_narrow.end() && snit->second != 0 &&
+                                   (instr.type_id == 0 ||
+                                    (sit != slot_type_id.end() && sit->second == instr.type_id))) {
+                            // Issue #6307: only propagate narrow_evidence across CastOp
+                            // when target type is unspecified or matches source type.
                             instr.narrow_evidence = snit->second;
                             slot_narrow[slot] = snit->second;
                             ++narrow_propagated_;

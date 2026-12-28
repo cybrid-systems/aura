@@ -224,6 +224,58 @@ int main() {
               "#6306 is_subtype does not leak TypeRegistry entries (incl. higher-rank)");
     }
 
+
+    // ── #6307 (P0-5): Narrowing + set! / closure escape must NOT elide runtime type checks ──
+    {
+        CompilerService svc;
+
+        // Direct set! inside (if (integer? x) ...) invalidates narrowing; (+ x 1) must fail.
+        auto def1 = svc.eval(R"(
+            (define f-set-narrow
+              (lambda (x)
+                (if (integer? x)
+                    (begin
+                      (set! x "bad")
+                      (+ x 1))
+                    0)))
+        )");
+        CHECK(def1.has_value(), "#6307 define f-set-narrow");
+        auto res1 = svc.eval("(f-set-narrow 10)");
+        CHECK(is_type_error_result(res1),
+              "#6307 (if (integer? x) (begin (set! x \"bad\") (+ x 1)) 0) triggers runtime error");
+
+        // Closure-captured set! mutating a let-cell x after (integer? x) must also trigger runtime
+        // error.
+        auto def2 = svc.eval(R"(
+            (define f-escape-narrow
+              (lambda (init)
+                (let ((x init))
+                  (let ((clobber (lambda () (set! x "bad"))))
+                    (if (integer? x)
+                        (begin
+                          (clobber)
+                          (+ x 1))
+                        0)))))
+        )");
+        CHECK(def2.has_value(), "#6307 define f-escape-narrow");
+        auto res2 = svc.eval("(f-escape-narrow 10)");
+        CHECK(is_type_error_result(res2),
+              "#6307 closure-escaped set! after (integer? x) triggers runtime error");
+
+        // Safe immutable narrowing still works cleanly.
+        auto def3 = svc.eval(R"(
+            (define f-safe-narrow
+              (lambda (x)
+                (if (integer? x) (+ x 1) 0)))
+        )");
+        CHECK(def3.has_value(), "#6307 define f-safe-narrow");
+        auto res3 = svc.eval("(f-safe-narrow 41)");
+        CHECK(res3.has_value() && is_int(*res3) && as_int(*res3) == 42,
+              "#6307 safe unmutated (if (integer? x) (+ x 1) 0) returns 42");
+
+        svc.quiesce_background_workers();
+    }
+
     std::println("test_type_system_soundness_hardening: {}/{} passed", g_passed,
                  g_passed + g_failed);
     return g_failed == 0 ? 0 : 1;
