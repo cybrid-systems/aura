@@ -7137,6 +7137,14 @@ public:
                             }
                         }
                     }
+                    // Issue #6314: tier worker never re-reads AOT snapshots
+                    // after optional disk-cache serialization; release the
+                    // per-function snapshot and last_module_ immediately so
+                    // unique __tieraot_<key> LLVMContexts do not accumulate.
+                    if (p) {
+                        (void)jit->release_aot_snapshot(job->fn.name);
+                        jit->release_last_module_snapshot();
+                    }
                     const auto lowered =
                         jit->metrics().l1_self_call_total.load(std::memory_order_relaxed) - before;
                     raw_ok = p != nullptr;

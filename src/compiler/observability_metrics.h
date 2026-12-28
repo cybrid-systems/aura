@@ -8728,6 +8728,8 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> aot_per_function_object_total{0};   // #1516
     std::atomic<std::uint64_t> aot_per_function_miss_total{0};     // #1516
     std::atomic<std::uint64_t> aot_last_module_object_total{0};    // #1516
+    std::atomic<std::uint64_t> aot_live_contexts{0};               // #6314
+    std::atomic<std::uint64_t> aot_snapshot_evictions_total{0};    // #6314
     std::atomic<std::uint64_t> interpreter_exception_ops_total{0}; // #1516
     std::atomic<std::uint64_t> jit_exception_opcode_mask{0};       // #1516
 

@@ -843,6 +843,51 @@ void RegSplitParts::register_json_codec_primitives(
                 return types::make_string(sid);
             }
 
+            // RFC 8259: every code unit < 0x20 is escaped. std/json
+            // json-escape strips the quotes this emits, so the two
+            // paths share this table.
+            const auto escape_json_string = [](std::string_view str) -> std::string {
+                std::string r;
+                r.reserve(str.size() + 2);
+                r.push_back('"');
+                for (unsigned char c : str) {
+                    switch (c) {
+                        case '"':
+                            r += "\\\"";
+                            break;
+                        case '\\':
+                            r += "\\\\";
+                            break;
+                        case '\b':
+                            r += "\\b";
+                            break;
+                        case '\f':
+                            r += "\\f";
+                            break;
+                        case '\n':
+                            r += "\\n";
+                            break;
+                        case '\r':
+                            r += "\\r";
+                            break;
+                        case '\t':
+                            r += "\\t";
+                            break;
+                        default:
+                            if (c < ::aura::scale::kMask20) {
+                                constexpr char hex[] = "0123456789abcdef";
+                                r += "\\u00";
+                                r.push_back(hex[c >> 4]);
+                                r.push_back(hex[c & 0x0f]);
+                            } else {
+                                r.push_back(static_cast<char>(c));
+                            }
+                    }
+                }
+                r.push_back('"');
+                return r;
+            };
+
             // Use explicit std::function for recursion
             std::function<std::string(const types::EvalValue&)> to_json;
             to_json = [&](const types::EvalValue& v) -> std::string {
@@ -859,48 +904,9 @@ void RegSplitParts::register_json_codec_primitives(
                 }
                 if (types::is_string(v)) {
                     auto idx = types::as_string_idx(v);
-                    std::string str =
-                        (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
-                    // RFC 8259: every code unit < 0x20 is escaped. std/json
-                    // json-escape strips the quotes this emits, so the two
-                    // paths share this table.
-                    std::string r = "\"";
-                    for (unsigned char c : str) {
-                        switch (c) {
-                            case '"':
-                                r += "\\\"";
-                                break;
-                            case '\\':
-                                r += "\\\\";
-                                break;
-                            case '\b':
-                                r += "\\b";
-                                break;
-                            case '\f':
-                                r += "\\f";
-                                break;
-                            case '\n':
-                                r += "\\n";
-                                break;
-                            case '\r':
-                                r += "\\r";
-                                break;
-                            case '\t':
-                                r += "\\t";
-                                break;
-                            default:
-                                if (c < ::aura::scale::kMask20) {
-                                    constexpr char hex[] = "0123456789abcdef";
-                                    r += "\\u00";
-                                    r.push_back(hex[c >> 4]);
-                                    r.push_back(hex[c & 0x0f]);
-                                } else {
-                                    r.push_back(static_cast<char>(c));
-                                }
-                        }
-                    }
-                    r += '\"';
-                    return r;
+                    std::string_view sv =
+                        (idx < string_heap.size()) ? string_heap.view_at(idx) : std::string_view{};
+                    return escape_json_string(sv);
                 }
                 if (types::is_bool(v))
                     return types::as_bool(v) ? "true" : "false";
@@ -945,7 +951,15 @@ void RegSplitParts::register_json_codec_primitives(
                             if (!first)
                                 r += ",";
                             first = false;
-                            r += to_json(EvalValue{keys[i - 1]});
+                            // Issue #6313: RFC 8259 requires JSON object member
+                            // names to be quoted strings. Coerce non-string keys
+                            // (e.g. integer hash keys) to escaped JSON strings.
+                            const EvalValue key_val{keys[i - 1]};
+                            if (types::is_string(key_val)) {
+                                r += to_json(key_val);
+                            } else {
+                                r += escape_json_string(to_json(key_val));
+                            }
                             r += ":";
                             r += to_json(EvalValue{vals[i - 1]});
                         }

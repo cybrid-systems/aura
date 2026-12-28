@@ -77,11 +77,11 @@
   (sort xs (lambda (a b) (< (f a) (f b)))))
 
 (define (qd-rng seed gen slot)
-  (hash 0 (hash-ref (evo:rng seed gen slot) "state" 1)))
+  (hash "0" (hash-ref (evo:rng seed gen slot) "state" 1)))
 
 (define (qd-rand! r)
-  (let ((n (modulo (+ (* (hash-ref r 0 1) 1103515245) 12345) 2147483647)))
-    (hash-set! r 0 n)
+  (let ((n (modulo (+ (* (hash-ref r "0" 1) 1103515245) 12345) 2147483647)))
+    (hash-set! r "0" n)
     (/ n 2147483647.0)))
 
 (define (qd-rand-int! r n)

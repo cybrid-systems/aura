@@ -12,4 +12,16 @@
   (check= "[[1],[2]]" (json-encode (vector (vector 1) (list 2))))
   (check= "[\"a\\\"b\"]" (json-encode (vector "a\"b"))))
 
+(test-case "encode non-string hash keys" (hash "issue" 6313)
+  (check= "{\"0\":285959716}" (json-encode (hash 0 285959716)))
+  (check= "{\"-7\":42}" (json-encode (hash -7 42)))
+  (check= "{\"1.5\":\"ok\"}" (json-encode (hash 1.5 "ok")))
+  (check= "{\"true\":1}" (json-encode (hash #t 1)))
+  (check= "{\"false\":0}" (json-encode (hash #f 0)))
+  (check= "{\"null\":9}" (json-encode (hash (void) 9)))
+  (let* ((encoded (json-encode (hash "rng" (hash 0 285959716))))
+         (decoded (json-parse encoded)))
+    (check= "{\"rng\":{\"0\":285959716}}" encoded)
+    (check= 285959716 (hash-ref (hash-ref decoded "rng" (hash)) "0" -1))))
+
 (test-finish)

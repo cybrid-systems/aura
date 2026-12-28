@@ -8,6 +8,7 @@
 #include "compiler/function_hashes.hh" // Issue #6168: function interface/body hashes
 #include "compiler/stackmap.hh"        // Issue #6172: LLVM StackMap v3 roots
 #include <bit>
+#include <list>
 #include <string_view>
 #include "aura_jit.h"
 #include "aura_jit_bridge.h"
@@ -5831,6 +5832,21 @@ private:
     std::unordered_map<std::string, std::shared_ptr<llvm::LLVMContext>,
                        aura::core::TransparentStringHash, std::equal_to<>>
         fn_aot_contexts_;
+    // Issue #6314: LRU order (front = MRU, back = LRU) and cap for
+    // fn_aot_modules_ / fn_aot_contexts_. Guarded by compile_mtx_.
+    std::list<std::string> aot_lru_order_;
+    std::unordered_map<std::string, std::list<std::string>::iterator,
+                       aura::core::TransparentStringHash, std::equal_to<>>
+        aot_lru_pos_;
+    std::size_t max_aot_snapshots_{[]() -> std::size_t {
+        if (const char* env = std::getenv("AURA_JIT_MAX_AOT_SNAPSHOTS")) {
+            char* end = nullptr;
+            const unsigned long long parsed = std::strtoull(env, &end, 10);
+            if (end != env && end && *end == '\0')
+                return static_cast<std::size_t>(parsed);
+        }
+        return AuraJIT::kDefaultMaxAotSnapshots;
+    }()};
     std::function<void()> compile_begin_hook_;
     std::function<void()> before_publish_hook_;
 
@@ -6095,18 +6111,104 @@ public:
     void bump_global_generation() noexcept {
         global_generation_.fetch_add(1, std::memory_order_acq_rel);
     }
-    void erase_aot_context(std::string_view name) { fn_aot_contexts_.erase(std::string(name)); }
-    void erase_aot_contexts_with_prefix(std::string_view prefix) {
-        const std::string base(prefix);
-        const std::string prefixed = base + "#";
-        for (auto it = fn_aot_contexts_.begin(); it != fn_aot_contexts_.end();) {
-            if (it->first == base || it->first.rfind(prefixed, 0) == 0)
-                it = fn_aot_contexts_.erase(it);
-            else
-                ++it;
+    // Issue #6314: all AOT snapshot mutations run under compile_mtx_ and
+    // destroy llvm::Module BEFORE releasing its owning llvm::LLVMContext.
+    void sync_aot_live_metric_locked(AuraJIT::Metrics* metrics) const noexcept {
+        contract_assert(fn_aot_modules_.size() == fn_aot_contexts_.size());
+        contract_assert(fn_aot_modules_.size() == aot_lru_order_.size());
+        contract_assert(fn_aot_modules_.size() == aot_lru_pos_.size());
+        if (metrics) {
+            metrics->aot_live_contexts.store(static_cast<std::uint64_t>(fn_aot_contexts_.size()),
+                                             std::memory_order_relaxed);
         }
     }
-    void clear_aot_contexts() { fn_aot_contexts_.clear(); }
+    bool erase_aot_snapshot_locked(std::string_view name, AuraJIT::Metrics* metrics) {
+        const std::string key(name);
+        const bool existed = fn_aot_modules_.erase(key) > 0;
+        fn_aot_contexts_.erase(key);
+        if (auto pos_it = aot_lru_pos_.find(key); pos_it != aot_lru_pos_.end()) {
+            aot_lru_order_.erase(pos_it->second);
+            aot_lru_pos_.erase(pos_it);
+        }
+        sync_aot_live_metric_locked(metrics);
+        return existed;
+    }
+    void enforce_aot_snapshot_limit_locked(AuraJIT::Metrics* metrics) {
+        while (fn_aot_modules_.size() > max_aot_snapshots_ && !aot_lru_order_.empty()) {
+            const std::string victim = aot_lru_order_.back();
+            aot_lru_order_.pop_back();
+            aot_lru_pos_.erase(victim);
+            // Destroy Module first while its LLVMContext is still alive.
+            fn_aot_modules_.erase(victim);
+            fn_aot_contexts_.erase(victim);
+            if (metrics)
+                metrics->aot_snapshot_evictions_total.fetch_add(1, std::memory_order_relaxed);
+        }
+        sync_aot_live_metric_locked(metrics);
+    }
+    void store_aot_snapshot_locked(const std::string& fn_name, std::unique_ptr<llvm::Module> mod,
+                                   std::shared_ptr<llvm::LLVMContext> ctx,
+                                   AuraJIT::Metrics* metrics) {
+        // Erase prior entry first (Module before Context).
+        (void)erase_aot_snapshot_locked(fn_name, metrics);
+        if (max_aot_snapshots_ == 0 || !mod || !ctx) {
+            mod.reset();
+            ctx.reset();
+            sync_aot_live_metric_locked(metrics);
+            return;
+        }
+        fn_aot_modules_.emplace(fn_name, std::move(mod));
+        fn_aot_contexts_.emplace(fn_name, std::move(ctx));
+        aot_lru_order_.push_front(fn_name);
+        aot_lru_pos_.emplace(fn_name, aot_lru_order_.begin());
+        enforce_aot_snapshot_limit_locked(metrics);
+    }
+    void touch_aot_snapshot_locked(std::string_view name) {
+        if (auto pos_it = aot_lru_pos_.find(name); pos_it != aot_lru_pos_.end()) {
+            aot_lru_order_.splice(aot_lru_order_.begin(), aot_lru_order_, pos_it->second);
+        }
+    }
+    void erase_aot_snapshots_with_prefix_locked(std::string_view prefix,
+                                                AuraJIT::Metrics* metrics) {
+        const std::string base(prefix);
+        const std::string prefixed = base + "#";
+        std::vector<std::string> victims;
+        for (const auto& entry : fn_aot_modules_) {
+            if (entry.first == base || entry.first.rfind(prefixed, 0) == 0)
+                victims.push_back(entry.first);
+        }
+        for (const auto& victim : victims) {
+            fn_aot_modules_.erase(victim);
+            fn_aot_contexts_.erase(victim);
+            if (auto pos_it = aot_lru_pos_.find(victim); pos_it != aot_lru_pos_.end()) {
+                aot_lru_order_.erase(pos_it->second);
+                aot_lru_pos_.erase(pos_it);
+            }
+        }
+        sync_aot_live_metric_locked(metrics);
+    }
+    void clear_aot_snapshots_locked(AuraJIT::Metrics* metrics) {
+        // Destroy Modules first while their LLVMContexts are still alive.
+        fn_aot_modules_.clear();
+        fn_aot_contexts_.clear();
+        aot_lru_order_.clear();
+        aot_lru_pos_.clear();
+        sync_aot_live_metric_locked(metrics);
+    }
+    void release_last_module_snapshot_locked() {
+        // Destroy Module first while its LLVMContext is still alive.
+        last_module_.reset();
+        last_module_ctx_.reset();
+    }
+    void set_max_aot_snapshots_locked(std::size_t max_entries, AuraJIT::Metrics* metrics) {
+        max_aot_snapshots_ = max_entries;
+        enforce_aot_snapshot_limit_locked(metrics);
+    }
+    std::size_t max_aot_snapshots_locked() const noexcept { return max_aot_snapshots_; }
+    std::size_t aot_snapshot_count_locked() const noexcept {
+        contract_assert(fn_aot_modules_.size() == fn_aot_contexts_.size());
+        return fn_aot_contexts_.size();
+    }
 
 public:
     // Helper: query the per-function counter (returns 0 if the
@@ -7128,7 +7230,12 @@ public:
         // The clones share task_ctx, which is kept alive alongside them.
         std::unique_ptr<llvm::Module> aot_last = llvm::CloneModule(*mod);
         std::unique_ptr<llvm::Module> aot_per_fn;
-        if (aot_last && fn.name && fn.name[0])
+        bool want_per_fn_aot = false;
+        if (aot_last && fn.name && fn.name[0]) {
+            const std::scoped_lock<std::mutex> lock(compile_mtx_);
+            want_per_fn_aot = (max_aot_snapshots_ > 0);
+        }
+        if (want_per_fn_aot)
             aot_per_fn = llvm::CloneModule(*aot_last);
         // Issue #6167: parallel CodeGen. Emit a relocatable object on the
         // calling thread; only linking/symbol publication is serialized.
@@ -7208,8 +7315,8 @@ public:
                         }
                         if (fn.name && fn.name[0]) {
                             if (aot_per_fn) {
-                                fn_aot_modules_[fn_name] = std::move(aot_per_fn);
-                                fn_aot_contexts_[fn_name] = task_ctx;
+                                store_aot_snapshot_locked(fn_name, std::move(aot_per_fn), task_ctx,
+                                                          metrics);
                             }
                             // Issue #2022: marker + provenance published with
                             // the pointer for post-native queries.
@@ -7595,6 +7702,7 @@ std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char* name) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
         return {};
     }
+    impl_->touch_aot_snapshot_locked(name);
     std::string buf;
     llvm::raw_string_ostream os(buf);
     it->second->print(os, /*AAW=*/nullptr);
@@ -7613,6 +7721,7 @@ bool AuraJIT::compile_function_to_object_by_name(const char* name, const std::st
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    impl_->touch_aot_snapshot_locked(name);
     const bool ok = emit_llvm_module_to_object(it->second.get(), path);
     if (ok)
         metrics_.aot_per_function_object_total.fetch_add(1, std::memory_order_relaxed);
@@ -7631,12 +7740,46 @@ bool AuraJIT::compile_function_to_object_buffer(const char* name, std::string& o
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    impl_->touch_aot_snapshot_locked(name);
     const bool ok = emit_llvm_module_to_object_buffer(it->second.get(), out_object);
     if (ok)
         metrics_.aot_per_function_object_total.fetch_add(1, std::memory_order_relaxed);
     else
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
     return ok;
+}
+bool AuraJIT::release_aot_snapshot(const char* name) {
+    if (!impl_ || !name || !name[0])
+        return false;
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    const bool removed = impl_->erase_aot_snapshot_locked(name, &metrics_);
+    if (removed)
+        metrics_.aot_snapshot_releases_total.fetch_add(1, std::memory_order_relaxed);
+    return removed;
+}
+void AuraJIT::release_last_module_snapshot() {
+    if (!impl_)
+        return;
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    impl_->release_last_module_snapshot_locked();
+}
+void AuraJIT::set_max_aot_snapshots(std::size_t max_entries) {
+    if (!impl_)
+        return;
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    impl_->set_max_aot_snapshots_locked(max_entries, &metrics_);
+}
+std::size_t AuraJIT::max_aot_snapshots() const noexcept {
+    if (!impl_)
+        return kDefaultMaxAotSnapshots;
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    return impl_->max_aot_snapshots_locked();
+}
+std::size_t AuraJIT::aot_snapshot_count() const noexcept {
+    if (!impl_)
+        return 0;
+    const std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    return impl_->aot_snapshot_count_locked();
 }
 ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_bytes,
                                      std::uint8_t source_marker, std::uint32_t provenance,
@@ -7880,9 +8023,8 @@ void AuraJIT::invalidate(const char* name) {
     // Issue #6167: epoch arbitration — in-flight compiles captured before
     // this invalidation must drop their artifacts at publish.
     impl_->bump_generation_locked(n);
-    // Issue #1516: drop per-function AOT snapshot on invalidate.
-    impl_->fn_aot_modules_.erase(n);
-    impl_->erase_aot_context(n);
+    // Issue #1516 / #6314: drop per-function AOT snapshot + LLVMContext on invalidate.
+    (void)impl_->erase_aot_snapshot_locked(n, &metrics_);
     // Issue #1545: pre-evict linear live-closure scan (mark invalid +
     // deopt surface) BEFORE ResourceTracker::remove tears down code.
     (void)aura_jit_linear_live_closure_scan();
@@ -7983,13 +8125,7 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
             ++it;
     }
     // Issue #1516: drop matching per-function AOT snapshots.
-    for (auto it = impl_->fn_aot_modules_.begin(); it != impl_->fn_aot_modules_.end();) {
-        if (it->first == p || it->first.rfind(p_hash, 0) == 0)
-            it = impl_->fn_aot_modules_.erase(it);
-        else
-            ++it;
-    }
-    impl_->erase_aot_contexts_with_prefix(p);
+    impl_->erase_aot_snapshots_with_prefix_locked(p, &metrics_);
     if (aura::compiler::stackmap::unregister_jit_stackmap_prefix != nullptr)
         aura::compiler::stackmap::unregister_jit_stackmap_prefix(p);
     const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
@@ -8025,8 +8161,7 @@ std::size_t AuraJIT::invalidate_all() noexcept {
     impl_->fn_trackers_.clear();
     impl_->deopt_pending_live_.store(0, std::memory_order_release);
     impl_->fn_unhandled_counts_.clear();
-    impl_->fn_aot_modules_.clear();
-    impl_->clear_aot_contexts();
+    impl_->clear_aot_snapshots_locked(&metrics_);
     {
         const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
         impl_->compile_fns_.clear();
@@ -8299,6 +8434,17 @@ bool AuraJIT::compile_function_to_object_buffer(const char*, std::string&) {
 ScalarFn AuraJIT::load_object_buffer(const char*, std::string_view, std::uint8_t, std::uint32_t,
                                      const char*) {
     return nullptr;
+}
+bool AuraJIT::release_aot_snapshot(const char*) {
+    return false;
+}
+void AuraJIT::release_last_module_snapshot() {}
+void AuraJIT::set_max_aot_snapshots(std::size_t) {}
+std::size_t AuraJIT::max_aot_snapshots() const noexcept {
+    return kDefaultMaxAotSnapshots;
+}
+std::size_t AuraJIT::aot_snapshot_count() const noexcept {
+    return 0;
 }
 std::uint64_t AuraJIT::exception_opcode_coverage_count() const noexcept {
     const auto mask = metrics_.exception_opcode_mask.load(std::memory_order_relaxed);

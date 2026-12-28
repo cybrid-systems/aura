@@ -267,6 +267,16 @@ public:
                                 std::uint8_t source_marker = 0, std::uint32_t provenance = 0,
                                 const char* perf_name = nullptr);
 
+    // Issue #6314: bounded AOT snapshot cache and explicit release so
+    // short-lived / tier-worker compiles (e.g. __tieraot_<key>) do not retain
+    // LLVMContext instances in heap indefinitely.
+    static constexpr std::size_t kDefaultMaxAotSnapshots = 256;
+    bool release_aot_snapshot(const char* name);
+    void release_last_module_snapshot();
+    void set_max_aot_snapshots(std::size_t max_entries);
+    std::size_t max_aot_snapshots() const noexcept;
+    std::size_t aot_snapshot_count() const noexcept;
+
     // Register a compiled function with the runtime for closure calls
     void register_function(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,
                            uint32_t arg_count, uint32_t env_count, const char* name = nullptr);
@@ -383,6 +393,10 @@ public:
         std::atomic<std::uint64_t> aot_per_function_object_total{0};
         std::atomic<std::uint64_t> aot_per_function_miss_total{0};
         std::atomic<std::uint64_t> aot_last_module_object_total{0};
+        // Issue #6314: live AOT context count + LRU eviction/release counters.
+        std::atomic<std::uint64_t> aot_live_contexts{0};
+        std::atomic<std::uint64_t> aot_snapshot_evictions_total{0};
+        std::atomic<std::uint64_t> aot_snapshot_releases_total{0};
         // Issue #1289: fail-fast default branch (return false → compile nullptr).
         std::atomic<std::uint64_t> unhandled_fail_fast_total{0};
         // Issue #1288: GuardShape paths that also probe linear_ownership_state.

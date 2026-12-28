@@ -921,6 +921,83 @@ static bool test_compile_invalidate_churn() {
     CHECK(true, "concurrent compile + invalidate churn survived without crash");
     return true;
 }
+// Issue #6314: AOT snapshot cache must stay bounded under LRU eviction and
+// release LLVMContext immediately when tier workers finish disk-cache emit.
+static void test_aot_snapshot_bounded_lru_and_release() {
+    std::println("\n--- Test: #6314 AOT snapshot bounded LRU & explicit release ---");
+    aura::jit::AuraJIT jit;
+
+    // 1. Tier-worker pattern: unique __tieraot_<key> names released right after
+    // optional object buffer emission -> live context count stays 0.
+    constexpr int kTierJobs = 32;
+    for (int i = 0; i < kTierJobs; ++i) {
+        const std::string sym = "__tieraot_" + std::to_string(900000 + i);
+        FlatFnStorage f(sym.c_str(), i + 1);
+        auto fn_ptr = jit.compile(f.fn);
+        CHECK(fn_ptr != nullptr, "#6314: tier compile succeeded");
+        std::string obj;
+        CHECK(jit.compile_function_to_object_buffer(sym.c_str(), obj) && !obj.empty(),
+              "#6314: object buffer emitted before release");
+        CHECK(jit.release_aot_snapshot(sym.c_str()), "#6314: release_aot_snapshot removed entry");
+        jit.release_last_module_snapshot();
+        CHECK(!jit.release_aot_snapshot(sym.c_str()), "#6314: second release returns false");
+        std::string obj_after;
+        CHECK(!jit.compile_function_to_object_buffer(sym.c_str(), obj_after),
+              "#6314: object emit misses after release");
+    }
+    CHECK(jit.aot_snapshot_count() == 0, "#6314: 0 live AOT snapshots after tier releases");
+    CHECK(jit.metrics().aot_live_contexts.load(std::memory_order_relaxed) == 0,
+          "#6314: aot_live_contexts metric is 0");
+    CHECK(jit.metrics().aot_snapshot_releases_total.load(std::memory_order_relaxed) ==
+              static_cast<std::uint64_t>(kTierJobs),
+          "#6314: aot_snapshot_releases_total matches tier jobs");
+
+    // 2. Bounded LRU eviction: cap=6, compile 18 functions -> count stays 6,
+    // 12 evictions recorded, newest 6 retained, oldest evicted.
+    jit.set_max_aot_snapshots(6);
+    CHECK(jit.max_aot_snapshots() == 6, "#6314: max_aot_snapshots updated to 6");
+    for (int i = 0; i < 18; ++i) {
+        const std::string sym = "c6314_lru_" + std::to_string(i);
+        FlatFnStorage f(sym.c_str(), i);
+        CHECK(jit.compile(f.fn) != nullptr, "#6314: lru compile succeeded");
+    }
+    CHECK(jit.aot_snapshot_count() == 6, "#6314: snapshot count bounded at 6");
+    CHECK(jit.metrics().aot_live_contexts.load(std::memory_order_relaxed) == 6,
+          "#6314: aot_live_contexts metric bounded at 6");
+    CHECK(jit.metrics().aot_snapshot_evictions_total.load(std::memory_order_relaxed) == 12,
+          "#6314: 12 LRU evictions recorded");
+    CHECK(jit.compile_function_to_llvm_ir_by_name("c6314_lru_0").empty(),
+          "#6314: oldest entry evicted");
+    // Touch c6314_lru_12 (oldest survivor) so it becomes MRU; next compile evicts 13 instead.
+    CHECK(!jit.compile_function_to_llvm_ir_by_name("c6314_lru_12").empty(),
+          "#6314: survivor 12 emits IR and becomes MRU");
+    {
+        FlatFnStorage extra("c6314_lru_18", 18);
+        CHECK(jit.compile(extra.fn) != nullptr, "#6314: compile 18 succeeded");
+    }
+    CHECK(!jit.compile_function_to_llvm_ir_by_name("c6314_lru_12").empty(),
+          "#6314: touched entry 12 survived LRU eviction");
+    CHECK(jit.compile_function_to_llvm_ir_by_name("c6314_lru_13").empty(),
+          "#6314: untouched entry 13 was evicted");
+
+    // 3. Invalidate / invalidate_all keep live count synced.
+    jit.invalidate("c6314_lru_12");
+    CHECK(jit.aot_snapshot_count() == 5, "#6314: invalidate decrements snapshot count");
+    jit.invalidate_all();
+    CHECK(jit.aot_snapshot_count() == 0, "#6314: invalidate_all clears all snapshots");
+    CHECK(jit.metrics().aot_live_contexts.load(std::memory_order_relaxed) == 0,
+          "#6314: aot_live_contexts is 0 after invalidate_all");
+
+    // 4. Cap=0 disables retention without breaking JIT compile/execution.
+    jit.set_max_aot_snapshots(0);
+    {
+        FlatFnStorage zero("c6314_cap0", 10);
+        auto fn_ptr = jit.compile(zero.fn);
+        CHECK(fn_ptr != nullptr, "#6314: compile works with max_aot_snapshots=0");
+        CHECK(jit.aot_snapshot_count() == 0, "#6314: cap=0 retains 0 snapshots");
+    }
+}
+
 // Issue #6167 benchmark: 64 functions compiled serially vs 4/8 threads.
 static int run_parallel_compile_bench() {
     constexpr int kFns = 64;
@@ -1140,6 +1217,7 @@ int main(int argc, char** argv) {
     test_framestack_overflow_registry_and_indirect();
     test_stale_compile_does_not_clobber_stackmap_layout();
     test_compile_invalidate_churn();
+    test_aot_snapshot_bounded_lru_and_release();
 #endif
 
     std::println("\n──────────────────────────────────────");

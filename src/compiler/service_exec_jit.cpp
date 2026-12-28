@@ -1069,6 +1069,12 @@ namespace {
             metrics_.aot_last_module_object_total.store(
                 jit_.metrics().aot_last_module_object_total.load(std::memory_order_relaxed),
                 std::memory_order_relaxed);
+            metrics_.aot_live_contexts.store(
+                jit_.metrics().aot_live_contexts.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
+            metrics_.aot_snapshot_evictions_total.store(
+                jit_.metrics().aot_snapshot_evictions_total.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
             if (!fn_ptr) {
                 // Issue #62 Iter 1: count compile misses
                 metrics_.jit_compile_misses.fetch_add(1, std::memory_order_relaxed);

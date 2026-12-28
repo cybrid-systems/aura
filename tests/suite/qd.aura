@@ -157,6 +157,14 @@
 (define lin (qd:lineage-svg (qd:elites m) (hash)))
 (assert! (not (= -1 (string-index lin "<circle" 0))) "lineage draws nodes")
 (assert! (not (= -1 (string-index (qd:help) "4941" 0))) "help mentions 4941")
+; Issue #6313: qd:map-elites archive with qd-rng must serialize to valid JSON
+; and round-trip through json-parse with string key "0".
+(let* ((m-json (qd:map-elites (hash "descriptors" (list (list "x" 0.0 1.0 2)) "quality" "fitness")))
+       (enc (json-encode m-json))
+       (dec (json-parse enc)))
+  (assert! (hash? dec) "qd:map-elites json-encode round-trips via json-parse")
+  (assert! (integer? (hash-ref (hash-ref dec "rng" (hash)) "0" #f))
+           "qd:map-elites rng uses string key \"0\""))
 
 (if (= *fails* 0)
     (begin (display "OK-4941 qd\n"))
