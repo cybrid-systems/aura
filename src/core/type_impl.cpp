@@ -805,6 +805,15 @@ TypeId TypeRegistry::make_var(std::string name) {
     return id;
 }
 
+TypeId TypeRegistry::resolve_runtime_type_id(uint32_t index) const noexcept {
+    ReadGuard lock(*this);
+    const uint32_t gen = current_generation();
+    const TypeId candidate{index, gen};
+    if (current_entry_unlocked(candidate) == nullptr)
+        return TypeId{0, 0};
+    return candidate;
+}
+
 TypeTag TypeRegistry::tag_of(TypeId id) const {
     // Issue #4404: stale generation is DYNAMIC, not the reused entry.
     ReadGuard lock(*this);
@@ -904,33 +913,113 @@ TypeId TypeRegistry::instantiate_forall(TypeId forall_id, const std::vector<Type
 // Issue #70: real structural subtyping (archived: git tag docs-archive-pre-2026-06)
 // for the full design. The public is_subtype delegates to the depth-limited
 // helper so the public API stays clean.
+struct TypeRegistry::SubtypeState {
+    struct VarBinding {
+        uint32_t id = 0;
+        bool is_skolem = false;
+    };
+    struct ExistentialSlot {
+        std::optional<TypeId> lower;
+        std::optional<TypeId> upper;
+        std::optional<uint32_t> skolem;
+    };
+    // env[0] holds bound FORALL vars for the original lhs side;
+    // env[1] holds bound FORALL vars for the original rhs side.
+    // Contravariant positions toggle flipped, swapping which env
+    // corresponds to the current sub vs sup side.
+    std::array<std::unordered_map<uint32_t, VarBinding>, 2> env;
+    std::unordered_map<uint32_t, ExistentialSlot> existentials;
+    uint32_t next_existential = 1;
+    uint32_t next_skolem = 1;
+};
+
 bool TypeRegistry::is_subtype(TypeId sub, TypeId sup) const {
-    // Issue #1431: lock TypeRegistry for mutator `is_subtype`
-    WriteGuard lock(*this);
-    return const_cast<TypeRegistry*>(this)->is_subtype_impl(sub, sup, 0);
+    // Issue #6306: pure read-only structural + polymorphic subtyping under
+    // ReadGuard (no const_cast, no TypeRegistry make_var leak).
+    ReadGuard lock(*this);
+    SubtypeState state;
+    return is_subtype_impl(sub, sup, 0, state, false);
 }
 
-bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
+bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth, SubtypeState& state,
+                                   bool flipped) const {
     // Safety net: pathological types could cycle if someone interns them
     // (shouldn't happen, but bounded recursion keeps us safe).
     if (depth > ::aura::scale::kBits64)
         return false;
 
-    // Reflexivity: T <: T.
-    if (sub == sup)
-        return true;
-
-    // Dynamic: T <: Any. Any is the top type (not a subtype of any
-    // concrete type — but it IS equal to itself via the reflexivity
-    // check above).
+    // Dynamic: T <: Any. Any is the top type.
     if (sup == dynamic_type())
         return true;
 
-    // Type variables: defer to substitution. The caller's
-    // instantiate/substitute pipeline will resolve these. Returning
-    // true here makes subtyping "open" w.r.t. unresolved vars, which
-    // matches the design where free vars are placeholders.
-    if (is_var(sub) || is_var(sup))
+    const bool sub_is_var = is_var(sub);
+    const bool sup_is_var = is_var(sup);
+    const auto& cur_sub_env = state.env[flipped ? 1 : 0];
+    const auto& cur_sup_env = state.env[flipped ? 0 : 1];
+    const auto sub_it = sub_is_var ? cur_sub_env.find(sub.index) : cur_sub_env.end();
+    const auto sup_it = sup_is_var ? cur_sup_env.find(sup.index) : cur_sup_env.end();
+    const bool sub_bound = sub_is_var && sub_it != cur_sub_env.end();
+    const bool sup_bound = sup_is_var && sup_it != cur_sup_env.end();
+    const bool sub_is_ex = sub_bound && !sub_it->second.is_skolem;
+    const bool sub_is_sk = sub_bound && sub_it->second.is_skolem;
+    const bool sup_is_ex = sup_bound && !sup_it->second.is_skolem;
+    const bool sup_is_sk = sup_bound && sup_it->second.is_skolem;
+
+    if (sub_is_ex || sup_is_ex || sub_is_sk || sup_is_sk) {
+        // Rigid skolem vs rigid skolem: equal iff same skolem id.
+        if (sub_is_sk && sup_is_sk)
+            return sub_it->second.id == sup_it->second.id;
+        // Existential on sub side (ex <: sup)
+        if (sub_is_ex) {
+            auto& slot = state.existentials[sub_it->second.id];
+            if (sup_is_sk) {
+                if (slot.lower || slot.upper)
+                    return false;
+                if (slot.skolem)
+                    return *slot.skolem == sup_it->second.id;
+                slot.skolem = sup_it->second.id;
+                return true;
+            }
+            if (sup_is_ex)
+                return sub_it->second.id == sup_it->second.id;
+            if (slot.skolem)
+                return false;
+            if (slot.lower && !is_subtype_impl(*slot.lower, sup, depth + 1, state, flipped))
+                return false;
+            if (!slot.upper || is_subtype_impl(sup, *slot.upper, depth + 1, state, flipped))
+                slot.upper = sup;
+            return true;
+        }
+        // Existential on sup side (sub <: ex)
+        if (sup_is_ex) {
+            auto& slot = state.existentials[sup_it->second.id];
+            if (sub_is_sk) {
+                if (slot.lower || slot.upper)
+                    return false;
+                if (slot.skolem)
+                    return *slot.skolem == sub_it->second.id;
+                slot.skolem = sub_it->second.id;
+                return true;
+            }
+            if (slot.skolem)
+                return false;
+            if (slot.upper && !is_subtype_impl(sub, *slot.upper, depth + 1, state, flipped))
+                return false;
+            if (!slot.lower || is_subtype_impl(*slot.lower, sub, depth + 1, state, flipped))
+                slot.lower = sub;
+            return true;
+        }
+        // Rigid skolem vs concrete type: never subtype (unless sup == Any, handled above).
+        return false;
+    }
+
+    // Reflexivity: T <: T (after bound FORALL var check, since sub & sup may
+    // share the same binder TypeId across independent FORALL scopes).
+    if (sub == sup)
+        return true;
+
+    // Unbound (free) type variables: defer to caller substitution.
+    if (sub_is_var || sup_is_var)
         return true;
 
     auto sub_tag = tag_of(sub);
@@ -954,10 +1043,10 @@ bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
             if (sf->args.size() != st->args.size())
                 return false;
             for (std::size_t i = 0; i < sf->args.size(); ++i) {
-                if (!is_subtype_impl(st->args[i], sf->args[i], depth + 1))
+                if (!is_subtype_impl(st->args[i], sf->args[i], depth + 1, state, !flipped))
                     return false;
             }
-            return is_subtype_impl(sf->ret, st->ret, depth + 1);
+            return is_subtype_impl(sf->ret, st->ret, depth + 1, state, flipped);
         }
         case TypeTag::RECORD: {
             // Width subtyping: sub has at least the fields of sup,
@@ -976,7 +1065,7 @@ bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
                 }
                 if (!sub_type.valid())
                     return false;
-                if (!is_subtype_impl(sub_type, sup_type, depth + 1))
+                if (!is_subtype_impl(sub_type, sup_type, depth + 1, state, flipped))
                     return false;
             }
             return true;
@@ -998,7 +1087,7 @@ bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
                         return false;
                     bool args_ok = true;
                     for (std::size_t i = 0; i < sub_args.size(); ++i) {
-                        if (!is_subtype_impl(sub_args[i], sup_args[i], depth + 1)) {
+                        if (!is_subtype_impl(sub_args[i], sup_args[i], depth + 1, state, flipped)) {
                             args_ok = false;
                             break;
                         }
@@ -1018,7 +1107,7 @@ bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
             auto* tl = linear_of(sup);
             if (!sl || !tl)
                 return false;
-            return is_subtype_impl(sl->inner, tl->inner, depth + 1);
+            return is_subtype_impl(sl->inner, tl->inner, depth + 1, state, flipped);
         }
         case TypeTag::MODULE: {
             // Width subtyping on members, like records.
@@ -1036,44 +1125,45 @@ bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
                 }
                 if (!sub_type.valid())
                     return false;
-                if (!is_subtype_impl(sub_type, sup_type, depth + 1))
+                if (!is_subtype_impl(sub_type, sup_type, depth + 1, state, flipped))
                     return false;
             }
             return true;
         }
         case TypeTag::FORALL: {
-            // Issue #99: polymorphic subtyping (TAPL §26).
-            //
-            // ∀α. S <: ∀β. T  iff  S[α := γ] <: T
-            // where γ is a fresh type variable that does not occur in
-            // either body. The intuition: the consumer of ∀α.S may pass
-            // any type for α; the producer of ∀β.T demands any type
-            // for β. ∀α.S is "more polymorphic" — it works for every
-            // choice of α — so it's a subtype of every instantiation
-            // of the universal.
-            //
-            // Both sub and sup must be FORALL here. Cross-tag cases:
-            //   - sub is FORALL, sup is not (e.g. sup=Int) → false.
-            //     A polymorphic value is not a monomorphic one without
-            //     explicit instantiation; the consumer of Int can't
-            //     accept a ∀α.α→α and pick a concrete arg.
-            //   - sub is non-FORALL, sup is FORALL → already rejected
-            //     by the sub_tag != sup_tag check above.
-            //   - Either is Dynamic → handled at the top of impl
-            //     (sup == dynamic_type() → true; sub == dynamic_type() → false).
+            // Issue #99 / #6306: sound polymorphic subtyping (TAPL §26).
+            // ∀α. S <: ∀β. T iff for a rigid skolem β on sup, there exists
+            // a single consistent instantiation for existential α on sub
+            // such that S[α := ?] <: T[β := skolem].
             auto* sub_forall = forall_of(sub);
             auto* sup_forall = forall_of(sup);
             if (!sub_forall || !sup_forall)
                 return false;
-            // Instantiate sub's body: replace α with a fresh unnamed
-            // var γ. `instantiate` does alpha-renaming with capture
-            // avoidance (nested FORALLs in sub's body preserve their
-            // own binders via the subst-erase dance in substitute()).
-            TypeId sub_inst = instantiate(sub, [this]() { return make_var(""); });
-            // Now check: instantiated sub-body <: sup-body. The bodies
-            // may themselves be FORALLs (curried polymorphism) —
-            // recurse and let this same case handle them.
-            return is_subtype_impl(sub_inst, sup_forall->body, depth + 1);
+            const uint32_t sub_var = sub_forall->var.index;
+            const uint32_t sup_var = sup_forall->var.index;
+            auto& cur_sub_env_mut = state.env[flipped ? 1 : 0];
+            auto& cur_sup_env_mut = state.env[flipped ? 0 : 1];
+            const auto prev_sub = cur_sub_env_mut.find(sub_var);
+            const auto saved_sub = prev_sub != cur_sub_env_mut.end()
+                                       ? std::optional<SubtypeState::VarBinding>(prev_sub->second)
+                                       : std::nullopt;
+            const auto prev_sup = cur_sup_env_mut.find(sup_var);
+            const auto saved_sup = prev_sup != cur_sup_env_mut.end()
+                                       ? std::optional<SubtypeState::VarBinding>(prev_sup->second)
+                                       : std::nullopt;
+            cur_sub_env_mut[sub_var] = SubtypeState::VarBinding{state.next_existential++, false};
+            cur_sup_env_mut[sup_var] = SubtypeState::VarBinding{state.next_skolem++, true};
+            const bool ok =
+                is_subtype_impl(sub_forall->body, sup_forall->body, depth + 1, state, flipped);
+            if (saved_sub)
+                cur_sub_env_mut[sub_var] = *saved_sub;
+            else
+                cur_sub_env_mut.erase(sub_var);
+            if (saved_sup)
+                cur_sup_env_mut[sup_var] = *saved_sup;
+            else
+                cur_sup_env_mut.erase(sup_var);
+            return ok;
         }
         case TypeTag::CAPABILITY: {
             // Cap{e1,e2,...} <: Cap{e1',e2',...} iff sup's effects are a

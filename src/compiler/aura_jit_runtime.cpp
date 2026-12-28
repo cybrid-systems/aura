@@ -4,7 +4,8 @@
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include <atomic>
-#include <charconv>     // Issue #5933: full numeric string parse
+#include <charconv> // Issue #5933: full numeric string parse
+#include <cmath>
 #include <optional>     // Issue #5994: per-call String argument storage
 #include <system_error> // Issue #5933: std::errc // std::memory_order_relaxed — lifetime_pin.hh uses std::atomic but doesn't include <atomic> itself (relies on transitive include from consumer TUs like render_primitives.cpp; we explicitly include it here since aura_jit_runtime.cpp doesn't pull it transitively).
 #include "core/atomic_fence_port.h"
@@ -245,15 +246,16 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
         // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
         const std::int64_t a = args[i];
         if (at == 1) { // Int
-            if ((a & 1) != 0)
+            if ((static_cast<std::uint64_t>(a) & 1u) != 0u)
                 return false; // let fallback produce canonical type error
-            ic[static_cast<std::size_t>(ni++)] = a >> 1;
+            ic[static_cast<std::size_t>(ni++)] = a / 2;
         } else if (at == 2) { // Float
             if (aura::compiler::types::is_float_raw_v2(a))
                 dc[static_cast<std::size_t>(nd++)] = aura_float_ref(a);
-            else if ((a & 1) == 0)
-                dc[static_cast<std::size_t>(nd++)] = static_cast<double>(a >> 1);
-            else
+            else if ((static_cast<std::uint64_t>(a) & 1u) == 0u) {
+                const std::int64_t unboxed = a / 2;
+                dc[static_cast<std::size_t>(nd++)] = static_cast<double>(unboxed);
+            } else
                 return false;
         } else if (at == 3) { // String
             if (!aura::compiler::types::is_string_raw_v2(a))
@@ -8251,7 +8253,11 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
             }
             if (is_float(val)) {
                 double d = aura_float_ref(val);
-                return static_cast<int64_t>(d) * 2;
+                // Issue #6305: guard NaN/Inf/out-of-fixnum-range before double->int64 cast.
+                if (!std::isfinite(d) || d < -4611686018427387904.0 || d >= 4611686018427387904.0)
+                    return fail(0);
+                const auto iv = static_cast<int64_t>(d);
+                return static_cast<int64_t>(static_cast<std::uint64_t>(iv) << 1);
             }
             return fail(0);
         }

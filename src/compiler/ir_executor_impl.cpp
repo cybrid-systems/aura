@@ -2149,8 +2149,11 @@ namespace {
                         } else if (is_bool(val)) {
                             locals[ops[0]] = make_int(as_bool(val) ? 1 : 0);
                         } else if (is_float(val)) {
-                            locals[ops[0]] =
-                                make_int_or_promote(static_cast<std::int64_t>(as_float(val)));
+                            const double d = as_float(val);
+                            if (!std::isfinite(d) || d < -9223372036854775808.0 ||
+                                d >= 9223372036854775808.0)
+                                return cast_fail("Int");
+                            locals[ops[0]] = make_int_or_promote(static_cast<std::int64_t>(d));
                         } else {
                             return cast_fail("Int");
                         }
@@ -4125,10 +4128,13 @@ std::optional<aura::diag::Diagnostic> IRInterpreter::check_runtime_type(std::uin
     auto runtime_tag = value_type_tag(val);
     if (!runtime_tag)
         return std::nullopt; // unknown runtime type, skip
-    auto expected_tid = aura::core::TypeId{type_id, 1};
+    auto expected_tid = context_.type_registry->resolve_runtime_type_id(type_id);
     if (!expected_tid.valid())
         return std::nullopt;
     auto expected_tag = context_.type_registry->tag_of(expected_tid);
+    if (expected_tag == aura::core::TypeTag::DYNAMIC ||
+        *runtime_tag == aura::core::TypeTag::DYNAMIC)
+        return std::nullopt;
     if (*runtime_tag == expected_tag)
         return std::nullopt; // match
     return aura::diag::Diagnostic{
@@ -4176,8 +4182,9 @@ ClosureSnapshot IRInterpreter::make_snapshot(std::uint64_t id, const IRClosure& 
             for (auto& instr : block.instructions) {
                 if (instr.opcode == aura::ir::IROpcode::Return && instr.type_id != 0) {
                     if (context_.type_registry) {
-                        return_type = std::string(
-                            context_.type_registry->name_of(aura::core::TypeId{instr.type_id, 1}));
+                        auto tid = context_.type_registry->resolve_runtime_type_id(instr.type_id);
+                        if (tid.valid())
+                            return_type = std::string(context_.type_registry->name_of(tid));
                     } else {
                         return_type = "type:" + std::to_string(instr.type_id);
                     }

@@ -3674,6 +3674,9 @@ add_dependencies(all_domain_test_targets test_tier_ineligible_cache)
 aura_add_domain_test(test_workspace_lambda_define_cache)
 aura_domain_test_link_light(test_workspace_lambda_define_cache)
 add_dependencies(all_domain_test_targets test_workspace_lambda_define_cache)
+aura_add_domain_test(test_type_system_soundness_hardening)
+aura_domain_test_link_light(test_type_system_soundness_hardening)
+add_dependencies(all_domain_test_targets test_type_system_soundness_hardening)
 
 # Issue #6025: unified hotness counters (saturation, decay, LRU, threads).
 aura_add_domain_test(test_hotness_counters)

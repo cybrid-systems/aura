@@ -5344,8 +5344,9 @@ bool Evaluator::apply_closure_safe_fallback(ClosureId cid, std::span<const EvalV
     }
     return false;
 }
-// Issue #5933: CastOp-style tag codes shared with the IR lowering:
-// 0=Int, 1=String, 2=Bool, 3=Dynamic, 4=Float. 255 = no annotation.
+// Issue #5933 / #6305: CastOp-style tag codes shared with the IR lowering:
+// 0=Int, 1=String, 2=Bool, 3=Dynamic, 4=Float, 5=Pair, 6=Vector, 7=Hash,
+// 16=Closure, 17=Void/Nil. 255 = no annotation.
 static constexpr std::uint8_t kNoAnnotationTag = 255;
 static std::uint8_t runtime_tag_code(const types::EvalValue& v) {
     if (types::is_int(v))
@@ -5356,7 +5357,17 @@ static std::uint8_t runtime_tag_code(const types::EvalValue& v) {
         return 2;
     if (types::is_float(v))
         return 4;
-    return 3; // Dynamic / structural
+    if (types::is_pair(v))
+        return 5;
+    if (types::is_vector(v))
+        return 6;
+    if (types::is_hash(v))
+        return 7;
+    if (types::is_closure(v))
+        return 16;
+    if (types::is_void(v))
+        return 17;
+    return 3; // Dynamic / other
 }
 static std::uint8_t annotation_tag_from_name(std::string_view name) {
     if (name == "Int")
@@ -5367,6 +5378,16 @@ static std::uint8_t annotation_tag_from_name(std::string_view name) {
         return 2;
     if (name == "Float")
         return 4;
+    if (name == "Pair")
+        return 5;
+    if (name == "Vector" || name.starts_with("Vector<"))
+        return 6;
+    if (name == "Hash" || name.starts_with("Hash<"))
+        return 7;
+    if (name == "Fn" || name == "Closure" || name == "Function")
+        return 16;
+    if (name == "Void" || name == "Nil")
+        return 17;
     if (name == "Any" || name == "Dynamic" || name == ":?" || name == "_")
         return 3;
     return kNoAnnotationTag;
@@ -5381,36 +5402,28 @@ static const char* annotation_tag_name(std::uint8_t tag) {
             return "Bool";
         case 4:
             return "Float";
+        case 5:
+            return "Pair";
+        case 6:
+            return "Vector";
+        case 7:
+            return "Hash";
+        case 16:
+            return "Closure";
+        case 17:
+            return "Void";
         default:
             return "Value";
     }
 }
-// Issue #5933: per-closure parameter annotation tags. Kept outside
-// Closure/Evaluator so the GC-visible footprint is unchanged.
-struct ClosureTagsTls5933 {
-    std::uint64_t instance = 0;
-    std::unordered_map<std::uint64_t, std::vector<std::uint8_t>> tags;
-};
-thread_local ClosureTagsTls5933 tls_closure_tags{};
-static void set_closure_tags(std::uint64_t instance, std::uint64_t cid,
-                             std::vector<std::uint8_t> tags) {
-    auto& tls = tls_closure_tags;
-    if (tls.instance != instance) {
-        tls.instance = instance;
-        tls.tags.clear();
-    }
-    if (tags.empty())
-        return;
-    if (tls.tags.size() > ::aura::scale::kFourK)
-        tls.tags.clear();
-    tls.tags[cid] = std::move(tags);
-}
-static std::vector<std::uint8_t> closure_tags(std::uint64_t instance, std::uint64_t cid) {
-    const auto& tls = tls_closure_tags;
-    if (tls.instance != instance)
-        return {};
-    auto it = tls.tags.find(cid);
-    return it == tls.tags.end() ? std::vector<std::uint8_t>{} : it->second;
+static bool safe_double_to_int64(double d, std::int64_t& out) noexcept {
+    if (!std::isfinite(d))
+        return false;
+    // Exact IEEE-754 double bounds for int64_t: [-2^63, 2^63)
+    if (d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+        return false;
+    out = static_cast<std::int64_t>(d);
+    return true;
 }
 // Issue #5935: runtime borrow scopes. A borrow is active while the
 // nearest enclosing let form still encloses the use. This keeps
@@ -5704,7 +5717,7 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
     // blame, never a silent coercion. Float accepts an Int (widening).
     std::vector<EvalValue> converted_args;
     std::span<const EvalValue> bind_args = args;
-    const auto tag_contract = closure_tags(instance_id_, cid);
+    const auto tag_contract = closure_param_tags(cid);
     if (!tag_contract.empty()) {
         const auto check_count = std::min(tag_contract.size(), args.size());
         for (std::size_t i = 0; i < check_count; ++i) {
@@ -12682,22 +12695,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
     auto child_result = eval_flat(*f, *p, v.child(0), eval_env);
     if (!child_result)
         return FlatStep::ret(child_result);
-    // 3-arg form (: name Type val): bind the result in eval_env
-    if (v.int_value != 0) {
-        auto var_name = p->resolve(static_cast<aura::ast::SymId>(v.int_value));
-        if (!var_name.empty()) {
-            auto& me = eval_env.mutable_view_for_eval();
-            auto ci = alloc_cell(*child_result);
-            if (types::is_void(*child_result))
-                note_cell_nil_assigned(ci); // Issue #4789
-            me.bind(std::string(var_name), make_cell(ci));
-        }
-    }
-    // Issue #5933: `(: name T e)` is a typed boundary. Int/String/Bool
-    // are checked (a mismatch is a TypeError value, not a warning);
-    // Float keeps the Int widening (#4426).
+    // Issue #5933 / #6304 / #6305: `(: name T e)` is a typed boundary.
+    // Validate and apply legal coercions BEFORE binding into eval_env so a
+    // failed check never leaks an ill-typed binding and widened/parsed values
+    // are what get bound.
     {
-        auto actual_tag = runtime_type_tag(*child_result);
         std::uint8_t expected_code = kNoAnnotationTag;
         // Issue #5936: prefer the annotation name (the contract) over the
         // stamped node type; `(check "s" Int)` stamps String on the node.
@@ -12709,37 +12711,51 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
             auto expected_type_id = f->type_id(annot_id);
             if (expected_type_id != 0) {
                 auto& treg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
-                auto named_tag = treg.tag_of(aura::core::TypeId{expected_type_id, 1});
-                switch (named_tag) {
-                    case aura::core::TypeTag::INT:
-                        expected_code = 0;
-                        break;
-                    case aura::core::TypeTag::STRING:
-                        expected_code = 1;
-                        break;
-                    case aura::core::TypeTag::BOOL:
-                        expected_code = 2;
-                        break;
-                    case aura::core::TypeTag::FLOAT:
-                        expected_code = 4;
-                        break;
-                    default:
-                        break;
+                const auto resolved_tid = treg.resolve_runtime_type_id(expected_type_id);
+                if (resolved_tid.valid()) {
+                    auto named_tag = treg.tag_of(resolved_tid);
+                    switch (named_tag) {
+                        case aura::core::TypeTag::INT:
+                            expected_code = 0;
+                            break;
+                        case aura::core::TypeTag::STRING:
+                            expected_code = 1;
+                            break;
+                        case aura::core::TypeTag::BOOL:
+                            expected_code = 2;
+                            break;
+                        case aura::core::TypeTag::FLOAT:
+                            expected_code = 4;
+                            break;
+                        case aura::core::TypeTag::PAIR:
+                            expected_code = 5;
+                            break;
+                        case aura::core::TypeTag::VECTOR:
+                            expected_code = 6;
+                            break;
+                        case aura::core::TypeTag::HASH:
+                            expected_code = 7;
+                            break;
+                        case aura::core::TypeTag::CLOSURE:
+                        case aura::core::TypeTag::FUNC:
+                            expected_code = 16;
+                            break;
+                        case aura::core::TypeTag::VOID:
+                            expected_code = 17;
+                            break;
+                        default:
+                            break;
+                    }
                 }
             }
         }
-        if (expected_code == kNoAnnotationTag) {
-            auto type_name = p->resolve(static_cast<aura::ast::SymId>(v.sym_id));
-            expected_code = annotation_tag_from_name(type_name);
-        }
-        if (expected_code != kNoAnnotationTag && expected_code != 3 &&
-            actual_tag != aura::core::TypeTag::DYNAMIC) {
-            const bool is_float_widening =
-                expected_code == 4 && actual_tag == aura::core::TypeTag::INT;
+        if (expected_code != kNoAnnotationTag && expected_code != 3) {
+            const auto actual_code = runtime_tag_code(*child_result);
+            const bool is_float_widening = expected_code == 4 && actual_code == 0;
             if (is_float_widening) {
                 *child_result = make_float(static_cast<double>(as_int(*child_result)));
             } else {
-                const auto actual_code = runtime_tag_code(*child_result);
+                bool converted = false;
                 // Existing contract (issue-19): an Int annotation accepts
                 // a fully numeric string and converts it. A non-numeric
                 // string still fails below.
@@ -12752,10 +12768,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
                     if (!text.empty() && res.ec == std::errc{} &&
                         res.ptr == text.data() + text.size()) {
                         *child_result = make_int_or_promote(parsed);
-                        return FlatStep::ret(child_result);
+                        converted = true;
                     }
                 }
-                if (actual_code != expected_code) {
+                if (!converted && actual_code != expected_code) {
                     std::string msg = std::string("runtime type mismatch: expected ") +
                                       annotation_tag_name(expected_code) + ", got " +
                                       annotation_tag_name(actual_code) + " — blame: caller";
@@ -12767,6 +12783,17 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
                         EvalResult(make_typed_error(msg, aura::diag::ErrorKind::TypeError)));
                 }
             }
+        }
+    }
+    // 3-arg form (: name Type val): bind the validated/coerced result in eval_env
+    if (v.int_value != 0) {
+        auto var_name = p->resolve(static_cast<aura::ast::SymId>(v.int_value));
+        if (!var_name.empty()) {
+            auto& me = eval_env.mutable_view_for_eval();
+            auto ci = alloc_cell(*child_result);
+            if (types::is_void(*child_result))
+                note_cell_nil_assigned(ci); // Issue #4789
+            me.bind(std::string(var_name), make_cell(ci));
         }
     }
     return FlatStep::ret(child_result);
@@ -12822,9 +12849,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_coercion(EvalFlatCursor& cur,
             }
             if (is_bool(*child_result))
                 return FlatStep::ret(EvalResult(make_int(as_bool(*child_result) ? 1 : 0)));
-            if (is_float(*child_result))
-                return FlatStep::ret(EvalResult(
-                    make_int_or_promote(static_cast<std::int64_t>(as_float(*child_result)))));
+            if (is_float(*child_result)) {
+                std::int64_t converted = 0;
+                if (!safe_double_to_int64(as_float(*child_result), converted))
+                    return fail("Int");
+                return FlatStep::ret(EvalResult(make_int_or_promote(converted)));
+            }
             return fail("Int");
         }
         case 1: { // String
@@ -12864,6 +12894,14 @@ Evaluator::FlatStep Evaluator::eval_flat_on_coercion(EvalFlatCursor& cur,
                 return FlatStep::ret(EvalResult(make_float(as_bool(*child_result) ? 1.0 : 0.0)));
             return fail("Float");
         }
+        case 5: // Pair
+            return is_pair(*child_result) ? FlatStep::ret(child_result) : fail("Pair");
+        case 6: // Vector
+            return is_vector(*child_result) ? FlatStep::ret(child_result) : fail("Vector");
+        case 7: // Hash
+            return is_hash(*child_result) ? FlatStep::ret(child_result) : fail("Hash");
+        case 16: // Closure
+            return is_closure(*child_result) ? FlatStep::ret(child_result) : fail("Closure");
         default: // Dynamic / unknown: pass through
             return FlatStep::ret(child_result);
     }
@@ -14220,7 +14258,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
             tag_contract.push_back(code);
         }
         if (std::ranges::any_of(tag_contract, [](std::uint8_t c) { return c != kNoAnnotationTag; }))
-            set_closure_tags(instance_id_, cid, std::move(tag_contract));
+            set_closure_param_tags_locked(closures_shards_[closures_shard_index(cid)], cid,
+                                          std::move(tag_contract));
         // Issue #1365: stamp bridge_epoch at construction
         stamp_closure_bridge_epoch(cl);
         // Issue #5532: a fresh cid is not in any TLS cache.
@@ -15349,8 +15388,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     return FlatStep::ret(std::unexpected(Diagnostic{
                         ErrorKind::InvalidClosure, "eval_flat: freed/tombstoned closure"}));
                 }
-                tw_meta_store(tw_instance, cid, closure_epoch, it->second,
-                              closure_tags(instance_id_, cid));
+                tw_meta_store(
+                    tw_instance, cid, closure_epoch, it->second,
+                    closure_param_tags_locked(closures_shards_[closures_shard_index(cid)], cid));
                 if (auto* stored = tw_meta_lookup(tw_instance, cid, closure_epoch))
                     copy_tw_meta(cl, stored->cl);
                 tw_closure = true;

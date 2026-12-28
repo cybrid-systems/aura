@@ -1027,6 +1027,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 }
                 invalidate_closure_lifetime(it->second);
                 swept_stamps.note(it->first);
+                cl_sh.param_tags.erase(it->first);
                 it = cl_sh.map.erase(it);
             }
         }
@@ -1785,6 +1786,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     }
                     invalidate_closure_lifetime(it->second);
                     swept_stamps.note(it->first);
+                    cl_sh.param_tags.erase(it->first);
                     it = cl_sh.map.erase(it);
                 }
             }

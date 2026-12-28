@@ -1183,6 +1183,7 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
                         // lifetime revalidation fails on moved-from / freed sources.
                         invalidate_closure_lifetime(it->second);
                         swept_stamps.note(it->first);
+                        cl_sh.param_tags.erase(it->first);
                         it = cl_sh.map.erase(it);
                     } else {
                         ++it;
@@ -5181,6 +5182,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     }
                                     invalidate_closure_lifetime(it->second);
                                     swept_stamps.note(it->first);
+                                    cl_sh.param_tags.erase(it->first);
                                     it = cl_sh.map.erase(it);
                                 }
                             }

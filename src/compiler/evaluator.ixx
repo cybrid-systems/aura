@@ -10113,7 +10113,24 @@ private:
     struct ClosuresShard {
         mutable std::shared_mutex mu;
         std::unordered_map<ClosureId, Closure> map;
+        // Issue #6303: per-closure parameter type contracts live alongside
+        // the closure map under the same shard lock and GC lifecycle.
+        std::unordered_map<ClosureId, std::vector<std::uint8_t>> param_tags;
     };
+    void set_closure_param_tags_locked(ClosuresShard& shard, ClosureId cid,
+                                       std::vector<std::uint8_t> tags) pre(!tags.empty()) {
+        shard.param_tags[cid] = std::move(tags);
+    }
+    [[nodiscard]] static std::vector<std::uint8_t>
+    closure_param_tags_locked(const ClosuresShard& shard, ClosureId cid) {
+        auto it = shard.param_tags.find(cid);
+        return it == shard.param_tags.end() ? std::vector<std::uint8_t>{} : it->second;
+    }
+    [[nodiscard]] std::vector<std::uint8_t> closure_param_tags(ClosureId cid) const {
+        const auto& sh = closures_shards_[closures_shard_index(cid)];
+        std::shared_lock<std::shared_mutex> rlock(sh.mu);
+        return closure_param_tags_locked(sh, cid);
+    }
     static constexpr std::size_t kClosuresShardCount = 16;
     [[nodiscard]] static std::size_t closures_shard_index(ClosureId cid) noexcept {
         return static_cast<std::size_t>((cid * 0x9E3779B97F4A7C15ULL) >> 60);

@@ -626,6 +626,7 @@ void RegSplitParts::register_memory_gc_lifecycle_primitives(
                 for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
                     if (it->second.owner_arena == ev.temp_arena_) {
                         invalidate_closure_lifetime(it->second);
+                        cl_sh.param_tags.erase(it->first);
                         it = cl_sh.map.erase(it);
                     } else
                         ++it;

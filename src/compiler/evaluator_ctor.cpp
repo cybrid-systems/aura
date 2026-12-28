@@ -673,8 +673,10 @@ Evaluator::~Evaluator() {
     module_arena_ptrs_.clear();
     module_names_.clear();
     bump_closures_apply_epoch(); // Issue #3832
-    for (auto& cl_sh : closures_shards_)
+    for (auto& cl_sh : closures_shards_) {
         cl_sh.map.clear();
+        cl_sh.param_tags.clear();
+    }
     detach_pair_tlabs();
     cells_.clear();
     pairs_.clear();
@@ -749,8 +751,10 @@ void Evaluator::discard_offload_job_state() {
         define_closure_gens_.clear();
     }
     bump_closures_apply_epoch();
-    for (auto& cl_sh : closures_shards_)
+    for (auto& cl_sh : closures_shards_) {
         cl_sh.map.clear();
+        cl_sh.param_tags.clear();
+    }
     {
         std::scoped_lock<std::mutex> heap(heap_mutex());
         std::scoped_lock storage_lock(alloc_storage_lock_);

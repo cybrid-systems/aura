@@ -272,6 +272,11 @@ public:
     // Issue #4404: generation is the live registry generation. A TypeId
     // copied before compact() keeps the old generation and fails closed
     // in tag_of / name_of / *_of. TypeId::valid() is unchanged.
+    // Issue #6304: resolve a 32-bit AST/IR type index against the live
+    // registry generation instead of hardcoding generation=1.
+    [[nodiscard]] TypeId resolve_runtime_type_id(uint32_t index) const noexcept
+        post(r : !r.valid() || r.generation == generation());
+
     TypeId dynamic_type() const { return TypeId{0, generation()}; }
     TypeId int_type() const { return TypeId{1, generation()}; }
     TypeId bool_type() const { return TypeId{2, generation()}; }
@@ -451,7 +456,9 @@ public:
     // is_subtype delegates to (avoids recursing the public method for
     // every level, keeping the depth counter consistent).
 private:
-    bool is_subtype_impl(TypeId sub, TypeId sup, int depth);
+    struct SubtypeState;
+    bool is_subtype_impl(TypeId sub, TypeId sup, int depth, SubtypeState& state,
+                         bool flipped) const;
 
     // Issue #67 follow-up: walk entries_ and explicitly destroy each
     // Entry's owned resources (FuncType::args, ModuleType body, etc.)

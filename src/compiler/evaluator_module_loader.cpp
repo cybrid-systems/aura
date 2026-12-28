@@ -1331,6 +1331,7 @@ bool Evaluator::gc_module(const std::string& path) {
                 if (it->second.owner_arena == owner) {
                     // Issue #1888: tombstone before erase for ClosureView lifetime.
                     invalidate_closure_lifetime(it->second);
+                    cl_sh.param_tags.erase(it->first);
                     it = cl_sh.map.erase(it);
                 } else
                     ++it;

@@ -2546,23 +2546,25 @@ int main() {
                 }
             }
 
-            // More-polymorphic is subtype:
-            //   (∀α.Int → Int) <: (∀α.α → α)
-            // The instantiated body of sub is (γ → γ) with γ fresh.
-            // Checking (γ → γ) <: (α → α): arg contravariant
-            // α <: γ (true — type var is deferred) and return
-            // covariant γ <: α (true). So overall true.
+            // More-polymorphic is subtype (#6306):
+            //   (∀α.α → α) <: (∀β.Int → Int) is TRUE;
+            //   (∀α.Int → Int) <: (∀β.β → β) is FALSE;
+            //   (∀α.α → α) <: (∀β.Int → String) is FALSE.
             {
                 auto a = treg.make_var("a");
+                auto b = treg.make_var("b");
                 auto int_t = treg.int_type();
-                auto sub = treg.register_forall(a, treg.register_func({int_t}, int_t));
-                auto sup = treg.register_forall(a, treg.register_func({a}, a));
-                if (treg.is_subtype(sub, sup)) {
+                auto str_t = treg.string_type();
+                auto poly_id = treg.register_forall(a, treg.register_func({a}, a));
+                auto mono_ii = treg.register_forall(b, treg.register_func({int_t}, int_t));
+                auto mono_is = treg.register_forall(b, treg.register_func({int_t}, str_t));
+                const auto size_before = treg.size();
+                if (treg.is_subtype(poly_id, mono_ii) && !treg.is_subtype(mono_ii, poly_id) &&
+                    !treg.is_subtype(poly_id, mono_is) && treg.size() == size_before) {
                     ++ts_passed;
-                    std::println("TS OK: (∀α.Int → Int) <: (∀α.α → α) more-polymorphic");
+                    std::println("TS OK: sound FORALL subtyping (#6306) without registry leak");
                 } else {
-                    std::println(std::cerr,
-                                 "TS FAIL: (∀α.Int → Int) should be subtype of (∀α.α → α)");
+                    std::println(std::cerr, "TS FAIL: FORALL subtyping soundness (#6306) violated");
                     ++ts_failed;
                 }
             }

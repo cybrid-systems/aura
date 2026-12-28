@@ -4100,7 +4100,9 @@ bool Evaluator::erase_active_closure(ClosureId id) noexcept {
                 g_closure_view_dangling_prevented_total.load(std::memory_order_relaxed),
                 std::memory_order_relaxed);
         }
-        closures_shards_[closures_shard_index(id)].map.erase(it);
+        auto& cl_sh = closures_shards_[closures_shard_index(id)];
+        cl_sh.param_tags.erase(id);
+        cl_sh.map.erase(it);
     }
     // Issue #4891: the closure is gone; its owner stamp goes with it (after
     // the shard lock — the stamp mutex is never nested under it).
