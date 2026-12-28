@@ -1567,7 +1567,7 @@ static void ac3759_1_apply_capture_linear_uses_fence() {
           "3759 AC1: fence only when linear (Soft/untyped zero extra IR)");
     CHECK(apply_body.find("fn_closure_call") != std::string::npos,
           "3759 AC1: Apply body (closure_call) stays after fence");
-    const auto cap = case_body(jit, "case OpCapture:");
+    const auto cap = case_body(jit, "case OpCapture: {");
     CHECK(cap.ok, "3759 AC1: OpCapture case boundary found");
     const auto cap_body = cap.view;
     CHECK(cap_body.find("Issue #3759") != std::string::npos, "3759 AC1: OpCapture cites #3759");
@@ -1575,7 +1575,7 @@ static void ac3759_1_apply_capture_linear_uses_fence() {
           "3759 AC1: OpCapture uses fence");
     CHECK(cap_body.find("end_linear_epoch_fence(fb)") != std::string::npos,
           "3759 AC1: OpCapture ends fence after capture");
-    const auto cref = case_body(jit, "case OpCaptureRef:");
+    const auto cref = case_body(jit, "case OpCaptureRef: {");
     CHECK(cref.ok, "3759 AC1: OpCaptureRef case boundary found");
     const auto cref_body = cref.view;
     CHECK(cref_body.find("begin_linear_epoch_fence()") != std::string::npos,

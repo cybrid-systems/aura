@@ -2800,19 +2800,30 @@ def test_cfunc_budget():
     (zero-copy: before #4555 the 1 MB argument was copied on every call,
     about 10x). Uses libc (labs / strncmp via RTLD_DEFAULT).
     """
+    # Use process CPU time via libc clock() and interleave paired rounds so
+    # sibling CI jobs sharing the runner cannot skew one arm's wall-clock time.
     code = """
 (require "std/ffi" all:)
+(define c-clock (c-func -1 "clock" "() -> Int"))
 (define c-abs (c-func -1 "labs" "(Int) -> Int"))
 (define c-ncmp (c-func -1 "strncmp" "(String String Int) -> Int"))
 (define (mk n) (list->string (let l ((k 0) (acc (list))) (if (< k n) (l (+ k 1) (cons #\\a acc)) acc))))
 (define s16 (mk 16)) (define s1m (mk 1000000)) (define t1 (mk 16))
 (define N 50000)
-(define (t-prim) (let ((t0 (current-time-ms))) (let loop ((i 0)) (if (< i N) (begin (+ 1 2) (loop (+ i 1))) #t)) (- (current-time-ms) t0)))
-(define (t-cf) (let ((t0 (current-time-ms))) (let loop ((i 0)) (if (< i N) (begin (c-abs 1) (loop (+ i 1))) #t)) (- (current-time-ms) t0)))
-(define (t-s16) (let ((t0 (current-time-ms))) (let loop ((i 0)) (if (< i N) (begin (c-ncmp s16 t1 1) (loop (+ i 1))) #t)) (- (current-time-ms) t0)))
-(define (t-s1m) (let ((t0 (current-time-ms))) (let loop ((i 0)) (if (< i N) (begin (c-ncmp s1m t1 1) (loop (+ i 1))) #t)) (- (current-time-ms) t0)))
-(define (best f) (min (f) (f) (f)))
-(display (list (best t-prim) (best t-cf) (best t-s16) (best t-s1m)))
+(define (cpu-ms f) (let ((t0 (c-clock))) (f) (quotient (- (c-clock) t0) 1000)))
+(define (r-prim) (let loop ((i 0)) (if (< i N) (begin (+ 1 2) (loop (+ i 1))) #t)))
+(define (r-cf) (let loop ((i 0)) (if (< i N) (begin (c-abs 1) (loop (+ i 1))) #t)))
+(define (r-s16) (let loop ((i 0)) (if (< i N) (begin (c-ncmp s16 t1 1) (loop (+ i 1))) #t)))
+(define (r-s1m) (let loop ((i 0)) (if (< i N) (begin (c-ncmp s1m t1 1) (loop (+ i 1))) #t)))
+(define (best-pair fa fb)
+  (let loop ((k 3) (ma 999999999) (mb 999999999))
+    (if (= k 0)
+        (list ma mb)
+        (let ((a (cpu-ms fa)) (b (cpu-ms fb)))
+          (loop (- k 1) (min ma a) (min mb b))))))
+(define p1 (best-pair r-prim r-cf))
+(define p2 (best-pair r-s16 r-s1m))
+(display (list (car p1) (car (cdr p1)) (car p2) (car (cdr p2))))
 """
     env = os.environ.copy()
     env["AURA_SANDBOX"] = "off"

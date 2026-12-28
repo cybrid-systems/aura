@@ -9694,8 +9694,8 @@ int main() {
         }
 
         const auto jit = read_file("src/compiler/aura_jit.cpp");
-        const auto op = jit.find("case OpHashRef:");
-        const auto op_end = jit.find("case OpHashSet:", op);
+        const auto op = jit.find("case OpHashRef: {");
+        const auto op_end = jit.find("case OpHashSet: {", op);
         CHECK(op != std::string::npos && op_end != std::string::npos && op < op_end,
               "4693: OpHashRef case");
         if (op != std::string::npos && op_end > op) {

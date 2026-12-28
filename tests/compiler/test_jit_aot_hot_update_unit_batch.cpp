@@ -1944,7 +1944,7 @@ int run_apply_epoch_word() {
     const auto runtime = read_src("src/compiler/aura_jit_runtime.cpp");
     CHECK(!jit.empty() && !bridge.empty() && !runtime.empty(), "5531: read jit sources");
 
-    const auto apply = slice_between(jit, "case OpApply:", "case OpCall:");
+    const auto apply = slice_between(jit, "case OpApply: {", "case OpCall: {");
     CHECK(!apply.empty(), "5531: OpApply case slice");
     CHECK(apply.find("Issue #5531") != std::string::npos, "5531: cite on the apply probe");
     CHECK(apply.find("apply_epoch_chk") != std::string::npos, "5531: cold epoch block");

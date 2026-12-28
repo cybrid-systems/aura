@@ -470,11 +470,12 @@ static void ac16_source_gate() {
     CHECK(evp.find("\"drop: count must be a non-negative integer\"") != std::string::npos,
           "AC16: drop count guard message");
     const auto tc = read_file("src/compiler/type_checker_impl.cpp");
-    CHECK(tc.find("register_primitive(\"take\", {Dyn, Int}, Dyn)") != std::string::npos,
+    CHECK(tc.find("register_poly_primitive(\"take\", {Dyn, Int}, Dyn") != std::string::npos,
           "AC16: typechecker take (Dyn, Int)");
-    CHECK(tc.find("register_primitive(\"drop\", {Dyn, Int}, Dyn)") != std::string::npos,
+    CHECK(tc.find("register_poly_primitive(\"drop\", {Dyn, Int}, Dyn") != std::string::npos,
           "AC16: typechecker drop (Dyn, Int)");
-    CHECK(tc.find("register_primitive(\"take\", {Int, Dyn}, Dyn)") == std::string::npos,
+    CHECK(tc.find("register_primitive(\"take\", {Int, Dyn}, Dyn)") == std::string::npos &&
+              tc.find("register_poly_primitive(\"take\", {Int, Dyn}, Dyn") == std::string::npos,
           "AC16: old count-first take registration gone");
     const auto mfn = read_file("tests/suite/multiframe_named_let.aura");
     CHECK(mfn.find("(take (list 9 8 7 6) 2)") != std::string::npos,

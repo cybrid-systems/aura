@@ -164,7 +164,7 @@ static void ac4318_hash_key_eq_v2() {
         CHECK(win.find("9000000000000000000") == std::string::npos, "4318: no pre-shift bias");
     }
     const auto jit = read_file("src/compiler/aura_jit.cpp");
-    const auto op = jit.find("case OpHashRef:");
+    const auto op = jit.find("case OpHashRef: {");
     CHECK(op != std::string::npos, "4318: OpHashRef");
     if (op != std::string::npos) {
         CHECK(jit.substr(op, 12000).find("fn_hash_key_eq") != std::string::npos,
@@ -241,9 +241,9 @@ static std::int64_t key_with_first_slot(std::uint64_t cap, bool slot0) {
 static void ac4319_ophashref_hashed_probe() {
     std::println("\n--- #4319: OpHashRef hashed probe ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
-    const auto op = jit.find("case OpHashRef:");
+    const auto op = jit.find("case OpHashRef: {");
     const auto set =
-        (op == std::string::npos) ? std::string::npos : jit.find("case OpHashSet:", op);
+        (op == std::string::npos) ? std::string::npos : jit.find("case OpHashSet: {", op);
     CHECK(op != std::string::npos && set != std::string::npos && op < set, "4319: OpHashRef case");
     if (op != std::string::npos && set > op) {
         const auto win = jit.substr(op, set - op);

@@ -77,14 +77,14 @@ def _repro_env() -> dict[str, str]:
     return env
 
 
-def _repro_configure_and_build(build_dir: Path, *, label: str = "repro") -> int:
+def _repro_configure_and_build(build_dir: Path, *, label: str = "repro", jobs: int | None = None) -> int:
     """Configure + link `aura` under SOURCE_DATE_EPOCH / prefix-map flags.
 
     Honors AURA_LINK_JOBS (same as cmd_build) so CI can serialize link and
     avoid the arena.ixx.o rebuild deadlock noted in #2636.
     """
     build_dir.mkdir(parents=True, exist_ok=True)
-    nproc = _build_jobs()
+    nproc = jobs if (jobs is not None and jobs > 0) else _build_jobs()
     cflags, cxxflags, ldflags = _repro_cmake_flags(build_dir)
     # Issue #2636: explicit compiler paths — /usr/bin/c++ can be a dangling
     # symlink on some local dev boxes; CMake auto-detect then fails.
@@ -157,7 +157,6 @@ def cmd_repro():
     global BUILD, AURA, TEST_BIN
 
     if verify:
-        print(f"{B}═══ Reproducible build verify (dual parallel) ═══{N}")
         dir_a = ROOT / "build_repro_a"
         dir_b = ROOT / "build_repro_b"
         build_dir = ROOT / "build_repro"
@@ -168,15 +167,26 @@ def cmd_repro():
         if stash.exists():
             stash.unlink()
 
-        # Prefix maps cover src+build, so two directories can build at once.
-        # If hashes diverge, fall back to the same-path sequential gold check.
-        from concurrent.futures import ThreadPoolExecutor
+        # Split the machine's total _build_jobs() budget across both parallel
+        # repro builds so dual Release GCC compiles do not exceed RAM and OOM
+        # (exit 137) on 16 GiB CI runners.
+        total_jobs = _build_jobs()
+        if total_jobs >= 2:
+            per_build = total_jobs // 2
+            print(f"{B}═══ Reproducible build verify (dual parallel, jobs={per_build}x2 / total={total_jobs}) ═══{N}")
+            # Prefix maps cover src+build, so two directories can build at once.
+            # If hashes diverge, fall back to the same-path sequential gold check.
+            from concurrent.futures import ThreadPoolExecutor
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            fut_a = pool.submit(_repro_configure_and_build, dir_a, label="repro-a")
-            fut_b = pool.submit(_repro_configure_and_build, dir_b, label="repro-b")
-            ra = fut_a.result()
-            rb = fut_b.result()
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_a = pool.submit(_repro_configure_and_build, dir_a, label="repro-a", jobs=per_build)
+                fut_b = pool.submit(_repro_configure_and_build, dir_b, label="repro-b", jobs=per_build)
+                ra = fut_a.result()
+                rb = fut_b.result()
+        else:
+            print(f"{B}═══ Reproducible build verify (dual sequential, jobs={total_jobs}) ═══{N}")
+            ra = _repro_configure_and_build(dir_a, label="repro-a", jobs=total_jobs)
+            rb = 0 if ra != 0 else _repro_configure_and_build(dir_b, label="repro-b", jobs=total_jobs)
         if ra != 0:
             return ra
         if rb != 0:

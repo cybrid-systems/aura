@@ -302,7 +302,9 @@ static void ac4671_jit_per_op_readiness_source_cite() {
     const auto cast_pos = jit.find("case OpCastOp: {");
     CHECK(cast_pos != std::string::npos, "4671 AC1: the JIT CastOp site exists");
     if (cast_pos != std::string::npos) {
-        const std::string win = jit.substr(cast_pos, 2200);
+        const auto cast_end = jit.find("case Op", cast_pos + 16);
+        const std::string win =
+            jit.substr(cast_pos, cast_end == std::string::npos ? 4096 : cast_end - cast_pos);
         const auto gate = win.find("emit_per_op_readiness_gate");
         const auto narrow = win.find("inst.narrow_evidence");
         const auto cast_call = win.find("fn_cast_op");
@@ -649,10 +651,12 @@ int run_test_ir_typed_entry_proof_authority() {
     {
         std::println("\n--- #3759: compiled Apply of linear local skips body under Reject ---");
         const auto jit = read_file("src/compiler/aura_jit.cpp");
-        const auto apply = jit.find("case OpApply:");
+        const auto apply = jit.find("case OpApply: {");
         CHECK(apply != std::string::npos, "3759: OpApply present");
         if (apply != std::string::npos) {
-            const auto win = jit.substr(apply, 4200);
+            const auto apply_end = jit.find("case OpCall: {", apply);
+            const auto win =
+                jit.substr(apply, apply_end == std::string::npos ? 8192 : apply_end - apply);
             CHECK(win.find("Issue #3759") != std::string::npos, "3759: OpApply cites #3759");
             CHECK(win.find("begin_linear_epoch_fence()") != std::string::npos,
                   "3759: linear Apply uses skip-body fence");
