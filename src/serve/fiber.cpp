@@ -2651,7 +2651,12 @@ void Fiber::yield() {
     }
 #endif
     rebind_tls_after_swap(fb, wctx);
-    ::aura::compiler::lock_order::restore_depth(fb->lock_depth_storage());
+    // Issue #5950: Fiber::resume() already restored this fiber's depth table on
+    // the worker it resumed on. Do not touch TLS here: the compiler may cache
+    // the pre-switch TLS base (mrs tpidr_el0) in a callee-saved register
+    // across aura_fiber_switch; after a worker migration that stale base
+    // writes this fiber's saved table into the old worker's TLS, wiping the
+    // lock ranks of whatever guard is live there (EDEADLK).
 }
 
 // ── yield(YieldReason) — yield with reason ────────────
@@ -2790,7 +2795,9 @@ void Fiber::yield(YieldReason reason) {
     }
 #endif
     rebind_tls_after_swap(fb, wctx);
-    ::aura::compiler::lock_order::restore_depth(fb->lock_depth_storage());
+    // Issue #5950: depth table restore happens in Fiber::resume() on the
+    // current worker; touching TLS here can target the pre-migration worker's
+    // stale TLS base (see Fiber::yield() above).
 }
 
 // Issue #4853: unconditional completion hand-back (see header). Mirrors the
