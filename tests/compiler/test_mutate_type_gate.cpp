@@ -1182,15 +1182,10 @@ int run_test_mutate_type_gate() {
         CHECK(impl.find("register_primitive(\"string-append\", {String, String}, String, true)") !=
                   std::string::npos,
               "string-append variadic");
-        CHECK(impl.find("register_primitive(\"append\", {Dyn, Dyn}, Dyn, true)") !=
-                  std::string::npos,
-              "append variadic");
+        // Issue #6310: append/min/max monomorphic duplicates removed; checked
+        // below via their single polymorphic variadic registrations.
         CHECK(impl.find("register_primitive(\"error\", {Dyn}, Void, true)") != std::string::npos,
               "error variadic");
-        CHECK(impl.find("register_primitive(\"min\", {Dyn, Dyn}, Dyn, true)") != std::string::npos,
-              "min variadic");
-        CHECK(impl.find("register_primitive(\"max\", {Dyn, Dyn}, Dyn, true)") != std::string::npos,
-              "max variadic");
         CHECK(impl.find("register_poly_primitive(\"append\", {Dyn, Dyn}, Dyn, {_a}, true)") !=
                   std::string::npos,
               "append poly variadic");
@@ -1284,12 +1279,11 @@ int run_test_mutate_type_gate() {
     {
         std::println("\n--- #4544/#4545: keywords and optional args after rebind ---");
         auto impl = read_file("src/compiler/type_checker_impl.cpp");
+        // Issue #6310: duplicate std/hash hash-ref registration removed;
+        // single canonical Hash registration remains.
         CHECK(impl.find("register_primitive(\"hash-ref\", {Hash, Dyn, Dyn}, Dyn, true)") !=
                   std::string::npos,
               "hash-ref optional default");
-        CHECK(impl.find("register_primitive(\"hash-ref\", {Dyn, Dyn, Dyn}, Dyn, true)") !=
-                  std::string::npos,
-              "std/hash hash-ref optional default");
         // Issue #5727: a tcp-recv expiry answers 'timeout, so the result is
         // no longer statically String.
         CHECK(impl.find("register_primitive(\"tcp-recv\", {Dyn, Int}, Dyn, true)") !=

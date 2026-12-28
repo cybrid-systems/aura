@@ -11,6 +11,7 @@ module aura.compiler.service;
 import std;
 import aura.compiler.type_checker; // TypeCheckWrap
 import aura.compiler.evaluator;
+import aura.compiler.macro_expansion;
 import aura.diag;
 import aura.parser.lexer; // SourceLineOrigin (#5347)
 import aura.parser.parser;
@@ -44,6 +45,62 @@ CompilerService::typecheck_full(std::string_view input,
         return r;
     }
     flat.root = pr.root;
+
+    // Issue #6309: expand hygienic macros before typechecking so macro calls
+    // are checked on their expanded AST rather than degrading to Dynamic or
+    // reporting false-positive UnboundVariable, while mapping newly synthesized
+    // nodes back to their macro call-site SourceLocation.
+    {
+        const std::size_t pre_expand_size = flat.size();
+        struct SlotOrigin {
+            aura::ast::NodeId parent = aura::ast::NULL_NODE;
+            std::size_t child_idx = 0;
+            aura::ast::NodeId old_child = aura::ast::NULL_NODE;
+            std::uint32_t line = 0;
+            std::uint32_t col = 0;
+        };
+        std::vector<SlotOrigin> slot_origins;
+        slot_origins.reserve(pre_expand_size);
+        for (aura::ast::NodeId pid = 0; pid < pre_expand_size; ++pid) {
+            const auto pv = flat.get(pid);
+            for (std::size_t idx = 0; idx < pv.children.size(); ++idx) {
+                const auto cid = pv.child(idx);
+                if (cid != aura::ast::NULL_NODE && cid < pre_expand_size) {
+                    slot_origins.push_back(
+                        SlotOrigin{pid, idx, cid, flat.line(cid), flat.col(cid)});
+                }
+            }
+        }
+        const std::uint32_t root_line = flat.line(pr.root);
+        const std::uint32_t root_col = flat.col(pr.root);
+        const auto expanded_root = aura::compiler::macro_expand_all(flat, pool, pr.root);
+        if (expanded_root != aura::ast::NULL_NODE)
+            flat.root = expanded_root;
+        if (flat.size() > pre_expand_size) {
+            auto stamp_subtree = [&](this const auto& self, aura::ast::NodeId nid,
+                                     std::uint32_t site_line, std::uint32_t site_col) -> void {
+                if (nid == aura::ast::NULL_NODE || nid >= flat.size())
+                    return;
+                if (nid >= pre_expand_size && site_line > 0)
+                    flat.set_loc(nid, site_line, site_col);
+                const auto nv = flat.get(nid);
+                for (const auto ch : nv.children)
+                    self(ch, site_line, site_col);
+            };
+            for (const auto& origin : slot_origins) {
+                if (origin.parent >= flat.size())
+                    continue;
+                const auto pv = flat.get(origin.parent);
+                if (origin.child_idx >= pv.children.size())
+                    continue;
+                const auto now_child = pv.child(origin.child_idx);
+                if (now_child != origin.old_child && now_child >= pre_expand_size)
+                    stamp_subtree(now_child, origin.line, origin.col);
+            }
+            if (flat.root != pr.root && flat.root >= pre_expand_size)
+                stamp_subtree(flat.root, root_line, root_col);
+        }
+    }
 
     // Use the CompilerService's persistent type_registry_ so that ADT
     // constructors registered during eval (via define-type) are visible
@@ -91,13 +148,13 @@ CompilerService::typecheck_full(std::string_view input,
     // Issue #2148: precise meet lattice hits → CompilerMetrics.
     type_registry_.set_meet_precision_counter(&metrics_.meet_precision_hit_total);
 
-    auto result = tc.infer_flat(flat, pool, pr.root, diag);
+    auto result = tc.infer_flat(flat, pool, flat.root, diag);
     // Issue #5946: control-flow / interprocedural ownership validation runs
     // as part of the static face. It covers loops, closure captures,
     // move-through-parameter summaries, scope leaks and move-then-set!.
     {
         std::vector<OwnershipNote> notes;
-        OwnershipEnv::validate_ownership_full(flat, pool, type_registry_, pr.root, notes);
+        OwnershipEnv::validate_ownership_full(flat, pool, type_registry_, flat.root, notes);
         for (const auto& note : notes) {
             aura::diag::SourceLocation loc{};
             if (note.node != aura::ast::NULL_NODE && note.node < flat.size()) {

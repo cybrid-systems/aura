@@ -1949,7 +1949,28 @@ TypeId ConstraintSystem::find(TypeId id) {
 TypeId ConstraintSystem::normalize(TypeId id) {
     return find(id);
 }
+namespace {
+    struct RecursionDepthGuard {
+        std::uint32_t& depth;
+        bool exceeded = false;
+        RecursionDepthGuard(std::uint32_t& slot, std::uint32_t max_depth) noexcept
+            : depth(slot)
+            , exceeded(slot >= max_depth) {
+            if (!exceeded)
+                ++depth;
+        }
+        ~RecursionDepthGuard() noexcept {
+            if (!exceeded)
+                --depth;
+        }
+        RecursionDepthGuard(const RecursionDepthGuard&) = delete;
+        RecursionDepthGuard& operator=(const RecursionDepthGuard&) = delete;
+    };
+} // namespace
 bool ConstraintSystem::occurs_check(TypeId var, TypeId ty) {
+    RecursionDepthGuard depth_guard(type_recursion_depth_, kMaxTypeRecursionDepth);
+    if (depth_guard.exceeded)
+        return true;
     if (!reg_.is_var(var))
         return false;
     ty = find(ty);
@@ -2021,6 +2042,9 @@ static std::optional<std::size_t> shared_func_slots(const FuncType& value, const
     return std::min(fixed_side.args.size(), var_side.args.size());
 }
 bool ConstraintSystem::unify(TypeId t1, TypeId t2) {
+    RecursionDepthGuard depth_guard(type_recursion_depth_, kMaxTypeRecursionDepth);
+    if (depth_guard.exceeded)
+        return false;
     t1 = find(t1);
     t2 = find(t2);
     if (t1 == t2)
@@ -2158,6 +2182,9 @@ static bool structural_same_tag_ground(TypeTag tag) noexcept {
     }
 }
 bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
+    RecursionDepthGuard depth_guard(type_recursion_depth_, kMaxTypeRecursionDepth);
+    if (depth_guard.exceeded)
+        return false;
     // Issue #383: bump the consistent_unify counter
     // for observability. Every call (success or
     // failure) bumps it. The full #383 scope also
@@ -2241,9 +2268,10 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
     // Nominal equality
     if (t1 == t2)
         return true;
-    // Issue #5939: Vector<Int> / Hash<String,Int> are instances of the
-    // base Vector / Hash type. Strict mode must not reject passing an
-    // instance where the generic container is expected.
+    // Issue #6308: mutable containers Vector<T> / Hash<K,V> are invariant.
+    // Only untyped dynamic instances (Vector<Any> / Hash<Any,Any>) may
+    // unify with bare Vector / Hash; typed containers like Vector<Int> must
+    // not silently degrade to bare Vector where illegal writes could occur.
     const auto tag_a = reg_.tag_of(t1);
     const auto tag_b = reg_.tag_of(t2);
     if (tag_a == tag_b && (tag_a == TypeTag::VECTOR || tag_a == TypeTag::HASH)) {
@@ -2251,11 +2279,11 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         const auto name_b = reg_.name_of(t2);
         const bool base_a = (tag_a == TypeTag::VECTOR) ? (name_a == "Vector") : (name_a == "Hash");
         const bool base_b = (tag_a == TypeTag::VECTOR) ? (name_b == "Vector") : (name_b == "Hash");
-        const bool inst_a = (tag_a == TypeTag::VECTOR) ? name_a.starts_with("Vector<")
-                                                       : name_a.starts_with("Hash<");
-        const bool inst_b = (tag_a == TypeTag::VECTOR) ? name_b.starts_with("Vector<")
-                                                       : name_b.starts_with("Hash<");
-        if ((base_a && inst_b) || (base_b && inst_a))
+        const bool dyn_inst_a =
+            (tag_a == TypeTag::VECTOR) ? (name_a == "Vector<Any>") : (name_a == "Hash<Any,Any>");
+        const bool dyn_inst_b =
+            (tag_a == TypeTag::VECTOR) ? (name_b == "Vector<Any>") : (name_b == "Hash<Any,Any>");
+        if ((base_a && dyn_inst_b) || (base_b && dyn_inst_a))
             return true;
     }
     // Strict unify for variables (via Union-Find)
@@ -2347,6 +2375,9 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
     return false;
 }
 bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
+    RecursionDepthGuard depth_guard(type_recursion_depth_, kMaxTypeRecursionDepth);
+    if (depth_guard.exceeded)
+        return false;
     // Issue #383: bump the consistent_subtype
     // counter for observability. See consistent_unify
     // above for the full rationale.
@@ -4878,12 +4909,18 @@ void InferenceEngine::maybe_report_ground_inconsistency(TypeId inferred, TypeId 
 }
 void InferenceEngine::register_primitive(std::string name, std::vector<TypeId> param_types,
                                          TypeId ret_type, bool variadic) {
+    // Issue #6310: fail-fast on duplicate primitive registration.
+    const bool inserted = registered_primitives_.insert(name).second;
+    contract_assert(inserted);
     auto func_type = reg_.register_func(std::move(param_types), ret_type, variadic);
     env_.bind(std::move(name), func_type);
 }
 void InferenceEngine::register_poly_primitive(std::string name, std::vector<TypeId> param_types,
                                               TypeId ret_type, std::vector<TypeId> type_vars,
                                               bool variadic) {
+    // Issue #6310: fail-fast on duplicate primitive registration.
+    const bool inserted = registered_primitives_.insert(name).second;
+    contract_assert(inserted);
     auto func_type = reg_.register_func(std::move(param_types), ret_type, variadic);
     for (auto it = type_vars.rbegin(); it != type_vars.rend(); ++it)
         func_type = reg_.register_forall(*it, func_type);
@@ -4953,7 +4990,6 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // rest gives the 2-argument lower bound; optional_max below caps it at
     // 4 so a 3-argument (format …) summary call does not report arity.
     register_primitive("mutate:rebind", {String, String, String}, Dyn, true);
-    register_primitive("mutate:replace-type", {Int, String}, Dyn);
     register_primitive("mutate:replace-value", {Int, Dyn, String}, Dyn);
     register_primitive("mutate:set-body", {String, String}, Dyn);
     register_primitive("mutate:splice", {Int, Int}, Dyn);
@@ -5046,8 +5082,7 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // type error in the walker/IR while AOT-C kept running, splitting the
     // cross-mode corpus. Keep the needle Dynamic; the start offset stays Int.
     register_primitive("string-index", {String, Dyn, Int}, Int, true);
-    register_primitive("string->number", {String}, Dyn);
-    register_primitive("string->number", {String, Int}, Int, true);
+    register_primitive("string->number", {String, Int}, Dyn, true);
     // Issue #5056: (format template args…) -> String. It was unbound, so
     // every call came back Any and a format result passed to a String slot
     // (mutate :rebind's second argument) printed a false gradual warning.
@@ -5104,17 +5139,10 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // Mutable pair operations
     register_primitive("set-car!", {Dyn, Dyn}, Void);
     register_primitive("set-cdr!", {Dyn, Dyn}, Void);
-    // List operations
+    // List operations (length/member/append/reverse/take/drop/foldl registered
+    // as polymorphic primitives in part1; see #6310.)
     register_primitive("list", {Dyn}, Dyn); // varargs — minimal
-    register_primitive("length", {Dyn}, Int);
     register_primitive("list-ref", {Dyn, Int}, Dyn);
-    register_primitive("member", {Dyn, Dyn}, Dyn);
-    // Issue #4398: evaluator append is (...lists) -> list.
-    register_primitive("append", {Dyn, Dyn}, Dyn, true);
-    register_primitive("reverse", {Dyn}, Dyn);
-    register_primitive("take", {Dyn, Int}, Dyn); // Issue #4177: R7RS (take lst k)
-    register_primitive("drop", {Dyn, Int}, Dyn); // Issue #4177: R7RS (drop lst k)
-    register_primitive("foldl", {Dyn, Dyn, Dyn}, Dyn);
     // Polymorphic map/filter: ∀a b. ((a -> b), list a) -> b
     // The list types are approximated as Any for now (no proper List type).
     // The function contract (a→b) enforces type consistency between args and results.
@@ -5154,10 +5182,7 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
                                                TypeId Hash) {
     // Misc
     register_primitive("read", {}, String);
-    register_primitive("read-file", {String}, String);
-    register_primitive("load-module", {String}, Dyn);
     register_primitive("import", {String}, Dyn);
-    register_primitive("write-file", {String, String}, Int); // #4917
     // Issue #4919: file-exists? is Bool in the prim, here and in std/fs.
     register_primitive("file-exists?", {String}, Bool);
     register_primitive("gensym", {}, String);
@@ -5198,12 +5223,8 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     register_primitive("modulo", {Int, Int}, Int);
     register_primitive("quotient", {Int, Int}, Int);
     register_primitive("remainder", {Int, Int}, Int);
-    register_primitive("abs", {Int}, Int);
     register_primitive("gcd", {Int, Int}, Int);
     register_primitive("lcm", {Int, Int}, Int);
-    // Issue #4398: evaluator min/max are (...numbers) -> number.
-    register_primitive("min", {Dyn, Dyn}, Dyn, true);
-    register_primitive("max", {Dyn, Dyn}, Dyn, true);
     // Character primitives
     register_primitive("char?", {Dyn}, Bool);
     register_primitive("char->integer", {Dyn}, Int);
@@ -5253,14 +5274,8 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     register_primitive("string-split", {String, String}, Dyn);
     register_primitive("string-trim", {String}, String);
     register_primitive("string-join", {Dyn, String}, String);
-    // std/hash
-    register_primitive("hash-keys", {Dyn}, Dyn);
-    register_primitive("hash-values", {Dyn}, Dyn);
-    register_primitive("hash-ref", {Dyn, Dyn, Dyn}, Dyn, true); // Issue #4545
-    register_primitive("hash-has-key?", {Dyn, Dyn}, Bool);
-    register_primitive("hash-set!", {Dyn, Dyn, Dyn}, Void);
-    register_primitive("hash-length", {Dyn}, Int);
-    register_primitive("hash-count", {Dyn}, Int);
+    // std/hash (hash-keys/values/ref/has-key?/set!/length registered above with Hash)
+    register_primitive("hash-count", {Hash}, Int);
     // std/iter
     register_primitive("for-each", {reg_.register_func({_a}, Dyn), Dyn}, Void);
     register_primitive("for", {Dyn, reg_.register_func({_a}, Dyn)}, Void);
@@ -5299,8 +5314,7 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     auto _d = reg_.make_var("d");
     auto _num = reg_.make_var("num");
     // std/io — return types match evaluator partition primitives (Int 0/1 for
-    // success/failure). Issue #4919: file-exists? is a predicate (Bool).
-    register_primitive("file-exists?", {String}, Bool);
+    // success/failure). (file-exists? registered in part1.)
     register_primitive("file-size", {String}, Int);
     register_primitive("file-copy", {String, String}, Int);
     register_primitive("file-rename", {String, String}, Int);
@@ -5310,6 +5324,13 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("file->string", {String}, String);
     register_primitive("string->file", {String, String}, Void);
     register_primitive("file->lines", {String}, Dyn);
+    // Issue #6310 / #5947: cross-fiber & channel primitive signatures.
+    register_primitive("fiber:spawn", {reg_.register_func({}, Dyn)}, Dyn);
+    register_primitive("fiber-spawn", {reg_.register_func({}, Dyn)}, Dyn);
+    register_primitive("fiber:join", {Dyn}, Dyn);
+    register_primitive("channel:make", {Int}, Dyn, true);
+    register_primitive("channel:send", {Dyn, Dyn}, Void);
+    register_primitive("channel:recv", {Dyn}, Dyn);
     // std/data (trie)
     register_primitive("make-trie", {}, Dyn);
     register_primitive("trie-insert", {Dyn, String}, Dyn);
@@ -6400,6 +6421,14 @@ bool call_ground_type_error(const FlatAST& flat, NodeId id) noexcept {
 }
 static bool is_syntactic_value(NodeId id, const FlatAST& flat);
 TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId id, NodeView v) {
+    RecursionDepthGuard depth_guard(ast_recursion_depth_, kMaxAstRecursionDepth);
+    if (depth_guard.exceeded) {
+        cur_loc_ = {v.line, v.col, aura::diag::source_file_for_flat(&flat)};
+        diag_.report(aura::diag::Diagnostic(aura::diag::ErrorKind::TypeError,
+                                            "maximum type-checking AST recursion depth exceeded",
+                                            cur_loc_));
+        return reg_.dynamic_type();
+    }
     // Issue #5321: attribute diagnostics reported while typing this node.
     struct CurNodeGuard {
         NodeId& slot;
@@ -7168,7 +7197,7 @@ std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, 
                 return report_unknown("Vector");
             auto t = container_instance_type(TypeTag::VECTOR, "Vector<",
                                              std::string(reg_.format_type(args[0])) + ">");
-            vector_elems_[t.index] = args[0];
+            vector_elems_[container_type_key(t)] = args[0];
             return t;
         }
         if (n.head == "Pair") {
@@ -7182,7 +7211,7 @@ std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, 
             auto t = container_instance_type(TypeTag::HASH, "Hash<",
                                              std::string(reg_.format_type(args[0])) + "," +
                                                  std::string(reg_.format_type(args[1])) + ">");
-            hash_kv_[t.index] = HashKv{args[0], args[1]};
+            hash_kv_[container_type_key(t)] = HashKv{args[0], args[1]};
             return t;
         }
         for (const auto& [ctor, def] : ctor_defs_) {
@@ -7290,17 +7319,42 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         }
         const auto type = container_instance_type(TypeTag::VECTOR, "Vector<",
                                                   std::string(reg_.format_type(elem)) + ">");
-        vector_elems_[type.index] = elem;
+        vector_elems_[container_type_key(type)] = elem;
         return type;
+    }
+    if (name == "vector-length") {
+        if (nargs != 1)
+            return std::nullopt;
+        const auto vec = cs_.find(synth_arg(0));
+        if (is_ground(vec) && reg_.tag_of(vec) != TypeTag::VECTOR)
+            report_arg(0, reg_.lookup_type("Vector"), vec);
+        return reg_.int_type();
+    }
+    if (name == "vector-copy") {
+        if (nargs < 1 || nargs > 3)
+            return std::nullopt;
+        const auto vec = cs_.find(synth_arg(0));
+        if (is_ground(vec) && reg_.tag_of(vec) != TypeTag::VECTOR)
+            report_arg(0, reg_.lookup_type("Vector"), vec);
+        for (std::size_t i = 1; i < nargs; ++i) {
+            const auto idx_ty = cs_.find(synth_arg(i));
+            if (is_ground(idx_ty) && idx_ty != reg_.int_type())
+                report_arg(i, reg_.int_type(), idx_ty);
+        }
+        return vec.valid() && reg_.tag_of(vec) == TypeTag::VECTOR ? vec
+                                                                  : reg_.lookup_type("Vector");
     }
     if (name == "vector-ref") {
         if (nargs != 2)
             return std::nullopt;
         auto vec = cs_.find(synth_arg(0));
-        if (nargs >= 2)
-            (void)synth_arg(1);
+        auto idx_ty = cs_.find(synth_arg(1));
+        if (is_ground(vec) && reg_.tag_of(vec) != TypeTag::VECTOR)
+            report_arg(0, reg_.lookup_type("Vector"), vec);
+        if (is_ground(idx_ty) && idx_ty != reg_.int_type())
+            report_arg(1, reg_.int_type(), idx_ty);
         if (vec.valid()) {
-            if (auto it = vector_elems_.find(vec.index); it != vector_elems_.end())
+            if (auto it = vector_elems_.find(container_type_key(vec)); it != vector_elems_.end())
                 return it->second;
         }
         return reg_.dynamic_type();
@@ -7309,19 +7363,21 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         if (nargs != 3)
             return std::nullopt;
         auto vec = cs_.find(synth_arg(0));
-        (void)synth_arg(1);
+        auto idx_ty = cs_.find(synth_arg(1));
         auto val = cs_.find(synth_arg(2));
+        if (is_ground(vec) && reg_.tag_of(vec) != TypeTag::VECTOR)
+            report_arg(0, reg_.lookup_type("Vector"), vec);
+        if (is_ground(idx_ty) && idx_ty != reg_.int_type())
+            report_arg(1, reg_.int_type(), idx_ty);
         if (!vec.valid())
             return reg_.void_type();
-        auto it = vector_elems_.find(vec.index);
-        if (it == vector_elems_.end()) {
-            vector_elems_[vec.index] = val;
-        } else {
+        // Issue #6308: never mutate side-table slots for shared Vector /
+        // Vector<Any> instances (which would globally pollute unrelated
+        // empty vectors). Only enforce element invariance on typed vectors.
+        if (auto it = vector_elems_.find(container_type_key(vec)); it != vector_elems_.end()) {
             auto expected = cs_.find(it->second);
             if (is_ground(expected) && is_ground(val) && expected != val)
                 report_arg(2, expected, val);
-            else if (!is_ground(expected) && is_ground(val))
-                it->second = val;
         }
         return reg_.void_type();
     }
@@ -7346,22 +7402,52 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         std::string suffix =
             std::string(reg_.format_type(key)) + "," + std::string(reg_.format_type(val));
         const auto type = container_instance_type(TypeTag::HASH, "Hash<", suffix + ">");
-        hash_kv_[type.index] = HashKv{key, val};
+        hash_kv_[container_type_key(type)] = HashKv{key, val};
         return type;
+    }
+    if (name == "hash-length" || name == "hash-keys" || name == "hash-values" ||
+        name == "hash-copy") {
+        if (nargs != 1)
+            return std::nullopt;
+        const auto h = cs_.find(synth_arg(0));
+        if (is_ground(h) && reg_.tag_of(h) != TypeTag::HASH)
+            report_arg(0, reg_.lookup_type("Hash"), h);
+        if (name == "hash-length")
+            return reg_.int_type();
+        if (name == "hash-copy")
+            return h.valid() && reg_.tag_of(h) == TypeTag::HASH ? h : reg_.lookup_type("Hash");
+        return reg_.dynamic_type();
+    }
+    if (name == "hash-has-key?" || name == "hash-remove!") {
+        if (nargs != 2)
+            return std::nullopt;
+        const auto h = cs_.find(synth_arg(0));
+        (void)synth_arg(1);
+        if (is_ground(h) && reg_.tag_of(h) != TypeTag::HASH)
+            report_arg(0, reg_.lookup_type("Hash"), h);
+        return reg_.bool_type();
     }
     if (name == "hash-ref") {
         if (nargs < 2 || nargs > 3)
             return std::nullopt;
         auto h = cs_.find(synth_arg(0));
         (void)synth_arg(1);
+        if (is_ground(h) && reg_.tag_of(h) != TypeTag::HASH)
+            report_arg(0, reg_.lookup_type("Hash"), h);
         TypeId fallback{};
         if (nargs >= 3)
-            fallback = synth_arg(2);
+            fallback = cs_.find(synth_arg(2));
+        TypeId val = reg_.dynamic_type();
         if (h.valid()) {
-            if (auto it = hash_kv_.find(h.index); it != hash_kv_.end())
-                return it->second.val;
+            if (auto it = hash_kv_.find(container_type_key(h)); it != hash_kv_.end())
+                val = cs_.find(it->second.val);
         }
-        return fallback.valid() ? fallback : reg_.dynamic_type();
+        if (nargs >= 3 && fallback.valid()) {
+            if (is_ground(val) && is_ground(fallback))
+                return (val == fallback) ? val : reg_.dynamic_type();
+            return reg_.dynamic_type();
+        }
+        return val;
     }
     if (name == "hash-set!") {
         if (nargs != 3)
@@ -7369,21 +7455,18 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         auto h = cs_.find(synth_arg(0));
         auto k = cs_.find(synth_arg(1));
         auto x = cs_.find(synth_arg(2));
+        if (is_ground(h) && reg_.tag_of(h) != TypeTag::HASH)
+            report_arg(0, reg_.lookup_type("Hash"), h);
         if (h.valid()) {
-            auto it = hash_kv_.find(h.index);
-            if (it == hash_kv_.end()) {
-                hash_kv_[h.index] = HashKv{k, x};
-            } else {
+            // Issue #6308: never mutate side-table slots for shared Hash /
+            // Hash<Any,Any>; only enforce key/val types on typed hashes.
+            if (auto it = hash_kv_.find(container_type_key(h)); it != hash_kv_.end()) {
                 auto expected_key = cs_.find(it->second.key);
                 auto expected_val = cs_.find(it->second.val);
                 if (is_ground(expected_key) && is_ground(k) && expected_key != k)
                     report_arg(1, expected_key, k);
                 if (is_ground(expected_val) && is_ground(x) && expected_val != x)
                     report_arg(2, expected_val, x);
-                if (!is_ground(expected_key) && is_ground(k))
-                    it->second.key = k;
-                if (!is_ground(expected_val) && is_ground(x))
-                    it->second.val = x;
             }
         }
         return reg_.void_type();
@@ -10569,6 +10652,15 @@ TypeId InferenceEngine::synthesize_flat_drop(FlatAST& flat, StringPool& pool, No
 void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, TypeId expected) {
     if (id == NULL_NODE || id >= flat.size())
         return;
+    RecursionDepthGuard depth_guard(ast_recursion_depth_, kMaxAstRecursionDepth);
+    if (depth_guard.exceeded) {
+        const auto err_view = flat.get(id);
+        cur_loc_ = {err_view.line, err_view.col, aura::diag::source_file_for_flat(&flat)};
+        diag_.report(aura::diag::Diagnostic(aura::diag::ErrorKind::TypeError,
+                                            "maximum type-checking AST recursion depth exceeded",
+                                            cur_loc_));
+        return;
+    }
     if (cs_.metrics_) {
         static_cast<struct CompilerMetrics*>(cs_.metrics_)
             ->synthesize_check_switch_count_total.fetch_add(1, std::memory_order_relaxed);
@@ -14188,7 +14280,7 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
         if (id == NULL_NODE || id >= flat.size())
             return;
         auto v = flat.get(id);
-        if (v.tag == NodeTag::Let && v.sym_id != INVALID_SYM) {
+        if ((v.tag == NodeTag::Let || v.tag == NodeTag::Define) && v.sym_id != INVALID_SYM) {
             // Pattern 1 (Issue #147/#117): syntactic Linear
             // wrapper. (let ((x (Linear e))) ...) — x is linear.
             bool is_linear = false;
@@ -14521,6 +14613,82 @@ bool OwnershipEnv::validate_ownership_impl(
             for (std::size_t ci = 1; ci < v.children.size(); ++ci)
                 if (v.child(ci) != NULL_NODE)
                     self(v.child(ci));
+            // Issue #6310 / #5947: channel:send consumes its linear payload
+            // (argument index 1 -> child 2) and rejects borrowed/moved values.
+            if (fname == "channel:send" && v.children.size() >= 3) {
+                const auto payload_v = flat.get(v.child(2));
+                if (payload_v.tag == NodeTag::Variable && payload_v.sym_id != INVALID_SYM) {
+                    const auto pname = std::string(pool.resolve(payload_v.sym_id));
+                    if (dirty_bindings.count(pname) != 0) {
+                        if (!tmp_env.can_move(pname)) {
+                            const auto st = tmp_env.get(pname);
+                            notes_out.push_back(
+                                {v.id,
+                                 "use-after-move: cannot channel:send " + pname + " — " + pname +
+                                     " is " + tmp_env.state_name(st),
+                                 st == OwnershipState::Borrowed || st == OwnershipState::MutBorrowed
+                                     ? "borrow-across-fiber"
+                                     : "use-after-move"});
+                            all_pass = false;
+                        }
+                        tmp_env.mark(pname, OwnershipState::Moved);
+                    }
+                }
+            }
+            // Issue #6310 / #5947: fiber:spawn transfers captured outer linear
+            // bindings to the child fiber and rejects borrows crossing the fiber
+            // boundary.
+            if ((fname == "fiber:spawn" || fname == "fiber-spawn") && v.children.size() >= 2) {
+                std::unordered_set<std::string> lambda_locals;
+                std::unordered_set<std::string> captured_linear;
+                std::unordered_set<std::string> borrowed_in_fiber;
+                const auto spawn_arg = v.child(1);
+                if (spawn_arg != NULL_NODE && spawn_arg < flat.size()) {
+                    const auto sv = flat.get(spawn_arg);
+                    if (sv.tag == NodeTag::Lambda) {
+                        for (const auto ps : sv.params)
+                            if (ps != INVALID_SYM)
+                                lambda_locals.insert(std::string(pool.resolve(ps)));
+                    }
+                    std::function<void(NodeId)> scan_capture = [&](NodeId nid) {
+                        if (nid == NULL_NODE || nid >= flat.size())
+                            return;
+                        const auto nv = flat.get(nid);
+                        if ((nv.tag == NodeTag::Let || nv.tag == NodeTag::Define) &&
+                            nv.sym_id != INVALID_SYM) {
+                            lambda_locals.insert(std::string(pool.resolve(nv.sym_id)));
+                        }
+                        if ((nv.tag == NodeTag::Borrow || nv.tag == NodeTag::MutBorrow) &&
+                            !nv.children.empty()) {
+                            const auto iv = flat.get(nv.child(0));
+                            if (iv.tag == NodeTag::Variable && iv.sym_id != INVALID_SYM) {
+                                const auto nm = std::string(pool.resolve(iv.sym_id));
+                                if (dirty_bindings.count(nm) != 0 && lambda_locals.count(nm) == 0)
+                                    borrowed_in_fiber.insert(nm);
+                            }
+                        }
+                        if (nv.tag == NodeTag::Variable && nv.sym_id != INVALID_SYM) {
+                            const auto nm = std::string(pool.resolve(nv.sym_id));
+                            if (dirty_bindings.count(nm) != 0 && lambda_locals.count(nm) == 0)
+                                captured_linear.insert(nm);
+                        }
+                        for (const auto ch : nv.children)
+                            scan_capture(ch);
+                    };
+                    scan_capture(spawn_arg);
+                }
+                for (const auto& bname : borrowed_in_fiber) {
+                    notes_out.push_back({v.id,
+                                         "borrow-across-fiber: cannot borrow outer linear " +
+                                             bname + " inside fiber:spawn",
+                                         "borrow-across-fiber"});
+                    all_pass = false;
+                }
+                for (const auto& cname : captured_linear) {
+                    if (tmp_env.get(cname) == OwnershipState::Owned)
+                        tmp_env.mark(cname, OwnershipState::Moved);
+                }
+            }
             auto cit = consumes.find(fname);
             if (cit != consumes.end()) {
                 for (auto idx : cit->second) {
@@ -14558,6 +14726,19 @@ bool OwnershipEnv::validate_ownership_impl(
                                          "use-after-move"});
                     all_pass = false;
                 }
+            }
+            return;
+        }
+        // Issue #6310 / #5947: top-level/block Define introduces a binding in
+        // the enclosing scope so linear values bound via (define x (Linear ...))
+        // are tracked for cross-fiber moves and leaks.
+        if (v.tag == NodeTag::Define) {
+            if (!v.children.empty() && v.child(0) != NULL_NODE)
+                self(v.child(0));
+            if (v.sym_id != INVALID_SYM) {
+                const auto def_name = std::string(pool.resolve(v.sym_id));
+                if (!def_name.empty())
+                    scope_stack.back().introduced.insert(def_name);
             }
             return;
         }

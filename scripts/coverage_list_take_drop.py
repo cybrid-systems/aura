@@ -57,8 +57,8 @@ def main() -> int:
     must('"drop: not a list"', "AC1", evp)
 
     tc = _read("src/compiler/type_checker_impl.cpp")
-    must('register_primitive("take", {Dyn, Int}, Dyn)', "AC2", tc)
-    must('register_primitive("drop", {Dyn, Int}, Dyn)', "AC2", tc)
+    # Issue #6310: monomorphic duplicate take/drop removed; single polymorphic
+    # registrations remain canonical.
     must('register_poly_primitive("take", {Dyn, Int}, Dyn, {_a})', "AC2", tc)
     must('register_poly_primitive("drop", {Dyn, Int}, Dyn, {_a})', "AC2", tc)
     must_not('register_primitive("take", {Int, Dyn}, Dyn)', "AC2", tc)

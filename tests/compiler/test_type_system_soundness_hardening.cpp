@@ -15,6 +15,9 @@ import std;
 import aura.compiler.evaluator;
 import aura.compiler.ir_executor;
 import aura.compiler.service;
+import aura.compiler.type_checker;
+import aura.core;
+import aura.diag;
 import aura.compiler.value;
 import aura.core.type;
 import aura.compiler.ir;
@@ -272,6 +275,191 @@ int main() {
         auto res3 = svc.eval("(f-safe-narrow 41)");
         CHECK(res3.has_value() && is_int(*res3) && as_int(*res3) == 42,
               "#6307 safe unmutated (if (integer? x) (+ x 1) 0) returns 42");
+
+        svc.quiesce_background_workers();
+    }
+
+    // ── #6308 (P1): Mutable container invariance, no side-table pollution, index & fallback ──
+    {
+        CompilerService svc;
+
+        // 1. Two independent empty (vector) instances must not pollute each other.
+        auto r_vec_iso = svc.typecheck_full(R"(
+            (let ((a (vector)) (b (vector)))
+              (vector-set! a 0 1)
+              (vector-set! b 0 "hi")
+              0)
+        )");
+        CHECK(!r_vec_iso.has_errors, "#6308 independent empty (vector) instances do not pollute");
+
+        // 2. Two independent empty (hash) instances must not pollute each other.
+        auto r_hash_iso = svc.typecheck_full(R"(
+            (let ((h1 (hash)) (h2 (hash)))
+              (hash-set! h1 "k" 1)
+              (hash-set! h2 "k" "v")
+              0)
+        )");
+        CHECK(!r_hash_iso.has_errors, "#6308 independent empty (hash) instances do not pollute");
+
+        // 3. vector-ref / vector-set! must reject non-Int index.
+        auto r_vec_ref_bad = svc.typecheck_full(R"(
+            (let ((v (vector 1 2 3)))
+              (vector-ref v "bad"))
+        )");
+        CHECK(r_vec_ref_bad.has_errors, "#6308 vector-ref bad index reports TypeError");
+
+        auto r_vec_set_bad = svc.typecheck_full(R"(
+            (let ((v (vector 1 2 3)))
+              (vector-set! v "bad" 9))
+        )");
+        CHECK(r_vec_set_bad.has_errors, "#6308 vector-set! bad index reports TypeError");
+
+        // 4. hash-ref with conflicting fallback must not mis-type result as pure Int.
+        auto r_hash_fb = svc.typecheck_full(R"(
+            (let ((h (hash "k" 1)))
+              (string-append (hash-ref h "k" "fallback") "!"))
+        )");
+        CHECK(r_hash_fb.output.find("got Int") == std::string::npos,
+              "#6308 hash-ref fallback does not mis-type as pure Int");
+
+        // 5. Mutable container invariance: Vector<Int> must not silently unify with bare Vector.
+        auto r_inv = svc.typecheck_full(R"(
+            (define (clobber-vec (v Vector))
+              (vector-set! v 0 "bad"))
+            (clobber-vec (vector 1 2 3))
+        )");
+        CHECK(r_inv.has_errors,
+              "#6308 Vector<Int> rejected for bare Vector parameter (invariance)");
+
+        // 6. Read-only container primitives still accept typed containers.
+        auto r_ro = svc.typecheck_full(R"(
+            (+ (vector-length (vector 1 2 3))
+               (hash-length (hash "a" 1 "b" 2)))
+        )");
+        CHECK(!r_ro.has_errors, "#6308 vector-length/hash-length accept typed containers");
+
+        svc.quiesce_background_workers();
+    }
+
+    // ── #6309 (P1): --typecheck / --strict-types macro expansion + call-site SourceLocation ──
+    {
+        CompilerService svc;
+
+        auto r_macro_ok =
+            svc.typecheck_full("(define-hygienic-macro (inc-one x)\n  (+ x 1))\n(inc-one 41)\n");
+        CHECK(!r_macro_ok.has_errors,
+              "#6309 valid hygienic macro expands cleanly without UnboundVariable");
+
+        auto r_macro_err = svc.typecheck_full(
+            "(define-hygienic-macro (bad-add x)\n  (+ x \"oops\"))\n(bad-add 1)\n");
+        CHECK(r_macro_err.has_errors && r_macro_err.output.find("Unbound") == std::string::npos,
+              "#6309 type error inside hygienic macro expansion is caught (not UnboundVariable)");
+        bool has_call_site_line = false;
+        for (const auto& d : r_macro_err.diagnostics) {
+            if (d.location.line == 3U)
+                has_call_site_line = true;
+        }
+        CHECK(has_call_site_line,
+              "#6309 macro expansion diagnostic points to macro call site (line 3)");
+
+        svc.quiesce_background_workers();
+    }
+
+    // ── #6310 (P1): Primitive dedup fail-fast & cross-Fiber linear ownership (#5947) ──
+    {
+        CompilerService svc;
+
+        // o11: (define x (Linear ...)) + fiber:spawn moves x -> second (move x) is error.
+        auto r_o11 = svc.typecheck_full(R"(
+            (define x (Linear (vector 1 2)))
+            (define t (fiber:spawn (lambda () (move x))))
+            (move x)
+        )");
+        CHECK(r_o11.has_errors && r_o11.output.find("use-after-move") != std::string::npos,
+              "#6310 o11 fiber:spawn linear move rejects parent use-after-move");
+
+        // channel:send consumes linear payload -> later (move x) is use-after-move.
+        auto r_chan = svc.typecheck_full(R"(
+            (define ch (channel:make 1))
+            (define x (Linear (vector 1 2)))
+            (channel:send ch x)
+            (move x)
+        )");
+        CHECK(r_chan.has_errors && r_chan.output.find("use-after-move") != std::string::npos,
+              "#6310 channel:send consumes linear payload and rejects later move");
+
+        // Borrowing outer linear inside fiber:spawn is rejected.
+        auto r_borrow_fiber = svc.typecheck_full(R"(
+            (define x (Linear (vector 1 2)))
+            (define t (fiber:spawn (lambda () (borrow x))))
+            t
+        )");
+        CHECK(r_borrow_fiber.has_errors &&
+                  r_borrow_fiber.output.find("borrow-across-fiber") != std::string::npos,
+              "#6310 borrow of outer linear inside fiber:spawn is rejected");
+
+        svc.quiesce_background_workers();
+    }
+
+    // ── #6311 (P2): Recursion depth guards for AST & type unification ──
+    {
+        CompilerService svc;
+
+        // 1. Deeply nested source AST returns error gracefully without stack overflow.
+        std::string deep_if;
+        constexpr std::size_t kDeepIfDepth = 700U;
+        deep_if.reserve(kDeepIfDepth * 12U);
+        for (std::size_t i = 0; i < kDeepIfDepth; ++i)
+            deep_if += "(if #t ";
+        deep_if += "1";
+        for (std::size_t i = 0; i < kDeepIfDepth; ++i)
+            deep_if += " 0)";
+        auto r_deep_if = svc.typecheck_full(deep_if);
+        CHECK(r_deep_if.has_errors,
+              "#6311 deeply nested if source returns diagnostic without stack overflow");
+
+        // 2. Direct 600-deep FlatAST triggers synthesize_flat kMaxAstRecursionDepth guard.
+        {
+            aura::ast::ASTArena arena;
+            auto alloc = arena.allocator();
+            aura::ast::StringPool pool(alloc);
+            aura::ast::FlatAST flat(alloc);
+            auto cur = flat.add_literal(1);
+            auto zero = flat.add_literal(0);
+            auto cond = flat.add_literal(1);
+            flat.set_marker(cond, aura::ast::SyntaxMarker::BoolLiteral);
+            constexpr std::size_t kFlatDepth = 600U;
+            for (std::size_t i = 0; i < kFlatDepth; ++i)
+                cur = flat.add_if(cond, cur, zero);
+            flat.root = cur;
+            aura::core::TypeRegistry treg;
+            aura::compiler::TypeChecker tc(treg);
+            aura::diag::DiagnosticCollector diag;
+            (void)tc.infer_flat(flat, pool, flat.root, diag);
+            bool found_depth_diag = false;
+            for (const auto& d : diag.diagnostics()) {
+                if (d.message.find("recursion depth") != std::string::npos)
+                    found_depth_diag = true;
+            }
+            CHECK(diag.has_errors() && found_depth_diag,
+                  "#6311 direct 600-deep FlatAST triggers AST recursion depth guard");
+        }
+
+        // 3. Deeply nested function types hit kMaxTypeRecursionDepth gracefully.
+        aura::core::TypeRegistry treg;
+        aura::compiler::ConstraintSystem cs(treg);
+        aura::core::TypeId t_a = treg.int_type();
+        aura::core::TypeId t_b = treg.int_type();
+        constexpr std::size_t kDeepTypeDepth = 320U;
+        for (std::size_t i = 0; i < kDeepTypeDepth; ++i) {
+            t_a = treg.register_func({treg.int_type()}, t_a);
+            t_b = treg.register_func({treg.int_type()}, t_b);
+        }
+        t_b = treg.register_func({treg.int_type()}, treg.register_func({treg.int_type()}, t_b));
+        const bool u_res = cs.unify(t_a, t_b);
+        const bool cu_res = cs.consistent_unify(t_a, t_b);
+        CHECK(!u_res && !cu_res,
+              "#6311 deeply nested function types fail gracefully without stack overflow");
 
         svc.quiesce_background_workers();
     }

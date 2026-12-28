@@ -777,6 +777,9 @@ private:
         return slot;
     }
     uint64_t fresh_counter_ = 0;
+    // Issue #6311: recursion depth guard for occurs_check / unify / consistent_unify.
+    static constexpr std::uint32_t kMaxTypeRecursionDepth = 256U;
+    std::uint32_t type_recursion_depth_ = 0;
     uint64_t first_free_var_ = 0; // first var index that belongs to this CS
 
     // Issue #148 prep: dirty-constraint set for incremental
@@ -2077,15 +2080,24 @@ export class InferenceEngine {
     std::unordered_map<std::string, AdtCtorDef, aura::core::TransparentStringHash, std::equal_to<>>
         ctor_defs_;
     std::unordered_map<std::string, aura::core::TypeId> adt_instances_;
-    // Issue #5939: element types for container instances. The registry has
-    // nominal Vector/Hash tags, so the element (and hash key/value) types
-    // ride this side table keyed by the instance TypeId.
-    std::unordered_map<std::uint32_t, aura::core::TypeId> vector_elems_;
+    // Issue #5939 / #6308: element types for container instances keyed by
+    // full (generation, index) TypeId so reclaimed indices cannot collide.
+    static constexpr std::uint64_t container_type_key(aura::core::TypeId tid) noexcept {
+        return (static_cast<std::uint64_t>(tid.generation) << 32U) |
+               static_cast<std::uint64_t>(tid.index);
+    }
+    std::unordered_map<std::uint64_t, aura::core::TypeId> vector_elems_;
     struct HashKv {
         aura::core::TypeId key{};
         aura::core::TypeId val{};
     };
-    std::unordered_map<std::uint32_t, HashKv> hash_kv_;
+    std::unordered_map<std::uint64_t, HashKv> hash_kv_;
+    // Issue #6310: fail-fast duplicate primitive registration tracker.
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        registered_primitives_;
+    // Issue #6311: recursion depth guard for synthesize_flat / check_flat.
+    static constexpr std::uint32_t kMaxAstRecursionDepth = 512U;
+    std::uint32_t ast_recursion_depth_ = 0;
     std::optional<aura::core::TypeId> synthesize_flat_container_call(aura::ast::FlatAST& flat,
                                                                      aura::ast::StringPool& pool,
                                                                      aura::ast::NodeView v);
