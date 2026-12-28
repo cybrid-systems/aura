@@ -376,6 +376,7 @@ target_sources(aura PRIVATE
     src/compiler/query_impl.cpp
     src/compiler/shape_profiler.cpp
     src/compiler/type_checker_impl.cpp
+    src/compiler/type_checker_ownership.cpp
     # Issue #1884: C hooks for TypedMutationAudit correlation (non-module)
     src/compiler/typed_mutation_audit_hooks.cpp
     src/compiler/arity_impl.cpp
@@ -861,6 +862,7 @@ target_sources(test_ir PRIVATE
     src/compiler/shape_profiler.cpp
     src/compiler/spec_jit_controller.cpp
     src/compiler/type_checker_impl.cpp
+    src/compiler/type_checker_ownership.cpp
     # Issue #1884: C hooks for TypedMutationAudit correlation (non-module)
     src/compiler/typed_mutation_audit_hooks.cpp
     src/compiler/arity_impl.cpp
@@ -1093,6 +1095,7 @@ add_library(aura_test_objects SHARED
     src/compiler/shape_profiler.cpp
     src/compiler/spec_jit_controller.cpp
     src/compiler/type_checker_impl.cpp
+    src/compiler/type_checker_ownership.cpp
     # Issue #1884: C hooks for TypedMutationAudit correlation (non-module)
     src/compiler/typed_mutation_audit_hooks.cpp
     # HotUpdateRegistry SSOT in this SO so mold --as-needed cannot leave
@@ -1414,6 +1417,7 @@ target_sources(test_gc_evaluator_integration PRIVATE
     src/compiler/shape_profiler.cpp
     src/compiler/spec_jit_controller.cpp
     src/compiler/type_checker_impl.cpp
+    src/compiler/type_checker_ownership.cpp
     # Issue #1884: C hooks for TypedMutationAudit correlation (non-module)
     src/compiler/typed_mutation_audit_hooks.cpp
     src/compiler/arity_impl.cpp
@@ -1881,6 +1885,7 @@ target_sources(bench_refactor_surfaces PRIVATE
     src/compiler/value_impl.cpp
     src/compiler/constant_folding_impl.cpp
     src/compiler/type_checker_impl.cpp
+    src/compiler/type_checker_ownership.cpp
     src/compiler/arity_impl.cpp
     src/compiler/compute_kind_impl.cpp
     src/compiler/hardware_backend_impl.cpp)

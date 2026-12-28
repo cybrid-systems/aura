@@ -298,4 +298,31 @@ static_assert(InferenceRule<LiteralRule>, "LiteralRule must satisfy InferenceRul
 static_assert(InferenceRule<BoolRule>, "BoolRule must satisfy InferenceRule concept");
 static_assert(InferenceRule<VarRule>, "VarRule must satisfy InferenceRule concept");
 
+
+// ── Issue #6312: Zero-overhead C++26 concepts for type-system boundaries ──
+export template <typename S>
+concept ConstraintSolver =
+    requires(S& s, const S& cs, aura::core::TypeId t1, aura::core::TypeId t2) {
+        { s.find(t1) } -> std::same_as<aura::core::TypeId>;
+        { cs.find_const(t1) } -> std::same_as<aura::core::TypeId>;
+        { cs.find_var_const(t1) } -> std::same_as<aura::core::TypeId>;
+        { s.unify(t1, t2) } -> std::same_as<bool>;
+        { s.consistent_unify(t1, t2) } -> std::same_as<bool>;
+        { s.consistent_subtype(t1, t2) } -> std::same_as<bool>;
+    };
+
+export template <typename R>
+concept TypeQueryRegistry =
+    requires(const R& r, aura::core::TypeId a, aura::core::TypeId b, std::uint32_t idx) {
+        { r.is_subtype(a, b) } -> std::same_as<bool>;
+        { r.is_var(a) } -> std::same_as<bool>;
+        { r.contains(idx) } -> std::same_as<bool>;
+        { r.resolve_runtime_type_id(idx) } -> std::same_as<aura::core::TypeId>;
+    };
+
+static_assert(ConstraintSolver<ConstraintSystem>,
+              "ConstraintSystem must satisfy ConstraintSolver concept (#6312)");
+static_assert(TypeQueryRegistry<aura::core::TypeRegistry>,
+              "TypeRegistry must satisfy TypeQueryRegistry concept (#6312)");
+
 } // namespace aura::compiler

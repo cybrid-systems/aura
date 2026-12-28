@@ -381,3 +381,140 @@ extern "C" void aura_typed_audit_note_type_propagation_pass(std::uint64_t fixpoi
 extern "C" void aura_typed_audit_note_dce_narrow_hits(std::uint64_t narrow_hits) {
     aura::compiler::typed_audit::note_dce_narrow_hits(narrow_hits);
 }
+
+// ── Issue #6312: out-of-line non-template typed_audit implementations ──
+namespace aura::compiler::typed_audit {
+
+void apply_proof_goal_truth(TypeLinearCommitProof& p, const ProofGoalTruth& truth) noexcept {
+    p.live_goal_count = truth.live_goal_count;
+    p.goal_fingerprint = truth.goal_fingerprint;
+    g_proof_live_goal_count_gauge.store(truth.live_goal_count, std::memory_order_relaxed);
+    g_last_proof_live_goal_count.store(p.live_goal_count, std::memory_order_relaxed);
+    g_last_proof_goal_fingerprint.store(p.goal_fingerprint, std::memory_order_relaxed);
+    if (truth.from_cs) {
+        g_type_linear_commit_proof_goal_truth_stamped_total.fetch_add(1, std::memory_order_relaxed);
+    } else if (production_defaults_active()) {
+        // Gauge-only under production: CS pointer unavailable at stamp.
+        g_type_linear_commit_proof_goal_truth_gauge_fallback_total.fetch_add(
+            1, std::memory_order_relaxed);
+    }
+    if (p.goal_fingerprint != 0) {
+        g_type_linear_commit_proof_goal_fingerprint_nonzero_total.fetch_add(
+            1, std::memory_order_relaxed);
+    }
+}
+
+void capture_aot_hotupdate_audit(bool success, std::uint64_t before_epoch,
+                                 std::uint64_t after_epoch, std::string_view reason) noexcept {
+    g_typed_mutation_audit_counters.aot_hotupdate_attempts.fetch_add(1, std::memory_order_relaxed);
+    // Issue #2493: prefer Mutation epoch / ResourceQuota host mid over the
+    // last-resort audit gen so AOT trail joins the same mid vocabulary as
+    // require_effect / grant / isolation SE.
+    // Issue #3675: join the composite/batch pin SSOT (#3066/#3546) so a
+    // reemit inside a composite/atomic-batch stamps the same mid as the
+    // mutate SE / grant.bound_mutation_id — one replay key for
+    // "mutate + reemit". Composite-unset falls through caller/boundary to
+    // resolve exactly as before (production refuse stays mid == 0).
+    const std::uint64_t mid = join_audit_and_se_mid(0);
+    if (success) {
+        if (!should_audit(mid))
+            return;
+        g_typed_mutation_audit_counters.aot_hotupdate_audits.fetch_add(1,
+                                                                       std::memory_order_relaxed);
+        g_typed_mutation_audit_counters.aot_hotupdate_ok.fetch_add(1, std::memory_order_relaxed);
+        capture_audit_event(mid, reason, MutationKind::AotHotUpdate, before_epoch, after_epoch,
+                            AuditOutcome::Success);
+        return;
+    }
+    // Always-on failure path (mirrors capture_macro_hygiene_audit).
+    g_typed_mutation_audit_counters.aot_hotupdate_audits.fetch_add(1, std::memory_order_relaxed);
+    g_typed_mutation_audit_counters.aot_hotupdate_fail.fetch_add(1, std::memory_order_relaxed);
+    g_typed_mutation_audit_counters.aot_hotupdate_invariant_fail_total.fetch_add(
+        1, std::memory_order_relaxed);
+    const auto prev = get_strategy();
+    set_strategy(AuditStrategy::Full);
+    capture_audit_event(mid, reason, MutationKind::AotHotUpdate, before_epoch, after_epoch,
+                        AuditOutcome::Error);
+    set_strategy(prev);
+    // Issue #3319: production/Full always emit joinable SE on AOT deny.
+    // Soft/Off: emit_invariant_deny_se no-ops. TLS one-SE-per-mid.
+    // Issue #4014: join live Guard/checkpoint tenant (#3971 helper); fiber
+    // via effect_fiber_id_or (audit_se_join_fiber_id) — never hardcode 0.
+    if (mid != 0) {
+        const auto tenant = audit_se_join_tenant_id();
+        emit_invariant_deny_se(mid, tenant, audit_se_join_fiber_id(), after_epoch, reason,
+                               "aot-hotupdate");
+    }
+}
+
+void capture_macro_hygiene_audit(std::string_view name, AuditOutcome outcome,
+                                 std::uint32_t target_node, std::int64_t fiber_id,
+                                 std::uint64_t tenant_id, std::uint64_t mutation_id) noexcept {
+    g_typed_mutation_audit_counters.macro_hygiene_events.fetch_add(1, std::memory_order_relaxed);
+    // Issue #4043: join before the provenance stamp. The tracker used to
+    // record the caller argument (often 0) while the trail and SE used
+    // the session mid. Production refuse of 0 stays 0 — do not mint 1.
+    const auto join_mid = join_audit_and_se_mid(mutation_id);
+    if (outcome == AuditOutcome::Error || outcome == AuditOutcome::Rollback) {
+        g_typed_mutation_audit_counters.macro_hygiene_blocked.fetch_add(1,
+                                                                        std::memory_order_relaxed);
+        // Dual-record: audit trail (below) + provenance tracker (#1877).
+        aura::core::provenance::record_macro_hygiene_provenance(
+            target_node, tenant_id, join_mid, static_cast<std::uint32_t>(fiber_id));
+    } else {
+        g_typed_mutation_audit_counters.macro_hygiene_allowed.fetch_add(1,
+                                                                        std::memory_order_relaxed);
+    }
+    // Issue #3319: join mid so trail + SE share one key. Production refuse
+    // of mid=0 leaves join_mid=0 (mid-fallback-refused is the evidence).
+    const auto trail_mid = join_mid != 0 ? join_mid : mutation_id;
+    const auto prev = get_strategy();
+    set_strategy(AuditStrategy::Full);
+    capture_audit_event(trail_mid, name, MutationKind::MacroHygiene,
+                        /*before_epoch=*/0, /*after_epoch=*/0, outcome, target_node,
+                        /*nodes_changed=*/0, fiber_id, /*affected_ref_count=*/0);
+    set_strategy(prev);
+    // Production (any strategy, including Sampled) / Full: always emit SE
+    // on hygiene deny. Soft/Off: no-op. TLS one-SE-per-mid.
+    if ((outcome == AuditOutcome::Error || outcome == AuditOutcome::Rollback) && join_mid != 0)
+        emit_invariant_deny_se(join_mid, tenant_id, fiber_id, /*epoch=*/0, name, "hygiene");
+}
+
+void record_composite_invariant_audit(bool nested, bool batch_active,
+                                      const InvariantAuditResult& r) noexcept {
+    auto& c = g_typed_mutation_audit_counters;
+    c.composite_invariant_audits_total.fetch_add(1, std::memory_order_relaxed);
+    if (nested)
+        c.composite_nested_audit_total.fetch_add(1, std::memory_order_relaxed);
+    if (batch_active)
+        c.composite_batch_audit_total.fetch_add(1, std::memory_order_relaxed);
+    if (r.cross_batch_linear_escape)
+        c.composite_cross_batch_linear_escape_total.fetch_add(1, std::memory_order_relaxed);
+    if (r.all_ok())
+        c.composite_invariant_ok_total.fetch_add(1, std::memory_order_relaxed);
+    else
+        c.composite_invariant_fail_total.fetch_add(1, std::memory_order_relaxed);
+}
+
+void correlate_invariant_with_type_system(const InvariantAuditResult& r) noexcept {
+    auto& c = g_typed_mutation_audit_counters;
+    c.type_prop_invariant_correlation_total.fetch_add(1, std::memory_order_relaxed);
+    c.last_invariant_all_ok.store(r.all_ok() ? 1 : 0, std::memory_order_relaxed);
+    const auto narrow = c.last_type_prop_narrow_hits.load(std::memory_order_relaxed) +
+                        c.last_dce_narrow_hits.load(std::memory_order_relaxed);
+    const auto fixpoint = c.last_type_prop_fixpoint_rounds.load(std::memory_order_relaxed);
+    const bool had_evidence = narrow > 0 || fixpoint > 0 ||
+                              c.last_type_prop_extended_ops.load(std::memory_order_relaxed) > 0;
+    if (r.all_ok()) {
+        if (had_evidence)
+            c.type_prop_invariant_pass_with_evidence_total.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        if (had_evidence)
+            c.type_prop_invariant_fail_with_evidence_total.fetch_add(1, std::memory_order_relaxed);
+        // Evidence present but type invariant failed → "lost" for AI debug.
+        if (!r.type_ok && narrow > 0)
+            c.type_prop_evidence_lost_total.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+} // namespace aura::compiler::typed_audit

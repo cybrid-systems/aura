@@ -1734,6 +1734,9 @@ public:
     aura::core::TypeId fresh_var_named(std::string_view hint);
     // Union-Find core
     aura::core::TypeId find_var(aura::core::TypeId id);
+    // Issue #6312: read-only union-find queries without path compression.
+    [[nodiscard]] aura::core::TypeId find_var_const(aura::core::TypeId type_id) const noexcept;
+    [[nodiscard]] aura::core::TypeId find_const(aura::core::TypeId type_id) const noexcept;
     bool unify(aura::core::TypeId t1, aura::core::TypeId t2);
     aura::core::TypeId find(aura::core::TypeId id); // normalize via Union-Find
     bool consistent_unify(aura::core::TypeId t1, aura::core::TypeId t2);
@@ -2098,9 +2101,9 @@ export class InferenceEngine {
     // Issue #6311: recursion depth guard for synthesize_flat / check_flat.
     static constexpr std::uint32_t kMaxAstRecursionDepth = 512U;
     std::uint32_t ast_recursion_depth_ = 0;
-    std::optional<aura::core::TypeId> synthesize_flat_container_call(aura::ast::FlatAST& flat,
-                                                                     aura::ast::StringPool& pool,
-                                                                     aura::ast::NodeView v);
+    std::optional<aura::core::TypeId>
+    synthesize_flat_container_call(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                                   aura::ast::NodeView v);
     // Issue #5941: resolve a canonical type expression (`Int`, `(List Int)`,
     // `(-> Int Int)`, `(Hash String Int)`, an ADT application, …). Reports
     // an unknown name (with a did-you-mean) when `report` is set.
@@ -2110,11 +2113,12 @@ export class InferenceEngine {
     aura::core::TypeId instantiate_adt_instance(const AdtCtorDef& def,
                                                 const std::vector<aura::core::TypeId>& args);
     // Issue #5941: resolved type of a TypeAnnotation node (simple or compound).
-    aura::core::TypeId annotation_type(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId annotation_type(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                        aura::ast::NodeId id, bool report);
     // Issue #3698: check_flat Let/Define annotation lookup door (reports
     // unknown names). Kept as its own name for the source-cite gate.
-    aura::core::TypeId annotation_type_of(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId annotation_type_of(aura::ast::FlatAST& flat,
+                                          const aura::ast::StringPool& pool,
                                           aura::ast::NodeId node_id);
     aura::core::TypeId container_instance_type(aura::core::TypeTag tag, std::string_view prefix,
                                                std::string_view suffix);
@@ -2122,9 +2126,9 @@ export class InferenceEngine {
     // synthesized, so pattern bindings can take their field types from the
     // ADT variant instead of the tag-list extraction expression.
     std::vector<aura::core::TypeId> active_match_subjects_;
-    std::optional<aura::core::TypeId> synthesize_flat_adt_ctor_call(aura::ast::FlatAST& flat,
-                                                                    aura::ast::StringPool& pool,
-                                                                    aura::ast::NodeView v);
+    std::optional<aura::core::TypeId>
+    synthesize_flat_adt_ctor_call(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                                  aura::ast::NodeView v);
     std::optional<aura::core::TypeId> match_binding_field_type(const aura::ast::FlatAST& flat,
                                                                const aura::ast::StringPool& pool,
                                                                aura::ast::NodeId node_id) const;
@@ -2695,7 +2699,7 @@ public:
     InferenceEngine(aura::core::TypeRegistry& reg, aura::diag::DiagnosticCollector& diag);
 
     // FlatAST inference entries
-    aura::core::TypeId infer_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId infer_flat(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                   aura::ast::NodeId node, bool preserve_cs = false);
     // Issue #3003: last solve_delta/solve outcome for this engine.
     // last_type_export_authoritative is sticky-false within a
@@ -2717,18 +2721,18 @@ public:
         incremental_delta_record_ = record;
         incremental_delta_solve_ = use_delta_solve;
     }
-    void check_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool, aura::ast::NodeId id,
-                    aura::core::TypeId expected);
-    void check_flat_if(aura::ast::FlatAST& flat, aura::ast::StringPool& pool, aura::ast::NodeId id,
-                       aura::ast::NodeView v, aura::core::TypeId expected);
-    void check_flat_if_narrowing(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    void check_flat(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                    aura::ast::NodeId id, aura::core::TypeId expected);
+    void check_flat_if(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                       aura::ast::NodeId id, aura::ast::NodeView v, aura::core::TypeId expected);
+    void check_flat_if_narrowing(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                  aura::ast::NodeId id, aura::ast::NodeView v,
                                  aura::core::TypeId expected, aura::ast::NodeId cond_id,
                                  aura::ast::NodeId then_id);
     // Issue #2348: ADT match (__match_tmp Let) check-mode — pattern
     // membership vs subject ADT, body checked under expected, exhaustiveness
     // retained. Opt-out when bidirectional_mode_ is false (synthesize-only).
-    void check_flat_match(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    void check_flat_match(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                           aura::ast::NodeId id, aura::ast::NodeView v, aura::core::TypeId expected);
     void init_primitive_env_part0(aura::core::TypeId Int, aura::core::TypeId Bool,
                                   aura::core::TypeId Float, aura::core::TypeId String,
@@ -2743,19 +2747,19 @@ public:
                                   aura::core::TypeId Dyn, aura::core::TypeId Void,
                                   aura::core::TypeId Vector, aura::core::TypeId Hash);
     std::optional<aura::core::TypeId> synthesize_flat_call_arith(aura::ast::FlatAST& flat,
-                                                                 aura::ast::StringPool& pool,
+                                                                 const aura::ast::StringPool& pool,
                                                                  aura::ast::NodeView v,
                                                                  aura::ast::NodeId func_id);
     std::optional<aura::core::TypeId> synthesize_flat_try_cache(aura::ast::FlatAST& flat,
                                                                 aura::ast::NodeId id);
     aura::core::TypeId synthesize_flat_macro_def(aura::ast::FlatAST& flat,
-                                                 aura::ast::StringPool& pool,
+                                                 const aura::ast::StringPool& pool,
                                                  aura::ast::NodeView v);
     aura::core::TypeId synthesize_flat_define_module(aura::ast::FlatAST& flat,
-                                                     aura::ast::StringPool& pool,
+                                                     const aura::ast::StringPool& pool,
                                                      aura::ast::NodeView v);
     aura::core::TypeId synthesize_flat_define_type(aura::ast::FlatAST& flat,
-                                                   aura::ast::StringPool& pool,
+                                                   const aura::ast::StringPool& pool,
                                                    aura::ast::NodeView v);
 
     // Initialize environment with primitive type signatures
@@ -2787,14 +2791,15 @@ public:
     // if-contexts in `affected_ids`, clears kOccurrenceDirty
     // + occurrence-stale bits, and bumps narrowing observability
     // counters. Returns the number of if-contexts refreshed.
-    std::size_t reanalyze_occurrence_contexts(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    std::size_t reanalyze_occurrence_contexts(aura::ast::FlatAST& flat,
+                                              const aura::ast::StringPool& pool,
                                               const std::vector<aura::ast::NodeId>& affected_ids);
 
     // Issue #518 P0 Phase 1: expand `affected` with Variable
     // use-sites of narrowed bindings inside dirty if-contexts
     // so the subsequent infer loop re-checks them under the
     // refreshed OccurrenceInfoFlat.
-    void propagate_narrowing_to_uses(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    void propagate_narrowing_to_uses(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                      std::vector<aura::ast::NodeId>& affected);
 
     // Issue #518: optional hooks for Evaluator observability
@@ -2828,13 +2833,13 @@ public:
     // Issue #4363: a partial re-infer of one Define does not walk a later
     // sibling value define, so `pet` looks unbound and the hard gate never
     // sees String. Bind live top-level literal defines before the cone.
-    void seed_workspace_value_defines(aura::ast::FlatAST& flat, aura::ast::StringPool& pool);
+    void seed_workspace_value_defines(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool);
 
 private:
     std::function<void()> on_narrowing_refresh_;
     std::function<void()> on_selective_recheck_;
     // FlatAST per-node-type inference
-    aura::core::TypeId synthesize_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                        aura::ast::NodeId id, aura::ast::NodeView v);
     // Issue #118: takes FlatAST& + NodeId so diagnostic paths
     // can call set_node_error() at the offending node. The
@@ -2842,22 +2847,26 @@ private:
     // impossible to tag the AST node where the error was
     // detected (AuraQuery's `has-error?` was silently broken
     // for unbound-variable and module-member lookups).
-    aura::core::TypeId synthesize_flat_var(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
-                                           aura::ast::NodeId id, aura::ast::NodeView v);
-    aura::core::TypeId synthesize_flat_call(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_var(aura::ast::FlatAST& flat,
+                                           const aura::ast::StringPool& pool, aura::ast::NodeId id,
+                                           aura::ast::NodeView v);
+    aura::core::TypeId synthesize_flat_call(aura::ast::FlatAST& flat,
+                                            const aura::ast::StringPool& pool,
                                             aura::ast::NodeView v);
     // Issue #4397: evaluator core forms. try binds each catch var; while
     // covers the statement shape and the thunk-lambda shape.
     aura::core::TypeId synthesize_flat_try_form(aura::ast::FlatAST& flat,
-                                                aura::ast::StringPool& pool, aura::ast::NodeView v);
+                                                const aura::ast::StringPool& pool,
+                                                aura::ast::NodeView v);
     // Issue #5090: (require)/(import) in workspace source is a load form.
     aura::core::TypeId synthesize_flat_require_form(aura::ast::FlatAST& flat,
-                                                    aura::ast::StringPool& pool,
+                                                    const aura::ast::StringPool& pool,
                                                     aura::ast::NodeView v);
     aura::core::TypeId synthesize_flat_while_form(aura::ast::FlatAST& flat,
-                                                  aura::ast::StringPool& pool,
+                                                  const aura::ast::StringPool& pool,
                                                   aura::ast::NodeView v);
-    aura::core::TypeId synthesize_flat_lambda(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_lambda(aura::ast::FlatAST& flat,
+                                              const aura::ast::StringPool& pool,
                                               aura::ast::NodeView v,
                                               // Issue #384: bidirectional check-mode plumbing
                                               // (first slice). When the caller of this lambda
@@ -2869,7 +2878,8 @@ private:
                                               // post-hoc at the call site. Default-invalid
                                               // preserves the existing synthesize-only path.
                                               aura::core::TypeId expected_type = {});
-    aura::core::TypeId synthesize_flat_if(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_if(aura::ast::FlatAST& flat,
+                                          const aura::ast::StringPool& pool,
                                           aura::ast::NodeId if_id, aura::ast::NodeView v);
     // Issue #627: shared predicate memo/epoch resolution for
     // synthesize_flat_if and check_flat If branches.
@@ -2878,35 +2888,41 @@ private:
         bool stale_narrowing = false;
     };
     IfPredicateResolve resolve_if_predicate_occurrence(aura::ast::FlatAST& flat,
-                                                       aura::ast::StringPool& pool,
+                                                       const aura::ast::StringPool& pool,
                                                        aura::ast::NodeId if_id,
                                                        aura::ast::NodeId cond_id, bool check_mode);
     std::uint32_t compute_if_narrowing_evidence_mask(const aura::ast::FlatAST& flat,
                                                      const aura::ast::StringPool& pool,
                                                      aura::ast::NodeId cond_id,
                                                      const OccurrenceInfoFlat& occ) const;
-    aura::core::TypeId synthesize_flat_let(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_let(aura::ast::FlatAST& flat,
+                                           const aura::ast::StringPool& pool,
                                            aura::ast::NodeId node_id, aura::ast::NodeView v,
                                            bool is_rec);
-    aura::core::TypeId synthesize_flat_begin(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_begin(aura::ast::FlatAST& flat,
+                                             const aura::ast::StringPool& pool,
                                              aura::ast::NodeView v);
     aura::core::TypeId synthesize_flat_annotation(aura::ast::FlatAST& flat,
-                                                  aura::ast::StringPool& pool,
+                                                  const aura::ast::StringPool& pool,
                                                   aura::ast::NodeView v);
     // Issue #3700: peel Quote from synthesize_flat so the switch stays
     // inside the #3044/#3330 source-cite window. Production walks
     // children then fresh_var; Soft keeps Dynamic.
-    aura::core::TypeId synthesize_flat_quote(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_quote(aura::ast::FlatAST& flat,
+                                             const aura::ast::StringPool& pool,
                                              aura::ast::NodeView v);
     // Issue #903 Phase 1: peel ownership-ops from synthesize_flat switch.
-    aura::core::TypeId synthesize_flat_move(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_move(aura::ast::FlatAST& flat,
+                                            const aura::ast::StringPool& pool,
                                             aura::ast::NodeView v);
-    aura::core::TypeId synthesize_flat_borrow(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_borrow(aura::ast::FlatAST& flat,
+                                              const aura::ast::StringPool& pool,
                                               aura::ast::NodeView v);
     aura::core::TypeId synthesize_flat_mut_borrow(aura::ast::FlatAST& flat,
-                                                  aura::ast::StringPool& pool,
+                                                  const aura::ast::StringPool& pool,
                                                   aura::ast::NodeView v);
-    aura::core::TypeId synthesize_flat_drop(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId synthesize_flat_drop(aura::ast::FlatAST& flat,
+                                            const aura::ast::StringPool& pool,
                                             aura::ast::NodeView v);
 
     // Issue #2357 Phase 1: first-class linear Move/Drop/MutBorrow violation
@@ -2932,9 +2948,9 @@ private:
     bool uncovered_bidirectional_tag_hard_fail_ = false;
     std::uint64_t uncovered_bidirectional_tag_count_ = 0;
 
-    void check_flat_call(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    void check_flat_call(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                          aura::ast::NodeView v, aura::core::TypeId expected);
-    void check_flat_lambda(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    void check_flat_lambda(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                            aura::ast::NodeView v, aura::core::TypeId expected);
 
     aura::core::TypeId lub(aura::core::TypeId a, aura::core::TypeId b);
@@ -3051,7 +3067,7 @@ export struct TypeCheckResult {
 // form stays in `inject_type_sigs` (the stateful setup step);
 // this pure function assumes resolution has already happened.
 export TypeCheckResult type_check_flat_pure(
-    aura::ast::FlatAST& flat, aura::ast::StringPool& pool, aura::ast::NodeId root,
+    aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
     aura::core::TypeRegistry& types, aura::diag::DiagnosticCollector& diag,
     const std::unordered_map<std::string, aura::core::TypeId, aura::core::TransparentStringHash,
                              std::equal_to<>>& sigs = {},
@@ -3099,7 +3115,7 @@ export struct OccurrenceCommitHealth {
 
 export struct TypeChecker {
     aura::core::TypeRegistry& types;
-    aura::core::TypeId infer_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+    aura::core::TypeId infer_flat(aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                                   aura::ast::NodeId node, aura::diag::DiagnosticCollector& diag);
 
     // 注入自定义类型签名（来自 declare-type / 模块类型声明）

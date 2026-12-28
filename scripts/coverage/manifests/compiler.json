@@ -5585,7 +5585,7 @@
         },
         {
           "ac": "AC1",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "discover_cross_closure_linear_escapes"
           ]
@@ -5696,7 +5696,7 @@
         },
         {
           "ac": "AC5",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "cap_truncations"
           ]
@@ -7753,7 +7753,7 @@
         },
         {
           "ac": "AC2",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "depth_remaining",
             "depth2_entries"
@@ -7782,7 +7782,7 @@
         },
         {
           "ac": "AC3",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "cone_cap * 4",
             "cap_truncations"
@@ -8519,7 +8519,7 @@
       "checks": [
         {
           "ac": "AC1",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "discover_cross_closure_linear_escapes"
           ]
@@ -8555,7 +8555,7 @@
         },
         {
           "ac": "AC2",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "depth_remaining",
             "depth2_entries"
@@ -8647,7 +8647,7 @@
         },
         {
           "ac": "AC6",
-          "path": "src/compiler/type_checker_impl.cpp",
+          "path": "src/compiler/type_checker_ownership.cpp",
           "contains": [
             "#2623",
             "std::min(3, raw_depth)"
@@ -17471,7 +17471,10 @@
       "checks": [
         {
           "ac": "AC1",
-          "path": "src/compiler/typed_mutation_audit.h",
+          "paths": [
+            "src/compiler/typed_mutation_audit.h",
+            "src/compiler/typed_mutation_audit_hooks.cpp"
+          ],
           "contains": [
             "kSampledDenySeEmitIssue = 3319",
             "emit_invariant_deny_se",

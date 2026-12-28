@@ -1332,7 +1332,7 @@ int ConstraintSystem::constraint_reverify_priority(std::size_t idx) const {
                 }
             }
         }
-        const auto norm = const_cast<ConstraintSystem*>(this)->find(id);
+        const auto norm = find_const(id);
         if (!reg_.is_var(norm))
             return;
         const auto rep = union_find_rep_index(norm);
@@ -1353,10 +1353,10 @@ bool ConstraintSystem::constraint_references_touched(const Constraint& c) const 
     auto refs_touched = [&](TypeId id) {
         if (!id.valid())
             return false;
-        const auto norm = const_cast<ConstraintSystem*>(this)->find(id);
+        const auto norm = find_const(id);
         if (!reg_.is_var(norm))
             return false;
-        const auto rep = const_cast<ConstraintSystem*>(this)->find_var(norm);
+        const auto rep = find_var_const(norm);
         if (!reg_.is_var(rep))
             return false;
         return touched_roots_.count(rep.index) > 0;
@@ -1881,6 +1881,44 @@ TypeId ConstraintSystem::find_var(TypeId id) {
     if (bit != uf_sparse_.end() && bit->second.binding.valid())
         return bit->second.binding;
     return TypeId{root, id.generation};
+}
+// Issue #6312: pure read-only union-find traversal without path compression
+// or const_cast, safe for const query paths (constraint_priority, touched check).
+TypeId ConstraintSystem::find_var_const(TypeId id) const noexcept {
+    if (!id.valid() || !reg_.is_var(id))
+        return id;
+    auto it = uf_sparse_.find(id.index);
+    if (it == uf_sparse_.end() || it->second.parent < 0)
+        return TypeId{id.index, id.generation};
+    auto root = static_cast<std::uint32_t>(it->second.parent);
+    for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
+        auto rit = uf_sparse_.find(root);
+        if (rit == uf_sparse_.end() || rit->second.parent < 0)
+            break;
+        const auto next = static_cast<std::uint32_t>(rit->second.parent);
+        if (next == root)
+            break;
+        root = next;
+    }
+    auto bit = uf_sparse_.find(root);
+    if (bit != uf_sparse_.end() && bit->second.binding.valid())
+        return bit->second.binding;
+    return TypeId{root, id.generation};
+}
+TypeId ConstraintSystem::find_const(TypeId id) const noexcept {
+    TypeId cur = id;
+    for (std::size_t depth = 0; depth < kMaxTypeRecursionDepth; ++depth) {
+        if (!cur.valid() || !reg_.is_var(cur))
+            return cur;
+        auto it = uf_sparse_.find(cur.index);
+        if (it == uf_sparse_.end() || it->second.parent == -1)
+            return cur;
+        const TypeId next = find_var_const(cur);
+        if (next == cur)
+            return cur;
+        cur = next;
+    }
+    return cur;
 }
 // Find with full type resolution (normalize via Union-Find)
 TypeId ConstraintSystem::find(TypeId id) {
@@ -4521,7 +4559,7 @@ void InferenceEngine::apply_declared_sigs(const DeclaredModuleMap& module_src,
         cache->gen = gen;
     }
 }
-void InferenceEngine::seed_workspace_value_defines(FlatAST& flat, StringPool& pool) {
+void InferenceEngine::seed_workspace_value_defines(FlatAST& flat, const StringPool& pool) {
     // Issue #4363: only direct children of the root (a Begin of defines).
     // Lambda bodies stay on the sequential walk. Literals need no synth,
     // so this does not report a diagnostic of its own.
@@ -6172,7 +6210,8 @@ namespace {
         SeededPassMarker4682& operator=(SeededPassMarker4682&&) = delete;
     };
 } // namespace
-TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, bool preserve_cs) {
+TypeId InferenceEngine::infer_flat(FlatAST& flat, const StringPool& pool, NodeId id,
+                                   bool preserve_cs) {
     if (id == NULL_NODE || id >= flat.size() || flat.is_free_slot(id))
         return reg_.dynamic_type();
     // Issue #5533: one shared hold for this call. tag_of / func_of / is_var
@@ -6420,7 +6459,8 @@ bool call_ground_type_error(const FlatAST& flat, NodeId id) noexcept {
     return flat.node_error(id) == static_cast<std::uint8_t>(ErrorKind::TypeError);
 }
 static bool is_syntactic_value(NodeId id, const FlatAST& flat);
-TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId id, NodeView v) {
+TypeId InferenceEngine::synthesize_flat(FlatAST& flat, const StringPool& pool, NodeId id,
+                                        NodeView v) {
     RecursionDepthGuard depth_guard(ast_recursion_depth_, kMaxAstRecursionDepth);
     if (depth_guard.exceeded) {
         cur_loc_ = {v.line, v.col, aura::diag::source_file_for_flat(&flat)};
@@ -6726,7 +6766,8 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
     flat.clear_dirty(id);
     return result;
 }
-TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, const StringPool& pool,
+                                                    NodeView v) {
     TypeId result = reg_.void_type();
     // (define-type (Name params...) (Ctor fields...) ...)
     // Register the type and bind constructors with proper function types.
@@ -6866,8 +6907,8 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
 // Issue #5938: instantiate an ADT constructor at its call site. The
 // constructor is n-ary (arity checked here), and a parametric ADT gets a
 // concrete Variant instance whose field types are the argument types.
-std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& flat,
-                                                                     StringPool& pool, NodeView v) {
+std::optional<TypeId>
+InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& flat, const StringPool& pool, NodeView v) {
     if (v.children.empty())
         return std::nullopt;
     const auto callee_v = flat.get(v.child(0));
@@ -7222,7 +7263,8 @@ std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, 
     };
     return resolve(root);
 }
-TypeId InferenceEngine::annotation_type(FlatAST& flat, StringPool& pool, NodeId id, bool report) {
+TypeId InferenceEngine::annotation_type(FlatAST& flat, const StringPool& pool, NodeId id,
+                                        bool report) {
     if (id == NULL_NODE || id >= flat.size())
         return {};
     const auto v = flat.get(id);
@@ -7234,7 +7276,7 @@ TypeId InferenceEngine::annotation_type(FlatAST& flat, StringPool& pool, NodeId 
     auto tid = resolve_type_spec(spec, report, cur_loc_);
     return tid ? *tid : TypeId{};
 }
-TypeId InferenceEngine::annotation_type_of(FlatAST& flat, StringPool& pool, NodeId node_id) {
+TypeId InferenceEngine::annotation_type_of(FlatAST& flat, const StringPool& pool, NodeId node_id) {
     return annotation_type(flat, pool, node_id, true);
 }
 // Issue #5939: nominal Vector/Hash instances carry their element (and
@@ -7250,7 +7292,7 @@ TypeId InferenceEngine::container_instance_type(TypeTag tag, std::string_view pr
 // `hash-set!` / `vector-set!` reject a value that contradicts the
 // container's element type.
 std::optional<TypeId>
-InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool, NodeView v) {
+InferenceEngine::synthesize_flat_container_call(FlatAST& flat, const StringPool& pool, NodeView v) {
     if (v.children.empty())
         return std::nullopt;
     const auto callee = flat.get(v.child(0));
@@ -7577,7 +7619,8 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_try_cache(FlatAST& flat, 
     TypeId result;
     return std::nullopt;
 }
-TypeId InferenceEngine::synthesize_flat_macro_def(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_macro_def(FlatAST& flat, const StringPool& pool,
+                                                  NodeView v) {
     TypeId result = reg_.void_type();
     env_.push_scope();
     std::vector<TypeId> param_types;
@@ -7596,7 +7639,8 @@ TypeId InferenceEngine::synthesize_flat_macro_def(FlatAST& flat, StringPool& poo
     result = reg_.register_func(std::move(param_types), body_type);
     return result;
 }
-TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, const StringPool& pool,
+                                                      NodeView v) {
     TypeId result = reg_.void_type();
     // (define-module (Name :T ...) body...)
     // Scan body for Define/Export, build a ModuleType with export signatures.
@@ -7657,7 +7701,7 @@ TypeId InferenceEngine::synthesize_flat_define_module(FlatAST& flat, StringPool&
     result = mt_id;
     return result;
 }
-TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, NodeId id,
+TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, const StringPool& pool, NodeId id,
                                             NodeView v) {
     auto name = pool.resolve(v.sym_id);
     if (name.empty()) {
@@ -7803,7 +7847,7 @@ static bool call_is_letrec_forward_ref(const FlatAST& flat, const StringPool& po
     }
     return false;
 }
-TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, const StringPool& pool, NodeView v) {
     // v.child(0) = function, v.child(1..n) = args
     // Issue #3518: empty Call is incomplete, not Any (same as empty Pair).
     if (v.children.empty())
@@ -8305,7 +8349,8 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
     }
     return reg_.dynamic_type();
 }
-TypeId InferenceEngine::synthesize_flat_require_form(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_require_form(FlatAST& flat, const StringPool& pool,
+                                                     NodeView v) {
     // Issue #5090: do not synthesize the require/import callee, string
     // paths, or the all: keyword. Those are not variable references.
     // Export names the load introduces are seeded by the post-mutate
@@ -8326,7 +8371,8 @@ TypeId InferenceEngine::synthesize_flat_require_form(FlatAST& flat, StringPool& 
     }
     return reg_.dynamic_type();
 }
-TypeId InferenceEngine::synthesize_flat_try_form(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_try_form(FlatAST& flat, const StringPool& pool,
+                                                 NodeView v) {
     // Issue #4397: (try body (catch (var) handler) ...) and (catch var handler).
     // catch is not a primitive. Bind the catch variable as Dynamic and join
     // the body with each handler. Do not synthesize the catch callee — that
@@ -8402,7 +8448,8 @@ TypeId InferenceEngine::synthesize_flat_try_form(FlatAST& flat, StringPool& pool
     }
     return have ? result : reg_.dynamic_type();
 }
-TypeId InferenceEngine::synthesize_flat_while_form(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_while_form(FlatAST& flat, const StringPool& pool,
+                                                   NodeView v) {
     // Issue #4397: statement (while cond body) and thunk
     // (while (lambda () pred) (lambda () body)). Both return void.
     // Lambdas open their own scope; the statement body stays in this env.
@@ -8414,7 +8461,8 @@ TypeId InferenceEngine::synthesize_flat_while_form(FlatAST& flat, StringPool& po
     }
     return reg_.void_type();
 }
-std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat, StringPool& pool,
+std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
+                                                                  const StringPool& pool,
                                                                   NodeView v, NodeId func_id) {
     auto callee_of_func = flat.get(func_id);
     if (callee_of_func.tag != NodeTag::Variable || callee_of_func.sym_id == INVALID_SYM)
@@ -8625,7 +8673,7 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
     cs_.consistent_unify(t1, result);
     return result;
 }
-TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, StringPool& pool, NodeView v,
+TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, const StringPool& pool, NodeView v,
                                                TypeId expected_type) {
     // body = v.child(0), params = v.params (span of SymId)
     env_.push_scope();
@@ -8907,7 +8955,7 @@ static void collect_occurrence_dirty_if_exprs_in_subtree(
 // Issue #537 / #518 Phase 2: record refreshed narrowing
 // provenance after post-mutation re-narrow. Appends a new
 // NarrowingRecord with capture_epoch + source_mutation_id.
-static void record_refreshed_narrowing_provenance(FlatAST& flat, StringPool& pool,
+static void record_refreshed_narrowing_provenance(FlatAST& flat, const StringPool& pool,
                                                   TypeRegistry& reg, NodeId if_id, NodeId cond_id,
                                                   const OccurrenceInfoFlat& occ,
                                                   std::uint32_t narrow_evidence,
@@ -8991,7 +9039,7 @@ static void record_refreshed_narrowing_provenance(FlatAST& flat, StringPool& poo
 // Issue #518 P0 Phase 1: refresh OccurrenceInfoFlat for dirty
 // if-contexts and clear per-node occurrence dirty/stale bits.
 std::size_t
-InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, StringPool& pool,
+InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, const StringPool& pool,
                                                const std::vector<NodeId>& affected_ids) {
     const std::uint8_t kOccurrenceBit =
         static_cast<std::uint8_t>(FlatAST::DirtyReason::kOccurrenceDirty);
@@ -9300,7 +9348,7 @@ std::size_t InferenceEngine::invalidate_predicate_memo_for_min_gen(std::uint64_t
 // Issue #518 P0 Phase 1: after occurrence refresh, ensure
 // narrowed-variable use-sites in the if branches are in the
 // affected set for the subsequent infer loop.
-void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& pool,
+void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, const StringPool& pool,
                                                   std::vector<NodeId>& affected) {
     std::unordered_set<NodeId> in_affected(affected.begin(), affected.end());
     auto add_unique = [&](NodeId nid) {
@@ -9460,8 +9508,8 @@ InferenceEngine::compute_if_narrowing_evidence_mask(const FlatAST& flat, const S
     return narrowing_bit_for(pred_name);
 }
 InferenceEngine::IfPredicateResolve
-InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool, NodeId if_id,
-                                                 NodeId cond_id, bool check_mode) {
+InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, const StringPool& pool,
+                                                 NodeId if_id, NodeId cond_id, bool check_mode) {
     IfPredicateResolve out;
     const std::uint8_t kOccurrenceBit =
         static_cast<std::uint8_t>(FlatAST::DirtyReason::kOccurrenceDirty);
@@ -9651,7 +9699,7 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
     out.occ = occ;
     return out;
 }
-TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, NodeId if_id,
+TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, const StringPool& pool, NodeId if_id,
                                            NodeView v) {
     // children: 0=condition, 1=then_branch, 2=else_branch (can be NULL_NODE)
     if (v.children.empty()) {
@@ -10014,7 +10062,7 @@ std::string format_match_exhaustiveness_message(const MatchExhaustivenessResult&
         msg += " in " + r.subject_type_name;
     return msg;
 }
-TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
+TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, const StringPool& pool,
                                             aura::ast::NodeId node_id, NodeView v, bool is_rec) {
     // children: 0=value, 1=body, name from v.sym_id
     // If is_rec, the binding is visible in the value expression too
@@ -10303,7 +10351,7 @@ static bool subtree_references_sym(const FlatAST& flat, NodeId root, SymId sym, 
             return true;
     return false;
 }
-TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, const StringPool& pool, NodeView v) {
     if (v.children.empty())
         return reg_.void_type();
     // Issue #5937: pre-bind every direct lambda define of this sequence so
@@ -10374,7 +10422,8 @@ TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, StringPool& pool, N
         last = synthesize_flat(flat, pool, child_id, flat.get(child_id));
     return last;
 }
-TypeId InferenceEngine::synthesize_flat_annotation(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_annotation(FlatAST& flat, const StringPool& pool,
+                                                   NodeView v) {
     // child(0) = inner_expr, sym_id = type name string
     // Issue #3830: empty TypeAnnotation is incomplete, not Dynamic
     // (same residual as empty Pair #3432 / Linear+Call #3518). Prefer
@@ -10487,7 +10536,7 @@ static void quote_queue_children(const NodeView& nv, std::vector<NodeId>& work) 
 // application: `(+ 1 "hi")`, `((lambda ((x : Int)) x) "hi")`. Literal or
 // unknown heads are data: `(1 2 3)`, `((fast . 2) (slow . 5))`, `(vol-filter 20)`.
 template <class Env, class Probe>
-static bool quote_is_application(const FlatAST& flat, StringPool& pool, NodeId id, Env& env,
+static bool quote_is_application(const FlatAST& flat, const StringPool& pool, NodeId id, Env& env,
                                  const Probe& probe, const void* probe_ctx, int depth) {
     if (id == NULL_NODE || id >= flat.size() || depth > ::aura::scale::kBits64)
         return false;
@@ -10508,7 +10557,7 @@ static bool quote_is_application(const FlatAST& flat, StringPool& pool, NodeId i
 // Issue #4914: true when quoted `id` needs no typing as a whole: it is
 // absent, a symbol, or data whose children were queued on `work` (in order).
 template <class Env, class Probe>
-static bool quote_datum_children(const FlatAST& flat, StringPool& pool, NodeId id,
+static bool quote_datum_children(const FlatAST& flat, const StringPool& pool, NodeId id,
                                  std::vector<NodeId>& work, Env& env, const Probe& probe,
                                  const void* probe_ctx) {
     if (id == NULL_NODE || id >= flat.size())
@@ -10524,7 +10573,7 @@ static bool quote_datum_children(const FlatAST& flat, StringPool& pool, NodeId i
     quote_queue_children(cv, work);
     return true;
 }
-TypeId InferenceEngine::synthesize_flat_quote(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_quote(FlatAST& flat, const StringPool& pool, NodeView v) {
     // Issue #3700 (#4914: quoted data is walked as data)
     if (!aura::compiler::typed_audit::production_defaults_active())
         return reg_.dynamic_type();
@@ -10542,7 +10591,7 @@ TypeId InferenceEngine::synthesize_flat_quote(FlatAST& flat, StringPool& pool, N
 // Issue #903 Phase 1: ownership-op peels from synthesize_flat switch.
 // Issue #2357: Move/Drop/MutBorrow violations fail synthesize hard under
 // production/strict (not only post-mutate audit).
-TypeId InferenceEngine::synthesize_flat_move(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_move(FlatAST& flat, const StringPool& pool, NodeView v) {
     // (move e): check ownership, mark Moved, unwrap Linear T → T
     TypeId inner_type = reg_.void_type();
     if (!v.children.empty()) {
@@ -10571,7 +10620,7 @@ TypeId InferenceEngine::synthesize_flat_move(FlatAST& flat, StringPool& pool, No
         inner_type = lt->inner;
     return inner_type;
 }
-TypeId InferenceEngine::synthesize_flat_borrow(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_borrow(FlatAST& flat, const StringPool& pool, NodeView v) {
     // (& e): immutable borrow, mark Borrowed
     TypeId inner_type = reg_.void_type();
     if (!v.children.empty()) {
@@ -10598,7 +10647,8 @@ TypeId InferenceEngine::synthesize_flat_borrow(FlatAST& flat, StringPool& pool, 
     }
     return inner_type;
 }
-TypeId InferenceEngine::synthesize_flat_mut_borrow(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_mut_borrow(FlatAST& flat, const StringPool& pool,
+                                                   NodeView v) {
     // (&mut e): mutable borrow, exclusive access
     TypeId inner_type = reg_.void_type();
     if (!v.children.empty()) {
@@ -10625,7 +10675,7 @@ TypeId InferenceEngine::synthesize_flat_mut_borrow(FlatAST& flat, StringPool& po
     }
     return inner_type;
 }
-TypeId InferenceEngine::synthesize_flat_drop(FlatAST& flat, StringPool& pool, NodeView v) {
+TypeId InferenceEngine::synthesize_flat_drop(FlatAST& flat, const StringPool& pool, NodeView v) {
     // (drop e): consume inner, return Void
     if (!v.children.empty()) {
         auto inner_v = flat.get(v.child(0));
@@ -10649,7 +10699,8 @@ TypeId InferenceEngine::synthesize_flat_drop(FlatAST& flat, StringPool& pool, No
     }
     return reg_.void_type();
 }
-void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, TypeId expected) {
+void InferenceEngine::check_flat(FlatAST& flat, const StringPool& pool, NodeId id,
+                                 TypeId expected) {
     if (id == NULL_NODE || id >= flat.size())
         return;
     RecursionDepthGuard depth_guard(ast_recursion_depth_, kMaxAstRecursionDepth);
@@ -11009,7 +11060,7 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         }
     }
 }
-void InferenceEngine::check_flat_if(FlatAST& flat, StringPool& pool, NodeId id, NodeView v,
+void InferenceEngine::check_flat_if(FlatAST& flat, const StringPool& pool, NodeId id, NodeView v,
                                     TypeId expected) {
     // If in check mode: check condition is Bool, check both branches
     // against expected, and unify them.
@@ -11040,7 +11091,7 @@ void InferenceEngine::check_flat_if(FlatAST& flat, StringPool& pool, NodeId id, 
     // (preserves legacy behavior). Default true.
     check_flat_if_narrowing(flat, pool, id, v, expected, cond_id, then_id);
 }
-void InferenceEngine::check_flat_if_narrowing(FlatAST& flat, StringPool& pool, NodeId id,
+void InferenceEngine::check_flat_if_narrowing(FlatAST& flat, const StringPool& pool, NodeId id,
                                               NodeView v, TypeId expected, NodeId cond_id,
                                               NodeId then_id) {
     if (!bidirectional_mode_) {
@@ -11174,7 +11225,7 @@ void InferenceEngine::check_flat_if_narrowing(FlatAST& flat, StringPool& pool, N
 // back to synthesize-only (AC3 — zero regression for hosts that disable).
 // When on: validate used constructors against subject ADT, check clause
 // bodies (if-chain) under expected, retain selective/Full exhaustiveness.
-void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId id, NodeView v,
+void InferenceEngine::check_flat_match(FlatAST& flat, const StringPool& pool, NodeId id, NodeView v,
                                        TypeId expected) {
     // AC3: opt-out → prior synthesize-only (no pattern membership gate,
     // no match-check counters). Body still unified with expected via
@@ -11346,7 +11397,7 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
     ownership_env_.pop_scope();
     env_.pop_scope();
 }
-void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView v,
+void InferenceEngine::check_flat_call(FlatAST& flat, const StringPool& pool, NodeView v,
                                       TypeId expected) {
     // Issue #1420 AC3: bump entry counter for
     // (compile:bidirectional-stats) observability.
@@ -11406,7 +11457,7 @@ void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView 
         }
     }
 }
-void InferenceEngine::check_flat_lambda(FlatAST& flat, StringPool& pool, NodeView v,
+void InferenceEngine::check_flat_lambda(FlatAST& flat, const StringPool& pool, NodeView v,
                                         TypeId expected) {
     auto* f_ty = reg_.func_of(expected);
     if (!f_ty) {
@@ -11622,7 +11673,7 @@ std::string TypeChecker::declared_type_module(const std::string& name) const {
         return it->second;
     return "";
 }
-TypeId TypeChecker::infer_flat(FlatAST& flat, StringPool& pool, NodeId node,
+TypeId TypeChecker::infer_flat(FlatAST& flat, const StringPool& pool, NodeId node,
                                DiagnosticCollector& diag) {
     // Issue #1407 R1: ConstraintSolver engine-level cache.
     // The cache lives on the TypeChecker (persistent across
@@ -11749,7 +11800,8 @@ TypeId TypeChecker::infer_flat(FlatAST& flat, StringPool& pool, NodeId node,
 // compute_kind / check_arity — takes all dependencies as
 // parameters, returns a result struct, no member state.
 TypeCheckResult type_check_flat_pure(
-    FlatAST& flat, StringPool& pool, NodeId root, TypeRegistry& types, DiagnosticCollector& diag,
+    FlatAST& flat, const StringPool& pool, NodeId root, TypeRegistry& types,
+    DiagnosticCollector& diag,
     const std::unordered_map<std::string, TypeId, aura::core::TransparentStringHash,
                              std::equal_to<>>& sigs,
     const std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
@@ -13052,9 +13104,9 @@ namespace {
         // Issue #518: re-narrow dirty if-contexts before the infer
         // loop, then propagate narrowed-variable use-sites into the
         // affected set.
-        st.tc.last_occurrence_refresh_count_ = engine.reanalyze_occurrence_contexts(
-            st.flat, const_cast<StringPool&>(st.pool), st.occurrence_targets);
-        engine.propagate_narrowing_to_uses(st.flat, const_cast<StringPool&>(st.pool), st.affected);
+        st.tc.last_occurrence_refresh_count_ =
+            engine.reanalyze_occurrence_contexts(st.flat, st.pool, st.occurrence_targets);
+        engine.propagate_narrowing_to_uses(st.flat, st.pool, st.affected);
         engine.seed_mutation_touched_roots(st.flat, st.pool, st.occurrence_targets,
                                            st.rec.mutation_id);
         // Issue #2028: selective ADT/GuardShape re-narrow only on dirty
@@ -13252,7 +13304,7 @@ namespace {
     // Re-infer each affected root once, skipping ancestors already in the cone and quoted datum.
     // Same order and diagnostics as the former body of TypeChecker::infer_flat_partial.
     void partial_reinfer_affected_roots(InferFlatPartialState& st, InferenceEngine& engine) {
-        engine.seed_workspace_value_defines(st.flat, const_cast<StringPool&>(st.pool));
+        engine.seed_workspace_value_defines(st.flat, st.pool);
         // Issue #4682 step 5c: membership for the #656 ancestor dedupe, and a
         // marker telling infer_flat that this pass already seeded (re-seeding
         // per affected root was O(W) each; seed binds only unbound names, so a
@@ -13341,7 +13393,7 @@ namespace {
             // nodes add_delta + solve_delta with touched-root reverify.
             engine.set_incremental_delta_mode(true, ai > 0);
             st.boundary_inferred_roots.push_back(id);
-            auto type = engine.infer_flat(st.flat, const_cast<aura::ast::StringPool&>(st.pool), id,
+            auto type = engine.infer_flat(st.flat, st.pool, id,
                                           /*preserve_cs=*/ai > 0);
             st.max_narrow_evidence =
                 std::max(st.max_narrow_evidence, engine.last_narrowing_evidence());
@@ -13927,932 +13979,7 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
     scope.commit();
     return st.re_inferred;
 }
-// ── Ownership Validation ────────────────────────────────────────
-//
-// Walks the AST post-mutation, re-simulates ownership flow for bindings
-// in the dirty set, and reports violations. This detects:
-//   - Use-after-move: a variable used after its value has been moved
-//   - Double-borrow: mutable borrow after existing borrow
-//   - Leaked linear resource: linear-typed binding not moved/dropped
-//   - Invalid ownership state: any other inconsistency
-//
-// The validation uses a mimimal OwnershipEnv that only tracks bindings
-// in the supplied set. Two callers:
-//   - validate_ownership: post-mutation path, the set is the
-//     dirty_bindings (bindings that just changed). Clean
-//     bindings are assumed correct (validated at the last
-//     full type-check pass).
-//   - validate_ownership_full: full re-simulation path, the
-//     set is all linear-typed bindings discovered by walking
-//     the AST. Slower but catches cross-function / closure /
-//     global-scope cases.
-//
-bool OwnershipEnv::validate_ownership(
-    const FlatAST& flat, const StringPool& pool, NodeId root,
-    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
-        dirty_bindings,
-    std::vector<OwnershipNote>& notes_out) {
-    if (dirty_bindings.empty())
-        return true;
-    const bool own_ok = validate_ownership_impl(flat, pool, root, dirty_bindings, notes_out);
-    // Issue #1531: always run AST escape re-analysis on dirty
-    // linear bindings so escape-while-borrowed / escape-after-move
-    // are caught even when the pure ownership walk passed.
-    LinearEscapeAnalysisResult esc;
-    const bool esc_ok =
-        analyze_linear_escape_for_dirty(flat, pool, root, dirty_bindings, notes_out, esc);
-    return own_ok && esc_ok;
-}
-// Issue #1531: AST-level escape re-analysis for dirty linear bindings.
-// Simulates ownership state while walking, and flags escape sites:
-//   - Variable used as Call/Apply arg while Borrowed/MutBorrowed
-//   - Variable used after Move (escape-after-move, pairs with UAM)
-// Escape sites: Call/Apply args (children[1..]), Lambda body return
-// (last child of body if Variable), CellSet-like List forms are rare
-// at AST so we focus on Call + Lambda return + Begin tail return.
-bool analyze_linear_escape_for_dirty(
-    const FlatAST& flat, const StringPool& pool, NodeId root,
-    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
-        dirty_bindings,
-    std::vector<OwnershipNote>& notes_out, LinearEscapeAnalysisResult& out) {
-    out = {};
-    if (dirty_bindings.empty() || root == NULL_NODE || root >= flat.size())
-        return true;
-    out.bindings_scanned = dirty_bindings.size();
-    out.dirty_revalidate_hits = dirty_bindings.size();
-    out.escape_reanalysis_hits = 1;
-    // Issue #4682 step 5: every state starts Owned and only Move/Borrow/
-    // MutBorrow/Drop nodes change it, so with no live linear-op node (the
-    // #4598 counter is a superset of what the walk can reach) no escape can
-    // be reported. Skip the O(W) walk.
-    if (!flat.has_linear_ops_live())
-        return true;
-    OwnershipEnv tmp;
-    for (const auto& name : dirty_bindings)
-        tmp.mark(name, OwnershipState::Owned);
-    bool all_pass = true;
-    auto note_escape = [&](NodeId id, const std::string& name, OwnershipState st,
-                           const char* kind) {
-        notes_out.push_back(
-            {id, std::string(kind) + ": " + name + " is " + tmp.state_name(st), kind});
-        all_pass = false;
-        if (std::string_view(kind) == "escape-while-borrowed") {
-            ++out.escape_while_borrowed;
-            out.escape_while_borrowed_bindings.insert(name); // Issue #2263
-        } else if (std::string_view(kind) == "escape-after-move") {
-            ++out.escape_after_move;
-            out.escape_after_move_bindings.insert(name); // Issue #2263
-        }
-        ++out.escape_sites;
-    };
-    auto apply_own = [&](NodeTag tag, const std::string& name) {
-        switch (tag) {
-            case NodeTag::Move:
-                tmp.mark(name, OwnershipState::Moved);
-                break;
-            case NodeTag::Borrow:
-                tmp.mark(name, OwnershipState::Borrowed);
-                break;
-            case NodeTag::MutBorrow:
-                tmp.mark(name, OwnershipState::MutBorrowed);
-                break;
-            case NodeTag::Drop:
-                tmp.mark(name, OwnershipState::Moved);
-                break;
-            default:
-                break;
-        }
-    };
-    auto check_escape_use = [&](NodeId id, const std::string& name) {
-        if (dirty_bindings.count(name) == 0)
-            return;
-        auto st = tmp.get(name);
-        if (st == OwnershipState::Moved) {
-            note_escape(id, name, st, "escape-after-move");
-        } else if (st == OwnershipState::Borrowed || st == OwnershipState::MutBorrowed) {
-            note_escape(id, name, st, "escape-while-borrowed");
-        }
-        // Owned at escape site is a transfer (OK for Call) or
-        // leak detection is handled by validate_ownership_impl.
-    };
-    auto walk = [&](this const auto& self, NodeId id) -> void {
-        if (id == NULL_NODE || id >= flat.size())
-            return;
-        auto v = flat.get(id);
-        // Ownership ops first (update state, do not treat as escape).
-        if (v.tag == NodeTag::Move || v.tag == NodeTag::Borrow || v.tag == NodeTag::MutBorrow ||
-            v.tag == NodeTag::Drop) {
-            if (!v.children.empty()) {
-                auto inner = flat.get(v.child(0));
-                if (inner.tag == NodeTag::Variable && inner.sym_id != INVALID_SYM) {
-                    auto name = std::string(pool.resolve(inner.sym_id));
-                    if (dirty_bindings.count(name))
-                        apply_own(v.tag, name);
-                } else if (v.child(0) != NULL_NODE) {
-                    self(v.child(0));
-                }
-            }
-            return;
-        }
-        // Call application: (f a b ...) — args escape.
-        if (v.tag == NodeTag::Call) {
-            // children[0] = callee; [1..] = args (escape sites).
-            for (std::size_t i = 0; i < v.children.size(); ++i) {
-                auto cid = v.child(i);
-                if (cid == NULL_NODE)
-                    continue;
-                if (i == 0) {
-                    self(cid); // walk callee first
-                    continue;
-                }
-                auto cv = flat.get(cid);
-                if (cv.tag == NodeTag::Variable && cv.sym_id != INVALID_SYM) {
-                    auto name = std::string(pool.resolve(cv.sym_id));
-                    check_escape_use(cid, name);
-                } else {
-                    self(cid);
-                }
-            }
-            return;
-        }
-        // Lambda body: last expression is the return escape site.
-        if (v.tag == NodeTag::Lambda) {
-            // Body is typically children[0] (params in param_data_).
-            if (!v.children.empty() && v.child(0) != NULL_NODE) {
-                auto body = v.child(0);
-                self(body);
-                // If body is Begin, tail is last child; else body itself.
-                auto bv = flat.get(body);
-                NodeId ret = body;
-                if (bv.tag == NodeTag::Begin && !bv.children.empty())
-                    ret = bv.child(bv.children.size() - 1);
-                if (ret != NULL_NODE && ret < flat.size()) {
-                    auto rv = flat.get(ret);
-                    if (rv.tag == NodeTag::Variable && rv.sym_id != INVALID_SYM) {
-                        auto name = std::string(pool.resolve(rv.sym_id));
-                        check_escape_use(ret, name);
-                    }
-                }
-            }
-            return;
-        }
-        // Generic walk children.
-        for (auto cid : v.children) {
-            if (cid != NULL_NODE)
-                self(cid);
-        }
-    };
-    walk(root);
-    return all_pass;
-}
-// Issue #2563 / #2612 / #2623: cone-capped cross-closure linear escape discovery.
-// Free use of a dirty linear binding inside a Lambda body (not a param) is an
-// escape site. Depth 0 disables (zero cost). Depth 1 skips nested Lambda enter
-// (legacy #2563). Depth ≥2 enters nested Lambda bodies up to hard max 3 (#2623).
-// cone_cap limits nodes scanned (respects #2560 soft/hard); truncation is
-// reported via cap_truncations (caller fail-closes under hard — #2623).
-bool discover_cross_closure_linear_escapes(
-    const FlatAST& flat, const StringPool& pool,
-    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
-        dirty_bindings,
-    std::size_t cone_cap, CrossClosureEscapeResult& out) {
-    out = {};
-    // Issue #2623: honor 0 (disable) and clamp to hard max 3 (not force to 1).
-    const int raw_depth = aura::compiler::typed_audit::linear_cross_closure_depth_cap();
-    const int depth = std::max(0, std::min(3, raw_depth));
-    out.depth_cap = static_cast<std::size_t>(depth);
-    // Issue #2623 AC5: depth 0 → zero-cost no discovery.
-    if (depth <= 0 || dirty_bindings.empty() || flat.size() == 0)
-        return true;
-    const std::size_t limit = cone_cap == 0 ? flat.size() : std::min(flat.size(), cone_cap);
-    if (cone_cap != 0 && flat.size() > cone_cap)
-        out.cap_truncations = 1;
-    // Frame: body root + param set + remaining depth budget for nested entry.
-    // depth=1 → skip nested Lambda (legacy #2563 one-level).
-    // depth>=2 → enter nested Lambda bodies while depth_remaining >= 2
-    // (depth 3 allows two nested levels; still cone-bounded via nodes_scanned).
-    struct WalkFrame {
-        NodeId id;
-        std::unordered_set<std::string> params;
-        int depth_remaining = 1;
-        bool is_nested_entry = false; // true when entered via nested Lambda
-    };
-    auto walk_body = [&](NodeId body, std::unordered_set<std::string> params, int depth_remaining) {
-        std::vector<WalkFrame> stack;
-        if (body != NULL_NODE && body < flat.size())
-            stack.push_back(WalkFrame{body, std::move(params), depth_remaining, false});
-        while (!stack.empty()) {
-            auto fr = std::move(stack.back());
-            stack.pop_back();
-            const auto id = fr.id;
-            if (id == NULL_NODE || id >= flat.size())
-                continue;
-            ++out.nodes_scanned;
-            // Soft cone: stop body walk when nodes_scanned hits hard-ish bound.
-            // Issue #2612 / #2563 / #2623: never O(workspace) — same 4× cone_cap budget.
-            if (cone_cap != 0 && out.nodes_scanned > cone_cap * 4) {
-                // Truncation under nested walk still counts as cap trunc.
-                if (out.cap_truncations == 0)
-                    out.cap_truncations = 1;
-                break;
-            }
-            auto v = flat.get(id);
-            if (v.tag == NodeTag::Lambda) {
-                // Issue #2612 / #2623: nested Lambda levels under depth_cap>=2.
-                // Free-capture for the nested site uses *nested* params only (outer
-                // bindings remain free if not nested params — classic free capture).
-                if (fr.depth_remaining >= 2) {
-                    std::unordered_set<std::string> nested_params;
-                    for (auto ps : v.params) {
-                        if (ps == INVALID_SYM)
-                            continue;
-                        nested_params.insert(std::string(pool.resolve(ps)));
-                    }
-                    ++out.depth2_entries;
-                    ++out.sites_scanned;
-                    if (!v.children.empty() && v.child(0) != NULL_NODE) {
-                        stack.push_back(WalkFrame{v.child(0), std::move(nested_params),
-                                                  fr.depth_remaining - 1, /*nested=*/true});
-                    }
-                }
-                // depth 1 (or after nesting budget exhausted): do not walk Lambda
-                // node children as plain tree
-                continue;
-            }
-            if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM) {
-                auto name = std::string(pool.resolve(v.sym_id));
-                if (dirty_bindings.count(name) && fr.params.count(name) == 0) {
-                    ++out.escape_sites;
-                    if (fr.is_nested_entry)
-                        ++out.depth2_escape_sites;
-                }
-                continue;
-            }
-            for (auto cid : v.children) {
-                if (cid != NULL_NODE && cid < flat.size())
-                    stack.push_back(
-                        WalkFrame{cid, fr.params, fr.depth_remaining, fr.is_nested_entry});
-            }
-        }
-    };
-    for (NodeId id = 0; id < limit; ++id) {
-        auto v = flat.get(id);
-        if (v.tag != NodeTag::Lambda)
-            continue;
-        ++out.sites_scanned;
-        std::unordered_set<std::string> params;
-        for (auto ps : v.params) {
-            if (ps == INVALID_SYM)
-                continue;
-            params.insert(std::string(pool.resolve(ps)));
-        }
-        if (!v.children.empty() && v.child(0) != NULL_NODE)
-            walk_body(v.child(0), std::move(params), static_cast<int>(out.depth_cap));
-    }
-    return out.escape_sites == 0;
-}
-// Issue #117: full re-simulation mode. Walks the AST to
-// discover ALL linear-typed bindings (not just dirty ones)
-// and validates them as a single pass. Catches cross-function
-// / closure / global-scope ownership flows that the dirty
-// path misses.
-//
-// Linear bindings are discovered by walking the AST via set
-// union of several sources (defense in depth, Issue #1387 /
-// #1410 / #1417):
-//   1. Syntactic `(Linear e)` wrapper on the let value
-//   2. Type-driven: let-value / Let-node `flat.type_id` is
-//      registered linear in `reg` (`register_linear` /
-//      `linear_of`)
-//   3. TypeAnnotation value: annotation node type_id, inner
-//      expr type_id, or registry lookup of the annotation
-//      type name (`(: LinearNumber 5)` style)
-// Requires a prior infer_flat (or test stamp) to populate
-// type_ids for patterns 2–3. The `reg` parameter is required.
-bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool& pool,
-                                           const TypeRegistry& reg, NodeId root,
-                                           std::vector<OwnershipNote>& notes_out) {
-    // Returns true if raw TypeId index is a linear type in reg.
-    auto type_is_linear = [&](std::uint32_t raw_tid) -> bool {
-        if (raw_tid == 0)
-            return false;
-        aura::core::TypeId ty_id{raw_tid};
-        return reg.linear_of(ty_id) != nullptr;
-    };
-    // Issue #1417: does this expression node carry a linear type?
-    // Covers stamped type_id, TypeAnnotation name lookup, and
-    // nested TypeAnnotation inner types.
-    auto node_carries_linear_type = [&](NodeId nid) -> bool {
-        if (nid == NULL_NODE || nid >= flat.size())
-            return false;
-        if (type_is_linear(flat.type_id(nid)))
-            return true;
-        auto nv = flat.get(nid);
-        if (nv.tag == NodeTag::TypeAnnotation) {
-            // (: TypeName e) / check-form: resolve TypeName in reg.
-            if (nv.sym_id != INVALID_SYM) {
-                auto tname = std::string(pool.resolve(nv.sym_id));
-                if (!tname.empty()) {
-                    auto looked = reg.lookup_type(tname);
-                    if (looked.valid() && reg.linear_of(looked) != nullptr)
-                        return true;
-                }
-            }
-            // Inner expr may be the stamped linear carrier.
-            if (!nv.children.empty() && nv.child(0) != NULL_NODE &&
-                type_is_linear(flat.type_id(nv.child(0))))
-                return true;
-        }
-        return false;
-    };
-    // Issue #4682: discovery can only find Let bindings whose value is a
-    // syntactic Linear node (counted by the #4598 live counter) or carries a
-    // registered Linear type. With neither, it finds nothing → true.
-    // Issue #5533: a Linear type registered anywhere in the process is not
-    // evidence this flat has a linear binding. Skip the module walk when
-    // this flat has neither a live Linear/Move/Borrow/Drop node nor a
-    // stamped Linear TypeId.
-    if (!flat.has_linear_ops_live() && !flat.has_linear_type_stamp())
-        return true;
-    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
-        linear_bindings;
-    auto discover = [&](this auto&& self, NodeId id) {
-        if (id == NULL_NODE || id >= flat.size())
-            return;
-        auto v = flat.get(id);
-        if ((v.tag == NodeTag::Let || v.tag == NodeTag::Define) && v.sym_id != INVALID_SYM) {
-            // Pattern 1 (Issue #147/#117): syntactic Linear
-            // wrapper. (let ((x (Linear e))) ...) — x is linear.
-            bool is_linear = false;
-            if (!v.children.empty() && v.child(0) != NULL_NODE &&
-                flat.get(v.child(0)).tag == NodeTag::Linear) {
-                is_linear = true;
-            }
-            // Pattern 2 (Issue #1387/#1410): type-driven on the
-            // let value (including TypeAnnotation carriers).
-            if (!is_linear && !v.children.empty() && v.child(0) != NULL_NODE) {
-                if (node_carries_linear_type(v.child(0)))
-                    is_linear = true;
-            }
-            // Pattern 3 (Issue #1417): Let node itself stamped
-            // with a linear type_id (post-infer often stamps
-            // the binding site as well as the value).
-            if (!is_linear && type_is_linear(flat.type_id(id)))
-                is_linear = true;
-            if (is_linear) {
-                auto name = std::string(pool.resolve(v.sym_id));
-                if (!name.empty())
-                    linear_bindings.insert(name);
-            }
-        }
-        // Recurse.
-        for (auto c : v.children)
-            self(c);
-    };
-    discover(root);
-    if (linear_bindings.empty())
-        return true;
-    return validate_ownership_impl(flat, pool, root, linear_bindings, notes_out);
-}
-// Shared implementation of the post-hoc ownership walk.
-// The original `validate_ownership` and the new
-// `validate_ownership_full` both call this; the difference is
-// just which set of bindings to track (dirty-only vs. all
-// linear-typed).
-//
-// `dirty_bindings` here is a misnomer inherited from the
-// historical API; in the full-re-simulation path it's really
-// "all linear-typed bindings", and in the post-mutation path
-// it's the dirty set. The walk is identical.
-bool OwnershipEnv::validate_ownership_impl(
-    const FlatAST& flat, const StringPool& pool, NodeId root,
-    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
-        dirty_bindings,
-    std::vector<OwnershipNote>& notes_out) {
-    // Build a temporary ownership environment from scratch, seeded with
-    // Owned for all dirty bindings. This gives us a clean starting point
-    // to detect violations.
-    OwnershipEnv tmp_env;
-    for (auto& name : dirty_bindings) {
-        tmp_env.mark(name, OwnershipState::Owned);
-    }
-    // Issue #74: scope-aware tracking. The previous implementation
-    // walked ops in a flat list, ignoring scope nesting. As a result,
-    // a linear resource declared in a let body that was never moved
-    // before the let ended was silently passed (the final-Owned
-    // check was a no-op comment). We now maintain a scope stack so
-    // that on scope exit, we can detect linear bindings that ended
-    // in Owned state (i.e., never moved or dropped) and report them
-    // as leaked-linear.
-    //
-    // Scope structure:
-    //   - Each Let (body) introduces a new scope
-    //   - Each Lambda body is a new scope
-    //   - Each If then/else branch is a new scope
-    //   - The whole Begin is one scope (per-expression scopes would
-    //     be too granular for typical Lisp code)
-    struct ScopeInfo {
-        NodeId exit_node = NULL_NODE;               // node that ends this scope
-        std::unordered_set<std::string> introduced; // bindings declared here
-    };
-    std::vector<ScopeInfo> scope_stack;
-    scope_stack.push_back({root, {}}); // root scope ends at root
-    bool all_pass = true;
-    // Helper: process an op and update state.
-    auto apply_op = [&](NodeId op_node, NodeTag op_type, const std::string& target_var) -> void {
-        switch (op_type) {
-            case NodeTag::Move:
-                if (!tmp_env.can_move(target_var)) {
-                    auto st = tmp_env.get(target_var);
-                    notes_out.push_back(
-                        {op_node, "use-after-move: " + target_var + " is " + tmp_env.state_name(st),
-                         "use-after-move"});
-                    all_pass = false;
-                }
-                tmp_env.mark(target_var, OwnershipState::Moved);
-                break;
-            case NodeTag::Borrow:
-                if (!tmp_env.can_borrow(target_var)) {
-                    auto st = tmp_env.get(target_var);
-                    std::string kind;
-                    if (st == OwnershipState::MutBorrowed)
-                        kind = "double-borrow";
-                    else
-                        kind = "invalid-state";
-                    notes_out.push_back({op_node,
-                                         "immutable borrow of " + target_var +
-                                             " denied — current state: " + tmp_env.state_name(st),
-                                         kind});
-                    all_pass = false;
-                }
-                tmp_env.mark(target_var, OwnershipState::Borrowed);
-                break;
-            case NodeTag::MutBorrow:
-                if (!tmp_env.can_mut_borrow(target_var)) {
-                    auto st = tmp_env.get(target_var);
-                    std::string kind;
-                    if (st == OwnershipState::Borrowed || st == OwnershipState::MutBorrowed)
-                        kind = "double-borrow";
-                    else
-                        kind = "invalid-state";
-                    notes_out.push_back({op_node,
-                                         "mutable borrow of " + target_var +
-                                             " denied — current state: " + tmp_env.state_name(st),
-                                         kind});
-                    all_pass = false;
-                }
-                tmp_env.mark(target_var, OwnershipState::MutBorrowed);
-                break;
-            case NodeTag::Drop:
-                if (!tmp_env.can_drop(target_var)) {
-                    auto st = tmp_env.get(target_var);
-                    notes_out.push_back(
-                        {op_node, "cannot drop " + target_var + " — " + tmp_env.state_name(st),
-                         "leaked-linear"});
-                    all_pass = false;
-                }
-                tmp_env.mark(target_var, OwnershipState::Moved);
-                break;
-            default:
-                break;
-        }
-    };
-    // Helper: pop a scope and check for leaks.
-    auto pop_scope = [&]() -> void {
-        if (scope_stack.size() <= 1)
-            return; // never pop root
-        auto info = scope_stack.back();
-        scope_stack.pop_back();
-        for (auto& name : info.introduced) {
-            // Only check linear bindings that are in the dirty set
-            // (other bindings are not under ownership simulation).
-            if (dirty_bindings.count(name) == 0)
-                continue;
-            auto st = tmp_env.get(name);
-            if (st == OwnershipState::Owned) {
-                // Linear resource declared in this scope was never
-                // moved or dropped. That's a leak.
-                notes_out.push_back({info.exit_node,
-                                     "leaked linear resource: " + name +
-                                         " (never moved or dropped at end of scope)",
-                                     "leaked-linear"});
-                all_pass = false;
-            }
-        }
-    };
-    // Issue #5946: interprocedural "consumes parameter i" summaries,
-    // recursive-lambda detection (named let / letrec), and loop-move checks.
-    std::unordered_map<std::string, std::vector<std::pair<std::size_t, std::string>>> fn_params;
-    std::unordered_map<std::string, NodeId> fn_body;
-    for (NodeId nid = 0; nid < flat.size(); ++nid) {
-        if (flat.tag(nid) != NodeTag::Define)
-            continue;
-        const auto dv = flat.get(nid);
-        if (dv.sym_id == INVALID_SYM || dv.children.empty())
-            continue;
-        const auto lv = flat.get(dv.child(0));
-        if (lv.tag != NodeTag::Lambda)
-            continue;
-        std::string fname(pool.resolve(dv.sym_id));
-        std::vector<std::pair<std::size_t, std::string>> ps;
-        for (std::size_t i = 0; i < lv.params.size(); ++i)
-            if (lv.params[i] != INVALID_SYM)
-                ps.push_back({i, std::string(pool.resolve(lv.params[i]))});
-        fn_params[fname] = std::move(ps);
-        fn_body[fname] = dv.child(0);
-    }
-    auto subtree_moves_name = [&](this const auto& self, NodeId id,
-                                  std::string_view pname) -> bool {
-        if (id == NULL_NODE || id >= flat.size())
-            return false;
-        const auto v = flat.get(id);
-        if (v.tag == NodeTag::Move || v.tag == NodeTag::Drop) {
-            if (!v.children.empty()) {
-                const auto iv = flat.get(v.child(0));
-                if (iv.tag == NodeTag::Variable && iv.sym_id != INVALID_SYM &&
-                    pool.resolve(iv.sym_id) == pname)
-                    return true;
-            }
-        }
-        for (auto c : v.children)
-            if (self(c, pname))
-                return true;
-        return false;
-    };
-    std::unordered_map<std::string, std::unordered_set<std::size_t>,
-                       aura::core::TransparentStringHash, std::equal_to<>>
-        consumes;
-    for (const auto& [fname, ps] : fn_params) {
-        for (const auto& [idx, pname] : ps)
-            if (subtree_moves_name(fn_body[fname], pname))
-                consumes[fname].insert(idx);
-    }
-    // Transitive: a callee forwarding a parameter to a consuming callee.
-    for (int iter = 0; iter < 3; ++iter) {
-        for (const auto& [fname, ps] : fn_params) {
-            const NodeId body = fn_body[fname];
-            std::function<void(NodeId)> scan = [&](NodeId id) {
-                if (id == NULL_NODE || id >= flat.size())
-                    return;
-                const auto v = flat.get(id);
-                if (v.tag == NodeTag::Call && !v.children.empty()) {
-                    const auto callee = flat.get(v.child(0));
-                    if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM) {
-                        auto cit = consumes.find(pool.resolve(callee.sym_id));
-                        if (cit != consumes.end()) {
-                            for (auto idx : cit->second) {
-                                if (idx + 1 >= v.children.size())
-                                    continue;
-                                const auto av = flat.get(v.child(idx + 1));
-                                if (av.tag != NodeTag::Variable || av.sym_id == INVALID_SYM)
-                                    continue;
-                                const auto an = pool.resolve(av.sym_id);
-                                for (const auto& [pi, pname] : ps)
-                                    if (pname == an)
-                                        consumes[fname].insert(pi);
-                            }
-                        }
-                    }
-                }
-                for (auto c : v.children)
-                    scan(c);
-            };
-            scan(body);
-        }
-    }
-    std::unordered_set<NodeId> recursive_lambdas;
-    for (NodeId nid = 0; nid < flat.size(); ++nid) {
-        if (flat.tag(nid) != NodeTag::LetRec)
-            continue;
-        const auto lr = flat.get(nid);
-        if (lr.sym_id == INVALID_SYM || lr.children.empty())
-            continue;
-        const auto lv = flat.get(lr.child(0));
-        if (lv.tag != NodeTag::Lambda)
-            continue;
-        const auto lname = pool.resolve(lr.sym_id);
-        std::function<bool(NodeId)> refs = [&](NodeId id) -> bool {
-            if (id == NULL_NODE || id >= flat.size())
-                return false;
-            const auto v = flat.get(id);
-            if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM &&
-                pool.resolve(v.sym_id) == lname)
-                return true;
-            for (auto c : v.children)
-                if (refs(c))
-                    return true;
-            return false;
-        };
-        if (refs(lr.child(0)))
-            recursive_lambdas.insert(lr.child(0));
-    }
-    std::vector<std::uint8_t> sym_dirty_memo; // 0 unknown, 1 no, 2 yes
-    auto sym_is_dirty = [&](SymId sym) -> bool {
-        const auto i = static_cast<std::size_t>(sym);
-        if (i >= sym_dirty_memo.size())
-            sym_dirty_memo.resize(i + ::aura::scale::kBits64, 0);
-        auto& m = sym_dirty_memo[i];
-        if (m == 0) {
-            const auto nm = pool.resolve(sym);
-            m = (!nm.empty() && dirty_bindings.count(nm) > 0) ? 2 : 1;
-        }
-        return m == 2;
-    };
-    // Recursive walker.
-    auto walk = [&](this const auto& self, NodeId id) -> void {
-        if (id >= flat.size())
-            return;
-        auto v = flat.get(id);
-        // Process op nodes (Move/Borrow/MutBorrow/Drop).
-        // Issue #1458: do not fall through to Variable "use"
-        // checks on the move target — that would false-positive
-        // use-after-move on the move itself.
-        if (v.tag == NodeTag::Move || v.tag == NodeTag::Borrow || v.tag == NodeTag::MutBorrow ||
-            v.tag == NodeTag::Drop) {
-            if (!v.children.empty()) {
-                auto inner_v = flat.get(v.child(0));
-                if (inner_v.tag == NodeTag::Variable) {
-                    auto var_name = std::string(pool.resolve(inner_v.sym_id));
-                    if (dirty_bindings.count(var_name)) {
-                        apply_op(id, v.tag, var_name);
-                    }
-                } else if (v.child(0) != NULL_NODE) {
-                    // Nested forms under ownership ops (rare).
-                    self(v.child(0));
-                }
-            }
-            return;
-        }
-        // Issue #1458: Variable use of a moved linear binding.
-        // can_use allows Owned | Borrowed; Moved / MutBorrowed fail.
-        if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM) {
-            // Issue #4682 step 5: memo the dirty-set membership per SymId
-            // (names are interned, so SymId -> name is a function).
-            if (!sym_is_dirty(v.sym_id))
-                return;
-            auto var_name = std::string(pool.resolve(v.sym_id));
-            if (!var_name.empty() && dirty_bindings.count(var_name) > 0) {
-                if (!tmp_env.can_use(var_name)) {
-                    auto st = tmp_env.get(var_name);
-                    notes_out.push_back(
-                        {id, "use-after-move: " + var_name + " is " + tmp_env.state_name(st),
-                         "use-after-move"});
-                    all_pass = false;
-                }
-            }
-            return;
-        }
-        // Issue #5946: calls to a function that consumes a parameter move
-        // the corresponding linear argument at the call site.
-        if (v.tag == NodeTag::Call && !v.children.empty()) {
-            const auto callee = flat.get(v.child(0));
-            std::string fname;
-            if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM)
-                fname = std::string(pool.resolve(callee.sym_id));
-            self(v.child(0));
-            for (std::size_t ci = 1; ci < v.children.size(); ++ci)
-                if (v.child(ci) != NULL_NODE)
-                    self(v.child(ci));
-            // Issue #6310 / #5947: channel:send consumes its linear payload
-            // (argument index 1 -> child 2) and rejects borrowed/moved values.
-            if (fname == "channel:send" && v.children.size() >= 3) {
-                const auto payload_v = flat.get(v.child(2));
-                if (payload_v.tag == NodeTag::Variable && payload_v.sym_id != INVALID_SYM) {
-                    const auto pname = std::string(pool.resolve(payload_v.sym_id));
-                    if (dirty_bindings.count(pname) != 0) {
-                        if (!tmp_env.can_move(pname)) {
-                            const auto st = tmp_env.get(pname);
-                            notes_out.push_back(
-                                {v.id,
-                                 "use-after-move: cannot channel:send " + pname + " — " + pname +
-                                     " is " + tmp_env.state_name(st),
-                                 st == OwnershipState::Borrowed || st == OwnershipState::MutBorrowed
-                                     ? "borrow-across-fiber"
-                                     : "use-after-move"});
-                            all_pass = false;
-                        }
-                        tmp_env.mark(pname, OwnershipState::Moved);
-                    }
-                }
-            }
-            // Issue #6310 / #5947: fiber:spawn transfers captured outer linear
-            // bindings to the child fiber and rejects borrows crossing the fiber
-            // boundary.
-            if ((fname == "fiber:spawn" || fname == "fiber-spawn") && v.children.size() >= 2) {
-                std::unordered_set<std::string> lambda_locals;
-                std::unordered_set<std::string> captured_linear;
-                std::unordered_set<std::string> borrowed_in_fiber;
-                const auto spawn_arg = v.child(1);
-                if (spawn_arg != NULL_NODE && spawn_arg < flat.size()) {
-                    const auto sv = flat.get(spawn_arg);
-                    if (sv.tag == NodeTag::Lambda) {
-                        for (const auto ps : sv.params)
-                            if (ps != INVALID_SYM)
-                                lambda_locals.insert(std::string(pool.resolve(ps)));
-                    }
-                    std::function<void(NodeId)> scan_capture = [&](NodeId nid) {
-                        if (nid == NULL_NODE || nid >= flat.size())
-                            return;
-                        const auto nv = flat.get(nid);
-                        if ((nv.tag == NodeTag::Let || nv.tag == NodeTag::Define) &&
-                            nv.sym_id != INVALID_SYM) {
-                            lambda_locals.insert(std::string(pool.resolve(nv.sym_id)));
-                        }
-                        if ((nv.tag == NodeTag::Borrow || nv.tag == NodeTag::MutBorrow) &&
-                            !nv.children.empty()) {
-                            const auto iv = flat.get(nv.child(0));
-                            if (iv.tag == NodeTag::Variable && iv.sym_id != INVALID_SYM) {
-                                const auto nm = std::string(pool.resolve(iv.sym_id));
-                                if (dirty_bindings.count(nm) != 0 && lambda_locals.count(nm) == 0)
-                                    borrowed_in_fiber.insert(nm);
-                            }
-                        }
-                        if (nv.tag == NodeTag::Variable && nv.sym_id != INVALID_SYM) {
-                            const auto nm = std::string(pool.resolve(nv.sym_id));
-                            if (dirty_bindings.count(nm) != 0 && lambda_locals.count(nm) == 0)
-                                captured_linear.insert(nm);
-                        }
-                        for (const auto ch : nv.children)
-                            scan_capture(ch);
-                    };
-                    scan_capture(spawn_arg);
-                }
-                for (const auto& bname : borrowed_in_fiber) {
-                    notes_out.push_back({v.id,
-                                         "borrow-across-fiber: cannot borrow outer linear " +
-                                             bname + " inside fiber:spawn",
-                                         "borrow-across-fiber"});
-                    all_pass = false;
-                }
-                for (const auto& cname : captured_linear) {
-                    if (tmp_env.get(cname) == OwnershipState::Owned)
-                        tmp_env.mark(cname, OwnershipState::Moved);
-                }
-            }
-            auto cit = consumes.find(fname);
-            if (cit != consumes.end()) {
-                for (auto idx : cit->second) {
-                    if (idx + 1 >= v.children.size())
-                        continue;
-                    const auto av = flat.get(v.child(idx + 1));
-                    if (av.tag != NodeTag::Variable || av.sym_id == INVALID_SYM)
-                        continue;
-                    const auto an = std::string(pool.resolve(av.sym_id));
-                    if (dirty_bindings.count(an) == 0)
-                        continue;
-                    if (!tmp_env.can_move(an)) {
-                        auto st = tmp_env.get(an);
-                        notes_out.push_back(
-                            {v.id, "use-after-move: " + an + " is " + tmp_env.state_name(st),
-                             "use-after-move"});
-                        all_pass = false;
-                    }
-                    tmp_env.mark(an, OwnershipState::Moved);
-                }
-            }
-            return;
-        }
-        // Issue #5946: set! on a linear binding after move / while borrowed
-        // is rejected (a moved resource cannot be rebound).
-        if (v.tag == NodeTag::Set) {
-            if (!v.children.empty() && v.child(0) != NULL_NODE)
-                self(v.child(0));
-            if (v.sym_id != INVALID_SYM) {
-                const auto an = std::string(pool.resolve(v.sym_id));
-                if (dirty_bindings.count(an) != 0 && tmp_env.get(an) != OwnershipState::Owned) {
-                    notes_out.push_back({id,
-                                         "use-after-move: cannot set! " + an + " — " + an + " is " +
-                                             tmp_env.state_name(tmp_env.get(an)),
-                                         "use-after-move"});
-                    all_pass = false;
-                }
-            }
-            return;
-        }
-        // Issue #6310 / #5947: top-level/block Define introduces a binding in
-        // the enclosing scope so linear values bound via (define x (Linear ...))
-        // are tracked for cross-fiber moves and leaks.
-        if (v.tag == NodeTag::Define) {
-            if (!v.children.empty() && v.child(0) != NULL_NODE)
-                self(v.child(0));
-            if (v.sym_id != INVALID_SYM) {
-                const auto def_name = std::string(pool.resolve(v.sym_id));
-                if (!def_name.empty())
-                    scope_stack.back().introduced.insert(def_name);
-            }
-            return;
-        }
-        // Handle scope-introducing nodes.
-        if (v.tag == NodeTag::Let) {
-            // add_let layout: children = [val, body]; name in sym_id_
-            // Standard ML/Scheme semantics: the bound name is introduced
-            // in the let BODY's scope (not the outer). The value is
-            // evaluated in the outer scope. The body scope pops when the
-            // let ends, and any linear bindings still Owned at that point
-            // are reported as leaked.
-            std::string name;
-            if (v.sym_id != INVALID_SYM) {
-                name = std::string(pool.resolve(v.sym_id));
-            }
-            // Process value (child 0) in current scope.
-            if (v.children.size() >= 1 && v.child(0) != NULL_NODE)
-                self(v.child(0));
-            // Push new scope for the body, with x as introduced.
-            if (v.children.size() >= 2 && v.child(1) != NULL_NODE) {
-                ScopeInfo body_scope;
-                body_scope.exit_node = id;
-                if (!name.empty()) {
-                    body_scope.introduced.insert(name);
-                }
-                scope_stack.push_back(std::move(body_scope));
-                self(v.child(1));
-                pop_scope();
-            }
-            return;
-        }
-        if (v.tag == NodeTag::Lambda) {
-            // Issue #5946: a move/drop of an outer linear binding inside a
-            // recursive lambda (named let / letrec) can execute on every
-            // iteration; report it even though the AST has one move node.
-            if (recursive_lambdas.count(id) != 0) {
-                std::unordered_set<std::string> locals;
-                for (auto ps : v.params)
-                    if (ps != INVALID_SYM)
-                        locals.insert(std::string(pool.resolve(ps)));
-                std::function<void(NodeId)> scan_loop = [&](NodeId nid) {
-                    if (nid == NULL_NODE || nid >= flat.size())
-                        return;
-                    const auto nv = flat.get(nid);
-                    if (nv.tag == NodeTag::Let && nv.sym_id != INVALID_SYM)
-                        locals.insert(std::string(pool.resolve(nv.sym_id)));
-                    if ((nv.tag == NodeTag::Move || nv.tag == NodeTag::Drop) &&
-                        !nv.children.empty()) {
-                        const auto iv = flat.get(nv.child(0));
-                        if (iv.tag == NodeTag::Variable && iv.sym_id != INVALID_SYM) {
-                            const auto nm = std::string(pool.resolve(iv.sym_id));
-                            if (dirty_bindings.count(nm) != 0 && locals.count(nm) == 0) {
-                                notes_out.push_back(
-                                    {nid,
-                                     "use-after-move: " + nm +
-                                         " may be moved more than once across loop iterations",
-                                     "use-after-move"});
-                                all_pass = false;
-                            }
-                        }
-                    }
-                    for (auto c : nv.children)
-                        scan_loop(c);
-                };
-                scan_loop(id);
-            }
-            // Issue #1290: Lambda params live in param_data_ (NodeView::params),
-            // NOT in children_. FlatAST::add_lambda stores children_ as size 1
-            // (body only). Pre-#1290 iterated v.children for "params" — with
-            // children.size()==1 the loop ran 0 times, so linear params were
-            // never added to introduced and leaks were silently missed.
-            scope_stack.push_back({id, {}});
-            for (auto param_sym : v.params) {
-                if (param_sym == INVALID_SYM)
-                    continue;
-                auto name = std::string(pool.resolve(param_sym));
-                if (!name.empty())
-                    scope_stack.back().introduced.insert(name);
-            }
-            // Process body (children_[0] only).
-            if (!v.children.empty()) {
-                auto last = v.children.back();
-                if (last != NULL_NODE)
-                    self(last);
-            }
-            pop_scope();
-            return;
-        }
-        if (v.tag == NodeTag::IfExpr) {
-            // (if cond then else) — children: [0]=cond, [1]=then, [2]=else (optional)
-            // cond is in current scope; then/else are in new scopes.
-            if (!v.children.empty() && v.child(0) != NULL_NODE)
-                self(v.child(0));
-            if (v.children.size() >= 2 && v.child(1) != NULL_NODE) {
-                scope_stack.push_back({id, {}});
-                self(v.child(1));
-                pop_scope();
-            }
-            if (v.children.size() >= 3 && v.child(2) != NULL_NODE) {
-                scope_stack.push_back({id, {}});
-                self(v.child(2));
-                pop_scope();
-            }
-            return;
-        }
-        // Default: recurse into children in current scope.
-        for (auto c : v.children) {
-            if (c != NULL_NODE)
-                self(c);
-        }
-    };
-    walk(root);
-    return all_pass;
-}
+// OwnershipEnv implementation moved to src/compiler/type_checker_ownership.cpp (#6312).
 // ═══════════════════════════════════════════════════════════
 // Issue #147: post-mutation invariant check.
 //
@@ -15346,6 +14473,7 @@ namespace {
         }
     }
 } // anonymous namespace
+
 void refresh_adt_constructors_for_dirty_define_types(FlatAST& flat, const StringPool& pool,
                                                      TypeRegistry& reg,
                                                      const std::vector<NodeId>& dirty_nodes,
@@ -16187,6 +15315,7 @@ std::vector<aura::ast::NodeId> affected_subtree_for_symbol(const aura::ast::Flat
     }
     return affected;
 }
+
 // ── Issue #1407 R1: ConstraintSolver engine-level cache helpers ──
 // hash_node_shape / hash_node_shape_recursive compute an FNV-1a
 // 64-bit fingerprint over the type-relevant shape of an AST node

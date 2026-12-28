@@ -6,6 +6,7 @@
 
 #include "test_harness.hpp"
 
+#include "compiler/typed_mutation_audit.h"
 #include <cmath>
 #include <cstdint>
 #include <print>
@@ -16,6 +17,7 @@ import aura.compiler.evaluator;
 import aura.compiler.ir_executor;
 import aura.compiler.service;
 import aura.compiler.type_checker;
+import aura.compiler.type_concepts;
 import aura.core;
 import aura.diag;
 import aura.compiler.value;
@@ -462,6 +464,34 @@ int main() {
               "#6311 deeply nested function types fail gracefully without stack overflow");
 
         svc.quiesce_background_workers();
+    }
+
+    // ── #6312 (P2): Modular split, C++26 concepts & const_cast elimination ──
+    {
+        static_assert(aura::compiler::ConstraintSolver<aura::compiler::ConstraintSystem>,
+                      "#6312 ConstraintSystem satisfies ConstraintSolver");
+        static_assert(aura::compiler::TypeQueryRegistry<aura::core::TypeRegistry>,
+                      "#6312 TypeRegistry satisfies TypeQueryRegistry");
+
+        aura::core::TypeRegistry treg;
+        aura::compiler::ConstraintSystem cs(treg);
+        const auto v1 = cs.fresh_var();
+        const auto v2 = cs.fresh_var();
+        CHECK(cs.unify(v1, v2), "#6312 unify fresh vars v1 and v2");
+        CHECK(cs.unify(v2, treg.int_type()), "#6312 unify v2 with Int");
+        const auto& ccs = cs;
+        CHECK(ccs.find_const(v1) == treg.int_type(),
+              "#6312 find_const resolves chained union-find var to Int without const_cast");
+        CHECK(ccs.find_var_const(v1) == treg.int_type(),
+              "#6312 find_var_const resolves chained union-find var to Int");
+
+        const auto before = aura::compiler::typed_audit::g_typed_mutation_audit_counters
+                                .aot_hotupdate_attempts.load(std::memory_order_relaxed);
+        aura::compiler::typed_audit::capture_aot_hotupdate_audit(true, 1, 2, "test-6312");
+        const auto after = aura::compiler::typed_audit::g_typed_mutation_audit_counters
+                               .aot_hotupdate_attempts.load(std::memory_order_relaxed);
+        CHECK(after == before + 1,
+              "#6312 out-of-line capture_aot_hotupdate_audit links and increments counter");
     }
 
     std::println("test_type_system_soundness_hardening: {}/{} passed", g_passed,

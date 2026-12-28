@@ -192,7 +192,14 @@ const TypeRegistry::Entry* TypeRegistry::entry_unlocked(std::uint32_t index) con
 }
 
 TypeRegistry::Entry* TypeRegistry::entry_unlocked(std::uint32_t index) noexcept {
-    return const_cast<Entry*>(static_cast<const TypeRegistry*>(this)->entry_unlocked(index));
+    if (base_ != nullptr) {
+        if (index >= kScratchIndexBase) {
+            const auto local = index - window_base_;
+            return local < entries_.size() ? entries_[local] : nullptr;
+        }
+        return base_->entry_unlocked(index);
+    }
+    return index < entries_.size() ? entries_[index] : nullptr;
 }
 
 bool TypeRegistry::contains(std::uint32_t index) const {
