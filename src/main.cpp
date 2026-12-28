@@ -5492,6 +5492,8 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
     }
     // Issue #5885 / #5904: prod rejects write / mutate / exec. mutate:rebind,
     // network|net, and ffi are the grants that stay closed around them.
+    if (preset_a == "prod")
+        ::aura::memory::set_prod_preset_active(true);
     if (preset_a == "prod" && broad_grant_a) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");

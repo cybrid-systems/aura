@@ -478,6 +478,13 @@ private:
     std::atomic<std::uint64_t> stale_park_probe_total_{0};
     std::uint64_t last_stale_park_log_ns_ = 0;
 
+    // Issue #6317: low-frequency idle-GC trigger (fires at most once per idle window).
+    void note_scheduler_activity() noexcept;
+    void maybe_run_idle_gc(std::uint64_t now_ns) noexcept;
+    std::atomic<std::uint64_t> last_activity_ns_{0};
+    std::atomic<bool> idle_gc_done_{true};
+    std::uint64_t last_idle_gc_check_ns_ = 0;
+
     // Issue #63723: helper to check if a Fiber* is still
     // owned by owned_fibers_ (source of truth for live
     // fibers). Used by Scheduler::run's event-dispatch to

@@ -11,6 +11,7 @@ module;
 #include <sys/stat.h>
 #include <unistd.h>
 #include "runtime_shared.h"
+#include "core/allocator_reclaim.hh"
 #include "lock_order_audit.h" // Issue #2354: Module rank
 #include "primitives_detail.h"
 #include "security_capabilities.h"
@@ -1269,6 +1270,40 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     }
     const auto mt_ir_cached = std::chrono::steady_clock::now();
     ingest_loaded_module_type_sigs(resolved, mod_env);
+    // Issue #6316: after IR caching and export table construction, release
+    // freed parse/expand slab pages and unused small-pool tail pages. Under
+    // --preset prod, also reclaim FlatAST storage when no live tree-walker
+    // closure minted by this load still references flat_ptr.
+    if (aura::memory::is_prod_preset_active() && flat_ptr != nullptr && mod_env != nullptr) {
+        bool any_live_ref = false;
+        for (const auto& shard : closures_shards_) {
+            std::shared_lock<std::shared_mutex> lk(shard.mu);
+            for (const auto& [cid, cl] : shard.map) {
+                (void)cid;
+                if (cl.flat == flat_ptr && cl.lifetime_version != 0) {
+                    any_live_ref = true;
+                    break;
+                }
+            }
+            if (any_live_ref)
+                break;
+        }
+        if (!any_live_ref) {
+            // Also keep the FlatAST alive if the module defined any macros.
+            for (aura::ast::NodeId nid = 0; nid < flat_ptr->size(); ++nid) {
+                const auto& node = flat_ptr->get(nid);
+                if (node.tag == aura::ast::NodeTag::MacroDef) {
+                    any_live_ref = true;
+                    break;
+                }
+            }
+        }
+        if (!any_live_ref) {
+            aura::diag::unbind_source_file_flats(resolved);
+            flat_ptr->clear();
+        }
+    }
+    (void)mod_arena.release_free_pages();
     if (mod_timing) {
         // Issue #5374 / #6099: exclusive/inclusive phase split for one module
         // load. Nested module loads and nested require injections are

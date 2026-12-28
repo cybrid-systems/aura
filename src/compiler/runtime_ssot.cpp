@@ -554,11 +554,24 @@ extern "C" void aura_gc_card_drain_vals(std::vector<std::int64_t>& out) {
 std::atomic<bool> g_aura_gc_sched_work_pending{false};
 namespace {
 using GcSchedStepFn = bool (*)(int mode, std::uint64_t budget_us) noexcept;
+using GcSchedIdleReclaimFn = bool (*)() noexcept;
 std::atomic<GcSchedStepFn> g_aura_gc_sched_step_hook{nullptr};
+std::atomic<GcSchedIdleReclaimFn> g_aura_gc_sched_idle_reclaim_hook{nullptr};
 } // namespace
 
 extern "C" void aura_gc_set_scheduler_step_hook(GcSchedStepFn fn) noexcept {
     g_aura_gc_sched_step_hook.store(fn, std::memory_order_release);
+}
+
+extern "C" void aura_gc_set_scheduler_idle_reclaim_hook(GcSchedIdleReclaimFn fn) noexcept {
+    g_aura_gc_sched_idle_reclaim_hook.store(fn, std::memory_order_release);
+}
+
+extern "C" bool aura_gc_scheduler_idle_reclaim() noexcept {
+    auto fn = g_aura_gc_sched_idle_reclaim_hook.load(std::memory_order_acquire);
+    if (!fn)
+        return false;
+    return fn();
 }
 
 extern "C" void aura_gc_set_scheduler_work_pending(bool pending) noexcept {
@@ -1793,18 +1806,33 @@ extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size
             break;
         }
     }
-    if (!any_empty)
-        return count;
-    std::size_t kept = 0;
-    for (std::size_t i = 0; i < count; ++i) {
-        PairSlot* p = slots[i];
-        if (p == nullptr)
-            continue;
-        const PairSlab* slab = find_slab(p);
-        if (slab != nullptr && slab->free_count == kPairSlabCap)
-            continue;
-        slots[kept++] = p;
+    std::size_t kept = count;
+    if (any_empty) {
+        kept = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            PairSlot* p = slots[i];
+            if (p == nullptr)
+                continue;
+            const PairSlab* slab = find_slab(p);
+            if (slab != nullptr && slab->free_count == kPairSlabCap)
+                continue;
+            slots[kept++] = p;
+        }
     }
+    // Issue #6318: order remaining free slots so higher free_count (sparser)
+    // slabs sit at the front and fuller slabs sit at the back (popped first),
+    // allowing sparse slabs to drain to 100% empty and unmap on the next cycle.
+    if (kept > 1 && g_pair_slabs.size() > 1) {
+        std::sort(slots, slots + kept, [&find_slab](const PairSlot* a, const PairSlot* b) noexcept {
+            const PairSlab* sa = a ? find_slab(a) : nullptr;
+            const PairSlab* sb = b ? find_slab(b) : nullptr;
+            const std::uint32_t fa = sa ? sa->free_count : 0u;
+            const std::uint32_t fb = sb ? sb->free_count : 0u;
+            return fa > fb;
+        });
+    }
+    if (!any_empty)
+        return kept;
     if (tls_pair_bump.slab != nullptr && tls_pair_bump.used >= kPairSlabCap) {
         tls_pair_bump.slab = nullptr;
         tls_pair_bump.used = 0;
@@ -1861,6 +1889,19 @@ extern "C" std::uint64_t aura_pair_scavenge_jit_prepare(std::uint64_t highest_li
             std::max<std::size_t>(::aura::scale::kSixtyFourK, g_pair_free_ids.size() * 2))
             g_pair_free_ids.shrink_to_fit();
         g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
+    }
+    // Issue #6318: return physical pages of dead tail PairSegments above active_jw.
+    if (active_jw < old_jw) {
+        const std::size_t first_seg =
+            static_cast<std::size_t>((active_jw + kPairSegSlots - 1) / kPairSegSlots);
+        const std::size_t end_seg = std::min<std::size_t>(
+            kPairMaxSegs, static_cast<std::size_t>((old_jw + kPairSegSlots - 1) / kPairSegSlots));
+        auto* dir = pair_seg_dir();
+        for (std::size_t si = first_seg; si < end_seg; ++si) {
+            if (PairSegment* seg = dir[si].load(std::memory_order_acquire)) {
+                (void)aura::region_heap::platform::return_pages_thp_safe(seg, sizeof(PairSegment));
+            }
+        }
     }
 
     return old_jw;
@@ -2235,7 +2276,10 @@ extern "C" std::size_t aura_gc_evacuate_sparse_hash_tables(std::size_t max_objs)
     // evacuated objects never ping-pong and the source region empties cleanly.
     auto& rheap = aura::region_heap::global_heap();
     std::size_t moved = 0;
-    for (int rounds = 0; rounds < ::aura::scale::kBits32 && moved < max_objs; ++rounds) {
+    const int max_rounds = max_objs > ::aura::scale::kOneTwentyEight
+                               ? static_cast<int>(::aura::scale::kOneTwentyEight)
+                               : static_cast<int>(::aura::scale::kBits32);
+    for (int rounds = 0; rounds < max_rounds && moved < max_objs; ++rounds) {
         const auto* src_reg = rheap.pick_sparse_evacuation_source();
         if (!src_reg)
             break;

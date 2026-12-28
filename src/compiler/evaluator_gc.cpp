@@ -5494,13 +5494,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                 }
                 {
                     const auto rsnap = aura::region_heap::global_heap().snapshot();
-                    if (rsnap.fragmentation_pct > ::aura::scale::kTwentyFive &&
-                        rsnap.occ_hist[0] > 0) {
+                    const std::size_t sparse_regs = rsnap.occ_hist[0] + rsnap.occ_hist[1];
+                    if (rsnap.fragmentation_pct > ::aura::scale::kTwenty && sparse_regs > 0) {
+                        const std::size_t budget = std::clamp<std::size_t>(
+                            sparse_regs * ::aura::scale::kBits32, 512uz, 4096uz);
                         std::scoped_lock hlock(hash_tables_mtx_);
-                        (void)aura_gc_evacuate_sparse_hash_tables(::aura::scale::kOneTwentyEight);
+                        (void)aura_gc_evacuate_sparse_hash_tables(budget);
                     }
-                    (void)aura::region_heap::global_heap().scavenge_free_regions(
-                        /*force_all=*/false);
+                    const bool force_scavenge =
+                        rsnap.fragmentation_pct > 30.0 ||
+                        gc_budget_pressure_pending_.load(std::memory_order_relaxed);
+                    (void)aura::region_heap::global_heap().scavenge_free_regions(force_scavenge);
                 }
                 // Issue #5744: arm sticky old marks after a clean Full cycle.
                 if (sticky_eval_enabled()) {

@@ -2,6 +2,8 @@
 // aura.compiler.evaluator module partition.
 module;
 #include "core/scale_constants.hh"
+#include "core/allocator_reclaim.hh"
+#include "core/region_heap.hh"
 #include "messaging_bridge.h"
 #include "core/gc_hooks.h" // Issue #3850: note_panic_checkpoint_cleared at teardown
 #include "core/perf_obs.hh"
@@ -120,6 +122,16 @@ namespace {
             return false;
         return g_sched_gc_evaluator->reclaim_tw_step_incremental(mode, budget_us);
     }
+    // Issue #6317: low-frequency idle-GC reclaim + forced region scavenge + allocator purge.
+    bool sched_gc_idle_reclaim_hook() noexcept {
+        std::shared_lock<std::shared_mutex> lk(g_sched_gc_eval_mu, std::try_to_lock);
+        if (!lk.owns_lock() || g_sched_gc_evaluator == nullptr)
+            return false;
+        const bool swept = g_sched_gc_evaluator->reclaim_tw_unreachable_now();
+        (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/true);
+        aura::memory::reclaim_allocator_pages_force();
+        return swept;
+    }
 } // namespace
 // Issue #5518 phase 2: called from ~Evaluator so the runtime hook never
 // outlives the evaluator it points at.
@@ -134,6 +146,7 @@ extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
         if (g_sched_gc_evaluator == ev) {
             g_sched_gc_evaluator = nullptr;
             aura_gc_set_scheduler_step_hook(nullptr);
+            aura_gc_set_scheduler_idle_reclaim_hook(nullptr);
             aura_gc_set_scheduler_work_pending(false);
         }
     }
@@ -154,6 +167,7 @@ Evaluator::Evaluator() {
         std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu);
         g_sched_gc_evaluator = this;
         aura_gc_set_scheduler_step_hook(&sched_gc_step_hook);
+        aura_gc_set_scheduler_idle_reclaim_hook(&sched_gc_idle_reclaim_hook);
     }
     // Issue #5736: AURA_GC_VERIFY arms the missed-promotion checker in the
     // shared barrier word once per process, so marking pays one bit test.

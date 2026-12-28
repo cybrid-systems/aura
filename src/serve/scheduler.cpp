@@ -2,6 +2,10 @@
 // serve/scheduler.cpp — Multi-threaded fiber scheduler
 #include "core/runtime_config.hh"
 #include "scheduler.h"
+#include "core/allocator_reclaim.hh"
+#include "core/region_heap.hh"
+
+extern "C" bool aura_gc_scheduler_idle_reclaim() noexcept __attribute__((weak));
 #include "gc_coordinator.h"
 #include "aura_platform.h"
 #include "core/gc_hooks.h"
@@ -319,7 +323,57 @@ int Scheduler::fifo_lane_worker() noexcept {
     return std::min(expected, static_cast<int>(workers_.size()) - 1);
 }
 
+void Scheduler::note_scheduler_activity() noexcept {
+    const auto now_ns =
+        static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                       std::chrono::steady_clock::now().time_since_epoch())
+                                       .count());
+    last_activity_ns_.store(now_ns, std::memory_order_relaxed);
+    idle_gc_done_.store(false, std::memory_order_relaxed);
+}
+
+void Scheduler::maybe_run_idle_gc(std::uint64_t now_ns) noexcept {
+    static constexpr std::uint64_t kCheckIntervalNs = 1'000'000'000ULL;
+    if (now_ns < last_idle_gc_check_ns_ + kCheckIntervalNs)
+        return;
+    last_idle_gc_check_ns_ = now_ns;
+    if (idle_gc_done_.load(std::memory_order_relaxed))
+        return;
+    static const std::uint64_t kIdleThresholdNs = []() -> std::uint64_t {
+        std::uint64_t ms = 6000ULL;
+        if (const char* env_ms = std::getenv("AURA_IDLE_GC_MS")) {
+            char* end = nullptr;
+            const unsigned long long parsed = std::strtoull(env_ms, &end, 10);
+            if (end != env_ms && *end == '\0')
+                ms = static_cast<std::uint64_t>(parsed);
+        }
+        return ms * 1'000'000ULL;
+    }();
+    if (kIdleThresholdNs == 0)
+        return;
+    const std::uint64_t last_act = last_activity_ns_.load(std::memory_order_relaxed);
+    if (last_act == 0 || now_ns <= last_act || (now_ns - last_act) < kIdleThresholdNs)
+        return;
+    // Check RegionHeap committed/live ratio or free region backlog.
+    static constexpr std::size_t kMinCommittedBytes = 32uz * 1024uz * 1024uz;
+    static constexpr std::size_t kMinFreeRegions = 16uz;
+    const auto rsnap = aura::region_heap::global_heap().snapshot();
+    const bool over_ratio = rsnap.committed_bytes >= kMinCommittedBytes &&
+                            rsnap.committed_bytes * 2uz > rsnap.live_bytes * 3uz;
+    if (!over_ratio && rsnap.regions_free < kMinFreeRegions)
+        return;
+    if (!idle_gc_done_.exchange(true, std::memory_order_acq_rel)) {
+        if (aura_gc_scheduler_idle_reclaim) {
+            (void)aura_gc_scheduler_idle_reclaim();
+        } else {
+            (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/true);
+            aura::memory::reclaim_allocator_pages_force();
+        }
+    }
+}
+
 Fiber* Scheduler::spawn(Fiber::Func func, size_t stack_size, bool fifo_start) {
+    note_scheduler_activity();
     ::aura::observability::SdtFiberSpawn sdt_spawn;
     // Issue #1579 / #1618: process-wide fiber quota via ResourceQuotaManager
     // before spawn (misbehaving agent isolation). Returns nullptr when
@@ -1922,11 +1976,14 @@ void Scheduler::run() {
         // Issue #6180: periodic lost-wake recovery (stale fd/timer/eventfd
         // parks). Runs only while fibers are parked and at most once per
         // watchdog interval; zero work when no fiber is waiting.
+        if (n > 0)
+            note_scheduler_activity();
         if (now_ns >= last_watchdog_ns + kStaleParkWatchdogIntervalNs) {
             last_watchdog_ns = now_ns;
             if (waiting_count_.load(std::memory_order_acquire) > 0)
                 recover_stale_parks(now_ns);
         }
+        maybe_run_idle_gc(now_ns);
 
         // Check if all fibers are done
         {

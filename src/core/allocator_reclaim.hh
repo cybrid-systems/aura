@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 
 #if defined(AURA_USE_MIMALLOC)
@@ -37,6 +38,20 @@ inline void reclaim_allocator_pages_force() noexcept {
 #elif defined(__GLIBC__)
     ::malloc_trim(0);
 #endif
+}
+
+// Issue #6316: process-wide indicator for --preset prod (no broad mutate/set-code).
+inline std::atomic<bool>& prod_preset_flag_() noexcept {
+    static std::atomic<bool> flag{false};
+    return flag;
+}
+
+inline void set_prod_preset_active(bool active) noexcept {
+    prod_preset_flag_().store(active, std::memory_order_release);
+}
+
+inline bool is_prod_preset_active() noexcept {
+    return prod_preset_flag_().load(std::memory_order_acquire);
 }
 
 } // namespace aura::memory

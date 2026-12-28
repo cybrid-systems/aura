@@ -1,5 +1,6 @@
 module;
 #include "core/scale_constants.hh"
+#include "core/allocator_reclaim.hh"
 #include "core/escape_analysis.hh"          // Issue #5735: 3-tier escape analysis & feedback
 #include "core/ownership.hh"                // Issue #4936: immortal<T>
 #include "core/request_arena.hh"            // Issue #5714: request-level arena JIT bridge
@@ -12548,6 +12549,9 @@ private:
     // changes. Module defines share one string (#5539); a per-define copy of
     // the whole module was tens of megabytes on a full lib/std load.
     void store_function_source_(const std::string& name, std::shared_ptr<const std::string> text) {
+        // Issue #6316: in --preset prod, skip retaining full module source copies.
+        if (aura::memory::is_prod_preset_active())
+            return;
         if (!text || text->empty())
             function_sources_.erase(name);
         else

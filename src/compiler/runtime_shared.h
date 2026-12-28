@@ -366,6 +366,8 @@ inline void aura_gc_satb_write_barrier(std::int64_t old_raw) noexcept {
 extern std::atomic<bool> g_aura_gc_sched_work_pending;
 extern "C" void
 aura_gc_set_scheduler_step_hook(bool (*fn)(int mode, std::uint64_t budget_us) noexcept) noexcept;
+extern "C" void aura_gc_set_scheduler_idle_reclaim_hook(bool (*fn)() noexcept) noexcept;
+extern "C" bool aura_gc_scheduler_idle_reclaim() noexcept;
 extern "C" bool aura_gc_scheduler_step(int mode, std::uint64_t budget_us) noexcept;
 extern "C" void aura_gc_set_scheduler_work_pending(bool pending) noexcept;
 inline bool aura_gc_scheduler_work_pending() noexcept {

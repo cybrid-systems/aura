@@ -953,6 +953,36 @@ public:
         quarantined_.clear(); // Issue #4242: tombstones clear with the table
     }
 
+    // Issue #6316: return untouched/unused tail pages of each tier back to OS.
+    std::size_t release_unused_pages() noexcept {
+#if defined(__unix__) || defined(__APPLE__)
+        if (buffer_.empty())
+            return 0;
+        long page_size = ::sysconf(_SC_PAGESIZE);
+        if (page_size <= 0)
+            page_size = ::aura::scale::kFourK;
+        const auto page = static_cast<std::uintptr_t>(page_size);
+        const auto mask = ~(page - 1);
+        std::size_t released = 0;
+        for (const auto& c : classes_) {
+            if (c.bump == nullptr || c.end == nullptr || c.bump >= c.end)
+                continue;
+            const auto bump_addr = reinterpret_cast<std::uintptr_t>(c.bump);
+            const auto end_addr = reinterpret_cast<std::uintptr_t>(c.end);
+            const auto first_page = (bump_addr + page - 1) & mask;
+            const auto last_page = end_addr & mask;
+            if (last_page > first_page) {
+                released += aura::region_heap::platform::return_pages_thp_safe(
+                    reinterpret_cast<void*>(first_page),
+                    static_cast<std::size_t>(last_page - first_page));
+            }
+        }
+        return released;
+#else
+        return 0;
+#endif
+    }
+
     // Issue #974 / #1242: re-bind tier start/end after buffer reallocation
     // or shrink. Clamps end to buffer_.size() so try_allocate cannot race
     // past the real allocation. If used exceeds tier region, bump is
@@ -4400,6 +4430,12 @@ public:
             }
         }
         resource_.release_free_pages();
+        (void)small_pool_.release_unused_pages();
+    }
+
+    // Issue #6316: release free slab pages and unused small-pool tail pages to OS.
+    std::size_t release_free_pages() noexcept {
+        return resource_.release_free_pages() + small_pool_.release_unused_pages();
     }
 
     // Number of live tracked objects (for tests / diagnostics)
