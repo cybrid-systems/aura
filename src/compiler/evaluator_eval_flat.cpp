@@ -7,8 +7,9 @@ module;
 #include "compiler/lock_order_audit.h"    // Issue #6046: no preempt under mutation locks
 #include "compiler/context_local.hh"      // Issue #6137: owner-bound TLS cache state
 #include "core/fiber_context.hh"          // Issue #6197: fiber-local park/reclaim state
-#include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
-#include <ctime>                          // Issue #5732: CPU time for the pause budget
+#include "core/allocator_reclaim.hh"
+#include <malloc.h> // Issue #5733: malloc_trim after a freeing sweep
+#include <ctime>    // Issue #5732: CPU time for the pause budget
 #include <cerrno>
 #include <new>
 #include <utility>
@@ -3803,19 +3804,13 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         // Issue #6087 (G3) & #4758: keep malloc_trim strictly inside STW,
         // skip when glibc free bytes are small to avoid pointless arena walks,
         // and retain a 4 MiB pad under normal load to prevent immediate re-faults.
-        const std::size_t trim_pad = pressure ? 0u : (4u * 1024u * 1024u);
-#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
-        const struct mallinfo2 mi = ::mallinfo2();
-        const std::size_t min_free = pressure ? (2u * 1024u * 1024u) : (16u * 1024u * 1024u);
-        if (mi.fordblks < min_free)
-            return;
-#endif
         const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
-        ::malloc_trim(trim_pad);
-        aura::gc_trace::record_stw_phase("malloc_trim", origin, trim_t0,
-                                         aura::gc_trace::now_steady_us(), trim_w0,
-                                         aura::gc_trace::now_wall_ms());
+        if (aura::memory::reclaim_allocator_pages(pressure)) {
+            aura::gc_trace::record_stw_phase("malloc_trim", origin, trim_t0,
+                                             aura::gc_trace::now_steady_us(), trim_w0,
+                                             aura::gc_trace::now_wall_ms());
+        }
     };
     const bool trim_pressure =
         gc_budget_pressure_pending_.load(std::memory_order_relaxed) || aura_gc_pending_reclaim();
@@ -4209,19 +4204,13 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
     auto run_full_stw_malloc_trim = [](bool pressure) {
-        const std::size_t trim_pad = pressure ? 0u : (4u * 1024u * 1024u);
-#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
-        const struct mallinfo2 mi = ::mallinfo2();
-        const std::size_t min_free = pressure ? (2u * 1024u * 1024u) : (16u * 1024u * 1024u);
-        if (mi.fordblks < min_free)
-            return;
-#endif
         const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
-        ::malloc_trim(trim_pad);
-        aura::gc_trace::record_stw_phase("malloc_trim", "tw_reclaim", trim_t0,
-                                         aura::gc_trace::now_steady_us(), trim_w0,
-                                         aura::gc_trace::now_wall_ms());
+        if (aura::memory::reclaim_allocator_pages(pressure)) {
+            aura::gc_trace::record_stw_phase("malloc_trim", "tw_reclaim", trim_t0,
+                                             aura::gc_trace::now_steady_us(), trim_w0,
+                                             aura::gc_trace::now_wall_ms());
+        }
     };
     const bool full_trim_pressure =
         gc_budget_pressure_pending_.load(std::memory_order_relaxed) || aura_gc_pending_reclaim();

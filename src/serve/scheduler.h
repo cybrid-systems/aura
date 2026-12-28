@@ -63,8 +63,7 @@ public:
     // start-order queue instead of the LIFO deque, so a batch of scope
     // bodies begins in spawn order (the first-spawned failing body runs
     // before its siblings and :on-join-fail "cancel" can fire early).
-    Fiber* spawn(Fiber::Func func,
-                 size_t stack_size = 2uz * ::aura::scale::kOneK * ::aura::scale::kOneK,
+    Fiber* spawn(Fiber::Func func, size_t stack_size = Fiber::default_stack_size(),
                  bool fifo_start = false);
 
     // Issue #4851: the worker that owns the FIFO start lane. Scope bodies
@@ -707,9 +706,8 @@ void record_safepoint_blocked_by_long_mutation_us(std::int64_t us) noexcept;
 // (nullptr disables the pin). body: the fiber body. worker_id: the
 // worker affinity. Returns the new fiber id, or 0 when the fiber was not
 // created.
-std::int64_t
-spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body, int worker_id,
-                       size_t stack_size = 2uz * ::aura::scale::kOneK * ::aura::scale::kOneK);
+std::int64_t spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body,
+                                    int worker_id, size_t stack_size = Fiber::default_stack_size());
 
 } // namespace aura::serve
 

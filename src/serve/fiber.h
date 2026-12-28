@@ -395,7 +395,12 @@ class Fiber {
 public:
     using Func = std::function<void()>;
 
-    Fiber(Func func, size_t stack_size = 2uz * ::aura::scale::kOneK * ::aura::scale::kOneK);
+    // Issue #6319: default stack reduced from 2 MiB to 512 KiB (overridable via
+    // AURA_FIBER_STACK_KB).
+    static constexpr size_t kDefaultStackSize = 512uz * ::aura::scale::kOneK;
+    static size_t default_stack_size() noexcept;
+
+    Fiber(Func func, size_t stack_size = default_stack_size());
     ~Fiber();
 
     // Non-copyable, movable

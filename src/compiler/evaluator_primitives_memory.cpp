@@ -20,6 +20,7 @@ module;
 #include <limits>
 #include <vector>
 #include <cstdio>
+#include "core/allocator_reclaim.hh"
 #include <malloc.h>
 #include <sys/resource.h>
 
@@ -531,9 +532,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             // Issue #5738: explicit (gc-heap) aggressively returns empty regions
             // and glibc free pages back to the OS so spike-and-free RSS drops promptly.
             (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/true);
-#if defined(__GLIBC__)
-            ::malloc_trim(0);
-#endif
+            aura::memory::reclaim_allocator_pages_force();
             g_gc_heap_collected.fetch_add(1, std::memory_order_relaxed);
             return types::make_bool(true);
         }

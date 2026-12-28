@@ -11,6 +11,7 @@ module;
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
 #include "serve/fiber.h"
 #include "serve/scheduler.h"
+#include "core/allocator_reclaim.hh"
 #include <malloc.h>
 #include "serve/multi_fiber_mailbox.h"
 #include "serve/parallel_orch.h"
@@ -2807,7 +2808,7 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                     now_ms - prev >= ::aura::scale::kThousand &&
                     trim_due.exchange(false, std::memory_order_relaxed) &&
                     last_trim_ms.compare_exchange_strong(prev, now_ms, std::memory_order_relaxed)) {
-                    (void)malloc_trim(0);
+                    aura::memory::reclaim_allocator_pages_force();
                 }
             }
             auto* self = aura::serve::g_current_fiber;

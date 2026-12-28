@@ -212,6 +212,16 @@ static void run_matrix(CompilerService& cs) {
         "#6234: 16 sequential short-lived threads reuse returned TLS stacks without leaking mmaps");
     CHECK(global_hits_after > global_hits_before,
           "#6234: exiting thread TLS stacks returned to global pool for reuse");
+
+    // Issue #6319: default fiber stack size reduced from 2 MiB to 512 KiB (when no env override).
+    if (std::getenv("AURA_FIBER_STACK_KB") == nullptr) {
+        CHECK(Fiber::default_stack_size() == Fiber::kDefaultStackSize,
+              "default fiber stack matches kDefaultStackSize (512 KiB)");
+        CHECK(Fiber::kDefaultStackSize == 512uz * 1024uz, "kDefaultStackSize == 512 KiB");
+    }
+    // Issue #6315: unified allocator page reclamation helper is safe and callable.
+    aura::memory::reclaim_allocator_pages(false);
+    aura::memory::reclaim_allocator_pages_force();
 }
 
 } // namespace aura_detail_ba

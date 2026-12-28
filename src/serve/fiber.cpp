@@ -1546,9 +1546,13 @@ namespace {
             bool drop = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
-                if (free_.size() >= ::aura::scale::kBits64) {
+                // Issue #6319: cap global pool at 16 stacks and purge dirty physical pages
+                // before pooling so post-peak fiber stacks return RSS to the OS.
+                static constexpr std::size_t kMaxGlobalPooledStacks = 16;
+                if (free_.size() >= kMaxGlobalPooledStacks) {
                     drop = true;
                 } else {
+                    ::madvise(static_cast<char*>(base) + guard, stack_size, MADV_DONTNEED);
                     free_.push_back(PooledStack{base, guard, stack_size, 0, false});
                 }
             }
@@ -1584,6 +1588,22 @@ std::uint64_t aura_fiber_stack_pool_mmaps() {
 std::uint64_t aura_fiber_stack_pool_reuses() {
     return g_fiber_stack_reuses.load(std::memory_order_relaxed);
 }
+}
+
+size_t Fiber::default_stack_size() noexcept {
+    static const size_t resolved = []() -> size_t {
+        if (const char* env_kb = std::getenv("AURA_FIBER_STACK_KB")) {
+            char* end = nullptr;
+            const long parsed = std::strtol(env_kb, &end, 10);
+            if (end != env_kb && *end == '\0' && parsed >= 64 && parsed <= 16384) {
+                const size_t raw = static_cast<size_t>(parsed) * ::aura::scale::kOneK;
+                const size_t page = fiber_guard_size();
+                return ((raw + page - 1) / page) * page;
+            }
+        }
+        return kDefaultStackSize;
+    }();
+    return resolved;
 }
 
 Fiber::Fiber(Func func, size_t stack_size)
