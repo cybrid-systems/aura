@@ -8817,8 +8817,8 @@ public:
     [[nodiscard]] static constexpr std::size_t env_frame_shard_count() noexcept {
         return kEnvFramesShardCount;
     }
-    [[nodiscard]] std::shared_mutex& env_frame_shard_mu(std::size_t i) const {
-        return env_frame_shards_[i].mu;
+    [[nodiscard]] std::shared_mutex& env_frame_shard_mu(std::size_t idx) const {
+        return env_frame_shards_.at(idx).mu;
     }
     // Number of live frames.
     [[nodiscard]] std::size_t env_frames_size() const { return env_frames_.size(); }
@@ -8829,7 +8829,7 @@ public:
     [[nodiscard]] const aura::compiler::EnvFrame&
     env_frame_for_test(aura::compiler::EnvId id) const {
         std::shared_lock<std::shared_mutex> rlock(
-            env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #3900
+            env_frame_shards_.at(env_frame_shard_index(id)).mu); // Issue #3900
         if (id == aura::compiler::NULL_ENV_ID || id >= env_frames_.size())
             throw std::out_of_range("env_frame_for_test: invalid id");
         return env_frames_[id];
@@ -8839,25 +8839,26 @@ public:
     // for stale count; O(1) for size. Safe to call from any
     // thread. Does NOT touch arena metrics — that's the caller's
     // job (CompilerService owns the arena + its counting MR).
-    void refresh_env_arena_metrics(CompilerMetrics& m) const {
+    void refresh_env_arena_metrics(CompilerMetrics& metrics) const {
         // Issue #5057 AC4 / #6039: live frames / high water / freelist hit-miss /
         // reclaimed, so a host can see the arena filling before it hits the
         // cap instead of only reading one count in the fatal message.
         const auto [slots, live] = env_frame_counts();
-        m.env_frames_size_total.store(slots, std::memory_order_relaxed);
-        m.env_frames_live_total.store(static_cast<std::uint64_t>(live), std::memory_order_relaxed);
-        m.env_frames_high_water.store(env_frame_high_water_.load(std::memory_order_relaxed),
-                                      std::memory_order_relaxed);
-        m.env_frame_reuse_hits_total.store(env_frame_reuse_hits_.load(std::memory_order_relaxed),
-                                           std::memory_order_relaxed);
-        m.env_frame_reuse_misses_total.store(
+        metrics.env_frames_size_total.store(slots, std::memory_order_relaxed);
+        metrics.env_frames_live_total.store(static_cast<std::uint64_t>(live),
+                                            std::memory_order_relaxed);
+        metrics.env_frames_high_water.store(env_frame_high_water_.load(std::memory_order_relaxed),
+                                            std::memory_order_relaxed);
+        metrics.env_frame_reuse_hits_total.store(
+            env_frame_reuse_hits_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        metrics.env_frame_reuse_misses_total.store(
             env_frame_reuse_misses_.load(std::memory_order_relaxed), std::memory_order_relaxed);
-        m.env_frames_reclaimed_total.store(
+        metrics.env_frames_reclaimed_total.store(
             env_frame_reclaimed_total_.load(std::memory_order_relaxed), std::memory_order_relaxed);
         // Issue #5534: an empty frame table has a zero stale count. size()
         // was already read above, so this does not add a race with the walk.
         if (slots == 0) {
-            m.env_frames_stale_count.store(0, std::memory_order_relaxed);
+            metrics.env_frames_stale_count.store(0, std::memory_order_relaxed);
             return;
         }
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
@@ -8866,11 +8867,11 @@ public:
                 std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
         auto current = defuse_version_.load(std::memory_order_acquire);
         std::size_t stale = 0;
-        for (const auto& fr : env_frames_) {
-            if (fr.version_ < current)
+        for (const auto& frame : env_frames_) {
+            if (frame.version_ < current)
                 ++stale;
         }
-        m.env_frames_stale_count.store(stale, std::memory_order_relaxed);
+        metrics.env_frames_stale_count.store(stale, std::memory_order_relaxed);
     }
     // Issue #205: walk env_frames_ and collect pair/closure
     // indices reachable through env bindings. The GC calls
@@ -10123,13 +10124,13 @@ private:
     }
     [[nodiscard]] static std::vector<std::uint8_t>
     closure_param_tags_locked(const ClosuresShard& shard, ClosureId cid) {
-        auto it = shard.param_tags.find(cid);
-        return it == shard.param_tags.end() ? std::vector<std::uint8_t>{} : it->second;
+        auto found = shard.param_tags.find(cid);
+        return found == shard.param_tags.end() ? std::vector<std::uint8_t>{} : found->second;
     }
     [[nodiscard]] std::vector<std::uint8_t> closure_param_tags(ClosureId cid) const {
-        const auto& sh = closures_shards_[closures_shard_index(cid)];
-        std::shared_lock<std::shared_mutex> rlock(sh.mu);
-        return closure_param_tags_locked(sh, cid);
+        const auto& shard = closures_shards_.at(closures_shard_index(cid));
+        std::shared_lock<std::shared_mutex> rlock(shard.mu);
+        return closure_param_tags_locked(shard, cid);
     }
     static constexpr std::size_t kClosuresShardCount = 16;
     [[nodiscard]] static std::size_t closures_shard_index(ClosureId cid) noexcept {
@@ -10177,7 +10178,7 @@ private:
         // Issue #6196: published live closures must carry an epoch stamp.
         contract_assert(closure.flat == nullptr ||
                         closure.workspace_epoch != Closure::kNoWorkspaceEpoch);
-        auto& map = closures_shards_[closures_shard_index(cid)].map;
+        auto& map = closures_shards_.at(closures_shard_index(cid)).map;
         const auto position = map.find(cid);
         if (position == map.end()) {
             map.emplace(cid, std::move(closure));
@@ -13938,9 +13939,9 @@ public:
     }
     static std::uint64_t fiber_slab_stamp_thunk(void* ctx,
                                                 std::span<const std::uint64_t> slots) noexcept {
-        auto* ev = static_cast<Evaluator*>(ctx);
-        ev->note_fiber_slab_claim(slots);
-        return ev->capability_tenant_id_ + 1;
+        auto* evaluator = static_cast<Evaluator*>(ctx);
+        evaluator->note_fiber_slab_claim(slots);
+        return evaluator->capability_tenant_id_ + 1;
     }
     // Issue #6095: called under alloc_storage_lock_ by LockedStringHeap to
     // keep RequestArena-owned string slots out of the global content index.
