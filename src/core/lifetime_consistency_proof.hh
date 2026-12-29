@@ -254,6 +254,7 @@ inline void lcp_overflow_publish(const void* eval_id, bool would_allow) noexcept
                                                      std::memory_order_acquire))
             break;
     }
+    std::atomic_thread_fence(std::memory_order_acq_rel);
     g_lcp_overflow_would_allow.store(would_allow ? 1 : 0, std::memory_order_relaxed);
     g_lcp_overflow_id.store(eval_id, std::memory_order_relaxed);
     g_lcp_overflow_seq.store(s + 2, std::memory_order_release);
@@ -268,6 +269,7 @@ inline void lcp_overflow_publish(const void* eval_id, bool would_allow) noexcept
             continue;
         const auto id = g_lcp_overflow_id.load(std::memory_order_relaxed);
         const auto allow = g_lcp_overflow_would_allow.load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
         const auto s2 = g_lcp_overflow_seq.load(std::memory_order_acquire);
         if (s1 == s2)
             return id == eval_id && allow == 0;

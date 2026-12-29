@@ -1737,6 +1737,7 @@ static ClosureCacheEntry g_closure_cache[CLOSURE_CACHE_SIZE];
 static std::atomic<std::uint64_t> g_closure_cache_generation_mismatch_total{0};
 static void clear_closure_cache_entry(ClosureCacheEntry& e) {
     e.generation.fetch_add(1, std::memory_order_release); // odd: writing
+    std::atomic_thread_fence(std::memory_order_acq_rel);
     e.closure_id = -1;
     e.fn = nullptr;
     e.local_count = 0;
@@ -1748,6 +1749,7 @@ static void write_closure_cache_entry(ClosureCacheEntry& e, int64_t closure_id,
                                       int64_t (*fn)(int64_t*, uint32_t), int32_t local_count,
                                       int32_t arg_count, int32_t env_count) {
     e.generation.fetch_add(1, std::memory_order_release);
+    std::atomic_thread_fence(std::memory_order_acq_rel);
     e.closure_id = closure_id;
     e.fn = fn;
     e.local_count = local_count;
@@ -6505,6 +6507,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             int32_t nlocals = ce.local_count > 0 ? ce.local_count : ::aura::scale::kBits16;
             int32_t arg_count = ce.arg_count;
             int32_t env_count = ce.env_count;
+            std::atomic_thread_fence(std::memory_order_acquire);
             const auto g2 = ce.generation.load(std::memory_order_acquire);
             if (g1 != g2 || ce.closure_id != closure_id || fn == nullptr) {
                 g_closure_cache_generation_mismatch_total.fetch_add(1, std::memory_order_relaxed);

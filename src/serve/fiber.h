@@ -490,6 +490,7 @@ public:
                 continue; // writer in progress
             s.held = held_mirror_.load(std::memory_order_relaxed) != 0;
             s.defuse_version = defuse_mirror_.load(std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_acquire);
             const auto seq2 = safety_seq_.load(std::memory_order_acquire);
             if (seq1 == seq2) {
                 s.ticket = seq1; // even stable seq at sample time
@@ -552,6 +553,7 @@ public:
                                          std::uint64_t defuse_version) noexcept {
         (void)depth; // depth is authoritative from mutation_stack_storage_
         safety_seq_.fetch_add(1, std::memory_order_release); // odd = writing
+        std::atomic_thread_fence(std::memory_order_acq_rel);
         held_mirror_.store(held ? 1u : 0u, std::memory_order_relaxed);
         defuse_mirror_.store(defuse_version, std::memory_order_relaxed);
         safety_seq_.fetch_add(1, std::memory_order_release); // even = stable
