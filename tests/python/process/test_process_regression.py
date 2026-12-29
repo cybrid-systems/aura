@@ -352,6 +352,11 @@ CASES = (
         "reg_concurrent_rebind.ConcurrentRebind.test_define_call_next_to_rebind_eval_current_jit",
     ),
     (
+        5477,
+        "test_cross_flat_tco_does_not_poison_fast_int_site",
+        "reg_concurrent_rebind.ConcurrentRebind.test_cross_flat_tco_does_not_poison_fast_int_site",
+    ),
+    (
         5436,
         "test_program_end_exits_with_its_status",
         "reg_fiber_exit.StuckBodyExit.test_program_end_exits_with_its_status",

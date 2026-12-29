@@ -9345,6 +9345,16 @@ namespace {
     thread_local FastISite tls_fast_i[16];
     thread_local int tls_fast_i_n = 0;
     thread_local const aura::ast::FlatAST* tls_fast_flat = nullptr;
+    struct FastFlatScope5066 {
+        const aura::ast::FlatAST* prev;
+        explicit FastFlatScope5066(const aura::ast::FlatAST* f)
+            : prev(tls_fast_flat) {
+            tls_fast_flat = f;
+        }
+        ~FastFlatScope5066() { tls_fast_flat = prev; }
+        FastFlatScope5066(const FastFlatScope5066&) = delete;
+        FastFlatScope5066& operator=(const FastFlatScope5066&) = delete;
+    };
     // #5304: slots the active named-let still needs. A full table evicts the
     // rest so a later loop can record `modulo` instead of retrying the shape
     // check on every iteration.
@@ -12417,16 +12427,7 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
         if (auto hot = try_eval_flat_hot(flat, pool, id, env))
             return std::move(*hot);
     }
-    struct FastFlatScope5066 {
-        const aura::ast::FlatAST* prev;
-        explicit FastFlatScope5066(const aura::ast::FlatAST* f)
-            : prev(tls_fast_flat) {
-            tls_fast_flat = f;
-        }
-        ~FastFlatScope5066() { tls_fast_flat = prev; }
-        FastFlatScope5066(const FastFlatScope5066&) = delete;
-        FastFlatScope5066& operator=(const FastFlatScope5066&) = delete;
-    } fast_flat_scope{&flat};
+    FastFlatScope5066 fast_flat_scope{&flat};
     aura::perf_obs::AllocSiteTrampolineGuard alloc_site_guard;
     if (c_stack_depth == 0) {
         tls_fast_i_clear();
@@ -15912,6 +15913,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             f = cl.flat;
             if (cl.pool)
                 p = cl.pool;
+            // Keep tls_fast_flat aligned with cur.f across cross-flat TCO so
+            // remember_prim_call records FastISite entries under the callee's
+            // FlatAST instead of poisoning the caller's FlatAST on NodeId collision.
+            tls_fast_flat = f;
             // Issue #5342: the callee body visits its own flat's bucket.
             // Issue #4599/#4745: do NOT clear the let-kind memo here. It is
             // flat- and pool-scoped, and eval_flat_prepare_visit's
@@ -16132,6 +16137,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             const std::size_t slot = primitives_.slot_for_name(cname);
             if (cname != "if" && cname != "and" && cname != "or" &&
                 slot < primitives_.slot_count() && slot <= 0xffffffffu && v.children.size() <= 8) {
+                contract_assert(tls_fast_flat == f);
                 remember_prim_call(current_id, callee_id, callee.sym_id,
                                    static_cast<std::uint32_t>(slot), eval_env, v.children);
                 // Issue #5740: fiber-safe fill (the host-only memo above
@@ -20242,6 +20248,9 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
     // Issue #4599: a nested eval (the (f1 1) inside the loop begin) must
     // not clobber the caller's self-TCO stamp. continue stays in this frame.
     TcoReuseGuard tco_reuse_guard(this);
+    // Bind and restore tls_fast_flat for direct eval_flat_body entries (e.g.
+    // try_eval_flat_hot) and after cross-flat TCO swaps inside this frame.
+    FastFlatScope5066 fast_flat_scope{&flat};
     // Issue #4717: the self-TCO stamp is per-body state (fiber Context).
     auto& tco = tco_reuse_ctx();
     if (compiler_metrics_ && ++tco.hotpath_calls >= ::aura::scale::kOneK) {

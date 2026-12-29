@@ -292,6 +292,40 @@ class ConcurrentRebind(unittest.TestCase):
             lines = [ln.strip() for ln in run.stdout.splitlines() if ln.strip()]
             self.assertEqual(lines[-1:] or [None], ["(rebinder 0)"], run.stdout[-300:])
 
+    def test_cross_flat_tco_does_not_poison_fast_int_site(self) -> None:
+        # Cross-flat TCO in eval_flat_on_closure must update tls_fast_flat;
+        # otherwise a callee binary int op on another FlatAST whose NodeId
+        # collides with the caller's (< i n) overwrites tls_fast_i with Add,
+        # turning (< i n) into (+ i n) (always truthy -> infinite loop).
+        program = textwrap.dedent(
+            """\
+            (define (make-ws k)
+              (let loop ((j 0) (s ""))
+                (if (< j k)
+                    (loop (+ j 1) (string-append s "(+ 0 0)\\n"))
+                    (eval (string-append "(begin " s " (lambda (x) (+ x 1)))")))))
+            (let scan ((k 0))
+              (if (< k 60)
+                  (let ((ws-add (make-ws k)))
+                    (let ((n 4))
+                      (let loop ((i 0))
+                        (let ((cmp (< i n)))
+                          (if (not (boolean? cmp))
+                              (error (string-append "POISONED_FAST_SITE k=" (number->string k)
+                                                    " i=" (number->string i)))
+                              (if cmp
+                                  (let ((r (let ((x -100)) (ws-add 10))))
+                                    (loop (+ i 1)))
+                                  'ok)))))
+                    (scan (+ k 1)))
+                  (begin (display "CROSS_FLAT_TCO_OK") (newline))))
+            """
+        )
+        run = self.run_program(program, timeout=wait_utils.scaled_timeout(30), jit=True)
+        self.assertEqual(run.returncode, 0, run.stderr[-600:])
+        lines = [ln.strip() for ln in run.stdout.splitlines() if ln.strip()]
+        self.assertEqual(lines[-1:] or [None], ["CROSS_FLAT_TCO_OK"], run.stdout[-300:])
+
     def test_rebind_and_eval_current_storm(self) -> None:
         # Issues #5472 / #5473: no hang, no crash, the key and its value survive.
         for _ in range(40):
