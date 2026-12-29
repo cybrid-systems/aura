@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -603,7 +604,54 @@ void test_lazy_workers_grow_to_demand() {
         CHECK(ticket->status.load(std::memory_order_acquire) == Status::Done);
 }
 
+// Issue #6342: a finite batch drains without cancellation and its worker
+// threads exit before the pool itself is destroyed.
+void test_drain_and_exit_completes_batch() {
+    auto thread_count = [] {
+        std::size_t n = 0;
+#if defined(__linux__)
+        for (const auto& entry : std::filesystem::directory_iterator("/proc/self/task")) {
+            (void)entry;
+            ++n;
+        }
+#endif
+        return n;
+    };
+    const auto baseline = thread_count();
+    RecordingSink sink;
+    OffloadPool::Config cfg;
+    cfg.threads = 4;
+    OffloadPool pool(cfg);
+    std::vector<std::shared_ptr<Ticket>> tickets;
+    for (int i = 0; i < 32; ++i) {
+        tickets.push_back(std::make_shared<Ticket>());
+        CHECK(pool.try_submit([](const SnapshotInput&, std::stop_token) { return Result{}; },
+                              input_for("finite"), tickets.back(),
+                              &sink) == SubmitStatus::Accepted);
+    }
+    pool.drain_and_exit();
+    pool.drain_and_exit();
+    CHECK(sink.wait_for(tickets.size()));
+    for (const auto& ticket : tickets)
+        CHECK(ticket->status.load(std::memory_order_acquire) == Status::Done);
+    CHECK(sink.count() == tickets.size());
+
+    auto rejected = std::make_shared<Ticket>();
+    CHECK(pool.try_submit([](const SnapshotInput&, std::stop_token) { return Result{}; },
+                          input_for("late"), rejected, &sink) == SubmitStatus::ShuttingDown);
+    CHECK(rejected->status.load(std::memory_order_acquire) == Status::Rejected);
+#if defined(__linux__)
+    const auto deadline = std::chrono::steady_clock::now() + 3s;
+    while (thread_count() > baseline && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(1ms);
+    CHECK(thread_count() <= baseline);
+#endif
+    pool.shutdown();
+    CHECK(sink.count() == tickets.size());
+}
+
 int main() {
+    test_drain_and_exit_completes_batch();
     test_exception_becomes_failed();
     test_queue_full_is_rejected_without_notification();
     test_shutdown_cancels_queued_and_running();

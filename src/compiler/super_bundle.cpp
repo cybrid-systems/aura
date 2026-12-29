@@ -1101,6 +1101,10 @@ void SuperBundleReader::start_wave_predecode(DecodeFn decoder, std::size_t max_t
                 pending_jobs_.notify_all();
         }
     }
+    // Issue #6342: predecode submits one finite batch. Keep startup
+    // asynchronous, but do not retain eight idle workers for the reader's
+    // lifetime. The pool object remains non-null to preserve start idempotency.
+    pool_->drain_and_exit();
 }
 
 void SuperBundleReader::wait_predecode_idle() {

@@ -207,6 +207,10 @@ public:
 
     void shutdown();
 
+    // Issue #6342: stop accepting work, execute every queued job, and let the
+    // workers exit. Non-blocking; the destructor still joins the threads.
+    void drain_and_exit() noexcept;
+
     [[nodiscard]] Stats stats() const;
 
     // Issue #4884: integration hooks for #4883 callers. Both are cheap
@@ -267,6 +271,7 @@ private:
     std::condition_variable_any cv_;
     bool accepting_ = true;
     bool stopping_ = false;
+    bool draining_ = false;
     std::size_t running_ = 0;
 
     std::atomic<std::uint64_t> submitted_{0};

@@ -291,9 +291,9 @@ void OffloadPool::worker_loop(std::stop_token token) {
         Task task;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            cv_.wait(lock, token, [this] { return stopping_ || queued_total_ > 0; });
+            cv_.wait(lock, token, [this] { return stopping_ || draining_ || queued_total_ > 0; });
             if (queued_total_ == 0) {
-                if (stopping_)
+                if (stopping_ || draining_)
                     return;
                 continue;
             }
@@ -324,6 +324,15 @@ void OffloadPool::worker_loop(std::stop_token token) {
             finish(task, Status::Failed, "unknown exception");
         }
     }
+}
+
+void OffloadPool::drain_and_exit() noexcept {
+    {
+        const std::scoped_lock<std::mutex> lock(mutex_);
+        accepting_ = false;
+        draining_ = true;
+    }
+    cv_.notify_all();
 }
 
 void OffloadPool::shutdown() {
