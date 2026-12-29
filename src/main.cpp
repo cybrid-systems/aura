@@ -49,11 +49,9 @@
 #include <dlfcn.h>
 #include <fcntl.h> // Issue #4931: open(2) for /proc/self/maps in the crash handler
 #endif
-#if defined(__GLIBC__)
 #include "core/allocator_reclaim.hh"
-#if !defined(AURA_USE_MIMALLOC)
+#if defined(__GLIBC__)
 #include <malloc.h>
-#endif
 #endif
 #include "serve/serve_async.h"
 #include "serve/scheduler.h"
@@ -9081,18 +9079,7 @@ static int aura_main(int argc, char* argv[]) {
 // that escapes main calls std::terminate with no message. Report it and exit
 // with EX_SOFTWARE (70) instead.
 int main(int argc, char* argv[]) {
-#if defined(AURA_USE_MIMALLOC)
-    // Issue #6315: configure mimalloc purge delay (default 200 ms) so burst
-    // allocations return free OS pages promptly without hot-path syscall churn.
-    long purge_delay_ms = 200;
-    if (const char* env_purge = std::getenv("AURA_MIMALLOC_PURGE_DELAY_MS")) {
-        char* end = nullptr;
-        const long parsed = std::strtol(env_purge, &end, 10);
-        if (end != env_purge && *end == '\0' && parsed >= -1 && parsed <= 60000)
-            purge_delay_ms = parsed;
-    }
-    ::mi_option_set(mi_option_purge_delay, purge_delay_ms);
-#elif defined(__GLIBC__) && defined(M_ARENA_MAX)
+#if defined(__GLIBC__) && defined(M_ARENA_MAX)
     // Issue #6016: the thread fiber backend can create one OS thread per
     // fiber (50 WS -> ~100 threads). glibc's default arena cap (8*nproc)
     // gives those short-lived threads one 64 MiB malloc arena each, which

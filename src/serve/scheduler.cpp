@@ -354,14 +354,10 @@ void Scheduler::maybe_run_idle_gc(std::uint64_t now_ns) noexcept {
     const std::uint64_t last_act = last_activity_ns_.load(std::memory_order_relaxed);
     if (last_act == 0 || now_ns <= last_act || (now_ns - last_act) < kIdleThresholdNs)
         return;
-    // Check RegionHeap committed/live ratio or free region backlog.
-    static constexpr std::size_t kMinCommittedBytes = 32uz * 1024uz * 1024uz;
-    static constexpr std::size_t kMinFreeRegions = 16uz;
-    const auto rsnap = aura::region_heap::global_heap().snapshot();
-    const bool over_ratio = rsnap.committed_bytes >= kMinCommittedBytes &&
-                            rsnap.committed_bytes * 2uz > rsnap.live_bytes * 3uz;
-    if (!over_ratio && rsnap.regions_free < kMinFreeRegions)
-        return;
+    // Issue #6317: do not gate on RegionHeap committed/live ratio before GC
+    // runs — dead objects from a completed burst still count toward live_bytes
+    // until swept, and glibc/PairSlab pages also need forced idle reclaim.
+    // idle_gc_done_ guarantees this runs at most once per idle window.
     if (!idle_gc_done_.exchange(true, std::memory_order_acq_rel)) {
         if (aura_gc_scheduler_idle_reclaim) {
             (void)aura_gc_scheduler_idle_reclaim();

@@ -1794,33 +1794,6 @@ add_library(linenoise STATIC
 target_include_directories(linenoise PUBLIC src/linenoise)
 target_link_libraries(aura PRIVATE linenoise)
 
-# Issue #6315: vendored mimalloc (MIT) as global allocator to eliminate glibc
-# ptmalloc2 multi-arena fragmentation and enable automatic OS page purging.
-# Automatically disabled under sanitizers (ASan/UBSan/TSan) so sanitizer
-# allocators remain in control.
-option(AURA_ENABLE_MIMALLOC "Link vendored mimalloc as global allocator (#6315)" ON)
-set(_aura_san_flags "${CMAKE_C_FLAGS} ${CMAKE_CXX_FLAGS} ${CMAKE_EXE_LINKER_FLAGS}")
-set(_aura_has_sanitizer OFF)
-if(_aura_san_flags MATCHES "-fsanitize=" OR AURA_CONFIGURE_PRESET MATCHES "^(asan|ubsan|tsan)$")
-    set(_aura_has_sanitizer ON)
-endif()
-if(AURA_ENABLE_MIMALLOC AND NOT _aura_has_sanitizer AND NOT WIN32)
-    add_library(aura_mimalloc OBJECT
-        third_party/mimalloc/src/static.c)
-    target_include_directories(aura_mimalloc PRIVATE third_party/mimalloc/include)
-    target_compile_definitions(aura_mimalloc PRIVATE
-        MI_MALLOC_OVERRIDE=1
-        MI_SKIP_COLLECT_ON_EXIT=1)
-    target_compile_options(aura_mimalloc PRIVATE
-        -O2 -Wno-error -w -fno-builtin-malloc -fvisibility=hidden)
-    target_sources(aura PRIVATE $<TARGET_OBJECTS:aura_mimalloc>)
-    target_include_directories(aura PRIVATE third_party/mimalloc/include)
-    target_compile_definitions(aura PRIVATE AURA_USE_MIMALLOC=1)
-    message(STATUS "Allocator: vendored mimalloc v2.2.3 (AURA_ENABLE_MIMALLOC=ON, #6315)")
-else()
-    message(STATUS "Allocator: system malloc (AURA_ENABLE_MIMALLOC=${AURA_ENABLE_MIMALLOC}, sanitizer=${_aura_has_sanitizer})")
-endif()
-
 
 
 # Issue #143 verification (partial close): the only piece of the
