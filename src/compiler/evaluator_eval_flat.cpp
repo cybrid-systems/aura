@@ -149,6 +149,13 @@ struct WorkspaceBodyReader5477 {
     WorkspaceBodyReader5477(const WorkspaceBodyReader5477&) = delete;
     WorkspaceBodyReader5477& operator=(const WorkspaceBodyReader5477&) = delete;
 };
+// Non-TW closures (IR closures with bit 48 set, installed by eval-current,
+// and FFI closures with bit 49 set) do not live in closures_shards_ and do
+// not walk workspace_flat_ AST nodes directly.
+[[nodiscard]] inline constexpr bool is_non_tw_closure_id(std::uint64_t cid) noexcept {
+    return aura::compiler::types::is_ir_closure_id(cid) ||
+           aura::compiler::types::is_ffi_closure_id(cid);
+}
 } // namespace
 namespace {
 class EvaluatorExtHostScope6010 {
@@ -5651,8 +5658,8 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
                     if (!types::is_closure(v))
                         continue;
                     const auto fresh_cid = types::as_closure_id(v);
-                    bool fresh_ok = false;
-                    {
+                    bool fresh_ok = is_non_tw_closure_id(fresh_cid);
+                    if (!fresh_ok) {
                         std::shared_lock<std::shared_mutex> rlock(
                             closures_shards_[closures_shard_index(fresh_cid)].mu);
                         auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
@@ -9345,13 +9352,24 @@ namespace {
     thread_local FastISite tls_fast_i[16];
     thread_local int tls_fast_i_n = 0;
     thread_local const aura::ast::FlatAST* tls_fast_flat = nullptr;
+    // tls_fast_flat is a host-thread-only key (remember_prim_call skips it when
+    // g_current_fiber != nullptr). Scheduler fibers can yield and migrate across
+    // OS threads mid-eval_flat_body, so never read/write thread_local tls_fast_flat
+    // on a scheduler fiber.
     struct FastFlatScope5066 {
-        const aura::ast::FlatAST* prev;
-        explicit FastFlatScope5066(const aura::ast::FlatAST* f)
-            : prev(tls_fast_flat) {
-            tls_fast_flat = f;
+        const aura::ast::FlatAST* prev = nullptr;
+        bool active = false;
+        explicit FastFlatScope5066(const aura::ast::FlatAST* f) noexcept {
+            if (aura::serve::g_current_fiber == nullptr) {
+                prev = tls_fast_flat;
+                tls_fast_flat = f;
+                active = true;
+            }
         }
-        ~FastFlatScope5066() { tls_fast_flat = prev; }
+        ~FastFlatScope5066() noexcept {
+            if (active)
+                tls_fast_flat = prev;
+        }
         FastFlatScope5066(const FastFlatScope5066&) = delete;
         FastFlatScope5066& operator=(const FastFlatScope5066&) = delete;
     };
@@ -15471,6 +15489,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // the other (a reader that loses fails closed before any body
         // node is read).
         {
+            contract_assert(!is_non_tw_closure_id(cid));
             const bool need_register = cur.ws_reader_flat != cl.flat;
             WorkspaceBodyReaderGuard ws_guard(this, cl.flat, cl.workspace_epoch, need_register);
             if (ws_guard.condition()) {
@@ -15497,8 +15516,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                             if (!fresh_fn || !is_closure(*fresh_fn))
                                 break;
                             const auto fresh_cid = as_closure_id(*fresh_fn);
-                            bool retry = false;
-                            {
+                            bool retry = is_non_tw_closure_id(fresh_cid);
+                            if (!retry) {
                                 std::shared_lock<std::shared_mutex> rlock(
                                     closures_shards_[closures_shard_index(fresh_cid)].mu);
                                 auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
@@ -15913,10 +15932,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             f = cl.flat;
             if (cl.pool)
                 p = cl.pool;
-            // Keep tls_fast_flat aligned with cur.f across cross-flat TCO so
-            // remember_prim_call records FastISite entries under the callee's
-            // FlatAST instead of poisoning the caller's FlatAST on NodeId collision.
-            tls_fast_flat = f;
+            // Keep tls_fast_flat aligned with cur.f across cross-flat TCO on host
+            // threads so remember_prim_call records FastISite entries under the
+            // callee's FlatAST instead of poisoning the caller's FlatAST on NodeId collision.
+            if (aura::serve::g_current_fiber == nullptr)
+                tls_fast_flat = f;
             // Issue #5342: the callee body visits its own flat's bucket.
             // Issue #4599/#4745: do NOT clear the let-kind memo here. It is
             // flat- and pool-scoped, and eval_flat_prepare_visit's
@@ -16137,7 +16157,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             const std::size_t slot = primitives_.slot_for_name(cname);
             if (cname != "if" && cname != "and" && cname != "or" &&
                 slot < primitives_.slot_count() && slot <= 0xffffffffu && v.children.size() <= 8) {
-                contract_assert(tls_fast_flat == f);
+                contract_assert(aura::serve::g_current_fiber != nullptr || tls_fast_flat == f);
                 remember_prim_call(current_id, callee_id, callee.sym_id,
                                    static_cast<std::uint32_t>(slot), eval_env, v.children);
                 // Issue #5740: fiber-safe fill (the host-only memo above
