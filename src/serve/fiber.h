@@ -491,7 +491,7 @@ public:
             s.held = held_mirror_.load(std::memory_order_relaxed) != 0;
             s.defuse_version = defuse_mirror_.load(std::memory_order_relaxed);
             std::atomic_thread_fence(std::memory_order_acquire);
-            const auto seq2 = safety_seq_.load(std::memory_order_acquire);
+            const auto seq2 = safety_seq_.load(std::memory_order_relaxed);
             if (seq1 == seq2) {
                 s.ticket = seq1; // even stable seq at sample time
                 break;

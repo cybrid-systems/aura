@@ -270,7 +270,7 @@ inline void lcp_overflow_publish(const void* eval_id, bool would_allow) noexcept
         const auto id = g_lcp_overflow_id.load(std::memory_order_relaxed);
         const auto allow = g_lcp_overflow_would_allow.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
-        const auto s2 = g_lcp_overflow_seq.load(std::memory_order_acquire);
+        const auto s2 = g_lcp_overflow_seq.load(std::memory_order_relaxed);
         if (s1 == s2)
             return id == eval_id && allow == 0;
     }

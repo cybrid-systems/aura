@@ -482,7 +482,7 @@ inline void densify_overflow_publish_result(const void* eval_id, bool envframe_o
             continue;
         const auto depth = g_densify_overflow_depth.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
-        const auto s2 = g_densify_overflow_seq.load(std::memory_order_acquire);
+        const auto s2 = g_densify_overflow_seq.load(std::memory_order_relaxed);
         if (s1 == s2)
             return depth != 0;
     }
@@ -503,7 +503,7 @@ inline void densify_overflow_publish_result(const void* eval_id, bool envframe_o
         const auto env_ok = g_densify_overflow_envframe_ok.load(std::memory_order_relaxed);
         const auto dual_ok = g_densify_overflow_dual_epoch_ok.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
-        const auto s2 = g_densify_overflow_seq.load(std::memory_order_acquire);
+        const auto s2 = g_densify_overflow_seq.load(std::memory_order_relaxed);
         if (s1 == s2)
             return id == eval_id && (env_ok == 0 || dual_ok == 0);
     }

@@ -1001,17 +1001,38 @@ inline void note_stamped_node(std::uint32_t node_id, std::uint64_t tenant_id,
             return; // writer in flight — keep occupant
         const auto n = slot.node_id.load(std::memory_order_relaxed);
         const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
-        if (slot.seq.load(std::memory_order_acquire) != s1)
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (slot.seq.load(std::memory_order_relaxed) != s1)
             return; // torn read — keep occupant
         if (n != 0 && n != node_id)
             return; // foreign node owns this slot — do not evict
         if (n == node_id && tn != 0 && tn != tenant_id)
             return; // same node, foreign owner — do not flip owner
     }
-    const auto s = slot.seq.load(std::memory_order_relaxed);
-    slot.seq.store(s + 1, std::memory_order_release); // odd: writing
-    slot.node_id.store(node_id, std::memory_order_relaxed);
-    slot.tenant_id.store(tenant_id, std::memory_order_relaxed);
+    auto s = slot.seq.load(std::memory_order_acquire);
+    for (;;) {
+        if ((s & 1u) != 0) {
+            if (refuse_foreign_owner)
+                return; // writer in flight — keep occupant
+            s = slot.seq.load(std::memory_order_acquire);
+            continue;
+        }
+        if (slot.seq.compare_exchange_weak(s, s + 1, std::memory_order_acq_rel,
+                                           std::memory_order_acquire))
+            break;
+    }
+    std::atomic_thread_fence(std::memory_order_release);
+    bool skip_write = false;
+    if (refuse_foreign_owner) {
+        const auto n = slot.node_id.load(std::memory_order_relaxed);
+        const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
+        if ((n != 0 && n != node_id) || (n == node_id && tn != 0 && tn != tenant_id))
+            skip_write = true;
+    }
+    if (!skip_write) {
+        slot.node_id.store(node_id, std::memory_order_relaxed);
+        slot.tenant_id.store(tenant_id, std::memory_order_relaxed);
+    }
     slot.seq.store(s + 2, std::memory_order_release); // even: stable
 }
 [[nodiscard]] inline std::uint64_t existing_stamp_for_node(std::uint32_t node_id) noexcept {
@@ -1024,7 +1045,8 @@ inline void note_stamped_node(std::uint32_t node_id, std::uint64_t tenant_id,
         return 0; // writer in flight
     const auto n = slot.node_id.load(std::memory_order_relaxed);
     const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
-    if (slot.seq.load(std::memory_order_acquire) != s1)
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (slot.seq.load(std::memory_order_relaxed) != s1)
         return 0; // torn read — treat as miss (caller-stamp fallback)
     return n == node_id ? tn : 0;
 }
@@ -1048,7 +1070,8 @@ struct NodeOccupancyView {
         return {};
     const auto n = slot.node_id.load(std::memory_order_relaxed);
     const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
-    if (slot.seq.load(std::memory_order_acquire) != s1)
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (slot.seq.load(std::memory_order_relaxed) != s1)
         return {};
     return {n, tn};
 }
@@ -1079,7 +1102,8 @@ occupancy_read_state_for_node(std::uint32_t node_id) noexcept {
         return NodeOccupancyRead::Uncertain; // writer in flight
     (void)slot.node_id.load(std::memory_order_relaxed);
     (void)slot.tenant_id.load(std::memory_order_relaxed);
-    if (slot.seq.load(std::memory_order_acquire) != s1)
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (slot.seq.load(std::memory_order_relaxed) != s1)
         return NodeOccupancyRead::Uncertain; // torn read — not an empty slot
     return NodeOccupancyRead::Stable;
 }

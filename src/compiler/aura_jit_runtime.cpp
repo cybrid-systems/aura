@@ -1727,43 +1727,60 @@ extern "C" std::uint64_t aura_get_closure_defuse_version(std::int64_t closure_id
 static constexpr int CLOSURE_CACHE_SIZE = 64;
 struct ClosureCacheEntry {
     std::atomic<std::uint64_t> generation{0}; // even = stable, odd = write
-    int64_t closure_id{-1};
-    int64_t (*fn)(int64_t*, uint32_t){nullptr};
-    int32_t local_count{0};
-    int32_t arg_count{0};
-    int32_t env_count{0};
+    std::atomic<int64_t> closure_id{-1};
+    std::atomic<int64_t (*)(int64_t*, uint32_t)> fn{nullptr};
+    std::atomic<int32_t> local_count{0};
+    std::atomic<int32_t> arg_count{0};
+    std::atomic<int32_t> env_count{0};
 };
 static ClosureCacheEntry g_closure_cache[CLOSURE_CACHE_SIZE];
 static std::atomic<std::uint64_t> g_closure_cache_generation_mismatch_total{0};
+static std::uint64_t closure_cache_write_begin(ClosureCacheEntry& e) noexcept {
+    auto g = e.generation.load(std::memory_order_acquire);
+    for (;;) {
+        if ((g & 1ull) != 0) {
+            g = e.generation.load(std::memory_order_acquire);
+            continue;
+        }
+        if (e.generation.compare_exchange_weak(g, g + 1, std::memory_order_acq_rel,
+                                               std::memory_order_acquire))
+            break;
+    }
+    std::atomic_thread_fence(std::memory_order_release);
+    return g;
+}
+static void closure_cache_write_end(ClosureCacheEntry& e, std::uint64_t g) noexcept {
+    e.generation.store(g + 2, std::memory_order_release);
+}
 static void clear_closure_cache_entry(ClosureCacheEntry& e) {
-    e.generation.fetch_add(1, std::memory_order_release); // odd: writing
-    std::atomic_thread_fence(std::memory_order_acq_rel);
-    e.closure_id = -1;
-    e.fn = nullptr;
-    e.local_count = 0;
-    e.arg_count = 0;
-    e.env_count = 0;
-    e.generation.fetch_add(1, std::memory_order_release); // even: stable
+    const auto g = closure_cache_write_begin(e);
+    e.closure_id.store(-1, std::memory_order_relaxed);
+    e.fn.store(nullptr, std::memory_order_relaxed);
+    e.local_count.store(0, std::memory_order_relaxed);
+    e.arg_count.store(0, std::memory_order_relaxed);
+    e.env_count.store(0, std::memory_order_relaxed);
+    closure_cache_write_end(e, g);
 }
 static void write_closure_cache_entry(ClosureCacheEntry& e, int64_t closure_id,
                                       int64_t (*fn)(int64_t*, uint32_t), int32_t local_count,
                                       int32_t arg_count, int32_t env_count) {
-    e.generation.fetch_add(1, std::memory_order_release);
-    std::atomic_thread_fence(std::memory_order_acq_rel);
-    e.closure_id = closure_id;
-    e.fn = fn;
-    e.local_count = local_count;
-    e.arg_count = arg_count;
-    e.env_count = env_count;
-    e.generation.fetch_add(1, std::memory_order_release);
+    const auto g = closure_cache_write_begin(e);
+    e.closure_id.store(closure_id, std::memory_order_relaxed);
+    e.fn.store(fn, std::memory_order_relaxed);
+    e.local_count.store(local_count, std::memory_order_relaxed);
+    e.arg_count.store(arg_count, std::memory_order_relaxed);
+    e.env_count.store(env_count, std::memory_order_relaxed);
+    closure_cache_write_end(e, g);
 }
 static void invalidate_closure_cache_for(int64_t closure_id) {
     const int cache_idx = static_cast<int>(closure_id % CLOSURE_CACHE_SIZE);
-    if (g_closure_cache[cache_idx].closure_id == closure_id)
+    // Intentionally unsynchronized relaxed pre-check for a "maybe invalidate" decision;
+    // clear_closure_cache_entry() serializes the actual slot clear via the seqlock CAS.
+    if (g_closure_cache[cache_idx].closure_id.load(std::memory_order_relaxed) == closure_id)
         clear_closure_cache_entry(g_closure_cache[cache_idx]);
     // Also scan in case of collisions that left other slots (rare; size=64)
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i) {
-        if (g_closure_cache[i].closure_id == closure_id)
+        if (g_closure_cache[i].closure_id.load(std::memory_order_relaxed) == closure_id)
             clear_closure_cache_entry(g_closure_cache[i]);
     }
 }
@@ -5319,7 +5336,8 @@ void aura_jit_reload_staging_commit_locked(void) {
         }
     }
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i) {
-        if (jit_reload_replaced_holds(g_closure_cache[i].fn))
+        // Intentionally unsynchronized relaxed pre-check under workspace write lock.
+        if (jit_reload_replaced_holds(g_closure_cache[i].fn.load(std::memory_order_relaxed)))
             clear_closure_cache_entry(g_closure_cache[i]);
     }
     g_jit_reload_staging.clear();
@@ -5331,7 +5349,7 @@ void aura_jit_reload_staging_discard_locked(void) {
         if (!rec.entry.fn)
             continue;
         for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i) {
-            if (g_closure_cache[i].fn == rec.entry.fn)
+            if (g_closure_cache[i].fn.load(std::memory_order_relaxed) == rec.entry.fn)
                 clear_closure_cache_entry(g_closure_cache[i]);
         }
     }
@@ -5370,7 +5388,7 @@ void aura_jit_drop_so_before_dlclose_unlocked(void* handle) {
         return jit_fn_in_dl_handle(aura::compiler::void_from_fn(fn), handle);
     };
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i) {
-        if (drop_fn(g_closure_cache[i].fn))
+        if (drop_fn(g_closure_cache[i].fn.load(std::memory_order_relaxed)))
             clear_closure_cache_entry(g_closure_cache[i]);
     }
     for (int slot_i = 0; slot_i < kJitPrimaryFnSlots; ++slot_i) {
@@ -5644,7 +5662,7 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
             ++it;
     }
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i) {
-        if (holds(g_closure_cache[i].fn))
+        if (holds(g_closure_cache[i].fn.load(std::memory_order_relaxed)))
             clear_closure_cache_entry(g_closure_cache[i]);
     }
     // Issue #4521: record the removed ScalarFn pointers. A later publish
@@ -6501,18 +6519,20 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         auto& ce = g_closure_cache[cache_idx];
         const auto g1 = ce.generation.load(std::memory_order_acquire);
         // Odd generation ⇒ write in progress; miss to slow path.
-        if ((g1 & 1ull) == 0 && ce.closure_id == closure_id && ce.fn) {
-            // Snapshot payload before second generation load.
-            auto* fn = ce.fn;
-            int32_t nlocals = ce.local_count > 0 ? ce.local_count : ::aura::scale::kBits16;
-            int32_t arg_count = ce.arg_count;
-            int32_t env_count = ce.env_count;
+        if ((g1 & 1ull) == 0) {
+            // Snapshot payload before the acquire fence and closing generation load.
+            const int64_t cached_cid = ce.closure_id.load(std::memory_order_relaxed);
+            auto* fn = ce.fn.load(std::memory_order_relaxed);
+            const int32_t raw_nlocals = ce.local_count.load(std::memory_order_relaxed);
+            const int32_t nlocals = raw_nlocals > 0 ? raw_nlocals : ::aura::scale::kBits16;
+            const int32_t arg_count = ce.arg_count.load(std::memory_order_relaxed);
+            const int32_t env_count = ce.env_count.load(std::memory_order_relaxed);
             std::atomic_thread_fence(std::memory_order_acquire);
-            const auto g2 = ce.generation.load(std::memory_order_acquire);
-            if (g1 != g2 || ce.closure_id != closure_id || fn == nullptr) {
+            const auto g2 = ce.generation.load(std::memory_order_relaxed);
+            if (g1 != g2) {
                 g_closure_cache_generation_mismatch_total.fetch_add(1, std::memory_order_relaxed);
                 // Fall through to slow path — torn or invalidated mid-read.
-            } else {
+            } else if (cached_cid == closure_id && fn != nullptr) {
                 // Issue #3441: fast path must consult deopt_pending before
                 // calling the cached pre-mutate pointer. #3412 only wired
                 // the slow named arm. Named: aura_jit_is_deopt_pending.
