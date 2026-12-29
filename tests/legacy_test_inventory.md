@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-28 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-30 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1034 | Preferred destination suites |
-| **Total scanned** | **1034** | |
+| `tests/core/test_*.cpp` | 1035 | Preferred destination suites |
+| **Total scanned** | **1035** | |
 
 ### Related artifacts
 
@@ -40,7 +40,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 124 | 124 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 65 | 65 | P1 — domain hygiene suite exists |
-| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 91 | 91 | P2 — link-profile heavy; migrate AC smoke first |
+| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 92 | 92 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 59 | 59 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 156 | 156 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 96 | 96 | P3 — review case-by-case |
@@ -657,6 +657,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_jit_concurrent_compile.cpp`
 - `tests/compiler/test_jit_consistency.cpp`
 - `tests/compiler/test_jit_critical_coverage.cpp`
+- `tests/compiler/test_jit_deferred_reclaim_concurrent.cpp`
 - `tests/compiler/test_jit_disk_cache.cpp`
 - `tests/compiler/test_jit_dual_string_heap.cpp`
 - `tests/compiler/test_jit_full_opcode_coverage.cpp`
@@ -1933,13 +1934,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_symbol_eq.cpp` (—) [domain_suite, theme_compiler] — AC1: (eq? 'commit 'commit) → #t  (interned short-str cache)
 - `tests/compiler/test_unquote_splicing_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — AC1: pre_scan cites #2807; unquote-splicing boundary + metric
 
-### `jit_incremental` — JIT / AOT / incremental relower (91)
+### `jit_incremental` — JIT / AOT / incremental relower (92)
 
 **Target:** domain suite for incremental_*; keep heavy JIT in issue bundles
 
 **Priority:** P2 — link-profile heavy; migrate AC smoke first
 
-#### domain/ (91)
+#### domain/ (92)
 
 - `tests/compiler/test_adaptive_cascade_depth_partial_thr.cpp` (—) [domain_suite, theme_compiler] — AC1: After enough samples, high cascade-depth raises the threshold.
 - `tests/compiler/test_adaptive_partial_relower_threshold.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Cold-start stays at default 8 until enough samples
@@ -1992,6 +1993,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_jit_concurrent_compile.cpp` (—) [large, domain_suite, theme_compiler] — test_jit_concurrent_compile.cpp — Issue #114 concurrent compile stress
 - `tests/compiler/test_jit_consistency.cpp` (—) [domain_suite, theme_compiler] — test_jit_consistency.cpp — Issue #427: JIT ↔ IRInterpreter
 - `tests/compiler/test_jit_critical_coverage.cpp` (—) [domain_suite, theme_compiler] — Issue #1658/#1917 (#1978 renamed): issue# moved from filename to header.
+- `tests/compiler/test_jit_deferred_reclaim_concurrent.cpp` (—) [domain_suite, theme_compiler] — x mutate:rebind / hot-swap recompilation / invalidate x GC stress
 - `tests/compiler/test_jit_disk_cache.cpp` (—) [domain_suite, theme_compiler] — format/checksum validation, atomic concurrent writes, 0600/0700 perms,
 - `tests/compiler/test_jit_dual_string_heap.cpp` (—) [domain_suite, theme_compiler] — AC1: (display (string-append "A" "B")) → AB under default JIT
 - `tests/compiler/test_jit_full_opcode_coverage.cpp` (—) [domain_suite, theme_compiler] — Issue #1289/#1512/#1658/#427/#532 (#1978 renamed): issue# moved from filename to header.

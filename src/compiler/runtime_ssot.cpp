@@ -1369,7 +1369,7 @@ static bool aura_jit_host_pins_empty() noexcept {
 bool aura_jit_code_quiescent() noexcept {
     // Dekker pairing with host entry: retirement unpublishes the old code,
     // then checks for readers; a reader publishes its pin, then looks up code.
-    std::atomic_thread_fence(std::memory_order_seq_cst);
+    aura::util::thread_fence(std::memory_order_seq_cst);
     return aura_jit_host_pins_empty() && g_jit_frames_active.load(std::memory_order_seq_cst) == 0;
 }
 
