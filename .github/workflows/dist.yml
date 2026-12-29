@@ -21,6 +21,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   packages: write
 
@@ -48,6 +49,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/ci-krb5
+      - name: Fingerprint build cache toolchain
+        id: build-cache-toolchain
+        run: |
+          cxx=$(g++ -dumpfullversion -dumpversion)
+          cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+          echo "gcc ${cxx} cmake ${cmake_ver}"
+          echo "prefix=build-cache-dist-${{ matrix.arch }}-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore build-cache-dist-${{ matrix.arch }} build directory
+        uses: actions/cache/restore@v6
+        with:
+          path: build
+          key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ steps.build-cache-toolchain.outputs.prefix }}-
+
+      - name: Normalize restored build-cache-dist-${{ matrix.arch }} build inputs
+        run: python3 scripts/ci/ubsan_build_cache.py prepare --build-dir build --lane "dist-${{ matrix.arch }}"
       - name: Build aura
         run: |
           git config --global --add safe.directory '*'
@@ -55,6 +74,26 @@ jobs:
             -Werror=experimental -Wpolicy -Wdeprecated -Wstrict -Wnon-target-directive \
             -DCMAKE_BUILD_TYPE=Release "-DAURA_BUILD_VERSION=${VER#v}" "-DAURA_BUILD_GIT_SHA=${GITHUB_SHA}"
           ninja -C build -j3 aura
+      - name: Record build-cache-dist-${{ matrix.arch }} source manifest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python3 scripts/ci/ubsan_build_cache.py record --build-dir build --lane "dist-${{ matrix.arch }}"
+
+      - name: Save build-cache-dist-${{ matrix.arch }} build directory
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: build
+          key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+
+      - name: Prune superseded build-cache-dist-${{ matrix.arch }} caches
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/ci/ubsan_build_cache.py prune \
+            --prefix "${{ steps.build-cache-toolchain.outputs.prefix }}-" \
+            --keep-key "${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}"
       - name: Test
         run: |
           # Issue #5698: test_package_native builds the host target and the

@@ -486,6 +486,25 @@ jobs:
         echo "issue_matrix=${{ needs.changes.outputs.issue_matrix }}"
         echo "AURA_ISSUES_TIER=${{ github.event_name == 'pull_request' && 'fast' || 'full' }}"
 
+    - name: Fingerprint build cache toolchain
+      id: build-cache-toolchain
+      run: |
+        cxx=$(g++ -dumpfullversion -dumpversion)
+        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+        echo "gcc ${cxx} cmake ${cmake_ver}"
+        echo "prefix=build-cache-build-test-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore build-cache-build-test build directory
+      uses: actions/cache/restore@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.build-cache-toolchain.outputs.prefix }}-
+
+    - name: Normalize restored build-cache-build-test build inputs
+      run: python3 scripts/ci/ubsan_build_cache.py prepare --build-dir build --lane "build-test"
+
     # Overlap the aura-bin poll with test_ir + test_concurrent. Two steps
     # cannot overlap; GHA kills a background process when its step ends.
     # A red compile kills the waiter so it does not sit out the 40 min poll.
@@ -515,6 +534,27 @@ jobs:
           exit "$build_rc"
         fi
         wait "$aura_wait_pid"
+
+    - name: Record build-cache-build-test source manifest
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      run: python3 scripts/ci/ubsan_build_cache.py record --build-dir build --lane "build-test"
+
+    - name: Save build-cache-build-test build directory
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+
+    - name: Prune superseded build-cache-build-test caches
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/ci/ubsan_build_cache.py prune \
+          --prefix "${{ steps.build-cache-toolchain.outputs.prefix }}-" \
+          --keep-key "${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}"
 
     - name: Download aura
       uses: actions/download-artifact@v8
@@ -584,6 +624,10 @@ jobs:
       needs.changes.outputs.code == 'true' ||
       needs.changes.outputs.editors == 'true'
     timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+      packages: read
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
@@ -614,6 +658,25 @@ jobs:
           command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
         fi
 
+    - name: Fingerprint build cache toolchain
+      id: build-cache-toolchain
+      run: |
+        cxx=$(g++ -dumpfullversion -dumpversion)
+        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+        echo "gcc ${cxx} cmake ${cmake_ver}"
+        echo "prefix=build-cache-aura-bin-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore build-cache-aura-bin build directory
+      uses: actions/cache/restore@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.build-cache-toolchain.outputs.prefix }}-
+
+    - name: Normalize restored build-cache-aura-bin build inputs
+      run: python3 scripts/ci/ubsan_build_cache.py prepare --build-dir build --lane "aura-bin"
+
     - name: Build aura
       env:
         AURA_ISSUE_BUILD: none
@@ -634,6 +697,27 @@ jobs:
         if-no-files-found: error
         retention-days: 1
 
+    - name: Record build-cache-aura-bin source manifest
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      run: python3 scripts/ci/ubsan_build_cache.py record --build-dir build --lane "aura-bin"
+
+    - name: Save build-cache-aura-bin build directory
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+
+    - name: Prune superseded build-cache-aura-bin caches
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/ci/ubsan_build_cache.py prune \
+          --prefix "${{ steps.build-cache-toolchain.outputs.prefix }}-" \
+          --keep-key "${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}"
+
   # Issue #5564: the arm64 half of the AOT matrix needs its own aura.
   # The x86 aura-compiler artifact does not run on ubuntu-24.04-arm.
   aura-bin-arm64:
@@ -644,6 +728,10 @@ jobs:
       needs.changes.outputs.code == 'true' ||
       needs.changes.outputs.editors == 'true'
     timeout-minutes: 90
+    permissions:
+      actions: write
+      contents: read
+      packages: read
     runs-on: ubuntu-24.04-arm
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
@@ -674,6 +762,25 @@ jobs:
           command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
         fi
 
+    - name: Fingerprint build cache toolchain
+      id: build-cache-toolchain
+      run: |
+        cxx=$(g++ -dumpfullversion -dumpversion)
+        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+        echo "gcc ${cxx} cmake ${cmake_ver}"
+        echo "prefix=build-cache-aura-bin-arm64-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore build-cache-aura-bin-arm64 build directory
+      uses: actions/cache/restore@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.build-cache-toolchain.outputs.prefix }}-
+
+    - name: Normalize restored build-cache-aura-bin-arm64 build inputs
+      run: python3 scripts/ci/ubsan_build_cache.py prepare --build-dir build --lane "aura-bin-arm64"
+
     - name: Build aura
       env:
         AURA_ISSUE_BUILD: none
@@ -692,6 +799,27 @@ jobs:
           build/ext/libaura_git.so
         if-no-files-found: error
         retention-days: 1
+
+    - name: Record build-cache-aura-bin-arm64 source manifest
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      run: python3 scripts/ci/ubsan_build_cache.py record --build-dir build --lane "aura-bin-arm64"
+
+    - name: Save build-cache-aura-bin-arm64 build directory
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+
+    - name: Prune superseded build-cache-aura-bin-arm64 caches
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/ci/ubsan_build_cache.py prune \
+          --prefix "${{ steps.build-cache-toolchain.outputs.prefix }}-" \
+          --keep-key "${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}"
 
   # Official packages under lib/contrib (#5817). aura test prints the case
   # count. publish --dry-run runs in a temporary git toplevel because the
@@ -948,6 +1076,25 @@ jobs:
           command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
         fi
 
+    - name: Fingerprint build cache toolchain
+      id: build-cache-toolchain
+      run: |
+        cxx=$(g++ -dumpfullversion -dumpversion)
+        cmake_ver=$(cmake --version | awk 'NR==1{print $3}')
+        echo "gcc ${cxx} cmake ${cmake_ver}"
+        echo "prefix=build-cache-issue-farm-objects-${{ runner.os }}-${{ runner.arch }}-gcc${cxx}-cmake${cmake_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore build-cache-issue-farm-objects build directory
+      uses: actions/cache/restore@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.build-cache-toolchain.outputs.prefix }}-
+
+    - name: Normalize restored build-cache-issue-farm-objects build inputs
+      run: python3 scripts/ci/ubsan_build_cache.py prepare --build-dir build --lane "issue-farm-objects"
+
     - name: Build shared issue-farm objects
       env:
         AURA_ISSUE_BUILD: none
@@ -984,6 +1131,27 @@ jobs:
         path: issue-farm-objects.tar
         if-no-files-found: error
         retention-days: 3
+
+    - name: Record build-cache-issue-farm-objects source manifest
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      run: python3 scripts/ci/ubsan_build_cache.py record --build-dir build --lane "issue-farm-objects"
+
+    - name: Save build-cache-issue-farm-objects build directory
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: build
+        key: ${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
+
+    - name: Prune superseded build-cache-issue-farm-objects caches
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/ci/ubsan_build_cache.py prune \
+          --prefix "${{ steps.build-cache-toolchain.outputs.prefix }}-" \
+          --keep-key "${{ steps.build-cache-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}"
 
   issue-farm:
     name: issue-farm (${{ matrix.shard }}/4)
@@ -1623,6 +1791,10 @@ jobs:
   # Each lane restores only its own lane's build-tree cache; ubsan-smoke runs the tests.
   ubsan-compile:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: write
+      contents: read
+      packages: read
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 240
     container:
@@ -1692,6 +1864,15 @@ jobs:
       with:
         path: build_ubsan
         key: ${{ steps.ubsan-toolchain.outputs.key }}-${{ matrix.lane }}-${{ github.sha }}-${{ github.run_id }}
+
+    - name: Prune superseded ubsan caches
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/ci/ubsan_build_cache.py prune \
+          --prefix "${{ steps.ubsan-toolchain.outputs.key }}-${{ matrix.lane }}-" \
+          --keep-key "${{ steps.ubsan-toolchain.outputs.key }}-${{ matrix.lane }}-${{ github.sha }}-${{ github.run_id }}"
 
     - name: Upload ubsan lane binaries
       uses: actions/upload-artifact@v7
