@@ -1135,7 +1135,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 }
             }
             pairs_.set_slot_freelist(i);
-            pair_reuse_freelist_.push_back(i);
+            pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
         }
         trim_pair_tail_after_reclaim(seen_pair.span(), n_pairs);
         // Issue #5518 phase 2: reclaim JIT heap pairs. Armed only in root

@@ -2792,7 +2792,7 @@ bool Evaluator::inrange_slot_tenant_allows(std::size_t idx, bool vector_heap,
     // for every non-kernel principal; tenant 0 is the kernel principal and
     // keeps the documented single-tenant posture. A real mint stores
     // tenant+1, so rec == 0 can only mean 'unstamped', never tenant 0.
-    const auto rec = (idx < stamps.size()) ? stamps[idx] : 0;
+    const auto rec = (idx < stamps.size()) ? stamps.get(idx) : std::uint64_t{0};
     if (rec == 0) {
         if (capability_tenant_id_ == 0)
             return true;
@@ -2823,7 +2823,7 @@ bool Evaluator::inrange_string_tenant_allows(std::size_t idx, std::uint16_t requ
         return true;
     if (idx >= string_slot_tenants_.size())
         return true;
-    const auto rec = string_slot_tenants_[idx];
+    const std::uint64_t rec = string_slot_tenants_.get(idx);
     if (rec == 0)
         return true;
     const auto owner = rec - 1;

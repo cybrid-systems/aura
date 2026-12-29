@@ -13,6 +13,8 @@
 #include <bit>
 #include <stdexcept>
 #include <vector>
+#include <concepts>
+#include <cstdint>
 
 #ifndef AURA_COMPILER_GC_HEAP_REGISTRY_HH
 #include "compiler/gc_heap_registry.hh"
@@ -445,9 +447,10 @@ public:
     // slot ids to `reuse` (the caller's pair_reuse_freelist_). `mirror_void`
     // runs only for slots that were live before this sweep and are now freed
     // (the JIT g_pair_slots mirror must be zeroed for those).
-    template <class MirrorVoidFn>
+    template <class ReuseId, class MirrorVoidFn>
+        requires(std::same_as<ReuseId, std::uint32_t> || std::same_as<ReuseId, std::size_t>)
     std::size_t reclaim_unmarked_pairs(aura::compiler::Mark* seen, std::size_t n,
-                                       std::vector<std::size_t>& reuse, MirrorVoidFn&& mirror_void,
+                                       std::vector<ReuseId>& reuse, MirrorVoidFn&& mirror_void,
                                        std::size_t* out_keep = nullptr) noexcept {
         const std::size_t published = published_.load(std::memory_order_acquire);
         const std::size_t max = std::min(n, published);
@@ -561,7 +564,7 @@ public:
                     while (bits != 0) {
                         const std::size_t bit = static_cast<std::size_t>(std::countr_zero(bits));
                         bits &= (bits - 1);
-                        reuse.push_back(base + word_start + bit);
+                        reuse.push_back(static_cast<ReuseId>(base + word_start + bit));
                     }
                     new_free |= dead_mask;
                     (void)blk->header.mark_bits[w].fetch_and(~dead_mask, std::memory_order_relaxed);

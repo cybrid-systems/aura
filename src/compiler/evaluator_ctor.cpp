@@ -129,6 +129,7 @@ namespace {
             return false;
         const bool swept = g_sched_gc_evaluator->reclaim_tw_unreachable_now();
         (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/true);
+        aura_jit_drain_retired_code_if_quiescent();
         aura::memory::reclaim_allocator_pages_force();
         return swept;
     }

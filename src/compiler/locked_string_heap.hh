@@ -72,6 +72,7 @@
 #include <utility>
 #include <vector>
 
+#include "compiler/tenant_stamp_array.hh"
 #include "compiler/worker_tlab_context.hh" // Issue #6112: per-worker TLAB context
 #include "core/region_heap.hh"             // Issue #6112: direct Slab slab/page allocation
 #include "hash_meta.h"                     // Issue #5146: FNV-1a content index
@@ -1387,7 +1388,7 @@ public:
     std::pair<std::size_t, std::size_t>
     release_unmarked_range(std::span<const aura::compiler::Mark> seen,
                            const std::vector<std::uint8_t>& free_at_mark, std::size_t begin_idx,
-                           std::size_t end_idx, std::vector<std::uint64_t>* tenants = nullptr,
+                           std::size_t end_idx, TenantStampArray* tenants = nullptr,
                            const std::vector<std::uint64_t>* arena_owners = nullptr,
                            std::uint64_t mint_limit = UINT64_MAX) {
         Guard g(mu_, lock_observer_);
@@ -1483,7 +1484,7 @@ public:
     // and release any completely-empty trailing StringSlotStore blocks back to
     // RegionMemoryResource so physical RSS drops after allocation spikes.
     std::size_t trim_dead_tail_blocks(std::size_t marked_strings,
-                                      std::vector<std::uint64_t>* tenants = nullptr) {
+                                      TenantStampArray* tenants = nullptr) {
         size_type keep = 0;
         {
             Guard g(mu_, lock_observer_);

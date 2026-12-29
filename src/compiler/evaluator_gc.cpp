@@ -4640,7 +4640,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     g_pair_slots[i]->cdr = voidv.val;
                                 }
                                 pairs_.set_slot_freelist(i);
-                                pair_reuse_freelist_.push_back(i);
+                                pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
                                 ++st.freed_pairs;
                             }
                             if (i < slot_end && !sweep_started_overdue && sweep_deadline_passed())
@@ -4733,7 +4733,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             g_pair_slots[i]->cdr = voidv.val;
                         }
                         pairs_.set_slot_freelist(i);
-                        pair_reuse_freelist_.push_back(i);
+                        pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
                         ++st.freed_pairs;
                     }
                     st.sweep_cursor = end;
@@ -5750,7 +5750,7 @@ void Evaluator::drain_all_pair_tlabs_locked() noexcept {
             }
             pair_workspace_reachable_.clear(slot_id);
             pairs_.set_owner(slot_id, 0);
-            pair_reuse_freelist_.push_back(slot_id);
+            pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(slot_id));
         },
         [&](std::size_t alloc_count, std::size_t hit_count) {
             if (alloc_count > 0) {
@@ -6410,8 +6410,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
                 sticky_pair_young_blocks_.mark_dirty(blk << 12);
         }
         if (stamps)
-            std::fill_n(pair_slot_tenants_.begin() + static_cast<std::ptrdiff_t>(bulk_start),
-                        bulk_count, stamp);
+            pair_slot_tenants_.fill(bulk_start, bulk_start + bulk_count, stamp);
     }
     std::vector<std::size_t> reused; // freed pairs taken while a cycle runs
     // Issue #5856 stage 11: no valid reuse slot and the whole batch fits the
@@ -6578,8 +6577,8 @@ bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalVal
         std::fill(vector_workspace_reachable_.begin() + static_cast<std::ptrdiff_t>(start),
                   vector_workspace_reachable_.begin() + static_cast<std::ptrdiff_t>(end), 0);
         if (stamps)
-            std::fill(vector_slot_tenants_.begin() + static_cast<std::ptrdiff_t>(start),
-                      vector_slot_tenants_.begin() + static_cast<std::ptrdiff_t>(end), stamp);
+            vector_slot_tenants_.fill(static_cast<std::size_t>(start),
+                                      static_cast<std::size_t>(end), stamp);
         std::fill(vector_arena_owner_.begin() + static_cast<std::ptrdiff_t>(start),
                   vector_arena_owner_.begin() + static_cast<std::ptrdiff_t>(end), arena_id);
         std::uint64_t frame_bytes = 0;
@@ -7315,7 +7314,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         }
                         if (!pairs_.slot_on_freelist(id)) {
                             pairs_.set_slot_freelist(id);
-                            pair_reuse_freelist_.push_back(id);
+                            pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(id));
                             ++reclaimed;
                         }
                     }

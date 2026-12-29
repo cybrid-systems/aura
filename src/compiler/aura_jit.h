@@ -277,6 +277,12 @@ public:
     std::size_t max_aot_snapshots() const noexcept;
     std::size_t aot_snapshot_count() const noexcept;
 
+    // Issue #6338 / #6330: deferred quiescent reclamation of retired JIT
+    // ResourceTrackers so in-flight native frames never hit executable-page UAF.
+    std::size_t retired_tracker_count() const noexcept;
+    std::uint64_t reclaimed_tracker_count() const noexcept;
+    std::size_t drain_retired_if_quiescent() noexcept;
+
     // Register a compiled function with the runtime for closure calls
     void register_function(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,
                            uint32_t arg_count, uint32_t env_count, const char* name = nullptr);

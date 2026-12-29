@@ -84,6 +84,11 @@ static int64_t spec_jit_stub_fn_b(int64_t*, uint32_t) {
     return 2;
 }
 
+extern "C" void aura_jit_frame_enter();
+extern "C" void aura_jit_frame_leave();
+void aura_jit_host_code_enter() noexcept;
+void aura_jit_host_code_leave() noexcept;
+
 int main() {
     // ═══════════════════════════════════════════════════════════
     // Section 1: check_shape_guard — basic cases
@@ -1431,6 +1436,93 @@ int main() {
                          "({} loops each)",
                          ns_m, ns_c, kBenchLoops);
             TEST("4523 AC7: benchmark ran on both paths", ns_m > 0 && ns_c > 0);
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // Issue #6338 / #6330: Deferred quiescent JIT code-page reclamation
+    // ═══════════════════════════════════════════════════════════
+    {
+        std::println("\n--- Issue #6338/#6330: Deferred quiescent JIT reclamation ---");
+        aura::jit::AuraJIT jit;
+        auto compile_const_fn = [&](const char* name, std::int64_t val) {
+            aura::jit::FlatInstruction insts[2] = {};
+            constexpr std::uint32_t kOpConstI64Local = 1;
+            constexpr std::uint32_t kOpReturnLocal = 20;
+            insts[0].opcode = kOpConstI64Local;
+            insts[0].ops[0] = 0;
+            insts[0].ops[1] = static_cast<std::uint32_t>(val);
+            insts[1].opcode = kOpReturnLocal;
+            insts[1].ops[0] = 0;
+            aura::jit::FlatBlock blk{0, insts, 2};
+            std::uint8_t tags[1] = {0};
+            aura::jit::FlatFunction fn{};
+            fn.name = name;
+            fn.entry_block = 0;
+            fn.local_count = 1;
+            fn.arg_count = 0;
+            fn.blocks = &blk;
+            fn.num_blocks = 1;
+            fn.const_tags = tags;
+            return jit.compile(fn);
+        };
+        auto fn_v1 = compile_const_fn("rebind_defer_6338", 11);
+        TEST("6338: v1 compiled", fn_v1 != nullptr);
+        if (fn_v1 != nullptr) {
+            std::int64_t dummy = 0;
+            TEST("6338: v1 returns fixnum 11", fn_v1(&dummy, 0) == (11 << 1));
+            // Simulate an in-flight native JIT frame holding v1 code pages.
+            aura_jit_frame_enter();
+            auto fn_v2 = compile_const_fn("rebind_defer_6338", 22);
+            TEST("6338: v2 compiled via versioned dylib while v1 active", fn_v2 != nullptr);
+            TEST("6338: v1 retired but NOT unmapped while frame active",
+                 jit.retired_tracker_count() >= 1);
+            // v1 MUST still be safely callable while frame is active (no UAF).
+            TEST("6338: v1 still callable during active frame", fn_v1(&dummy, 0) == (11 << 1));
+            if (fn_v2 != nullptr)
+                TEST("6338: v2 returns fixnum 22", fn_v2(&dummy, 0) == (22 << 1));
+            // The generated epilogue leaves its frame before executing ret.
+            // It must return into code that is still mapped.
+            aura_jit_frame_leave();
+            TEST("6338: generated epilogue does not unmap its own return path",
+                 jit.retired_tracker_count() >= 1);
+            TEST("6338: v1 still callable after its simulated epilogue",
+                 fn_v1(&dummy, 0) == (11 << 1));
+            aura_jit_host_code_enter();
+            aura_jit_host_code_leave();
+            TEST("6338: host return reclaimed v1 automatically",
+                 jit.retired_tracker_count() == 0 && jit.reclaimed_tracker_count() >= 1);
+            // A host lookup pins code even before the generated prologue runs.
+            aura_jit_host_code_enter();
+            jit.invalidate("rebind_defer_6338");
+            TEST("6338: host lookup pin retains invalidated code",
+                 jit.retired_tracker_count() >= 1);
+            TEST("6338: pinned v2 remains callable before native entry",
+                 fn_v2 == nullptr || fn_v2(&dummy, 0) == (22 << 1));
+            TEST("6338: lookup does not return invalidated code retained by a pin",
+                 jit.get_function_ptr("rebind_defer_6338") == nullptr);
+            auto fn_v3 = compile_const_fn("rebind_defer_6338", 33);
+            TEST("6338: replacement compiled while host pin active", fn_v3 != nullptr);
+            TEST("6338: lookup selects replacement version",
+                 jit.get_function_ptr("rebind_defer_6338") == reinterpret_cast<void*>(fn_v3));
+            jit.invalidate("rebind_defer_6338");
+            TEST("6338: invalidating a versioned replacement hides every retired version",
+                 jit.get_function_ptr("rebind_defer_6338") == nullptr);
+            fn_v3 = compile_const_fn("rebind_defer_6338", 44);
+            TEST("6338: recompilation after versioned invalidation is visible",
+                 fn_v3 != nullptr &&
+                     jit.get_function_ptr("rebind_defer_6338") == reinterpret_cast<void*>(fn_v3));
+            aura_jit_host_code_leave();
+            TEST("6338: releasing host pin drains retired versions",
+                 jit.retired_tracker_count() == 0);
+            // Repeated rebinds at quiescence keep retired_tracker_count() == 0.
+            for (int iter = 0; iter < 16; ++iter) {
+                jit.invalidate("rebind_defer_6338");
+                auto fn_i = compile_const_fn("rebind_defer_6338", 100 + iter);
+                TEST("6338: iter compile succeeded", fn_i != nullptr);
+            }
+            TEST("6338: 16 rebinds leave zero retired trackers",
+                 jit.retired_tracker_count() == 0 && jit.reclaimed_tracker_count() >= 18);
         }
     }
 

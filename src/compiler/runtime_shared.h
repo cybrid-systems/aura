@@ -601,6 +601,35 @@ extern "C" std::uint32_t aura_pair_gc_armed();
 // deterministically verify conservative full-root scanning and unwind recovery.
 extern "C" std::uint32_t aura_pair_roots_set_force_conservative_for_test(std::uint32_t enable);
 std::uint64_t aura_jit_frames_active();
+// Issue #6338 / #6330: zero-overhead quiescent drain hook for retired JIT
+// executable code pages. Invoked when g_jit_frames_active drops to 0 and
+// retired code is pending, or from idle GC reclaim.
+using AuraJitQuiescentDrainFn = void (*)() noexcept;
+void aura_jit_register_quiescent_drain(AuraJitQuiescentDrainFn fn) noexcept;
+void aura_jit_note_retired_added(std::size_t count) noexcept;
+void aura_jit_note_retired_drained(std::size_t count) noexcept;
+void aura_jit_drain_retired_code_if_quiescent() noexcept;
+bool aura_jit_code_quiescent() noexcept;
+void aura_jit_host_code_enter() noexcept;
+void aura_jit_host_code_leave() noexcept;
+void* aura_jit_host_code_pin() noexcept;
+void aura_jit_host_code_unpin(void* pin) noexcept;
+// Pins retired code from before host lookup until after the native function
+// has returned to its host caller. The generated epilogue runs too early to
+// provide either guarantee.
+class AuraJitHostCodeGuard {
+public:
+    AuraJitHostCodeGuard() noexcept
+        : pin_(aura_jit_host_code_pin()) {}
+    ~AuraJitHostCodeGuard() { aura_jit_host_code_unpin(pin_); }
+    AuraJitHostCodeGuard(const AuraJitHostCodeGuard&) = delete;
+    AuraJitHostCodeGuard& operator=(const AuraJitHostCodeGuard&) = delete;
+    AuraJitHostCodeGuard(AuraJitHostCodeGuard&&) = delete;
+    AuraJitHostCodeGuard& operator=(AuraJitHostCodeGuard&&) = delete;
+
+private:
+    void* pin_;
+};
 
 // Slot free list for reclaimed JIT heap pairs (thread-local: a slot freed by
 // the sweep is reused by the same thread's next cons).

@@ -1320,21 +1320,121 @@ extern "C" std::uint32_t aura_pair_gc_armed() {
 // every return; an unwind that skips the leave leaks the count upward, which
 // keeps the sweep off (safe direction).
 static std::atomic<std::uint64_t> g_jit_frames_active{0};
+static std::atomic<std::size_t> g_jit_retired_code_count{0};
+static std::atomic<AuraJitQuiescentDrainFn> g_jit_quiescent_drain_fn{nullptr};
+
+void aura_jit_register_quiescent_drain(AuraJitQuiescentDrainFn fn) noexcept {
+    g_jit_quiescent_drain_fn.store(fn, std::memory_order_release);
+}
+
+void aura_jit_note_retired_added(std::size_t count) noexcept {
+    if (count != 0)
+        g_jit_retired_code_count.fetch_add(count, std::memory_order_release);
+}
+
+void aura_jit_note_retired_drained(std::size_t count) noexcept {
+    if (count == 0)
+        return;
+    std::size_t cur = g_jit_retired_code_count.load(std::memory_order_acquire);
+    while (cur != 0) {
+        const std::size_t next = (cur > count) ? (cur - count) : 0;
+        if (g_jit_retired_code_count.compare_exchange_weak(cur, next, std::memory_order_acq_rel,
+                                                           std::memory_order_acquire))
+            return;
+    }
+}
+
+// Shard host pins by OS thread so concurrent closure calls do not bounce one
+// global cache line. The guard remembers its shard across fiber migration.
+struct alignas(128) AuraJitHostPinShard {
+    std::atomic<std::uint64_t> pins{0};
+};
+constexpr std::size_t kAuraJitHostPinShards = 32;
+static std::array<AuraJitHostPinShard, kAuraJitHostPinShards> g_jit_host_pin_shards{};
+static std::atomic<std::size_t> g_jit_host_pin_next_shard{0};
+static thread_local AuraJitHostPinShard* tl_jit_host_pin_shard = nullptr;
+static std::atomic<std::uint64_t> g_jit_host_code_pins{0};
+
+static bool aura_jit_host_pins_empty() noexcept {
+    if (g_jit_host_code_pins.load(std::memory_order_seq_cst) != 0)
+        return false;
+    for (const auto& shard : g_jit_host_pin_shards) {
+        if (shard.pins.load(std::memory_order_seq_cst) != 0)
+            return false;
+    }
+    return true;
+}
+
+bool aura_jit_code_quiescent() noexcept {
+    // Dekker pairing with host entry: retirement unpublishes the old code,
+    // then checks for readers; a reader publishes its pin, then looks up code.
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    return aura_jit_host_pins_empty() && g_jit_frames_active.load(std::memory_order_seq_cst) == 0;
+}
+
+void aura_jit_drain_retired_code_if_quiescent() noexcept {
+    if (g_jit_retired_code_count.load(std::memory_order_acquire) == 0)
+        return;
+    if (!aura_jit_code_quiescent())
+        return;
+    if (const auto drain = g_jit_quiescent_drain_fn.load(std::memory_order_acquire);
+        drain != nullptr) {
+        drain();
+    }
+}
+
+void* aura_jit_host_code_pin() noexcept {
+    if (tl_jit_host_pin_shard == nullptr) {
+        const auto index = g_jit_host_pin_next_shard.fetch_add(1, std::memory_order_relaxed) %
+                           kAuraJitHostPinShards;
+        tl_jit_host_pin_shard = &g_jit_host_pin_shards.at(index);
+    }
+    auto* const shard = tl_jit_host_pin_shard;
+    shard->pins.fetch_add(1, std::memory_order_seq_cst);
+    return shard;
+}
+
+void aura_jit_host_code_unpin(void* pin) noexcept {
+    auto* shard = static_cast<AuraJitHostPinShard*>(pin);
+    const auto previous = shard->pins.fetch_sub(1, std::memory_order_acq_rel);
+#if defined(__cpp_contracts)
+    contract_assert(previous != 0);
+#endif
+    if (previous == 1 && g_jit_retired_code_count.load(std::memory_order_acquire) != 0)
+        aura_jit_drain_retired_code_if_quiescent();
+}
+
+void aura_jit_host_code_enter() noexcept {
+    g_jit_host_code_pins.fetch_add(1, std::memory_order_seq_cst);
+}
+
+void aura_jit_host_code_leave() noexcept {
+    const auto previous = g_jit_host_code_pins.fetch_sub(1, std::memory_order_acq_rel);
+#if defined(__cpp_contracts)
+    contract_assert(previous != 0);
+#endif
+    if (previous == 1 && g_jit_retired_code_count.load(std::memory_order_acquire) != 0)
+        aura_jit_drain_retired_code_if_quiescent();
+}
 
 extern "C" void aura_jit_frame_enter() {
-    g_jit_frames_active.fetch_add(1, std::memory_order_relaxed);
+    g_jit_frames_active.fetch_add(1, std::memory_order_seq_cst);
 }
 
 extern "C" void aura_jit_frame_leave() {
+    // Called by the generated epilogue BEFORE the native return instruction.
+    // Never unmap code here: the caller itself may be a retired function.
+    // Host guards, later compilation/invalidation, and idle GC perform drains.
     std::uint64_t cur = g_jit_frames_active.load(std::memory_order_relaxed);
     while (cur != 0) {
-        if (g_jit_frames_active.compare_exchange_weak(cur, cur - 1, std::memory_order_relaxed))
+        if (g_jit_frames_active.compare_exchange_weak(cur, cur - 1, std::memory_order_acq_rel,
+                                                      std::memory_order_relaxed))
             return;
     }
 }
 
 std::uint64_t aura_jit_frames_active() {
-    return g_jit_frames_active.load(std::memory_order_relaxed);
+    return g_jit_frames_active.load(std::memory_order_acquire);
 }
 
 // ── Issue #5518: pair id recycling ────────────────────────────────────

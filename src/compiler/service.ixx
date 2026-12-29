@@ -9663,6 +9663,7 @@ public:
         // ceiling deopted once (that turned sum(100000) into ~50us/call).
         if (slot.state.load(std::memory_order_acquire) == 3)
             return std::nullopt;
+        const AuraJitHostCodeGuard host_code_guard;
         auto fn = slot.fn.load(std::memory_order_acquire);
         if (!fn)
             return std::nullopt;

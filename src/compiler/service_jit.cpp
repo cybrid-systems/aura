@@ -447,6 +447,7 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
     }
     if (aura::compiler::typed_audit::jit_execute_commit_readiness_blocked())
         return std::nullopt;
+    const AuraJitHostCodeGuard host_code_guard;
     auto fn_ptr = jit_.get_function_ptr(entry.name.c_str());
     if (!fn_ptr && try_jit_scalar_override_for_test_)
         fn_ptr = reinterpret_cast<void*>(try_jit_scalar_override_for_test_);

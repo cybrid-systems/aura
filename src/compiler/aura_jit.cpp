@@ -5878,14 +5878,90 @@ namespace {
     };
 } // namespace
 // C standard library functions (declared in <cstdio>, registered as JIT symbols)
+} // namespace aura::jit
+// Issue #6338 / #6330: defined in runtime_ssot.cpp (declared in runtime_shared.h).
+bool aura_jit_code_quiescent() noexcept;
+using AuraJitQuiescentDrainFn = void (*)() noexcept;
+void aura_jit_register_quiescent_drain(AuraJitQuiescentDrainFn fn) noexcept;
+void aura_jit_note_retired_added(std::size_t count) noexcept;
+void aura_jit_note_retired_drained(std::size_t count) noexcept;
+namespace aura::jit {
+
 struct AuraJIT::Impl {
+    static std::mutex& live_registry_mtx() noexcept {
+        static std::mutex mtx;
+        return mtx;
+    }
+    static std::vector<Impl*>& live_registry() noexcept {
+        static std::vector<Impl*> list;
+        return list;
+    }
+    static void drain_all_live_if_quiescent() noexcept {
+        if (!aura_jit_code_quiescent())
+            return;
+        const std::scoped_lock<std::mutex> lock(live_registry_mtx());
+        for (Impl* impl : live_registry()) {
+            if (impl == nullptr)
+                continue;
+            (void)impl->try_drain_retired_if_quiescent();
+        }
+    }
+
+    Impl() {
+        {
+            const std::scoped_lock<std::mutex> lock(live_registry_mtx());
+            live_registry().push_back(this);
+        }
+        aura_jit_register_quiescent_drain(&Impl::drain_all_live_if_quiescent);
+    }
+    ~Impl() {
+        {
+            const std::scoped_lock<std::mutex> lock(live_registry_mtx());
+            auto& list = live_registry();
+            list.erase(std::remove(list.begin(), list.end(), this), list.end());
+        }
+        const std::scoped_lock<std::mutex> compile_lock(compile_mtx_);
+        (void)drain_retired_if_quiescent_locked(/*force_shutdown=*/true);
+    }
+    Impl(const Impl&) = delete;
+    Impl& operator=(const Impl&) = delete;
+
     std::unique_ptr<llvm::orc::LLJIT> jit;
     llvm::orc::JITDylib* main_dylib = nullptr;
     std::atomic<std::uint64_t> module_counter{0};
     std::atomic<bool> initialized{false};
     bool optimize = true;
 
+    std::size_t retired_tracker_count_relaxed() const noexcept {
+        return retired_count_.load(std::memory_order_acquire);
+    }
+    std::uint64_t reclaimed_tracker_count_relaxed() const noexcept {
+        return reclaimed_count_.load(std::memory_order_relaxed);
+    }
+
 private:
+    class RetiredTracker {
+    public:
+        RetiredTracker(llvm::orc::ResourceTrackerSP retired_tracker,
+                       llvm::orc::JITDylib* retired_dylib, std::string retired_name)
+            : tracker(std::move(retired_tracker))
+            , versioned_dylib(retired_dylib)
+            , name(std::move(retired_name)) {}
+
+    private:
+        friend struct AuraJIT::Impl;
+        llvm::orc::ResourceTrackerSP tracker;
+        llvm::orc::JITDylib* versioned_dylib = nullptr;
+        std::string name;
+    };
+
+    std::vector<RetiredTracker> retired_trackers_;
+    std::unordered_map<std::string, llvm::orc::JITDylib*, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        fn_versioned_dylibs_;
+    std::atomic<std::size_t> retired_count_{0};
+    std::atomic<std::uint64_t> reclaimed_count_{0};
+    std::uint64_t versioned_dylib_seq_{0};
     // Issue #6167: guards one-time LLJIT/runtime-symbol initialization;
     // never nested inside compile_mtx_. Recursive so runtime reset hooks
     // cannot deadlock a re-entrant init() on the same thread.
@@ -6015,49 +6091,121 @@ public:
         uint8_t source_marker = 0;
         uint32_t provenance = 0;
     };
-    // Per-function resource trackers for hot-swap (remove old module, add new one)
-    llvm::orc::ResourceTrackerSP get_or_create_tracker(const std::string& name,
-                                                       Metrics* metrics = nullptr,
-                                                       std::uint64_t compile_epoch = 0) {
-        // Remove old tracker/module for this name before creating a new one.
-        // This fixes duplicate symbol errors when the same function name
-        // is compiled from different eval() calls (e.g., inlined lambdas).
+    // Issue #6338 / #6330: move a superseded ResourceTracker onto the
+    // deferred-reclamation queue instead of calling remove() while native
+    // JIT frames may still execute instructions on its pages.
+    void retire_tracker_locked(std::string name, FnTrackerEntry& entry) {
+        if (!entry.tracker)
+            return;
+        llvm::orc::JITDylib* versioned = nullptr;
+        if (const auto dylib_it = fn_versioned_dylibs_.find(name);
+            dylib_it != fn_versioned_dylibs_.end()) {
+            versioned = dylib_it->second;
+            fn_versioned_dylibs_.erase(dylib_it);
+        }
+        retired_trackers_.push_back(
+            RetiredTracker(std::move(entry.tracker), versioned, std::move(name)));
+        retired_count_.store(retired_trackers_.size(), std::memory_order_release);
+        aura_jit_note_retired_added(1);
+    }
+    std::size_t drain_retired_if_quiescent_locked(bool force_shutdown = false) noexcept {
+        if (retired_trackers_.empty()) {
+            retired_count_.store(0, std::memory_order_release);
+            return 0;
+        }
+        if (!force_shutdown && !aura_jit_code_quiescent())
+            return 0;
+#if defined(__cpp_contracts)
+        // The unpublished retired code has no remaining readers. New readers
+        // may now enter the replacement code, so do not re-read global state.
+        contract_assert(!retired_trackers_.empty());
+#endif
+        const std::size_t drained = retired_trackers_.size();
+        std::vector<RetiredTracker> to_free;
+        to_free.swap(retired_trackers_);
+        retired_count_.store(0, std::memory_order_release);
+        for (auto& item : to_free) {
+            if (item.tracker) {
+                if (auto err = item.tracker->remove())
+                    llvm::consumeError(std::move(err));
+            }
+            if (item.versioned_dylib != nullptr && jit) {
+                if (auto err = jit->getExecutionSession().removeJITDylib(*item.versioned_dylib))
+                    llvm::consumeError(std::move(err));
+            }
+        }
+        reclaimed_count_.fetch_add(drained, std::memory_order_relaxed);
+        aura_jit_note_retired_drained(drained);
+        return drained;
+    }
+    std::size_t try_drain_retired_if_quiescent() noexcept {
+        if (retired_count_.load(std::memory_order_acquire) == 0)
+            return 0;
+        if (!aura_jit_code_quiescent())
+            return 0;
+        std::unique_lock<std::mutex> lock(compile_mtx_, std::try_to_lock);
+        if (!lock.owns_lock())
+            return 0;
+        return drain_retired_if_quiescent_locked(/*force_shutdown=*/false);
+    }
+    // Per-function resource trackers for hot-swap (retire old module safely,
+    // add new one; uses a versioned JITDylib when an older version of the
+    // same symbol is still executing on another fiber).
+    std::pair<llvm::orc::ResourceTrackerSP, llvm::orc::JITDylib*>
+    get_or_create_tracker(const std::string& name, Metrics* metrics = nullptr,
+                          std::uint64_t compile_epoch = 0) {
         auto it = fn_trackers_.find(name);
-        if (it != fn_trackers_.end()) {
-            // Drop the published pointer before freeing the code so a hit
-            // that starts after this point misses and waits on compile_mtx_
-            // instead of calling the module we are about to remove.
+        uint8_t prev_marker = 0;
+        uint32_t prev_prov = 0;
+        const bool had_prev = (it != fn_trackers_.end());
+        if (had_prev) {
+            prev_marker = it->second.source_marker;
+            prev_prov = it->second.provenance;
             {
                 std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
                 compile_fns_.erase(name);
             }
             if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
                 aura::compiler::stackmap::unregister_jit_stackmap(name);
-            // Remove old module from JITDylib before adding the new one.
-            // This is the "hot-swap" path: a function with the same name
-            // (e.g., re-compiled inlined lambda) replaces the old version.
-            if (it->second.tracker) {
-                if (auto err = it->second.tracker->remove())
-                    llvm::consumeError(std::move(err));
-            }
+            retire_tracker_locked(name, it->second);
+            note_tracker_dropped_locked(it->second);
             if (metrics)
                 metrics->hot_swap_count.fetch_add(1, std::memory_order_relaxed);
         }
-        auto rt = main_dylib->createResourceTracker();
+        (void)drain_retired_if_quiescent_locked(/*force_shutdown=*/false);
+        bool symbol_still_in_main_dylib = false;
+        for (const auto& retired_entry : retired_trackers_) {
+            if (retired_entry.versioned_dylib == nullptr && retired_entry.name == name) {
+                symbol_still_in_main_dylib = true;
+                break;
+            }
+        }
+        llvm::orc::JITDylib* target_dylib = main_dylib;
+        llvm::orc::ResourceTrackerSP tracker;
+        if (symbol_still_in_main_dylib) {
+            const std::string vd_name = "__aura_jit_v_" + std::to_string(++versioned_dylib_seq_);
+            if (auto jd_or = jit->createJITDylib(vd_name)) {
+                target_dylib = &*jd_or;
+                target_dylib->addToLinkOrder(*main_dylib);
+                tracker = target_dylib->getDefaultResourceTracker();
+                fn_versioned_dylibs_[name] = target_dylib;
+            } else {
+                llvm::consumeError(jd_or.takeError());
+                tracker = main_dylib->createResourceTracker();
+            }
+        } else {
+            tracker = main_dylib->createResourceTracker();
+        }
         FnTrackerEntry entry;
-        entry.tracker = rt;
+        entry.tracker = tracker;
         entry.compile_epoch = compile_epoch;
         entry.deopt_pending = false;
-        // Preserve MacroIntroduced tag across hot-swap recompile when
-        // the prior entry had it (until the new compile re-stamps).
-        if (it != fn_trackers_.end()) {
-            entry.source_marker = it->second.source_marker;
-            entry.provenance = it->second.provenance;
+        if (had_prev) {
+            entry.source_marker = prev_marker;
+            entry.provenance = prev_prov;
         }
-        if (it != fn_trackers_.end())
-            note_tracker_dropped_locked(it->second);
         fn_trackers_[name] = std::move(entry);
-        return rt;
+        return {tracker, target_dylib};
     }
     // Issue #193: per-function unhandled-opcode counter map.
     // Keyed by function name. Each compile() call records
@@ -7360,10 +7508,11 @@ public:
                         fn_ptr = cached->second.fn;
                 }
                 if (fn_ptr == nullptr) {
-                    const auto rt = get_or_create_tracker(fn_name, metrics, gens[kGenBridge]);
+                    const auto [tracker, target_dylib] =
+                        get_or_create_tracker(fn_name, metrics, gens[kGenBridge]);
                     auto buf = llvm::MemoryBuffer::getMemBufferCopy(
                         llvm::StringRef(object_bytes.data(), object_bytes.size()), fn_name);
-                    if (auto err = jit->addObjectFile(rt, std::move(buf))) {
+                    if (auto err = jit->addObjectFile(tracker, std::move(buf))) {
                         llvm::consumeError(std::move(err));
                         fprintf(stderr, "JIT: addObjectFile failed\n");
                         if (metrics)
@@ -7372,7 +7521,7 @@ public:
                         // Issue #6235: always consume Expected<ExecutorSymbolDef>
                         // errors on lookup failure to prevent abort() under
                         // LLVM_ENABLE_ABI_BREAKING_CHECKS and ErrorInfo leaks.
-                        auto sym = jit->lookup(fn_name);
+                        auto sym = jit->lookup(*target_dylib, fn_name);
                         if (!sym) {
                             llvm::consumeError(sym.takeError());
                             fprintf(stderr, "JIT: lookup failed\n");
@@ -7467,6 +7616,14 @@ public:
         {
             const std::scoped_lock<std::mutex> lock(compile_mtx_);
             const auto it = fn_trackers_.find(name);
+            // Retired code remains mapped only for callers that already hold it.
+            // An invalidated name must not resolve to that old code again.
+            if (it == fn_trackers_.end() && !retired_trackers_.empty()) {
+                for (const auto& retired_entry : retired_trackers_) {
+                    if (retired_entry.name == name)
+                        return nullptr;
+                }
+            }
             if (it != fn_trackers_.end() && it->second.deopt_pending) {
                 if (metrics)
                     metrics->deopt_pending_invoke_fallbacks.fetch_add(1, std::memory_order_relaxed);
@@ -7478,7 +7635,10 @@ public:
                 aura_macro_hygiene_production_fail_closed() != 0) {
                 hygiene_refuse = true;
             } else {
-                auto sym = jit->lookup(name);
+                const auto versioned = fn_versioned_dylibs_.find(name);
+                auto sym = versioned != fn_versioned_dylibs_.end()
+                               ? jit->lookup(*versioned->second, name)
+                               : jit->lookup(name);
                 if (sym) {
                     resolved = sym->toPtr<void*>();
                 } else {
@@ -7550,6 +7710,15 @@ AuraJIT::AuraJIT()
 AuraJIT::~AuraJIT() = default;
 bool AuraJIT::available() const {
     return impl_ && impl_->initialized.load(std::memory_order_acquire);
+}
+std::size_t AuraJIT::retired_tracker_count() const noexcept {
+    return impl_ ? impl_->retired_tracker_count_relaxed() : 0;
+}
+std::uint64_t AuraJIT::reclaimed_tracker_count() const noexcept {
+    return impl_ ? impl_->reclaimed_tracker_count_relaxed() : 0;
+}
+std::size_t AuraJIT::drain_retired_if_quiescent() noexcept {
+    return impl_ ? impl_->try_drain_retired_if_quiescent() : 0;
 }
 std::uint64_t AuraJIT::peak_concurrent_compiles() const noexcept {
     return impl_ ? impl_->peak_concurrent_compiles() : 0;
@@ -7886,12 +8055,13 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
         } else {
             auto buf = llvm::MemoryBuffer::getMemBufferCopy(
                 llvm::StringRef(object_bytes.data(), object_bytes.size()), name);
-            auto rt = impl_->get_or_create_tracker(std::string(name), &metrics_);
-            if (auto err = impl_->jit->addObjectFile(rt, std::move(buf))) {
+            const auto [tracker, target_dylib] =
+                impl_->get_or_create_tracker(std::string(name), &metrics_);
+            if (auto err = impl_->jit->addObjectFile(tracker, std::move(buf))) {
                 llvm::consumeError(std::move(err));
                 return nullptr;
             }
-            auto sym = impl_->jit->lookup(std::string(name));
+            auto sym = impl_->jit->lookup(*target_dylib, std::string(name));
             if (!sym) {
                 llvm::consumeError(sym.takeError());
                 return nullptr;
@@ -8109,22 +8279,22 @@ void AuraJIT::invalidate(const char* name) {
     // does on a hot-swap; we're exposing it publicly so the
     // CompilerService can call it on (re)define without going
     // through the compile path.
+    {
+        const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+        impl_->compile_fns_.erase(n);
+    }
+    if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
+        aura::compiler::stackmap::unregister_jit_stackmap(n);
     const auto it = impl_->fn_trackers_.find(n);
     if (it != impl_->fn_trackers_.end()) {
-        if (it->second.tracker) {
-            if (auto err = it->second.tracker->remove())
-                llvm::consumeError(std::move(err));
-        }
+        impl_->retire_tracker_locked(it->first, it->second);
         impl_->note_tracker_dropped_locked(it->second);
         impl_->fn_trackers_.erase(it);
     }
+    (void)impl_->drain_retired_if_quiescent_locked(/*force_shutdown=*/false);
     // Issue #993: also drop unhandled-opcode counters so hot-swap
     // / multi-agent sessions do not accumulate dead keys forever.
     impl_->fn_unhandled_counts_.erase(n);
-    if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
-        aura::compiler::stackmap::unregister_jit_stackmap(n);
-    const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
-    impl_->compile_fns_.erase(n);
 }
 // Issue #1514: partial recompile — evict native code for a define
 // so the next exec recompiles only that function. Records dirty
@@ -8181,17 +8351,27 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
     // Issue #6167: prefix invalidation invalidates every in-flight compile
     // whose name shares this base prefix.
     impl_->bump_prefix_generation_locked(p);
+    {
+        const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
+        for (auto it = impl_->compile_fns_.begin(); it != impl_->compile_fns_.end();) {
+            if (it->first == p || it->first.rfind(p_hash, 0) == 0) {
+                it = impl_->compile_fns_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    if (aura::compiler::stackmap::unregister_jit_stackmap_prefix != nullptr)
+        aura::compiler::stackmap::unregister_jit_stackmap_prefix(p);
     for (auto it = impl_->fn_trackers_.begin(); it != impl_->fn_trackers_.end();) {
         if (it->first == p || it->first.rfind(p_hash, 0) == 0) {
-            if (it->second.tracker) {
-                if (auto err = it->second.tracker->remove())
-                    llvm::consumeError(std::move(err));
-            }
+            impl_->retire_tracker_locked(it->first, it->second);
             it = impl_->erase_tracker_locked(it);
         } else {
             ++it;
         }
     }
+    (void)impl_->drain_retired_if_quiescent_locked(/*force_shutdown=*/false);
     // Issue #993: erase matching unhandled counters.
     for (auto it = impl_->fn_unhandled_counts_.begin(); it != impl_->fn_unhandled_counts_.end();) {
         if (it->first == p || it->first.rfind(p_hash, 0) == 0)
@@ -8201,16 +8381,6 @@ void AuraJIT::invalidate_prefix(const char* prefix) {
     }
     // Issue #1516: drop matching per-function AOT snapshots.
     impl_->erase_aot_snapshots_with_prefix_locked(p, &metrics_);
-    if (aura::compiler::stackmap::unregister_jit_stackmap_prefix != nullptr)
-        aura::compiler::stackmap::unregister_jit_stackmap_prefix(p);
-    const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
-    for (auto it = impl_->compile_fns_.begin(); it != impl_->compile_fns_.end();) {
-        if (it->first == p || it->first.rfind(p_hash, 0) == 0) {
-            it = impl_->compile_fns_.erase(it);
-        } else {
-            ++it;
-        }
-    }
 }
 // Wave2: set-code / mark_all_defines_dirty bulk path.
 // One linear-live scan + one compile_mtx_ session tears down every
@@ -8223,24 +8393,22 @@ std::size_t AuraJIT::invalidate_all() noexcept {
     // Issue #6167: global generation bump drops every in-flight compile.
     impl_->bump_global_generation();
     (void)aura_jit_linear_live_closure_scan();
-    std::size_t n = 0;
-    for (auto& [name, tr] : impl_->fn_trackers_) {
-        if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
-            aura::compiler::stackmap::unregister_jit_stackmap(name);
-        if (tr.tracker) {
-            if (auto err = tr.tracker->remove())
-                llvm::consumeError(std::move(err));
-        }
-        ++n;
-    }
-    impl_->fn_trackers_.clear();
-    impl_->deopt_pending_live_.store(0, std::memory_order_release);
-    impl_->fn_unhandled_counts_.clear();
-    impl_->clear_aot_snapshots_locked(&metrics_);
     {
         const std::unique_lock<std::shared_mutex> lock(impl_->fn_compile_mtx_);
         impl_->compile_fns_.clear();
     }
+    std::size_t n = 0;
+    for (auto& [name, tr] : impl_->fn_trackers_) {
+        if (aura::compiler::stackmap::unregister_jit_stackmap != nullptr)
+            aura::compiler::stackmap::unregister_jit_stackmap(name);
+        impl_->retire_tracker_locked(name, tr);
+        ++n;
+    }
+    impl_->fn_trackers_.clear();
+    (void)impl_->drain_retired_if_quiescent_locked(/*force_shutdown=*/false);
+    impl_->deopt_pending_live_.store(0, std::memory_order_release);
+    impl_->fn_unhandled_counts_.clear();
+    impl_->clear_aot_snapshots_locked(&metrics_);
     return n;
 }
 // Issue #1477: JIT-side dual-epoch fence.
@@ -8544,6 +8712,15 @@ uint32_t AuraJIT::fn_provenance(const char*) const {
 void AuraJIT::invalidate(const char*) {}
 void AuraJIT::invalidate_prefix(const char*) {}
 std::size_t AuraJIT::invalidate_all() noexcept {
+    return 0;
+}
+std::size_t AuraJIT::retired_tracker_count() const noexcept {
+    return 0;
+}
+std::uint64_t AuraJIT::reclaimed_tracker_count() const noexcept {
+    return 0;
+}
+std::size_t AuraJIT::drain_retired_if_quiescent() noexcept {
     return 0;
 }
 bool AuraJIT::partial_recompile(const char* name, const std::uint32_t* dirty_block_ids,

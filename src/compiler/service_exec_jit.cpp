@@ -290,6 +290,7 @@ namespace {
             return 0;
         if (t_jit_osr_busy)
             return 0;
+        const AuraJitHostCodeGuard host_code_guard;
         auto* fnp = st.jit->get_function_ptr(fn_name);
         if (!fnp)
             return 0;
@@ -1212,6 +1213,7 @@ namespace {
         return std::unexpected(
             aura::diag::Diagnostic{aura::diag::ErrorKind::TypeError, "commit-readiness-refused"});
     }
+    const AuraJitHostCodeGuard host_code_guard;
     auto fn_ptr = jit_.get_function_ptr(entry.name.c_str());
     if (!fn_ptr) {
         return std::unexpected(aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,

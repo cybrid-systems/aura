@@ -10448,10 +10448,11 @@ private:
     // (internal push, not a cons/list mint). A mint stores tenant+1 so
     // tenant 0 is distinct from that hole. Not process-global — g_pair_slot_tenants
     // stays the JIT tail (#4057).
-    std::vector<std::uint64_t> pair_slot_tenants_;
+    ::aura::compiler::TenantStampArray pair_slot_tenants_;
     // Issue #4459 / #5740: dead pair slots reused in place via stable-block
     // CellBitmap + per-thread PairTlabRegistry.
-    std::vector<std::size_t> pair_reuse_freelist_;
+    // PairHeap addresses at most 33.5M slots, so 32-bit ids are exact.
+    std::vector<std::uint32_t> pair_reuse_freelist_;
     PairTlabRegistry pair_tlab_registry_;
     std::atomic<std::uint64_t> pair_tlab_epoch_{1};
 
@@ -12025,7 +12026,7 @@ private:
     // Issue #4428: owner record parallel to string_heap_. Same encoding as
     // pair_slot_tenants_ (0 = never stamped, else tenant+1). Writers hold
     // alloc_storage_lock_ (push_string_heap and the user string constructors).
-    std::vector<std::uint64_t> string_slot_tenants_;
+    ::aura::compiler::TenantStampArray string_slot_tenants_;
     // Snapshot of string_heap_.mint_serial_limit() at the current full
     // reclaim's mark start; read by release_unreachable_string_slots.
     std::uint64_t string_mint_limit_at_mark_ = 0;
@@ -12775,7 +12776,7 @@ private:
     std::vector<EvalVector> vector_heap_;
     // Issue #4298: owner record parallel to vector_heap_. Same encoding as
     // pair_slot_tenants_ (0 = never stamped, else tenant+1).
-    std::vector<std::uint64_t> vector_slot_tenants_;
+    ::aura::compiler::TenantStampArray vector_slot_tenants_;
     // Issue #4459: dead vector slots. clear() keeps capacity so the next
     // make-vector of the same length does not allocate.
     std::vector<std::size_t> vector_reuse_freelist_;
@@ -14124,7 +14125,7 @@ public:
     // Issue #4543: test read of the #4428 owner record (0 = never stamped).
     [[nodiscard]] std::uint64_t string_slot_tenant_record_for_test(std::size_t idx) const {
         std::scoped_lock lock(alloc_storage_lock_);
-        return idx < string_slot_tenants_.size() ? string_slot_tenants_[idx] : 0;
+        return idx < string_slot_tenants_.size() ? string_slot_tenants_.get(idx) : 0;
     }
     // Issue #4613: publish a hash table into the evaluator's hash free
     // list. A table the file-mode reclaim proved unreachable was freed

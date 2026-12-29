@@ -6079,6 +6079,8 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return rebase_ir_cell_out(out);
         return closure_dispatch_leave_native();
     }
+    // Issues #6338/#6330: pin before resolving any native closure pointer.
+    const AuraJitHostCodeGuard host_code_guard;
     // Issue #157 Phase 2 + #1361: shared table lock (always) + workspace read.
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     aura_lock_workspace_read();
