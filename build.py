@@ -267,8 +267,11 @@ def cmd_lint():
     if not ruff:
         fail("ruff not found — pip install -r requirements-dev.txt")
         return 1
+    # Ruff's per-file cache keys on file content, so a deleted project module
+    # (root wait_utils.py) can leave stale local import-sorting results while a
+    # fresh CI checkout fails. Full scan takes <0.1s; keep gate == CI.
     if fix:
-        r = run([ruff, "check", ".", "--fix", "--unsafe-fixes"], cwd=ROOT)
+        r = run([ruff, "check", "--no-cache", ".", "--fix", "--unsafe-fixes"], cwd=ROOT)
         if r != 0:
             fail("ruff check --fix failed")
             return r
@@ -278,7 +281,7 @@ def cmd_lint():
             return r
         ok("lint fixed and formatted")
         return 0
-    r = run([ruff, "check", "."], cwd=ROOT)
+    r = run([ruff, "check", "--no-cache", "."], cwd=ROOT)
     if r != 0:
         fail("ruff check failed — run ./build.py lint --fix")
         return r

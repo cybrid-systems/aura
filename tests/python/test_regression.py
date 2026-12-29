@@ -14,10 +14,11 @@ import tempfile
 import time
 from pathlib import Path
 
-import wait_utils
 from _aura_harness import AURA_BIN as AURA
 from aura_file_runner import SnippetSpec, run_snippet_suite
 from regression_cases import load_regression_cases
+
+import wait_utils
 
 REPO = Path(__file__).resolve().parents[2]  # #1932 repo root
 

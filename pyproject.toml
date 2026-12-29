@@ -10,6 +10,11 @@ target-version = "py310"
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["E501"]  # test fixtures and fuzz generators often exceed line length
 
+[tool.ruff.lint.isort]
+# Tests import the shared tests/python/wait_utils.py module directly after the
+# root symlink was removed in v0.3.16. Keep it first-party in every checkout.
+known-first-party = ["wait_utils"]
+
 [tool.ruff.lint.per-file-ignores]
 # Issue #1935: restored fuzz drivers inject path bootstrap before stdlib imports.
 "tests/fuzz/drivers/*.py" = ["E402"]
