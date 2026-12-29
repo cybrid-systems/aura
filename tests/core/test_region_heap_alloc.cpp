@@ -447,7 +447,61 @@ bool test_startup_bump_arena() {
 }
 } // namespace
 
+
+bool test_multiworker_compact_partial_reuse() {
+    std::println("--- #6340: 24-worker partial reuse and bounded large-class TCache ---");
+    aura::region_heap::RegionHeap heap;
+    if (heap.region_bytes() != 64uz * 1024) {
+        std::println("FAIL: #6340 default region_bytes={} expected 65536", heap.region_bytes());
+        return false;
+    }
+    constexpr int kWorkers = 24;
+    std::vector<std::thread> workers;
+    workers.reserve(kWorkers);
+    std::atomic<bool> failed{false};
+    for (int w = 0; w < kWorkers; ++w) {
+        workers.emplace_back([&]() {
+            std::vector<void*> ptrs;
+            ptrs.reserve(8);
+            for (int r = 0; r < 4; ++r) {
+                void* p4k = heap.alloc(4096);
+                void* p16k = heap.alloc(16384);
+                void* p64 = heap.alloc(64);
+                if (!p4k || !p16k || !p64) {
+                    failed.store(true, std::memory_order_relaxed);
+                    return;
+                }
+                ptrs.push_back(p4k);
+                ptrs.push_back(p16k);
+                heap.free_sized(p64, 64);
+            }
+            for (std::size_t i = 0; i < ptrs.size(); i += 2) {
+                heap.free_sized(ptrs[i], 4096);
+                heap.free_sized(ptrs[i + 1], 16384);
+            }
+        });
+    }
+    for (auto& t : workers)
+        t.join();
+    if (failed.load()) {
+        std::println("FAIL: #6340 allocation failure");
+        return false;
+    }
+    (void)heap.scavenge_free_regions(/*force_all=*/true);
+    const auto snap = heap.snapshot();
+    if (snap.superblocks > 4 || snap.committed_bytes > 4uz * 1024 * 1024) {
+        std::println("FAIL: #6340 superblocks={} committed={} (expected <=4 sb, <=4MiB)",
+                     snap.superblocks, snap.committed_bytes);
+        return false;
+    }
+    std::println("PASS: #6340 24-worker compact superblocks={} committed={}", snap.superblocks,
+                 snap.committed_bytes);
+    return true;
+}
+
 int main() {
+    if (!test_multiworker_compact_partial_reuse())
+        return 1;
     const bool ok = test_cross_thread_steal_chaos() && test_l1_l2_l3_and_reuse() &&
                     test_module_epoch_arena() && test_startup_bump_arena();
     return ok ? 0 : 1;

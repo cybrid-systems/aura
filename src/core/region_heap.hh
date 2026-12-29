@@ -108,7 +108,10 @@ namespace platform {
 
     inline std::size_t configured_region_bytes() noexcept {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_REGION_KB);
-        std::size_t kb = ::aura::scale::kTwoHundredFiftySix;
+        // Issue #6340: default 64 KiB regions (31 per 2 MiB superblock) cut
+        // per-thread/per-session L1+L2 slack by 4x without changing the 2 MiB
+        // superblock layout; AURA_GC_REGION_KB still overrides up to 1024 KiB.
+        std::size_t kb = ::aura::scale::kBits64;
         if (raw && raw[0] != '\0') {
             std::size_t parsed = 0;
             bool any = false;
@@ -343,6 +346,17 @@ struct RegionList {
 // cached alongside so allocation never needs to touch superblock metadata.
 struct RegionCacheBin {
     static constexpr std::size_t kCapacity = 64;
+    // Issue #6340: cap each TCache bin at <= 16 KiB per thread per size class
+    // so 4 KiB..16 KiB refills do not immediately commit an entire region.
+    static constexpr std::array<std::size_t, kNumSizeClasses> kClassCapacity = {64, 64, 64, 64, 32,
+                                                                                16, 8,  4,  2,  1};
+    [[nodiscard]] static constexpr std::size_t capacity_for(std::size_t sc) noexcept
+#if defined(__cpp_contracts)
+        pre(sc < kNumSizeClasses)
+#endif
+    {
+        return kClassCapacity[sc];
+    }
     std::array<FreeNode*, kCapacity> nodes{};
     std::array<RegionDesc*, kCapacity> regions{};
     std::size_t count = 0;
@@ -353,6 +367,7 @@ class RegionHeap;
 struct RegionThreadCache {
     RegionHeap* heap = nullptr;
     std::uint64_t worker_id = 0;
+    std::uint64_t seen_scavenge_epoch = 0;
     std::shared_ptr<std::atomic<bool>> alive;
     std::array<RegionCacheBin, kNumSizeClasses> bins{};
 };
@@ -598,8 +613,9 @@ public:
         RegionThreadCache* tc = find_thread_cache();
         if (tc != nullptr && reg->owner_tid.load(std::memory_order_relaxed) == tc->worker_id) {
             RegionCacheBin& bin = tc->bins[sc];
-            if (bin.count == RegionCacheBin::kCapacity) [[unlikely]] {
-                (void)flush_bin(*tc, sc, bin, RegionCacheBin::kCapacity / 2, /*trigger=*/true);
+            const std::size_t cap = RegionCacheBin::capacity_for(sc);
+            if (bin.count >= cap) [[unlikely]] {
+                (void)flush_bin(*tc, sc, bin, std::max<std::size_t>(1, cap / 2), /*trigger=*/true);
             }
             aura::asan::poison(ptr, kSizeClasses[sc]);
             bin.nodes[bin.count] = static_cast<FreeNode*>(ptr);
@@ -658,8 +674,12 @@ public:
     std::size_t scavenge_free_regions(bool force_all = false) noexcept {
         if (is_destroyed())
             return 0;
-        if (RegionThreadCache* tc = find_thread_cache(); tc != nullptr)
+        if (force_all)
+            scavenge_epoch_.fetch_add(1, std::memory_order_release);
+        if (RegionThreadCache* tc = find_thread_cache(); tc != nullptr) {
+            tc->seen_scavenge_epoch = scavenge_epoch_.load(std::memory_order_relaxed);
             flush_cache_bins(*tc, /*all=*/true, /*trigger_scavenge=*/false);
+        }
         drain_all_remote_frees();
         std::scoped_lock lock(list_mu_);
         return maybe_scavenge_locked(force_all);
@@ -1064,6 +1084,18 @@ private:
     }
 
     bool refill_bin(RegionThreadCache& tc, std::size_t sc, RegionCacheBin& bin) noexcept {
+        // Issue #6340: lazily drain idle bins on other workers after a forced
+        // scavenge without touching any atomic on the alloc_direct hot path.
+        const auto cur_epoch = scavenge_epoch_.load(std::memory_order_relaxed);
+        if (tc.seen_scavenge_epoch != cur_epoch) [[unlikely]] {
+            tc.seen_scavenge_epoch = cur_epoch;
+            for (std::size_t other = 0; other < kNumSizeClasses; ++other) {
+                if (other != sc && tc.bins[other].count > 0)
+                    (void)flush_bin(tc, other, tc.bins[other], tc.bins[other].count,
+                                    /*trigger_scavenge=*/false);
+            }
+        }
+
         std::unique_lock lock(shard_mu_[sc]);
         // Drain remote frees sitting on our own full regions first so stolen
         // frees recycle into this worker's TCache immediately.
@@ -1085,17 +1117,31 @@ private:
             ++drained_scan;
         }
 
-        RegionDesc* best = nullptr;
-        int scanned = 0;
-        for (RegionDesc* cur = partial_lists_[sc].head;
-             cur != nullptr && scanned < ::aura::scale::kBits16; cur = cur->next, ++scanned) {
+        // Issue #6340: do not truncate the partial-list scan at 16 entries —
+        // with >16 worker threads, workers past index 16 missed their own
+        // regions and carved fresh regions on every refill. Prefer own fullest
+        // region, then unowned fullest region; for large classes (>= 4 KiB),
+        // share an existing partial region before popping a fresh region.
+        RegionDesc* best_own = nullptr;
+        RegionDesc* best_unowned = nullptr;
+        RegionDesc* best_shared = nullptr;
+        const bool share_large = kSizeClasses[sc] >= ::aura::scale::kFourK;
+        for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr; cur = cur->next) {
             const auto owner = cur->owner_tid.load(std::memory_order_relaxed);
-            if (owner != 0 && owner != tc.worker_id)
-                continue;
-            if (!best || cur->live_slots.load(std::memory_order_relaxed) >
-                             best->live_slots.load(std::memory_order_relaxed))
-                best = cur;
+            const auto live = cur->live_slots.load(std::memory_order_relaxed);
+            if (owner == tc.worker_id) {
+                if (!best_own || live > best_own->live_slots.load(std::memory_order_relaxed))
+                    best_own = cur;
+            } else if (owner == 0) {
+                if (!best_unowned ||
+                    live > best_unowned->live_slots.load(std::memory_order_relaxed))
+                    best_unowned = cur;
+            } else if (share_large) {
+                if (!best_shared || live > best_shared->live_slots.load(std::memory_order_relaxed))
+                    best_shared = cur;
+            }
         }
+        RegionDesc* best = best_own ? best_own : (best_unowned ? best_unowned : best_shared);
         RegionDesc* reg = best;
         if (reg == nullptr) {
             {
@@ -1124,8 +1170,9 @@ private:
         if (reg->owner_tid.load(std::memory_order_relaxed) == 0)
             reg->owner_tid.store(tc.worker_id, std::memory_order_release);
 
+        const std::size_t bin_cap = RegionCacheBin::capacity_for(sc);
         std::size_t took = 0;
-        while (bin.count < RegionCacheBin::kCapacity) {
+        while (bin.count < bin_cap) {
             FreeNode* node = pop_region_slot_locked(reg);
             if (node == nullptr)
                 break;
@@ -1183,7 +1230,7 @@ private:
             RegionCacheBin& bin = tc.bins[sc];
             if (bin.count == 0)
                 continue;
-            const std::size_t n = all ? bin.count : (RegionCacheBin::kCapacity / 2);
+            const std::size_t n = all ? bin.count : std::max<std::size_t>(1, bin.count / 2);
             (void)flush_bin(tc, sc, bin, n, trigger_scavenge);
         }
     }
@@ -1367,6 +1414,7 @@ private:
     std::atomic<bool> destroyed_{false};
     std::shared_ptr<std::atomic<bool>> alive_;
     std::atomic<std::uint64_t> next_worker_id_{0};
+    std::atomic<std::uint64_t> scavenge_epoch_{0};
     std::array<std::atomic<SuperblockHeader*>, kMaxSuperblocks> superblocks_{};
     // Issue #6228: mappings of retired (all-Free) superblocks, kept reserved so
     // lock-free walkers never touch unmapped memory. Guarded by list_mu_.
