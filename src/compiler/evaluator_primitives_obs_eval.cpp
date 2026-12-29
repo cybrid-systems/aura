@@ -3344,6 +3344,15 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                 ev.maybe_reclaim_tw_unreachable();
                 res_val = build_stats();
             }
+            // Minting the ~125-key stats table consumes nearly the entire
+            // kReclaimTriggerFloor (128) window, leaving a caller that formats
+            // or prints the returned map only a few allocations before tripping
+            // an observer-effect GC cycle after the snapshot was taken.
+            const auto trig = ev.file_heap_allocs_trigger_for_test();
+            if (!ev.inc_gc_active_probe() && trig > 0 &&
+                ev.file_heap_allocs_since_reclaim() + ::aura::scale::kOneTwentyEight >= trig) {
+                ev.reset_file_heap_allocs_since_reclaim();
+            }
             return res_val;
         });
     ObservabilityPrims::register_stats_impl(
