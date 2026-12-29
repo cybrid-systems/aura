@@ -1838,7 +1838,7 @@ jobs:
   reproducible-build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 240  # Dual sequential Release builds (~2× wall).
+    timeout-minutes: 120  # Parallel dual-dir Release builds (~1× wall).
                           # AURA_LINK_JOBS=1 serializes link to avoid
                           # arena.ixx.o deadlock (#2636).
     container:
@@ -1862,9 +1862,8 @@ jobs:
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
-    # Dual-build verify via build.py repro --verify: prefers parallel
-    # build_repro_a/ + build_repro_b/ (prefix maps cover src+build), with
-    # same-path sequential fallback if dual-dir hashes diverge (#675).
+    # Dual-build verify via build.py repro --verify: parallel clean builds in
+    # build_repro_a/ + build_repro_b/ with prefix maps and $ORIGIN RUNPATH (#675).
     - name: Verify reproducible builds match
       run: python3 build.py repro --verify
 

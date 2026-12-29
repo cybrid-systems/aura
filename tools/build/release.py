@@ -23,7 +23,6 @@ from tools.build.core import (
     fail,
     ok,
     run,
-    warn,
 )
 
 REPRO_SOURCE_DATE_EPOCH = "1704067200"  # 2024-01-01T00:00:00Z
@@ -117,6 +116,12 @@ def _repro_configure_and_build(build_dir: Path, *, label: str = "repro", jobs: i
         f"-DCMAKE_CXX_ARCHIVE_CREATE={ar_create}",
         f"-DCMAKE_C_ARCHIVE_FINISH={ar_finish}",
         f"-DCMAKE_CXX_ARCHIVE_FINISH={ar_finish}",
+        # CMakeLists.txt sets CMAKE_BUILD_RPATH=${CMAKE_BINARY_DIR}, which embeds
+        # the absolute build directory into DT_RUNPATH and made build_repro_a vs
+        # build_repro_b differ by 1 byte. Use $ORIGIN only so dual-dir builds are
+        # bit-identical and the shipped binary leaks no build path.
+        "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
+        "-DCMAKE_INSTALL_RPATH=$ORIGIN",
     ]
     link_jobs = os.environ.get("AURA_LINK_JOBS", "").strip()
     if link_jobs.isdigit() and int(link_jobs) > 0:
@@ -147,11 +152,10 @@ def cmd_repro():
     Default: one SOURCE_DATE_EPOCH Release build of `aura` in build_repro/.
 
     `--verify`: dual-build bit-identity check (Issue #675 / CI job
-    `reproducible-build`). Prefers two parallel clean builds in
-    `build_repro_a/` and `build_repro_b/` (prefix maps cover src+build).
-    If those hashes diverge, falls back to sequential same-path rebuilds
-    in `build_repro/`. (scripts/ci_reproducibility.py was deleted in audit
-    wave 9; verify is inline.)
+    `reproducible-build`). Runs two clean builds in distinct directories
+    (`build_repro_a/` and `build_repro_b/`), in parallel when >=2 jobs are
+    available, and requires their outputs to be bit-identical (proving both
+    determinism and build-path independence).
     """
     verify = "--verify" in sys.argv[2:]
     global BUILD, AURA, TEST_BIN
@@ -160,12 +164,9 @@ def cmd_repro():
         dir_a = ROOT / "build_repro_a"
         dir_b = ROOT / "build_repro_b"
         build_dir = ROOT / "build_repro"
-        stash = ROOT / "build_repro_first.bin"
         for tree in (dir_a, dir_b, build_dir):
             if tree.exists():
                 shutil.rmtree(tree)
-        if stash.exists():
-            stash.unlink()
 
         # Split the machine's total _build_jobs() budget across both parallel
         # repro builds so dual Release GCC compiles do not exceed RAM and OOM
@@ -174,8 +175,6 @@ def cmd_repro():
         if total_jobs >= 2:
             per_build = total_jobs // 2
             print(f"{B}═══ Reproducible build verify (dual parallel, jobs={per_build}x2 / total={total_jobs}) ═══{N}")
-            # Prefix maps cover src+build, so two directories can build at once.
-            # If hashes diverge, fall back to the same-path sequential gold check.
             from concurrent.futures import ThreadPoolExecutor
 
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -195,43 +194,16 @@ def cmd_repro():
         bin_b = dir_b / "aura"
         ha = hashlib.sha256(bin_a.read_bytes()).hexdigest()
         hb = hashlib.sha256(bin_b.read_bytes()).hexdigest()
-        if ha == hb:
-            ok(f"repro verify OK — parallel dual-dir builds match sha256={ha[:16]}…")
-            if build_dir.exists():
-                shutil.rmtree(build_dir)
-            shutil.move(str(dir_a), str(build_dir))
-            shutil.rmtree(dir_b, ignore_errors=True)
-            BUILD = build_dir
-            AURA = build_dir / "aura"
-            TEST_BIN = AURA
-            return 0
-
-        warn(f"parallel dual-dir repro hashes differ; falling back to same-path sequential verify\n  a={ha}\n  b={hb}")
-        shutil.rmtree(dir_a, ignore_errors=True)
-        shutil.rmtree(dir_b, ignore_errors=True)
+        if ha != hb:
+            fail(f"dual-dir repro binaries differ\n  a={ha} ({bin_a})\n  b={hb} ({bin_b})")
+            return 1
+        ok(f"repro verify OK — dual-dir builds match sha256={ha[:16]}…")
         if build_dir.exists():
             shutil.rmtree(build_dir)
-        r = _repro_configure_and_build(build_dir, label="repro-1")
-        if r != 0:
-            return r
-        first = build_dir / "aura"
-        ha = hashlib.sha256(first.read_bytes()).hexdigest()
-        shutil.copy2(first, stash)
-        shutil.rmtree(build_dir)
-        r = _repro_configure_and_build(build_dir, label="repro-2")
-        if r != 0:
-            return r
-        second = build_dir / "aura"
-        hb = hashlib.sha256(second.read_bytes()).hexdigest()
-        if ha != hb:
-            fail(f"repro binaries differ\n  1={ha}\n  2={hb}")
-            warn(f"first binary retained at {stash}")
-            return 1
-        if stash.exists():
-            stash.unlink()
-        ok(f"repro verify OK — sequential builds match sha256={ha[:16]}…")
+        shutil.move(str(dir_a), str(build_dir))
+        shutil.rmtree(dir_b, ignore_errors=True)
         BUILD = build_dir
-        AURA = second
+        AURA = build_dir / "aura"
         TEST_BIN = AURA
         return 0
 
