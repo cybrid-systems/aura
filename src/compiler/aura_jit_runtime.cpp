@@ -1318,20 +1318,17 @@ extern "C" const FlatHashTable*
 aura_hash_get_flat_table_checked(int64_t hash_val, std::uint64_t caller_tenant, int sandbox_mode) {
     if (!hash_ref_operand_is_hash(hash_val))
         return nullptr;
-    // Issue #157 Phase 2: read lock — reads g_hash_tables[hidx].
-    // The pointer is only safe to dereference while the lock is
-    // held. OpHashRef (#4319) drops that lock around aura_hash_key_eq
-    // after copying the key and value.
+    // Issue #157 Phase 2 / #6331: workspace read -> registry -> shard(hidx).
     aura_lock_workspace_read();
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     const FlatHashTable* ht = nullptr;
-    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
-    if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
-        if (aura_hash_gate_checked(hidx, caller_tenant, sandbox_mode, "hash-ref")) {
-            aura_unlock_workspace_read();
-            return nullptr;
+    {
+        const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+        const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+        if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
+            if (!aura_hash_gate_checked(hidx, caller_tenant, sandbox_mode, "hash-ref"))
+                ht = g_hash_tables[hidx];
         }
-        ht = g_hash_tables[hidx];
     }
     aura_unlock_workspace_read();
     return ht;
@@ -1339,6 +1336,31 @@ aura_hash_get_flat_table_checked(int64_t hash_val, std::uint64_t caller_tenant, 
 extern "C" const FlatHashTable* aura_hash_get_flat_table(int64_t hash_val) {
     return aura_hash_get_flat_table_checked(hash_val, aura_jit_owner_capability_tenant(),
                                             aura_jit_owner_sandbox_mode());
+}
+// Issue #6331: acquire registry -> shard(hidx), validate/fetch g_hash_tables[hidx],
+// release registry, and return with aura_hash_shard_mutex(hidx) held iff non-null.
+extern "C" const FlatHashTable* aura_hash_get_flat_table_locked(int64_t hash_val) {
+    if (!hash_ref_operand_is_hash(hash_val))
+        return nullptr;
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+    aura_hash_shard_mutex(hidx).lock();
+    if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
+        if (!aura_hash_gate_checked(hidx, aura_jit_owner_capability_tenant(),
+                                    aura_jit_owner_sandbox_mode(), "hash-ref")) {
+            return g_hash_tables[hidx];
+        }
+    }
+    aura_hash_shard_mutex(hidx).unlock();
+    return nullptr;
+}
+extern "C" void aura_hash_shard_lock(int64_t hash_val) noexcept {
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+    aura_hash_shard_mutex(hidx).lock();
+}
+extern "C" void aura_hash_shard_unlock(int64_t hash_val) noexcept {
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+    aura_hash_shard_mutex(hidx).unlock();
 }
 // ── FlatHashTable allocation ──
 // create / destroy live in runtime_ssot.cpp (libaura_tl_arena.so) so
@@ -7719,9 +7741,10 @@ extern "C" int64_t aura_hash_ref_checked(int64_t hash_val, int64_t key_val,
     // arrays). A concurrent aura_hash_set / aura_hash_remove /
     // FlatHashTable::rebuild would race without the lock.
     aura_lock_workspace_read();
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     int64_t result = 11; // void sentinel (not found)
-    auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
         // Issue #4093: production-face tenant gate on the read — a foreign
         // (or Strict/MT-unstamped) table reads as the not-found sentinel
@@ -7791,9 +7814,10 @@ extern "C" int aura_hash_lookup_jit_layout(int64_t hash_val, int64_t key_val, co
     const std::uint64_t caller_tenant = aura_jit_owner_capability_tenant();
     const int sandbox_mode = aura_jit_owner_sandbox_mode();
     aura_lock_workspace_read();
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     int found = 0;
-    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
         if (jit_tenant_gate_armed(sandbox_mode)) {
             const std::uint64_t slot_tenant =
@@ -7977,7 +8001,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                                          std::uint64_t caller_tenant, int sandbox_mode) {
     const auto barrier = aura_gc_barrier_load();
     if ((barrier & kAuraGcBarrierArena) != 0 && aura_jit_ev_req_arena_promote_hash != nullptr) {
-        const auto hidx_p = static_cast<std::uint64_t>(static_cast<uint64_t>(hash_val) >> 6);
+        const auto hidx_p = static_cast<std::uint64_t>(static_cast<uint64_t>(hash_val) >> 6u);
         const int64_t pk = aura_pair_car(pair_val);
         const int64_t pv = aura_pair_cdr(pair_val);
         aura_jit_ev_req_arena_promote_hash(hidx_p, pk, pv);
@@ -7987,7 +8011,9 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
     // metadata, keys, values mutations). Must be exclusive vs
     // concurrent aura_hash_ref / aura_hash_remove.
     aura_lock_workspace_write();
+    const auto hidx_shard = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
     const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx_shard));
     // Issue #4093: Mutate stays the write choke (#3720) in the production
     // wrapper; it does not replace the owner compare — the production-face
     // tenant gate on the hash id runs after the grant passes and skips the
@@ -7995,7 +8021,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
     // check_workspace_isolation, table unchanged). Face probe precedes the
     // stamp load (Soft/Off zero-cost contract).
     if (jit_tenant_gate_armed(sandbox_mode)) {
-        const auto hidx_gate = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
+        const auto hidx_gate = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
         const std::uint64_t slot_tenant =
             (hidx_gate < g_hash_tenants.size()) ? g_hash_tenants[hidx_gate] : 0;
         if (jit_tenant_gate(slot_tenant, caller_tenant, "hash-set!")) {
@@ -8009,7 +8035,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
         // Key stored as-is (JIT encoding). aura_hash_key_eq handles comparison
         // for both fixnum and string keys via g_string_pool content comparison.
         int64_t val = g_pair_slots[id]->cdr;
-        auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
+        auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
         if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
             auto* ht = g_hash_tables[hidx];
             // Issue #136: auto-rebuild when load factor exceeds 0.7.
@@ -8119,9 +8145,10 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
     // Issue #157 Phase 2: write lock — writes the FlatHashTable
     // metadata (slot -> HASH_TOMBSTONE) and decrements size.
     aura_lock_workspace_write();
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     int64_t result = 0; // not found
-    auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
         // Issue #4093: same production-face tenant gate as aura_hash_set —
         // Mutate stays the choke; the owner compare skips the tombstone
@@ -8678,8 +8705,9 @@ void aura_display_value(int64_t val, int64_t write_mode) {
     // Issue #5176: occupancy, the same text as io_print_val (<hash[1]> for
     // one entry). The slot index is a different printer.
     if (is_ref(val) && ref_type(val) == static_cast<std::uint64_t>(RefHash)) {
-        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
         const auto id = ref_index(val);
+        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+        const std::scoped_lock shard_lock(aura_hash_shard_mutex(id));
         std::size_t n = 0;
         if (id < g_hash_tables.size() && g_hash_tables[id])
             n = static_cast<std::size_t>(g_hash_tables[id]->size);

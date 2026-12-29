@@ -2050,6 +2050,15 @@ public:
             fn_hash_get_flat_table = llvm::Function::Create(
                 llvm::FunctionType::get(i8_ptr, {i64}, false), llvm::Function::ExternalLinkage,
                 "aura_hash_get_flat_table", mod);
+            (void)llvm::Function::Create(llvm::FunctionType::get(i8_ptr, {i64}, false),
+                                         llvm::Function::ExternalLinkage,
+                                         "aura_hash_get_flat_table_locked", mod);
+            (void)llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
+                                         llvm::Function::ExternalLinkage, "aura_hash_shard_lock",
+                                         mod);
+            (void)llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
+                                         llvm::Function::ExternalLinkage, "aura_hash_shard_unlock",
+                                         mod);
             fn_hash_key_eq =
                 llvm::Function::Create(llvm::FunctionType::get(i64, {i64, i64}, false),
                                        llvm::Function::ExternalLinkage, "aura_hash_key_eq", mod);
@@ -5441,8 +5450,13 @@ public:
                 // before the next probe. Released in done_bb.
                 irb->CreateCall(llvm::FunctionCallee(fn_lock_workspace_read),
                                 llvm::ArrayRef<llvm::Value*>{});
-                // Call aura_hash_get_flat_table — returns i8* (FlatHashTable*)
-                auto ht_ptr = irb->CreateCall(llvm::FunctionCallee(fn_hash_get_flat_table),
+                // Issue #6331: call aura_hash_get_flat_table_locked — acquires
+                // registry -> shard(hidx), releases registry, and returns
+                // FlatHashTable* with aura_hash_shard_mutex(hidx) held iff non-null.
+                auto* fn_get_locked = mod->getFunction("aura_hash_get_flat_table_locked");
+                auto* fn_shard_lock = mod->getFunction("aura_hash_shard_lock");
+                auto* fn_shard_unlock = mod->getFunction("aura_hash_shard_unlock");
+                auto ht_ptr = irb->CreateCall(llvm::FunctionCallee(fn_get_locked),
                                               llvm::ArrayRef<llvm::Value*>{hash_val});
                 // Declare all basic blocks upfront
                 auto null_bb = llvm::BasicBlock::Create(ctx, "hnull", func);
@@ -5534,12 +5548,16 @@ public:
                 irb->SetInsertPoint(bb_bits);
                 irb->CreateCondBr(both_nonfix, eqk_bb, next_bb);
                 irb->SetInsertPoint(eqk_bb);
+                irb->CreateCall(llvm::FunctionCallee(fn_shard_unlock),
+                                llvm::ArrayRef<llvm::Value*>{hash_val});
                 irb->CreateCall(llvm::FunctionCallee(fn_unlock_workspace_read),
                                 llvm::ArrayRef<llvm::Value*>{});
                 auto eq_res = irb->CreateCall(llvm::FunctionCallee(fn_hash_key_eq),
                                               llvm::ArrayRef<llvm::Value*>{stored_key, key_val});
                 irb->CreateCall(llvm::FunctionCallee(fn_lock_workspace_read),
                                 llvm::ArrayRef<llvm::Value*>{});
+                irb->CreateCall(llvm::FunctionCallee(fn_shard_lock),
+                                llvm::ArrayRef<llvm::Value*>{hash_val});
                 auto eq = irb->CreateICmpNE(eq_res, c64(0));
                 irb->CreateCondBr(eq, found_bb, next_bb);
                 // ── Next probe step ──
@@ -5547,19 +5565,20 @@ public:
                 auto next_idx = irb->CreateAdd(phi_idx, c64(1));
                 phi_idx->addIncoming(next_idx, next_bb);
                 irb->CreateBr(loop_bb);
-                // ── Found: value was copied under the read lock ──
+                // ── Found: value was copied under workspace read + shard lock ──
                 irb->SetInsertPoint(found_bb);
+                irb->CreateCall(llvm::FunctionCallee(fn_shard_unlock),
+                                llvm::ArrayRef<llvm::Value*>{hash_val});
                 irb->CreateBr(done_bb);
                 // ── Miss: raise (Issue #4855) ──
                 // The hash-ref primitive raises an error naming the missing
                 // key; the JIT's inline probe must agree with the eval / IR
                 // faces. The runtime hook mints the same error value.
-                // Issue #5175: the inline scan missed. Drop the read lock
-                // (the primitive takes the hash mutex and may touch the
-                // string pool) and ask the evaluator hash-ref. A JIT-layout
-                // hit already returned above; this is the fingerprint table
-                // and the real missing-key error.
+                // Issue #5175 / #6331: drop shard lock then workspace read lock
+                // before invoking the evaluator hash-ref fallback.
                 irb->SetInsertPoint(miss_bb);
+                irb->CreateCall(llvm::FunctionCallee(fn_shard_unlock),
+                                llvm::ArrayRef<llvm::Value*>{hash_val});
                 irb->CreateCall(llvm::FunctionCallee(fn_unlock_workspace_read),
                                 llvm::ArrayRef<llvm::Value*>{});
                 auto miss_val = irb->CreateCall(llvm::FunctionCallee(fn_eval_hash_ref),
@@ -5789,6 +5808,9 @@ int64_t aura_hash_remove(int64_t, int64_t);
 // Hash table direct accessor (Phase 4c): returns FlatHashTable*, then GEP
 struct FlatHashTable;
 const FlatHashTable* aura_hash_get_flat_table(int64_t);
+const FlatHashTable* aura_hash_get_flat_table_locked(int64_t);
+void aura_hash_shard_lock(int64_t) noexcept;
+void aura_hash_shard_unlock(int64_t) noexcept;
 int64_t aura_hash_key_eq(int64_t, int64_t);
 std::uint64_t aura_hash_splitmix64(std::int64_t);
 std::uint64_t aura_hash_probe_slot(std::uint64_t, std::uint64_t, std::uint64_t);
@@ -6606,6 +6628,10 @@ public:
         reg("aura_arena_offset", (void*)aura_arena_offset);
         reg("aura_alloc_closure_arena", (void*)aura_alloc_closure_arena);
         reg("aura_hash_get_flat_table", (void*)aura_hash_get_flat_table);
+        reg("aura_hash_get_flat_table_locked",
+            reinterpret_cast<void*>(aura_hash_get_flat_table_locked));
+        reg("aura_hash_shard_lock", reinterpret_cast<void*>(aura_hash_shard_lock));
+        reg("aura_hash_shard_unlock", reinterpret_cast<void*>(aura_hash_shard_unlock));
         reg("aura_set_hash_str_eq_callback", (void*)aura_set_hash_str_eq_callback);
         reg("aura_set_hash_str_convert_callback", (void*)aura_set_hash_str_convert_callback);
         reg("aura_hash_key_eq", (void*)aura_hash_key_eq);

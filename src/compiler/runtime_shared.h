@@ -948,6 +948,12 @@ extern "C" const FlatHashTable* aura_hash_get_flat_table_checked(std::int64_t ha
                                                                  std::uint64_t caller_tenant,
                                                                  int sandbox_mode);
 extern "C" const FlatHashTable* aura_hash_get_flat_table(std::int64_t hash_val);
+// Issue #6331: unified JIT/interpreter hash shard-lock helpers.
+// Canonical lock order: workspace_mtx_ -> aura_hash_registry_mutex() ->
+// aura_hash_shard_mutex(hidx).
+extern "C" const FlatHashTable* aura_hash_get_flat_table_locked(std::int64_t hash_val);
+extern "C" void aura_hash_shard_lock(std::int64_t hash_val) noexcept;
+extern "C" void aura_hash_shard_unlock(std::int64_t hash_val) noexcept;
 extern "C" std::int64_t aura_hash_set_checked(std::int64_t hash_val, std::int64_t pair_val,
                                               std::uint64_t caller_tenant, int sandbox_mode);
 // Issue #4110: armed-face owner compare for the evaluator tree-walker hash

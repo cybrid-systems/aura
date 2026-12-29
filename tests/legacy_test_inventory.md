@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1035 | Preferred destination suites |
-| **Total scanned** | **1035** | |
+| `tests/core/test_*.cpp` | 1036 | Preferred destination suites |
+| **Total scanned** | **1036** | |
 
 ### Related artifacts
 
@@ -40,7 +40,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 124 | 124 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 65 | 65 | P1 — domain hygiene suite exists |
-| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 92 | 92 | P2 — link-profile heavy; migrate AC smoke first |
+| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 93 | 93 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 59 | 59 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 156 | 156 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 96 | 96 | P3 — review case-by-case |
@@ -593,6 +593,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_has_on_compact_hook_lock.cpp`
 - `tests/compiler/test_hash_empty_string_key.cpp`
 - `tests/core/test_hash_iter_invalidation.cpp`
+- `tests/compiler/test_hash_jit_interpreter_lock_domain.cpp`
 - `tests/compiler/test_hash_probe.cpp`
 - `tests/compiler/test_hash_table_grow.cpp`
 - `tests/compiler/test_heap_slot_reject.cpp`
@@ -1934,13 +1935,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_symbol_eq.cpp` (—) [domain_suite, theme_compiler] — AC1: (eq? 'commit 'commit) → #t  (interned short-str cache)
 - `tests/compiler/test_unquote_splicing_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — AC1: pre_scan cites #2807; unquote-splicing boundary + metric
 
-### `jit_incremental` — JIT / AOT / incremental relower (92)
+### `jit_incremental` — JIT / AOT / incremental relower (93)
 
 **Target:** domain suite for incremental_*; keep heavy JIT in issue bundles
 
 **Priority:** P2 — link-profile heavy; migrate AC smoke first
 
-#### domain/ (92)
+#### domain/ (93)
 
 - `tests/compiler/test_adaptive_cascade_depth_partial_thr.cpp` (—) [domain_suite, theme_compiler] — AC1: After enough samples, high cascade-depth raises the threshold.
 - `tests/compiler/test_adaptive_partial_relower_threshold.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Cold-start stays at default 8 until enough samples
@@ -1975,6 +1976,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_emit_object_deprecated.cpp` (—) [domain_suite, theme_compiler] — AC1: emit_object returns false
 - `tests/compiler/test_force_jit_repromote.cpp` (—) [large, domain_suite, theme_compiler] — Issue #2895 — last success coverage + partial re-promote knobs
 - `tests/compiler/test_gc_safepoint_contract.cpp` (—) [domain_suite, theme_compiler] — cell writes run the host barrier hook, and test/sanitizer builds default to
+- `tests/compiler/test_hash_jit_interpreter_lock_domain.cpp` (—) [domain_suite, theme_compiler] — shard-lock domain regression test. Verifies zero data races, zero
 - `tests/compiler/test_hot_strategy.cpp` (—) [domain_suite, theme_compiler] — Issue #2684 — rebind dirty / jit-stats observability (H7).
 - `tests/compiler/test_hot_update_cascade_dirty_reemit.cpp` (—) [large, domain_suite, theme_compiler] — AC1: source cites #2035; notify_hot_update_after_cascade_ +
 - `tests/compiler/test_hot_update_relower_success_coverage.cpp` (—) [large, domain_suite, theme_compiler] — Fix contract (AC1–AC5 from the issue body):
