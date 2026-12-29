@@ -17,6 +17,7 @@
 #include "core/region_heap.hh"
 #include "core/cpp26_contract_stats.h"
 #include "core/runtime_config.hh"
+#include "core/atomic_fence_port.h"
 #include "core/gc_hooks.h" // Issue #6198: safepoint-exit retired-hash hook
 #include <contracts>
 #include "runtime_shared.h"
@@ -1464,11 +1465,14 @@ aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::siz
     if (begin_jx >= end_jx || marks_data == nullptr)
         return 0;
     std::uint64_t highest_live = highest_live_io != nullptr ? *highest_live_io : 0;
-    std::size_t total_freed = 0;
     std::atomic<PairSegment*>* dir = pair_seg_dir();
     const aura::gc_hooks::JitFinalizeNewbornSliceView newborn_view;
-    std::array<PairSlot*, kPairSegSlots> freed_slots{};
+    const bool has_newborn = newborn_view.active();
+    const std::size_t span = end_jx - begin_jx;
+    std::vector<PairSlot*> all_freed_slots;
     std::vector<std::uint64_t> all_freed_ids;
+    all_freed_slots.reserve(span);
+    all_freed_ids.reserve(span);
     std::size_t jx = begin_jx;
     while (jx < end_jx) {
         const std::uint64_t id0 = jit_base + static_cast<std::uint64_t>(jx);
@@ -1482,7 +1486,8 @@ aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::siz
             jx += seg_rem;
             continue;
         }
-        std::size_t seg_freed = 0;
+        auto* const slots = seg->slots;
+        auto* const tenants = seg->tenants;
         for (std::size_t k = 0; k < seg_rem; ++k) {
             const std::size_t cur_jx = jx + k;
             const std::uint64_t id = id0 + static_cast<std::uint64_t>(k);
@@ -1491,34 +1496,123 @@ aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::siz
                 continue;
             }
             const std::size_t off = off0 + k;
-            PairSlot* jit_slot = seg->slots[off].load(std::memory_order_acquire);
+            // Mutators are parked in STW; relaxed slot ops are published by
+            // the trailing release fence before STW exits.
+            PairSlot* jit_slot = slots[off].load(std::memory_order_relaxed);
             if (jit_slot == nullptr)
                 continue;
-            if (newborn_view.contains(id)) {
+            if (has_newborn && newborn_view.contains(id)) {
                 highest_live = id + 1;
                 continue;
             }
-            if (seg->tenants[off].load(std::memory_order_relaxed) != owner_tenant) {
+            if (tenants[off].load(std::memory_order_relaxed) != owner_tenant) {
                 highest_live = id + 1;
                 continue;
             }
-            seg->slots[off].store(nullptr, std::memory_order_release);
-            seg->tenants[off].store(0, std::memory_order_relaxed);
-            freed_slots[seg_freed] = jit_slot;
+            slots[off].store(nullptr, std::memory_order_relaxed);
+            tenants[off].store(0, std::memory_order_relaxed);
+            all_freed_slots.push_back(jit_slot);
             all_freed_ids.push_back(id);
-            ++seg_freed;
-        }
-        if (seg_freed > 0) {
-            if (free_slots_fn != nullptr)
-                free_slots_fn(freed_slots.data(), seg_freed);
-            total_freed += seg_freed;
         }
         jx += seg_rem;
     }
-    if (!all_freed_ids.empty()) {
+    const std::size_t total_freed = all_freed_slots.size();
+    if (total_freed > 0) {
+        aura::util::thread_fence(std::memory_order_release);
+        if (free_slots_fn != nullptr)
+            free_slots_fn(all_freed_slots.data(), total_freed);
         std::scoped_lock lock(g_pair_free_mtx);
         g_pair_free_ids.insert(g_pair_free_ids.end(), all_freed_ids.begin(), all_freed_ids.end());
         g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
+    }
+    if (highest_live_io != nullptr)
+        *highest_live_io = highest_live;
+    return total_freed;
+}
+
+// Reverse-order STW sweep for [begin_jx, end_jx): while *highest_live_io == 0
+// and no inter-slice newborn tracking is active, freed slots are guaranteed to
+// lie in the dead tail above active_jw and need not be pushed to g_pair_free_ids
+// (aura_pair_scavenge_jit_prepare reclaims them in O(1) by lowering g_pair_jit_water).
+extern "C" std::size_t
+aura_pair_sweep_jit_range_rev(std::uint64_t jit_base, std::size_t begin_jx, std::size_t end_jx,
+                              const std::uint8_t* marks_data, std::uint64_t owner_tenant,
+                              std::uint64_t* highest_live_io,
+                              void (*free_slots_fn)(PairSlot* const*, std::size_t)) {
+    if (begin_jx >= end_jx || marks_data == nullptr)
+        return 0;
+    contract_assert(end_jx > begin_jx);
+    std::uint64_t highest_live = highest_live_io != nullptr ? *highest_live_io : 0;
+    std::atomic<PairSegment*>* dir = pair_seg_dir();
+    const aura::gc_hooks::JitFinalizeNewbornSliceView newborn_view;
+    const bool has_newborn = newborn_view.active();
+    const std::size_t span = end_jx - begin_jx;
+    std::vector<PairSlot*> all_freed_slots;
+    std::vector<std::uint64_t> all_freed_ids;
+    all_freed_slots.reserve(span);
+    if (highest_live != 0 || has_newborn)
+        all_freed_ids.reserve(span);
+    std::size_t rem_end = end_jx;
+    while (rem_end > begin_jx) {
+        const std::uint64_t last_id = jit_base + static_cast<std::uint64_t>(rem_end - 1);
+        const std::size_t seg_idx = static_cast<std::size_t>(last_id / kPairSegSlots);
+        const std::size_t off_end = static_cast<std::size_t>(last_id % kPairSegSlots) + 1;
+        const std::size_t seg_take = std::min(rem_end - begin_jx, off_end);
+        const std::size_t seg_jx_beg = rem_end - seg_take;
+        const std::size_t off_beg = off_end - seg_take;
+        if (seg_idx >= kPairMaxSegs) {
+            rem_end = seg_jx_beg;
+            continue;
+        }
+        PairSegment* seg = dir[seg_idx].load(std::memory_order_acquire);
+        if (seg == nullptr) {
+            rem_end = seg_jx_beg;
+            continue;
+        }
+        auto* const slots = seg->slots;
+        auto* const tenants = seg->tenants;
+        const std::uint64_t id_beg = jit_base + static_cast<std::uint64_t>(seg_jx_beg);
+        for (std::size_t k = seg_take; k-- > 0;) {
+            const std::size_t cur_jx = seg_jx_beg + k;
+            const std::uint64_t id = id_beg + static_cast<std::uint64_t>(k);
+            if (marks_data[cur_jx] != 0) {
+                if (id + 1 > highest_live)
+                    highest_live = id + 1;
+                continue;
+            }
+            const std::size_t off = off_beg + k;
+            PairSlot* jit_slot = slots[off].load(std::memory_order_relaxed);
+            if (jit_slot == nullptr)
+                continue;
+            if (has_newborn && newborn_view.contains(id)) {
+                if (id + 1 > highest_live)
+                    highest_live = id + 1;
+                continue;
+            }
+            if (tenants[off].load(std::memory_order_relaxed) != owner_tenant) {
+                if (id + 1 > highest_live)
+                    highest_live = id + 1;
+                continue;
+            }
+            slots[off].store(nullptr, std::memory_order_relaxed);
+            tenants[off].store(0, std::memory_order_relaxed);
+            all_freed_slots.push_back(jit_slot);
+            if (highest_live != 0 || has_newborn)
+                all_freed_ids.push_back(id);
+        }
+        rem_end = seg_jx_beg;
+    }
+    const std::size_t total_freed = all_freed_slots.size();
+    if (total_freed > 0) {
+        aura::util::thread_fence(std::memory_order_release);
+        if (free_slots_fn != nullptr)
+            free_slots_fn(all_freed_slots.data(), total_freed);
+        if (!all_freed_ids.empty()) {
+            std::scoped_lock lock(g_pair_free_mtx);
+            g_pair_free_ids.insert(g_pair_free_ids.end(), all_freed_ids.begin(),
+                                   all_freed_ids.end());
+            g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
+        }
     }
     if (highest_live_io != nullptr)
         *highest_live_io = highest_live;

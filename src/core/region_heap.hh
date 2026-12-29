@@ -31,6 +31,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
 
 // The module baseline predates this allocator. The gate fails a brand-new
 // key on the first hit, so the structural checks of a region heap (mmap
@@ -217,7 +220,18 @@ namespace platform {
         void* aligned_ptr = reinterpret_cast<void*>(page_start);
 #if defined(__linux__)
 #if defined(MADV_NOHUGEPAGE)
-        (void)::madvise(aligned_ptr, len, MADV_NOHUGEPAGE);
+        // Issue #6339 sets PR_SET_THP_DISABLE process-wide at constructor(101);
+        // skip redundant per-chunk MADV_NOHUGEPAGE syscalls when THP is already
+        // disabled for this process (e.g. STW JIT PairSegment scavenging).
+        static const bool kThpDisabledProcessWide = []() noexcept {
+#if defined(PR_GET_THP_DISABLE)
+            return ::prctl(PR_GET_THP_DISABLE, 0, 0, 0, 0) > 0;
+#else
+            return false;
+#endif
+        }();
+        if (!kThpDisabledProcessWide)
+            (void)::madvise(aligned_ptr, len, MADV_NOHUGEPAGE);
 #endif
         if (::madvise(aligned_ptr, len, MADV_DONTNEED) == 0)
             return len;

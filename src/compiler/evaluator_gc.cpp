@@ -68,6 +68,12 @@ extern "C" int aura_tw_blocked_wait_collect_active() noexcept;
 extern "C" int aura_tw_blocked_wait_keep_pairs_active() noexcept;
 extern "C" std::uint64_t aura_pair_jit_high_water();
 extern "C" void aura_pair_slot_free_batch(PairSlot* const* slots, std::size_t n);
+extern "C" void aura_pair_slot_pool_reserve(std::size_t additional);
+extern "C" std::size_t
+aura_pair_sweep_jit_range_rev(std::uint64_t jit_base, std::size_t begin_jx, std::size_t end_jx,
+                              const std::uint8_t* marks_data, std::uint64_t owner_tenant,
+                              std::uint64_t* highest_live_io,
+                              void (*free_slots_fn)(PairSlot* const*, std::size_t));
 extern "C" std::size_t
 aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::size_t end_jx,
                           const std::uint8_t* marks_data, std::uint64_t owner_tenant,
@@ -5317,6 +5323,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                                               init_marks.size())
                                         : 0;
                             }
+                            if (st.finalize_jit_n >= 4096)
+                                aura_pair_slot_pool_reserve(st.finalize_jit_n);
                             st.finalize_step = 1;
                         }
                         if (st.finalize_step == 1 && st.finalize_jit_cursor < st.finalize_jit_n) {
@@ -5331,20 +5339,21 @@ bool Evaluator::reclaim_tw_incremental_step(
                             static_assert(sizeof(Mark) == sizeof(std::uint8_t));
                             const auto* marks_raw =
                                 reinterpret_cast<const std::uint8_t*>(jit_pair_marks.span().data());
-                            std::size_t jx = slice_begin;
-                            while (jx < overdue_end) {
-                                const std::size_t chunk_end =
-                                    std::min(overdue_end, jx + kSweepChunk);
-                                st.finalize_jit_freed += aura_pair_sweep_jit_range(
-                                    st.finalize_jit_base, jx, chunk_end, marks_raw,
+                            std::size_t done = slice_begin;
+                            while (done < overdue_end) {
+                                const std::size_t take = std::min(overdue_end - done, kSweepChunk);
+                                const std::size_t rev_end = jit_n - done;
+                                const std::size_t rev_beg = rev_end - take;
+                                st.finalize_jit_freed += aura_pair_sweep_jit_range_rev(
+                                    st.finalize_jit_base, rev_beg, rev_end, marks_raw,
                                     capability_tenant_id_, &st.finalize_jit_highest_live,
                                     &aura_pair_slot_free_batch);
-                                jx = chunk_end;
-                                if (jx < overdue_end && !sweep_started_overdue &&
+                                done += take;
+                                if (done < overdue_end && !sweep_started_overdue &&
                                     sweep_deadline_passed())
                                     break;
                             }
-                            st.finalize_jit_cursor = jx;
+                            st.finalize_jit_cursor = done;
                             if (st.finalize_jit_cursor < st.finalize_jit_n) {
                                 if (!aura::gc_hooks::g_jit_finalize_track.load(
                                         std::memory_order_relaxed))
@@ -5367,17 +5376,19 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                         .begin_idx = 0,
                                                         .end_idx = st.n_jit_strings},
                                     nullptr);
-                                if (st.finalize_jit_freed >= 32768) {
+                                if (st.finalize_jit_freed > 0) {
                                     const std::uint64_t old_jw = aura_pair_scavenge_jit_prepare(
                                         st.finalize_jit_highest_live);
-                                    std::size_t seg_begin = 0;
-                                    std::size_t seg_end = 0;
-                                    aura_pair_jit_segment_range(old_jw, &seg_begin, &seg_end);
-                                    st.finalize_scav_seg = seg_begin;
-                                    st.finalize_scav_end = seg_end;
-                                    st.finalize_step = 2;
-                                    if (sweep_deadline_passed())
-                                        jit_slice_incomplete = true;
+                                    if (st.finalize_jit_freed >= 32768) {
+                                        std::size_t seg_begin = 0;
+                                        std::size_t seg_end = 0;
+                                        aura_pair_jit_segment_range(old_jw, &seg_begin, &seg_end);
+                                        st.finalize_scav_seg = seg_begin;
+                                        st.finalize_scav_end = seg_end;
+                                        st.finalize_step = 2;
+                                        if (sweep_deadline_passed())
+                                            jit_slice_incomplete = true;
+                                    }
                                 }
                             }
                         }

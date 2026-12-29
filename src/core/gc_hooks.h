@@ -137,6 +137,7 @@ public:
             active_ = max_chunk_ > 0;
         }
     }
+    [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] bool contains(std::uint64_t id) const noexcept {
         if (!active_ || id < base_)
             return false;

@@ -7257,7 +7257,9 @@ namespace {
         std::scoped_lock lock(g_pair_slot_pool_mtx);
         if (g_pair_slot_pool.size() >= kPairSlotPoolMax)
             return;
-        g_pair_slot_pool.insert(g_pair_slot_pool.end(), slots, slots + n);
+        const std::size_t put_n =
+            std::min<std::size_t>(n, kPairSlotPoolMax - g_pair_slot_pool.size());
+        g_pair_slot_pool.insert(g_pair_slot_pool.end(), slots, slots + put_n);
         g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
     }
     std::uint32_t pair_slot_pool_get(PairSlot** out, std::uint32_t want) {
@@ -7285,6 +7287,15 @@ extern "C" void aura_pair_slot_free(PairSlot* slot) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     t_pair_slot_free[t_pair_slot_free_n++] = slot;
 }
+extern "C" void aura_pair_slot_pool_reserve(std::size_t additional) {
+    if (additional == 0)
+        return;
+    std::scoped_lock lock(g_pair_slot_pool_mtx);
+    const std::size_t target =
+        std::min<std::size_t>(g_pair_slot_pool.size() + additional, kPairSlotPoolMax);
+    if (target > g_pair_slot_pool.capacity())
+        g_pair_slot_pool.reserve(target);
+}
 extern "C" void aura_pair_slot_free_batch(PairSlot* const* slots, std::size_t n) {
     if (slots == nullptr || n == 0)
         return;
@@ -7299,8 +7310,8 @@ extern "C" void aura_pair_slot_free_batch(PairSlot* const* slots, std::size_t n)
         }
         const std::size_t rem = n - off;
         if (t_pair_slot_free_n == 0 && rem >= kPairSlotFreeMax) {
-            const auto take =
-                static_cast<std::uint32_t>(std::min<std::size_t>(rem, kPairSlotFreeMax));
+            const auto take = static_cast<std::uint32_t>(
+                std::min<std::size_t>(rem, std::numeric_limits<std::uint32_t>::max()));
             pair_slot_pool_put(&slots[off], take);
             off += take;
             continue;
