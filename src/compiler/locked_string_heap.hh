@@ -1258,7 +1258,7 @@ private:
                 slot_free_.resize(v_.size(), 0);
             if (!slot_free_[i]) {
                 slot_free_[i] = 1;
-                free_slots_.push_back(i);
+                free_slots_.push_back(static_cast<std::uint32_t>(i));
             }
             if (i < claimed_.size())
                 claimed_[i] = 0;
@@ -1423,7 +1423,7 @@ public:
                 slot_free_[i] = 1;
             if (tenants != nullptr && i < tenants->size())
                 (*tenants)[i] = 0;
-            free_slots_.push_back(i);
+            free_slots_.push_back(static_cast<std::uint32_t>(i));
             ++freed;
         }
         return {live, freed};
@@ -1472,7 +1472,7 @@ public:
             invalidate_cp_index_locked(i);
             if (i < slot_free_.size())
                 slot_free_[i] = 1;
-            free_slots_.push_back(i);
+            free_slots_.push_back(static_cast<std::uint32_t>(i));
         }
         // Slots minted after the mark are newborn and stay live.
         if (v_.size() > n)
@@ -1510,6 +1510,7 @@ public:
                 std::max<std::size_t>(keep * 4, ::aura::scale::kSixtyFourK)) {
                 slot_free_.shrink_to_fit();
                 free_slots_.shrink_to_fit();
+                mint_serial_.shrink_to_fit();
                 claimed_.shrink_to_fit();
                 slot_indexed_.shrink_to_fit();
                 slot_hash_.shrink_to_fit();
@@ -1544,7 +1545,7 @@ public:
             invalidate_cp_index_locked(i);
             if (i < slot_free_.size())
                 slot_free_[i] = 1;
-            free_slots_.push_back(i);
+            free_slots_.push_back(static_cast<std::uint32_t>(i));
             ++released;
         }
         return released;
@@ -1999,7 +2000,7 @@ private:
 
     struct ContentEnt {
         std::uint64_t hash = 0;
-        std::uint64_t chain = 0;
+        std::uint32_t chain = 0;
         std::uint32_t idx = kNoSlot32;
         std::uint32_t tail = kNoSlot32;
         std::uint8_t state = 0;
@@ -2046,7 +2047,7 @@ private:
     // Insert a NEW distinct-content entry. Returns its slot in content_, or
     // content_.size() when the probe found no empty slot (unreachable after
     // the load-factor rehash). idx/tail are filled by index_slot_locked.
-    std::size_t content_insert(std::uint64_t h, std::uint64_t chain) {
+    std::size_t content_insert(std::uint64_t h, std::uint32_t chain) {
         const std::size_t need = content_live_ + 1;
         if (content_.empty() || content_fill_ * 2 >= content_.size() ||
             need * 2 >= content_.size()) {
@@ -2236,7 +2237,7 @@ private:
     // proved unreachable back). free_slots_ is the LIFO of free slot
     // indices; slot_free_ is index-parallel to v_ (1 = the slot is on
     // the free list). Both are guarded by mu_ like v_.
-    std::vector<std::size_t> free_slots_;
+    std::vector<std::uint32_t> free_slots_;
     std::vector<std::uint8_t> slot_free_;
     // Issue #4714 Row 2: index-parallel to v_ (1 = exclusively owned by a
     // fiber's slab until it publishes or returns the slot). Guarded by mu_.
@@ -2260,8 +2261,8 @@ private:
     // by mu_ like slot_indexed_; kNoSlot32 terminates both directions.
     std::vector<std::uint32_t> dup_prev_;
     std::vector<std::uint32_t> dup_next_;
-    std::vector<std::uint64_t> slot_chain_;
-    std::uint64_t next_chain_ = 1;
+    std::vector<std::uint32_t> slot_chain_;
+    std::uint32_t next_chain_ = 1;
 };
 
 // ── Issue #4717: the read-only string-pool view ──────────────────────────

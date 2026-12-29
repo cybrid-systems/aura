@@ -5516,7 +5516,41 @@ bool Evaluator::reclaim_tw_incremental_step(
                             st.free_at_mark.shrink_to_fit();
                         }
                     }
-                    if (st.work.capacity() >= 256uz * ::aura::scale::kOneK) {
+                    // Release oversized sticky-mode GC scratch vectors on a 10s cooldown
+                    // (avoiding per-cycle munmap/page-fault thrashing during hot bursts).
+                    static std::atomic<std::uint64_t> last_scratch_release_us{0};
+                    const std::uint64_t now_us = static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count());
+                    const std::uint64_t prev_us =
+                        last_scratch_release_us.load(std::memory_order_relaxed);
+                    if (prev_us == 0 || now_us - prev_us >= 10'000'000ull) {
+                        last_scratch_release_us.store(now_us, std::memory_order_relaxed);
+                        auto release_scratch = [](auto& vec, std::size_t min_cap) {
+                            if (vec.capacity() >= min_cap) {
+                                vec.clear();
+                                vec.shrink_to_fit();
+                            }
+                        };
+                        release_scratch(st.pair_free_at_mark, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.sticky_reused_pairs, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.free_at_mark, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.vec_free_at_mark, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.cell_free_at_mark, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.err_free_at_mark, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.opaque_free_at_mark, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.opaque_gen, ::aura::scale::kSixtyFourK);
+                        release_scratch(st.work, 256uz * ::aura::scale::kOneK);
+                        {
+                            std::scoped_lock lock(alloc_storage_lock_);
+                            if (pair_reuse_freelist_.capacity() >
+                                std::max<std::size_t>(pair_reuse_freelist_.size() * 2,
+                                                      ::aura::scale::kSixtyFourK)) {
+                                pair_reuse_freelist_.shrink_to_fit();
+                            }
+                        }
+                    } else if (st.work.capacity() >= 256uz * ::aura::scale::kOneK) {
                         st.work.clear();
                         st.work.shrink_to_fit();
                     }

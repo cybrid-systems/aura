@@ -57,7 +57,7 @@ public:
     // see the same address stability and layout.
     struct Block {
         GcSlabHeader header;
-        std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
+        alignas(4096) std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
         std::array<Pair, kBlockSize> entries;
     };
 
@@ -465,7 +465,7 @@ public:
             if (base >= max)
                 break;
             Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
-            if (blk == nullptr)
+            if (blk == nullptr || blk->header.reclaimed.load(std::memory_order_acquire) != 0)
                 continue;
             const std::size_t limit = std::min(max - base, kBlockSize);
             for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
@@ -730,7 +730,7 @@ public:
             if (blk->header.reclaimed.load(std::memory_order_acquire) != 0)
                 continue;
             const std::size_t ret = aura::region_heap::global_heap().decommit_tail_pages(
-                blk->entries.data(), sizeof(blk->entries));
+                blk->owners.data(), sizeof(blk->owners) + sizeof(blk->entries));
             if (ret > 0)
                 blk->header.reclaimed.store(1, std::memory_order_release);
         }

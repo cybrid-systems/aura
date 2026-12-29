@@ -124,7 +124,7 @@ def main() -> int:
     allow = ALLOW.read_text()
 
     # ── AC1: the free list lives in the string-heap owner ───────────
-    must("std::vector<std::size_t> free_slots_;" in heap, "AC1: the heap owns the free list")
+    must("std::vector<std::uint32_t> free_slots_;" in heap, "AC1: the heap owns the free list")
     must("std::vector<std::uint8_t> slot_free_;" in heap, "AC1: the free-slot bitmap is index-parallel")
     must("release_unmarked(" in heap, "AC1: the heap exposes the release (release_unmarked)")
     must("free_slot_snapshot()" in heap, "AC1: the heap exposes the mark-time free snapshot")

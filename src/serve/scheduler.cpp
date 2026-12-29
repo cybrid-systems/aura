@@ -607,6 +607,25 @@ void Scheduler::note_park_deadline(Fiber* fiber, std::uint64_t deadline_ns,
         // that already has an IO wait rank on this worker.
         std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
         park_deadlines_.push(ParkDeadline{deadline_ns, generation, fiber});
+        // Issue #6340: early-woken wait_fd timeouts leave stale entries in the
+        // min-heap until their 30s-60s deadline expires. Compact dead entries
+        // periodically so the priority_queue vector stays bounded.
+        if (park_deadlines_.size() >= 4096 && (park_deadlines_.size() & 4095) == 0) {
+            std::vector<ParkDeadline> live_entries;
+            live_entries.reserve(256);
+            while (!park_deadlines_.empty()) {
+                const ParkDeadline& top = park_deadlines_.top();
+                Fiber* f = top.fiber;
+                if (f != nullptr && !f->is_done() && f->park_deadline_ns() == top.deadline_ns &&
+                    f->park_deadline_generation() == top.generation) {
+                    live_entries.push_back(top);
+                }
+                park_deadlines_.pop();
+            }
+            std::priority_queue<ParkDeadline, std::vector<ParkDeadline>, ParkDeadlineLater>
+                compacted(ParkDeadlineLater{}, std::move(live_entries));
+            park_deadlines_.swap(compacted);
+        }
     }
     // Issue #5444: the loop may be inside epoll_wait with a timeout computed
     // before this deadline existed. An eventfd write returns it at once and

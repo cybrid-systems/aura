@@ -48,7 +48,7 @@ public:
 
     struct Block {
         GcSlabHeader header;
-        std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
+        alignas(4096) std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
         std::array<std::atomic<std::int64_t>, kBlockSize> v;
     };
 
@@ -445,8 +445,8 @@ public:
                 continue;
             if (blk->header.reclaimed.load(std::memory_order_acquire) != 0)
                 continue;
-            const std::size_t ret =
-                aura::region_heap::global_heap().decommit_tail_pages(blk->v.data(), sizeof(blk->v));
+            const std::size_t ret = aura::region_heap::global_heap().decommit_tail_pages(
+                blk->owners.data(), sizeof(blk->owners) + sizeof(blk->v));
             if (ret > 0)
                 blk->header.reclaimed.store(1, std::memory_order_release);
         }
