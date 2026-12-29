@@ -1,0 +1,703 @@
+; lib/std/spatial.aura — SE(3), quaternions, tf-tree and safety envelopes
+;
+; Vec3 is a 3-vector, Quat is (w x y z), SE(3) is {q,t}; tf-tree stores
+; static/timestamped parent transforms and detects cycles/missing frames.
+; AABB/Sphere/Capsule provide intersection, distance and keep-out checks.
+; Uses std/vector-math and std/math primitives; pure Aura, no kernel APIs.
+;
+; (require "std/spatial" all:)
+; (define p (sp:se3 (sp:quat-identity) (sp:vec3 1 0 0)))
+; (sp:se3-transform-point p (sp:vec3 0 2 0))
+
+(export sp:vec3 sp:vec3-x sp:vec3-y sp:vec3-z sp:vec-zero
+        sp:vec-add sp:vec-sub sp:vec-scale sp:vec-dot sp:vec-cross
+        sp:vec-norm sp:vec-normalize sp:vec-distance sp:vec-near?
+        sp:quat sp:quat-w sp:quat-x sp:quat-y sp:quat-z
+        sp:quat-identity sp:quat-normalize sp:quat-norm sp:quat-mul
+        sp:quat-conj sp:quat-inverse sp:quat-rotate
+        sp:quat-from-axis-angle sp:quat->axis-angle
+        sp:quat-from-euler sp:quat->euler sp:slerp sp:quat-near?
+        sp:se3 sp:se3-identity sp:se3-quat sp:se3-t
+        sp:se3-compose sp:se3-inverse
+        sp:se3-transform-point sp:se3-transform-vector sp:se3-near?
+        sp:tf-make sp:tf-add! sp:tf-frames sp:tf-frame sp:tf-lookup
+        sp:aabb sp:sphere sp:capsule sp:shape-kind
+        sp:intersects? sp:distance sp:inside? sp:in-zone? sp:keep-out?
+        sp:check-limit sp:check-velocity sp:check-angular-velocity
+        sp:check-torque sp:check-joint sp:check-clearance
+        sp:schema sp:help)
+
+(require "std/vector-math" all:)
+(require "std/math" all:)
+(require "std/hash" all:)
+(require "std/list" all:)
+
+(define sp-schema-version 1)
+(define sp-pi 3.141592653589793)
+(define sp-eps 1.0e-12)
+
+(define (sp-n x) (* 1.0 x))
+(define (sp-opt h k d)
+  (if (and (hash? h) (hash-has-key? h k)) (hash-ref h k) d))
+(define (sp-clamp x lo hi) (min hi (max lo x)))
+
+(define (sp-atan2 y x)
+  (let ((yy (sp-n y)) (xx (sp-n x)))
+    (cond
+      ((> xx 0) (atan (/ yy xx)))
+      ((< xx 0) (if (>= yy 0)
+                    (+ (atan (/ yy xx)) sp-pi)
+                    (- (atan (/ yy xx)) sp-pi)))
+      ((> yy 0) (/ sp-pi 2))
+      ((< yy 0) (- (/ sp-pi 2)))
+      (else 0.0))))
+
+; ── Vec3 ─────────────────────────────────────────────────────────────
+
+(define (sp:vec3 x y z) (vector (sp-n x) (sp-n y) (sp-n z)))
+(define (sp:vec-zero) (vector 0.0 0.0 0.0))
+(define (sp:vec3-x v) (vector-ref v 0))
+(define (sp:vec3-y v) (vector-ref v 1))
+(define (sp:vec3-z v) (vector-ref v 2))
+
+(define (sp:vec-add a b)
+  (vector (+ (vector-ref a 0) (vector-ref b 0))
+          (+ (vector-ref a 1) (vector-ref b 1))
+          (+ (vector-ref a 2) (vector-ref b 2))))
+
+(define (sp:vec-sub a b)
+  (vector (- (vector-ref a 0) (vector-ref b 0))
+          (- (vector-ref a 1) (vector-ref b 1))
+          (- (vector-ref a 2) (vector-ref b 2))))
+
+(define (sp:vec-scale v s)
+  (let ((ss (sp-n s)))
+    (vector (* ss (vector-ref v 0))
+            (* ss (vector-ref v 1))
+            (* ss (vector-ref v 2)))))
+
+(define (sp:vec-dot a b)
+  (+ (* (vector-ref a 0) (vector-ref b 0))
+     (* (vector-ref a 1) (vector-ref b 1))
+     (* (vector-ref a 2) (vector-ref b 2))))
+
+(define (sp:vec-cross a b)
+  (vector (- (* (vector-ref a 1) (vector-ref b 2))
+             (* (vector-ref a 2) (vector-ref b 1)))
+          (- (* (vector-ref a 2) (vector-ref b 0))
+             (* (vector-ref a 0) (vector-ref b 2)))
+          (- (* (vector-ref a 0) (vector-ref b 1))
+             (* (vector-ref a 1) (vector-ref b 0)))))
+
+(define (sp:vec-norm v) (sqrt (max 0.0 (sp:vec-dot v v))))
+
+(define (sp:vec-normalize v)
+  (let ((n (sp:vec-norm v)))
+    (if (<= n sp-eps) (sp:vec-zero) (sp:vec-scale v (/ 1.0 n)))))
+
+(define (sp:vec-distance a b) (sp:vec-norm (sp:vec-sub a b)))
+
+(define (sp:vec-near? a b . rest)
+  (let* ((eps (if (null? rest) 1.0e-9 (sp-n (car rest))))
+         (d (sp:vec-distance a b)))
+    (<= d eps)))
+
+; ── Quaternions ──────────────────────────────────────────────────────
+
+(define (sp:quat w x y z) (vector (sp-n w) (sp-n x) (sp-n y) (sp-n z)))
+(define (sp:quat-identity) (vector 1.0 0.0 0.0 0.0))
+(define (sp:quat-w q) (vector-ref q 0))
+(define (sp:quat-x q) (vector-ref q 1))
+(define (sp:quat-y q) (vector-ref q 2))
+(define (sp:quat-z q) (vector-ref q 3))
+
+(define (sp:quat-norm q)
+  (sqrt (max 0.0 (+ (* (vector-ref q 0) (vector-ref q 0))
+                    (* (vector-ref q 1) (vector-ref q 1))
+                    (* (vector-ref q 2) (vector-ref q 2))
+                    (* (vector-ref q 3) (vector-ref q 3))))))
+
+(define (sp:quat-normalize q)
+  (let ((n (sp:quat-norm q)))
+    (if (<= n sp-eps)
+        (sp:quat-identity)
+        (let ((s (/ 1.0 n)))
+          (vector (* s (vector-ref q 0))
+                  (* s (vector-ref q 1))
+                  (* s (vector-ref q 2))
+                  (* s (vector-ref q 3)))))))
+
+(define (sp-quat-mul-raw a b)
+  (let* ((aw (vector-ref a 0)) (ax (vector-ref a 1))
+         (ay (vector-ref a 2)) (az (vector-ref a 3))
+         (bw (vector-ref b 0)) (bx (vector-ref b 1))
+         (by (vector-ref b 2)) (bz (vector-ref b 3)))
+    (vector (- (* aw bw) (* ax bx) (* ay by) (* az bz))
+            (+ (* aw bx) (* ax bw) (* ay bz) (- (* az by)))
+            (+ (* aw by) (- (* ax bz)) (* ay bw) (* az bx))
+            (+ (* aw bz) (* ax by) (- (* ay bx)) (* az bw)))))
+
+(define (sp:quat-mul a b)
+  (sp-quat-mul-raw a b))
+
+(define (sp:quat-conj q)
+  (vector (vector-ref q 0) (- (vector-ref q 1))
+          (- (vector-ref q 2)) (- (vector-ref q 3))))
+
+(define (sp:quat-inverse q)
+  (let* ((qn (sp:quat-normalize q))
+         (n2 (let ((w (vector-ref qn 0)) (x (vector-ref qn 1))
+                   (y (vector-ref qn 2)) (z (vector-ref qn 3)))
+               (+ (* w w) (* x x) (* y y) (* z z)))))
+    (if (<= n2 sp-eps)
+        (sp:quat-identity)
+        (let ((s (/ 1.0 n2)))
+          (vector (* s (vector-ref qn 0))
+                  (- (* s (vector-ref qn 1)))
+                  (- (* s (vector-ref qn 2)))
+                  (- (* s (vector-ref qn 3))))))))
+
+(define (sp:quat-rotate q v)
+  (let* ((w (vector-ref q 0))
+         (qvec (vector (vector-ref q 1) (vector-ref q 2) (vector-ref q 3)))
+         (t (sp:vec-scale (sp:vec-cross qvec v) 2.0)))
+    (sp:vec-add (sp:vec-add v (sp:vec-scale t w))
+                (sp:vec-cross qvec t))))
+
+(define (sp:quat-from-axis-angle axis angle)
+  (let* ((ax (sp:vec-normalize axis))
+         (half (* 0.5 (sp-n angle)))
+         (s (sin half)))
+    (vector (cos half)
+            (* s (vector-ref ax 0))
+            (* s (vector-ref ax 1))
+            (* s (vector-ref ax 2)))))
+
+(define (sp:quat->axis-angle q)
+  (let* ((u (sp:quat-normalize q))
+         (w (sp-clamp (vector-ref u 0) -1.0 1.0))
+         (angle (* 2.0 (acos w)))
+         (s (sqrt (max 0.0 (- 1.0 (* w w)))))
+         (axis (if (<= s sp-eps)
+                   (sp:vec3 1 0 0)
+                   (sp:vec3 (/ (vector-ref u 1) s)
+                            (/ (vector-ref u 2) s)
+                            (/ (vector-ref u 3) s)))))
+    (hash "axis" axis "angle" angle)))
+
+(define (sp:quat-from-euler roll pitch yaw)
+  (let* ((r (/ (sp-n roll) 2.0))
+         (p (/ (sp-n pitch) 2.0))
+         (y (/ (sp-n yaw) 2.0))
+         (cr (cos r)) (sr (sin r))
+         (cp (cos p)) (sp-p (sin p))
+         (cy (cos y)) (sy (sin y)))
+    (sp:quat-normalize
+      (vector (+ (* cr cp cy) (* sr sp-p sy))
+              (+ (* sr cp cy) (- (* cr sp-p sy)))
+              (+ (* cr sp-p cy) (* sr cp sy))
+              (+ (* cr cp sy) (- (* sr sp-p cy)))))))
+
+(define (sp:quat->euler q)
+  (let* ((u (sp:quat-normalize q))
+         (w (vector-ref u 0)) (x (vector-ref u 1))
+         (y (vector-ref u 2)) (z (vector-ref u 3))
+         (sinr-cosp (* 2.0 (+ (* w x) (* y z))))
+         (cosr-cosp (- 1.0 (* 2.0 (+ (* x x) (* y y)))))
+         (sinp (* 2.0 (- (* w y) (* z x))))
+         (pitch (if (>= (abs sinp) 1.0)
+                    (if (> sinp 0) (/ sp-pi 2.0) (- (/ sp-pi 2.0)))
+                    (asin sinp)))
+         (siny-cosp (* 2.0 (+ (* w z) (* x y))))
+         (cosy-cosp (- 1.0 (* 2.0 (+ (* y y) (* z z)))))
+         (roll (sp-atan2 sinr-cosp cosr-cosp))
+         (yaw (sp-atan2 siny-cosp cosy-cosp)))
+    (hash "roll" roll "pitch" pitch "yaw" yaw)))
+
+(define (sp:slerp a b t)
+  (let* ((qa (sp:quat-normalize a))
+         (qb0 (sp:quat-normalize b))
+         (dot (let ((w1 (vector-ref qa 0)) (x1 (vector-ref qa 1))
+                    (y1 (vector-ref qa 2)) (z1 (vector-ref qa 3))
+                    (w2 (vector-ref qb0 0)) (x2 (vector-ref qb0 1))
+                    (y2 (vector-ref qb0 2)) (z2 (vector-ref qb0 3)))
+                (+ (* w1 w2) (* x1 x2) (* y1 y2) (* z1 z2))))
+         (qb (if (< dot 0.0)
+                 (vector (- (vector-ref qb0 0)) (- (vector-ref qb0 1))
+                         (- (vector-ref qb0 2)) (- (vector-ref qb0 3)))
+                 qb0))
+         (d (sp-clamp (abs dot) -1.0 1.0))
+         (tt (sp-n t)))
+    (if (> d 0.9995)
+        (sp:quat-normalize
+          (vector (+ (* (- 1.0 tt) (vector-ref qa 0)) (* tt (vector-ref qb 0)))
+                  (+ (* (- 1.0 tt) (vector-ref qa 1)) (* tt (vector-ref qb 1)))
+                  (+ (* (- 1.0 tt) (vector-ref qa 2)) (* tt (vector-ref qb 2)))
+                  (+ (* (- 1.0 tt) (vector-ref qa 3)) (* tt (vector-ref qb 3)))))
+        (let* ((theta0 (acos d))
+               (sin0 (sin theta0))
+               (theta (* theta0 tt))
+               (s0 (/ (sin (- theta0 theta)) sin0))
+               (s1 (/ (sin theta) sin0)))
+          (sp:quat-normalize
+            (vector (+ (* s0 (vector-ref qa 0)) (* s1 (vector-ref qb 0)))
+                    (+ (* s0 (vector-ref qa 1)) (* s1 (vector-ref qb 1)))
+                    (+ (* s0 (vector-ref qa 2)) (* s1 (vector-ref qb 2)))
+                    (+ (* s0 (vector-ref qa 3)) (* s1 (vector-ref qb 3)))))))))
+
+(define (sp:quat-near? a b . rest)
+  (let* ((eps (if (null? rest) 1.0e-9 (sp-n (car rest))))
+         (qa (sp:quat-normalize a))
+         (qb (sp:quat-normalize b))
+         (dot (abs (+ (* (vector-ref qa 0) (vector-ref qb 0))
+                      (* (vector-ref qa 1) (vector-ref qb 1))
+                      (* (vector-ref qa 2) (vector-ref qb 2))
+                      (* (vector-ref qa 3) (vector-ref qb 3))))))
+    (<= (- 1.0 (min 1.0 dot)) (* eps eps))))
+
+; ── SE(3) ────────────────────────────────────────────────────────────
+
+(define (sp:se3 q t) (hash "q" (sp:quat-normalize q) "t" t))
+(define (sp:se3-identity) (sp:se3 (sp:quat-identity) (sp:vec-zero)))
+(define (sp:se3-quat p) (hash-ref p "q"))
+(define (sp:se3-t p) (hash-ref p "t"))
+
+(define (sp:se3-compose a b)
+  (let* ((qa (hash-ref a "q"))
+         (ta (hash-ref a "t"))
+         (qb (hash-ref b "q"))
+         (tb (hash-ref b "t")))
+    (hash "q" (sp-quat-mul-raw qa qb)
+          "t" (sp:vec-add (sp:quat-rotate qa tb) ta))))
+
+(define (sp:se3-inverse a)
+  (let* ((q (hash-ref a "q"))
+         (t (hash-ref a "t"))
+         (qi (sp:quat-conj q)))
+    (hash "q" qi "t" (sp:quat-rotate qi (sp:vec-scale t -1.0)))))
+
+(define (sp:se3-transform-point a p)
+  (sp:vec-add (sp:quat-rotate (hash-ref a "q") p) (hash-ref a "t")))
+
+(define (sp:se3-transform-vector a v)
+  (sp:quat-rotate (hash-ref a "q") v))
+
+(define (sp:se3-near? a b . rest)
+  (let* ((eps (if (null? rest) 1.0e-9 (sp-n (car rest))))
+         (dt (sp:vec-norm (sp:vec-sub (hash-ref a "t") (hash-ref b "t")))))
+    (and (sp:quat-near? (hash-ref a "q") (hash-ref b "q") eps)
+         (<= dt eps))))
+
+; ── tf-tree ──────────────────────────────────────────────────────────
+
+(define (sp:tf-make)
+  (hash "frames" (hash) "root-poses" (hash) "root-of" (hash) "error" #f))
+
+(define (sp-tf-root-info frames frame)
+  (let loop ((f frame) (acc (sp:se3-identity)) (guard 0))
+    (let ((node (hash-ref frames f #f)))
+      (if (not (hash? node))
+          (list f (sp:se3-identity))
+          (let ((parent (hash-ref node "parent" #f)))
+            (if (not (string? parent))
+                (list f acc)
+                (loop parent
+                      (sp:se3-compose (hash-ref node "transform") acc)
+                      (+ guard 1))))))))
+
+(define (sp-tf-parent-chain frames frame)
+  (let loop ((f frame) (out '()))
+    (if (null? out) #f #f)
+    (if (not (string? f))
+        (reverse out)
+        (let ((node (hash-ref frames f #f)))
+          (if (not (hash? node))
+              (reverse out)
+              (if (member? f out)
+                  (reverse out)
+                  (loop (hash-ref node "parent" #f) (cons f out))))))))
+
+(define (sp-tf-cycle? frames child parent)
+  (let loop ((cur parent) (guard 0))
+    (cond
+      ((not (string? cur)) #f)
+      ((equal? cur child) #t)
+      ((> guard 4096) #t)
+      (else
+       (let ((node (hash-ref frames cur #f)))
+         (if (hash? node)
+             (loop (hash-ref node "parent" #f) (+ guard 1))
+             #f))))))
+
+(define (sp:tf-add! tree frame parent transform . rest)
+  (let* ((t0 (if (hash? tree) tree (sp:tf-make)))
+         (opts (if (null? rest) (hash) (car rest)))
+         (frames (hash-ref t0 "frames" (hash)))
+         (p (if (or (equal? parent "") (not parent)) #f parent))
+         (err
+          (cond
+            ((not (string? frame)) (hash "ok" #f "error" "invalid-frame"))
+            ((and (string? p) (equal? p frame)) (hash "ok" #f "error" "cycle" "frame" frame))
+            ((and (string? p) (not (hash? (hash-ref frames p #f))))
+             (hash "ok" #f "error" "missing-frame" "frame" p))
+            ((and (string? p) (sp-tf-cycle? frames frame p))
+             (hash "ok" #f "error" "cycle" "frame" frame))
+            (else #f))))
+    (if err
+        (hash-set t0 "error" err)
+        (let* ((existed (hash? (hash-ref frames frame #f)))
+               (node (hash "frame" frame
+                           "parent" p
+                           "transform" transform
+                           "static" (sp-opt opts "static" #t)
+                           "ts" (sp-opt opts "ts" 0)
+                           "ttl" (sp-opt opts "ttl" 0)))
+               (frames2 (hash-set frames frame node)))
+          (if existed
+              (let loop ((ks (hash-keys frames2)) (poses (hash)) (roots (hash)))
+                (if (null? ks)
+                    (hash-set (hash-set (hash-set (hash-set t0 "frames" frames2)
+                                                  "root-poses" poses)
+                                        "root-of" roots)
+                              "error" #f)
+                    (let ((info (sp-tf-root-info frames2 (car ks))))
+                      (hash-set! roots (car ks) (car info))
+                      (hash-set! poses (car ks) (list-ref info 1))
+                      (loop (cdr ks) poses roots))))
+              (let* ((old-poses (hash-ref t0 "root-poses" (hash)))
+                     (old-roots (hash-ref t0 "root-of" (hash)))
+                     (parent-pose (if (string? p)
+                                      (hash-ref old-poses p (sp:se3-identity))
+                                      (sp:se3-identity)))
+                     (root-name (if (string? p) (hash-ref old-roots p p) frame))
+                     (self-pose (if (string? p)
+                                    (sp:se3-compose parent-pose transform)
+                                    (sp:se3-identity))))
+                (hash-set
+                  (hash-set
+                    (hash-set (hash-set t0 "frames" frames2)
+                              "root-poses" (hash-set old-poses frame self-pose))
+                    "root-of" (hash-set old-roots frame root-name))
+                  "error" #f)))))))
+
+(define (sp:tf-frames tree)
+  (if (hash? tree)
+      (let ((f (hash-ref tree "frames" #f))) (if (hash? f) (hash-keys f) '()))
+      '()))
+
+(define (sp:tf-frame tree frame)
+  (if (hash? tree)
+      (let ((f (hash-ref tree "frames" #f))) (if (hash? f) (hash-ref f frame #f) #f))
+      #f))
+
+(define (sp-tf-ancestors frames frame)
+  (let loop ((cur frame) (out '()))
+    (let ((node (hash-ref frames cur #f)))
+      (if (not (hash? node))
+          (reverse out)
+          (loop (hash-ref node "parent" #f) (cons cur out))))))
+
+(define (sp-tf-chain-transform frames from to) ; from -> to, to must be ancestor
+  (let loop ((cur from) (acc (sp:se3-identity)))
+    (if (equal? cur to)
+        (hash "ok" #t "transform" acc)
+        (let ((node (hash-ref frames cur #f)))
+          (if (not (hash? node))
+              (hash "ok" #f "error" "missing-frame" "frame" cur)
+              (loop (hash-ref node "parent" #f)
+                    (sp:se3-compose (hash-ref node "transform") acc)))))))
+
+(define (sp-tf-fresh-check frames chain opts)
+  (let ((max-age (sp-opt opts "max-age-ms" #f))
+        (now (sp-opt opts "now" #f)))
+    (if (not (and (number? max-age) (number? now)))
+        #f
+        (let loop ((xs chain))
+          (if (null? xs)
+              #f
+              (let* ((n (hash-ref frames (car xs) #f))
+                     (static (if (hash? n) (hash-ref n "static" #t) #t)))
+                (if static
+                    (loop (cdr xs))
+                    (let ((ts (sp-opt n "ts" #f)))
+                      (if (and (number? ts) (> (- now ts) max-age))
+                          (hash "ok" #f "error" "stale-frame"
+                                "frame" (car xs)
+                                "age-ms" (- now ts)
+                                "max-age-ms" max-age)
+                          (loop (cdr xs)))))))))))
+
+(define (sp:tf-lookup tree target source . rest)
+  (let* ((opts (if (null? rest) #f (car rest)))
+         (t0 (if (hash? tree) tree (sp:tf-make)))
+         (frames (hash-ref t0 "frames" #f)))
+    (cond
+      ((not (hash? frames))
+       (hash "ok" #f "error" "missing-frame" "frame" target "target" target "source" source))
+      ((not (hash? (hash-ref frames target #f)))
+       (hash "ok" #f "error" "missing-frame" "frame" target "target" target "source" source))
+      ((not (hash? (hash-ref frames source #f)))
+       (hash "ok" #f "error" "missing-frame" "frame" source "target" target "source" source))
+      (else
+       (let* ((root-poses (hash-ref t0 "root-poses" #f))
+              (root-of (hash-ref t0 "root-of" #f)))
+         (cond
+           ((or (not (hash? root-poses)) (not (hash? root-of)))
+            (hash "ok" #f "error" "missing-frame" "target" target "source" source))
+           ((not (equal? (hash-ref root-of target #f) (hash-ref root-of source #f)))
+            (hash "ok" #f "error" "disconnected" "target" target "source" source))
+           (else
+            (let* ((fresh (if (and (hash? opts)
+                                   (number? (sp-opt opts "max-age-ms" #f))
+                                   (number? (sp-opt opts "now" #f)))
+                              (sp-tf-fresh-check frames
+                                                 (append (sp-tf-ancestors frames source)
+                                                         (sp-tf-ancestors frames target))
+                                                 opts)
+                              #f)))
+              (if fresh
+                  fresh
+                  (let* ((s-pose (hash-ref root-poses source))
+                         (t-pose (hash-ref root-poses target))
+                         (qT (hash-ref t-pose "q"))
+                         (tT (hash-ref t-pose "t"))
+                         (qInv (sp:quat-conj qT))
+                         (tInv (sp:quat-rotate qInv (sp:vec-scale tT -1.0)))
+                         (qS (hash-ref s-pose "q"))
+                         (tS (hash-ref s-pose "t"))
+                         (qRel (sp-quat-mul-raw qInv qS))
+                         (tRel (sp:vec-add (sp:quat-rotate qInv tS) tInv)))
+                    (hash "ok" #t
+                          "transform" (hash "q" qRel "t" tRel)
+                          "target" target
+                          "source" source)))))))))))
+
+; ── geometry ─────────────────────────────────────────────────────────
+
+(define (sp:aabb minv maxv) (hash "kind" "aabb" "min" minv "max" maxv))
+(define (sp:sphere center radius) (hash "kind" "sphere" "center" center "radius" (sp-n radius)))
+(define (sp:capsule a b radius) (hash "kind" "capsule" "a" a "b" b "radius" (sp-n radius)))
+(define (sp:shape-kind s) (if (hash? s) (hash-ref s "kind" "unknown") "unknown"))
+
+(define (sp-aabb-intersects? a b)
+  (let ((am (hash-ref a "min")) (ax (hash-ref a "max"))
+        (bm (hash-ref b "min")) (bx (hash-ref b "max")))
+    (and (<= (max (vector-ref am 0) (vector-ref bm 0)) (min (vector-ref ax 0) (vector-ref bx 0)))
+         (<= (max (vector-ref am 1) (vector-ref bm 1)) (min (vector-ref ax 1) (vector-ref bx 1)))
+         (<= (max (vector-ref am 2) (vector-ref bm 2)) (min (vector-ref ax 2) (vector-ref bx 2))))))
+
+(define (sp-sphere-intersects? a b)
+  (<= (sp:vec-distance (hash-ref a "center") (hash-ref b "center"))
+      (+ (hash-ref a "radius") (hash-ref b "radius"))))
+
+(define (sp-point-aabb-distance p b)
+  (let ((mn (hash-ref b "min")) (mx (hash-ref b "max")))
+    (sp:vec-distance p
+      (vector (sp-clamp (vector-ref p 0) (vector-ref mn 0) (vector-ref mx 0))
+              (sp-clamp (vector-ref p 1) (vector-ref mn 1) (vector-ref mx 1))
+              (sp-clamp (vector-ref p 2) (vector-ref mn 2) (vector-ref mx 2))))))
+
+(define (sp-aabb-sphere-intersects? box sph)
+  (<= (sp-point-aabb-distance (hash-ref sph "center") box)
+      (hash-ref sph "radius")))
+
+(define (sp-point-segment-distance p a b)
+  (let* ((ab (sp:vec-sub b a))
+         (ap (sp:vec-sub p a))
+         (den (sp:vec-dot ab ab))
+         (t (if (<= den sp-eps) 0.0
+                (sp-clamp (/ (sp:vec-dot ap ab) den) 0.0 1.0)))
+         (closest (sp:vec-add a (sp:vec-scale ab t))))
+    (sp:vec-distance p closest)))
+
+(define (sp-segment-segment-distance p1 q1 p2 q2)
+  (let* ((u (sp:vec-sub q1 p1))
+         (v (sp:vec-sub q2 p2))
+         (w (sp:vec-sub p1 p2))
+         (a (max sp-eps (sp:vec-dot u u)))
+         (b (sp:vec-dot u v))
+         (c (max sp-eps (sp:vec-dot v v)))
+         (d (sp:vec-dot u w))
+         (e (sp:vec-dot v w))
+         (D (- (* a c) (* b b)))
+         (sN0 (if (< D sp-eps) 0.0 (- (* b e) (* c d))))
+         (sD0 (if (< D sp-eps) 1.0 D))
+         (tN0 (if (< D sp-eps) e (- (* a e) (* b d))))
+         (tD0 (if (< D sp-eps) c D))
+         (st1 (cond
+                ((< sN0 0.0) (list 0.0 1.0 e c))
+                ((> sN0 sD0) (list sD0 1.0 (+ e b) c))
+                (else (list sN0 sD0 tN0 tD0))))
+         (sN1 (list-ref st1 0))
+         (sD1 (list-ref st1 1))
+         (tN1 (list-ref st1 2))
+         (tD1 (list-ref st1 3))
+         (st2 (cond
+                ((< tN1 0.0)
+                 (list (cond ((< (- d) 0.0) 0.0)
+                             ((> (- d) a) sD1)
+                             (else (- d)))
+                       (cond ((< (- d) 0.0) sD1)
+                             ((> (- d) a) a)
+                             (else a))
+                       0.0 1.0))
+                ((> tN1 tD1)
+                 (let ((delta (+ (- d) b)))
+                   (list (cond ((< delta 0.0) 0.0)
+                               ((> delta a) sD1)
+                               (else delta))
+                         (cond ((< delta 0.0) sD1)
+                               ((> delta a) a)
+                               (else a))
+                         tD1 tD1)))
+                (else (list sN1 sD1 tN1 tD1))))
+         (sN (list-ref st2 0))
+         (sD (list-ref st2 1))
+         (tN (list-ref st2 2))
+         (tD (list-ref st2 3))
+         (sc (if (<= (abs sN) sp-eps) 0.0 (/ sN sD)))
+         (tc (if (<= (abs tN) sp-eps) 0.0 (/ tN tD)))
+         (diff (sp:vec-sub (sp:vec-add w (sp:vec-scale u sc))
+                           (sp:vec-scale v tc))))
+    (sp:vec-norm diff)))
+
+(define (sp-segment-aabb-distance a b box)
+  (let ((mn (hash-ref box "min")) (mx (hash-ref box "max")))
+    (let ((f (lambda (t)
+               (let* ((p (sp:vec-add a (sp:vec-scale (sp:vec-sub b a) t)))
+                      (d (sp-point-aabb-distance p box)))
+                 (* d d)))))
+      (let loop ((lo 0.0) (hi 1.0) (i 0))
+        (if (>= i 64)
+            (sqrt (max 0.0 (f (* 0.5 (+ lo hi)))))
+            (let* ((m1 (+ lo (* (- hi lo) (/ 1.0 3.0))))
+                   (m2 (- hi (* (- hi lo) (/ 1.0 3.0)))))
+              (if (< (f m1) (f m2))
+                  (loop lo m2 (+ i 1))
+                  (loop m1 hi (+ i 1)))))))))
+
+(define (sp-capsule-capsule-distance a b)
+  (max 0.0 (- (sp-segment-segment-distance
+               (hash-ref a "a") (hash-ref a "b")
+               (hash-ref b "a") (hash-ref b "b"))
+              (+ (hash-ref a "radius") (hash-ref b "radius")))))
+
+(define (sp-capsule-sphere-distance cap sph)
+  (max 0.0 (- (sp-point-segment-distance (hash-ref sph "center")
+                                         (hash-ref cap "a")
+                                         (hash-ref cap "b"))
+              (+ (hash-ref cap "radius") (hash-ref sph "radius")))))
+
+(define (sp-aabb-capsule-distance box cap)
+  (max 0.0 (- (sp-segment-aabb-distance (hash-ref cap "a") (hash-ref cap "b") box)
+              (hash-ref cap "radius"))))
+
+(define (sp-aabb-aabb-distance a b)
+  (let* ((am (hash-ref a "min")) (ax (hash-ref a "max"))
+         (bm (hash-ref b "min")) (bx (hash-ref b "max"))
+         (dx (max 0.0 (- (vector-ref am 0) (vector-ref bx 0))
+                       (- (vector-ref bm 0) (vector-ref ax 0))))
+         (dy (max 0.0 (- (vector-ref am 1) (vector-ref bx 1))
+                       (- (vector-ref bm 1) (vector-ref ax 1))))
+         (dz (max 0.0 (- (vector-ref am 2) (vector-ref bx 2))
+                       (- (vector-ref bm 2) (vector-ref ax 2)))))
+    (sqrt (+ (* dx dx) (* dy dy) (* dz dz)))))
+
+(define (sp:intersects? a b)
+  (let ((ka (sp:shape-kind a)) (kb (sp:shape-kind b)))
+    (cond
+      ((and (equal? ka "aabb") (equal? kb "aabb")) (sp-aabb-intersects? a b))
+      ((and (equal? ka "sphere") (equal? kb "sphere")) (sp-sphere-intersects? a b))
+      ((and (equal? ka "aabb") (equal? kb "sphere")) (sp-aabb-sphere-intersects? a b))
+      ((and (equal? ka "sphere") (equal? kb "aabb")) (sp-aabb-sphere-intersects? b a))
+      ((and (equal? ka "capsule") (equal? kb "sphere"))
+       (<= (sp-capsule-sphere-distance a b) 0.0))
+      ((and (equal? ka "sphere") (equal? kb "capsule"))
+       (<= (sp-capsule-sphere-distance b a) 0.0))
+      ((and (equal? ka "capsule") (equal? kb "capsule"))
+       (<= (sp-capsule-capsule-distance a b) 0.0))
+      ((and (equal? ka "aabb") (equal? kb "capsule"))
+       (<= (sp-aabb-capsule-distance a b) 0.0))
+      ((and (equal? ka "capsule") (equal? kb "aabb"))
+       (<= (sp-aabb-capsule-distance b a) 0.0))
+      (else #f))))
+
+(define (sp:distance a b)
+  (let ((ka (sp:shape-kind a)) (kb (sp:shape-kind b)))
+    (cond
+      ((and (equal? ka "aabb") (equal? kb "aabb")) (sp-aabb-aabb-distance a b))
+      ((and (equal? ka "sphere") (equal? kb "sphere"))
+       (max 0.0 (- (sp:vec-distance (hash-ref a "center") (hash-ref b "center"))
+                   (+ (hash-ref a "radius") (hash-ref b "radius")))))
+      ((and (equal? ka "aabb") (equal? kb "sphere"))
+       (max 0.0 (- (sp-point-aabb-distance (hash-ref b "center") a)
+                   (hash-ref b "radius"))))
+      ((and (equal? ka "sphere") (equal? kb "aabb"))
+       (max 0.0 (- (sp-point-aabb-distance (hash-ref a "center") b)
+                   (hash-ref a "radius"))))
+      ((and (equal? ka "capsule") (equal? kb "sphere")) (sp-capsule-sphere-distance a b))
+      ((and (equal? ka "sphere") (equal? kb "capsule")) (sp-capsule-sphere-distance b a))
+      ((and (equal? ka "capsule") (equal? kb "capsule")) (sp-capsule-capsule-distance a b))
+      ((and (equal? ka "aabb") (equal? kb "capsule")) (sp-aabb-capsule-distance a b))
+      ((and (equal? ka "capsule") (equal? kb "aabb")) (sp-aabb-capsule-distance b a))
+      (else #f))))
+
+(define (sp:inside? shape point)
+  (let ((k (sp:shape-kind shape)))
+    (cond
+      ((equal? k "aabb")
+       (let ((mn (hash-ref shape "min")) (mx (hash-ref shape "max")))
+         (and (>= (vector-ref point 0) (vector-ref mn 0)) (<= (vector-ref point 0) (vector-ref mx 0))
+              (>= (vector-ref point 1) (vector-ref mn 1)) (<= (vector-ref point 1) (vector-ref mx 1))
+              (>= (vector-ref point 2) (vector-ref mn 2)) (<= (vector-ref point 2) (vector-ref mx 2)))))
+      ((equal? k "sphere")
+       (let* ((c (hash-ref shape "center"))
+              (r (hash-ref shape "radius"))
+              (dx (- (vector-ref point 0) (vector-ref c 0)))
+              (dy (- (vector-ref point 1) (vector-ref c 1)))
+              (dz (- (vector-ref point 2) (vector-ref c 2))))
+         (<= (+ (* dx dx) (* dy dy) (* dz dz)) (* r r))))
+      ((equal? k "capsule")
+       (<= (sp-point-segment-distance point (hash-ref shape "a") (hash-ref shape "b"))
+           (hash-ref shape "radius")))
+      (else #f))))
+
+(define (sp:in-zone? shape point) (sp:inside? shape point))
+(define (sp:keep-out? shape point) (sp:inside? shape point))
+
+; ── scalar limits ────────────────────────────────────────────────────
+
+(define (sp-limit-spec opts)
+  (cond
+    ((hash? opts) (list (sp-opt opts "min" #f) (sp-opt opts "max" #f)))
+    ((list? opts) (list (car opts) (if (pair? (cdr opts)) (car (cdr opts)) #f)))
+    ((number? opts) (list #f opts))
+    (else (list #f #f))))
+
+(define (sp:check-limit kind value opts)
+  (let* ((v (sp-n value))
+         (spec (sp-limit-spec opts))
+         (lo (car spec))
+         (hi (car (cdr spec))))
+    (cond
+      ((and (number? lo) (< v (sp-n lo)))
+       (hash "ok" #f "kind" kind "value" v "min" lo "max" hi "reason" "below-min"))
+      ((and (number? hi) (> v (sp-n hi)))
+       (hash "ok" #f "kind" kind "value" v "min" lo "max" hi "reason" "above-max"))
+      (else
+       (hash "ok" #t "kind" kind "value" v "min" lo "max" hi "reason" "ok")))))
+
+(define (sp:check-velocity v max-v) (sp:check-limit "velocity" v max-v))
+(define (sp:check-angular-velocity v max-v) (sp:check-limit "angular-velocity" v max-v))
+(define (sp:check-torque v max-v) (sp:check-limit "torque" v max-v))
+(define (sp:check-joint v lo hi) (sp:check-limit "joint" v (list lo hi)))
+(define (sp:check-clearance v min-v) (sp:check-limit "clearance" v (hash "min" min-v)))
+
+(define (sp:schema) sp-schema-version)
+
+(define (sp:help)
+  (hash "module" "std/spatial"
+        "schema" sp-schema-version
+        "exports" '(sp:vec3 sp:quat sp:se3 sp:tf-make sp:tf-add!
+                    sp:tf-lookup sp:aabb sp:sphere sp:capsule
+                    sp:intersects? sp:distance sp:check-limit)))

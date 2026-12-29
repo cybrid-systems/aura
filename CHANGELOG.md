@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.17
+
+v0.3.17 是具身常识层标准库版本：在零新增内核公开原语的前提下，以纯 Aura + `.aura-type` 交付六个 System 2 常识模块、无硬件端到端试点、亚毫秒 tick 性能门禁与 RFC/用法/索引文档。API 仍未稳定；`kStdProductVersion` 保持 0.3.16，本次不发版/不建 tag。
+
+- RFC 与边界(#6216)：新增 `docs/rfc-v0.3.17-embodied-commonsense-stdlib.md`，对标 BehaviorTree.CPP/py_trees/Nav2、Hydra/ConceptGraphs/PDDL/PDDLStream、tf2/Safety Monitor/STL、Code-as-Policies/SayCan/Voyager，明确 SlimSurface 零新增原语、六个纯 Aura 模块依赖图、命名/错误模型、`std/reasoner` 与 `std/rule` 职责分离，以及中间件/仿真器桥接留待未来 `std/ffi` 包。
+- 世界状态与推导(#6217/#6218)：`std/world-state` 提供带时间戳/置信度/TTL 的三元组事实、场景图、delta 日志、订阅通知与快照恢复；`std/reasoner` 提供多前提前向链、否定/guard/优先级、有界不动点、真值维护、不变量冲突与解释链，并在无 delta/规则未变时跳过重推。
+- 时序与空间安全(#6219/#6220)：`std/temporal-guard` 提供 mock 时钟 freshness、有界历史、sustained/count/debounce、心跳/任务看门狗与 STL 谓词；`std/spatial` 提供 Vec3/Quat/SE(3)、slerp、带环路/缺失/过期检测与 root-pose 缓存的 tf-tree、AABB/Sphere/Capsule 几何与标量限位诊断。
+- 编排与动作契约(#6221/#6222)：`std/behavior-tree` 提供标准组合/装饰器、作用域黑板与快照、Fiber 异步 tick/halt、world-state 桥接与 JSON/Mermaid 导出；`std/action-contract` 提供 PDDL 风格预置/不变量/效果/回退/资源锁、结构化拒绝解释、安全网关，以及经重放与 `std/evo-lifecycle` 有界写入的 `ac:learn!` 经验固化与回滚。
+- 端到端试点与测试(#6223)：`examples/embodied-commonsense/pilot.aura` 在无网络/真机/固定虚拟时钟下覆盖世界建模、tf、规则导出、过期与防抖、危险动作拦截、行为树回退、常识规则热更新后再拦截；L1 套件分别 7/6/5/5/6/4 用例通过，进度门禁/静态审计与 process 试点通过。
+- 性能与文档(#6224)：`tests/bench/embodied_tick.aura` 测量 200 基础事实 + 30 规则 + 20 节点行为树 + tf-tree 空间校验，5 轮×200 次 tick 的轮 p99 中位数 0.55 ms（各轮 0.56–0.62 ms）、p50 0.29 ms（上限 <1 ms），以 `embodied.tick_p99_ms` 接入 `tests/bench/perf_gate.py` 硬门禁并登记 `docs/performance-gates.md`；未使用场景无内核钩子/运行时开销。新增 `docs/stdlib/embodied-commonsense.md`、`lib/std/INDEX.aura`/`INDEX.aura-type` 条目、`docs/stdlib/layering.md` 104 模块分类、`tests/HOMES.md`/`tests/python/homes.py` 归位与生成索引。
+- 验收汇总(#6225)：六模块纯 Aura 零内核变更、全部类型签名/用例/试点/文档/性能门禁与本地 `build.py gate`、clang-tidy gate 通过后提交 main；不修改 v0.3.16 已发布提交。
+
 ## 0.3.16
 
 v0.3.16 是演化生命周期与可观测性收口版本:新增 `std/evo-lifecycle` 三层生命周期(时间衰减/惊奇度门控有界写入/自动遗忘回收/离线巩固与轨迹导出),内核仅补默认关闭的 define 激活观测与 `mutate:rebind` 依赖 cone 预算硬门禁,并完成旧 `schema-NNNN`/`issue-NNNN` 输出键删除与消费者迁移。API 仍未稳定。

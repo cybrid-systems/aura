@@ -1,0 +1,39 @@
+bt:bb: -> Any
+bt:bb-push-scope: Any Any -> Any
+bt:bb-pop-scope: Any -> Any
+bt:bb-scope: Any -> Any
+bt:bb-set: Any Any Any -> Any
+bt:bb-get: Any Any ... -> Any
+bt:bb-changes: Any -> Any
+bt:bb-clear-changes!: Any -> Any
+bt:bb-snapshot: Any -> Any
+bt:bb-restore!: Any Any -> Any
+bt:bb-from-ws: Any -> Any
+bt:bb-to-ws: Any Any -> Any
+bt:bb-merge-ws: Any Any -> Any
+bt:action: Any Any -> Any
+bt:condition: Any Any -> Any
+bt:async-action: Any Any -> Any
+bt:sequence: Any Any -> Any
+bt:selector: Any Any -> Any
+bt:reactive-sequence: Any Any -> Any
+bt:reactive-selector: Any Any -> Any
+bt:parallel: Any Any Any -> Any
+bt:retry: Any Any Any -> Any
+bt:timeout: Any Any Any -> Any
+bt:inverter: Any Any -> Any
+bt:guard: Any Any Any -> Any
+bt:cooldown: Any Any Any -> Any
+bt:make-state: Any ... -> Any
+bt:tick: Any Any ... -> Any
+bt:tick-at: Any Any Any -> Any
+bt:halt!: Any -> Any
+bt:running: Any -> Any
+bt:halt-events: Any -> Any
+bt:last-status: Any -> Any
+bt:statuses: Any -> Any
+bt:trace: Any -> Any
+bt:export-json: Any Any -> String
+bt:export-mermaid: Any Any -> String
+bt:schema: -> Any
+bt:help: -> Any

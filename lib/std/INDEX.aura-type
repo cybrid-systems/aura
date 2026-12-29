@@ -1,3 +1,5 @@
+; v0.3.17 (#6224): registry entries added for world-state, reasoner,
+; temporal-guard, spatial, behavior-tree, and action-contract. Exports unchanged.
 stdlib:list: Any -> Any
 stdlib:help: Any -> Any
 stdlib:examples: Any -> Any

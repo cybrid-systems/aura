@@ -1,0 +1,63 @@
+sp:vec3: Any Any Any -> Any
+sp:vec3-x: Any -> Any
+sp:vec3-y: Any -> Any
+sp:vec3-z: Any -> Any
+sp:vec-zero: -> Any
+sp:vec-add: Any Any -> Any
+sp:vec-sub: Any Any -> Any
+sp:vec-scale: Any Any -> Any
+sp:vec-dot: Any Any -> Any
+sp:vec-cross: Any Any -> Any
+sp:vec-norm: Any -> Any
+sp:vec-normalize: Any -> Any
+sp:vec-distance: Any Any -> Any
+sp:vec-near?: Any Any ... -> Bool
+sp:quat: Any Any Any Any -> Any
+sp:quat-w: Any -> Any
+sp:quat-x: Any -> Any
+sp:quat-y: Any -> Any
+sp:quat-z: Any -> Any
+sp:quat-identity: -> Any
+sp:quat-normalize: Any -> Any
+sp:quat-norm: Any -> Any
+sp:quat-mul: Any Any -> Any
+sp:quat-conj: Any -> Any
+sp:quat-inverse: Any -> Any
+sp:quat-rotate: Any Any -> Any
+sp:quat-from-axis-angle: Any Any -> Any
+sp:quat->axis-angle: Any -> Any
+sp:quat-from-euler: Any Any Any -> Any
+sp:quat->euler: Any -> Any
+sp:slerp: Any Any Any -> Any
+sp:quat-near?: Any Any ... -> Bool
+sp:se3: Any Any -> Any
+sp:se3-identity: -> Any
+sp:se3-quat: Any -> Any
+sp:se3-t: Any -> Any
+sp:se3-compose: Any Any -> Any
+sp:se3-inverse: Any -> Any
+sp:se3-transform-point: Any Any -> Any
+sp:se3-transform-vector: Any Any -> Any
+sp:se3-near?: Any Any ... -> Bool
+sp:tf-make: -> Any
+sp:tf-add!: Any Any Any Any ... -> Any
+sp:tf-frames: Any -> Any
+sp:tf-frame: Any Any -> Any
+sp:tf-lookup: Any Any Any ... -> Any
+sp:aabb: Any Any -> Any
+sp:sphere: Any Any -> Any
+sp:capsule: Any Any Any -> Any
+sp:shape-kind: Any -> Any
+sp:intersects?: Any Any -> Bool
+sp:distance: Any Any -> Any
+sp:inside?: Any Any -> Bool
+sp:in-zone?: Any Any -> Bool
+sp:keep-out?: Any Any -> Bool
+sp:check-limit: Any Any Any -> Any
+sp:check-velocity: Any Any -> Any
+sp:check-angular-velocity: Any Any -> Any
+sp:check-torque: Any Any -> Any
+sp:check-joint: Any Any Any -> Any
+sp:check-clearance: Any Any -> Any
+sp:schema: -> Any
+sp:help: -> Any

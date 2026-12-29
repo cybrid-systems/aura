@@ -1,0 +1,174 @@
+; Issue #6224: embodied commonsense stdlib tick latency benchmark.
+;
+; Workload: 200 world-state facts, 30 forward-chaining reasoner rules
+; (initial fixpoint derived once before measurement), a 20-node behavior
+; tree (reactive selector short-circuits after the active branch), and a
+; tf-tree lookup + SE(3) point transform + keep-out envelope check per tick.
+;
+; Timing uses CLOCK_MONOTONIC via std/ffi (libc clock_gettime), so the
+; sub-millisecond p99 budget is measurable without monotonic-ms quantization.
+; Five rounds of 200 single-tick samples report p50/p90/p99; the gate enforces
+; median round p99 < 1 ms (100+ Hz control loop budget).
+
+(require "std/ffi" all:)
+(require "std/world-state" all:)
+(require "std/reasoner" all:)
+(require "std/spatial" all:)
+(require "std/behavior-tree" all:)
+
+(define libc (c-load "libc.so.6"))
+(define clock-gettime (c-func libc "clock_gettime" "(Int Opaque) -> Int"))
+(define ts-buf (c-alloc 16))
+(define sec-view (c-view ts-buf 0 1 'i64))
+(define nsec-view (c-view ts-buf 8 1 'i64))
+
+(define (now-ns)
+  (clock-gettime 1 ts-buf)
+  (+ (* (c-view-ref sec-view 0) 1000000000) (c-view-ref nsec-view 0)))
+
+(define (build-world n)
+  (let loop ((i 0) (w (ws:empty)))
+    (if (>= i n)
+        w
+        (loop (+ i 1)
+              (ws:assert!
+                w
+                (string-append "entity-" (number->string i))
+                (string-append "p" (number->string (modulo i 30)))
+                (modulo i 7)
+                (hash "ts" i))))))
+
+(define (build-rules n)
+  (let loop ((i 0) (r (reasoner:make (hash "max-steps" 64))))
+    (if (>= i n)
+        r
+        (loop (+ i 1)
+              (reasoner:rule!
+                r
+                (string-append "rule-" (number->string i))
+                (hash "when" (list (list '?x
+                                         (string-append "p" (number->string i))
+                                         '?v))
+                      "then" (list '?x
+                                   (string-append "q" (number->string i))
+                                   '?v)
+                      "priority" i))))))
+
+(define (leaf name)
+  (bt:action name (lambda (ctx) #t)))
+
+(define (build-tree)
+  (let* ((primary (bt:sequence
+                   "primary"
+                   (list (bt:condition "ready" (lambda (ctx) #t))
+                         (leaf "plan")
+                         (leaf "move")
+                         (leaf "check"))))
+         (recovery (bt:sequence
+                    "recovery"
+                    (list (leaf "r1") (leaf "r2") (leaf "r3")
+                          (leaf "r4") (leaf "r5") (leaf "r6"))))
+         (diagnostic (bt:sequence
+                      "diagnostic"
+                      (list (leaf "d1") (leaf "d2") (leaf "d3")
+                            (leaf "d4") (leaf "d5") (leaf "d6")))))
+    (bt:selector "root" (list primary recovery diagnostic))))
+
+(define (count-nodes node)
+  (+ 1
+     (let ((children (hash-ref node "children" #f))
+           (child (hash-ref node "child" #f)))
+       (cond
+         ((and (list? children) (pair? children))
+          (let loop ((xs children) (n 0))
+            (if (null? xs) n (loop (cdr xs) (+ n (count-nodes (car xs)))))))
+         (child (count-nodes child))
+         (else 0)))))
+
+(define (build-tf)
+  (let* ((t0 (sp:tf-make))
+         (t1 (sp:tf-add! t0 "world" #f (sp:se3-identity) (hash)))
+         (t2 (sp:tf-add! t1 "base" "world"
+                         (sp:se3 (sp:quat-identity) (sp:vec3 0 0 0)) (hash)))
+         (t3 (sp:tf-add! t2 "ee" "base"
+                         (sp:se3 (sp:quat-identity) (sp:vec3 0.2 0 0.5)) (hash))))
+    t3))
+
+(define base-facts (build-world 200))
+(define world0 (ws:assert! base-facts "cup" "on" "table" (hash "ts" 999)))
+(define rules (build-rules 30))
+(define derived (reasoner:derive rules world0 (hash)))
+(define world (hash-ref derived "world"))
+(define reasoner-state (hash-ref derived "reasoner"))
+(define tree (build-tree))
+(define tf-tree (build-tf))
+(define zone (sp:sphere (sp:vec3 0.5 0 0.2) 0.18))
+(define sensor-point (sp:vec3 0.4 0.1 0.2))
+(define empty-opts (hash))
+(define state0 (bt:make-state (hash "now" 0)))
+
+(define (one-tick st)
+  (let* ((_ (ws:value world "cup" "on"))
+         (_inc (reasoner:incremental! reasoner-state world empty-opts))
+         (lk (sp:tf-lookup tf-tree "ee" "world"))
+         (tf-ok (hash-ref lk "ok" #f))
+         (pos (sp:se3-transform-point (hash-ref lk "transform") sensor-point))
+         (inside (sp:inside? zone pos))
+         (st2 (bt:tick tree st)))
+    (if (and tf-ok inside)
+        st2
+        st2)))
+
+;; Warmup populates caches and stabilizes allocation/GC rhythm.
+(let loop ((i 0) (st state0))
+  (if (< i 20)
+      (loop (+ i 1) (one-tick st))
+      #f))
+
+(define (measure-round)
+  (let ((samples '()))
+    (let loop ((i 0) (st state0))
+      (if (< i 200)
+          (let* ((t0 (now-ns))
+                 (st2 (one-tick st))
+                 (t1 (now-ns)))
+            (set! samples (cons (- t1 t0) samples))
+            (loop (+ i 1) st2))
+          #f))
+    (sort samples)))
+
+(define (median5 xs)
+  (list-ref (sort xs) 2))
+
+(define round-p99s '())
+(define last-sorted '())
+(let loop ((r 0))
+  (if (< r 5)
+      (let* ((sorted (measure-round)))
+        (set! last-sorted sorted)
+        (set! round-p99s (cons (list-ref sorted 197) round-p99s))
+        (loop (+ r 1)))
+      #f))
+
+(define med-p99 (median5 round-p99s))
+(define total-facts (ws:count world))
+(define node-count (count-nodes tree))
+(define passed (< med-p99 1000000))
+(display "EMBODIED_TICK ")
+(display (json-encode
+           (hash "base_facts" 200
+                 "world_facts" total-facts
+                 "rules" 30
+                 "derived" (hash-ref derived "derived-count" 0)
+                 "bt_nodes" node-count
+                 "samples_per_round" 200
+                 "rounds" 5
+                 "round_p99_ns" (reverse round-p99s)
+                 "p50_ns" (list-ref last-sorted 99)
+                 "p90_ns" (list-ref last-sorted 179)
+                 "p99_ns" med-p99
+                 "max_ns" (list-ref last-sorted 199)
+                 "limit_ns" 1000000
+                 "pass" passed)))
+(newline)
+(if passed #t (exit 1))

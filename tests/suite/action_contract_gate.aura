@@ -1,0 +1,198 @@
+; Issue #6222: PDDL-style contracts, precondition/invariant/effect/resource
+; rejections, structured explanation, fallback, integrated guards, and
+; evo-lifecycle bounded hot update + rollback.
+(require "std/test" all:)
+(require "std/world-state" all:)
+(require "std/reasoner" all:)
+(require "std/spatial" all:)
+(require "std/action-contract" all:)
+(require "std/evo-lifecycle" all:)
+(require "std/contract" all:)
+(require "std/gate" all:)
+(test-file "action_contract_gate.aura")
+
+(define (safe-world safe)
+  (ws:assert! (ws:empty) "arm" "safe" safe (hash "ts" 0)))
+
+(define (pick-registry)
+  (let* ((r0 (ac:make))
+         (r1 (ac:define!
+              r0 "pick"
+              (hash "description" "pick cup with left gripper"
+                    "resources" (list "left-gripper")
+                    "fallback" "recover"
+                    "precondition" (lambda (ctx)
+                                     (>= (or (ws:value (hash-ref ctx "world") "arm" "safe") 0) 1))
+                    "invariant" (lambda (ctx)
+                                  (>= (or (ws:value (hash-ref ctx "world") "arm" "safe") 0) 1))
+                    "effect" (list (hash "op" "assert" "entity" "cup"
+                                         "predicate" "held" "value" #t))
+                    "fn" (lambda (ctx)
+                           (let ((w (ws:assert! (hash-ref ctx "world")
+                                                "cup" "held" #t (hash "ts" 1))))
+                             (hash "ok" #t "world" w "result" "picked"))))))
+         (r2 (ac:define!
+              r1 "recover"
+              (hash "fn" (lambda (ctx) (hash "ok" #t "result" "recovered"))))))
+    r2))
+
+(test-case "precondition-effect-fallback-resource" (hash "issue" 6222 "tags" (list "action-contract"))
+  (let* ((reg (pick-registry))
+         (bad-world (safe-world 0))
+         (bad-ctx (hash "world" bad-world "now" 0))
+         (gate-bad (ac:gate-action reg "pick" bad-ctx))
+         (exec-bad (ac:execute reg "pick" bad-ctx))
+         (good-world (safe-world 1))
+         (good-ctx (hash "world" good-world "now" 0))
+         (gate-ok (ac:gate-action reg "pick" good-ctx))
+         (exec-ok (ac:execute reg "pick" good-ctx))
+         (acq (ac:acquire! reg "pick" "agent-a"))
+         (reg-locked (hash-ref acq "registry"))
+         (conflict (ac:gate-action reg-locked "pick" (hash "world" good-world "owner" "agent-b")))
+         (released (ac:unlock! reg-locked "agent-a")))
+    (check= #f (hash-ref gate-bad "accepted"))
+    (check= "precondition" (hash-ref gate-bad "kind"))
+    (check (>= (length (hash-ref (hash-ref gate-bad "explanation") "checks")) 5))
+    (check= #f (hash-ref exec-bad "ok"))
+    (check= "recover" (hash-ref (hash-ref exec-bad "fallback-result") "action"))
+    (check= #t (hash-ref (hash-ref exec-bad "fallback-result") "ok"))
+    (check= #f (ws:fact (hash-ref exec-bad "world") "cup" "held" #t))
+    (check= #t (hash-ref gate-ok "accepted"))
+    (check= #t (hash-ref exec-ok "ok"))
+    (check= "picked" (hash-ref exec-ok "output"))
+    (check= #t (hash? (ws:fact (hash-ref exec-ok "world") "cup" "held" #t)))
+    (check= #t (hash-ref (hash-ref exec-ok "effect") "ok"))
+    (check= 0 (hash-length (ac:locks (hash-ref exec-ok "registry"))))
+    (check= #t (hash-ref acq "ok"))
+    (check= "resource-conflict" (hash-ref conflict "kind"))
+    (check= 0 (hash-length (ac:locks released)))
+    (check (>= (length (ac:history (hash-ref exec-ok "registry"))) 1))))
+
+(test-case "post-invariant-and-effect-violations" (hash "issue" 6222 "tags" (list "action-contract"))
+  (let* ((r0 (ac:make))
+         (r1 (ac:define!
+              r0 "unsafe"
+              (hash "precondition" (lambda (ctx) #t)
+                    "invariant" (lambda (ctx)
+                                  (>= (or (ws:value (hash-ref ctx "world") "arm" "safe") 0) 1))
+                    "effect" (list (hash "op" "assert" "entity" "arm"
+                                         "predicate" "safe" "value" 1))
+                    "fn" (lambda (ctx)
+                           (hash "ok" #t
+                                 "world" (ws:assert! (hash-ref ctx "world")
+                                                     "arm" "safe" 0 (hash "ts" 2)))))))
+         (r2 (ac:define!
+              r1 "noeffect"
+              (hash "precondition" (lambda (ctx) #t)
+                    "effect" (list (hash "op" "assert" "entity" "cup"
+                                         "predicate" "held" "value" #t))
+                    "fn" (lambda (ctx)
+                           (hash "ok" #t "world" (hash-ref ctx "world"))))))
+         (w (safe-world 1))
+         (unsafe-res (ac:execute r2 "unsafe" (hash "world" w "now" 0)))
+         (effect-res (ac:execute r2 "noeffect" (hash "world" w "now" 0))))
+    (check= #f (hash-ref unsafe-res "ok"))
+    (check= "post-invariant" (hash-ref unsafe-res "kind"))
+    (check= 1 (ws:value (hash-ref unsafe-res "world") "arm" "safe"))
+    (check= 0 (ws:value (hash-ref unsafe-res "attempted-world") "arm" "safe"))
+    (check= #f (hash-ref effect-res "ok"))
+    (check= "effect" (hash-ref effect-res "kind"))
+    (check= #f (ws:fact (hash-ref effect-res "world") "cup" "held" #t))))
+
+(test-case "integrated-temporal-spatial-reasoner-guards" (hash "issue" 6222 "tags" (list "action-contract"))
+  (let* ((shape (sp:sphere (sp:vec3 0 0 0) 1))
+         (reg (ac:define!
+               (ac:define!
+                (ac:define!
+                 (ac:make) "camera-pick"
+                 (hash "precondition" (lambda (ctx) #t)
+                       "freshness" (hash "sensor" "camera" "max-age-ms" 100)))
+                "enter-zone"
+                (hash "precondition" (lambda (ctx) #t)
+                      "spatial-check" (hash "keep-out" shape)))
+               "move"
+               (hash "precondition" (lambda (ctx) #t))))
+         (stale (ac:gate-action
+                 reg "camera-pick"
+                 (hash "now" 200 "timestamps" (hash "camera" 50))))
+         (fresh (ac:gate-action
+                 reg "camera-pick"
+                 (hash "now" 120 "timestamps" (hash "camera" 50))))
+         (zone-bad (ac:gate-action
+                    reg "enter-zone" (hash "position" (sp:vec3 0 0 0))))
+         (zone-ok (ac:gate-action
+                   reg "enter-zone" (hash "position" (sp:vec3 2 0 0))))
+         (rs (reasoner:invariant!
+              (reasoner:make) "inv-exclusive"
+              (hash "when" (list (list '?x "at" "kitchen")
+                                 (list '?x "at" "garage"))
+                    "message" "exclusive location")))
+         (w (ws:assert!
+             (ws:assert! (ws:empty) "cup" "at" "kitchen" (hash "ts" 0))
+             "cup" "at" "garage" (hash "ts" 0)))
+         (rs-res (ac:gate-action
+                  reg "move" (hash "world" w "reasoner" rs))))
+    (check= "stale-data" (hash-ref stale "kind"))
+    (check= #t (hash-ref fresh "accepted"))
+    (check= "spatial" (hash-ref zone-bad "kind"))
+    (check= #t (hash-ref zone-ok "accepted"))
+    (check= "reasoner-conflict" (hash-ref rs-res "kind"))
+    (check (>= (length (hash-ref (hash-ref rs-res "explanation") "reasoner")) 1))))
+
+(test-case "learn-hot-update-and-rollback" (hash "issue" 6222 "tags" (list "action-contract"))
+  (evo-life:reset!)
+  (contract:deactivate!)
+  (gate:uninstall!)
+  (set-code (string-append "(define (policy x) (+ x 1))\n"
+                           "(define (policy2 x) (+ x 5))"))
+  (eval-current)
+  (let* ((reg0 (ac:make))
+         (cand (hash "contract-id" "avoid-glass"
+                     "spec" (hash "precondition"
+                                  (lambda (ctx)
+                                    (not (equal? (ws:value (hash-ref ctx "world")
+                                                           "gripper" "holding") "glass"))))
+                     "bind-name" "policy"
+                     "bind-body" "(lambda (x) (* x 2))"))
+         (learned (ac:learn!
+                   reg0
+                   (hash "action" "pick" "reason" "uncovered-glass")
+                   (hash "candidate" cand
+                         "replay" (lambda (c failure) #t)
+                         "lifecycle" (evo-life:registry)
+                         "threshold" 1.0
+                         "budget" 8
+                         "now-ms" 0
+                         "last-good" "(lambda (x) (+ x 1))")))
+         (reg1 (hash-ref learned "registry"))
+         (lc1 (hash-ref learned "lifecycle"))
+         (rolled (ac:rollback! reg1))
+         (reject (ac:learn!
+                  reg1
+                  (hash "action" "pick2" "reason" "bad-candidate")
+                  (hash "candidate" (hash "contract-id" "bad-rule"
+                                          "spec" (hash "precondition" (lambda (ctx) #t))
+                                          "bind-name" "policy2"
+                                          "bind-body" "(lambda (x) (* x 9))")
+                        "replay" (lambda (c failure) #f)
+                        "lifecycle" lc1
+                        "threshold" 1.0
+                        "budget" 8
+                        "now-ms" 0)))
+         (consolidated (ac:consolidate! rolled lc1 (hash "now-ms" 0))))
+    (check= "KEEP" (hash-ref learned "decision"))
+    (check= #t (hash-ref learned "ok"))
+    (check= 10 (policy 5))
+    (check= #t (hash? (ac:contract reg1 "avoid-glass")))
+    (check= #f (ac:contract rolled "avoid-glass"))
+    (check= #t (hash? (hash-ref lc1 "policy" #f)))
+    (check= #f (hash-ref reject "ok"))
+    (check= "ROLLBACK" (hash-ref reject "decision"))
+    (check= "replay-failed" (hash-ref reject "reason"))
+    (check= 10 (policy2 5))
+    (check= #f (ac:contract (hash-ref reject "registry") "bad-rule"))
+    (check= #t (hash? (hash-ref consolidated "lifecycle")))
+    (check= #t (hash? (ac:hot-update-status)))
+    (check= #t (string? (hash-ref (ac:hot-update-status) "health")))))
+
+(test-finish)

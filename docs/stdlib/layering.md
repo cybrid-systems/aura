@@ -5,8 +5,8 @@ follows Aura) and a third-party package (its own repository, its own semver).
 Epic #5691 stays open. This page classifies `lib/std`. It does not move
 modules, and it does not add a package manager.
 
-The table is the live `lib/std/*.aura` set: **98** modules
-(留 94, 下沉 4). #5710 removed the six 删除 and 移出 modules, #5707
+The table is the live `lib/std/*.aura` set: **104** modules
+(留 100, 下沉 4). #5710 removed the six 删除 and 移出 modules, #5707
 moved the 14 `aura-evo-algos` modules to `lib/contrib/aura-evo-algos/`, and
 #5708 moved the 5 `aura-kir` modules to `lib/contrib/aura-kir/`, and #5709
 moved `mcp` to `lib/contrib/aura-mcp/` and `git` to `lib/contrib/aura-git/`
@@ -89,11 +89,13 @@ decisions, destinations, and issue links. It does not compare the counts.
 | module | lines | decision | reason | destination | issue |
 |--------|------:|----------|--------|-------------|-------|
 | `INDEX` | 368 | 留 | The stdlib catalog. | std | — |
+| `action-contract` | 674 | 留 | Embodied common-sense stdlib: PDDL-style contracts, safety gateway, replay-gated learning over std/evo-lifecycle. Pure Aura with .aura-type. | std | — |
 | `adaptive` | 211 | 留 | Agent API discovery and diagnostics. No product protocol and no external program. | std | — |
 | `agent` | 871 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `algorithm` | 89 | 留 | List algorithms on std/list and std/sort. Language utility. | std | — |
 | `ast` | 108 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
 | `atomic-swap` | 158 | 留 | Change and hot-update runtime. It sits on the mutation boundary, so it stays with Aura. | std | — |
+| `behavior-tree` | 779 | 留 | Embodied common-sense stdlib: behavior trees, scoped blackboard, non-blocking fiber ticks, JSON/Mermaid export. Pure Aura with .aura-type. | std | — |
 | `bitwise` | 71 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `bus` | 483 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `bus_agent_cli` | 256 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
@@ -153,6 +155,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `r7rs` | 233 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `race` | 434 | 留 | Evolution runtime: candidates, gates, proposals, or the search protocol. Not an algorithm family. | std | — |
 | `random` | 84 | 留 | Deterministic PRNG, not for security use. CSPRNG bytes are `random-bytes` in std/crypto (#5701). | std | — |
+| `reasoner` | 491 | 留 | Embodied common-sense stdlib: deterministic forward-chain rules over std/world-state, conflict invariants and explanation traces. Pure Aura with .aura-type. | std | — |
 | `record` | 73 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `refactor` | 273 | 留 | Change and hot-update runtime. It sits on the mutation boundary, so it stays with Aura. | std | — |
 | `regex` | 33 | 留 | Data or IO surface. No specific product protocol and no external program. | std | — |
@@ -165,12 +168,14 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `socket` | 53 | 留 | Data or IO surface. No specific product protocol and no external program. | std | — |
 | `sort` | 64 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `source-diff` | 294 | 留 | Evolution runtime: candidates, gates, proposals, or the search protocol. Not an algorithm family. | std | — |
+| `spatial` | 703 | 留 | Embodied common-sense stdlib: SE(3)/quaternion transforms, tf-tree, AABB/Sphere/Capsule safety envelopes and scalar limits. Pure Aura with .aura-type. | std | — |
 | `stack` | 32 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `stats` | 308 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
 | `string` | 302 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `struct` | 66 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `surface` | 45 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
 | `synthesize` | 330 | 留 | Synthesize namespace: the test-driven LLM loop, template listing, and synthesize:pipeline, merged in #5710. Agent infrastructure, no vendor protocol. | std | — |
+| `temporal-guard` | 268 | 留 | Embodied common-sense stdlib: mock-clock freshness, dwell/debounce windows, watchdog and bounded-history STL predicates. Pure Aura with .aura-type. | std | — |
 | `test` | 293 | 留 | The std test harness. The edsl-test-harness shim was removed in #5710. | std | — |
 | `text` | 53 | 留 | Thin wrapper over the host ac:* primitives (#5723) plus a pure reference. Same class as regex. | std | — |
 | `time` | 21 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
@@ -182,6 +187,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
 | `websocket` | 1352 | 留 | RFC 6455 server on the same tcp-listen and fiber path as webhook. Handshake is HTTP; frames stay on the socket. An upgraded socket can be adopted so HTTP and WebSocket share one port. No TLS. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
+| `world-state` | 514 | 留 | Embodied common-sense stdlib: timestamped confidence/TTL fact store, scene graph, delta subscriptions and snapshots. Pure Aura with .aura-type. | std | — |
 | `bytes` | 45 | 下沉 | Thin wrapper over the core bytes type: native U8 views, zero-copy slices, pinned memory for FFI. | core (std keeps the wrapper) | #5711 |
 | `crypto` | 40 | 下沉 | Thin wrapper over core crypto:* primitives (pure C++26 SHA/HMAC/KDF/Ed25519 verify, getrandom). TLS and ciphers stay out (aura-tls). | core (std keeps the wrapper) | #5701 |
 | `bytevector` | 61 | 下沉 | R7RS surface stays as a wrapper over std/bytes (the pinnable, zero-copy core type). | core (std keeps the wrapper) | #5711 |

@@ -1,0 +1,26 @@
+tg:make-clock: Any -> Any
+tg:system-clock: -> Any
+tg:clock-advance: Any Any -> Any
+tg:clock-set: Any Any -> Any
+tg:now: Any -> Any
+tg:fresh-within?: Any Any Any -> Bool
+tg:freshness: Any Any Any -> Any
+tg:history: Any -> Any
+tg:push!: Any Any Any -> Any
+tg:entries: Any -> Any
+tg:history-limit: Any -> Any
+tg:window: Any Any Any -> Any
+tg:sustained-for?: Any Any Any Any -> Bool
+tg:count-within?: Any Any Any Any -> Int
+tg:debounce: Any Any Any Any Any -> Any
+tg:watchdog: Any -> Any
+tg:watchdog-heartbeat: Any Any -> Any
+tg:watchdog-start-task: Any Any Any -> Any
+tg:watchdog-tick: Any Any -> Any
+tg:watchdog-state: Any -> Any
+tg:watchdog-events: Any -> Any
+tg:always-within: Any Any Any Any -> Bool
+tg:eventually-within: Any Any Any Any -> Bool
+tg:until: Any Any Any Any Any -> Bool
+tg:schema: -> Any
+tg:help: -> Any

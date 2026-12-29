@@ -1,0 +1,674 @@
+; lib/std/action-contract.aura — PDDL-style action contracts + safety gateway
+;
+; Contracts declare precondition, invariant, expected effect, fallback and
+; resource locks. ac:gate-action deterministically joins world-state,
+; reasoner conflicts, temporal freshness and spatial envelopes; rejections
+; carry structured reasons + explanation. ac:learn! replays a refined
+; rule/contract and proposes it through std/evo-lifecycle for bounded,
+; atomic hot-update with rollback.
+;
+; (require "std/action-contract" all:)
+; (define reg (ac:define! (ac:make) "pick"
+;   (hash "precondition" (lambda (ctx) #t)
+;         "fn" (lambda (ctx) (hash "world" (hash-ref ctx "world"))))))
+
+(export ac:make ac:define! ac:contract ac:contracts ac:history
+        ac:gate-action ac:execute ac:verify-effect
+        ac:acquire! ac:unlock! ac:locks
+        ac:learn! ac:snapshot ac:restore! ac:rollback! ac:consolidate!
+        ac:hot-update-status ac:schema ac:help)
+
+(require "std/hash" all:)
+(require "std/list" all:)
+(require "std/string" all:)
+(require "std/world-state" all:)
+(require "std/reasoner" all:)
+(require "std/temporal-guard" all:)
+(require "std/spatial" all:)
+(require "std/evo-lifecycle" all:)
+(require "std/hot-update" all:)
+
+(define ac-schema-version 1)
+
+(define (ac-opt h k d)
+  (if (and (hash? h) (hash-has-key? h k)) (hash-ref h k) d))
+
+(define (ac-list v)
+  (cond
+    ((not v) '())
+    ((list? v) v)
+    (else (list v))))
+
+(define (ac-norm-resources v)
+  (cond
+    ((not v) '())
+    ((string? v) (list v))
+    ((symbol? v) (list (symbol->string v)))
+    ((list? v)
+     (map (lambda (r) (cond ((string? r) r)
+                            ((symbol? r) (symbol->string r))
+                            (else (format "~a" r))))
+          v))
+    (else (list (format "~a" v)))))
+
+(define (ac-normalize-contract id spec)
+  (let* ((s (if (hash? spec) spec (hash)))
+         (fn (hash-ref s "fn" #f)))
+    (hash "id" (if (string? id) id (format "~a" id))
+          "spec" s
+          "description" (let ((d (hash-ref s "description" "")))
+                          (if (string? d) d ""))
+          "precondition" (hash-ref s "precondition" #f)
+          "invariant" (hash-ref s "invariant" #f)
+          "effect" (hash-ref s "effect" #f)
+          "fallback" (hash-ref s "fallback" #f)
+          "resources" (ac-norm-resources (hash-ref s "resources" #f))
+          "fn" (if (procedure? fn) fn #f)
+          "freshness" (hash-ref s "freshness" #f)
+          "spatial-check" (hash-ref s "spatial-check" #f)
+          "reasoner-check" (hash-ref s "reasoner-check" #t)
+          "ignore-conflicts" (ac-list (hash-ref s "ignore-conflicts" '()))
+          "checks" (ac-list (hash-ref s "checks" '())))))
+
+(define (ac-result ok kind reason detail)
+  (hash "ok" ok "kind" kind "reason" reason "detail" detail))
+
+; ── registry / contracts ─────────────────────────────────────────────
+
+(define (ac:make . rest)
+  (hash "kind" "ac-registry"
+        "schema" ac-schema-version
+        "actions" (hash)
+        "locks" (hash)
+        "history" '()
+        "snapshots" '()))
+
+(define (ac:define! registry id spec)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (actions (hash-ref base "actions" (hash)))
+         (locks (hash-ref base "locks" (hash)))
+         (contract (ac-normalize-contract id spec))
+         (snap (hash "actions" (hash-copy actions) "locks" (hash-copy locks)))
+         (snaps (hash-ref base "snapshots" '()))
+         (actions2 (hash-set actions (hash-ref contract "id") contract)))
+    (hash-set (hash-set (hash-set base "actions" actions2)
+                        "snapshots" (cons snap snaps))
+              "kind" "ac-registry")))
+
+(define (ac:contract registry id)
+  (if (hash? registry)
+      (hash-ref (hash-ref registry "actions" (hash)) id #f)
+      #f))
+
+(define (ac:contracts registry)
+  (if (hash? registry) (hash-ref registry "actions" (hash)) (hash)))
+
+(define (ac:history registry)
+  (if (hash? registry) (hash-ref registry "history" '()) '()))
+
+(define (ac:locks registry)
+  (if (hash? registry) (hash-ref registry "locks" (hash)) (hash)))
+
+(define (ac-record registry entry)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (hist (hash-ref base "history" '())))
+    (hash-set base "history" (append hist (list entry)))))
+
+(define (ac-snapshot-state registry)
+  (let ((base (if (hash? registry) registry (ac:make))))
+    (hash "kind" "ac-snapshot"
+          "actions" (hash-copy (hash-ref base "actions" (hash)))
+          "locks" (hash-copy (hash-ref base "locks" (hash))))))
+
+(define (ac:snapshot registry) (ac-snapshot-state registry))
+
+(define (ac:restore! registry snapshot)
+  (let ((base (if (hash? registry) registry (ac:make))))
+    (if (not (hash? snapshot))
+        base
+        (hash-set (hash-set base "actions"
+                            (hash-copy (hash-ref snapshot "actions" (hash))))
+                  "locks"
+                  (hash-copy (hash-ref snapshot "locks" (hash)))))))
+
+(define (ac:rollback! registry)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (snaps (hash-ref base "snapshots" '())))
+    (if (null? snaps)
+        base
+        (let ((snap (car snaps)))
+          (hash-set (ac:restore! base snap) "snapshots" (cdr snaps))))))
+
+; ── resource locks ───────────────────────────────────────────────────
+
+(define (ac-resource-conflicts registry contract owner)
+  (let* ((locks (ac:locks registry))
+         (resources (hash-ref contract "resources" '())))
+    (filter (lambda (r)
+              (let ((holder (hash-ref locks r #f)))
+                (and holder (not (equal? holder owner)))))
+            resources)))
+
+(define (ac:acquire! registry action-id owner)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (contract (ac:contract base action-id)))
+    (if (not (hash? contract))
+        (hash "ok" #f "error" "missing-action" "action" action-id "registry" base)
+        (let ((conflicts (ac-resource-conflicts base contract owner)))
+          (if (pair? conflicts)
+              (hash "ok" #f "error" "resource-conflict" "action" action-id
+                    "owner" owner "conflicts" conflicts "registry" base)
+              (let* ((locks (hash-ref base "locks" (hash)))
+                     (locks2 (foldl (lambda (l r) (hash-set l r owner))
+                                    locks (hash-ref contract "resources" '()))))
+                (hash "ok" #t "action" action-id "owner" owner
+                      "resources" (hash-ref contract "resources" '())
+                      "registry" (hash-set base "locks" locks2))))))))
+
+(define (ac:unlock! registry owner)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (locks (hash-ref base "locks" (hash)))
+         (kept (foldl (lambda (h r)
+                        (let ((holder (hash-ref locks r #f)))
+                          (if (equal? holder owner) h (hash-set h r holder))))
+                      (hash) (hash-keys locks))))
+    (hash-set base "locks" kept)))
+
+; ── condition / effect / integrated checks ───────────────────────────
+
+(define (ac-normalize-check r)
+  (cond
+    ((hash? r) (hash "ok" (if (hash-has-key? r "ok") (if (hash-ref r "ok") #t #f)
+                             (if (hash-ref r "status" #f) #t #f))
+                    "reason" (let ((rs (hash-ref r "reason" (hash-ref r "error" "failed"))))
+                               (if (string? rs) rs (format "~a" rs)))
+                    "detail" (hash-ref r "detail" r)))
+    ((equal? r #t) (hash "ok" #t "reason" "ok" "detail" r))
+    ((equal? r "success") (hash "ok" #t "reason" "ok" "detail" r))
+    ((equal? r "running") (hash "ok" #t "reason" "running" "detail" r))
+    (else (hash "ok" #f "reason" "condition-failed" "detail" r))))
+
+(define (ac-world-has? ctx pattern)
+  (let ((w (ac-opt ctx "world" #f)))
+    (if (not (hash? w))
+        #f
+        (pair? (ws:query w pattern)))))
+
+(define (ac-check-world-spec spec ctx)
+  (cond
+    ((not spec) (hash "ok" #t "reason" "ok" "detail" #f))
+    ((procedure? spec)
+     (ac-normalize-check (try (spec ctx) (catch (e) (hash "ok" #f "reason" (format "~a" e))))))
+    ((hash? spec)
+     (let ((rows (if (hash? (ac-opt ctx "world" #f))
+                     (ws:query (hash-ref ctx "world") spec)
+                     '())))
+       (if (pair? rows)
+           (hash "ok" #t "reason" "ok" "detail" (length rows))
+           (hash "ok" #f "reason" "no-matching-world-fact" "detail" spec))))
+    ((list? spec)
+     (let ((items (if (and (= (length spec) 3)
+                           (not (list? (car spec)))
+                           (not (procedure? (car spec)))
+                           (not (hash? (car spec))))
+                      (list spec)
+                      spec)))
+       (let loop ((xs items) (details '()))
+         (if (null? xs)
+             (hash "ok" #t "reason" "ok" "detail" (reverse details))
+             (let* ((x (car xs))
+                    (r (cond
+                         ((procedure? x)
+                          (ac-normalize-check (try (x ctx) (catch (e) (hash "ok" #f "reason" (format "~a" e))))))
+                         ((hash? x)
+                          (ac-check-world-spec x ctx))
+                         ((and (list? x) (= (length x) 3))
+                          (if (ac-world-has? ctx x)
+                              (hash "ok" #t "reason" "ok" "detail" 1)
+                              (hash "ok" #f "reason" "no-matching-world-fact" "detail" x)))
+                         (else (hash "ok" #f "reason" "invalid-condition" "detail" x)))))
+               (if (hash-ref r "ok")
+                   (loop (cdr xs) (cons r details))
+                   (hash "ok" #f "reason" (hash-ref r "reason" "failed")
+                         "detail" (reverse (cons r details)))))))))
+    (else (hash "ok" #t "reason" "ok" "detail" spec))))
+
+(define (ac-check-condition spec ctx)
+  (ac-check-world-spec spec ctx))
+
+(define (ac-effect-one e before after)
+  (let* ((op (hash-ref e "op" "assert"))
+         (ent (hash-ref e "entity" #f))
+         (pred (hash-ref e "predicate" #f))
+         (val (hash-ref e "value" #f))
+         (before-f (ws:fact before ent pred val))
+         (after-f (ws:fact after ent pred val)))
+    (cond
+      ((and (string? op) (equal? op "retract"))
+       (if after-f
+           (hash "ok" #f "reason" "effect-retract-violated"
+                 "violation" (hash "op" "retract" "entity" ent
+                                   "predicate" pred "value" val))
+           (hash "ok" #t "reason" "ok" "violation" #f)))
+      ((and (string? op) (equal? op "assert"))
+       (if after-f
+           (hash "ok" #t "reason" "ok" "violation" #f)
+           (hash "ok" #f "reason" "effect-assert-violated"
+                 "violation" (hash "op" "assert" "entity" ent
+                                   "predicate" pred "value" val))))
+      (else
+       (hash "ok" #f "reason" "invalid-effect-op" "violation" e)))))
+
+(define (ac:verify-effect effect before after)
+  (let* ((b (if (hash? before) before (ws:empty)))
+         (a (if (hash? after) after (ws:empty))))
+    (cond
+      ((not effect) (hash "ok" #t "violations" '()))
+      ((procedure? effect)
+       (let ((r (try (effect b a) (catch (e) #f))))
+         (if (hash? r)
+             (hash "ok" (if (hash-ref r "ok" #f) #t #f)
+                   "violations" (hash-ref r "violations" '()))
+             (hash "ok" (if r #t #f) "violations" (if r '() (list r))))))
+      ((hash? effect)
+       (let ((r (ac-effect-one effect b a)))
+         (hash "ok" (hash-ref r "ok") "violations"
+               (if (hash-ref r "ok") '() (list (hash-ref r "violation"))))))
+      ((list? effect)
+       (let ((items (if (and (pair? effect) (hash? (car effect))) effect
+                        (if (and (pair? effect) (list? (car effect))) effect
+                            (list effect)))))
+         (let loop ((xs items) (bad '()))
+           (if (null? xs)
+               (hash "ok" (null? bad) "violations" (reverse bad))
+               (let* ((x (car xs))
+                      (r (if (hash? x)
+                             (ac-effect-one x b a)
+                             (hash "ok" #f "violation" x))))
+                 (loop (cdr xs)
+                       (if (hash-ref r "ok") bad (cons (hash-ref r "violation") bad))))))))
+      (else (hash "ok" #f "violations" (list effect))))))
+
+(define (ac-check-freshness spec ctx)
+  (if (not spec)
+      (hash "ok" #t "reason" "ok" "checks" '())
+      (let* ((items (if (list? spec) spec (list spec)))
+             (now (ac-opt ctx "now" 0))
+             (stamps (ac-opt ctx "timestamps" (hash))))
+        (let loop ((xs items) (rows '()))
+          (if (null? xs)
+              (hash "ok" #t "reason" "ok" "checks" (reverse rows))
+              (let* ((s (car xs))
+                     (sensor (if (hash? s)
+                                 (ac-opt s "sensor" (ac-opt s "key" "sensor"))
+                                 "sensor"))
+                     (max-age (if (hash? s) (ac-opt s "max-age-ms" 0) (ac-opt s "max-age-ms" 0)))
+                     (ts (if (hash? stamps) (hash-ref stamps sensor #f) #f))
+                     (r (if (number? ts)
+                            (tg:freshness ts max-age now)
+                            (hash "ok" #f "fresh" #f "signal" "degraded"
+                                  "reason" "missing-timestamp" "age-ms" #f))))
+                (if (and (hash-ref r "ok") (hash-ref r "fresh"))
+                    (loop (cdr xs) (cons (hash "sensor" sensor "ok" #t
+                                               "age-ms" (hash-ref r "age-ms" #f))
+                                         rows))
+                    (hash "ok" #f "reason" "stale-data"
+                          "sensor" sensor
+                          "detail" r
+                          "checks" (reverse (cons r rows))))))))))
+
+(define (ac-spatial-one s ctx)
+  (cond
+    ((procedure? s)
+     (ac-normalize-check (try (s ctx)
+                              (catch (e) (hash "ok" #f "reason" (format "~a" e))))))
+    ((hash? s)
+     (let* ((ko (ac-opt s "keep-out" #f))
+            (env (ac-opt s "envelope" #f))
+            (shape (ac-opt s "shape" (if ko ko env)))
+            (mode (if ko "keep-out" "envelope"))
+            (pt (ac-opt s "point" (ac-opt ctx "position" #f))))
+       (cond
+         ((or (not (hash? shape)) (not pt))
+          (hash "ok" #f "reason" "spatial-invalid"))
+         ((equal? mode "keep-out")
+          (if (sp:inside? shape pt)
+              (hash "ok" #f "reason" "keep-out-violation")
+              (hash "ok" #t "reason" "ok")))
+         (else
+          (if (sp:inside? shape pt)
+              (hash "ok" #t "reason" "ok")
+              (hash "ok" #f "reason" "outside-envelope"))))))
+    (else (hash "ok" #f "reason" "spatial-invalid"))))
+
+(define (ac-check-spatial spec ctx)
+  (if (not spec)
+      (hash "ok" #t "reason" "ok" "checks" '())
+      (let ((items (if (list? spec) spec (list spec))))
+        (let loop ((xs items) (rows '()))
+          (if (null? xs)
+              (hash "ok" #t "reason" "ok" "checks" (reverse rows))
+              (let ((r (ac-spatial-one (car xs) ctx)))
+                (if (hash-ref r "ok")
+                    (loop (cdr xs) (cons r rows))
+                    (hash "ok" #f "reason" (hash-ref r "reason")
+                          "detail" r "checks" (reverse (cons r rows))))))))))
+
+(define (ac-check-reasoner contract ctx)
+  (let ((flag (hash-ref contract "reasoner-check" #t))
+        (rs (ac-opt ctx "reasoner" #f))
+        (ws (ac-opt ctx "world" #f)))
+    (if (and flag (hash? rs) (hash? ws))
+        (let* ((ignore (hash-ref contract "ignore-conflicts" '()))
+               (conflicts (filter (lambda (c)
+                                    (not (member? (hash-ref c "id" "") ignore)))
+                                  (reasoner:conflicts rs ws))))
+          (if (pair? conflicts)
+              (hash "ok" #f "reason" "reasoner-conflict"
+                    "conflicts" conflicts
+                    "explanation" (hash-ref (car conflicts) "explanation" #f))
+              (hash "ok" #t "reason" "ok" "conflicts" '())))
+        (hash "ok" #t "reason" "ok" "conflicts" '()))))
+
+(define (ac-check-custom contract ctx)
+  (let ((checks (hash-ref contract "checks" '())))
+    (let loop ((xs checks) (rows '()))
+      (if (null? xs)
+          (hash "ok" #t "reason" "ok" "checks" (reverse rows))
+          (let* ((fn (car xs))
+                 (r (if (procedure? fn)
+                        (ac-normalize-check (try (fn ctx) (catch (e) (hash "ok" #f "reason" (format "~a" e)))))
+                        (ac-normalize-check fn))))
+            (if (hash-ref r "ok")
+                (loop (cdr xs) (cons r rows))
+                (hash "ok" #f "reason" (hash-ref r "reason" "custom-check-failed")
+                      "detail" r "checks" (reverse (cons r rows)))))))))
+
+(define (ac-reject action-id kind reason explanation)
+  (hash "ok" #f "accepted" #f "action" action-id "kind" kind
+        "reason" reason "explanation" explanation))
+
+(define (ac-gate-inner registry action-id contract ctx)
+  (let* ((owner (ac-opt ctx "owner" action-id))
+         (res-conflicts (ac-resource-conflicts registry contract owner))
+         (pre (ac-check-condition (hash-ref contract "precondition" #f) ctx))
+         (fresh (ac-check-freshness (hash-ref contract "freshness" #f) ctx))
+         (spat (ac-check-spatial (hash-ref contract "spatial-check" #f) ctx))
+         (reas (ac-check-reasoner contract ctx))
+         (inv (ac-check-condition (hash-ref contract "invariant" #f) ctx))
+         (custom (ac-check-custom contract ctx))
+         (checks (list (hash "name" "resources" "ok" (null? res-conflicts)
+                             "detail" res-conflicts)
+                       (hash "name" "precondition" "ok" (hash-ref pre "ok")
+                             "reason" (hash-ref pre "reason") "detail" pre)
+                       (hash "name" "freshness" "ok" (hash-ref fresh "ok")
+                             "reason" (hash-ref fresh "reason") "detail" fresh)
+                       (hash "name" "spatial" "ok" (hash-ref spat "ok")
+                             "reason" (hash-ref spat "reason") "detail" spat)
+                       (hash "name" "reasoner" "ok" (hash-ref reas "ok")
+                             "reason" (hash-ref reas "reason") "detail" reas)
+                       (hash "name" "invariant" "ok" (hash-ref inv "ok")
+                             "reason" (hash-ref inv "reason") "detail" inv)
+                       (hash "name" "custom" "ok" (hash-ref custom "ok")
+                             "reason" (hash-ref custom "reason") "detail" custom)))
+         (explanation (hash "checks" checks
+                            "world-facts" (if (hash? (ac-opt ctx "world" #f))
+                                              (ws:count (hash-ref ctx "world"))
+                                              0)
+                            "reasoner" (hash-ref reas "conflicts" '())
+                            "temporal" fresh
+                            "spatial" spat)))
+    (cond
+      ((pair? res-conflicts)
+       (ac-reject action-id "resource-conflict" "resource-conflict" explanation))
+      ((not (hash-ref pre "ok"))
+       (ac-reject action-id "precondition" (hash-ref pre "reason") explanation))
+      ((not (hash-ref fresh "ok"))
+       (ac-reject action-id "stale-data" (hash-ref fresh "reason") explanation))
+      ((not (hash-ref spat "ok"))
+       (ac-reject action-id "spatial" (hash-ref spat "reason") explanation))
+      ((not (hash-ref reas "ok"))
+       (ac-reject action-id "reasoner-conflict" (hash-ref reas "reason") explanation))
+      ((not (hash-ref inv "ok"))
+       (ac-reject action-id "invariant" (hash-ref inv "reason") explanation))
+      ((not (hash-ref custom "ok"))
+       (ac-reject action-id "check" (hash-ref custom "reason") explanation))
+      (else
+       (hash "ok" #t "accepted" #t "action" action-id
+             "resources" (hash-ref contract "resources" '())
+             "fallback" (hash-ref contract "fallback" #f)
+             "explanation" explanation)))))
+
+(define (ac:gate-action registry action-id ctx)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (contract (ac:contract base action-id))
+         (c (if (hash? ctx) ctx (hash))))
+    (if (not (hash? contract))
+        (ac-reject action-id "missing-action" "missing-action"
+                   (hash "checks" '()))
+        (ac-gate-inner base action-id contract c))))
+
+(define (ac-run-fallback registry contract ctx depth before-world)
+  (let ((fb (hash-ref contract "fallback" #f)))
+    (cond
+      ((not fb) #f)
+      ((procedure? fb)
+       (let ((r (try (fb (hash-set ctx "depth" depth))
+                     (catch (e) (hash "ok" #f "reason" (format "~a" e))))))
+         (if (hash? r) r (hash "ok" (if r #t #f)))))
+      ((and (string? fb) (> depth 3) )
+       (hash "ok" #f "reason" "fallback-depth"))
+      ((string? fb)
+       (let* ((fb-contract (ac:contract registry fb)))
+         (if (not (hash? fb-contract))
+             (hash "ok" #f "reason" "missing-fallback")
+             (let ((r (ac:execute registry fb (hash-set ctx "depth" (+ depth 1)))))
+               (hash "ok" (hash-ref r "ok" #f)
+                     "action" fb
+                     "result" r)))))
+      (else #f))))
+
+(define (ac:execute registry action-id ctx)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (c (if (hash? ctx) ctx (hash)))
+         (contract (ac:contract base action-id))
+         (owner (ac-opt c "owner" action-id))
+         (before-world (if (hash? (ac-opt c "world" #f))
+                           (hash-ref c "world")
+                           (ws:empty)))
+         (gate (ac:gate-action base action-id c))
+         (entry0 (hash "action" action-id "kind" "gate"
+                       "accepted" (hash-ref gate "accepted" #f)
+                       "reason" (hash-ref gate "reason" ""))))
+    (if (not (hash-ref gate "accepted" #f))
+        (let* ((fb-res (if (hash? contract)
+                           (ac-run-fallback base contract c 0 before-world)
+                           #f))
+               (reg2 (ac-record base (hash-set entry0 "fallback" (hash-ref gate "fallback" #f)))))
+          (hash-set (hash-set (hash-set gate "registry" reg2) "world" before-world)
+                    "fallback-result" fb-res))
+        (let* ((acq (ac:acquire! base action-id owner)))
+          (if (not (hash-ref acq "ok"))
+              (let ((reg2 (ac-record base (hash-set entry0 "reason" "resource-conflict"))))
+                (hash-set (ac-reject action-id "resource-conflict" "resource-conflict"
+                                     (hash-ref gate "explanation"))
+                          "registry" reg2))
+              (let* ((reg-locked (hash-ref acq "registry"))
+                     (fn (hash-ref contract "fn" #f))
+                     (raw (if (procedure? fn)
+                              (try (fn (hash-set c "contract" contract))
+                                   (catch (e) (hash "ok" #f "reason" (format "~a" e))))
+                              (hash "ok" #t "world" before-world)))
+                     (ok (if (hash? raw) (hash-ref raw "ok" #t) #t))
+                     (reason (if (hash? raw) (hash-ref raw "reason" "") ""))
+                     (out (if (hash? raw) (hash-ref raw "result" raw) raw))
+                     (after-world (if (and (hash? raw) (hash? (hash-ref raw "world" #f)))
+                                      (hash-ref raw "world")
+                                      before-world))
+                     (post-inv (ac-check-condition (hash-ref contract "invariant" #f)
+                                                   (hash-set c "world" after-world)))
+                     (effect (ac:verify-effect (hash-ref contract "effect" #f)
+                                               before-world after-world))
+                     (post-ok (and ok (hash-ref post-inv "ok") (hash-ref effect "ok")))
+                     (reg-released (ac:unlock! reg-locked owner)))
+                (cond
+                  ((not post-ok)
+                   (let* ((kind (cond ((not ok) "execution")
+                                      ((not (hash-ref post-inv "ok")) "post-invariant")
+                                      ((not (hash-ref effect "ok")) "effect")
+                                      (else "postcondition")))
+                          (rsn (cond ((not ok) (if (string? reason) reason "execution-failed"))
+                                     ((not (hash-ref post-inv "ok")) (hash-ref post-inv "reason"))
+                                     ((not (hash-ref effect "ok")) "effect-violated")
+                                     (else "postcondition")))
+                          (expl (hash "checks" (hash-ref gate "explanation")
+                                      "post-invariant" post-inv
+                                      "effect" effect))
+                          (fb-res (ac-run-fallback base contract c 0 before-world))
+                          (entry (hash "action" action-id "kind" kind
+                                       "accepted" #f "reason" rsn))
+                          (reg2 (ac-record reg-released entry)))
+                     (hash-set
+                       (hash-set
+                         (hash-set (hash-set (ac-reject action-id kind rsn expl)
+                                             "registry" reg2)
+                                   "world" before-world)
+                         "attempted-world" after-world)
+                       "fallback-result" fb-res)))
+                  (else
+                   (let* ((entry (hash "action" action-id "kind" "execute"
+                                       "accepted" #t "reason" "ok"))
+                          (reg2 (ac-record reg-released entry)))
+                     (hash "ok" #t "accepted" #t "action" action-id
+                           "kind" "execute" "reason" "ok"
+                           "world" after-world
+                           "registry" reg2
+                           "output" out
+                           "effect" effect
+                           "explanation" (hash-ref gate "explanation")))))))))))
+
+; ── learning / evolution loop ────────────────────────────────────────
+
+(define (ac-replay-result replay-ok replay-raw)
+  (let ((fb (if (hash? replay-raw) (hash-ref replay-raw "feedback" #f) #f)))
+    (hash "ok" replay-ok
+          "raw" replay-raw
+          "feedback" (if (hash? fb) fb #f))))
+
+(define (ac-learn-feedback failure replay-raw)
+  (let* ((f (if (hash? failure) failure (hash)))
+         (base (if (hash? (hash-ref f "feedback" #f)) (hash-ref f "feedback") (hash)))
+         (exec (hash "result" "ok" "error-kind" "none" "error-code" "" "message" ""))
+         (metrics (hash "delta" (hash "safety" 2.0 "learning" 1.0)))
+         (fb (hash-merge (hash-merge base (hash "exec" exec))
+                         (hash "metrics" metrics
+                               "failure" (hash-ref f "reason" "failure")
+                               "action" (hash-ref f "action" "")))))
+    (if (and (hash? replay-raw)
+             (hash? (hash-ref replay-raw "feedback" #f)))
+        (hash-merge fb (hash-ref replay-raw "feedback"))
+        fb)))
+
+(define (ac:learn! registry failure opts)
+  (let* ((base (if (hash? registry) registry (ac:make)))
+         (o (if (hash? opts) opts (hash)))
+         (refine (hash-ref o "refine" #f))
+         (cand0 (if (procedure? refine)
+                    (try (refine failure o) (catch (e) #f))
+                    (hash-ref o "candidate" #f)))
+         (cand (if (hash? cand0) cand0 (hash)))
+         (cid (let ((v (hash-ref cand "contract-id" (hash-ref cand "id" #f))))
+                (if (string? v) v (if v (format "~a" v) ""))))
+         (spec (hash-ref cand "spec" #f))
+         (bind-name (hash-ref cand "bind-name" #f))
+         (bind-body (hash-ref cand "bind-body" #f))
+         (lc0 (let ((l (hash-ref o "lifecycle" #f)))
+                (if (hash? l) l (evo-life:registry))))
+         )
+    (cond
+      ((or (not (hash? cand0)) (equal? cid ""))
+       (hash "ok" #f "decision" "SKIP" "reason" "no-candidate"
+             "registry" base "lifecycle" lc0))
+      ((not (hash? spec))
+       (hash "ok" #f "decision" "SKIP" "reason" "missing-contract-spec"
+             "registry" base "lifecycle" lc0))
+      ((not (procedure? (hash-ref o "replay" #f)))
+       (hash "ok" #f "decision" "SKIP" "reason" "missing-replay"
+             "registry" base "lifecycle" lc0))
+      ((or (not (string? bind-name)) (not (string? bind-body)))
+       (hash "ok" #f "decision" "SKIP" "reason" "missing-bind"
+             "registry" base "lifecycle" lc0))
+      (else
+       (let* ((replay-proc (hash-ref o "replay"))
+              (replay-raw (try (replay-proc cand failure)
+                               (catch (e) (hash "ok" #f "reason" (format "~a" e)))))
+              (replay-ok (cond ((hash? replay-raw) (if (hash-ref replay-raw "ok" #f) #t #f))
+                               (else (if replay-raw #t #f)))))
+         (if (not replay-ok)
+             (hash "ok" #f "decision" "ROLLBACK" "reason" "replay-failed"
+                   "replay" (ac-replay-result #f replay-raw)
+                   "registry" base "lifecycle" lc0)
+             (let* ((fb (ac-learn-feedback failure replay-raw))
+                    (lc-tracked (evo-life:track! lc0 bind-name
+                                                 (hash "last-good" (hash-ref o "last-good" "")
+                                                       "half-life-ms" (ac-opt o "half-life-ms" 60000)
+                                                       "ttl-ms" (ac-opt o "ttl-ms" 300000)
+                                                       "policy" (ac-opt o "policy" "half-life"))))
+                    (propose-opts
+                     (hash "feedback" fb
+                           "threshold" (ac-opt o "threshold" 0.5)
+                           "budget" (ac-opt o "budget" 8)
+                           "now-ms" (ac-opt o "now-ms" 0)
+                           "half-life-ms" (ac-opt o "half-life-ms" 60000)
+                           "ttl-ms" (ac-opt o "ttl-ms" 300000)
+                           "policy" (ac-opt o "policy" "half-life")
+                           "last-good" (ac-opt o "last-good" "")
+                           "summary" (ac-opt o "summary" "action-contract:learn")))
+                    (decision (evo-life:propose! lc-tracked bind-name bind-body propose-opts))
+                    (lc1 (let ((r (hash-ref decision "registry" #f)))
+                           (if (hash? r) r lc-tracked)))
+                    (accepted (if (and (equal? (hash-ref decision "decision" "") "KEEP")
+                                       (hash-ref decision "accepted" #f))
+                                  #t #f)))
+               (if (not accepted)
+                   (hash "ok" #f
+                         "decision" (hash-ref decision "decision" "ROLLBACK")
+                         "accepted" #f
+                         "reason" (hash-ref decision "reason" "rejected")
+                         "decision-record" decision
+                         "replay" (ac-replay-result #t replay-raw)
+                         "registry" base
+                         "lifecycle" lc1)
+                   (let* ((reg2 (ac:define! base cid spec))
+                          (tree (reasoner:explain (ac-opt o "reasoner" (reasoner:make))
+                                                  (ac-opt o "world" (ws:empty))
+                                                  (hash "id" cid))))
+                     (hash "ok" #t
+                           "decision" "KEEP"
+                           "accepted" #t
+                           "reason" "learned"
+                           "contract-id" cid
+                           "registry" reg2
+                           "previous-registry" base
+                           "lifecycle" lc1
+                           "replay" (ac-replay-result #t replay-raw)
+                           "decision-record" decision
+                           "explanation" (hash "rule" cid "candidate" cand "trace" tree)))))))))))
+
+(define (ac:consolidate! registry lifecycle opts)
+  (let* ((reg (if (hash? registry) registry (ac:make)))
+         (lc (if (hash? lifecycle) lifecycle (evo-life:registry)))
+         (o (if (hash? opts) opts (hash))))
+    (hash "registry" reg
+          "lifecycle" (evo-life:consolidate! lc o))))
+
+(define (ac:hot-update-status)
+  (hash "health" (hot-update:health)))
+
+(define (ac:schema) ac-schema-version)
+
+(define (ac:help)
+  (hash "module" "std/action-contract"
+        "schema" ac-schema-version
+        "exports" '(ac:define! ac:gate-action ac:execute ac:verify-effect
+                    ac:acquire! ac:unlock! ac:learn! ac:rollback!)))

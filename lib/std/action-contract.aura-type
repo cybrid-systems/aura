@@ -1,0 +1,19 @@
+ac:make: Any ... -> Any
+ac:define!: Any Any Any -> Any
+ac:contract: Any Any -> Any
+ac:contracts: Any -> Any
+ac:history: Any -> Any
+ac:gate-action: Any Any Any -> Any
+ac:execute: Any Any Any -> Any
+ac:verify-effect: Any Any Any -> Any
+ac:acquire!: Any Any Any -> Any
+ac:unlock!: Any Any -> Any
+ac:locks: Any -> Any
+ac:learn!: Any Any Any -> Any
+ac:snapshot: Any -> Any
+ac:restore!: Any Any -> Any
+ac:rollback!: Any -> Any
+ac:consolidate!: Any Any Any -> Any
+ac:hot-update-status: -> Any
+ac:schema: -> Any
+ac:help: -> Any

@@ -235,6 +235,20 @@ def measure_adaptive():
     }
 
 
+def measure_embodied():
+    """Issue #6224: embodied commonsense stdlib tick p99 < 1 ms gate."""
+    script = Path(__file__).resolve().parent / "embodied_tick.aura"
+    res = pause.run_aura_measured(script, pin_core=None)
+    line = next((ln for ln in res["stdout"].splitlines() if ln.startswith("EMBODIED_TICK ")), None)
+    if line is None:
+        raise ValueError(f"embodied tick benchmark missing result (rc={res['returncode']}): {res['stderr'][-300:]}")
+    data = json.loads(line[len("EMBODIED_TICK ") :])
+    p99_ms = float(data["p99_ns"]) / 1_000_000.0
+    if not data.get("pass") or p99_ms >= 1.0:
+        raise ValueError(f"embodied.tick_p99_ms {p99_ms:.4f} >= 1.0")
+    return {"embodied.tick_p99_ms": p99_ms}
+
+
 def compare(values, limits):
     rows = []
     for key, value in values.items():
@@ -288,6 +302,7 @@ def calibrated_platform(reports):
             "aot.speedup_over_jit",
             "ffi.call_ratio",
             "ext.call_ratio",
+            "embodied.tick_p99_ms",
             *METERED_KEYS,
         )
     )
@@ -414,6 +429,7 @@ def main():
         ("request arena", lambda: measure_arena(core)),
         ("JIT/AOT/FFI", lambda: measure_micro(core, details)),
         ("adaptive", measure_adaptive),
+        ("embodied", measure_embodied),
     ]
     if args.profile == "nightly":
         measurements.extend(

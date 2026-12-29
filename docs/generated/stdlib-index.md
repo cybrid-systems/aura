@@ -2,16 +2,18 @@
 
 # Standard library index (generated)
 
-**98** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**104** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
 | `std/INDEX` | `stdlib:list` `stdlib:help` `stdlib:examples` `stdlib:by-prefix` `stdlib:by-tag` | lib/std/INDEX.aura — Stdlib discoverability index (Issue #565) |
+| `std/action-contract` | `ac:make` `ac:define!` `ac:contract` `ac:contracts` `ac:history` `ac:gate-action` `ac:execute` `ac:verify-effect` … (+11) | lib/std/action-contract.aura — PDDL-style action contracts + safety gateway |
 | `std/adaptive` | `string-contains?` `string-trim` `measure-distance` `structured-diagnosis` `pid:analyze` `get-api-ref` `get-full-api-ref` | lib/std/adaptive.aura -- adaptive intend decision module |
 | `std/agent` | `auto-grow` `edsl-fix` `safe-eval` `llm-ask` `llm:extract-code` `agent-alist-ref` `agent:decision-metrics` `agent:decide` … (+14) | lib/std/agent.aura — one closed loop, six phases (#5004) |
 | `std/algorithm` | `sort-stable` `sort-by` `binary-search` `merge-sorted` `merge` `sorted?` `unique` `min-by` … (+3) | Aura standard algorithm library |
 | `std/ast` | `ast:summary-formatted` `ast:diff-formatted` `ast:validate-summary` `ast:version-summary` `ast:ref-stats` `ast:memory-pressure` `;` `thin` … (+14) | lib/std/ast.aura — High-level AST helpers (Issue #563 / #2734) |
 | `std/atomic-swap` | `make-binding` `binding-id` `binding-target-version` `binding-artifact-id` `binding-pending-target-version` `binding-pending-artifact-id` `binding-dirty?` `binding-target` … (+15) | lib/std/atomic-swap.aura — Issue #1380 |
+| `std/behavior-tree` | `bt:bb` `bt:bb-push-scope` `bt:bb-pop-scope` `bt:bb-scope` `bt:bb-set` `bt:bb-get` `bt:bb-changes` `bt:bb-clear-changes!` … (+31) | lib/std/behavior-tree.aura — behavior trees, typed blackboard, fiber ticks |
 | `std/bitwise` | `bitwise-not` `bitwise-and` `bitwise-ior` `bitwise-xor` `arithmetic-shift` `bit-count` `integer-length` `bitwise-if` … (+7) | lib/std/bitwise.aura — SRFI-151 bitwise operations (Issue #5003) |
 | `std/bus` | `bus:attach` `bus:detach` `bus:subscribe` `bus:publish` `bus:query` `bus:host` `bus:unhost` `bus:host?` … (+63) | std/bus — local tool bus surface (v0.3.0, Issue #5127) |
 | `std/bus_agent_cli` | — | lib/std/bus_agent_cli.aura — the `aura agent` runner (#5400) |
@@ -74,6 +76,7 @@
 | `std/r7rs` | `r7rs:libraries` `r7rs:coverage` `r7rs:status` `r7rs:missing` `r7rs:library-exports` | lib/std/r7rs.aura — R7RS-small coverage table (Issue #5005) |
 | `std/race` | `race:make` `race:enter!` `race:halving` `race:bandit` `race:cancel` `race:result` `race:arms` `race:join` … (+1) | lib/std/race.aura — racing and early stop over fibers that already run |
 | `std/random` | `make-random` `random-next` `random-integer` `random-float` `random-range` `random-vector` `shuffle` `random-seed` | random.aura — Simple pseudo-random number generator |
+| `std/reasoner` | `reasoner:make` `reasoner:rule!` `reasoner:invariant!` `reasoner:rules` `reasoner:invariants` `reasoner:derive` `reasoner:incremental!` `reasoner:conflicts` … (+6) | lib/std/reasoner.aura — deterministic symbolic derivation over world-state |
 | `std/record` | — | lib/std/record.aura — SRFI-9 records (Issue #5003) |
 | `std/refactor` | `refactor:rename-var` `refactor:extract-function` `refactor:inline-function` `refactor:last-gate` | — |
 | `std/regex` | `re-match?` `re-find` `re-replace` `re-split` `re-quote` | lib/std/regex.aura — Regular expression utilities |
@@ -86,12 +89,14 @@
 | `std/socket` | `tcp-connect` `tcp-send` `tcp-recv` `tcp-close` `tcp-recv-timeout` `tcp-close-graceful` `tcp-listen` `tcp-local-port` … (+7) | socket.aura — TCP socket library (client + server) |
 | `std/sort` | `list-sort` `list-stable-sort` `list-sort!` `list-stable-sort!` `vector-sort` `vector-stable-sort` `vector-sort!` `vector-stable-sort!` … (+3) | lib/std/sort.aura — SRFI-132 sorting (Issue #5003) |
 | `std/source-diff` | `src:forms` `src:define-map` `src:define-text` `src:diff` `src:diff-text` `src:workspace-source` | lib/std/source-diff.aura — define-level source diff (Issue #5254) |
+| `std/spatial` | `sp:vec3` `sp:vec3-x` `sp:vec3-y` `sp:vec3-z` `sp:vec-zero` `sp:vec-add` `sp:vec-sub` `sp:vec-scale` … (+55) | lib/std/spatial.aura — SE(3), quaternions, tf-tree and safety envelopes |
 | `std/stack` | `make-stack` `stack-push` `stack-pop` `stack-top` `stack-empty?` `stack-length` `stack->list` `list->stack` | stack.aura — LIFO stack (pair-based) |
 | `std/stats` | `stats:get` `stats:list` `stats:contains?` `stats:count` `stats:prefix` `stats:filter` | Aura standard observability / stats module |
 | `std/string` | `string-split` `string-split-words` `string-join` `string-trim` `string-upcase` `string-downcase` `string-contains?` `string-prefix?` … (+20) | Aura standard string library |
 | `std/struct` | — | Aura struct library — define-struct as a macro |
 | `std/surface` | `;` `──` `string` `(stdlib` `composition)` `string-split` `string-split-words` `string-join` … (+89) | lib/std/surface.aura — recommended public convenience surface (P3) |
 | `std/synthesize` | `synthesize:test-driven` `synthesize:debug` `synthesize:project` `synthesize:compose` `synthesize:run-tests` `synthesize:eval-test` `synthesize:list-templates` `synthesize:list-help` … (+1) | lib/std/synthesize.aura — synthesize: namespace in std |
+| `std/temporal-guard` | `tg:make-clock` `tg:system-clock` `tg:clock-advance` `tg:clock-set` `tg:now` `tg:fresh-within?` `tg:freshness` `tg:history` … (+18) | lib/std/temporal-guard.aura — deterministic temporal safety guards |
 | `std/test` | `check-success` `test-suite` `test-file` `test-case` `test-case-run` `test-finish` `test-record` `check` … (+3) | Aura Testing Framework |
 | `std/text` | `ac:build` `ac:find-all` `ac:pattern-count` `ac:release!` `ac:find-all-ref` | lib/std/text.aura — Issue #5723: Aho-Corasick multi-pattern text matching |
 | `std/time` | `current-second` `current-jiffy` `jiffies-per-second` | lib/std/time.aura — R7RS (scheme time) (Issue #5005) |
@@ -104,6 +109,7 @@
 | `std/webhook` | `webhook:make` `webhook:route!` `webhook:start!` `webhook:stop!` `webhook:port` `webhook:stats` `webhook:audit` `webhook:token-auth` … (+4) | lib/std/webhook.aura — an inbound HTTP/webhook server (#5415) |
 | `std/websocket` | `ws:make` `ws:on-open!` `ws:on-message!` `ws:on-binary!` `ws:on-close!` `ws:start!` `ws:stop!` `ws:port` … (+9) | websocket.aura — RFC 6455 WebSocket server on the tcp-* fiber path (#5882) |
 | `std/workspace` | `ws:merge-symbols` `ws:diff` `ws:snapshot-current` `ws:list-snapshots` `ws:rollback-latest` `ws:memory-pressure` `ws:current-stats` `ws:state` | lib/std/workspace.aura — Workspace utilities (Issue #563 / #4274) |
+| `std/world-state` | `ws:empty` `ws:make` `ws:now` `ws:assert!` `ws:retract!` `ws:edge!` `ws:expire!` `ws:fact` … (+29) | lib/std/world-state.aura — timestamped world-state fact store + scene graph |
 
 ## Engine primitives (#1552)
 

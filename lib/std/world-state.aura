@@ -1,0 +1,514 @@
+; lib/std/world-state.aura — timestamped world-state fact store + scene graph
+;
+; Value-semantic facts (entity, predicate, value) with monotonic timestamps,
+; confidence, TTL expiry, delta log, subscribers, snapshots and rollback.
+; Scene-graph queries index relation edges such as on/inside/holding/near.
+;
+; (require "std/world-state" all:)
+; (define ws (ws:assert! (ws:empty) "cup" "on" "table"
+;                        (hash "ts" 0 "ttl" 1000 "confidence" 0.9)))
+
+(export ws:empty ws:make ws:now
+        ws:assert! ws:retract! ws:edge! ws:expire!
+        ws:fact ws:query ws:facts ws:count ws:facts-for
+        ws:find-entity ws:find-predicate ws:value ws:values
+        ws:derived? ws:derived-facts ws:remove-derived!
+        ws:neighbors ws:reachable ws:path ws:scene ws:holding ws:on
+        ws:delta ws:last-delta ws:clear-delta! ws:apply-delta!
+        ws:snapshot ws:restore!
+        ws:subscribe ws:unsubscribe ws:notifications ws:clear-notifications
+        ws:schema ws:help)
+
+(require "std/hash" all:)
+(require "std/list" all:)
+
+(define ws-schema-version 1)
+(define ws-schema-keys
+  '("facts" "by-entity" "by-pred" "delta" "subscribers" "notifications"))
+
+; ── small pure helpers ───────────────────────────────────────────────
+
+(define (ws-num v fallback)
+  (if (number? v) v fallback))
+
+(define (ws-opt opts key fallback)
+  (if (and (hash? opts) (hash-has-key? opts key))
+      (hash-ref opts key)
+      fallback))
+
+(define (ws-key entity predicate value) (list entity predicate value))
+
+(define (ws-bucket-add buckets key fact-key)
+  (let* ((old (hash-ref buckets key '()))
+         (next (if (member? fact-key old) old (cons fact-key old))))
+    (hash-set buckets key next)))
+
+(define (ws-bucket-remove buckets key fact-key)
+  (let* ((old (hash-ref buckets key '()))
+         (next (remove (lambda (x) (equal? x fact-key)) old)))
+    (if (null? next)
+        (hash-remove buckets key)
+        (hash-set buckets key next))))
+
+(define (ws-fact-of fact)
+  (if (hash? fact) fact (hash)))
+
+(define (ws-fresh? fact now)
+  (let* ((ts (ws-num (hash-ref (ws-fact-of fact) "ts" 0) 0))
+         (ttl (ws-num (hash-ref (ws-fact-of fact) "ttl" 0) 0)))
+    (or (<= ttl 0) (< (- now ts) ttl))))
+
+(define (ws-filter-match? filter fact)
+  (cond
+    ((not (hash? filter)) #t)
+    ((procedure? filter) (try (filter fact) (catch (e) #f)))
+    (else
+     (let ((entity (ws-opt filter "entity" #f))
+           (predicate (ws-opt filter "predicate" #f))
+           (value (ws-opt filter "value" #f))
+           (min-conf (ws-opt filter "min-confidence" #f))
+           (fresh-now (ws-opt filter "fresh-now" #f)))
+       (and (or (not entity) (equal? entity (hash-ref fact "entity" #f)))
+            (or (not predicate) (equal? predicate (hash-ref fact "predicate" #f)))
+            (or (not value) (equal? value (hash-ref fact "value" #f)))
+            (or (not (number? min-conf))
+                (>= (ws-num (hash-ref fact "confidence" 0) 0) min-conf))
+            (or (not (number? fresh-now)) (ws-fresh? fact fresh-now)))))))
+
+(define (ws-notify ws delta)
+  (let* ((subs (hash-ref ws "subscribers" (hash)))
+         (ids (hash-keys subs))
+         (notifs (hash-ref ws "notifications" '()))
+         (out (foldl
+               (lambda (acc id)
+                 (let* ((sub (hash-ref subs id (hash)))
+                        (flt (hash-ref sub "filter" #t))
+                        (cb (hash-ref sub "callback" #f)))
+                   (if (and (hash? flt) (not (ws-filter-match? flt (hash-ref delta "fact" (hash)))))
+                       acc
+                       (let ((row (hash "id" id "delta" delta)))
+                         (if (procedure? cb)
+                             (try (cb delta) (catch (e) #f))
+                             #f)
+                         (cons row acc)))))
+               notifs ids)))
+    (hash-set ws "notifications" out)))
+
+(define (ws-with-change ws facts by-entity by-pred delta)
+  (ws-notify (hash-set (hash-set (hash-set (hash-set ws
+              "facts" facts)
+              "by-entity" by-entity)
+              "by-pred" by-pred)
+              "delta" (cons delta (hash-ref ws "delta" '())))
+            delta))
+
+; ── construction ─────────────────────────────────────────────────────
+
+(define (ws:make . opts)
+  (hash "facts" (hash)
+        "by-entity" (hash)
+        "by-pred" (hash)
+        "delta" '()
+        "subscribers" (hash)
+        "notifications" '()))
+
+(define (ws:empty) (ws:make))
+
+(define (ws:now) (monotonic-ms))
+
+; ── fact writes ──────────────────────────────────────────────────────
+
+(define (ws:assert! ws entity predicate value . rest)
+  (let* ((opts (if (null? rest) (hash) (car rest)))
+         (facts (if (hash? ws) (hash-ref ws "facts" (hash)) (hash)))
+         (key (ws-key entity predicate value))
+         (existing (hash-ref facts key #f))
+         (ts (ws-opt opts "ts" (ws:now)))
+         (ttl (ws-num (ws-opt opts "ttl" 0) 0))
+         (conf (ws-num (ws-opt opts "confidence" 1.0) 1.0))
+         (source (ws-opt opts "source" "assert"))
+         (derived (ws-opt opts "derived" #f))
+         (policy (ws-opt opts "policy" "confidence"))
+         (old-conf (if (hash? existing)
+                       (ws-num (hash-ref existing "confidence" 0.0) 0.0)
+                       -1.0))
+         (accept? (or (not (hash? existing))
+                      (equal? policy "latest")
+                      (equal? policy "replace")
+                      (and (equal? policy "confidence")
+                           (>= (ws-num conf 0.0) old-conf))))
+         (fact (hash "entity" entity
+                     "predicate" predicate
+                     "value" value
+                     "ts" (ws-num ts 0)
+                     "ttl" ttl
+                     "confidence" (ws-num conf 0.0)
+                     "source" source
+                     "derived" (if derived #t #f)))
+         (op (if (hash? existing) "update" "assert"))
+         (delta (hash "op" op "entity" entity "predicate" predicate
+                      "value" value "fact" fact "ts" (ws-num ts 0)
+                      "confidence" (ws-num conf 0.0)
+                      "source" source "derived" (if derived #t #f)
+                      "reason" (ws-opt opts "reason" "assert"))))
+    (if (not accept?)
+        ws
+        (let* ((facts2 (hash-set facts key fact))
+               (by-e (ws-bucket-add (hash-ref ws "by-entity" (hash)) entity key))
+               (by-p (ws-bucket-add (hash-ref ws "by-pred" (hash)) predicate key)))
+          (ws-with-change ws facts2 by-e by-p delta)))))
+
+(define (ws:edge! ws from predicate to . rest)
+  (ws:assert! ws from predicate to (if (null? rest) (hash) (car rest))))
+
+(define (ws-remove-fact ws key fact opts reason ts)
+  (let* ((facts (hash-ref ws "facts" (hash)))
+         (facts2 (hash-remove facts key))
+         (entity (hash-ref fact "entity" #f))
+         (predicate (hash-ref fact "predicate" #f))
+         (by-e (ws-bucket-remove (hash-ref ws "by-entity" (hash)) entity key))
+         (by-p (ws-bucket-remove (hash-ref ws "by-pred" (hash)) predicate key))
+         (delta (hash "op" reason
+                      "entity" entity
+                      "predicate" predicate
+                      "value" (hash-ref fact "value" #f)
+                      "fact" fact
+                      "ts" ts
+                      "confidence" (hash-ref fact "confidence" 0.0)
+                      "source" (hash-ref fact "source" "")
+                      "derived" (hash-ref fact "derived" #f)
+                      "reason" reason)))
+    (ws-with-change ws facts2 by-e by-p delta)))
+
+(define (ws:retract! ws entity predicate value . rest)
+  (let* ((opts (if (null? rest) (hash) (car rest)))
+         (facts (if (hash? ws) (hash-ref ws "facts" (hash)) (hash)))
+         (key (ws-key entity predicate value))
+         (fact (hash-ref facts key #f))
+         (ts (ws-opt opts "ts" (ws:now))))
+    (if (not (hash? fact))
+        ws
+        (ws-remove-fact ws key fact opts "retract" ts))))
+
+(define (ws:remove-derived! ws)
+  (if (not (hash? ws))
+      ws
+      (let loop ((keys (hash-keys (hash-ref ws "facts" (hash)))) (out ws))
+        (if (null? keys)
+            out
+            (let* ((k (car keys))
+                   (f (hash-ref (hash-ref out "facts" (hash)) k #f)))
+              (loop (cdr keys)
+                    (if (and (hash? f) (hash-ref f "derived" #f))
+                        (ws-remove-fact out k f (hash) "derived-retract"
+                                        (hash-ref f "ts" 0))
+                        out)))))))
+
+(define (ws:expire! ws now-ms)
+  (if (not (hash? ws))
+      ws
+      (let loop ((keys (hash-keys (hash-ref ws "facts" (hash)))) (out ws))
+        (if (null? keys)
+            out
+            (let* ((k (car keys))
+                   (f (hash-ref (hash-ref out "facts" (hash)) k #f)))
+              (loop (cdr keys)
+                    (if (and (hash? f)
+                             (let ((ttl (ws-num (hash-ref f "ttl" 0) 0))
+                                   (ts (ws-num (hash-ref f "ts" 0) 0)))
+                               (and (> ttl 0) (>= (- now-ms ts) ttl))))
+                        (ws-remove-fact out k f (hash) "expire" now-ms)
+                        out)))))))
+
+; ── reads and scene-graph queries ────────────────────────────────────
+
+(define (ws:fact ws entity predicate value)
+  (if (not (hash? ws))
+      #f
+      (let ((facts (hash-ref ws "facts" #f)))
+        (if (hash? facts)
+            (hash-ref facts (ws-key entity predicate value) #f)
+            #f))))
+
+(define (ws:facts ws . rest)
+  (if (not (hash? ws))
+      '()
+      (let ((facts (hash-ref ws "facts" (hash))))
+        (map (lambda (k) (hash-ref facts k)) (hash-keys facts)))))
+
+(define (ws:count ws)
+  (if (hash? ws) (hash-length (hash-ref ws "facts" (hash))) 0))
+
+(define (ws:facts-for ws) (ws:facts ws))
+
+(define (ws-match-pattern? fact pattern)
+  (if (not (hash? fact))
+      #f
+      (let* ((entity (list-ref pattern 0))
+             (predicate (list-ref pattern 1))
+             (value (list-ref pattern 2)))
+        (and (or (equal? entity '_)
+                 (equal? entity '?)
+                 (not entity)
+                 (equal? entity (hash-ref fact "entity" #f)))
+             (or (equal? predicate '_)
+                 (equal? predicate '?)
+                 (not predicate)
+                 (equal? predicate (hash-ref fact "predicate" #f)))
+             (or (equal? value '_)
+                 (equal? value '?)
+                 (not value)
+                 (equal? value (hash-ref fact "value" #f)))))))
+
+(define (ws-candidate-keys ws query)
+  (let* ((facts (hash-ref ws "facts" (hash)))
+         (entity (if (hash? query) (ws-opt query "entity" #f) #f))
+         (predicate (if (hash? query) (ws-opt query "predicate" #f) #f)))
+    (cond
+      (entity
+       (hash-ref (hash-ref ws "by-entity" (hash)) entity '()))
+      (predicate
+       (hash-ref (hash-ref ws "by-pred" (hash)) predicate '()))
+      (else (hash-keys facts)))))
+
+(define (ws:query ws query . rest)
+  (let ((opts (if (null? rest) (hash) (car rest))))
+    (if (not (hash? ws))
+        '()
+        (let* ((pattern? (and (list? query) (= (length query) 3)))
+               (q (cond ((hash? query)
+                         (if (hash? opts)
+                             (hash-merge query opts)
+                             query))
+                        (pattern? (hash))
+                        (else (hash))))
+               (facts (hash-ref ws "facts" (hash)))
+               (derived (ws-opt q "include-derived" #t))
+               (min-conf (ws-opt q "min-confidence" #f))
+               (fresh-now (ws-opt q "fresh-now" #f)))
+          (let loop ((keys (ws-candidate-keys ws q)) (out '()))
+            (if (null? keys)
+                (reverse out)
+                (let ((f (hash-ref facts (car keys) #f)))
+                  (loop (cdr keys)
+                        (if (and (hash? f)
+                                 (if pattern?
+                                     (ws-match-pattern? f query)
+                                     (ws-filter-match? q f))
+                                 (or derived (not (hash-ref f "derived" #f)))
+                                 (or (not (number? min-conf))
+                                     (>= (ws-num (hash-ref f "confidence" 0) 0) min-conf))
+                                 (or (not (number? fresh-now)) (ws-fresh? f fresh-now)))
+                            (cons f out)
+                            out)))))))))
+
+(define (ws:find-entity ws entity)
+  (ws:query ws (hash "entity" entity)))
+
+(define (ws:find-predicate ws predicate)
+  (ws:query ws (hash "predicate" predicate)))
+
+(define (ws:fact-better? a b)
+  (let* ((ca (ws-num (hash-ref a "confidence" 0) 0))
+         (cb (ws-num (hash-ref b "confidence" 0) 0))
+         (ta (ws-num (hash-ref a "ts" 0) 0))
+         (tb (ws-num (hash-ref b "ts" 0) 0)))
+    (or (> ca cb)
+        (and (= ca cb) (> ta tb)))))
+
+(define (ws:value ws entity predicate)
+  (if (not (hash? ws))
+      #f
+      (let* ((by-e (hash-ref ws "by-entity" #f))
+             (keys (if (hash? by-e) (hash-ref by-e entity '()) '()))
+             (facts (hash-ref ws "facts" #f))
+             (best (let loop ((ks keys) (best #f))
+                     (if (null? ks)
+                         best
+                         (let ((f (hash-ref facts (car ks) #f)))
+                           (loop (cdr ks)
+                                 (if (and (hash? f)
+                                          (equal? (hash-ref f "predicate" #f) predicate)
+                                          (or (not best) (ws:fact-better? f best)))
+                                     f
+                                     best)))))))
+        (if (hash? best) (hash-ref best "value" #f) #f))))
+
+(define (ws:values ws entity predicate)
+  (map (lambda (f) (hash-ref f "value")) 
+       (ws:query ws (hash "entity" entity "predicate" predicate))))
+
+(define (ws:derived? fact)
+  (and (hash? fact) (hash-ref fact "derived" #f)))
+
+(define (ws:derived-facts ws)
+  (filter (lambda (f) (hash-ref f "derived" #f)) (ws:facts ws)))
+
+; Relation names used by scene-graph traversal. Callers may pass an explicit
+; list as third argument to ws:neighbors/ws:reachable/ws:path.
+(define ws-relations
+  '("on" "inside" "holding" "near" "contains" "connected" "adjacent" "at" "in"))
+
+(define (ws:neighbors ws entity . rest)
+  (let ((relations (if (null? rest) ws-relations (car rest))))
+    (filter (lambda (v) v)
+            (map (lambda (f) (hash-ref f "value"))
+                 (filter (lambda (f)
+                           (member? (hash-ref f "predicate") relations))
+                         (ws:find-entity ws entity))))))
+
+(define (ws:reachable ws start . rest)
+  (let* ((relations (if (null? rest) ws-relations (car rest)))
+         (visited (hash start #t)))
+    (let loop ((queue (list start)) (out '()))
+      (if (null? queue)
+          (reverse out)
+          (let* ((cur (car queue))
+                 (nbrs (filter (lambda (n) (not (hash-ref visited n #f)))
+                               (ws:neighbors ws cur relations))))
+            (for-each (lambda (n) (hash-set! visited n #t)) nbrs)
+            (loop (append (cdr queue) nbrs) (cons cur out)))))))
+
+(define (ws:path ws start goal . rest)
+  (let* ((relations (if (null? rest) ws-relations (car rest)))
+         (visited (hash start #t))
+         (parent (hash start #f)))
+    (if (equal? start goal)
+        (list start)
+        (let loop ((queue (list start)))
+          (if (null? queue)
+              #f
+              (let* ((cur (car queue))
+                     (nbrs (ws:neighbors ws cur relations))
+                     (fresh (filter (lambda (n) (not (hash-ref visited n #f))) nbrs)))
+                (if (member? goal fresh)
+                    (begin
+                      (for-each (lambda (n)
+                                  (hash-set! visited n #t)
+                                  (hash-set! parent n cur))
+                                fresh)
+                      (let build ((node goal) (acc (list goal)))
+                        (let ((p (hash-ref parent node #f)))
+                          (if (not p)
+                              acc
+                              (build p (cons p acc))))))
+                    (begin
+                      (for-each (lambda (n)
+                                  (hash-set! visited n #t)
+                                  (hash-set! parent n cur))
+                                fresh)
+                      (loop (append (cdr queue) fresh))))))))))
+
+(define (ws:scene ws)
+  (let* ((facts (ws:facts ws))
+         (entities (remove (lambda (x) (equal? x #f))
+                           (map (lambda (f) (hash-ref f "entity" #f)) facts)))
+         (seen (hash)))
+    (for-each (lambda (e) (hash-set! seen e #t)) entities)
+    (hash "entities" (reverse (foldl (lambda (acc e)
+                                       (if (member? e acc) acc (cons e acc)))
+                                     '() entities))
+          "edges" (filter (lambda (f) (member? (hash-ref f "predicate") ws-relations))
+                          facts)
+          "fact-count" (length facts))))
+
+(define (ws:holding ws gripper)
+  (ws:value ws gripper "holding"))
+
+(define (ws:on ws thing)
+  (ws:value ws thing "on"))
+
+; ── delta log ────────────────────────────────────────────────────────
+
+(define (ws:delta ws)
+  (if (hash? ws)
+      (let ((d (hash-ref ws "delta" #f))) (if (list? d) (reverse d) '()))
+      '()))
+
+(define (ws:last-delta ws)
+  (if (and (hash? ws) (pair? (hash-ref ws "delta" '())))
+      (car (hash-ref ws "delta" '()))
+      #f))
+
+(define (ws:clear-delta! ws)
+  (if (hash? ws) (hash-set ws "delta" '()) ws))
+
+(define (ws:apply-delta! ws delta)
+  (if (not (hash? delta))
+      ws
+      (let ((op (hash-ref delta "op" "assert"))
+            (e (hash-ref delta "entity" #f))
+            (p (hash-ref delta "predicate" #f))
+            (v (hash-ref delta "value" #f)))
+        (cond
+          ((or (equal? op "retract") (equal? op "expire") (equal? op "derived-retract"))
+           (ws:retract! ws e p v (hash "ts" (hash-ref delta "ts" (ws:now)))))
+          (else
+           (ws:assert! ws e p v
+                       (hash "ts" (hash-ref delta "ts" (ws:now))
+                             "ttl" (hash-ref delta "ttl" 0)
+                             "confidence" (hash-ref delta "confidence" 1.0)
+                             "source" (hash-ref delta "source" "assert")
+                             "derived" (hash-ref delta "derived" #f))))))))
+
+; ── snapshot/restore + subscriptions ─────────────────────────────────
+
+(define (ws:snapshot ws)
+  (if (not (hash? ws))
+      (ws:empty)
+      (hash "kind" "world-state-snapshot"
+            "facts" (hash-copy (hash-ref ws "facts" (hash)))
+            "version" ws-schema-version)))
+
+(define (ws-rebuild ws facts)
+  (let* ((facts2 (if (hash? facts) facts (hash)))
+         (keys (hash-keys facts2)))
+    (let loop ((ks keys) (by-e (hash)) (by-p (hash)))
+      (if (null? ks)
+          (hash "facts" facts2 "by-entity" by-e "by-pred" by-p
+                "delta" '() "subscribers" (hash-ref ws "subscribers" (hash))
+                "notifications" '())
+          (let* ((k (car ks))
+                 (f (hash-ref facts2 k (hash)))
+                 (e (hash-ref f "entity" #f))
+                 (p (hash-ref f "predicate" #f)))
+            (loop (cdr ks)
+                  (ws-bucket-add by-e e k)
+                  (ws-bucket-add by-p p k)))))))
+
+(define (ws:restore! ws snapshot)
+  (if (not (hash? snapshot))
+      ws
+      (ws-rebuild (if (hash? ws) ws (ws:empty))
+                  (hash-copy (hash-ref snapshot "facts" (hash))))))
+
+(define (ws:subscribe ws id filter)
+  (if (or (not (hash? ws)) (not (hash? filter)))
+      ws
+      (let ((sub (hash "id" id
+                       "filter" filter
+                       "callback" (hash-ref filter "callback" #f))))
+        (hash-set (hash-set ws "subscribers"
+                            (hash-set (hash-ref ws "subscribers" (hash)) id sub))
+                  "notifications" (hash-ref ws "notifications" '())))))
+
+(define (ws:unsubscribe ws id)
+  (if (not (hash? ws))
+      ws
+      (hash-set ws "subscribers"
+                (hash-remove (hash-ref ws "subscribers" (hash)) id))))
+
+(define (ws:notifications ws)
+  (if (hash? ws) (reverse (hash-ref ws "notifications" '())) '()))
+
+(define (ws:clear-notifications ws)
+  (if (hash? ws) (hash-set ws "notifications" '()) ws))
+
+(define (ws:schema) ws-schema-version)
+
+(define (ws:help)
+  (hash "module" "std/world-state"
+        "schema" ws-schema-version
+        "exports" '(ws:empty ws:make ws:assert! ws:retract! ws:expire!
+                    ws:query ws:neighbors ws:reachable ws:path
+                    ws:snapshot ws:restore! ws:subscribe ws:delta)))

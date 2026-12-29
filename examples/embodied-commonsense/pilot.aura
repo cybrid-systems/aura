@@ -1,0 +1,217 @@
+; examples/embodied-commonsense/pilot.aura — hardware-free embodied pilot.
+;
+; Deterministic tabletop fragile-cup grasp + keep-out zone loop connecting
+; world-state, reasoner, temporal-guard, spatial, behavior-tree,
+; action-contract and std/evo-lifecycle. Load this file and call
+; (embodied-commonsense-pilot-report) for a JSON-encodable report hash.
+
+(require "std/world-state" all:)
+(require "std/reasoner" all:)
+(require "std/temporal-guard" all:)
+(require "std/spatial" all:)
+(require "std/behavior-tree" all:)
+(require "std/action-contract" all:)
+(require "std/evo-lifecycle" all:)
+(require "std/contract" all:)
+(require "std/gate" all:)
+
+(define (ecp-world)
+  (let* ((w0 (ws:empty))
+         (w1 (ws:assert! w0 "cup" "on" "table" (hash "ts" 0)))
+         (w2 (ws:assert! w1 "table" "near" "robot" (hash "ts" 0)))
+         (w3 (ws:assert! w2 "cup" "fragile" #t (hash "ts" 0)))
+         (w4 (ws:assert! w3 "cup" "position" (sp:vec3 0.4 0.1 0.2) (hash "ts" 0))))
+    w4))
+
+(define (ecp-tf-check)
+  (let* ((t0 (sp:tf-make))
+         (t1 (sp:tf-add! t0 "world" #f (sp:se3-identity) (hash)))
+         (t2 (sp:tf-add! t1 "base" "world"
+                         (sp:se3 (sp:quat-identity) (sp:vec3 0 0 0)) (hash)))
+         (t3 (sp:tf-add! t2 "ee" "base"
+                         (sp:se3 (sp:quat-identity) (sp:vec3 0.2 0 0.5)) (hash)))
+         (lk (sp:tf-lookup t3 "ee" "world" (hash)))
+         (cup-pos (sp:vec3 0.4 0.1 0.2))
+         (in-ee (sp:se3-transform-point (hash-ref lk "transform") cup-pos)))
+    (hash "tf-ok" (hash-ref lk "ok" #f)
+          "tf-cup-in-ee" (list (sp:vec3-x in-ee)
+                               (sp:vec3-y in-ee)
+                               (sp:vec3-z in-ee)))))
+
+(define (ecp-contract-registry shape)
+  (let* ((r0 (ac:make))
+         (r1 (ac:define!
+              r0 "grasp-stale"
+              (hash "precondition" (lambda (ctx) #t)
+                    "freshness" (hash "sensor" "camera" "max-age-ms" 100)
+                    "fallback" "safe-retreat")))
+         (r2 (ac:define!
+              r1 "lift-untightened"
+              (hash "precondition"
+                    (lambda (ctx)
+                      (hash? (ws:fact (hash-ref ctx "world") "gripper" "holding" "cup")))
+                    "fallback" "safe-retreat")))
+         (r3 (ac:define!
+              r2 "enter-keepout"
+              (hash "precondition" (lambda (ctx) #t)
+                    "spatial-check" (hash "keep-out" shape)
+                    "fallback" "safe-retreat")))
+         (r4 (ac:define!
+              r3 "safe-retreat"
+              (hash "fn" (lambda (ctx) (hash "ok" #t "result" "retreated"))))))
+    r4))
+
+(define (ecp-run-behavior-tree reg stale-ctx)
+  (let* ((grasp-ran (list))
+         (fallback-ran (list))
+         (gate-ok-node
+          (bt:condition
+           "gate-ok"
+           (lambda (ctx)
+             (let ((g (ac:gate-action reg "grasp-stale" stale-ctx)))
+               (hash-ref g "accepted" #f)))))
+         (grasp-node
+          (bt:action "grasp"
+                     (lambda (ctx)
+                       (set! grasp-ran (list #t))
+                       "success")))
+         (fallback-node
+          (bt:action "safe-retreat"
+                     (lambda (ctx)
+                       (set! fallback-ran (list #t))
+                       (hash "status" "success" "reason" "safe-fallback"))))
+         (tree (bt:selector
+                "safety-root"
+                (list (bt:sequence "try-vla" (list gate-ok-node grasp-node))
+                      fallback-node)))
+         (state (bt:tick tree (bt:make-state (hash "now" 500)))))
+    (hash "status" (bt:last-status state)
+          "grasp-ran" (if (pair? grasp-ran) #t #f)
+          "fallback-ran" (if (pair? fallback-ran) #t #f)
+          "mermaid" (bt:export-mermaid tree state)
+          "json" (bt:export-json tree state))))
+
+(define (ecp-learn-registry world reasoner-state)
+  (evo-life:reset!)
+  (contract:deactivate!)
+  (gate:uninstall!)
+  (set-code "(define (safety-policy x) (+ x 1))")
+  (eval-current)
+  (let* ((gate-obj (gate:new (hash "name" "embodied-pilot-gate" "compare" "any")))
+         (_ (gate:install! gate-obj))
+         (candidate
+          (hash "contract-id" "avoid-slip"
+                "spec" (hash "precondition"
+                             (lambda (ctx)
+                               (not (hash-ref ctx "slip-detected" #f))))
+                "bind-name" "safety-policy"
+                "bind-body" "(lambda (x) (if (>= x 0) x 0))"))
+         (replay
+          (lambda (cand failure)
+            (let* ((spec (hash-ref cand "spec" #f))
+                   (tmp (ac:define! (ac:make) "avoid-slip" spec))
+                   (dangerous (ac:gate-action
+                               tmp "avoid-slip"
+                               (hash "world" world "slip-detected" #t "now" 500))))
+              (hash "ok" (not (hash-ref dangerous "accepted" #t))))))
+         (learned
+          (ac:learn! (ac:make)
+                     (hash "action" "grasp-stale" "reason" "stale-vision")
+                     (hash "candidate" candidate
+                           "replay" replay
+                           "lifecycle" (evo-life:registry)
+                           "threshold" 1.0
+                           "budget" 8
+                           "now-ms" 0
+                           "last-good" "(lambda (x) (+ x 1))"
+                           "reasoner" reasoner-state
+                           "world" world)))
+         (reg1 (hash-ref learned "registry"))
+         (lc1 (hash-ref learned "lifecycle"))
+         (second (ac:gate-action
+                  reg1 "avoid-slip"
+                  (hash "world" world "slip-detected" #t "now" 500)))
+         (policy-entry (hash-ref lc1 "safety-policy" #f)))
+    (gate:uninstall!)
+    (hash "decision" (hash-ref learned "decision" "SKIP")
+          "accepted" (hash-ref learned "accepted" #f)
+          "contract-id" (hash-ref learned "contract-id" "")
+          "second-run-rejected" (not (hash-ref second "accepted" #t))
+          "second-run-kind" (hash-ref second "kind" "")
+          "policy-positive" (safety-policy 3)
+          "policy-negative" (safety-policy -2)
+          "lifecycle-tracked" (if (hash? policy-entry) #t #f)
+          "lifecycle-tier" (if (hash? policy-entry) (evo-life:tier policy-entry) "none")
+          "learned-registry" reg1)))
+
+(define (embodied-commonsense-pilot-report)
+  (let* ((world0 (ecp-world))
+         (rs0 (reasoner:make (hash "max-steps" 64)))
+         (rs1 (reasoner:rule!
+               rs0 "r-reach"
+               (hash "when" (list (list '?x "on" '?y)
+                                  (list '?y "near" '?r))
+                     "then" (list '?x "reachable-by" '?r)
+                     "priority" 10)))
+         (derived (reasoner:derive rs1 world0 (hash)))
+         (world1 (hash-ref derived "world"))
+         (rs2 (hash-ref derived "reasoner"))
+         (expl (reasoner:explain rs2 world1 (list "cup" "reachable-by" "robot")))
+         (tf (ecp-tf-check))
+         (clk (tg:make-clock 350))
+         (stale-check (tg:freshness 100 100 (tg:make-clock 500)))
+         (fresh-check (tg:freshness 450 100 (tg:make-clock 500)))
+         (hist0 (tg:history (hash "limit" 16)))
+         (hist1 (tg:push! hist0 0 #f))
+         (hist2 (tg:push! hist1 100 #t))
+         (hist3 (tg:push! hist2 200 #t))
+         (hist4 (tg:push! hist3 350 #t))
+         (sustained (tg:sustained-for? hist4 #t 250 clk))
+         (debounce (tg:debounce hist4 #t
+                                (hash "min-count" 2 "window-ms" 300)
+                                250 clk))
+         (zone (sp:sphere (sp:vec3 0.5 0 0.2) 0.15))
+         (reg (ecp-contract-registry zone))
+         (stale-ctx (hash "world" world1 "now" 500
+                          "timestamps" (hash "camera" 100)))
+         (lift-ctx (hash "world" world1 "now" 500))
+         (zone-ctx (hash "world" world1 "now" 500
+                         "position" (sp:vec3 0.5 0 0.2)))
+         (gate-stale (ac:gate-action reg "grasp-stale" stale-ctx))
+         (gate-lift (ac:gate-action reg "lift-untightened" lift-ctx))
+         (gate-zone (ac:gate-action reg "enter-keepout" zone-ctx))
+         (bt (ecp-run-behavior-tree reg stale-ctx))
+         (learned (ecp-learn-registry world1 rs2))
+         (stale-expl (hash-ref gate-stale "explanation" (hash))))
+    (hash "seed" 42
+          "world-facts" (ws:count world1)
+          "derived-reachable"
+          (hash? (ws:fact world1 "cup" "reachable-by" "robot"))
+          "explanation-rule" (hash-ref expl "rule" "")
+          "explanation-premises" (length (hash-ref expl "premises" '()))
+          "tf-ok" (hash-ref tf "tf-ok" #f)
+          "tf-cup-in-ee" (hash-ref tf "tf-cup-in-ee" '())
+          "stale-vision" (hash-ref stale-check "fresh" #f)
+          "fresh-vision" (hash-ref fresh-check "fresh" #f)
+          "slip-sustained" sustained
+          "slip-debounced" (hash-ref debounce "triggered" #f)
+          "gate-rejections"
+          (hash "grasp-stale" (hash-ref gate-stale "kind" "")
+                "lift-untightened" (hash-ref gate-lift "kind" "")
+                "enter-keepout" (hash-ref gate-zone "kind" ""))
+          "gate-explanation-checks" (length (hash-ref stale-expl "checks" '()))
+          "behavior-tree-status" (hash-ref bt "status" "")
+          "behavior-tree-grasp-ran" (hash-ref bt "grasp-ran" #f)
+          "behavior-tree-fallback-ran" (hash-ref bt "fallback-ran" #f)
+          "behavior-tree-mermaid" (hash-ref bt "mermaid" "")
+          "behavior-tree-json" (hash-ref bt "json" "")
+          "learn-decision" (hash-ref learned "decision" "")
+          "learn-accepted" (hash-ref learned "accepted" #f)
+          "learned-contract" (hash-ref learned "contract-id" "")
+          "second-run-rejected" (hash-ref learned "second-run-rejected" #f)
+          "second-run-kind" (hash-ref learned "second-run-kind" "")
+          "policy-positive" (hash-ref learned "policy-positive" 0)
+          "policy-negative" (hash-ref learned "policy-negative" 0)
+          "lifecycle-tracked" (hash-ref learned "lifecycle-tracked" #f)
+          "lifecycle-tier" (hash-ref learned "lifecycle-tier" "")
+          "hot-update-health" (hash-ref (ac:hot-update-status) "health" ""))))

@@ -1,0 +1,37 @@
+ws:empty: -> Any
+ws:make: Any ... -> Any
+ws:now: -> Any
+ws:assert!: Any Any Any Any ... -> Any
+ws:retract!: Any Any Any Any ... -> Any
+ws:edge!: Any Any Any Any ... -> Any
+ws:expire!: Any Any -> Any
+ws:fact: Any Any Any Any -> Any
+ws:query: Any Any ... -> Any
+ws:facts: Any ... -> Any
+ws:count: Any -> Int
+ws:facts-for: Any -> Any
+ws:find-entity: Any Any -> Any
+ws:find-predicate: Any Any -> Any
+ws:value: Any Any Any -> Any
+ws:values: Any Any Any -> Any
+ws:derived?: Any -> Bool
+ws:derived-facts: Any -> Any
+ws:remove-derived!: Any -> Any
+ws:neighbors: Any Any ... -> Any
+ws:reachable: Any Any ... -> Any
+ws:path: Any Any Any ... -> Any
+ws:scene: Any -> Any
+ws:holding: Any Any -> Any
+ws:on: Any Any -> Any
+ws:delta: Any -> Any
+ws:last-delta: Any -> Any
+ws:clear-delta!: Any -> Any
+ws:apply-delta!: Any Any -> Any
+ws:snapshot: Any -> Any
+ws:restore!: Any Any -> Any
+ws:subscribe: Any Any Any -> Any
+ws:unsubscribe: Any Any -> Any
+ws:notifications: Any -> Any
+ws:clear-notifications: Any -> Any
+ws:schema: -> Any
+ws:help: -> Any

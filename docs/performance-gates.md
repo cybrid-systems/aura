@@ -15,6 +15,7 @@ PR 与 main 的 push 复用本次构建的 `aura-compiler`。快速子集在一�
 | PR、main push、nightly | 将同一原语循环编译成 C 并用 `cc -O2` 链接 | JIT 每次迭代耗时 / AOT-C 每次迭代耗时，下限 |
 | PR、main push、nightly | 同一 JIT 进程内运行 FFI 循环和等价原语循环 | FFI 每次迭代耗时 / 原语每次迭代耗时，上限 |
 | PR、main push、nightly | 同一 JIT 进程内运行注册的 `aura_ext` `id` 循环和等价原语循环（`tests/bench/ext_bench.c`） | `aura_ext` 每次迭代耗时 / 原语每次迭代耗时，上限 |
+| PR、main push、nightly | 具身常识层典型 tick（`tests/bench/embodied_tick.aura`）：200 基础世界事实 + 30 条规则 + 20 节点行为树 + tf-tree 空间校验 | `embodied.tick_p99_ms` 为 5 轮 × 200 次单 tick 采样的轮 p99 中位数；硬上限 p99 < 1 ms（100 Hz+ 预算），由 `measure_embodied()` 内联强制；基线无同平台样本时为 record-only |
 | nightly | 完整 S1；另记 S2 的 `s2.promotion_rate_pct`（#5735）与 `s2.region_fragmentation_pct`（#5738） | 独立记录完整负载的三项上限；两个扩展指标当前 record-only 直到有同平台 nightly 基线 |
 | nightly | #5637 的 1/2/4/8 fiber 逃逸 pair 负载 | 8 × 单 fiber 耗时 / 8 fiber 耗时，下限，校验分配总数 |
 | nightly | #5716 的单 worker 调度器，1 万个本地 TCP 连接各有一个挂起的 fiber | 全部挂起后，15 次 20 ms 心跳中最大间隔偏差 / 20 ms，上限，同时检查线程数和连接排空 |
@@ -62,6 +63,11 @@ python3 tests/bench/perf_gate.py --calibrate qualification/*.json
 - `adaptive.profile_overhead`: `hotness_overhead.aura` 上 `AURA_FEEDBACK_PROFILE=0/1` 中位开销比，阈值 ≤3%。
 - `adaptive.warmup_ms`: 同一 fib 负载的默认自适应中位耗时（毫秒），用于记录冷启动/编译开销趋势。
 - 复现：`python3 tests/bench/perf_gate.py --output /tmp/perf-report.json`；冷启动持久化缓存：`python3 tests/bench/adaptive_coldstart.py`；文档：`docs/adaptive-jit.md`。
+
+## 具身常识层亚毫秒 tick 门禁（#6224）
+
+- `embodied.tick_p99_ms`: `tests/bench/embodied_tick.aura` 在单进程内构造 200 条基础世界事实（`std/world-state`）、30 条前向链规则（`std/reasoner`，初始不动点在测量前完成，稳态 tick 走 `reasoner:incremental!` 无 delta 快路径）、20 节点行为树（`std/behavior-tree`，根 selector 选中主分支后短路）与 tf-tree/SE(3) 点变换/球形禁入区校验（`std/spatial`），用 FFI `clock_gettime(CLOCK_MONOTONIC)` 计时；5 轮各 200 次 tick，取每轮 p99 的中位数，要求 < 1 ms。`measure_embodied()` 在指标缺失、`pass=false` 或 p99 ≥ 1 ms 时直接失败；基线尚无样本时报告状态为 record-only，待同平台多次报告建立基线。
+- 复现：`AURA_SANDBOX=off AURA_PATH=lib ./build/aura --quiet tests/bench/embodied_tick.aura`；`python3 tests/bench/perf_gate.py --output /tmp/perf-report.json`；RFC/用法见 `docs/rfc-v0.3.17-embodied-commonsense-stdlib.md` 与 `docs/stdlib/embodied-commonsense.md`。
 
 ## 后续依赖
 

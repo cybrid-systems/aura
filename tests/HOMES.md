@@ -80,6 +80,12 @@ Append there. Names `std/iter` re-exports are the `std/list` contract. Names
 | std/vector | `tests/suite/vector_srfi.aura` | `vector-ref`, `vector-map`, `std/vector` |
 | std/sort | `tests/suite/sort_srfi.aura` | `sorted?`, `list-sort`, `std/sort`, `std/algorithm` |
 | std/json | `tests/suite/json_reg_split.aura` | `json-parse`, `std/json` |
+| std/world-state | `tests/suite/world_state_facts.aura` | `world-state`, `ws:value`, `ws:assert!`, `ws:snapshot` |
+| std/reasoner | `tests/suite/reasoner_derive.aura` | `std/reasoner`, `reasoner:derive`, `reasoner:rule!`, `reasoner:incremental!` |
+| std/temporal-guard | `tests/suite/temporal_guard_clock.aura` | `std/temporal-guard`, `tg:fresh-within?`, `tg:freshness`, `tg:watchdog` |
+| std/spatial | `tests/suite/spatial_geometry.aura` | `std/spatial`, `sp:tf-lookup`, `sp:se3-compose`, `sp:inside?`, `tf-tree` |
+| std/behavior-tree | `tests/suite/behavior_tree_tick.aura` | `std/behavior-tree`, `bt:tick`, `bt:sequence`, `bt:selector`, `bt:action` |
+| std/action-contract | `tests/suite/action_contract_gate.aura` | `std/action-contract`, `ac:gate-action`, `ac:execute`, `ac:learn!`, `ac:define!` |
 | std/evo | `tests/suite/evo_trace_default.aura` | `evo:trace`, `evo:records`, worldline |
 | std/extract and std/agent extractors | `tests/suite/export_contracts.aura` | `extract-code`, `llm:extract-code` |
 | std/refactor and std/safe-refactor | `tests/suite/refactor_rename_inline.aura` | `refactor:rename-var`, `refactor:inline-function`, `safe-refactor:replace-fn` |
@@ -114,6 +120,12 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - std/vector: `lib/std/vector.aura`
 - std/sort: `lib/std/sort.aura`, `lib/std/algorithm.aura`
 - std/json: `lib/std/json.aura`, `src/compiler/evaluator_primitives_json.cpp`
+- std/world-state: `lib/std/world-state.aura`, `lib/std/world-state.aura-type`, `tests/suite/world_state_facts.aura`
+- std/reasoner: `lib/std/reasoner.aura`, `lib/std/reasoner.aura-type`, `tests/suite/reasoner_derive.aura`
+- std/temporal-guard: `lib/std/temporal-guard.aura`, `lib/std/temporal-guard.aura-type`, `tests/suite/temporal_guard_clock.aura`
+- std/spatial: `lib/std/spatial.aura`, `lib/std/spatial.aura-type`, `tests/suite/spatial_geometry.aura`
+- std/behavior-tree: `lib/std/behavior-tree.aura`, `lib/std/behavior-tree.aura-type`, `tests/suite/behavior_tree_tick.aura`
+- std/action-contract: `lib/std/action-contract.aura`, `lib/std/action-contract.aura-type`, `tests/suite/action_contract_gate.aura`
 - std/evo: `lib/std/evo.aura`, `lib/std/evo-core.aura`, `src/compiler/evo_log.hh`, `src/compiler/evaluator_primitives_mutate`
 - std/extract: `lib/std/extract.aura`
 - std/contract: `lib/std/contract.aura`
@@ -164,6 +176,7 @@ These compare processes, faces, and grants. Behavior assertions do not go here.
 | package commands (`aura add`) | `tests/python/process/test_pkg_commands.py` | `package commands`, `aura add` |
 | package capability (`aura pkg audit`) | `tests/python/process/test_package_caps.py` | `package capability`, `pkg audit` |
 | aura ext (`ext load`) | `tests/python/process/test_aura_ext.py` | `aura ext`, `ext load` |
+| embodied commonsense pilot | `tests/python/process/test_embodied_commonsense_pilot.py` | `embodied-commonsense`, `embodied pilot`, `pilot report` |
 
 Package manifest roots: `src/cli/package_manifest.cpp`, `src/cli/package_manifest.hh`.
 
@@ -178,6 +191,8 @@ Package native roots: `src/compiler/package_native.cpp`, `src/compiler/package_n
 Package capability roots: `src/compiler/package_caps.cpp`, `src/compiler/package_caps.hh`, `docs/pkg/capabilities.md`.
 
 Aura ext roots: `include/aura_ext.h`, `lib/rt/ext.c`, `docs/abi/aura-ext.md`.
+
+Embodied commonsense pilot roots: `examples/embodied-commonsense/pilot.aura`, `tests/python/process/test_embodied_commonsense_pilot.py`, `docs/rfc-v0.3.17-embodied-commonsense-stdlib.md`, `docs/stdlib/embodied-commonsense.md`.
 
 A change to the home file, or to a module named in its `PARTS` tuple,
 selects that theme. The fast loop runs the theme file. It does not run

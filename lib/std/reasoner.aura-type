@@ -1,0 +1,14 @@
+reasoner:make: Any ... -> Any
+reasoner:rule!: Any Any Any -> Any
+reasoner:invariant!: Any Any Any -> Any
+reasoner:rules: Any -> Any
+reasoner:invariants: Any -> Any
+reasoner:derive: Any Any Any -> Any
+reasoner:incremental!: Any Any Any -> Any
+reasoner:conflicts: Any Any -> Any
+reasoner:explain: Any Any Any -> Any
+reasoner:explanations: Any -> Any
+reasoner:last-conflicts: Any -> Any
+reasoner:max-steps: Any -> Any
+reasoner:schema: -> Any
+reasoner:help: -> Any

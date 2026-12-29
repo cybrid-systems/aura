@@ -1,0 +1,779 @@
+; lib/std/behavior-tree.aura — behavior trees, typed blackboard, fiber ticks
+;
+; Sequence/ReactiveSequence/Selector/ReactiveSelector/Parallel with typed
+; Condition/Action leaves, Retry/Timeout/Inverter/Guard/Cooldown decorators,
+; scoped change-tracking blackboard with snapshots and world-state bridge,
+; non-blocking success/failure/running ticks with cooperative halt!, and
+; JSON/Mermaid state export.
+;
+; (require "std/behavior-tree" all:)
+; (define tree (bt:sequence "root" (list (bt:action "go" (lambda (ctx) "success")))))
+; (define st (bt:tick tree (bt:make-state (hash "now" 0))))
+
+(export bt:bb bt:bb-push-scope bt:bb-pop-scope bt:bb-scope
+        bt:bb-set bt:bb-get bt:bb-changes bt:bb-clear-changes!
+        bt:bb-snapshot bt:bb-restore!
+        bt:bb-from-ws bt:bb-to-ws bt:bb-merge-ws
+        bt:action bt:condition bt:async-action
+        bt:sequence bt:selector bt:reactive-sequence bt:reactive-selector
+        bt:parallel bt:retry bt:timeout bt:inverter bt:guard bt:cooldown
+        bt:make-state bt:tick bt:tick-at bt:halt!
+        bt:running bt:halt-events bt:last-status bt:statuses bt:trace
+        bt:export-json bt:export-mermaid
+        bt:schema bt:help)
+
+(require "std/hash" all:)
+(require "std/list" all:)
+(require "std/string" all:)
+(require "std/world-state" all:)
+
+(define bt-schema-version 1)
+
+(define (bt-opt h k d)
+  (if (and (hash? h) (hash-has-key? h k)) (hash-ref h k) d))
+
+(define (bt-num v d) (if (number? v) v d))
+
+(define (bt-node-name node)
+  (let ((n (bt-opt node "name" "node")))
+    (if (string? n) n (format "~a" n))))
+
+; ── blackboard ───────────────────────────────────────────────────────
+
+(define (bt:bb)
+  (hash "kind" "bt-bb"
+        "current" "root"
+        "scopes" (hash "root" (hash "parent" #f "data" (hash)))
+        "changes" '()
+        "seq" 0))
+
+(define (bt-bb-scopes bb)
+  (if (hash? bb) (hash-ref bb "scopes" (hash)) (hash "root" (hash "parent" #f "data" (hash)))))
+
+(define (bt-bb-current bb)
+  (if (hash? bb) (hash-ref bb "current" "root") "root"))
+
+(define (bt:bb-scope bb)
+  (bt-bb-current bb))
+
+(define (bt:bb-push-scope bb id)
+  (let* ((base (if (hash? bb) bb (bt:bb)))
+         (parent (bt-bb-current base))
+         (scopes (bt-bb-scopes base))
+         (scopes2 (hash-set scopes id (hash "parent" parent "data" (hash)))))
+    (hash-set (hash-set base "scopes" scopes2) "current" id)))
+
+(define (bt:bb-pop-scope bb)
+  (let* ((base (if (hash? bb) bb (bt:bb)))
+         (cur (bt-bb-current base))
+         (node (hash-ref (bt-bb-scopes base) cur (hash)))
+         (parent (hash-ref node "parent" #f)))
+    (if parent (hash-set base "current" parent) base)))
+
+(define (bt:bb-set bb key value)
+  (let* ((base (if (hash? bb) bb (bt:bb)))
+         (cur (bt-bb-current base))
+         (scopes (bt-bb-scopes base))
+         (scope (hash-ref scopes cur (hash "parent" #f "data" (hash))))
+         (data (hash-set (hash-ref scope "data" (hash)) key value))
+         (scopes2 (hash-set scopes cur (hash-set scope "data" data)))
+         (seq (+ (bt-num (hash-ref base "seq" 0) 0) 1))
+         (change (hash "op" "set" "key" key "value" value
+                       "scope" cur "seq" seq)))
+    (hash-set (hash-set (hash-set (hash-set base "scopes" scopes2) "seq" seq)
+                        "changes" (append (hash-ref base "changes" '()) (list change)))
+              "current" cur)))
+
+(define (bt:bb-get bb key . rest)
+  (let ((default (if (null? rest) #f (car rest))))
+    (if (not (hash? bb))
+        default
+        (let loop ((scope-id (bt-bb-current bb)))
+          (if (not (string? scope-id))
+              default
+              (let* ((scope (hash-ref (bt-bb-scopes bb) scope-id #f))
+                     (data (if (hash? scope) (hash-ref scope "data" (hash)) (hash))))
+                (if (hash-has-key? data key)
+                    (hash-ref data key)
+                    (if (hash? scope)
+                        (loop (hash-ref scope "parent" #f))
+                        default))))))))
+
+(define (bt:bb-changes bb)
+  (if (hash? bb) (hash-ref bb "changes" '()) '()))
+
+(define (bt:bb-clear-changes! bb)
+  (if (hash? bb) (hash-set bb "changes" '()) bb))
+
+(define (bt:bb-snapshot bb)
+  (let ((base (if (hash? bb) bb (bt:bb))))
+    (hash "kind" "bt-bb-snapshot"
+          "current" (bt-bb-current base)
+          "scopes" (hash-copy (bt-bb-scopes base))
+          "changes" (hash-ref base "changes" '())
+          "seq" (hash-ref base "seq" 0))))
+
+(define (bt:bb-restore! bb snapshot)
+  (let ((base (if (hash? bb) bb (bt:bb))))
+    (if (not (hash? snapshot))
+        base
+        (hash-set (hash-set (hash-set (hash-set base "scopes"
+                                                (hash-copy (hash-ref snapshot "scopes" (hash))))
+                                      "current" (hash-ref snapshot "current" "root"))
+                            "changes" (hash-ref snapshot "changes" '()))
+                  "seq" (hash-ref snapshot "seq" 0)))))
+
+(define (bt:bb-from-ws ws)
+  (let* ((ws0 (if (hash? ws) ws (ws:empty)))
+         (facts (ws:facts ws0)))
+    (let loop ((fs facts) (bb (bt:bb)))
+      (if (null? fs)
+          (bt:bb-clear-changes! bb)
+          (let* ((f (car fs))
+                 (key (list "ws" (hash-ref f "entity") (hash-ref f "predicate")))
+                 (val (hash-ref f "value")))
+            (loop (cdr fs) (bt:bb-set bb key val)))))))
+
+(define (bt:bb-merge-ws bb ws)
+  (let* ((ws0 (if (hash? ws) ws (ws:empty)))
+         (facts (ws:facts ws0)))
+    (let loop ((fs facts) (out (if (hash? bb) bb (bt:bb))))
+      (if (null? fs)
+          out
+          (let* ((f (car fs))
+                 (key (list "ws" (hash-ref f "entity") (hash-ref f "predicate")))
+                 (val (hash-ref f "value")))
+            (loop (cdr fs) (bt:bb-set out key val)))))))
+
+(define (bt:bb-to-ws bb ws)
+  (let* ((base (if (hash? bb) bb (bt:bb)))
+         (cur (bt-bb-current base))
+         (scope (hash-ref (bt-bb-scopes base) cur (hash)))
+         (data (if (hash? scope) (hash-ref scope "data" (hash)) (hash))))
+    (let loop ((ks (hash-keys data)) (out (if (hash? ws) ws (ws:empty))))
+      (if (null? ks)
+          out
+          (let* ((k (car ks))
+                 (v (hash-ref data k))
+                 (is-ws (and (list? k) (= (length k) 3) (equal? (car k) "ws"))))
+            (loop (cdr ks)
+                  (if is-ws
+                      (ws:assert! out (list-ref k 1) (list-ref k 2) v (hash "ts" 0))
+                      out)))))))
+
+; ── tree constructors ────────────────────────────────────────────────
+
+(define (bt:action name fn)
+  (hash "kind" "action" "name" name "fn" fn))
+
+(define (bt:condition name fn)
+  (hash "kind" "condition" "name" name "fn" fn))
+
+(define (bt:async-action name thunk)
+  (hash "kind" "async-action" "name" name "thunk" thunk))
+
+(define (bt:sequence name children)
+  (hash "kind" "sequence" "name" name "children" children))
+
+(define (bt:selector name children)
+  (hash "kind" "selector" "name" name "children" children))
+
+(define (bt:reactive-sequence name children)
+  (hash "kind" "reactive-sequence" "name" name "children" children))
+
+(define (bt:reactive-selector name children)
+  (hash "kind" "reactive-selector" "name" name "children" children))
+
+(define (bt:parallel name children opts)
+  (let* ((o (if (hash? opts) opts (hash)))
+         (n (length children))
+         (succ (bt-num (bt-opt o "success-threshold" n) n))
+         (fail (bt-num (bt-opt o "failure-threshold" 1) 1)))
+    (hash "kind" "parallel" "name" name "children" children
+          "success-threshold" succ "failure-threshold" fail)))
+
+(define (bt:retry name child max-attempts)
+  (hash "kind" "retry" "name" name "child" child
+        "max-attempts" (max 1 (bt-num max-attempts 1))))
+
+(define (bt:timeout name child timeout-ms)
+  (hash "kind" "timeout" "name" name "child" child
+        "timeout-ms" (bt-num timeout-ms 0)))
+
+(define (bt:inverter name child)
+  (hash "kind" "inverter" "name" name "child" child))
+
+(define (bt:guard name child invariant)
+  (hash "kind" "guard" "name" name "child" child "invariant" invariant))
+
+(define (bt:cooldown name child cooldown-ms)
+  (hash "kind" "cooldown" "name" name "child" child
+        "cooldown-ms" (bt-num cooldown-ms 0)))
+
+; ── state and running-task bookkeeping ───────────────────────────────
+
+(define (bt:make-state . rest)
+  (let* ((o (if (null? rest) (hash) (car rest)))
+         (bb (bt-opt o "bb" (bt:bb))))
+    (hash "kind" "bt-state"
+          "bb" bb
+          "now" (bt-num (bt-opt o "now" 0) 0)
+          "statuses" (hash)
+          "status" #f
+          "trace" '()
+          "running" (hash)
+          "running-count" 0
+          "halt-events" '()
+          "cursors" (hash)
+          "starts" (hash)
+          "retry" (hash)
+          "cooldowns" (hash)
+          "tick" 0)))
+
+(define (bt-clone-state st)
+  (let ((s (hash-copy st)))
+    (hash-set! s "statuses" (hash-copy (hash-ref s "statuses")))
+    (hash-set! s "running" (hash-copy (hash-ref s "running")))
+    (hash-set! s "cursors" (hash-copy (hash-ref s "cursors")))
+    (hash-set! s "starts" (hash-copy (hash-ref s "starts")))
+    (hash-set! s "retry" (hash-copy (hash-ref s "retry")))
+    (hash-set! s "cooldowns" (hash-copy (hash-ref s "cooldowns")))
+    s))
+
+(define (bt-state-running st id)
+  (hash-ref (hash-ref st "running") id #f))
+
+(define (bt-running-put st id info)
+  (let ((r (hash-ref st "running")))
+    (if (hash-has-key? r id)
+        (hash-set! r id info)
+        (begin
+          (hash-set! r id info)
+          (hash-set! st "running-count" (+ 1 (hash-ref st "running-count" 0)))))
+    st))
+
+(define (bt-running-drop st id)
+  (let ((r (hash-ref st "running")))
+    (if (hash-has-key? r id)
+        (begin
+          (hash-remove! r id)
+          (hash-set! st "running-count" (max 0 (- (hash-ref st "running-count" 0) 1))))
+        #f))
+  st)
+
+(define (bt-subtree-names node)
+  (if (not (hash? node))
+      '()
+      (let ((name (bt-node-name node))
+            (children (hash-ref node "children" '()))
+            (child (hash-ref node "child" #f)))
+        (cond
+          ((and (list? children) (pair? children))
+           (cons name (append-map bt-subtree-names children)))
+          (child (cons name (bt-subtree-names child)))
+          (else (list name))))))
+
+(define (bt-halt-ids st ids)
+  (let loop ((xs ids) (s st))
+    (if (null? xs)
+        s
+        (let* ((id (car xs))
+               (info (bt-state-running s id)))
+          (if (not (hash? info))
+              (loop (cdr xs) s)
+              (let* ((fid (hash-ref info "fiber" #f))
+                     (ch (hash-ref info "channel" #f))
+                     (cb (hash-ref info "halt" #f))
+                     (closed (begin
+                               (if ch (try (channel:close ch) (catch (e) #f)) #f)
+                               (if (and (number? fid) (> fid 0))
+                                   (begin
+                                     (try (fiber:cancel fid) (catch (e) #f))
+                                     (try (fiber:join fid) (catch (e) #f))
+                                     #t)
+                                   #f)
+                               (if (procedure? cb)
+                                   (try (cb) (catch (e) #f))
+                                   #f)
+                               #t))
+                     (ev (hash "node" id "fiber" fid "now" (hash-ref s "now" 0)))
+                     (s1 (bt-running-drop s id)))
+                (hash-set! s1 "halt-events"
+                           (append (hash-ref s1 "halt-events" '()) (list ev)))
+                (hash-set! (hash-ref s1 "statuses" (hash)) id "failure")
+                (loop (cdr xs) s1)))))))
+
+(define (bt-halt-subtree st node)
+  (bt-halt-ids st (bt-subtree-names node)))
+
+(define (bt:halt! state)
+  (if (not (hash? state))
+      state
+      (let* ((s (bt-clone-state state))
+             (ids (hash-keys (hash-ref s "running" (hash)))))
+        (bt-halt-ids s ids))))
+
+(define (bt:running state)
+  (if (hash? state) (hash-keys (hash-ref state "running" (hash))) '()))
+
+(define (bt:halt-events state)
+  (if (hash? state) (hash-ref state "halt-events" '()) '()))
+
+(define (bt:statuses state)
+  (if (hash? state) (hash-ref state "statuses" (hash)) (hash)))
+
+(define (bt:last-status state)
+  (if (hash? state) (hash-ref state "status" #f) #f))
+
+(define (bt:trace state)
+  (if (hash? state) (reverse (hash-ref state "trace" '())) '()))
+
+; ── status helpers and execution ─────────────────────────────────────
+
+(define (bt-status-string v)
+  (cond
+    ((string? v) v)
+    ((symbol? v) (symbol->string v))
+    ((eq? v #t) "success")
+    ((eq? v #f) "failure")
+    (else #f)))
+
+(define (bt-normalize-status v)
+  (let ((s (bt-status-string v)))
+    (if (and s (or (equal? s "success") (equal? s "failure") (equal? s "running")))
+        s
+        "failure")))
+
+(define (bt-parse-result raw)
+  (cond
+    ((hash? raw)
+     (hash "status" (bt-normalize-status (hash-ref raw "status" "failure"))
+           "bb" (hash-ref raw "bb" #f)
+           "fiber" (hash-ref raw "fiber" #f)
+           "channel" (hash-ref raw "channel" #f)
+           "halt" (hash-ref raw "halt" #f)
+           "reason" (hash-ref raw "reason" #f)))
+    (else
+     (hash "status" (bt-normalize-status raw) "bb" #f "fiber" #f
+           "channel" #f "halt" #f "reason" #f))))
+
+(define (bt-finish node st status)
+  (let ((name (bt-node-name node)))
+    (hash-set! (hash-ref st "statuses") name status)
+    (if (hash-ref st "trace-enabled" #f)
+        (hash-set! st "trace"
+                   (cons (list name status (hash-ref node "kind" "unknown")
+                               (hash-ref st "tick" 0))
+                         (hash-ref st "trace" '())))
+        #f)
+    status))
+
+(define (bt-action-context node st)
+  (let ((ctx (hash-ref st "*ctx*" #f)))
+    (if (hash? ctx)
+        (begin
+          (hash-set! ctx "bb" (hash-ref st "bb"))
+          (hash-set! ctx "now" (hash-ref st "now"))
+          (hash-set! ctx "node" node)
+          (hash-set! ctx "state" st)
+          ctx)
+        (hash "bb" (hash-ref st "bb")
+              "now" (hash-ref st "now")
+              "node" node
+              "state" st))))
+
+(define (bt-run-leaf node st)
+  (let* ((name (hash-ref node "name" "node"))
+         (fn (hash-ref node "fn" #f))
+         (ctx (hash-ref st "*ctx*" #f))
+         (_ (if (hash? ctx)
+                (begin
+                  (hash-set! ctx "bb" (hash-ref st "bb"))
+                  (hash-set! ctx "now" (hash-ref st "now"))
+                  (hash-set! ctx "node" node)
+                  (hash-set! ctx "state" st))
+                #f))
+         (raw (if (procedure? fn)
+                  (try (fn ctx)
+                       (catch (e) (hash "status" "failure"
+                                        "reason" (format "~a" e))))
+                  (hash "status" "failure" "reason" "missing-callback")))
+         (is-hash (hash? raw))
+         (status (if is-hash
+                     (let ((v (hash-ref raw "status" "failure")))
+                       (cond ((string? v) v)
+                             ((symbol? v) (symbol->string v))
+                             ((eq? v #t) "success")
+                             ((eq? v #f) "failure")
+                             (else "failure")))
+                     (cond ((string? raw) raw)
+                           ((symbol? raw) (symbol->string raw))
+                           ((eq? raw #t) "success")
+                           ((eq? raw #f) "failure")
+                           (else "failure"))))
+         (bb2 (if is-hash (hash-ref raw "bb" #f) #f)))
+    (if (hash? bb2) (hash-set! st "bb" bb2) #f)
+    (if (equal? status "running")
+        (let* ((fiber (if is-hash (hash-ref raw "fiber" #f) #f))
+               (halt (if is-hash (hash-ref raw "halt" #f) #f))
+               (channel (if is-hash (hash-ref raw "channel" #f) #f))
+               (old (bt-state-running st name))
+               (info (cond
+                       ((or fiber halt channel)
+                        (hash "fiber" fiber "channel" channel "halt" halt))
+                       ((hash? old) old)
+                       (else #f))))
+          (if (hash? info) (bt-running-put st name info) #f))
+        (if (> (hash-ref st "running-count" 0) 0)
+            (bt-running-drop st name)
+            #f))
+    (hash-set! (hash-ref st "statuses") name status)
+    (if (hash-ref st "trace-enabled" #f)
+        (hash-set! st "trace"
+                   (cons (list name status (hash-ref node "kind" "unknown")
+                               (hash-ref st "tick" 0))
+                         (hash-ref st "trace" '())))
+        #f)
+    status))
+
+(define (bt-async-spawn thunk ch ctx)
+  (if (not (procedure? thunk))
+      #f
+      (try
+        (fiber:spawn
+          (lambda ()
+            (let ((r (try (thunk ctx)
+                          (catch (e)
+                            (hash "status" "failure" "reason" (format "~a" e))))))
+              (try (channel:send ch (hash "done" #t "result" r))
+                   (catch (e) #f)))))
+        (catch (e) #f))))
+
+(define (bt-run-async node st)
+  (let* ((name (bt-node-name node))
+         (info (bt-state-running st name)))
+    (if (hash? info)
+        (let* ((ch (hash-ref info "channel" #f))
+               (msg (if ch (try (channel:try-recv ch) (catch (e) #f)) #f)))
+          (if (hash? msg)
+              (let* ((fid (hash-ref info "fiber" #f))
+                     (joined (if (and (number? fid) (> fid 0))
+                                 (try (fiber:join fid) (catch (e) #f))
+                                 #f))
+                     (parsed (bt-parse-result (hash-ref msg "result" #f)))
+                     (status (hash-ref parsed "status")))
+                (bt-running-drop st name)
+                (bt-finish node st status))
+              (bt-finish node st "running")))
+        (let* ((thunk (hash-ref node "thunk" #f))
+               (ch (channel:create 1))
+               (ctx (hash-copy (bt-action-context node st)))
+               (fid (bt-async-spawn thunk ch ctx)))
+          (if (and (number? fid) (> fid 0))
+              (begin
+                (bt-running-put st name
+                                (hash "fiber" fid "channel" ch "halt" #f))
+                (bt-finish node st "running"))
+              (bt-finish node st "failure"))))))
+
+(define (bt-current-cursor st name)
+  (bt-num (hash-ref (hash-ref st "cursors") name 0) 0))
+
+(define (bt-set-cursor st name idx)
+  (hash-set! (hash-ref st "cursors") name idx))
+
+(define (bt-clear-cursor st name)
+  (let ((c (hash-ref st "cursors")))
+    (if (hash-has-key? c name) (hash-remove! c name) #f)))
+
+(define (bt-set-retry st name n)
+  (hash-set! (hash-ref st "retry") name n))
+
+(define (bt-clear-retry st name)
+  (let ((r (hash-ref st "retry")))
+    (if (hash-has-key? r name) (hash-remove! r name) #f)))
+
+(define (bt-set-start st name now)
+  (hash-set! (hash-ref st "starts") name now))
+
+(define (bt-clear-start st name)
+  (let ((s (hash-ref st "starts")))
+    (if (hash-has-key? s name) (hash-remove! s name) #f)))
+
+(define (bt-run-sequence node st reactive?)
+  (let* ((name (hash-ref node "name" "node"))
+         (children (hash-ref node "children" '()))
+         (start (if reactive? 0 (bt-current-cursor st name)))
+         (xs0 (if (> start 0) (drop children start) children)))
+    (let loop ((xs xs0) (i start))
+      (if (null? xs)
+          (begin
+            (bt-clear-cursor st name)
+            (bt-finish node st "success"))
+          (let ((status (bt-run-node (car xs) st)))
+            (cond
+              ((equal? status "failure")
+               (if reactive? (bt-halt-subtree st node) (bt-clear-cursor st name))
+               (bt-finish node st "failure"))
+              ((equal? status "running")
+               (if reactive? #f (bt-set-cursor st name i))
+               (bt-finish node st "running"))
+              (else
+               (if reactive? #f (bt-set-cursor st name (+ i 1)))
+               (loop (cdr xs) (+ i 1)))))))))
+
+(define (bt-run-selector node st reactive?)
+  (let* ((name (hash-ref node "name" "node"))
+         (children (hash-ref node "children" '()))
+         (start (if reactive? 0 (bt-current-cursor st name)))
+         (xs0 (if (> start 0) (drop children start) children)))
+    (let loop ((xs xs0) (i start))
+      (if (null? xs)
+          (begin
+            (bt-clear-cursor st name)
+            (bt-finish node st "failure"))
+          (let ((status (bt-run-node (car xs) st)))
+            (cond
+              ((equal? status "success")
+               (if reactive? (bt-halt-subtree st node) (bt-clear-cursor st name))
+               (bt-finish node st "success"))
+              ((equal? status "running")
+               (if reactive? #f (bt-set-cursor st name i))
+               (bt-finish node st "running"))
+              (else
+               (if reactive? #f (bt-set-cursor st name (+ i 1)))
+               (loop (cdr xs) (+ i 1)))))))))
+
+(define (bt-run-parallel node st)
+  (let* ((children (hash-ref node "children" '()))
+         (n (length children))
+         (succ-t (hash-ref node "success-threshold" n))
+         (fail-t (hash-ref node "failure-threshold" 1)))
+    (let loop ((xs children) (succ 0) (fail 0))
+      (if (null? xs)
+          (cond
+            ((>= succ succ-t)
+             (bt-halt-subtree st node)
+             (bt-finish node st "success"))
+            ((>= fail fail-t)
+             (bt-halt-subtree st node)
+             (bt-finish node st "failure"))
+            (else (bt-finish node st "running")))
+          (let ((status (bt-run-node (car xs) st)))
+            (loop (cdr xs)
+                  (if (equal? status "success") (+ succ 1) succ)
+                  (if (equal? status "failure") (+ fail 1) fail)))))))
+
+(define (bt-run-inverter node st)
+  (let* ((status (bt-run-node (hash-ref node "child") st))
+         (inv (cond ((equal? status "success") "failure")
+                    ((equal? status "failure") "success")
+                    (else "running"))))
+    (bt-finish node st inv)))
+
+(define (bt-run-retry node st)
+  (let* ((name (bt-node-name node))
+         (child (hash-ref node "child"))
+         (max-n (max 1 (bt-num (hash-ref node "max-attempts" 1) 1)))
+         (count0 (bt-num (hash-ref (hash-ref st "retry") name 0) 0)))
+    (let loop ((attempt count0))
+      (if (>= attempt max-n)
+          (begin
+            (bt-clear-retry st name)
+            (bt-finish node st "failure"))
+          (let ((status (bt-run-node child st)))
+            (cond
+              ((equal? status "success")
+               (bt-clear-retry st name)
+               (bt-finish node st "success"))
+              ((equal? status "running")
+               (bt-set-retry st name attempt)
+               (bt-finish node st "running"))
+              (else
+               (let ((next (+ attempt 1)))
+                 (if (>= next max-n)
+                     (begin
+                       (bt-clear-retry st name)
+                       (bt-finish node st "failure"))
+                     (loop next))))))))))
+
+(define (bt-run-timeout node st)
+  (let* ((name (bt-node-name node))
+         (child (hash-ref node "child"))
+         (timeout (bt-num (hash-ref node "timeout-ms" 0) 0))
+         (now (hash-ref st "now" 0))
+         (starts (hash-ref st "starts"))
+         (started (hash-ref starts name #f)))
+    (if (not (number? started))
+        (bt-set-start st name now)
+        #f)
+    (let* ((start (if (number? started) started now))
+           (elapsed (- now start))
+           (child-status (hash-ref (hash-ref st "statuses") (bt-node-name child) #f))
+           (already-running (equal? child-status "running")))
+      (if (and already-running (>= elapsed timeout))
+          (begin
+            (bt-halt-subtree st child)
+            (bt-clear-start st name)
+            (bt-finish node st "failure"))
+          (let ((status (bt-run-node child st)))
+            (cond
+              ((equal? status "running")
+               (if (>= elapsed timeout)
+                   (begin
+                     (bt-halt-subtree st child)
+                     (bt-clear-start st name)
+                     (bt-finish node st "failure"))
+                   (bt-finish node st "running")))
+              (else
+               (bt-clear-start st name)
+               (bt-finish node st status))))))))
+
+(define (bt-invariant-ok? node st)
+  (let* ((inv (hash-ref node "invariant" #f))
+         (ctx (bt-action-context node st))
+         (r (if (procedure? inv)
+                (try (inv ctx) (catch (e) #f))
+                #f)))
+    (cond
+      ((hash? r) (hash-ref r "ok" (hash-ref r "status" #f)))
+      ((equal? r "success") #t)
+      ((equal? r "failure") #f)
+      ((equal? r "running") #t)
+      (else (if r #t #f)))))
+
+(define (bt-run-guard node st)
+  (if (not (bt-invariant-ok? node st))
+      (begin
+        (bt-halt-subtree st node)
+        (bt-finish node st "failure"))
+      (let ((status (bt-run-node (hash-ref node "child") st)))
+        (if (not (bt-invariant-ok? node st))
+            (begin
+              (bt-halt-subtree st node)
+              (bt-finish node st "failure"))
+            (bt-finish node st status)))))
+
+(define (bt-run-cooldown node st)
+  (let* ((name (bt-node-name node))
+         (child (hash-ref node "child"))
+         (cooldown (bt-num (hash-ref node "cooldown-ms" 0) 0))
+         (now (hash-ref st "now" 0))
+         (last (hash-ref (hash-ref st "cooldowns") name #f))
+         (cooling (and (number? last) (< (- now last) cooldown))))
+    (if cooling
+        (bt-finish node st "failure")
+        (let ((status (bt-run-node child st)))
+          (if (equal? status "success")
+              (hash-set! (hash-ref st "cooldowns") name now)
+              #f)
+          (bt-finish node st status)))))
+
+(define (bt-run-node node st)
+  (let ((kind (hash-ref node "kind" "unknown")))
+    (cond
+      ((or (equal? kind "action") (equal? kind "condition")) (bt-run-leaf node st))
+      ((equal? kind "async-action") (bt-run-async node st))
+      ((equal? kind "sequence") (bt-run-sequence node st #f))
+      ((equal? kind "reactive-sequence") (bt-run-sequence node st #t))
+      ((equal? kind "selector") (bt-run-selector node st #f))
+      ((equal? kind "reactive-selector") (bt-run-selector node st #t))
+      ((equal? kind "parallel") (bt-run-parallel node st))
+      ((equal? kind "inverter") (bt-run-inverter node st))
+      ((equal? kind "retry") (bt-run-retry node st))
+      ((equal? kind "timeout") (bt-run-timeout node st))
+      ((equal? kind "guard") (bt-run-guard node st))
+      ((equal? kind "cooldown") (bt-run-cooldown node st))
+      (else (bt-finish node st "failure")))))
+
+(define (bt:tick tree state . rest)
+  (let* ((opts (if (null? rest) #f (car rest)))
+         (base (if (hash? state) state (bt:make-state)))
+         (now (if (and (hash? opts) (hash-has-key? opts "now"))
+                  (hash-ref opts "now")
+                  (hash-ref base "now" 0)))
+         (st1 (bt-clone-state base)))
+    (hash-set! st1 "now" now)
+    (hash-set! st1 "tick" (+ (bt-num (hash-ref st1 "tick" 0) 0) 1))
+      (hash-set! st1 "*ctx*"
+                 (hash "bb" (hash-ref st1 "bb")
+                       "now" now "node" #f "state" st1))
+    (let ((status (bt-run-node tree st1)))
+      (hash-set! st1 "status" status)
+      (hash-remove! st1 "*ctx*")
+      st1)))
+
+(define (bt:tick-at tree state now)
+  (bt:tick tree state (hash "now" now)))
+
+; ── export ───────────────────────────────────────────────────────────
+
+(define (bt-describe node)
+  (if (not (hash? node))
+      (hash "kind" "unknown")
+      (let ((kind (hash-ref node "kind" "unknown"))
+            (name (bt-node-name node)))
+        (cond
+          ((hash-ref node "children" #f)
+           (hash "kind" kind "name" name
+                 "children" (map bt-describe (hash-ref node "children" '()))))
+          ((hash-ref node "child" #f)
+           (hash "kind" kind "name" name
+                 "child" (bt-describe (hash-ref node "child"))))
+          (else (hash "kind" kind "name" name))))))
+
+(define (bt:export-json tree state)
+  (let ((st (if (hash? state) state (bt:make-state))))
+    (json-encode
+      (hash "schema" bt-schema-version
+            "tree" (bt-describe tree)
+            "status" (bt:last-status st)
+            "statuses" (bt:statuses st)
+            "tick" (hash-ref st "tick" 0)
+            "now" (hash-ref st "now" 0)
+            "halt-events" (bt:halt-events st)))))
+
+(define (bt-mermaid-label s)
+  (let loop ((i 0) (out ""))
+    (if (>= i (string-length s))
+        out
+        (let ((c (string-ref s i)))
+          (loop (+ i 1)
+                (string-append out (if (= c 34) "'" (substring s i (+ i 1)))))))))
+
+(define (bt-mermaid-lines node st id)
+  (let* ((name (bt-node-name node))
+         (kind (hash-ref node "kind" "unknown"))
+         (status (hash-ref (bt:statuses st) name "untouched"))
+         (label (string-append name " (" kind ") [" status "]"))
+         (line (string-append "  " id "[\"" (bt-mermaid-label label) "\"]"))
+         (children (hash-ref node "children" '()))
+         (child (hash-ref node "child" #f)))
+    (cond
+      ((and (list? children) (pair? children))
+       (let loop ((xs children) (i 0) (acc (list line)))
+         (if (null? xs)
+             acc
+             (let* ((cid (string-append id "_" (number->string i)))
+                    (sub (bt-mermaid-lines (car xs) st cid))
+                    (edge (string-append "  " id " --> " cid)))
+               (loop (cdr xs) (+ i 1) (append acc sub (list edge)))))))
+      (child
+       (let* ((cid (string-append id "_0"))
+              (sub (bt-mermaid-lines child st cid))
+              (edge (string-append "  " id " --> " cid)))
+         (append (list line) sub (list edge))))
+      (else (list line)))))
+
+(define (bt:export-mermaid tree state)
+  (let ((st (if (hash? state) state (bt:make-state))))
+    (string-join (append (list "graph TD") (bt-mermaid-lines tree st "n")) "\n")))
+
+(define (bt:schema) bt-schema-version)
+
+(define (bt:help)
+  (hash "module" "std/behavior-tree"
+        "schema" bt-schema-version
+        "exports" '(bt:sequence bt:selector bt:parallel bt:action
+                    bt:condition bt:retry bt:timeout bt:guard bt:cooldown
+                    bt:bb bt:tick bt:halt! bt:export-json bt:export-mermaid)))

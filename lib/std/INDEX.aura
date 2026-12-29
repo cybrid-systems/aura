@@ -73,6 +73,25 @@
       (list "Three-tier binding lifecycle (fast/consolidating/stable), value-semantic registry, pluggable decay (half-life/ttl/window), surprise-gated bounded propose!, sweep! and offline consolidate!/trajectory export"
             "(require \"std/evo-lifecycle\" all:)(evo-life:report (evo-life:registry))"))
     ; Issue #4940: the multi-objective layer of the v0.2 search stack
+    ; Issue #6217..#6222: embodied common-sense stdlib (pure Aura, no new core primitives)
+    (list "world-state"
+      (list "Embodied common-sense: timestamped confidence/TTL fact store, scene graph, delta log, subscriptions and snapshots (#6217)"
+            "(ws:value (ws:assert! (ws:empty) \"cup\" \"on\" \"table\" (hash \"ts\" 0)) \"cup\" \"on\")"))
+    (list "reasoner"
+      (list "Embodied common-sense: deterministic forward-chain rules over world-state, invariants/conflict detection and explanation traces (#6218)"
+            "(reasoner:derive (reasoner:rule! (reasoner:make (hash)) \"r\" (hash \"when\" (list (list '?x \"on\" '?y)) \"then\" (list '?x \"near\" '?y))) (ws:empty) (hash))"))
+    (list "temporal-guard"
+      (list "Embodied common-sense: mock-clock freshness, dwell/debounce histories, watchdog callbacks and bounded-history STL predicates (#6219)"
+            "(tg:fresh-within? 100 300 (tg:make-clock 350))"))
+    (list "spatial"
+      (list "Embodied common-sense: Vec3/Quat/SE(3), slerp, tf-tree, AABB/Sphere/Capsule geometry and scalar limit diagnostics (#6220)"
+            "(sp:se3-near? (sp:se3-compose (sp:se3-identity) (sp:se3-identity)) (sp:se3-identity) 1e-9)"))
+    (list "behavior-tree"
+      (list "Embodied common-sense: behavior trees with scoped blackboard, Fiber async ticks, decorators, world-state bridge and JSON/Mermaid export (#6221)"
+            "(bt:last-status (bt:tick (bt:sequence \"root\" (list (bt:action \"go\" (lambda (ctx) #t)))) (bt:make-state (hash))))"))
+    (list "action-contract"
+      (list "Embodied common-sense: PDDL-style pre/invariant/effect contracts, safety gateway, fallbacks and replay-gated learning over evo-lifecycle (#6222)"
+            "(ac:gate-action (ac:make) \"pick\" (hash))"))
     (list "pareto"
       (list "Moved to the aura-evo-algos package (#5707; std/<name> forwards for one release). Pareto archive/commit gate, non-dominated sort, crowding, exact 2/3-objective HV, IGD, NSGA-II"
             "(require \"std/pareto\" all:)(pareto:nd-sort (list (list 1 2) (list 2 1)) (hash \"dirs\" (list \"min\" \"min\")))"))

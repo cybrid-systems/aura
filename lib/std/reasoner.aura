@@ -1,0 +1,491 @@
+; lib/std/reasoner.aura — deterministic symbolic derivation over world-state
+;
+; Forward-chaining rules with multi-premise joins, negation-as-failure,
+; guards, priority, bounded fixpoint, derived-fact truth maintenance,
+; invariant conflicts and explanation traces. std/rule rewrites code ASTs;
+; this module derives runtime facts in std/world-state.
+;
+; (require "std/reasoner" all:)
+; (define rs (reasoner:rule! (reasoner:make) "r1"
+;   (hash "when" (list (list '?x "on" '?y))
+;         "then" (list (list '?x "supported-by" '?y)))))
+; (define out (reasoner:derive rs ws (hash)))
+
+(export reasoner:make reasoner:rule! reasoner:invariant!
+        reasoner:rules reasoner:invariants
+        reasoner:derive reasoner:incremental! reasoner:conflicts
+        reasoner:explain reasoner:explanations reasoner:last-conflicts
+        reasoner:max-steps reasoner:schema reasoner:help)
+
+(require "std/hash" all:)
+(require "std/list" all:)
+(require "std/string" all:)
+(require "std/world-state" all:)
+
+(define rs-schema-version 1)
+
+(define (rs-opt h k d)
+  (if (and (hash? h) (hash-has-key? h k)) (hash-ref h k) d))
+
+(define (rs-symbol-name x)
+  (if (symbol? x) (symbol->string x) ""))
+
+(define (rs-var? x)
+  (and (symbol? x)
+       (let ((s (rs-symbol-name x)))
+         (and (> (string-length s) 0)
+              (string=? (substring s 0 1) "?")))))
+
+(define (rs-wild? x)
+  (or (equal? x '_) (equal? x '?)))
+
+(define (rs-template? x)
+  (and (list? x)
+       (= (length x) 3)
+       (not (list? (car x)))
+       (not (hash? (car x)))))
+
+(define (rs-normalize-patterns v)
+  (cond
+    ((not (list? v)) '())
+    ((and (= (length v) 3)
+          (not (list? (car v)))
+          (not (equal? (car v) 'not)))
+     (list v))
+    (else v)))
+
+(define (rs-normalize-conclusions v)
+  (cond
+    ((not (list? v)) '())
+    ((rs-template? v) (list v))
+    ((and (pair? v) (hash? (car v))) v)
+    (else v)))
+
+(define (rs-neg-pattern? p)
+  (and (list? p) (= (length p) 2) (equal? (car p) 'not)))
+
+(define (rs-pattern-of p)
+  (if (rs-neg-pattern? p) (list-ref p 1) p))
+
+(define (rs-rule-spec id spec)
+  (let* ((s (if (hash? spec) spec (hash)))
+         (when-p (rs-normalize-patterns
+                  (if (hash-has-key? s "when")
+                      (hash-ref s "when")
+                      (hash-ref s "patterns" '()))))
+         (then-p (rs-normalize-conclusions
+                  (if (hash-has-key? s "then")
+                      (hash-ref s "then")
+                      (hash-ref s "conclude" '())))))
+    (hash "id" id
+          "when" when-p
+          "then" then-p
+          "guard" (hash-ref s "guard" #f)
+          "priority" (let ((p (hash-ref s "priority" 0)))
+                       (if (number? p) p 0))
+          "confidence" (let ((c (hash-ref s "confidence" 1.0)))
+                         (if (number? c) c 1.0))
+          "ttl" (let ((t (hash-ref s "ttl" 0)))
+                  (if (number? t) t 0))
+          "kind" "rule")))
+
+(define (reasoner:make . rest)
+  (let ((opts (if (null? rest) (hash) (car rest))))
+    (hash "schema" rs-schema-version
+          "rules" (hash)
+          "invariants" (hash)
+          "explanations" (hash)
+          "last-conflicts" '()
+          "max-steps" (let ((m (rs-opt opts "max-steps" 64)))
+                        (if (and (number? m) (> m 0)) m 64))
+          "last-derived-count" 0
+          "rules-epoch" 0
+          "derived-epoch" -1
+          "derived-done" #f)))
+
+(define (reasoner:max-steps rs)
+  (if (hash? rs) (rs-opt rs "max-steps" 64) 64))
+
+(define (reasoner:rule! rs id spec)
+  (let* ((base (if (hash? rs) rs (reasoner:make)))
+         (rules (hash-ref base "rules" (hash)))
+         (rule (rs-rule-spec id spec)))
+    (hash-set (hash-set (hash-set base "rules" (hash-set rules id rule))
+                        "explanations" (hash))
+              "rules-epoch" (+ 1 (rs-opt base "rules-epoch" 0)))))
+
+(define (reasoner:invariant! rs id spec)
+  (let* ((base (if (hash? rs) rs (reasoner:make)))
+         (invs (hash-ref base "invariants" (hash)))
+         (s (if (hash? spec) spec (hash)))
+         (when-p (rs-normalize-patterns
+                  (if (hash-has-key? s "when")
+                      (hash-ref s "when")
+                      (hash-ref s "patterns" '()))))
+         (inv (hash "id" id
+                    "when" when-p
+                    "guard" (hash-ref s "guard" #f)
+                    "message" (let ((m (hash-ref s "message" "invariant violated")))
+                                (if (string? m) m "invariant violated"))
+                    "severity" (let ((sv (hash-ref s "severity" "error")))
+                                 (if (string? sv) sv "error"))
+                    "kind" "invariant")))
+    (hash-set (hash-set base "invariants" (hash-set invs id inv))
+              "rules-epoch" (+ 1 (rs-opt base "rules-epoch" 0)))))
+
+(define (reasoner:rules rs)
+  (if (hash? rs)
+      (map (lambda (k) (hash-ref (hash-ref rs "rules" (hash)) k))
+           (hash-keys (hash-ref rs "rules" (hash))))
+      '()))
+
+(define (reasoner:invariants rs)
+  (if (hash? rs)
+      (map (lambda (k) (hash-ref (hash-ref rs "invariants" (hash)) k))
+           (hash-keys (hash-ref rs "invariants" (hash))))
+      '()))
+
+; ── pattern matching and substitution ───────────────────────────────
+
+(define (rs-match-value pat val bindings)
+  (cond
+    ((rs-wild? pat) bindings)
+    ((rs-var? pat)
+     (if (hash-has-key? bindings pat)
+         (if (equal? (hash-ref bindings pat) val) bindings #f)
+         (hash-set bindings pat val)))
+    ((equal? pat val) bindings)
+    (else #f)))
+
+(define (rs-match-fact pat fact bindings)
+  (let* ((e (list-ref pat 0))
+         (p (list-ref pat 1))
+         (v (list-ref pat 2))
+         (b1 (rs-match-value e (hash-ref fact "entity" #f) bindings)))
+    (if (not b1)
+        #f
+        (let ((b2 (rs-match-value p (hash-ref fact "predicate" #f) b1)))
+          (if (not b2)
+              #f
+              (rs-match-value v (hash-ref fact "value" #f) b2))))))
+
+(define (rs-const-predicate? p)
+  (and (or (string? p) (symbol? p)) (not (rs-var? p)) (not (rs-wild? p))))
+
+(define (rs-build-by-pred facts)
+  (let ((table (hash)))
+    (for-each
+      (lambda (f)
+        (let ((p (hash-ref f "predicate" #f)))
+          (hash-set! table p (cons f (hash-ref table p '())))))
+      facts)
+    table))
+
+(define (rs-candidates pat facts by-pred)
+  (let ((p (list-ref (rs-pattern-of pat) 1)))
+    (if (and (hash? by-pred) (rs-const-predicate? p))
+        (hash-ref by-pred p '())
+        facts)))
+
+(define (rs-match-patterns patterns facts bindings by-pred)
+  (if (null? patterns)
+      (list bindings)
+      (let ((pat (car patterns))
+            (rest (cdr patterns)))
+        (if (rs-neg-pattern? pat)
+            (let* ((inner (rs-pattern-of pat))
+                   (hit (find (lambda (f) (rs-match-fact inner f bindings))
+                              (rs-candidates inner facts by-pred))))
+              (if (null? hit)
+                  (rs-match-patterns rest facts bindings by-pred)
+                  '()))
+            (let loop ((fs (rs-candidates pat facts by-pred)) (out '()))
+              (if (null? fs)
+                  out
+                  (let ((matched (rs-match-fact pat (car fs) bindings)))
+                    (loop (cdr fs)
+                          (if matched
+                              (append out (rs-match-patterns rest facts matched by-pred))
+                              out)))))))))
+
+(define (rs-subst x bindings)
+  (cond
+    ((rs-var? x) (if (hash-has-key? bindings x) (hash-ref bindings x) x))
+    ((list? x) (map (lambda (y) (rs-subst y bindings)) x))
+    (else x)))
+
+(define (rs-conclude template bindings)
+  (if (hash? template)
+      (list (rs-subst (hash-ref template "entity") bindings)
+            (rs-subst (hash-ref template "predicate") bindings)
+            (rs-subst (hash-ref template "value") bindings))
+      (list (rs-subst (list-ref template 0) bindings)
+            (rs-subst (list-ref template 1) bindings)
+            (rs-subst (list-ref template 2) bindings))))
+
+(define (rs-guard-ok? rule-or-inv bindings ws)
+  (let ((g (hash-ref rule-or-inv "guard" #f)))
+    (if (not (procedure? g))
+        #t
+        (let ((r (try (g bindings ws)
+                      (catch (e)
+                        (try (g bindings) (catch (e2) #f))))))
+          (if (hash? r) (hash-ref r "ok" #t) r)))))
+
+(define (rs-premise-facts patterns bindings facts by-pred)
+  (let loop ((ps patterns) (out '()))
+    (if (null? ps)
+        (reverse out)
+        (let ((pat (car ps)))
+          (if (rs-neg-pattern? pat)
+              (loop (cdr ps) out)
+              (let fact-loop ((fs (rs-candidates pat facts by-pred)) (acc out))
+                (if (null? fs)
+                    (loop (cdr ps) acc)
+                    (fact-loop (cdr fs)
+                               (if (rs-match-fact pat (car fs) bindings)
+                                   (cons (list (hash-ref (car fs) "entity")
+                                               (hash-ref (car fs) "predicate")
+                                               (hash-ref (car fs) "value"))
+                                         acc)
+                                   acc)))))))))
+
+; ── rule ordering and derivation ────────────────────────────────────
+
+(define (rs-rule-less? a b)
+  (let ((pa (hash-ref a "priority" 0))
+        (pb (hash-ref b "priority" 0)))
+    (if (= pa pb)
+        (string<? (format "~a" (hash-ref a "id")) (format "~a" (hash-ref b "id")))
+        (> pa pb))))
+
+(define (rs-sorted-rules rs)
+  (sort (reasoner:rules rs) rs-rule-less?))
+
+(define (rs-apply-rule rule ws-cur expl-cur facts-cur steps max-steps now by-pred)
+  (let* ((rid (hash-ref rule "id"))
+         (patterns (hash-ref rule "when" '()))
+         (concs (hash-ref rule "then" '()))
+         (bindings-list (rs-match-patterns patterns facts-cur (hash) by-pred))
+         (guarded (filter (lambda (b) (rs-guard-ok? rule b ws-cur))
+                          bindings-list)))
+    (let b-loop ((bs guarded) (w ws-cur) (e expl-cur)
+                 (fs facts-cur) (st steps) (tr #f))
+      (if (null? bs)
+          (hash "world" w "explanations" e "facts" fs
+                "steps" st "truncated" tr)
+          (let* ((b (car bs))
+                 (premises (rs-premise-facts patterns b fs by-pred)))
+            (let c-loop ((cs concs) (w2 w) (e2 e) (fs2 fs)
+                         (st2 st) (tr2 tr))
+              (if (null? cs)
+                  (b-loop (cdr bs) w2 e2 fs2 st2 tr2)
+                  (let* ((triple (rs-conclude (car cs) b))
+                         (ent (list-ref triple 0))
+                         (pred (list-ref triple 1))
+                         (val (list-ref triple 2))
+                         (existing (ws:fact w2 ent pred val)))
+                    (cond
+                      (existing
+                       (c-loop (cdr cs) w2 e2 fs2 st2 tr2))
+                      ((>= st2 max-steps)
+                       (c-loop (cdr cs) w2 e2 fs2 st2 #t))
+                      (else
+                       (let* ((w3 (ws:assert!
+                                   w2 ent pred val
+                                   (hash "ts" now
+                                         "ttl" (hash-ref rule "ttl" 0)
+                                         "confidence" (hash-ref rule "confidence" 1.0)
+                                         "source" (string-append "derived:" rid)
+                                         "derived" #t)))
+                              (f3 (ws:fact w3 ent pred val))
+                              (key (list ent pred val))
+                              (rec (hash "fact" key
+                                         "rule" rid
+                                         "premises" premises
+                                         "confidence" (hash-ref rule "confidence" 1.0)
+                                         "derived" #t))
+                              (e3 (hash-set e2 key rec))
+                              (fs3 (cons f3 fs2)))
+                         (hash-set! by-pred pred (cons f3 (hash-ref by-pred pred '())))
+                         (c-loop (cdr cs) w3 e3 fs3 (+ st2 1) tr2))))))))))))
+
+(define (rs-eval-rules rs ws facts max-steps expl)
+  (let* ((rules (rs-sorted-rules rs))
+         (now (monotonic-ms))
+         (by-pred (rs-build-by-pred facts)))
+    (let outer ((ws-cur ws) (expl-cur expl) (facts-cur facts)
+                (steps 0) (truncated #f))
+      (let* ((before (length facts-cur))
+             (pass
+               (let rule-loop ((rs-list rules) (wc ws-cur) (ec expl-cur)
+                               (fc facts-cur) (st steps) (tr #f))
+                 (if (or (null? rs-list) tr)
+                     (hash "world" wc "explanations" ec "facts" fc
+                           "steps" st "truncated" tr)
+                     (let ((res (rs-apply-rule (car rs-list) wc ec fc st max-steps now by-pred)))
+                       (rule-loop (cdr rs-list)
+                                  (hash-ref res "world")
+                                  (hash-ref res "explanations")
+                                  (hash-ref res "facts")
+                                  (hash-ref res "steps")
+                                  (hash-ref res "truncated")))))))
+        (let ((wc (hash-ref pass "world"))
+              (ec (hash-ref pass "explanations"))
+              (fc (hash-ref pass "facts"))
+              (st (hash-ref pass "steps"))
+              (tr (hash-ref pass "truncated" #f)))
+          (if (or tr (= (length fc) before))
+              (hash "world" wc "explanations" ec
+                    "steps" st "truncated" tr)
+              (outer wc ec fc st tr)))))))
+
+(define (rs-eval-invariants rs ws)
+  (let* ((invs (reasoner:invariants rs)))
+    (if (null? invs)
+        '()
+        (let* ((facts (ws:facts ws))
+               (by-pred (rs-build-by-pred facts)))
+          (let inv-loop ((is invs) (out '()))
+            (if (null? is)
+                (reverse out)
+          (let* ((inv (car is))
+                 (id (hash-ref inv "id"))
+                 (patterns (hash-ref inv "when" '()))
+                 (matches (rs-match-patterns patterns facts (hash) by-pred))
+                 (valid (filter (lambda (b) (rs-guard-ok? inv b ws)) matches))
+                 (new-conflicts
+                  (map (lambda (b)
+                         (let ((premises (rs-premise-facts patterns b facts by-pred)))
+                           (hash "kind" "conflict"
+                                 "rule-kind" "invariant"
+                                 "id" id
+                                 "message" (hash-ref inv "message" "invariant violated")
+                                 "severity" (hash-ref inv "severity" "error")
+                                 "bindings" b
+                                 "premises" premises
+                                 "explanation"
+                                 (hash "kind" "invariant-explanation"
+                                       "id" id
+                                       "message" (hash-ref inv "message" "invariant violated")
+                                       "premises" premises
+                                       "bindings" b))))
+                       valid)))
+            (inv-loop (cdr is) (append out new-conflicts)))))))))
+
+(define (reasoner:derive rs ws opts)
+  (let* ((r (if (hash? rs) rs (reasoner:make)))
+         (w0 (if (hash? ws) ws (ws:empty)))
+         (o (if (hash? opts) opts (hash)))
+         (max-steps (let ((m (rs-opt o "max-steps" (reasoner:max-steps r))))
+                      (if (and (number? m) (> m 0)) m 64)))
+         (consumed (ws:delta w0))
+         (w-base (ws:remove-derived! w0))
+         (eval-result (rs-eval-rules r w-base (ws:facts w-base)
+                                     max-steps (hash)))
+         (w1 (hash-ref eval-result "world"))
+         (expl (hash-ref eval-result "explanations" (hash)))
+         (conflicts (rs-eval-invariants r w1))
+         (derived (ws:derived-facts w1))
+         (w2 (ws:clear-delta! w1))
+         (r2 (hash-set (hash-set (hash-set (hash-set (hash-set (hash-set r
+                                 "explanations" expl)
+                                 "last-conflicts" conflicts)
+                           "last-derived-count" (length derived))
+                           "derived-epoch" (rs-opt r "rules-epoch" 0))
+                           "derived-done" #t)
+                           "derived-facts" derived)))
+    (hash "reasoner" r2
+          "world" w2
+          "conflicts" conflicts
+          "derived" derived
+          "derived-count" (length derived)
+          "steps" (hash-ref eval-result "steps" 0)
+          "truncated" (hash-ref eval-result "truncated" #f)
+          "consumed" consumed)))
+
+(define (reasoner:incremental! rs ws opts)
+  (let* ((r (if (hash? rs) rs (reasoner:make)))
+         (w (if (hash? ws) ws (ws:empty))))
+    (if (and (null? (ws:delta w))
+             (hash-ref r "derived-done" #f)
+             (= (rs-opt r "derived-epoch" -1) (rs-opt r "rules-epoch" 0)))
+        (let* ((invs (hash-ref r "invariants" #f))
+               (conflicts (if (and (hash? invs) (> (hash-length invs) 0))
+                              (rs-eval-invariants r w)
+                              '()))
+               (derived (rs-opt r "derived-facts" '()))
+               (r2 (hash-set r "last-conflicts" conflicts)))
+          (hash "reasoner" r2
+                "world" w
+                "conflicts" conflicts
+                "derived" derived
+                "derived-count" (length derived)
+                "steps" 0
+                "truncated" #f
+                "consumed" '()))
+        (reasoner:derive r w opts))))
+
+(define (reasoner:conflicts rs ws)
+  (rs-eval-invariants (if (hash? rs) rs (reasoner:make))
+                      (if (hash? ws) ws (ws:empty))))
+
+(define (reasoner:explanations rs)
+  (if (hash? rs) (hash-ref rs "explanations" (hash)) (hash)))
+
+(define (reasoner:last-conflicts rs)
+  (if (hash? rs) (hash-ref rs "last-conflicts" '()) '()))
+
+(define (rs-explain-fact rs ws key seen depth)
+  (if (or (> depth 128) (hash-has-key? seen key))
+      (hash "fact" key "cycle" #t "premises" '())
+      (let* ((seen2 (hash-set seen key #t))
+             (expl (reasoner:explanations rs))
+             (rec (hash-ref expl key #f))
+             (fact (ws:fact ws (list-ref key 0) (list-ref key 1) (list-ref key 2))))
+        (cond
+          ((hash? rec)
+           (hash "fact" key
+                 "rule" (hash-ref rec "rule" "")
+                 "source" "derived"
+                 "confidence" (hash-ref rec "confidence" 1.0)
+                 "premises" (map (lambda (p) (rs-explain-fact rs ws p seen2 (+ depth 1)))
+                                 (hash-ref rec "premises" '()))))
+          ((hash? fact)
+           (hash "fact" key
+                 "source" (hash-ref fact "source" "world")
+                 "confidence" (hash-ref fact "confidence" 1.0)
+                 "premises" '()))
+          (else
+           (hash "fact" key "found" #f "premises" '()))))))
+
+(define (reasoner:explain rs ws target)
+  (let* ((r (if (hash? rs) rs (reasoner:make)))
+         (w (if (hash? ws) ws (ws:empty))))
+    (cond
+      ((string? target)
+       (let ((hit (find (lambda (c) (equal? (hash-ref c "id" "") target))
+                        (reasoner:last-conflicts r))))
+         (if (null? hit)
+             (hash "id" target "found" #f)
+             (hash-ref hit "explanation"))))
+      ((and (hash? target) (hash-ref target "id" #f))
+       (hash-ref target "explanation" target))
+      ((rs-template? target)
+       (rs-explain-fact r w target (hash) 0))
+      (else
+       (let ((hit (find (lambda (c) (equal? (hash-ref c "id" #f) target))
+                        (reasoner:last-conflicts r))))
+         (if (null? hit)
+             (hash "target" target "found" #f)
+             (hash-ref hit "explanation")))))))
+
+(define (reasoner:schema) rs-schema-version)
+
+(define (reasoner:help)
+  (hash "module" "std/reasoner"
+        "schema" rs-schema-version
+        "purpose" "runtime forward-chaining over std/world-state; std/rule is code AST rewriting"
+        "exports" '(reasoner:make reasoner:rule! reasoner:invariant!
+                    reasoner:derive reasoner:incremental! reasoner:conflicts
+                    reasoner:explain)))

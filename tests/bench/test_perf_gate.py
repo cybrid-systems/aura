@@ -58,6 +58,7 @@ class PerfGateTests(unittest.TestCase):
             "aot.speedup_over_jit",
             "ffi.call_ratio",
             "ext.call_ratio",
+            "embodied.tick_p99_ms",
             *gate.METERED_KEYS,
         ]
         fast = {
@@ -130,6 +131,7 @@ class PerfGateTests(unittest.TestCase):
                             "adaptive.warmup_ms": 1.0,
                         },
                     ),
+                    patch.object(gate, "measure_embodied", return_value={"embodied.tick_p99_ms": 0.5}),
                     patch.object(gate, "measure_heartbeat", return_value=1),
                     patch.object(gate, "measure_soak", return_value=-2),
                     patch("builtins.print"),

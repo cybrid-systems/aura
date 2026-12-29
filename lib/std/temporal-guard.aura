@@ -1,0 +1,268 @@
+; lib/std/temporal-guard.aura — deterministic temporal safety guards
+;
+; Mock-clock freshness, dwell/debounce windows, watchdog heartbeat/task
+; timeouts and bounded-history STL-style predicates (always_within,
+; eventually_within, until). All time is caller-supplied or mock-clock
+; advanced, so CI behavior has no sleep jitter.
+;
+; (require "std/temporal-guard" all:)
+; (define clk (tg:clock-advance (tg:make-clock 0) 250))
+; (tg:fresh-within? 100 200 clk)
+
+(export tg:make-clock tg:system-clock tg:clock-advance tg:clock-set
+        tg:now tg:fresh-within? tg:freshness
+        tg:history tg:push! tg:entries tg:history-limit tg:window
+        tg:sustained-for? tg:count-within? tg:debounce
+        tg:watchdog tg:watchdog-heartbeat tg:watchdog-start-task
+        tg:watchdog-tick tg:watchdog-state tg:watchdog-events
+        tg:always-within tg:eventually-within tg:until
+        tg:schema tg:help)
+
+(require "std/hash" all:)
+(require "std/list" all:)
+
+(define tg-schema-version 1)
+
+(define (tg-opt h k d)
+  (if (and (hash? h) (hash-has-key? h k)) (hash-ref h k) d))
+
+(define (tg-num v d)
+  (if (number? v) v d))
+
+(define (tg-osc clock-or-now)
+  (cond
+    ((number? clock-or-now) clock-or-now)
+    ((hash? clock-or-now) (tg-num (hash-ref clock-or-now "now" 0) 0))
+    ((procedure? clock-or-now) (tg-num (clock-or-now) 0))
+    (else (monotonic-ms))))
+
+(define (tg-pred pred value)
+  (cond
+    ((procedure? pred) (pred value))
+    (else (equal? pred value))))
+
+; ── mock clock ───────────────────────────────────────────────────────
+
+(define (tg:make-clock start-ms)
+  (hash "kind" "tg-clock" "now" (tg-num start-ms 0)))
+
+(define (tg:system-clock) (tg:make-clock (monotonic-ms)))
+
+(define (tg:now clock) (tg-osc clock))
+
+(define (tg:clock-advance clock delta-ms)
+  (let ((base (if (hash? clock) clock (tg:make-clock (tg-osc clock)))))
+    (hash-set (hash-set base "kind" "tg-clock")
+              "now" (+ (tg-num (hash-ref base "now" 0) 0)
+                       (tg-num delta-ms 0)))))
+
+(define (tg:clock-set clock now-ms)
+  (let ((base (if (hash? clock) clock (tg:make-clock 0))))
+    (hash-set (hash-set base "kind" "tg-clock")
+              "now" (tg-num now-ms 0))))
+
+; ── freshness ────────────────────────────────────────────────────────
+
+(define (tg:freshness ts max-age-ms clock)
+  (let* ((now (tg-osc clock))
+         (age (- now ts)))
+    (cond
+      ((or (not (number? ts)) (not (number? max-age-ms)))
+       (hash "ok" #f "fresh" #f "age-ms" 0 "max-age-ms" max-age-ms
+             "signal" "degraded" "reason" "invalid-time"))
+      ((< age 0)
+       (hash "ok" #f "fresh" #f "age-ms" age "max-age-ms" max-age-ms
+             "signal" "degraded" "reason" "future-timestamp"))
+      ((<= age max-age-ms)
+       (hash "ok" #t "fresh" #t "age-ms" age "max-age-ms" max-age-ms
+             "signal" "fresh" "reason" "within-window"))
+      (else
+       (hash "ok" #t "fresh" #f "age-ms" age "max-age-ms" max-age-ms
+             "signal" "stale" "reason" "age-exceeded")))))
+
+(define (tg:fresh-within? ts max-age-ms clock)
+  (hash-ref (tg:freshness ts max-age-ms clock) "fresh" #f))
+
+; ── bounded history ring ──────────────────────────────────────────────
+
+(define (tg:history opts)
+  (let ((limit (cond ((number? opts) opts)
+                     ((hash? opts) (tg-num (tg-opt opts "limit" 256) 256))
+                     (else 256))))
+    (hash "kind" "tg-history"
+          "limit" (max 1 limit)
+          "entries" '())))
+
+(define (tg:entries history)
+  (cond
+    ((hash? history) (hash-ref history "entries" '()))
+    ((list? history) history)
+    (else '())))
+
+(define (tg:history-limit history)
+  (if (hash? history) (hash-ref history "limit" 256) 256))
+
+(define (tg:window history now window-ms)
+  (let* ((lo (- now window-ms))
+         (entries (tg:entries history)))
+    (filter (lambda (e)
+              (let ((t (tg-num (hash-ref e "t" 0) 0)))
+                (and (>= t lo) (<= t now))))
+            entries)))
+
+(define (tg:push! history t value)
+  (let* ((h (if (hash? history) history (tg:history history)))
+         (limit (max 1 (tg:history-limit h)))
+         (all (append (tg:entries h) (list (hash "t" (tg-num t 0) "v" value))))
+         (n (length all))
+         (kept (if (> n limit) (drop all (- n limit)) all)))
+    (hash-set h "entries" kept)))
+
+; ── dwell / debounce / bounded counts ────────────────────────────────
+
+(define (tg:sustained-for? history pred duration-ms clock)
+  (let* ((now (tg-osc clock))
+         (entries (filter (lambda (e) (<= (tg-num (hash-ref e "t" 0) 0) now))
+                          (tg:entries history))))
+    (if (null? entries)
+        #f
+        (let* ((last (car (reverse entries)))
+               (last-t (tg-num (hash-ref last "t" 0) 0))
+               (last-v (hash-ref last "v" #f)))
+          (if (not (tg-pred pred last-v))
+              #f
+              (let loop ((xs (reverse entries)) (start last-t))
+                (if (null? xs)
+                    (>= (- last-t start) duration-ms)
+                    (let* ((e (car xs))
+                           (t (tg-num (hash-ref e "t" 0) 0))
+                           (v (hash-ref e "v" #f)))
+                      (if (tg-pred pred v)
+                          (loop (cdr xs) t)
+                          (>= (- last-t start) duration-ms))))))))))
+
+(define (tg:count-within? history pred window-ms clock)
+  (let* ((now (tg-osc clock))
+         (rows (tg:window history now window-ms)))
+    (length (filter (lambda (e) (tg-pred pred (hash-ref e "v" #f))) rows))))
+
+(define (tg:debounce history pred opts duration-ms clock)
+  (let* ((o (if (hash? opts) opts (hash)))
+         (sustained (tg:sustained-for? history pred duration-ms clock))
+         (min-count (tg-num (tg-opt o "min-count" 1) 1))
+         (count (tg:count-within? history pred
+                                  (tg-num (tg-opt o "window-ms" duration-ms) duration-ms)
+                                  clock))
+         (triggered (and sustained (>= count min-count))))
+    (hash "triggered" triggered
+          "sustained" sustained
+          "count" count
+          "duration-ms" duration-ms)))
+
+; ── watchdog ─────────────────────────────────────────────────────────
+
+(define (tg:watchdog opts)
+  (let* ((o (if (hash? opts) opts (hash)))
+         (now (tg-osc (tg-opt o "now" 0)))
+         (timeout (tg-num (tg-opt o "timeout-ms" 1000) 1000))
+         (cb (tg-opt o "on-timeout" #f)))
+    (hash "kind" "tg-watchdog"
+          "name" (tg-opt o "name" "watchdog")
+          "last-heartbeat" now
+          "timeout-ms" timeout
+          "task-active" #f
+          "task-deadline" #f
+          "state" "ok"
+          "events" '()
+          "last-reason" ""
+          "on-timeout" (if (procedure? cb) cb #f)
+          "callback-result" #f)))
+
+(define (tg-watchdog-event wd kind reason now)
+  (hash-set (hash-set wd "events" (append (hash-ref wd "events" '())
+                                          (list (hash "kind" kind
+                                                      "reason" reason
+                                                      "t" now))))
+            "last-reason" reason))
+
+(define (tg:watchdog-heartbeat wd clock)
+  (let* ((now (tg-osc clock))
+         (base (if (hash? wd) wd (tg:watchdog (hash))))
+         (prev (hash-ref base "state" "ok"))
+         (w1 (hash-set base "last-heartbeat" now))
+         (w2 (if (equal? prev "timeout")
+                 (tg-watchdog-event w1 "recovered" "heartbeat" now)
+                 w1)))
+    (hash-set w2 "state" "ok")))
+
+(define (tg:watchdog-start-task wd clock duration-ms)
+  (let* ((base (if (hash? wd) wd (tg:watchdog (hash))))
+         (now (tg-osc clock))
+         (d (tg-num duration-ms 0)))
+    (hash-set (hash-set base "task-active" #t)
+              "task-deadline" (+ now d))))
+
+(define (tg-watchdog-fire wd reason now)
+  (let* ((cb (hash-ref wd "on-timeout" #f))
+         (w1 (tg-watchdog-event (hash-set wd "state" "timeout") "timeout" reason now))
+         (res (if (procedure? cb)
+                  (try (cb w1) (catch (e) (list "callback-error" e)))
+                  #f)))
+    (hash-set w1 "callback-result" res)))
+
+(define (tg:watchdog-tick wd clock)
+  (let* ((base (if (hash? wd) wd (tg:watchdog (hash))))
+         (now (tg-osc clock))
+         (last-hb (tg-num (hash-ref base "last-heartbeat" now) now))
+         (timeout (tg-num (hash-ref base "timeout-ms" 1000) 1000))
+         (task-active (hash-ref base "task-active" #f))
+         (deadline (hash-ref base "task-deadline" #f))
+         (hb-expired (>= (- now last-hb) timeout))
+         (task-expired (and task-active (number? deadline) (>= now deadline))))
+    (cond
+      ((and task-expired (not (equal? (hash-ref base "state" "ok") "timeout")))
+       (tg-watchdog-fire (hash-set base "task-active" #f) "task-timeout" now))
+      ((and hb-expired (not (equal? (hash-ref base "state" "ok") "timeout")))
+       (tg-watchdog-fire base "heartbeat-timeout" now))
+      (else base))))
+
+(define (tg:watchdog-state wd)
+  (if (hash? wd) (hash-ref wd "state" "unknown") "unknown"))
+
+(define (tg:watchdog-events wd)
+  (if (hash? wd) (hash-ref wd "events" '()) '()))
+
+; ── bounded-history STL predicates ───────────────────────────────────
+
+(define (tg:always-within history pred window-ms clock)
+  (let* ((now (tg-osc clock))
+         (rows (tg:window history now window-ms)))
+    (every (lambda (e) (tg-pred pred (hash-ref e "v" #f))) rows)))
+
+(define (tg:eventually-within history pred window-ms clock)
+  (let* ((now (tg-osc clock))
+         (rows (tg:window history now window-ms)))
+    (pair? (filter (lambda (e) (tg-pred pred (hash-ref e "v" #f))) rows))))
+
+(define (tg:until history left-pred right-pred window-ms clock)
+  (let* ((now (tg-osc clock))
+         (rows (tg:window history now window-ms)))
+    (let loop ((xs rows))
+      (if (null? xs)
+          #f
+          (let* ((e (car xs))
+                 (v (hash-ref e "v" #f)))
+            (if (tg-pred right-pred v)
+                #t
+                (if (tg-pred left-pred v)
+                    (loop (cdr xs))
+                    #f)))))))
+
+(define (tg:schema) tg-schema-version)
+
+(define (tg:help)
+  (hash "module" "std/temporal-guard"
+        "schema" tg-schema-version
+        "clock" "tg:make-clock / tg:clock-advance (deterministic mock clock)"
+        "exports" '(tg:fresh-within? tg:sustained-for? tg:count-within?
+                    tg:watchdog tg:always-within tg:eventually-within tg:until)))
