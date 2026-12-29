@@ -3699,8 +3699,14 @@ bool Evaluator::reclaim_tw_incremental_step(
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
         // Issue #5744/#6289: decide Sticky Minor vs Full via young/old duty-cycle.
+        // Issue #5924: force a Full cycle when the primitive error-cause store
+        // has armed reclaim, because sticky minor cycles do not sweep it.
+        const bool error_store_needs_sweep =
+            primitive_error_state_ != nullptr &&
+            primitive_error_state_->reclaim_armed.load(std::memory_order_relaxed);
         bool run_minor = false;
-        if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() && !force_full_cycle) {
+        if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() && !force_full_cycle &&
+            !error_store_needs_sweep) {
             const bool card_overflow =
                 sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
                 sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed();
@@ -4343,8 +4349,12 @@ bool Evaluator::reclaim_tw_incremental_step(
         // a remark/root slice already consumed the budget.
         constexpr std::size_t kSweepSubChunk = 512;
         const std::uint64_t sweep_cpu_t0 = gc_thread_cpu_us();
+        const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
         const std::uint64_t sweep_cap_us =
-            std::min<std::uint64_t>(slice_budget_us, ::aura::scale::kTwoThousand);
+            has_explicit_slice
+                ? slice_budget_us
+                : std::min<std::uint64_t>(slice_budget_us, ::aura::scale::kTwoThousand);
         const std::uint64_t sweep_deadline_us = std::min(deadline_us, sweep_cpu_t0 + sweep_cap_us);
         auto sweep_deadline_passed = [&]() noexcept {
             return gc_thread_cpu_us() >= sweep_deadline_us;
@@ -5133,6 +5143,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                 gc_sticky_old_live_pairs_.store(st.sticky_old_live_pairs,
                                                 std::memory_order_relaxed);
                 gc_sticky_cycles_.fetch_add(1, std::memory_order_relaxed);
+                if (primitive_error_state_ != nullptr &&
+                    primitive_error_state_->reclaim_armed.load(std::memory_order_relaxed)) {
+                    primitives_detail::aura_gc_note_pending_reclaim();
+                }
                 out_cycle_done = true;
                 did_sweep_work = true;
             } else {
@@ -5793,8 +5807,7 @@ std::size_t Evaluator::sweep_primitive_error_store(const GcMarkArray& seen, std:
             error_kind_marks_[i] = kErrorKindUnset;
         ++freed;
     }
-    if (freed > 0)
-        state.reclaim_armed = false;
+    state.reclaim_armed.store(false, std::memory_order_relaxed);
     return freed;
 }
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {

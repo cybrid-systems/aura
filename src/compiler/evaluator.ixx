@@ -3173,7 +3173,7 @@ namespace primitives_detail {
         std::uint64_t reused_total = 0;
         std::uint64_t exhausted_total = 0;
         bool exhaust_warned = false;
-        bool reclaim_armed = false;
+        std::atomic<bool> reclaim_armed{false};
     };
     inline std::unordered_map<const void*, std::shared_ptr<PrimitiveErrorStoreState>>&
     primitive_error_store_registry() noexcept {
@@ -3216,7 +3216,7 @@ namespace primitives_detail {
         it->second->free_flag.clear();
         it->second->exhausted_total = 0;
         it->second->exhaust_warned = false;
-        it->second->reclaim_armed = false;
+        it->second->reclaim_armed.store(false, std::memory_order_relaxed);
     }
     inline std::uint64_t push_error_cause(std::vector<types::EvalValue>& error_values,
                                           types::EvalValue cause) {
@@ -3238,6 +3238,15 @@ namespace primitives_detail {
                     flags[idx] = 0;
                     error_values[idx] = cause;
                     ++state->reused_total;
+                    const std::size_t unalloc =
+                        error_values.size() < limit ? (limit - error_values.size()) : 0;
+                    const std::size_t remaining = unalloc + state->freelist.size();
+                    if (remaining * 4 <= limit) {
+                        const bool was_armed =
+                            state->reclaim_armed.exchange(true, std::memory_order_relaxed);
+                        if (!was_armed || remaining * 8 <= limit)
+                            aura_gc_note_pending_reclaim();
+                    }
                     return idx;
                 }
             }
@@ -3267,13 +3276,17 @@ namespace primitives_detail {
         error_values.push_back(cause);
         if (state != nullptr)
             state->free_flag.push_back(0);
-        if (state != nullptr && error_values.size() * 4 >= error_values.capacity() * 3 &&
-            !state->reclaim_armed) {
-            // Issue #5924: a tight error loop mints no pairs, so the heap
-            // allocation counters never fire. Arm one reclaim while there is
-            // still room for the slices that sweep the store.
-            state->reclaim_armed = true;
-            aura_gc_note_pending_reclaim();
+        if (state != nullptr) {
+            const std::size_t unalloc =
+                error_values.size() < limit ? (limit - error_values.size()) : 0;
+            const std::size_t remaining = unalloc + state->freelist.size();
+            if (remaining * 4 <= limit &&
+                !state->reclaim_armed.exchange(true, std::memory_order_relaxed)) {
+                // Issue #5924: a tight error loop mints no pairs, so the heap
+                // allocation counters never fire. Arm one reclaim while there is
+                // still room for the slices that sweep the store.
+                aura_gc_note_pending_reclaim();
+            }
         }
         return idx;
     }
