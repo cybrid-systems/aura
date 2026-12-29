@@ -50,6 +50,9 @@
 #include <fcntl.h> // Issue #4931: open(2) for /proc/self/maps in the crash handler
 #endif
 #include "core/allocator_reclaim.hh"
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
 #if defined(__GLIBC__)
 #include <malloc.h>
 #endif
@@ -9078,7 +9081,40 @@ static int aura_main(int argc, char* argv[]) {
 // Issue #4936 (Core Guidelines E.12 / bugprone-exception-escape): an exception
 // that escapes main calls std::terminate with no message. Report it and exit
 // with EX_SOFTWARE (70) instead.
-int main(int argc, char* argv[]) {
+namespace {
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((constructor(101)))
+#endif
+void aura_early_memory_policy_init() noexcept {
+#if defined(__linux__) && defined(PR_SET_THP_DISABLE)
+    // Issue #6339: disable Linux transparent huge pages as early as possible
+    // (before C++/LLVM static constructors touch the heap) so sparse 4 KiB
+    // arena allocations under THP=always do not pin 2 MiB huge pages
+    // (overridable via AURA_ALLOW_THP=1).
+    const char* allow_thp = std::getenv("AURA_ALLOW_THP");
+    if (!(allow_thp != nullptr && allow_thp[0] == '1' && allow_thp[1] == '\0')) {
+        (void)::prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0);
+    }
+#endif
+#if defined(__GLIBC__) && defined(M_MMAP_THRESHOLD) && defined(M_TRIM_THRESHOLD)
+    // Issue #6339: pin glibc M_MMAP_THRESHOLD / M_TRIM_THRESHOLD (default
+    // 128 KiB, overridable via AURA_MALLOC_MMAP_THRESHOLD_KB; 0 keeps glibc
+    // dynamic behavior). Explicit mallopt() disables dynamic threshold
+    // ratcheting up to 32 MiB so burst buffers munmap() back to the OS on
+    // free() instead of fragmenting multi-arena heaps.
+    int mmap_kb = 128;
+    if (const char* env_mmap = std::getenv("AURA_MALLOC_MMAP_THRESHOLD_KB")) {
+        char* end = nullptr;
+        const long parsed = std::strtol(env_mmap, &end, 10);
+        if (end != env_mmap && *end == '\0' && parsed >= 0 && parsed <= 32768)
+            mmap_kb = static_cast<int>(parsed);
+    }
+    if (mmap_kb > 0) {
+        const int bytes = mmap_kb * 1024;
+        (void)::mallopt(M_MMAP_THRESHOLD, bytes);
+        (void)::mallopt(M_TRIM_THRESHOLD, bytes);
+    }
+#endif
 #if defined(__GLIBC__) && defined(M_ARENA_MAX)
     // Issue #6016: the thread fiber backend can create one OS thread per
     // fiber (50 WS -> ~100 threads). glibc's default arena cap (8*nproc)
@@ -9094,6 +9130,10 @@ int main(int argc, char* argv[]) {
     }
     (void)::mallopt(M_ARENA_MAX, arena_max);
 #endif
+}
+} // namespace
+
+int main(int argc, char* argv[]) {
     ::aura::boot_timing::mark_process_entry();
     ::aura::core::begin_startup_phase();
     try {
