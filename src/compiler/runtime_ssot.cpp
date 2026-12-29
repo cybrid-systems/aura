@@ -1468,7 +1468,7 @@ aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::siz
     std::atomic<PairSegment*>* dir = pair_seg_dir();
     const aura::gc_hooks::JitFinalizeNewbornSliceView newborn_view;
     std::array<PairSlot*, kPairSegSlots> freed_slots{};
-    std::array<std::uint64_t, kPairSegSlots> freed_ids{};
+    std::vector<std::uint64_t> all_freed_ids;
     std::size_t jx = begin_jx;
     while (jx < end_jx) {
         const std::uint64_t id0 = jit_base + static_cast<std::uint64_t>(jx);
@@ -1505,21 +1505,20 @@ aura_pair_sweep_jit_range(std::uint64_t jit_base, std::size_t begin_jx, std::siz
             seg->slots[off].store(nullptr, std::memory_order_release);
             seg->tenants[off].store(0, std::memory_order_relaxed);
             freed_slots[seg_freed] = jit_slot;
-            freed_ids[seg_freed] = id;
+            all_freed_ids.push_back(id);
             ++seg_freed;
         }
         if (seg_freed > 0) {
             if (free_slots_fn != nullptr)
                 free_slots_fn(freed_slots.data(), seg_freed);
-            {
-                std::scoped_lock lock(g_pair_free_mtx);
-                g_pair_free_ids.insert(g_pair_free_ids.end(), freed_ids.data(),
-                                       freed_ids.data() + seg_freed);
-                g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
-            }
             total_freed += seg_freed;
         }
         jx += seg_rem;
+    }
+    if (!all_freed_ids.empty()) {
+        std::scoped_lock lock(g_pair_free_mtx);
+        g_pair_free_ids.insert(g_pair_free_ids.end(), all_freed_ids.begin(), all_freed_ids.end());
+        g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
     }
     if (highest_live_io != nullptr)
         *highest_live_io = highest_live;
@@ -1990,20 +1989,9 @@ extern "C" std::uint64_t aura_pair_scavenge_jit_prepare(std::uint64_t highest_li
             g_pair_free_ids.shrink_to_fit();
         g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
     }
-    // Issue #6318: return physical pages of dead tail PairSegments above active_jw.
-    if (active_jw < old_jw) {
-        const std::size_t first_seg =
-            static_cast<std::size_t>((active_jw + kPairSegSlots - 1) / kPairSegSlots);
-        const std::size_t end_seg = std::min<std::size_t>(
-            kPairMaxSegs, static_cast<std::size_t>((old_jw + kPairSegSlots - 1) / kPairSegSlots));
-        auto* dir = pair_seg_dir();
-        for (std::size_t si = first_seg; si < end_seg; ++si) {
-            if (PairSegment* seg = dir[si].load(std::memory_order_acquire)) {
-                (void)aura::region_heap::platform::return_pages_thp_safe(seg, sizeof(PairSegment));
-            }
-        }
-    }
-
+    // Physical pages of empty PairSegments (including dead tail segments above
+    // active_jw) are returned incrementally by aura_pair_scavenge_jit_segment(s)
+    // across [jit_base/kPairSegSlots, (old_jw+kPairSegSlots-1)/kPairSegSlots).
     return old_jw;
 }
 

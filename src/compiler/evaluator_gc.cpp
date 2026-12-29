@@ -2883,6 +2883,9 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
     // keep evaluator-heap referents alive for the rest of the cycle.
     if (st->phase == IncGcState::Phase::Sweeping && types::is_string(value))
         aura_jit_string_pool_touch(value.val);
+    if (st->phase == IncGcState::Phase::Sweeping && st->sweep_stage == SweepStage::Finalize &&
+        st->finalize_step >= 1)
+        return;
     try {
         std::scoped_lock lock(st->satb_mtx);
         if (st->satb_buf.size() >= gc_satb_max_entries()) {
@@ -2926,6 +2929,19 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
             if (st->minor_cycle && st->phase == IncGcState::Phase::Sweeping)
                 ++promoted_during_sweep;
         }
+    }
+    if (st->phase == IncGcState::Phase::Sweeping && st->sweep_stage == SweepStage::Finalize &&
+        st->finalize_step >= 1) {
+        for (const auto index : ids) {
+            if (index >= pairs_.size())
+                continue;
+            for (const auto v : {pairs_.load_car(PairSlotId::from_size(index)),
+                                 pairs_.load_cdr(PairSlotId::from_size(index))}) {
+                if (types::is_string(v))
+                    aura_jit_string_pool_touch(v.val);
+            }
+        }
+        return;
     }
     // inc_gc_satb_push's filter, then one lock for the whole batch
     auto keep = [](types::EvalValue value) {
@@ -4370,9 +4386,11 @@ bool Evaluator::reclaim_tw_incremental_step(
         // stays length N until this cursor swaps the slot. Shade the active
         // stack and the reuse-note buffer before any free. Already-black
         // objects return immediately. Do not free if the shade did not finish.
-        bool shade_done = false;
+        const bool finalize_post_eval_heaps =
+            st.sweep_stage == SweepStage::Finalize && st.finalize_step >= 1;
+        bool shade_done = finalize_post_eval_heaps;
         bool arena_pairs_shaded = false;
-        {
+        if (!finalize_post_eval_heaps) {
             grow_seen_to_heap();
             drain_satb();
             if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel)) {
@@ -5552,6 +5570,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                 gc_sticky_last_cycle_minor_.store(false, std::memory_order_relaxed);
                 st.minor_cycle = false;
                 st.set_satb_active(false);
+                {
+                    std::scoped_lock lock(st.satb_mtx);
+                    st.satb_buf.clear();
+                    st.satb_overflowed.store(false, std::memory_order_relaxed);
+                }
+                {
+                    std::vector<std::int64_t> leftover_satb;
+                    aura_gc_satb_drain(leftover_satb);
+                }
                 inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_relaxed);
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
