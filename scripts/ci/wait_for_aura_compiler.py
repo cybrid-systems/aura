@@ -28,7 +28,7 @@ def main() -> None:
     token = os.environ["GH_TOKEN"]
     job_name = os.environ.get("AURA_WAIT_JOB", "aura-bin")
     artifact_name = os.environ.get("AURA_WAIT_ARTIFACT", "aura-compiler")
-    wait_minutes = int(os.environ.get("AURA_WAIT_MINUTES", "40"))
+    wait_minutes = int(os.environ.get("AURA_WAIT_MINUTES", "60"))
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",

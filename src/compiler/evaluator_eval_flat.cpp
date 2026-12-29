@@ -186,6 +186,7 @@ extern "C" void aura_gc_sweep_publish_closure_hi(std::uint64_t v) noexcept;
 extern "C" bool aura_gc_sweep_try_begin() noexcept;
 extern "C" void aura_gc_sweep_end() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+extern "C" int aura_tw_plain_walkers_other() noexcept;
 // Issue #4758: spawner has created (or is creating) a CLI thread body that
 // has not reached aura_fiber_body_enter yet. Sweeps stand down for it.
 extern "C" int aura_fiber_spawn_starting() noexcept;
@@ -2216,7 +2217,8 @@ namespace {
         // Native loops poll aura_tw_safepoint at their back-edges and the
         // evaluator bridge re-enters the walker, so the hook thread parks
         // like any other mutator instead of starving frame reclamation.
-        if (tw_steady_us() < g_tw_stw_cooldown_until_us.load(std::memory_order_relaxed))
+        if (tw_steady_us() < g_tw_stw_cooldown_until_us.load(std::memory_order_relaxed) &&
+            (aura_fiber_bodies_running_other() > 0 || aura_tw_plain_walkers_other() > 0))
             return false;
         if (!g_tw_collect_mu.try_lock())
             return false;

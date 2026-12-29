@@ -698,7 +698,7 @@ jobs:
   # package directory is not this repository's toplevel.
   contrib-packages:
     name: contrib-packages
-    needs: [changes]
+    needs: [changes, aura-bin]
     if: >-
       github.event_name == 'push' ||
       needs.changes.outputs.code == 'true'
@@ -719,13 +719,6 @@ jobs:
       with:
         fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-    - name: Wait for aura-bin
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        python3 -u scripts/ci/wait_for_aura_compiler.py
-
     - name: Download aura
       uses: actions/download-artifact@v8
       with:
@@ -745,7 +738,7 @@ jobs:
   # Docs-only skips this job the same way it skips build-test.
   cross-mode:
     name: cross-mode
-    needs: [changes]
+    needs: [changes, aura-bin]
     if: >-
       github.event_name == 'push' ||
       needs.changes.outputs.code == 'true'
@@ -769,13 +762,6 @@ jobs:
 
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
-
-    - name: Wait for aura-bin
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        python3 -u scripts/ci/wait_for_aura_compiler.py
 
     - name: Download aura
       uses: actions/download-artifact@v8
@@ -846,7 +832,7 @@ jobs:
   # check on main is a branch-protection choice.
   aot-arch:
     name: aot-arch (${{ matrix.arch }}, ${{ matrix.cc }}, ${{ matrix.ext }})
-    needs: [changes]
+    needs: [changes, aura-bin, aura-bin-arm64]
     if: >-
       github.event_name == 'push' ||
       needs.changes.outputs.code == 'true'
@@ -871,14 +857,6 @@ jobs:
     - uses: actions/checkout@v7
       with:
         fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-
-    - name: Wait for aura
-      env:
-        GH_TOKEN: ${{ github.token }}
-        AURA_WAIT_JOB: ${{ matrix.arch == 'arm64' && 'aura-bin-arm64' || 'aura-bin' }}
-        AURA_WAIT_ARTIFACT: ${{ matrix.arch == 'arm64' && 'aura-compiler-arm64' || 'aura-compiler' }}
-        AURA_WAIT_MINUTES: ${{ matrix.arch == 'arm64' && '95' || '40' }}
-      run: python3 -u scripts/ci/wait_for_aura_compiler.py
 
     - name: Download aura
       uses: actions/download-artifact@v8
@@ -1009,7 +987,7 @@ jobs:
 
   issue-farm:
     name: issue-farm (${{ matrix.shard }}/4)
-    needs: [changes]
+    needs: [changes, issue-farm-objects]
     # main push: always. PR: only when src/tests/cmake/… changed.
     if: >-
       github.event_name == 'push' ||
@@ -1065,16 +1043,6 @@ jobs:
           command -v mold >/dev/null 2>&1 || apt-get install -y -qq mold || echo "::warning::mold not installed"
           command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
         fi
-
-    - name: Wait for issue-farm-objects
-      env:
-        GH_TOKEN: ${{ github.token }}
-        AURA_WAIT_JOB: issue-farm-objects
-        AURA_WAIT_ARTIFACT: issue-farm-objects
-        AURA_WAIT_MINUTES: "70"
-      run: |
-        set -euo pipefail
-        python3 -u scripts/ci/wait_for_aura_compiler.py
 
     - name: Download shared issue-farm objects
       uses: actions/download-artifact@v8
@@ -1295,7 +1263,7 @@ jobs:
   # manual.  Run scripts/emacs-openeuler-arm64-smoke.sh on the host and
   # record its transcript in issue #5266 (see the script header).
   emacs-ert:
-    needs: [changes]
+    needs: [changes, aura-bin]
     if: >-
       github.event_name == 'push' ||
       needs.changes.outputs.code == 'true' ||
@@ -1317,14 +1285,8 @@ jobs:
       run: pip install --break-system-packages -r requirements-dev.txt
 
     - name: Install Emacs and lsp-mode
-      env:
-        GH_TOKEN: ${{ github.token }}
       run: |
         set -eu
-        # Overlap the aura-bin poll with apt. GHA stops a background
-        # process when the step ends, so this step reaps the waiter.
-        python3 -u scripts/ci/wait_for_aura_compiler.py &
-        aura_wait_pid=$!
         export DEBIAN_FRONTEND=noninteractive
         # The GH runner -> archive.ubuntu.com path drops often enough that a
         # bare update+install reds this job (2026-11-19: `Unable to connect`
@@ -1342,8 +1304,6 @@ jobs:
           fi
           if [ "$attempt" -eq 4 ]; then
             echo "::error::apt could not install emacs-nox/elpa-lsp-mode after ${attempt} attempts"
-            kill "$aura_wait_pid" 2>/dev/null || true
-            wait "$aura_wait_pid" 2>/dev/null || true
             exit 1
           fi
           sleep_s=$((attempt * 15))
@@ -1356,7 +1316,6 @@ jobs:
         # eglot ships with Emacs 29.1+; print the lsp-mode version the
         # run actually used so a client regression is attributable.
         emacs --batch --eval "(progn (require 'lsp-mode) (princ (format \"lsp-mode %s\\n\" (or (bound-and-true-p lsp-mode-version) \"unknown\"))))"
-        wait "$aura_wait_pid"
 
     - name: Download aura
       uses: actions/download-artifact@v8

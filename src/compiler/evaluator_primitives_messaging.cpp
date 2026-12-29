@@ -2295,7 +2295,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
         // the real fid — hang forever. Shared state is published before
         // the worker runs complete_fiber.
         auto fid_holder = std::make_shared<std::atomic<int64_t>>(0);
-        auto complete_fiber = [&ev, cid, result_ptr, fid_holder]() {
+        auto complete_fiber = [&ev, cid, result_ptr, fid_holder](bool* cli_body_active) {
             // Issue #4717 (P4): name the thread-backend body so an external
             // probe can tell a FIBER worker apart from any other task in the
             // process (the #4720 pin probe samples /proc/<pid>/task; under
@@ -2419,6 +2419,14 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                         ev.seal_workspace_value(**result_ptr);
                         result_sealed = true;
                     }
+                    // Drop the CLI body-liveness count before publishing ready
+                    // so a woken joiner or sibling body calling
+                    // reclaim_tw_fiber_exit_slices() immediately sees this body
+                    // as exited (keeps #4710/#4714 lock order: no mutex held).
+                    if (cli_body_active != nullptr && *cli_body_active) {
+                        *cli_body_active = false;
+                        aura_fiber_body_exit();
+                    }
                     std::scoped_lock<std::mutex> lock(s_fiber_results_mtx);
                     auto it = s_fiber_results.find(fid);
                     if (it != s_fiber_results.end()) {
@@ -2478,7 +2486,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             (aura::serve::g_current_fiber != nullptr &&
              aura::serve::g_current_fiber->orch_agent_boundary_active()) ||
             ev.eval_ctx().orch_body_inherited;
-        auto run_body = [&ev, inherited_body_ctx, complete_fiber]() {
+        auto run_body_impl = [&ev, inherited_body_ctx, complete_fiber](bool* cli_body_active) {
             auto& ctx = ev.eval_ctx();
             const bool prev = ctx.orch_body_inherited;
             ctx.orch_body_inherited = prev || inherited_body_ctx;
@@ -2487,8 +2495,9 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                 bool prev;
                 ~RestoreInherited() { ctx.orch_body_inherited = prev; }
             } restore{{}, ctx, prev};
-            complete_fiber();
+            complete_fiber(cli_body_active);
         };
+        auto run_body = [run_body_impl]() { run_body_impl(nullptr); };
         int64_t fid = 0;
         // Issue #4699: the pending-body count is taken at SPAWN time, before
         // the body exists: a sibling body of the CLI thread backend may not
@@ -2595,22 +2604,35 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                     // either sees this counter and stands down, or this body sees
                     // the sweep gate and waits (see aura_fiber_body_enter).
                     s_thread_fiber_threads.emplace(
-                        fid,
-                        std::make_pair(static_cast<const void*>(&ev),
-                                       std::thread([run_body, owner = static_cast<const void*>(&ev),
-                                                    fid, end_spawn_starting, thread_slot]() {
-                                           // Body enter first, then drop the startup count,
-                                           // so the two stand-down inputs overlap.
-                                           aura_fiber_body_enter();
-                                           end_spawn_starting();
-                                           CliFiberBodyPermit permit;
-                                           run_body();
-                                           aura_fiber_body_exit();
-                                           // Issue #5446: the body is gone. Name this fiber so
-                                           // its thread is joined without a fiber:join.
-                                           note_thread_fiber_exited(owner, fid);
-                                           (void)permit;
-                                       })));
+                        fid, std::make_pair(
+                                 static_cast<const void*>(&ev),
+                                 std::thread([run_body_impl, owner = static_cast<const void*>(&ev),
+                                              fid, end_spawn_starting, thread_slot]() {
+                                     // Body enter first, then drop the startup count,
+                                     // so the two stand-down inputs overlap.
+                                     aura_fiber_body_enter();
+                                     end_spawn_starting();
+                                     CliFiberBodyPermit permit;
+                                     bool cli_body_active = true;
+                                     struct CliFiberBodyGuard : ::aura::core::NoCopy {
+                                         bool& active;
+                                         ~CliFiberBodyGuard() {
+                                             if (active) {
+                                                 active = false;
+                                                 aura_fiber_body_exit();
+                                             }
+                                         }
+                                     } body_guard{{}, cli_body_active};
+                                     run_body_impl(&cli_body_active);
+                                     if (cli_body_active) {
+                                         cli_body_active = false;
+                                         aura_fiber_body_exit();
+                                     }
+                                     // Issue #5446: the body is gone. Name this fiber so
+                                     // its thread is joined without a fiber:join.
+                                     note_thread_fiber_exited(owner, fid);
+                                     (void)permit;
+                                 })));
                 } catch (...) {
                     // [SILENCE-PRIM-#4758] std::thread can throw after the
                     // spawn-starting count is published. Drop it and rethrow

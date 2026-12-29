@@ -4351,10 +4351,13 @@ bool Evaluator::reclaim_tw_incremental_step(
         const std::uint64_t sweep_cpu_t0 = gc_thread_cpu_us();
         const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
         const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
+        // Keep default paced sweep slices capped at 1.5 ms so sub-chunk
+        // overshoot + STW safepoint overhead stay below the 1.9 ms S2 pause
+        // gate budget (explicit AURA_GC_SLICE_US still honors slice_budget_us).
         const std::uint64_t sweep_cap_us =
             has_explicit_slice
                 ? slice_budget_us
-                : std::min<std::uint64_t>(slice_budget_us, ::aura::scale::kTwoThousand);
+                : std::min<std::uint64_t>(slice_budget_us, ::aura::scale::kFifteenHundred);
         const std::uint64_t sweep_deadline_us = std::min(deadline_us, sweep_cpu_t0 + sweep_cap_us);
         auto sweep_deadline_passed = [&]() noexcept {
             return gc_thread_cpu_us() >= sweep_deadline_us;

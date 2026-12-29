@@ -44,6 +44,7 @@ extern "C" std::uint64_t aura_pair_storage_bytes() noexcept;
 // Issue #5561: (gc-heap) reads host slots even when the sweep stands down.
 extern "C" void aura_host_gc_visit_slots(void (*cb)(std::int64_t*, void*), void*);
 extern "C" std::size_t aura_escape_move_gate_entry_count() noexcept;
+extern "C" void aura_tw_safepoint() noexcept;
 
 namespace aura::compiler::primitives_detail {
 
@@ -694,20 +695,20 @@ void RegSplitParts::register_memory_gc_lifecycle_primitives(
             // lock so the format below does not race with a concurrent insert/erase.
             std::uint64_t root_count = 0;
             std::size_t closure_count = 0;
-            {
-                // Issue #3867: bulk read — shared-lock ALL shards in ascending
-                // index order, then sum sizes + root counts across shards.
-                std::vector<std::shared_lock<std::shared_mutex>> cl_locks;
-                cl_locks.reserve(ev.closures_shards_.size());
-                for (auto& cl_sh : ev.closures_shards_)
-                    cl_locks.emplace_back(cl_sh.mu);
-                for (const auto& cl_sh : ev.closures_shards_) {
+            // Walk one closure shard at a time and poll the tree-walker
+            // safepoint between shards (with no shard lock held) so a large
+            // registry walk cannot starve tw_stw_begin past its wait budget.
+            const std::uint64_t safe_id = ev.gc_safe_closure_id();
+            for (auto& cl_sh : ev.closures_shards_) {
+                {
+                    std::shared_lock<std::shared_mutex> cl_lock(cl_sh.mu);
                     closure_count += cl_sh.map.size();
                     for (const auto& [id, _] : cl_sh.map) {
-                        if (id < ev.gc_safe_closure_id())
+                        if (id < safe_id)
                             ++root_count;
                     }
                 }
+                aura_tw_safepoint();
             }
             // Issue #5476: the heap sizes come from one lock-held
             // snapshot, not five racing size() reads.
