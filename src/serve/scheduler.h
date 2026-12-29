@@ -80,7 +80,8 @@ public:
     // that worker, even after yield/wakeup (cache-aware scheduling).
     Fiber* spawn_with_affinity(Fiber::Func func, int worker_id,
                                size_t stack_size = 2uz * ::aura::scale::kOneK *
-                                                   ::aura::scale::kOneK);
+                                                   ::aura::scale::kOneK,
+                               bool auto_retire = false);
 
     // Run the event loop until all fibers are done.
     // This is called on the main thread (IO thread).
@@ -591,7 +592,9 @@ private:
     // Issue #4443: O(1) owned_fibers_end_contains. Inserted with the
     // vector under owned_fibers_mutex_. Cleared with the swap in
     // ~Scheduler. Does not own the Fiber.
-    std::unordered_set<const Fiber*> owned_fiber_set_;
+    std::unordered_map<const Fiber*, std::size_t> owned_fiber_set_;
+    // Helper (caller holds owned_fibers_mutex_): O(1) swap-and-pop removal.
+    std::unique_ptr<Fiber> take_owned_fiber_locked(const Fiber* fiber) noexcept;
     // Issue #4854: early-retired Done fibers (owned_fibers_ slots nulled).
     std::atomic<std::uint64_t> fibers_retired_total_{0};
     std::atomic<bool> retire_done_fibers_disabled_{false};
@@ -603,6 +606,9 @@ private:
     // skipped).
     std::vector<Fiber*> pending_retire_fibers_;
     std::atomic<std::size_t> pending_retire_count_{0};
+    // Issue #6340: grace-period retirement queue for script-spawned Done fibers.
+    std::deque<std::pair<Fiber*, std::uint64_t>> auto_retire_fibers_;
+    std::atomic<std::size_t> auto_retire_count_{0};
     // Issue #6229: converge Fiber destruction onto the IO thread tick outside
     // recover_stale_parks() so raw Fiber* snapshots collected in
     // recover_stale_parks() / handle_fd_epoll_event() cannot be Heap-UAF'd by
@@ -714,7 +720,8 @@ void record_safepoint_blocked_by_long_mutation_us(std::int64_t us) noexcept;
 // worker affinity. Returns the new fiber id, or 0 when the fiber was not
 // created.
 std::int64_t spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body,
-                                    int worker_id, size_t stack_size = Fiber::default_stack_size());
+                                    int worker_id, size_t stack_size = Fiber::default_stack_size(),
+                                    bool auto_retire = false);
 
 } // namespace aura::serve
 

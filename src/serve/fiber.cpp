@@ -1359,15 +1359,7 @@ void Fiber::check_gc_safepoint() {
 
 // Issue #5538: glibc getcontext/swapcontext each issue rt_sigprocmask.
 // Sanitizer builds keep swapcontext so the runtime's fiber hooks run.
-#if defined(__clang__)
-#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
-#define AURA_FIBER_SANITIZER_SWITCH 1
-#endif
-#elif defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-#define AURA_FIBER_SANITIZER_SWITCH 1
-#endif
-#if defined(__aarch64__) && !defined(AURA_FIBER_SANITIZER_SWITCH)
-#define AURA_FIBER_FAST_SWITCH 1
+#if defined(AURA_FIBER_FAST_SWITCH)
 // GCC ignores `naked` on this C++ function (-Werror=attributes). The
 // sequence is the ABI of FiberSwitchCtx: x19–x30, sp, then d8–d15.
 extern "C" void aura_fiber_switch(aura::serve::FiberSwitchCtx* from,
@@ -1650,9 +1642,6 @@ Fiber::Fiber(Func func, size_t stack_size)
     // 2. Entry context. aarch64 uses the register file; other arches (and
     // sanitizer builds) keep ucontext. makecontext's (int, int) id arguments
     // are unused — the trampoline reads g_current_fiber.
-    ctx_.uc_stack.ss_sp = stack_;
-    ctx_.uc_stack.ss_size = stack_size_;
-    ctx_.uc_link = nullptr;
 #if defined(AURA_FIBER_FAST_SWITCH)
     sw_ = {};
     const auto top = reinterpret_cast<std::uintptr_t>(stack_) + stack_size_;
@@ -2034,8 +2023,10 @@ void Fiber::unmap_stack() noexcept {
     auto* base = static_cast<char*>(stack_) - guard_size_;
     FiberStackPool::instance().release(base, guard_size_, stack_size_);
     stack_ = nullptr;
+#if !defined(AURA_FIBER_FAST_SWITCH)
     ctx_.uc_stack.ss_sp = nullptr;
     ctx_.uc_stack.ss_size = 0;
+#endif
 }
 
 bool Fiber::claim_release_resources() noexcept {

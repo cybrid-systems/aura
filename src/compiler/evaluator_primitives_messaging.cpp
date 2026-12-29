@@ -3083,8 +3083,6 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                 // ep_poll). `joiner_fiber` is migration-invariant.
                 auto* joiner_fiber = aura::serve::g_current_fiber;
                 while (true) {
-                    if (target->is_done() || target->is_reclaimed())
-                        break;
                     // Issue #4708: a cancelled JOINER stops waiting and
                     // raises the same catchable condition instead of
                     // parking until the target finishes.
@@ -3093,8 +3091,11 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                         return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
                                                             ev.primitive_error_counter_ptr());
                     }
-                    if (!static_cast<aura::serve::Fiber*>(aura::messaging::g_fiber_lookup(fid)))
-                        break; // target unregistered — result fetch below
+                    // Issue #6340: re-resolve target BEFORE dereferencing across yield
+                    // so an auto-retired Done fiber is never dereferenced.
+                    target = static_cast<aura::serve::Fiber*>(aura::messaging::g_fiber_lookup(fid));
+                    if (!target || target->is_done() || target->is_reclaimed())
+                        break;
                     if (!(aura::serve::g_scheduler &&
                           aura::serve::g_scheduler->add_joiner(static_cast<std::uint64_t>(fid),
                                                                joiner_fiber)))

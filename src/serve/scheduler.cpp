@@ -272,6 +272,8 @@ Scheduler::~Scheduler() {
         // Issue #4854: pending raw pointers die with the owned vector.
         pending_retire_fibers_.clear();
         pending_retire_count_.store(0, std::memory_order_release);
+        auto_retire_fibers_.clear();
+        auto_retire_count_.store(0, std::memory_order_release);
     }
     dying_fibers.clear();
     if (offload_completion_fd_ >= 0) {
@@ -411,8 +413,8 @@ Fiber* Scheduler::spawn(Fiber::Func func, size_t stack_size, bool fifo_start) {
     {
         ::aura::compiler::lock_order::AuditedMutexLock lock(
             owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
+        owned_fiber_set_.emplace(ptr, owned_fibers_.size());
         owned_fibers_.push_back(std::move(fb));
-        owned_fiber_set_.insert(ptr);
     }
 
     // Assign to a worker (load-aware when enabled, fallback to round-robin)
@@ -450,7 +452,8 @@ Fiber* Scheduler::spawn(Fiber::Func func, size_t stack_size, bool fifo_start) {
     return ptr;
 }
 
-Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t stack_size) {
+Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t stack_size,
+                                      bool auto_retire) {
     // Issue #5508: never index workers_ with an inherited / caller id that
     // does not exist. -1 means "normal lane" (round robin).
     if (worker_id < 0 || worker_id >= num_workers_)
@@ -482,6 +485,8 @@ Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t st
     // --serve-async-bench and the join reported the agent as reclaimed /
     // invalid instead of the body failure.
     ptr->set_owner_sched(this);
+    if (auto_retire)
+        ptr->set_auto_retire_on_done(true);
     if (worker_id >= 0 && worker_id < static_cast<int>(workers_.size())) {
         ptr->set_affinity(worker_id);
     }
@@ -490,8 +495,8 @@ Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t st
     {
         ::aura::compiler::lock_order::AuditedMutexLock lock(
             owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
+        owned_fiber_set_.emplace(ptr, owned_fibers_.size());
         owned_fibers_.push_back(std::move(fb));
-        owned_fiber_set_.insert(ptr);
     }
 
     // Issue #5508: worker_id == -1 (unknown / out of range) takes the normal
@@ -515,7 +520,7 @@ Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t st
 // the tree-walker reclaim until the body has been applied. See the
 // declaration in scheduler.h for the contract.
 std::int64_t spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body,
-                                    int worker_id, size_t stack_size) {
+                                    int worker_id, size_t stack_size, bool auto_retire) {
     // The pin has to be in place BEFORE the fiber exists: the scheduler
     // may run the body on a worker concurrently, and the body closure is a
     // tree-walker temporary that fiber:spawn drops on return.
@@ -540,7 +545,7 @@ std::int64_t spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Fu
             } pin_release{{}, evaluator, pinned};
             body();
         },
-        worker_id, stack_size);
+        worker_id, stack_size, auto_retire);
     if (!fiber) {
         // The fiber was never created: drop the pin now (no body will run).
         if (evaluator)
@@ -1051,6 +1056,41 @@ void Scheduler::on_fiber_done(Fiber* fiber) {
     // owned_fibers_ (#3905). No OwnedFibers lock is held, so a mailbox
     // close inside func_ does not invert with that rank (#4442).
     fiber->release_done_resources();
+    // Issue #6340: queue script-spawned Done fibers for grace-period
+    // retirement on the IO thread so long-running servers do not retain
+    // ~5.5 KiB Fiber objects forever per HTTP request / fiber:spawn.
+    if (fiber->auto_retire_on_done() && fiber->mailbox() == nullptr) {
+        const auto now_ms =
+            static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now().time_since_epoch())
+                                           .count());
+        ::aura::compiler::lock_order::AuditedMutexLock lock(
+            owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
+        if (owned_fiber_set_.find(fiber) != owned_fiber_set_.end()) {
+            auto_retire_fibers_.emplace_back(fiber, now_ms);
+            auto_retire_count_.store(auto_retire_fibers_.size(), std::memory_order_release);
+        }
+    }
+}
+
+std::unique_ptr<Fiber> Scheduler::take_owned_fiber_locked(const Fiber* fiber) noexcept {
+    auto sit = owned_fiber_set_.find(fiber);
+    if (sit == owned_fiber_set_.end())
+        return nullptr;
+    const std::size_t idx = sit->second;
+    owned_fiber_set_.erase(sit);
+    if (idx >= owned_fibers_.size())
+        return nullptr;
+    std::unique_ptr<Fiber> out = std::move(owned_fibers_[idx]);
+    const std::size_t last = owned_fibers_.size() - 1;
+    if (idx != last) {
+        owned_fibers_[idx] = std::move(owned_fibers_[last]);
+        if (owned_fibers_[idx]) {
+            owned_fiber_set_[owned_fibers_[idx].get()] = idx;
+        }
+    }
+    owned_fibers_.pop_back();
+    return out;
 }
 
 // ── Issue #4854: retire a settled Done fiber ─────────────────────────
@@ -1113,15 +1153,9 @@ bool Scheduler::retire_done_fiber(Fiber* fiber) noexcept {
             contract_assert(active_stale_park_probes_.load(std::memory_order_acquire) == 0);
             contract_assert(!io_loop_active_.load(std::memory_order_acquire) ||
                             std::this_thread::get_id() == io_thread_id_);
-            for (auto& owned : owned_fibers_) {
-                if (owned.get() == fiber) {
-                    dying = std::move(owned);
-                    break;
-                }
-            }
+            dying = take_owned_fiber_locked(fiber);
             if (!dying)
                 return false;
-            owned_fiber_set_.erase(sit);
             // Issue #5449: the Fiber object dies below; no heap entry may keep
             // naming it.
             forget_park_deadline(fiber);
@@ -1140,12 +1174,22 @@ bool Scheduler::retire_done_fiber(Fiber* fiber) noexcept {
 // retire_done_fiber: only owned, Done, released, unattached fibers are
 // destroyed; everything else stays owned (Reclaimed-pending handle).
 std::size_t Scheduler::maybe_retire_pending_done_fibers() noexcept {
-    if (pending_retire_count_.load(std::memory_order_acquire) == 0)
+    const bool has_pending = pending_retire_count_.load(std::memory_order_acquire) != 0;
+    const bool has_auto = auto_retire_count_.load(std::memory_order_acquire) != 0;
+    if (!has_pending && !has_auto)
         return 0;
     if (active_stale_park_probes_.load(std::memory_order_acquire) != 0)
         return 0;
     contract_assert(!io_loop_active_.load(std::memory_order_acquire) ||
                     std::this_thread::get_id() == io_thread_id_);
+    const auto now_ms =
+        has_auto
+            ? static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                             std::chrono::steady_clock::now().time_since_epoch())
+                                             .count())
+            : 0ull;
+    constexpr std::uint64_t kAutoRetireGraceMs = 250;
+    constexpr std::size_t kAutoRetireBatchMax = 1024;
     std::vector<std::unique_ptr<Fiber>> dying;
     std::vector<Fiber*> keep;
     {
@@ -1160,24 +1204,33 @@ std::size_t Scheduler::maybe_retire_pending_done_fibers() noexcept {
                 keep.push_back(fiber);
                 continue;
             }
-            bool moved = false;
-            for (auto& owned : owned_fibers_) {
-                if (owned.get() == fiber) {
-                    dying.push_back(std::move(owned));
-                    moved = true;
-                    break;
-                }
-            }
-            if (!moved) {
+            if (auto owned = take_owned_fiber_locked(fiber)) {
+                dying.push_back(std::move(owned));
+                forget_park_deadline(fiber);
+            } else {
                 keep.push_back(fiber);
-                continue;
             }
-            owned_fiber_set_.erase(fiber);
-            // Issue #5449: `dying` destroys the Fiber after the lock drops.
-            forget_park_deadline(fiber);
         }
         pending_retire_fibers_.swap(keep);
         pending_retire_count_.store(pending_retire_fibers_.size(), std::memory_order_release);
+        std::size_t retired_auto = 0;
+        while (!auto_retire_fibers_.empty() && retired_auto < kAutoRetireBatchMax) {
+            const auto [fiber, done_ms] = auto_retire_fibers_.front();
+            if (now_ms < done_ms || (now_ms - done_ms) < kAutoRetireGraceMs)
+                break;
+            auto_retire_fibers_.pop_front();
+            if (!fiber || owned_fiber_set_.find(fiber) == owned_fiber_set_.end())
+                continue;
+            if (!fiber->is_done() || !fiber->done_resources_released() ||
+                fiber->mailbox() != nullptr)
+                continue;
+            if (auto owned = take_owned_fiber_locked(fiber)) {
+                dying.push_back(std::move(owned));
+                forget_park_deadline(fiber);
+                ++retired_auto;
+            }
+        }
+        auto_retire_count_.store(auto_retire_fibers_.size(), std::memory_order_release);
     }
     const std::size_t n = dying.size();
     fibers_retired_total_.fetch_add(n, std::memory_order_relaxed);

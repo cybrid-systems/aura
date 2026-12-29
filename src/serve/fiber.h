@@ -1116,6 +1116,14 @@ public:
     // to their pools (idempotent; called at the Done edge and by ~Fiber).
     void release_checkpoint_storage() noexcept;
     [[nodiscard]] bool done_resources_released() const noexcept;
+    // Issue #6340: mark script-spawned fibers (g_fiber_spawn -> fiber:spawn)
+    // for grace-period retirement on the IO thread after on_fiber_done.
+    void set_auto_retire_on_done(bool enable) noexcept {
+        auto_retire_on_done_.store(enable, std::memory_order_release);
+    }
+    [[nodiscard]] bool auto_retire_on_done() const noexcept {
+        return auto_retire_on_done_.load(std::memory_order_acquire);
+    }
     // Issue #2467: is_done() now strictly requires state_==Done.
     // Previously returned true for force-reclaimed fibers too
     // (Issue #2227 conflated semantics) — but that let joiners
@@ -1718,7 +1726,19 @@ private:
     // p90 > 100 ms (per AC1 score -40 penalty).
     std::atomic<std::uint64_t> last_hold_us_{0};
     int affinity_ = -1; // -1 = any worker, [0,N) = pinned to specific worker
+#if defined(__clang__)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define AURA_FIBER_SANITIZER_SWITCH 1
+#endif
+#elif defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define AURA_FIBER_SANITIZER_SWITCH 1
+#endif
+#if defined(__aarch64__) && !defined(AURA_FIBER_SANITIZER_SWITCH)
+#define AURA_FIBER_FAST_SWITCH 1
+#endif
+#if !defined(AURA_FIBER_FAST_SWITCH)
     ucontext_t ctx_;
+#endif
     FiberSwitchCtx sw_{};
     void* stack_ = nullptr;
     size_t stack_size_ = 0;
@@ -1986,6 +2006,7 @@ private:
     // Trailing field on purpose (#2906 discipline; not an orch stats
     // field, no OrchModuleStats insertion).
     std::atomic<bool> agents_active_oneshot_transferred_{false};
+    std::atomic<bool> auto_retire_on_done_{false};
 
     // Issue #1584 / #1595 join metrics (process-wide).
     static std::atomic<std::uint64_t> join_total_;

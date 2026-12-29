@@ -1687,8 +1687,9 @@ void install_script_scheduler_bridges(Scheduler& sched, bool pin_spawn_to_one_wo
         // fibers lost their results under aura --serve-async).
         // spawn_with_pinned_body takes the pin BEFORE the fiber exists
         // and releases it once the body has been applied.
-        return aura::serve::spawn_with_pinned_body(sched, current_session_evaluator(),
-                                                   std::move(fn), aff);
+        return aura::serve::spawn_with_pinned_body(
+            sched, current_session_evaluator(), std::move(fn), aff,
+            aura::serve::Fiber::default_stack_size(), /*auto_retire=*/true);
     };
 
     // Issue #119: register fiber-by-id lookup (see comment in
