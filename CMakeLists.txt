@@ -3847,7 +3847,12 @@ add_dependencies(all_domain_test_targets test_published_snapshot)
 # Issue #6161: top-level/fiber while loop native tier.
 aura_add_domain_test(test_while_loop_tier)
 aura_domain_test_link_light(test_while_loop_tier)
-add_dependencies(test_while_loop_tier aura)
+# Same #4819 guard as test_aot_c_emit below: CI issue shards set
+# AURA_SKIP_AURA_BUILD=1 and install build/aura from the aura-bin artifact
+# before running tests. Local/full builds keep the dependency.
+if(NOT "$ENV{AURA_SKIP_AURA_BUILD}" STREQUAL "1")
+  add_dependencies(test_while_loop_tier aura)
+endif()
 add_dependencies(all_domain_test_targets test_while_loop_tier)
 
 # Issue #6162: high-survival adaptive reclaim trigger window.
