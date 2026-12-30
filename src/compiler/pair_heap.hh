@@ -693,7 +693,9 @@ public:
     }
     void refresh_live_counts() const noexcept {
         const std::size_t published = published_.load(std::memory_order_acquire);
-        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+        const std::size_t limit_blocks =
+            std::min(allocated_blocks_.load(std::memory_order_acquire), kMaxBlocks);
+        for (std::size_t blk_idx = 0; blk_idx < limit_blocks; ++blk_idx) {
             Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
             if (blk == nullptr)
                 continue;
@@ -721,8 +723,10 @@ public:
     }
 
     void reclaim_empty_blocks() noexcept {
-        for (auto& slot : blocks_) {
-            Block* blk = slot.load(std::memory_order_acquire);
+        const std::size_t limit_blocks =
+            std::min(allocated_blocks_.load(std::memory_order_acquire), kMaxBlocks);
+        for (std::size_t blk_idx = 0; blk_idx < limit_blocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
             if (blk == nullptr)
                 continue;
             if (!blk->header.empty_unpinned())

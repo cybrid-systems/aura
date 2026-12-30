@@ -2701,6 +2701,24 @@ namespace {
     [[nodiscard]] std::size_t cell_freelist_reserve(std::size_t pool_slots) noexcept {
         return std::max(kCellFreelistReserve6060, pool_slots * 3 / 4);
     }
+    // Issue #6355: cell_freelist_reserve() returns >= 8192 for any pool_slots,
+    // which exceeded cells_.size() on small heaps (< 8192 cells) and exceeded
+    // the reclaimable freelist on live-pinned pools, permanently disabling the
+    // pacer cooldown and forcing stride=0 back-to-back GC storms.
+    [[nodiscard]] bool cell_freelist_needs_reclaim(std::size_t pool_slots, std::size_t free_slots,
+                                                   std::size_t free_after_sweep,
+                                                   std::size_t snooze_floor) noexcept {
+        if (pool_slots == 0)
+            return false;
+        if (pool_slots < kCellFreelistReserve6060)
+            return free_after_sweep >= snooze_floor && free_slots < snooze_floor;
+        const std::size_t full_reserve = cell_freelist_reserve(pool_slots);
+        if (free_after_sweep == 0 || free_after_sweep >= full_reserve)
+            return free_slots < full_reserve;
+        if (free_after_sweep < snooze_floor)
+            return false;
+        return free_slots < std::max<std::size_t>(snooze_floor, free_after_sweep / 2);
+    }
     struct GcPaceConfig5739 {
         bool enabled = true;
         std::uint32_t target_cpu_pct = 5;     // default <5% GC CPU share (#5739)
@@ -3326,9 +3344,10 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 if ((since_sweep >= kReclaimTriggerFloor || cell_pressure) && !fiber_busy) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     pair_freelist_empty = pair_reuse_freelist_.empty();
-                    const bool cell_freelist_short =
-                        cells_.size() > 0 &&
-                        cell_reuse_eval_.size() < cell_freelist_reserve(cells_.size());
+                    const bool cell_freelist_short = cell_freelist_needs_reclaim(
+                        cells_.size(), cell_reuse_eval_.size(),
+                        tw_cell_freelist_at_sweep_.load(std::memory_order_relaxed),
+                        kReclaimTriggerFloor);
                     cell_pool_growing =
                         cell_freelist_short ||
                         cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
@@ -3342,7 +3361,14 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                     // cap. The next safepoint collects instead.
                     if (next_window < hard_allocs_cap && next_bytes < hard_bytes_cap) {
                         aura_gc_set_scheduler_work_pending(true);
-                        tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                        // Issue #6355: minor cycles reset file_heap_allocs_since_reclaim_
+                        // but not tw_closure_allocs_. Never shrink tw_closure_allocs_trigger_
+                        // below cur_cl + kReclaimTriggerFloor during a cooldown snooze, or
+                        // cur_cl >= trig_cl * 4 immediately trips hard_pressure on the next
+                        // safepoint and causes a back-to-back minor-GC storm.
+                        tw_closure_allocs_trigger_.store(
+                            std::max<std::uint64_t>(next_window, cur_cl + kReclaimTriggerFloor),
+                            std::memory_order_relaxed);
                         file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
                         file_heap_bytes_trigger_.store(next_bytes, std::memory_order_relaxed);
                         return;
@@ -3992,17 +4018,32 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             const auto cur_allocs = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
             const auto cur_cl = tw_closure_allocs_.load(std::memory_order_relaxed);
             const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+            const auto trig_allocs = std::max<std::uint64_t>(
+                1, file_heap_allocs_trigger_.load(std::memory_order_relaxed));
+            const auto trig_bytes = std::max<std::uint64_t>(
+                1, file_heap_bytes_trigger_.load(std::memory_order_relaxed));
+            // Issue #6355: under high allocation pressure (2x trigger, e.g.
+            // intense churn or concurrent fiber bursts), do not stall the
+            // active cycle with inter-slice cooldowns or deferred sweep
+            // strides so RSS stays bounded while each STW slice stays <= 1 ms.
+            const bool high_alloc_pressure =
+                cur_allocs >= trig_allocs * 2 || cur_bytes >= trig_bytes * 2;
             const bool sweep_deferred = inc_sweep_deferred_.load(std::memory_order_acquire);
             bool cell_headroom_low = false;
             bool large_cell_pressure = false;
+            bool pair_freelist_empty = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
+                pair_freelist_empty = pair_reuse_freelist_.empty();
                 const bool pool_grew_since_mark =
                     cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
                 if (!inc_cells_swept_this_cycle_.load(std::memory_order_acquire)) {
                     cell_headroom_low =
-                        (cells_.size() > 0 &&
-                         cell_reuse_eval_.size() < cell_freelist_reserve(cells_.size())) ||
+                        (cells_.size() >= kCellFreelistReserve6060 &&
+                         cell_freelist_needs_reclaim(
+                             cells_.size(), cell_reuse_eval_.size(),
+                             tw_cell_freelist_at_sweep_.load(std::memory_order_relaxed),
+                             kReclaimTriggerFloor)) ||
                         pool_grew_since_mark;
                 } else {
                     // Cells were swept earlier in this cycle, but the sweep of
@@ -4011,37 +4052,59 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     // back-to-back so alloc_cell does not append fresh slots.
                     cell_headroom_low =
                         pool_grew_since_mark ||
-                        cell_reuse_eval_.size() <
-                            std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2);
+                        (cells_.size() >= kCellFreelistReserve6060 &&
+                         cell_reuse_eval_.size() <
+                             std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2));
                 }
                 large_cell_pressure =
                     cell_headroom_low && cells_.size() >= kCellFreelistReserve6060;
             }
-            const bool eager_slice = sweep_deferred || cell_headroom_low;
-            const std::uint64_t stride =
+            // Issue #6355: sweep_deferred yields a modest assist stride rather
+            // than 0 so the deferred sweep does not fire back-to-back inside
+            // the same real-time mutator slice as Remark.
+            const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+            const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
+            const bool stw_tighten =
+                !has_explicit_slice &&
+                gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
+            const bool full_stw_tighten =
+                stw_tighten && !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed);
+            // Issue #6355: keep sweep_deferred eager (matching baseline) for
+            // minor cycles and high-pressure bursts so multi-slice sweeps finish
+            // promptly without accumulating floating garbage; only yield
+            // kPacerMinStride during tightened full cycles below trigger.
+            const bool eager_slice =
+                cell_headroom_low ||
+                (sweep_deferred && (!full_stw_tighten || high_alloc_pressure ||
+                                    pair_freelist_empty || cur_allocs >= trig_allocs));
+            std::uint64_t stride =
                 eager_slice
                     ? 0
-                    : (pace.enabled ? gc_pacer_assist_stride_.load(std::memory_order_relaxed)
-                                    : kIncSliceAllocStride);
+                    : (sweep_deferred
+                           ? kPacerMinStride
+                           : (pace.enabled ? gc_pacer_assist_stride_.load(std::memory_order_relaxed)
+                                           : kIncSliceAllocStride));
+            // Issue #6355: tightened 650/700 us slices take ~2x as many slices
+            // per full cycle; halve the assist strides proportionally so total
+            // floating garbage per cycle (slices * stride) stays bounded and
+            // peak RSS does not grow on allocation-heavy workloads.
+            if (stw_tighten && stride > kPacerMinStride)
+                stride = std::max<std::uint64_t>(kPacerMinStride, stride / 3);
             inc_next_slice_alloc_.store(cur_allocs + stride, std::memory_order_relaxed);
-            inc_next_slice_closure_.store(cur_cl + (eager_slice ? 0 : kIncSliceClosureStride),
-                                          std::memory_order_relaxed);
+            const std::uint64_t cl_stride =
+                eager_slice ? 0
+                            : (stw_tighten ? kIncSliceClosureStride / 3 : kIncSliceClosureStride);
+            inc_next_slice_closure_.store(cur_cl + cl_stride, std::memory_order_relaxed);
             // Issue #5926: the next slice is due on the first of allocs,
             // closures or bytes. Base the byte stride on the reclaim window
             // the pacer installed; a large live set keeps a bounded step.
-            const auto byte_stride =
-                eager_slice ? 0
-                            : kIncSliceByteStrideOf(
-                                  file_heap_bytes_trigger_.load(std::memory_order_relaxed));
+            const auto raw_byte_stride = eager_slice ? 0 : kIncSliceByteStrideOf(trig_bytes);
+            const auto byte_stride = stw_tighten ? (raw_byte_stride / 3) : raw_byte_stride;
             inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
-            if (large_cell_pressure) {
+            if (large_cell_pressure || high_alloc_pressure) {
                 tw_next_mark_ok_us_.store(0, std::memory_order_relaxed);
             } else if (pace.enabled &&
                        !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
-                const char* explicit_slice =
-                    ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
-                const bool has_explicit_slice =
-                    explicit_slice != nullptr && explicit_slice[0] != '\0';
                 const std::uint64_t slice_dur_us = slice_end_us >= trace_total_start_us
                                                        ? (slice_end_us - trace_total_start_us)
                                                        : 0;
@@ -4051,6 +4114,14 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         std::max<std::uint32_t>(1u, pace.target_cpu_pct));
                     tw_next_mark_ok_us_.store(slice_end_us +
                                                   slice_dur_us * (duty_factor + duty_factor / 2),
+                                              std::memory_order_relaxed);
+                } else if (full_stw_tighten && !pair_freelist_empty && cur_allocs < trig_allocs &&
+                           slice_dur_us >= 400ull) {
+                    // Issue #6355: space tightened full-GC slices by ~4x (~2.5 ms)
+                    // when below allocation trigger so two slices of one cycle do
+                    // not stack inside a single 2 ms real-time mutator slice,
+                    // without starving GC during high-churn allocation bursts.
+                    tw_next_mark_ok_us_.store(slice_end_us + slice_dur_us * 4ull,
                                               std::memory_order_relaxed);
                 }
             }

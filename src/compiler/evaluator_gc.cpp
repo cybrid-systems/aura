@@ -3695,8 +3695,10 @@ bool Evaluator::reclaim_tw_incremental_step(
     };
     if (st.phase != IncGcState::Phase::Idle && st.cycle_id != 0)
         aura::gc_trace::set_current_cycle_context(st.cycle_id, st.minor_cycle);
+    bool init_ran_this_slice = false;
     // ── Phase 1: Idle -> StartCycle (Root Snapshot STW) ────────────────────
     if (st.phase == IncGcState::Phase::Idle) {
+        init_ran_this_slice = true;
         // Issue #5929: the drain of every PairTlab and the switch to the
         // slow allocation path are separated by the root scan. The whole
         // window is inside the STW, but mark it explicitly: the TLAB fast
@@ -3726,9 +3728,17 @@ bool Evaluator::reclaim_tw_incremental_step(
         const bool error_store_needs_sweep =
             primitive_error_state_ != nullptr &&
             primitive_error_state_->reclaim_armed.load(std::memory_order_relaxed);
+        // Issue #6355: sticky minor cycles do not sweep closures and do not
+        // reset tw_closure_allocs_. If the closure trigger itself fired while
+        // tw_closure_allocs_ < kClosureFullThreshold, choosing a minor cycle
+        // leaves due==true on the very next safepoint and spins 5-7 back-to-back
+        // no-op minor GCs until the streak cap forces a full cycle. Promote to
+        // a full cycle directly so closures are reclaimed and the counter resets.
+        const bool closure_trigger_due = tw_closure_allocs_.load(std::memory_order_relaxed) >=
+                                         tw_closure_allocs_trigger_.load(std::memory_order_relaxed);
         bool run_minor = false;
         if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() && !force_full_cycle &&
-            !error_store_needs_sweep) {
+            !error_store_needs_sweep && !closure_trigger_due) {
             const bool card_overflow =
                 sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
                 sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed();
@@ -4099,7 +4109,23 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.marked_count += parallel_marked;
             }
         }
-        constexpr std::size_t kMarkCheckBatch = 1024;
+        // Issue #6355: cap default incremental mark slices to 750 us (explicit
+        // AURA_GC_SLICE_US still overrides) and check every 256 objects so full
+        // mark slices stay under 1 ms STW while Remark retains its #5923 budget.
+        constexpr std::size_t kMarkCheckBatch = 256;
+        const char* explicit_mark_slice =
+            ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        const bool has_explicit_mark_slice =
+            explicit_mark_slice != nullptr && explicit_mark_slice[0] != '\0';
+        const bool full_stw_tighten =
+            gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
+        const std::uint64_t mark_cap_us =
+            has_explicit_mark_slice
+                ? slice_budget_us
+                : std::min<std::uint64_t>(
+                      slice_budget_us, full_stw_tighten ? 650ull : ::aura::scale::kFifteenHundred);
+        const std::uint64_t mark_deadline_us =
+            std::min(deadline_us, slice_cpu_start_us + mark_cap_us);
         bool budget_exhausted = pre_mark_budget_hit.load(std::memory_order_relaxed);
         for (int guard = 0; st.phase == IncGcState::Phase::Marking && guard < 1000000; ++guard) {
             {
@@ -4120,7 +4146,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     batch += done_here;
                     if (batch >= kMarkCheckBatch) {
                         batch = 0;
-                        if (gc_thread_cpu_us() >= deadline_us) {
+                        if (gc_thread_cpu_us() >= mark_deadline_us) {
                             budget_exhausted = true;
                             break;
                         }
@@ -4149,7 +4175,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     [](std::uint64_t id) { return closures_shard_index(id); });
             if (!more.empty())
                 absorb_frames(more);
-            if (gc_thread_cpu_us() >= deadline_us) {
+            if (gc_thread_cpu_us() >= mark_deadline_us) {
                 budget_exhausted = true;
                 break;
             }
@@ -4176,6 +4202,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
     }
     // ── Phase 2b: Final Remark STW (requires fresh root snapshot) ──────────
+    bool remark_ran_this_slice = false;
     // Do not start remark after this slice's deadline. The old work.empty()
     // clause walked the whole live set in the slice that finished marking.
     // That one STW was 63 ms on arm64 while p99 stayed on the sliced marks
@@ -4222,9 +4249,16 @@ bool Evaluator::reclaim_tw_incremental_step(
         const PendingClosurePins remark_pins(*this);
         if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel))
             gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
+        // Issue #6355: if Init ran in this exact same STW slice and Marking
+        // already drained st.work / st.pending_closures without releasing STW,
+        // mutators never executed between Init and Remark. Re-walking all roots,
+        // JIT roots, and sticky cards is completely redundant.
+        const bool skip_same_slice_remark = init_ran_this_slice && !st.remark_roots_done &&
+                                            remark_roots_complete && st.work.empty() &&
+                                            st.pending_closures.empty();
         // Issue #6089 (G5): take the Remark root snapshot only once per cycle;
         // continuation slices after a budget break only drain new SATB / cards.
-        if (!st.remark_roots_done) {
+        if (!st.remark_roots_done && !skip_same_slice_remark) {
             collect_roots_into(/*initial_snapshot=*/false, remark_pins);
             scan_jit_and_raii_roots(
                 [](std::int64_t raw, void* ud) {
@@ -4248,9 +4282,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                 },
                 &mark_ctx);
         }
-        drain_satb();
-        if (st.minor_cycle)
-            scan_sticky_cards_into();
+        if (!skip_same_slice_remark) {
+            drain_satb();
+            if (st.minor_cycle)
+                scan_sticky_cards_into();
+        }
         constexpr std::size_t kRemarkCheckBatch = 1024;
         bool remark_budget_exhausted = false;
         for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
@@ -4350,15 +4386,36 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::min(deadline_us, large_sweep_backlog ? now_us : now_us + slice_budget_us);
         }
         st.remark_roots_done = true;
-        const std::uint64_t rem_end_us = aura::gc_trace::now_steady_us();
-        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0, rem_end_us, rem_w0,
-                                         aura::gc_trace::now_wall_ms());
-        aura::gc_trace::record_roots_subphase(aura::gc_trace::RootsSubPhase::Remark,
-                                              rem_end_us >= rem_t0 ? (rem_end_us - rem_t0) : 0);
+        remark_ran_this_slice = true;
+        if (!skip_same_slice_remark) {
+            const std::uint64_t rem_end_us = aura::gc_trace::now_steady_us();
+            aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0, rem_end_us, rem_w0,
+                                             aura::gc_trace::now_wall_ms());
+            aura::gc_trace::record_roots_subphase(aura::gc_trace::RootsSubPhase::Remark,
+                                                  rem_end_us >= rem_t0 ? (rem_end_us - rem_t0) : 0);
+        }
     }
     // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────
+    const char* explicit_sweep_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+    const bool has_explicit_sweep_slice =
+        explicit_sweep_slice != nullptr && explicit_sweep_slice[0] != '\0';
+    // Issue #6355: anchor the default 700 us sweep cap to slice_cpu_start_us
+    // (not sweep_cpu_t0) so a slice that already spent 300-500 us in roots /
+    // mark / remark yields before exceeding the 1 ms STW target instead of
+    // stacking a full sweep window onto the same STW pause.
+    const bool full_sweep_tighten =
+        gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
+    const std::uint64_t sweep_cap_us =
+        has_explicit_sweep_slice
+            ? slice_budget_us
+            : std::min<std::uint64_t>(slice_budget_us,
+                                      full_sweep_tighten ? 700ull : ::aura::scale::kFifteenHundred);
+    const std::uint64_t sweep_deadline_us =
+        (has_explicit_sweep_slice || !full_sweep_tighten)
+            ? std::min(deadline_us, gc_thread_cpu_us() + sweep_cap_us)
+            : std::min(deadline_us, slice_cpu_start_us + sweep_cap_us);
     if (st.phase == IncGcState::Phase::Sweeping &&
-        (!have_roots || gc_thread_cpu_us() < deadline_us)) {
+        (!have_roots || gc_thread_cpu_us() < sweep_deadline_us)) {
         inc_sweep_deferred_.store(false, std::memory_order_relaxed);
         const std::uint64_t sweep_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t sweep_w0 = aura::gc_trace::now_wall_ms();
@@ -4370,17 +4427,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         // slower core. One sub-chunk still guarantees forward progress when
         // a remark/root slice already consumed the budget.
         constexpr std::size_t kSweepSubChunk = 512;
-        const std::uint64_t sweep_cpu_t0 = gc_thread_cpu_us();
-        const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
-        const bool has_explicit_slice = explicit_slice != nullptr && explicit_slice[0] != '\0';
-        // Keep default paced sweep slices capped at 1.5 ms so sub-chunk
-        // overshoot + STW safepoint overhead stay below the 1.9 ms S2 pause
-        // gate budget (explicit AURA_GC_SLICE_US still honors slice_budget_us).
-        const std::uint64_t sweep_cap_us =
-            has_explicit_slice
-                ? slice_budget_us
-                : std::min<std::uint64_t>(slice_budget_us, ::aura::scale::kFifteenHundred);
-        const std::uint64_t sweep_deadline_us = std::min(deadline_us, sweep_cpu_t0 + sweep_cap_us);
         auto sweep_deadline_passed = [&]() noexcept {
             return gc_thread_cpu_us() >= sweep_deadline_us;
         };
@@ -4392,11 +4438,15 @@ bool Evaluator::reclaim_tw_incremental_step(
         // stays length N until this cursor swaps the slot. Shade the active
         // stack and the reuse-note buffer before any free. Already-black
         // objects return immediately. Do not free if the shade did not finish.
+        // Issue #6355: if Remark just completed in this exact same STW slice,
+        // mutators did not run between Remark and Sweeping, so re-scanning
+        // roots/cards/SATB is completely redundant.
         const bool finalize_post_eval_heaps =
             st.sweep_stage == SweepStage::Finalize && st.finalize_step >= 1;
-        bool shade_done = finalize_post_eval_heaps;
+        const bool skip_same_slice_shade = finalize_post_eval_heaps || remark_ran_this_slice;
+        bool shade_done = skip_same_slice_shade;
         bool arena_pairs_shaded = false;
-        if (!finalize_post_eval_heaps) {
+        if (!skip_same_slice_shade) {
             grow_seen_to_heap();
             drain_satb();
             if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel)) {

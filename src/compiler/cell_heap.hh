@@ -180,8 +180,10 @@ public:
         const std::scoped_lock lock(mu_);
         const std::size_t live_count = published_.load(std::memory_order_relaxed);
         const std::size_t keep_blocks = (live_count + kBlockSize - 1) >> kBlockShift;
+        const std::size_t limit_blocks =
+            std::min(high_water_blocks_.load(std::memory_order_acquire), kMaxBlocks);
         std::size_t freed = 0;
-        for (std::size_t block_index = keep_blocks; block_index < kMaxBlocks; ++block_index) {
+        for (std::size_t block_index = keep_blocks; block_index < limit_blocks; ++block_index) {
             Block* block = blocks_[block_index].load(std::memory_order_relaxed);
             if (block != nullptr) {
                 blocks_[block_index].store(nullptr, std::memory_order_release);
@@ -189,6 +191,8 @@ public:
                 ++freed;
             }
         }
+        if (keep_blocks < limit_blocks)
+            high_water_blocks_.store(keep_blocks, std::memory_order_release);
         return freed;
     }
     void shrink_to_fit() noexcept {}
@@ -410,7 +414,9 @@ public:
     }
     void refresh_live_counts() const noexcept {
         const std::size_t published = published_.load(std::memory_order_acquire);
-        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+        const std::size_t limit_blocks =
+            std::min(high_water_blocks_.load(std::memory_order_acquire), kMaxBlocks);
+        for (std::size_t blk_idx = 0; blk_idx < limit_blocks; ++blk_idx) {
             Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
             if (blk == nullptr)
                 continue;
@@ -437,8 +443,10 @@ public:
         }
     }
     void reclaim_empty_blocks() noexcept {
-        for (auto& slot : blocks_) {
-            Block* blk = slot.load(std::memory_order_acquire);
+        const std::size_t limit_blocks =
+            std::min(high_water_blocks_.load(std::memory_order_acquire), kMaxBlocks);
+        for (std::size_t blk_idx = 0; blk_idx < limit_blocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
             if (blk == nullptr)
                 continue;
             if (!blk->header.empty_unpinned())
@@ -547,6 +555,8 @@ private:
             return b;
         b = alloc_block();
         blocks_[bi].store(b, std::memory_order_release);
+        if (bi + 1 > high_water_blocks_.load(std::memory_order_relaxed))
+            high_water_blocks_.store(bi + 1, std::memory_order_release);
         return b;
     }
     static void revive_if_reclaimed(Block* blk) noexcept {
@@ -591,6 +601,7 @@ private:
     }
 
     std::array<std::atomic<Block*>, kMaxBlocks> blocks_{};
+    std::atomic<std::size_t> high_water_blocks_{0};
     std::atomic<std::size_t> published_{0};
     std::mutex mu_;
 };

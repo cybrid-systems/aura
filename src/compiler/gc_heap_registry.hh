@@ -23,7 +23,6 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -236,12 +235,21 @@ public:
                                        GcMarkStage stage = GcMarkStage::Sweeping) noexcept {
         AURA_GC_CONTRACT_ASSERT(stage == GcMarkStage::Sweeping);
         const std::size_t limit = std::min(end, slots_.size());
+        if (begin >= limit)
+            return 0;
         std::size_t promoted = 0;
-        for (std::size_t idx = begin; idx < limit; ++idx) {
-            if (slots_[idx] == Mark::Young) {
-                slots_[idx] = Mark::Old;
-                ++promoted;
-            }
+        const auto target = static_cast<std::byte>(Mark::Young);
+        std::size_t pos = begin;
+        while (pos < limit) {
+            const auto bytes =
+                std::as_bytes(std::span<const Mark>{slots_}.subspan(pos, limit - pos));
+            const auto found = std::ranges::find(bytes, target);
+            if (found == bytes.end())
+                break;
+            const auto offset = static_cast<std::size_t>(std::distance(bytes.begin(), found));
+            slots_[pos + offset] = Mark::Old;
+            ++promoted;
+            pos += offset + 1;
         }
         return promoted;
     }
