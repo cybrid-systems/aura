@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <limits>
 #include <numeric>
 #include <vector>
@@ -21,6 +22,18 @@ namespace {
 using aura::jit::FlatBlock;
 using aura::jit::FlatFunction;
 using aura::jit::FlatInstruction;
+
+// Per-thread CPU time in milliseconds (CLOCK_THREAD_CPUTIME_ID). The speedup
+// AC compares two sub-10 ms single-thread runs; wall clock also counts the
+// time the OS deschedules this thread while sibling issue-farm tests saturate
+// the runner, so one preemption inside the ~0.5 ms Tier-1 window read as a
+// 0.4x "speedup". Thread CPU time still counts every instruction, page fault
+// and icache miss this thread executes.
+double thread_cpu_ms() noexcept {
+    std::timespec ts{};
+    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<double>(ts.tv_sec) * 1e3 + static_cast<double>(ts.tv_nsec) / 1e6;
+}
 
 FlatInstruction inst_of(std::uint32_t opcode, std::uint32_t op0 = 0, std::uint32_t op1 = 0,
                         std::uint32_t op2 = 0, std::uint32_t op3 = 0) {
@@ -310,26 +323,37 @@ bool run_interpreter_speedup() {
     const auto expected = (kN * (kN - 1) / 2) * 2;
 
     auto measure_stencil = [&]() -> double {
-        const auto started = std::chrono::steady_clock::now();
+        locals.fill(0);
+        locals[0] = args[0];
+        const double started = thread_cpu_ms();
         aura::jit::tier1::begin_call(nullptr);
         const auto got = compiled.fn(locals.data(), 1);
         const bool fallback = aura::jit::tier1::end_call();
-        const auto finished = std::chrono::steady_clock::now();
+        const double finished = thread_cpu_ms();
         CHECK(!fallback && got == expected, "speedup stencil result");
-        return std::chrono::duration<double, std::milli>(finished - started).count();
+        return finished - started;
     };
     auto measure_interp = [&]() -> double {
-        const auto started = std::chrono::steady_clock::now();
+        const double started = thread_cpu_ms();
         const auto got = interp_flat(loop.fn, args);
-        const auto finished = std::chrono::steady_clock::now();
+        const double finished = thread_cpu_ms();
         CHECK(got == expected, "speedup interpreter result");
-        return std::chrono::duration<double, std::milli>(finished - started).count();
+        return finished - started;
     };
-    const double stencil_ms = measure_stencil();
-    const double interp_ms = measure_interp();
+    // Min of interleaved reps in thread CPU time, the same estimator
+    // test_pmr_alloc_fiber_safe uses for its relative budget: both sides get
+    // the same warm caches and neither absorbs a sibling test's preemption.
+    constexpr int kReps = 5;
+    double stencil_ms = std::numeric_limits<double>::infinity();
+    double interp_ms = std::numeric_limits<double>::infinity();
+    for (int rep = 0; rep < kReps; ++rep) {
+        stencil_ms = std::min(stencil_ms, measure_stencil());
+        interp_ms = std::min(interp_ms, measure_interp());
+    }
     const double speedup = stencil_ms > 0.0 ? interp_ms / stencil_ms : 0.0;
-    std::println("  loop N={}: tier1={:.3f}ms interpreter={:.3f}ms speedup={:.2f}x", kN, stencil_ms,
-                 interp_ms, speedup);
+    std::println("  loop N={}: tier1={:.3f}ms interpreter={:.3f}ms speedup={:.2f}x (thread CPU, "
+                 "min of {})",
+                 kN, stencil_ms, interp_ms, speedup, kReps);
     CHECK(speedup >= 3.0, "Tier-1 is >=3x faster than interpreter");
     return true;
 }

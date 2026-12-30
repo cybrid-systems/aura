@@ -38,6 +38,7 @@
 #include <print>
 #include <string>
 #include <thread>
+#include <time.h>
 
 import std;
 import aura.core.ast;
@@ -64,6 +65,19 @@ extern "C" void aura_fiber_spawn_starting_begin() noexcept;
 extern "C" void aura_fiber_spawn_starting_end() noexcept;
 
 namespace {
+
+// Collector CPU time of this thread in microseconds. Since #5754 the
+// incremental slice deadline is measured with CLOCK_THREAD_CPUTIME_ID
+// (gc_thread_cpu_us), so a slice is bounded in CPU time, not wall time: on a
+// saturated runner the same 8 ms slice spans 20+ ms of wall clock while the
+// thread waits for a core. Bound the safepoint in the clock the collector
+// enforces.
+std::int64_t thread_cpu_us() noexcept {
+    timespec ts{};
+    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<std::int64_t>(ts.tv_sec) * 1'000'000LL +
+           static_cast<std::int64_t>(ts.tv_nsec) / 1'000LL;
+}
 
 using aura::compiler::Closure;
 using aura::compiler::CompilerService;
@@ -380,13 +394,15 @@ void ac5917_empty_freelist_is_one_slice() {
     // pre-#5917 escape ran the cycle to completion right here.
     ev.arm_tw_pacer_cooldown_for_test(4096, 60ull * 1000ull * 1000ull);
     const auto t0 = std::chrono::steady_clock::now();
+    const auto cpu0 = thread_cpu_us();
     ev.maybe_reclaim_tw_unreachable();
-    const auto elapsed_us =
+    const auto elapsed_us = thread_cpu_us() - cpu0;
+    const auto wall_us =
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0)
             .count();
     const bool still_open = ev.inc_gc_active_probe();
-    std::println("5917 pairs={} elapsed_us={} cycle_open={}", pairs_before, elapsed_us,
-                 still_open ? 1 : 0);
+    std::println("5917 pairs={} elapsed_us={} (thread CPU) wall_us={} cycle_open={}", pairs_before,
+                 elapsed_us, wall_us, still_open ? 1 : 0);
     // Issue #5923: a small live set can finish inside one 8 ms slice; the
     // contract this test owns is the bounded slice, not a forced open cycle.
     CHECK(elapsed_us < 20000, "5917: one safepoint stays a bounded slice");
