@@ -4714,8 +4714,8 @@ static inline void feedback_enter_call_hot(std::uint64_t cid, std::string_view n
     if (!feedback::caller_recording()) [[likely]] {
         if (fb_state.cooled_epoch == ep) [[likely]]
             return;
-        if (fb_state.mono_epoch == ep && args != nullptr && nargs == fb_state.mono_argc)
-            [[likely]] {
+        if (fb_state.mono_epoch == ep && args != nullptr && nargs == fb_state.mono_argc &&
+            nargs <= feedback::kMaxUserArgs) [[likely]] {
             bool match = true;
             for (std::uint32_t i = 0; i < nargs; ++i) {
                 const EvalValue& v = args[i];
@@ -15506,11 +15506,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         const auto tw_instance = instance_id();
         bool tw_cache_hit = false;
         bool tw_tier_ineligible = false;
+        TwMetaSlot5066* fb_meta_slot = nullptr;
         if (auto* slot = tw_meta_lookup(tw_instance, cid, closure_epoch)) {
             copy_tw_meta(cl, slot->cl);
             tw_closure = true;
             tw_cache_hit = true;
             tw_tier_ineligible = slot->tier_ineligible;
+            fb_meta_slot = slot;
         } else {
             std::shared_lock<std::shared_mutex> rlock(
                 closures_shards_[closures_shard_index(cid)].mu);
@@ -15529,8 +15531,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 tw_meta_store(
                     tw_instance, cid, closure_epoch, it->second,
                     closure_param_tags_locked(closures_shards_[closures_shard_index(cid)], cid));
-                if (auto* stored = tw_meta_lookup(tw_instance, cid, closure_epoch))
+                if (auto* stored = tw_meta_lookup(tw_instance, cid, closure_epoch)) {
                     copy_tw_meta(cl, stored->cl);
+                    fb_meta_slot = stored;
+                }
                 tw_closure = true;
             } else {
                 tw_meta_drop_cid(tw_instance, cid);
@@ -15786,15 +15790,23 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             feedback_name_fallback = std::string(p->resolve(callee.sym_id));
             feedback_name = feedback_name_fallback;
         }
+        const auto note_call_feedback = [&](const EvalValue* fargs, std::size_t fargc) {
+            const auto nnote = std::min(fargc, static_cast<std::size_t>(feedback::kMaxUserArgs));
+            if (fb_meta_slot != nullptr && fb_meta_slot->ok && fb_meta_slot->cid == cid &&
+                fb_meta_slot->instance_id == tw_instance && fb_meta_slot->epoch == closure_epoch) {
+                feedback_enter_call_hot(cid, feedback_name, fargs,
+                                        static_cast<std::uint32_t>(nnote), fb_meta_slot->fb_state,
+                                        this, tw_hot_key_(cl), feedback_name);
+            } else {
+                feedback_enter_call(cid, feedback_name, fargs, static_cast<std::uint32_t>(nnote),
+                                    this, tw_hot_key_(cl), feedback_name);
+            }
+        };
         if (!cl.dotted && cl.flat != nullptr && cl.linear_state == 0 &&
             !cl.must_deopt_before_next_call && cl.package_frame == 0 &&
             cl.body_id != aura::ast::NULL_NODE && cl.body_id < cl.flat->size()) {
             const auto note_leaf_feedback = [&]() {
-                const auto nnote =
-                    std::min(provided.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
-                feedback_enter_call(cid, feedback_name, provided.data(),
-                                    static_cast<std::uint32_t>(nnote), this, tw_hot_key_(cl),
-                                    feedback_name);
+                note_call_feedback(provided.data(), provided.size());
             };
             const auto body_tag = cl.flat->tag(cl.body_id);
             if (body_tag == aura::ast::NodeTag::Variable && cl.params.size() == provided.size()) {
@@ -15854,11 +15866,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     // A native tier hit bypasses the normal feedback call below;
                     // record the argument/value profile here so late type
                     // changes stay observable after promotion (#6026).
-                    const auto nnote =
-                        std::min(provided.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
-                    feedback_enter_call(cid, feedback_name, provided.data(),
-                                        static_cast<std::uint32_t>(nnote), this, tw_hot_key_(cl),
-                                        feedback_name);
+                    note_call_feedback(provided.data(), provided.size());
                     // A native tier call bypasses the tree-walker's 64-visit GC poll
                     // cadence while its return conversion may bulk-mint thousands of
                     // pairs into pairs_. Credit the allocation debt so the next
@@ -15912,12 +15920,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // Issue #4568: note the caller target, then the
         // callee lattice, before bind_symid moves cargs.
         // TLS holds the row across the TCO continue.
-        {
-            const auto nnote =
-                std::min(cargs.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
-            feedback_enter_call(cid, feedback_name, cargs.data(), static_cast<std::uint32_t>(nnote),
-                                this, tw_hot_key_(cl), feedback_name);
-        }
+        note_call_feedback(cargs.data(), cargs.size());
         if (aura::perf_obs::alloc_sampling_enabled()) [[unlikely]] {
             std::string_view site = cl.name;
             if (site.empty() && callee.tag == aura::ast::NodeTag::Variable)
