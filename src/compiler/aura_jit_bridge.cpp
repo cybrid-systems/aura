@@ -5417,10 +5417,12 @@ extern "C" int64_t aura_jit_test() {
 // bumps the counter. The real interpreter dispatch is a
 // follow-up that requires the JIT to pass the closure_id
 // (currently a separate channel — not yet wired).
-std::atomic<std::uint64_t> aura_jit_fallback_count_v_{0};
+// Issue #6334: this TU is built into both test/JIT DSOs; inline folds one
+// process-wide counter (and avoids ASAN ODR duplicate globals).
+inline std::atomic<std::uint64_t> aura_jit_fallback_count_v_{0};
 // Issue #969: status of last fallback (0=ok/stub, 1=sentinel-returned).
 // Documented in earlier design notes but never defined — now real.
-std::atomic<std::uint32_t> aura_jit_fallback_last_status{0};
+inline std::atomic<std::uint32_t> aura_jit_fallback_last_status{0};
 // Issue #461: accessor for the counter so other modules can
 // read it without needing to re-include <atomic> in their
 // global module fragment. Returns a copy of the current

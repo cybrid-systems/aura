@@ -5918,6 +5918,16 @@ struct AuraJIT::Impl {
         static std::vector<Impl*> list;
         return list;
     }
+    // Issue #6334: LLVM ORC lookup / JITDylib mutation is not safe to run
+    // concurrently across separate LLJIT instances under TSAN: two
+    // offload-pool tier workers each own a thread-local AuraJIT, and their
+    // concurrent LLJIT::lookup calls raced in LLVM's symbol-table intern path.
+    // Serialize only the short ORC publish/lookup/teardown regions; LLVM IR
+    // construction, pass pipeline and object emission stay parallel.
+    static std::recursive_mutex& orc_process_mu() noexcept {
+        static std::recursive_mutex mu;
+        return mu;
+    }
     static void drain_all_live_if_quiescent() noexcept {
         if (!aura_jit_code_quiescent())
             return;
@@ -6137,6 +6147,7 @@ public:
         }
         if (!force_shutdown && !aura_jit_code_quiescent())
             return 0;
+        const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
 #if defined(__cpp_contracts)
         // The unpublished retired code has no remaining readers. New readers
         // may now enter the replacement code, so do not re-read global state.
@@ -6176,6 +6187,7 @@ public:
     std::pair<llvm::orc::ResourceTrackerSP, llvm::orc::JITDylib*>
     get_or_create_tracker(const std::string& name, Metrics* metrics = nullptr,
                           std::uint64_t compile_epoch = 0) {
+        const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
         auto it = fn_trackers_.find(name);
         uint8_t prev_marker = 0;
         uint32_t prev_prov = 0;
@@ -6493,6 +6505,7 @@ public:
         const std::scoped_lock<std::recursive_mutex> init_lock(init_mtx_);
         if (initialized.load(std::memory_order_acquire))
             return true;
+        const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
         ensure_native_target_initialized();
         auto jit_or_err = llvm::orc::LLJITBuilder().create();
         if (!jit_or_err) {
@@ -7522,6 +7535,7 @@ public:
             // Short critical section: epoch arbitration, ResourceTracker
             // registration/eviction, JITDylib symbol publish + cache update.
             const std::scoped_lock<std::mutex> compile_lock(compile_mtx_);
+            const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
             if (!generation_still_current_locked(fn_name, gens)) {
                 stale = true;
                 stale_compile_drops_.fetch_add(1, std::memory_order_relaxed);
@@ -7661,6 +7675,7 @@ public:
                 aura_macro_hygiene_production_fail_closed() != 0) {
                 hygiene_refuse = true;
             } else {
+                const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
                 const auto versioned = fn_versioned_dylibs_.find(name);
                 auto sym = versioned != fn_versioned_dylibs_.end()
                                ? jit->lookup(*versioned->second, name)
@@ -7682,6 +7697,7 @@ public:
         if (!init())
             return;
         const std::scoped_lock<std::mutex> lock(compile_mtx_);
+        const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
         auto sym = llvm::orc::ExecutorSymbolDef(llvm::orc::ExecutorAddr::fromPtr(ptr),
                                                 llvm::JITSymbolFlags::Callable);
         auto k = jit->getExecutionSession().intern(name);
@@ -8061,6 +8077,7 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
     ScalarFn fn_ptr = nullptr;
     {
         std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+        const std::scoped_lock<std::recursive_mutex> orc_lock(Impl::orc_process_mu());
         // A deterministic cache symbol may be requested again after the
         // tier worker's bounded code_cache evicts its key. Never route that
         // through get_or_create_tracker: it removes the existing module and

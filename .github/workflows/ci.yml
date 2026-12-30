@@ -1627,6 +1627,16 @@ jobs:
         path: build_tsan
         key: ${{ steps.tsan-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}
 
+    - name: Prune superseded TSAN concurrency caches
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/ci/ubsan_build_cache.py prune \
+          --prefix "${{ steps.tsan-toolchain.outputs.prefix }}-" \
+          --keep-key "${{ steps.tsan-toolchain.outputs.prefix }}-${{ github.sha }}-${{ github.run_id }}"
+
     - name: Run TSAN concurrency matrix
       env:
         TSAN_OPTIONS: "halt_on_error=1:second_deadlock_stack=1"

@@ -6912,32 +6912,36 @@ public:
     // 0 = nothing staged (quiet / first persist). Outermost success
     // compares live goals against this; mismatch → clear + bump.
     [[nodiscard]] std::uint64_t expected_occurrence_snapshot_fp() const noexcept {
-        return expected_occurrence_fp_;
+        return expected_occurrence_fp_.load(std::memory_order_relaxed);
     }
     // Issue #3512: stage live fingerprint after SOLVED infer / SDO so
     // #3431 unstaged abort is not permanent. 0 = unstaged. Append-only
     // setter (field already at struct end).
     void stage_expected_occurrence_snapshot_fp(std::uint64_t fp) noexcept {
-        expected_occurrence_fp_ = fp;
-        expected_occurrence_fp_staged_ = true;
+        expected_occurrence_fp_.store(fp, std::memory_order_relaxed);
+        expected_occurrence_fp_staged_.store(true, std::memory_order_release);
     }
     void clear_expected_occurrence_snapshot_fp() noexcept {
-        expected_occurrence_fp_ = 0;
-        expected_occurrence_fp_staged_ = false;
+        expected_occurrence_fp_.store(0, std::memory_order_relaxed);
+        expected_occurrence_fp_staged_.store(false, std::memory_order_release);
     }
     // Issue #3655: true after SOLVED infer/SDO staged (fp may be 0 when
     // live goals are empty). Distinguishes "infer ran" from "infer skipped".
     [[nodiscard]] bool occurrence_fp_staged() const noexcept {
-        return expected_occurrence_fp_staged_;
+        return expected_occurrence_fp_staged_.load(std::memory_order_acquire);
     }
     // Issue #3658: this-boundary type dirty txn (invalidate → re-infer →
     // mirror) already ran. rebind/set-body set it in-body; Guard persist-
     // front sets it for other prims. Distinguishes "type cone mirrored"
     // from persist SDO staging (#3655).
-    void note_type_dirty_txn_this_boundary() noexcept { type_dirty_txn_this_boundary_ = true; }
-    void clear_type_dirty_txn_this_boundary() noexcept { type_dirty_txn_this_boundary_ = false; }
+    void note_type_dirty_txn_this_boundary() noexcept {
+        type_dirty_txn_this_boundary_.store(true, std::memory_order_relaxed);
+    }
+    void clear_type_dirty_txn_this_boundary() noexcept {
+        type_dirty_txn_this_boundary_.store(false, std::memory_order_relaxed);
+    }
     [[nodiscard]] bool type_dirty_txn_this_boundary() const noexcept {
-        return type_dirty_txn_this_boundary_;
+        return type_dirty_txn_this_boundary_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] bool last_type_solve_solved() const noexcept { return last_type_solve_solved_; }
     void bump_occurrence_persist_fingerprint_mismatch() noexcept {
@@ -10307,7 +10311,8 @@ private:
     bool package_grant_limited_ = false;
     std::uint16_t package_grant_bits_ = 0;
     // Fixed buffer: require_effect is noexcept and must not allocate.
-    char package_deny_[384]{};
+    // Issue #6334: per-thread (see evaluator_security.cpp; fibers sharing an
+    // Evaluator must not race on the transient denial message).
     [[nodiscard]] bool deny_package_capability(std::uint16_t req_bits) noexcept;
     [[nodiscard]] std::uint16_t package_process_grant() const noexcept;
     // Issue #5766: see note_inlined_stdlib_macros; each entry is used once.
@@ -11280,8 +11285,9 @@ public:
     std::atomic<bool> cone_cover_valid{false};
     std::atomic<std::uint64_t> cone_cover_skip_count{0};
     // Log size + flat at the previous outermost flush (single writer: outermost exit).
-    const void* cone_flush_flat = nullptr;
-    std::uint64_t cone_flush_log = 0;
+    // Issue #6334: concurrent heap-slot guards share the flush anchor.
+    std::atomic<const void*> cone_flush_flat{nullptr};
+    std::atomic<std::uint64_t> cone_flush_log{0};
     void note_cone_cover(std::uint64_t log_before, std::uint64_t log_after) noexcept {
         if (cone_cover_valid.load(std::memory_order_relaxed) &&
             cone_cover_end.load(std::memory_order_relaxed) == log_before) {
@@ -13474,7 +13480,7 @@ private:
     // Issue #2215: set by outermost Guard dtor before exit_mutation_boundary
     // when RenderFastExit applies — skip Full TypedMutationAudit / composite
     // Full recovery on success (failure path never sets this).
-    bool render_fast_exit_this_boundary_ = false;
+    std::atomic<bool> render_fast_exit_this_boundary_{false};
 
 public:
     // Issue #2121: public shard count + region helpers (Agents / tests).
@@ -13758,14 +13764,14 @@ public:
     // including sticky 0. Separate from the live session mid cleared on
     // exit and from process-global g_last_stamped_audit_mid.
     void note_last_completed_audit_mid(std::uint64_t mid) noexcept {
-        last_completed_audit_mid_ = mid;
-        last_completed_audit_mid_valid_ = true;
+        last_completed_audit_mid_.store(mid, std::memory_order_relaxed);
+        last_completed_audit_mid_valid_.store(true, std::memory_order_release);
     }
     [[nodiscard]] bool has_last_completed_audit_mid() const noexcept {
-        return last_completed_audit_mid_valid_;
+        return last_completed_audit_mid_valid_.load(std::memory_order_acquire);
     }
     [[nodiscard]] std::uint64_t last_completed_audit_mid() const noexcept {
-        return last_completed_audit_mid_;
+        return last_completed_audit_mid_.load(std::memory_order_acquire);
     }
     std::uint64_t probe_join_mid_for_test() noexcept; // TEMP 3646DBG4
     bool probe_production_active_for_test() noexcept; // TEMP 3646DBG4
@@ -24376,7 +24382,7 @@ public:
     // heap mutator leaves this false so flush does not call
     // mark_all_defines_dirty — that clear drops ir_define_closure_owner_
     // while the env cell still holds the closure id.
-    bool outermost_ast_mutated_ = false;
+    std::atomic<bool> outermost_ast_mutated_{false};
     void flush_mutation_boundary();
     // Issue #236: helpers used by mutate:atomic-batch to apply
     // sub-ops WITHOUT acquiring the workspace write lock (the
@@ -24588,7 +24594,9 @@ private:
     // durable query:type authority without an outermost Full face.
     std::atomic<bool> type_export_outermost_success_face_{true};
     // Issue #3170 / #3512: staged occurrence-persist fingerprint (0 = unstaged).
-    std::uint64_t expected_occurrence_fp_ = 0;
+    // Issue #6334: concurrent HeapSlotShared guards share one Evaluator across
+    // fibers, so boundary-scoped flags are relaxed/release atomics.
+    std::atomic<std::uint64_t> expected_occurrence_fp_{0};
     // Opaque std::vector<TypeId> owner — stashed occurrence span for commit.
     aura::core::opaque_ptr commit_occurrence_vars_opaque_;
     void destroy_commit_type_checker() noexcept;
@@ -24604,9 +24612,9 @@ private:
     void destroy_persistent_typechecker() noexcept;
     // Issue #3655: infer/SDO ran this boundary (even when fp==0).
     // Append-only at struct end — do not insert mid-Evaluator.
-    bool expected_occurrence_fp_staged_ = false;
+    std::atomic<bool> expected_occurrence_fp_staged_{false};
     // Issue #3658: type dirty txn + mirror ran this outermost boundary.
-    bool type_dirty_txn_this_boundary_ = false;
+    std::atomic<bool> type_dirty_txn_this_boundary_{false};
     // Issue #4278: write-side SECURITY_EXEMPT names (compile /
     // compile-dirty / compile-deopt) bound to the outermost session mid
     // that granted them. Read-only observability (compile-stats, query,
@@ -24621,8 +24629,8 @@ private:
     std::vector<SessionStringCap> session_string_caps_;
     // Issue #4302: last outermost action mid. Append-only at struct end.
     // valid=false until a non-inert outermost Guard exits. 0 is legal.
-    std::uint64_t last_completed_audit_mid_ = 0;
-    bool last_completed_audit_mid_valid_ = false;
+    std::atomic<std::uint64_t> last_completed_audit_mid_{0};
+    std::atomic<bool> last_completed_audit_mid_valid_{false};
     // Issue #4359: (eval "...") closures point at the parsed flat and
     // pool. Those objects must outlive the primitive.
     //

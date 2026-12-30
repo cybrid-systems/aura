@@ -43,6 +43,11 @@ extern "C" int aura_runtime_multi_worker_production_latched() noexcept;
 namespace aura::compiler {
 // Issue #918: explicit using-declarations (no using-namespace).
 using security::kCapWildcard;
+// Issue #6334: transient capability-denial text is produced and consumed on
+// the same execution thread (require_effect -> take_effect_deny_message) with
+// no yield in between; keep it off the shared Evaluator so concurrent
+// HeapSlotShared guards cannot race on the buffer.
+static thread_local char g_package_deny[384]{};
 // Issue #3801: production deny SE mid — TypedMid-then-epoch / join SSOT;
 // epoch=0 → mid=0 (no phantom 1). Soft Soft-gen / mid=1 observe stays on
 // Soft arms only (#2493). Call sites are Restricted/Strict deny paths.
@@ -1014,7 +1019,7 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
 bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast::NodeId target_node,
                                std::uint64_t ref_tenant) noexcept {
     // Clear a parked package sentence (#5700). The #3526 redirect re-enters.
-    package_deny_[0] = '\0';
+    g_package_deny[0] = '\0';
     // Issue #5190: hash-set! / hash-remove! on a hash that has not been
     // stored in a workspace (and is not reachable from one) is a local
     // table build. The caller pushed the target before dispatch. The
@@ -2312,12 +2317,12 @@ bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
         package_name[name_len] = '\0';
     }
     if (missing_decl != 0) {
-        std::snprintf(package_deny_, sizeof(package_deny_),
+        std::snprintf(g_package_deny, sizeof(g_package_deny),
                       "effect-denied: %s not declared by package %s; hint: add %s to [package] "
                       "capabilities in %s's aura.toml",
                       cap_name, package_name, cap_name, package_name);
     } else {
-        std::snprintf(package_deny_, sizeof(package_deny_),
+        std::snprintf(g_package_deny, sizeof(g_package_deny),
                       "effect-denied: %s not granted to package %s; hint: grant %s in the "
                       "application (--grant or the preset in aura.toml)",
                       cap_name, package_name, cap_name);
@@ -2413,9 +2418,9 @@ std::string Evaluator::frozen_package_of_binding(std::string_view name) {
     return package_slots_[owner].name;
 }
 std::string Evaluator::take_effect_deny_message(std::uint16_t req_bits, std::string_view op) {
-    if (package_deny_[0] != '\0') {
-        std::string message(package_deny_);
-        package_deny_[0] = '\0';
+    if (g_package_deny[0] != '\0') {
+        std::string message(g_package_deny);
+        g_package_deny[0] = '\0';
         return message;
     }
     // Issue #6257: multi-bit requirements (e.g. agent:* -> Mutate | MacroSelfEvo)

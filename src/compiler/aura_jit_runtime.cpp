@@ -1664,14 +1664,12 @@ static std::size_t epoch_invariant_must_deopt_stale_live_closures_impl(void) {
     return marked;
 }
 extern "C" void aura_register_epoch_must_deopt_fn(std::size_t (*fn)(void));
-namespace {
-    struct EpochMustDeoptReg {
-        EpochMustDeoptReg() noexcept { // #4936
-            aura_register_epoch_must_deopt_fn(&epoch_invariant_must_deopt_stale_live_closures_impl);
-        }
-    };
-    [[maybe_unused]] EpochMustDeoptReg g_epoch_must_deopt_reg;
-} // namespace
+struct JitEpochMustDeoptReg {
+    JitEpochMustDeoptReg() noexcept { // #4936
+        aura_register_epoch_must_deopt_fn(&epoch_invariant_must_deopt_stale_live_closures_impl);
+    }
+};
+[[maybe_unused]] inline JitEpochMustDeoptReg g_epoch_must_deopt_reg;
 static std::uint64_t jit_closure_bridge_stamp_now() noexcept;
 // Issue #2501 test: force a live JIT closure's bridge_epoch one behind.
 extern "C" void aura_inject_stale_closure_bridge_epoch_for_test(std::int64_t closure_id) {
@@ -5090,15 +5088,15 @@ static bool jit_slot_fn_is_define_dropped_unlocked(std::size_t cid) noexcept {
 // runs after the workspace write lock. A Workspace-held facade skips
 // mutate_mtx_ and can bump the mutation epoch and drop native before
 // that lock is acquired. The armed hit must not republish.
+struct JitCacheHitRepublishTls {
+    std::uint64_t epoch = 0;
+    std::uint64_t drop_gen = 0;
+    int armed = 0;
+    int refused = 0;
+};
+inline thread_local JitCacheHitRepublishTls g_cache_hit_republish;
+inline std::atomic<std::uint64_t> g_jit_define_drop_gen{0};
 namespace {
-    struct CacheHitRepublishTls {
-        std::uint64_t epoch = 0;
-        std::uint64_t drop_gen = 0;
-        int armed = 0;
-        int refused = 0;
-    };
-    thread_local CacheHitRepublishTls g_cache_hit_republish;
-    std::atomic<std::uint64_t> g_jit_define_drop_gen{0};
     [[nodiscard]] bool cache_hit_republish_stale_after_lock() noexcept {
         if (g_cache_hit_republish.armed == 0)
             return false;
@@ -6028,9 +6026,7 @@ static int64_t closure_dispatch_leave_native() noexcept {
 // body entry and takes the direct self-call path when the callee word is
 // its own id. Never written by AOT code, where a miss just keeps the
 // generic aura_closure_call lowering.
-namespace {
-    thread_local int64_t g_native_self_id = -1;
-} // namespace
+inline thread_local int64_t g_native_self_id = -1;
 extern "C" int64_t aura_jit_native_self_id() noexcept {
     return g_native_self_id;
 }
@@ -6050,7 +6046,7 @@ extern "C" int64_t aura_jit_exchange_native_self_id(int64_t id) noexcept {
 // word is unchanged. A stale cache therefore falls back to aura_cell_get
 // (lock + bounds + tenant gate) instead of observing an old slot.
 extern "C" {
-alignas(::aura::scale::kBits64) std::uint64_t aura_cell_heap_epoch = 1;
+alignas(::aura::scale::kBits64) inline std::uint64_t aura_cell_heap_epoch = 1;
 }
 static inline void note_cell_heap_write_() noexcept {
     __atomic_add_fetch(&aura_cell_heap_epoch, 1, __ATOMIC_RELEASE);
@@ -6868,11 +6864,8 @@ extern "C" int64_t aura_top_cell_get(int64_t cell_index) {
 // Issue #6181: TopCellStore bridge (nonlocal set! in Tier-1). The service
 // callback promotes arena values, records GC barriers and seals workspace
 // hashes through Evaluator::store_cell_value.
-namespace {
-    using TopCellSetFn = int64_t (*)(void* user_data, int64_t index, int64_t value);
-    TopCellSetFn g_top_cell_set = nullptr;
-    void* g_top_cell_set_user_data = nullptr;
-} // namespace
+inline int64_t (*g_top_cell_set)(void* user_data, int64_t index, int64_t value) = nullptr;
+inline void* g_top_cell_set_user_data = nullptr;
 extern "C" void aura_set_top_cell_setter(int64_t (*fn)(void*, int64_t, int64_t), void* user_data) {
     aura_lock_workspace_write();
     g_top_cell_set_user_data = user_data;
@@ -6900,14 +6893,12 @@ extern "C" void aura_top_cell_store(int64_t cell_index, int64_t value) {
 // names the error on stderr through this hook — the same body the tree
 // walker and the IR display prim run. Unwired (AOT / light-link) keeps
 // the raw dump.
-namespace {
-    struct ErrorDisplayHook {
-        void (*fn)(void*, std::int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_error_display_mtx;
-    ErrorDisplayHook g_error_display;
-} // namespace
+struct JitErrorDisplayHook {
+    void (*fn)(void*, std::int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_error_display_mtx;
+inline JitErrorDisplayHook g_error_display;
 extern "C" void aura_set_jit_error_display(void (*fn)(void*, std::int64_t), void* user) {
     std::scoped_lock lock(g_error_display_mtx);
     g_error_display = {fn, user};
@@ -6922,15 +6913,13 @@ extern "C" void aura_clear_jit_error_display_if_user(void* user) {
 // No workspace lock here: try_jit_execute already holds the mutate
 // shared lock, and nesting the workspace lock deadlocks. The walker
 // interns the same way on the eval thread.
-namespace {
-    struct KeywordHooks {
-        int64_t (*intern)(void*, const char*) = nullptr;
-        const char* (*name)(void*, int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    KeywordHooks g_keyword_hooks;
-    std::mutex g_keyword_hooks_mtx;
-} // namespace
+struct JitKeywordHooks {
+    int64_t (*intern)(void*, const char*) = nullptr;
+    const char* (*name)(void*, int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline JitKeywordHooks g_keyword_hooks;
+inline std::mutex g_keyword_hooks_mtx;
 extern "C" void aura_set_keyword_hooks(int64_t (*intern)(void*, const char*),
                                        const char* (*name)(void*, int64_t), void* user_data) {
     std::scoped_lock lock(g_keyword_hooks_mtx);
@@ -6962,15 +6951,13 @@ int64_t aura_intern_keyword(const char* name) {
 // to the evaluator), so a symbol compiled into native code and the same
 // literal in the walker are the SAME value — that is what makes eq? #t
 // across the tier face and a workspace layer.
-namespace {
-    struct SymbolHooks {
-        int64_t (*intern)(void*, const char*) = nullptr;
-        const char* (*name)(void*, int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    SymbolHooks g_symbol_hooks;
-    std::mutex g_symbol_hooks_mtx;
-} // namespace
+struct JitSymbolHooks {
+    int64_t (*intern)(void*, const char*) = nullptr;
+    const char* (*name)(void*, int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline JitSymbolHooks g_symbol_hooks;
+inline std::mutex g_symbol_hooks_mtx;
 extern "C" void aura_set_symbol_hooks(int64_t (*intern)(void*, const char*),
                                       const char* (*name)(void*, int64_t), void* user_data) {
     std::scoped_lock lock(g_symbol_hooks_mtx);
@@ -7287,22 +7274,22 @@ extern "C" void aura_gc_note_pending_reclaim() noexcept;
 // clearing its table cell; the same thread's next cons reuses it instead of
 // bumping a fresh slab slot, so a reclaimed loop keeps its slab footprint
 // flat. Bounded and allocation-free on purpose (the cons path is hot).
+inline constexpr std::uint32_t kPairSlotFreeMax = 1024;
+inline thread_local PairSlot* t_pair_slot_free[kPairSlotFreeMax];
+inline thread_local std::uint32_t t_pair_slot_free_n = 0;
+// Issue #5518: a single collection can free far more than 1024 slots
+// (one per reclaimed pair). The TLS batch alone dropped the rest and
+// the slab footprint grew 16 B per cons (1.6 GB at 10^8 cons). A shared
+// pool behind the batch keeps every freed slot reusable; it only holds
+// pointers to slabs that already exist, so it adds no allocation of
+// its own.
+inline std::mutex g_pair_slot_pool_mtx;
+inline std::vector<PairSlot*> g_pair_slot_pool;
+inline constexpr std::size_t kPairSlotPoolMax = 4u << 20;
+// Issue #6161: lock-free empty probe. The cons hot path must not take
+// g_pair_slot_pool_mtx when no slot has ever been returned.
+inline std::atomic<std::size_t> g_pair_slot_pool_avail{0};
 namespace {
-    constexpr std::uint32_t kPairSlotFreeMax = 1024;
-    thread_local PairSlot* t_pair_slot_free[kPairSlotFreeMax];
-    thread_local std::uint32_t t_pair_slot_free_n = 0;
-    // Issue #5518: a single collection can free far more than 1024 slots
-    // (one per reclaimed pair). The TLS batch alone dropped the rest and
-    // the slab footprint grew 16 B per cons (1.6 GB at 10^8 cons). A shared
-    // pool behind the batch keeps every freed slot reusable; it only holds
-    // pointers to slabs that already exist, so it adds no allocation of
-    // its own.
-    std::mutex g_pair_slot_pool_mtx;
-    std::vector<PairSlot*> g_pair_slot_pool;
-    constexpr std::size_t kPairSlotPoolMax = 4u << 20;
-    // Issue #6161: lock-free empty probe. The cons hot path must not take
-    // g_pair_slot_pool_mtx when no slot has ever been returned.
-    std::atomic<std::size_t> g_pair_slot_pool_avail{0};
     void pair_slot_pool_put(PairSlot* const* slots, std::uint32_t n) {
         if (n == 0)
             return;
@@ -7881,14 +7868,12 @@ extern "C" int aura_hash_lookup_jit_layout(int64_t hash_val, int64_t key_val, co
 // error that names the key. The evaluator wires a hook that mints the same
 // error value, so the eval, IR and JIT faces agree. Unwired (AOT /
 // light-link) keeps the void sentinel.
-namespace {
-    struct HashMissErrorHook {
-        int64_t (*fn)(void*, int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_hash_miss_error_mtx;
-    HashMissErrorHook g_hash_miss_error;
-} // namespace
+struct JitHashMissErrorHook {
+    int64_t (*fn)(void*, int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_hash_miss_error_mtx;
+inline JitHashMissErrorHook g_hash_miss_error;
 extern "C" void aura_set_jit_hash_miss_error(int64_t (*hook)(void*, int64_t), void* user) {
     std::scoped_lock lock(g_hash_miss_error_mtx);
     g_hash_miss_error = {hook, user};
@@ -7905,14 +7890,12 @@ extern "C" int64_t aura_hash_ref_miss_error(int64_t key_val) {
         return 11; // void sentinel (unwired owner)
     return fn(user, key_val);
 }
-namespace {
-    struct FixnumOverflowHook {
-        int64_t (*hook)(void*) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_fixnum_overflow_mtx;
-    FixnumOverflowHook g_fixnum_overflow;
-} // namespace
+struct JitFixnumOverflowHook {
+    int64_t (*hook)(void*) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_fixnum_overflow_mtx;
+inline JitFixnumOverflowHook g_fixnum_overflow;
 extern "C" void aura_set_jit_fixnum_overflow(int64_t (*hook)(void*), void* user) {
     std::scoped_lock lock(g_fixnum_overflow_mtx);
     g_fixnum_overflow = {hook, user};
@@ -7931,14 +7914,12 @@ extern "C" int64_t aura_fixnum_overflow_error(void) {
 }
 // Issue #5933: a failed cast mints the evaluator's TypeError value with
 // the expected/got blame. Unwired (AOT / light link) → generic RefError.
-namespace {
-    struct CastErrorHook {
-        int64_t (*hook)(void*, int64_t, int64_t, int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_cast_error_mtx;
-    CastErrorHook g_cast_error;
-} // namespace
+struct JitCastErrorHook {
+    int64_t (*hook)(void*, int64_t, int64_t, int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_cast_error_mtx;
+inline JitCastErrorHook g_cast_error;
 extern "C" void aura_set_jit_cast_error(int64_t (*hook)(void*, int64_t, int64_t, int64_t),
                                         void* user) {
     std::scoped_lock lock(g_cast_error_mtx);
@@ -7958,14 +7939,12 @@ extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame, int
 }
 // Issue #5940: non-numeric arithmetic operand. The hook builds the same
 // TypeError text the interpreter's arithmetic primitives produce.
-namespace {
-    struct ArithErrorHook {
-        int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_arith_error_mtx;
-    ArithErrorHook g_arith_error;
-} // namespace
+struct JitArithErrorHook {
+    int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_arith_error_mtx;
+inline JitArithErrorHook g_arith_error;
 extern "C" void aura_set_jit_arith_error(int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t),
                                          void* user) {
     std::scoped_lock lock(g_arith_error_mtx);
@@ -7987,14 +7966,12 @@ extern "C" int64_t aura_jit_arith_type_error(int64_t op_kind, int64_t lhs, int64
 // Issue #5558: IR `Local` with operands[2]==1 unwraps an Error to the cause
 // the tree walker binds in catch. The host JIT has no evaluator in the
 // instruction, so the owner installs this hook. Unwired copies the word.
-namespace {
-    struct ErrorCauseHook {
-        int64_t (*hook)(void*, int64_t) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_error_cause_mtx;
-    ErrorCauseHook g_error_cause;
-} // namespace
+struct JitErrorCauseHook {
+    int64_t (*hook)(void*, int64_t) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_error_cause_mtx;
+inline JitErrorCauseHook g_error_cause;
 extern "C" void aura_set_jit_error_cause(int64_t (*hook)(void*, int64_t), void* user) {
     std::scoped_lock lock(g_error_cause_mtx);
     g_error_cause = {hook, user};
@@ -8542,14 +8519,16 @@ static void fputs_scheme_write_string(const char* s, FILE* out) {
 }
 // Issue #5176: vector elements live on the evaluator that minted them.
 // Unwired (AOT / light-link) leaves display on the raw-word fallback.
-namespace {
-    struct VectorWalkHook {
-        int (*fn)(void*, std::int64_t, void (*)(std::int64_t, void*), void*) = nullptr;
-        void* user = nullptr;
-    };
-    std::mutex g_vector_walk_mtx;
-    VectorWalkHook g_vector_walk;
-} // namespace
+// Issue #6334: aura_jit_runtime.cpp is compiled into libaura_test_objects,
+// libaura_jit_{light,}_test_objects and the production binary. Keep the
+// hook state as inline variables so dynamic-linker interposition folds it
+// to one process-wide instance instead of duplicate ASAN ODR globals.
+struct JitVectorWalkHook {
+    int (*fn)(void*, std::int64_t, void (*)(std::int64_t, void*), void*) = nullptr;
+    void* user = nullptr;
+};
+inline std::mutex g_vector_walk_mtx;
+inline JitVectorWalkHook g_vector_walk;
 extern "C" void aura_set_jit_vector_walk(int (*fn)(void*, std::int64_t,
                                                    void (*)(std::int64_t, void*), void*),
                                          void* user) {

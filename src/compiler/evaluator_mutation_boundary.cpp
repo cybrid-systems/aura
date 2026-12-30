@@ -1310,7 +1310,7 @@ void Evaluator::enter_mutation_boundary() {
         clear_type_dirty_txn_this_boundary();
         // Issue #3918: a later heap guard must not inherit the previous
         // boundary's "AST changed" bit.
-        outermost_ast_mutated_ = false;
+        outermost_ast_mutated_.store(false, std::memory_order_relaxed);
     }
     // Issue #233: the workspace_mtx_ lock was previously
     // acquired HERE as a local unique_lock that destructed
@@ -2597,8 +2597,9 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
     // on fail; Strict → structural force-rollback. RenderFastExit and
     // flag-off → zero validate cost (skip counter only).
     // (Also covered as provenance leg of #1614 invariant audit when sampled.)
-    if (render_fast_exit_this_boundary_ || !get_guard_reflect_validate_enabled() ||
-        rebind_light_skip_heavy_exit(*this) || cp.heap_slot_only || cp.literal_patch_quiet) {
+    if (render_fast_exit_this_boundary_.load(std::memory_order_relaxed) ||
+        !get_guard_reflect_validate_enabled() || rebind_light_skip_heavy_exit(*this) ||
+        cp.heap_slot_only || cp.literal_patch_quiet) {
         bump_guard_reflect_validate_skipped(); // #2765 AC4 quiet / opt-out
     } else {
         bump_guard_reflect_validate(); // #2765 Agent counter
@@ -2754,9 +2755,10 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
         // take an outermost guard and do not append a FlatAST record.
         // flush reads this bit. Lightweight field checkpoints still count
         // (their records live on the side log, not mutation_log_).
-        outermost_ast_mutated_ =
+        outermost_ast_mutated_.store(
             workspace_flat_ &&
-            (cp.lightweight || workspace_flat_->mutation_log_size() > cp.mutation_log_size);
+                (cp.lightweight || workspace_flat_->mutation_log_size() > cp.mutation_log_size),
+            std::memory_order_relaxed);
     }
     // Issue #4089: soft-only-below — only orch soft checkpoint frames
     // remain, so this exit IS the type-authority outermost. A failed audit
@@ -2779,11 +2781,15 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     struct ClearStagedDefuseOnOutermost : ::aura::core::NoCopy {
         Evaluator* ev;
         bool outermost;
+        bool heap_slot;
         ~ClearStagedDefuseOnOutermost() {
-            if (outermost && ev)
+            // Issue #6334: concurrent HeapSlotShared guards never populate
+            // defuse_affected_syms_; clearing the shared set from two heap
+            // guards raced. Only AST-writing outermost boundaries clear it.
+            if (outermost && ev && !heap_slot)
                 ev->defuse_affected_syms_.clear();
         }
-    } clear_staged_defuse{{}, this, !nested_boundary};
+    } clear_staged_defuse{{}, this, !nested_boundary, cp.heap_slot_only};
     // Issue #3322: production/Full force-close the pre-proof observation
     // window (nested exit + outermost render-fast skip). Soft/Off: no-op.
     // Does not stamp TypeLinearCommitProof or persist occurrence.
@@ -6196,7 +6202,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         success = false;
         success_flag_store(flag_, false);
     }
-    ev_->render_fast_exit_this_boundary_ = false;
+    ev_->render_fast_exit_this_boundary_.store(false, std::memory_order_relaxed);
     // Issue #3118: production hold-budget cancel — lock + depth must
     // drop immediately after abort_restore_dual_topology so densify /
     // steal cannot wait through Phase-1-4 while seeing held+depth.
@@ -6521,10 +6527,11 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         // before flush. Phases above can enter another boundary and clear
         // the bit exit_mutation_boundary already stored.
         if (did_exit_boundary) {
-            ev_->outermost_ast_mutated_ =
+            ev_->outermost_ast_mutated_.store(
                 ev_->workspace_flat_ &&
-                (exited_cp.lightweight ||
-                 ev_->workspace_flat_->mutation_log_size() > exited_cp.mutation_log_size);
+                    (exited_cp.lightweight ||
+                     ev_->workspace_flat_->mutation_log_size() > exited_cp.mutation_log_size),
+                std::memory_order_relaxed);
         }
         ev_->flush_mutation_boundary();
         if (ev_->compiler_metrics())

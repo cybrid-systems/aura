@@ -60,6 +60,15 @@ bool mutation_hold_mailbox_slo_live() noexcept {
 
 } // namespace aura::compiler
 
+#if defined(AURA_FIBER_TSAN_SWITCH)
+extern "C" {
+void* __tsan_get_current_fiber(void);
+void* __tsan_create_fiber(unsigned flags);
+void __tsan_destroy_fiber(void* fiber);
+void __tsan_switch_to_fiber(void* fiber, unsigned flags);
+}
+#endif
+
 namespace aura::serve {
 
 // Issue #810: process-wide Fiber/Scheduler init path counters.
@@ -2088,6 +2097,12 @@ bool Fiber::done_resources_released() const noexcept {
 }
 
 Fiber::~Fiber() {
+#if defined(AURA_FIBER_TSAN_SWITCH)
+    if (tsan_fiber_ != nullptr) {
+        __tsan_destroy_fiber(tsan_fiber_);
+        tsan_fiber_ = nullptr;
+    }
+#endif
     // Issue #4443 / #4873: the same single owner as release_done_resources().
     // The worker that came back from resume() and the thread that destroys
     // the object can run these frees at the same time; whoever wins the CAS
@@ -2340,6 +2355,12 @@ void Fiber::resume() {
     // Issue #5950: lock_order ranks are logical-fiber state. Replace the
     // worker's TLS table with this fiber's saved table before entering it.
     ::aura::compiler::lock_order::restore_depth(lock_depths_.data());
+#if defined(AURA_FIBER_TSAN_SWITCH)
+    if (tsan_fiber_ == nullptr)
+        tsan_fiber_ = __tsan_create_fiber(0);
+    tsan_parent_fiber_ = __tsan_get_current_fiber();
+    __tsan_switch_to_fiber(tsan_fiber_, 0);
+#endif
     // Swap from worker's loop context to fiber's context.
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&wctx->sw, &sw_);
@@ -2625,6 +2646,12 @@ void Fiber::yield() {
     ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
     ::aura::compiler::lock_order::clear_depth();
     // Swap from fiber's context back to worker's loop context
+#if defined(AURA_FIBER_TSAN_SWITCH)
+    if (fb->tsan_parent_fiber_ != nullptr) {
+        __tsan_switch_to_fiber(fb->tsan_parent_fiber_, 0);
+        fb->tsan_parent_fiber_ = nullptr;
+    }
+#endif
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
 #else
@@ -2769,6 +2796,12 @@ void Fiber::yield(YieldReason reason) {
     ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
     ::aura::compiler::lock_order::clear_depth();
     // Swap from fiber's context back to worker's loop context
+#if defined(AURA_FIBER_TSAN_SWITCH)
+    if (fb->tsan_parent_fiber_ != nullptr) {
+        __tsan_switch_to_fiber(fb->tsan_parent_fiber_, 0);
+        fb->tsan_parent_fiber_ = nullptr;
+    }
+#endif
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
 #else
@@ -2800,6 +2833,12 @@ void Fiber::yield_completion() {
     // Issue #5950: the completion hand-back never resumes this fiber.
     ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
     ::aura::compiler::lock_order::clear_depth();
+#if defined(AURA_FIBER_TSAN_SWITCH)
+    if (fb->tsan_parent_fiber_ != nullptr) {
+        __tsan_switch_to_fiber(fb->tsan_parent_fiber_, 0);
+        fb->tsan_parent_fiber_ = nullptr;
+    }
+#endif
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
 #else

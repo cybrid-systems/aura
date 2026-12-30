@@ -1988,10 +1988,11 @@ namespace {
         auto* flat = ev.workspace_flat();
         const bool cover_valid = ev.cone_cover_valid.exchange(false);
         const std::uint64_t log_now = flat ? flat->mutation_log_size() : 0;
-        const bool same_flat = ev.cone_flush_flat == flat;
-        const std::uint64_t last_flush = ev.cone_flush_log;
-        ev.cone_flush_flat = flat;
-        ev.cone_flush_log = log_now;
+        const bool same_flat =
+            ev.cone_flush_flat.load(std::memory_order_relaxed) == static_cast<const void*>(flat);
+        const std::uint64_t last_flush = ev.cone_flush_log.load(std::memory_order_relaxed);
+        ev.cone_flush_flat.store(static_cast<const void*>(flat), std::memory_order_relaxed);
+        ev.cone_flush_log.store(log_now, std::memory_order_relaxed);
         return cover_valid && same_flat && flat &&
                ev.cone_cover_begin.load(std::memory_order_relaxed) == last_flush &&
                ev.cone_cover_end.load(std::memory_order_relaxed) == log_now;
@@ -2038,7 +2039,7 @@ void Evaluator::flush_mutation_boundary() {
             // the real checkpoint; the exit fence uses the bit.
             const bool covered = consume_cone_cover(*this); // #4682
             if (!rebind_light_path()) {
-                bool ast_mutated = outermost_ast_mutated_;
+                bool ast_mutated = outermost_ast_mutated_.load(std::memory_order_relaxed);
                 if (!stack.back().exit_fence && workspace_flat_) {
                     const auto& frame = stack.back();
                     ast_mutated = frame.lightweight ||

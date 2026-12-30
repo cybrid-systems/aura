@@ -1733,6 +1733,9 @@ private:
 #elif defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
 #define AURA_FIBER_SANITIZER_SWITCH 1
 #endif
+#if defined(__SANITIZE_THREAD__)
+#define AURA_FIBER_TSAN_SWITCH 1
+#endif
 #if defined(__aarch64__) && !defined(AURA_FIBER_SANITIZER_SWITCH)
 #define AURA_FIBER_FAST_SWITCH 1
 #endif
@@ -1740,6 +1743,12 @@ private:
     ucontext_t ctx_;
 #endif
     FiberSwitchCtx sw_{};
+#if defined(AURA_FIBER_TSAN_SWITCH)
+    // Issue #6334: TSan needs explicit fiber identity across swapcontext;
+    // without it context switches corrupt TSan's per-thread shadow state.
+    void* tsan_fiber_ = nullptr;
+    void* tsan_parent_fiber_ = nullptr;
+#endif
     void* stack_ = nullptr;
     size_t stack_size_ = 0;
     size_t guard_size_ = 0; // Issue #5211: page/arch-sized, used by unmap
