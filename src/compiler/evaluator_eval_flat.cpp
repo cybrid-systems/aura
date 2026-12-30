@@ -3612,10 +3612,13 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         g_inc_root_scan_segs.clear();
         g_inc_root_scan_cursor = 0;
     }
+    // Sample pending full-reclaim before root collection so skip_clean_for_minor
+    // and force_full_cycle observe the exact same decision inside this STW.
+    const bool had_pending = aura_gc_pending_reclaim();
     if (needs_roots) {
         RootSegCounters seg_counters;
         const bool skip_clean_for_minor =
-            !verify_roots && inc_gc_should_skip_clean_roots_for_minor();
+            !verify_roots && !had_pending && inc_gc_should_skip_clean_roots_for_minor();
         TwRootSet* self_cur = t_tw_cur;
         TwRootSet* self_def = t_tw_default.seg;
         if (!in_root_scan && !is_remark) {
@@ -3634,17 +3637,24 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                                         self_def->spans, envs, held);
                 ++seg_counters.scanned;
             }
+            if (stw.timed_out)
+                remark_roots_complete = false;
             if (stw.snapshot.size() > kIncRootScanChunk) {
                 g_inc_root_scan_segs = std::move(stw.snapshot);
                 const std::size_t end = std::min(g_inc_root_scan_segs.size(), kIncRootScanChunk);
                 envs.reserve(end * 2 + ::aura::scale::kBits16);
                 for (std::size_t idx = 0; idx < end; ++idx) {
                     TwRootSet* set = g_inc_root_scan_segs[idx].get();
-                    if (set == self_cur || set == self_def ||
-                        !tw_segment_markable_at(set, stw.epoch))
+                    if (set == self_cur || set == self_def)
                         continue;
                     if (set->dead.load(std::memory_order_acquire))
                         continue;
+                    if (!tw_segment_markable_at(set, stw.epoch)) {
+                        const bool plain = !set->fiber_owned;
+                        if (!plain || set->plain_walking.load(std::memory_order_acquire))
+                            remark_roots_complete = false;
+                        continue;
+                    }
                     collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters,
                                                    skip_clean_for_minor);
                     g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
@@ -3657,11 +3667,16 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                 envs.reserve(stw.snapshot.size() * 2 + ::aura::scale::kBits16);
                 for (const auto& sp : stw.snapshot) {
                     TwRootSet* set = sp.get();
-                    if (set == self_cur || set == self_def ||
-                        !tw_segment_markable_at(set, stw.epoch))
+                    if (set == self_cur || set == self_def)
                         continue;
                     if (set->dead.load(std::memory_order_acquire))
                         continue;
+                    if (!tw_segment_markable_at(set, stw.epoch)) {
+                        const bool plain = !set->fiber_owned;
+                        if (!plain || set->plain_walking.load(std::memory_order_acquire))
+                            remark_roots_complete = false;
+                        continue;
+                    }
                     collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters,
                                                    skip_clean_for_minor);
                     g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
@@ -3823,7 +3838,6 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // process-global request. Clear before the slice so a request arriving
     // during the mark survives; if the slice stands down, leave the request
     // for the next walker.
-    const bool had_pending = aura_gc_pending_reclaim();
     if (had_pending)
         aura_gc_clear_pending_reclaim();
     // Issue #5761: a finished incremental cycle unlinks closures after the

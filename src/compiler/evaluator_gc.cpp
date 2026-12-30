@@ -3064,6 +3064,17 @@ bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
         return st->minor_cycle;
     if (st->phase != IncGcState::Phase::Idle || !st->sticky_valid)
         return false;
+    // Issue #5924 / #6355: stay in exact lockstep with Phase::Idle's run_minor
+    // promotion checks. Skipping clean quiescent fiber roots here and then
+    // promoting to a full cycle inside reclaim_tw_incremental_step() leaves
+    // parked fibers' Env frames unmarked and reclaimed during the same slice.
+    const bool error_store_needs_sweep =
+        primitive_error_state_ != nullptr &&
+        primitive_error_state_->reclaim_armed.load(std::memory_order_relaxed);
+    const bool closure_trigger_due = tw_closure_allocs_.load(std::memory_order_relaxed) >=
+                                     tw_closure_allocs_trigger_.load(std::memory_order_relaxed);
+    if (error_store_needs_sweep || closure_trigger_due)
+        return false;
     const bool card_overflow = sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
                                sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed();
     std::uint64_t card_dirty_bps = 0;
@@ -4209,6 +4220,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     // (#5715 max < 20 ms). The loop yields like the incremental mark. SATB
     // stays armed until the worklist drains.
     if (st.phase == IncGcState::Phase::Remark && (have_roots || st.remark_roots_done) &&
+        (!init_ran_this_slice || remark_roots_complete) &&
         (st.marked_count == 0 || st.remark_roots_done || gc_thread_cpu_us() < deadline_us)) {
         const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
