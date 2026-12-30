@@ -7534,8 +7534,7 @@ public:
         {
             // Short critical section: epoch arbitration, ResourceTracker
             // registration/eviction, JITDylib symbol publish + cache update.
-            const std::scoped_lock<std::mutex> compile_lock(compile_mtx_);
-            const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
+            const std::scoped_lock compile_lock(compile_mtx_, orc_process_mu());
             if (!generation_still_current_locked(fn_name, gens)) {
                 stale = true;
                 stale_compile_drops_.fetch_add(1, std::memory_order_relaxed);
@@ -7696,8 +7695,7 @@ public:
     void register_symbol_func(const char* name, void* ptr) {
         if (!init())
             return;
-        const std::scoped_lock<std::mutex> lock(compile_mtx_);
-        const std::scoped_lock<std::recursive_mutex> orc_lock(orc_process_mu());
+        const std::scoped_lock lock(compile_mtx_, orc_process_mu());
         auto sym = llvm::orc::ExecutorSymbolDef(llvm::orc::ExecutorAddr::fromPtr(ptr),
                                                 llvm::JITSymbolFlags::Callable);
         auto k = jit->getExecutionSession().intern(name);
@@ -8076,8 +8074,7 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
         return nullptr;
     ScalarFn fn_ptr = nullptr;
     {
-        std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
-        const std::scoped_lock<std::recursive_mutex> orc_lock(Impl::orc_process_mu());
+        std::scoped_lock lock(impl_->compile_mtx_, Impl::orc_process_mu());
         // A deterministic cache symbol may be requested again after the
         // tier worker's bounded code_cache evicts its key. Never route that
         // through get_or_create_tracker: it removes the existing module and
